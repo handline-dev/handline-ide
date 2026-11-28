@@ -19,6 +19,7 @@ import { markRemoved } from '#src/attachments.ts';
 import { chatEvent } from '#src/chat-events.ts';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
 import { keyOf, qk } from '#src/reads.ts';
+import { reread } from '#src/reread.ts';
 
 type Rule = (c: Ctx, e: WireEvent) => void;
 type Data<T> = T & Record<string, unknown>;
@@ -28,17 +29,18 @@ const rules: Record<string, Rule> = {
   'agent.changed': ({ qc, d }, e) => {
     const a = data<AgentView>(e);
     edit<{ agents: AgentView[] }>(qc, qk.agents(d), (l) => ({ ...l, agents: upsert(l.agents, a, (x) => x.key === a.key) }), e.cursor);
-    edit<AgentDetail>(qc, qk.agent(d, a.key), (old) => ({ ...old, ...a }), e.cursor);
+    const detail = (old: AgentDetail) => ({ ...old, ...a });
+    edit<AgentDetail>(qc, qk.agent(d, a.key), detail, e.cursor);
     // The row does not carry what the detail adds (terminal, who may type, the open prompt), so an open detail is read again.
-    void qc.invalidateQueries({ queryKey: qk.agent(d, a.key) });
+    reread(qc, { queryKey: qk.agent(d, a.key) }, detail);
     // The strip (model, context) is read once and kept: a new session or a change of model shows only when it is read again.
-    void qc.invalidateQueries({ queryKey: keyOf(d, 'agent.strip', { agent: a.key }) });
+    reread(qc, { queryKey: keyOf(d, 'agent.strip', { agent: a.key }) });
   },
   // The founder deleted an image: every picture of it goes blank, and the texts that carry it say so when read again.
   'attachment.removed': ({ qc, d }, e) => {
     markRemoved(String(data<{ id: string }>(e).id));
-    void qc.invalidateQueries({ queryKey: qk.resource(d, 'chat.messages') });
-    void qc.invalidateQueries({ queryKey: qk.resource(d, 'task.get') });
+    reread(qc, { queryKey: qk.resource(d, 'chat.messages') });
+    reread(qc, { queryKey: qk.resource(d, 'task.get') });
   },
   'agent.removed': ({ qc, d }, e) => {
     const name = e.agent ?? String(data<{ key: string }>(e).key);
@@ -48,29 +50,30 @@ const rules: Record<string, Rule> = {
   // The store keeps the notes; the detail is read again, since a control changes what it shows.
   'agent.control': ({ qc, d }, e) => {
     if (!e.agent) return;
-    void qc.invalidateQueries({ queryKey: qk.agent(d, e.agent) });
-    void qc.invalidateQueries({ queryKey: qk.resource(d, 'agent.timeline') });
+    reread(qc, { queryKey: qk.agent(d, e.agent) });
+    reread(qc, { queryKey: qk.resource(d, 'agent.timeline') });
   },
   // Each cached list takes the task in place, out or in by its own filter; only a list the patch cannot judge is read again.
   'task.changed': ({ qc, d }, e) => {
     const t = data<Task>(e);
-    edit(qc, qk.task(d, t.id), (old: object) => ({ ...old, ...t }), e.cursor);
+    const row = (old: object) => ({ ...old, ...t });
+    edit(qc, qk.task(d, t.id), row, e.cursor);
     // The row carries no body, so an edited brief only shows when the open detail is read again; its parent's too, whose sub-task
     // rows carry this task's look.
-    void qc.invalidateQueries({ queryKey: qk.task(d, t.id) });
-    if (t.parent) void qc.invalidateQueries({ queryKey: qk.task(d, t.parent) });
-    void qc.invalidateQueries({ queryKey: qk.taskHistory(d, t.id) });
+    reread(qc, { queryKey: qk.task(d, t.id) }, row);
+    if (t.parent) reread(qc, { queryKey: qk.task(d, t.parent) });
+    reread(qc, { queryKey: qk.taskHistory(d, t.id) });
     // Its commits are read from the repository, which sends no event: a change to the task is when a new one is likeliest, so what
     // is open of its code (all of its changes and any one commit's) is read again.
-    void qc.invalidateQueries({
+    reread(qc, {
       queryKey: qk.taskChanges(d),
       predicate: (q) => (q.queryKey[3] as { task?: number } | undefined)?.task === t.id,
     });
     patchTaskLists(qc, d, t, e.cursor);
-    void qc.invalidateQueries({ queryKey: qk.resource(d, 'task.board') });
-    void qc.invalidateQueries({ queryKey: qk.resource(d, 'requests.pending') });
+    reread(qc, { queryKey: qk.resource(d, 'task.board') });
+    reread(qc, { queryKey: qk.resource(d, 'requests.pending') });
     // A message's one-tap actions follow its task's state, so the chat is read again.
-    void qc.invalidateQueries({ queryKey: qk.resource(d, 'chat.messages') });
+    reread(qc, { queryKey: qk.resource(d, 'chat.messages') });
   },
   'inbox.added': inbox,
   'inbox.changed': inbox,
@@ -93,7 +96,7 @@ const rules: Record<string, Rule> = {
       }),
       e.cursor,
     );
-    if (moved) void qc.invalidateQueries({ queryKey: qk.accounts(d) });
+    if (moved) reread(qc, { queryKey: qk.accounts(d) });
   },
   'status.changed': ({ qc, d }, e) => {
     put<DaemonStatus>(qc, qk.status(d), data<DaemonStatus>(e), e.cursor);
@@ -104,16 +107,16 @@ const rules: Record<string, Rule> = {
   },
   prompt_asked: ({ qc, d }, e) => {
     const agent = e.agent ?? String(data<{ agent: string }>(e).agent);
-    void qc.invalidateQueries({ queryKey: qk.prompts(d, agent) });
-    void qc.invalidateQueries({ queryKey: qk.agent(d, agent) });
+    reread(qc, { queryKey: qk.prompts(d, agent) });
+    reread(qc, { queryKey: qk.agent(d, agent) });
   },
   'proposal.raised': proposalChanged,
   'proposal.settled': proposalChanged,
-  'device.paired': ({ qc, d }) => void qc.invalidateQueries({ queryKey: qk.resource(d, 'devices.list') }),
-  'device.revoked': ({ qc, d }) => void qc.invalidateQueries({ queryKey: qk.resource(d, 'devices.list') }),
-  'people.changed': ({ qc, d }) => void qc.invalidateQueries({ queryKey: qk.resource(d, 'people.list') }),
-  'workspaces.changed': ({ qc, d }) => void qc.invalidateQueries({ queryKey: qk.resource(d, 'workspaces.list') }),
-  'nodes.changed': ({ qc, d }) => void qc.invalidateQueries({ queryKey: qk.resource(d, 'node.status') }),
+  'device.paired': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
+  'device.revoked': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
+  'people.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'people.list') }),
+  'workspaces.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'workspaces.list') }),
+  'nodes.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'node.status') }),
   'prefs.changed': ({ qc, d }, e) => put<Prefs>(qc, qk.prefs(d), data<Prefs>(e), e.cursor),
   // A row replaces its task's row in every cached requests list; a new one goes on top (newest first). One without a task is a chat message.
   'request.changed': ({ qc, d }, e) => {
@@ -126,11 +129,11 @@ const rules: Record<string, Rule> = {
         qc.setQueryData(key, { ...page, items });
       }
     // A result seen or newly finished changes the bell's count of unseen results.
-    void qc.invalidateQueries({ queryKey: qk.resource(d, 'requests.pending') });
+    reread(qc, { queryKey: qk.resource(d, 'requests.pending') });
   },
   // The daemon's warnings come and go only here.
-  'for_you.opened': ({ qc, d }) => void qc.invalidateQueries({ queryKey: qk.resource(d, 'requests.pending') }),
-  'for_you.closed': ({ qc, d }) => void qc.invalidateQueries({ queryKey: qk.resource(d, 'requests.pending') }),
+  'for_you.opened': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'requests.pending') }),
+  'for_you.closed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'requests.pending') }),
 };
 
 type TaskFilter = {
@@ -166,7 +169,7 @@ function patchTaskLists(qc: QueryClient, d: string, t: Task, cursor: number): vo
     const f = (key[3] ?? {}) as TaskFilter;
     if (page === undefined || inRead(page, cursor)) continue;
     if (!isPage(page) || f.under !== undefined || f.before !== undefined) {
-      void qc.invalidateQueries({ queryKey: key, exact: true });
+      reread(qc, { queryKey: key, exact: true });
       continue;
     }
     const has = page.items.some((x) => x.id === t.id);
@@ -189,7 +192,7 @@ function patchTaskLists(qc: QueryClient, d: string, t: Task, cursor: number): vo
 function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
   const p = data<{ proposal: Proposal }>(e).proposal;
   // A run asked on a task is a row of that task's timeline.
-  if (p.task) void qc.invalidateQueries({ queryKey: qk.task(d, p.task) });
+  if (p.task) reread(qc, { queryKey: qk.task(d, p.task) });
   for (const [key] of qc.getQueriesData({ queryKey: qk.hrs(d) })) {
     if (key.length === qk.hrs(d).length)
       edit<{ proposals: Proposal[] }>(
@@ -203,7 +206,7 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
         },
         e.cursor,
       );
-    else void qc.invalidateQueries({ queryKey: key, exact: true });
+    else reread(qc, { queryKey: key, exact: true });
   }
 }
 
@@ -211,11 +214,11 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
 function inbox({ qc, d }: Ctx, e: WireEvent) {
   const item = data<InboxItem>(e);
   // What waits on the founder is read from the unread inbox.
-  void qc.invalidateQueries({ queryKey: qk.resource(d, 'requests.pending') });
+  reread(qc, { queryKey: qk.resource(d, 'requests.pending') });
   for (const [key] of qc.getQueriesData({ queryKey: qk.inboxes(d) })) {
     if (key.length === qk.inboxes(d).length)
       edit<{ items: InboxItem[] }>(qc, key, (l) => ({ ...l, items: upsert(l.items, item, (x) => x.id === item.id, 'start') }), e.cursor);
-    else void qc.invalidateQueries({ queryKey: key, exact: true });
+    else reread(qc, { queryKey: key, exact: true });
   }
 }
 
@@ -228,7 +231,7 @@ export function applyEvent(c: Ctx, e: WireEvent): void {
 }
 
 /** A gap in the stream: everything the daemon described since the last cursor may have changed, so every active query reads again. */
-export const resync = (qc: QueryClient, d: string) => void qc.invalidateQueries({ queryKey: qk.all(d) });
+export const resync = (qc: QueryClient, d: string) => reread(qc, { queryKey: qk.all(d) });
 
 /**
  * The connection came back and the stream restarts at the newest event, so only what is open reads again (a query nobody watches is marked
