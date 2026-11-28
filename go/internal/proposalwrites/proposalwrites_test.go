@@ -152,7 +152,7 @@ func (r *rig) callHello(hello, method, params string) map[string]any {
 			s := rpc.NewServer(auth{}, "x", store.LatestVersion(), "network", func(string, ...any) {})
 			s.DB, s.Net, s.Names = r.db, phone{r.device}, teamtest.DB(r.t, r.home)
 			Register(s, r.e)
-			s.ServeNet(rpc.NewLineTransport(sv), "127.0.0.1", func() { sv.Close() })
+			s.ServeNet(rpc.NewLineTransport(sv), "127.0.0.1", "127.0.0.1", func() { sv.Close() })
 		} else {
 			r.srv.Serve(rpc.NewLineTransport(sv), 0)
 		}

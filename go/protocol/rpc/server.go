@@ -188,16 +188,16 @@ type Conn struct {
 	// cwd is the directory the last hello was sent from: where a person's agent names resolve (addr.Of).
 	cwd          string
 	refusalNoted map[string]bool
-	// Remote is the peer's host on the network listener, "" elsewhere.
-	Remote     string
-	closeFn    func()
-	device     string // the paired device this connection hello'd with
-	deviceName string
-	release    func()
-	wmu        sync.Mutex
-	done       chan struct{} // closed when the client is gone
-	waiting    sync.WaitGroup
-	reads      chan struct{} // a slot per read running beside the loop
+	// Remote is the peer's host on the network listener, "" elsewhere; Door is the IP of the listener's door it came through.
+	Remote, Door string
+	closeFn      func()
+	device       string // the paired device this connection hello'd with
+	deviceName   string
+	release      func()
+	wmu          sync.Mutex
+	done         chan struct{} // closed when the client is gone
+	waiting      sync.WaitGroup
+	reads        chan struct{} // a slot per read running beside the loop
 	// afterReply runs once the reply of the call in hand is sent; onClose when the connection ends.
 	afterReply, onClose []func()
 	// callName and callRID name the write in hand while its handler runs (see Effect); calls on a plain connection run one at a time,
@@ -263,15 +263,16 @@ func (c *Conn) AfterReply(f func()) { c.afterReply = append(c.afterReply, f) }
 func (c *Conn) Done() <-chan struct{} { return c.done }
 
 // Serve answers calls on tr until it ends. pid is the peer process on the local socket, 0 elsewhere.
-func (s *Server) Serve(tr Transport, pid int) { s.serve(tr, pid, "", nil) }
+func (s *Server) Serve(tr Transport, pid int) { s.serve(tr, pid, "", "", nil) }
 
-// ServeNet serves a connection of the network listener: remote is the peer's host, closeConn ends the connection.
-func (s *Server) ServeNet(tr Transport, remote string, closeConn func()) {
-	s.serve(tr, 0, remote, closeConn)
+// ServeNet serves a connection of the network listener: remote is the peer's host, door the IP of the door it came through, closeConn
+// ends the connection.
+func (s *Server) ServeNet(tr Transport, remote, door string, closeConn func()) {
+	s.serve(tr, 0, remote, door, closeConn)
 }
 
-func (s *Server) serve(tr Transport, pid int, remote string, closeConn func()) {
-	c := &Conn{srv: s, tr: tr, Pid: pid, Remote: remote, closeFn: closeConn, done: make(chan struct{}), reads: make(chan struct{}, ReadsBeside),
+func (s *Server) serve(tr Transport, pid int, remote, door string, closeConn func()) {
+	c := &Conn{srv: s, tr: tr, Pid: pid, Remote: remote, Door: door, closeFn: closeConn, done: make(chan struct{}), reads: make(chan struct{}, ReadsBeside),
 		calls: outCalls{prefix: "d"}}
 	defer func() {
 		c.calls.close()

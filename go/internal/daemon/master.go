@@ -106,9 +106,10 @@ func (d *Daemon) ensureOwn() error {
 	return joined.KeepOwn(d.cfg.Home, joined.Own{Token: token, Device: device})
 }
 
-// keepOwnDoor writes the door a pairing names into the master's own node row: where the owner's runners find it after a move.
+// keepOwnDoor writes the door a pairing names into the master's own node row, when it is open: where the owner's runners find it after a
+// move.
 func (d *Daemon) keepOwnDoor() error {
-	door, ok := d.net.pairDoor()
+	door, ok := d.net.door(d.net.defaultHost())
 	if !ok {
 		return nil
 	}
@@ -140,7 +141,7 @@ func OwnDoor(cfg Config) (*runner.Door, error) {
 	if !cfg.plain() {
 		n.src = &certSource{certFile: cfg.CertFile, keyFile: cfg.KeyFile}
 	}
-	hosts, specs, _, _, onlyPicked, chosen := n.wantAll()
+	hosts, specs, _, _, onlyPicked, chosen := n.wantAll(nil)
 	if onlyPicked {
 		hosts = hosts[:len(hosts)-1]
 	}

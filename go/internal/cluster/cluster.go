@@ -186,7 +186,7 @@ func (n *Node) start() error {
 		return err
 	}
 	defer log.Close()
-	args := append([]string{"-home", n.Home, "-socket", n.Socket, "-listen", n.Addr}, n.o.Flags...)
+	args := append([]string{"-home", n.Home, "-socket", n.Socket, "-listen", n.Addr, "-advertise", n.Addr}, n.o.Flags...)
 	cmd := exec.Command(filepath.Join(n.o.Bin, "handlined"), args...)
 	cmd.Env, cmd.Stdout, cmd.Stderr = n.env(), log, log
 	var lifeline io.Closer

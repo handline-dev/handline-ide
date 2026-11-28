@@ -111,7 +111,9 @@ func TestDevicesEventsReachAFounderSubscriber(t *testing.T) {
 		t.Fatalf("%v", ev)
 	}
 	dev := ev["data"].(map[string]any)
-	if dev["id"] != id || dev["name"] != "phone" || dev["role"] != "owner" || dev["connected"] != false || dev["last_seen"] != nil {
+	// pairing names the device.pair it redeemed, so the screen that made the code shows who joined
+	if dev["id"] != id || dev["name"] != "phone" || dev["role"] != "owner" || dev["connected"] != false || dev["last_seen"] != nil ||
+		dev["pairing"] == nil || dev["pairing"] != pr["pairing"] {
 		t.Fatalf("%v", dev)
 	}
 	f.say(`{"jsonrpc":"2.0","id":4,"method":"device.revoke","params":{"device":"` + id + `","request_id":"v1"}}`)

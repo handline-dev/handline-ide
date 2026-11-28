@@ -37,9 +37,12 @@ in `hello`.
 
 The listener is a set of doors, one per IP served, all on the same port, plus a plain loopback door for the desktop app:
 
-- While the `network_addresses` setting is unset, the doors are the `-listen` one and Handline's pick for pairing. Once set (a setting
-  the app writes from the hosts `connection.addresses` lists), it chooses the hosts served. The doors follow the setting and the machine's interfaces
-  (checked every 5 s) without a restart.
+- A door opens on demand: `device.pair` opens the door of the host it names (one of `connection.addresses`, else Handline's pick), and a
+  door stays open while a live code or a paired device names its host (a device paired before addresses were kept, and a joined
+  machine, also name `-listen`: the door the other machines find a new master on after a move).
+  With neither, only loopback listens, so macOS asks nothing until a person pairs. A code redeems only through the door it was made
+  for. The `network_addresses` setting, for tests and servers, serves the hosts it lists instead. The doors follow demand, the setting
+  and the machine's interfaces (checked every 5 s) without a restart.
 - **Tailscale** addresses (an address in 100.64.0.0/10 on `utun*` on macOS or `tailscale*` elsewhere; the range on any other
   interface does not count) are served plain HTTP, since the tailnet already encrypts. With no `-cert`/`-key`, `-listen :PORT` binds
   that interface's address, and the daemon refuses to start if there is none. When the tailnet has HTTPS on, the same door also
@@ -51,7 +54,7 @@ The listener is a set of doors, one per IP served, all on the same port, plus a 
   either changes, so a renewal needs no restart. Neither file is logged.
 - `-advertise HOST:PORT` is the address a pairing names when it differs from `-listen` (a host name, or a proxy in front).
 
-`device.pair` returns `{code, expires_at, fingerprint, web_link}`; `web_link` is `http(s)://HOST:PORT/#pair=CODE`, with
+`device.pair` returns `{code, pairing, expires_at, fingerprint, web_link}`, and `device.paired` names that `pairing` when its code is redeemed; `web_link` is `http(s)://HOST:PORT/#pair=CODE`, with
 `&fp=FINGERPRINT` on a self-made certificate. The host is Handline's pick unless a door is named: the Tailscale name, else the
 Tailscale IP, else the first Wi-Fi address. Pairing secrets and tokens are never logged.
 

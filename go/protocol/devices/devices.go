@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -77,17 +78,20 @@ type Store interface {
 }
 
 type code struct {
+	id      string // the pairing's id, which device.paired names so the screen that made the code sees who joined
 	expires time.Time
 	wrong   int
-	host    string // the host the pairing names, kept on the device it makes
-	person  string // who made it: the device it makes is theirs
+	host    string   // the host the pairing names, kept on the device it makes
+	ips     []string // the IPs of the door it was made for, the only ones it redeems through; none redeems through any
+	person  string   // who made it: the device it makes is theirs
 }
 
-// Door is one address a pairing can name: host:port, whether it is TLS and its certificate's fingerprint, and whether the web page is
-// served there.
+// Door is one address a pairing can name: host:port, whether it is TLS and its certificate's fingerprint, whether the web page is
+// served there, and the IPs its listeners bind.
 type Door struct {
 	Addr, Fingerprint string
 	TLS, Web          bool
+	IPs               []string
 }
 
 // Manager is the pairing state of one daemon. Pairing codes live in memory only: a restart voids them.
@@ -113,10 +117,13 @@ type Manager struct {
 	BeforeRevoke func(id string)
 	// PushPlatforms is the platforms the daemon has push credentials for; none is push off.
 	PushPlatforms []string
-	// Doors is the door a pairing names, Handline's pick; ok is false while no door is open. The daemon sets it.
-	Doors func() (d Door, ok bool)
-	// DoorFor is the door that serves host, one of connection.addresses; ok is false when no open door serves it. The daemon sets it.
+	// DefaultHost is the host a pairing names when it names none, Handline's pick. The daemon sets it.
+	DefaultHost func() string
+	// DoorFor is the door that serves host, one of connection.addresses, opened for it when none is; ok is false when none can be. A
+	// live code's host is in Hosts first, so the door it opens stays. The daemon sets it.
 	DoorFor func(host string) (d Door, ok bool)
+	// Changed, when set, is told that the hosts in demand may have changed: a code was used or a device revoked.
+	Changed func()
 	// Self is the master's own node id: its own device (EnsureOwn) is not listed, set or revoked, as no one paired it.
 	Self string
 }
@@ -159,24 +166,71 @@ func newCode() string {
 	return sb.String()
 }
 
-// Pair makes a one-time code that lives ttl, on the door device.pair picks (none before Doors is set), and its link.
+// Pair makes a one-time code that lives ttl on Handline's pick of door (none before DoorFor is set), and its link.
 func (m *Manager) Pair(ttl time.Duration) (c string, expires time.Time, link string) {
-	var door Door
-	if m.Doors != nil {
-		door, _ = m.Doors()
-	}
-	c, expires = m.PairAt(ttl, door, "")
+	c, expires, door, _, _ := m.PairOn(ttl, "", "")
 	return c, expires, WebLink(door, c)
 }
 
-// PairAt makes a one-time code for a device of person, paired on door.
-func (m *Manager) PairAt(ttl time.Duration, door Door, person string) (c string, expires time.Time) {
-	c = newCode()
+// PairOn makes a one-time code for a device of person on the door of host ("" for Handline's pick), opening it when none is. ok is
+// false, with no code made, when no door can serve host.
+func (m *Manager) PairOn(ttl time.Duration, host, person string) (c string, expires time.Time, door Door, pairing string, ok bool) {
+	if host == "" && m.DefaultHost != nil {
+		host = m.DefaultHost()
+	}
+	if m.DoorFor == nil {
+		c, expires, pairing = m.PairAt(ttl, Door{}, person)
+		return c, expires, Door{}, pairing, true
+	}
+	// The code is kept before its door is opened, so the door is in demand from the start and no relisten closes it in between.
+	c, expires, pairing = m.PairAt(ttl, Door{Addr: host}, person)
+	if door, ok = m.DoorFor(host); !ok {
+		m.dropCode(c)
+		return "", time.Time{}, Door{}, "", false
+	}
+	m.mu.Lock()
+	if live := m.codes[hashOf(c)]; live != nil {
+		live.host, live.ips = hostOf(door.Addr), door.IPs
+	}
+	m.mu.Unlock()
+	return c, expires, door, pairing, true
+}
+
+// PairAt makes a one-time code for a device of person, paired on door, and the pairing's id.
+func (m *Manager) PairAt(ttl time.Duration, door Door, person string) (c string, expires time.Time, pairing string) {
+	c, pairing = newCode(), "pair_"+random(6)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	expires = m.now().Add(ttl)
-	m.codes[hashOf(c)] = &code{expires: expires, host: hostOf(door.Addr), person: person}
-	return c, expires
+	m.codes[hashOf(c)] = &code{id: pairing, expires: expires, host: hostOf(door.Addr), ips: door.IPs, person: person}
+	return c, expires, pairing
+}
+
+func (m *Manager) dropCode(c string) {
+	m.mu.Lock()
+	delete(m.codes, hashOf(c))
+	m.mu.Unlock()
+}
+
+// Hosts is the host of each live code, which keeps its door open.
+func (m *Manager) Hosts() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now, out := m.now(), []string{}
+	for h, c := range m.codes {
+		if !now.Before(c.expires) {
+			delete(m.codes, h)
+			continue
+		}
+		out = append(out, c.host)
+	}
+	return out
+}
+
+func (m *Manager) changed() {
+	if m.Changed != nil {
+		m.Changed()
+	}
 }
 
 // WebLink is the pairing link: the browser page at door opened with the code, which it trades for a device token. A self-made
@@ -204,20 +258,31 @@ func pairingRefused() *rpc.Error {
 	return rpc.Refused("that pairing code is not valid", "pairing_code", "")
 }
 
-// Redeem trades a code for a device token, once. kind is what the client says it is, "" for nothing; node is a mac's or a server's node
-// id, whose node row the device makes on Off. remote is the caller's host: wrong tries are counted per host.
+// Redeem trades a code for a device token, once, on the local socket. kind is what the client says it is, "" for nothing; node is a
+// mac's or a server's node id, whose node row the device makes on Off. remote is the caller's host: wrong tries are counted per host.
 func (m *Manager) Redeem(c, name, kind, node, remote string) (token string, d Device, err error) {
-	token, d, _, err = m.RedeemReplacing(c, name, kind, node, remote, "")
+	token, d, _, _, err = m.RedeemReplacing(Redeeming{Code: c, Name: name, Kind: kind, Node: node, Remote: remote})
 	return token, d, err
 }
 
-// RedeemReplacing is Redeem for a client that held replaces for this daemon: when that is its person's device (no machine's), it is
-// revoked in the same write that adds the new one, and its connections close; replaced says whether it went.
-func (m *Manager) RedeemReplacing(c, name, kind, node, remote, replaces string) (token string, d Device, replaced bool, err error) {
-	token, d, replaced, err = m.redeem(c, name, kind, node, remote, replaces)
-	if err != nil || !replaced {
-		return token, d, replaced, err
+// Redeeming is one device.redeem: the code and what the client says it is, the caller's host, and the IP of the door it came through
+// ("" on the local socket, where any code redeems). Replaces is the device id the client held for this daemon before.
+type Redeeming struct {
+	Code, Name, Kind, Node, Remote, Door, Replaces string
+}
+
+// RedeemReplacing is Redeem through a door, for a client that may have held r.Replaces for this daemon: when that is its person's device
+// (no machine's), it is revoked in the same write that adds the new one, and its connections close; replaced says whether it went.
+// pairing is the id device.pair gave the code.
+func (m *Manager) RedeemReplacing(r Redeeming) (token string, d Device, pairing string, replaced bool, err error) {
+	token, d, pairing, replaced, err = m.redeem(r)
+	if err == nil {
+		m.changed()
 	}
+	if err != nil || !replaced {
+		return token, d, pairing, replaced, err
+	}
+	replaces := r.Replaces
 	m.mu.Lock()
 	closers := m.conns[replaces]
 	delete(m.conns, replaces)
@@ -225,44 +290,45 @@ func (m *Manager) RedeemReplacing(c, name, kind, node, remote, replaces string) 
 	for _, f := range closers {
 		f()
 	}
-	return token, d, true, nil
+	return token, d, pairing, true, nil
 }
 
-func (m *Manager) redeem(c, name, kind, node, remote, replaces string) (token string, d Device, replaced bool, err error) {
+func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, replaced bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
-	if until, locked := m.lockedTill[remote]; locked {
+	if until, locked := m.lockedTill[r.Remote]; locked {
 		if now.Before(until) {
-			return "", Device{}, false, rpc.Refused("too many wrong pairing codes from this address", "attempt_limit", "")
+			return "", Device{}, "", false, rpc.Refused("too many wrong pairing codes from this address", "attempt_limit", "")
 		}
-		delete(m.lockedTill, remote)
+		delete(m.lockedTill, r.Remote)
 	}
-	h := hashOf(strings.ToUpper(strings.TrimSpace(c)))
+	h := hashOf(strings.ToUpper(strings.TrimSpace(r.Code)))
 	live, ok := m.codes[h]
 	if ok && !now.Before(live.expires) {
 		delete(m.codes, h)
 		ok = false
 	}
-	if !ok {
-		m.wrongTry(remote, now)
-		return "", Device{}, false, pairingRefused()
+	// A code made for one door is wrong on any other: the same refusal, and it counts as a wrong try.
+	if !ok || r.Door != "" && len(live.ips) > 0 && !slices.Contains(live.ips, r.Door) {
+		m.wrongTry(r.Remote, now)
+		return "", Device{}, "", false, pairingRefused()
 	}
 	token = "hld_" + random(32)
-	d = Device{ID: "dev_" + random(6), Name: name, Created: now.Unix(), Address: live.host, Kind: kind, Person: live.person, Node: node}
-	if node != "" {
+	d = Device{ID: "dev_" + random(6), Name: r.Name, Created: now.Unix(), Address: live.host, Kind: r.Kind, Person: live.person, Node: r.Node}
+	if r.Node != "" {
 		d.Lending = "off"
 	}
-	if replaced, err = m.store.AddReplacing(d, hashOf(token), replaces); errors.Is(err, ErrAlreadyJoined) {
-		return "", Device{}, false, rpc.Refused(err.Error(), "already_joined", "")
+	if replaced, err = m.store.AddReplacing(d, hashOf(token), r.Replaces); errors.Is(err, ErrAlreadyJoined) {
+		return "", Device{}, "", false, rpc.Refused(err.Error(), "already_joined", "")
 	} else if errors.Is(err, ErrNoPerson) {
 		delete(m.codes, h)
-		return "", Device{}, false, pairingRefused()
+		return "", Device{}, "", false, pairingRefused()
 	} else if err != nil {
-		return "", Device{}, false, err
+		return "", Device{}, "", false, err
 	}
 	delete(m.codes, h)
-	return token, d, replaced, nil
+	return token, d, live.id, replaced, nil
 }
 
 // wrongTry counts a wrong code against every live code and the host. Called with m.mu held.
@@ -309,6 +375,9 @@ func (m *Manager) Revoke(id string) (bool, error) {
 	m.mu.Unlock()
 	for _, f := range closers {
 		f()
+	}
+	if found {
+		m.changed()
 	}
 	return found, err
 }

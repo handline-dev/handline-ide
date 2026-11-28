@@ -99,8 +99,7 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 	}
 	t.Cleanup(func() { os.RemoveAll(kimHome) })
 	kimNode, _ := joined.NodeID(kimHome, nil)
-	door, _ := master.dev.Doors()
-	code, _ := master.dev.PairAt(time.Minute, door, "p2")
+	code, _, door, _, _ := master.dev.PairOn(time.Minute, "", "p2")
 	uri := devices.WebLink(door, code)
 	km, err := hlclient.Join(kimHome, uri, "kim-box", "server", kimNode)
 	if err != nil {
