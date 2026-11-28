@@ -9,7 +9,7 @@ description: The hl commands an agent runs in Handline: chat, tasks, progress, p
 
 - `hl inbox [--all] [--wait]` your messages; `hl read <msg>` one whole; `hl chat search "<text>"` older ones.
 - `hl say <agent> "<text>"` a message; `hl withdraw <msg>` takes one back.
-- `hl team` who you can reach and what each is doing.
+- `hl team` who you can reach and what each is doing; `hl agent <name|workspace/name>` what one agent (a seat too) does now: state and since when, its tool, background work, task and turn.
 - `hl task show|list|board|new|comment|done|handoff|pass|back|edit|discard` tasks. A task you hold ends with `hl task done T<n> "<evidence>"` or `hl task handoff T<n> <agent> "<note>"`.
 - `hl task comment T<n> add "<text>" --turn human` puts a decision on the founder; `"@human ..."` first is news that moves no turn.
 - `hl progress --done N --of M "<what you are doing now>"` reports work in steps on the task.

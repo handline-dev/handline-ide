@@ -118,7 +118,7 @@ func (r *rig) runIn(stdin string, env []string, args ...string) (string, string,
 
 func TestAnUnknownCommandIsRefused(t *testing.T) {
 	r := newRig(t)
-	for _, args := range [][]string{{}, {"agent", "list"}, {"doctor"}} {
+	for _, args := range [][]string{{}, {"agents", "list"}, {"doctor"}} {
 		_, errs, code := r.run(nil, args...)
 		if code != 2 || !strings.Contains(errs, "commands:") {
 			t.Errorf("%v: %q (exit %d)", args, errs, code)
