@@ -1,6 +1,6 @@
 // A Requests row's answers: a proposal's Allow or Deny, a step-down offer's Yes or Not now, a warning's dismiss, or Later.
 import { classify, sentence, useProposals, useUnstall, useWrite, why } from '@handline/app-data';
-import type { PendingRequest } from '@handline/client';
+import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core';
 import { Play, RotateCw, X } from 'lucide-react';
 import { useState } from 'react';
@@ -48,7 +48,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   if (!later || p.kind === 'note') return null;
   return (
     <>
-      {p.kind === 'run' && p.task !== null && <RunButton task={p.task} />}
+      {p.kind === 'run' && p.task !== null && <RunButton task={p.task} kids={'drafts' in p ? (p as RequestsViewRow).drafts : undefined} />}
       <IconButton
         label="Dismiss until tomorrow 09:00"
         onClick={() => void act.later([{ keys: [turnKey(p)], later }], tomorrowAt9(Date.now()))}

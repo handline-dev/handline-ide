@@ -9,10 +9,6 @@ export type LaterAt = { until: string } | { after_task: number };
 export const laterKey = (p: PendingRequest): string | null =>
   p.source && p.id && p.source !== 'prompt' && p.source !== 'proposal' ? `${p.source}:${p.id}` : null;
 
-/** Whether the deferral still holds at `now`: its time is ahead, or its task is still open (`open` says which tasks are). */
-export const laterHolds = (l: LaterAt | null | undefined, now: number, open: (task: number) => boolean): boolean =>
-  !!l && ('until' in l ? Date.parse(l.until) > now : open(l.after_task));
-
 const at = (d: Date, hour: number): Date => (d.setHours(hour, 0, 0, 0), d);
 
 /** Tomorrow 09:00 from `now`, as an ISO time. */

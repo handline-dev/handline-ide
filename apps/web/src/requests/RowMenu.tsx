@@ -1,8 +1,8 @@
 // What a right-click on a row of Requests offers, and what can be done to several picked rows at once. Only what is easy to undo
 // goes at once (seen, later, give back, done); a discard, of one row or several, is asked for one reason and confirmed.
-import { bulkNames, bulkOf, foundersTurn, laterChoices, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core';
-import { useNameOf, useProposals, useTaskActions, useTasks, useWrite } from '@handline/app-data';
-import { useMe } from '@handline/app-react';
+import { bulkNames, bulkOf, laterChoices, laterKey, pickGroup, pickRange, type Picked } from '@handline/app-core';
+import { useNameOf, useTaskActions, useWrite } from '@handline/app-data';
+import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Ban, Check, Clock, Eye, MessageSquare, Undo2, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { chatOf } from '#src/layout/kinds.tsx';
@@ -107,11 +107,11 @@ export function PickProvider({ children }: { children: ReactNode }) {
 }
 export const usePick = () => useContext(PickCtx);
 
-/** The tasks whose top turn the founder holds: only there does Give back pass a turn, and not end an agent's. */
-function useMyTurns(): ReadonlySet<number> {
-  const me = useMe();
-  return new Set((useTasks({}).data?.items ?? []).filter((t) => foundersTurn(t, me)).map((t) => t.id));
-}
+/** A Requests row as requests.view gives it: the fields its menu needs come with it. */
+const viewRow = (p: PendingRequest | undefined) => p as RequestsViewRow | undefined;
+/** The tasks whose top turn the founder holds, among these rows: only there does Give back pass a turn, and not end an agent's. */
+const myTurns = (rows: Picked[]): ReadonlySet<number> =>
+  new Set(rows.flatMap((x) => (x.p?.task != null && viewRow(x.p)?.my_turn ? [x.p.task] : [])));
 
 /** The writes behind the menu: each runs on every row given, dims those rows until all land, and says in a toast when one fails. */
 export function useRowActions() {
@@ -142,14 +142,13 @@ export function useRowActions() {
   };
   type On = { keys: string[]; task: number };
   const decide = useWrite('proposal.decide');
-  const listed = useProposals().data?.proposals ?? [];
   return {
-    /** Each proposal answered; an Allow names the subject proposal.list showed, as the row's own Allow does. */
-    answer: (on: { keys: string[]; proposal: number }[], decision: 'approve' | 'reject') =>
+    /** Each proposal answered; an Allow names the subject its row showed, as the row's own Allow does. */
+    answer: (on: { keys: string[]; proposal: number; p?: PendingRequest }[], decision: 'approve' | 'reject') =>
       all(
         decision === 'approve' ? 'allowed' : 'denied',
         on.map((x) => {
-          const subject = listed.find((l) => Number(l.id) === x.proposal)?.subject;
+          const subject = viewRow(x.p)?.proposal?.subject;
           return {
             keys: x.keys,
             run: () => decide.mutateAsync({ proposal: x.proposal, decision, ...(decision === 'approve' && subject ? { subject } : {}) }),
@@ -224,7 +223,8 @@ function LaterItems({ onPick }: { onPick: (until: string) => void }) {
 function useBulk() {
   const pick = usePick();
   const act = useRowActions();
-  const b = bulkOf([...(pick?.picked.values() ?? [])], useMyTurns());
+  const picked = [...(pick?.picked.values() ?? [])];
+  const b = bulkOf(picked, myTurns(picked));
   const name = bulkNames(b);
   // Done, the picks keep only the rows that failed; backing out of a cancel's questions keeps them all.
   const then = (run: Promise<string[] | null>) => void run.then((failed) => failed && pick?.keep(new Set(failed)));
@@ -366,13 +366,12 @@ export function RowMenu({
   const nameOf = useNameOf();
   const pick = usePick();
   const act = useRowActions();
-  const mine = useMyTurns();
   const many = !!pick && pick.picked.size > 1 && pick.picked.has(row.key);
   const { p, r, key } = row;
   const task = p?.task ?? r?.task ?? null;
   const later = p ? laterKey(p) : null;
   const who = p?.agent ?? r?.now ?? r?.agent;
-  const giveBack = !!p && task !== null && mine.has(task);
+  const giveBack = !!p && task !== null && !!viewRow(p)?.my_turn;
   const seen = !!r && task !== null && !!r.ended && !r.ended.seen;
   const close = !!r && task !== null && !r.ended;
   const acts = giveBack || !!later || seen || close;

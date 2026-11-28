@@ -7,6 +7,8 @@ vi.mock('#src/requests/data.ts', () => ({
   useRequests: () => ({ loaded: true, failed: false, turn: [], notes: [], later: [], unseen: [] }),
 }));
 vi.mock('#src/requests/ServiceRow.tsx', () => ({ useServiceDown: () => false }));
+vi.mock('@handline/app-react', () => ({ useStore: () => ({ client: { onEvent: () => () => {} } }) }));
+vi.mock('#src/ui/refs.tsx', () => ({ useRefs: () => (t: string) => t }));
 
 const { RequestsAcross, useAllRequests } = await import('#src/requests/shared.tsx');
 

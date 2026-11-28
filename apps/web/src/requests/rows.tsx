@@ -1,6 +1,6 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
-import { useNameOf, useProposals, useWrite } from '@handline/app-data';
-import type { PendingRequest } from '@handline/client';
+import { useNameOf, useRead, useWrite } from '@handline/app-data';
+import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core';
 import type { HardDrive } from 'lucide-react';
 import {
@@ -284,7 +284,10 @@ export function TurnLine({
   const cluster = useCluster();
   const daemon = p.kind === 'warning' || p.agent === null;
   // A proposal is called by what it does, under it its reason; the daemon's title is `<kind> <agent>`.
-  const proposal = useProposals().data?.proposals.find((x) => p.source === 'proposal' && String(x.id) === p.id);
+  // A Requests row carries its proposal; a row from elsewhere (a workspace page) reads it.
+  const carried = 'proposal' in p ? (p as RequestsViewRow).proposal : undefined;
+  const listed = useRead('proposal.list', {}, { enabled: carried === undefined && p.source === 'proposal' }).data?.proposals;
+  const proposal = carried ?? listed?.find((x) => p.source === 'proposal' && String(x.id) === p.id);
   const opens = turnOpens(p, proposal?.requested_by !== 'human' ? proposal?.requested_by : null);
   const login = p.warning?.kind === 'login' ? p.warning.account : undefined;
   // A notice asks nothing: opening it is reading it, so it goes, as a note does once read.

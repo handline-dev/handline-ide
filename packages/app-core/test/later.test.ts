@@ -1,30 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { laterChoices, laterHolds, laterWords } from '#src/later.ts';
-
-test('a deferral holds until its time passes or its task ends', () => {
-  const now = Date.parse('2026-10-30T12:00:00Z');
-  assert.equal(
-    laterHolds({ until: '2026-10-30T15:00:00Z' }, now, () => false),
-    true,
-  );
-  assert.equal(
-    laterHolds({ until: '2026-10-30T11:00:00Z' }, now, () => true),
-    false,
-  );
-  assert.equal(
-    laterHolds({ after_task: 9 }, now, (t) => t === 9),
-    true,
-  );
-  assert.equal(
-    laterHolds({ after_task: 9 }, now, () => false),
-    false,
-  );
-  assert.equal(
-    laterHolds(null, now, () => true),
-    false,
-  );
-});
+import { laterChoices, laterWords } from '#src/later.ts';
 
 test('the menu offers the afternoon only before 15:00, then tomorrow and next Monday at 09:00', () => {
   const morning = new Date(2026, 9, 30, 10).getTime(); // a Friday
