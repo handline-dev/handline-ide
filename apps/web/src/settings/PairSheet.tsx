@@ -3,13 +3,14 @@ import { countdown } from '#src/format/time.ts';
 // address); Next makes a code for it, and the sheet shows the link, its QR and the code with its expiry. A Wi-Fi link is for another Mac's app only, which pins its
 // certificate, so it gets no QR: no phone can open it. The sheet closes with a notice when the device that used the code appears.
 import qrcode from 'qrcode-generator';
-import { RotateCw } from 'lucide-react';
+import { Globe, Laptop, RotateCw, Smartphone } from 'lucide-react';
+import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useDevices } from '#src/settings/data/devices.ts';
 import { usePair, type Pairing } from '#src/settings/data/pair.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { ChoiceList } from '#src/ui/ChoiceList.tsx';
-import { useRead } from '@handline/app-data';
+import { useRead, useWrite } from '@handline/app-data';
 import { Secret } from '#src/ui/Secret.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -41,13 +42,14 @@ const TAILSCALE = 'Tailscale';
 function useHosts() {
   const read = useRead('connection.addresses', {}).data;
   const all = (read?.addresses ?? []).filter((a) => !read?.network_addresses || a.listening);
-  // Its IP, or its name when only the name is listed.
-  const ts = all.find((a) => a.kind === 'tailscale') ?? all.find((a) => a.kind === 'tailscale_name');
+  // Its MagicDNS name when it has one (the link another device opens by name), else its IP.
+  const ts = all.find((a) => a.kind === 'tailscale_name') ?? all.find((a) => a.kind === 'tailscale');
   const rest = all.filter((a) => a.kind !== 'tailscale' && a.kind !== 'tailscale_name');
   const listed = ts ? [ts, ...rest] : rest;
   // The network port each is on (en0, utun3), for whoever needs to tell them apart.
   const ports = new Map(listed.map((a) => [a.host, a.interface]));
-  return { ts: ts?.host, hosts: listed.map((a) => a.host), ports };
+  const local = new Set(listed.filter((a) => a.kind === 'lan' || a.kind === 'mdns').map((a) => a.host));
+  return { ts: ts?.host, hosts: listed.map((a) => a.host), ports, local };
 }
 
 /** How to set up Tailscale, in a popup: the dimmed Tailscale row opens it while this Mac has none. */
@@ -70,11 +72,10 @@ const openTailscaleGuide = () =>
 /** Step one: the address the device connects to, each by its IP; Tailscale's carries a badge. Without Tailscale its row is dimmed
  *  and opens how to set it up. */
 function Hosts({ value, onPick }: { value: string; onPick: (host: string) => void }) {
-  const { ts, hosts, ports } = useHosts();
+  const { ts, hosts, ports, local } = useHosts();
   const options = ts ? hosts : [...hosts, TAILSCALE];
   return (
     <div className="flex min-h-40 flex-col gap-3">
-      <span className="text-sm">Which address should the device connect to?</span>
       <ChoiceList
         label="Address"
         value={value}
@@ -82,12 +83,44 @@ function Hosts({ value, onPick }: { value: string; onPick: (host: string) => voi
           value: h,
           label: h === TAILSCALE ? '–' : h,
           badges: [ports.get(h), h === ts || h === TAILSCALE ? 'tailscale' : ''].filter((b): b is string => !!b),
-          aside: h === TAILSCALE ? 'not set up' : undefined,
+          aside: h === TAILSCALE ? 'not set up' : <Clients local={local.has(h)} />,
           dim: h === TAILSCALE,
         }))}
         onPick={(h) => (h === TAILSCALE ? openTailscaleGuide() : onPick(h))}
       />
     </div>
+  );
+}
+
+/** Who can connect on an address: on a local one only another Mac's app, which pins Handline's own certificate. */
+const CLIENTS = [
+  { icon: Globe, name: 'Web', off: "A browser trusts only a real certificate; this address has Handline's own" },
+  { icon: Laptop, name: 'Mac app', off: '' },
+  { icon: Smartphone, name: 'Phone app', off: 'The phone app does not pin a certificate yet' },
+] as const;
+
+function Clients({ local }: { local: boolean }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      {CLIENTS.map(({ icon: Icon, name, off }) => {
+        const no = local && !!off;
+        return (
+          <HoverCard
+            key={name}
+            side="top"
+            trigger={
+              <span aria-label={`${name}: ${no ? 'no' : 'yes'}`} className={`relative ${no ? 'text-muted' : 'text-fg'}`}>
+                <Icon size={14} />
+                {/* Off is struck through, not only greyed. */}
+                {no && <span className="absolute top-1/2 left-0 h-px w-full -rotate-45 bg-current" aria-hidden />}
+              </span>
+            }
+          >
+            <p className="max-w-64 text-xs">{no ? `${name}: ${off}` : `${name} can connect`}</p>
+          </HoverCard>
+        );
+      })}
+    </span>
   );
 }
 
@@ -145,14 +178,13 @@ function Sheet({ close }: { close: () => void }) {
       },
       () => undefined,
     );
-  // Step one picks the address; Next makes the code for it. Until a pick, Tailscale or else the first address.
-  const { hosts } = useHosts();
-  const [picked, setPicked] = useState<string | null>(null);
-  const host = picked ?? hosts[0] ?? '';
+  // Step one lists the addresses; picking one makes the code for its door.
+  const [host, setHost] = useState('');
   const [step, setStep] = useState<'address' | 'code'>('address');
-  const next = () => {
+  const pick = (h: string) => {
+    setHost(h);
     setStep('code');
-    make(host);
+    make(h);
   };
 
   useEffect(() => {
@@ -163,12 +195,9 @@ function Sheet({ close }: { close: () => void }) {
     return () => clearInterval(t);
   }, [invite]);
 
+  // A device that used the code shows here at once, with Remove in case it was not the one meant.
   const joined = devices.rows.find((d) => !d.master && !known.has(d.id));
-  useEffect(() => {
-    if (!joined) return;
-    toast(`${joined.name} connected.`);
-    close();
-  }, [joined]); // eslint-disable-line react-hooks/exhaustive-deps -- once per new device
+  const revoke = useWrite('device.revoke');
 
   const expired = invite !== null && left === 0;
   const footer = (
@@ -184,10 +213,8 @@ function Sheet({ close }: { close: () => void }) {
         </Button>
       )}
       {step === 'address' ? (
-        <Button variant="primary" onClick={next} disabled={!host}>
-          Next
-        </Button>
-      ) : invite || !pair.error ? (
+        <Button onClick={close}>Cancel</Button>
+      ) : joined || invite || !pair.error ? (
         <Button variant={expired ? 'secondary' : 'primary'} onClick={close}>
           Done
         </Button>
@@ -201,9 +228,24 @@ function Sheet({ close }: { close: () => void }) {
   return (
     <ModalFrame title="Connect a device" size="lg" onClose={close} footer={footer}>
       {step === 'address' ? (
-        <Hosts value={host} onPick={setPicked} />
+        <Hosts value={host} onPick={pick} />
+      ) : joined ? (
+        <div role="status" className="flex min-h-40 items-center gap-3 text-sm">
+          <span className="font-medium">{joined.name} joined</span>
+          <Button
+            busy={revoke.isPending}
+            onClick={() =>
+              revoke.mutate({ device: joined.id }, { onSuccess: close, onError: (e) => toast(String(e), { tone: 'warning' }) })
+            }
+          >
+            Remove
+          </Button>
+        </div>
       ) : invite && !pair.error ? (
-        <Invite invite={invite} left={left} renew={expired && !pair.pending ? () => make(host) : null} />
+        <div className="flex flex-col gap-3">
+          <span className="text-xs text-muted">{host}</span>
+          <Invite invite={invite} left={left} renew={expired && !pair.pending ? () => make(host) : null} />
+        </div>
       ) : (
         <div className="flex min-h-40 flex-col justify-center gap-2 text-sm">
           {pair.error ? (

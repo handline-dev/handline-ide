@@ -43,8 +43,7 @@
   "apps/web/src/settings/MachineSections.tsx": ["The daemon has not reported the machine yet.", "No agent is running."],
   "apps/web/src/settings/PairSheet.tsx": [
     "on this Mac and on the device, and sign in to the same account on both.",
-    "Open Connect a device again: its Tailscale address is then a choice.",
-    "Which address should the device connect to?"
+    "Open Connect a device again: its Tailscale address is then a choice."
   ],
   "apps/web/src/settings/ProjectWorktrees.tsx": [
     "Delete an agent's worktree when it sleeps",
