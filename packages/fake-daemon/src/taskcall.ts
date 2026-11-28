@@ -39,8 +39,6 @@ export function taskCall(
       }
       case 'task.seen':
         return (tasks.seen(p), ok('Marked seen.'));
-      case 'requests.pending':
-        return tasks.pending();
       case 'lessons.list':
         // human is the founder, whose preferences are kept under their key (p1, as names.list has it)
         return tasks.lessonsOf(p.agent === 'human' ? 'p1' : typeof p.agent === 'string' && p.agent ? p.agent : person);

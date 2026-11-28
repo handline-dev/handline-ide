@@ -1,6 +1,6 @@
 // Which area of the fake daemon answers a method: the first module that owns it. A new method goes in its area's file and, if it is a new
 // area, in the list here; daemon.ts is not touched.
-import { requestsView } from '#src/requestsview.ts';
+import { pendingNow, requestsView } from '#src/requestsview.ts';
 import type { Actor, Role, Topic } from '@handline/contract';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAgentContext } from '#src/agentcontext.ts';
@@ -91,6 +91,7 @@ const AREAS: Area[] = [
   (d, _c, method) => screenCall(method, d.iso()),
   (d, _c, method, p) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
   (d, _c, method, p) => (method === 'requests.view' ? { value: requestsView(d, p) } : null),
+  (d, _c, method) => (method === 'requests.pending' ? { value: pendingNow(d) } : null),
   (d, _c, method, p, ok) => (d.requests.owns(method) ? { value: d.requests.call(method, p, ok) } : null),
   (d, _c, method, p, ok) => (method === 'attachment.remove' ? { value: removeAttachment(d, p, ok) } : null),
   (d, _c, method, p, ok) => (method.startsWith('attachment.') ? { value: d.uploads.call(method, p, ok) } : null),

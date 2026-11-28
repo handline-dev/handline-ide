@@ -185,7 +185,6 @@ const BASIC = new Set([
   'task.get',
   'task.comment.recipients',
   'task.seen',
-  'requests.pending',
   'warning.dismiss',
   'lessons.list',
   'lesson.remove',

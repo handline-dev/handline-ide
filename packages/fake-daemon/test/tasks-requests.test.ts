@@ -138,7 +138,7 @@ test('a run row leaves when its draft is discarded', async () => {
   s.client.close();
 });
 
-test('requests.view answers the turn, the rows put off and the counts in one read', async () => {
+test('requests.view answers the turn, the rows put off and the counts in one read, and requests.pending agrees', async () => {
   const s = setup({ client: 'boss' });
   s.daemon.tasks.verbs = true;
   await s.client.start();
@@ -148,10 +148,41 @@ test('requests.view answers the turn, the rows put off and the counts in one rea
   assert.deepEqual([view.later, typeof view.decided_more], [[], 'boolean']);
   const first = view.turn.find((r) => r.source && r.source !== 'proposal' && r.source !== 'prompt' && r.id);
   assert.ok(first, 'the fixtures hold a row that can be put off');
+  const key = `${first.source}:${first.id}`;
   const until = new Date(Date.now() + 3_600_000).toISOString();
-  await s.client.call('prefs.set', { changes: { nav: { later: { [`${first.source}:${first.id}`]: { until } } } }, request_id: 'l1' });
+  await s.client.call('prefs.set', { changes: { nav: { later: { [key]: { until } } } }, request_id: 'l1' });
   const put = await s.client.call('requests.view', {});
   assert.deepEqual([put.later.map((r) => [r.id, r.later]), put.counts.turn], [[[first.id, { until }]], view.counts.turn - 1]);
+  const held = await s.client.call('requests.pending', {});
+  assert.deepEqual(
+    [held.counts.answer, held.answer.some((r) => r.source === first.source && r.id === first.id), 'later' in held],
+    [put.counts.turn, false, false],
+  );
+  const past = new Date(Date.now() - 1000).toISOString();
+  await s.client.call('prefs.set', { changes: { nav: { later: { [key]: { until: past } } } }, request_id: 'l2' });
+  const back = await s.client.call('requests.pending', {});
+  assert.deepEqual([back.counts.answer, (await s.client.call('requests.view', {})).later], [pending.counts.answer, []]);
   await assert.rejects(s.client.call('requests.view', { decided_limit: 0 }));
+  s.client.close();
+});
+
+test('a note is news, never put off: it stays in requests.pending while a later is set on it', async () => {
+  const s = setup({ client: 'boss' });
+  s.daemon.tasks.verbs = true;
+  await s.client.start();
+  const agent = second(s.daemon, s.net, { role: 'agent', client: ARCH });
+  await agent.start();
+  const task = (await s.client.call('task.new', { owner: ARCH, title: 'work', body: 'b', request_id: 'n1' })).task as number;
+  await agent.call('task.comment.add', { task, text: '<@human> heads up', request_id: 'n2' });
+  const note = (await s.client.call('requests.pending', {})).answer.find((r) => r.kind === 'note' && r.task === task);
+  assert.ok(note?.source && note.id, 'the comment is a note');
+  const until = new Date(Date.now() + 3_600_000).toISOString();
+  await s.client.call('prefs.set', { changes: { nav: { later: { [`${note.source}:${note.id}`]: { until } } } }, request_id: 'n3' });
+  const held = await s.client.call('requests.pending', {});
+  assert.deepEqual(
+    [held.answer.some((r) => r.kind === 'note' && r.task === task), (await s.client.call('requests.view', {})).later],
+    [true, []],
+  );
+  agent.close();
   s.client.close();
 });

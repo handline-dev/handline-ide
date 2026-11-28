@@ -10,18 +10,41 @@ const SETTLED = new Set(['approved', 'rejected', 'apply_failed']);
 type Later = { until?: string; after_task?: number };
 
 /** Whether the deferral still holds at `now`: its time is ahead, or its task is open. */
-const holds = (l: Later | undefined, now: string, open: (task: number) => boolean): boolean =>
-  !!l && (l.until ? Date.parse(l.until) > Date.parse(now) : l.after_task ? open(l.after_task) : false);
+const holds = (l: Later, now: string, open: (task: number) => boolean): boolean =>
+  l.until ? Date.parse(l.until) > Date.parse(now) : l.after_task ? open(l.after_task) : false;
+
+const openOf = (tasks: Task[]) => (id: number) => tasks.some((t) => t.id === id && t.state !== 'done' && t.state !== 'discarded');
+
+/** requests.pending's rows split as the daemon splits them: a row put off while its later holds leaves the answer and its count for
+ * `later`; a note is news and is never put off. */
+function split(d: ModuleHost) {
+  const later = ((d.admin.prefs.call('prefs.get', {}, () => ({})) as Prefs).nav.later ?? {}) as unknown as Record<string, Later>;
+  const open = openOf(d.tasks.list({ all: true, limit: 500 }).items as Task[]);
+  const now = d.iso();
+  const p = d.tasks.pending();
+  const answer: Pending[] = [];
+  const put: (Pending & { later: Later })[] = [];
+  for (const r of p.answer) {
+    const back = r.kind !== 'note' && r.source && r.id ? later[`${r.source}:${r.id}`] : undefined;
+    if (back && holds(back, now, open)) put.push({ ...r, later: back });
+    else answer.push(r);
+  }
+  return { ...p, answer, later: put, counts: { ...p.counts, answer: p.counts.answer - put.length } };
+}
+
+/** requests.pending: the split's answer and counts, without the later rows requests.view alone shows. */
+export function pendingNow(d: ModuleHost): unknown {
+  const { later: _, ...p } = split(d);
+  return p;
+}
 
 export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown {
   const limit = p.decided_limit ?? 10;
   if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 200)
     throw invalidParams('decided_limit is a number from 1 to 200', 'decided_limit');
-  const later = ((d.admin.prefs.call('prefs.get', {}, () => ({})) as Prefs).nav.later ?? {}) as unknown as Record<string, Later>;
   const tasks = d.tasks.list({ all: true, limit: 500 }).items as Task[];
-  const open = (id: number) => tasks.some((t) => t.id === id && t.state !== 'done' && t.state !== 'discarded');
+  const open = openOf(tasks);
   const proposals = d.script.proposals.proposals;
-  const now = d.iso();
   const row = (r: Pending, back?: Later) => {
     const t = r.task === null ? undefined : tasks.find((x) => x.id === r.task);
     const top = t?.turns?.at(-1);
@@ -34,14 +57,9 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       ...(back && { later: back }),
     };
   };
-  const turn: ReturnType<typeof row>[] = [];
-  const put: ReturnType<typeof row>[] = [];
-  for (const r of d.tasks.pending().answer) {
-    if (r.kind === 'note') continue;
-    const back = r.source && r.id ? later[`${r.source}:${r.id}`] : undefined;
-    if (holds(back, now, open)) put.push(row(r, back));
-    else turn.push(row(r));
-  }
+  const pending = split(d);
+  const turn = pending.answer.filter((r) => r.kind !== 'note').map((r) => row(r));
+  const put = pending.later.map((r) => row(r, r.later));
   const page = d.tasks.list({ decided_since: new Date(0).toISOString(), order: 'decided', limit }) as { items: Task[]; more?: boolean };
   const decided = page.items.flatMap((t) =>
     t.decided
