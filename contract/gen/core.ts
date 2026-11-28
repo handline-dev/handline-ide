@@ -1081,7 +1081,7 @@ export interface CoreMethods {
       disk_free_bytes: number;
       disk_total_bytes: number;
     };
-    /** Every running process on the machine, owned or not, so the agents' and the unowned figures add up to it. */
+    /** Every running process on the machine. The agents, handline and other add up to it, within rounding: each running process is in exactly one of them. */
     total: {
       /** Summed CPU of the running processes, in percent of one core. */
       cpu_pct: number;
@@ -1128,14 +1128,15 @@ export interface CoreMethods {
         sampled: string;
       }[];
     }[];
-    unowned: {
+    /** Handline's own processes no agent owns: the daemon and what descends from it (the terminal server it starts included), and the desktop app the daemon runs from with its helpers and descendants. */
+    handline: {
       /** Summed CPU of the running processes, in percent of one core. */
       cpu_pct: number;
       /** Summed resident memory. */
       rss_bytes: number;
       /** How many are running. */
       processes: number;
-      /** The heaviest 20 running processes no agent owns. */
+      /** Its heaviest 20 running processes. */
       top: {
         /** Process id. */
         pid: number;
@@ -1159,7 +1160,39 @@ export interface CoreMethods {
         sampled: string;
       }[];
     };
-    /** Every process an agent owns, ended ones included, then the heaviest unowned ones. */
+    /** Every other running process: neither an agent's nor Handline's. */
+    other: {
+      /** Summed CPU of the running processes, in percent of one core. */
+      cpu_pct: number;
+      /** Summed resident memory. */
+      rss_bytes: number;
+      /** How many are running. */
+      processes: number;
+      /** Its heaviest 20 running processes. */
+      top: {
+        /** Process id. */
+        pid: number;
+        /** Parent process id (1 once it was reparented to init). */
+        ppid: number;
+        /** The agent that started it; null when none owns it. */
+        agent: string | null;
+        /** How the owner was found: env, the agent's name in the process's own environment (HANDLINE_AGENT, which survives a child reparented to init); tree, a descendant of the agent's terminal pane or of an owned process, for a process that cleared its environment. null when unowned. */
+        found_by: ("env" | "tree") | null;
+        /** The command and its first arguments, clipped to 120 characters. */
+        command: string;
+        /** When the process began. */
+        started: string;
+        /** CPU in percent of one core over the time between its last two samples (a process first seen is its CPU time over its age). */
+        cpu_pct: number;
+        /** Resident memory. */
+        rss_bytes: number;
+        /** false: it ended after `sampled`, and this is its last row, kept for 15 minutes. */
+        running: boolean;
+        /** The sample this row is from. */
+        sampled: string;
+      }[];
+    };
+    /** Every process an agent owns, ended ones included, then the heaviest of handline, then the heaviest of other. */
     processes: {
       /** Process id. */
       pid: number;

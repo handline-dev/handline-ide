@@ -5155,7 +5155,7 @@
   },
   {
    "name": "load.get",
-   "summary": "What every process on this machine uses and whose it is: per agent (CPU, memory, process count, heaviest processes), per process, and the machine's totals; with `minutes`, each agent's per-minute series. Read only; no limit is applied from it.",
+   "summary": "What every process on this machine uses and whose it is: per agent, then Handline's own and the rest of the machine (CPU, memory, process count, heaviest processes), per process, and the machine's totals; with `minutes`, each agent's per-minute series. Read only; no limit is applied from it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -5269,7 +5269,7 @@
           "rss_bytes",
           "processes"
          ],
-         "description": "Every running process on the machine, owned or not, so the agents' and the unowned figures add up to it."
+         "description": "Every running process on the machine. The agents, handline and other add up to it, within rounding: each running process is in exactly one of them."
         },
         "agents": {
          "type": "array",
@@ -5401,7 +5401,7 @@
          },
          "description": "Agents with a process running or ended in the last 15 minutes, the heaviest first."
         },
-        "unowned": {
+        "handline": {
          "type": "object",
          "additionalProperties": false,
          "properties": {
@@ -5500,7 +5500,7 @@
              "sampled"
             ]
            },
-           "description": "The heaviest 20 running processes no agent owns."
+           "description": "Its heaviest 20 running processes."
           }
          },
          "required": [
@@ -5508,7 +5508,118 @@
           "rss_bytes",
           "processes",
           "top"
-         ]
+         ],
+         "description": "Handline's own processes no agent owns: the daemon and what descends from it (the terminal server it starts included), and the desktop app the daemon runs from with its helpers and descendants."
+        },
+        "other": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "cpu_pct": {
+           "type": "number",
+           "description": "Summed CPU of the running processes, in percent of one core."
+          },
+          "rss_bytes": {
+           "type": "integer",
+           "minimum": 0,
+           "description": "Summed resident memory."
+          },
+          "processes": {
+           "type": "integer",
+           "minimum": 0,
+           "description": "How many are running."
+          },
+          "top": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+             "pid": {
+              "type": "integer",
+              "description": "Process id."
+             },
+             "ppid": {
+              "type": "integer",
+              "description": "Parent process id (1 once it was reparented to init)."
+             },
+             "agent": {
+              "oneOf": [
+               {
+                "type": "string"
+               },
+               {
+                "type": "null"
+               }
+              ],
+              "description": "The agent that started it; null when none owns it."
+             },
+             "found_by": {
+              "oneOf": [
+               {
+                "type": "string",
+                "enum": [
+                 "env",
+                 "tree"
+                ]
+               },
+               {
+                "type": "null"
+               }
+              ],
+              "description": "How the owner was found: env, the agent's name in the process's own environment (HANDLINE_AGENT, which survives a child reparented to init); tree, a descendant of the agent's terminal pane or of an owned process, for a process that cleared its environment. null when unowned."
+             },
+             "command": {
+              "type": "string",
+              "description": "The command and its first arguments, clipped to 120 characters."
+             },
+             "started": {
+              "type": "string",
+              "format": "date-time",
+              "description": "When the process began."
+             },
+             "cpu_pct": {
+              "type": "number",
+              "description": "CPU in percent of one core over the time between its last two samples (a process first seen is its CPU time over its age)."
+             },
+             "rss_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Resident memory."
+             },
+             "running": {
+              "type": "boolean",
+              "description": "false: it ended after `sampled`, and this is its last row, kept for 15 minutes."
+             },
+             "sampled": {
+              "type": "string",
+              "format": "date-time",
+              "description": "The sample this row is from."
+             }
+            },
+            "required": [
+             "pid",
+             "ppid",
+             "agent",
+             "found_by",
+             "command",
+             "started",
+             "cpu_pct",
+             "rss_bytes",
+             "running",
+             "sampled"
+            ]
+           },
+           "description": "Its heaviest 20 running processes."
+          }
+         },
+         "required": [
+          "cpu_pct",
+          "rss_bytes",
+          "processes",
+          "top"
+         ],
+         "description": "Every other running process: neither an agent's nor Handline's."
         },
         "processes": {
          "type": "array",
@@ -5591,7 +5702,7 @@
            "sampled"
           ]
          },
-         "description": "Every process an agent owns, ended ones included, then the heaviest unowned ones."
+         "description": "Every process an agent owns, ended ones included, then the heaviest of handline, then the heaviest of other."
         },
         "sampling": {
          "type": "object",
@@ -5669,7 +5780,8 @@
         "machine",
         "total",
         "agents",
-        "unowned",
+        "handline",
+        "other",
         "processes",
         "sampling"
        ]

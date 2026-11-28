@@ -1,7 +1,7 @@
 // Package procload knows every process on the machine and whose it is: the agent that started it, found by the HANDLINE_AGENT in the
 // process's environment (which survives a child that daemonizes and is reparented to init) or, failing that, by an ancestor that is
-// the agent's terminal pane or already owned. It samples each process's CPU (the change in CPU time over the time between two
-// samples) and memory, keeps the last Keep of samples in memory, rolls each agent up by the minute into the database for a week, and
+// the agent's terminal pane or already owned. A process no agent owns is Handline's own (the daemon, the app and their descendants) or
+// the rest of the machine's. It samples each process's CPU (the change in CPU time over the time between two samples) and memory, keeps the last Keep of samples in memory, rolls each agent up by the minute into the database for a week, and
 // serves it as one read. It also reads the listening sockets every ListenEvery seconds and gives each agent the servers it holds. It only reads: no limit is applied from here.
 package procload
 
@@ -28,9 +28,9 @@ const (
 	Keep = 15 * time.Minute
 	// Retain is how long the per-minute rows stay in the database.
 	Retain = 7 * 24 * time.Hour
-	// unownedMax is how many processes no agent owns the read lists (the heaviest by CPU, then memory).
-	unownedMax = 20
-	topN       = 3
+	// partMax is how many processes of Handline's own and of the rest the read lists, each (the heaviest by CPU, then memory).
+	partMax = 20
+	topN    = 3
 )
 
 // How a process was found to be an agent's.
@@ -44,6 +44,7 @@ type Proc struct {
 	PID, PPID int
 	Agent     string // "" when no agent owns it
 	Via       string // ViaEnv or ViaTree; "" when unowned
+	Own       bool   // no agent's, and Handline's own: the daemon, the app, or a descendant of either
 	Cmd       string
 	Start     int64   // epoch seconds
 	CPU       float64 // percent of one core over the time since the last sample
@@ -100,6 +101,10 @@ type Tracker struct {
 	Listen func() ([]Listener, error)
 	// Disk is the free and total bytes of the volume holding a path; nil is statfs.
 	Disk func(path string) (free, total int64, err error)
+	// Self is the daemon's process; 0 is this one.
+	Self int
+	// App is the app bundle the daemon runs from, whose processes are Handline's own; "" finds it in this executable's path.
+	App  string
 	Home string
 	// DB receives the per-minute rows; nil keeps none.
 	DB  *sql.DB
@@ -110,6 +115,9 @@ type Tracker struct {
 	owners    map[key]string // the environment's answer, kept per process: "" is read and has none
 	sticky    map[key]string // an owner found once by the tree, kept: a child whose parent ended and was reparented stays its agent's
 	simAsked  map[key]bool   // the simulators SimulatorOf was asked of
+	terms     map[key]bool   // the terminal servers found above a pane, kept while they live
+	exeApp    string         // the app bundle this executable is in, read once
+	exeRead   bool
 	cur       []Proc
 	listeners []Listener
 	listenAt  int64
@@ -201,6 +209,7 @@ func (t *Tracker) Sample(now int64) error {
 		t.simAsked = map[key]bool{}
 	}
 	procs := t.attribute(rows, panes, now)
+	t.markOwn(procs, panes)
 	seen := make(map[key]bool, len(procs))
 	for _, p := range procs {
 		seen[key{p.PID, p.Start}] = true
@@ -346,6 +355,87 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 	return out
 }
 
+// markOwn marks the processes no agent owns that are Handline's: the daemon, the parent of an agent's pane (the terminal server, which
+// daemonizes away from the daemon; kept while it lives, so it stays Handline's with no pane open), a process of the app bundle, and what
+// descends from any of them.
+func (t *Tracker) markOwn(procs []Proc, panes map[string]int) {
+	self := t.Self
+	if self == 0 {
+		self = os.Getpid()
+	}
+	byPID := make(map[int]int, len(procs))
+	for i, p := range procs {
+		byPID[p.PID] = i
+	}
+	app := t.App
+	if app == "" {
+		if !t.exeRead {
+			t.exeApp, t.exeRead = appBundle(), true
+		}
+		app = t.exeApp
+	}
+	if i, ok := byPID[self]; app == "" && ok { // a daemon built outside the app, started by it
+		if j, ok := byPID[procs[i].PPID]; ok {
+			app = bundleOf(procs[j].Cmd)
+		}
+	}
+	roots := map[int]bool{self: true}
+	for _, pid := range panes {
+		if i, ok := byPID[pid]; ok && procs[i].PPID > 1 {
+			roots[procs[i].PPID] = true
+		}
+	}
+	terms := map[key]bool{}
+	for _, p := range procs {
+		k := key{p.PID, p.Start}
+		if roots[p.PID] || t.terms[k] {
+			roots[p.PID] = true
+			if p.PID != self {
+				terms[k] = true
+			}
+		}
+	}
+	t.terms = terms
+	own := map[int]bool{}
+	var mine func(pid, depth int) bool
+	mine = func(pid, depth int) bool {
+		if o, ok := own[pid]; ok {
+			return o
+		}
+		i, ok := byPID[pid]
+		if !ok {
+			return false
+		}
+		p := procs[i]
+		o := roots[pid] || (app != "" && strings.HasPrefix(p.Cmd, app+"/"))
+		if !o && depth < 64 && p.PPID > 1 && p.PPID != pid {
+			o = mine(p.PPID, depth+1)
+		}
+		own[pid] = o
+		return o
+	}
+	for i := range procs {
+		procs[i].Own = procs[i].Agent == "" && mine(procs[i].PID, 0)
+	}
+}
+
+// appBundle is the outermost .app this executable is in, "" when it is in none.
+func appBundle() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return bundleOf(exe)
+}
+
+// bundleOf is the outermost .app a path or command is in, "" for none.
+func bundleOf(cmd string) string {
+	if i := strings.Index(cmd, ".app/"); i >= 0 {
+		return cmd[:i+len(".app")]
+	}
+	return ""
+}
+
 // roll adds a sample to its minute and writes the minute out when the next one begins.
 func (t *Tracker) roll(now int64, by map[string]Use) {
 	minute := now - now%60
@@ -440,8 +530,9 @@ type View struct {
 	Machine   sysres.Machine
 	Total     Use
 	Agents    []AgentUse // the heaviest first
-	Unowned   AgentUse
-	Processes []Proc // every owned process, those that ended in the last Keep too, then the heaviest unowned ones
+	Handline  AgentUse   // Handline's own processes no agent owns; the agents, Handline and Other add up to Total
+	Other     AgentUse   // every other running process
+	Processes []Proc     // every owned process, those that ended in the last Keep too, then the heaviest of Handline and of Other
 	SampleMS  float64
 	Samples   int
 }
@@ -470,11 +561,13 @@ func (t *Tracker) View() (View, bool) {
 	}
 	sort.Slice(all, func(i, j int) bool { return heavier(all[i], all[j]) })
 	group := map[string]*AgentUse{}
-	var unowned []Proc
+	var own, other []Proc
 	for _, p := range all {
 		if p.Agent == "" {
-			if !p.Gone {
-				unowned = append(unowned, p)
+			if !p.Gone && p.Own {
+				own = append(own, p)
+			} else if !p.Gone {
+				other = append(other, p)
 			}
 		} else {
 			g := group[p.Agent]
@@ -499,15 +592,8 @@ func (t *Tracker) View() (View, bool) {
 			v.Total.CPU, v.Total.RSS, v.Total.Processes = v.Total.CPU+p.CPU, v.Total.RSS+p.RSS, v.Total.Processes+1
 		}
 	}
-	for _, p := range unowned {
-		v.Unowned.CPU, v.Unowned.RSS, v.Unowned.Processes = v.Unowned.CPU+p.CPU, v.Unowned.RSS+p.RSS, v.Unowned.Processes+1
-	}
-	if len(unowned) > unownedMax {
-		v.Unowned.Top = unowned[:unownedMax]
-	} else {
-		v.Unowned.Top = unowned
-	}
-	v.Processes = append(v.Processes, v.Unowned.Top...)
+	v.Handline, v.Other = part(own), part(other)
+	v.Processes = append(append(v.Processes, v.Handline.Top...), v.Other.Top...)
 	for _, g := range group {
 		v.Agents = append(v.Agents, *g)
 	}
@@ -522,6 +608,16 @@ func (t *Tracker) View() (View, bool) {
 		return a.Agent < b.Agent
 	})
 	return v, true
+}
+
+// part sums processes no agent owns, the heaviest first, and keeps the heaviest partMax of them.
+func part(procs []Proc) AgentUse {
+	var u AgentUse
+	for _, p := range procs {
+		u.CPU, u.RSS, u.Processes = u.CPU+p.CPU, u.RSS+p.RSS, u.Processes+1
+	}
+	u.Top = procs[:min(len(procs), partMax)]
+	return u
 }
 
 // simulator is whether a command is the root of a booted simulator (its launchd_sim) or the Simulator app: what is under the first is

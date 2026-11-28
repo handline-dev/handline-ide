@@ -94,12 +94,17 @@ func loadView(v procload.View, only *string) map[string]any {
 		}
 		procs = append(procs, procRow(p))
 	}
-	unowned := useRow(v.Unowned.Use)
+	return map[string]any{"at": ts(v.At), "every_s": int(procload.Every / time.Second), "machine": machine, "total": useRow(v.Total), "agents": agents,
+		"handline": partRow(v.Handline), "other": partRow(v.Other), "processes": procs,
+		"sampling": map[string]any{"samples": v.Samples, "mean_ms": round(v.SampleMS, 1)}}
+}
+
+func partRow(u procload.AgentUse) map[string]any {
+	row := useRow(u.Use)
 	top := []any{}
-	for _, p := range v.Unowned.Top {
+	for _, p := range u.Top {
 		top = append(top, procRow(p))
 	}
-	unowned["top"] = top
-	return map[string]any{"at": ts(v.At), "every_s": int(procload.Every / time.Second), "machine": machine, "total": useRow(v.Total), "agents": agents,
-		"unowned": unowned, "processes": procs, "sampling": map[string]any{"samples": v.Samples, "mean_ms": round(v.SampleMS, 1)}}
+	row["top"] = top
+	return row
 }

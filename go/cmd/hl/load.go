@@ -60,7 +60,8 @@ func procText(p obj) string {
 	return fmt.Sprintf("%s %.0f%%/%s%s", cmd, fnum(p, "cpu_pct"), loadBytes(num(p, "rss_bytes")), end)
 }
 
-// loadText is the view as text: the machine, then one line per agent with its three heaviest processes.
+// loadText is the view as text: the machine, then one line per agent, then Handline's own and the rest, each with its three heaviest
+// processes.
 func loadText(got obj) string {
 	var b strings.Builder
 	m, _ := got["machine"].(obj)
@@ -75,15 +76,17 @@ func loadText(got obj) string {
 		}
 		fmt.Fprintf(tw, "%s\t%.0f%%\t%s\t%d\t%s\n", str(a, "agent"), fnum(a, "cpu_pct"), loadBytes(num(a, "rss_bytes")), num(a, "processes"), strings.Join(top, " · "))
 	}
-	u, _ := got["unowned"].(obj)
-	var top []string
-	for i, p := range list(u, "top") {
-		if i == 3 {
-			break
+	for _, k := range []string{"handline", "other"} {
+		u, _ := got[k].(obj)
+		var top []string
+		for i, p := range list(u, "top") {
+			if i == 3 {
+				break
+			}
+			top = append(top, procText(p))
 		}
-		top = append(top, procText(p))
+		fmt.Fprintf(tw, "(%s)\t%.0f%%\t%s\t%d\t%s\n", k, fnum(u, "cpu_pct"), loadBytes(num(u, "rss_bytes")), num(u, "processes"), strings.Join(top, " · "))
 	}
-	fmt.Fprintf(tw, "(no agent)\t%.0f%%\t%s\t%d\t%s\n", fnum(u, "cpu_pct"), loadBytes(num(u, "rss_bytes")), num(u, "processes"), strings.Join(top, " · "))
 	tw.Flush()
 	s, _ := got["sampling"].(obj)
 	fmt.Fprintf(&b, "every %ds; a sample takes %.1f ms\n", num(got, "every_s"), fnum(s, "mean_ms"))

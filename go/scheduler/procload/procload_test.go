@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -34,12 +35,65 @@ func find(v View, pid int) Proc {
 			return p
 		}
 	}
-	for _, p := range v.Unowned.Top {
-		if p.PID == pid {
-			return p
-		}
-	}
 	return Proc{}
+}
+
+// The daemon, the app's processes, the terminal server above a pane and what descends from them are Handline's; an agent's process
+// under the daemon stays the agent's.
+func TestTheProcessesNoAgentOwnsAreHandlinesOrTheRest(t *testing.T) {
+	const app = "/Applications/Handline.app"
+	rows := []Raw{
+		{PID: 50, PPID: 1, Start: 1, CPUSecs: 400, Cmd: app + "/Contents/MacOS/Handline"},                                                                                       // the app
+		{PID: 51, PPID: 50, Start: 1, CPUSecs: 300, Cmd: app + "/Contents/Frameworks/Handline Helper (Renderer).app/Contents/MacOS/Handline Helper (Renderer) --type=renderer"}, // its renderer
+		{PID: 52, PPID: 1, Start: 1, CPUSecs: 10, Cmd: app + "/Contents/Frameworks/Handline Helper (GPU).app/Contents/MacOS/Handline Helper (GPU)"},                             // a helper reparented
+		{PID: 60, PPID: 50, Start: 1, CPUSecs: 200, Cmd: app + "/Contents/Resources/bin/handlined"},                                                                             // the daemon
+		{PID: 61, PPID: 60, Start: 1, CPUSecs: 5, Cmd: "ps -axo pid="},                                                                                                          // what it runs
+		{PID: 70, PPID: 1, Start: 1, CPUSecs: 20, Cmd: "tmux -L x new-session"},                                                                                                 // the terminal server, daemonized
+		{PID: 100, PPID: 70, Start: 1, CPUSecs: 30, Cmd: "zsh"},                                                                                                                 // alice's pane
+		{PID: 101, PPID: 100, Start: 1, CPUSecs: 90, Cmd: "claude"},                                                                                                             // alice's
+		{PID: 200, PPID: 60, Start: 1, CPUSecs: 40, Cmd: "node build"},                                                                                                          // the daemon's child carrying bob: bob's
+		{PID: 300, PPID: 1, Start: 1, CPUSecs: 70, Cmd: "/Applications/Tailscale.app/Contents/MacOS/Tailscale"},                                                                 // a stranger
+		{PID: 301, PPID: 300, Start: 1, CPUSecs: 7, Cmd: "helper"},                                                                                                              // under it
+		{PID: 302, PPID: 1, Start: 1, CPUSecs: 1, Cmd: "/Applications/Handline.application/x"},                                                                                  // a name that only starts like the bundle
+	}
+	tr := tracker(&rows, map[int]string{200: "bob"}, map[string]int{"alice": 100})
+	tr.Self, tr.App = 60, app
+	if err := tr.Sample(101); err != nil { // every process is 100s old: its CPU time is its percent
+		t.Fatal(err)
+	}
+	v, _ := tr.View()
+	pids := func(u AgentUse) []int {
+		var out []int
+		for _, p := range u.Top {
+			out = append(out, p.PID)
+		}
+		return out
+	}
+	if got := pids(v.Handline); !slices.Equal(got, []int{50, 51, 60, 70, 52, 61}) {
+		t.Errorf("handline %v", got)
+	}
+	if got := pids(v.Other); !slices.Equal(got, []int{300, 301, 302}) {
+		t.Errorf("other %v", got)
+	}
+	if v.Handline.Processes != 6 || int(v.Handline.CPU+0.5) != 935 || v.Other.Processes != 3 || int(v.Other.CPU+0.5) != 78 {
+		t.Errorf("handline %+v other %+v", v.Handline.Use, v.Other.Use)
+	}
+	var sum Use
+	for _, a := range append(v.Agents, v.Handline, v.Other) {
+		sum.CPU, sum.RSS, sum.Processes = sum.CPU+a.CPU, sum.RSS+a.RSS, sum.Processes+a.Processes
+	}
+	if len(v.Agents) != 2 || sum.Processes != v.Total.Processes || int(sum.CPU+0.5) != int(v.Total.CPU+0.5) || v.Total.Processes != len(rows) {
+		t.Errorf("the parts %+v do not add up to the total %+v (%+v)", sum, v.Total, v.Agents)
+	}
+	rows = slices.DeleteFunc(rows, func(r Raw) bool { return r.PID == 100 || r.PID == 101 }) // alice stops: no pane is left
+	tr.App = ""                                                                              // and the daemon is known as the app's child
+	if err := tr.Sample(106); err != nil {
+		t.Fatal(err)
+	}
+	v, _ = tr.View()
+	if got := pids(v.Handline); len(got) != 6 || !slices.Contains(got, 70) || !slices.Contains(got, 52) {
+		t.Errorf("handline with no pane, the bundle from the daemon's parent: %v", got)
+	}
 }
 
 func TestOwnership(t *testing.T) {
@@ -67,8 +121,8 @@ func TestOwnership(t *testing.T) {
 			t.Errorf("%d: %+v, want %v", pid, p, w)
 		}
 	}
-	if v.Unowned.Processes != 2 {
-		t.Errorf("unowned %d", v.Unowned.Processes)
+	if v.Other.Processes != 2 || v.Handline.Processes != 0 {
+		t.Errorf("other %d handline %d", v.Other.Processes, v.Handline.Processes)
 	}
 	if v.Total.Processes != 8 {
 		t.Errorf("total %d: the machine total must add up", v.Total.Processes)
@@ -212,8 +266,8 @@ func TestAChildStaysItsAgentsAfterItsParentEndsAndItIsReparented(t *testing.T) {
 	rows = []Raw{{PID: 102, PPID: 1, Start: 2}} // a new process that took the pid is nobody's
 	tr.Sample(1015)
 	v, _ = tr.View()
-	if v.Unowned.Processes != 1 || v.Unowned.Top[0].PID != 102 {
-		t.Errorf("%+v", v.Unowned)
+	if v.Other.Processes != 1 || v.Other.Top[0].PID != 102 {
+		t.Errorf("%+v", v.Other)
 	}
 }
 

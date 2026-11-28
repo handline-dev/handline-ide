@@ -3,16 +3,17 @@ import assert from 'node:assert/strict';
 import { type RpcError } from '@handline/client';
 import { setup } from '#src/helpers.ts';
 
-test('load.get gives each agent its processes, the unowned ones apart, and the totals add up', async () => {
+test('load.get gives each agent its processes, Handline’s own and the rest apart, and the totals add up', async () => {
   const { client } = setup();
   await client.start();
   const got = await client.call('load.get', {});
   assert.ok(got);
   assert.equal(got.every_s, 5);
   assert.ok(got.agents.length > 0);
-  const sum = got.agents.reduce((n, a) => n + a.processes, 0) + got.unowned.processes;
+  const sum = got.agents.reduce((n, a) => n + a.processes, 0) + got.handline.processes + got.other.processes;
   assert.equal(got.total.processes, sum);
-  assert.equal(got.unowned.top[0]?.agent, null);
+  assert.equal(got.handline.top[0]?.agent, null);
+  assert.equal(got.other.top[0]?.agent, null);
   assert.equal(got.agents[0]?.top[0]?.found_by, 'env');
   const one = await client.call('load.get', { agent: got.agents[0]!.agent, minutes: 60 });
   assert.deepEqual(
