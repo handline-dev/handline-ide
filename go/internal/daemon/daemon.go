@@ -176,6 +176,7 @@ type Daemon struct {
 	hclock *reads.HealthClock // since when health has had its level, for every server
 	// headless is whether a terminal runs a Chat session now, as agent.open_terminal tells it: for the agent rows' session_mode_now.
 	headless func(agent, handle string) bool
+	tally    rpc.Tally         // the calls both servers answer, logged each minute (tallyLoop)
 	logins   *weblogin.Manager // the web logins
 
 	acctMu    sync.Mutex        // one account.changed is made and published at a time, so the topic gets a login's moves in order
@@ -598,6 +599,8 @@ func Start(cfg Config) (*Daemon, error) {
 	d.wg.Add(1)
 	go d.healthLoop()
 	d.wg.Add(1)
+	go d.tallyLoop()
+	d.wg.Add(1)
 	go func() { // the runners' copy of the shared skills, commands and subagents
 		defer d.wg.Done()
 		d.nodes.WatchShared(d.stop)
@@ -934,6 +937,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	s := rpc.NewServer(d.cfg.Auth, version.Sha, store.LatestVersion(), transport, d.cfg.Log)
 	s.DB = d.db
 	s.Names = d.db
+	s.Tally = &d.tally
 	s.Note = func(agent, kind string, argv []string, chain string) {
 		_, _ = dbpkg.AddEvent(d.db, agent, kind, dbpkg.KV{K: "argv", V: argv}, dbpkg.KV{K: "chain", V: chain})
 	}
