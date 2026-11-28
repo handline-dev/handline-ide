@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isNewer, misplaced, moveAtStart, parseLatest, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
+import { isNewer, misplaced, moveAtStart, notesBetween, parseLatest, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { leftovers, STAGING, swapBundle } from '#src/swap.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 
@@ -54,6 +54,8 @@ function rig(o: Rig = {}, auto = false) {
   return { flow, calls, u: new SelfUpdater(ports, flow, () => ({ base: 'https://example.org/dl/', switched: false }), auto) };
 }
 
+const tick = () => new Promise((res) => setTimeout(res, 5));
+
 test('an app outside /Applications, translocated or not, is misplaced; one inside is not', () => {
   assert.ok(misplaced(false, '/Users/me/Downloads/Handline.app/Contents/Resources/app.asar'));
   assert.ok(misplaced(false, '/private/var/folders/x/AppTranslocation/ABC/d/Handline.app/Contents/Resources/app.asar'));
@@ -61,11 +63,11 @@ test('an app outside /Applications, translocated or not, is misplaced; one insid
   assert.ok(!misplaced(true, '/Applications/Handline.app/Contents/Resources/app.asar'));
 });
 
-test('outside /Applications the update is offered without staging, and its press moves the app', async () => {
+test('outside /Applications the update is offered without a download, and its press moves the app', async () => {
   const r = rig({ misplaced: true });
   await r.u.check();
   assert.equal(r.flow.view.phase, 'ready');
-  assert.ok(!r.calls.includes('stage'));
+  assert.ok(!r.calls.some((c) => c.startsWith('download')));
   r.flow.act('restart');
   assert.deepEqual(r.calls.slice(-1), ['move']);
 });
@@ -84,53 +86,137 @@ test('a move that fails says to move the app, and its button tries the move agai
 test('right after a move the update goes in at once, with no second press', async () => {
   const r = rig({}, true);
   await r.u.check();
+  await tick();
   assert.deepEqual(r.calls.slice(-1), ['swap /stage/Handline.app']);
 });
 
-test('a newer build is downloaded, checked and unpacked, then offered once; Restart now swaps it in', async () => {
+test('the check reads only the yml and the notes; the button downloads, checks, unpacks, swaps and restarts', async () => {
   const r = rig();
   const phases: string[] = [];
   r.flow.onChange(() => phases.push(`${r.flow.view.phase}:${r.flow.view.step}`));
   await r.u.check();
-  assert.deepEqual(r.calls, [
-    'text https://example.org/dl/latest-mac.yml',
+  assert.deepEqual(r.calls, ['text https://example.org/dl/latest-mac.yml', 'text https://example.org/dl/release-notes.json']);
+  assert.equal(r.flow.view.phase, 'ready');
+  assert.equal(r.flow.view.version, '0.1.42');
+  await r.u.check(); // offered already: nothing is downloaded
+  assert.ok(!r.calls.some((c) => c.startsWith('download')));
+  r.flow.act('restart');
+  await tick();
+  assert.deepEqual(r.calls.slice(-3), [
     'download https://example.org/dl/Handline-0.1.42-universal-mac.zip',
     'stage',
+    'swap /stage/Handline.app',
   ]);
-  assert.equal(r.flow.view.phase, 'ready');
   assert.ok(phases.includes('preparing:Downloading') && phases.includes('preparing:Checking'));
-  await r.u.check(); // told already: nothing more is fetched
-  assert.equal(r.calls.length, 3);
-  r.flow.act('restart');
-  await new Promise((res) => setImmediate(res));
-  assert.equal(r.calls.at(-1), 'swap /stage/Handline.app');
 });
 
-test('Restart now pressed twice swaps once; after a failure it can be pressed again', async () => {
+test('the notes of every build after the running one up to the offered one are told, newest first', async () => {
+  const notes = JSON.stringify({
+    builds: [
+      { version: '0.1.43', notes: ['too new'] },
+      { version: '0.1.42', notes: ['Chat scrolls to the end'] },
+      { version: '0.1.41', notes: ['Fixes a crash'] },
+      { version: '0.1.40', notes: ['already running'] },
+    ],
+  });
+  const calls: string[] = [];
+  const ports = { ...rigPorts({ current: '0.1.40' }, calls), text: async (url: string) => (url.endsWith('.json') ? notes : YML) };
+  const flow = new UpdateFlow();
+  await new SelfUpdater(ports, flow, () => ({ base: 'https://e.org', switched: false })).check();
+  assert.deepEqual(flow.view.notes, ['Chat scrolls to the end', 'Fixes a crash']);
+  flow.act('restart');
+  flow.preparing('Downloading', 0.5);
+  assert.deepEqual(flow.view.notes, ['Chat scrolls to the end', 'Fixes a crash'], 'the notes stay while it installs');
+});
+
+test('notes a release does not have, or cannot be read, still offer the update with none', async () => {
+  for (const notes of ['', 'not json', '{"builds":3}']) {
+    const ports = { ...rigPorts(), text: async (url: string) => (url.endsWith('.json') ? notes : YML) };
+    const flow = new UpdateFlow();
+    await new SelfUpdater(ports, flow, () => ({ base: 'https://e.org', switched: false })).check();
+    assert.deepEqual([flow.view.phase, flow.view.notes], ['ready', []]);
+  }
+  const gone = { ...rigPorts(), text: async (url: string) => (url.endsWith('.json') ? Promise.reject(new Error('404')) : YML) };
+  const flow = new UpdateFlow();
+  await new SelfUpdater(gone, flow, () => ({ base: 'https://e.org', switched: false })).check();
+  assert.equal(flow.view.phase, 'ready');
+});
+
+test('notes on a switched channel are the offered build’s own', () => {
+  const json = JSON.stringify({
+    builds: [
+      { version: '0.1.30', notes: ['own'] },
+      { version: '0.1.29', notes: ['older'] },
+    ],
+  });
+  assert.deepEqual(notesBetween(json, '0.1.50', '0.1.30', true), ['own']);
+  assert.deepEqual(notesBetween(json, '0.1.50', '0.1.30', false), []);
+});
+
+test('the button pressed twice installs once; after a failure Try again installs again, and the timer only offers again', async () => {
   const swaps: string[] = [];
   let release: () => void = () => undefined;
   let fail = true;
-  const r = rig();
-  const flow = r.flow;
+  const timers: (() => void)[] = [];
+  const flow = new UpdateFlow(Date.now, (fn) => (timers.push(fn), () => undefined));
+  const downloads: string[] = [];
   const ports = {
     ...rigPorts(),
+    download: async (url: string) => (downloads.push(url), '/tmp/x.zip'),
     swapAndRestart: (s: string) => (swaps.push(s), new Promise<void>((res, rej) => (release = fail ? () => rej(new Error('no')) : res))),
   };
   const u = new SelfUpdater(ports, flow, () => ({ base: 'https://example.org/dl', switched: false }));
   await u.check();
   flow.act('restart');
   flow.act('restart');
+  await tick();
   assert.equal(swaps.length, 1);
   release();
-  await new Promise((res) => setImmediate(res));
+  await tick();
+  assert.equal(flow.view.phase, 'failed');
+  timers.at(-1)?.();
+  await tick();
+  assert.deepEqual([flow.view.phase, downloads.length], ['ready', 1], 'the timer offers again without downloading');
+  flow.act('restart');
+  await tick();
+  release();
+  await tick();
   assert.equal(flow.view.phase, 'failed');
   fail = false;
   flow.act('retry');
-  await new Promise((res) => setImmediate(res));
-  assert.equal(swaps.length, 2);
+  await tick();
+  release();
+  await tick();
+  assert.deepEqual([swaps.length, downloads.length], [3, 3]);
 });
 
-test('the same version, a busy app or a failed fetch offers nothing', async () => {
+test('a press while a check reads the release is not covered by that check’s offer', async () => {
+  let gate: Promise<void> | null = null;
+  let open: () => void = () => undefined;
+  const swaps: string[] = [];
+  let version = '0.1.42';
+  const ports: PkgPorts = {
+    ...rigPorts(),
+    text: async () => `version: ${version}\npath: Handline-${version}-mac.zip\nsha512: ZZZ==\n`,
+    idle: async () => (await gate, true),
+    swapAndRestart: () => (swaps.push('swap'), new Promise<void>(() => undefined)),
+  };
+  const flow = new UpdateFlow();
+  const u = new SelfUpdater(ports, flow, () => ({ base: 'https://e.org', switched: false }));
+  await u.check();
+  version = '0.1.43';
+  gate = new Promise((res) => (open = res));
+  const second = u.check(); // a newer release: waits on idle()
+  await tick();
+  flow.act('restart');
+  await tick();
+  open();
+  await second;
+  assert.equal(flow.view.phase, 'preparing');
+  assert.deepEqual(swaps, ['swap']);
+});
+
+test('the same version, a busy app or a failed fetch offers nothing, and nothing is downloaded', async () => {
   const same = rig({ current: '0.1.42' });
   await same.u.check();
   assert.equal(same.flow.view.phase, 'idle');
@@ -140,14 +226,16 @@ test('the same version, a busy app or a failed fetch offers nothing', async () =
   assert.ok(!busy.calls.some((c) => c.startsWith('download')));
 });
 
-test('a download that does not match its checksum fails the update and says so; Try again prepares it again', async () => {
+test('a download that does not match its checksum fails the update and says so; nothing is unpacked', async () => {
   const r = rig({ sum: 'WRONG' });
   await r.u.check();
+  r.flow.act('restart');
+  await tick();
   assert.equal(r.flow.view.phase, 'failed');
   assert.match(r.flow.log, /checksum/);
   assert.ok(!r.calls.includes('stage'));
   r.flow.act('retry');
-  await new Promise((res) => setImmediate(res));
+  await tick();
   assert.equal(r.calls.filter((c) => c.startsWith('download')).length, 2);
 });
 
@@ -184,6 +272,7 @@ test(
     const zip = path.join(dir, 'Handline-0.1.1-universal-mac.zip');
     execFileSync('ditto', ['-ck', '--keepParent', path.join(dir, 'src', 'Handline.app'), zip]);
     const server = http.createServer((req, res) => {
+      if (req.url === '/stall') return void (res.writeHead(200, { 'content-length': 100 }), res.write('x'));
       if (req.url !== '/z.zip') return void res.writeHead(404).end();
       res.writeHead(200, { 'content-length': fs.statSync(zip).size });
       fs.createReadStream(zip).pipe(res);
@@ -202,7 +291,17 @@ test(
         downloadTo(dir, `${base}/missing`, () => undefined),
         /404/,
       );
+      await assert.rejects(
+        downloadTo(dir, `${base}/stall`, () => undefined, 200),
+        /ETIMEDOUT/,
+      );
+      assert.deepEqual(
+        fs.readdirSync(dir).filter((f) => f.startsWith('handline-update-')),
+        [],
+        'a stalled download leaves no file',
+      );
     } finally {
+      server.closeAllConnections();
       server.close();
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -250,45 +349,48 @@ function moving(first: string) {
   return { s, ports };
 }
 
-test('a zip gone at Try again: the retry reads the release again and takes the newer version', async () => {
+test('a zip gone at Try again: the retry reads the release again and installs the newer version', async () => {
   const { s, ports } = moving('0.1.42');
+  const swaps: string[] = [];
+  ports.swapAndRestart = async (st) => void swaps.push(st);
   ports.sha512 = async () => 'bad';
   const flow = new UpdateFlow(Date.now, () => () => undefined);
   const u = new SelfUpdater(ports, flow, () => ({ base: 'https://e.org', switched: false }));
   await u.check();
+  flow.act('restart');
+  await tick();
   assert.equal(flow.view.phase, 'failed');
   ports.sha512 = async (zip) => `S${/Handline-(.+)-mac\.zip/.exec(zip)?.[1]}`;
   s.v = '0.1.43';
   s.gone.add('Handline-0.1.42-mac.zip');
   flow.act('retry');
-  await new Promise((res) => setTimeout(res, 5));
-  assert.equal(flow.view.phase, 'ready');
-  assert.equal(flow.readyVersion, '0.1.43');
+  await tick();
+  assert.deepEqual(s.calls.at(-1), 'https://e.org/Handline-0.1.43-mac.zip');
+  assert.equal(swaps.length, 1);
 });
 
 test('a 404 mid-download reads the release once more and goes on with what it names', async () => {
   const { s, ports } = moving('0.1.42');
   s.gone.add('Handline-0.1.42-mac.zip');
   let reads = 0;
-  ports.text = async () => (reads++ === 0 ? yml('0.1.42') : yml('0.1.43'));
+  ports.text = async (url) => (url.endsWith('.json') ? '' : reads++ === 0 ? yml('0.1.42') : yml('0.1.43'));
   const flow = new UpdateFlow(Date.now, () => () => undefined);
   await new SelfUpdater(ports, flow, () => ({ base: 'https://e.org', switched: false })).check();
-  assert.equal(flow.readyVersion, '0.1.43');
-  assert.equal(s.calls.length, 2);
+  flow.act('restart');
+  await tick();
+  assert.deepEqual(s.calls, ['https://e.org/Handline-0.1.42-mac.zip', 'https://e.org/Handline-0.1.43-mac.zip']);
 });
 
-test('a failed update keeps checking: a newer release found by the next check is prepared', async () => {
+test('an offer is replaced by a newer release found by the next check', async () => {
   const { s, ports } = moving('0.1.42');
-  s.gone.add('Handline-0.1.42-mac.zip');
   const flow = new UpdateFlow(Date.now, () => () => undefined);
   const u = new SelfUpdater(ports, flow, () => ({ base: 'https://e.org', switched: false }));
   await u.check();
-  assert.equal(flow.view.phase, 'failed');
-  assert.match(flow.log, /404/);
+  assert.equal(flow.readyVersion, '0.1.42');
   s.v = '0.1.43';
   await u.check();
-  assert.equal(flow.view.phase, 'ready');
   assert.equal(flow.readyVersion, '0.1.43');
+  assert.equal(s.calls.length, 0);
 });
 
 test('the go-in-at-once after a move lasts only the first check', async () => {

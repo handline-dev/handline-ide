@@ -1,6 +1,6 @@
-// The installed app's own update: it reads latest-mac.yml (latest-x64-mac.yml for an Intel build) at the address the build was made for (the rolling release of .github/workflows/mac-release.yml),
-// downloads the newer zip, checks it, prepares the new Handline.app beside the old one and offers it as the one update notice (update-flow.ts).
-// "Restart now" swaps the two (swap.ts) and starts the new one. This is the whole of what an updater does here, behind PkgUpdater, so that
+// The installed app's own update: it reads latest-mac.yml (latest-x64-mac.yml for an Intel build) and the release notes at the address the build was
+// made for (the rolling release of .github/workflows/mac-release.yml), and offers a newer build as the one update notice (update-flow.ts). Its button
+// downloads the zip, checks it, prepares the new Handline.app beside the old one, swaps the two (swap.ts) and starts the new one. This is the whole of what an updater does here, behind PkgUpdater, so that
 // electron-updater can take its place once a Developer ID is there (Squirrel.Mac refuses an ad-hoc signed update).
 import type { UpdateFlow } from '#src/update-flow.ts';
 
@@ -74,10 +74,34 @@ export interface PkgPorts {
   swapAndRestart(staged: string): Promise<void>;
 }
 
-/** Offers a newer build once, when the app is idle: downloaded, checked and unpacked before the person is asked. */
+/** Beside the yml on each release: what each build changed, newest first ({ builds: [{ version, notes: [...] }] }), written by the release workflow. */
+export const NOTES_FILE = 'release-notes.json';
+
+/** What updating from `current` to `next` changes: the notes of every build after `current` up to `next`, newest first. On a channel the person
+ * switched to the versions are not ordered with the running one's, so only `next`'s own notes are told. Empty when the file says nothing usable. */
+export function notesBetween(json: string, current: string, next: string, switched: boolean): string[] {
+  let builds: unknown;
+  try {
+    builds = (JSON.parse(json) as { builds?: unknown }).builds;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(builds)) return [];
+  const out: string[] = [];
+  for (const b of builds as { version?: unknown; notes?: unknown }[]) {
+    const v = typeof b?.version === 'string' ? b.version : '';
+    const take = switched ? v === next : v && isNewer(v, current) && !isNewer(v, next);
+    if (take && Array.isArray(b.notes))
+      for (const n of b.notes) if (typeof n === 'string' && n.trim() !== '' && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+/** Offers a newer build when the app is idle, with what it changes; the check reads only the yml and the notes. Nothing is downloaded until the
+ * person presses the button: then it is downloaded, checked, unpacked, swapped in and started, in one go. */
 export class SelfUpdater implements PkgUpdater {
   private busy = false;
-  /** Restart now was pressed and has not failed: a second press must not swap again, which would remove the only copy of the old app. */
+  /** The button was pressed and the update has not failed: a second press must not start another, whose swap would remove the only copy of the old app. */
   private going = false;
   private ports: PkgPorts;
   private flow: UpdateFlow;
@@ -96,14 +120,18 @@ export class SelfUpdater implements PkgUpdater {
   async check(): Promise<void> {
     this.flow.remind();
     const phase = this.flow.view.phase;
-    if (this.busy || (phase !== 'idle' && phase !== 'failed')) return; // told already, or being prepared
+    // Later, installing, or offered already (a newer release than the one offered is offered instead).
+    if (this.busy || this.going || (phase !== 'idle' && phase !== 'failed' && phase !== 'ready')) return;
     this.busy = true;
-    const auto = this.auto;
-    this.auto = false; // only the first check after a move goes in by itself
     try {
       const latest = await this.read();
-      if (!latest || !(await this.ports.idle())) return; // owed: the next check offers again
-      await this.prepare(latest, true, auto);
+      const auto = this.auto;
+      this.auto = false; // only the first check after a move that reads the release goes in by itself
+      if (!latest) return;
+      // Right after a move the person already pressed Update: it goes in at once.
+      if (auto) return await this.install(latest);
+      if (latest.version === this.flow.readyVersion || !(await this.ports.idle())) return; // owed: the next check offers again
+      await this.offer(latest);
     } catch {
       /* offline, or the release is being replaced: the next check tries again */
     } finally {
@@ -120,57 +148,76 @@ export class SelfUpdater implements PkgUpdater {
     return latest && next ? latest : null;
   }
 
-  /** `reread`: a zip gone from the release (its channel moved on) reads the release once more and takes what it names. */
-  private async prepare(latest: Latest, reread: boolean, auto = false): Promise<void> {
-    // Outside /Applications nothing can be staged beside the app: Update moves it first, and the moved app updates as it starts.
-    if (this.ports.misplaced()) return this.flow.ready(() => this.move(), latest.version);
+  /** The notes are told when they can be read; an update with none is still offered. */
+  private async offer(latest: Latest): Promise<void> {
+    let notes: string[] = [];
     try {
-      this.flow.preparing('Downloading', 0);
-      let zip: string;
-      try {
-        zip = await this.ports.download(`${this.base()}/${latest.path}`, (f) => this.flow.preparing('Downloading', f));
-      } catch (e) {
-        const now = reread && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;
-        if (!now || now.path === latest.path) throw e;
-        return await this.prepare(now, false, auto);
-      }
-      this.flow.preparing('Checking', 1);
-      if ((await this.ports.sha512(zip)) !== latest.sha512) throw new Error('the download does not match its checksum');
-      const staged = await this.ports.stage(zip);
-      if (auto) return await this.go(staged);
-      this.flow.ready(() => void this.go(staged), latest.version);
-    } catch (e) {
-      this.flow.failed(e instanceof Error ? e.message : String(e), () => void this.retry());
+      notes = notesBetween(
+        await this.ports.text(`${this.base()}/${NOTES_FILE}`),
+        this.ports.current(),
+        latest.version,
+        this.where().switched,
+      );
+    } catch {
+      /* a release from before the notes, or offline between the two reads */
     }
-  }
-
-  /** Try again, by the button or the timer: the release is read again, so a channel that moved on is followed. */
-  private async retry(): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
-    try {
-      const latest = await this.read();
-      if (!latest) return this.flow.idle();
-      await this.prepare(latest, true);
-    } catch (e) {
-      this.flow.failed(e instanceof Error ? e.message : String(e), () => void this.retry());
-    } finally {
-      this.busy = false;
-    }
+    if (this.going) return; // pressed while the notes were read: the install's own view stands
+    this.flow.ready(() => void this.install(latest), latest.version, notes);
   }
 
   private move(): void {
     if (!this.ports.move()) this.flow.misplaced(() => this.move());
   }
 
-  private async go(staged: string): Promise<void> {
+  /** The button: download, check, unpack, swap and start. A failure says why, with Try again, which reads the release again first; the timer only
+   * checks. Outside /Applications nothing can be staged beside the app: the button moves it first, and the moved app updates as it starts. */
+  private async install(offered: Latest): Promise<void> {
+    if (this.ports.misplaced()) return this.move();
     if (this.going) return;
     this.going = true;
     try {
+      const latest = await this.fetch(offered, true);
+      this.flow.preparing('Checking', 1);
+      if ((await this.ports.sha512(latest.zip)) !== latest.sha512) throw new Error('the download does not match its checksum');
+      const staged = await this.ports.stage(latest.zip);
+      this.flow.preparing('Restarting', 1);
       await this.ports.swapAndRestart(staged);
     } catch (e) {
       this.going = false;
-      this.flow.failed(e instanceof Error ? e.message : String(e), () => void this.go(staged));
+      this.flow.failed(
+        e instanceof Error ? e.message : String(e),
+        () => void this.tryAgain(),
+        '',
+        () => void this.check(),
+      );
+    }
+  }
+
+  /** `reread`: a zip gone from the release (its channel moved on) reads the release once more and takes what it names. */
+  private async fetch(latest: Latest, reread: boolean): Promise<Latest & { zip: string }> {
+    this.flow.preparing('Downloading', 0);
+    try {
+      return { ...latest, zip: await this.ports.download(`${this.base()}/${latest.path}`, (f) => this.flow.preparing('Downloading', f)) };
+    } catch (e) {
+      const now = reread && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;
+      if (!now || now.path === latest.path) throw e;
+      return this.fetch(now, false);
+    }
+  }
+
+  private async tryAgain(): Promise<void> {
+    if (this.going) return;
+    try {
+      const latest = await this.read();
+      if (!latest) return this.flow.idle();
+      await this.install(latest);
+    } catch (e) {
+      this.flow.failed(
+        e instanceof Error ? e.message : String(e),
+        () => void this.tryAgain(),
+        '',
+        () => void this.check(),
+      );
     }
   }
 }

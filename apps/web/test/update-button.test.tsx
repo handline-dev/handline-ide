@@ -9,6 +9,8 @@ const view = (phase: ShellUpdate['phase'], over: Partial<ShellUpdate> = {}): She
   step: '',
   fraction: 0,
   reason: '',
+  version: '',
+  notes: [],
   ...over,
 });
 

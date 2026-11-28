@@ -1,5 +1,6 @@
 # The Mac app on GitHub Releases, one rolling prerelease per channel at a fixed tag (mac-canary, mac-nightly, mac-stable), each with an Apple silicon
-# and an Intel dmg and zip and the file each architecture's app reads (latest-mac.yml, latest-x64-mac.yml).
+# and an Intel dmg and zip, the file each architecture's app reads (latest-mac.yml, latest-x64-mac.yml), and release-notes.json, what each build on the
+# channel changed (tools/release_notes.py), which the app shows before it updates.
 # The version is one above the highest on any of the three releases, so it never goes back (a run number restarts in a new repository).
 #   a push to main builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
 #   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). One build runs per channel and one waits, a newer push
@@ -81,6 +82,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.plan.outputs.ref }}
+          fetch-depth: 0 # the release notes are the commits since the channel's last build
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -111,6 +113,17 @@ jobs:
               [ -n "$want" ] && [ "$want" = "$got" ] || { echo "sha512 of $f is not the one in $yml"; exit 1; }
             done
           done
+      - name: Write the release notes, the channel's notes so far with this build's first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev="$(gh release view "mac-$CHANNEL" --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | sed -n 's/^Commit: //p' | head -1 || true)"
+          if [ -n "$prev" ] && git merge-base --is-ancestor "$prev" HEAD 2>/dev/null; then range="$prev..HEAD"; else range=-1; fi
+          mkdir -p "$RUNNER_TEMP/notes"
+          gh release download "mac-$CHANNEL" --repo "$GITHUB_REPOSITORY" --pattern release-notes.json --dir "$RUNNER_TEMP/notes" 2>/dev/null || true
+          python3 tools/release_notes.py "$VERSION" "$RUNNER_TEMP/notes/release-notes.json" "$range" > apps/electron/release/release-notes.json
+          python3 tools/localrefs.py message --verbatim apps/electron/release/release-notes.json
+          head -c 2000 apps/electron/release/release-notes.json
       - name: Update the rolling release, new files first, the yml files last, old files out at the end
         env:
           GH_TOKEN: ${{ github.token }}
@@ -124,7 +137,7 @@ jobs:
 
           latest-mac.yml (Apple silicon) and latest-x64-mac.yml (Intel) are what the apps read to see if they are up to date.
           Commit: $(git rev-parse HEAD)"
-          assets=(Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap)
+          assets=(Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap release-notes.json)
           ymls=(latest-mac.yml latest-x64-mac.yml)
           if gh release view "mac-$CHANNEL" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "mac-$CHANNEL" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber

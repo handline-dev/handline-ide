@@ -12,6 +12,10 @@ export interface UpdateView {
   reason: string;
   /** Failed only: 'move' when the app must move to Applications first; its retry moves it. */
   fix?: 'move';
+  /** The version an offered update installs, '' when none is offered or the source does not say. */
+  version: string;
+  /** What the offered update changes, newest first; empty when the source does not say. */
+  notes: string[];
 }
 export type UpdateAct = 'restart' | 'later' | 'retry' | 'details';
 export const UPDATE_ACTS: readonly UpdateAct[] = ['restart', 'later', 'retry', 'details'];
@@ -32,7 +36,7 @@ export const RETRY_MS = 10 * 60_000;
 export const RETRY_MAX_MS = 60 * 60_000;
 
 export class UpdateFlow {
-  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '' };
+  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', notes: [] };
   /** The version a ready (or put-off) update installs, '' when none is or the updater does not say. */
   readyVersion = '';
   /** The command output behind a failure, for "Details". */
@@ -60,10 +64,12 @@ export class UpdateFlow {
   onChange(f: () => void): void {
     this.listeners.push(f);
   }
-  private set(view: UpdateView): void {
+  /** The offer stays on the view while it is being installed or failed, so what it changes can still be read. */
+  private set(view: Omit<UpdateView, 'version' | 'notes'>): void {
     this.cancelRetry();
     if (view.phase !== 'ready' && view.phase !== 'later') this.readyVersion = '';
-    this.view = view;
+    const offer = view.phase === 'idle' ? { version: '', notes: [] } : { version: this.view.version, notes: this.view.notes };
+    this.view = { ...offer, ...view };
     for (const f of this.listeners) f();
   }
 
@@ -74,18 +80,20 @@ export class UpdateFlow {
   preparing(step: string, fraction: number): void {
     this.set({ phase: 'preparing', step, fraction, reason: '' });
   }
-  /** The update is built: "Restart now" runs `restart`, which installs `version`. */
-  ready(restart: () => void, version = ''): void {
+  /** The update can be installed: the restart button runs `restart`, which installs `version`; `notes` say what it changes. */
+  ready(restart: () => void, version = '', notes: string[] = []): void {
     this.failures = 0;
     this.restartFn = restart;
     this.readyVersion = version;
+    this.view = { ...this.view, version, notes };
     this.set({ phase: 'ready', step: '', fraction: 0, reason: '' });
   }
-  failed(reason: string, retry: () => void, log = ''): void {
+  /** Try again runs `retry`. The timer runs `again`, `retry` by default: a source whose Try again restarts the app gives one that only checks again. */
+  failed(reason: string, retry: () => void, log = '', again: () => void = retry): void {
     this.retryFn = retry;
     this.log = log || reason;
     this.set({ phase: 'failed', step: '', fraction: 0, reason: plainReason(reason) });
-    this.cancelRetry = this.after(() => this.act('retry'), Math.min(RETRY_MS * 2 ** this.failures++, RETRY_MAX_MS));
+    this.cancelRetry = this.after(again, Math.min(RETRY_MS * 2 ** this.failures++, RETRY_MAX_MS));
   }
   /** The app runs outside Applications and could not move there itself: the retry moves it. Not retried by the timer. */
   misplaced(move: () => void): void {

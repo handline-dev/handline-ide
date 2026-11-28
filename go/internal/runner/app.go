@@ -13,7 +13,7 @@ import (
 // App is the Mac app around this runner, as its shell wrote it.
 type App struct {
 	Version string `json:"version"`
-	Ready   string `json:"ready,omitempty"` // the newer version its update channel has downloaded and checked, "" for none
+	Ready   string `json:"ready,omitempty"` // the newer version its update channel offers (installing it downloads it first), "" for none
 }
 
 // AppUpdate is the version the master has the app install, and whether it was Auto (the shell then waits until no window is open)

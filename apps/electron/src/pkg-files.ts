@@ -5,21 +5,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { rmBundle } from '#src/swap.ts';
 
+/** A download that receives nothing for this long is given up (ETIMEDOUT), so a stalled one ends in Try again. */
+export const STALL_MS = 60_000;
+
 /** Saves `url` into `dir`, calling `progress` with 0 to 1 as it arrives; returns the file. Rejects on a status that is not 200. */
-export async function downloadTo(dir: string, url: string, progress: (fraction: number) => void): Promise<string> {
-  const r = await fetch(url);
-  if (!r.ok || !r.body) throw new Error(`${url}: ${r.status}`);
-  const total = Number(r.headers.get('content-length')) || 0;
+export async function downloadTo(dir: string, url: string, progress: (fraction: number) => void, stallMs = STALL_MS): Promise<string> {
+  const abort = new AbortController();
+  let timer = setTimeout(() => abort.abort(), stallMs);
+  const alive = () => (clearTimeout(timer), (timer = setTimeout(() => abort.abort(), stallMs)));
   const file = path.join(dir, `handline-update-${randomUUID()}.zip`);
-  const out = fs.createWriteStream(file);
-  let got = 0;
-  for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
-    got += chunk.length;
-    if (!out.write(chunk)) await new Promise((res) => out.once('drain', () => res(null)));
-    if (total) progress(got / total);
+  try {
+    const r = await fetch(url, { signal: abort.signal });
+    if (!r.ok || !r.body) throw new Error(`${url}: ${r.status}`);
+    const total = Number(r.headers.get('content-length')) || 0;
+    const out = fs.createWriteStream(file);
+    let got = 0;
+    for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+      alive();
+      got += chunk.length;
+      if (!out.write(chunk)) await new Promise((res) => out.once('drain', () => res(null)));
+      if (total) progress(got / total);
+    }
+    await new Promise((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res(null))));
+    return file;
+  } catch (e) {
+    fs.rmSync(file, { force: true });
+    throw abort.signal.aborted ? new Error(`ETIMEDOUT: ${url} sent nothing for ${stallMs / 1000}s`) : e;
+  } finally {
+    clearTimeout(timer);
   }
-  await new Promise((res, rej) => out.end((e?: Error | null) => (e ? rej(e) : res(null))));
-  return file;
 }
 
 /** The SHA-512 of a file, base64: the form latest-mac.yml has. */

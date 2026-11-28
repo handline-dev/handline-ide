@@ -42,7 +42,8 @@ export interface NavigateTo {
   event: string;
 }
 
-/** Where an update is: preparing (with its step and how far along), ready, put off until later, or failed (with the reason). */
+/** Where an update is: preparing (with its step and how far along), ready, put off until later, or failed (with the reason). `version` and
+ * `notes` are the offered update's version and what it changes, newest first, kept while it installs; empty when the source does not say. */
 export interface ShellUpdate {
   phase: 'idle' | 'preparing' | 'ready' | 'later' | 'failed';
   step: string;
@@ -50,6 +51,8 @@ export interface ShellUpdate {
   reason: string;
   /** Failed only: 'move' when the app must move to Applications first; its retry moves it. */
   fix?: 'move';
+  version: string;
+  notes: string[];
 }
 
 /** One cluster this Mac joined: its name (the master's, else its address), its master's WebSocket and this Mac's device token there,
