@@ -70,7 +70,7 @@ func split(t testing.TB, name string) (ws, agent string) {
 }
 
 func add(d *sql.DB, ws, agent string) error {
-	if _, err := d.Exec("INSERT OR IGNORE INTO workspaces(name, folder, created_at) VALUES(?, '', 0)", ws); err != nil {
+	if _, err := d.Exec("INSERT OR IGNORE INTO workspaces(name, folder, session_mode, created_at) VALUES(?, '', 'chat', 0)", ws); err != nil {
 		return err
 	}
 	var wsID int64
