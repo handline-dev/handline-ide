@@ -7,23 +7,33 @@ import { ago, useNow } from '#src/format/time.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { look, STATE, type Lookable } from '#src/ui/taskLook.tsx';
+
+/** A row's mark by the one rule every task card uses (look): the turning mark and its clock only while the task is doing; a task
+ *  that waits on the founder shows the hand, and no clock. */
+export const alongsideMark = (t: Lookable | undefined) => {
+  const s = t ? look(t) : STATE.doing!;
+  return { working: s === STATE.doing, s };
+};
 
 function Row({ task, at, now }: { task: number; at: string; now: number }) {
-  const title = useTask(task).data?.title;
+  const t = useTask(task).data;
+  const title = t?.title;
   const open = useOpenable(taskOf(task));
+  const { working, s } = alongsideMark(t);
   return (
     <button
       type="button"
       {...open}
-      title={`Working alongside on T${task}`}
+      title={`${s.word}: T${task}`}
       className="flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-1 text-left text-sm hover:bg-hover"
     >
       <span className="grid size-4 shrink-0 place-items-center">
-        <ActivityIcon act="working" />
+        {working ? <ActivityIcon act="working" /> : <s.icon size={14} className="text-muted" aria-label={s.word} />}
       </span>
       <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
       <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
-      <span className="shrink-0 text-xs text-muted tabular-nums">{ago(at, now)}</span>
+      {working && <span className="shrink-0 text-xs text-muted tabular-nums">{ago(at, now)}</span>}
       <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
     </button>
   );

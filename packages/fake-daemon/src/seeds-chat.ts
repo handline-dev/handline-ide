@@ -46,39 +46,55 @@ const sampleHandoff = [
   'Slowed: lint max-lines on rows.tsx cost 3 rounds.',
 ].join('\n');
 
+/** A line at each start and end in its chat; a7's record of T9460 reads as chat.transcript with agent a7. */
+function alongside(d: FakeDaemon, waiting: boolean): void {
+  const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  for (const [seat, id, title] of [
+    ['a7', 9460, 'Tab bar dimming'],
+    ['a8', 9458, 'Spinner sizes'],
+    ['a9', 9457, 'Toast spacing'],
+  ] as const) {
+    // A task that went to a seat is the seat's, as the daemon gives it.
+    const waits = waiting && id === 9457;
+    task(d, id, {
+      id,
+      from: ME,
+      to: seat,
+      title,
+      state: id === 9460 ? 'doing' : waits ? 'queued' : 'done',
+      ...(waits && {
+        waiting: { on: 'founder' },
+        turns: [{ agent: 'p1', ask: 'Look', by: 'a9', since: ago(5), on_pass: null, evidence: null, edited: null, history: [] }],
+        acting: 'p1',
+      }),
+    } as never);
+    d.sessions.set(seat, newSession({ ...d.sessions.get(ARCH)!.fx, name: seat, view: { hired_from: ARCH } }, ago(10)));
+  }
+  d.chat.seedItem(ARCH, { kind: 'reply', text: 'Checking each settings page in dark…', at: ago(9) });
+  // Each side task starts, and two of them are handed off: as the daemon writes it, a line at each start and each end.
+  const line = (task_id: number, seat: string, at: number, ended?: 'handed_off') =>
+    d.chat.seedItem(ARCH, {
+      kind: 'concurrent_work',
+      concurrent_work: { task_id, seat, phase: ended ? 'ended' : 'started', ...(ended ? { ended } : {}) },
+      at: ago(at),
+    });
+  line(9458, 'a8', 8);
+  line(9457, 'a9', 7);
+  line(9460, 'a7', 3);
+  line(9458, 'a8', 2, 'handed_off');
+  if (!waiting) line(9457, 'a9', 1, 'handed_off');
+  d.chat.seedItem('a7', { kind: 'tool', tool: 'Read', text: 'src/Workspace.tsx', at: ago(3) });
+  d.chat.seedItem('a7', { kind: 'reply', text: 'The dimmed tab bar uses opacity; switching it to the unfocused colours.', at: ago(2) });
+  d.chat.seedItem('a7', { kind: 'tool', tool: 'Edit', text: 'src/styles.css', at: ago(2) });
+}
+
 export const CHAT_SEEDS: Record<string, Seed> = {
   ...STEP_SEEDS,
   ...SEAT_SEEDS,
-  /** handline.architect works with two tasks beside its own, done by its seats a7 (T9460, running) and a8 (T9458, done): a line at
-   * each start and end in its chat; a7's record of T9460 reads as chat.transcript with agent a7. */
-  alongside: (d) => {
-    const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
-    for (const [seat, id, title] of [
-      ['a7', 9460, 'Tab bar dimming'],
-      ['a8', 9458, 'Spinner sizes'],
-      ['a9', 9457, 'Toast spacing'],
-    ] as const) {
-      // A task that went to a seat is the seat's, as the daemon gives it.
-      task(d, id, { id, from: ME, to: seat, title, state: id === 9460 ? 'doing' : 'done' });
-      d.sessions.set(seat, newSession({ ...d.sessions.get(ARCH)!.fx, name: seat, view: { hired_from: ARCH } }, ago(10)));
-    }
-    d.chat.seedItem(ARCH, { kind: 'reply', text: 'Checking each settings page in dark…', at: ago(9) });
-    // Each side task starts, and two of them are handed off: as the daemon writes it, a line at each start and each end.
-    const line = (task_id: number, seat: string, at: number, ended?: 'handed_off') =>
-      d.chat.seedItem(ARCH, {
-        kind: 'concurrent_work',
-        concurrent_work: { task_id, seat, phase: ended ? 'ended' : 'started', ...(ended ? { ended } : {}) },
-        at: ago(at),
-      });
-    line(9458, 'a8', 8);
-    line(9457, 'a9', 7);
-    line(9460, 'a7', 3);
-    line(9458, 'a8', 2, 'handed_off');
-    line(9457, 'a9', 1, 'handed_off');
-    d.chat.seedItem('a7', { kind: 'tool', tool: 'Read', text: 'src/Workspace.tsx', at: ago(3) });
-    d.chat.seedItem('a7', { kind: 'reply', text: 'The dimmed tab bar uses opacity; switching it to the unfocused colours.', at: ago(2) });
-    d.chat.seedItem('a7', { kind: 'tool', tool: 'Edit', text: 'src/styles.css', at: ago(2) });
-  },
+  /** handline.architect works with two tasks beside its own, done by its seats a7 (T9460, running) and a8 (T9458, done). */
+  alongside: (d) => alongside(d, false),
+  /** The same, with T9457 still beside it and waiting on the founder: its row shows the hand, not a turning mark. */
+  'alongside-waiting': (d) => alongside(d, true),
   /** Two restarts back to back for changed team rules, as the daemon words them: the chat shows one line. */
   restarts: (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
