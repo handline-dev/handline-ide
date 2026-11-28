@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
 import { DEFAULT_NAV, Store } from '@handline/app-core';
@@ -206,6 +207,33 @@ describe('writes', () => {
     await until(() => w.get().write.isError, 'the refusal');
     expect(w.get().pending).toEqual([]);
     expect(store.error).toMatch(/withdraw: that proposal is already decided \(it cannot be taken back\)/);
+  });
+
+  it('a read the write cancelled for its guess is read again once the write settles, not before', async () => {
+    const wait = deferred();
+    const stub = stubClient(() => wait.promise);
+    const w = probe(() => useWrite('agent.set', 'a'));
+    const { qc } = await mount(openStore(stub), w.node);
+    const reads: boolean[] = [];
+    let answered = false;
+    const obs = new QueryObserver(qc, {
+      queryKey: qk.agent(D, 'a'),
+      queryFn: () => (reads.push(answered), new Promise(() => {})),
+      initialData: { name: 'a', settings: { model: 'sonnet' } },
+      staleTime: Infinity,
+    });
+    const off = obs.subscribe(() => {});
+    void obs.refetch();
+    expect(reads).toEqual([false]);
+    act(() => w.get().mutate({ agent: 'a', values: { model: 'opus' } } as never));
+    await until(() => stub.count('agent.set') === 1, 'the call');
+    await sleep(10);
+    expect(reads, 'no read while the write is out').toHaveLength(1);
+    answered = true;
+    wait.resolve({ accepted: true });
+    await until(() => reads.length === 2, 'the read after the write');
+    expect(qc.getQueryData<{ settings: { model: string } }>(qk.agent(D, 'a'))!.settings.model).toBe('opus');
+    off();
   });
 
   it("a refusal does not put an old value over an event that arrived while the write was in flight (the daemon's event wins)", async () => {

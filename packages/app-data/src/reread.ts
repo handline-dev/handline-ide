@@ -40,3 +40,33 @@ export function reread<T>(qc: QueryClient, filters: InvalidateQueryFilters, patc
     );
   }
 }
+
+/** How many writes now hold each query, and the ones whose read a write cancelled. */
+const holds = new WeakMap<Query, number>();
+const lost = new WeakSet<Query>();
+
+/**
+ * Call before a write cancels the reads of `keys` to lay its guess. A read it cancels is lost, and the write's own entry hides that, so the
+ * returned release reads each such query again once no write holds it any more.
+ */
+export function holdReads(qc: QueryClient, keys: readonly (readonly unknown[])[]): () => void {
+  const held = new Set(keys.flatMap((queryKey) => qc.getQueryCache().findAll({ queryKey })));
+  for (const q of held) {
+    holds.set(q, (holds.get(q) ?? 0) + 1);
+    if (q.state.fetchStatus !== 'idle') lost.add(q);
+  }
+  return () => {
+    const once = [...held];
+    held.clear();
+    for (const q of once) {
+      const n = (holds.get(q) ?? 1) - 1;
+      if (n > 0) {
+        holds.set(q, n);
+        continue;
+      }
+      holds.delete(q);
+      if (!lost.delete(q)) continue;
+      reread(qc, { queryKey: q.queryKey, exact: true });
+    }
+  };
+}

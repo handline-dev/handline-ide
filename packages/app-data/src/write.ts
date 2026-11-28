@@ -8,6 +8,7 @@ import { useData } from '#src/provider.ts';
 import { qk, reads, type Key, type NOT_QUERIES, type ReadMethod } from '#src/reads.ts';
 import { NOT_FOR_STRUCTURED, type NOT_FROM_UI, type PAIRING } from '#src/write-lists.ts';
 import { writes } from '#src/writes.ts';
+import { holdReads } from '#src/reread.ts';
 import type { WriteSpec } from '#src/write-spec.ts';
 
 /** Every method the UI may write: the contract's methods that are in none of the other lists. */
@@ -39,7 +40,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
     now: new Date().toISOString(),
   });
   const again = useRef<(p: CallParams<M>) => void>(() => {});
-  const mutation = useMutation<Methods[M]['result'], unknown, CallParams<M>, { snapshot: Snapshot }>({
+  const mutation = useMutation<Methods[M]['result'], unknown, CallParams<M>, { snapshot: Snapshot; release?: () => void }>({
     mutationKey: writeKey(daemon, method),
     scope: target ? { id: `${daemon}:${target}` } : undefined,
     mutationFn: async (p) => {
@@ -49,10 +50,19 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
     onMutate: async (p) => {
       if (spec.kind !== 'authored') return { snapshot: [] };
       const keys = spec.touches?.(daemon, p as never) ?? [];
-      await Promise.all(keys.map((queryKey) => qc.cancelQueries({ queryKey })));
-      const before = keys.flatMap((queryKey) => qc.getQueriesData({ queryKey }));
-      spec.patch?.(ctx(), p as never);
-      return { snapshot: before.map(([key, data]) => ({ key, before: data, after: qc.getQueryData(key) })) };
+      const release = holdReads(
+        qc,
+        keys.filter((k) => FED.has(String(k[2]))),
+      );
+      try {
+        await Promise.all(keys.map((queryKey) => qc.cancelQueries({ queryKey })));
+        const before = keys.flatMap((queryKey) => qc.getQueriesData({ queryKey }));
+        spec.patch?.(ctx(), p as never);
+        return { snapshot: before.map(([key, data]) => ({ key, before: data, after: qc.getQueryData(key) })), release };
+      } catch (e) {
+        release();
+        throw e;
+      }
     },
     onError: (e, p, mine) => {
       const handled = spec.fail?.(ctx(), p as never, e) ?? false;
@@ -63,7 +73,10 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
       spec.reconcile?.(ctx(), p as never, r as never);
       if (!spec.quiet) store.dismissError();
     },
-    onSettled: (_r, _e, p) => settle(qc, daemon, spec, p as never),
+    onSettled: (_r, _e, p, mine) => {
+      mine?.release?.();
+      settle(qc, daemon, spec, p as never);
+    },
   });
   // The same write pressed again while it is in flight is the same press: it joins the first one instead of being sent twice. A refusal
   // ends the flight, and a screen opened anew starts with none, so a lost reply cannot hold a retry. A chat message is the exception:
@@ -109,7 +122,7 @@ function restore(qc: QueryClient, snapshot: Snapshot) {
   }
 }
 
-/** Only entries no topic keeps current are read again; the others get the daemon's event. */
+/** Only entries no topic keeps current are read again; the others get the daemon's event, or a read a write cancelled (`holdReads`). */
 function settle(qc: QueryClient, daemon: string, spec: WriteSpec, p: never) {
   for (const queryKey of spec.touches?.(daemon, p) ?? []) if (!FED.has(String(queryKey[2]))) void qc.invalidateQueries({ queryKey });
 }
