@@ -6,6 +6,7 @@ import { CHANNELS, UpdateChannelCalls } from '#src/bridge.ts';
 import { downloadTo, sha512Of, unpackApp } from '#src/pkg-files.ts';
 import { SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { leftovers, rmBundle, STAGING, swapBundle } from '#src/swap.ts';
+import { isMisplaced, moveToApplications, takeUpdateAfterMove } from '#src/app-place.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { quitQuietly } from '#src/ask.ts';
 import { channelOf, withChannel, type UpdateChannel } from '#src/update-channel.ts';
@@ -47,6 +48,8 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
     sha512: sha512Of,
     stage: (zip) => unpackApp(zip, path.join(path.dirname(installedApp()), STAGING), path.basename(installedApp())),
     idle: o.idle,
+    misplaced: isMisplaced,
+    move: () => moveToApplications(true),
     // The daemon keeps running through the swap; the relaunched app restarts it on the new bundle's handlined, a build of its own.
     swapAndRestart: async (staged) => {
       swapBundle(installedApp(), staged);
@@ -69,9 +72,10 @@ export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolea
   if (!base || !built) return { stop: () => undefined, look: () => undefined, channel: () => null, source: () => null };
   sweepSwap();
   const channel = () => o.picked() ?? built;
-  const updater = new SelfUpdater(ports(o), o.flow, () => ({ base: withChannel(base, channel()), switched: channel() !== built }));
+  const moved = takeUpdateAfterMove();
+  const updater = new SelfUpdater(ports(o), o.flow, () => ({ base: withChannel(base, channel()), switched: channel() !== built }), moved);
   const look = () => void updater.check();
-  const first = setTimeout(look, 60_000);
+  const first = setTimeout(look, moved ? 0 : 60_000);
   const every = setInterval(look, 30 * 60_000);
   return {
     stop: () => {

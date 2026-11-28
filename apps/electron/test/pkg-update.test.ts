@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isNewer, parseLatest, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
+import { isNewer, misplaced, parseLatest, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { leftovers, STAGING, swapBundle } from '#src/swap.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 
@@ -31,7 +31,8 @@ test('a later version is newer; a dev build is older than any release', () => {
   assert.ok(isNewer('0.0.0', '0.0.0-dev'));
 });
 
-function rigPorts(o: { current?: string; idle?: boolean; sum?: string; arch?: 'arm64' | 'x64' } = {}, calls: string[] = []): PkgPorts {
+type Rig = { current?: string; idle?: boolean; sum?: string; arch?: 'arm64' | 'x64'; misplaced?: boolean; moves?: boolean };
+function rigPorts(o: Rig = {}, calls: string[] = []): PkgPorts {
   return {
     current: () => o.current ?? '0.1.41',
     arch: () => o.arch ?? 'arm64',
@@ -41,15 +42,50 @@ function rigPorts(o: { current?: string; idle?: boolean; sum?: string; arch?: 'a
     stage: async () => (calls.push('stage'), '/stage/Handline.app'),
     idle: async () => o.idle ?? true,
     swapAndRestart: async (s) => void calls.push(`swap ${s}`),
+    misplaced: () => o.misplaced ?? false,
+    move: () => (calls.push('move'), o.moves ?? true),
   };
 }
 
-function rig(o: { current?: string; idle?: boolean; sum?: string; arch?: 'arm64' | 'x64' } = {}) {
+function rig(o: Rig = {}, auto = false) {
   const calls: string[] = [];
   const flow = new UpdateFlow();
   const ports = rigPorts(o, calls);
-  return { flow, calls, u: new SelfUpdater(ports, flow, () => ({ base: 'https://example.org/dl/', switched: false })) };
+  return { flow, calls, u: new SelfUpdater(ports, flow, () => ({ base: 'https://example.org/dl/', switched: false }), auto) };
 }
+
+test('an app outside /Applications, translocated or not, is misplaced; one inside is not', () => {
+  assert.ok(misplaced(false, '/Users/me/Downloads/Handline.app/Contents/Resources/app.asar'));
+  assert.ok(misplaced(false, '/private/var/folders/x/AppTranslocation/ABC/d/Handline.app/Contents/Resources/app.asar'));
+  assert.ok(misplaced(true, '/private/var/folders/x/AppTranslocation/ABC/d/Handline.app/Contents/Resources/app.asar'));
+  assert.ok(!misplaced(true, '/Applications/Handline.app/Contents/Resources/app.asar'));
+});
+
+test('outside /Applications the update is offered without staging, and its press moves the app', async () => {
+  const r = rig({ misplaced: true });
+  await r.u.check();
+  assert.equal(r.flow.view.phase, 'ready');
+  assert.ok(!r.calls.includes('stage'));
+  r.flow.act('restart');
+  assert.deepEqual(r.calls.slice(-1), ['move']);
+});
+
+test('a move that fails says to move the app, and its button tries the move again', async () => {
+  const r = rig({ misplaced: true, moves: false });
+  await r.u.check();
+  r.flow.act('restart');
+  assert.equal(r.flow.view.phase, 'failed');
+  assert.equal(r.flow.view.fix, 'move');
+  assert.equal(r.flow.view.reason, 'Move Handline to Applications, then update.');
+  r.flow.act('retry');
+  assert.equal(r.calls.filter((c) => c === 'move').length, 2);
+});
+
+test('right after a move the update goes in at once, with no second press', async () => {
+  const r = rig({}, true);
+  await r.u.check();
+  assert.deepEqual(r.calls.slice(-1), ['swap /stage/Handline.app']);
+});
 
 test('a newer build is downloaded, checked and unpacked, then offered once; Restart now swaps it in', async () => {
   const r = rig();
@@ -253,4 +289,13 @@ test('a failed update keeps checking: a newer release found by the next check is
   await u.check();
   assert.equal(flow.view.phase, 'ready');
   assert.equal(flow.readyVersion, '0.1.43');
+});
+
+test('the go-in-at-once after a move lasts only the first check', async () => {
+  const r = rig({ current: '0.1.42' }, true); // nothing newer at the first check
+  await r.u.check();
+  (r.u as unknown as { ports: PkgPorts }).ports.current = () => '0.1.41';
+  await r.u.check();
+  assert.equal(r.flow.view.phase, 'ready');
+  assert.ok(!r.calls.some((c) => c.startsWith('swap')));
 });

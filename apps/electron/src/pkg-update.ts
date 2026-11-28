@@ -41,6 +41,9 @@ export function isNewer(candidate: string, current: string): boolean {
   return current.includes('-') && !candidate.includes('-');
 }
 
+/** Whether the app runs from anywhere but /Applications, a translocated copy (opened from Downloads or a disk image) included. */
+export const misplaced = (inApplications: boolean, appPath: string): boolean => !inApplications || appPath.includes('/AppTranslocation/');
+
 /** The release the app reads, and whether the person moved it off the channel the build was made for. */
 export interface Where {
   base: string;
@@ -60,6 +63,10 @@ export interface PkgPorts {
   stage(zip: string): Promise<string>;
   /** True when nothing on screen would be lost by asking. */
   idle(): Promise<boolean>;
+  /** The app runs outside /Applications, where an update cannot write. */
+  misplaced(): boolean;
+  /** Moves the app to /Applications and starts it there, the update going on at its start; false when it could not. */
+  move(): boolean;
   /** Puts the staged app in place of the installed one, moves the daemon onto it and starts it. Rejects with the reason, and the old app is still in place then. */
   swapAndRestart(staged: string): Promise<void>;
 }
@@ -73,10 +80,13 @@ export class SelfUpdater implements PkgUpdater {
   private flow: UpdateFlow;
   /** The channel the person is on, asked at each check: it can change between two. `switched` is true when it is not the build's own. */
   private where: () => Where;
-  constructor(ports: PkgPorts, flow: UpdateFlow, where: () => Where) {
+  /** Right after a move an update asked for: the staged update goes in at once, with no second press. */
+  private auto: boolean;
+  constructor(ports: PkgPorts, flow: UpdateFlow, where: () => Where, auto = false) {
     this.ports = ports;
     this.flow = flow;
     this.where = where;
+    this.auto = auto;
   }
   private base = () => this.where().base.replace(/\/+$/, '');
 
@@ -85,10 +95,12 @@ export class SelfUpdater implements PkgUpdater {
     const phase = this.flow.view.phase;
     if (this.busy || (phase !== 'idle' && phase !== 'failed')) return; // told already, or being prepared
     this.busy = true;
+    const auto = this.auto;
+    this.auto = false; // only the first check after a move goes in by itself
     try {
       const latest = await this.read();
       if (!latest || !(await this.ports.idle())) return; // owed: the next check offers again
-      await this.prepare(latest, true);
+      await this.prepare(latest, true, auto);
     } catch {
       /* offline, or the release is being replaced: the next check tries again */
     } finally {
@@ -106,7 +118,9 @@ export class SelfUpdater implements PkgUpdater {
   }
 
   /** `reread`: a zip gone from the release (its channel moved on) reads the release once more and takes what it names. */
-  private async prepare(latest: Latest, reread: boolean): Promise<void> {
+  private async prepare(latest: Latest, reread: boolean, auto = false): Promise<void> {
+    // Outside /Applications nothing can be staged beside the app: Update moves it first, and the moved app updates as it starts.
+    if (this.ports.misplaced()) return this.flow.ready(() => this.move(), latest.version);
     try {
       this.flow.preparing('Downloading', 0);
       let zip: string;
@@ -115,11 +129,12 @@ export class SelfUpdater implements PkgUpdater {
       } catch (e) {
         const now = reread && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;
         if (!now || now.path === latest.path) throw e;
-        return await this.prepare(now, false);
+        return await this.prepare(now, false, auto);
       }
       this.flow.preparing('Checking', 1);
       if ((await this.ports.sha512(zip)) !== latest.sha512) throw new Error('the download does not match its checksum');
       const staged = await this.ports.stage(zip);
+      if (auto) return await this.go(staged);
       this.flow.ready(() => void this.go(staged), latest.version);
     } catch (e) {
       this.flow.failed(e instanceof Error ? e.message : String(e), () => void this.retry());
@@ -139,6 +154,10 @@ export class SelfUpdater implements PkgUpdater {
     } finally {
       this.busy = false;
     }
+  }
+
+  private move(): void {
+    if (!this.ports.move()) this.flow.misplaced(() => this.move());
   }
 
   private async go(staged: string): Promise<void> {

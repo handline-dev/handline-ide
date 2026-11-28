@@ -24,7 +24,9 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
   const line = ready
     ? 'A Handline update is ready.'
     : u.phase === 'failed'
-      ? `The update did not finish. ${u.reason}`
+      ? u.fix
+        ? u.reason
+        : `The update did not finish. ${u.reason}`
       : u.step || 'Preparing an update…';
   return (
     <div className="flex items-center gap-2 px-2">
@@ -36,10 +38,10 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
           onClick={() => act(ready ? 'restart' : 'retry')}
           className="shrink-0 rounded-md bg-accent px-2 py-0.5 text-xs text-accent-fg hover:opacity-90"
         >
-          {ready ? 'Restart now' : 'Try again'}
+          {ready ? 'Restart now' : u.fix === 'move' ? 'Move' : 'Try again'}
         </button>
       )}
-      {u.phase === 'failed' && (
+      {u.phase === 'failed' && !u.fix && (
         <button type="button" onClick={() => act('details')} className="shrink-0 text-xs text-muted hover:text-fg">
           Details
         </button>

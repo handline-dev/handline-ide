@@ -48,6 +48,8 @@ export interface ShellUpdate {
   step: string;
   fraction: number;
   reason: string;
+  /** Failed only: 'move' when the app must move to Applications first; its retry moves it. */
+  fix?: 'move';
 }
 
 /** One cluster this Mac joined: its name (the master's, else its address), its master's WebSocket and this Mac's device token there,

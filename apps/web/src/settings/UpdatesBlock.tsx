@@ -43,7 +43,7 @@ function useInstalled(): [Installed | null, (c: Channel) => void] {
 function line(u: ShellUpdate | null): string {
   if (u?.phase === 'ready' || u?.phase === 'later') return 'An update is ready.';
   if (u?.phase === 'preparing') return u.step || 'Preparing an update…';
-  if (u?.phase === 'failed') return `The update did not finish. ${u.reason}`;
+  if (u?.phase === 'failed') return u.fix ? u.reason : `The update did not finish. ${u.reason}`;
   return 'Handline is up to date.';
 }
 
@@ -73,10 +73,10 @@ export function UpdatesBlock() {
           <Setting title={line(u)}>
             {(ready || failed) && (
               <Button variant="primary" onClick={() => void shell()?.updateAct?.(ready ? 'restart' : 'retry')}>
-                {ready ? 'Restart to update' : 'Try again'}
+                {ready ? 'Restart to update' : u?.fix === 'move' ? 'Move' : 'Try again'}
               </Button>
             )}
-            {failed && <Button onClick={() => void shell()?.updateAct?.('details')}>Details</Button>}
+            {failed && !u?.fix && <Button onClick={() => void shell()?.updateAct?.('details')}>Details</Button>}
           </Setting>
         </>
       )}
