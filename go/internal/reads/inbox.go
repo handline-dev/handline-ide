@@ -58,12 +58,8 @@ func (e *Env) mailboxRowsKept(kept bool) ([]mailbox, error) {
 	for _, g := range gateRows {
 		gates[g.i("id")] = true
 	}
-	where, args := founderOpen, []any{e.person()}
-	if kept {
-		where = "(" + founderOpen + " OR (kind = 'say' AND state = 'landed' AND read_at IS NOT NULL AND read_at >= ?))"
-		args = append(args, time.Now().Unix()-readSayKeepS)
-	}
-	rows, err := query(e.DB, "SELECT id, ref, ts, requester, kind, body, read_at, COALESCE(comment_id, 0) AS comment FROM requests WHERE target = ? AND "+where+" ORDER BY id", args...)
+	sql, args := mailboxQuery(e.person(), kept, time.Now().Unix())
+	rows, err := query(e.DB, sql, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -73,6 +69,18 @@ func (e *Env) mailboxRowsKept(kept bool) ([]mailbox, error) {
 			body: r.str("body"), gate: gates[r.i("id")], comment: r.i("comment"), kept: kept && r.str("kind") == "say" && r.i("read_at") != 0})
 	}
 	return out, nil
+}
+
+// mailboxQuery is the mailbox's rows for person; with kept the says read since readSayKeepS before now too. Each branch is what one
+// partial index holds (requests_founder_open, requests_read_says); the two never share a row.
+func mailboxQuery(person string, kept bool, now int64) (string, []any) {
+	cols := "SELECT id, ref, ts, requester, kind, body, read_at, COALESCE(comment_id, 0) AS comment FROM requests WHERE target = ? AND "
+	sql, args := cols+founderOpen, []any{person}
+	if kept {
+		sql += " UNION ALL " + cols + "kind = 'say' AND state = 'landed' AND read_at >= ?"
+		args = append(args, person, now-readSayKeepS)
+	}
+	return sql + " ORDER BY id", args
 }
 
 // firstLine is the first line of text that has anything in it, trimmed.
