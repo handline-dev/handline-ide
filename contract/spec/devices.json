@@ -527,6 +527,10 @@
         "expires_at": {
          "$ref": "#/components/schemas/Timestamp"
         },
+        "expires_in_s": {
+         "type": "integer",
+         "description": "How many seconds the code lives from this reply: a client counts down from when the reply came, so a clock that differs from the daemon's cannot cut it short."
+        },
         "fingerprint": {
          "type": "string",
          "description": "The fingerprint of the door's self-made certificate, which a client pins; empty on a plain door and on Tailscale's own certificate, which is verified the normal way."
@@ -539,6 +543,7 @@
        "required": [
         "code",
         "expires_at",
+        "expires_in_s",
         "fingerprint",
         "web_link"
        ]

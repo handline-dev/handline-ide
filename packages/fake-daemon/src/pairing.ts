@@ -14,7 +14,7 @@ export class FakePairing {
   /** What `device.pair` gives the founder: a one-time code to redeem. */
   issueCode(): string {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // the Go daemon's, so a code looks the same
-    const code = Array.from(crypto.randomBytes(12), (b, i) => (i && i % 4 === 0 ? '-' : '') + alphabet[b % alphabet.length]).join('');
+    const code = Array.from(crypto.randomBytes(16), (b, i) => (i && i % 4 === 0 ? '-' : '') + alphabet[b % alphabet.length]).join('');
     this.codes.add(code);
     return code;
   }
@@ -41,6 +41,7 @@ export class FakePairing {
     return accepted('Pairing code made.', {
       code,
       expires_at: new Date(now.getTime() + 300_000).toISOString(),
+      expires_in_s: 300,
       fingerprint: door.fp,
       web_link: `${door.scheme}://${door.host}:7443/#pair=${code}${door.fp ? `&fp=${door.fp}` : ''}`,
     });

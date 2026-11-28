@@ -86,7 +86,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		}
 		code, expires := m.PairAt(ttl, door, person)
 		return map[string]any{"accepted": true, "code": code, "expires_at": expires.UTC().Format("2006-01-02T15:04:05Z"),
-			"fingerprint": door.Fingerprint, "web_link": WebLink(door, code)}, nil
+			"expires_in_s": int64(ttl / time.Second), "fingerprint": door.Fingerprint, "web_link": WebLink(door, code)}, nil
 	}})
 	s.Register("device.redeem", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		code, ok := p["code"].(string)
