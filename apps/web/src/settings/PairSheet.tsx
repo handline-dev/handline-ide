@@ -3,6 +3,7 @@ import { countdown } from '#src/format/time.ts';
 // address); Next makes a code for it, and the sheet shows the link, its QR and the code with its expiry. A Wi-Fi link is for another Mac's app only, which pins its
 // certificate, so it gets no QR: no phone can open it. The sheet closes with a notice when the device that used the code appears.
 import qrcode from 'qrcode-generator';
+import { RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useDevices } from '#src/settings/data/devices.ts';
 import { usePair, type Pairing } from '#src/settings/data/pair.ts';
@@ -88,26 +89,40 @@ function Hosts({ value, onPick }: { value: string; onPick: (host: string) => voi
   );
 }
 
-function Invite({ invite, left }: { invite: Pairing; left: number }) {
+/** `renew`: once the code has expired, it stays in place dimmed under Expired and this button makes a new one. */
+function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew: (() => void) | null }) {
   // A self-made certificate's fingerprint marks a Wi-Fi link: a Mac app pins it, a browser could not tell it from a fake.
   const wifi = invite.fingerprint !== '';
   return (
-    <div className="flex flex-wrap items-start gap-5">
-      {!wifi && <Qr text={invite.link} />}
-      <div className="flex min-w-56 flex-1 flex-col gap-2">
-        {/* The code and the link, each in its own box: hidden until its eye, a click copies it. */}
-        <span className="text-xs text-muted">Code</span>
-        <Secret value={invite.code} name="the code">
-          <code className="text-2xl font-semibold tracking-widest tabular-nums">{invite.code}</code>
-        </Secret>
-        <span className="text-xs text-muted">Link</span>
-        <Secret value={invite.link} name="the link">
-          <code className="text-xs [overflow-wrap:anywhere]">{invite.link}</code>
-        </Secret>
-        <span className="text-xs text-muted">
-          Valid for <b className="tabular-nums text-fg">{countdown(left)}</b>
-        </span>
+    <div className="relative">
+      <div className={`flex flex-wrap items-start gap-5 ${renew ? 'pointer-events-none opacity-30' : ''}`} aria-hidden={!!renew}>
+        {!wifi && <Qr text={invite.link} />}
+        <div className="flex min-w-56 flex-1 flex-col gap-2">
+          {/* The code and the link, each in its own box: hidden until its eye, a click copies it. */}
+          <span className="text-xs text-muted">Code</span>
+          <Secret value={invite.code} name="the code">
+            <code className="text-2xl font-semibold tracking-widest tabular-nums">{invite.code}</code>
+          </Secret>
+          <span className="text-xs text-muted">Link</span>
+          <Secret value={invite.link} name="the link">
+            <code className="text-xs [overflow-wrap:anywhere]">{invite.link}</code>
+          </Secret>
+          <span className={`text-xs text-muted ${renew ? 'invisible' : ''}`}>
+            Valid for <b className="tabular-nums text-fg">{countdown(left)}</b>
+          </span>
+        </div>
       </div>
+      {renew && (
+        <div className="absolute inset-0 grid place-items-center">
+          <div role="status" className="flex flex-col items-center gap-2 rounded-lg border border-border bg-bg px-5 py-3">
+            <span className="text-sm font-medium">Expired</span>
+            <Button variant="primary" onClick={renew}>
+              <RotateCw size={14} />
+              New code
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -153,7 +168,6 @@ function Sheet({ close }: { close: () => void }) {
     close();
   }, [joined]); // eslint-disable-line react-hooks/exhaustive-deps -- once per new device
 
-  const live = invite !== null && left > 0;
   const expired = invite !== null && left === 0;
   const footer = (
     <div className="flex w-full justify-end gap-2">
@@ -171,12 +185,12 @@ function Sheet({ close }: { close: () => void }) {
         <Button variant="primary" onClick={next} disabled={!host}>
           Next
         </Button>
-      ) : live ? (
-        <Button variant="primary" onClick={close}>
+      ) : invite || !pair.error ? (
+        <Button variant={expired ? 'secondary' : 'primary'} onClick={close}>
           Done
         </Button>
       ) : (
-        <Button variant="primary" onClick={() => make(host)} disabled={pair.pending || (!expired && !pair.error)}>
+        <Button variant="primary" onClick={() => make(host)} disabled={pair.pending}>
           New code
         </Button>
       )}
@@ -186,16 +200,14 @@ function Sheet({ close }: { close: () => void }) {
     <ModalFrame title="Connect a device" size="lg" onClose={close} footer={footer}>
       {step === 'address' ? (
         <Hosts value={host} onPick={setPicked} />
-      ) : live ? (
-        <Invite invite={invite} left={left} />
+      ) : invite && !pair.error ? (
+        <Invite invite={invite} left={left} renew={expired && !pair.pending ? () => make(host) : null} />
       ) : (
         <div className="flex min-h-40 flex-col justify-center gap-2 text-sm">
           {pair.error ? (
             <p className="text-danger" role="alert">
               {pair.error}
             </p>
-          ) : expired && !pair.pending ? (
-            <p role="status">This code expired.</p>
           ) : (
             <p className="text-muted">Making a code…</p>
           )}
