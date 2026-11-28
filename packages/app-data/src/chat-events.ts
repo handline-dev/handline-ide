@@ -4,6 +4,7 @@ import type { ChatMessage, Event as WireEvent, TranscriptItem, Working } from '@
 import type { AgentView } from '@handline/client';
 import { edit, mapPages, type Ctx, type Pages } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
+import { reread } from '#src/reread.ts';
 
 export interface MsgPage {
   messages: ChatMessage[];
@@ -41,7 +42,7 @@ export function chatEvent({ qc, d, me }: Ctx, e: WireEvent): void {
   const agent = e.agent;
   if (!agent) return;
   // A seat's record of a task is read again whole: its pages hold only that hire, which the event does not say.
-  if (e.type === 'chat.transcript' || e.type === 'chat.working') void qc.invalidateQueries({ queryKey: qk.workOf(d, agent) });
+  if (e.type === 'chat.transcript' || e.type === 'chat.working') reread(qc, { queryKey: qk.workOf(d, agent) });
   if (e.type === 'chat.transcript') {
     const item = e.data as unknown as TranscriptItem;
     edit<Pages<TrPage>>(
