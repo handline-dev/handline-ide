@@ -73,8 +73,9 @@ type Registry struct {
 	StartsOn func(agent, node string) bool
 	// Check, when set, is the programs a runner is asked whether it has, which its next heartbeat says (Has.Programs).
 	Check func() []string
-	// Hold, when set, refuses what a runner's link writes into the board while non-nil: the master is handing over.
-	Hold    func() error
+	// Gate, when set, lets in or refuses what a runner's link writes into the board (refused while the master hands over), and counts
+	// it while it runs, so the handover's drain waits for it as for the servers' writes.
+	Gate    *rpc.WriteGate
 	local   func() *rpc.Server // set once by Register, before any link (so read without the lock): where an agent's name is read as its key
 	mu      sync.Mutex
 	links   map[string]*rpc.Conn
@@ -622,11 +623,15 @@ func (r *Runner) Terminals() ([]string, error) {
 	return out, nil
 }
 
-func (r *Registry) holding() error {
-	if r.Hold != nil {
-		return r.Hold()
+// enter lets a runner's write into the board through the gate; leave ends it once written. A refusal leaves nothing to end.
+func (r *Registry) enter() (leave func(), err error) {
+	if r.Gate == nil {
+		return func() {}, nil
 	}
-	return nil
+	if err := r.Gate.Enter(); err != nil {
+		return nil, err
+	}
+	return r.Gate.Leave, nil
 }
 
 // notForwarded are what a runner may not forward: its own handshake, the methods of the link itself, and a subscription, whose
@@ -700,9 +705,11 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 		if node == "" {
 			return nil, rpc.Refused("node.tokens is a runner's own call, on its link", "node", "")
 		}
-		if err := r.holding(); err != nil {
+		leave, err := r.enter()
+		if err != nil {
 			return nil, err
 		}
+		defer leave()
 		folder, _ := p["account"].(string)
 		calls, err := json.Marshal(p["calls"])
 		if folder == "" || err != nil {
@@ -724,9 +731,11 @@ func Register(s *rpc.Server, local func() *rpc.Server, r *Registry) {
 		if node == "" {
 			return nil, rpc.Refused("node.transcript is a runner's own call, on its link", "node", "")
 		}
-		if err := r.holding(); err != nil {
+		leave, err := r.enter()
+		if err != nil {
 			return nil, err
 		}
+		defer leave()
 		agent, _ := p["agent"].(string)
 		session, _ := p["session"].(string)
 		at, _ := rpc.AsInt(p["at"])

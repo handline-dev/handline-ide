@@ -31,9 +31,9 @@ const askClient = "handlined-master"
 
 // mastership is this daemon's standing as master: its number, whether it holds its writes, and whether it must start again.
 type mastership struct {
-	number  atomic.Int64 // its own node row's, read at start: it changes only by a move, which starts the daemon again
-	moving  atomic.Bool  // a handover runs
-	held    atomic.Pointer[string]
+	number  atomic.Int64  // its own node row's, read at start: it changes only by a move, which starts the daemon again
+	moving  atomic.Bool   // a handover runs
+	writes  rpc.WriteGate // every server's writes: held while it hands over, and drained before the board is synced
 	again   chan struct{}
 	once    sync.Once
 	checked chan struct{} // closed once the start check has run
@@ -46,18 +46,10 @@ func newMastership() *mastership {
 // hold refuses every write from now with why; "" takes them again.
 func (m *mastership) hold(why string) {
 	if why == "" {
-		m.held.Store(nil)
+		m.writes.Hold(nil)
 	} else {
-		m.held.Store(&why)
+		m.writes.Hold(rpc.Refused(why, "master", ""))
 	}
-}
-
-// refusal is rpc.Server.Hold: the refusal while writes are held.
-func (m *mastership) refusal() error {
-	if why := m.held.Load(); why != nil {
-		return rpc.Refused(*why, "master", "")
-	}
-	return nil
 }
 
 func (m *mastership) startAgain() { m.once.Do(func() { close(m.again) }) }
@@ -338,8 +330,6 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 		return nil, rpc.Refused("the master is already moving to another machine", "master", "")
 	}
 	number := d.number() + 1
-	d.master.hold("the master is moving to another machine")
-	d.stopWork()
 	ctx, cancel := context.WithTimeout(context.Background(), runner.HandoverWait)
 	defer cancel()
 	go func() { // the runner hanging up ends the wait
@@ -349,7 +339,17 @@ func (d *Daemon) handover(c *rpc.Conn, _ map[string]any) (any, error) {
 		case <-ctx.Done():
 		}
 	}()
-	txid, err := d.copier.Synced(ctx)
+	d.master.hold("the master is moving to another machine")
+	// A write let in before the hold commits before the board is synced, so none is answered here and missing there.
+	err = d.master.writes.Drain(ctx)
+	if err != nil {
+		err = fmt.Errorf("the writes under way did not finish in time: %w", err)
+	}
+	d.stopWork()
+	var txid uint64
+	if err == nil {
+		txid, err = d.copier.Synced(ctx)
+	}
 	if err == nil && !d.nodes.Copy.WaitHolds(node, txid, ctx.Done()) {
 		err = errors.New("that machine did not take the board's last changes in time")
 	}

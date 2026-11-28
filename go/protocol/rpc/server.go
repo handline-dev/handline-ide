@@ -79,8 +79,8 @@ type Server struct {
 	Names *sql.DB
 	// Fallback, when set, answers a method the server does not serve, after hello: a runner's forwarding, whose calls the master checks.
 	Fallback func(c *Conn, name string, params map[string]any) (any, error)
-	// Hold, when set, is asked before each write: non-nil refuses it (a master handing over to another takes no writes).
-	Hold         func() error
+	// Gate, when set, lets each write in or refuses it (a master handing over to another takes no writes), and counts those running.
+	Gate         *WriteGate
 	capabilities []func() map[string]any
 	methods      map[string]Method
 	order        []string
@@ -550,14 +550,15 @@ func (c *Conn) route(msg any) (routed, error) {
 		var result any
 		var err error
 		var held error
-		if m.Write && at.srv.Hold != nil {
-			held = at.srv.Hold()
+		gate := at.srv.Gate
+		if m.Write && gate != nil {
+			held = gate.Enter()
 		}
 		switch {
 		case held != nil:
 			err = held
 		case m.Write:
-			result, err = at.runWrite(name, m, params, sentKey)
+			result, err = at.gatedWrite(gate, name, m, params, sentKey)
 		default:
 			result, err = m.Handler(at, params)
 		}
@@ -573,6 +574,14 @@ func (c *Conn) route(msg any) (routed, error) {
 		}
 		return result, nil
 	}}, nil
+}
+
+// gatedWrite is runWrite counted by gate while it runs (nil counts nothing), so a drain waits for it to commit.
+func (c *Conn) gatedWrite(gate *WriteGate, name string, m Method, params map[string]any, sentKey string) (any, error) {
+	if gate != nil {
+		defer gate.Leave()
+	}
+	return c.runWrite(name, m, params, sentKey)
 }
 
 // keyed is c with an agent caller named by its key: a caller that says its name (a runner's session names it as HANDLINE_AGENT does)

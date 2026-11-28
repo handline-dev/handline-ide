@@ -292,7 +292,7 @@ func Start(cfg Config) (*Daemon, error) {
 	d.nodes = nodes.New(db, cfg.Home)
 	d.nodes.Log = cfg.Log
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
-	d.nodes.Hold = d.master.refusal
+	d.nodes.Gate = &d.master.writes
 	if err := d.readNumber(); err != nil {
 		db.Close()
 		return nil, err
@@ -948,7 +948,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	}
 	s.Register("node.handover", rpc.Method{Waits: true, Handler: d.handover}) // a runner's link, or another master's ask: refused elsewhere
 	s.Register("node.outranked", rpc.Method{Handler: d.outranked})
-	s.Hold = d.master.refusal
+	s.Gate = &d.master.writes
 	s.DeclareCapabilities(func() map[string]any {
 		machines, err := reads.Machines(d.db)
 		if err != nil {
