@@ -162,7 +162,7 @@ export function coreCall(
     case 'tools.install':
       return installTool(d, p);
     case 'device.pair':
-      return d.pairing.pair(ok, p.host, d.admin.addresses().network_addresses ?? null);
+      return d.pairing.pair(ok, p.host, d.admin.addresses().network_addresses ?? null, p.ttl_s);
     case 'device.redeem': {
       const { token, device, pairing } = d.pairing.redeem(p, c.door, d.iso());
       d.admin.join(device);

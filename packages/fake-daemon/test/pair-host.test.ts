@@ -17,6 +17,23 @@ test('device.pair names the address it is given, with that door scheme and finge
   await assert.rejects(client.call('device.pair', { host: '10.9.9.9', request_id: 'p4' }), (e: RpcError) => e.data?.gate === 'network');
 });
 
+test('device.pair gives the code the life ttl_s asks, 1 to 600 seconds, 300 when absent, as the daemon does', async () => {
+  const at = Date.parse('2026-11-01T09:00:00Z');
+  const { client } = setup({ daemon: { now: () => new Date(at) } });
+  await client.start();
+  assert.equal((await client.call('device.pair', { request_id: 't1' })).expires_in_s, 300);
+  for (const ttl of [1, 120, 600]) {
+    const c = await client.call('device.pair', { ttl_s: ttl, request_id: `t${ttl}` });
+    assert.deepEqual([c.expires_in_s, Date.parse(c.expires_at) - at], [ttl, ttl * 1000]);
+  }
+  for (const ttl of [0, 601, 1.5, '120', null]) {
+    await assert.rejects(
+      client.call('device.pair', { ttl_s: ttl as number, request_id: `bad-${String(ttl)}` }),
+      (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'ttl_s',
+    );
+  }
+});
+
 const through = (daemon: FakeDaemon, door: string) => async () => {
   const [a, b] = memoryPair();
   daemon.acceptNetwork(b, door);
