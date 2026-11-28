@@ -1,6 +1,6 @@
 // The pairing codes and device tokens of the fake daemon: `device.pair` issues a code, `device.redeem` trades it for a token.
 import crypto from 'node:crypto';
-import { badRequest, refused } from '#src/errors.ts';
+import { badRequest, invalidParams, refused } from '#src/errors.ts';
 
 /** The fake's self-made certificate's fingerprint. */
 const FAKE_FP = 'f'.repeat(64);
@@ -28,7 +28,20 @@ export class FakePairing {
   }
 
   /** host, one of connection.addresses, names that address's door in place of the pick (the Tailscale name); one not listening is refused. */
-  pair(accepted: Accepted, now: Date, host: unknown, addresses: { host: string; kind: string; listening: boolean }[]): unknown {
+  /** ttl_s, 1 to 600 seconds, is the code's life (300 when absent), as the daemon takes it. */
+  pair(
+    accepted: Accepted,
+    now: Date,
+    host: unknown,
+    addresses: { host: string; kind: string; listening: boolean }[],
+    ttl: unknown,
+  ): unknown {
+    let ttlS = 300;
+    if (ttl !== undefined) {
+      if (typeof ttl !== 'number' || !Number.isInteger(ttl) || ttl < 1 || ttl > 600)
+        throw invalidParams('ttl_s is a whole number of seconds from 1 to 600', 'ttl_s');
+      ttlS = ttl;
+    }
     let door = { host: 'mac.tail1.ts.net', scheme: 'https', fp: '' }; // Tailscale's own certificate: no fingerprint to pin
     if (host !== undefined && host !== null) {
       if (typeof host !== 'string' || host === '') throw badRequest('host is one of connection.addresses', 'host');
@@ -40,8 +53,8 @@ export class FakePairing {
     const code = this.issueCode();
     return accepted('Pairing code made.', {
       code,
-      expires_at: new Date(now.getTime() + 300_000).toISOString(),
-      expires_in_s: 300,
+      expires_at: new Date(now.getTime() + ttlS * 1000).toISOString(),
+      expires_in_s: ttlS,
       fingerprint: door.fp,
       web_link: `${door.scheme}://${door.host}:7443/#pair=${code}${door.fp ? `&fp=${door.fp}` : ''}`,
     });

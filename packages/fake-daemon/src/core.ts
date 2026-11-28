@@ -161,7 +161,7 @@ export function coreCall(
     case 'tools.install':
       return installTool(d, p);
     case 'device.pair':
-      return d.pairing.pair(ok, d.now(), p.host, d.admin.addresses().addresses);
+      return d.pairing.pair(ok, d.now(), p.host, d.admin.addresses().addresses, p.ttl_s);
     case 'device.redeem':
       return d.pairing.redeem(ok, p);
     default:
