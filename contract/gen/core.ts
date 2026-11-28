@@ -13,7 +13,7 @@ export type Who = string;
 /** Ordered lowest to highest. A method's role is the lowest that may call it; every higher role may too. */
 export type Role = "anonymous" | "agent" | "member" | "owner";
 
-/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. requests (member, which includes the founder): the founder's requests (RequestRow), so a Requests page is live. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count. A client that misses events reads requests.pending again. */
+/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. requests (member, which includes the founder): the founder's requests (RequestRow), so a Requests page is live. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count, and one for_you.changed when anything else requests.view answers changes. A client that misses events reads requests.pending and requests.view again. */
 export type Topic = "status" | "accounts" | "agents" | "people" | "workspaces" | "nodes" | "inbox" | "tasks" | "notifications" | "operations" | "chat" | "devices" | "proposals" | "transcript" | "prefs" | "requests" | "for_you";
 
 export type Caller = {
@@ -823,6 +823,9 @@ export type ForYouClosed = {
   /** The count without it. */
   count: number;
 };
+
+/** The data of a for_you.changed event: something requests.view answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed. It carries nothing: read requests.view again. */
+export type ForYouChanged = {};
 
 /** A machine a daemon runs on. The pause is a machine's state: with several machines each has its own. */
 export type Machine = {

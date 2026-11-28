@@ -14,11 +14,12 @@ import (
 
 // ForYou is the for_you topic: an item that joins the count of what waits on the founder (opened, or back from Later) and one that leaves
 // it (answered anywhere, closed, withdrawn, deferred in the founder's prefs), each with the count after it; a rewritten question opens
-// again. The first look says nothing: requests.pending shows what is there.
+// again. Any other change to what requests.view answers is one for_you.changed. The first look says nothing: the reads show what is there.
 type ForYou struct {
 	Reads *reads.Env
 	seen  map[string]map[string]map[string]any // by person
 	asked map[string]map[string]string         // by person: their question on each task item seen
+	view  map[string]string                    // by person: reads.Env.RequestsViewKey
 }
 
 // ForYouSignature says how many deferrals, of every person, have run out their time: the database does not change then, so the watch would not look.
@@ -55,7 +56,7 @@ func (w *ForYou) Scan(_ *sql.DB, emit Emit) error {
 		return err
 	}
 	if w.seen == nil {
-		w.seen, w.asked = map[string]map[string]map[string]any{}, map[string]map[string]string{}
+		w.seen, w.asked, w.view = map[string]map[string]map[string]any{}, map[string]map[string]string{}, map[string]string{}
 	}
 	for _, p := range people {
 		if err := w.scan(p, emit); err != nil {
@@ -87,9 +88,13 @@ func (w *ForYou) scan(person string, emit Emit) error {
 			asked[k] = q
 		}
 	}
-	before, askedBefore := w.seen[person], w.asked[person]
+	view, err := w.Reads.For(person).RequestsViewKey(items)
+	if err != nil {
+		return err
+	}
+	before, askedBefore, viewBefore := w.seen[person], w.asked[person], w.view[person]
 	_, looked := w.seen[person]
-	w.seen[person], w.asked[person] = now, asked
+	w.seen[person], w.asked[person], w.view[person] = now, asked, view
 	if !looked {
 		return nil
 	}
@@ -133,6 +138,11 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	for _, k := range reasked {
 		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: asked[k], Agent: person,
 			Data: map[string]any{"item": now[k], "count": count}}); err != nil {
+			return err
+		}
+	}
+	if len(closed)+len(opened)+len(reasked) == 0 && view != viewBefore {
+		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.changed", Title: "requests changed", Agent: person, Data: map[string]any{}}); err != nil {
 			return err
 		}
 	}

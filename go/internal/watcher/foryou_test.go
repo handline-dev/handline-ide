@@ -140,6 +140,39 @@ func TestForYouTellsARewrittenQuestionAgainOnlyWhenItChanges(t *testing.T) {
 	}
 }
 
+// A change to what requests.view answers that opens and closes nothing (a row's title, a decided task moving on) is one for_you.changed;
+// a scan with nothing changed tells nothing.
+func TestForYouTellsAViewChangeThatOpensNothingOnce(t *testing.T) {
+	d, l := rig(t)
+	w := &ForYou{Reads: &reads.Env{DB: d, Home: t.TempDir()}}
+	told := 0
+	scan := func() (out []string) {
+		t.Helper()
+		if err := w.Scan(d, l.Append); err != nil {
+			t.Fatal(err)
+		}
+		got, err := l.Since(0, []string{"for_you"}, "", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range got[told:] {
+			out = append(out, e.Type)
+		}
+		told = len(got)
+		return out
+	}
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick', 'w', 'boss', 1, 'boss')")
+	exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'A or B?', 'w', 1)")
+	scan()
+	exec(t, d, "UPDATE tasks SET title = 'pick one' WHERE id = 1")
+	if got := scan(); fmt.Sprint(got) != "[for_you.changed]" {
+		t.Fatalf("a row's title changed: %q", got)
+	}
+	if got := scan(); len(got) != 0 {
+		t.Fatalf("unchanged told %q", got)
+	}
+}
+
 // With two people each item is told to the person it waits on: its event carries that person, and the other is told nothing.
 func TestForYouTellsEachPersonTheirOwn(t *testing.T) {
 	d, l := rig(t)

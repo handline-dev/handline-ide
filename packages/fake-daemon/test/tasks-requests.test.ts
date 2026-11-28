@@ -137,3 +137,21 @@ test('a run row leaves when its draft is discarded', async () => {
   );
   s.client.close();
 });
+
+test('requests.view answers the turn, the rows put off and the counts in one read', async () => {
+  const s = setup({ client: 'boss' });
+  s.daemon.tasks.verbs = true;
+  await s.client.start();
+  const pending = await s.client.call('requests.pending', {});
+  const view = await s.client.call('requests.view', {});
+  assert.equal(view.counts.turn, pending.counts.answer);
+  assert.deepEqual([view.later, typeof view.decided_more], [[], 'boolean']);
+  const first = view.turn.find((r) => r.source && r.source !== 'proposal' && r.source !== 'prompt' && r.id);
+  assert.ok(first, 'the fixtures hold a row that can be put off');
+  const until = new Date(Date.now() + 3_600_000).toISOString();
+  await s.client.call('prefs.set', { changes: { nav: { later: { [`${first.source}:${first.id}`]: { until } } } }, request_id: 'l1' });
+  const put = await s.client.call('requests.view', {});
+  assert.deepEqual([put.later.map((r) => [r.id, r.later]), put.counts.turn], [[[first.id, { until }]], view.counts.turn - 1]);
+  await assert.rejects(s.client.call('requests.view', { decided_limit: 0 }));
+  s.client.close();
+});

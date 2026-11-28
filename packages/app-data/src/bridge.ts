@@ -131,9 +131,10 @@ const rules: Record<string, Rule> = {
     // A result seen or newly finished changes the bell's count of unseen results.
     reread(qc, { queryKey: qk.resource(d, 'requests.pending') });
   },
-  // The daemon's warnings come and go only here.
-  'for_you.opened': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'requests.pending') }),
-  'for_you.closed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'requests.pending') }),
+  // The daemon's warnings come and go only here; any change to the Requests view is one of these.
+  'for_you.opened': forYou,
+  'for_you.closed': forYou,
+  'for_you.changed': forYou,
 };
 
 type TaskFilter = {
@@ -186,6 +187,11 @@ function patchTaskLists(qc: QueryClient, d: string, t: Task, cursor: number): vo
     const more = page.more || items.length > limit;
     qc.setQueryData(key, { ...page, items: items.slice(0, limit), more });
   }
+}
+
+/** A for_you event: what waits on the founder changed, so both reads of it are read again. */
+function forYou({ qc, d }: Ctx) {
+  for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
 }
 
 /** A proposal takes its place in the unfiltered list at once (the dot's count follows); a filtered list is read again. */

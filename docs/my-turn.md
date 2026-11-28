@@ -6,6 +6,8 @@ The app tells the person what waits on them, in one place, with one primary acti
 
 - **Requests** groups what waits: Your turn, Notes, and Later (an item put off until a time or until a task is done,
   `packages/app-core/src/later.ts`). The daemon's `requests.pending`, and `tasks.list` with `my_turn`, say what waits on the person.
+  `requests.view` answers the whole tab in one read, sections decided by the daemon: the turn, the rows put off (it applies
+  the person's Later), the decisions, and the counts; any change to it is a `for_you` event.
 - **Your-turn cards** (`packages/app-core/src/my-turn.ts`): unread items that need an answer, agents that say
   `needs_you`, and open tasks given to the person, ordered by task priority, then deadline (the task clock's `end`),
   then oldest. A dialog the daemon does not know has only Open terminal.

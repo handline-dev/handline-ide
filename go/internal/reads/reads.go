@@ -143,6 +143,7 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("tasks.list", rpc.Method{Handler: e.asCaller((*Env).tasksList), Read: true})
 	s.Register("requests.list", rpc.Method{Handler: e.asCaller((*Env).requestsList), Read: true})
 	s.Register("requests.pending", rpc.Method{Handler: e.asCaller((*Env).requestsPending), Read: true})
+	s.Register("requests.view", rpc.Method{Handler: e.asCaller((*Env).requestsView), Read: true})
 	s.Register("task.get", rpc.Method{Handler: e.asCaller((*Env).taskGet), Read: true})
 	s.Register("task.board", rpc.Method{Handler: e.asCaller((*Env).taskBoard), Read: true})
 	s.Register("task.history", rpc.Method{Handler: e.taskHistory, Read: true})

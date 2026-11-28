@@ -1,6 +1,6 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
-import type { Accepted, Actor, AttachmentId, Duration, ImagePart, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
+import type { Accepted, Actor, AttachmentId, Duration, ImagePart, Later, PullUnavailable, ReadCursor, RequestId, RequestName, RequestRef, Role, Status, TextPart, Timestamp, Topic, Who, WriteKind } from './core.ts';
 import type { Proposal } from './team.ts';
 
 /** The task's clock: it counts while the task is doing and nothing holds it, stands still keeping what is left while anything does, and runs on past its length. */
@@ -604,6 +604,45 @@ export type Lesson = {
   };
 };
 
+/** A row of requests.view: a requests.pending row with what its line, menu and Run draw. */
+export type RequestsViewRow = PendingRequest & {
+  /** The row's task's state; null for a row with no task. */
+  state: ("draft" | "queued" | "doing" | "done" | "discarded") | null;
+  /** The founder holds the top turn of the row's open task: only there does giving back pass a turn. */
+  my_turn: boolean;
+  /** The proposal a proposal row is, as proposal.list shows it; null for any other row. */
+  proposal: Proposal | null;
+  /** A run row's task's children, every state, as tasks.list with parent shows them: its drafts are what Run starts. Empty for any other row. */
+  drafts: Task[];
+  /** Only in later: when the row comes back. */
+  later?: Later;
+};
+
+/** One decision of the founder's, in requests.view decided. */
+export type RequestsDecision = {
+  kind: "task" | "proposal";
+  /** When it was decided: Task.decided.at, or the proposal's settled. */
+  at: Timestamp;
+  /** The task the founder answered a turn of, for kind task, with the Task fields its line draws; else null. */
+  task: {
+    id: number;
+    title: string;
+    /** Task.to: who is on it. */
+    to: string;
+    /** Task.state. */
+    state: string;
+    decided: {
+      at: Timestamp;
+      /** The ask of the turn the founder was given: its own text, else the comment it was pushed with, as it reads now; empty when neither. Already stripped of control characters. */
+      ask: string;
+      /** The comment the founder gave the turn back with, as it reads now. Already stripped of control characters. */
+      answer: string;
+    };
+  } | null;
+  /** The proposal approved, rejected or failed to apply, for kind proposal; else null. */
+  proposal: Proposal | null;
+};
+
 export interface TasksMethods {
   "tasks.list": { params: {
   owner?: Who;
@@ -882,6 +921,24 @@ export interface TasksMethods {
       notes: number;
     };
   } & ReadCursor };
+  "requests.view": { params: {
+  decided_limit?: number;
+}; result: {
+    /** What waits on the founder, in display order: requests.pending answer without its notes. Rows that hold work up come first, the longest wait first; then the rest, newest first. */
+    turn: RequestsViewRow[];
+    /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
+    later: RequestsViewRow[];
+    /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of and the proposals they settled (approved, rejected or failed to apply). */
+    decided: RequestsDecision[];
+    /** Older decisions are left: a larger decided_limit reads them. */
+    decided_more: boolean;
+    counts: {
+      /** The length of turn: the bell and the sidebar Requests badge, as requests.pending counts.answer. */
+      turn: number;
+      /** Finished requests the founder has not seen: the bell's dot. */
+      unseen_results: number;
+    };
+  } };
   "task.comment.add": { params: {
   task: number;
   /** Markdown. It may name images (x-attachments, texts). Each @word that names someone the caller may reach is stored as <@key>, and reads give that token: a client writes it out as the reader's name. */
@@ -1119,6 +1176,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.start": { role: "agent", callers: null, write: true, since: 1 },
   "task.seen": { role: "member", callers: null, write: true, since: 1 },
   "requests.pending": { role: "member", callers: null, write: false, since: 1 },
+  "requests.view": { role: "member", callers: null, write: false, since: 1 },
   "task.comment.add": { role: "agent", callers: null, write: true, since: 1 },
   "task.comment.recipients": { role: "agent", callers: null, write: false, since: 1 },
   "task.comment.edit": { role: "agent", callers: null, write: true, since: 1 },
@@ -1147,7 +1205,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "requests.pending" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history" | "task.time" | "task.pr" | "task.changes" | "requests.pending" | "requests.view" | "task.comment.recipients" | "task.board" | "lessons.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "tasks.list": {"resource": "tasks", "feed": "tasks"},
   "task.get": {"resource": "task", "id": "task", "feed": "tasks"},
   "task.history": {"resource": "task-history", "id": "task", "feed": null},
@@ -1155,6 +1213,7 @@ export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history"
   "task.pr": {"resource": "task-pr", "id": "task", "feed": null},
   "task.changes": {"resource": "task-changes", "feed": null},
   "requests.pending": {"resource": "requests-pending", "feed": "tasks"},
+  "requests.view": {"resource": "requests-view", "feed": "for_you"},
   "task.comment.recipients": {"resource": "comment-recipients", "feed": "tasks"},
   "task.board": {"resource": "board", "feed": "tasks"},
   "lessons.list": false,

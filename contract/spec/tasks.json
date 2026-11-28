@@ -2479,6 +2479,158 @@
      "created_at",
      "created_by"
     ]
+   },
+   "RequestsViewRow": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/PendingRequest"
+     },
+     {
+      "type": "object",
+      "properties": {
+       "state": {
+        "oneOf": [
+         {
+          "type": "string",
+          "enum": [
+           "draft",
+           "queued",
+           "doing",
+           "done",
+           "discarded"
+          ]
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The row's task's state; null for a row with no task."
+       },
+       "my_turn": {
+        "type": "boolean",
+        "description": "The founder holds the top turn of the row's open task: only there does giving back pass a turn."
+       },
+       "proposal": {
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/Proposal"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "The proposal a proposal row is, as proposal.list shows it; null for any other row."
+       },
+       "drafts": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Task"
+        },
+        "description": "A run row's task's children, every state, as tasks.list with parent shows them: its drafts are what Run starts. Empty for any other row."
+       },
+       "later": {
+        "$ref": "#/components/schemas/Later",
+        "description": "Only in later: when the row comes back."
+       }
+      },
+      "required": [
+       "state",
+       "my_turn",
+       "proposal",
+       "drafts"
+      ]
+     }
+    ],
+    "description": "A row of requests.view: a requests.pending row with what its line, menu and Run draw."
+   },
+   "RequestsDecision": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "task",
+       "proposal"
+      ]
+     },
+     "at": {
+      "$ref": "#/components/schemas/Timestamp",
+      "description": "When it was decided: Task.decided.at, or the proposal's settled."
+     },
+     "task": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "integer"
+         },
+         "title": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string",
+          "description": "Task.to: who is on it."
+         },
+         "state": {
+          "type": "string",
+          "description": "Task.state."
+         },
+         "decided": {
+          "type": "object",
+          "properties": {
+           "at": {
+            "$ref": "#/components/schemas/Timestamp"
+           },
+           "ask": {
+            "type": "string",
+            "description": "The ask of the turn the founder was given: its own text, else the comment it was pushed with, as it reads now; empty when neither. Already stripped of control characters."
+           },
+           "answer": {
+            "type": "string",
+            "description": "The comment the founder gave the turn back with, as it reads now. Already stripped of control characters."
+           }
+          },
+          "required": [
+           "at",
+           "ask",
+           "answer"
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "title",
+         "to",
+         "state",
+         "decided"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The task the founder answered a turn of, for kind task, with the Task fields its line draws; else null."
+     },
+     "proposal": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/Proposal"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The proposal approved, rejected or failed to apply, for kind proposal; else null."
+     }
+    },
+    "required": [
+     "kind",
+     "at",
+     "task",
+     "proposal"
+    ],
+    "description": "One decision of the founder's, in requests.view decided."
    }
   }
  },
@@ -4161,6 +4313,89 @@
    },
    "x-since": 1,
    "description": "Agents' chat replies and the task board's notices are in neither list. A task the founder has read (task.seen) leaves comments on the next read and stays in answer. Refetch on the tasks, inbox, requests and for_you feed events."
+  },
+  {
+   "name": "requests.view",
+   "summary": "The whole Requests tab in one reply: the founder's turn, the rows put off, what they decided, and the counts. The daemon decides every section; the app draws it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "decided_limit",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 10
+     },
+     "description": "How many decisions to include, newest first; Show more asks for more."
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "turn": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/RequestsViewRow"
+       },
+       "description": "What waits on the founder, in display order: requests.pending answer without its notes. Rows that hold work up come first, the longest wait first; then the rest, newest first."
+      },
+      "later": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/RequestsViewRow"
+       },
+       "description": "The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here."
+      },
+      "decided": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/RequestsDecision"
+       },
+       "description": "The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of and the proposals they settled (approved, rejected or failed to apply)."
+      },
+      "decided_more": {
+       "type": "boolean",
+       "description": "Older decisions are left: a larger decided_limit reads them."
+      },
+      "counts": {
+       "type": "object",
+       "properties": {
+        "turn": {
+         "type": "integer",
+         "description": "The length of turn: the bell and the sidebar Requests badge, as requests.pending counts.answer."
+        },
+        "unseen_results": {
+         "type": "integer",
+         "description": "Finished requests the founder has not seen: the bell's dot."
+        }
+       },
+       "required": [
+        "turn",
+        "unseen_results"
+       ]
+      }
+     },
+     "required": [
+      "turn",
+      "later",
+      "decided",
+      "decided_more",
+      "counts"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "requests-view",
+    "feed": "for_you"
+   },
+   "x-since": 1,
+   "description": "Any change to what it answers is an event on the for_you topic (for_you.opened, for_you.closed, else one for_you.changed), so a client reads it again on any for_you event. No notes: an `@human` comment shows in its agent's chat, and a daemon notice is a for_you event."
   },
   {
    "name": "task.comment.add",

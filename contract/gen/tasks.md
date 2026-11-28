@@ -21,6 +21,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.start` | agent | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found` |  | not from the app |
 | `task.seen` | member | yes | `task`, `upto?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: mark seen |
 | `requests.pending` | member |  | none | `{answer, comments, counts} & ReadCursor` |  |  | `requests-pending`, fed by tasks |
+| `requests.view` | member |  | `decided_limit?` | `{turn, later, decided, decided_more, counts}` |  |  | `requests-view`, fed by for_you |
 | `task.comment.add` | agent | yes | `task`, `text`, `now?`, `reply?`, `turn?`, `done?`, `later?`, `files?`, `request_id` | `Accepted & {comment}` | `refused`, `not_found`, `bad_request` |  | authored: add comment |
 | `task.comment.recipients` | agent |  | `task`, `text`, `now?` | `{recipients}` | `not_found`, `bad_request` |  | `comment-recipients`, fed by tasks |
 | `task.comment.edit` | agent | yes | `task`, `comment`, `text`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: edit comment |
@@ -110,6 +111,10 @@ Record that the founder has a task in front of them: its comments up to a number
 ### `requests.pending`
 
 What waits on the founder to act, in one read, and the counts the bell and the sidebar badges show. Agents' chat replies and the task board's notices are in neither list. A task the founder has read (task.seen) leaves comments on the next read and stays in answer. Refetch on the tasks, inbox, requests and for_you feed events.
+
+### `requests.view`
+
+The whole Requests tab in one reply: the founder's turn, the rows put off, what they decided, and the counts. The daemon decides every section; the app draws it. Any change to what it answers is an event on the for_you topic (for_you.opened, for_you.closed, else one for_you.changed), so a client reads it again on any for_you event. No notes: an `@human` comment shows in its agent's chat, and a daemon notice is a for_you event.
 
 ### `task.comment.add`
 

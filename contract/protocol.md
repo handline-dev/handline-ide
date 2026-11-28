@@ -93,7 +93,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [devices](gen/devices.md): 21 methods
 - [repos](gen/repos.md): 17 methods
 - [screen](gen/screen.md): 7 methods
-- [tasks](gen/tasks.md): 41 methods
+- [tasks](gen/tasks.md): 42 methods
 - [team](gen/team.md): 17 methods
 - [terminal](gen/terminal.md): 9 methods
 
@@ -183,7 +183,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 | `proposals` | `proposal.raised` ({proposal}), `proposal.settled` ({proposal}) | `proposal.list` |
 | `prefs` | `prefs.changed` (Prefs) | `prefs.get` |
 | `requests` | `request.changed` (RequestRow) | `requests.list` |
-| `for_you` | `for_you.opened` (ForYouOpened), `for_you.closed` (ForYouClosed) | `requests.pending` |
+| `for_you` | `for_you.opened` (ForYouOpened), `for_you.closed` (ForYouClosed), `for_you.changed` (ForYouChanged) | `requests.pending` |
 
 ## State words
 
