@@ -1,5 +1,6 @@
 // An office's room: a team's is its floor of rooms (plan.ts); the HQ's is shaped like a 4:3 screen, the people to a row whose room comes
 // nearest, then floor added across or in depth until the picture is 4:3, worked out from its size alone so spots stay put.
+import { layoutOf } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { planOf, type Density } from '#src/town/plan.ts';
 import { roomOf, type Room } from '#src/town/room.ts';
@@ -15,9 +16,9 @@ const aspectOf = (room: Room) => {
 const off = (room: Room) => Math.abs(Math.log(aspectOf(room) / ASPECT));
 
 /** The room for a house; the HQ's picture 4:3, with its free spot where one more person would stand once the room reshapes for them.
- *  The screens of `dark` stay dark (a team's; the HQ has none); `density` is a team office's. */
-export function fittedRoom(house: House, dark: ReadonlySet<string> = new Set(), density?: Density): Room {
-  if (!house.hq) return planOf(house, dark, density);
+ *  The screens of `dark` stay dark (a team's; the HQ has none); `density` and the arrangement `layout` (layout.ts) are a team office's. */
+export function fittedRoom(house: House, dark: ReadonlySet<string> = new Set(), density?: Density, layout = 0): Room {
+  if (!house.hq) return planOf(house, dark, layoutOf(layout), density);
   const room = shaped(house);
   const next: Person = { key: '', name: '', activity: 'working', doing: null, queue: 0, cached: false };
   const spot = shaped({ ...house, people: [...house.people, next] }).places.find((p) => p.person === next);

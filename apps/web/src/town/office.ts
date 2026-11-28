@@ -36,10 +36,11 @@ export type Drawn = {
 
 /** What a drawing shows: its decisions, each person's name and state, and whose screen stays dark, so a poll that changes nothing draws
  *  nothing. */
-const sigOf = (house: House, dark: string, density: Density) =>
+const sigOf = (house: House, dark: string, density: Density, layout: number) =>
   [
     house.key,
     density,
+    layout,
     house.decisions.length,
     ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}`),
     dark,
@@ -51,9 +52,9 @@ const MOST = 8;
 
 /** The room drawn with its people, as image URLs and where each person and desk is; laid out and drawn again only when what it shows
  *  changes, not on each poll. `dark`: the keys, comma-joined, whose screens stay dark till they sit. */
-export function useDrawn(house: House, dark = '', density: Density = 'roomy'): Drawn | null {
-  const sig = sigOf(house, dark, density);
-  const lay = () => ({ sig, room: fittedRoom(house, new Set(dark ? dark.split(',') : []), density) });
+export function useDrawn(house: House, dark = '', density: Density = 'roomy', layout = 0): Drawn | null {
+  const sig = sigOf(house, dark, density, layout);
+  const lay = () => ({ sig, layout, room: fittedRoom(house, new Set(dark ? dark.split(',') : []), density, layout) });
   const [laid, setLaid] = useState(lay);
   if (laid.sig !== sig) setLaid(lay());
   return useMemo(() => drawOffice(laid), [laid]);
@@ -81,7 +82,7 @@ export function touches(top: Int32Array, box: Box): boolean {
 }
 
 /** The office for a layout: the kept drawing when it shows the same, else drawn now and kept. */
-function drawOffice({ room, sig }: { room: Room; sig: string }): Drawn {
+function drawOffice({ room, sig, layout }: { room: Room; sig: string; layout: number }): Drawn {
   const kept = drawings.get(sig);
   if (kept) {
     drawings.delete(sig);
@@ -117,7 +118,7 @@ function drawOffice({ room, sig }: { room: Room; sig: string }): Drawn {
       door: doorOf(room),
       floor: ground.floor,
       people: room.people,
-      layout: room.w,
+      layout: `${room.w} ${layout}`,
     },
   };
   drawings.set(sig, drawn);

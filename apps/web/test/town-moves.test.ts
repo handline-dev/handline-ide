@@ -26,7 +26,7 @@ const laid = (people: Person[]) => {
 const stageOf = (l: ReturnType<typeof laid>): Stage => ({
   ...l,
   people: l.room.people,
-  layout: l.room.w,
+  layout: `${l.room.w}`,
 });
 /** Every step a walker takes along `turns`, a centimetre apart. */
 const steps = (turns: Spot[]) =>
