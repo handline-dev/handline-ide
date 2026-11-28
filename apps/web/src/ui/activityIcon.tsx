@@ -1,6 +1,6 @@
 import type { Activity } from '#src/layout/agentList.ts';
 import { Circle, CircleAlert, CircleHelp, Clock, LoaderCircle } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** Every mark's circle is the same size, so the rows line up whichever state they show. */
 const SIZE = 14;
@@ -31,9 +31,31 @@ const activityIcon: Record<Activity, ReactNode> = {
 
 /** The mark, with its state's name on hover and for a screen reader. */
 export function ActivityIcon({ act }: { act: Activity }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const seen = useOnScreen(box, act === 'working' || act === 'waking');
   return (
-    <span title={LABEL[act]} role="img" aria-label={LABEL[act]} className="inline-grid place-items-center">
+    <span
+      ref={box}
+      title={LABEL[act]}
+      role="img"
+      aria-label={LABEL[act]}
+      // A turning mark scrolled out of sight stops: an SVG's turn repaints every frame, which a long list pays for while idle.
+      className={`inline-grid place-items-center ${seen ? '' : '[&_*]:[animation-play-state:paused]'}`}
+    >
       {activityIcon[act]}
     </span>
   );
+}
+
+/** Whether `el` is in view; always true when `watch` is off. */
+function useOnScreen(el: React.RefObject<HTMLElement | null>, watch: boolean) {
+  const [seen, setSeen] = useState(true);
+  useEffect(() => {
+    const node = el.current;
+    if (!watch || !node) return;
+    const io = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting));
+    io.observe(node);
+    return () => io.disconnect();
+  }, [el, watch]);
+  return seen || !watch;
 }
