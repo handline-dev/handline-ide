@@ -114,9 +114,6 @@ func nowLine(v obj, now int64) string {
 	if word == "" {
 		word = str(v, "state")
 	}
-	if word == "" {
-		word = str(v, "screen_word") // a daemon that sends no status
-	}
 	line := strings.ToUpper(word)
 	at := epoch(st["since"])
 	if at == 0 {

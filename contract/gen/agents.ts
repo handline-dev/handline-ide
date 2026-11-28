@@ -63,10 +63,6 @@ export type AgentView = {
   has_terminal?: boolean;
   /** How the running session runs now, in session_mode's words: chat while it runs under a Chat holder (no screen or key reaches it), else terminal; null exactly when no session is open (agent.get's session_open false). It is not settings.session_mode_in_force: after agent.open_terminal the session runs in a terminal until it ends, and a changed mode waits for the turn to end. agents.list, agent.changed and agent.get carry it: a switch shows in the next agent.changed, which the restart's own writes send. */
   session_mode_now?: ("terminal" | "chat") | null;
-  /** Only with agents.list `status: true` (what `hl team` draws): the word the screens draw for its state (RUNNING, IDLE, PENDING, MOVING, DIALOG, FATAL), `tui.screen_state`'s and not the wire `state`; null when it never started. */
-  screen_word?: string | null;
-  /** Only with agents.list `status: true` (what `hl team` draws): the text drawn beside screen_word. */
-  screen_detail?: string;
   /** Only with agents.list `status: true` (what `hl team` draws): requests, messages and answers owed to it that have not reached it. */
   unreached?: number;
   /** Only with agents.list `status: true` (what `hl team` draws): its tasks that wait on a hold, oldest first. */
@@ -383,7 +379,7 @@ export type AgentScreen = {
 
 export interface AgentsMethods {
   "agents.list": { params: {
-  /** Add the status-line fields of each agent (started, has_repo, has_terminal, screen_word, screen_detail, unreached, task_waits, wake_wait_reason), read at the call; screen_word and screen_detail may be as old as the stored view. Default false. */
+  /** Add the status-line fields of each agent (started, has_repo, has_terminal, unreached, task_waits, wake_wait_reason), read at the call. Default false. */
   status?: boolean;
 }; result: {
     agents: (AgentView & {
@@ -642,10 +638,6 @@ export interface AgentsMethods {
     ctx_limit: number | null;
     /** Seconds until the prompt cache lapses; negative once it has; null with nothing to measure from. */
     cache_left_s: number | null;
-    /** The agent's state as the screens draw it (`tui.screen_state`), not the wire `state`; null when it never started. */
-    screen_word: ("RUNNING" | "IDLE" | "PENDING" | "MOVING" | "DIALOG" | "FATAL") | null;
-    /** The text drawn beside screen_word. */
-    screen_detail: string;
   } & ReadCursor };
   "progress.get": { params: { [key: string]: unknown }; result: {
     /** The note, or null when none is kept. */

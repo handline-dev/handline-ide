@@ -201,7 +201,7 @@ func TestAgentStripReadsTheStoredViewAndTheContextHook(t *testing.T) {
 	}
 	m := got.(map[string]any)
 	left := m["cache_left_s"].(int64)
-	if m["screen_word"] != "DIALOG" || m["screen_detail"] != "allow Bash?" || m["account"] != "theta" || m["model"] != "claude-opus-5-5" ||
+	if m["account"] != "theta" || m["model"] != "claude-opus-5-5" ||
 		m["ctx_used"] != int64(250) || m["ctx_pct"] != 31 || m["ctx_limit"] != 1000 || left < 85 || left > 90 {
 		t.Fatalf("%v", m)
 	}
@@ -221,30 +221,14 @@ func TestAgentStripOfAnAgentWithNoStateOrAccountIsNulls(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := got.(map[string]any)
-	for _, k := range []string{"model", "account", "ctx_pct", "ctx_used", "ctx_limit", "cache_left_s", "screen_word"} {
+	for _, k := range []string{"model", "account", "ctx_pct", "ctx_used", "ctx_limit", "cache_left_s"} {
 		if m[k] != nil {
 			t.Fatalf("%s = %v", k, m[k])
 		}
 	}
-	if m["screen_detail"] != "" {
-		t.Fatalf("%v", m)
-	}
 	for _, params := range []map[string]any{{"agent": "nobody"}, {}} {
 		if _, err := e.agentStrip(nil, params); err == nil {
 			t.Fatalf("%v is refused", params)
-		}
-	}
-}
-
-func TestScreenWordIsTheWireStateReadBack(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct{ state, detail, word, shown string }{
-		{"running", "", "RUNNING", ""}, {"waiting", "x", "DIALOG", "x"}, {"stalled", "x", "FATAL", "x"},
-		{"parked", "moving", "MOVING", ""}, {"parked", "13:05", "PENDING", "13:05"}, {"queued", "", "PENDING", ""},
-		{"idle", "", "IDLE", ""}, {"no_terminal", "", "IDLE", ""},
-	} {
-		if w, d := screenWord(c.state, c.detail); w != c.word || d != c.shown {
-			t.Errorf("%s/%q: %s %q", c.state, c.detail, w, d)
 		}
 	}
 }

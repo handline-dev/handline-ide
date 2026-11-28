@@ -43,20 +43,20 @@ func TestAgentsListWithStatusAddsWhatHlTeamDraws(t *testing.T) {
 	got := listed(t, e, map[string]any{"status": true})
 	status := func(name string) map[string]any {
 		out := map[string]any{}
-		for _, k := range []string{"started", "has_repo", "has_terminal", "screen_word", "screen_detail", "unreached", "task_waits", "wake_wait_reason"} {
+		for _, k := range []string{"started", "has_repo", "has_terminal", "unreached", "task_waits", "wake_wait_reason"} {
 			out[k] = got[name][k]
 		}
 		return out
 	}
 	for name, want := range map[string]map[string]any{
-		ann: {"started": true, "has_repo": true, "has_terminal": true, "screen_word": "DIALOG", "screen_detail": "a question", "unreached": 1,
+		ann: {"started": true, "has_repo": true, "has_terminal": true, "unreached": 1,
 			"task_waits":       []any{map[string]any{"task": int64(2), "words": "blocked by T9 (cat)"}, map[string]any{"task": int64(3), "words": "behind T2"}},
 			"wake_wait_reason": nil},
-		bob: {"started": true, "has_repo": false, "has_terminal": false, "screen_word": "IDLE", "screen_detail": "", "unreached": 0,
+		bob: {"started": true, "has_repo": false, "has_terminal": false, "unreached": 0,
 			"task_waits": []any{map[string]any{"task": int64(6), "words": "bob is closed"}}, "wake_wait_reason": "waiting for alpha's window at 14:00"},
-		cat: {"started": false, "has_repo": false, "has_terminal": false, "screen_word": nil, "screen_detail": "", "unreached": 0,
+		cat: {"started": false, "has_repo": false, "has_terminal": false, "unreached": 0,
 			"task_waits": []any{}, "wake_wait_reason": nil},
-		dan: {"started": true, "has_repo": false, "has_terminal": true, "screen_word": "IDLE", "screen_detail": "", "unreached": 0,
+		dan: {"started": true, "has_repo": false, "has_terminal": true, "unreached": 0,
 			"task_waits": []any{}, "wake_wait_reason": nil},
 	} {
 		if !reflect.DeepEqual(status(name), want) {

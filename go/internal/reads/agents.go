@@ -183,8 +183,7 @@ func (e *Env) AgentRows(views map[string]json.RawMessage) (map[string]map[string
 	return out, nil
 }
 
-// addStatusLine adds what hl team draws of an agent beyond its view. The screen word is read back from the
-// view's state, as agent.strip reads it.
+// addStatusLine adds what hl team draws of an agent beyond its view.
 func (e *Env) addStatusLine(roster *team.Roster, name string, view map[string]any) error {
 	row, err := db.GetAgentState(e.DB, name)
 	if err != nil {
@@ -192,13 +191,10 @@ func (e *Env) addStatusLine(roster *team.Roster, name string, view map[string]an
 	}
 	cfg, _ := roster.Read(name) // unreadable settings are doctor's to report
 	view["started"], view["has_repo"], view["has_terminal"] = row != nil, truthy(cfg["repo"]), row != nil && row.Terminal.String != ""
-	view["screen_word"], view["screen_detail"], view["unreached"], view["task_waits"], view["wake_wait_reason"] = nil, "", 0, []any{}, nil
+	view["unreached"], view["task_waits"], view["wake_wait_reason"] = 0, []any{}, nil
 	if row == nil {
 		return nil
 	}
-	state, _ := view["state"].(string)
-	detail, _ := view["state_detail"].(string)
-	view["screen_word"], view["screen_detail"] = screenWord(state, detail)
 	if view["unreached"], err = db.UnreachedCount(e.DB, name); err != nil {
 		return err
 	}
