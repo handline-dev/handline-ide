@@ -216,8 +216,8 @@ func TestARedeemReplacesOnlyItsOwnPersonsEarlierDevice(t *testing.T) {
 	m := New(SQLStore{DB: db})
 	redeem := func(person, kind, node, replaces string) (string, Device, bool) {
 		t.Helper()
-		code, _ := m.PairAt(DefaultTTL, Door{}, person)
-		token, d, replaced, err := m.RedeemReplacing(code, "chrome", kind, node, "", replaces)
+		code, _, _ := m.PairAt(DefaultTTL, Door{}, person)
+		token, d, _, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: "chrome", Kind: kind, Node: node, Replaces: replaces})
 		if err != nil {
 			t.Fatal(err)
 		}

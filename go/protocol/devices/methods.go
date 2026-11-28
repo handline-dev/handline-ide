@@ -57,20 +57,10 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			ttl = time.Duration(n) * time.Second
 		}
 		// name is only a hint for the one who scans the code: the device is listed under the name it redeems with.
-		door, ok := m.Doors()
-		if !ok {
-			return nil, off()
-		}
+		host := ""
 		if v, has := p["host"]; has && v != nil { // the founder's pick of address in place of Handline's
-			host, _ := v.(string)
-			if host == "" {
+			if host, _ = v.(string); host == "" {
 				return nil, rpc.BadRequestError("host is one of connection.addresses", "host", rpc.InvalidParams)
-			}
-			if m.DoorFor == nil {
-				return nil, rpc.Refused("no open door serves "+host, "network", "")
-			}
-			if door, ok = m.DoorFor(host); !ok {
-				return nil, rpc.Refused("no open door serves "+host+": choose one of connection.addresses that is served", "network", "")
 			}
 		}
 		person := personOf(c)
@@ -84,8 +74,13 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			}
 			person = k
 		}
-		code, expires := m.PairAt(ttl, door, person)
-		return map[string]any{"accepted": true, "code": code, "expires_at": expires.UTC().Format("2006-01-02T15:04:05Z"),
+		code, expires, door, pairing, ok := m.PairOn(ttl, host, person)
+		if !ok && host != "" {
+			return nil, rpc.Refused("no door can serve "+host+": choose one of connection.addresses", "network", "")
+		} else if !ok {
+			return nil, off()
+		}
+		return map[string]any{"accepted": true, "code": code, "pairing": pairing, "expires_at": expires.UTC().Format("2006-01-02T15:04:05Z"),
 			"expires_in_s": int64(ttl / time.Second), "fingerprint": door.Fingerprint, "web_link": WebLink(door, code)}, nil
 	}})
 	s.Register("device.redeem", rpc.Method{Unkept: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
@@ -109,14 +104,17 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, rpc.BadRequestError("node is the machine's node id, given by a mac or a server and by nothing else", "node", rpc.InvalidParams)
 		}
 		replaces, _ := p["replaces"].(string)
-		token, d, replaced, err := m.RedeemReplacing(code, name, kind, node, c.Remote, replaces)
+		token, d, pairing, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: kind, Node: node, Remote: c.Remote,
+			Door: c.Door, Replaces: replaces})
 		if err != nil {
 			return nil, err
 		}
 		if replaced {
 			emit("device.revoked", map[string]any{"device": replaces}, nil, "device "+replaces+" replaced by "+d.ID)
 		}
-		emit("device.paired", m.Row(d), nil, d.Name+" paired")
+		row := m.Row(d)
+		row["pairing"] = pairing
+		emit("device.paired", row, nil, d.Name+" paired")
 		return map[string]any{"accepted": true, "token": token, "device": d.ID}, nil
 	}})
 	s.Register("device.revoke", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {

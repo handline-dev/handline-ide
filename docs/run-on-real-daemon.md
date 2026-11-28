@@ -59,8 +59,8 @@ and `link:`. A code works once and expires in a few minutes. Listing and revokin
 Off the tailnet the daemon serves TLS on its own certificate, and the apps pin it; a browser gets no link there, since its
 warning for a self-made certificate cannot tell a fake server from this Mac.
 
-Simplest: set `network_addresses` to the Wi-Fi address from `connection.addresses` (`settings.set`); the daemon makes its
-own certificate and serves it beside the Tailscale door, with no restart. Or make a certificate once (`<lan-ip>` is this
+Simplest: pick the Wi-Fi address in Connect a device (`device.pair` with that address as `host`); the daemon makes its own
+certificate and opens that door beside the Tailscale one, with no restart. Or make a certificate once (`<lan-ip>` is this
 Mac's Wi-Fi address) and start the daemon with it:
 
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 -subj "/CN=handline" \

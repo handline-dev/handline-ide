@@ -109,7 +109,6 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `worktree_remove_on_sleep` | off | A closed agent's worktree is deleted after its tracked changes are committed on its branch; untracked files keep it. Its next wake makes it again at the same path and resumes. |
 | `port_range` | unset | Ports `hl use port` picks from, as `4000-4999` (1024 to 65535), given to the command as `$HL_PORT`; asks wait when all are held. Unset, any free port and none waits. |
 | `<kind>_max_hold_min` | 30 for a shared run, 0 otherwise | Minutes a lease of the kind may be held while the kind has a limit. At 80% the holder is told; past it, the lease is taken back once someone asks. `hl use --extend` adds a period. Set in `config.yaml` only. |
-| `network_addresses` | unset | Hosts the network listener serves on the `-listen` port: LAN and `.local` over TLS (a certificate the daemon makes), Tailscale plain. Unset serves `-listen` alone. |
 | `keep_awake` | off | `on` keeps the Mac awake while the daemon runs, `working` only while an agent is mid-turn. |
 | `reap_orphans` | dry | Processes of ours left behind by a dead session: `dry` only logs what it would stop, `on` stops them, `off` does nothing. |
 | `dev_mode` | off | Developer switches in the app. |

@@ -127,7 +127,7 @@ The PreToolUse guard asks before an Agent call: refused when one more subagent w
 
 ### `connection.addresses`
 
-Every host this machine can be reached on, and whether a door serves it. Read only. Read again on every call: addresses come and go with Wi-Fi. Choosing hosts is settings.set network_addresses.
+Every host this machine can be reached on, and whether a door serves it. Read only. Read again on every call: addresses come and go with Wi-Fi. device.pair with one of them as host opens its door.
 
 ### `settings.get`
 

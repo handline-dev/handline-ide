@@ -1089,7 +1089,7 @@ func (d *Daemon) ServeNetFile(f *os.File) error {
 	}
 	go func() {
 		defer d.untrack(c)
-		d.net.rs.ServeNet(rpc.NewLineTransport(&inherited{Conn: c}), "", func() { c.Close() })
+		d.net.rs.ServeNet(rpc.NewLineTransport(&inherited{Conn: c}), "", "", func() { c.Close() }) // no door: any code redeems
 	}()
 	return nil
 }

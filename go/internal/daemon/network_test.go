@@ -173,7 +173,7 @@ func TestARevokedConnectionThatStaysOpenIsRefusedAndEnds(t *testing.T) {
 	defer cli.Close()
 	ended := make(chan struct{})
 	go func() {
-		d.net.rs.ServeNet(rpc.NewLineTransport(srvEnd), "10.0.0.9", func() {}) // a closer that closes nothing
+		d.net.rs.ServeNet(rpc.NewLineTransport(srvEnd), "10.0.0.9", "127.0.0.1", func() {}) // a closer that closes nothing
 		close(ended)
 	}()
 	r := bufio.NewReader(cli)

@@ -27,6 +27,8 @@ export type Device = {
     /** Seconds since its copy last held all of the master's. */
     behind_s: number;
   } | null;
+  /** On device.paired only: the pairing device.pair answered for the code this device redeemed, so the screen that made the code shows who joined. */
+  pairing?: string;
 };
 
 /** A machine of this master: its own, and the ones people lend it. */
@@ -117,6 +119,8 @@ export interface DevicesMethods {
   request_id: RequestId;
 }; result: Accepted & {
     code: string;
+    /** This pairing, which device.paired names (Device.pairing) when its code is redeemed. */
+    pairing: string;
     expires_at: Timestamp;
     /** How many seconds the code lives from this reply: a client counts down from when the reply came, so a clock that differs from the daemon's cannot cut it short. */
     expires_in_s: number;
