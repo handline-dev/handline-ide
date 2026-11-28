@@ -10,6 +10,8 @@ export interface UpdateView {
   fraction: number;
   /** When failed: the one-line reason. */
   reason: string;
+  /** Failed only: 'move' when the app must move to Applications first; its retry moves it. */
+  fix?: 'move';
 }
 export type UpdateAct = 'restart' | 'later' | 'retry' | 'details';
 export const UPDATE_ACTS: readonly UpdateAct[] = ['restart', 'later', 'retry', 'details'];
@@ -84,6 +86,11 @@ export class UpdateFlow {
     this.log = log || reason;
     this.set({ phase: 'failed', step: '', fraction: 0, reason: plainReason(reason) });
     this.cancelRetry = this.after(() => this.act('retry'), Math.min(RETRY_MS * 2 ** this.failures++, RETRY_MAX_MS));
+  }
+  /** The app runs outside Applications and could not move there itself: the retry moves it. Not retried by the timer. */
+  misplaced(move: () => void): void {
+    this.retryFn = move;
+    this.set({ phase: 'failed', step: '', fraction: 0, reason: 'Move Handline to Applications, then update.', fix: 'move' });
   }
   /** "Later": the toast goes and the bell keeps the row. Only a ready update can be put off. */
   later(): void {
