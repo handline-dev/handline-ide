@@ -9,7 +9,8 @@ import { FakeDaemon } from '#src/daemon.ts';
 import { applySeeds } from '#src/seeds.ts';
 import { wsServer } from '#src/ws-server.ts';
 
-/** `listen` is a Unix socket path, or a TCP port (lines either way). `network` serves it as the paired-device listener does (for contract/conformance.py --as unpaired=PATH). */
+/** `listen` is a Unix socket path, or a TCP port (lines either way). `network` serves it as the paired-device listener does (for contract/conformance.py --as unpaired=PATH),
+ * as the Tailscale door: a code made for a Wi-Fi address does not redeem through it. */
 export function serveSocket(daemon: FakeDaemon, listen: string | number, network = false): net.Server {
   const server = net.createServer((sock) => (network ? daemon.acceptNetwork(wrapSocket(sock)) : daemon.accept(wrapSocket(sock))));
   server.listen(listen as never);

@@ -33,6 +33,7 @@ export interface CoreHost {
   readonly deviceRole: Role;
   readonly now: () => Date;
   iso(): Timestamp;
+  emit(topic: Topic, type: string, f: { title?: string; data?: Record<string, unknown> }): void;
   /** Everything that may leave a method out of what this daemon lists and serves. */
   readonly served: { lists(name: string): boolean }[];
 }
@@ -161,9 +162,13 @@ export function coreCall(
     case 'tools.install':
       return installTool(d, p);
     case 'device.pair':
-      return d.pairing.pair(ok, d.now(), p.host, d.admin.addresses().addresses);
-    case 'device.redeem':
-      return d.pairing.redeem(ok, p);
+      return d.pairing.pair(ok, p.host, d.admin.addresses().network_addresses ?? null);
+    case 'device.redeem': {
+      const { token, device, pairing } = d.pairing.redeem(p, c.door, d.iso());
+      d.admin.join(device);
+      d.emit('devices', 'device.paired', { title: `${device.name} paired`, data: { ...device, pairing } });
+      return ok('Paired.', { token, device: device.id });
+    }
     default:
       throw refused('unsupported', `the fake daemon does not serve ${method}`);
   }

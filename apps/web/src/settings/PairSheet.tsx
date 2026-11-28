@@ -35,10 +35,12 @@ function Qr({ text }: { text: string }) {
 /** The Tailscale choice while this Mac has no Tailscale address: shown faded, a click opens how to set it up. */
 const TAILSCALE = 'Tailscale';
 
-/** The addresses a door listens on, Tailscale's first. */
+/** The addresses a device can be paired on, Tailscale's first: every one listed, as device.pair opens the door of the one it names, or
+ *  only those listening while network_addresses fixes which are served. */
 function useHosts() {
-  const all = (useRead('connection.addresses', {}).data?.addresses ?? []).filter((a) => a.listening);
-  // Its IP, or its name when only the name is listening.
+  const read = useRead('connection.addresses', {}).data;
+  const all = (read?.addresses ?? []).filter((a) => !read?.network_addresses || a.listening);
+  // Its IP, or its name when only the name is listed.
   const ts = all.find((a) => a.kind === 'tailscale') ?? all.find((a) => a.kind === 'tailscale_name');
   const rest = all.filter((a) => a.kind !== 'tailscale' && a.kind !== 'tailscale_name');
   const listed = ts ? [ts, ...rest] : rest;

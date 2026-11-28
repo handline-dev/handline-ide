@@ -19,6 +19,7 @@ export interface Conn {
   topics: Set<Topic> | null;
   attached: Map<string, Attach>; // terminal id -> how this connection watches it
   network: boolean; // came in through the paired-device listener
+  door: string; // the IP of the network door it came in on; '' for the local socket
   paired: boolean; // a local connection always; a network one once hello carried a known token
 }
 

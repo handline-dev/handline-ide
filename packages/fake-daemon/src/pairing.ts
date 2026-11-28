@@ -1,22 +1,56 @@
-// The pairing codes and device tokens of the fake daemon: `device.pair` issues a code, `device.redeem` trades it for a token.
+// The pairing codes, device tokens and network doors of the fake daemon: `device.pair` issues a code for a door, `device.redeem` trades it
+// for a token through that door, and connection.addresses says which doors listen, as the daemon does: a host listens while a live code or
+// a device paired through it names it, so with neither only loopback (never listed) does.
 import crypto from 'node:crypto';
+import type { Device, NetworkAddress, Timestamp } from '@handline/contract';
+import { OWNER } from '#src/names.ts';
 import { badRequest, refused } from '#src/errors.ts';
 
 /** The fake's self-made certificate's fingerprint. */
 const FAKE_FP = 'f'.repeat(64);
+const LAN_IP = '192.168.1.20';
+export const TS_IP = '100.101.1.2';
+const TS_NAME = 'mac.tail1.ts.net';
+const TTL_MS = 300_000;
+
+/** The fake machine's addresses and the IP each is served on: a name rides on the IP of its door. */
+const ADDRESSES: { host: string; kind: NetworkAddress['kind']; iface: string; ip: string }[] = [
+  { host: LAN_IP, kind: 'lan', iface: 'en0', ip: LAN_IP },
+  { host: TS_IP, kind: 'tailscale', iface: 'utun3', ip: TS_IP },
+  { host: TS_NAME, kind: 'tailscale_name', iface: 'utun3', ip: TS_IP },
+  { host: 'mac.local', kind: 'mdns', iface: '', ip: LAN_IP },
+];
+const KINDS = ['ios', 'android', 'web', 'desktop', 'mac', 'server'];
+const tailscale = (host: string) => host === TS_IP || host === TS_NAME;
 
 type Accepted = (said: string, extra: Record<string, unknown>) => unknown;
 
-export class FakePairing {
-  private codes = new Set<string>();
-  private tokens = new Map<string, { id: string; name: string }>();
+/** A live code: the host its link names and the IP of its door ('' redeems through any), and the pairing device.paired names. */
+type Code = { host: string; ip: string; expires: number; pairing: string };
 
-  /** What `device.pair` gives the founder: a one-time code to redeem. */
+export class FakePairing {
+  private codes = new Map<string, Code>();
+  private tokens = new Map<string, { id: string; name: string }>();
+  /** The host each device was paired on, by device id. */
+  private paired = new Map<string, string>();
+
+  private now: () => Date;
+
+  constructor(now: () => Date) {
+    this.now = now;
+  }
+
+  /** A one-time code on no door, for a test or a dev link: it redeems through any. */
   issueCode(): string {
+    return this.code('', '').code;
+  }
+
+  private code(host: string, ip: string): { code: string; pairing: string; expires: number } {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // the Go daemon's, so a code looks the same
     const code = Array.from(crypto.randomBytes(16), (b, i) => (i && i % 4 === 0 ? '-' : '') + alphabet[b % alphabet.length]).join('');
-    this.codes.add(code);
-    return code;
+    const c = { host, ip, expires: this.now().getTime() + TTL_MS, pairing: 'pair_' + crypto.randomBytes(6).toString('hex') };
+    this.codes.set(code, c);
+    return { code, ...c };
   }
 
   knows(token: unknown): boolean {
@@ -27,35 +61,80 @@ export class FakePairing {
     return typeof token === 'string' ? this.tokens.get(token) : undefined;
   }
 
-  /** host, one of connection.addresses, names that address's door in place of the pick (the Tailscale name), which opens for it; one not
-   * listed is refused. */
-  pair(accepted: Accepted, now: Date, host: unknown, addresses: { host: string; kind: string }[]): unknown {
-    let door = { host: 'mac.tail1.ts.net', scheme: 'https', fp: '' }; // Tailscale's own certificate: no fingerprint to pin
+  /** A revoked device names its host no more, and its token says hello no more. */
+  forget(device: unknown): void {
+    if (typeof device !== 'string') return;
+    this.paired.delete(device);
+    for (const [t, d] of this.tokens) if (d.id === device) this.tokens.delete(t);
+  }
+
+  /** connection.addresses' rows: with network_addresses unset (null) a host listens while a live code or a paired device names it, the
+   * Tailscale IP and name together; set, its hosts and the pick (the Tailscale name) do, and none when it is empty. */
+  addresses(chosen: string[] | null): NetworkAddress[] {
+    const now = this.now().getTime();
+    const demand = new Set([...[...this.codes.values()].filter((c) => c.expires > now).map((c) => c.host), ...this.paired.values()]);
+    const listening = (host: string) =>
+      chosen
+        ? chosen.length > 0 && (host === TS_NAME || chosen.includes(host))
+        : demand.has(host) || (tailscale(host) && (demand.has(TS_IP) || demand.has(TS_NAME)));
+    return ADDRESSES.map((a) => ({
+      host: a.host,
+      kind: a.kind,
+      interface: a.iface,
+      listening: listening(a.host),
+      encryption: a.kind === 'lan' || a.kind === 'mdns' ? 'tls' : 'none',
+    }));
+  }
+
+  /** host, one of connection.addresses, names that address's door in place of the pick (the Tailscale name), which opens for it while
+   * network_addresses is unset; one not listed, or with network_addresses set one not served, is refused. */
+  pair(accepted: Accepted, host: unknown, chosen: string[] | null): unknown {
+    let door = { host: TS_NAME, scheme: 'https', fp: '' }; // Tailscale's own certificate: no fingerprint to pin
     if (host !== undefined && host !== null) {
       if (typeof host !== 'string' || host === '') throw badRequest('host is one of connection.addresses', 'host');
-      const a = addresses.find((x) => x.host === host);
-      if (!a) throw refused('network', `no door can serve ${host}`);
+      const a = ADDRESSES.find((x) => x.host === host);
+      if (!a || (chosen && !this.addresses(chosen).some((x) => x.host === host && x.listening)))
+        throw refused('network', `no door can serve ${host}`);
       // a self-made certificate on Wi-Fi rides with its fingerprint; the Tailscale IP is named by its MagicDNS name, as the daemon does
       if (a.kind === 'lan' || a.kind === 'mdns') door = { host, scheme: 'https', fp: FAKE_FP };
     }
-    const code = this.issueCode();
+    const c = this.code(door.host, ADDRESSES.find((x) => x.host === door.host)!.ip);
     return accepted('Pairing code made.', {
-      code,
-      pairing: 'pair_' + crypto.randomBytes(6).toString('hex'),
-      expires_at: new Date(now.getTime() + 300_000).toISOString(),
-      expires_in_s: 300,
+      code: c.code,
+      pairing: c.pairing,
+      expires_at: new Date(c.expires).toISOString(),
+      expires_in_s: TTL_MS / 1000,
       fingerprint: door.fp,
-      web_link: `${door.scheme}://${door.host}:7443/#pair=${code}${door.fp ? `&fp=${door.fp}` : ''}`,
+      web_link: `${door.scheme}://${door.host}:7443/#pair=${c.code}${door.fp ? `&fp=${door.fp}` : ''}`,
     });
   }
 
-  redeem(accepted: Accepted, p: Record<string, unknown>): unknown {
+  /** Trades a code for a token through door, the IP the caller came in on ('' for the local socket): a code that is wrong, expired or
+   * made for another door is refused alike. */
+  redeem(p: Record<string, unknown>, door: string, at: Timestamp): { token: string; device: Device; pairing: string } {
     if (typeof p.code !== 'string') throw badRequest('code is a string', 'code');
     if (typeof p.name !== 'string' || p.name === '') throw badRequest("name is the device's name, a string", 'name');
-    if (!this.codes.delete(p.code.trim().toUpperCase())) throw refused('pairing_code', 'that pairing code is not valid');
+    const key = p.code.trim().toUpperCase();
+    const c = this.codes.get(key);
+    if (!c || c.expires <= this.now().getTime() || (door && c.ip && door !== c.ip))
+      throw refused('pairing_code', 'that pairing code is not valid');
+    this.codes.delete(key);
     const token = 'hld_' + crypto.randomBytes(32).toString('hex'),
       id = 'dev_' + crypto.randomBytes(6).toString('hex');
     this.tokens.set(token, { id, name: p.name });
-    return accepted('Paired.', { token, device: id });
+    if (c.host) this.paired.set(id, c.host);
+    const kind = KINDS.includes(p.kind as never) ? (p.kind as Device['kind']) : null; // one it does not know is kept as none
+    const device: Device = {
+      id,
+      name: p.name,
+      role: 'owner',
+      person: OWNER,
+      created: at,
+      last_seen: null,
+      connected: false,
+      push: false,
+      kind,
+    };
+    return { token, device, pairing: c.pairing };
   }
 }

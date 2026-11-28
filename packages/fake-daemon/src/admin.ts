@@ -2,21 +2,13 @@
 // and worktrees (worktrees.ts).
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
-import type {
-  ConnectionAddresses,
-  Device,
-  NetworkAddress,
-  Outlook,
-  MachineNeed,
-  Settings,
-  SettingsChanges,
-  Timestamp,
-} from '@handline/contract';
+import type { ConnectionAddresses, Device, Outlook, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { retroOf } from '#src/retro.ts';
 import { AGENTS, outlookOf, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
+import type { FakePairing } from '#src/pairing.ts';
 import { BUILTIN_HANDOFF, DEFAULTS, EFFORTS } from '#src/settings-defaults.ts';
 
 type Accepted = (said: string) => unknown;
@@ -43,6 +35,7 @@ export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
   readonly prefs: FakePrefs;
   private now: () => Timestamp;
+  private pairing: FakePairing;
   private on: boolean;
   private values: Settings['values'] = structuredClone(DEFAULTS);
   private overrides = new Overrides();
@@ -91,7 +84,8 @@ export class FakeAdmin {
   paused: { since: Timestamp; until: null; machine: { id: string; name: string } } | null = null;
 
   /** `on` false is a daemon that does not serve stats, settings or standing answers: it lists none of their methods. */
-  constructor(now: () => Timestamp, on: boolean, host: PrefsHost) {
+  constructor(now: () => Timestamp, on: boolean, host: PrefsHost, pairing: FakePairing) {
+    this.pairing = pairing;
     this.now = now;
     this.on = on;
     this.worktrees = new FakeWorktrees(on);
@@ -182,6 +176,8 @@ export class FakeAdmin {
     this.lent.set(d.id, { node: `n-${d.id}`, row: d.lent ?? {} });
     for (const a of d.agents ?? []) this.placed.set(a, `n-${d.id}`);
   }
+  /** A device that just redeemed a code. */
+  join = (d: Device) => void this.devices.push(d);
   owns = (name: string): boolean => ADMIN.test(name) || this.worktrees.owns(name) || this.prefs.owns(name);
 
   call(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
@@ -312,33 +308,17 @@ export class FakeAdmin {
       }
       case 'device.revoke':
         if (!this.devices.some((d) => d.id === p.device)) throw badRequest('no such device', 'device');
+        this.pairing.forget(p.device);
         return ((this.devices = this.devices.filter((d) => d.id !== p.device)), accepted('Revoked.'));
       default:
         throw new Failure('refused', `the fake daemon does not serve ${method}`, { reason: 'unsupported', gate: 'unsupported' });
     }
   }
 
-  /** A LAN address, Tailscale's and their names; the LAN one listens unless network_addresses chose others. */
+  /** The machine's addresses, which say whether each listens as the pairing's doors do. */
   addresses(): ConnectionAddresses {
     const chosen = this.values.network_addresses ?? null;
-    // the pick (the Tailscale name) is served beside the setting's hosts, as the daemon serves its pick
-    const listening = (host: string) => host === 'mac.tail1.ts.net' || (chosen ? chosen.includes(host) : host === '192.168.1.20');
-    const row = (host: string, kind: NetworkAddress['kind'], iface: string): NetworkAddress => ({
-      host,
-      kind,
-      interface: iface,
-      listening: listening(host),
-      encryption: kind === 'lan' || kind === 'mdns' ? 'tls' : 'none',
-    });
-    return {
-      addresses: [
-        row('192.168.1.20', 'lan', 'en0'),
-        row('100.101.1.2', 'tailscale', 'utun3'),
-        row('mac.tail1.ts.net', 'tailscale_name', 'utun3'),
-        row('mac.local', 'mdns', ''),
-      ],
-      network_addresses: chosen,
-    };
+    return { addresses: this.pairing.addresses(chosen), network_addresses: chosen };
   }
 
   /** The keep_awake mode the settings say (DaemonStatus.keep_awake.mode). */

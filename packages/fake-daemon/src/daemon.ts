@@ -7,7 +7,7 @@ import type { Transport } from '@handline/client';
 import { AGENTS, seedChat } from '#src/fixtures.ts';
 import { FakeAccounts } from '#src/accounts.ts';
 import { FakeAdmin } from '#src/admin.ts';
-import { FakePairing } from '#src/pairing.ts';
+import { FakePairing, TS_IP } from '#src/pairing.ts';
 import { FakeInbox } from '#src/inbox.ts';
 import { FakeWork } from '#src/workroom.ts';
 import { FakeWorkspaces } from '#src/workspaces.ts';
@@ -86,7 +86,7 @@ export class FakeDaemon {
   readonly uploads = new FakeAttachments();
   private timer: ReturnType<typeof setInterval> | null = null;
   readonly now: () => Date;
-  readonly pairing = new FakePairing();
+  readonly pairing = new FakePairing(() => this.now());
   readonly script: Script = new Script(scriptHost(this));
 
   constructor(opts: FakeDaemonOptions = {}) {
@@ -96,7 +96,7 @@ export class FakeDaemon {
     this.serveBytes = opts.bytes ?? true;
     this.inbox = new FakeInbox(this, () => this.iso(), opts.inbox ?? true);
     this.accounts = new FakeAccounts(this, () => this.iso(), opts.accounts ?? true);
-    this.admin = new FakeAdmin(() => this.iso(), opts.admin ?? true, this);
+    this.admin = new FakeAdmin(() => this.iso(), opts.admin ?? true, this, this.pairing);
     this.chat = new FakeChat(
       (type, agent, data) => this.emit('chat', type, { agent, data: data as unknown as Record<string, unknown> }),
       () => this.iso(),
@@ -113,7 +113,7 @@ export class FakeDaemon {
   // ---- hosting ----
 
   /** Serves one connection; `dropConnections` cuts them. */
-  accept(transport: Transport, role: Role = 'owner', name = 'unknown', network = false): void {
+  accept(transport: Transport, role: Role = 'owner', name = 'unknown', network = false, door = ''): void {
     const kind = role === 'agent' ? 'agent' : role === 'member' ? 'device' : 'person';
     const conn: Conn = {
       transport,
@@ -123,6 +123,7 @@ export class FakeDaemon {
       topics: null,
       attached: new Map(),
       network,
+      door,
       paired: !network,
     };
     this.conns.add(conn);
@@ -130,9 +131,10 @@ export class FakeDaemon {
     transport.onclose = () => void (this.conns.delete(conn), this.script.gone(conn.attached));
   }
 
-  /** A connection through the network listener: anonymous until hello carries a device token. */
-  acceptNetwork(transport: Transport): void {
-    this.accept(transport, 'anonymous', 'unknown', true);
+  /** A connection through the network listener's door on that IP (the pick's, Tailscale, by default): anonymous until hello carries a
+   * device token. */
+  acceptNetwork(transport: Transport, door = TS_IP): void {
+    this.accept(transport, 'anonymous', 'unknown', true, door);
   }
 
   /** What `device.pair` gives the founder: a one-time code to redeem. */
