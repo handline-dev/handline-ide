@@ -27,6 +27,10 @@ const (
 	// cacheKiB is each connection's page cache. The default (2 MB) holds a sliver of a database of hundreds of MB, so every read of a list
 	// went back to the file for its pages, a syscall each, and that was most of the daemon's read time.
 	cacheKiB = 65536
+	// maxIdle connections stay open between reads, for idleFor: the default of 2 closed most of a burst's connections, and each one
+	// opened again parsed the schema and started with an empty cache. A warm pool can hold up to maxIdle caches (512 MB), for CPU.
+	maxIdle = 8
+	idleFor = time.Minute
 )
 
 // ErrSchema means the database cannot be used by this code as it stands.
@@ -100,6 +104,8 @@ func Open(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	db.SetMaxIdleConns(maxIdle)
+	db.SetConnMaxIdleTime(idleFor)
 	if err := bringUp(db, path, lock != nil); err != nil {
 		db.Close()
 		return nil, err
