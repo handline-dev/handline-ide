@@ -907,8 +907,8 @@ export interface CoreMethods {
     role: Role;
     caller: Caller;
     capabilities: Capabilities;
-    /** How this connection is protected. */
-    transport: "local" | "tls";
+    /** local: the Unix socket on this machine; network: the paired-device listener (WebSocket over TLS) */
+    transport: "local" | "network";
     methods: MethodInfo[];
   } };
   "whoami": { params: { [key: string]: unknown }; result: {

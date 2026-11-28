@@ -4217,9 +4217,9 @@
        "type": "string",
        "enum": [
         "local",
-        "tls"
+        "network"
        ],
-       "description": "How this connection is protected."
+       "description": "local: the Unix socket on this machine; network: the paired-device listener (WebSocket over TLS)"
       },
       "methods": {
        "type": "array",
