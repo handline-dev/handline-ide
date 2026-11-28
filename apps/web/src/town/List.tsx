@@ -1,5 +1,6 @@
 // The town on a phone's width: its teams as a list, each with its counts, opening to its people in the sidebar's own rows; a person
 // opens its chat in the town's sheet. The picture is a tap away, by the button in the town's top strip.
+import { Linked } from '#src/ui/Markdown.tsx';
 import { ChevronDown, ChevronRight, List, ListChecks, Map as MapIcon } from 'lucide-react';
 import { useState } from 'react';
 import { chatOf, workspaceOf } from '#src/layout/kinds.tsx';
@@ -82,7 +83,7 @@ function PersonRow({ person }: { person: Person }) {
           </span>
         )
       }
-      note={person.why ?? person.doing ?? WORDS[person.activity]}
+      note={<Linked text={person.why ?? person.doing ?? WORDS[person.activity]} />}
       onShow={() => show(opens, person.name)}
     />
   );

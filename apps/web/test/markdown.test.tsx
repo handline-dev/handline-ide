@@ -42,7 +42,7 @@ describe('Markdown', () => {
     const links = [...container.querySelectorAll('a')].map((a) => a.textContent);
     expect(links).toEqual(['T8520', 'https://example.com/a', 'apps/web/src/main.tsx:12']);
   });
-  it('links a whole path from its root, an @ in a folder name too, and leaves it to a drag to select', () => {
+  it('links a whole path from its root, an @ in a folder name too, and a drag takes it out as a tab', () => {
     const { container } = render(
       <Markdown text={'also at /Users/ron/ide_a/workspaces/@legacy/legacy/research-questions-v2.md and ~/notes/a.md.'} />,
     );
@@ -51,7 +51,7 @@ describe('Markdown', () => {
       '/Users/ron/ide_a/workspaces/@legacy/legacy/research-questions-v2.md',
       '~/notes/a.md',
     ]);
-    expect(links.every((a) => a.getAttribute('draggable') === 'false')).toBe(true);
+    expect(links.every((a) => a.getAttribute('draggable') === 'true')).toBe(true);
   });
   it('draws a pasted picture (attachment: link) as its image, not as the raw reference', () => {
     const { container } = render(<Markdown text={'look\n![capture](attachment:aaa)\n![capture](attachment:bbb)'} />);

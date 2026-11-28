@@ -2,6 +2,7 @@
 // its state in words with the app's own mark, what it does now and how far along, what waits behind that, and what it runs on.
 import type { ReactNode } from 'react';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { Linked } from '#src/ui/Markdown.tsx';
 import { Face } from '#src/town/face.tsx';
 import { kindOf, stepsOf, waitingOf } from '#src/town/marks.ts';
 import { WORDS, type Person } from '#src/town/model.ts';
@@ -37,11 +38,20 @@ export function PersonCard({ person: p, row, action }: { person: Person; row: nu
         </span>
         <span className="min-w-0">
           {WORDS[p.activity]}
-          {why && <span className="text-muted"> · {why}</span>}
+          {why && (
+            <span className="text-muted">
+              {' · '}
+              <Linked text={why} />
+            </span>
+          )}
         </span>
       </div>
       {action && <div className="flex">{action}</div>}
-      {doing && <p className="line-clamp-2">{doing}</p>}
+      {doing && (
+        <p className="line-clamp-2">
+          <Linked text={doing} />
+        </p>
+      )}
       <Progress person={p} />
       {kind && <p className="text-xs text-muted">{kind}</p>}
       <p className="border-t border-border pt-1.5 text-xs text-muted">Click to chat · right-click for more</p>

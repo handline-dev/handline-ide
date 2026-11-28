@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { useRefs } from '#src/ui/refs.tsx';
 import { useAccounts, useAgentDetail, useAgents } from '@handline/app-data';
 import { activityOf, holdLine, restarting, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { Dots } from '#src/chat/Dots.tsx';
+import { Linked } from '#src/ui/Markdown.tsx';
 import { SetGoingButton, useSetGoing } from '#src/chat/agent/SetGoing.tsx';
 
 /** Whether the agent's account needs a login: the card's Log in. */
@@ -25,14 +25,13 @@ export function useHoldLine(agent: string) {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
   const act = a ? activityOf(a) : null;
   const login = useNeedsLogin(a, act);
-  const refs = useRefs();
   const asked = !!useAgentDetail(agent).data?.prompt; // the prompt card says it
   const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a) : (holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
   if (a && waits && !asked && !login && a.needs_you?.source !== 'daemon')
     return { act: act!, line: (<WaitsLine w={waits} />) as ReactNode, waits: true };
   if (!a || !act || !line || login || asked || a.needs_you?.source === 'daemon') return null;
-  return { act, line: refs(line) as ReactNode, waits: false };
+  return { act, line: (<Linked text={line} />) as ReactNode, waits: false };
 }
 
 /** A closed agent a message woke, until the message is typed: who, and the daemon's step. */
@@ -108,7 +107,6 @@ export function FootRow({
  * one button that gets the agent going. */
 export function HoldCard({ agent }: { agent: string }) {
   const a = useAgents().data?.agents.find((x) => x.key === agent);
-  const refs = useRefs();
   const terminal = useOpenable('shell');
   const going = useSetGoing(agent);
   // A switch offer is the switch card's (SwitchWait), drawn with its accounts; here it would show the same offer twice.
@@ -126,8 +124,14 @@ export function HoldCard({ agent }: { agent: string }) {
           <ActivityIcon act={act} />
         </span>
         <div className="flex min-w-0 flex-col gap-0.5 break-words">
-          <span className="font-medium">{refs(need?.title ?? holdLine(a) ?? '')}</span>
-          {need?.text && <span className="text-muted">{refs(need.text)}</span>}
+          <span className="font-medium">
+            <Linked text={need?.title ?? holdLine(a) ?? ''} />
+          </span>
+          {need?.text && (
+            <span className="text-muted">
+              <Linked text={need.text} />
+            </span>
+          )}
           {need?.detail && (
             <details className="mt-1 text-xs text-muted">
               <summary className="w-fit cursor-pointer rounded-sm hover:text-fg">Details</summary>

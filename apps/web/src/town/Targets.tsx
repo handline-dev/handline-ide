@@ -64,6 +64,8 @@ function PersonTarget({
   const [resting, setResting] = useState(false);
   const [used, setUsed] = useState(false);
   const going = useSetGoing(person.key);
+  // A card with a button or a task to open takes the pointer, so the pointer can cross to it.
+  const takes = !!going || /\bT\d{2,}\b/.test(`${person.why ?? ''} ${person.doing ?? ''}`);
   const open = resting && !quiet && !used;
   const target = (
     <button
@@ -75,12 +77,12 @@ function PersonTarget({
       onContextMenu={() => setUsed(true)}
       onPointerLeave={() => {
         // A card that shows with a button is closed by its own leave, so the pointer can cross to it; any other rest ends here.
-        if (!going || !open) setResting(false);
+        if (!takes || !open) setResting(false);
         setUsed(false);
       }}
     />
   );
-  // The app's hover card (ui/HoverCard.tsx) on the same parts, but for one thing: its panel takes no pointer unless it has a button. In a
+  // The app's hover card (ui/HoverCard.tsx) on the same parts, but for one thing: its panel takes no pointer unless it has a button or a task link. In a
   // row of desks a panel that held the pointer would lie over the neighbours and keep them from being hovered or clicked.
   const card = (
     // Only the pointer opens it: the keys' focus comes back here by itself when the menu or a dialog closes.
@@ -92,7 +94,7 @@ function PersonTarget({
           align="start"
           sideOffset={6}
           collisionPadding={8}
-          className={`z-50 ${going ? 'pointer-events-auto' : 'pointer-events-none'}`}
+          className={`z-50 ${takes ? 'pointer-events-auto' : 'pointer-events-none'}`}
         >
           <P.Popup className={`${floatingSurface} p-1`}>
             <PersonCard

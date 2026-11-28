@@ -306,14 +306,26 @@ function Opens({ opens, children }: { opens: string; children: ReactNode }) {
       role="link"
       tabIndex={0}
       {...open}
-      // Selected by a drag like the words around it, not dragged out as a tab.
-      draggable={false}
+      // Inside a row or card that opens on its own, a link's click, key, middle-click and drag are its own.
       onClick={(e) => {
+        e.stopPropagation();
         // The href is for the browser's own link look and Copy; the app opens it. A click that ends a selection only selects.
         e.preventDefault();
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed && sel.containsNode(e.currentTarget, true)) return;
         open.onClick(e);
+      }}
+      onAuxClick={(e) => {
+        e.stopPropagation();
+        open.onAuxClick(e);
+      }}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        open.onKeyDown(e);
+      }}
+      onDragStart={(e) => {
+        e.stopPropagation();
+        open.onDragStart?.(e);
       }}
       className="cursor-pointer text-accent hover:underline"
     >
