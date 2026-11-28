@@ -35,14 +35,15 @@ export function names(prefix: string): string[] {
   }
 }
 
-/** useState kept under `name`: read once, written on each change. */
-export function usePersisted<T>(name: string, fallback: T) {
-  const [value, setValue] = useState<T>(() => read(name, fallback));
+/** useState kept under `name`: read once, written on each change; `keep` is the part of the value that is saved, the rest living only
+ *  while the page is up. */
+export function usePersisted<T>(name: string, fallback: T, keep: (v: T) => T = (v) => v) {
+  const [value, setValue] = useState<T>(() => keep(read(name, fallback)));
   const set = (next: T | ((v: T) => T)) =>
     setValue((v) => {
       const n = typeof next === 'function' ? (next as (v: T) => T)(v) : next;
       if (n === v) return v;
-      write(name, n);
+      write(name, keep(n));
       return n;
     });
   return [value, set] as const;

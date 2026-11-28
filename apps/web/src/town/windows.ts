@@ -20,7 +20,8 @@ import {
 export type Side = 'left' | 'right';
 export const SIDES: Side[] = ['left', 'right'];
 /** A floating tab bar, the town's full height: its left edge as a share of the town's width, and its width in px. */
-export type Float = { id: string; root: Node; x: number; w: number };
+/** `near`: the nearby window, showing what the founder stands beside; it is one like the rest once anything about it changes. */
+export type Float = { id: string; root: Node; x: number; w: number; near?: boolean };
 /** `docks`: the tab bars docked on each side; `stops`: each side's share of the town's width. */
 export type Windows = { docks: Record<Side, Node | null>; stops: Record<Side, number>; floats: Float[] };
 
@@ -52,7 +53,9 @@ export type WindowAction =
   /** Puts a floating tab bar on top of the others. */
   | { type: 'raise'; float: string }
   /** A floating tab bar moved or resized: its left edge and its width. */
-  | { type: 'placeFloat'; float: string; x: number; w?: number };
+  | { type: 'placeFloat'; float: string; x: number; w?: number }
+  /** What the founder stands beside, in the nearby window (opened at `x` when there is none), or none: the window goes. */
+  | { type: 'near'; opens: string | null; title: string; x: number };
 
 export const NONE: Windows = { docks: { left: null, right: null }, stops: { left: 1 / 3, right: 1 / 3 }, floats: [] };
 
@@ -112,8 +115,25 @@ function take(w: Windows, what: Moving): [Windows, Pane] | null {
 const last = (n: Node) => panes(n)[panes(n).length - 1];
 
 export function reduceWindows(w: Windows, a: WindowAction): Windows {
-  return prune(change(w, a));
+  return prune(a.type === 'near' || a.type === 'raise' ? change(w, a) : settle(w, change(w, a)));
 }
+
+/** What a float shows and where: what a click on its tab already up leaves as it was. */
+const lookOf = (f: Float) => JSON.stringify([f.x, f.w, panes(f.root).map((p) => [p.tabs.map((t) => t.id), p.active])]);
+
+/** The nearby window moved, resized or with its tabs changed stays as a window of its own. */
+function settle(was: Windows, w: Windows): Windows {
+  const near = w.floats.find((f) => f.near);
+  const before = was.floats.find((f) => f.id === near?.id);
+  if (!near || (before && lookOf(before) === lookOf(near))) return w;
+  return { ...w, floats: w.floats.map((f) => (f === near ? { ...f, near: false } : f)) };
+}
+
+/** The windows less the nearby one, which keeps nothing. */
+export const kept = (w: Windows): Windows => (w.floats.some((f) => f.near) ? { ...w, floats: w.floats.filter((f) => !f.near) } : w);
+
+/** The nearby window's float, if one is up. */
+export const nearFloat = (w: Windows): Float | undefined => w.floats.find((f) => f.near);
 
 function change(w: Windows, a: WindowAction): Windows {
   switch (a.type) {
@@ -158,6 +178,13 @@ function change(w: Windows, a: WindowAction): Windows {
       return { ...w, stops: { ...w.stops, [a.side]: a.stop } };
     case 'closeDock':
       return { ...w, docks: { ...w.docks, [a.side]: null } };
+    case 'near': {
+      const f = nearFloat(w);
+      if (!a.opens) return f ? { ...w, floats: w.floats.filter((x) => x !== f) } : w;
+      const root = initial(a.opens, a.title);
+      if (f) return { ...w, floats: w.floats.map((x) => (x === f ? { ...x, root } : x)) };
+      return { ...w, floats: [...w.floats, { id: newId(), root, x: a.x, w: FLOAT_W, near: true }] };
+    }
     case 'placeFloat':
       return { ...w, floats: w.floats.map((f) => (f.id === a.float ? { ...f, x: a.x, w: a.w ?? f.w } : f)) };
     case 'raise': {
@@ -179,7 +206,8 @@ function across(w: Windows, from: string, tabs: string[], shown: string, to: Tar
 
 /** The windows on a phone's width: every floating tab bar's and the left dock's tabs join the right dock's first tab bar (the dock is then
  *  a sheet under the picture), so nothing covers the picture and the sheet is never split into slivers. */
-export function sheetOf(w: Windows): Windows {
+export function sheetOf(all: Windows): Windows {
+  const w = kept(all);
   return [...(w.docks.left ? [w.docks.left] : []), ...w.floats.map((f) => f.root)].flatMap(panes).reduce((v, p) => {
     const what = { from: p.id, tabs: p.tabs.map((t) => t.id), shown: p.active };
     if (!v.docks.right) return reduceWindows(v, { type: 'dock', what, side: 'right' });
@@ -219,7 +247,8 @@ const isOpenIn = (w: Windows, opens: string) =>
 export function focusIn(w: Windows, focus: string): string {
   const all = trees(w).flatMap(panes);
   if (all.some((p) => p.id === focus)) return focus;
-  const top = w.floats[w.floats.length - 1];
+  // The nearby window takes the keys only when clicked.
+  const top = kept(w).floats.at(-1);
   const dock = docked(w)[0];
   return (dock ? panes(dock)[0] : top ? panes(top.root)[0] : undefined)?.id ?? '';
 }

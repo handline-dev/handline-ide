@@ -9,6 +9,7 @@ import {
   sharesOf,
   focusIn,
   holdsOpen,
+  kept,
   paneShowing,
   reduceWindows,
   sheetOf,
@@ -253,5 +254,51 @@ describe('the span a float stands in', () => {
       [200 + GAP, 1000 - GAP],
     ]);
     expect(boundsIn(1000, { left: 0, right: 0 }, floats, 'b').taken).toHaveLength(1);
+  });
+});
+
+describe('the nearby window', () => {
+  const near = (opens: string | null): WindowAction => ({ type: 'near', opens, title: opens ?? '', x: 0.7 });
+
+  it('floats what the founder stands beside, follows to the next thing and goes as the founder walks off', () => {
+    const one = run(NONE, near('chat:ui'));
+    expect(one.floats).toHaveLength(1);
+    expect(one.floats[0]).toMatchObject({ x: 0.7, near: true });
+    const two = run(one, near('chat:lead'));
+    expect(two.floats[0].id).toBe(one.floats[0].id);
+    expect(opens(two.floats[0].root)).toEqual([['chat:lead']]);
+    expect(run(two, near(null)).floats).toHaveLength(0);
+  });
+
+  it('stays as a window of its own once moved or given another tab, and raising it changes nothing', () => {
+    const w = run(NONE, near('chat:ui'));
+    const f = w.floats[0];
+    expect(run(w, { type: 'raise', float: f.id }).floats[0].near).toBe(true);
+    const moved = run(w, { type: 'placeFloat', float: f.id, x: 0.2 });
+    expect(moved.floats[0].near).toBe(false);
+    // The next thing beside the founder opens a new nearby window; the moved one keeps its tab.
+    const after = run(moved, near('chat:lead'));
+    expect(after.floats.map((x) => [opens(x.root), !!x.near])).toEqual([
+      [[['chat:ui']], false],
+      [[['chat:lead']], true],
+    ]);
+    const opened = run(w, { type: 'tree', action: { type: 'open', opens: 'tasks', title: 'Tasks', to: { pane: first(f.root).id } } });
+    expect(opened.floats[0].near).toBe(false);
+  });
+
+  it('keeps nothing: it is left out of what tab bars hold and does not take the keys by itself', () => {
+    const w = run(NONE, near('chat:ui'));
+    expect(holdsOpen(kept(w), 'chat:ui')).toBe(false);
+    expect(focusIn(w, '')).toBe('');
+    expect(sheetOf(w).docks.right).toBeNull();
+  });
+});
+
+describe('the nearby window, clicked', () => {
+  it('stays the nearby window when its tab already up is picked again', () => {
+    const w = run(NONE, { type: 'near', opens: 'chat:ui', title: 'ui', x: 0.7 });
+    const pane = first(w.floats[0].root);
+    const again = run(w, { type: 'tree', action: { type: 'select', pane: pane.id, tab: pane.active } });
+    expect(again.floats[0].near).toBe(true);
   });
 });

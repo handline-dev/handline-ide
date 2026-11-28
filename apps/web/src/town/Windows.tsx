@@ -25,7 +25,7 @@ import { DROP_AREA, isTabDrag, readTabDrag, showBox, showZone, sideAt } from '#s
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { MenuItem } from '#src/ui/Menu.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
-import { clearLeft, GAP, boundsIn } from '#src/town/clear.ts';
+import { boundsIn, clearLeft, GAP } from '#src/town/clear.ts';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { stepTown } from '#src/town/history.ts';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
@@ -34,6 +34,8 @@ import {
   FLOAT_W,
   focusIn,
   holdsOpen,
+  kept,
+  nearFloat,
   paneShowing,
   reduceWindows,
   sharesOf,
@@ -51,15 +53,16 @@ const CLOSES = 0.18;
 const SCENE = 'scene';
 
 /** `pin` keeps something in a tab bar docked on the left, beside the picture; `shows` says whether a tab bar has it on top, `keeps`
- *  whether one holds it at all; `narrow`: the town is as narrow as a phone; `clearOf`: how far from the picture's right edge a window
- *  `width` wide stands so it covers no floating tab bar, in px. */
+ *  whether one holds it at all, the nearby window aside; `narrow`: the town is as narrow as a phone; `near` puts what the founder
+ *  stands beside in the nearby window (none takes it away), and `nearShows` is what that window shows. */
 type Shown = {
   show: (opens: string, title: string) => void;
   pin: (opens: string, title: string) => void;
   shows: (opens: string) => boolean;
   keeps: (opens: string) => boolean;
   narrow: boolean;
-  clearOf: (width: number) => number;
+  near: (opens: string | null, title: string) => void;
+  nearShows: string | null;
 };
 const TownShown = createContext<Shown>({
   show: () => {},
@@ -67,7 +70,8 @@ const TownShown = createContext<Shown>({
   shows: () => false,
   keeps: () => false,
   narrow: false,
-  clearOf: () => GAP,
+  near: () => {},
+  nearShows: null,
 });
 /** Opens a tab in the town's windows (a person clicked, the founder's desk), says what a tab bar shows now and whether it is a phone's. */
 export const useTownShown = () => useContext(TownShown);
@@ -130,7 +134,7 @@ export function TownWindows({
   // The pane last clicked, or the thing last brought up; the keys go to it while it is there, else to the first pane (focusIn).
   const [chosen, setChosen] = useState('');
   const [want, setWant] = useState<string | null>(null);
-  const focus = (want && paneShowing(w, want)?.id) || focusIn(w, chosen);
+  const focus = (want && paneShowing(kept(w), want)?.id) || focusIn(w, chosen);
   const setFocus = (pane: string) => {
     setChosen(pane);
     setWant(null);
@@ -283,21 +287,27 @@ export function TownWindows({
   };
   const pin = (opens: string, title: string) => {
     const left = w.docks.left && panes(w.docks.left)[0];
-    if (narrow || paneShowing(w, opens)) return open(opens, title);
+    if (narrow || paneShowing(kept(w), opens)) return open(opens, title);
     if (left) return act({ type: 'show', opens, title, pane: left.id });
     act({ type: 'dock', what: { opens, title }, side: 'left' });
   };
   const shown: Shown = {
     show: open,
     pin,
-    shows: (opens) => !!paneShowing(w, opens),
-    keeps: (opens) => holdsOpen(w, opens),
+    shows: (opens) => !!paneShowing(kept(w), opens),
+    keeps: (opens) => holdsOpen(kept(w), opens),
     narrow,
-    // From the town's width as last laid out, so it follows a resize as the floats do.
-    clearOf: (wide) => {
-      const { lo, hi, taken } = boundsIn(width, docks, w.floats);
-      return hi - clearLeft(hi - wide, wide, taken, lo, hi) - wide + GAP;
+    // At the picture's right edge, left of any float there.
+    near: (opens, title) => {
+      const { lo, hi, taken } = boundsOf(nearFloat(w)?.id);
+      const full = rect().width;
+      act({ type: 'near', opens, title, x: full > 0 ? clearLeft(hi - FLOAT_W, FLOAT_W, taken, lo, hi) / full : 0 });
     },
+    nearShows: (() => {
+      const root = nearFloat(w)?.root;
+      const pane = root && panes(root)[0];
+      return pane?.tabs.find((t) => t.id === pane.active)?.opens ?? null;
+    })(),
   };
   return (
     <TownShown.Provider value={shown}>
