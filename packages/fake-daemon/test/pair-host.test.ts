@@ -101,3 +101,16 @@ test('with network_addresses set its hosts and the pick listen, whatever is in d
   await client.call('settings.set', { changes: { network_addresses: [] }, request_id: 's4' });
   assert.deepEqual(await listening(), []);
 });
+
+test('connection.addresses names the Wi-Fi address as wifi and leaves the medium null on every other kind', async () => {
+  const { client } = setup();
+  await client.start();
+  const media = (await client.call('connection.addresses', {})).addresses.map((a) => [a.host, a.medium]);
+  assert.deepEqual(media, [
+    ['192.168.1.20', 'wifi'],
+    ['100.101.1.2', null],
+    ['mac.tail1.ts.net', null],
+    ['mac.local', null],
+  ]);
+  client.close();
+});

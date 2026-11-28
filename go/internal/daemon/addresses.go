@@ -242,7 +242,12 @@ func (d *Daemon) connectionAddresses(_ *rpc.Conn, _ map[string]any) (any, error)
 		if d.net != nil {
 			_, listening = d.net.door(a.Host)
 		}
-		items = append(items, map[string]any{"host": a.Host, "kind": a.Kind, "interface": a.Iface, "listening": listening, "encryption": enc})
+		var medium any
+		if m := mediumFor(a); m != "" {
+			medium = m
+		}
+		items = append(items, map[string]any{"host": a.Host, "kind": a.Kind, "interface": a.Iface, "medium": medium, "listening": listening,
+			"encryption": enc})
 	}
 	var chosen any
 	if h := chosenHosts(d.cfg.addressesHome()); h != nil {

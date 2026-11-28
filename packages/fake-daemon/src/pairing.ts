@@ -14,8 +14,8 @@ const TS_NAME = 'mac.tail1.ts.net';
 const TTL_MS = 300_000;
 
 /** The fake machine's addresses and the IP each is served on: a name rides on the IP of its door. */
-const ADDRESSES: { host: string; kind: NetworkAddress['kind']; iface: string; ip: string }[] = [
-  { host: LAN_IP, kind: 'lan', iface: 'en0', ip: LAN_IP },
+const ADDRESSES: { host: string; kind: NetworkAddress['kind']; iface: string; ip: string; medium?: NetworkAddress['medium'] }[] = [
+  { host: LAN_IP, kind: 'lan', iface: 'en0', ip: LAN_IP, medium: 'wifi' },
   { host: TS_IP, kind: 'tailscale', iface: 'utun3', ip: TS_IP },
   { host: TS_NAME, kind: 'tailscale_name', iface: 'utun3', ip: TS_IP },
   { host: 'mac.local', kind: 'mdns', iface: '', ip: LAN_IP },
@@ -81,6 +81,7 @@ export class FakePairing {
       host: a.host,
       kind: a.kind,
       interface: a.iface,
+      medium: a.medium ?? null,
       listening: listening(a.host),
       encryption: a.kind === 'lan' || a.kind === 'mdns' ? 'tls' : 'none',
     }));

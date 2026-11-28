@@ -194,7 +194,7 @@ func TestChosenHostsAreServedLiveTLSOnTheLANPlainOnTailscaleAndDroppedWhenGone(t
 		t.Fatalf("%v", r)
 	}
 	read := call(t, c, "connection.addresses", `{}`)["result"].(map[string]any)
-	want := map[string]any{"host": "127.0.0.1", "kind": "lan", "interface": "en0", "listening": true, "encryption": "tls"}
+	want := map[string]any{"host": "127.0.0.1", "kind": "lan", "interface": "en0", "medium": nil, "listening": true, "encryption": "tls"}
 	if !reflect.DeepEqual(read["addresses"], []any{want}) || !reflect.DeepEqual(read["network_addresses"], []any{"127.0.0.1"}) {
 		t.Fatalf("connection.addresses: %v", read)
 	}
