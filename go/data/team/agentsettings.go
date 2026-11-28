@@ -376,7 +376,7 @@ func SessionMode(cfg Config) string {
 	return ""
 }
 
-// SessionModeOf is how the agent's sessions run: as it says, else as its workspace says, else in a terminal; err when it cannot be read.
+// SessionModeOf is how the agent's sessions run: as it says, else as its workspace says, else in Chat; err when it cannot be read.
 func (r *Roster) SessionModeOf(agent string, cfg Config) (string, error) {
 	if v := SessionMode(cfg); v != "" {
 		return v, nil
@@ -386,7 +386,7 @@ func (r *Roster) SessionModeOf(agent string, cfg Config) (string, error) {
 	}
 	at, err := find(r.DB, agent)
 	if err != nil || at.ws == 0 {
-		return "terminal", err
+		return "chat", err
 	}
 	return WorkspaceSessionMode(r.DB, at.ws)
 }
@@ -396,7 +396,7 @@ func WorkspaceSessionMode(q db.Q, ws int64) (string, error) {
 	var v string
 	err := q.QueryRow("SELECT session_mode FROM workspaces WHERE id = ?", ws).Scan(&v)
 	if err == nil && !contains(SessionModes, v) {
-		v = "terminal"
+		v = "chat"
 	}
 	return v, err
 }

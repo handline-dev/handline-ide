@@ -444,7 +444,7 @@
        "terminal",
        "chat"
       ],
-      "description": "How its agents' sessions run unless an agent's own session_mode says: terminal or chat."
+      "description": "How its agents' sessions run unless an agent's own session_mode says: terminal or chat; chat for a new workspace."
      }
     },
     "required": [

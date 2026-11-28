@@ -230,7 +230,7 @@ func createWorkspace(q db.Q, name, folder string) (int64, string, error) {
 		}
 		folder = kept
 	}
-	res, err := q.Exec("INSERT INTO workspaces(name, folder, created_at) VALUES(?, ?, ?)", name, folder, time.Now().Unix())
+	res, err := q.Exec("INSERT INTO workspaces(name, folder, session_mode, created_at) VALUES(?, ?, 'chat', ?)", name, folder, time.Now().Unix())
 	if err != nil {
 		return 0, "", err
 	}

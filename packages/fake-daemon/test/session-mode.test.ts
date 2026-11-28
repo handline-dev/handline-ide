@@ -10,7 +10,7 @@ test('agent.get reads session_mode as following its workspace, agent.set takes c
   await client.start();
   const mode = async () => (await client.call('agent.get', { agent: AUD })).settings?.session_mode;
   assert.equal(await mode(), '');
-  assert.equal((await client.call('agent.get', { agent: AUD })).settings?.session_mode_in_force, 'terminal');
+  assert.equal((await client.call('agent.get', { agent: AUD })).settings?.session_mode_in_force, 'chat');
   await client.call('agent.set', { agent: AUD, values: { session_mode: 'chat' }, request_id: 'm1' });
   assert.equal(await mode(), 'chat');
   await client.call('agent.set', { agent: AUD, values: { session_mode: 'terminal' }, request_id: 'm2' });
@@ -27,17 +27,17 @@ test('workspace.set takes session_mode alone and lists it, refuses any other mod
   await client.start();
   const ws = async () => (await client.call('workspaces.list', {})).workspaces.find((w) => w.name === 'handline');
   const inForce = async () => (await client.call('agent.get', { agent: AUD })).settings?.session_mode_in_force;
-  assert.equal((await ws())?.session_mode, 'terminal');
-  await client.call('workspace.set', { workspace: 'handline', session_mode: 'chat', request_id: 'w1' });
   assert.equal((await ws())?.session_mode, 'chat');
-  assert.equal(await inForce(), 'chat');
-  await client.call('agent.set', { agent: AUD, values: { session_mode: 'terminal' }, request_id: 'w2' });
+  await client.call('workspace.set', { workspace: 'handline', session_mode: 'terminal', request_id: 'w1' });
+  assert.equal((await ws())?.session_mode, 'terminal');
   assert.equal(await inForce(), 'terminal');
+  await client.call('agent.set', { agent: AUD, values: { session_mode: 'chat' }, request_id: 'w2' });
+  assert.equal(await inForce(), 'chat');
   await assert.rejects(
     client.call('workspace.set', { workspace: 'handline', session_mode: 'headless' as 'chat', request_id: 'w3' }),
     (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'session_mode',
   );
-  assert.equal((await ws())?.session_mode, 'chat');
+  assert.equal((await ws())?.session_mode, 'terminal');
   client.close();
 });
 
