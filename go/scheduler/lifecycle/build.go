@@ -250,6 +250,7 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 		LandPush:    landPush,
 		AllowWrite:  allowWrite, AllowDomains: allowDomains, CacheDir: cacheDir, AddDirs: l.addDirs(site, agent, granted),
 		WeakerNetwork: allowed.Cert, Excluded: allowed.Commands,
+		LeanPrompt: (&settings.Settings{Home: l.Home, Roster: l.Roster}).AgentFlag(agent, settings.LeanPromptKey, false),
 	})
 	// The pair goes whole or not at all: a caller's own mode wins, and a lone value left behind would be read as the opening prompt.
 	if len(mode) > 0 {

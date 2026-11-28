@@ -1,10 +1,10 @@
 // Agent switches for every agent (Settings > Agents) and for one agent (its settings page), where its own switch is over the shared one:
-// context compaction, and Claude Code's reminder after quiet turns.
+// context compaction, and Claude Code's reminder after quiet turns and its lean prompt.
 import { useSettings, useWrite, why } from '@handline/app-data';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
-type Key = 'compact_at_task_end' | 'compact_now_stops_turn' | 'no_silence_reminder';
+type Key = 'compact_at_task_end' | 'compact_now_stops_turn' | 'no_silence_reminder' | 'lean_prompt';
 type Values = Partial<Record<Key, boolean | null>>;
 /** `inverted`: the switch shows on while the setting is false. */
 type Switch = { key: Key; title: string; note: string; inverted?: boolean };
@@ -24,6 +24,11 @@ const QUIET: Switch[] = [
     title: 'Reminder after quiet turns',
     note: 'Asks for a status line after 5 turns with no text. Running agents take a change at their next start.',
     inverted: true,
+  },
+  {
+    key: 'lean_prompt',
+    title: 'Lean prompt',
+    note: 'Leaves out tools and skills no agent uses. Running agents take a change at their next start.',
   },
 ];
 

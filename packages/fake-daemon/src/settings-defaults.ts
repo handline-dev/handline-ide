@@ -31,6 +31,7 @@ export const DEFAULTS: Settings['values'] = {
   no_silence_reminder: false,
   restart_reclaimed: false,
   fresh_after_task: false,
+  lean_prompt: false,
   screencapture_via_handline: false,
   agent_placement: 'auto',
   review_flow: false,

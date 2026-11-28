@@ -29,6 +29,7 @@ const KEYS = [
   'no_silence_reminder',
   'restart_reclaimed',
   'fresh_after_task',
+  'lean_prompt',
   'screencapture_via_handline',
   'agent_placement',
   'review_flow',
