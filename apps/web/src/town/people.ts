@@ -26,7 +26,7 @@ const POSES = ['sit_back', 'sit_mug', 'walk_down'] as const;
 /** Each person's figure height per pose in sheet pixels (from the script that cut the sheet). */
 const TALL: Record<Pose, number[]> = {
   sit_back: [168, 189, 156, 222, 186, 162, 156, 195, 183, 168, 162, 234, 174],
-  sit_mug: [195, 195, 168, 234, 189, 186, 180, 204, 189, 183, 174, 234, 180],
+  sit_mug: [192, 195, 162, 207, 189, 183, 177, 204, 189, 177, 168, 216, 180],
   walk_down: [198, 183, 198, 210, 201, 189, 183, 192, 177, 213, 204, 219, 192],
 };
 export const SCALE = PERSON_PX / SHEET.walk; // a walking figure of median height stands PERSON_PX tall in the room
@@ -34,8 +34,10 @@ type Pose = (typeof POSES)[number];
 
 /** How far a seated person's head stands over its chair's top, in picture pixels: low enough to leave the screen in view. */
 export const OVER_CHAIR = 17;
-/** How high a desk chair's seat is, in metres, where one turned to the camera sits. */
-const CHAIR_SEAT = 0.2;
+/** How high the feet of one turned to the camera on a desk chair hang, in metres: under the seat, with the legs down. */
+const CHAIR_SEAT = 0.1;
+/** How high a sofa sitter's feet hang, in metres: low, so it sits down in the cushion with its legs down its front. */
+const SOFA_FEET = 0.02;
 /** A box in picture pixels. */
 export type Box = { x: number; y: number; w: number; h: number };
 /** What a click opens an agent's chat from, in picture pixels: its figure, or its desk with its chair; `at` is the floor spot (metres)
@@ -157,6 +159,7 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
     const [px, py] = frame.toPixel(x, 0.5, z).map(Math.round);
     return pic.depth[py * pic.w + px] ?? 1e9;
   };
+  const depthOf = (x: number, y: number, z: number) => -new Vector3(x, y, z).applyMatrix4(frame.camera.matrixWorldInverse).z;
   /** The cell box for a pose with its figure's feet (or seat) centred at (cx, bottom). */
   const boxFor = (pose: Pose, cx: number, bottom: number): Box => {
     const [w, h] = [SHEET.cell[0] * SCALE, SHEET.cell[1] * SCALE];
@@ -182,9 +185,10 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
       return { x: cx - box.w / 2, y: bottom - tall, w: box.w, h: tall };
     };
     if (place.how === 'desk' && place.chair && place.turned) {
-      // Turned to the camera on its chair, the desk behind it: only what stands well in front hides it.
+      // Turned to the camera on its chair: only what is nearer than the sitter, row by row, hides it, never the desk and screen behind.
       const [fx, fy] = frame.toPixel(place.x, CHAIR_SEAT, place.z + 0.1);
-      const seen = draw('sit_mug', fx, fy, (i) => pic.depth[i] < depthAt(place.x, place.z + 0.1) - 0.6);
+      const depth = depthByRow(frame.toPixel, depthOf, place.x, place.z + 0.1);
+      const seen = draw('sit_mug', fx, fy, (i) => pic.depth[i] < depth(Math.floor(i / pic.w)) - 0.05);
       cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`) });
       cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
       continue;
@@ -212,12 +216,12 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
       continue;
     }
     const sofa = place.how === 'sofa';
-    const [fx, fy] = frame.toPixel(place.x, sofa ? 0.1 : 0, place.z);
+    const [fx, fy] = frame.toPixel(place.x, sofa ? SOFA_FEET : 0, place.z);
     if (!sofa) shadowAt(pic, frame, place.x, place.z);
     // A sitter sinks into the sofa: only what stands well in front of it hides it. One standing is hidden by what stands nearer than its
     // body, never by the floor.
     const depth = depthAt(place.x, place.z);
-    const body = -new Vector3(place.x, 0.45, place.z).applyMatrix4(frame.camera.matrixWorldInverse).z;
+    const body = depthOf(place.x, 0.45, place.z);
     const seen = sofa
       ? draw('sit_mug', fx, fy, (i) => pic.depth[i] < depth - 0.6)
       : draw('walk_down', fx, fy, (i) => !FLAT.has(frame.meta[pic.id[i]]?.kind ?? '') && pic.depth[i] < body);
