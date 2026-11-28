@@ -1,5 +1,4 @@
 import { byWorkspace, dotOf, queuedBehind } from '@handline/app-core';
-import { useRefs } from '#src/ui/refs.tsx';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
@@ -7,6 +6,7 @@ import { newWorkspace } from '#src/NewWorkspace.tsx';
 import type { AgentView, Workspace } from '@handline/client';
 import { JobList, type Job } from '#src/chat/agent/BackgroundItem.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
+import { Linked } from '#src/ui/Markdown.tsx';
 import { BesideCount, BesideList, ScreenMark, useWithSeats, type Merged } from '#src/sidebar/Beside.tsx';
 import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';
@@ -86,7 +86,6 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
   const now = useNow();
   // A workspace's section (`here`) names its agents as that workspace does; Pinned, which mixes workspaces, as from outside.
   const nameOf = useNameOf(here);
-  const refs = useRefs();
   const names = agents.map((a) => a.key);
   const group = names.join('|');
   const [line, setLine] = useState<{ at: string; after: boolean } | null>(null);
@@ -151,7 +150,15 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
                   </span>
                 }
                 // A mark that is not plain says why first; else the unread message.
-                note={waitsOf(agent) ? <WaitsLine w={waitsOf(agent)!} short /> : refs(holdLine(agent) ?? '') || unreadNote(agent)}
+                note={
+                  waitsOf(agent) ? (
+                    <WaitsLine w={waitsOf(agent)!} short />
+                  ) : holdLine(agent) ? (
+                    <Linked text={holdLine(agent)!} />
+                  ) : (
+                    unreadNote(agent)
+                  )
+                }
                 unread={agent.founder_unread ?? 0}
               />
             </AgentRowCard>

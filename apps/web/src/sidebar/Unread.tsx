@@ -1,6 +1,7 @@
 // The founder's unread view: a button in the sidebar's top bar with how many agents wrote to them unread, which swaps the sidebar's
 // sections for a flat list of those agents (NavPrefs.unread_only, kept by the daemon across the founder's devices); and a folded
 // workspace's marks, so what waits inside shows without unfolding it.
+import { Linked } from '#src/ui/Markdown.tsx';
 import { byWorkspace, foldMarks, unreadAgents, unreadCount } from '@handline/app-core';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
@@ -69,7 +70,7 @@ export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: 
           icon={<ActivityIcon act={activityOf(a)} />}
           selected={markOf(shown, here, a.key)}
           onShow={() => onSelect(a.key)}
-          note={holdLine(a) ?? noteOf(a)}
+          note={holdLine(a) ? <Linked text={holdLine(a)!} /> : noteOf(a)}
           unread={a.founder_unread ?? 0}
         />
       ))}
