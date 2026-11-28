@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/pairsock"
@@ -67,9 +68,25 @@ type Client struct {
 	Deadline time.Duration
 	// OnHello, when set, is told the daemon's build from each call's hello.
 	OnHello func(daemon string)
+	// RestartWait bounds how long a call waits for a daemon that is restarting (the app starts its new build's after an update), and
+	// how long a write the daemon dropped with no reply is asked again: its request_id makes the second ask repeat nothing. A call
+	// without one is not asked again. Zero fails at once.
+	RestartWait time.Duration
+	// OnWait, when set, is told once that a call is waiting for a restarting daemon.
+	OnWait func()
 	// note is what the next hello carries for the daemon to record (NoteVerbChain); it goes once.
 	note map[string]any
 }
+
+// RestartWait is New's: past a daemon's stop limit and its start, an app relaunch included.
+const RestartWait = 2 * time.Minute
+
+// restartPoll is how often a waiting call dials again; handover how long it still waits once nothing holds the daemon lock, the moment
+// between one daemon's exit and the next one taking it.
+const (
+	restartPoll = 250 * time.Millisecond
+	handover    = 3 * time.Second
+)
 
 // slow are the methods that start, wake or stop a session (or the daemon), or wait for git, before they answer; the rest are Quick.
 var slow = func() map[string]bool {
@@ -98,9 +115,10 @@ func New() *Client {
 		key, _ = protected.New(home).Get(founderNS, "key")
 	}
 	return &Client{
-		Home: home,
-		Key:  strings.TrimSpace(key),
-		Dial: Dialer(home, 5*time.Second),
+		Home:        home,
+		Key:         strings.TrimSpace(key),
+		Dial:        Dialer(home, 5*time.Second),
+		RestartWait: RestartWait,
 	}
 }
 
@@ -135,13 +153,48 @@ func takeRigConn() *net.UnixConn {
 	return uc
 }
 
-// Connect is a connected socket. Nothing here starts a daemon: the Handline app is the only thing that runs the live home's.
+// Connect is a connected socket, once a restarting daemon takes connections again. Nothing here starts a daemon: the Handline app is
+// the only thing that runs the live home's.
 func (c *Client) Connect() (net.Conn, error) {
 	conn, err := c.Dial()
 	if err == nil {
 		return conn, nil
 	}
+	if conn := c.awaitRestart(time.Now().Add(c.RestartWait), false); conn != nil {
+		return conn, nil
+	}
 	return nil, &DaemonDown{"open the Handline app to start it", filepath.Join(c.Home, "logs", "daemon.err.log")}
+}
+
+// awaitRestart dials again while the daemon restarts: while a live process holds the home's daemon lock but takes no connection (one
+// stopping, or one starting), and for handover after none does, until end. Nil when no daemon holds it to begin with, unless dropped:
+// a daemon that just dropped a call may already be gone and its successor not yet started.
+func (c *Client) awaitRestart(end time.Time, dropped bool) net.Conn {
+	if c.RestartWait <= 0 || c.Home == "" || (!dropped && lock.Holder(c.Home, "daemon") == 0) {
+		return nil
+	}
+	if c.OnWait != nil {
+		c.OnWait()
+		c.OnWait = nil
+	}
+	held := time.Now()
+	for time.Now().Before(end) && time.Since(held) < handover {
+		time.Sleep(restartPoll)
+		if conn, err := c.Dial(); err == nil {
+			return conn
+		}
+		if lock.Holder(c.Home, "daemon") != 0 {
+			held = time.Now()
+		}
+	}
+	return nil
+}
+
+// BrokenOff is whether a call ended because the daemon dropped its connection with no reply: closed early, or reset. A refusal, a daemon
+// that is not there, the call's own deadline or a reply that cannot be read are not.
+func BrokenOff(err error) bool {
+	var netErr net.Error
+	return errors.Is(err, ErrNoReply) || (errors.As(err, &netErr) && !netErr.Timeout())
 }
 
 // The ids of a call's two messages, and of an error the daemon sends about the connection itself (a line too long to read, say).
@@ -172,11 +225,34 @@ func (r *reply) err() error {
 }
 
 // Call is the result of method; Call("hello", nil) is the hello's own. A *DaemonDown when the daemon is not there, an *RPCError when it
-// refuses.
+// refuses. A call the daemon dropped as it stopped is asked again of the daemon that comes back, within RestartWait; when none does,
+// the drop is the error, as whether it was done is not known.
 func (c *Client) Call(method string, params map[string]any) (map[string]any, error) {
-	conn, err := c.Connect()
-	if err != nil {
-		return nil, err
+	res, err := c.call(method, params, nil)
+	rid, _ := params["request_id"].(string)
+	if err == nil || c.RestartWait <= 0 || rid == "" || !BrokenOff(err) {
+		return res, err
+	}
+	dropped, end := err, time.Now().Add(c.RestartWait)
+	for time.Now().Before(end) {
+		conn := c.awaitRestart(end, true)
+		if conn == nil {
+			return nil, dropped
+		}
+		if res, err = c.call(method, params, conn); err == nil || !BrokenOff(err) {
+			return res, err
+		}
+	}
+	return nil, dropped
+}
+
+// call is one ask on conn, or on a fresh connection when conn is nil.
+func (c *Client) call(method string, params map[string]any, conn net.Conn) (map[string]any, error) {
+	if conn == nil {
+		var err error
+		if conn, err = c.Connect(); err != nil {
+			return nil, err
+		}
 	}
 	defer conn.Close()
 	deadline, as := c.Deadline, c.As

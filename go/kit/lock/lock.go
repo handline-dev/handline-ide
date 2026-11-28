@@ -9,9 +9,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/handline/handline/go/kit/peer"
 )
 
 // The two kinds of hold. The suffix keeps them apart on disk, so an agent named daemon cannot take the daemon's lock by being typed at.
@@ -59,6 +63,28 @@ func TakeTerminal(home, agent string) *Hold { return take(home, agent, Terminal,
 
 // TakeSingleton is the right to be the only name running against this home; the holder's pid is written into the file.
 func TakeSingleton(home, name string) *Hold { return take(home, name, Singleton, true) }
+
+// Holder is the live process the singleton name's file names on home, 0 when none: never held, or its holder has exited. A pid the
+// kernel gave to a process that started after the file was written (a reboot, or the pid reused) is not its holder. It reads the
+// file without trying the lock, so it never keeps a daemon that is starting from taking it.
+func Holder(home, name string) int {
+	f := filepath.Join(home, "locks", name+"."+Singleton)
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return 0
+	}
+	st, err := os.Stat(f)
+	pid, perr := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil || perr != nil || !Alive(pid) {
+		return 0
+	}
+	p, ok := peer.Lookup(pid)
+	start, serr := strconv.ParseFloat(p.Start, 64)
+	if !ok || serr != nil || start > float64(st.ModTime().UnixNano())/1e9+1 {
+		return 0
+	}
+	return pid
+}
 
 // Alive reports whether process pid exists: kill(pid, 0) succeeds, or fails with EPERM (it exists and belongs to another user).
 // A pid of 0 or below names no one process, so it is not alive.

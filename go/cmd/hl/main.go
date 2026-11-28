@@ -55,6 +55,9 @@ func main() {
 		os.Exit(2)
 	}
 	c := hlclient.New()
+	if argv[0] != "hook" { // a hook's output is the agent's CLI's to read
+		c.OnWait = func() { fmt.Fprintln(os.Stderr, "hl: the daemon is restarting; waiting for it") }
+	}
 	if why := hlclient.LiveRefusal(c.Home); why != "" {
 		fmt.Fprintln(os.Stderr, why)
 		os.Exit(1)

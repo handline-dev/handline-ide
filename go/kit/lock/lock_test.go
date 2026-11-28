@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestATerminalHoldDoesNotNestAndEndsWithRelease(t *testing.T) {
@@ -49,6 +50,29 @@ func TestSingletonRecordsItsHolder(t *testing.T) {
 		t.Fatal("not free after release")
 	} else {
 		again.Release()
+	}
+}
+
+func TestHolderIsTheLiveProcessTheFileNames(t *testing.T) {
+	home := t.TempDir()
+	if Holder(home, "daemon") != 0 {
+		t.Fatal("a holder where none ever was")
+	}
+	h := TakeSingleton(home, "daemon")
+	if got := Holder(home, "daemon"); got != os.Getpid() {
+		t.Fatalf("holder %d, want %d", got, os.Getpid())
+	}
+	h.Release()
+	os.WriteFile(filepath.Join(home, "locks", "daemon.lock"), []byte(fmt.Sprintf("%-*d\n", pidWidth, 1<<30)), 0o600)
+	if Holder(home, "daemon") != 0 {
+		t.Fatal("a pid that is gone holds nothing")
+	}
+	old := filepath.Join(home, "locks", "daemon.lock")
+	os.WriteFile(old, []byte(fmt.Sprintf("%-*d\n", pidWidth, os.Getpid())), 0o600)
+	past := time.Now().Add(-time.Hour)
+	os.Chtimes(old, past, past)
+	if Holder(home, "daemon") != 0 {
+		t.Fatal("a process started after the file was written does not hold it")
 	}
 }
 

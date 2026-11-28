@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"strings"
@@ -310,7 +309,7 @@ func askPermission(c *hlclient.Client, tool string, input any) string {
 		}
 		var down *hlclient.DaemonDown
 		// Down after a break is the daemon between its stop and its start; down from the first call is a daemon that is not there.
-		if !brokenOff(err) && !(broke && errors.As(err, &down)) {
+		if !hlclient.BrokenOff(err) && !(broke && errors.As(err, &down)) {
 			return "{}"
 		}
 		broke = true
@@ -331,13 +330,6 @@ func askPermission(c *hlclient.Client, tool string, input any) string {
 			"rules": []any{map[string]any{"toolName": r["tool"], "ruleContent": r["content"]}}}}
 	}
 	return jsontext.Spaced(map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PermissionRequest", "decision": decision}}, true, true)
-}
-
-// brokenOff is whether a call ended because the daemon dropped its connection with no reply: closed early, or reset. A refusal, a daemon
-// that is not there, the call's own deadline or a reply that cannot be read end the question instead.
-func brokenOff(err error) bool {
-	var netErr net.Error
-	return errors.Is(err, hlclient.ErrNoReply) || (errors.As(err, &netErr) && !netErr.Timeout())
 }
 
 // daemonBack waits for the daemon to take connections again, false when end comes first. It waits a second before each try, as a

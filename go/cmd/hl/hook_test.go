@@ -362,7 +362,7 @@ func TestOnlyADroppedConnectionAsksAgain(t *testing.T) {
 		{&hlclient.DaemonDown{Why: "x"}, false},
 		{errors.New("the daemon sent what is not JSON"), false},
 	} {
-		if got := brokenOff(c.err); got != c.want {
+		if got := hlclient.BrokenOff(c.err); got != c.want {
 			t.Errorf("%v: %v, want %v", c.err, got, c.want)
 		}
 	}
