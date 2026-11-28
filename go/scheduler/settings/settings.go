@@ -47,6 +47,10 @@ const NoSilenceReminderKey = "no_silence_reminder"
 // started again at once on a machine that can take it. Global and per agent; off by default.
 const RestartReclaimedKey = "restart_reclaimed"
 
+// LeanPromptKey: an agent's CLI leaves out of its fixed prompt the tools and skills no agent uses (the vendor names them); a session
+// takes it at its next start, a resume included. Global and per agent; off by default.
+const LeanPromptKey = "lean_prompt"
+
 // ClusterNameKey is the cluster's name, kept on the board (meta): two random words given at the first start without one, changed by
 // the owner.
 const ClusterNameKey = "cluster_name"

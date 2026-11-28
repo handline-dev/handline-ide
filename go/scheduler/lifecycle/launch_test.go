@@ -44,7 +44,11 @@ func (fakeDriver) Deliver(cli.DeliverEnv) cli.Port      { return nil }
 func (fakeDriver) AutoModeArgv() []string               { return []string{"--permission-mode", "auto"} }
 func (fakeDriver) PermissionModeArgv(m string) []string { return []string{"--permission-mode", m} }
 func (fakeDriver) LaunchArgv(exe string, o cli.LaunchArgs) []string {
-	return []string{exe, "--effort", o.Effort, "--disallowed", o.Disallowed}
+	argv := []string{exe, "--effort", o.Effort, "--disallowed", o.Disallowed}
+	if o.LeanPrompt {
+		argv = append(argv, "--lean")
+	}
+	return argv
 }
 func (fakeDriver) LaunchEnv(o cli.LaunchEnvArgs) map[string]string {
 	if o.NoSilenceReminder {

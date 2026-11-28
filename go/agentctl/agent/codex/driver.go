@@ -61,7 +61,7 @@ var efforts = map[string]string{"low": "low", "medium": "medium", "high": "high"
 // LaunchArgv is the launch line. --no-daemon keeps each agent off codex's shared app-server; the inline projects table trusts the
 // worktree without saving it; the rules go in as developer_instructions, so nothing is written into the repo; the hooks are Handline's
 // own file, so their review is bypassed. On a codex with permission profiles the sandbox reaches the daemon's socket and AllowDomains
-// only; on an older one, or with WeakerNetwork, the whole network. Disallowed, Hide, NoWrite, ReadAllow and MCPArgs have no codex flag.
+// only; on an older one, or with WeakerNetwork, the whole network. Disallowed, Hide, NoWrite, ReadAllow, MCPArgs and LeanPrompt have no codex flag.
 func (d Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	argv := []string{exe, "--no-daemon"}
 	if o.Cwd != "" {
