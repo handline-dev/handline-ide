@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { panes, stepRatio, type Node } from '#src/layout/tree.ts';
+import { boundsIn, clearLeft, GAP, reachOf } from '#src/town/clear.ts';
 import {
   DOCKS_MOST,
   FLOAT_W,
@@ -202,5 +203,55 @@ describe('a tab bar holding something', () => {
     const one = run(NONE, { type: 'dock', what: { opens: 'chat:a', title: 'a' }, side: 'left' });
     const two = run(one, { type: 'show', opens: 'chat:b', title: 'b', pane: first(one.docks.left!).id });
     expect([holdsOpen(two, 'chat:a'), !!paneShowing(two, 'chat:a'), holdsOpen(two, 'chat:c')]).toEqual([true, false, false]);
+  });
+});
+
+describe('an undocked window keeps clear', () => {
+  it('stands where it is let go when that is free, else beside the window it would cover, never past the span', () => {
+    expect(clearLeft(100, 200, [], 16, 1000)).toBe(100);
+    expect(clearLeft(-50, 200, [], 16, 1000)).toBe(16);
+    expect(clearLeft(900, 200, [], 16, 1000)).toBe(800);
+    // Let go over another window: to its nearer side, GAP apart.
+    expect(clearLeft(350, 200, [[400, 600]], 16, 1000)).toBe(400 - GAP - 200);
+    expect(clearLeft(550, 200, [[400, 600]], 16, 1000)).toBe(600 + GAP);
+    // No room on the near side: the far one.
+    expect(clearLeft(200, 200, [[100, 300]], 16, 1000)).toBe(300 + GAP);
+    // No room anywhere: where it was let go, inside the span.
+    expect(clearLeft(1200, 200, [[16, 1000]], 16, 1000)).toBe(800);
+  });
+
+  it('grows each way only up to the next window or the span', () => {
+    expect(reachOf(400, 600, [], 16, 1000)).toEqual([16, 1000]);
+    expect(
+      reachOf(
+        400,
+        600,
+        [
+          [100, 300],
+          [700, 900],
+        ],
+        16,
+        1000,
+      ),
+    ).toEqual([300 + GAP, 700 - GAP]);
+    // Already touching one: it does not shrink.
+    expect(reachOf(400, 600, [[100, 395]], 16, 1000)).toEqual([400, 1000]);
+  });
+});
+
+describe('the span a float stands in', () => {
+  it('lies between the docks, GAP in, and counts each other float as drawn, no wider than the span', () => {
+    const floats = [
+      { id: 'a', x: 0.9, w: 400 },
+      { id: 'b', x: 0.1, w: 3000 },
+    ];
+    const b = boundsIn(1000, { left: 0.2, right: 0 }, floats, 'c');
+    expect([b.lo, b.hi]).toEqual([200 + GAP, 1000 - GAP]);
+    // Past the right end: drawn against it. Wider than the span: as wide as the span, from its start.
+    expect(b.taken).toEqual([
+      [1000 - GAP - 400, 1000 - GAP],
+      [200 + GAP, 1000 - GAP],
+    ]);
+    expect(boundsIn(1000, { left: 0, right: 0 }, floats, 'b').taken).toHaveLength(1);
   });
 });

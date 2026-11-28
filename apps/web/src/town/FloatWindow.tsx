@@ -1,16 +1,19 @@
-// A tab bar floating over the town (Windows.tsx), the town's full height: one tab bar on its own follows its handle sideways as it is
-// dragged and stays where it is let go; one split in two carries its title instead, as a docked one does. Either edge drags its width.
-// It never leaves the town's area.
+// A tab bar floating over the town (Windows.tsx), the town's height less a gap above and below: one tab bar on its own follows its handle
+// sideways as it is dragged and stays where it is let go; one split in two carries its title instead, as a docked one does. Either edge
+// drags its width. It stays between the docks and grows over no other window (clear.ts).
 import { motion, useMotionValue, type MotionValue } from 'framer-motion';
 import { useLayoutEffect, useRef, type PointerEvent } from 'react';
 import { Workspace, type Dispatch, type IconFor } from '#src/Workspace.tsx';
 import type { GripProps } from '#src/layout/paneGrip.tsx';
 import { holds, panes, type Pane } from '#src/layout/tree.ts';
+import { GAP, reachOf, type Bounds } from '#src/town/clear.ts';
 import { FLOAT_MIN, type Float } from '#src/town/windows.ts';
 
 export function FloatWindow({
   float: f,
   area,
+  bounds,
+  docks,
   focus,
   onFocus,
   dispatch,
@@ -20,6 +23,9 @@ export function FloatWindow({
 }: {
   float: Float;
   area: () => DOMRect;
+  bounds: () => Bounds;
+  /** The docks' shares of the town's width, left and right, so it is drawn between them as the town resizes. */
+  docks: { left: number; right: number };
   focus: string;
   onFocus: (pane: string) => void;
   dispatch: Dispatch;
@@ -40,15 +46,29 @@ export function FloatWindow({
   };
   // Let go, it rests where it was carried: its place is kept, and the offsets go back to none as it is drawn there.
   useLayoutEffect(home, [f.x, f.w, dx, wide]);
-  /** Its left edge as drawn, a share of the town's width: kept inside a town that got narrower than where it was put. */
-  const x0 = (width: number) => Math.min(f.x, Math.max(0, 1 - f.w / width));
+  /** Its width as drawn: never wider than the span between the docks. */
+  const fw = () => Math.min(f.w, bounds().hi - bounds().lo);
+  /** Its left edge as drawn, in px: kept between the docks of a town that got narrower than where it was put. */
+  const left = () => {
+    const { lo, hi } = bounds();
+    return Math.max(lo, Math.min(hi - fw(), f.x * area().width));
+  };
   const placed = () => {
-    const r = area();
-    const w = Math.min(wide.get(), r.width);
-    const x = Math.min(1 - w / r.width, Math.max(0, x0(r.width) + dx.get() / r.width));
+    const { width } = area();
+    const { lo, hi } = bounds();
+    const w = Math.min(wide.get(), hi - lo);
+    const x = Math.max(lo, Math.min(hi - w, left() + dx.get())) / width;
     if (x === f.x && w === f.w) home();
     else onPlaced(x, w);
   };
+  /** How far each edge may be dragged: to the next window or dock, in px from where it is drawn. */
+  const reach = () => {
+    const { lo, hi, taken } = bounds();
+    const l = left();
+    const [a, b] = reachOf(l, l + fw(), taken, lo, hi);
+    return { before: l - a, after: b - l };
+  };
+  const [lo, hi] = [`calc(${docks.left * 100}% + ${GAP}px)`, `calc(${(1 - docks.right) * 100}% - ${GAP}px)`];
   return (
     <motion.div
       ref={box}
@@ -61,10 +81,10 @@ export function FloatWindow({
       style={{
         x: dx,
         width: wide,
-        left: `clamp(0px, ${f.x * 100}%, max(0px, calc(100% - ${f.w}px)))`,
-        maxWidth: '100%',
+        left: `clamp(${lo}, ${f.x * 100}%, max(${lo}, calc(${hi} - ${f.w}px)))`,
+        maxWidth: `calc(${hi} - ${lo})`,
       }}
-      className="absolute inset-y-0 z-20 flex overflow-hidden border-x border-border bg-bg shadow-xl"
+      className="absolute inset-y-4 z-20 flex overflow-hidden rounded-md border border-border bg-bg shadow-xl"
     >
       <Workspace
         root={f.root}
@@ -88,13 +108,17 @@ export function FloatWindow({
             onMove: (at) => {
               // Carried, it lets the pointer through to what is under it, which says where it would land.
               if (box.current) box.current.style.pointerEvents = at ? 'none' : '';
-              if (at) dx.set(at.x);
+              // Never past the docks or the town's edge: the pointer alone goes on to a dock's edge.
+              if (at) {
+                const { lo, hi } = bounds();
+                dx.set(Math.max(lo - left(), Math.min(hi - fw() - left(), at.x)));
+              }
             },
           };
         }}
       />
-      <Edge side="left" dx={dx} wide={wide} room={() => x0(area().width) * area().width} onDone={placed} />
-      <Edge side="right" dx={dx} wide={wide} room={() => area().width * (1 - x0(area().width))} onDone={placed} />
+      <Edge side="left" dx={dx} wide={wide} room={() => reach().before} onDone={placed} />
+      <Edge side="right" dx={dx} wide={wide} room={() => reach().after} onDone={placed} />
     </motion.div>
   );
 }

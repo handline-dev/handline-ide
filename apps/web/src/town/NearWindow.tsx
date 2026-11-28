@@ -1,5 +1,5 @@
-// The nearby window: what the founder has stopped beside in an office (near.ts), in one window at a fixed spot over the picture's right
-// edge (on a phone's width, a sheet under it), over any floating tab bar, with no tabs. It follows the founder from one thing to the next
+// The nearby window: what the founder has stopped beside in an office (near.ts), in one window at the picture's right edge, left of any
+// floating tab bar there (on a phone's width, a sheet under it), with no tabs. It follows the founder from one thing to the next
 // and closes as it walks off. Pin moves it into a tab bar docked on the left (Windows.tsx), whose tab bars stay as they are; beside something already there, that tab comes up
 // instead. Esc or × shuts it until the founder stops beside something else.
 import { Pin, X } from 'lucide-react';
@@ -53,7 +53,7 @@ export type Sought = { key: string; click: number };
 /** `rows`: each person's figure on the people sheet, for its face; `sought`: the thing a click last sent the founder to. */
 export function NearWindow(props: { founder: Founder; things: Near[]; rows: ReadonlyMap<string, number>; sought: Sought | null }) {
   const { founder, things, rows, sought } = props;
-  const { show, pin, shows, keeps, narrow } = useTownShown();
+  const { show, pin, shows, keeps, narrow, clearOf } = useTownShown();
   const near = useNear(founder, things, sought);
   // Shut by Esc or ×: stays shut while the founder is beside the same thing, until it is clicked again.
   const [shut, setShut] = useState<string | null>(null);
@@ -83,9 +83,9 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
     <div
       data-no-walk
       className={`pointer-events-auto absolute z-30 flex flex-col overflow-hidden border-border bg-bg ${
-        narrow ? 'inset-x-0 bottom-0 h-1/2 border-t' : 'top-4 right-4 rounded-md border'
+        narrow ? 'inset-x-0 bottom-0 h-1/2 border-t' : 'top-4 rounded-md border'
       }`}
-      style={narrow ? undefined : { width: NEAR_W, height: NEAR_H, maxHeight: 'calc(100% - 2rem)' }}
+      style={narrow ? undefined : { right: clearOf(NEAR_W), width: NEAR_W, height: NEAR_H, maxHeight: 'calc(100% - 2rem)' }}
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border pr-1.5 pl-3 text-sm">
         {row !== undefined && <Face row={row} size={20} />}
