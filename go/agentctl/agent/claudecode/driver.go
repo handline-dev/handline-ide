@@ -81,6 +81,9 @@ func (Driver) TranscriptDir(configDir, worktree string) (string, bool) {
 	return filepath.Join(configDir, "projects", notAlnum.ReplaceAllString(worktree, "-")), true
 }
 
+// leanTools are the tools a lean prompt leaves out beside the denied ones: no agent calls them, and their schemas are in every request.
+var leanTools = []string{"Workflow", "ListAgents"}
+
 // LaunchArgv is the command line a session starts with. Every setting goes in one --settings object, since a second
 // one would replace the first.
 func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
@@ -88,7 +91,11 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if o.Model != "" {
 		argv = append(argv, "--model", o.Model)
 	}
-	argv = append(argv, "--disallowedTools", o.Disallowed, "--effort", o.Effort)
+	disallowed := o.Disallowed
+	if o.LeanPrompt {
+		disallowed = strings.Join(append(strings.FieldsFunc(disallowed, func(r rune) bool { return r == ',' }), leanTools...), ",")
+	}
+	argv = append(argv, "--disallowedTools", disallowed, "--effort", o.Effort)
 	if o.Chrome {
 		argv = append(argv, "--chrome")
 	} else {
@@ -183,6 +190,10 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 		auto := NewObject()
 		auto.Set("environment", append([]string{"$defaults"}, o.Trusted...))
 		settings.Set("autoMode", auto)
+	}
+	if o.LeanPrompt {
+		settings.Set("disableBundledSkills", true) // the skills that ship with Claude Code; the account's and the workspace's stay
+		settings.Set("syncClaudeAiSkills", false)  // the claude.ai skills synced to the account (anthropic-skills:*)
 	}
 	if len(o.MCPApproved) > 0 {
 		settings.Set("enabledMcpjsonServers", o.MCPApproved) // else the session waits at start for a person to approve them

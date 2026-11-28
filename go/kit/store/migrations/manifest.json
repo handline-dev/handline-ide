@@ -303,5 +303,10 @@
   "version": 160,
   "name": "founder_mailbox_indexes",
   "additive": true
+ },
+ {
+  "version": 161,
+  "name": "agent_lean_prompt",
+  "additive": true
  }
 ]

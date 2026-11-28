@@ -65,6 +65,8 @@ type LaunchArgs struct {
 	// agent's sandboxed sessions (team.SandboxAllowances).
 	WeakerNetwork bool
 	Excluded      []string
+	// LeanPrompt: the session leaves out of its fixed prompt the tools and skills no agent uses; which they are is the vendor's.
+	LeanPrompt bool
 }
 
 // Hooks is a vendor's state hooks, which launch keeps current.

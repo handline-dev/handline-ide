@@ -252,6 +252,28 @@ func TestAlwaysAllowedRulesAreInTheAllowList(t *testing.T) {
 	}
 }
 
+// A lean prompt denies the tools no agent uses beside the denied ones and turns off the bundled and claude.ai skills; off, the
+// launch line is as it was.
+func TestALeanPromptDropsTheUnusedToolsAndSkillsOnlyWhenAsked(t *testing.T) {
+	o := agent.LaunchArgs{Effort: "high", Disallowed: "SendMessage,CronCreate"}
+	off := (Driver{}).LaunchArgv("/bin/claude", o)
+	o.LeanPrompt = true
+	on := (Driver{}).LaunchArgv("/bin/claude", o)
+	if i := slices.Index(on, "--disallowedTools"); on[i+1] != "SendMessage,CronCreate,Workflow,ListAgents" {
+		t.Fatal(on[i+1])
+	}
+	s := strings.ReplaceAll(on[len(on)-1], " ", "")
+	if !strings.Contains(s, `"disableBundledSkills":true`) || !strings.Contains(s, `"syncClaudeAiSkills":false`) {
+		t.Fatal(s)
+	}
+	if i := slices.Index(off, "--disallowedTools"); off[i+1] != "SendMessage,CronCreate" {
+		t.Fatal(off[i+1])
+	}
+	if s := off[len(off)-1]; strings.Contains(s, "disableBundledSkills") || strings.Contains(s, "syncClaudeAiSkills") {
+		t.Fatal(s)
+	}
+}
+
 // A hidden folder in AskRead is still denied to Bash, but its Read tool asks; the rest of Hide is refused outright.
 func TestAskReadAsksForTheReadToolAndStillHidesFromBash(t *testing.T) {
 	argv := (Driver{}).LaunchArgv("/bin/claude", agent.LaunchArgs{Effort: "high", Disallowed: "Task",
