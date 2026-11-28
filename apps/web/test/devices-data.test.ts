@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, Node } from '@handline/client';
 import { canUpdate, deviceRows, isStale } from '#src/settings/data/devices.ts';
+import { pairingFrom } from '#src/settings/data/pair.ts';
 
 const now = Date.parse('2026-11-06T00:00:00Z');
 const day = 86_400_000;
@@ -111,5 +112,12 @@ describe('a Mac on another build', () => {
     expect(canUpdate(row(ready, { me: 'p2' }))).toBe(false);
     expect(row({ ...ready, online: false }).appReady).toBe('');
     expect(row({ version: 'new', app: { version: '0.1.17', ready: '' } }).appReady).toBe('');
+  });
+});
+
+describe('pairingFrom', () => {
+  it('counts the code from the reply, not the daemon clock', () => {
+    const r = { code: 'C', expires_at: '2000-01-01T00:00:00Z', expires_in_s: 120, web_link: 'https://h/#pair=C', fingerprint: '' };
+    expect(pairingFrom(r, now)).toEqual({ code: 'C', expiresAt: now + 120_000, link: r.web_link, fingerprint: '' });
   });
 });

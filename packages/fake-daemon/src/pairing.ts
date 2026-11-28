@@ -4,14 +4,14 @@
 import crypto from 'node:crypto';
 import type { Device, NetworkAddress, Timestamp } from '@handline/contract';
 import { OWNER } from '#src/names.ts';
-import { badRequest, refused } from '#src/errors.ts';
+import { badRequest, invalidParams, refused } from '#src/errors.ts';
 
 /** The fake's self-made certificate's fingerprint. */
 const FAKE_FP = 'f'.repeat(64);
 const LAN_IP = '192.168.1.20';
 export const TS_IP = '100.101.1.2';
 const TS_NAME = 'mac.tail1.ts.net';
-const TTL_MS = 300_000;
+const TTL_S = 300;
 
 /** The fake machine's addresses and the IP each is served on: a name rides on the IP of its door. */
 const ADDRESSES: { host: string; kind: NetworkAddress['kind']; iface: string; ip: string; medium?: NetworkAddress['medium'] }[] = [
@@ -42,13 +42,13 @@ export class FakePairing {
 
   /** A one-time code on no door, for a test or a dev link: it redeems through any. */
   issueCode(): string {
-    return this.code('', '').code;
+    return this.code('', '', TTL_S).code;
   }
 
-  private code(host: string, ip: string): { code: string; pairing: string; expires: number } {
+  private code(host: string, ip: string, ttlS: number): { code: string; pairing: string; expires: number } {
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // the Go daemon's, so a code looks the same
     const code = Array.from(crypto.randomBytes(16), (b, i) => (i && i % 4 === 0 ? '-' : '') + alphabet[b % alphabet.length]).join('');
-    const c = { host, ip, expires: this.now().getTime() + TTL_MS, pairing: 'pair_' + crypto.randomBytes(6).toString('hex') };
+    const c = { host, ip, expires: this.now().getTime() + ttlS * 1000, pairing: 'pair_' + crypto.randomBytes(6).toString('hex') };
     this.codes.set(code, c);
     return { code, ...c };
   }
@@ -88,8 +88,15 @@ export class FakePairing {
   }
 
   /** host, one of connection.addresses, names that address's door in place of the pick (the Tailscale name), which opens for it while
-   * network_addresses is unset; one not listed, or with network_addresses set one not served, is refused. */
-  pair(accepted: Accepted, host: unknown, chosen: string[] | null): unknown {
+   * network_addresses is unset; one not listed, or with network_addresses set one not served, is refused. ttl_s, 1 to 600 seconds, is
+   * the code's life, 300 when absent, as the daemon takes it. */
+  pair(accepted: Accepted, host: unknown, chosen: string[] | null, ttl?: unknown): unknown {
+    let ttlS = TTL_S;
+    if (ttl !== undefined) {
+      if (typeof ttl !== 'number' || !Number.isInteger(ttl) || ttl < 1 || ttl > 600)
+        throw invalidParams('ttl_s is a whole number of seconds from 1 to 600', 'ttl_s');
+      ttlS = ttl;
+    }
     let door = { host: TS_NAME, scheme: 'https', fp: '' }; // Tailscale's own certificate: no fingerprint to pin
     if (host !== undefined && host !== null) {
       if (typeof host !== 'string' || host === '') throw badRequest('host is one of connection.addresses', 'host');
@@ -99,12 +106,12 @@ export class FakePairing {
       // a self-made certificate on Wi-Fi rides with its fingerprint; the Tailscale IP is named by its MagicDNS name, as the daemon does
       if (a.kind === 'lan' || a.kind === 'mdns') door = { host, scheme: 'https', fp: FAKE_FP };
     }
-    const c = this.code(door.host, ADDRESSES.find((x) => x.host === door.host)!.ip);
+    const c = this.code(door.host, ADDRESSES.find((x) => x.host === door.host)!.ip, ttlS);
     return accepted('Pairing code made.', {
       code: c.code,
       pairing: c.pairing,
       expires_at: new Date(c.expires).toISOString(),
-      expires_in_s: TTL_MS / 1000,
+      expires_in_s: ttlS,
       fingerprint: door.fp,
       web_link: `${door.scheme}://${door.host}:7443/#pair=${c.code}${door.fp ? `&fp=${door.fp}` : ''}`,
     });
