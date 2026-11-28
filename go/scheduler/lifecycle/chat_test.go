@@ -44,9 +44,12 @@ func TestAChatAgentsLaunchRunsUnderTheHolderWithItsPromptAsTheFirstMessage(t *te
 		os.WriteFile(f, []byte("-take the task"), 0o600)
 		return f
 	}
+	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "session_mode", Val: "terminal"}}); err != nil {
+		t.Fatal(err)
+	}
 	got, err := r.l.Prepare(r.site(), "ann", nil, false, prompt(), "main", "", "")
 	if err != nil || got.Hold != nil {
-		t.Fatalf("Terminal is the default: %+v %v", got, err)
+		t.Fatalf("an agent set to Terminal: %+v %v", got, err)
 	}
 	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "session_mode", Val: "chat"}}); err != nil {
 		t.Fatal(err)
@@ -87,6 +90,9 @@ func TestAChatLaunchAddsTheGrantedFolders(t *testing.T) {
 	dir, file := t.TempDir(), filepath.Join(t.TempDir(), "f")
 	os.WriteFile(file, nil, 0o600)
 	granted := []string{dir, file, "/missing"}
+	if err := r.l.Roster.SetKeys("ann", []yamlcompat.Pair{{Key: "session_mode", Val: "terminal"}}); err != nil {
+		t.Fatal(err)
+	}
 	if got := r.l.addDirs(r.site(), "ann", granted); slices.Contains(got, dir) {
 		t.Fatalf("a terminal launch: %v", got)
 	}

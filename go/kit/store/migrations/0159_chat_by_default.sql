@@ -3,6 +3,8 @@
 -- moves at its next session start; one Open terminal marked keeps its own mark.
 UPDATE workspaces SET session_mode = 'chat';
 UPDATE agents SET session_mode = NULL WHERE session_mode = 'terminal';
-INSERT OR IGNORE INTO meta(name, value, updated)
+-- A mark the pass cleared before stays as a NULL row, so it is overwritten too.
+INSERT INTO meta(name, value, updated)
   SELECT 'session_mode_applied:' || agent, 'chat', CAST(strftime('%s', 'now') AS INTEGER) FROM agent_state
-  WHERE COALESCE(closed_at, 0) = 0 AND COALESCE(terminal, '') != '';
+  WHERE COALESCE(closed_at, 0) = 0 AND COALESCE(terminal, '') != ''
+  ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated = excluded.updated WHERE COALESCE(meta.value, '') = '';
