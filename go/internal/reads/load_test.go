@@ -7,13 +7,13 @@ import (
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-func TestLoadGetServesAgentsProcessesAndTheUnownedApart(t *testing.T) {
+func TestLoadGetServesAgentsProcessesAndTheRestInTwoParts(t *testing.T) {
 	t.Parallel()
 	view := procload.View{At: 1000, Machine: sysres.Machine{Cores: 4, Load1: 2},
 		Total: procload.Use{CPU: 130, RSS: 3 << 20, Processes: 3},
 		Agents: []procload.AgentUse{{Agent: "a", Use: procload.Use{CPU: 120, RSS: 2 << 20, Processes: 2}, Env: 1, Tree: 1,
 			Top: []procload.Proc{{PID: 5, PPID: 1, Agent: "a", Via: procload.ViaEnv, Cmd: "node dev", CPU: 100, RSS: 1 << 20, At: 1000}}}},
-		Unowned:   procload.AgentUse{Use: procload.Use{CPU: 10, RSS: 1 << 20, Processes: 1}, Top: []procload.Proc{{PID: 9, Cmd: "x", At: 1000}}},
+		Other:     procload.AgentUse{Use: procload.Use{CPU: 10, RSS: 1 << 20, Processes: 1}, Top: []procload.Proc{{PID: 9, Cmd: "x", At: 1000}}},
 		Processes: []procload.Proc{{PID: 5, Agent: "a", Via: procload.ViaEnv, Cmd: "node dev", At: 1000, Gone: true}, {PID: 9, Cmd: "x", At: 1000}},
 	}
 	e := &Env{Load: func() (procload.View, bool) { return view, true }}
@@ -34,6 +34,10 @@ func TestLoadGetServesAgentsProcessesAndTheUnownedApart(t *testing.T) {
 	}
 	if out["total"].(map[string]any)["processes"] != 3 || out["machine"].(map[string]any)["load_per_core"] != 0.5 {
 		t.Fatalf("%v", out)
+	}
+	if h, o := out["handline"].(map[string]any), out["other"].(map[string]any); h["processes"] != 0 || len(h["top"].([]any)) != 0 || o["cpu_pct"] != 10.0 ||
+		o["top"].([]any)[0].(map[string]any)["pid"] != 9 {
+		t.Fatalf("parts: %v %v", h, o)
 	}
 	if _, has := out["series"]; has {
 		t.Error("a series without minutes")

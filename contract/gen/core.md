@@ -19,7 +19,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `run.list` | agent |  | `agent?` | `{runs, presets}` |  |  | `runs`, snapshot |
 | `run.set` | agent | yes | `name`, `scope`, `workspace?`, `cmds`, `at_once?`, `why?`, `request_id` | `Accepted` | `bad_request`, `refused` |  | decided: keep a shared run |
 | `run.remove` | agent | yes | `name`, `scope`, `workspace?`, `request_id` | `Accepted` | `not_found`, `bad_request`, `refused` |  | decided: remove a shared run |
-| `load.get` | agent |  | `minutes?`, `agent?` | `{at, every_s, machine, total, agents, unowned, processes, sampling, series} \| null` | `bad_request` |  | `load`, snapshot |
+| `load.get` | agent |  | `minutes?`, `agent?` | `{at, every_s, machine, total, agents, handline, other, processes, sampling, series} \| null` | `bad_request` |  | `load`, snapshot |
 | `events.feed` | agent |  | `since?`, `topics?`, `limit?` | `{events, cursor, gap}` | `bad_request` |  | not cached |
 | `search` | member |  | `query`, `limit?` | `{hits, more}` | `bad_request` |  | `search`, snapshot |
 | `operation.get` | member |  | `operation` | `Operation & ReadCursor` | `not_found` |  | `operation` by operation, fed by operations |
@@ -95,7 +95,7 @@ Drops a shared run; the turns held now run to their end, and nothing waits for i
 
 ### `load.get`
 
-What every process on this machine uses and whose it is: per agent (CPU, memory, process count, heaviest processes), per process, and the machine's totals; with `minutes`, each agent's per-minute series. Read only; no limit is applied from it.
+What every process on this machine uses and whose it is: per agent, then Handline's own and the rest of the machine (CPU, memory, process count, heaviest processes), per process, and the machine's totals; with `minutes`, each agent's per-minute series. Read only; no limit is applied from it.
 
 ### `events.feed`
 

@@ -272,8 +272,18 @@ export function loadReply(sessions: Map<string, Session>, at: Timestamp, p: Load
       top: [...rows].sort((a, b) => b.cpu_pct - a.cpu_pct),
     });
   }
-  const nobody = [proc(500, null, 'WindowServer', 12, 300 * 2 ** 20)];
-  const all = agents;
+  const part = (rows: ReturnType<typeof proc>[]) => ({
+    cpu_pct: rows.reduce((n, r) => n + r.cpu_pct, 0),
+    rss_bytes: rows.reduce((n, r) => n + r.rss_bytes, 0),
+    processes: rows.length,
+    top: rows,
+  });
+  const handline = part([
+    proc(400, null, 'handlined', 90, 150 * 2 ** 20),
+    proc(401, null, 'Handline Helper (Renderer)', 40, 250 * 2 ** 20),
+  ]);
+  const other = part([proc(500, null, 'WindowServer', 12, 300 * 2 ** 20)]);
+  const all = [...agents, handline, other];
   return {
     at,
     every_s: 5,
@@ -288,13 +298,14 @@ export function loadReply(sessions: Map<string, Session>, at: Timestamp, p: Load
       disk_total_bytes: 500 * GB,
     },
     total: {
-      cpu_pct: all.reduce((n, a) => n + a.cpu_pct, 12),
-      rss_bytes: all.reduce((n, a) => n + a.rss_bytes, 300 * 2 ** 20),
-      processes: all.reduce((n, a) => n + a.processes, 1),
+      cpu_pct: all.reduce((n, a) => n + a.cpu_pct, 0),
+      rss_bytes: all.reduce((n, a) => n + a.rss_bytes, 0),
+      processes: all.reduce((n, a) => n + a.processes, 0),
     },
     agents: agents.sort((a, b) => b.cpu_pct - a.cpu_pct),
-    unowned: { cpu_pct: 12, rss_bytes: 300 * 2 ** 20, processes: 1, top: nobody },
-    processes: [...processes, ...nobody],
+    handline,
+    other,
+    processes: [...processes, ...handline.top, ...other.top],
     sampling: { samples: 12, mean_ms: 8.5 },
     ...(typeof p.minutes === 'number' && p.minutes > 0 ? { series: {} } : {}),
   };
