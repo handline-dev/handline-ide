@@ -195,9 +195,11 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if node == "" {
 		return nil, rpc.Refused("node.heartbeat is a runner's own call, on its link", "node", "")
 	}
-	if err := r.holding(); err != nil {
+	leave, err := r.enter()
+	if err != nil {
 		return nil, err
 	}
+	defer leave()
 	raw, err := json.Marshal(p)
 	var b runner.Beat
 	if err != nil || json.Unmarshal(raw, &b) != nil {
