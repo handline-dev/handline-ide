@@ -68,7 +68,7 @@ func (p *pipeConn) say(line string) {
 
 func (p *pipeConn) next() map[string]any {
 	p.t.Helper()
-	p.c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	p.c.SetReadDeadline(time.Now().Add(hangWait))
 	b, err := p.r.ReadBytes('\n')
 	if err != nil {
 		p.t.Fatalf("nothing came: %v", err)

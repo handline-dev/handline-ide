@@ -80,7 +80,7 @@ func startListening(t *testing.T, web string) (*Daemon, Config) {
 
 func (c *wsClient) read() map[string]any {
 	c.t.Helper()
-	c.ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	c.ws.SetReadDeadline(time.Now().Add(hangWait))
 	_, b, err := c.ws.ReadMessage()
 	if err != nil {
 		c.t.Fatal(err)

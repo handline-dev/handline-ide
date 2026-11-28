@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/cluster"
-	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
@@ -108,7 +107,7 @@ func TestAClusterMasterStreamsARunnersHeartbeat(t *testing.T) {
 	if err := q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM stream_log").Scan(&since); err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(2 * runner.BeatEvery); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
+	for end := time.Now().Add(MoveWait); time.Now().Before(end); time.Sleep(250 * time.Millisecond) {
 		var n int
 		if err := q.QueryRow("SELECT COUNT(*) FROM stream_log WHERE id > ? AND type = 'nodes.changed'", since).Scan(&n); err != nil {
 			t.Fatal(err)

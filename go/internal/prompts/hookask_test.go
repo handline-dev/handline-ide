@@ -33,13 +33,15 @@ func ask(t *testing.T, e *Env, command string) (<-chan asked, *Block) {
 	return out, waitOpen(t, e, command)
 }
 
+// hangWait bounds a wait for what must come: only a hang reaches it, so a loaded machine's slow answer still passes.
+const hangWait = 2 * time.Minute
+
 func waitOpen(t *testing.T, e *Env, command string) *Block {
 	t.Helper()
-	for i := 0; i < 200; i++ {
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if b, _ := e.OpenBlockOf(backendKey(e)); b != nil && b.Detail["command"] == command {
 			return b
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("no open question for %q", command)
 	return nil
@@ -53,7 +55,7 @@ func reply(t *testing.T, ch <-chan asked) map[string]any {
 			t.Fatal(a.err)
 		}
 		return a.reply
-	case <-time.After(5 * time.Second):
+	case <-time.After(hangWait):
 		t.Fatal("the call did not return")
 	}
 	return nil
@@ -151,7 +153,7 @@ func TestAQuestionTheAgentMovedOnFromIsClosed(t *testing.T) {
 		e := testEnv(t)
 		register(t, e)
 		call, b := ask(t, e, "cd /x && make")
-		wait := 5 * time.Second
+		wait := hangWait
 		if !c.ends {
 			wait = 4 * refreshInTests // two refreshes
 		}
@@ -197,7 +199,7 @@ func TestAQuestionWhoseHookClientIsGoneIsClosed(t *testing.T) {
 	Register(srv, e)
 	served := make(chan struct{})
 	go func() { srv.Serve(rpc.NewLineTransport(sv), 0); sv.Close(); close(served) }()
-	cl.SetDeadline(time.Now().Add(10 * time.Second))
+	cl.SetDeadline(time.Now().Add(hangWait))
 	go io.Copy(io.Discard, cl) // a pipe holds nothing: the replies are read as they come
 	for _, line := range []string{`{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"t/1","protocol":1}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"permission.ask","params":{"tool":"Bash","input":{"command":"cd /x"}}}`} {
@@ -209,14 +211,13 @@ func TestAQuestionWhoseHookClientIsGoneIsClosed(t *testing.T) {
 	cl.Close()
 	select {
 	case <-served:
-	case <-time.After(5 * time.Second):
+	case <-time.After(hangWait):
 		t.Fatal("the connection was not served out")
 	}
-	for i := 0; i < 100; i++ {
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		if open, _ := e.OpenOf(backendKey(e)); open == nil {
 			return
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatal("the question stays open after its client went")
 }

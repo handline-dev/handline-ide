@@ -24,11 +24,10 @@ func askStream(t *testing.T, ctx context.Context, e *Env, tool string, input map
 		a, ok, err := e.AskStream(ctx, backendKey(e), tool, input)
 		out <- streamed{a, ok, err}
 	}()
-	for i := 0; i < 200; i++ {
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if b, _ := e.OpenBlockOf(backendKey(e)); b != nil {
 			return out, b
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("no open prompt")
 	return nil, nil
@@ -42,7 +41,7 @@ func got(t *testing.T, ch <-chan streamed) streamed {
 			t.Fatal(s.err)
 		}
 		return s
-	case <-time.After(5 * time.Second):
+	case <-time.After(hangWait):
 		t.Fatal("the ask was not answered")
 	}
 	return streamed{}
@@ -50,11 +49,10 @@ func got(t *testing.T, ch <-chan streamed) streamed {
 
 func nextOpen(t *testing.T, e *Env, after int64) *Block {
 	t.Helper()
-	for i := 0; i < 300; i++ {
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if b, _ := e.OpenBlockOf(backendKey(e)); b != nil && b.ID != after {
 			return b
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("no next prompt")
 	return nil
@@ -115,8 +113,8 @@ func TestAStreamAskWaitsUntilTheSessionGoesAndThenClosesItsPrompt(t *testing.T) 
 		return n
 	}
 	after := seen()
-	for i := 0; seen() < after+2; i++ { // two refreshes after the Stop: the first has read it
-		if i == 500 {
+	for end := time.Now().Add(hangWait); seen() < after+2; { // two refreshes after the Stop: the first has read it
+		if time.Now().After(end) {
 			t.Fatal("the prompt stopped being refreshed after a turn event: only its session's end ends a stream ask")
 		}
 		time.Sleep(10 * time.Millisecond)

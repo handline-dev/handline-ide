@@ -97,7 +97,7 @@ func TestAStoppedRunnerIsOfflineThenItsSessionIsTakenBackAndItsLeftoversRescued(
 	if err != nil {
 		t.Fatal(err)
 	}
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
 		if b, _, _ := master.nodes.Heard(node); len(b.Sessions) == 1 && b.Sessions[0].Pushed == pushed {
 			if b.Sessions[0].Branch != "work" || b.Sessions[0].Handle != handle {
 				t.Fatalf("the heartbeat says %+v", b.Sessions[0])
@@ -154,7 +154,7 @@ func TestAStoppedRunnerIsOfflineThenItsSessionIsTakenBackAndItsLeftoversRescued(
 	}
 	t.Cleanup(r2.Close)
 	var branch string
-	for end := time.Now().Add(15 * time.Second); branch == ""; time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); branch == ""; time.Sleep(100 * time.Millisecond) {
 		branch = gitIn(t, home, "--git-dir", origin, "for-each-ref", "--format=%(refname:short)", "refs/heads/rescue/")
 		if time.Now().After(end) {
 			t.Fatal("no rescue branch was pushed")
@@ -169,7 +169,7 @@ func TestAStoppedRunnerIsOfflineThenItsSessionIsTakenBackAndItsLeftoversRescued(
 	if head := gitIn(t, home, "--git-dir", origin, "rev-parse", "work"); head != pushed {
 		t.Fatalf("bob's branch moved to %s", head)
 	}
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); ; time.Sleep(100 * time.Millisecond) {
 		b, _ := os.ReadFile(runner.StateFile(home))
 		if !strings.Contains(string(b), "bob") {
 			break
@@ -190,7 +190,7 @@ func TestARunnerOnAnotherVersionTakesNoWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(r2.Close)
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
 		if b, _, _ := master.nodes.Heard(node); b.Version == "0ld" {
 			break
 		}

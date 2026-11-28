@@ -56,7 +56,7 @@ func dialNet(t *testing.T, d *Daemon) *wsClient {
 func (c *wsClient) ask(msg string) map[string]any {
 	c.t.Helper()
 	c.ws.WriteMessage(websocket.TextMessage, []byte(msg))
-	c.ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	c.ws.SetReadDeadline(time.Now().Add(hangWait))
 	_, b, err := c.ws.ReadMessage()
 	if err != nil {
 		c.t.Fatal(err)
@@ -70,7 +70,7 @@ func (c *wsClient) ask(msg string) map[string]any {
 func (c *wsClient) askFor(msg string, id float64) map[string]any {
 	c.t.Helper()
 	c.ws.WriteMessage(websocket.TextMessage, []byte(msg))
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
+	for end := time.Now().Add(hangWait); time.Now().Before(end); {
 		m, ok := c.recv(time.Until(end))
 		if ok && m["id"] == id {
 			return m
@@ -84,7 +84,7 @@ func (c *wsClient) askFor(msg string, id float64) map[string]any {
 }
 
 func (c *wsClient) closed() bool {
-	c.ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	c.ws.SetReadDeadline(time.Now().Add(hangWait))
 	_, _, err := c.ws.ReadMessage()
 	return err != nil && !os.IsTimeout(err)
 }
@@ -178,7 +178,7 @@ func TestARevokedConnectionThatStaysOpenIsRefusedAndEnds(t *testing.T) {
 	}()
 	r := bufio.NewReader(cli)
 	say := func(line string) map[string]any {
-		cli.SetDeadline(time.Now().Add(5 * time.Second))
+		cli.SetDeadline(time.Now().Add(hangWait))
 		cli.Write([]byte(line + "\n"))
 		b, err := r.ReadBytes('\n')
 		if err != nil {

@@ -17,8 +17,8 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
-	"github.com/handline/handline/go/agentctl/chatport/chatfake"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/chatport/chatfake"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/data/db"
@@ -47,7 +47,7 @@ func TestTheMasterDrivesARunnerAndItsAgentsCallsReachTheMasterAsThem(t *testing.
 	screen := func(want string) []string {
 		t.Helper()
 		var rows []string
-		for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 			if rows, err = rn.Screen(handle, 40, false); err == nil && strings.Contains(strings.Join(rows, "\n"), want) {
 				return rows
 			}
@@ -120,7 +120,7 @@ func TestAnAppAttachesAnAgentsTerminalOnARunnerThroughTheMaster(t *testing.T) {
 		t.Fatalf("terminal.input: %v", r)
 	}
 	var seen strings.Builder
-	for end := time.Now().Add(15 * time.Second); !strings.Contains(seen.String(), "relayed-42"); {
+	for end := time.Now().Add(hangWait); !strings.Contains(seen.String(), "relayed-42"); {
 		if time.Now().After(end) {
 			t.Fatalf("the output never came: %q", seen.String())
 		}
@@ -171,7 +171,7 @@ func TestALaunchForAnAgentOnARunnerOpensItsTerminalThere(t *testing.T) {
 	shows := func(want string) []string {
 		t.Helper()
 		var rows []string
-		for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 			if s := tm.Backend.ReadScreen(handle, 40); s != nil {
 				if rows = s.Tail; strings.Contains(strings.Join(rows, "\n"), want) {
 					return rows
@@ -241,7 +241,7 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows []string
-	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		if rows, _ = rn.Screen(handle, 40, false); strings.Contains(strings.Join(rows, "\n"), "launched-5") {
 			break
 		}
@@ -273,7 +273,7 @@ func TestAnAgentOnARunnerHasTheMastersFilesAndItsOwnComeBack(t *testing.T) {
 	came := func(path, want string) {
 		t.Helper()
 		var b []byte
-		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 			if b, _ = os.ReadFile(path); strings.TrimSpace(string(b)) == want {
 				return
 			}
@@ -430,7 +430,7 @@ func joinRunner(t *testing.T, master *Daemon) (home, node string, m joined.Maste
 func linkedRunner(t *testing.T, master *Daemon, node string) *nodes.Runner {
 	t.Helper()
 	var rn *nodes.Runner
-	for end := time.Now().Add(10 * time.Second); rn == nil || master.nodes.Takes(node) != ""; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); rn == nil || master.nodes.Takes(node) != ""; time.Sleep(50 * time.Millisecond) {
 		if rn, _ = master.nodes.Runner(node); time.Now().After(end) {
 			t.Fatalf("the runner never linked to the master and took work: %s", master.nodes.Takes(node))
 		}
@@ -467,7 +467,7 @@ func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
 	bob := teamtest.Key(t, master.cfg.Home, "bob") // the master's tracker holds an agent by its key, as its hooks reach it
 	becomes := func(want turns.State, what string) {
 		t.Helper()
-		for end := time.Now().Add(15 * time.Second); tracker.State(bob) != want; time.Sleep(50 * time.Millisecond) {
+		for end := time.Now().Add(hangWait); tracker.State(bob) != want; time.Sleep(50 * time.Millisecond) {
 			if time.Now().After(end) {
 				rows, _ := rn.Screen(handle, 20, false)
 				t.Fatalf("%s: bob is %v on the master, want %v; the runner shows %q", what, tracker.State(bob), want, rows)
@@ -489,7 +489,7 @@ func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
 	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 	f.WriteString(`{"type":"assistant","message":{"content":[{"type":"text","text":"Reading it on the runner."}]}}` + "\n")
 	f.Close()
-	for end := time.Now().Add(15 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
 		var text string
 		master.db.QueryRow("SELECT json_extract(body, '$.text') FROM transcript_events WHERE agent = ? AND kind = 'text'", bob).Scan(&text)
 		if text == "Reading it on the runner." {
@@ -593,7 +593,7 @@ func TestSharedItemsPastOneMessageReachARunnerAndItsLinkHolds(t *testing.T) {
 		want[name] = b
 	}
 	rdir := strings.Replace(dir, mhome, rhome, 1)
-	for end := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); ; time.Sleep(100 * time.Millisecond) {
 		missing := ""
 		for name, b := range want {
 			if got, _ := os.ReadFile(filepath.Join(rdir, name)); !bytes.Equal(got, b) {

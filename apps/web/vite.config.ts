@@ -72,12 +72,13 @@ export default defineConfig({
   // React Compiler memoizes components and hooks, so a change redraws only what it touches (pnpm perf measures it).
   plugins: [react({ babel: { plugins: ['babel-plugin-react-compiler'] } }), tailwindcss(), fakeDaemon(), realDaemon()],
   server: { host: '127.0.0.1', watch: { usePolling: true, interval: 300 } },
-  // maxWorkers: several teams' runs share one machine
+  // maxWorkers and the timeouts: several teams' runs share one machine, where a test's first import can take a minute
   test: {
     environment: 'happy-dom',
     setupFiles: ['test/setup.ts'],
     include: ['test/**/*.test.{ts,tsx}'],
-    testTimeout: 20_000,
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
     maxWorkers: 2,
   },
 });
