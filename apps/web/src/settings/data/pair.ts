@@ -22,7 +22,8 @@ export function usePair() {
       setError(null);
       try {
         const r = await run('pair', () => pair.mutateAsync(host ? { host } : {}));
-        return { code: r.code, expiresAt: Date.parse(r.expires_at), link: r.web_link, fingerprint: r.fingerprint };
+        // Counted from the reply, not the daemon's expires_at: this window's clock may differ from the daemon's.
+        return { code: r.code, expiresAt: Date.now() + r.expires_in_s * 1000, link: r.web_link, fingerprint: r.fingerprint };
       } catch (e) {
         setError(String(e));
         throw e;
