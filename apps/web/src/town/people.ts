@@ -175,6 +175,15 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
     return top ? [side === 'left' ? top.from[0] : top.to[0], top.to[2] + 0.2] : room.entry;
   };
 
+  /** The side of a desk its papers lie on. */
+  const sideOf = (tag: string): 'left' | 'right' => {
+    const [top, paper] = [
+      room.blocks.find((b) => b.tag === tag && b.part?.startsWith('desk:')),
+      room.blocks.find((b) => b.tag === papersOf(tag)),
+    ];
+    return top && paper && paper.from[0] + paper.to[0] < top.from[0] + top.to[0] ? 'left' : 'right';
+  };
+
   for (const place of [...room.places].sort((a, b) => a.z - b.z)) {
     const p = place.person;
     const row = rows.get(p.key) ?? 0;
@@ -239,8 +248,8 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
     const desk = boxOf(pic, frame, `desk:${person.key}`);
     if (desk) cast.desks.push({ ...desk, person, at: beside(`desk:${person.key}`) });
     const papers = boxOf(pic, frame, papersOf(`desk:${person.key}`));
-    // Just before its papers, at the desk's right edge, looking at them.
-    if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, 'right'), face: 'up' });
+    // Just before its papers, at the desk's edge on their side (the left in a mirrored office), looking at them.
+    if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, sideOf(`desk:${person.key}`)), face: 'up' });
   }
   const hire = boxOf(pic, frame, HIRE_DESK);
   if (hire) cast.hire = { ...hire, name: [hire.x + hire.w / 2, hire.y + hire.h + 1], at: beside(HIRE_DESK) };

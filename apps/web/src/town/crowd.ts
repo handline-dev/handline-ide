@@ -20,13 +20,13 @@ export type Mover = {
   leaving: boolean;
 };
 /** What the crowd needs of an office's drawing: its seats, door and floor, its people, and `layout`, which differs when it is laid out at
- *  another width. */
+ *  another width or rolled into another arrangement, so nobody walks from where a seat stood before. */
 export type Stage = {
   seats: ReadonlyMap<string, Seat>;
   door: Door;
   floor: Floor;
   people: Person[];
-  layout: number;
+  layout: string;
 };
 export type Movers = ReadonlyMap<string, Mover>;
 export type Crowd = {

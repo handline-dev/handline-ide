@@ -35,10 +35,14 @@ export type Drawn = {
 
 /** What a drawing shows: its decisions, each person's name and state, and whose screen stays dark, so a poll that changes nothing draws
  *  nothing. */
-const sigOf = (house: House, dark: string) =>
-  [house.key, house.decisions.length, ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}`), dark].join(
-    ' ',
-  );
+const sigOf = (house: House, dark: string, layout: number) =>
+  [
+    house.key,
+    layout,
+    house.decisions.length,
+    ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}`),
+    dark,
+  ].join(' ');
 /** The last drawings, by what they show, so an office is there at once when it comes back or a screen lights again; the oldest goes past
  *  MOST. */
 const drawings = new Map<string, Drawn>();
@@ -46,9 +50,9 @@ const MOST = 8;
 
 /** The room drawn with its people, as image URLs and where each person and desk is; laid out and drawn again only when what it shows
  *  changes, not on each poll. `dark`: the keys, comma-joined, whose screens stay dark till they sit. */
-export function useDrawn(house: House, dark = ''): Drawn | null {
-  const sig = sigOf(house, dark);
-  const lay = () => ({ sig, room: fittedRoom(house, new Set(dark ? dark.split(',') : [])) });
+export function useDrawn(house: House, dark = '', layout = 0): Drawn | null {
+  const sig = sigOf(house, dark, layout);
+  const lay = () => ({ sig, layout, room: fittedRoom(house, new Set(dark ? dark.split(',') : []), layout) });
   const [laid, setLaid] = useState(lay);
   if (laid.sig !== sig) setLaid(lay());
   return useMemo(() => drawOffice(laid), [laid]);
@@ -76,7 +80,7 @@ export function touches(top: Int32Array, box: Box): boolean {
 }
 
 /** The office for a layout: the kept drawing when it shows the same, else drawn now and kept. */
-function drawOffice({ room, sig }: { room: Room; sig: string }): Drawn {
+function drawOffice({ room, sig, layout }: { room: Room; sig: string; layout: number }): Drawn {
   const kept = drawings.get(sig);
   if (kept) {
     drawings.delete(sig);
@@ -112,7 +116,7 @@ function drawOffice({ room, sig }: { room: Room; sig: string }): Drawn {
       door: doorOf(room),
       floor: ground.floor,
       people: room.people,
-      layout: room.w,
+      layout: `${room.w} ${layout}`,
     },
   };
   drawings.set(sig, drawn);

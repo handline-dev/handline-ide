@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
-import { planOf } from '#src/town/plan.ts';
+import { LAYOUTS, layoutOf, rerolled } from '#src/town/layout.ts';
+import { hasMeeting, planOf } from '#src/town/plan.ts';
 import { seatName, type Room } from '#src/town/room.ts';
 import { floorOf, nearestFree, type Floor, type Spot } from '#src/town/walk.ts';
 
@@ -43,25 +44,55 @@ function reached(f: Floor, [x, z]: Spot): Uint8Array {
   return seen;
 }
 
+/** Asserts each place in `room` is reached on foot from its door. */
+function walkable(room: Room, n: number) {
+  const solid = room.blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
+  // A body wider than the founder's, so every way in reads as a walkway, not a squeeze.
+  const floor = floorOf(room.w, room.d, solid, { cell: 0.05, body: 0.2, top: 0.12 });
+  const entry = nearestFree(floor, room.entry);
+  expect(entry, `door, team of ${n}`).not.toBeNull();
+  const seen = reached(floor, entry!);
+  for (const p of room.places) {
+    const goal = nearestFree(floor, [p.x, p.z]);
+    const near = goal && Math.hypot(goal[0] - p.x, goal[1] - p.z) < 0.5;
+    const way = goal && seen[Math.floor(goal[1] / floor.cell) * floor.cols + Math.floor(goal[0] / floor.cell)];
+    expect(near && way === 1, `${p.person.key} (${p.how}), team of ${n}`).toBe(true);
+  }
+}
+
 describe('planOf', () => {
   it('lets everyone walk from the door to every desk and sofa seat, at any team size', () => {
-    for (let n = 1; n <= 24; n++) {
-      for (const activity of ['working', 'resting'] as const) {
-        const room = planOf(team(n, activity));
-        const solid = room.blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
-        // A body wider than the founder's, so every way in reads as a walkway, not a squeeze.
-        const floor = floorOf(room.w, room.d, solid, { cell: 0.05, body: 0.2, top: 0.12 });
-        const entry = nearestFree(floor, room.entry);
-        expect(entry, `door, team of ${n}`).not.toBeNull();
-        const seen = reached(floor, entry!);
-        for (const p of room.places) {
-          const goal = nearestFree(floor, [p.x, p.z]);
-          const near = goal && Math.hypot(goal[0] - p.x, goal[1] - p.z) < 0.5;
-          const way = goal && seen[Math.floor(goal[1] / floor.cell) * floor.cols + Math.floor(goal[0] / floor.cell)];
-          expect(near && way === 1, `${p.person.key} (${p.how}), team of ${n}`).toBe(true);
-        }
-      }
+    for (let n = 1; n <= 24; n++) for (const activity of ['working', 'resting'] as const) walkable(planOf(team(n, activity)), n);
+  });
+
+  it('keeps every desk and sofa seat in reach in every layout', () => {
+    for (let k = 0; k < LAYOUTS; k++)
+      for (const n of [1, 6, 12])
+        for (const activity of ['working', 'resting'] as const) walkable(planOf(team(n, activity), new Set(), layoutOf(k)), n);
+  });
+
+  it('rolls an office that looks different each time, over all of those', () => {
+    const blocks = (k: number, n: number) => JSON.stringify(planOf(team(n), new Set(), layoutOf(k)).blocks);
+    for (const [n, meeting] of [
+      [3, false],
+      [12, true],
+    ] as const) {
+      expect(hasMeeting(n)).toBe(meeting);
+      const seen = new Set<number>();
+      for (let r = 0; r < 1; r += 1 / 256) seen.add(rerolled(0, meeting, () => r));
+      const looks = new Set([...seen].map((k) => blocks(k, n)));
+      expect(looks.has(blocks(0, n))).toBe(false);
+      // Every look but the one shown; with no meeting room, two of the three orders of the rooms beside the hall look the same.
+      expect(looks.size).toBe(meeting ? LAYOUTS - 1 : (LAYOUTS * 2) / 3 - 1);
     }
+  });
+
+  it('mirrors a flipped office', () => {
+    const flipped = Array.from({ length: LAYOUTS }, (_, k) => layoutOf(k)).find((l) => l.flip)!;
+    const [room, plain] = [planOf(team(5), new Set(), flipped), planOf(team(5), new Set(), { ...flipped, flip: false })];
+    expect(room.entry).toEqual([plain.w - plain.entry[0], plain.entry[1]]);
+    expect(room.places.map((p) => p.x)).toEqual(plain.places.map((p) => plain.w - p.x));
+    for (const b of room.blocks) expect(b.from[0]).toBeLessThanOrEqual(b.to[0]);
   });
 
   it('gives each person a desk and the hire desk one more, shared over rooms of at most six', () => {
