@@ -250,6 +250,10 @@ body {
     transform: rotate(360deg);
   }
 }
+/* A turning mark held still (out of view, or the window not in use); after .spin-slow so its shorthand does not restart it. */
+.still * {
+  animation-play-state: paused;
+}
 
 /* Just added or changed: the background lights up at once and fades slowly (a task's new comment or event, its brief or result). */
 @keyframes just-changed {

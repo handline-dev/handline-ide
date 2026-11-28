@@ -1,6 +1,6 @@
 import type { Activity } from '#src/layout/agentList.ts';
 import { Circle, CircleAlert, CircleHelp, Clock, LoaderCircle } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 /** Every mark's circle is the same size, so the rows line up whichever state they show. */
 const SIZE = 14;
@@ -32,15 +32,17 @@ const activityIcon: Record<Activity, ReactNode> = {
 /** The mark, with its state's name on hover and for a screen reader. */
 export function ActivityIcon({ act }: { act: Activity }) {
   const box = useRef<HTMLSpanElement>(null);
-  const seen = useOnScreen(box, act === 'working' || act === 'waking');
+  const inView = useOnScreen(box, act === 'working' || act === 'waking');
+  const active = useWindowActive();
+  const seen = inView && active;
   return (
     <span
       ref={box}
       title={LABEL[act]}
       role="img"
       aria-label={LABEL[act]}
-      // A turning mark scrolled out of sight stops: an SVG's turn repaints every frame, which a long list pays for while idle.
-      className={`inline-grid place-items-center ${seen ? '' : '[&_*]:[animation-play-state:paused]'}`}
+      // A turning mark stops while out of sight or while the window is not in use: an SVG's turn repaints every frame, paid for while idle.
+      className={`inline-grid place-items-center ${seen ? '' : 'still'}`}
     >
       {activityIcon[act]}
     </span>
@@ -59,3 +61,16 @@ function useOnScreen(el: React.RefObject<HTMLElement | null>, watch: boolean) {
   }, [el, watch]);
   return seen || !watch;
 }
+
+const subscribe = (cb: () => void) => {
+  window.addEventListener('focus', cb);
+  window.addEventListener('blur', cb);
+  document.addEventListener('visibilitychange', cb);
+  return () => {
+    window.removeEventListener('focus', cb);
+    window.removeEventListener('blur', cb);
+    document.removeEventListener('visibilitychange', cb);
+  };
+};
+/** The window has the focus and is shown. */
+const useWindowActive = () => useSyncExternalStore(subscribe, () => document.hasFocus() && !document.hidden);
