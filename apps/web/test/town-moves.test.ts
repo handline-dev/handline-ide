@@ -15,7 +15,7 @@ const person = (key: string, activity: Activity, cached = false): Person => ({
   cached,
 });
 const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] });
-/** The room for `people` laid out at three desks a bench, its floor as the founder's (only the solid blocks block it), and its seats. */
+/** The room for `people` laid out as a team's office, its floor as the founder's (only the solid blocks block it), and its seats. */
 const laid = (people: Person[]) => {
   const room = planOf(house(people));
   const solid = room.blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));

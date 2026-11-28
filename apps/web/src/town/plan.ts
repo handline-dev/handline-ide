@@ -15,13 +15,11 @@ import {
   FRONT_PART,
   HIRE_DESK,
   LIT,
-  MOST_SHEETS,
   MY_CHAIR,
   MY_DESK,
-  papersOf,
+  paperDesk,
   pen,
   screenOf,
-  SHEET_T,
   SLAB,
   SOFA_ROW,
   WALL_H,
@@ -111,14 +109,7 @@ export function planOf(house: House, dark: ReadonlySet<string> = new Set()): Roo
   const places: Place[] = [];
   const { blocks, put } = pen();
 
-  const desk = (x: number, z: number, tag: string, n: number) => {
-    F.desk(put, x, z, tag);
-    for (let k = 0; k < Math.min(n, MOST_SHEETS); k++) {
-      const [dx, dz] = [((k * 37) % 5) * 0.006, ((k * 23) % 3) * 0.006];
-      const y = F.DESK_TOP + k * SHEET_T;
-      put([x + 0.57 + dx, y, z - 0.37 + dz], [x + 0.7 + dx, y + SHEET_T, z - 0.2 + dz], 'paper', { tag: papersOf(tag) });
-    }
-  };
+  const desk = (x: number, z: number, tag: string, n: number) => paperDesk(put, x, z, tag, n);
   // The desks shared out evenly over the rooms, the hire desk counted.
   const each = Math.ceil((people.length + 1) / rooms);
   const slot = (room: number, j: number) => {

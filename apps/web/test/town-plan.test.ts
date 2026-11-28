@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { planOf } from '#src/town/plan.ts';
+import { seatName, type Room } from '#src/town/room.ts';
 import { floorOf, nearestFree, type Floor, type Spot } from '#src/town/walk.ts';
 
 const person = (key: string, activity: Activity, cached = false): Person => ({
@@ -14,8 +15,10 @@ const person = (key: string, activity: Activity, cached = false): Person => ({
 });
 const team = (n: number, activity: Activity = 'working'): House => {
   const people = Array.from({ length: n }, (_, i) => person(`p${i}`, activity));
-  return { key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] };
+  return house(people);
 };
+const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] });
+const desks = (r: Room) => r.blocks.filter((b) => b.tag && b.part?.startsWith('desk:')).map((b) => b.tag);
 /** The cells a walk from `from` reaches. */
 function reached(f: Floor, [x, z]: Spot): Uint8Array {
   const seen = new Uint8Array(f.cols * f.rows);
@@ -62,10 +65,54 @@ describe('planOf', () => {
   });
 
   it('gives each person a desk and the hire desk one more, shared over rooms of at most six', () => {
-    for (const n of [1, 3, 5, 11, 12, 17]) {
+    for (const n of [0, 1, 3, 5, 11, 12, 17]) {
       const room = planOf(team(n));
-      const desks = room.blocks.filter((b) => b.tag && b.part?.startsWith('desk:')).map((b) => b.tag);
-      expect(desks).toEqual([...team(n).people.map((p) => `desk:${p.key}`), 'desk:hire', 'desk:you']);
+      expect(desks(room)).toEqual([...team(n).people.map((p) => `desk:${p.key}`), 'desk:hire', 'desk:you']);
+      // The hire desk: an empty chair at a dark screen, no papers, nobody sitting.
+      expect(room.blocks.some((b) => b.tag === 'desk:hire' && b.part?.startsWith('chair:'))).toBe(true);
+      expect(room.blocks.some((b) => b.tag === 'papers:hire')).toBe(false);
+      expect(room.places.some((p) => p.chair === 'desk:hire')).toBe(false);
+    }
+  });
+
+  it("stacks a paper per queued task on each desk and per decision on the founder's, up to a limit", () => {
+    const h = house([{ ...person('a', 'working'), queue: 3 }, { ...person('b', 'resting'), queue: 52 }, person('c', 'asleep')]);
+    const r = planOf({ ...h, decisions: [{ id: '1', task: 1, title: 't', agent: 'a', house: 'w' }] });
+    const count = (tag: string) => r.blocks.filter((b) => b.kind === 'paper' && b.tag === tag).length;
+    expect([count('papers:a'), count('papers:b'), count('papers:c'), count('papers:you')]).toEqual([3, 14, 0, 1]);
+  });
+
+  it('puts each where its state says and lights only the working and the waiting', () => {
+    const r = planOf(
+      house([
+        person('a', 'working'),
+        person('b', 'you'),
+        person('c', 'asleep'),
+        person('d', 'resting'),
+        person('e', 'waking'),
+        person('f', 'held'),
+        person('g', 'resting', true),
+      ]),
+    );
+    // At their desks: working, waiting for the founder, on hold, and the idle one whose prompt cache lives; the one whose cache ran
+    // out on a sofa; the starting one by the founder's desk, the asleep nowhere.
+    const where = Object.fromEntries(r.places.map((p) => [p.person.key, p.how]));
+    expect(where).toEqual({ a: 'desk', b: 'desk', f: 'desk', g: 'desk', d: 'sofa', e: 'door' });
+    expect(r.blocks.filter((b) => b.kind === 'lit')).toHaveLength(2);
+  });
+
+  it('keeps the screen of one still walking to its desk dark', () => {
+    const h = house([person('a', 'working'), person('b', 'you'), person('c', 'working')]);
+    const lit = (r: Room) => r.blocks.filter((b) => b.kind === 'lit').map((b) => b.tag ?? 'lit');
+    expect(lit(planOf(h))).toEqual(['screen:a', 'lit', 'screen:c']);
+    expect(lit(planOf(h, new Set(['a', 'b'])))).toEqual(['screen:c']);
+  });
+
+  it('has a sofa seat of its own for each idle one, however many', () => {
+    for (let n = 1; n <= 24; n++) {
+      const seats = planOf(team(n, 'resting')).places;
+      expect(seats.every((p) => p.how === 'sofa')).toBe(true);
+      expect(new Set(seats.map(seatName)).size, `team of ${n}`).toBe(n);
     }
   });
 });
