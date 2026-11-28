@@ -80,7 +80,9 @@ type Server struct {
 	// Fallback, when set, answers a method the server does not serve, after hello: a runner's forwarding, whose calls the master checks.
 	Fallback func(c *Conn, name string, params map[string]any) (any, error)
 	// Gate, when set, lets each write in or refuses it (a master handing over to another takes no writes), and counts those running.
-	Gate         *WriteGate
+	Gate *WriteGate
+	// Tally, when set, counts each call this server answers.
+	Tally        *Tally
 	capabilities []func() map[string]any
 	methods      map[string]Method
 	order        []string
@@ -548,6 +550,7 @@ func (c *Conn) route(msg any) (routed, error) {
 			helloClient: c.helloClient, cwd: c.cwd, root: c.Root()}
 	}
 	return routed{waits: beside, read: m.Read && !m.Waits, on: at, run: func() (any, error) {
+		defer func(began time.Time) { at.srv.Tally.add(name, at.helloClient, time.Since(began)) }(time.Now())
 		var result any
 		var err error
 		var held error
