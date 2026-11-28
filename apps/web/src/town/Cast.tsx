@@ -124,8 +124,8 @@ export function useThroughDoor(crowd: Crowd, door: Door | undefined): 'in' | 'ou
 
 /** A name's size in picture pixels: 11px on screen. */
 export const nameSize = (scale: number) => 11 / scale;
-/** The least an office is drawn at, so its names are never more than 6.5 picture pixels, what a bench's desks have room for. */
-export const READABLE = 11 / 6.5;
+/** The size an office is drawn at, whatever the pane: two screen pixels to a picture pixel, so names fit a bench's desks. */
+export const OFFICE_SCALE = 2;
 let measurer: { ctx: CanvasRenderingContext2D | null; family: string } | null = null;
 /** How wide a name is drawn at `font` picture pixels. */
 function textWidth(text: string, font: number): number {

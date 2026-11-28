@@ -9,7 +9,8 @@ export const DESK_TOP = 0.384;
 const DESK: RGB = [236, 236, 232];
 const STEEL: RGB = [176, 182, 192];
 const INK: RGB = [52, 56, 70];
-const CUSHION: RGB = [66, 70, 90];
+const CHAIR_LEG: RGB = [150, 154, 166];
+const CUSHION: RGB = [210, 212, 218];
 const SCREEN_LIT: RGB = [150, 190, 235];
 const SCREEN_DARK: RGB = [58, 62, 78];
 const POT: RGB = [240, 238, 232];
@@ -44,22 +45,22 @@ export function desk(put: Put, x: number, z: number, tag: string) {
 export function chair(put: Put, x: number, z: number, tag: string, turned = false) {
   const part = `chair:${x},${z}`;
   const [cx, cz] = [x + 0.142, z - 0.13];
-  put([cx - 0.13, 0.02, cz - 0.02], [cx + 0.13, 0.05, cz + 0.02], 'thing', { part, tag, colour: INK });
-  put([cx - 0.02, 0.02, cz - 0.13], [cx + 0.02, 0.05, cz + 0.13], 'thing', { part, colour: INK });
+  put([cx - 0.13, 0.02, cz - 0.02], [cx + 0.13, 0.05, cz + 0.02], 'thing', { part, tag, colour: CHAIR_LEG });
+  put([cx - 0.02, 0.02, cz - 0.13], [cx + 0.02, 0.05, cz + 0.13], 'thing', { part, colour: CHAIR_LEG });
   for (const [dx, dz] of [
     [-0.12, 0],
     [0.12, 0],
     [0, -0.12],
     [0, 0.12],
   ])
-    put([cx + dx - 0.02, 0, cz + dz - 0.02], [cx + dx + 0.02, 0.03, cz + dz + 0.02], 'thing', { part, colour: INK, round: 'x' });
+    put([cx + dx - 0.02, 0, cz + dz - 0.02], [cx + dx + 0.02, 0.03, cz + dz + 0.02], 'thing', { part, colour: CHAIR_LEG, round: 'x' });
   put([cx - 0.022, 0.05, cz - 0.022], [cx + 0.022, 0.2, cz + 0.022], 'thing', { part, colour: STEEL, round: 'y' });
   put([x, 0.2, z - 0.27], [x + 0.285, 0.25, z - 0.02], 'thing', { part, colour: CUSHION, solid: true });
   const back = turned ? z - 0.27 : z - 0.06;
   put([x + 0.02, 0.22, back], [x + 0.265, 0.6, back + 0.06], 'thing', { part, colour: CUSHION });
   for (const ax of [x - 0.01, x + 0.265]) {
-    put([ax, 0.25, z - 0.2], [ax + 0.03, 0.29, z - 0.06], 'thing', { part, colour: INK });
-    put([ax + 0.005, 0.2, z - 0.15], [ax + 0.025, 0.25, z - 0.12], 'thing', { part, colour: INK });
+    put([ax, 0.25, z - 0.2], [ax + 0.03, 0.29, z - 0.06], 'thing', { part, colour: CHAIR_LEG });
+    put([ax + 0.005, 0.2, z - 0.15], [ax + 0.025, 0.25, z - 0.12], 'thing', { part, colour: CHAIR_LEG });
   }
 }
 
@@ -124,10 +125,9 @@ const CLUMPS: [number, number, number, number, number, 0 | 1 | 2][] = [
 
 /** A two-seat sofa 0.98 m wide facing the camera: a base on short wooden feet, two seat cushions with a seam between, a slim back and arms
  *  rolled over at the top. */
-export function sofa(put: Put, x: number, z: number) {
+export function sofa(put: Put, x: number, z: number, fabric: RGB = [104, 160, 150]) {
   const part = `sofa:${x},${z}`;
-  const fabric: RGB = [104, 160, 150];
-  const roll: RGB = [116, 174, 164];
+  const roll = fabric.map((c) => Math.min(255, c + 12)) as RGB;
   put([x, 0.04, z - 0.41], [x + 0.98, 0.2, z], 'thing', { part, colour: fabric, solid: true });
   for (const fx of [x + 0.03, x + 0.91])
     for (const fz of [z - 0.38, z - 0.07]) put([fx, 0, fz], [fx + 0.04, 0.04, fz + 0.04], 'thing', { part, colour: [120, 80, 50] });

@@ -1,8 +1,9 @@
 // A workspace's office, shown when its building is clicked: a 3D room drawn as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), drawn
-// to fill the pane. The founder walks in it (founder.tsx): a click on the floor walks there, on a person, desk, its papers or the founder's
-// desk walks there, and standing beside it opens its chat, its tasks or the decisions in the nearby window (NearWindow.tsx); on the
-// empty desk hires; Targets.tsx lays these over the picture. Marks say who is on hold or stopped (Marks.tsx); a working screen moves (monitors.tsx). The door opens when the
-// founder walks into it or it is clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
+// at one size filling the pane, the view following the founder. The founder walks in it (founder.tsx): a click on the floor walks there,
+// on a person, desk, its papers or the founder's desk walks there, and standing beside it opens its chat, its tasks or the decisions in
+// the nearby window (NearWindow.tsx); on the empty desk hires; Targets.tsx lays these over the picture. Marks say who is on hold or
+// stopped (Marks.tsx); a working screen moves (monitors.tsx). The door opens when the founder walks into it or it is clicked; Escape
+// never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
@@ -15,10 +16,10 @@ import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { useDrawn } from '#src/town/office.ts';
 import { Monitors, MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks } from '#src/town/crowd.ts';
-import { fadeOf, useFollow } from '#src/town/pan.ts';
+import { useFollow } from '#src/town/pan.ts';
 import { TeamName } from '#src/town/TeamName.tsx';
 import { useCheers } from '#src/town/cheers.ts';
-import { Bubbles, JoinOutline, People, READABLE, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
+import { Bubbles, JoinOutline, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
 import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
 import { thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
@@ -54,11 +55,11 @@ export function Inside({
   const { show } = useTownShown();
   const [pane, [pw, ph]] = useSize();
   const crowd = useCrowd();
-  // The same room whatever the space: a smaller pane shows it smaller, but never so small that names shrink; a bigger room follows the
-  // founder. One walking to its desk sits before its screen lights.
+  // One size whatever the room, grown only so the room covers the pane edge to edge; a room bigger than the pane follows the founder. One
+  // walking to its desk sits before its screen lights.
   const drawn = useDrawn(house, useToDesks(crowd));
   usePlaced(crowd, drawn?.stage ?? null);
-  const scale = drawn ? Math.max(READABLE, Math.min(pw / drawn.w, ph / drawn.h)) : 1;
+  const scale = drawn ? Math.max(OFFICE_SCALE, pw / drawn.w, ph / drawn.h) : OFFICE_SCALE;
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
   const [swing, setSwing] = useState<{ way: Way; from?: FloorSpot; out?: boolean; crowd?: boolean } | null>(
@@ -114,7 +115,7 @@ export function Inside({
           {decisions > 0 && <span className="rounded-full bg-danger px-1.5 text-xs font-medium text-accent-fg">{decisions}</span>}
         </button>
       </div>
-      <div className="relative flex min-h-0 flex-1 p-4">
+      <div className="relative flex min-h-0 flex-1">
         <Followed
           pane={pane}
           founder={founder}
@@ -190,7 +191,7 @@ export function Inside({
 
 type Room = { w: number; h: number; toPixel: (x: number, y: number, z: number) => [number, number] };
 
-/** The pane, with the room placed where the founder's walk has it and the cut edges faded; only this draws again at each step. */
+/** The pane, with the room placed where the founder's walk has it; only this draws again at each step. */
 function Followed(props: {
   pane: React.RefObject<HTMLDivElement | null>;
   founder: Founder;
@@ -200,12 +201,11 @@ function Followed(props: {
   children: ReactNode;
 }) {
   const { pane, founder, room, size, scale } = props;
-  const view = useFollow(founder, room?.toPixel ?? null, room ? [room.w, room.h] : [0, 0], size, scale);
+  const at = useFollow(founder, room?.toPixel ?? null, room ? [room.w, room.h] : [0, 0], size, scale);
   return (
     <div
       ref={pane}
       className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
-      style={fadeOf(view.more)}
       // Focus going to something out of view scrolls even a pane that hides its overflow; only the walk moves the view.
       onScroll={(e) => {
         e.currentTarget.scrollLeft = 0;
@@ -215,7 +215,7 @@ function Followed(props: {
       {room && (
         <div
           className="absolute top-0 left-0"
-          style={{ width: room.w * scale, height: room.h * scale, transform: `translate(${view.at[0]}px, ${view.at[1]}px)` }}
+          style={{ width: room.w * scale, height: room.h * scale, transform: `translate(${at[0]}px, ${at[1]}px)` }}
         >
           {props.children}
         </div>

@@ -3,7 +3,7 @@ import type { Activity } from '#src/layout/agentList.ts';
 import { crowdOf, stepped, toDesks, type Mover, type Stage } from '#src/town/crowd.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { changesOf, doorOf, routeOf, seatsOf, type Seat } from '#src/town/moves.ts';
-import { roomOf } from '#src/town/room.ts';
+import { planOf } from '#src/town/plan.ts';
 import { floorOf, freeAt, type Spot } from '#src/town/walk.ts';
 
 const person = (key: string, activity: Activity, cached = false): Person => ({
@@ -17,7 +17,7 @@ const person = (key: string, activity: Activity, cached = false): Person => ({
 const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] });
 /** The room for `people` laid out at three desks a bench, its floor as the founder's (only the solid blocks block it), and its seats. */
 const laid = (people: Person[]) => {
-  const room = roomOf(house(people), 3);
+  const room = planOf(house(people));
   const solid = room.blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
   const floor = floorOf(room.w, room.d, solid);
   return { room, floor, seats: seatsOf(room, floor), door: doorOf(room) };

@@ -17,10 +17,10 @@ const deskAt = (h: House, key: string) => {
 };
 
 describe('fittedRoom', () => {
-  it('draws every team size as a 4:3 picture', () => {
+  it('draws the HQ at every size as a 4:3 picture', () => {
     for (const n of [0, 1, 3, 8, 15, 30, 33, 61])
       for (const activity of ['working', 'resting'] as const) {
-        const v = viewOf(fittedRoom(team(n, activity)));
+        const v = viewOf(fittedRoom({ ...team(n, activity), lead: null, hq: true }));
         expect(v.w / v.h).toBeCloseTo(4 / 3, 1);
       }
   });
@@ -35,6 +35,6 @@ describe('fittedRoom', () => {
   });
 
   it('draws the desks in the same place whoever rests on the sofas', () => {
-    for (const n of [5, 20, 30, 33, 61]) expect(deskAt(team(n, 'resting'), 'p1')).toEqual(deskAt(team(n), 'p1'));
+    for (const n of [1, 3, 5, 8, 10, 20, 30, 33]) expect(deskAt(team(n, 'resting'), `p${n - 1}`)).toEqual(deskAt(team(n), `p${n - 1}`));
   });
 });

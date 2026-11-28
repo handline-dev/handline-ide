@@ -85,19 +85,19 @@ export const CHAIR_MID = 0.367;
 const ROW = 1.75; // from one bench to the next, with room for the names between
 const FIRST = 1.45; // the first bench's front edge
 const SOFA = 0.98;
-const SOFA_ROW = 1.6;
-const FRONT_H = 1.0; // the front wall, lower than the others: it is seen face on, from the side the founder comes in by
-const DOOR_W = 0.55;
-const DOOR_H = 0.95;
-const FRONT = 0.8; // the floor the front wall covers seen from above, added to the room's depth so nobody sits under it
-const INNER_H = 0.5; // the walls inside the office: low, so what is behind one and the doorways in it stay in sight
+export const SOFA_ROW = 1.6;
+export const FRONT_H = 1.0; // the front wall, lower than the others: it is seen face on, from the side the founder comes in by
+export const DOOR_W = 0.55;
+export const DOOR_H = 0.95;
+export const FRONT = 0.8; // the floor the front wall covers seen from above, added to the room's depth so nobody sits under it
+export const INNER_H = 0.5; // the walls inside the office: low, so what is behind one and the doorways in it stay in sight
 const DOORWAY = 0.9; // the opening in the middle of each right room's wall to the work room
 const REST_TO_DESK = 0.35; // from the rest room's wall to the back of the founder's desk
 const DESK_D = 0.39; // a desk, front to back (furniture.ts)
 const LOUNGE = 1.4; // the first row of sofas, clear of the coffee corner
 const STAND_ROW = 0.9; // from one row of standing people to the next
-const SHEET_T = 0.022; // one paper of a stack
-const MOST_SHEETS = 14; // a stack stops growing here, however long the queue
+export const SHEET_T = 0.022; // one paper of a stack
+export const MOST_SHEETS = 14; // a stack stops growing here, however long the queue
 /** The founder's desk's tag; it holds the founder's decisions. */
 export const MY_DESK = 'desk:you';
 /** The founder's chair's tag. */
@@ -110,11 +110,11 @@ export const papersOf = (desk: string) => `papers:${desk.slice('desk:'.length)}`
 export const screenOf = (key: string) => `screen:${key}`;
 /** The tag of the door the founder comes in and goes out by; a building's in the city is `door:<its key>`. */
 export const DOOR = 'door';
-const FRONT_PART = 'wall:front';
+export const FRONT_PART = 'wall:front';
 /** Whether a block is the front wall or its door, which an office draws over the people (Inside.tsx). */
 export const inFront = (b: Block) => b.part === FRONT_PART || b.tag === DOOR;
 
-const AT_DESK: Activity[] = ['working', 'you', 'held', 'error'];
+export const AT_DESK: Activity[] = ['working', 'you', 'held', 'error'];
 /** Whose screens are lit: working, or waiting for the founder. */
 export const LIT: Activity[] = ['working', 'you'];
 

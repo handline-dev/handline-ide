@@ -61,7 +61,7 @@ export function nearestFree(f: Floor, at: Spot): Spot | null {
 
 /** Whether a straight walk from a to b stays on free cells. */
 function clear(f: Floor, a: Spot, b: Spot): boolean {
-  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (f.cell / 2));
+  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (f.cell / 5));
   for (let i = 1; i <= n; i++) if (!freeAt(f, [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n])) return false;
   return true;
 }
