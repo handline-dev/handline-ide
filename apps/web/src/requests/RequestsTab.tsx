@@ -1,18 +1,18 @@
 import { letterOf } from '@handline/app-core';
 import { useSize } from '#src/ui/useSize.ts';
 import { Ago } from '#src/ui/Ago.tsx';
-// Requests: what waits on the founder (their turn, notes, rows put off) and what they decided, newest first. Their requests in progress and
+// Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
 // finished are in Tasks (My requests). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Children, isValidElement, useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { spring } from '#src/motion.ts';
 import { Lightbulb, ListChecks } from 'lucide-react';
-import type { PendingRequest, Proposal, Task } from '@handline/client';
+import type { PendingRequest, Proposal, RequestsDecision } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { useDirectory, useNameOf, useProposals, useTasks } from '@handline/app-data';
+import { useDirectory, useNameOf } from '@handline/app-data';
 import { chatOf, taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import {
@@ -30,7 +30,7 @@ import {
 } from '@handline/app-core';
 import { goToTurnOf, showComment } from '#src/tools/TaskTurn.ts';
 import { ServiceRow, useServiceDown } from '#src/requests/ServiceRow.tsx';
-import type { useRequests } from '#src/requests/data.ts';
+import { showMoreDecided, type useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/shared.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
@@ -148,7 +148,6 @@ function Requests({ all }: { all: AllRequests }) {
     loaded: !!own?.loaded,
     failed: !!own?.failed,
     turn: merged((d) => d.turn),
-    notes: merged((d) => d.notes),
     later: all.flatMap((a) => a.data.later.map((x) => ({ x: { p: x.p, cluster: a.cluster }, at: x.at }))),
   };
   // The task view shows beside the list only from 48rem (@3xl); narrower, a row opens its task the standard way.
@@ -159,7 +158,7 @@ function Requests({ all }: { all: AllRequests }) {
   const split = boxWidth >= 48 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   const pick = usePick();
   const mine = (xs: At[]) => xs.filter((x) => !x.cluster).map((x) => turnRow(x.p));
-  const rows = { turn: mine(r.turn), notes: mine(r.notes), later: mine(r.later.map((l) => l.x)) };
+  const rows = { turn: mine(r.turn), later: mine(r.later.map((l) => l.x)) };
   // A picked row that leaves the list (answered, or done elsewhere) is not picked any more.
   const listed = Object.values(rows)
     .flat()
@@ -168,7 +167,7 @@ function Requests({ all }: { all: AllRequests }) {
   useEffect(() => pick?.keep(new Set(listed.split('|'))), [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
-  const showable = [...r.turn, ...r.notes, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p));
+  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p));
   type Chosen = { key: string | null; at: number; task: number | null; proposal?: number; cluster: string };
   // Kept with the tab, so leaving Requests and coming back shows the same row.
   const [{ key: chosenKey, at: lastAt, task: chosenTask, proposal: chosenProposal, cluster: chosenCluster }, setChosen] =
@@ -261,11 +260,6 @@ function Requests({ all }: { all: AllRequests }) {
             )}
             {r.loaded && (
               <>
-                {r.notes.length > 0 && (
-                  <Section title="Notes" rows={rows.notes} count={r.notes.length} empty="">
-                    {r.notes.map((p) => line(p))}
-                  </Section>
-                )}
                 {r.later.length > 0 && (
                   <Section title="Later" rows={rows.later} count={r.later.length} empty="">
                     {r.later.map(({ x, at: back }) => line(x, laterWords(back)))}
@@ -274,6 +268,8 @@ function Requests({ all }: { all: AllRequests }) {
                 {all.map((a) => (
                   <InCluster key={a.cluster} id={a.cluster}>
                     <Decided
+                      items={a.data.decided}
+                      more={a.data.decidedMore}
                       painted={(id) => isPainted(chosenKey, `${a.cluster}/decided:${id}`)}
                       word={several && <HereWord />}
                       onPick={
@@ -320,33 +316,24 @@ function Requests({ all }: { all: AllRequests }) {
   );
 }
 
-/** What the founder decided, newest first: per task, the question, their answer, and what came of it. */
-/** Every decision so far, ten more at a time. */
-const PAGE = 10;
-const EVER = new Date(0).toISOString();
-
-function Decided({ painted, onPick, word }: { painted: (task: number) => boolean; onPick?: (task: number) => void; word?: ReactNode }) {
-  // One read that grows (the daemon's newest decisions first, at most 200): it stays live as decisions come, and Show more asks for
-  // ten more, which come below.
-  const [limit, setLimit] = useTabState('decided-limit', PAGE);
-  const q = useTasks({ decided_since: EVER, order: 'decided', limit });
-  // HR proposals the founder answered: each state read whole (proposal.list with a state has no 7-day bound).
-  const approved = useProposals({ state: 'approved' }).data?.proposals ?? [];
-  const rejected = useProposals({ state: 'rejected' }).data?.proposals ?? [];
-  const failed = useProposals({ state: 'apply_failed' }).data?.proposals ?? [];
+/** What the founder decided, newest first, as requests.view lays it out: a task's question, their answer and what came of it, or a
+ *  proposal they settled. Show more asks for ten more. */
+function Decided({
+  items,
+  more,
+  painted,
+  onPick,
+  word,
+}: {
+  items: RequestsDecision[];
+  more: boolean;
+  painted: (task: number) => boolean;
+  onPick?: (task: number) => void;
+  word?: ReactNode;
+}) {
   const nameOf = useNameOf();
-  const tasks = (q.data?.items ?? []).filter(isDecided);
-  // The proposals of the time the tasks read so far reach back to (all of them once every task is read), so Show more brings the
-  // older ones of both below.
-  const reach = q.data?.more ? tasks.at(-1)?.decided.at : undefined;
-  const items: Decision[] = [
-    ...tasks.map((t) => ({ kind: 'task' as const, at: t.decided.at, t })),
-    ...[...approved, ...rejected, ...failed]
-      .filter((x) => x.settled && (!reach || x.settled >= reach))
-      .map((x) => ({ kind: 'proposal' as const, at: x.settled!, x })),
-  ].sort((a, b) => b.at.localeCompare(a.at));
   // Another cluster's decisions show only when there are some, under a heading with its name.
-  if (!items.length) return word ? null : <Section title="Decided" rows={[]} empty={q.isPending ? '' : 'Nothing decided yet.'} />;
+  if (!items.length) return word ? null : <Section title="Decided" rows={[]} empty="Nothing decided yet." />;
   return (
     <section className="flex flex-col">
       <h2 className="sticky top-0 z-20 flex min-h-9 items-center justify-between gap-2 border-b border-border bg-bg px-2 text-sm font-medium text-fg">
@@ -355,21 +342,21 @@ function Decided({ painted, onPick, word }: { painted: (task: number) => boolean
       </h2>
       <Rows>
         {items.map((d) =>
-          d.kind === 'task' ? (
+          d.task ? (
             <DecidedLine
-              key={`task:${d.t.id}`}
-              t={d.t}
-              who={nameOf(d.t.to)}
-              chosen={painted(d.t.id)}
-              onPick={onPick && (() => onPick(d.t.id))}
+              key={`task:${d.task.id}`}
+              t={d.task}
+              who={nameOf(d.task.to)}
+              chosen={painted(d.task.id)}
+              onPick={onPick && (() => onPick(d.task!.id))}
             />
-          ) : (
-            <DecidedProposal key={`hr:${d.x.id}`} x={d.x} />
-          ),
+          ) : d.proposal ? (
+            <DecidedProposal key={`hr:${d.proposal.id}`} x={d.proposal} />
+          ) : null,
         )}
       </Rows>
-      {q.data?.more && limit < 200 && (
-        <Button variant="ghost" className="mt-2 self-center" onClick={() => setLimit((n) => Math.min(200, n + PAGE))}>
+      {more && (
+        <Button variant="ghost" className="mt-2 self-center" onClick={showMoreDecided}>
           Show more
         </Button>
       )}
@@ -377,8 +364,7 @@ function Decided({ painted, onPick, word }: { painted: (task: number) => boolean
   );
 }
 
-type DecidedTask = Task & { decided: NonNullable<Task['decided']> };
-type Decision = { kind: 'task'; at: string; t: DecidedTask } | { kind: 'proposal'; at: string; x: Proposal };
+type DecidedTask = NonNullable<RequestsDecision['task']>;
 
 const ANSWER: Record<string, string> = { approved: 'Allowed', rejected: 'Denied', apply_failed: 'Allowed, not applied' };
 
@@ -410,7 +396,6 @@ function DecidedProposal({ x }: { x: Proposal }) {
     </button>
   );
 }
-const isDecided = (t: Task): t is DecidedTask => !!t.decided;
 
 /** A decision: a click shows its task beside the list as a Your turn row does (onPick), else opens it the standard way. */
 function DecidedLine({ t, who, chosen, onPick }: { t: DecidedTask; who: string; chosen: boolean; onPick?: () => void }) {

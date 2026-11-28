@@ -11,13 +11,13 @@ import { useAllRequests, useTurnCount } from '#src/requests/shared.tsx';
 const SHOWN = 5;
 
 /** The Requests mark (its tab's inbox), the one way into Requests: its number is what waits on the founder's action in every cluster; a click opens the
- * first Your turn rows as the bar's other items do, with Open Requests below. A dot marks an unread note or notice, or a finished request not yet seen. */
+ * first Your turn rows as the bar's other items do, with Open Requests below. A dot marks a finished request not yet seen. */
 export function BellButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const [shown, setShown] = useState(false);
   const all = useAllRequests() ?? [];
   const down = useServiceDown();
   const count = useTurnCount();
-  const fresh = all.some((a) => a.data.unseen > 0 || a.data.notes.length > 0);
+  const fresh = all.some((a) => a.data.unseen > 0);
   const open = useOpenable('requests', { onOpen: () => setShown(false) });
   const rows = all.flatMap((a) => a.data.turn.map((p) => ({ cluster: a.cluster, p }))).slice(0, SHOWN);
   return (

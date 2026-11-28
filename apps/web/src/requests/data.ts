@@ -1,41 +1,40 @@
-import { isNews, laterHolds, laterKey, navOf, type LaterAt } from '@handline/app-core';
-import { useFeed, usePrefs, useRead } from '@handline/app-data';
-import type { PendingRequest, RequestRow } from '@handline/client';
-import { useNow } from '#src/format/time.ts';
+import type { LaterAt } from '@handline/app-core';
+import { useFeed, useRead } from '@handline/app-data';
+import type { RequestsViewRow } from '@handline/client';
+import { useSyncExternalStore } from 'react';
 
-const FINISHED = new Set<RequestRow['status']>(['done']);
+/** How many decisions the Decided section reads; Show more asks for ten more, for every cluster at once. */
+let decidedLimit = 10;
+const subs = new Set<() => void>();
+export const showMoreDecided = () => {
+  decidedLimit = Math.min(200, decidedLimit + 10);
+  for (const f of subs) f();
+};
+const useDecidedLimit = () =>
+  useSyncExternalStore(
+    (f) => (subs.add(f), () => subs.delete(f)),
+    () => decidedLimit,
+  );
 
-/** A request is a task; a row without one is a chat message from a daemon that still lists them, and is the chat's. */
-type TaskRequest = RequestRow & { task: number };
-
-/** The founder's requests in the sections of the Requests view and the bell: their turn, notes to them, rows put off. `count` is
- * the one number the bell shows: the Your turn rows, without notes or rows put off. */
+/** The founder's requests as the daemon lays them out, in one read: their turn, rows put off, and what they decided. `count` is the
+ * one number the bell shows. */
 export function useRequests() {
-  const pending = useRead('requests.pending', {});
-  // The daemon's warnings reach requests.pending only through the for_you topic's events.
+  // The daemon's notices and the founder's turns arrive as for_you events, which keep this read current.
   useFeed('for_you', true);
-  const list = useRead('requests.list', { limit: 100 });
-  const rows = (list.data?.items ?? []).filter((r): r is TaskRequest => r.task !== null);
-  // A row put off for later leaves the founder's turn until its time comes, and the count with it.
-  const later = (navOf(usePrefs().data).later ?? {}) as Record<string, LaterAt>;
-  const now = useNow(); // a row put off comes back by itself when its time comes
-  const open = (task: number) => rows.some((r) => r.task === task && !FINISHED.has(r.status));
-  const all: PendingRequest[] = pending.data?.answer ?? [];
-  const held = (p: PendingRequest) => {
-    const k = laterKey(p);
-    return !!k && laterHolds(later[k], now, open);
-  };
-  const turn = all.filter((p) => !held(p) && !isNews(p));
+  const view = useRead('requests.view', { decided_limit: useDecidedLimit() });
+  const v = view.data;
   return {
-    loaded: !!pending.data && !!list.data,
-    failed: pending.isError || list.isError,
-    turn,
-    /** @human comments the founder has not read and the daemon's notices: news that asks nothing. */
-    notes: all.filter((p) => !held(p) && isNews(p)),
+    loaded: !!v,
+    failed: view.isError,
+    turn: v?.turn ?? [],
     /** Rows put off for later, each with when it comes back. */
-    later: all.filter(held).map((p) => ({ p, at: later[laterKey(p)!] })),
-    count: turn.length,
+    later: (v?.later ?? []).map((p) => ({ p, at: p.later as LaterAt })),
+    decided: v?.decided ?? [],
+    decidedMore: v?.decided_more ?? false,
+    count: v?.counts.turn ?? 0,
     /** Finished requests the founder has not opened since they ended: the bell's dot. */
-    unseen: pending.data?.counts.unseen_results ?? 0,
+    unseen: v?.counts.unseen_results ?? 0,
   };
 }
+
+export type ViewRow = RequestsViewRow;

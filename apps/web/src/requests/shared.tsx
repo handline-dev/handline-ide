@@ -1,5 +1,8 @@
 // The founder's requests across every cluster, read once at the app's top, outside any pane's cluster: the Requests mark and the
 // Requests tab both read this one copy, so their numbers cannot drift apart.
+import { useStore } from '@handline/app-react';
+import { toast } from '#src/ui/toast.tsx';
+import { useRefs } from '#src/ui/refs.tsx';
 import { turnCount } from '@handline/app-core';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Across, type Of } from '#src/connection/clusters.tsx';
@@ -10,7 +13,8 @@ export type AllRequests = Of<ReturnType<typeof useRequests>>[];
 
 const Ctx = createContext<AllRequests | null>(null);
 
-const sig = (r: ReturnType<typeof useRequests>) => JSON.stringify([r.loaded, r.failed, r.turn, r.notes, r.later, r.unseen]);
+const sig = (r: ReturnType<typeof useRequests>) =>
+  JSON.stringify([r.loaded, r.failed, r.turn, r.later, r.decided, r.decidedMore, r.unseen]);
 
 export function RequestsAcross({ children }: { children: ReactNode }) {
   const [all, setAll] = useState<AllRequests | null>(null);
@@ -19,9 +23,26 @@ export function RequestsAcross({ children }: { children: ReactNode }) {
       <Across hook={useRequests} sig={sig}>
         {(a) => <Put all={a} set={setAll} />}
       </Across>
+      <NoticeToasts />
       <Ctx.Provider value={all}>{children}</Ctx.Provider>
     </>
   );
+}
+
+/** A daemon notice asks nothing and has no row: it shows once, as a toast, when its for_you event arrives. */
+function NoticeToasts() {
+  const { client } = useStore();
+  const refs = useRefs();
+  useEffect(
+    () =>
+      client.onEvent((e) => {
+        if (e.type !== 'for_you.opened') return;
+        const item = (e.data as { item?: { kind: string; title: string } }).item;
+        if (item?.kind === 'machine') toast(refs(item.title), { tone: 'warning' });
+      }),
+    [client, refs],
+  );
+  return null;
 }
 
 function Put({ all, set }: { all: AllRequests; set: (a: AllRequests) => void }) {

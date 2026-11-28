@@ -1,6 +1,6 @@
 // A draft only the founder can run, as a Requests row: its line, its Run, and the tasks any row holds up.
 import { useTasks, useWrite } from '@handline/app-data';
-import type { PendingRequest } from '@handline/client';
+import type { PendingRequest, Task } from '@handline/client';
 import { Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useRun } from '#src/tools/RunPlan.tsx';
@@ -29,11 +29,12 @@ export function Holds({ p, answers }: { p: PendingRequest; answers?: ReactNode }
 }
 
 /** Run: a lone draft is queued at once; a parent whose drafts are under it opens their Run window. */
-export function RunButton({ task }: { task: number }) {
+export function RunButton({ task, kids: carried }: { task: number; kids?: Task[] }) {
   const queue = useWrite('task.queue');
   const { run } = useRun();
-  const listed = useTasks({ parent: task, all: true }).data;
-  const kids = listed?.items ?? [];
+  // A Requests row carries its task's children; elsewhere they are read.
+  const listed = useTasks({ parent: task, all: true }, { enabled: !carried }).data;
+  const kids = carried ?? listed?.items ?? [];
   const drafts = kids.filter((x) => x.state === 'draft');
   const go = () => {
     if (drafts.length) {
@@ -43,7 +44,7 @@ export function RunButton({ task }: { task: number }) {
     queue.mutate({ tasks: [task] }, { onError: sayRefusal });
   };
   return (
-    <Button size="sm" variant="primary" disabled={queue.isPending || !listed} onClick={go}>
+    <Button size="sm" variant="primary" disabled={queue.isPending || (!carried && !listed)} onClick={go}>
       <Play size={12} />
       Run
     </Button>
