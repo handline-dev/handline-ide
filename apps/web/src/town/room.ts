@@ -102,6 +102,8 @@ export const MY_DESK = 'desk:you';
 export const MY_CHAIR = 'chair:you';
 /** The tag of the empty desk a team's office keeps for the next agent, and of its chair: a click there hires one. */
 export const HIRE_DESK = 'desk:hire';
+/** The tag of a team office's floor plan on its stand: a click there picks how the office is laid out. */
+export const PLAN_BOARD = 'board:plan';
 /** The tag of the stack of papers on a desk (by the desk's tag): its queued tasks, or the founder's decisions. */
 export const papersOf = (desk: string) => `papers:${desk.slice('desk:'.length)}`;
 /** The tag of a working agent's screen, whose picture moves (monitors.tsx). */

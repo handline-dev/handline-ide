@@ -84,6 +84,8 @@ function walkerOf() {
     /** Where the founder gets up to from the chair it sits in. */
     side: null as Spot | null,
     held: new Set<string>(),
+    /** The place `ground` is of. */
+    where: '',
     running: false,
     frame: 0,
     last: 0,
@@ -184,11 +186,12 @@ function walkerOf() {
     get: () => s.me,
     subscribe: (l) => (all.add(l), () => void all.delete(l)),
   };
-  /** Puts the founder on `ground` in `where`: it stays where it stood when the entry is the same, else starts at the entry; a click's walk
-   *  goes on only over the same floor. Returns what keeps its place when it leaves. */
+  /** Puts the founder on `ground` in `where`: it stays where it stood when the place is only laid out again or the entry is the same, else
+   *  starts at the entry; a click's walk goes on only over the same floor. Returns what keeps its place when it leaves. */
   const place = (ground: Walk | null, where: string) => {
-    const was = s.ground;
+    const was = s.ground && s.where === where ? s.ground : null;
     s.ground = ground;
+    s.where = where;
     if (!ground) {
       stop();
       s.held.clear();
@@ -198,7 +201,7 @@ function walkerOf() {
     if (!was || !sameFloor(was.floor, ground.floor)) s.plan = null;
     const entry = ground.entry.join(',');
     const k = kept.get(where);
-    let me = k?.entry === entry ? (was && s.me ? s.me : k.me) : standing(ground.entry);
+    let me = was && s.me ? s.me : k?.entry === entry ? k.me : standing(ground.entry);
     // The room laid out again (another team size) may have put furniture where the founder stood; one seated in the same room stays.
     const same = was && sameFloor(was.floor, ground.floor);
     if (me.seated && !same) me = { ...me, seated: false };

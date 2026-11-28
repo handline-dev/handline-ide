@@ -52,13 +52,14 @@ export function People({
   ].sort((a, b) => a.z - b.z);
   // Those up to `behind` are behind the founder. One list, each keyed, so nobody is drawn anew as the founder walks past.
   const behind = useFounder(founder, (me) => (me ? items.filter((i) => i.z <= me.at[1]).length : 0));
-  const { hire, mine } = drawn.cast;
+  const { hire, mine, board } = drawn.cast;
   const labels = [
     ...drawn.cast.names
       .filter((n) => !movers.has(n.person.key))
       .map((n) => ({ item: { key: `name:${n.person.key}`, fill: NAME_INK }, x: n.x, y: n.y, text: n.person.name })),
     // In the accent colour: something to do, not somebody.
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),
+    ...(board ? [{ item: { key: 'board', fill: 'var(--accent)' }, x: board.name[0], y: board.name[1], text: 'Layout' }] : []),
     ...(mine ? [{ item: { key: 'you', fill: NAME_INK }, x: mine.name[0], y: mine.name[1], text: 'You' }] : []),
   ];
   const names = lineUp(labels, font, (t) => textWidth(t, font)).map((l) => (

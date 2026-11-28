@@ -1,6 +1,7 @@
 // A team's office as rooms: team rooms of up to six desks on the left, two rooms deep with a corridor between, a hall down the middle with
 // the founder's desk ahead of the door, and on the right a glass meeting room, the lounge whose sofas the idle sit on, and a kitchen. A
-// slot of the team rooms with no room becomes a nook, and the floor under them a corner with a sofa, so no floor stays bare.
+// slot of the team rooms with no room becomes a nook, and the floor under them a corner with a sofa, so no floor stays bare. A compact
+// office keeps only the team rooms, a walkway under them and, right of the hall, a coffee counter over the lounge.
 import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
 import type { House, Person } from '#src/town/model.ts';
@@ -18,6 +19,7 @@ import {
   MY_CHAIR,
   MY_DESK,
   paperDesk,
+  PLAN_BOARD,
   pen,
   screenOf,
   SLAB,
@@ -46,6 +48,8 @@ const RIGHT_W = 3.6;
 const MEETING_D = 2.5; // with the kitchen, leaves two lounge rows beside two team rooms
 const KITCHEN_D = 2.7;
 const UNDER = 2.0; // the floor under the team rooms, before the front wall
+const WALKWAY = 1.0; // a compact office's floor under the team rooms
+const COFFEE_D = 1.3; // a compact office's coffee counter, over its lounge
 const DOORWAY = 0.9;
 const LOW = 0.3; // the walls inside: low, so the rooms read as rooms and nobody behind one hides
 const RUGS: RGB[] = [
@@ -77,7 +81,11 @@ function wall(put: Put, along: 'x' | 'z', at: number, a: number, b: number, gap?
   }
 }
 
-export function planOf(house: House, dark: ReadonlySet<string> = new Set()): Room {
+/** How much an office holds besides its team rooms: `roomy` a meeting room, a kitchen and a corner under the rooms too. */
+export type Density = 'compact' | 'roomy';
+
+export function planOf(house: House, dark: ReadonlySet<string> = new Set(), density: Density = 'roomy'): Room {
+  const roomy = density === 'roomy';
   const people = house.lead ? [house.lead, ...house.people.filter((p) => p !== house.lead)] : house.people;
   // Resting while its prompt cache lives, an agent stays at its desk with its chair turned to the camera; after, it goes to a sofa.
   const turned = (p: Person) => p.activity === 'resting' && p.cached;
@@ -91,18 +99,18 @@ export function planOf(house: House, dark: ReadonlySet<string> = new Set()): Roo
   const rx = hall + HALL + T;
   const w = rx + RIGHT_W;
   // A team of one room has no meeting room: its lounge comes first.
-  const meets = rooms > 1;
-  const fixed = (meets ? MEETING_D + T : 0) + 1.2 + T + KITCHEN_D;
+  const meets = roomy && rooms > 1;
+  const fixed = roomy ? (meets ? MEETING_D + T : 0) + 1.2 + T + KITCHEN_D : COFFEE_D + 1.2;
   // Each has its own sofa seat, in team order, so one getting up moves nobody else; there are sofas for the whole team, so the office
   // keeps its shape as people rest.
   const sofaRows = Math.max(1, Math.ceil(people.length / SEATS));
   const loungeD = 1.2 + sofaRows * SOFA_ROW;
   const rightD = fixed + sofaRows * SOFA_ROW;
-  const floor = Math.max(leftD + UNDER, rightD);
+  const floor = Math.max(leftD + (roomy ? UNDER : WALKWAY), rightD);
   // Spare depth on the right goes to the meeting room and the lounge, so the kitchen keeps its size.
   const spare = floor - rightD;
   const meetingD = meets ? MEETING_D + spare / 2 : 0;
-  const lz = meets ? meetingD + T : 0;
+  const lz = meets ? meetingD + T : roomy ? 0 : COFFEE_D;
   const kz = lz + loungeD + (meets ? spare / 2 : spare) + T;
   const d = floor + FRONT;
   const door = hall + HALL / 2 - DOOR_W / 2;
@@ -162,17 +170,19 @@ export function planOf(house: House, dark: ReadonlySet<string> = new Set()): Roo
       F.plant(put, slot(r, j).x + 0.37, slot(r, j).z - 0.2, 0, 0.6);
   }
 
-  underRooms(put, leftD + T, leftW, cols);
+  if (roomy) underRooms(put, leftD + T, leftW, cols);
   // Tiles inside the door, up to the founder's desk.
   rug(put, hall + 0.15, floor - 0.6, hall + HALL - 0.15, d, TILE);
 
   // The hall: plants down its sides, the founder's desk ahead of the door, plants either side of it.
   // Plants down the hall's sides, none before a doorway into the meeting room or the kitchen.
-  const doorways = [meetingD / 2, kz + KITCHEN_D / 2];
+  const doorways = roomy ? [meetingD / 2, kz + KITCHEN_D / 2] : [];
   for (let z = 0.4; z < floor - 2.5; z += 2.4) {
     F.plant(put, hall + 0.22, z, 0, 0.8);
     if (doorways.every((g) => Math.abs(z + 1.2 - g) > DOORWAY)) F.plant(put, rx - T - 0.22, z + 1.2, 0, 0.7);
   }
+  // At the hall's far end, the floor plan the founder picks the office's layout at.
+  G.planBoard(put, hall + 0.45, 0.4, PLAN_BOARD);
   const mine = { x: door + DOOR_W / 2 - CHAIR_MID, z: floor - 0.9 };
   desk(mine.x, mine.z, MY_DESK, house.decisions.length);
   F.screen(put, mine.x + 0.17, mine.z - 0.2, F.DESK_TOP, false);
@@ -184,15 +194,31 @@ export function planOf(house: House, dark: ReadonlySet<string> = new Set()): Roo
     .filter((p) => p.activity === 'waking')
     .forEach((p, i) => places.push({ person: p, x: stand[i % 2], z: mine.z + 0.25 - Math.floor(i / 2) * 0.45, how: 'door' }));
 
-  rightSide(put, places, people, { rx, w, floor, meets, meetingD, lz, kz, sofaRows });
+  rightSide(put, places, people, { rx, w, floor, roomy, meets, meetingD, lz, kz, sofaRows });
 
   const all = [...shell(w, d, door), ...blocks];
   return { w, d, wallH: WALL_H, people, blocks: all, places, entry: [door + DOOR_W / 2, d - 0.45] };
 }
 
-type Right = { rx: number; w: number; floor: number; meets: boolean; meetingD: number; lz: number; kz: number; sofaRows: number };
-/** The column right of the hall: a meeting room behind glass, the lounge whose sofas the idle sit on, and the kitchen. */
-function rightSide(put: Put, places: Place[], people: Person[], { rx, w, floor, meets, meetingD, lz, kz, sofaRows }: Right) {
+type Right = {
+  rx: number;
+  w: number;
+  floor: number;
+  roomy: boolean;
+  meets: boolean;
+  meetingD: number;
+  lz: number;
+  kz: number;
+  sofaRows: number;
+};
+/** The column right of the hall: a meeting room behind glass, the lounge whose sofas the idle sit on, and the kitchen; compact, a coffee
+ *  counter on the back wall over the lounge. */
+function rightSide(put: Put, places: Place[], people: Person[], { rx, w, floor, roomy, meets, meetingD, lz, kz, sofaRows }: Right) {
+  if (!roomy) {
+    rug(put, rx, 0, w, COFFEE_D, TILE);
+    G.counter(put, rx + 0.3, 0.42, 1.9);
+    G.fridge(put, rx + 2.45, 0.42);
+  }
   // The meeting room, behind glass.
   if (meets) {
     rug(put, rx + 0.3, 0.45, w - 0.3, meetingD - 0.2, PEACH_RUG);
@@ -210,7 +236,7 @@ function rightSide(put: Put, places: Place[], people: Person[], { rx, w, floor, 
   }
 
   // The lounge: rows of two sofas and an armchair on a rug, a coffee table before them.
-  rug(put, rx + 0.2, lz + 0.4, w - 0.2, kz - T - 0.15, PEACH);
+  rug(put, rx + 0.2, lz + 0.4, w - 0.2, roomy ? kz - T - 0.15 : floor - 0.15, PEACH);
   for (let r = 0; r < sofaRows; r++) {
     const z = lz + 1.0 + r * SOFA_ROW;
     F.sofa(put, rx + 0.3, z, SOFA_PEACH);
@@ -226,6 +252,7 @@ function rightSide(put: Put, places: Place[], people: Person[], { rx, w, floor, 
     places.push({ person: p, x: k < 4 ? rx + 0.57 + k * 0.48 : rx + 2.85, z: k < 4 ? z - 0.13 : z + 0.07, how: 'sofa' });
   });
   F.plant(put, w - 0.3, lz + 0.35, 0, 0.75);
+  if (!roomy) return;
 
   // The kitchen: tiles, a counter and fridge on its back wall, a dining table.
   rug(put, rx, kz, w, floor, TILE);

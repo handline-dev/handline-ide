@@ -4,7 +4,7 @@
 // prompt cache still live turns its chair to us with a mug, and once the cache runs out sits on a sofa; one starting walks in at the door on a small shadow. Whatever of the room stands nearer than a person (its chair,
 // a sofa's arm) is laid back over it. Each person is one of the sheet's people, teammates different ones while there are enough.
 import type { Person } from '#src/town/model.ts';
-import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, type Room } from '#src/town/room.ts';
+import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, PLAN_BOARD, type Room } from '#src/town/room.ts';
 import type { Frame } from '#src/town/scene3d.ts';
 import type { Picture } from '#src/town/shade.ts';
 import { Vector3 } from 'three';
@@ -74,6 +74,8 @@ export type Cast = {
   mine?: Box & { name: [number, number]; at: [number, number]; seat: [number, number] };
   /** The empty desk where the founder hires the next agent, with where its label goes. */
   hire?: Box & { name: [number, number]; at: [number, number] };
+  /** A team office's floor plan, where its layout is picked; `at` beside it. */
+  board?: Box & { name: [number, number]; at: [number, number] };
   /** In the HQ, the dotted figure where the next agent hired would stand: its sheet cell in `cell`, its figure in the box. */
   join?: Box & { cell: Box; row: number; at: [number, number] };
 };
@@ -244,6 +246,15 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
   }
   const hire = boxOf(pic, frame, HIRE_DESK);
   if (hire) cast.hire = { ...hire, name: [hire.x + hire.w / 2, hire.y + hire.h + 1], at: beside(HIRE_DESK) };
+  const board = boxOf(pic, frame, PLAN_BOARD);
+  const stand = room.blocks.filter((b) => b.tag === PLAN_BOARD);
+  if (board && stand.length)
+    cast.board = {
+      ...board,
+      name: [board.x + board.w / 2, board.y + board.h + 1],
+      // Beside it, so it is not hidden behind the founder.
+      at: [Math.max(...stand.map((b) => b.to[0])) + 0.2, Math.max(...stand.map((b) => b.to[2])) + 0.2],
+    };
   if (room.join) {
     const [x, z] = room.join;
     const [fx, fy] = frame.toPixel(x, 0, z);

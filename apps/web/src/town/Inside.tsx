@@ -1,9 +1,9 @@
 // A workspace's office, shown when its building is clicked: a 3D room drawn as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), drawn
 // at one size filling the pane, the view following the founder. The founder walks in it (founder.tsx): a click on the floor walks there,
 // on a person, desk, its papers or the founder's desk walks there, and standing beside it opens its chat, its tasks or the decisions in
-// the nearby window (NearWindow.tsx); on the empty desk hires; Targets.tsx lays these over the picture. Marks say who is on hold or
-// stopped (Marks.tsx); a working screen moves (monitors.tsx). The door opens when the founder walks into it or it is clicked; Escape
-// never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
+// the nearby window (NearWindow.tsx); on the empty desk hires; on the floor plan picks the layout (PlanBoard.tsx). Targets.tsx lays these
+// over the picture; Marks.tsx says who is on hold or stopped; a working screen moves (monitors.tsx). The door opens when the founder walks
+// into it or it is clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
@@ -23,6 +23,7 @@ import { Bubbles, JoinOutline, OFFICE_SCALE, People, useSeeThrough, useThroughDo
 import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
 import { thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
+import { PlanBoard, useDensity } from '#src/town/PlanBoard.tsx';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
 /** How much of the front wall shows while a person reaches into it. */
@@ -57,7 +58,8 @@ export function Inside({
   const crowd = useCrowd();
   // One size whatever the room, grown only so the room covers the pane edge to edge; a room bigger than the pane follows the founder. One
   // walking to its desk sits before its screen lights.
-  const drawn = useDrawn(house, useToDesks(crowd));
+  const [density, setDensity] = useDensity(house.key);
+  const drawn = useDrawn(house, useToDesks(crowd), density);
   usePlaced(crowd, drawn?.stage ?? null);
   const scale = drawn ? Math.max(OFFICE_SCALE, pw / drawn.w, ph / drawn.h) : OFFICE_SCALE;
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
@@ -173,6 +175,9 @@ export function Inside({
                 </svg>
               </MotionsOf>
               <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />
+              {drawn.cast.board && (
+                <PlanBoard board={drawn.cast.board} scale={scale} founder={founder} density={density} onDensity={setDensity} />
+              )}
             </>
           )}
         </Followed>

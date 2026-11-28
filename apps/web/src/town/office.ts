@@ -8,6 +8,7 @@ import type { House } from '#src/town/model.ts';
 import { boxOf, castOf, type Box, type Cast } from '#src/town/people.ts';
 import { DOOR, inFront, type Room } from '#src/town/room.ts';
 import { fittedRoom } from '#src/town/fit.ts';
+import type { Density } from '#src/town/plan.ts';
 import { drawRoom } from '#src/town/scene3d.ts';
 import { shade, type Picture } from '#src/town/shade.ts';
 import { leavesOf, type Leaves } from '#src/town/door.tsx';
@@ -35,10 +36,14 @@ export type Drawn = {
 
 /** What a drawing shows: its decisions, each person's name and state, and whose screen stays dark, so a poll that changes nothing draws
  *  nothing. */
-const sigOf = (house: House, dark: string) =>
-  [house.key, house.decisions.length, ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}`), dark].join(
-    ' ',
-  );
+const sigOf = (house: House, dark: string, density: Density) =>
+  [
+    house.key,
+    density,
+    house.decisions.length,
+    ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}`),
+    dark,
+  ].join(' ');
 /** The last drawings, by what they show, so an office is there at once when it comes back or a screen lights again; the oldest goes past
  *  MOST. */
 const drawings = new Map<string, Drawn>();
@@ -46,9 +51,9 @@ const MOST = 8;
 
 /** The room drawn with its people, as image URLs and where each person and desk is; laid out and drawn again only when what it shows
  *  changes, not on each poll. `dark`: the keys, comma-joined, whose screens stay dark till they sit. */
-export function useDrawn(house: House, dark = ''): Drawn | null {
-  const sig = sigOf(house, dark);
-  const lay = () => ({ sig, room: fittedRoom(house, new Set(dark ? dark.split(',') : [])) });
+export function useDrawn(house: House, dark = '', density: Density = 'roomy'): Drawn | null {
+  const sig = sigOf(house, dark, density);
+  const lay = () => ({ sig, room: fittedRoom(house, new Set(dark ? dark.split(',') : []), density) });
   const [laid, setLaid] = useState(lay);
   if (laid.sig !== sig) setLaid(lay());
   return useMemo(() => drawOffice(laid), [laid]);
