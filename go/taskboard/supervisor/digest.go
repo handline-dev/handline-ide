@@ -19,10 +19,10 @@ import (
 
 // Results told to whoever opened the work reach them in one digest, not one wake each.
 //
-// A notice (delivery.ClassBatch: a task done or discarded, a child's result, a task change, a comment) is information: it never wakes anyone and
-// is never typed mid-turn. It rides on the target's next real delivery, and the first notice starts a clock: once it has run the notice digest
-// window, the notices still waiting are typed as one message of one line each, the next time the tick finds the target at its prompt with a
-// live session. A closed agent keeps the clock: a notice is not worth waking it for.
+// A notice (delivery.ClassBatch: a done, a child's result, a task change, a comment) is information: never typed mid-turn, it rides on the
+// target's next delivery. Once the notice digest window has run from the first, the waiting ones are typed as one digest at the target's
+// prompt, if it has worked since they landed: an idle agent is not woken (a turn rereads its whole conversation), nor a closed one. A
+// notice that asks it to act (db.NoticeAsks: a held task's time box, a blocker) is typed at its prompt either way.
 
 // What goes wrong is not information. A task that ends FAIL, blocked or FATAL, and an agent the daemon finds FATAL or blocked, are told to the
 // agents waiting on them at once, as their own message, not held for a digest. Both are read as levels from the database each tick. So is a
@@ -49,14 +49,24 @@ func (e *Env) say(q db.Q, to, text, reason string) int64 {
 	return rid
 }
 
-// Notice writes one notice from the task board to `to` (delivery.ClassBatch): it waits for the next digest or rides on the next delivery.
+// Notice writes one notice from the task board to `to` (delivery.ClassBatch) that asks nothing: it waits for the next digest or rides on the
+// next delivery.
 func (e *Env) Notice(q db.Q, to, text, reason string) (rid int64, err error) {
+	return e.notice(q, db.NewRequest{Target: to, Body: text, Notice: true})
+}
+
+// AskNotice is Notice for a notice that asks `to` to act: its digest is typed at an idle agent's prompt too.
+func (e *Env) AskNotice(q db.Q, to, text, reason string) (rid int64, err error) {
+	return e.notice(q, db.NewRequest{Target: to, Body: text, Asks: true})
+}
+
+func (e *Env) notice(q db.Q, n db.NewRequest) (rid int64, err error) {
 	defer Catch(&err)
-	if actor.IsPerson(to) { // the board tells the founder nothing
+	if actor.IsPerson(n.Target) { // the board tells the founder nothing
 		return 0, nil
 	}
-	rid = must(db.AddRequest(q, db.NewRequest{Requester: db.NoticeRequester, Target: to, Body: text, Kind: "say", Notice: true}))
-	return rid, nil
+	n.Requester, n.Kind = db.NoticeRequester, "say"
+	return must(db.AddRequest(q, n)), nil
 }
 
 // BoardSay is say for a caller outside the supervisor; After then tells it once the caller's write has committed.
@@ -155,7 +165,7 @@ func (e *Env) SweepDigests(now int64) (err error) {
 			continue
 		}
 		rows := must(db.PendingNotices(q, w.Agent))
-		if len(rows) == 0 {
+		if len(rows) == 0 || !anyAsks(rows) && e.idleThrough(q, w.Agent, w.Since) {
 			continue
 		}
 		// Written and marked before it is told: a tell that raises leaves the digest queued for TellUndelivered, and no second digest is built.
@@ -167,6 +177,21 @@ func (e *Env) SweepDigests(now int64) (err error) {
 		e.log("  %s: %d waiting result(s) told in one digest (request %d)", w.Agent, len(rows), rid)
 	}
 	return nil
+}
+
+func anyAsks(rows []*db.Request) bool {
+	for _, r := range rows {
+		if r.Notice.Int64 == db.NoticeAsks {
+			return true
+		}
+	}
+	return false
+}
+
+// idleThrough: the agent has done nothing since before since, so no turn of its own saw those notices land.
+func (e *Env) idleThrough(q db.Q, agent string, since int64) bool {
+	last, ok := e.idleSince(q, agent)
+	return !ok || last < since
 }
 
 // waitingOn is who is waiting on the agent: whoever opened a task it owns, or asked it something still queued.

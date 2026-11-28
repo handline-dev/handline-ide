@@ -63,7 +63,7 @@ const (
 	BgGraceS = 300
 	// BgCheckS is how often an agent with background work is asked which of it to stop.
 	BgCheckS = 600
-	// NoticeDigestS: notices to an agent are held this long after the first, then typed once as a digest at its prompt.
+	// NoticeDigestS: notices to an agent are held this long after the first, then typed once as a digest at its prompt (supervisor.SweepDigests).
 	NoticeDigestS = 300
 )
 

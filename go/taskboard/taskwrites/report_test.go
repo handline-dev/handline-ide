@@ -93,3 +93,21 @@ func TestDoneClosesAtOnce(t *testing.T) {
 		t.Fatalf("%v", f.done)
 	}
 }
+
+// A done reaches the one who asked for it as a notice that waits for its next delivery; one that failed is told at once.
+func TestADoneWaitsAsANoticeForItsAskerAndAFailureIsToldAtOnce(t *testing.T) {
+	t.Parallel()
+	sdb, _, run := reportEnv(t, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'ok', 'w', 'boss', 1), (2, 'bad', 'w', 'boss', 1)")
+	said(t, run("w", "task.done", "a", `,"task":1,"evidence":"built"`))
+	said(t, run("w", "task.done", "b", `,"task":2,"evidence":"FAIL: it does not build"`))
+	for body, want := range map[string]string{"T1 done by%": "1 landed", "T2 done by%": "0 queued"} {
+		var notice int
+		var st string
+		if err := sdb.QueryRow(keyed(sdb, "SELECT COALESCE(notice, 0), state FROM requests WHERE target = 'boss' AND body LIKE ?"), body).Scan(&notice, &st); err != nil {
+			t.Fatalf("%s: %v", body, err)
+		}
+		if got := fmt.Sprintf("%d %s", notice, st); got != want {
+			t.Fatalf("%s: %s, want %s", body, got, want)
+		}
+	}
+}

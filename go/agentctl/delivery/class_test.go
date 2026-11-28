@@ -11,13 +11,13 @@ func TestFailedReadsFailureAndBlockedWords(t *testing.T) {
 	}
 }
 
-func TestOnlyWhatIsAimedOrHasFailedIsTypedAtOnce(t *testing.T) {
+func TestOnlyAFailedResultOrWhatIsAimedIsTypedAtOnce(t *testing.T) {
 	for _, c := range []struct {
 		kind          Kind
 		aimed, failed bool
 		want          Class
 	}{
-		{Result, false, false, ClassBatch}, {Result, true, false, ClassNow}, {Result, false, true, ClassNow},
+		{Result, false, false, ClassBatch}, {Result, true, false, ClassBatch}, {Result, false, true, ClassNow}, {Result, true, true, ClassNow},
 		{TaskChange, false, false, ClassBatch}, {TaskChange, false, true, ClassBatch}, {Comment, false, false, ClassBatch}, {Comment, true, false, ClassNow},
 	} {
 		if got := ClassOf(c.kind, c.aimed, c.failed); got != c.want {

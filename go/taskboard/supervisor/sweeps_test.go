@@ -171,6 +171,7 @@ func TestABusyAgentPastTheWindowGetsNoDigestUntilItsTurnEndsThenOne(t *testing.T
 		}
 	}
 	db.SetAgentState(r.DB, r.k(("bob")), "IDLE", 0, "") // the turn ended
+	r.turnEnded("bob", r.clock+5020)
 	r.must(r.SweepDigests(r.clock + 5030))
 	r.must(r.SweepDigests(r.clock + 5060))
 	if len(r.term.typed) != 1 {
@@ -186,10 +187,11 @@ func TestABusyAgentPastTheWindowGetsNoDigestUntilItsTurnEndsThenOne(t *testing.T
 	}
 }
 
-func TestAnIdleAgentGetsItsDigestAtTheWindowNotBefore(t *testing.T) {
+func TestAnAgentThatWorkedSinceGetsItsDigestAtTheWindowNotBefore(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T9 done by alice: ok", Kind: "say", Notice: true})
+	r.turnEnded("bob", r.clock+30)
 	r.must(r.SweepDigests(r.clock + 899))
 	if len(r.term.typed) != 0 {
 		t.Fatalf("typed before the window ran: %q", r.term.typed)
@@ -200,11 +202,52 @@ func TestAnIdleAgentGetsItsDigestAtTheWindowNotBefore(t *testing.T) {
 	}
 }
 
+// An agent idle since before its notices landed is typed no digest of notices that ask nothing: they ride on its next delivery. One that
+// asks it to act is still typed at its prompt.
+func TestAnIdleAgentGetsNoDigestOfNoticesThatAskNothingUntilItsNextDelivery(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	r.turnEnded("bob", r.clock-60)
+	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k("bob"), Body: "T9 done by alice: ok", Kind: "say", Notice: true})
+	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k("bob"), Body: "T4 comment by alice: see the log", Kind: "say", Comment: true})
+	for _, at := range []int64{900, 5000, 86400} {
+		r.must(r.SweepDigests(r.clock + at))
+	}
+	if len(r.term.typed) != 0 {
+		t.Fatalf("an idle agent was typed notices that ask nothing: %q", r.term.typed)
+	}
+	r.clock += 86400
+	out, err := r.Say(r.DB, SayIn{Target: r.k("bob"), Body: "what is left?", Requester: r.k("alice")})
+	r.must(err)
+	_, err = r.TellNow(r.DB, out.RID)
+	r.must(err)
+	if got := r.term.last(); !strings.Contains(got, "what is left?") || !strings.Contains(got, "Also: T9 done by alice: ok | T4 comment by alice: see the log") {
+		t.Fatalf("the next delivery does not carry the notices: %q", got)
+	}
+	if left, _ := db.PendingNotices(r.DB, r.k("bob")); len(left) != 0 {
+		t.Fatal("carried notices stay pending")
+	}
+}
+
+func TestAnIdleAgentIsStillTypedTheDigestOfANoticeThatAsks(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	r.turnEnded("bob", r.clock-60)
+	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k("bob"), Body: "T9 done by alice: ok", Kind: "say", Notice: true})
+	_, err := r.AskNotice(r.DB, r.k("bob"), "T5 (job), held by bob, has been doing past its 2h timeout. Do it.", "timebox")
+	r.must(err)
+	r.must(r.SweepDigests(r.clock + 900))
+	if got := r.term.last(); !strings.Contains(got, "Result digest - 2 results since ") || !strings.Contains(got, "T5 (job), held by bob") {
+		t.Fatalf("%q", got)
+	}
+}
+
 func TestAnAgentAtItsPromptWithBackgroundWorkStillGetsItsDigest(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	r.must(db.SetCursor(r.DB, "bgwork:"+r.k("bob"), 1))
 	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T9 done by alice: ok", Kind: "say", Notice: true})
+	r.turnEnded("bob", r.clock)
 	r.must(r.SweepDigests(r.clock + 900))
 	if !strings.Contains(r.term.last(), "Result digest - 1 result since ") {
 		t.Fatalf("the digest waited on background work: %q", r.term.typed)
@@ -303,6 +346,7 @@ func TestAHeldCommentWaitsForTheSameWindowAsAnyNotice(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T4 comment by alice: see the log", Kind: "say", Comment: true})
+	r.turnEnded("bob", r.clock)
 	r.must(r.SweepDigests(r.clock + 10))
 	if len(r.term.typed) != 0 {
 		t.Fatalf("a comment's tell skipped the window: %q", r.term.typed)

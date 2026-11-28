@@ -112,7 +112,12 @@ type NewRequest struct {
 	Notice                  bool
 	// Comment makes it a notice that is a comment's tell (notice 2): its writer is told when it goes unread an hour (UnreadCommentsBefore).
 	Comment bool
+	// Asks makes it a notice that asks its target to act (notice 3): its digest is typed at an idle target's prompt too.
+	Asks bool
 }
+
+// NoticeAsks is the notice level of a notice that asks its target to act.
+const NoticeAsks = 3
 
 // AddRequest writes a request and answers its id. A notice, or a say to the founder, is born landed. The edge of a request written here is
 // checked (edge_ok 1): a request made inside an agent's session, which waits for the daemon's check, is written by the hl
@@ -127,6 +132,8 @@ func AddRequest(q Q, n NewRequest) (int64, error) {
 	switch {
 	case n.Comment:
 		notice = 2
+	case n.Asks:
+		notice = NoticeAsks
 	case n.Notice:
 		notice = 1
 	}

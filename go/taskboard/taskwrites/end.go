@@ -226,7 +226,7 @@ func endTask(tx *sql.Tx, home string, tid int64, by string, t *task, text string
 		if skip[to] || !known[to] || (to != reporter && !isAlso[to] && !urgentResult) {
 			continue
 		}
-		rid, err := addSay(tx, to, text, delivery.ClassOf(delivery.Result, to == reporter, urgentResult) == delivery.ClassBatch)
+		rid, err := addSay(tx, to, text, delivery.ClassOf(delivery.Result, false, urgentResult) == delivery.ClassBatch)
 		if err != nil {
 			return nil, err
 		}

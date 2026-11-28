@@ -253,9 +253,9 @@ func oneSpace(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // tellAssigneeIdle: a done that leaves its assignee with nothing it can start (no task doing, and none queued without an open blocker) is
 // something gone wrong for whoever hands that agent work, not information, so the task's reporter is told at once (a closed session is
-// woken), the way a failed result is. Other dones stay in the digest; a task this done freed is startable, and the daemon starts it. Nobody
-// is told when the reporter closed the task, is its assignee or the founder, or was already told this done at once (an unblocked say
-// does not carry it).
+// woken), the way a failed result is. Other dones wait for the reporter's next delivery; one that waits on the done blocks on it and is told
+// by its unblock. A task this done freed is startable, and the daemon starts it. Nobody is told when the reporter closed the task, is its
+// assignee or the founder, or was told this done itself (a notice an idle reporter is not woken for; an unblocked say does not carry it).
 func (e *Env) tellAssigneeIdle(q db.Q, tid int64, by, assignee string, told []db.Notice) {
 	t := must(db.GetTask(q, tid))
 	if t == nil || !e.registered(assignee) { // the founder is not a registered agent
@@ -266,7 +266,7 @@ func (e *Env) tellAssigneeIdle(q db.Q, tid int64, by, assignee string, told []db
 		return
 	}
 	for _, n := range told {
-		if r := must(db.GetRequest(q, n.RID)); n.To == reporter && n.Unblocked == 0 && r != nil && r.Notice.Int64 == 0 {
+		if n.To == reporter && n.Unblocked == 0 {
 			return
 		}
 	}

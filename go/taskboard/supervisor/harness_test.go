@@ -207,6 +207,14 @@ func (r *rig) agentUp(name string) {
 	}
 }
 
+// turnEnded records a turn of name's ending at now, after the rig's notices landed.
+func (r *rig) turnEnded(name string, now int64) {
+	r.t.Helper()
+	r.must(ok1(db.AddEventAt(r.DB, now, r.k(name), "Stop")))
+}
+
+func ok1(_ int64, err error) error { return err }
+
 func (r *rig) must(err error) {
 	r.t.Helper()
 	if err != nil {

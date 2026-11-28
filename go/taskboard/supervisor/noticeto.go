@@ -17,7 +17,7 @@ func (e *Env) TellAbout(q db.Q, to, agent string, tid int64, text, reason string
 		check(db.NoteFounderNotice(q, db.FounderNotice{Agent: agent, Task: tid, Reason: reason, Text: text, At: now}))
 		return nil
 	}
-	rid := must(e.Notice(q, to, text, reason))
+	rid := must(e.AskNotice(q, to, text, reason))
 	if tid != 0 {
 		check(db.LinkRequest(q, tid, rid))
 		check(db.WatchNotice(q, tid, to, text, now))

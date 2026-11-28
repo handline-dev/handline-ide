@@ -75,6 +75,7 @@ func TestSweepNoticesRunsTheStoppedAndDigestSweeps(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("bob")), Body: "T3 done by alice: ok", Kind: "say", Notice: true})
+	r.turnEnded("bob", r.clock)
 	r.must(r.SweepNotices(r.clock + 900))
 	if !strings.Contains(r.term.last(), "Result digest - 1 result") {
 		t.Fatalf("%q", r.term.last())

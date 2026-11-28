@@ -86,7 +86,7 @@ func TestATaskThisDoneFreesIsSomethingToStart(t *testing.T) {
 	}
 }
 
-func TestNoIdleSayWhenTheReporterClosedItOrWasAlreadyToldAtOnce(t *testing.T) {
+func TestNoIdleSayWhenTheReporterClosedItOrWasToldTheDone(t *testing.T) {
 	r, child := idleRig(t)
 	db.MarkTaskDone(r.DB, child, "built it", "reason")
 	r.Done(child, r.k(("alice")), r.k(("bob")), nil, true)
@@ -96,11 +96,11 @@ func TestNoIdleSayWhenTheReporterClosedItOrWasAlreadyToldAtOnce(t *testing.T) {
 
 	r, child = idleRig(t)
 	db.MarkTaskDone(r.DB, child, "built it", "reason")
-	rid, err := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("alice")), Body: "T2 done by bob: built it", Kind: "say"})
+	rid, err := db.AddRequest(r.DB, db.NewRequest{Requester: db.NoticeRequester, Target: r.k(("alice")), Body: "T2 done by bob: built it", Kind: "say", Notice: true})
 	r.must(err)
 	r.Done(child, r.k(("bob")), r.k(("bob")), []db.Notice{{RID: rid, To: r.k(("alice")), Text: "T2 done by bob: built it"}}, true)
 	if says := idleSays(r, r.k(("alice"))); len(says) != 0 {
-		t.Fatalf("the done itself was already typed to the reporter: %q", says)
+		t.Fatalf("the reporter was told the done itself, as a notice: %q", says)
 	}
 }
 
