@@ -44,8 +44,7 @@
   "apps/web/src/settings/PairSheet.tsx": [
     "on this Mac and on the device, and sign in to the same account on both.",
     "Open Connect a device again: its Tailscale address is then a choice.",
-    "Which address should the device connect to?",
-    "This code expired."
+    "Which address should the device connect to?"
   ],
   "apps/web/src/settings/ProjectWorktrees.tsx": [
     "Delete an agent's worktree when it sleeps",
