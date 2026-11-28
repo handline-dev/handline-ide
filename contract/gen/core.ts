@@ -673,6 +673,8 @@ export type NetworkAddress = {
   kind: "lan" | "tailscale" | "tailscale_name" | "mdns";
   /** The interface it is on; empty for mdns, which spans them. */
   interface: string;
+  /** For a lan address, what its interface is: wifi or ethernet, by the machine's own name for its port (macOS networksetup, Linux /sys/class/net); null when it is neither (a Thunderbolt bridge) or cannot be told, and for every other kind. */
+  medium: ("wifi" | "ethernet") | null;
   /** A door is open for it now. */
   listening: boolean;
   /** How it is served when chosen: tls for lan and mdns, none for the Tailscale kinds (unless the daemon was given -cert). */
