@@ -4,7 +4,7 @@ import { useSettings, useWrite, why } from '@handline/app-data';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
-type Key = 'compact_at_task_end' | 'compact_now_stops_turn' | 'no_silence_reminder' | 'lean_prompt';
+type Key = 'compact_at_task_end' | 'compact_now_stops_turn' | 'no_silence_reminder' | 'lean_prompt' | 'fresh_after_task';
 type Values = Partial<Record<Key, boolean | null>>;
 /** `inverted`: the switch shows on while the setting is false. */
 type Switch = { key: Key; title: string; note: string; inverted?: boolean };
@@ -29,6 +29,11 @@ const QUIET: Switch[] = [
     key: 'lean_prompt',
     title: 'Lean prompt',
     note: 'Leaves out tools and skills no agent uses. Running agents take a change at their next start.',
+  },
+  {
+    key: 'fresh_after_task',
+    title: 'New session per task',
+    note: 'Starts a new session before a task unrelated to the last one. Applies from the next task.',
   },
 ];
 
