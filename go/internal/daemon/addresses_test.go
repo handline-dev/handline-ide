@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -286,6 +287,12 @@ func TestDevicePairNamesTheChosenHostInItsLink(t *testing.T) {
 	if _, has := res["uri"]; has {
 		t.Fatalf("the reply still has a handline:// uri: %v", res)
 	}
+	if res["expires_in_s"] != float64(300) {
+		t.Fatalf("the code's life: %v", res["expires_in_s"])
+	}
+	if r := call(t, c, "device.pair", `{"ttl_s":120}`)["result"].(map[string]any); r["expires_in_s"] != float64(120) {
+		t.Fatalf("a code asked to live 120 s: %v", r["expires_in_s"])
+	}
 	if _, dev, err := d.dev.Redeem(res["code"].(string), "phone", "", "", "10.0.0.9"); err != nil || dev.Address != "mac.local" {
 		t.Fatalf("%v %v", dev, err)
 	}
@@ -468,17 +475,18 @@ func TestAPairingNamesTailscaleBeforeWiFi(t *testing.T) {
 	}
 }
 
-// A Tailscale read that found no name (Tailscale not ready at start) is made again at the next look; one that found it is kept.
-func TestAFailedTailscaleReadIsNotKept(t *testing.T) {
+// A Tailscale read that found no name (Tailscale not ready at start) is made again at the next look; one that found it is kept a
+// minute, and through reads that find none for an hour.
+func TestAFailedTailscaleReadIsNotKeptAndAFoundNameOutlivesOne(t *testing.T) {
 	was := tailscaleRead
 	t.Cleanup(func() {
 		tailscaleRead = was
 		tsSelf.mu.Lock()
-		tsSelf.self, tsSelf.at = tailscaleSelf{}, time.Time{}
+		tsSelf.self, tsSelf.at, tsSelf.good = tailscaleSelf{}, time.Time{}, time.Time{}
 		tsSelf.mu.Unlock()
 	})
 	tsSelf.mu.Lock()
-	tsSelf.self, tsSelf.at = tailscaleSelf{}, time.Time{}
+	tsSelf.self, tsSelf.at, tsSelf.good = tailscaleSelf{}, time.Time{}, time.Time{}
 	tsSelf.mu.Unlock()
 	reads, up := 0, false
 	tailscaleRead = func() tailscaleSelf {
@@ -486,7 +494,7 @@ func TestAFailedTailscaleReadIsNotKept(t *testing.T) {
 		if !up {
 			return tailscaleSelf{}
 		}
-		return tailscaleSelf{name: "mac.tail1.ts.net"}
+		return tailscaleSelf{name: "mac.tail1.ts.net", https: true}
 	}
 	if got := tailscaleNow().name; got != "" {
 		t.Fatal(got)
@@ -498,6 +506,34 @@ func TestAFailedTailscaleReadIsNotKept(t *testing.T) {
 	tailscaleNow()
 	if reads != 2 {
 		t.Fatalf("a read that found the name was made again: %d reads", reads)
+	}
+	up = false
+	tsSelf.mu.Lock()
+	tsSelf.at = time.Time{} // the minute is over
+	tsSelf.mu.Unlock()
+	if got := tailscaleNow(); got.name != "mac.tail1.ts.net" || !got.https || reads != 3 {
+		t.Fatalf("a read that found none dropped the name: %+v after %d reads", got, reads)
+	}
+	tsSelf.mu.Lock()
+	tsSelf.at, tsSelf.good = time.Time{}, time.Now().Add(-tsKeep) // an hour of reads that found none
+	tsSelf.mu.Unlock()
+	if got := tailscaleNow().name; got != "" {
+		t.Fatalf("a name kept past an hour of failed reads: %q", got)
+	}
+}
+
+// The Tailscale command runs with a TERM, as the Mac app's command line answers only then (status and cert alike), also for a daemon
+// started with none.
+func TestTheTailscaleCommandHasATerm(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color") // restored after the test
+	os.Unsetenv("TERM")                // as a daemon the app starts has it
+	cmd := tailscaleCommand(t.Context(), "tailscale", "status", "--json")
+	if !slices.Contains(cmd.Env, "TERM=dumb") || !slices.Equal(cmd.Args[1:], []string{"status", "--json"}) {
+		t.Fatalf("%v %v", cmd.Env, cmd.Args)
+	}
+	t.Setenv("TERM", "xterm-256color")
+	if cmd := tailscaleCommand(t.Context(), "tailscale", "cert"); cmd.Env != nil {
+		t.Fatalf("a TERM was set over the one there: %v", cmd.Env)
 	}
 }
 

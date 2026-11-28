@@ -26,6 +26,8 @@ const (
 	hostWindow   = 10 * time.Minute
 	hostLock     = 15 * time.Minute
 	codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	// codeLen letters of codeAlphabet's 32 are 80 bits: a code survives wrongPerCode wrong tries in all, so a guess wins 5 in 2^80.
+	codeLen = 16
 )
 
 // Device is a paired device as devices.list shows it.
@@ -143,7 +145,7 @@ func random(n int) string {
 }
 
 func newCode() string {
-	b := make([]byte, 12)
+	b := make([]byte, codeLen)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}

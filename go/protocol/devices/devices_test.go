@@ -207,3 +207,15 @@ func TestTheMemStoreReplacesOnlyItsPersonsDevice(t *testing.T) {
 		}
 	}
 }
+
+// A code is 16 letters of the 32 in four groups (80 bits), and the even byte-to-letter map gives no letter more chances.
+func TestACodeIsSixteenLettersInFourGroups(t *testing.T) {
+	c := newCode()
+	groups := strings.Split(c, "-")
+	if len(groups) != 4 || len(strings.ReplaceAll(c, "-", "")) != 16 || strings.Trim(strings.ReplaceAll(c, "-", ""), codeAlphabet) != "" {
+		t.Fatalf("%q", c)
+	}
+	if 256%len(codeAlphabet) != 0 {
+		t.Fatalf("%d letters do not divide a byte evenly", len(codeAlphabet))
+	}
+}

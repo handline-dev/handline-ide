@@ -6,7 +6,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"time"
@@ -35,7 +34,7 @@ func tailscaleCert(name, crt, key string) error {
 	var last error
 	for _, cli := range tailscaleCLIs {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		out, err := exec.CommandContext(ctx, cli, "cert", "--cert-file", "-", "--key-file", "-",
+		out, err := tailscaleCommand(ctx, cli, "cert", "--cert-file", "-", "--key-file", "-",
 			"--min-validity", renewBefore.String(), name).Output()
 		cancel()
 		if err != nil {

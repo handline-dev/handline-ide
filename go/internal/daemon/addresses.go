@@ -136,8 +136,9 @@ var localName = func() string {
 
 // tailscaleName is this machine's MagicDNS name out of `tailscale status --json`, or "". machineHTTPS says whether the tailnet gives
 // that name a certificate (HTTPS on: the name is in CertDomains). A read that found the name is kept a minute, as the address list is read
-// every few seconds; one that found none is not kept, so a read missed at start (Tailscale not ready yet) is made again at the next look.
-// Both are asked only while this machine has a Tailscale address, so a machine without one runs no Tailscale command.
+// every few seconds; one that found none is not kept, so a read missed at start (Tailscale not ready yet) is made again at the next look,
+// and a name once found stays through reads that find none for up to an hour: a pairing link without it names the IP, which no app trusts. Both are asked
+// only while this machine has a Tailscale address, so a machine without one runs no Tailscale command.
 var (
 	tailscaleName = func() string { return tailscaleNow().name }
 	machineHTTPS  = func() bool { return tailscaleNow().https } // TestMain replaces it once, before any test runs
@@ -151,16 +152,36 @@ type tailscaleSelf struct {
 var tsSelf struct {
 	mu   sync.Mutex
 	self tailscaleSelf
-	at   time.Time
+	at   time.Time // the last read
+	good time.Time // the last read that found the name
 }
+
+// tsKeep is how long a name found stays through reads that find none.
+const tsKeep = time.Hour
 
 func tailscaleNow() tailscaleSelf {
 	tsSelf.mu.Lock()
 	defer tsSelf.mu.Unlock()
 	if tsSelf.self.name == "" || time.Since(tsSelf.at) >= time.Minute {
-		tsSelf.self, tsSelf.at = tailscaleRead(), time.Now()
+		now := time.Now()
+		if got := tailscaleRead(); got.name != "" {
+			tsSelf.self, tsSelf.good = got, now
+		} else if now.Sub(tsSelf.good) >= tsKeep {
+			tsSelf.self = got
+		}
+		tsSelf.at = now
 	}
 	return tsSelf.self
+}
+
+// tailscaleCommand is the Tailscale command line run with args and a TERM: without one the Mac app's command line starts the app's
+// window instead and answers nothing, and a daemon the app starts has none.
+func tailscaleCommand(ctx context.Context, cli string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, cli, args...)
+	if os.Getenv("TERM") == "" {
+		cmd.Env = append(os.Environ(), "TERM=dumb")
+	}
+	return cmd
 }
 
 // tailscaleRead is readTailscale; tests stand in for the command.
@@ -172,7 +193,7 @@ var tailscaleCLIs = []string{"tailscale", "/Applications/Tailscale.app/Contents/
 func readTailscale() tailscaleSelf {
 	for _, cli := range tailscaleCLIs {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		out, err := exec.CommandContext(ctx, cli, "status", "--json").Output()
+		out, err := tailscaleCommand(ctx, cli, "status", "--json").Output()
 		cancel()
 		if err != nil {
 			continue
