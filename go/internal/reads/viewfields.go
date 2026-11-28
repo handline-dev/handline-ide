@@ -3,7 +3,9 @@ package reads
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
@@ -36,8 +38,30 @@ type viewFields struct {
 	steps map[int64]map[string]any
 }
 
-// viewFields reads the board once for every agent.
+// viewFields reads the board once for every agent; the daemon's reads share what one of them built until a table under it changes
+// (ViewCache). The fields are read only: a view takes a copy of what it puts on.
 func (e *Env) viewFields() (*viewFields, error) {
+	now := time.Now()
+	key := ""
+	if e.Views != nil {
+		key = viewKey(e.DB, e.person())
+		if f := e.Views.get(key, now); f != nil {
+			return f, nil
+		}
+		e.Views.building.Lock()
+		defer e.Views.building.Unlock()
+		if f := e.Views.get(key, now); f != nil {
+			return f, nil
+		}
+	}
+	f, err := e.buildViewFields()
+	if err == nil {
+		e.Views.put(key, now, f)
+	}
+	return f, err
+}
+
+func (e *Env) buildViewFields() (*viewFields, error) {
 	open, err := e.openTasks()
 	if err != nil {
 		return nil, err
@@ -149,7 +173,7 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 	view["task_count"] = x.taskCount[name]
 	view["last_to_founder"], view["founder_unread"], view["founder_seen"] = nil, x.founderUnread[name], x.founderSeen[name]
 	if m := x.lastToFounder[name]; m != nil {
-		view["last_to_founder"] = m
+		view["last_to_founder"] = maps.Clone(m)
 	}
 	view["ready"] = x.ready[name] && screenIdle(view["state"])
 	view["waits_on"] = nil
@@ -160,7 +184,7 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 	if t, ok := view["task"].(map[string]any); ok {
 		if n, ok := t["id"].(json.Number); ok {
 			if id, err := n.Int64(); err == nil && x.steps[id] != nil {
-				view["steps"] = x.steps[id]
+				view["steps"] = maps.Clone(x.steps[id])
 			}
 		}
 	}

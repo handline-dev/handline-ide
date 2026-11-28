@@ -100,7 +100,9 @@ type Env struct {
 	GitHub *watch.GitHub
 	GitLab *watch.GitLab
 	// Person is whose requests, asks and turns the reads are: the calling person (asCaller); "" is the owner.
-	Person  string
+	Person string
+	// Views, when set, keeps the agents' view fields between reads (ViewCache); every Env of one daemon shares one.
+	Views   *ViewCache
 	samples *usage.SampleCache // the outlook's usage_samples, held between reads
 }
 
