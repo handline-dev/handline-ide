@@ -66,7 +66,7 @@ export function StatusRow() {
       <KeepAwakeButton s={s} busy={busy} bar={bar} />
       <ModeButton busy={busy} bar={bar} />
       <UpdateButton bar={bar} />
-      <BellButton />
+      <BellButton bar={bar} />
     </div>
   );
 }

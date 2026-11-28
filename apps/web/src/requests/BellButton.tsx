@@ -2,28 +2,33 @@ import { UnreadDot } from '#src/ui/Dot.tsx';
 import { Inbox } from 'lucide-react';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { InCluster } from '#src/connection/clusters.tsx';
-import { HoverCard } from '#src/ui/HoverCard.tsx';
+import { Popover } from '#src/ui/Popover.tsx';
+import { useState, type RefObject } from 'react';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { ServiceRow, useServiceDown } from '#src/requests/ServiceRow.tsx';
 import { useAllRequests, useTurnCount } from '#src/requests/shared.tsx';
 
 const SHOWN = 5;
 
-/** The Requests mark (its tab's inbox), the one way into Requests: its number is what waits on the founder's action in every cluster; a click opens Requests
- * as a tab, by the app's one scheme, and resting on it shows the first Your turn rows. A dot marks an unread note or notice, or a finished request not yet seen. */
-export function BellButton() {
+/** The Requests mark (its tab's inbox), the one way into Requests: its number is what waits on the founder's action in every cluster; a click opens the
+ * first Your turn rows as the bar's other items do, with Open Requests below. A dot marks an unread note or notice, or a finished request not yet seen. */
+export function BellButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
+  const [shown, setShown] = useState(false);
   const all = useAllRequests() ?? [];
   const down = useServiceDown();
   const count = useTurnCount();
   const fresh = all.some((a) => a.data.unseen > 0 || a.data.notes.length > 0);
-  const open = useOpenable('requests');
+  const open = useOpenable('requests', { onOpen: () => setShown(false) });
   const rows = all.flatMap((a) => a.data.turn.map((p) => ({ cluster: a.cluster, p }))).slice(0, SHOWN);
   return (
-    <HoverCard
+    <Popover
       side="top"
       align="end"
+      corner={bar}
+      open={shown}
+      onOpenChange={setShown}
       trigger={
-        <button type="button" {...open} className="relative flex items-center gap-1" aria-label={`Requests, ${count} waiting on you`}>
+        <button type="button" className="relative flex items-center gap-1" aria-label={`Requests, ${count} waiting on you`}>
           <Inbox size={14} className={count ? 'text-fg' : ''} />
           {count > 0 && <span className="text-fg tabular-nums">{count}</span>}
           {fresh && <UnreadDot label="new" className="absolute -top-0.5 -right-1" />}
@@ -35,7 +40,7 @@ export function BellButton() {
         {down && <ServiceRow />}
         {rows.map(({ cluster, p }) => (
           <InCluster key={`${cluster}/${p.source}:${p.id ?? p.task}`} id={cluster}>
-            <TurnLine p={p} />
+            <TurnLine p={p} onOpened={() => setShown(false)} />
           </InCluster>
         ))}
         {!down && rows.length === 0 && <p className="px-2 py-1.5 text-muted">Nothing waits on you</p>}
@@ -43,6 +48,6 @@ export function BellButton() {
           Open Requests{count > rows.length + (down ? 1 : 0) ? ` · ${count} in all` : ''}
         </button>
       </div>
-    </HoverCard>
+    </Popover>
   );
 }

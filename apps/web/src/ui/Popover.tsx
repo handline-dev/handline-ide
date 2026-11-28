@@ -24,26 +24,31 @@ export function Popover({
   /** Held by the caller, to close it from inside (a choice made). */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** The bar it opens from: it floats a gap above the bar, inset from the window's edge. */
+  /** The bar it opens from: it floats above the bar, inset from the window's edge; its item is tinted while open and the panel points at it. */
   corner?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
   return (
     <P.Root open={open} onOpenChange={onOpenChange && ((o) => onOpenChange(o))}>
-      <P.Trigger render={trigger} />
+      <P.Trigger
+        render={trigger}
+        className={corner ? '-mx-1 rounded px-1 data-[popup-open]:bg-selected data-[popup-open]:text-fg' : undefined}
+      />
       <P.Portal>
         <P.Positioner
           side={side}
           align={align}
-          sideOffset={corner ? 12 : 4}
+          sideOffset={corner ? 10 : 4}
           collisionPadding={8}
-          anchor={corner}
           // In the corner it never flips: at page zoom the bar ends a fraction of a pixel past the window, which would flip it to the left.
           collisionAvoidance={corner ? { side: 'none', align: 'shift', fallbackAxisSide: 'none' } : undefined}
           className="z-50"
         >
-          <P.Popup className={`${floatingSurface} p-3 text-sm ${corner ? 'max-h-(--available-height) overflow-y-auto' : ''}`}>
-            {children}
+          <P.Popup className={`${floatingSurface} text-sm`}>
+            <div className={`p-3 ${corner ? 'max-h-(--available-height) overflow-y-auto' : ''}`}>{children}</div>
+            {corner && (
+              <P.Arrow className="-bottom-1.25 size-2.5 rotate-45 border-r border-b border-border bg-bg data-[side=bottom]:-top-1.25 data-[side=bottom]:rotate-225" />
+            )}
           </P.Popup>
         </P.Positioner>
       </P.Portal>

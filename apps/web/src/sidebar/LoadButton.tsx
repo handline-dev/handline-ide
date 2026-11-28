@@ -26,7 +26,7 @@ export function LoadButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
           type="button"
           aria-label="What each agent uses"
           title="CPU and memory by agent"
-          className="flex size-5 items-center justify-center"
+          className="flex h-5 items-center justify-center"
         >
           <Activity size={14} />
         </button>
