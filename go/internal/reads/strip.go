@@ -4,32 +4,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// agent.strip is the line under an agent's chat header. The state, its detail, the account and the
-// cache's end come from the stored agent view; the account from the agent's row; the model and the context figures from Context.
-
-// screenWord is the screen word behind a view's wire state (agentview's wire, read back); a view with no state has none.
-func screenWord(state, detail string) (word, shown string) {
-	switch state {
-	case "running":
-		return "RUNNING", detail
-	case "waiting":
-		return "DIALOG", detail
-	case "stalled":
-		return "FATAL", detail
-	case "parked":
-		if detail == states.MovingMark {
-			return "MOVING", ""
-		}
-		return "PENDING", detail
-	case "queued":
-		return "PENDING", detail
-	}
-	return "IDLE", detail
-}
+// agent.strip is the line under an agent's chat header. The cache's end comes from the stored agent view; the account from the agent's row; the model and the context figures from Context.
 
 func (e *Env) agentStrip(c *rpc.Conn, params map[string]any) (any, error) {
 	name, err := e.chatAgent(params, true)
@@ -45,8 +23,6 @@ func (e *Env) agentStrip(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	var view struct {
-		State      string  `json:"state"`
-		Detail     string  `json:"state_detail"`
 		CacheUntil *string `json:"cache_until"`
 	}
 	if err := json.Unmarshal(raw, &view); err != nil {
@@ -57,11 +33,7 @@ func (e *Env) agentStrip(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	out := map[string]any{"agent": name, "model": nil, "account": nil, "ctx_pct": nil, "ctx_used": nil, "ctx_limit": nil,
-		"cache_left_s": nil, "screen_word": nil, "screen_detail": ""}
-	if row != nil {
-		word, detail := screenWord(view.State, view.Detail)
-		out["screen_word"], out["screen_detail"] = word, detail
-	}
+		"cache_left_s": nil}
 	if view.CacheUntil != nil {
 		if until, err := time.Parse("2006-01-02T15:04:05Z", *view.CacheUntil); err == nil {
 			out["cache_left_s"] = until.Unix() - time.Now().Unix()

@@ -39,7 +39,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `permission.ask` | agent |  | `tool`, `input` | `{behavior, message, rule}` | `bad_request`, `refused` |  | not cached |
 | `input.take` | owner | yes | `agent`, `force?`, `request_id` | `Accepted & {holder}` | `refused`, `not_found` | role, input_holder, unsupported | decided: take control |
 | `input.release` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | role, unsupported | decided: release |
-| `agent.strip` | member |  | `agent` | `{agent, model, account, ctx_pct, ctx_used, ctx_limit, cache_left_s, screen_word, screen_detail} & ReadCursor` | `not_found`, `bad_request` |  | `strip` by agent, fed by agents |
+| `agent.strip` | member |  | `agent` | `{agent, model, account, ctx_pct, ctx_used, ctx_limit, cache_left_s} & ReadCursor` | `not_found`, `bad_request` |  | `strip` by agent, fed by agents |
 | `progress.get` | agent (only agent) |  | none | `{note}` |  |  | not cached |
 | `say` | agent | yes | `target`, `body`, `parent?`, `files?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | not from the app |
 | `access.grant` | owner | yes | `agent`, `path`, `scope`, `request_id` | `Accepted & {grant, applies_from}` | `refused`, `not_found`, `bad_request` | role | decided: allow access |
@@ -192,7 +192,7 @@ Hand the terminal back to the daemon. A daemon that runs structured agents need 
 
 ### `agent.strip`
 
-The line under an agent's chat header: model, account, context, prompt-cache life and the screen word. Context figures come from the usage snapshot of the agent's own session, so they are null for an agent with no account or no snapshot.
+The line under an agent's chat header: model, account, context and prompt-cache life. Context figures come from the usage snapshot of the agent's own session, so they are null for an agent with no account or no snapshot.
 
 ### `progress.get`
 

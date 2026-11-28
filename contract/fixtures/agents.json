@@ -51,7 +51,7 @@
   {
    "name": "agents.list.status_adds_the_status_line",
    "spec": "agents.list",
-   "about": "With status: true every row carries the eight status-line fields, and an agent that never started has none of them set. Needs --var never_started_agent: an agent with a stored view and no state row.",
+   "about": "With status: true every row carries the six status-line fields, and an agent that never started has none of them set. Needs --var never_started_agent: an agent with a stored view and no state row.",
    "as": "founder",
    "steps": [
     {
@@ -88,17 +88,6 @@
         "has_terminal": {
          "$type": "boolean"
         },
-        "screen_word": {
-         "$oneOf": [
-          {
-           "$regex": "^(RUNNING|IDLE|PENDING|MOVING|DIALOG|FATAL)$"
-          },
-          null
-         ]
-        },
-        "screen_detail": {
-         "$type": "string"
-        },
         "unreached": {
          "$type": "integer"
         },
@@ -126,8 +115,6 @@
         "started": false,
         "has_repo": false,
         "has_terminal": false,
-        "screen_word": null,
-        "screen_detail": "",
         "unreached": 0,
         "task_waits": [],
         "wake_wait_reason": null
@@ -171,10 +158,10 @@
         "started": {
          "$absent": true
         },
-        "screen_word": {
+        "task_waits": {
          "$absent": true
         },
-        "task_waits": {
+        "has_repo": {
          "$absent": true
         }
        }

@@ -237,8 +237,7 @@ func (e *Env) addWall(name string, view map[string]any, row *db.AgentState) erro
 	return nil
 }
 
-// screenIdle is whether a stored wire word is the screen word IDLE, as screenWord reads it back: idle, no_terminal and any
-// word not named here.
+// screenIdle is whether a stored wire word is drawn IDLE: idle, no_terminal and any word not named here.
 func screenIdle(word any) bool {
 	switch word {
 	case "running", "queued", "parked", "waiting", "stalled":

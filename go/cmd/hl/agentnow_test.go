@@ -47,7 +47,6 @@ func TestTheNowLineSaysStateAgeToolAndBackground(t *testing.T) {
 			"handoff":{"cause":"usage","phase":"writing","since":"2026-10-01T11:58:00Z"}}`, "RUNNING 60s · handoff writing"},
 		{"a tool call with no time", `{"state":"running","status":{"state":"running","reason":"turn","text":"working"},"doing":{"text":"Read"}}`,
 			"RUNNING · Read"},
-		{"a daemon with no status", `{"screen_word":"DIALOG"}`, "DIALOG"},
 		{"off", `{"state":"no_terminal","state_since":"2026-10-01T11:59:00Z","status":{"state":"off","reason":"none","text":"no terminal"}}`,
 			"OFF 60s · no terminal"},
 	} {
