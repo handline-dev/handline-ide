@@ -37,7 +37,7 @@ import { handleUpdateChannel, startPkgUpdate } from '#src/pkg-update-app.ts';
 import { bundleAt } from '#src/bundle.ts';
 import { readBuildSha } from '#src/build-id.ts';
 import { removeOldService } from '#src/old-service.ts';
-import { cliState, linkCli } from '#src/cli.ts';
+import { cliState, keepCliLinked, linkCli } from '#src/cli.ts';
 
 const env = (k: string) => process.env[`HANDLINE_${k}`];
 /** The same rule the daemon uses: the environment's, else ~/.handline. */
@@ -173,13 +173,27 @@ function handleConnection(origin: string, own: Own, f?: Follower): void {
   );
 }
 
-/** The Settings row that links `hl` into ~/.local/bin, to the one inside the bundle: when the app moves, the row shows it unlinked and links it again. */
-function handleCli(origin: string): void {
+/** `hl` in ~/.local/bin, linked to the one inside the bundle: at each start of the bundle's daemon (a launch, an update's relaunch),
+ * and by the Settings row. */
+function handleCli(origin: string, own: Own): void {
   const cliDir = path.join(os.homedir(), '.local', 'bin');
   const hl = carried?.hl ?? null;
   const cli = new Cli(origin, { state: () => cliState(hl, cliDir), link: () => hl && linkCli(hl, cliDir) });
   ipcMain.handle(CHANNELS.cli, (e) => cli.state(e));
   ipcMain.handle(CHANNELS.linkCli, (e) => cli.link(e));
+  own.onDaemon(() => {
+    void own.keptBuild().then((daemon) => {
+      const line = keepCliLinked({
+        bundle: carried,
+        handlined: env('HANDLINED'),
+        ownHome: path.resolve(home) === path.join(os.homedir(), '.handline'),
+        daemon,
+        app: runningBuild,
+        dir: cliDir,
+      });
+      if (line) own.note(line);
+    });
+  });
 }
 
 function handleDevices(origin: string): void {
@@ -357,7 +371,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       follow: f && (() => trayFollow(f)),
     });
     handleConnection(origin, own, f);
-    handleCli(origin);
+    handleCli(origin, own);
     ipcMain.handle(CHANNELS.screen, (e, arg) => page.screen(e, arg));
     ipcMain.handle(CHANNELS.unsent, (e, arg) => page.setUnsent(e, arg));
     handlePreview(origin);

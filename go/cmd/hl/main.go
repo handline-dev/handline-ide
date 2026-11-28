@@ -58,6 +58,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, why)
 		os.Exit(1)
 	}
+	watchSkew(c, argv[0], os.Stderr)
 	if code, ok := run(c, argv[1:]); ok {
 		os.Exit(code)
 	}

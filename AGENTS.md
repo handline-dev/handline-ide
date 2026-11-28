@@ -179,7 +179,8 @@ agent from the daemon's database; this file does not repeat them.
 - Local runs: a scratch daemon home needs a short path (a unix socket path over about 104 characters fails with
   `bind: invalid argument`). A port may be another agent's: check `lsof -iTCP:<port> -sTCP:LISTEN` first. Moving an
   account folder logs it out (its Keychain login is keyed by the folder's path).
-- The live daemon is the app's: starting the app resets its checkout to main and rebuilds, so never swap a binary by
+- The live daemon is the app's: an installed app runs the handlined and hl it carries and points `~/.local/bin/hl` at
+  that hl at start (only a follow-main run, `pnpm app`, moves its checkout to main and rebuilds, when the person says yes), so never swap a binary by
   hand. A change to a path or name baked into code rebuilds hl and handlined and greps each binary for the old name.
 - Contract: edit `contract/spec/*.json`, then `python3 contract/generate.py`; never hand-edit a generated file.
 - Web: with React Compiler on, read changing state only through a hook's return value, or it goes stale silently.

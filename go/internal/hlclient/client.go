@@ -65,6 +65,8 @@ type Client struct {
 	// As is the name hello gives, Name when empty; Deadline a call's, DeadlineOf the method when zero.
 	As       string
 	Deadline time.Duration
+	// OnHello, when set, is told the daemon's build from each call's hello.
+	OnHello func(daemon string)
 	// note is what the next hello carries for the daemon to record (NoteVerbChain); it goes once.
 	note map[string]any
 }
@@ -228,6 +230,14 @@ func (c *Client) Call(method string, params map[string]any) (map[string]any, err
 		// An error on the connection, the hello or the call ends the call: no answer follows it.
 		if err := r.err(); err != nil && (r.ID == connID || r.ID == helloID || r.ID == callID) {
 			return nil, err
+		}
+		if r.ID == helloID && c.OnHello != nil {
+			var hi struct {
+				Daemon string `json:"daemon"`
+			}
+			if json.Unmarshal(r.Result, &hi) == nil {
+				c.OnHello(hi.Daemon)
+			}
 		}
 		if r.ID == want {
 			var res map[string]any

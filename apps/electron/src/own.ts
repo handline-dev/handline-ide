@@ -133,6 +133,10 @@ export interface Own {
   /** The daemon as the tray shows it, its changes, and a Start. */
   daemon(): ShellDaemon;
   onDaemon(f: () => void): void;
+  /** The build of the daemon this app keeps running; null while it keeps none. */
+  keptBuild(): Promise<string | null>;
+  /** One line of the app's own in daemon.log. */
+  note(line: string): void;
   startDaemon(): void;
   /** Stops this Mac's daemon; rejects with the reason when this app does not run it or it did not stop. */
   stopDaemon(): Promise<void>;
@@ -349,6 +353,8 @@ export function ownDaemon(o: {
     restartDaemon,
     daemon: () => ({ state: owner.state, reason: owner.reason, canStart: true, pathTimedOut: pathTimedOut(o.home) }),
     onDaemon: (f) => owner.onChange(f),
+    keptBuild: async () => (mine && owner.state === 'running' ? daemonBuild(o.socket) : null),
+    note: (line) => fs.writeSync(log, `${new Date().toISOString()} app: ${line}\n`),
     startDaemon: () => void owner.start(),
     stopDaemon: () => stopOwn(owner, mine),
     running: () => mine && owner.state === 'running',
