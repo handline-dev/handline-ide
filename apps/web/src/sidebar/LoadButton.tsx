@@ -7,6 +7,8 @@ import { useState, type RefObject } from 'react';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
+import { HoverCard } from '#src/ui/HoverCard.tsx';
+import type { Methods } from '@handline/client';
 
 /** How often the open list reads: about the daemon's own sampling. */
 const EVERY_MS = 5000;
@@ -43,12 +45,20 @@ function LoadList() {
   if (!load) return <p className="w-80 px-2 py-1.5 text-sm text-muted">Reading…</p>;
   const m = load.machine;
   const rows = byLoad(load.agents ?? []);
+  const cores = Math.max(1, m.cores);
+  const groups = [
+    { key: 'Handline', g: load.handline },
+    { key: 'Other', g: load.other },
+  ].filter((x) => !!x.g);
+  // The top line is the daemon's sum of the rows under it (agents, Handline, the rest), so they add up.
+  const cpu = load.total.cpu_pct / cores;
+  const rss = load.total.rss_bytes;
   return (
-    <div className="flex max-h-96 w-80 flex-col overflow-y-auto">
+    <div className="flex max-h-96 w-80 flex-col">
       <p className="flex justify-between px-2 pb-1.5 text-xs text-muted">
         <span>This Mac</span>
         <span className="tabular-nums">
-          CPU {pct(m.load_per_core * 100)} · {bytesText(m.ram_used_bytes)} of {bytesText(m.ram_total_bytes)}
+          CPU {pct(cpu)} · {bytesText(rss)} of {bytesText(m.ram_total_bytes)}
         </span>
       </p>
       {rows.length > 0 && (
@@ -59,10 +69,44 @@ function LoadList() {
         </p>
       )}
       {rows.length === 0 && <p className="px-2 py-1.5 text-sm text-muted">No agent is running.</p>}
-      {rows.map((r) => (
-        <Row key={r.agent} agent={r.agent} cpu={r.cpu_pct / Math.max(1, m.cores)} rss={r.rss_bytes} />
+      {/* The agents scroll; Handline and the rest stay in view under them. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {rows.map((r) => (
+          <Row key={r.agent} agent={r.agent} cpu={r.cpu_pct / cores} rss={r.rss_bytes} />
+        ))}
+      </div>
+      {groups.map(({ key, g }) => (
+        <GroupRow key={key} name={key} cores={cores} group={g!} />
       ))}
     </div>
+  );
+}
+
+type Group = NonNullable<NonNullable<Methods['load.get']['result']>['handline']>;
+
+/** Handline's own processes, or the rest of the Mac: its sums, and its heaviest processes on hover. */
+function GroupRow({ name, cores, group }: { name: string; cores: number; group: Group }) {
+  return (
+    <HoverCard
+      side="right"
+      trigger={
+        <div className="flex items-center gap-3 border-t border-border px-2 py-1.5 text-sm">
+          <span className="min-w-0 flex-1 truncate text-fg">{name}</span>
+          <span className="w-14 text-right tabular-nums text-muted">{pct(group.cpu_pct / cores)}</span>
+          <span className="w-16 text-right tabular-nums text-muted">{bytesText(group.rss_bytes)}</span>
+        </div>
+      }
+    >
+      <ul className="flex w-72 flex-col text-xs">
+        {group.top.slice(0, 8).map((p) => (
+          <li key={p.pid} className="flex gap-3 py-0.5">
+            <span className="min-w-0 flex-1 truncate font-mono">{p.command}</span>
+            <span className="w-10 text-right tabular-nums text-muted">{pct(p.cpu_pct / cores)}</span>
+            <span className="w-14 text-right tabular-nums text-muted">{bytesText(p.rss_bytes)}</span>
+          </li>
+        ))}
+      </ul>
+    </HoverCard>
   );
 }
 
