@@ -58,6 +58,9 @@ type client struct {
 	r *bufio.Reader
 }
 
+// hangWait bounds a wait for what must come: only a hang reaches it, so a loaded machine's slow answer still passes.
+const hangWait = 2 * time.Minute
+
 func dial(t *testing.T, d *Daemon) *client {
 	t.Helper()
 	c, err := net.Dial("unix", d.cfg.SocketFile)
@@ -70,7 +73,7 @@ func dial(t *testing.T, d *Daemon) *client {
 
 func (c *client) raw(t *testing.T, line string) map[string]any {
 	t.Helper()
-	c.c.SetDeadline(time.Now().Add(5 * time.Second))
+	c.c.SetDeadline(time.Now().Add(hangWait))
 	if _, err := c.c.Write([]byte(line + "\n")); err != nil {
 		t.Fatal(err)
 	}

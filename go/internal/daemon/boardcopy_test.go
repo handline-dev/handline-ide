@@ -74,7 +74,7 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 	}
 	began := time.Now()
 	for n := restored(); n != want; n = restored() {
-		if time.Since(began) > 10*time.Second {
+		if time.Since(began) > hangWait {
 			t.Fatalf("the runner's copy restores %d meta rows, the master has %d", n, want)
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -109,7 +109,7 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 	t.Cleanup(func() { joined.Forget(kimHome) })
 	os.MkdirAll(boardcopy.Dir(kimHome), 0o700) // as if it had held one
 	kims := start(kimHome, km)
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) { // on Off it takes no work: only its link counts
+	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) { // on Off it takes no work: only its link counts
 		if rn, _ := master.nodes.Runner(kimNode); rn != nil {
 			break
 		}

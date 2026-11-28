@@ -33,8 +33,10 @@ gates= fakes=
 nested="agentctl kit protocol data accounts taskboard scheduler"
 [ "${1:-}" = --gates ] && { gates=1; shift; }
 [ "${1:-}" = --fakes ] && { gates=1 fakes=1; shift; }
-race=()
-[ "${HANDLINE_GO_RACE:-}" = 1 ] && race=(-race)
+run=()
+[ "${HANDLINE_GO_RACE:-}" = 1 ] && run=(-race)
+# A package's whole run, bounded where only a hang reaches: a loaded machine runs a slow package past go test's 10 minutes.
+run+=(-timeout 30m)
 if [ -z "$gates" ]; then
     # A pattern under a nested module runs in that module, any other in the daemon's, and a flag goes to all; no pattern is all of each.
     main=() flags=() all=1
@@ -52,16 +54,16 @@ if [ -z "$gates" ]; then
     done
     [ -n "$all" ] && main=(./...)
     if [ ${#main[@]} -gt 0 ]; then
-        echo "tools/test-go.sh: go test ${race[*]} ${flags[*]} ${main[*]}" >&2
-        go test "${race[@]}" "${flags[@]}" "${main[@]}" || exit 1
+        echo "tools/test-go.sh: go test ${run[*]} ${flags[*]} ${main[*]}" >&2
+        go test "${run[@]}" "${flags[@]}" "${main[@]}" || exit 1
     fi
     for m in $nested; do
         pats=()
         [ -n "$all" ] && pats=(./...)
         for a in "$@"; do case "$a" in "./$m") pats+=(.) ;; "./$m/"*) pats+=(".${a#./$m}") ;; esac; done
         [ ${#pats[@]} -gt 0 ] || continue
-        echo "tools/test-go.sh: $m: go test ${race[*]} ${flags[*]} ${pats[*]}" >&2
-        (cd "$m" && GOWORK=off go test "${race[@]}" "${flags[@]}" "${pats[@]}") || exit 1
+        echo "tools/test-go.sh: $m: go test ${run[*]} ${flags[*]} ${pats[*]}" >&2
+        (cd "$m" && GOWORK=off go test "${run[@]}" "${flags[@]}" "${pats[@]}") || exit 1
     done
     protected_unchanged || exit 1
     exit 0
@@ -76,9 +78,9 @@ if [ -z "$fakes" ]; then
     for m in $nested; do (cd "$m" && GOWORK=off CGO_ENABLED=0 go build ./... && GOWORK=off go vet ./...) || exit 1; done
     GOWORK=off CGO_ENABLED=0 go build ./... || exit 1
 else
-    go test "${race[@]}" -tags fakes ./internal/layers || exit 1
-    (cd data && GOWORK=off go test "${race[@]}" -tags fakes ./agenthost) || exit 1
-    (cd agentctl && GOWORK=off go test "${race[@]}" -tags fakes ./term ./agent/...) || exit 1
+    go test "${run[@]}" -tags fakes ./internal/layers || exit 1
+    (cd data && GOWORK=off go test "${run[@]}" -tags fakes ./agenthost) || exit 1
+    (cd agentctl && GOWORK=off go test "${run[@]}" -tags fakes ./term ./agent/...) || exit 1
 fi
 
 # The conformance fixtures against the built binary. Until the harness is on main there is nothing to run.

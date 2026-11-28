@@ -148,7 +148,7 @@ func TestAPersonsEventReachesOnlyTheirConnections(t *testing.T) {
 		Data: map[string]any{"count": 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if m, ok := kim.next(5 * time.Second); !ok || !strings.Contains(fmt.Sprint(m), "for_you.opened") {
+	if m, ok := kim.next(hangWait); !ok || !strings.Contains(fmt.Sprint(m), "for_you.opened") {
 		t.Fatalf("Kim got %v", m)
 	}
 	if m, ok := owner.next(time.Second); ok {
@@ -319,7 +319,7 @@ func TestATasksEventCarriesEachPersonsOwnUnreadCount(t *testing.T) {
 	}
 	unread := func(c *wsClient) any {
 		t.Helper()
-		m, ok := c.next(5 * time.Second)
+		m, ok := c.next(hangWait)
 		if !ok {
 			t.Fatal("no tasks event")
 		}

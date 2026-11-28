@@ -22,6 +22,9 @@ type driver struct {
 	ops  []map[string]any
 }
 
+// hangWait bounds a wait for what must come: only a hang reaches it, so a loaded machine's slow answer still passes.
+const hangWait = 2 * time.Minute
+
 func newDriver(t *testing.T, pics ...string) *driver {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -132,7 +135,7 @@ func TestADeviceSendsAFrameOnlyWhenItChangesAndStopsAskingWhenStopped(t *testing
 	for range 3 {
 		select {
 		case <-seen:
-		case <-time.After(5 * time.Second):
+		case <-time.After(hangWait):
 			t.Fatal("no frame")
 		}
 	}
@@ -144,7 +147,7 @@ func TestADeviceSendsAFrameOnlyWhenItChangesAndStopsAskingWhenStopped(t *testing
 	mu.Unlock()
 	select {
 	case <-c.looped: // nothing asks for a frame once the loop is gone
-	case <-time.After(5 * time.Second):
+	case <-time.After(hangWait):
 		t.Fatal("the device is still asked for frames after Stop")
 	}
 }
@@ -159,7 +162,7 @@ func TestADeviceWhoseDriverIsGoneEnds(t *testing.T) {
 	d.l.Close()
 	select {
 	case <-ended:
-	case <-time.After(5 * time.Second):
+	case <-time.After(hangWait):
 		t.Fatal("a source whose driver went away did not end")
 	}
 	gone := make(chan struct{})
@@ -168,7 +171,7 @@ func TestADeviceWhoseDriverIsGoneEnds(t *testing.T) {
 	}
 	select {
 	case <-gone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(hangWait):
 		t.Fatal("a source started on a gone driver did not end")
 	}
 }
@@ -205,7 +208,7 @@ func TestAPersonsTouchesAndTypingGoThroughTheDriver(t *testing.T) {
 	}
 	want := []string{`{"op":"type","text":"x"}`, `{"op":"tap","x":100,"y":200}`, `{"op":"swipe","x1":200,"x2":200,"y1":700,"y2":300}`, `{"op":"type","text":"h"}`,
 		`{"op":"type","text":"\n"}`, `{"op":"type","text":"\b"}`, `{"op":"type","text":"hello"}`}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(hangWait)
 	for len(d.got()) < len(want) && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}

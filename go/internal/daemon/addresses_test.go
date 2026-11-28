@@ -138,7 +138,7 @@ func fetch(addr string, isTLS bool) (body, fp string, err error) {
 	defer conn.Close()
 	sum := sha256.Sum256(conn.ConnectionState().PeerCertificates[0].Raw)
 	fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", addr)
-	conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(hangWait))
 	b, _ := io.ReadAll(conn)
 	return string(b), hex.EncodeToString(sum[:]), nil
 }
@@ -224,7 +224,7 @@ func TestChosenHostsAreServedLiveTLSOnTheLANPlainOnTailscaleAndDroppedWhenGone(t
 	// loopback door is left, plain and listed nowhere.
 	serveOn(d)
 	d.net.relisten()
-	ws.SetReadDeadline(time.Now().Add(5 * time.Second))
+	ws.SetReadDeadline(time.Now().Add(hangWait))
 	if _, _, err := ws.ReadMessage(); err == nil || isTimeout(err) {
 		t.Fatalf("a connection through a dropped door stays open: %v", err)
 	}

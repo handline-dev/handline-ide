@@ -23,8 +23,12 @@ import (
 	"github.com/handline/handline/go/kit/protected"
 )
 
-// JoinWait is how long a start waits for a daemon's socket, and for the master to list a joined runner.
-const JoinWait = 10 * time.Second
+// JoinWait is how long a start waits for a daemon's socket, and for the master to list a joined runner: only a hang reaches it, so
+// a start on a loaded machine still comes up.
+const JoinWait = 2 * time.Minute
+
+// StopWait is how long a stop waits for a signalled daemon to go before it kills it.
+const StopWait = 10 * time.Second
 
 // Opts are a cluster's choices.
 type Opts struct {
@@ -218,10 +222,20 @@ func (n *Node) waitUp() error {
 	for {
 		if _, err := n.Call("hello", nil); err == nil {
 			return nil
-		} else if time.Now().After(end) {
+		} else if n.ended() || time.Now().After(end) {
 			return fmt.Errorf("%s did not come up: %v (log %s)", n.Name, err, n.Log())
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// ended is whether the daemon this process started has exited.
+func (n *Node) ended() bool {
+	select {
+	case <-n.exited:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -296,7 +310,7 @@ func (n *Node) signal(sig syscall.Signal) error {
 // Stop ends the daemon as a quit does (SIGTERM) and waits for it.
 func (n *Node) Stop() error { return n.end(syscall.SIGTERM) }
 
-// end signals the daemon's process group (its own, so what it started goes too) and waits for it to go, killing it past JoinWait.
+// end signals the daemon's process group (its own, so what it started goes too) and waits for it to go, killing it past StopWait.
 func (n *Node) end(sig syscall.Signal) error {
 	pid := n.pid()
 	if pid != 0 {
@@ -319,17 +333,17 @@ func (n *Node) end(sig syscall.Signal) error {
 	return nil
 }
 
-// gone is whether pid ended within JoinWait.
+// gone is whether pid ended within StopWait.
 func (n *Node) gone(pid int) bool {
 	if n.cmd != nil {
 		select {
 		case <-n.exited:
 			return true
-		case <-time.After(JoinWait):
+		case <-time.After(StopWait):
 			return false
 		}
 	}
-	for end := time.Now().Add(JoinWait); n.isOurs(pid); time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(StopWait); n.isOurs(pid); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(end) {
 			return false
 		}

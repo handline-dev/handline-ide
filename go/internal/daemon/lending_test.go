@@ -244,7 +244,7 @@ func TestDeviceSetMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.
 	// device.changed is live; nodes.changed comes from the watcher's next look at the board. That each comes once is
 	// TestASubscribeReplacesTheConnectionsSubscriptionsItCovers's (data/stream).
 	seen := map[string]int{}
-	for end := time.Now().Add(15 * time.Second); seen["nodes.changed"] == 0 || seen["device.changed"] == 0; {
+	for end := time.Now().Add(hangWait); seen["nodes.changed"] == 0 || seen["device.changed"] == 0; {
 		m, ok := c.next(time.Until(end))
 		if !ok {
 			t.Fatalf("after device.set: %v", seen)

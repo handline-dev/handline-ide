@@ -27,7 +27,8 @@ import generate  # this folder's: load() joins contract/spec/
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE / "fixtures"
-TIMEOUT_S = 5.0
+# A reply's wait: only a hang reaches it, so a loaded machine's slow reply still passes.
+TIMEOUT_S = 120.0
 NOTICE_WAIT_S = 1.0
 TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "object": dict, "array": list, "null": type(None)}
 TIMESTAMP = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$")
@@ -257,9 +258,9 @@ class Connection:
             check_envelope(msg, True)
             self.notices.append(msg)
 
-    def closed(self) -> bool:
+    def closed(self, wait: float) -> bool:
         try:
-            return self.read_line(NOTICE_WAIT_S) is None
+            return self.read_line(wait) is None
         except (socket.timeout, ConnectionError):
             return False
 
@@ -355,7 +356,7 @@ def run_fixture(fx: dict, sockets: dict, vars_: dict, methods: set | None = None
                     if "result" not in step and "error" not in step and rid is not None:
                         conn.sent.add(rid)
                 if "closed" in step:
-                    if conn.closed() != step["closed"]:
+                    if conn.closed(TIMEOUT_S if step["closed"] else NOTICE_WAIT_S) != step["closed"]:
                         raise Mismatch(f"connection closed should be {step['closed']}")
                 if "result" in step or "error" in step:
                     reply = conn.reply_to(rid, step.get("within_s", TIMEOUT_S))

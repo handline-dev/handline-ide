@@ -87,7 +87,7 @@ func TestARunnerGetsEveryWorkspacesRepoWhenItLinksAndWhenOneIsAdded(t *testing.T
 	}
 	until := func(ws, state string) {
 		t.Helper()
-		for end := time.Now().Add(20 * time.Second); states()[ws] != state; time.Sleep(50 * time.Millisecond) {
+		for end := time.Now().Add(hangWait); states()[ws] != state; time.Sleep(50 * time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatalf("%s never %s on the runner: %v", ws, state, states())
 			}
@@ -109,7 +109,7 @@ func TestARunnerGetsEveryWorkspacesRepoWhenItLinksAndWhenOneIsAdded(t *testing.T
 	until(web, projects.Cloned)
 
 	r.Close()
-	for end := time.Now().Add(10 * time.Second); len(master.nodes.Linked()) != 0; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); len(master.nodes.Linked()) != 0; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the runner's link never ended")
 		}
@@ -155,7 +155,7 @@ func TestACommitInAnAgentsWorktreeOnARunnerIsPushed(t *testing.T) {
 		t.Fatal(err)
 	}
 	var made, pushed string
-	for end := time.Now().Add(20 * time.Second); made == "" || pushed != made; time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(hangWait); made == "" || pushed != made; time.Sleep(100 * time.Millisecond) {
 		b, _ := os.ReadFile(filepath.Join(home, "made"))
 		made = strings.TrimSpace(string(b))
 		out, _ := exec.Command("git", "-C", bare, "rev-parse", "--verify", "--quiet", "refs/heads/bob").Output()
