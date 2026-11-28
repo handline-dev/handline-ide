@@ -12,6 +12,7 @@ var usages = map[string][2]string{
 	"lesson":   {`hl lesson add "<what to do differently>" --task T<n> [--about founder --said <comment|msg>]   |   hl lesson merge <id> <id>... "<one lesson for them>" [--about founder --said <comment|msg>]   |   hl lesson list [<agent>|founder]`, `hl lesson add "show the screen in both themes" --task T12`}, // local-ref-ok: the usage example
 	"prefs":    {`hl prefs [agent]`, `hl prefs ui`},
 	"team":     {`hl team [--agent <name>]`, `hl team`},
+	"agent":    {`hl agent <name|workspace/name>`, `hl agent ui-2`},
 	"browser": {`hl browser <verb>, a target being a ref from read --tree (e12) or a CSS selector:
   open <url> [--show]                  load a page; --show shows the window
   read [--tree]                        the visible text, or the elements with their refs

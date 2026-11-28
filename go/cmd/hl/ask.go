@@ -416,7 +416,8 @@ func seatsAtWork(lines map[string]map[string]any) map[string]string {
 	return out
 }
 
-// doing is one line on what an agent is doing, from its agents.list status line ("?" when the daemon gave none).
+// doing is one line on what an agent is doing, from its agents.list status line ("?" when the daemon gave none): its now line, then
+// what waits for it.
 func doing(line map[string]any) string {
 	if line == nil {
 		return "?"
@@ -427,10 +428,7 @@ func doing(line map[string]any) string {
 	if line["started"] != true {
 		return "never started"
 	}
-	state := str(line, "screen_word")
-	if d := str(line, "screen_detail"); d != "" {
-		state += " " + textsafe.Oneline(d)
-	}
+	state := nowLine(line, time.Now().Unix())
 	if n := num(line, "unreached"); n != 0 {
 		state += fmt.Sprintf(" · %d waiting", n)
 	}
@@ -443,7 +441,7 @@ func doing(line map[string]any) string {
 	if w := str(line, "wake_wait_reason"); w != "" {
 		state += " · " + textsafe.Oneline(w)
 	}
-	if line["has_terminal"] != true {
+	if st, _ := line["status"].(obj); line["has_terminal"] != true && str(st, "state") != "off" { // off says no terminal
 		state += " · no terminal yet"
 	}
 	return state

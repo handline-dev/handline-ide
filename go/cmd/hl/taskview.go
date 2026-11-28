@@ -102,6 +102,15 @@ func taskShow(c *hlclient.Client, args []string) (int, bool) {
 	if err != nil {
 		return readFailed(err, fmt.Sprintf("T%d", tid)), true
 	}
+	if s := str(t, "state"); s != "done" && s != "discarded" && str(t, "to") != "" {
+		if v, err := c.Call("agent.get", obj{"agent": str(t, "to")}); err == nil { // a person holds it, or the read failed: no line
+			line := nowLine(v, time.Now().Unix())
+			if on, _ := v["task"].(obj); on != nil && num(on, "id") != int64(tid) { // what it does now is for another task
+				line = fmt.Sprintf("on T%d: %s", num(on, "id"), line)
+			}
+			t[holderNowKey] = line
+		}
+	}
 	// Titles, briefs and notes are other agents' text.
 	fmt.Println(textsafe.Text(strings.Join(detailLines(t, float64(time.Now().UnixNano())/1e9, c.Home), "\n")))
 	return 0, true
@@ -216,6 +225,9 @@ func detailLines(t obj, now float64, home string) []string {
 	return out
 }
 
+// holderNowKey is where taskShow puts the holder's now line in the task it read; no wire member has the name.
+const holderNowKey = "hl:holder_now"
+
 // nowLines is where the task stands, ahead of its history: who holds it and whose turn it is, the open question by its comment,
 // the founder's comments since it (since the holder's last comment when none is open), and the open child tasks and blockers.
 func nowLines(t obj) []string {
@@ -224,6 +236,9 @@ func nowLines(t obj) []string {
 		acting = holder
 	}
 	out := []string{"", "now", "  holder " + holder + "   turn " + acting}
+	if line := str(t, holderNowKey); line != "" {
+		out = append(out, "  "+holder+" now: "+line)
+	}
 	var asked int64 // the comment the founder's comments are counted from
 	if turns := list(t, "turns"); len(turns) > 0 {
 		top := turns[len(turns)-1]
