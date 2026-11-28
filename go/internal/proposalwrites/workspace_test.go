@@ -248,13 +248,13 @@ func TestWorkspaceSetSetsItsSessionMode(t *testing.T) {
 		r.db.QueryRow("SELECT session_mode FROM workspaces WHERE name = 'bob'").Scan(&v)
 		return v
 	}
-	if mode() != "terminal" {
+	if mode() != "chat" {
 		t.Fatalf("the default: %q", mode())
 	}
-	if m := r.call("workspace.set", `{"workspace":"bob","session_mode":"chat","request_id":"m1"}`); m["result"] == nil || mode() != "chat" {
+	if m := r.call("workspace.set", `{"workspace":"bob","session_mode":"terminal","request_id":"m1"}`); m["result"] == nil || mode() != "terminal" {
 		t.Fatalf("%v %q", m, mode())
 	}
-	if m := r.call("workspace.set", `{"workspace":"bob","session_mode":"tty","request_id":"m2"}`); m["error"] == nil || mode() != "chat" {
+	if m := r.call("workspace.set", `{"workspace":"bob","session_mode":"tty","request_id":"m2"}`); m["error"] == nil || mode() != "terminal" {
 		t.Fatalf("%v %q", m, mode())
 	}
 }

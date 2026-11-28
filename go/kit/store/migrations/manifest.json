@@ -293,5 +293,10 @@
   "version": 158,
   "name": "agent_restart_reclaimed",
   "additive": true
+ },
+ {
+  "version": 159,
+  "name": "chat_by_default",
+  "additive": false
  }
 ]

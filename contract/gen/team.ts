@@ -155,7 +155,7 @@ export type Workspace = {
   next_lead: string | null;
   /** Every folder of the workspace, the default first. Each agent works in one of them (agents.list folder) and reads the others. */
   folders: WorkspaceFolder[];
-  /** How its agents' sessions run unless an agent's own session_mode says: terminal or chat. */
+  /** How its agents' sessions run unless an agent's own session_mode says: terminal or chat; chat for a new workspace. */
   session_mode: "terminal" | "chat";
 };
 

@@ -107,7 +107,7 @@ export class FakeWorkspaces {
 
   /** The session_mode of the workspace agent key belongs to. */
   modeOf(key: string): Workspace['session_mode'] {
-    return this.modes.get(segment(key)) ?? 'terminal';
+    return this.modes.get(segment(key)) ?? 'chat';
   }
 
   /** The name agent.create gives an agent of workspace (key or name) when none is typed: the first plain name free there, else ada-2, ada-3 and so on. */
