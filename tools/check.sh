@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Every check CI runs, as named groups; CI's jobs only set up and call `tools/check.sh --group <name>`, so local green is CI green.
-# Usage: tools/check.sh [--group apps|files|go|contract|fakes|secrets|app-smoke] [--shard <go-shard.sh name>] [--plan] [<base>]  (base: main)
+# Usage: tools/check.sh [--group apps|files|go|contract|fakes|secrets|app-smoke] [--shard <go-shard.sh name>] [--plan] [<base>]
+# (base: origin/main when it exists, else main). The last line is `check.sh: PASS` or `check.sh: FAIL <groups>`.
+# A local run with no group does the quick checks first (files, lint of the changed files, duplicate code, layers) and stops there when one
+# fails, before the long suites; CHECK_ALL=1 runs everything anyway.
+
 # No group runs all of them on the change against <base>; Go groups run for a change outside docs/ and design/. go tests only the modules
 # tools/go-modules.py selects (a shard of another module says so and passes); without --shard, the packages the change reaches in them
 # (CHECK_FULL=1: all). --plan prints kind=<none|docs|go> and apps=<no|app-data|turbo>, runs nothing.
@@ -15,7 +19,9 @@ while [ $# -gt 0 ]; do
         *) break ;;
     esac
 done
-base="${1:-main}"
+if [ $# -ge 1 ]; then base="$1"
+elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main
+else base=main; fi
 case "$group" in ""|apps|files|go|contract|fakes|secrets|app-smoke) ;; *) echo "tools/check.sh: no group '$group'" >&2; exit 2 ;; esac
 needs_node() { [ -d node_modules ] || { echo "tools/check.sh: no node_modules for the $1 checks: run  pnpm install --frozen-lockfile" >&2; return 1; }; }
 # A step's output only when it fails.
@@ -39,6 +45,11 @@ case "$kind" in go) grep -qE '^(apps|web|packages)/|^(package\.json|pnpm-lock\.y
 if [ "${GITHUB_EVENT_NAME:-}" = push ]; then kind=go; [ "$apps" = turbo ] || apps=no; fi
 [ -z "${CHECK_FULL:-}" ] || kind=go # the whole Go suite, even with nothing changed (the nightly run)
 if [ -n "$plan" ]; then printf 'kind=%s\napps=%s\n' "$kind" "$apps"; exit 0; fi
+
+failed=()
+fail() { case " ${failed[*]:-} " in *" $1 "*) ;; *) failed+=("$1") ;; esac; }
+# The last line, whatever ended the run.
+trap 'c=$?; if [ "$c" = 0 ] && [ ${#failed[@]} = 0 ]; then echo "check.sh: PASS" >&2; else echo "check.sh: FAIL ${failed[*]:-setup}" >&2; [ "$c" != 0 ] || c=1; fi; exit "$c"' EXIT
 
 # A local run needs disk (a Go build is gigabytes). CHECK_MIN_FREE_GB (default 5) is the free space under which it does not start.
 if [ "$kind" = go ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
@@ -66,6 +77,26 @@ group_apps() {
         return "$r"
     elif [ "$apps" = app-data ]; then pnpm --dir packages/app-data test
     else echo "no app change: the app checks are not run" >&2; fi
+}
+
+# eslint on the changed app and package files only: max-lines and the rest fail in seconds, not at the end of turbo.
+quick_lint() {
+    [ "$apps" = turbo ] || return 0
+    needs_node lint || return 1
+    local r=0 dir files
+    for dir in $(git diff --name-only --no-renames --diff-filter=AM "$base...HEAD" | grep -E '^(apps|packages)/[^/]+/.*\.(ts|tsx|js|mjs)$' | cut -d/ -f1-2 | sort -u); do
+        [ -f "$dir/eslint.config.js" ] || [ -f "$dir/eslint.config.mjs" ] || continue
+        files="$(git diff --name-only --no-renames --diff-filter=AM "$base...HEAD" -- "$dir" | grep -E '\.(ts|tsx|js|mjs)$' | sed "s|^$dir/||")"
+        # shellcheck disable=SC2086
+        (cd "$dir" && pnpm exec eslint $files) || r=1
+    done
+    return "$r"
+}
+quick_go() {
+    local r=0
+    tools/check-go-dupl.sh || r=1
+    gotest ./internal/layers || r=1
+    return "$r"
 }
 
 group_files() {
@@ -152,18 +183,26 @@ if golike; then
         trap 'stopped 130' INT; trap 'stopped 143' TERM; trap 'stopped 129' HUP
     fi
 fi
-rc=0
 if [ "$kind" = none ]; then echo "nothing changed against $base: no tests to run" >&2; fi
-want secrets && { group_secrets || rc=1; }
+want secrets && { group_secrets || fail secrets; }
 if [ "$group" = app-smoke ] || { [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ "$(uname -s)" = Darwin ] &&
     grep -qE '^apps/electron/src/(main|owner|own|follow|follow-app|leftovers|relaunch|window-place)\.ts$|^apps/electron/(launch|build)\.ts$|^tools/app-smoke\.mjs$' <<< "$changed"; }; then
-    group_smoke || rc=1
+    group_smoke || fail app-smoke
 fi
-want files && { group_files || rc=1; }
-[ "$kind" = go ] && want apps && { group_apps || rc=1; }
-if [ "$kind" = docs ] && [ -z "$group" ]; then echo "documentation only: the suite is not run" >&2; fi
-[ "$kind" = go ] && want contract && { group_contract || rc=1; }
-[ "$kind" = go ] && want go && { group_go || rc=1; }
-[ "$kind" = go ] && want fakes && { group_fakes || rc=1; }
-[ -n "${run:-}" ] && { tools/leakcheck.py end "$run" || rc=1; }
-exit "$rc"
+want files && { group_files || fail files; }
+if [ -z "$group" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${CHECK_ALL:-}" ] && [ "$kind" = go ] && [ ${#failed[@]} = 0 ]; then
+    quick_lint || fail apps
+    [ "$apps" != turbo ] || tools/dupes.sh || fail apps
+    [ ${#failed[@]} != 0 ] || quick_go || fail go
+fi
+if [ ${#failed[@]} != 0 ] && [ -z "$group" ] && [ -z "${CHECK_ALL:-}" ]; then
+    echo "check.sh: a quick check failed: the long suites are not run (CHECK_ALL=1 runs them anyway)" >&2
+else
+    [ "$kind" = go ] && want apps && { group_apps || fail apps; }
+    if [ "$kind" = docs ] && [ -z "$group" ]; then echo "documentation only: the suite is not run" >&2; fi
+    [ "$kind" = go ] && want contract && { group_contract || fail contract; }
+    [ "$kind" = go ] && want go && { group_go || fail go; }
+    [ "$kind" = go ] && want fakes && { group_fakes || fail fakes; }
+fi
+[ -n "${run:-}" ] && { tools/leakcheck.py end "$run" || fail leakcheck; }
+[ ${#failed[@]} = 0 ]

@@ -160,10 +160,9 @@ agent from the daemon's database; this file does not repeat them.
   `origin/main`, which reverts what landed since. Before every push, `git diff --stat origin/main...HEAD`
   lists only your files. Commit before any `git checkout -- <file>` (restoring a mutant, a before picture): it wipes
   uncommitted edits. Add files by name, so a leftover probe test is not swept in.
-- Pass `origin/main` to `tools/check.sh` (it defaults to local `main`). Judge it by its own exit code with the
-  log in a file (`> log 2>&1; rc=$?`), never through a pipe, `tail` or a trailing `echo`: zsh has no `PIPESTATUS`, and a
-  wrapper exits 0. An exit 1 with every test passing is Prettier (`[warn]` in
-  the log) or a typecheck (`Failed: ...#typecheck`).
+- `tools/check.sh` compares to `origin/main` by default and ends with `check.sh: PASS` or `check.sh: FAIL <groups>`; read that line
+  (`> log 2>&1; rc=$?`, then the log's last line), never the exit code of a pipe. The quick checks run first and stop the run when one
+  fails; `CHECK_ALL=1` runs all.
 - Go: `go test ./...` in go/ skips the nested modules (each `go/*/go.mod`); `tools/test-go.sh` tests each, and a
   nested module cannot import the daemon's module (go/). Never `go clean` the shared build cache; on `could not import ... go-build ...
   no such file`, rerun with a private `GOCACHE`. A Go test binary that links `go/kit/paths` drops an inherited
