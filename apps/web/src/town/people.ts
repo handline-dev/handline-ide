@@ -34,6 +34,8 @@ type Pose = (typeof POSES)[number];
 
 /** How far a seated person's head stands over its chair's top, in picture pixels: low enough to leave the screen in view. */
 export const OVER_CHAIR = 17;
+/** The underside of a desk chair's seat, in metres. */
+const CHAIR_SEAT_UNDER = 0.2;
 /** How high the feet of one turned to the camera on a desk chair hang, in metres: under the seat, with the legs down. */
 const CHAIR_SEAT = 0.1;
 /** How high a sofa sitter's feet hang, in metres: low, so it sits down in the cushion with its legs down its front. */
@@ -45,8 +47,8 @@ export type Box = { x: number; y: number; w: number; h: number };
 export type Spot = Box & { person: Person; at: [number, number]; face?: 'up' };
 /** A person's name, centred on x with its top at y. */
 export type Name = { person: Person; x: number; y: number };
-/** A person drawn: its cell of the sheet (`col`, `row`) in `box`, the room's nearer pixels to lay over it as an image in `front`, and how
- *  far into the room it is (`z`), so the founder walks in front of or behind it. One at its desk turns on `neck`, at its chair's top. */
+/** A person drawn: its cell of the sheet (`col`, `row`) in `box`, the room's nearer pixels to lay over it as an image in `front`, how
+ *  far into the room it is (`z`), so the founder walks in front of or behind it, and the picture row it ends at (`cut`), if not its box's. */
 export type Figure = {
   person: Person;
   col: number;
@@ -54,7 +56,7 @@ export type Figure = {
   box: Box;
   z: number;
   front?: { url: string } & Box;
-  neck?: [number, number];
+  cut?: number;
 };
 /** Where a mark over a person goes: the middle of its head's top, or of its chair's when nobody sits at its desk. */
 export type Head = { key: string; x: number; y: number };
@@ -209,8 +211,9 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
         chair.y - OVER_CHAIR + tall,
         (i) => frame.meta[pic.id[i]]?.tag === tag || pic.depth[i] < near - 0.05,
       );
+      // Seen from behind, its legs are under the desk: nothing of it shows below its seat, between the chair's legs.
       const figure = cast.figures.at(-1);
-      if (figure) figure.neck = [seen.x + seen.w / 2, seen.y + OVER_CHAIR];
+      if (figure) figure.cut = frame.toPixel(place.x, CHAIR_SEAT_UNDER, place.z + 0.08)[1];
       if (p.activity === 'you') cast.bubbles.push({ key: p.key, x: seen.x + seen.w - 8, y: seen.y - 6, w: BUBBLE_PX, h: BUBBLE_PX });
       cast.names.push({ person: p, x: chair.x + chair.w / 2, y: chair.y + chair.h + 1 });
       continue;
