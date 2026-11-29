@@ -1,6 +1,6 @@
-// The desktop shell's update, its own place in the status bar: Restart to update once it is built, the step while it builds, Try again after a failure.
+// The desktop shell's update, its own place in the status bar: a newer version with what it changes and Update, its progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core';
-import { RotateCw } from 'lucide-react';
+import { LoaderCircle, RotateCw } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Popover } from '#src/ui/Popover.tsx';
 import { shell } from '#src/shell.ts';
@@ -14,13 +14,54 @@ export function useShellUpdate(): ShellUpdate | null {
 
 export const updateReady = (u: ShellUpdate | null) => u?.phase === 'ready' || u?.phase === 'later';
 
-/** The update's line in its popover. */
+/** The update in its popover. An offer (a version) says what it changes before anything is downloaded; its Update button stays, busy with
+ *  the download's percent, until the app restarts. A build made under a running app has no version: Restart now. */
 export function UpdateRow({ u }: { u: ShellUpdate }) {
   const act = (what: 'restart' | 'retry' | 'details') =>
     void shell()
       ?.updateAct?.(what)
       .catch(() => {});
   const ready = updateReady(u);
+  if (!u.version) return <BuildRow u={u} act={act} ready={ready} />;
+  const busy = u.phase === 'preparing';
+  const failed = u.phase === 'failed';
+  const label = busy
+    ? u.step === 'Downloading'
+      ? `Downloading ${Math.round(u.fraction * 100)}%`
+      : u.step || 'Updating'
+    : failed
+      ? 'Try again'
+      : 'Update';
+  return (
+    <div className="flex flex-col gap-2 px-2">
+      <p className="font-medium text-fg">Handline {u.version}</p>
+      {u.notes.length > 0 && (
+        <ul className="max-h-48 list-disc overflow-y-auto pl-4 text-muted">
+          {u.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted">Agents keep running during the update</p>
+      {failed && (
+        <p role="alert" className="text-xs text-danger">
+          {u.reason}
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => act(failed ? 'retry' : 'restart')}
+        className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs text-accent-fg enabled:hover:opacity-90 disabled:opacity-70"
+      >
+        {busy && <LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" />}
+        <span className="tabular-nums">{label}</span>
+      </button>
+    </div>
+  );
+}
+
+function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | 'retry' | 'details') => void; ready: boolean }) {
   const line = ready
     ? 'A Handline update is ready.'
     : u.phase === 'failed'
@@ -66,7 +107,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLElement | null> }) {
       trigger={
         <button type="button" className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`} aria-label="Handline update">
           <RotateCw size={14} />
-          {ready && <span>Update</span>}
+          {(ready || !!u.version) && <span>Update</span>}
         </button>
       }
     >
