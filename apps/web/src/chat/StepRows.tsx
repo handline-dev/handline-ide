@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
-import { Markdown } from '#src/ui/Markdown.tsx';
+import { plainLine } from '@handline/app-core';
 import { StepGroup, folds, verb } from '#src/chat/StepGroup.tsx';
 
 /** A Chat agent's turn, which has no terminal to look at: each step on its own line as it lands, and a click opens what it did. A
@@ -15,7 +15,7 @@ export function StepRows({ items, extra = NONE }: { items: TranscriptItem[]; ext
   for (const i of items) if (i.parent != null && ids.has(i.parent)) under.set(i.parent, [...(under.get(i.parent) ?? []), i]);
   const top = items.filter((i) => i.parent == null || !ids.has(i.parent));
   return (
-    <div className="mb-8 flex w-full max-w-150 min-w-0 flex-col gap-0.5 text-sm">
+    <div className="mb-8 flex w-full max-w-150 min-w-0 flex-col gap-3 text-sm">
       <Folded items={top} under={under} extra={extra} />
     </div>
   );
@@ -32,7 +32,7 @@ function Folded({ items, under, extra }: { items: TranscriptItem[]; under: Map<n
     else parts.push([i]);
   }
   return parts.map((p) =>
-    p.some((i) => folds(i) && i.kind !== 'reply') ? (
+    p.every((i) => i.kind === 'reply') ? null : folds(p[0]!) ? (
       <StepGroup key={p[0]!.id} items={p} rows={<Rows items={p} under={under} extra={extra} />} />
     ) : (
       <Rows key={p[0]!.id} items={p} under={under} extra={extra} />
@@ -48,7 +48,7 @@ function Rows({ items, under, extra = NONE }: { items: TranscriptItem[]; under: 
 }
 
 function Said({ text }: { text?: string }) {
-  return text ? <div className="min-w-0 py-1 text-muted">{<Markdown text={text} />}</div> : null;
+  return text ? <div className="min-w-0 truncate py-0.5 text-muted">{plainLine(text.trim().split('\n')[0] ?? '')}</div> : null;
 }
 
 function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]; under: Map<number, TranscriptItem[]> }) {
