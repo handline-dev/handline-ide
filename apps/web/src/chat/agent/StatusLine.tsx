@@ -27,16 +27,15 @@ export function StatusLine({ agent }: { agent: string }) {
   );
 }
 
-/** While the agent has a screen open (its browser, its simulator): opens it as a tab; marked while the agent uses it. */
+/** While the agent has a screen open (its browser, its simulator): opens it as a tab, marked the whole time it is open. */
 function ScreenButton({ agent }: { agent: string }) {
   const screens = useScreens(agent);
   const open = useOpenable('screen');
   if (!screens.length) return null;
-  const busy = screens.some((s) => s.in_use);
   return (
-    <IconButton className="relative" label={busy ? "Open the agent's screen: in use" : "Open the agent's screen"} {...open}>
+    <IconButton className="relative" label="Open the agent's screen: in use" {...open}>
       <Monitor size={14} />
-      {busy && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" aria-hidden />}
+      <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" aria-hidden />
     </IconButton>
   );
 }

@@ -43,9 +43,9 @@ export function BesideCount({ n }: { n: number }) {
   );
 }
 
-/** While the agent uses a screen (its browser, its simulator): a mark; the chat's screen button opens it. */
+/** While the agent has a screen open (its browser, its simulator): a mark; the chat's screen button opens it. */
 export function ScreenMark({ agent }: { agent: AgentView }) {
-  return agent.screens?.some((s) => s.in_use) ? <Monitor size={12} className="text-accent" aria-label="using its screen" /> : null;
+  return agent.screens?.length ? <Monitor size={12} className="text-accent" aria-label="using its screen" /> : null;
 }
 
 /** The hover card's list of the agent's own task and its sub-agents', each marked whose, as the chat's Working alongside strip draws them. */

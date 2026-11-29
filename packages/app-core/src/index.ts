@@ -55,4 +55,5 @@ export * from '#src/diff-lines.ts';
 export * from '#src/line-comments.ts';
 export * from '#src/pull.ts';
 export * from '#src/alongside.ts';
+export * from '#src/screen-open.ts';
 export * from '#src/set-going.ts';

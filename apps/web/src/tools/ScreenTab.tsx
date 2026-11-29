@@ -81,9 +81,18 @@ function Source({ agent, source, inUse, picker }: { agent: string; source: Scree
       ) : other ? (
         <Bar tone="muted" icon={<Hand size={12} />} text={`${holder.name} has it`} />
       ) : (
-        inUse && <Bar tone="accent" icon={<MousePointerClick size={12} />} text={`${name} is using the ${WORD[source].toLowerCase()}`} />
+        <Bar
+          tone="accent"
+          icon={<MousePointerClick size={12} className={inUse ? 'animate-pulse motion-reduce:animate-none' : ''} />}
+          text={`${name} is controlling the ${WORD[source].toLowerCase()}`}
+        />
       )}
-      <ScreenFrameView agent={agent} source={source} watched={w} holds={mine} />
+      {/* Who drives, around the frame too: the agent's accent, the person's own warning; another person's none. */}
+      <div
+        className={`flex min-h-0 min-w-0 flex-1 flex-col border-2 ${mine ? 'border-warning' : other ? 'border-transparent' : 'border-accent'}`}
+      >
+        <ScreenFrameView agent={agent} source={source} watched={w} holds={mine} />
+      </div>
     </div>
   );
 }

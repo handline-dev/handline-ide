@@ -1,5 +1,6 @@
 import { Spinner } from '#src/ui/Loading.tsx';
-import { agentTerminal, knownUpTo, turnMinutes } from '@handline/app-core';
+import { useScreens } from '#src/tools/ScreenTab.tsx';
+import { agentTerminal, knownUpTo, screenToOpen, turnMinutes } from '@handline/app-core';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
 import { restartingLine, VERBS } from '@handline/app-core';
 import { useNearEnd } from '@handline/app-react';
@@ -74,6 +75,7 @@ export function Chat({ agent }: { agent: string }) {
       : []),
     { name: 'screen', hint: 'Open the screen beside', icon: <Monitor size={14} />, run: () => openTab('screen', 'side') },
   ];
+  useScreenBeside(agent, openTab);
   const [draft, setDraft] = useDraft(agent);
   const attach = useAttachments(agent);
   // A screenshot marked in a Web tab goes with the next message too.
@@ -280,4 +282,20 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
       <JumpDown box={stream} working={busy} onDown={scroll.bottom} />
     </div>
   );
+}
+
+/** A screen the agent opens while its chat shows opens beside it (screenToOpen), and the box keeps the focus. Mounted only while shown. */
+function useScreenBeside(agent: string, openTab: (opens: string, how: 'side') => void) {
+  const now = useScreens(agent).map((s) => s.source);
+  const before = useRef<readonly string[] | null>(null);
+  const key = now.join(',');
+  useEffect(() => {
+    const sources = key ? key.split(',') : [];
+    if (screenToOpen(before.current, sources, true, false)) {
+      const had = document.activeElement as HTMLElement | null;
+      openTab('screen', 'side');
+      requestAnimationFrame(() => had?.focus());
+    }
+    before.current = sources;
+  }, [key, openTab]);
 }

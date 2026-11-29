@@ -57,8 +57,9 @@ function dropTo(e: DragEvent, to: Target, { root, agent, dispatch, nameOf }: Con
 export function openFrom({ root, agent, dispatch, nameOf, focus }: Context, from: string, bare: string, how: How = 'here') {
   const opens = carryIn(bare, agent);
   const title = labelOf(opens, nameOf);
-  // Open already (and asked for here): its pane takes the focus. Beside or below always opens a new pane there.
-  const at = how === 'here' ? panes(root).find((p) => p.tabs.some((t) => t.opens === opens)) : undefined;
+  // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
+  const at =
+    how === 'here' || ownedBy(opens)?.kind === 'screen' ? panes(root).find((p) => p.tabs.some((t) => t.opens === opens)) : undefined;
   if (at) {
     dispatch({ type: 'show', opens, title });
     return focus(at.id);
