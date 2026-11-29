@@ -168,7 +168,7 @@ export function ImageViewer({
       tabIndex={-1}
       className="fixed inset-0 z-50 flex flex-col dark bg-bg text-fg outline-none"
     >
-      <div className="flex h-12 flex-none items-center gap-1 px-3 text-sm">
+      <div className="flex h-12 flex-none items-center gap-1 px-3 text-sm" style={{ paddingLeft: 'calc(12px + var(--lights-w, 0px))' }}>
         <span className="min-w-0 truncate px-2 text-muted">{pic.name}</span>
         {pictures.length > 1 && <span className="text-muted tabular-nums">{`${at + 1} / ${pictures.length}`}</span>}
         <span className="flex-1" />
