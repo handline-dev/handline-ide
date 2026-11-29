@@ -264,7 +264,7 @@ function Quotable({ text, on, onQuote, children }: { text: string; on: boolean; 
 /** The agent started on another machine because its own could not start it: one line between rules, its time on hover. */
 function MachineLine({ at, to, reason }: { at: string; to: string; reason: string }) {
   return (
-    <div className="my-3 flex min-h-10 items-center gap-4 text-sm text-muted">
+    <div className="-mt-2 mb-6 flex min-h-10 items-center gap-4 text-sm text-muted">
       <div className="h-px flex-1 bg-border" />
       <span title={clock(at)} className="flex min-w-0 items-center gap-1.5 text-center">
         <Monitor size={14} className="shrink-0" />

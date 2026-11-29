@@ -9,20 +9,22 @@ import { StepGroup, folds, verb } from '#src/chat/StepGroup.tsx';
 
 /** A Chat agent's turn, which has no terminal to look at: each step on its own line as it lands, and a click opens what it did. A
  *  subagent's steps sit under the call that started it. */
-export function StepRows({ items }: { items: TranscriptItem[] }) {
+export function StepRows({ items, extra = NONE }: { items: TranscriptItem[]; extra?: Map<number, ReactNode[]> }) {
   const ids = new Set(items.map((i) => i.id));
   const under = new Map<number, TranscriptItem[]>();
   for (const i of items) if (i.parent != null && ids.has(i.parent)) under.set(i.parent, [...(under.get(i.parent) ?? []), i]);
   const top = items.filter((i) => i.parent == null || !ids.has(i.parent));
   return (
-    <div className="mb-2 flex w-full max-w-150 min-w-0 flex-col gap-0.5 text-sm">
-      <Folded items={top} under={under} />
+    <div className="mb-8 flex w-full max-w-150 min-w-0 flex-col gap-0.5 text-sm">
+      <Folded items={top} under={under} extra={extra} />
     </div>
   );
 }
 
 /** Each run of steps as one line, the way a coding agent's terminal groups them; text alone stays as it is. */
-function Folded({ items, under }: { items: TranscriptItem[]; under: Map<number, TranscriptItem[]> }) {
+const NONE = new Map<number, ReactNode[]>();
+
+function Folded({ items, under, extra }: { items: TranscriptItem[]; under: Map<number, TranscriptItem[]>; extra: Map<number, ReactNode[]> }) {
   const parts: TranscriptItem[][] = [];
   for (const i of items) {
     const prev = parts.at(-1);
@@ -31,17 +33,18 @@ function Folded({ items, under }: { items: TranscriptItem[]; under: Map<number, 
   }
   return parts.map((p) =>
     p.some((i) => folds(i) && i.kind !== 'reply') ? (
-      <StepGroup key={p[0]!.id} items={p} rows={<Rows items={p} under={under} />} />
+      <StepGroup key={p[0]!.id} items={p} rows={<Rows items={p} under={under} extra={extra} />} />
     ) : (
-      <Rows key={p[0]!.id} items={p} under={under} />
+      <Rows key={p[0]!.id} items={p} under={under} extra={extra} />
     ),
   );
 }
 
-function Rows({ items, under }: { items: TranscriptItem[]; under: Map<number, TranscriptItem[]> }) {
-  return items.map((i) =>
+function Rows({ items, under, extra = NONE }: { items: TranscriptItem[]; under: Map<number, TranscriptItem[]>; extra?: Map<number, ReactNode[]> }) {
+  return items.flatMap((i) => [
+    ...(extra.get(i.id) ?? []),
     i.kind === 'reply' ? <Said key={i.id} text={i.text} /> : <StepRow key={i.id} i={i} kids={under.get(i.id) ?? []} under={under} />,
-  );
+  ]);
 }
 
 function Said({ text }: { text?: string }) {

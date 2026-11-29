@@ -272,7 +272,7 @@ export function MoveLine({
       </ModalFrame>
     ));
   return (
-    <div className="my-3 flex h-10 items-center gap-4 text-sm text-muted">
+    <div className="-mt-2 mb-6 flex h-10 items-center gap-4 text-sm text-muted">
       <div className="h-px flex-1 bg-border" />
       <button
         type="button"

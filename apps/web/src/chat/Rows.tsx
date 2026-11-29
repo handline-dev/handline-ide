@@ -9,6 +9,7 @@ import { ChatLine, type Reply } from '#src/chat/ChatLine.tsx';
 import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { TaskActivity } from '#src/chat/TaskActivity.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
+import { insideOf } from '#src/chat/InsideLine.tsx';
 import { TurnRecord } from '#src/chat/TurnRecord.tsx';
 import { spring } from '#src/motion.ts';
 
@@ -29,7 +30,9 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     entries,
     /** What each ! line ran and printed, by its message. */
     bash,
-    rows: joinRuns(onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live)), (r) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me)),
+    rows: joinRuns(onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live)), (r) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me),
+      (r) => 'events' in r || (r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move'),
+    ),
     /** The words of each loaded message, for the line above a reply. */
     words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),
     me,
@@ -70,7 +73,7 @@ export function ChatRows({
           <RunAsk key={`proposal:${r.id}`} p={r.proposal} who={agent} at={r.at} />
         ) : r.kind === 'record' ? (
           steps ? (
-            <StepRows key={`record:${r.id}`} items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))} />
+            <StepRows key={`record:${r.id}`} items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))} extra={insideOf(r)} />
           ) : (
             <TurnRecord key={`record:${r.id}`} r={r} fade={i > known} />
           )

@@ -50,7 +50,7 @@ export function StepGroup({ items, rows }: { items: TranscriptItem[]; rows: Reac
         <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
       </button>
       {open && (
-        <div className="mt-1 mb-2 flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border [&>*]:px-3 [&>*]:py-1.5">
+        <div className="mt-1 flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border [&>*]:px-3 [&>*]:py-1.5">
           {rows}
         </div>
       )}

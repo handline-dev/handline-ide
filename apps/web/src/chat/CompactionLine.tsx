@@ -119,7 +119,7 @@ export function CompactionLine({
   return (
     // On hover the time opens under the label, inside its hover box, from no height to its own. The row
     // holds the open box's height (label 20 + time 16 + padding 4), so the chat never moves; all is centred in it.
-    <div className="my-3 flex h-10 items-center gap-4 text-sm text-muted">
+    <div className="-mt-2 mb-6 flex h-10 items-center gap-4 text-sm text-muted">
       <div className="h-px flex-1 bg-border" />
       {(resumed ? changes.length || note !== undefined : handoff) ? (
         <button

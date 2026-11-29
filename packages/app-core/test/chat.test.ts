@@ -325,6 +325,12 @@ test('records with nothing drawn between them join; a quiet line goes before the
     out.map((r) => (r.kind === 'record' ? `record:${r.items.map((i) => i.id).join(',')}` : `item:${r.id}`)),
     ['item:2', 'record:1,3', 'item:4', 'record:5'],
   );
+  // A minor line between two runs is kept in the joined run, before the item that followed it; after the last run it stays out.
+  const minor: R[] = [rec(1), line(2, false), rec(3), line(4, false)];
+  const joined = joinRuns(minor, () => false, (r) => r.kind === 'item');
+  assert.equal(joined.length, 2);
+  assert.deepEqual((joined[0] as { inside?: { before: number }[] }).inside?.map((x) => x.before), [1]);
+  assert.equal(joined[1]!.id, 4);
 });
 
 test('a task freed by its last blocker is a start card naming that blocker', () => {
