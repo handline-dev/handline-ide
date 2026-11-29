@@ -134,9 +134,9 @@ export function useChatScroll({
 
   return {
     newer,
-    /** A press on a control in the lines: it stays put while what it opens grows below it (any button, link or summary). */
+    /** A press on an expand button in the lines (ui/Disclosure): it stays put while what it opens grows below it. */
     onPress: (e: { target: EventTarget }) => {
-      const el = e.target instanceof Element ? e.target.closest('button, a, summary, [role="button"]') : null;
+      const el = e.target instanceof Element ? e.target.closest('[aria-expanded]') : null;
       pressed.current = el ? { el, top: el.getBoundingClientRect().top, at: performance.now() } : null;
     },
     /** The next scroll event is the person's if one of these came first. */
