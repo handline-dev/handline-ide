@@ -33,8 +33,44 @@ const PAST: Record<string, string> = {
   opened: 'Opened a web page',
   'looked up': 'Searched the web',
 };
-/** A step's row verb, the tool's name kept out of sight: Ran, Read, Edited; a tool with no verb says Used and its name. */
-export const verb = (tool?: string) => PAST[VERB[tool ?? ''] ?? ''] ?? `Used ${tool ?? 'tool'}`;
+const file = (t: string) => t.split('/').at(-1) ?? t;
+/** A step as a reader says it, when its call gave no description: the file's own name, not its path; a search's words in quotes; a
+ *  tool with no verb by its name in words ("Tool search"). */
+export function stepLine(i: TranscriptItem): string {
+  const t = i.text ?? '';
+  switch (i.tool) {
+    case 'Read':
+      return `Read ${file(t)}`;
+    case 'Edit':
+    case 'MultiEdit':
+      return `Edited ${file(t)}`;
+    case 'Write':
+      return `Wrote ${file(t)}`;
+    case 'Grep':
+      return `Searched for “${t}”`;
+    case 'Glob':
+      return `Looked for files named ${t}`;
+    case 'Skill':
+      return `Used the ${t} skill`;
+    case 'Bash':
+      return `Ran ${t}`;
+    case 'Agent':
+    case 'Task':
+      return t ? `Asked a helper agent: ${t}` : 'Asked a helper agent';
+    case 'WebFetch':
+      return t ? `Opened ${t}` : 'Opened a web page';
+    case 'WebSearch':
+      return t ? `Searched the web for “${t}”` : 'Searched the web';
+  }
+  const base = PAST[VERB[i.tool ?? ''] ?? ''];
+  if (base) return base;
+  const words = (i.tool ?? 'a tool')
+    .replace(/^mcp__\w+?__/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase();
+  return `Used ${words}`;
+}
 
 const SAY: Record<string, (n: number) => string> = {
   ran: (n) => `ran ${count(n, 'command')}`,

@@ -1,11 +1,13 @@
 import type { TranscriptItem } from '@handline/client';
+import { useOpenable } from '#src/layout/openable.tsx';
+import { fileOf } from '#src/layout/kinds.tsx';
 import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
 import { plainLine } from '@handline/app-core';
-import { StepGroup, folds, verb } from '#src/chat/StepGroup.tsx';
+import { StepGroup, folds, stepLine } from '#src/chat/StepGroup.tsx';
 
 /** A Chat agent's turn, which has no terminal to look at: each step on its own line as it lands, and a click opens what it did. A
  *  subagent's steps sit under the call that started it. */
@@ -24,7 +26,15 @@ export function StepRows({ items, extra = NONE }: { items: TranscriptItem[]; ext
 /** Each run of steps as one line, the way a coding agent's terminal groups them; text alone stays as it is. */
 const NONE = new Map<number, ReactNode[]>();
 
-function Folded({ items, under, extra }: { items: TranscriptItem[]; under: Map<number, TranscriptItem[]>; extra: Map<number, ReactNode[]> }) {
+function Folded({
+  items,
+  under,
+  extra,
+}: {
+  items: TranscriptItem[];
+  under: Map<number, TranscriptItem[]>;
+  extra: Map<number, ReactNode[]>;
+}) {
   const parts: TranscriptItem[][] = [];
   for (const i of items) {
     const prev = parts.at(-1);
@@ -40,7 +50,15 @@ function Folded({ items, under, extra }: { items: TranscriptItem[]; under: Map<n
   );
 }
 
-function Rows({ items, under, extra = NONE }: { items: TranscriptItem[]; under: Map<number, TranscriptItem[]>; extra?: Map<number, ReactNode[]> }) {
+function Rows({
+  items,
+  under,
+  extra = NONE,
+}: {
+  items: TranscriptItem[];
+  under: Map<number, TranscriptItem[]>;
+  extra?: Map<number, ReactNode[]>;
+}) {
   return items.flatMap((i) => [
     ...(extra.get(i.id) ?? []),
     i.kind === 'reply' ? <Said key={i.id} text={i.text} /> : <StepRow key={i.id} i={i} kids={under.get(i.id) ?? []} under={under} />,
@@ -55,6 +73,7 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
   const [open, setOpen] = useState(false);
   const now = useNow(i.running ? 1000 : null);
   if (i.kind !== 'tool' && i.kind !== 'thinking') return <Step i={i} />;
+  if (i.tool === 'Read' && i.text && !i.output) return <ReadRow i={i} />;
   const thinking = i.kind === 'thinking';
   const out = thinking ? '' : (i.output ?? '');
   const body: ReactNode =
@@ -69,11 +88,7 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
         {i.diff ? <Diff d={i.diff} /> : out && <Output text={out} dropped={i.dropped_lines} />}
       </>
     ) : null;
-  const meta = i.running
-    ? `running ${ago(i.at, now)}`
-    : kids.length
-      ? count(kids.filter((k) => k.kind !== 'reply').length, 'step')
-      : '';
+  const meta = i.running ? `running ${ago(i.at, now)}` : kids.length ? count(kids.filter((k) => k.kind !== 'reply').length, 'step') : '';
   return (
     <div className="flex min-w-0 flex-col">
       <button
@@ -88,8 +103,7 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
           <span className="min-w-0 truncate">{i.description}</span>
         ) : (
           <>
-            <span className="shrink-0">{thinking ? 'Thought' : verb(i.tool)}</span>
-            {!thinking && i.text && <span className="min-w-0 truncate text-fg">{i.diff ? i.text.split('/').at(-1) : i.text}</span>}
+            <span className="min-w-0 truncate">{thinking ? 'Thought' : stepLine(i)}</span>
           </>
         )}
         {i.diff && !!i.added && <span className="shrink-0 text-success tabular-nums">+{i.added}</span>}
@@ -138,5 +152,16 @@ function Diff({ d }: { d: NonNullable<TranscriptItem['diff']> }) {
       </pre>
       {!!d.dropped_lines && <p className="mt-1 text-xs text-muted">{d.dropped_lines} more lines not kept</p>}
     </div>
+  );
+}
+
+/** A file it read: the row opens that file in a tab, by the app's one click scheme. */
+function ReadRow({ i }: { i: TranscriptItem }) {
+  const open = useOpenable(fileOf(i.text!));
+  return (
+    <button type="button" {...open} className="flex min-w-0 items-baseline gap-2 py-0.5 text-left text-muted hover:text-fg">
+      <span className="min-w-0 truncate">{i.description || stepLine(i)}</span>
+      <ChevronRight size={14} className="shrink-0 self-center" />
+    </button>
   );
 }
