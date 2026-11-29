@@ -23,6 +23,9 @@ func (e *Env) toolItems(agent string, tools []transcript.Tool, turn *bool) ([]ma
 		if t.Thinking {
 			item = map[string]any{"id": t.ID, "at": ts(t.At), "kind": "thinking", "text": t.Text}
 		}
+		if t.Desc != "" && !t.Thinking {
+			item["description"] = t.Desc
+		}
 		if t.Parent != 0 {
 			item["parent"] = t.Parent
 		}

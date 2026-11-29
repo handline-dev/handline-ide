@@ -84,6 +84,8 @@ export type TranscriptItem = {
   /** For kind thinking: the summary of the agent's thinking, as the agent's session kept it. */
   text?: string;
   tool?: string;
+  /** For kind tool: the one-line description the agent gave the call (a Bash call's `description` input), when it gave one; `text` stays what it was asked. */
+  description?: string;
   /** For kind tool: the text the tool printed, as the store holds it. Absent when the store holds none. */
   output?: string;
   /** For kind tool or bash: how many lines the store cut from the end of the output (it keeps the start). 0 or absent when nothing was cut. */

@@ -84,6 +84,7 @@ type Tool struct {
 	Thinking   bool
 	Name       string
 	Text       string
+	Desc       string // the call's own one-line description (Bash's `description`), when it gave one
 	Output     *string
 	Dropped    int64
 	UseID      string
@@ -155,6 +156,7 @@ func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 		byUse[b.Use.ID] = len(out)
 		ids = append(ids, b.Use.ID)
 		out = append(out, Tool{ID: ItemID(at, ItemTool, seq), At: at, Name: b.Use.Tool, Text: turns.ToolText(b.Use.Input), UseID: b.Use.ID,
+			Desc:       description(b.Use.Input),
 			Background: b.Use.Tool == "Bash" && b.Use.Input["run_in_background"] == true})
 	}
 	if err := rows.Err(); err != nil || len(out) == 0 {
@@ -278,4 +280,9 @@ func linesIn(s string) int {
 		n++
 	}
 	return n
+}
+
+func description(input map[string]any) string {
+	v, _ := input["description"].(string)
+	return v
 }

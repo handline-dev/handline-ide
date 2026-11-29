@@ -361,6 +361,10 @@
      "tool": {
       "type": "string"
      },
+     "description": {
+      "type": "string",
+      "description": "For kind tool: the one-line description the agent gave the call (a Bash call's `description` input), when it gave one; `text` stays what it was asked."
+     },
      "output": {
       "type": "string",
       "description": "For kind tool: the text the tool printed, as the store holds it. Absent when the store holds none."

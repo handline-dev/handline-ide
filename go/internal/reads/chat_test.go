@@ -73,7 +73,7 @@ func TestChatTranscriptServesAToolCallWithItsOutput(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	for i, ev := range []struct{ kind, body string }{
-		{"tool_use", `{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"seq 1 10"}}}`},
+		{"tool_use", `{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"seq 1 10","description":"Count to ten"}}}`},
 		{"tool_result", `{"tool_result":{"tool_use_id":"u1","ok":true,"text":"1\n2\n","truncated":true,"dropped_lines":8}}`},
 		{"tool_use", `{"tool_use":{"id":"u2","tool":"Bash","input":{"command":"true"}}}`},
 	} {
@@ -91,11 +91,14 @@ func TestChatTranscriptServesAToolCallWithItsOutput(t *testing.T) {
 			tools = append(tools, m)
 		}
 	}
-	if len(tools) != 2 || tools[0]["text"] != "seq 1 10" || tools[0]["output"] != "1\n2\n" || tools[0]["dropped_lines"] != int64(8) {
+	if len(tools) != 2 || tools[0]["text"] != "seq 1 10" || tools[0]["output"] != "1\n2\n" || tools[0]["dropped_lines"] != int64(8) || tools[0]["description"] != "Count to ten" {
 		t.Fatalf("%v", tools)
 	}
 	if _, has := tools[1]["output"]; has || tools[1]["text"] != "true" {
 		t.Fatalf("a call with no result has no output: %v", tools[1])
+	}
+	if _, has := tools[1]["description"]; has {
+		t.Fatalf("a call that gave no description has none: %v", tools[1])
 	}
 	if _, has := tools[1]["dropped_lines"]; has {
 		t.Fatalf("%v", tools[1])
