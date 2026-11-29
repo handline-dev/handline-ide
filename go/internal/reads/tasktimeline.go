@@ -79,7 +79,7 @@ func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) [
 		if carried[r.i("id")] || r.i("notice") == 2 || r.set("comment_id") { // a comment's tell, or the ask a comment to the founder opened, repeats the comment row
 			continue
 		}
-		if r.str("requester") == db.NoticeRequester && r.str("kind") == "say" { // the board's notice to an agent belongs to its chat
+		if r.str("requester") == db.NoticeRequester { // the board's own: a notice belongs to its chat, a delivery repeats the assign, handoff or turn row
 			continue
 		}
 		first := ""

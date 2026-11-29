@@ -2,7 +2,7 @@ import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { outsideBlockers } from '#src/tools/subtasks.ts';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
-import { activityOf, foundersTurn, taskOutcome, isPerson, turnChain, isSystem, type ActivityItem } from '@handline/app-core';
+import { activityOf, foundersTurn, taskOutcome, isPerson, turnChain, type ActivityItem } from '@handline/app-core';
 import { useNameOf, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
 import { CommentRow, EventRow, ReadyTurn, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
@@ -94,7 +94,7 @@ export function TaskTab({ id }: { id: number }) {
       open={mine ? openTurnRow(t, me) : undefined}
       turn={turn}
       onReply={(id) => setReplyTo(t.comments.find((m) => m.id === id) ?? null)}
-      items={activityOf(t.comments, t.timeline, me, nameOf).filter((i) => !isSystem(i.who))}
+      items={activityOf(t.comments, t.timeline, me, nameOf)}
     />
   );
   const box = (
@@ -230,7 +230,7 @@ export function TaskChat({ id }: { id: number }) {
   const attach = useAttachments(`task:${id}`);
   const [draft, setDraft] = useDraft(`task:${id}`);
   if (!t) return <TaskLoading id={id} />;
-  const items = activityOf(t.comments, t.timeline, me, nameOf).filter((i) => !isSystem(i.who));
+  const items = activityOf(t.comments, t.timeline, me, nameOf);
   const mine = !CLOSED.includes(t.state) && foundersTurn(t, me);
   return (
     <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">

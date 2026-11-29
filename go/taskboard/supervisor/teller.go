@@ -302,7 +302,10 @@ func (e *Env) sendMovedTask(q db.Q, tid int64, old, by string) {
 	inHand := held && cur == tid
 	for _, r := range taken {
 		inHand = inHand || r.DeliveredAt.Valid && r.DeliveredAt.Int64 != 0
-		if r.State == "queued" {
+	}
+	for _, r := range must(db.TaskRequests(q, tid)) { // the board's deliveries still out to old too, not only the one sent on
+		if r.Kind.String == "task" && r.Target == old && r.State == "queued" && (r.Requester == db.NoticeRequester || len(taken) > 0 && r.ID == taken[0].ID) {
+			inHand = inHand || r.DeliveredAt.Valid && r.DeliveredAt.Int64 != 0
 			if _, _, err := e.Resolve(q, ResolveIn{RID: r.ID, Verdict: "moved to " + owner, State: "withdrawn"}); err != nil {
 				panic(dbFailure{err})
 			}

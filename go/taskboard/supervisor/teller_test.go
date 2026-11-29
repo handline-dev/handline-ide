@@ -234,3 +234,46 @@ func TestTheTellerSendsATaskThatAnEditGaveToANewOwnerAndTellsTheOldOneToStop(t *
 		t.Fatalf("the old owner is told to stop: %q", r.term.typed)
 	}
 }
+
+func TestADeliveryRacingAMoveIsTakenBackNotLeftQueued(t *testing.T) {
+	for _, opener := range []string{"bob", "alice"} { // bob's own queued task, or one queued for it
+		r := newRig(t)
+		r.agentUp(r.k("bob"))
+		r.agentUp(r.k("alice"))
+		tid := r.newTask("bob", opener, "job")
+		waiting, err := db.WaitingTasks(r.DB, r.k("bob"))
+		r.must(err)
+		to := r.k("carol")
+		r.must(db.EditTask(r.DB, tid, r.k("human"), db.TaskEdit{Owner: &to})) // commits between the read and the delivery
+		if r.makeCurrent(r.DB, r.k("bob"), waiting[0], map[int64]string{}) {
+			t.Fatalf("%s: a task moved away was delivered to bob", opener)
+		}
+		var queued int
+		r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND state = 'queued'")).Scan(&queued)
+		if queued != 0 {
+			t.Fatalf("%s: %d deliveries to bob still queued", opener, queued)
+		}
+		if cur, held, _ := db.CurrentTask(r.DB, r.k("bob")); held && cur == tid {
+			t.Fatalf("%s: bob still holds the task", opener)
+		}
+	}
+}
+
+func TestAMoveWithdrawsEveryDeliveryStillOutToTheOldOwner(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	r.agentUp(r.k("alice"))
+	tid := r.newTask("bob", "bob", "job")
+	r.AdvanceCurrentTask(r.DB, r.k("bob")) // its own delivery, still queued
+	rid := r.ask("human", "bob", "an answer on it", "task")
+	r.must(db.LinkRequest(r.DB, tid, rid))
+	r.must(db.MarkLanded(r.DB, rid))
+	to := r.k("alice")
+	r.must(db.EditTask(r.DB, tid, r.k("human"), db.TaskEdit{Owner: &to}))
+	r.Edited(taskwrites.Edited{Task: tid, By: r.k("human"), WasOwner: r.k("bob")})
+	var queued int
+	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'bob' AND kind = 'task' AND state = 'queued'")).Scan(&queued)
+	if queued != 0 {
+		t.Fatalf("%d deliveries to bob outlived the move", queued)
+	}
+}

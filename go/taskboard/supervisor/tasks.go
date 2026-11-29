@@ -148,8 +148,11 @@ func (e *Env) makeCurrent(q db.Q, agent string, w db.WaitingTask, refused map[in
 	}
 	if w.Task.QueuedBy.String == agent {
 		rid := e.selfDelivery(q, agent, w.Task)
-		e.linkDelivery(q, w.Task.ID, agent, rid)
 		check(db.SetCurrentTask(q, agent, w.Task.ID, true))
+		e.linkDelivery(q, w.Task.ID, agent, rid)
+		if movedOff(q, agent, w.Task.ID, rid) {
+			return false
+		}
 		e.Push(q, agent, rid)
 		return true
 	}
@@ -157,16 +160,33 @@ func (e *Env) makeCurrent(q db.Q, agent string, w db.WaitingTask, refused map[in
 	out, aerr := e.Ask(q, AskIn{Target: agent, Body: body, Requester: w.Task.QueuedBy.String, Kind: "task", OnBehalfOf: true, Notify: true,
 		Forward: Forward{Task: w.Task.ID, Carries: db.ForwardQueue}})
 	check(aerr)
-	msg := out.Finish()
 	if !out.OK {
-		e.noteRefusal(q, agent, w.Task.ID, msg, refused)
+		e.noteRefusal(q, agent, w.Task.ID, out.Finish(), refused)
 		return false
 	}
 	if plan != 0 {
 		check(db.AddPlanSent(q, w.Task.ID, out.RID, plan))
 	}
-	e.linkDelivery(q, w.Task.ID, agent, out.RID)
 	check(db.SetCurrentTask(q, agent, w.Task.ID, true))
+	e.linkDelivery(q, w.Task.ID, agent, out.RID)
+	if movedOff(q, agent, w.Task.ID, out.RID) {
+		return false
+	}
+	out.Finish()
+	return true
+}
+
+// movedOff takes back delivery rid of tid when a write that committed after agent's waiting tasks were read gave tid to someone else (an
+// edit or a handoff on another goroutine). It runs after the link and the current-task row are written, so a move committed later finds
+// both and undoes them itself.
+func movedOff(q db.Q, agent string, tid, rid int64) bool {
+	if t := must(db.GetTask(q, tid)); t != nil && t.Acting == agent {
+		return false
+	}
+	must(db.CloseIfQueued(q, rid, "withdrawn", "moved before it went out"))
+	if cur, held := ok2(db.CurrentTask(q, agent)); held && cur == tid {
+		check(db.SetCurrentTask(q, agent, 0, false))
+	}
 	return true
 }
 
