@@ -1,5 +1,5 @@
 import { Spinner } from '#src/ui/Loading.tsx';
-import { knownUpTo, turnMinutes } from '@handline/app-core';
+import { agentTerminal, knownUpTo, turnMinutes } from '@handline/app-core';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
 import { restartingLine, VERBS } from '@handline/app-core';
 import { useNearEnd } from '@handline/app-react';
@@ -69,7 +69,9 @@ export function Chat({ agent }: { agent: string }) {
       icon: <FoldVertical size={14} />,
       run: () => (compactNow ? compactNow() : toast('Compact is not open now.', { tone: 'warning' })),
     },
-    { name: 'terminal', hint: 'Open the terminal beside', icon: <SquareTerminal size={14} />, run: () => openTab('shell', 'side') },
+    ...(agentTerminal.on
+      ? [{ name: 'terminal', hint: 'Open the terminal beside', icon: <SquareTerminal size={14} />, run: () => openTab('shell', 'side') }]
+      : []),
     { name: 'screen', hint: 'Open the screen beside', icon: <Monitor size={14} />, run: () => openTab('screen', 'side') },
   ];
   const [draft, setDraft] = useDraft(agent);

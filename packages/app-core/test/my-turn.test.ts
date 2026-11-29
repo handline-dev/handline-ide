@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AgentView, InboxItem, Task } from '@handline/client';
 import { myTurn } from '#src/my-turn.ts';
+import { agentTerminal } from '#src/agent-terminal.ts';
+
+// The terminal fixes are hidden from the screens; their rules are tested as they work when shown.
+agentTerminal.on = true;
 
 const item = (o: Partial<InboxItem>): InboxItem =>
   ({

@@ -1,5 +1,6 @@
 // What waits on the person, as one list of cards (docs/my-turn.md): unread inbox items that need an answer, and agents that
 // say `needs_you`, and open tasks given to the person. Built only from fields the web client already reads; priority and deadline come from the item's task.
+import { agentTerminal } from '#src/agent-terminal.ts';
 import type { AgentView, InboxItem, MachineNeed, Task } from '@handline/client';
 import { isPerson } from '#src/chat.ts';
 import { CLOSED } from '#src/task-table.ts';
@@ -291,7 +292,8 @@ export function myTurn({ items, agents, tasks, titles, machine = [], me = '' }: 
     (c) => c.comment != null || c.task == null || !asked.has(c.task) || (c.kind !== 'decision' && c.kind !== 'task'),
   );
 
-  return once.sort(
+  const shown = agentTerminal.on ? once : once.map((c) => ({ ...c, actions: c.actions.filter((a) => a.type !== 'terminal') }));
+  return shown.sort(
     (x, y) =>
       x.priority - y.priority ||
       (x.due === y.due ? 0 : x.due == null ? 1 : y.due == null ? -1 : x.due - y.due) ||

@@ -1,11 +1,16 @@
 // The one action that gets a stopped, held or sleeping agent going again, the same in every view that offers it.
 import type { AgentView } from '@handline/client';
+import { agentTerminal } from '#src/agent-terminal.ts';
 
 export type SetGoing = 'retry' | 'login' | 'terminal' | 'switch' | 'wake';
 
 /** The fix of a need the daemon raised: try a failed start again, or answer a trust screen or a dialog at the terminal. */
 export const needFix = (kind: string): 'retry' | 'terminal' | null =>
-  kind === 'start_failed' || kind === 'no_session' ? 'retry' : kind === 'trust' || kind === 'dialog' ? 'terminal' : null;
+  kind === 'start_failed' || kind === 'no_session'
+    ? 'retry'
+    : (kind === 'trust' || kind === 'dialog') && agentTerminal.on
+      ? 'terminal'
+      : null;
 
 /** `act`: the agent's activity word (asleep, error, held, ...); `login`: its account needs a login; `spare`: another account to switch
  *  to while it waits for one. A need the daemon raised is read first, whatever the act: the daemon draws one as waiting for a person.

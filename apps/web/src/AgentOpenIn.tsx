@@ -1,6 +1,6 @@
 // The apps of an agent's "Open in" menu: its folder in VS Code or Terminal, or its Claude Code session in Terminal. The desktop shell
 // opens them (openIn), on a Mac, for a folder that is on this Mac; anywhere else the menu keeps only its copy items.
-import { folderIsHere, OPEN_IN_APPS, type OpenInApp } from '@handline/app-core';
+import { agentTerminal, folderIsHere, OPEN_IN_APPS, type OpenInApp } from '@handline/app-core';
 import { useAgentDetail, useAgents, useRead } from '@handline/app-data';
 import { useThisDevice } from '@handline/app-react';
 import { Bot, Code, SquareTerminal } from 'lucide-react';
@@ -60,7 +60,7 @@ export function OpenInItems({ agent, apps }: { agent: string; apps: OpenInApp[] 
   };
   return (
     <>
-      {OPEN_IN_APPS.filter((a) => apps.includes(a.app)).map((a) => (
+      {OPEN_IN_APPS.filter((a) => apps.includes(a.app) && (a.app !== 'claude' || agentTerminal.on)).map((a) => (
         // The session is opened by attaching to the agent's terminal: with none running there is nothing to open.
         <MenuItem key={a.app} icon={ICONS[a.app]} disabled={a.app === 'claude' && !detail.terminal} onClick={() => void open(a.app)}>
           {a.label}

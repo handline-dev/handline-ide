@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AgentView } from '@handline/client';
 import { setGoingOf } from '#src/index.ts';
+import { agentTerminal } from '#src/agent-terminal.ts';
+
+// The terminal fixes are hidden from the screens; their rules are tested as they work when shown.
+agentTerminal.on = true;
 
 type A = Parameters<typeof setGoingOf>[0];
 const since = '2026-01-01T00:00:00Z';

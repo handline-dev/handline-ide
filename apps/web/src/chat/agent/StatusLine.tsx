@@ -1,4 +1,5 @@
 import { useAgentDetail, useAgents } from '@handline/app-data';
+import { agentTerminal } from '@handline/app-core';
 import { AccountItem } from '#src/chat/agent/AccountItem.tsx';
 import { BackgroundItem } from '#src/chat/agent/BackgroundItem.tsx';
 import { BranchItem } from '#src/chat/agent/BranchItem.tsx';
@@ -20,7 +21,7 @@ export function StatusLine({ agent }: { agent: string }) {
       <BackgroundItem agent={agent} jobs={jobs} />
       <span className="ml-auto flex">
         <ScreenButton agent={agent} />
-        {detail?.terminal && <TerminalButton />}
+        {agentTerminal.on && detail?.terminal && <TerminalButton />}
       </span>
     </div>
   );
