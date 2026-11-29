@@ -1,11 +1,11 @@
 import type { TranscriptItem } from '@handline/client';
-import { Check, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
-import { StepGroup, folds } from '#src/chat/StepGroup.tsx';
+import { StepGroup, folds, verb } from '#src/chat/StepGroup.tsx';
 
 /** A Chat agent's turn, which has no terminal to look at: each step on its own line as it lands, and a click opens what it did. A
  *  subagent's steps sit under the call that started it. */
@@ -21,7 +21,7 @@ export function StepRows({ items }: { items: TranscriptItem[] }) {
   );
 }
 
-/** Each run of folding steps as one line; an edit stays as it is. */
+/** Each run of steps as one line, the way a coding agent's terminal groups them; text alone stays as it is. */
 function Folded({ items, under }: { items: TranscriptItem[]; under: Map<number, TranscriptItem[]> }) {
   const parts: TranscriptItem[][] = [];
   for (const i of items) {
@@ -30,7 +30,7 @@ function Folded({ items, under }: { items: TranscriptItem[]; under: Map<number, 
     else parts.push([i]);
   }
   return parts.map((p) =>
-    folds(p[0]!) && p.length > 1 ? (
+    p.some((i) => folds(i) && i.kind !== 'reply') ? (
       <StepGroup key={p[0]!.id} items={p} rows={<Rows items={p} under={under} />} />
     ) : (
       <Rows key={p[0]!.id} items={p} under={under} />
@@ -70,9 +70,7 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
     ? `running ${ago(i.at, now)}`
     : kids.length
       ? count(kids.filter((k) => k.kind !== 'reply').length, 'step')
-      : i.diff
-        ? `+${i.added ?? 0} −${i.removed ?? 0}`
-        : '';
+      : '';
   return (
     <div className="flex min-w-0 flex-col">
       <button
@@ -82,14 +80,12 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
         onClick={() => setOpen(!open)}
         className="flex min-w-0 items-baseline gap-2 py-0.5 text-left text-muted enabled:hover:text-fg"
       >
-        {i.running ? (
-          <span aria-label="running" className="size-2 shrink-0 self-center rounded-full bg-warning" />
-        ) : (
-          <Check size={12} aria-label="done" className="shrink-0 self-center text-success" />
-        )}
-        <span className="shrink-0 font-medium text-fg">{thinking ? 'Thinking' : i.tool}</span>
-        {!thinking && i.text && <code className="min-w-0 truncate font-mono text-xs text-fg">{i.text}</code>}
-        {meta && <span className="shrink-0 text-xs tabular-nums">· {meta}</span>}
+        {i.running && <span aria-hidden className="size-2 shrink-0 self-center rounded-full bg-warning" />}
+        <span className="shrink-0">{thinking ? 'Thought' : verb(i.tool)}</span>
+        {!thinking && i.text && <span className="min-w-0 truncate text-fg">{i.diff ? i.text.split('/').at(-1) : i.text}</span>}
+        {i.diff && !!i.added && <span className="shrink-0 text-success tabular-nums">+{i.added}</span>}
+        {i.diff && !!i.removed && <span className="shrink-0 text-danger tabular-nums">−{i.removed}</span>}
+        {meta && <span className="shrink-0 tabular-nums">{meta}</span>}
         {body && <ChevronRight size={14} className={`shrink-0 self-center transition-transform ${open ? 'rotate-90' : ''}`} />}
       </button>
       {open && body && <div className="mt-1 mb-1.5 ml-1.5 flex min-w-0 flex-col gap-1.5 border-l border-border pl-3">{body}</div>}

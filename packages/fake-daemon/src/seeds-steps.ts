@@ -90,6 +90,18 @@ export const STEP_SEEDS: Record<string, (d: FakeDaemon) => void> = {
       [2.1, { kind: 'tool', tool: 'Grep', text: 'Before\\(until', parent: AGENT_CALL, output: 'go/internal/daemon/pause.go:42' }],
       [2, { kind: 'tool', tool: 'Read', text: 'go/internal/daemon/pause.go', parent: AGENT_CALL }],
       [1.5, { kind: 'tool', tool: 'Bash', text: 'pnpm --dir apps/web dev', running: true }],
+      [1.3, { kind: 'tool', tool: 'Read', text: 'go/internal/daemon/pause.go' }],
+      [
+        1.2,
+        {
+          kind: 'tool',
+          tool: 'Edit',
+          text: 'go/internal/daemon/pause_test.go',
+          diff: { hunks: [{ old_start: 88, new_start: 88, lines: ['-\twant := until', '+\twant := until.Truncate(time.Second)'] }], dropped_lines: 0 },
+          added: 1,
+          removed: 1,
+        },
+      ],
       [1, { kind: 'tool', tool: 'Bash', text: 'go test ./internal/daemon -run TestPause -count=30', running: true }],
     ];
     for (const [min, it] of steps) d.chat.seedItem(ARCH, { at: iso(min), kind: 'tool', ...it });
