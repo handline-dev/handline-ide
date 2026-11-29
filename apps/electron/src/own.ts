@@ -117,6 +117,10 @@ export function readFounderKey(home: string): string | null {
 export interface Own {
   /** The token to hand the open page if it read a stale one, '' when there is none to give, else null; marks it given. */
   freshToken(): string | null;
+  /** Why this app could not pair itself with its daemon, null when it did. */
+  pairFailure(): string | null;
+  /** Pairs this app again (a kept token the listener refused): the new token, or why not. */
+  pairAgain(): Promise<{ token: string | null; failure: string | null }>;
   /** Draws the tray menu again, after something it shows changed. */
   redraw(): void;
   /** The My turn count: the tray's dot and line. */
@@ -330,12 +334,13 @@ export function ownDaemon(o: {
   const tokens = new TokenFile(path.join(app.getPath('userData'), 'device.json'));
   let token: string | null = tokens.read()?.token ?? null;
   let ownHost: string | null = null;
+  let failure: string | null = null;
   let settled = false; // ready() has ended: the token is what it will be
   let given: string | null | undefined; // the token the page last read; it reads once per load
   ipcMain.on(CHANNELS.token, (e) => {
     if (!fromWindow(e, o.origin)) return void (e.returnValue = null);
     given = token;
-    e.returnValue = grant(token, ownHost, owner, !settled);
+    e.returnValue = grant(token, ownHost, owner, !settled, failure);
   });
   const pairing = localPairing(o.home, o.socket);
   return {
@@ -344,6 +349,11 @@ export function ownDaemon(o: {
       if (given === undefined) return null;
       if (given === token) return token ? null : '';
       return token ? (given = token) : null;
+    },
+    pairFailure: () => failure,
+    async pairAgain() {
+      await pair(true);
+      return { token, failure };
     },
     redraw: draw,
     setUnread: (n) => ((counts.unread = n), draw()),
@@ -371,8 +381,19 @@ export function ownDaemon(o: {
     await owner.start();
     ownHost = onTailnet(o.listen) ? o.listen.split(':')[0]! : null; // named even when nothing started: the page shows the reason (grant)
     if (owner.state !== 'running') return o.listen;
-    token = await ensureToken(pairing, tokens, sleep).catch(() => null);
+    await pair(false);
     link.set('connected', { address: o.listen });
     return o.listen;
+  }
+  /** `again`: the kept token was refused, so it is not trusted even when the daemon still lists its device. */
+  async function pair(again: boolean) {
+    try {
+      token = await ensureToken(pairing, tokens, sleep, 30, again);
+      failure = null;
+    } catch (e) {
+      token = null;
+      failure = e instanceof Error ? e.message : String(e);
+      fs.writeSync(log, `${new Date().toISOString()} app: pairing failed: ${failure}\n`);
+    }
   }
 }

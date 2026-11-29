@@ -13,6 +13,7 @@ export const CHANNELS = {
   navigate: 'handline:navigate',
   fullScreen: 'handline:full-screen',
   deviceToken: 'handline:device-token',
+  pairAgain: 'handline:pairAgain',
   openPath: 'handline:openPath',
   openIn: 'handline:openIn',
   openInApps: 'handline:openInApps',
@@ -106,6 +107,8 @@ export interface ConnectionDeps {
   restartDaemon(): Promise<void>;
   /** Looks at GitHub's main now; settles when the look is done. */
   check(): Promise<void>;
+  /** Pairs the app with its daemon again: the new token, or why not. */
+  pairAgain(): Promise<{ token: string | null; failure: string | null }>;
 }
 
 /** The page's calls on the app's build and its daemon, with the same sender and argument checks as the rest. */
@@ -132,6 +135,10 @@ export class Connection {
     } catch (err) {
       return { ok: false, code: 'cannot_restart', message: err instanceof Error ? err.message : String(err) };
     }
+  }
+  async pairAgain(e: Sender) {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    return { ok: true as const, ...(await this.d.pairAgain()) };
   }
   async checkUpdate(e: Sender): Promise<Reply> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');

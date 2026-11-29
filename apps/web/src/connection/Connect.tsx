@@ -1,6 +1,6 @@
 import { Spinner } from '#src/ui/Loading.tsx';
 // Opens the daemon: a listener that wants a device token gets the pairing screen until this browser holds one.
-import { Store, type ShellDaemon } from '@handline/app-core';
+import { Store, tokenView, type ShellDaemon } from '@handline/app-core';
 import { shell } from '#src/shell.ts';
 import { DataProvider } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';
@@ -24,13 +24,35 @@ export function Connect({ children }: { children: ReactNode }) {
   // The desktop shell's newer device token (the preload has already kept it): the page connects with it, no reload.
   // In the shell a page without a token waits for the shell's word (a token, or '' for none) on the app's skeleton, not the pairing form.
   const [shellSaidNone, setShellSaidNone] = useState(() => !shell()?.onToken || !storage?.getItem('shell:token-pending'));
-  useEffect(() => shell()?.onToken?.((t) => (t ? setToken(t) : setShellSaidNone(true))), []);
-  // A revoked device, or a token from an older pairing: the listener refuses it, so it goes and pairing comes back.
+  // Why the desktop app could not pair itself: said with Try again, as the desktop app never shows the pairing form.
+  const [pairFailure, setPairFailure] = useState(() => storage?.getItem('shell:pair-failure') || null);
+  useEffect(
+    () =>
+      shell()?.onToken?.((t, why) => {
+        if (t) return setToken(t);
+        setPairFailure(why);
+        setShellSaidNone(true);
+      }),
+    [],
+  );
+  // The desktop app pairs again; the frame waits meanwhile, and a failure says why.
+  const pairAgain = useCallback(() => {
+    setShellSaidNone(false);
+    void shell()
+      ?.pairAgain?.()
+      .then((r) => {
+        if (r.ok && r.token) return setToken(r.token);
+        setPairFailure(r.ok ? r.failure : r.message);
+        setShellSaidNone(true);
+      });
+  }, []);
+  // A revoked device, or a token from an older pairing: the listener refuses it, so it goes; a browser pairs again by hand.
   const refused = useCallback(() => {
     forgetToken(storage, url);
     setLost(true);
     setToken(null);
-  }, [storage, url]);
+    if (shell()?.pairAgain) pairAgain();
+  }, [storage, url, pairAgain]);
   useEffect(() => {
     if (!token || !needsToken(url)) return;
     let live = true;
@@ -85,8 +107,13 @@ export function Connect({ children }: { children: ReactNode }) {
 
   // Refused before it starts: the reason alone, as nothing will be tried.
   if (off) return <Stopped text={error ?? failure ?? ''} />;
-  if (needsToken(url) && !token && !shellSaidNone) return <AppSkeleton />;
-  if (needsToken(url) && !token) return <Pair url={url} storage={storage} lost={lost} onPaired={setToken} />;
+  const view = tokenView({ needsToken: needsToken(url), token, inShell: !!shell(), shellSaidNone });
+  if (view === 'wait') return <AppSkeleton />;
+  if (view === 'failed')
+    return (
+      <Stopped text={`Can't connect this window to Handline on this Mac${pairFailure ? `: ${pairFailure}` : ''}`} onRetry={pairAgain} />
+    );
+  if (view === 'pair') return <Pair url={url} storage={storage} lost={lost} onPaired={setToken} />;
   return (
     // The provider stays while the daemon has not answered yet, so it keeps trying: the frame, with why it waits. A daemon that
     // refuses this client (it is not tried again) gets the reason alone.
@@ -153,7 +180,7 @@ function AppSkeleton({ children }: { children?: ReactNode }) {
 
 /** In place of the app when it will not connect: why, and Try again when the desktop app can start its daemon. */
 /** `waiting`: it is still trying, so the words are not an error's. */
-function Stopped({ text, waiting = false }: { text: string; waiting?: boolean }) {
+function Stopped({ text, waiting = false, onRetry }: { text: string; waiting?: boolean; onRetry?: () => void }) {
   const [daemon, setDaemon] = useState<ShellDaemon | null>(null);
   useEffect(() => shell()?.onDaemon?.(setDaemon), []);
   const [tried, setTried] = useState(false);
@@ -182,6 +209,11 @@ function Stopped({ text, waiting = false }: { text: string; waiting?: boolean })
             void shell()?.startDaemon?.();
           }}
         >
+          Try again
+        </Button>
+      )}
+      {onRetry && !failed && (
+        <Button variant="primary" className="w-fit" onClick={onRetry}>
           Try again
         </Button>
       )}

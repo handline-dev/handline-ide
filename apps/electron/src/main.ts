@@ -154,11 +154,13 @@ function handleConnection(origin: string, own: Own, f?: Follower): void {
     // Only when the build on disk is this one: a newer one (main moved) is the follow offer's to apply.
     build: () => ({ sha: runningBuild, canRestart: readBuildSha(import.meta.dirname) === runningBuild }),
     restartDaemon: () => own.restartDaemon(),
+    pairAgain: () => own.pairAgain(),
     follow: () => (f ? { sha: f.sha, state: f.state, next: f.next?.sha ?? null } : null),
     check: async () => void (await f?.look()),
   });
   ipcMain.handle(CHANNELS.build, (e) => c.build(e));
   ipcMain.handle(CHANNELS.restartDaemon, (e) => c.restartDaemon(e));
+  ipcMain.handle(CHANNELS.pairAgain, (e) => c.pairAgain(e));
   serveOwnDaemon({
     origin,
     own,
@@ -413,7 +415,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       // Also after a failed start: a page that loaded while the token was pending is always told.
       .finally(() => {
         const fresh = own.freshToken();
-        if (fresh !== null && win && !win.isDestroyed()) win.webContents.send(CHANNELS.deviceToken, fresh);
+        if (fresh !== null && win && !win.isDestroyed()) win.webContents.send(CHANNELS.deviceToken, fresh, own.pairFailure());
       })
       .then(() => opening)
       .then(() => (background ? openWindow() : undefined))
