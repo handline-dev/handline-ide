@@ -370,11 +370,13 @@ export class FakeWorktrees {
     if (
       typeof path !== 'string' ||
       !path ||
-      path.startsWith('/') ||
       /[\\\0]/.test(path) ||
-      path.split('/').some((x) => x === '' || x === '.' || x === '..')
+      path
+        .replace(/^(~\/|\/)/, '')
+        .split('/')
+        .some((x) => x === '' || x === '.' || x === '..')
     )
-      throw invalidParams('path is relative to the agent worktree', 'path');
+      throw invalidParams("path is a file's path", 'path');
     const key = `${agent}:${path}`;
     const have = this.files.get(key);
     if (method === 'file.read') {

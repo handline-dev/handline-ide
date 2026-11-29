@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -61,42 +62,83 @@ func bad(message, field string) error { return rpc.BadRequestError(message, fiel
 
 func denied(message string) error { return rpc.Refused(message, "denied", "") }
 
-// target is the agent's worktree, opened as a root, and the path inside it that rel names. The root refuses, at every component and at the
-// moment of use, any path that leaves it, so a folder swapped for a link between a check and a write leads nowhere.
+// target is the root a path is read under and the path inside it: a relative path is the agent's worktree's, an absolute or ~/ one is
+// the file it names. The root refuses, at every component and at the moment of use, any path that leaves it, so a folder swapped for a
+// link between a check and a write leads nowhere.
 func (e *Env) target(p map[string]any) (agent, rel string, root *os.Root, err error) {
 	agent, _ = p["agent"].(string)
-	rel, _ = p["path"].(string)
+	given, _ := p["path"].(string)
 	if agent == "" {
 		return "", "", nil, bad("agent is an agent's name", "agent")
 	}
-	if err := checkRel(rel); err != nil {
-		return "", "", nil, err
-	}
-	parts := strings.Split(rel, "/")
-	wt, err := e.worktree(agent)
+	dir, rel, err := e.place(agent, given)
 	if err != nil {
 		return "", "", nil, err
 	}
-	if root, err = os.OpenRoot(wt); err != nil {
-		return "", "", nil, rpc.NotFoundError("the worktree of " + agent + " is gone")
+	if root, err = os.OpenRoot(dir); err != nil {
+		return "", "", nil, rpc.NotFoundError(dir + " is gone")
 	}
 	cur := ""
-	for _, part := range parts { // a link inside the worktree is refused too, not only one that leaves it
+	for _, part := range strings.Split(rel, "/") { // a link inside the root is refused too, not only one that leaves it
 		cur = path.Join(cur, part)
 		if fi, lerr := root.Lstat(cur); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
 			root.Close()
-			return "", "", nil, bad("path goes through a link: only what lies inside the worktree is used", "path")
+			return "", "", nil, bad("path goes through a link: "+given, "path")
 		}
 	}
 	return agent, rel, root, nil
 }
 
-// checkRel is whether rel is a path relative to a worktree, with no .., empty or . part.
-func checkRel(rel string) error {
-	if rel == "" || strings.HasPrefix(rel, "/") || strings.ContainsAny(rel, "\x00\\") {
-		return bad("path is relative to the agent's worktree", "path")
+// place is the folder a path is opened under and the path inside it: the worktree for a relative path, the file's folder otherwise.
+func (e *Env) place(agent, given string) (dir, rel string, err error) {
+	if err := checkPath(given); err != nil {
+		return "", "", err
 	}
-	for _, part := range strings.Split(rel, "/") {
+	if abs := e.absolute(given); abs != "" {
+		return path.Dir(abs), path.Base(abs), nil
+	}
+	wt, err := e.worktree(agent)
+	return wt, given, err
+}
+
+// absolute is the file an absolute or ~/ path names, "" for a path relative to a worktree.
+func (e *Env) absolute(given string) string {
+	if strings.HasPrefix(given, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		return path.Join(home, given[2:])
+	}
+	if strings.HasPrefix(given, "/") {
+		return given
+	}
+	return ""
+}
+
+// writable is checkWritable on the path as given and, for an absolute one, as its links resolve, so a linked folder is judged too.
+func (e *Env) writable(v any) error {
+	given, _ := v.(string)
+	if err := checkWritable(given); err != nil {
+		return err
+	}
+	if abs := e.absolute(given); abs != "" {
+		dir, err := filepath.EvalSymlinks(path.Dir(abs))
+		if err != nil {
+			return rpc.NotFoundError(path.Dir(abs) + " is not there")
+		}
+		return checkWritable(filepath.ToSlash(filepath.Join(dir, path.Base(abs))))
+	}
+	return nil
+}
+
+// checkPath is whether p is a file's path, relative to a worktree, absolute or ~/, with no .., empty or . part.
+func checkPath(p string) error {
+	rest := strings.TrimPrefix(strings.TrimPrefix(p, "~/"), "/")
+	if rest == "" || strings.HasPrefix(rest, "/") || strings.ContainsAny(p, "\x00\\") {
+		return bad("path is a file's path", "path")
+	}
+	for _, part := range strings.Split(rest, "/") {
 		if part == ".." || part == "" || part == "." {
 			return bad("path has no .., empty or . part", "path")
 		}
@@ -223,7 +265,7 @@ func (e *Env) write(c *rpc.Conn, p map[string]any) (any, error) {
 	if len(body) > MaxBytes || !utf8.ValidString(body) || strings.IndexByte(body, 0) >= 0 {
 		return nil, bad(fmt.Sprintf("text is UTF-8 text of at most %d bytes", MaxBytes), "text")
 	}
-	if err := checkWritable(rel); err != nil {
+	if err := e.writable(p["path"]); err != nil {
 		return nil, err
 	}
 	if strings.HasSuffix(strings.ToLower(rel), ".json") && !json.Valid([]byte(body)) {

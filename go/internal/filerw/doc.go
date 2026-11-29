@@ -133,7 +133,7 @@ func docPath(p map[string]any) (agent, rel string, err error) {
 	if agent == "" {
 		return "", "", bad("agent is an agent's name", "agent")
 	}
-	if err := checkRel(rel); err != nil {
+	if err := checkPath(rel); err != nil {
 		return "", "", err
 	}
 	if !strings.HasSuffix(strings.ToLower(rel), ".md") {
@@ -174,7 +174,8 @@ func load(root *os.Root, rel string) (s string, crlf bool, err error) {
 
 // openDoc is doc.open: the loaded doc, or the file loaded as a new one.
 func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
-	if _, _, err := docPath(p); err != nil {
+	_, given, err := docPath(p)
+	if err != nil {
 		return nil, err
 	}
 	agent, rel, root, err := e.target(p)
@@ -182,7 +183,7 @@ func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	defer root.Close()
-	if err := checkWritable(rel); err != nil {
+	if err := e.writable(given); err != nil {
 		return nil, err
 	}
 	e.docs.mu.Lock()
@@ -190,7 +191,7 @@ func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	if e.docs.all == nil {
 		e.docs.all, e.docs.editors = map[string]*doc{}, map[*rpc.Conn]*editor{}
 	}
-	key := docKey(agent, rel)
+	key := docKey(agent, given)
 	d := e.docs.all[key]
 	if d == nil {
 		st, _ := statOf(root, rel) // before the read: a change made in between is seen by the first look
@@ -198,9 +199,9 @@ func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		wt, _ := e.worktree(agent)
-		d = &doc{id: newID(), agent: agent, rel: rel, crlf: crlf, text: encode(s), conns: map[*rpc.Conn]*editor{}, written: s,
-			abs: realPath(filepath.Join(wt, rel)), stat: st, keep: or(e.KeepUpdates, 1000)}
+		dir, in, _ := e.place(agent, given)
+		d = &doc{id: newID(), agent: agent, rel: given, crlf: crlf, text: encode(s), conns: map[*rpc.Conn]*editor{}, written: s,
+			abs: realPath(filepath.Join(dir, in)), stat: st, keep: or(e.KeepUpdates, 1000)}
 		d.mu.Lock()
 		d.watch = time.AfterFunc(e.every(), func() { e.look(d) })
 		d.mu.Unlock()

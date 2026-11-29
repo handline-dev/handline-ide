@@ -130,6 +130,21 @@ func TestReadReturnsTheTextItsSizeAndAnEtag(t *testing.T) {
 	}
 }
 
+func TestAnAbsolutePathReadsTheFileItNames(t *testing.T) {
+	r := newRig(t)
+	outside := t.TempDir()
+	os.WriteFile(outside+"/notes.md", []byte("# notes\n"), 0o644)
+	res := result(t, r.call("file.read", map[string]any{"agent": "alice", "path": outside + "/notes.md"}))
+	if res["text"] != "# notes\n" {
+		t.Fatalf("%v", res)
+	}
+	os.Mkdir(outside+"/.claude", 0o755)
+	m := r.call("file.write", map[string]any{"agent": "alice", "path": outside + "/.claude/x.md", "text": "x", "etag": "", "request_id": "abs"})
+	if refusal(m) != "denied" {
+		t.Fatalf("a write under .claude/ outside the worktree: %v", m)
+	}
+}
+
 func TestAPathThatLeavesTheWorktreeOrIsNotTextIsRefused(t *testing.T) {
 	r := newRig(t)
 	outside := t.TempDir()
@@ -138,7 +153,7 @@ func TestAPathThatLeavesTheWorktreeOrIsNotTextIsRefused(t *testing.T) {
 	r.put("latin.md", "caf\xe9")
 	os.Symlink(outside, filepath.Join(r.wt, "linkdir"))
 	os.Symlink(outside+"/secret.md", filepath.Join(r.wt, "link.md"))
-	for _, rel := range []string{"../x.md", "a/../../x.md", "/etc/passwd", outside + "/secret.md", "linkdir/secret.md", "link.md", "a\\b.md", "", "bin.md", "latin.md"} {
+	for _, rel := range []string{"../x.md", "a/../../x.md", outside + "/../x.md", "linkdir/secret.md", "link.md", "a\\b.md", "", "bin.md", "latin.md"} {
 		for _, method := range []string{"file.read", "file.write"} {
 			params := map[string]any{"agent": "alice", "path": rel, "text": "x", "etag": "", "request_id": "r" + rel + method}
 			m := r.call(method, params)

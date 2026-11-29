@@ -139,13 +139,22 @@ export const labelOf = (kind: string, nameOf: (key: string) => string = (k) => k
   const joined = /^@[^/]+\/(.+)$/.exec(kind);
   if (joined) return labelOf(joined[1]!, nameOf);
   const own = ownedBy(kind);
-  if (own) return `${labelOf(own.kind, nameOf)} · ${nameOf(own.agent)}`;
+  // A file is named by its file alone: the agent it was opened from is told only when two tabs share a name (sameNames).
+  if (own) return own.kind.startsWith('file:') ? labelOf(own.kind) : `${labelOf(own.kind, nameOf)} · ${nameOf(own.agent)}`;
   const key = chatName(kind);
   const ws = opened(kind, 'ws');
   if (ws) return nameOf(ws);
   const settingsOf = opened(kind, 'agent');
   if (settingsOf) return `${nameOf(settingsOf)} settings`;
   return kinds[kind]?.label ?? (key ? `${nameOf(key)} chat` : (onThing(kind)?.label ?? kind));
+};
+/** Each tab's title, the agent added to a file's when another tab has the same title. */
+export const sameNames = (opens: string[], nameOf: (key: string) => string) => {
+  const titles = opens.map((o) => labelOf(o, nameOf));
+  return titles.map((t, i) => {
+    const own = ownedBy(opens[i]!);
+    return own && titles.indexOf(t) !== titles.lastIndexOf(t) ? `${t} · ${nameOf(own.agent)}` : t;
+  });
 };
 /** An Empty tab (no kind) shows +. */
 export const iconOf = (kind?: string): ReactNode => {

@@ -8,7 +8,7 @@ import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
-import { agentKind, choices, iconOf, pages, labelOf, ownedBy, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
+import { agentKind, choices, iconOf, pages, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { isOpen, panes, whereTo, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -134,6 +134,10 @@ function PaneView({
   const workspaceCluster = useContext(SpaceCluster);
   const whoKey = who && spaceOf(agentOf(current?.opens) ? there : workspaceCluster, who);
   const nameOf = useNamesHere(who);
+  const titles = sameNames(
+    pane.tabs.map((t) => t.opens ?? ''),
+    nameOf,
+  );
   const closeShells = useCloseShells(who);
   const close = (ids: string[]) => {
     closeShells(pane.tabs.filter((t) => ids.includes(t.id)));
@@ -196,9 +200,9 @@ function PaneView({
         {lead}
         <div ref={bar} className="relative min-w-0 flex-1 [&>[role=tablist]]:border-b-0" {...onBar.handlers}>
           <TabBar
-            tabs={pane.tabs.map((t) => ({
+            tabs={pane.tabs.map((t, i) => ({
               ...t,
-              title: t.opens ? labelOf(t.opens, nameOf) : t.title,
+              title: t.opens ? titles[i]! : t.title,
               ...joinedLabel(t.opens),
               icon: iconFor?.(t.opens) ?? iconOf(t.opens),
               dot: t.id === pane.active ? null : dotOf(t.opens, who),

@@ -31,11 +31,12 @@ import {
 import { usePersisted } from '#src/persist/kv.ts';
 import { Input } from '#src/ui/Field.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
+import { toast } from '#src/ui/toast.tsx';
 
 type Mode = 'markdown' | 'rich';
 const HINT = 'Start writing. Markdown works: # heading, - list, **bold**.';
 const UNNAMED = 'Name it first ↑';
-const clean = (p: string) => p.trim().replace(/^\.?\//, '');
+const clean = (p: string) => p.trim().replace(/^\.\//, '');
 
 /** A Markdown file of the agent's worktree that the person and the agents edit at once (editor/MarkdownEditor). Laid out like the
  * Web tab: New, Open and the path on top, the file under it, and a toolbar at the bottom with undo and redo, formatting in the rich
@@ -170,7 +171,10 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
         source={source}
         rich={mode === 'rich'}
         hint={HINT}
-        onStatus={setStatus}
+        onStatus={(s) => {
+          if (typeof s === 'object') toast(s.failed, { tone: 'warning' });
+          setStatus(s);
+        }}
       />
       <div className="flex h-9 shrink-0 items-center gap-0.5 border-t border-border px-2 text-xs text-muted">
         <Tool label="Undo (⌘Z)" icon={<Undo2 size={14} />} onClick={() => act(undo)} />
@@ -214,11 +218,7 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
 }
 
 const statusText = (s: SyncStatus): ReactNode =>
-  typeof s === 'object' ? (
-    <span className="text-danger">{s.failed}</span>
-  ) : (
-    { loading: 'Loading', saved: 'Saved', editing: '', saving: 'Saving' }[s]
-  );
+  typeof s === 'object' ? '' : { loading: 'Loading', saved: 'Saved', editing: '', saving: 'Saving' }[s];
 
 /** A toolbar button that leaves the editor's focus and selection where they are. */
 function Tool({ label, icon, onClick }: { label: string; icon: ReactNode; onClick: () => void }) {

@@ -174,7 +174,7 @@ export interface ReposMethods {
   } };
   "file.read": { params: {
   agent: Who;
-  /** Relative to the agent's worktree, with `/` between parts. No .., no empty or . part, not absolute, no backslash, and no part of it (nor the worktree path under it) may be a symlink: bad_request (field path) otherwise. */
+  /** Relative to the agent's worktree, or an absolute or ~/ path of any file, with `/` between parts. No .., no empty or . part, no backslash, and no part of it below the worktree (or, for an absolute path, its file) may be a symlink: bad_request (field path) otherwise. */
   path: string;
 }; result: {
     /** UTF-8 text; the first 1 MiB when the file is longer (truncated). */
@@ -189,7 +189,7 @@ export interface ReposMethods {
   } };
   "file.write": { params: {
   agent: Who;
-  /** Relative to the agent's worktree, with `/` between parts. No .., no empty or . part, not absolute, no backslash, and no part of it (nor the worktree path under it) may be a symlink: bad_request (field path) otherwise. */
+  /** Relative to the agent's worktree, or an absolute or ~/ path of any file, with `/` between parts. No .., no empty or . part, no backslash, and no part of it below the worktree (or, for an absolute path, its file) may be a symlink: bad_request (field path) otherwise. */
   path: string;
   /** The whole new content: UTF-8 text without NUL, at most 1 MiB; for a .json file, valid JSON. */
   text: string;

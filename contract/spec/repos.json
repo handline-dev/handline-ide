@@ -1005,7 +1005,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "Relative to the agent's worktree, with `/` between parts. No .., no empty or . part, not absolute, no backslash, and no part of it (nor the worktree path under it) may be a symlink: bad_request (field path) otherwise."
+      "description": "Relative to the agent's worktree, or an absolute or ~/ path of any file, with `/` between parts. No .., no empty or . part, no backslash, and no part of it below the worktree (or, for an absolute path, its file) may be a symlink: bad_request (field path) otherwise."
      }
     }
    ],
@@ -1080,7 +1080,7 @@
      "required": true,
      "schema": {
       "type": "string",
-      "description": "Relative to the agent's worktree, with `/` between parts. No .., no empty or . part, not absolute, no backslash, and no part of it (nor the worktree path under it) may be a symlink: bad_request (field path) otherwise."
+      "description": "Relative to the agent's worktree, or an absolute or ~/ path of any file, with `/` between parts. No .., no empty or . part, no backslash, and no part of it below the worktree (or, for an absolute path, its file) may be a symlink: bad_request (field path) otherwise."
      }
     },
     {

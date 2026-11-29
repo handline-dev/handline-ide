@@ -34,8 +34,8 @@ test('file.write makes a new file only with an empty etag, and refuses what the 
       client.call('file.write', { agent: ARCH, path, text: 'x', etag: '', request_id: `op-${path}` }),
       /not a file the daemon writes/,
     );
-  for (const path of ['../x.md', '/etc/passwd', 'a//b.md'])
-    await assert.rejects(client.call('file.read', { agent: ARCH, path }), /relative to the agent worktree/);
+  for (const path of ['../x.md', '/a/../x.md', 'a//b.md'])
+    await assert.rejects(client.call('file.read', { agent: ARCH, path }), /a file's path/);
   client.close();
 });
 
