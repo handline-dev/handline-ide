@@ -170,6 +170,7 @@ test('follow and the update check only from the window', async () => {
   const seen: unknown[] = [];
   const c = new Connection(ORIGIN, {
     build: () => ({ sha: 'abc123def456', canRestart: false }),
+    pairAgain: async () => ({ token: 't', failure: null }),
     restartDaemon: async () => undefined,
     follow: () => ({ sha: 'abc1234', state: 'available', next: 'def5678' }),
     check: async () => void seen.push('check'),
@@ -338,6 +339,7 @@ test('settings: the status bar resource area keys reach the daemon', async () =>
 test('the page asks for the app build and restarts the daemon only from the window; a refusal carries its reason', async () => {
   const c = new Connection(ORIGIN, {
     build: () => ({ sha: 'abc123def456', canRestart: true }),
+    pairAgain: async () => ({ token: 't', failure: null }),
     restartDaemon: async () => {
       throw new Error('build-go.sh: undefined: x');
     },

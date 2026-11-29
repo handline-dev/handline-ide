@@ -130,9 +130,15 @@ export class TokenFile {
 }
 
 /** The token to hand the page: the kept one while the daemon still lists it, else a new pairing. Retries while the daemon makes its key. */
-export async function ensureToken(d: PairDeps, file: TokenFile, wait: (ms: number) => Promise<void>, tries = 30): Promise<string> {
+export async function ensureToken(
+  d: PairDeps,
+  file: TokenFile,
+  wait: (ms: number) => Promise<void>,
+  tries = 30,
+  refused = false,
+): Promise<string> {
   const kept = file.read();
-  if (kept && (await stillPaired(d, kept.device)) !== false) return kept.token;
+  if (kept && !refused && (await stillPaired(d, kept.device)) !== false) return kept.token;
   for (let i = 1; ; i++) {
     try {
       const k = await pairSelf(d, kept?.device);

@@ -4,7 +4,7 @@ import { CHANNELS } from '#src/bridge.ts';
 
 export interface Ipc {
   invoke(channel: string, arg: unknown): Promise<unknown>;
-  on(channel: string, f: (event: unknown, arg: unknown) => void): unknown;
+  on(channel: string, f: (event: unknown, arg: unknown, more?: unknown) => void): unknown;
 }
 
 export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
@@ -24,11 +24,13 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
   });
   // The last word on the token is kept for a listener that registers later (the page may still be loading when it comes).
   let lastToken: string | null = null;
-  const tokenListeners = new Set<(token: string) => void>();
-  ipc.on(CHANNELS.deviceToken, (_e, t) => {
+  let lastWhy: string | null = null;
+  const tokenListeners = new Set<(token: string, why: string | null) => void>();
+  ipc.on(CHANNELS.deviceToken, (_e, t, why) => {
     if (typeof t !== 'string') return;
     lastToken = t;
-    tokenListeners.forEach((f) => f(t));
+    lastWhy = typeof why === 'string' ? why : null;
+    tokenListeners.forEach((f) => f(t, lastWhy));
   });
   const call = async <R>(channel: string, arg?: unknown): Promise<R> => {
     try {
@@ -78,6 +80,7 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     onUpdate: update.on,
     daemon: () => call(CHANNELS.daemon),
     startDaemon: () => call(CHANNELS.startDaemon),
+    pairAgain: () => call(CHANNELS.pairAgain),
     stopDaemon: () => call(CHANNELS.stopDaemon),
     keepDoors: (doors) => call(CHANNELS.keepDoors, doors),
     onDaemon: daemon.on,
@@ -90,7 +93,7 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     onClusters: clusters.on,
     onToken(cb) {
       tokenListeners.add(cb);
-      if (lastToken !== null) cb(lastToken);
+      if (lastToken !== null) cb(lastToken, lastWhy);
       return () => void tokenListeners.delete(cb);
     },
     onFullScreen(cb) {
