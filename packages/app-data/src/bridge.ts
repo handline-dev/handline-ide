@@ -11,7 +11,6 @@ import type {
   InboxItem,
   Operation,
   Prefs,
-  RequestRow,
   Task,
 } from '@handline/client';
 import { edit, inRead, put, upsert, type Ctx, type Pages } from '#src/cache.ts';
@@ -118,19 +117,6 @@ const rules: Record<string, Rule> = {
   'workspaces.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'workspaces.list') }),
   'nodes.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'node.status') }),
   'prefs.changed': ({ qc, d }, e) => put<Prefs>(qc, qk.prefs(d), data<Prefs>(e), e.cursor),
-  // A row replaces its task's row in every cached requests list; a new one goes on top (newest first). One without a task is a chat message.
-  'request.changed': ({ qc, d }, e) => {
-    const row = data<RequestRow>(e);
-    const same = (x: RequestRow) => x.task === row.task;
-    if (row.task !== null)
-      for (const [key, page] of qc.getQueriesData<{ items: RequestRow[]; more: boolean }>({ queryKey: qk.resource(d, 'requests.list') })) {
-        if (!page || inRead(page, e.cursor)) continue;
-        const items = page.items.some(same) ? page.items.map((x) => (same(x) ? row : x)) : [row, ...page.items];
-        qc.setQueryData(key, { ...page, items });
-      }
-    // A result seen or newly finished changes the bell's count of unseen results.
-    reread(qc, { queryKey: qk.resource(d, 'requests.pending') });
-  },
   // The daemon's warnings come and go only here; any change to the Requests view is one of these.
   'for_you.opened': forYou,
   'for_you.closed': forYou,

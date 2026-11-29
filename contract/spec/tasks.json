@@ -4276,7 +4276,7 @@
           },
           "unseen_results": {
            "type": "integer",
-           "description": "Finished requests the founder has not seen (requests.list unseen): the bell's dot, not a number on it. Absent from a daemon that does not send it."
+           "description": "Finished requests the founder has not seen: the bell's dot, not a number on it. Absent from a daemon that does not send it."
           },
           "notes": {
            "type": "integer",

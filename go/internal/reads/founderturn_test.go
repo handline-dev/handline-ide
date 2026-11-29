@@ -295,13 +295,10 @@ func TestATaskHoldingSeveralItemsIsOneRowTheStrongestNames(t *testing.T) {
 	}
 }
 
-// requests.list takes unseen only as a boolean, and the bell's dot counts only results ended within the window.
-func TestUnseenIsABooleanAndTheDotCountsTheWindowOnly(t *testing.T) {
+// The bell's dot counts only results ended within the window.
+func TestTheDotCountsTheWindowOnly(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	if _, err := e.requestsList(asFounder, map[string]any{"unseen": "yes"}); err == nil {
-		t.Fatal("unseen \"yes\" was taken")
-	}
 	now := time.Now().Unix()
 	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, done_evidence, done_at) VALUES"+
 		"(1, 'old', 'bob', 'p1', 1, 'p1', 'x', %d), (2, 'new', 'bob', 'p1', 1, 'p1', 'x', %d)", now-requestWindowS-5, now-5))
@@ -358,16 +355,6 @@ func TestAFinishedRequestIsSeenByTheFloorOrAMarkSinceItEnded(t *testing.T) {
 	if count() != 2 {
 		t.Fatalf("%v", count())
 	}
-	list := func() int {
-		got, err := e.requestsList(asFounder, map[string]any{"unseen": true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(got.(map[string]any)["items"].([]any))
-	}
-	if list() != 2 {
-		t.Fatal(list())
-	}
 	if err := db.SetCursor(e.DB, db.ResultSeenKey("p1", 3), now-101); err != nil {
 		t.Fatal(err)
 	}
@@ -377,8 +364,8 @@ func TestAFinishedRequestIsSeenByTheFloorOrAMarkSinceItEnded(t *testing.T) {
 	if err := db.SetCursor(e.DB, db.ResultSeenKey("p1", 3), now-99); err != nil {
 		t.Fatal(err)
 	}
-	if ended(3)["seen"] != true || count() != 1 || list() != 1 {
-		t.Fatalf("%v %v %v", ended(3), count(), list())
+	if ended(3)["seen"] != true || count() != 1 {
+		t.Fatalf("%v %v", ended(3), count())
 	}
 }
 

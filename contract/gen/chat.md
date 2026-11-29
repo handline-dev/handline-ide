@@ -23,7 +23,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `request.read` | agent |  | `id`, `wait_s?` | `{id, ref, requester, target, kind, state, created, chain_depth, parent, body, answer, parts, refs}` | `not_found`, `bad_request` |  | not cached |
 | `request.withdraw` | agent | yes | `id`, `reason?`, `request_id` | `{ok, said}` | `bad_request` |  | not from the app |
 | `inbox.mark_read` | agent | yes | `ids`, `request_id` | `Accepted` | `not_found`, `refused`, `bad_request` |  | authored: mark read |
-| `requests.list` | member |  | `state?`, `unseen?`, `before?`, `limit?` | `{items, more}` | `bad_request` |  | `requests`, fed by requests |
 | `answer.add` | owner | yes | `folder?`, `vendor?`, `title?`, `label?`, `request_id` | `Accepted` | `refused`, `bad_request` | unsupported | decided: add standing answer |
 
 ### `chat.messages`
@@ -97,10 +96,6 @@ Take back a request of your own before it is delivered, as hl withdraw does. The
 ### `inbox.mark_read`
 
 Mark items read; an id that is not yours is not_found. For the founder, every message of an agent up to the newest id named is read; a decision or a reply owed is never read away, so such an id, and what lies past it, stays unread (refused, gate state, when nothing could be read). For an agent only the head of its own queue can be read, as `hl inbox` does; another id of its own is refused, gate state. An ask raised by a task comment (InboxItem.comment) is read only by naming its own id: reading an agent's messages past it leaves it open.
-
-### `requests.list`
-
-The founder's requests, newest activity first: the tasks they opened or that an agent opened in the turn of their message, each with a status read from its tree of tasks: the tasks under it and the tasks that serve it (Task.request). Done requests stay listed 30 days.
 
 ### `answer.add`
 

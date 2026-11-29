@@ -2,15 +2,12 @@ package reads
 
 import (
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // The founder's requests: the tasks they opened (a message made a request, or a task of their own for a lead). A message that is not a task
@@ -38,7 +35,7 @@ type requestNode struct {
 	blocked    bool // it waits on another open task
 }
 
-// RequestRows is requests.list's rows, newest activity first, before filtering by state and paging.
+// RequestRows is the founder's requests, newest activity first.
 func (e *Env) RequestRows(clock int64) ([]map[string]any, error) {
 	since := clock - requestWindowS
 	roots, err := query(e.DB, "SELECT id, title, owner, COALESCE(from_request, turn_origin) AS origin, created_at, done_evidence, done_at, discarded_by, discarded_at FROM tasks WHERE "+requestRootSQL+
@@ -293,50 +290,4 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// requestsList is requests.list {state?, before?, limit?}: the rows of RequestRows with the status asked for, a page after the cursor.
-func (e *Env) requestsList(_ *rpc.Conn, params map[string]any) (any, error) {
-	state, err := optStr(params, "state")
-	if err != nil {
-		return nil, err
-	}
-	if state != nil && !slices.Contains([]string{reqWaitingOnYou, reqReview, reqDoing, reqDone}, *state) {
-		return nil, badParam("state is waiting_on_you, review, doing or done", "state")
-	}
-	unseen, ok := params["unseen"].(bool)
-	if !ok && params["unseen"] != nil {
-		return nil, badParam("unseen is true or false", "unseen")
-	}
-	before, err := optStr(params, "before")
-	if err != nil {
-		return nil, err
-	}
-	limit, err := pageLimit(params)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := e.RequestRows(time.Now().Unix())
-	if err != nil {
-		return nil, err
-	}
-	var kept []any
-	more := false
-	for _, r := range rows {
-		if (state != nil && r["status"] != *state) || (before != nil && r["cursor"].(string) >= *before) {
-			continue
-		}
-		if ended, finished := r["ended"].(map[string]any); unseen && (!finished || ended["seen"] == true) {
-			continue
-		}
-		if len(kept) == limit {
-			more = true
-			break
-		}
-		kept = append(kept, r)
-	}
-	if kept == nil {
-		kept = []any{}
-	}
-	return map[string]any{"items": kept, "more": more}, nil
 }

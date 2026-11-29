@@ -261,12 +261,6 @@
     "prefs.changed": "Prefs"
    }
   },
-  "requests": {
-   "snapshot": "requests.list",
-   "data": {
-    "request.changed": "RequestRow"
-   }
-  },
   "for_you": {
    "snapshot": "requests.pending",
    "data": {
@@ -934,10 +928,9 @@
      "proposals",
      "transcript",
      "prefs",
-     "requests",
      "for_you"
     ],
-    "description": "chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. requests (member, which includes the founder): the founder's requests (RequestRow), so a Requests page is live. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count, and one for_you.changed when anything else requests.view answers changes. A client that misses events reads requests.pending and requests.view again."
+    "description": "chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count, and one for_you.changed when anything else requests.view answers changes. A client that misses events reads requests.pending and requests.view again."
    },
    "Caller": {
     "type": "object",

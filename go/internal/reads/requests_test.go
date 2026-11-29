@@ -1,7 +1,6 @@
 package reads
 
 import (
-	"encoding/json"
 	"testing"
 	"time"
 )
@@ -72,31 +71,6 @@ func TestRequestsAreReadFromTheirTreeOfTasks(t *testing.T) {
 	}
 	if rows[0]["task"] != int64(30) && rows[0]["cursor"].(string) < rows[len(rows)-1]["cursor"].(string) {
 		t.Errorf("newest first: %v", rows)
-	}
-}
-
-func TestRequestsListFiltersByStatusAndPages(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	now := time.Now().Unix()
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'one', 'lead', 'p1', "+itoa(now-30)+"), (2, 'two', 'lead', 'p1', "+itoa(now-20)+")")
-	out, err := e.requestsList(nil, map[string]any{"state": "doing", "limit": json.Number("1")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	page := out.(map[string]any)
-	items := page["items"].([]any)
-	if len(items) != 1 || page["more"] != true || items[0].(map[string]any)["title"] != "two" {
-		t.Fatalf("%v", page)
-	}
-	next, _ := e.requestsList(nil, map[string]any{"state": "doing", "limit": json.Number("1"), "before": items[0].(map[string]any)["cursor"]})
-	if got := next.(map[string]any)["items"].([]any); len(got) != 1 || got[0].(map[string]any)["title"] != "one" || next.(map[string]any)["more"] != false {
-		t.Fatalf("%v", next)
-	}
-	for _, gone := range []string{"nope", "not_yet", "no_work"} {
-		if _, err := e.requestsList(nil, map[string]any{"state": gone}); err == nil {
-			t.Fatalf("state %q is refused", gone)
-		}
 	}
 }
 

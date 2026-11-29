@@ -298,7 +298,7 @@ export type RequestRow = {
   unread_comments: number;
   created: Timestamp;
   last_activity: Timestamp;
-  /** Orders the list; pass the last row's as requests.list before. */
+  /** Orders the rows, newest activity first. */
   cursor: string;
   /** Set when status is done; null otherwise. Absent from a daemon that does not send it. */
   ended?: RequestEnded | null;
@@ -649,17 +649,6 @@ export interface ChatMethods {
   ids: RequestName[];
   request_id: RequestId;
 }; result: Accepted };
-  "requests.list": { params: {
-  state?: "waiting_on_you" | "review" | "doing" | "done";
-  /** true: only finished requests the founder has not seen. The bell's list. */
-  unseen?: boolean;
-  /** A row's cursor: the rows after it. */
-  before?: string;
-  limit?: number;
-}; result: {
-    items: RequestRow[];
-    more: boolean;
-  } };
   "answer.add": { params: {
   /** A folder to trust; must exist. Give folder, or the three rule fields. */
   folder?: string;
@@ -691,12 +680,11 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
   "request.read": { role: "agent", callers: null, write: false, since: 1 },
   "request.withdraw": { role: "agent", callers: null, write: true, since: 1 },
   "inbox.mark_read": { role: "agent", callers: null, write: true, since: 1 },
-  "requests.list": { role: "member", callers: null, write: false, since: 1 },
   "answer.add": { role: "owner", callers: null, write: true, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.locate" | "chat.search" | "attachment.get" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read" | "requests.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.locate" | "chat.search" | "attachment.get" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "chat.messages": {"resource": "chat-messages", "feed": "chat"},
   "chat.transcript": {"resource": "chat-transcript", "id": "agent", "feed": "chat"},
   "chat.locate": {"resource": "chat-locate", "feed": null},
@@ -706,7 +694,6 @@ export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat
   "inbox.queue": false,
   "inbox.get": {"resource": "inbox-item", "id": "id", "feed": "inbox"},
   "request.read": false,
-  "requests.list": {"resource": "requests", "feed": "requests"},
 };
 
 /** x-app-write of each write (x-app in core.json). */

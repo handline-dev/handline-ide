@@ -32,7 +32,6 @@ export const reads = {
   "chat.search": { resource: "chat-search" },
   "inbox.list": { resource: "inbox", feed: "inbox" },
   "inbox.get": { resource: "inbox-item", id: "id", feed: "inbox" },
-  "requests.list": { resource: "requests", feed: "requests" },
   "devices.list": { resource: "devices", feed: "devices" },
   "node.status": { resource: "nodes", feed: "nodes" },
   "repos.list": { resource: "repos" },
@@ -250,24 +249,6 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
   ],
   "prefs.changed": [
     "nav"
-  ],
-  "request.changed": [
-    "kind",
-    "task",
-    "ref",
-    "title",
-    "status",
-    "agent",
-    "holders",
-    "open",
-    "done",
-    "now",
-    "blocked",
-    "progress",
-    "unread_comments",
-    "created",
-    "last_activity",
-    "cursor"
   ],
   "for_you.opened": [
     "item",

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Task.request reads back on the row; tasks.list request=N is N's tree as requests.list counts it, ended tasks too; and requests.list
+// Task.request reads back on the row; tasks.list request=N is N's tree as RequestRows counts it, ended tasks too; and RequestRows
 // takes a task whose request is itself as a request.
 func TestTheTasksThatServeARequestAreItsTree(t *testing.T) {
 	t.Parallel()

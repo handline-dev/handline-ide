@@ -179,7 +179,7 @@ func closeQueuedQuietly(tx *sql.Tx, r linked) (closed bool, err error) {
 // endTask ends a task in the transaction: its queued deliveries close quietly, and whoever opened it and `also` are told `text` in one say each,
 // written in this transaction. The opener's say is typed at once; also's are notices for the digest unless the result is urgent (a done
 // task that says it failed). Whoever only passed the task along (a linked delivery's asker) hears only an urgent result. The founder is told
-// nothing: their result is the request's row on requests.list, and one they ended themselves is already seen.
+// nothing: their result counts as unseen on requests.pending, and one they ended themselves is already seen.
 func endTask(tx *sql.Tx, home string, tid int64, by string, t *task, text string, urgentResult bool, also []string) ([]told, error) {
 	reqs, err := closeDeliveries(tx, tid)
 	if err != nil {

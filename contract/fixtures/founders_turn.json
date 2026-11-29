@@ -503,7 +503,7 @@
    "with": {
     "boss": "founder"
    },
-   "about": "The task board tells the founder nothing: an edit and a done of the founder's task add no line to their inbox. The result shows on requests.list.",
+   "about": "The task board tells the founder nothing: an edit and a done of the founder's task add no line to their inbox.",
    "steps": [
     {
      "send": {
@@ -611,13 +611,13 @@
    ]
   },
   {
-   "name": "requests.list.a_finished_request_is_unseen_until_task_seen",
-   "spec": "requests.list",
+   "name": "requests.pending.a_finished_request_is_unseen_until_task_seen",
+   "spec": "requests.pending",
    "as": "agent",
    "with": {
     "boss": "founder"
    },
-   "about": "An agent's done on the founder's request makes it status done, ended.outcome done, unseen, in the unseen list and one more in counts.unseen_results; task.seen marks it seen.",
+   "about": "An agent's done on the founder's request adds one to counts.unseen_results; task.seen marks it seen.",
    "steps": [
     {
      "send": {
@@ -711,32 +711,6 @@
     {
      "send": {
       "jsonrpc": "2.0",
-      "id": 4,
-      "method": "requests.list",
-      "params": {
-       "unseen": true
-      }
-     },
-     "result": {
-      "items": {
-       "$contains": {
-        "task": "{{tid}}",
-        "status": "done",
-        "ended": {
-         "outcome": "done",
-         "at": {
-          "$type": "timestamp"
-         },
-         "seen": false
-        }
-       }
-      }
-     },
-     "on": "boss"
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
       "id": 5,
       "method": "requests.pending",
       "params": {}
@@ -768,27 +742,6 @@
     {
      "send": {
       "jsonrpc": "2.0",
-      "id": 7,
-      "method": "requests.list",
-      "params": {
-       "state": "done"
-      }
-     },
-     "result": {
-      "items": {
-       "$contains": {
-        "task": "{{tid}}",
-        "ended": {
-         "seen": true
-        }
-       }
-      }
-     },
-     "on": "boss"
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
       "id": 8,
       "method": "requests.pending",
       "params": {}
@@ -803,13 +756,13 @@
    ]
   },
   {
-   "name": "requests.list.a_discarded_request_is_finished",
-   "spec": "requests.list",
+   "name": "requests.pending.a_discarded_request_is_unseen",
+   "spec": "requests.pending",
    "as": "agent",
    "with": {
     "boss": "founder"
    },
-   "about": "A request discarded by the agent is status done, outcome discarded, unseen.",
+   "about": "A request discarded by the agent adds one to counts.unseen_results.",
    "steps": [
     {
      "send": {
@@ -841,6 +794,23 @@
       }
      },
      "result": {},
+     "on": "boss"
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "requests.pending",
+      "params": {}
+     },
+     "result": {
+      "counts": {
+       "unseen_results": {
+        "$type": "integer",
+        "$save": "u0"
+       }
+      }
+     },
      "on": "boss"
     },
     {
@@ -899,21 +869,14 @@
     {
      "send": {
       "jsonrpc": "2.0",
-      "id": 4,
-      "method": "requests.list",
-      "params": {
-       "state": "done"
-      }
+      "id": 10,
+      "method": "requests.pending",
+      "params": {}
      },
      "result": {
-      "items": {
-       "$contains": {
-        "task": "{{tid}}",
-        "status": "done",
-        "ended": {
-         "outcome": "discarded",
-         "seen": false
-        }
+      "counts": {
+       "unseen_results": {
+        "$next": "u0"
        }
       }
      },
@@ -922,13 +885,13 @@
    ]
   },
   {
-   "name": "requests.list.a_request_the_founder_ended_is_already_seen",
-   "spec": "requests.list",
+   "name": "requests.pending.a_request_the_founder_ended_is_already_seen",
+   "spec": "requests.pending",
    "as": "agent",
    "with": {
     "boss": "founder"
    },
-   "about": "The founder discarding their own request has nothing to see.",
+   "about": "The founder discarding their own request adds nothing to counts.unseen_results.",
    "steps": [
     {
      "send": {
@@ -960,6 +923,23 @@
       }
      },
      "result": {},
+     "on": "boss"
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "requests.pending",
+      "params": {}
+     },
+     "result": {
+      "counts": {
+       "unseen_results": {
+        "$type": "integer",
+        "$save": "u0"
+       }
+      }
+     },
      "on": "boss"
     },
     {
@@ -1019,21 +999,13 @@
     {
      "send": {
       "jsonrpc": "2.0",
-      "id": 4,
-      "method": "requests.list",
-      "params": {
-       "state": "done"
-      }
+      "id": 10,
+      "method": "requests.pending",
+      "params": {}
      },
      "result": {
-      "items": {
-       "$contains": {
-        "task": "{{tid}}",
-        "ended": {
-         "outcome": "discarded",
-         "seen": true
-        }
-       }
+      "counts": {
+       "unseen_results": "{{u0}}"
       }
      },
      "on": "boss"
@@ -1041,10 +1013,10 @@
    ]
   },
   {
-   "name": "requests.list.an_open_row_has_no_ended",
-   "spec": "requests.list",
+   "name": "requests.pending.each_turn_row_says_what_it_is",
+   "spec": "requests.pending",
    "as": "founder",
-   "about": "Every row not finished has ended null, and each row of the founder's turn says what it is.",
+   "about": "Each row of the founder's turn says what it is.",
    "steps": [
     {
      "send": {
@@ -1058,23 +1030,6 @@
       }
      },
      "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "requests.list",
-      "params": {
-       "state": "doing"
-      }
-     },
-     "result": {
-      "items": {
-       "$each": {
-        "ended": null
-       }
-      }
-     }
     },
     {
      "send": {
@@ -1124,40 +1079,6 @@
         }
        }
       }
-     }
-    }
-   ]
-  },
-  {
-   "name": "requests.list.an_unseen_that_is_no_boolean_is_bad_request",
-   "spec": "requests.list",
-   "as": "founder",
-   "about": "unseen is a boolean.",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "requests.list",
-      "params": {
-       "unseen": "yes"
-      }
-     },
-     "error": {
-      "code": -32602
      }
     }
    ]

@@ -1,10 +1,10 @@
-// The fake daemon's requests: the founder's requests.list rows, all tasks, and task.request, which turns a message of theirs into one. A test
-// or a seed puts rows in with `add`; the requests topic says when one changed.
+// The fake daemon's requests: the founder's request rows, all tasks, and task.request, which turns a message of theirs into one. A test
+// or a seed puts rows in with `add`.
 import type { RequestRow, Timestamp } from '@handline/contract';
-import { Failure, invalidParams } from '#src/errors.ts';
+import { Failure } from '#src/errors.ts';
 
 interface Host {
-  emit(topic: 'requests', type: string, f: { agent?: string; data: Record<string, unknown> }): void;
+  emit(topic: 'for_you', type: 'for_you.changed', f: { data: Record<string, unknown> }): void;
   /** The chat, for a request named by the number of a message of the founder's. */
   chat: {
     find(id: unknown): { id: number; to: string; body: string; agent: string };
@@ -13,8 +13,7 @@ interface Host {
 }
 type Accepted = (said: string, extra?: object) => unknown;
 
-const METHODS = /^(requests.list|task.request)$/;
-const PAGE = 50;
+const METHODS = /^task\.request$/;
 
 export class FakeRequests {
   readonly rows: RequestRow[] = [];
@@ -53,12 +52,11 @@ export class FakeRequests {
     if (full.now === null && full.status !== 'done') full.now = full.holders[0] ?? null;
     if (row.progress === undefined) full.progress = progressLine(full);
     this.rows.unshift(full);
-    this.host.emit('requests', 'request.changed', { agent: full.agent, data: { ...full } });
+    this.host.emit('for_you', 'for_you.changed', { data: {} }); // the unseen count may move
     return full;
   }
 
   call(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
-    if (method === 'requests.list') return this.list(p);
     const m = this.message(p.request);
     if (!m) throw new Failure('not_found', `no message ${String(p.request)} of the founder's`, { field: 'request' });
     const ref = `msg:${m.id}`;
@@ -78,7 +76,7 @@ export class FakeRequests {
     const row = this.rows.find((r) => r.task === task && r.ended && !r.ended.seen);
     if (!row?.ended) return;
     row.ended.seen = true;
-    this.host.emit('requests', 'request.changed', { agent: row.agent, data: { ...row } });
+    this.host.emit('for_you', 'for_you.changed', { data: {} });
   }
 
   /** The founder's chat message a request names by its number. */
@@ -89,14 +87,6 @@ export class FakeRequests {
     } catch {
       return undefined;
     }
-  }
-
-  private list(p: Record<string, unknown>) {
-    const limit = typeof p.limit === 'number' ? p.limit : PAGE;
-    const from = typeof p.before === 'string' ? this.rows.findIndex((r) => r.cursor === p.before) + 1 : 0;
-    if (p.unseen !== undefined && typeof p.unseen !== 'boolean') throw invalidParams('unseen is true or false', 'unseen');
-    const kept = this.rows.filter((r) => (p.state === undefined || r.status === p.state) && (p.unseen !== true || r.ended?.seen === false));
-    return { items: kept.slice(from, from + limit), more: kept.length > from + limit };
   }
 }
 

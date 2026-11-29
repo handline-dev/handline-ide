@@ -915,7 +915,7 @@ export interface TasksMethods {
       needs_you: number;
       /** Open draft tasks, everyone's. */
       drafts: number;
-      /** Finished requests the founder has not seen (requests.list unseen): the bell's dot, not a number on it. Absent from a daemon that does not send it. */
+      /** Finished requests the founder has not seen: the bell's dot, not a number on it. Absent from a daemon that does not send it. */
       unseen_results?: number;
       /** The note rows of answer: unread `@human` comments. The bell's dot, not a number on it. */
       notes: number;

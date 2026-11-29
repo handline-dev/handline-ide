@@ -25,7 +25,7 @@ const (
 )
 
 var topics = map[string]bool{"status": true, "accounts": true, "agents": true, "inbox": true, "tasks": true,
-	"notifications": true, "operations": true, "chat": true, devicesTopic: true, "proposals": true, "prefs": true, "requests": true,
+	"notifications": true, "operations": true, "chat": true, devicesTopic: true, "proposals": true, "prefs": true,
 	"for_you": true, "people": true, "workspaces": true, "nodes": true}
 
 // Hub fans events out to the connections subscribed to them.
@@ -281,7 +281,7 @@ func (s *sub) loggedTopics() []string {
 }
 
 // personal are the topics whose events are each one person's: what waits on them.
-var personal = map[string]bool{"for_you": true, "requests": true}
+var personal = map[string]bool{"for_you": true}
 
 func (s *sub) wants(ev *Event) bool {
 	if !s.topics[ev.Topic] {
@@ -607,7 +607,7 @@ func check(p map[string]any) (map[string]bool, error) {
 }
 
 // memberTopics are the topics an agent may not follow: the reads behind them (chat.*, operation.get, prefs.get) are a member's.
-var memberTopics = map[string]bool{"chat": true, "operations": true, "prefs": true, "requests": true, "for_you": true}
+var memberTopics = map[string]bool{"chat": true, "operations": true, "prefs": true, "for_you": true}
 
 // Allowed refuses a caller below a member any of the named topics that are a member's.
 func Allowed(c *rpc.Conn, names ...string) error {
