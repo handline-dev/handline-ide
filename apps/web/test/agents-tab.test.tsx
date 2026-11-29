@@ -22,6 +22,8 @@ vi.mock('@handline/app-data', () => ({
   useLessons: () => ok({ items: [] }),
 }));
 vi.mock('@handline/app-react', () => ({ useMe: () => 'human' }));
+// Codex is hidden from the screens; its box is tested as it shows when Codex is offered.
+vi.mock('#src/onboarding/data/steps.ts', async (load) => ({ ...(await load<object>()), AI_VENDORS: ['claude', 'codex'] }));
 import { AgentsTab } from '#src/settings/AgentsTab.tsx';
 import { PaneOpen, type How } from '#src/layout/openTab.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';

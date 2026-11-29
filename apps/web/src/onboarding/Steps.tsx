@@ -150,10 +150,8 @@ export function AiStep() {
       )}
       {error && <p className="text-xs text-danger">{error}</p>}
       <p className="text-xs text-muted">
-        {ready.length
-          ? 'One tool is enough. You can continue now.'
-          : 'Handline uses the logins claude and codex already have in Terminal. Nothing to type.'}{' '}
-        Other accounts and API keys are in Settings › Accounts.
+        {ready.length ? 'You can continue now.' : 'Handline uses the login claude already has in Terminal. Nothing to type.'} Other accounts
+        and API keys are in Settings › Accounts.
       </p>
     </StepView>
   );

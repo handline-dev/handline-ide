@@ -57,11 +57,12 @@ type Found = Methods['accounts.discover']['result']['found'][number];
 type AccountFacts = Pick<Account, 'name' | 'vendor' | 'login_state' | 'email' | 'login'>;
 
 /** The vendors this screen offers, in order. */
-export const AI_VENDORS: readonly string[] = ['claude', 'codex'];
+// Codex is kept but not offered for now; adding 'codex' here shows it again everywhere.
+export const AI_VENDORS: readonly string[] = ['claude'];
 
 /** One row per vendor the daemon can run and this screen offers: its account if one exists, else a login found on this Mac. */
-export function aiRows(vendors: VendorStatus[], found: Found[], accounts: AccountFacts[]): AiRow[] {
-  return AI_VENDORS.flatMap((vendor) => {
+export function aiRows(vendors: VendorStatus[], found: Found[], accounts: AccountFacts[], shown = AI_VENDORS): AiRow[] {
+  return shown.flatMap((vendor) => {
     const v = vendors.find((x) => x.vendor === vendor);
     if (!v) return [];
     const mine = accounts.filter((a) => a.vendor === vendor);

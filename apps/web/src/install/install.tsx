@@ -2,6 +2,7 @@
 import { useRead, useStatus, useWrite } from '@handline/app-data';
 import type { CallParams } from '@handline/client';
 import { useState, type ComponentProps, type ReactNode } from 'react';
+import { AI_VENDORS } from '#src/onboarding/data/steps.ts';
 import { Working } from '#src/tools/Working.tsx';
 import { Button } from '#src/ui/Button.tsx';
 
@@ -14,7 +15,7 @@ type Status = ReturnType<typeof useStatus>['data'];
 /** Every tool daemon.status lists missing (missing_tools, or its vendor not installed), with its install run if it has one. */
 const missingRows = (s: Status) => [
   ...(s?.missing_tools ?? []),
-  ...(s?.vendors ?? []).filter((v) => !v.installed).map((v) => ({ ...v, tool: v.binary })),
+  ...(s?.vendors ?? []).filter((v) => !v.installed && AI_VENDORS.includes(v.vendor)).map((v) => ({ ...v, tool: v.binary })),
 ];
 const useRow = (tool: string) => missingRows(useStatus().data).find((r) => r.tool === tool) ?? null;
 
