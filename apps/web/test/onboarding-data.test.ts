@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { VendorStatus } from '@handline/client';
 import { aiRows, resumeAt, stepsDone, type Facts } from '#src/onboarding/data/steps.ts';
 
+// Codex is hidden from the screens but its rows still work when it is shown.
+const BOTH = ['claude', 'codex'];
+
 const none: Facts = { accounts: [], notify: 'default', notifySkipped: false, repos: 0, agents: 0 };
 const all = { ai: true, notify: true, project: true, agent: true };
 
@@ -50,7 +53,7 @@ describe('aiRows', () => {
       { vendor: 'claude', source: '~/.claude', logged_in: true, adoptable: false },
       { vendor: 'codex', source: '~/.codex', logged_in: true, adoptable: true },
     ];
-    const rows = aiRows(vendors, found, []);
+    const rows = aiRows(vendors, found, [], BOTH);
     expect(rows.map((r) => [r.vendor, r.state, r.source, r.adoptable, r.installed])).toEqual([
       ['claude', 'found', '~/.claude', false, true],
       ['codex', 'found', '~/.codex', true, false],
@@ -58,7 +61,12 @@ describe('aiRows', () => {
   });
   it('prefers a ready account, then one logging in, over a found login', () => {
     const found = [{ vendor: 'codex', source: '~/.codex', logged_in: true, adoptable: true }];
-    const rows = aiRows(vendors, found, [acct('claude', 'claude', 'ok'), acct('codex', 'codex', 'needs_login', { state: 'waiting' })]);
+    const rows = aiRows(
+      vendors,
+      found,
+      [acct('claude', 'claude', 'ok'), acct('codex', 'codex', 'needs_login', { state: 'waiting' })],
+      BOTH,
+    );
     expect(rows.map((r) => [r.state, r.account])).toEqual([
       ['ready', 'claude'],
       ['logging_in', 'codex'],
@@ -66,7 +74,7 @@ describe('aiRows', () => {
   });
   it('shows nothing found for a folder whose login is out, and keeps an account made earlier for the next login', () => {
     const found = [{ vendor: 'codex', source: '~/.codex', logged_in: false, adoptable: true }];
-    const [, codex] = aiRows(vendors, found, [acct('codex', 'codex', 'needs_login')]);
+    const [, codex] = aiRows(vendors, found, [acct('codex', 'codex', 'needs_login')], BOTH);
     expect([codex!.state, codex!.account, codex!.email, codex!.source]).toEqual(['none', 'codex', null, null]);
   });
   it('leaves out a vendor the daemon cannot run', () => {

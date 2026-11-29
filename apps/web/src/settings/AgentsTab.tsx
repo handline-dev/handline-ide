@@ -1,5 +1,6 @@
 // Settings > Agents: the model and effort a new agent starts with, for Claude Code and for Codex (agents already made keep theirs), and
 // the founder's preferences (removable), and each agent with its review level, opening its page (AgentPage).
+import { AI_VENDORS } from '#src/onboarding/data/steps.ts';
 import { useAgents, useNameOf, useRead, useSettings, useWrite, why } from '@handline/app-data';
 import type { SettingsChanges } from '@handline/client';
 import { ChevronRight } from 'lucide-react';
@@ -53,12 +54,14 @@ export function AgentsTab() {
               {choose('default_effort_claude', 'Claude effort', opts.efforts)}
             </div>
           </Setting>
-          <Setting title="Codex" icon={<ToolLogo tool="codex" />} note="Codex runs xhigh and max effort as high.">
-            <div className="flex gap-2">
-              <CodexModel value={values.default_model_codex ?? ''} disabled={busy} save={(v) => put('default_model_codex', v || null)} />
-              {choose('default_effort_codex', 'Codex effort', opts.efforts)}
-            </div>
-          </Setting>
+          {AI_VENDORS.includes('codex') && (
+            <Setting title="Codex" icon={<ToolLogo tool="codex" />} note="Codex runs xhigh and max effort as high.">
+              <div className="flex gap-2">
+                <CodexModel value={values.default_model_codex ?? ''} disabled={busy} save={(v) => put('default_model_codex', v || null)} />
+                {choose('default_effort_codex', 'Codex effort', opts.efforts)}
+              </div>
+            </Setting>
+          )}
         </Block>
       )}
       {values && (
