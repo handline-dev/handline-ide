@@ -15,6 +15,7 @@ import { DoorSwing, type Way } from '#src/town/door.tsx';
 import { useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { useDrawn } from '#src/town/office.ts';
+import { useSteady } from '#src/town/steady.ts';
 import { Monitors, MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks } from '#src/town/crowd.ts';
 import { useFollow } from '#src/town/pan.ts';
@@ -64,7 +65,8 @@ export function Inside({
   // walking to its desk sits before its screen lights.
   const [density, setDensity] = useDensity(house.key);
   const [layout, reroll] = useLayout(house.key, density === 'roomy' && hasMeeting(house.people.length));
-  const drawn = useDrawn(house, useToDesks(crowd), density, layout);
+  // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
+  const drawn = useDrawn(useSteady(house), useToDesks(crowd), density, layout);
   usePlaced(crowd, drawn?.stage ?? null);
   const scale = drawn ? Math.max(OFFICE_SCALE, pw / drawn.w, ph / drawn.h) : OFFICE_SCALE;
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the

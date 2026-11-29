@@ -7,8 +7,8 @@ import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
 import { layoutOf, mirrored, type Colours, type Layout, type Section } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
+import { placeOf } from '#src/town/steady.ts';
 import {
-  AT_DESK,
   CHAIR_MID,
   DOOR,
   DOOR_H,
@@ -91,8 +91,8 @@ export function planOf(
   const roomy = density === 'roomy';
   const people = house.lead ? [house.lead, ...house.people.filter((p) => p !== house.lead)] : house.people;
   // Resting while its prompt cache lives, an agent stays at its desk with its chair turned to the camera; after, it goes to a sofa.
-  const turned = (p: Person) => p.activity === 'resting' && p.cached;
-  const seated = (p: Person) => AT_DESK.includes(p.activity) || turned(p);
+  const turned = (p: Person) => placeOf(p) === 'turned';
+  const seated = (p: Person) => placeOf(p) === 'desk' || turned(p);
   const rooms = roomsOf(people.length);
   const rows = rooms > 1 ? 2 : 1;
   const cols = Math.ceil(rooms / rows);
@@ -191,7 +191,7 @@ export function planOf(
   // Whoever is starting stands beside the founder's desk, one on each side within the hall, a row further back for every two more.
   const stand = [hall + 0.24, hall + HALL - 0.24];
   people
-    .filter((p) => p.activity === 'waking')
+    .filter((p) => placeOf(p) === 'door')
     .forEach((p, i) => places.push({ person: p, x: stand[i % 2], z: mine.z + 0.25 - Math.floor(i / 2) * 0.45, how: 'door' }));
 
   if (!roomy) {
@@ -275,7 +275,7 @@ function lounge(put: Put, places: Place[], people: Person[], at: At & { sofaRows
     F.coffeeTable(put, rx + 0.95, z + 0.74);
   }
   people.forEach((p, i) => {
-    if (p.activity !== 'resting' || p.cached) return;
+    if (placeOf(p) !== 'sofa') return;
     const [r, k] = [Math.floor(i / SEATS), i % SEATS];
     const z = lz + 1.0 + r * SOFA_ROW;
     // Four on the two sofas, the fifth in the armchair.
