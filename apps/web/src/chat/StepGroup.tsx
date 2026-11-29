@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { count } from '#src/format/count.ts';
+import { Spinner } from '#src/ui/Loading.tsx';
 
 /** What folds: a tool call, thinking, and the agent's own text, which is no message: it shows only as a faint row of an open group. */
 export const folds = (i: TranscriptItem) => i.kind === 'thinking' || i.kind === 'reply' || i.kind === 'tool';
@@ -97,7 +98,21 @@ export function summary(items: TranscriptItem[]): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export function StepGroup({ items, rows }: { items: TranscriptItem[]; rows: ReactNode }) {
+/** "Ran …" said of a turn still running: "Running …". */
+export const running = (s: string) => s.replace(/^Ran\b/, 'Running');
+
+/** A running turn's own mark: a spinner, what it is doing, and its minutes. */
+export function LiveLine({ words, minutes }: { words: string; minutes: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2 py-1 text-muted">
+      <Spinner />
+      <span className="min-w-0 truncate">{words}</span>
+      <span className="shrink-0 tabular-nums">· {minutes}</span>
+    </span>
+  );
+}
+
+export function StepGroup({ items, rows, live }: { items: TranscriptItem[]; rows: ReactNode; live?: string }) {
   const add = items.reduce((s, i) => s + (i.added ?? 0), 0);
   const del = items.reduce((s, i) => s + (i.removed ?? 0), 0);
   return (
@@ -105,9 +120,11 @@ export function StepGroup({ items, rows }: { items: TranscriptItem[]; rows: Reac
       className="flex min-w-0 items-center gap-2 py-1 text-left text-muted hover:text-fg"
       summary={(open) => (
         <>
-          <span className="min-w-0 truncate">{summary(items)}</span>
+          {live && <Spinner />}
+          <span className="min-w-0 truncate">{live ? running(summary(items)) : summary(items)}</span>
           {add > 0 && <span className="shrink-0 text-success tabular-nums">+{add}</span>}
           {del > 0 && <span className="shrink-0 text-danger tabular-nums">−{del}</span>}
+          {live && <span className="shrink-0 tabular-nums">· {live}</span>}
           <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
         </>
       )}

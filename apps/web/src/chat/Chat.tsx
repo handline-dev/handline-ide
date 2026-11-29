@@ -193,8 +193,6 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const { entries, rows } = lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   const heldOff = !!view?.held_on?.restart_here && view.held_on.silent_since !== null;
-  const doing = view?.doing?.text;
-  const held = view?.task;
   // A compaction, a move or a restart under way takes the turn's row, in place of the box being locked.
   const compacting = useCompacting(agent);
   const switching = useSwitchLock(agent);
@@ -203,6 +201,10 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const busy = chat.working.turn_running || !!restart;
   const hold = useHoldLine(agent);
   const now = useNow();
+  // A running turn shows in its own last row (spinner and minutes); the foot keeps dots only until that row exists.
+  const live = chat.working.turn_running && !restart ? turnMinutes(chat.working.since, now) : undefined;
+  const tailRow = rows.at(-1);
+  const liveInRow = !!live && !!tailRow && !('events' in tailRow) && tailRow.kind === 'record';
   const stream = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const fade = useScrollFade(stream);
@@ -255,7 +257,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               </div>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
-            <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} />
+            <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} />
             {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
             <PromptCard agent={agent} />
             <ProposalCards agent={agent} />
@@ -267,13 +269,10 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               <HeldCard agent={agent} />
             ) : (
               <FootRow
-                busy={busy}
+                busy={busy && !liveInRow}
                 hold={hold}
                 restart={restart}
                 move={!compacting && switching ? <MoveSteps agent={agent} /> : undefined}
-                held={held}
-                doing={doing}
-                turn={turnMinutes(chat.working.since, now)}
               />
             )}
             <PauseCard agent={agent} />

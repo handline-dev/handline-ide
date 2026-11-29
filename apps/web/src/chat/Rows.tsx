@@ -61,8 +61,11 @@ export function ChatRows({
   agent,
   known = Infinity,
   onReply,
+  live,
 }: {
   lines: ReturnType<typeof useChatRows>;
+  /** While a turn runs, its minutes, shown on the last row when that row is the turn's record. */
+  live?: string;
   agent: string;
   known?: number;
   onReply?: (r: Reply) => void;
@@ -88,9 +91,14 @@ export function ChatRows({
           <RunAsk key={`proposal:${r.id}`} p={r.proposal} who={agent} at={r.at} />
         ) : r.kind === 'record' ? (
           steps ? (
-            <StepRows key={`record:${r.id}`} items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))} extra={insideOf(r)} />
+            <StepRows
+              key={`record:${r.id}`}
+              items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))}
+              extra={insideOf(r)}
+              live={i === all.length - 1 ? live : undefined}
+            />
           ) : (
-            <TurnRecord key={`record:${r.id}`} r={r} fade={i > known} />
+            <TurnRecord key={`record:${r.id}`} r={r} fade={i > known} live={i === all.length - 1 ? live : undefined} />
           )
         ) : (
           <ChatLine

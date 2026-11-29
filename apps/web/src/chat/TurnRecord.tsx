@@ -10,10 +10,12 @@ import { clock } from '#src/format/time.ts';
 import { Ago } from '#src/ui/Ago.tsx';
 import { spring } from '#src/motion.ts';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
+import { LiveLine, running } from '#src/chat/StepGroup.tsx';
 
 /** A turn's tool calls and the agent's own text, folded into one muted line ("Read docs/plan.md ›", "Ran 3 steps ›"), as Claude Code
  *  folds them: no card; a click opens them in order under it. */
-export function TurnRecord({ r: all, fade }: { r: Turn; fade: boolean }) {
+export function TurnRecord({ r: all, fade, live }: { r: Turn; fade: boolean; live?: string }) {
   const [open, setOpen] = useState(false);
   const keep = useKeepPlace(open);
   // A permission ask still open is the prompt card at the chat's foot; it joins the record once answered.
@@ -22,7 +24,7 @@ export function TurnRecord({ r: all, fade }: { r: Turn; fade: boolean }) {
   const notes = items.filter((i) => i.kind === 'reply').length;
   const steps = items.length - notes; // a permission ask is a step as a tool call is
   const only = steps === 1 ? items.find((i) => i.kind !== 'reply') : undefined;
-  if (!items.length) return null;
+  if (!items.length) return live ? <LiveLine words="Working" minutes={live} /> : null;
   const what = only ? oneLine(only) : steps ? `Ran ${count(steps, 'step')}` : count(notes, 'note');
   return (
     <motion.div
@@ -40,7 +42,9 @@ export function TurnRecord({ r: all, fade }: { r: Turn; fade: boolean }) {
           onClick={() => setOpen(!open)}
           className="flex max-w-full items-center gap-1 py-0.5 text-left text-muted hover:text-fg"
         >
-          <span className="min-w-0 truncate">{what}</span>
+          {live && <Spinner />}
+          <span className="min-w-0 truncate">{live ? running(what) : what}</span>
+          {live && <span className="shrink-0 tabular-nums">· {live}</span>}
           <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
         </button>
         {open && (

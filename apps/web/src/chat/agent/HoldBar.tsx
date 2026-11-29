@@ -51,25 +51,19 @@ export function WakeLine({ agent }: { agent: string }) {
   );
 }
 
-/** The chat foot's row, always there so nothing moves: while the turn runs, the dots with the restart, the held task and its minutes,
- * and the newest tool call; while it is still, what the agent waits on, with its mark in the dots' place. */
+/** The chat foot's row, always there so nothing moves: while the turn runs and before its row shows, the dots with any restart; while
+ * it is still, what the agent waits on, with its mark in the dots' place. */
 export function FootRow({
   busy,
   hold,
   restart,
   move,
-  held,
-  doing,
-  turn,
 }: {
   /** A move under way, drawn as its steps in place of the restart's words. */
   move?: ReactNode;
   busy: boolean;
   hold: ReturnType<typeof useHoldLine>;
   restart: string | null;
-  held: { id: number } | null | undefined;
-  doing: string | undefined;
-  turn: string;
 }) {
   return (
     <div className={`h-5 transition-opacity ${busy || hold ? 'opacity-100' : 'opacity-0'}`} aria-hidden={!busy && !hold}>
@@ -86,17 +80,7 @@ export function FootRow({
       ) : (
         <span className="flex items-center gap-2">
           <Dots />
-          <span className="min-w-0 truncate text-xs text-muted">
-            {restart && <span className="font-medium text-fg">{restart}</span>}
-            {restart && (held || doing) && ' · '}
-            {held && (
-              <span className="font-medium text-fg">
-                T{held.id} · {turn}
-              </span>
-            )}
-            {held && doing && ' · '}
-            {doing}
-          </span>
+          {restart && <span className="min-w-0 truncate text-xs font-medium text-fg">{restart}</span>}
         </span>
       )}
     </div>
