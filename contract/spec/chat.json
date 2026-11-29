@@ -1788,8 +1788,8 @@
      "required": true,
      "schema": {
       "type": "integer",
-      "minimum": 1,
-      "description": "The whole file's size, the same in every chunk of one upload."
+      "minimum": 0,
+      "description": "The whole file's size, the same in every chunk of one upload. 0 only for an empty file into a folder."
      }
     },
     {
@@ -1896,7 +1896,7 @@
     "role",
     "limit"
    ],
-   "description": "See x-attachments. A chunk whose offset is not `received` is bad_request, field offset, and the reply's data says what the daemon holds, so a client that lost a reply resumes from there; the same request_id and params replays as for every write and writes nothing. When received reaches bytes the daemon checks an image type (PNG, JPEG, GIF, WebP) by the first bytes, takes any other file as sent, and answers with `attachment`; a size over 10 MiB, an unsent total over its limit or too many open uploads is refused, gate limit, and the partial upload is dropped. An upload id that is unknown or expired is not_found. With folder, the file is one of that folder's (x-attachments, folders) and the reply's attachment is the folder as it is now; a folder unknown or expired is not_found, what attachment, and one over 2000 files is refused, gate limit."
+   "description": "See x-attachments. A chunk whose offset is not `received` is bad_request, field offset, and the reply's data says what the daemon holds, so a client that lost a reply resumes from there; the same request_id and params replays as for every write and writes nothing. When received reaches bytes the daemon checks an image type (PNG, JPEG, GIF, WebP) by the first bytes, takes any other file as sent, and answers with `attachment`; a size over 10 MiB, an unsent total over its limit or too many open uploads is refused, gate limit, and the partial upload is dropped. An upload id that is unknown or expired is not_found. With folder, the file is one of that folder's (x-attachments, folders) and the reply's attachment is the folder as it is now; a folder unknown or expired is not_found, what attachment, and one over 2000 files is refused, gate limit. A folder's file is kept as sent: no image check by its first bytes, no 10 MiB cap (only the unsent total), and an empty one is taken as a single empty chunk (bytes 0). Every refusal of a folder's file names its rel_path first, and the daemon logs it."
   },
   {
    "name": "attachment.folder",

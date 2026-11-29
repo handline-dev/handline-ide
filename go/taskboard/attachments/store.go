@@ -76,6 +76,8 @@ func (i Info) Map() map[string]any {
 type Store struct {
 	Dir string
 	Now func() time.Time
+	// Log says each file of a folder that was refused, and why; nil logs nothing.
+	Log func(format string, a ...any)
 }
 
 // New is the store under home.
@@ -232,8 +234,35 @@ type PutOut struct {
 	Attachment *Info
 }
 
-// Put takes one chunk.
+// Put takes one chunk. A file of a folder that is refused is named in the refusal, by its path in the folder, and in the log.
 func (s *Store) Put(q db.Q, in PutIn) (*PutOut, error) {
+	rel := in.Rel
+	if rel == "" && ValidID(in.Upload) { // read before the chunk: a refused upload is dropped
+		var up upload
+		if readJSON(s.sub("uploads", in.Upload+".json"), &up) == nil {
+			rel = up.Rel
+		}
+	}
+	out, err := s.putChunk(q, in)
+	var e *rpc.Error
+	if err == nil || !ValidRel(rel) || !errors.As(err, &e) { // a rel that is no path is refused as such, never echoed
+		return out, err
+	}
+	if strings.HasPrefix(e.Message, unsentPrefix) {
+		e.Message = rel + " " + e.Message
+	} else {
+		e.Message = rel + ": " + e.Message
+	}
+	if e.Data != nil && e.Data["reason"] != nil {
+		e.Data["reason"] = e.Message
+	}
+	if s.Log != nil && (e.Data == nil || e.Data["field"] != "offset") { // an offset refused is a resume after a lost reply
+		s.Log("  attachment: a folder's file %q was refused: %s", rel, e.Message)
+	}
+	return out, err
+}
+
+func (s *Store) putChunk(q db.Q, in PutIn) (*PutOut, error) {
 	if err := s.ensure(); err != nil {
 		return nil, err
 	}
@@ -243,7 +272,8 @@ func (s *Store) Put(q db.Q, in PutIn) (*PutOut, error) {
 	if len(in.Mime) > 100 || !mimePattern.MatchString(in.Mime) || in.Mime == FolderMime {
 		return nil, badParam("mime is a type such as application/pdf; a folder is opened with attachment.folder", "mime")
 	}
-	if in.Bytes <= 0 {
+	// an empty file is taken only into a folder (a .gitkeep, an __init__.py), as one empty chunk
+	if in.Bytes < 0 || in.Bytes == 0 && (in.Folder == "" || in.Upload != "") {
 		return nil, badParam("bytes is the size of the whole file", "bytes")
 	}
 	if len(in.Data) > MaxChunk {
@@ -305,6 +335,7 @@ func (s *Store) Put(q db.Q, in PutIn) (*PutOut, error) {
 		return nil, err
 	}
 	_, image := kinds[up.Mime]
+	image = image && up.Folder == "" // a folder's files are kept as they are, whatever their type says
 	if image && !plausible(head, up.Mime) {
 		s.drop(id)
 		return nil, badParam("the file is not "+up.Mime+" by its first bytes", "data")
@@ -342,9 +373,12 @@ func readHead(path string, n int) ([]byte, error) {
 	return b[:m], nil
 }
 
+// unsentPrefix opens the refusal of a folder's file over MaxUnsent, which reads on from the file's path.
+const unsentPrefix = "is "
+
 // open starts an upload, after the limits.
 func (s *Store) open(in PutIn) (string, error) {
-	if in.Bytes > MaxImage {
+	if in.Bytes > MaxImage && in.Folder == "" { // a folder's file is held only to what waits unsent
 		return "", limit(fmt.Sprintf("an image is at most %d MiB", MaxImage>>20))
 	}
 	unsent := int64(0)
@@ -365,6 +399,10 @@ func (s *Store) open(in PutIn) (string, error) {
 		}
 	}
 	if unsent+in.Bytes > MaxUnsent {
+		if in.Folder != "" { // Put puts the file's path in front
+			return "", limit(fmt.Sprintf("%s%s, and %s waits to send already: the files waiting to send hold at most %s", unsentPrefix,
+				size(in.Bytes), size(unsent), size(MaxUnsent)))
+		}
 		return "", limit(fmt.Sprintf("more than %d MiB of images wait unsent", MaxUnsent>>20))
 	}
 	id := newID()

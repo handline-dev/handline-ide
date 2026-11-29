@@ -401,7 +401,7 @@ export interface ChatMethods {
   name: string;
   /** The file's type, as a MIME type (`application/octet-stream` when the client does not know). PNG, JPEG, GIF and WebP are checked against the first bytes; any other type is kept as sent. */
   mime: string;
-  /** The whole file's size, the same in every chunk of one upload. */
+  /** The whole file's size, the same in every chunk of one upload. 0 only for an empty file into a folder. */
   bytes: number;
   /** Where this chunk starts. Default 0. */
   offset?: number;

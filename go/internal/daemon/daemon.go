@@ -805,7 +805,9 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 				NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()})
 		},
 		func(s *rpc.Server) {
-			attachments.Register(s, attachments.New(d.cfg.Home), func(topic, typ string, data map[string]any) error {
+			store := attachments.New(d.cfg.Home)
+			store.Log = d.cfg.Log
+			attachments.Register(s, store, func(topic, typ string, data map[string]any) error {
 				_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
 				return err
 			})
