@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -56,7 +57,42 @@ var (
 	deniedDirs  = []string{".git", ".claude", ".github", ".husky", ".codex", ".cursor", ".vscode", ".devcontainer", "hooks"}
 	deniedNames = []string{"settings.json", "settings.local.json", ".mcp.json", "mcp.json", "hooks.json", "package.json", ".claude.json",
 		"tsconfig.json", "turbo.json", "deno.json", "composer.json", "lefthook.json"}
+	// secretNames are files that hold an account's login or keys: never read, whatever folder they are in.
+	secretNames = []string{".credentials.json", ".claude.json", "auth.json"}
 )
+
+// single refuses an opened file with a second hard link: its other name may be a login file, which no name check sees.
+func single(f *os.File, rel string) error {
+	fi, err := f.Stat()
+	if err != nil {
+		return bad("cannot read "+rel, "path")
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+		return denied(rel + " has another hard link: it is not read")
+	}
+	return nil
+}
+
+// readable refuses a file that holds a login or key, by its name as given and as its links resolve.
+func (e *Env) readable(given string) error {
+	names := []string{path.Base(given)}
+	if abs := e.absolute(given); abs != "" {
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			names = append(names, filepath.Base(real))
+		} else if dir, err := filepath.EvalSymlinks(path.Dir(abs)); err == nil {
+			names = append(names, filepath.Base(filepath.Join(dir, path.Base(abs))))
+		}
+	}
+	for _, n := range names {
+		n = strings.ToLower(n)
+		for _, s := range secretNames {
+			if n == s || strings.HasPrefix(n, s+".") {
+				return denied(given + " holds a login or key: it is never read")
+			}
+		}
+	}
+	return nil
+}
 
 func bad(message, field string) error { return rpc.BadRequestError(message, field, rpc.InvalidParams) }
 
@@ -194,6 +230,11 @@ func etagOf(root *os.Root, rel string) (string, error) {
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
 
 func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
+	if given, _ := p["path"].(string); given != "" {
+		if err := e.readable(given); err != nil {
+			return nil, err
+		}
+	}
 	_, rel, root, err := e.target(p)
 	if err != nil {
 		return nil, err
@@ -211,6 +252,9 @@ func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
 		return nil, bad("cannot read "+rel, "path")
 	}
 	defer f.Close()
+	if err := single(f, rel); err != nil {
+		return nil, err
+	}
 	b, err := io.ReadAll(io.LimitReader(f, MaxBytes))
 	if err != nil {
 		return nil, bad("cannot read "+rel, "path")

@@ -36,6 +36,8 @@ test('file.write makes a new file only with an empty etag, and refuses what the 
     );
   for (const path of ['../x.md', '/a/../x.md', 'a//b.md'])
     await assert.rejects(client.call('file.read', { agent: ARCH, path }), /a file's path/);
+  for (const path of ['~/.claude/.credentials.json', '~/.claude.json', '/x/auth.json'])
+    await assert.rejects(client.call('file.read', { agent: ARCH, path }), /never read/);
   client.close();
 });
 

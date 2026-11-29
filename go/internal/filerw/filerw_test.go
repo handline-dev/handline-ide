@@ -258,3 +258,32 @@ func TestAFolderSwappedForALinkAfterTheChecksLeadsNowhere(t *testing.T) {
 		t.Fatalf("the moved folder changed: %q", b)
 	}
 }
+
+func TestALoginOrKeyFileIsNeverRead(t *testing.T) {
+	r := newRig(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	os.MkdirAll(home+"/.claude", 0o755)
+	os.WriteFile(home+"/.claude/.credentials.json", []byte(`{"token":"SECRET"}`), 0o600)
+	os.WriteFile(home+"/.claude.json", []byte(`{"token":"SECRET"}`), 0o600)
+	os.Symlink(home+"/.claude.json", home+"/notes.md")
+	os.Symlink(home+"/.claude", home+"/linked")
+	for _, p := range []string{"~/.claude/.credentials.json", "~/.claude.json", home + "/.claude.json", "~/notes.md", "~/linked/.credentials.json"} {
+		m := r.call("file.read", map[string]any{"agent": "alice", "path": p})
+		if refusal(m) != "denied" || strings.Contains(fmt.Sprint(m), "SECRET") {
+			t.Fatalf("file.read %s: %v", p, m)
+		}
+	}
+	os.Link(home+"/.claude.json", r.wt+"/hard.md")
+	for _, p := range []string{"hard.md", "~/notes.md"} {
+		if m := r.call("file.read", map[string]any{"agent": "alice", "path": p}); refusal(m) != "denied" {
+			t.Fatalf("file.read %s: %v", p, m)
+		}
+	}
+	if m := r.call("doc.open", map[string]any{"agent": "alice", "path": "hard.md"}); refusal(m) != "denied" {
+		t.Fatalf("doc.open of a hard link: %v", m)
+	}
+	if m := r.call("doc.open", map[string]any{"agent": "alice", "path": "~/notes.md"}); refusal(m) != "denied" {
+		t.Fatalf("doc.open through a link: %v", m)
+	}
+}

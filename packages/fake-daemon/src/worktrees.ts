@@ -179,6 +179,7 @@ export const factsWorktrees = (): Worktree[] => [
 
 /** The folders and file names file.write never touches, and the only endings it writes, as the contract's `denied` gate says. */
 const DENIED_DIRS = ['.git', '.claude', '.github', '.husky', '.codex', '.cursor', '.vscode', '.devcontainer', 'hooks'];
+const SECRET_NAMES = ['.credentials.json', '.claude.json', 'auth.json'];
 const DENIED_NAMES = [
   'settings.json',
   'settings.local.json',
@@ -379,6 +380,9 @@ export class FakeWorktrees {
       throw invalidParams("path is a file's path", 'path');
     const key = `${agent}:${path}`;
     const have = this.files.get(key);
+    const base = path.split('/').pop()!.toLowerCase();
+    if (SECRET_NAMES.some((n) => base === n || base.startsWith(`${n}.`)))
+      throw refused('denied', `${path} holds a login or key: it is never read`);
     if (method === 'file.read') {
       if (!have) throw new Failure('not_found', `${path} is not there`, { what: 'file' });
       const cut = have.text.length > FILE_CAP;

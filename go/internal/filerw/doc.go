@@ -159,6 +159,9 @@ func load(root *os.Root, rel string) (s string, crlf bool, err error) {
 		return "", false, bad("cannot read "+rel, "path")
 	}
 	defer f.Close()
+	if err := single(f, rel); err != nil {
+		return "", false, err
+	}
 	b, err := io.ReadAll(io.LimitReader(f, MaxBytes+1))
 	if err != nil || len(b) > MaxBytes {
 		return "", false, bad("cannot read "+rel, "path")
@@ -176,6 +179,9 @@ func load(root *os.Root, rel string) (s string, crlf bool, err error) {
 func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	_, given, err := docPath(p)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.readable(given); err != nil {
 		return nil, err
 	}
 	agent, rel, root, err := e.target(p)
