@@ -38,7 +38,46 @@ const rules = (layout) => ({
   },
 });
 
+// Content opened in place goes through src/ui/Disclosure.tsx, which keeps its button where it was pressed. The files listed still
+// have their own expand buttons and move onto it in their own change.
+const ownExpand = [
+  'src/Sidebar.tsx',
+  'src/chat/AgentNote.tsx',
+  'src/chat/CompactionLine.tsx',
+  'src/chat/PromptCard.tsx',
+  'src/chat/TurnRecord.tsx',
+  'src/palette/Palette.tsx',
+  'src/settings/AgentContext.tsx',
+  'src/settings/DevicesTab.tsx',
+  'src/settings/ProjectsTab.tsx',
+  'src/tools/PlanStrip.tsx',
+  'src/tools/TaskAlongside.tsx',
+  'src/tools/TasksTab.tsx',
+  'src/tools/Working.tsx',
+  'src/ui/Expert.tsx',
+  'src/usage/AccountsTab.tsx',
+  'src/usage/Usage.tsx',
+  'src/usage/UsageViews.tsx',
+];
+const disclosure = {
+  files: ['src/**/*.tsx'],
+  ignores: ['src/ui/Disclosure.tsx', 'src/layout/**', ...ownExpand],
+  rules: {
+    'no-restricted-syntax': [
+      'error',
+      RELATIVE_CALL,
+      ...openOutsideOpenable,
+      openTabCall,
+      ...[colorLiteral, paletteClass, arbitraryValue].flatMap((re) => [
+        { selector: `Literal[value=/${re}/]`, message },
+        { selector: `TemplateElement[value.raw=/${re}/]`, message },
+      ]),
+      { selector: "JSXAttribute[name.name='aria-expanded']", message: 'Open content in place with Disclosure (src/ui/Disclosure.tsx).' },
+    ],
+  },
+};
+
 // Screen text is a label, never a sentence (docs/copy.md); the strings that already are one are listed in the config package's copy-baseline.json.
 const copy = { files: ['src/**/*.tsx'], plugins: { handline: { rules: { copy: copyRule } } }, rules: { 'handline/copy': 'error' } };
 
-export default [...react(import.meta.dirname), rules(false), rules(true), copy, ...test];
+export default [...react(import.meta.dirname), rules(false), rules(true), disclosure, copy, ...test];

@@ -1,8 +1,9 @@
 import type { TranscriptItem } from '@handline/client';
+import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { fileOf } from '#src/layout/kinds.tsx';
 import { ChevronRight } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
@@ -70,7 +71,6 @@ function Said({ text }: { text?: string }) {
 }
 
 function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]; under: Map<number, TranscriptItem[]> }) {
-  const [open, setOpen] = useState(false);
   const now = useNow(i.running ? 1000 : null);
   if (i.kind !== 'tool' && i.kind !== 'thinking') return <Step i={i} />;
   if (i.tool === 'Read' && i.text && !i.output) return <ReadRow i={i} />;
@@ -90,29 +90,28 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
     ) : null;
   const meta = i.running ? `running ${ago(i.at, now)}` : kids.length ? count(kids.filter((k) => k.kind !== 'reply').length, 'step') : '';
   return (
-    <div className="flex min-w-0 flex-col">
-      <button
-        type="button"
-        aria-expanded={open}
-        disabled={!body}
-        onClick={() => setOpen(!open)}
-        className="flex min-w-0 items-baseline gap-2 py-0.5 text-left text-muted enabled:hover:text-fg"
-      >
-        {i.running && <span aria-hidden className="size-2 shrink-0 self-center rounded-full bg-warning" />}
-        {i.description ? (
-          <span className="min-w-0 truncate">{i.description}</span>
-        ) : (
-          <>
-            <span className="min-w-0 truncate">{thinking ? 'Thought' : stepLine(i)}</span>
-          </>
-        )}
-        {i.diff && !!i.added && <span className="shrink-0 text-success tabular-nums">+{i.added}</span>}
-        {i.diff && !!i.removed && <span className="shrink-0 text-danger tabular-nums">−{i.removed}</span>}
-        {meta && <span className="shrink-0 tabular-nums">{meta}</span>}
-        {body && <ChevronRight size={14} className={`shrink-0 self-center transition-transform ${open ? 'rotate-90' : ''}`} />}
-      </button>
-      {open && body && <div className="mt-1 mb-1.5 flex min-w-0 flex-col gap-1.5">{body}</div>}
-    </div>
+    <Disclosure
+      disabled={!body}
+      className="flex min-w-0 items-baseline gap-2 py-0.5 text-left text-muted enabled:hover:text-fg"
+      summary={(open) => (
+        <>
+          {i.running && <span aria-hidden className="size-2 shrink-0 self-center rounded-full bg-warning" />}
+          {i.description ? (
+            <span className="min-w-0 truncate">{i.description}</span>
+          ) : (
+            <>
+              <span className="min-w-0 truncate">{thinking ? 'Thought' : stepLine(i)}</span>
+            </>
+          )}
+          {i.diff && !!i.added && <span className="shrink-0 text-success tabular-nums">+{i.added}</span>}
+          {i.diff && !!i.removed && <span className="shrink-0 text-danger tabular-nums">−{i.removed}</span>}
+          {meta && <span className="shrink-0 tabular-nums">{meta}</span>}
+          {body && <ChevronRight size={14} className={`shrink-0 self-center transition-transform ${open ? 'rotate-90' : ''}`} />}
+        </>
+      )}
+    >
+      <div className="mt-1 mb-1.5 flex min-w-0 flex-col gap-1.5">{body}</div>
+    </Disclosure>
   );
 }
 
