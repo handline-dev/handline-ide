@@ -164,6 +164,7 @@ func pendingRow(task any, title, kind string, items []int64, u unread, at any) m
 func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf map[string]founderWarning) ([]map[string]any, map[int64]map[string]any, error) {
 	rank := map[string]int{"note": -1, "comment": 0, "run": 0, "warning": 1, "ask": 2, "decide": 3, "allow": 4}
 	answer, byTask := []map[string]any{}, map[int64]map[string]any{}
+	asked := map[int64]bool{} // tasks with the founder's turn on top
 	for _, it := range items {
 		kind, id := it["kind"].(string), it["id"].(string)
 		ask := map[string]string{"allow": "allow", "decide": "decide", "review": "decide", "run": "run"}[it["asks"].(string)]
@@ -210,14 +211,10 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 				return nil, nil, err
 			}
 			onTop := turn != nil && actor.IsPerson(turn.str("agent"))
+			asked[tid] = asked[tid] || onTop
 			// a task the founder owns with no turn and no request open on it is the Tasks page's Needs you, not their turn
 			if len(items) == 0 && kind == "task" && !onTop && ask != "run" {
 				continue
-			}
-			if ask == "run" && !onTop {
-				if line, err = e.askOfDraft(tid); err != nil {
-					return nil, nil, err
-				}
 			}
 			if onTop && kind == "task" {
 				agent = turn.str("pushed_by")
@@ -264,6 +261,11 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 			out["kind"] = "ask"
 		}
 		answer = append(answer, out)
+	}
+	for _, r := range answer { // a run row says only its turn's ask: no other item's words, a notice's included, are what Run starts
+		if tid, _ := r["task"].(int64); r["kind"] == "run" && !asked[tid] {
+			r["ask"] = nil
+		}
 	}
 	return answer, byTask, nil
 }

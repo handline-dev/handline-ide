@@ -523,7 +523,7 @@ export type PendingRequest = {
   id?: string;
   /** Who asks; null for the daemon's own warnings. Absent from a daemon that does not send it. */
   agent?: Who | null;
-  /** What is asked, one line: the turn's ask or the first line of the comment asking them; null when there is nothing beyond the title. Absent from a daemon that does not send it. */
+  /** What is asked, one line: the turn's ask or the first line of the comment asking them; null when there is nothing beyond the title, and on a run row unless the founder's turn is on top, where it is the turn's ask. Absent from a daemon that does not send it. */
   ask?: string | null;
   /** The open tasks, not drafts, that wait on this row's task, through blocks, a parent waiting on its child, and chains of those, sorted; empty when none or for a row with no task. Rows that hold work up come first, the longest wait first. */
   holds?: number[];

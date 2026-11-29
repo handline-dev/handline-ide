@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
@@ -224,32 +225,33 @@ func TestADraftInTheFoundersTurnIsTheirsToRun(t *testing.T) {
 	}
 }
 
-// A run row's line is its own task's: its newest comment to the founder, else its brief; never its parent's comment.
-func TestARunRowSaysItsOwnTasksWords(t *testing.T) {
+// A run row carries no line: neither its task's brief nor a comment to the founder is what Run starts; the Run question is a turn.
+func TestARunRowCarriesNoLine(t *testing.T) {
 	t.Parallel()
-	ask := func(e *Env) any {
-		for _, r := range pending(t, e)["answer"].([]map[string]any) {
-			if r["kind"] == "run" {
-				return r["ask"]
-			}
-		}
-		return "no row"
-	}
 	e := testEnv(t)
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, parent_task) VALUES"+
-		"(1, 'parent', 'amy', 'amy', 10, 'amy', 20, NULL), (2, 'draft', 'bob', 'amy', 10, NULL, NULL, 1), (3, 'waits', 'amy', 'amy', 20, 'amy', 40, NULL)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES"+
+		"(2, 'draft', 'bob', 'amy', 10, NULL, NULL), (3, 'waits', 'amy', 'amy', 20, 'amy', 40)")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(3, 2, 0, 50)")
-	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'amy', '<@p1> the parent asks', 30)")
-	if got := ask(e); got != nil {
-		t.Fatalf("no words of its own: %v", got)
-	}
-	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'amy', 'bob', '\nthe brief\nmore', 'queued', 'task', 1)")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 1, 'amy', 'bob', 'the brief', 'queued', 'task', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(2, 1)")
-	if got := ask(e); got != "the brief" {
-		t.Fatalf("its brief: %v", got)
+	rows := func() string {
+		var out []string
+		for _, r := range pending(t, e)["answer"].([]map[string]any) {
+			out = append(out, fmt.Sprint(r["task"], ":", r["kind"], ":", r["ask"]))
+		}
+		return strings.Join(out, " ")
 	}
-	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(2, 'amy', '<@p1> run me?', 60)")
-	if got := ask(e); got != "run me?" {
-		t.Fatalf("its comment: %v", got)
+	if got := rows(); got != "2:run:<nil>" {
+		t.Fatalf("with a brief: %q", got)
+	}
+	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(2, 'amy', '<@p1> news, not the Run ask', 60)")
+	if got := rows(); got != "2:run:<nil>" {
+		t.Fatalf("with a comment to the founder: %q", got)
+	}
+	if err := db.NoteFounderNotice(e.DB, db.FounderNotice{Agent: "bob", Task: 2, Reason: "unmoved", Text: "T2: bob was told", At: 70}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(); got != "2:run:<nil>" {
+		t.Fatalf("with a notice on it: %q", got)
 	}
 }

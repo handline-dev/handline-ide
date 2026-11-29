@@ -2218,7 +2218,7 @@
         "type": "null"
        }
       ],
-      "description": "What is asked, one line: the turn's ask or the first line of the comment asking them; null when there is nothing beyond the title. Absent from a daemon that does not send it."
+      "description": "What is asked, one line: the turn's ask or the first line of the comment asking them; null when there is nothing beyond the title, and on a run row unless the founder's turn is on top, where it is the turn's ask. Absent from a daemon that does not send it."
      },
      "holds": {
       "type": "array",

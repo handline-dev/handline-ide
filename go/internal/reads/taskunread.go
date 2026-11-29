@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"strconv"
-	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -97,26 +95,6 @@ func withUnread(task map[string]any, u unread) {
 }
 
 func noUnread(task map[string]any) { withUnread(task, unread{}) }
-
-// askOfDraft is a run row's ask, the task's own words: the first line of its newest comment to the founder, else of its brief; nil
-// when neither. A parent's comment is never one: the row opens on this task, which does not show it.
-func (e *Env) askOfDraft(tid int64) (any, error) {
-	comments, err := query(e.DB, "SELECT body FROM task_comments WHERE task_id = ? ORDER BY id DESC", tid)
-	if err != nil {
-		return nil, err
-	}
-	for _, m := range comments {
-		if actor.IsPerson(addr.Lead(m.str("body"))) {
-			return firstLine(withoutLead(m.str("body"))), nil
-		}
-	}
-	brief, err := queryOne(e.DB, "SELECT r.body FROM task_requests l JOIN requests r ON r.id = l.request_id JOIN tasks t ON t.id = l.task_id "+
-		"WHERE l.task_id = ? AND "+briefSQL, tid)
-	if err != nil || brief == nil || strings.TrimSpace(brief.str("body")) == "" {
-		return nil, err
-	}
-	return firstLine(brief.str("body")), nil
-}
 
 // needsYouAndDrafts counts the open tasks the founder owns or that wait on them (Task.waiting.on is founder), and the open drafts.
 func (e *Env) needsYouAndDrafts() (needs, drafts int, err error) {

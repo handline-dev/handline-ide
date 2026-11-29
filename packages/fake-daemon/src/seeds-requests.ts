@@ -51,14 +51,14 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       state: 'draft',
       status: waits('<@handline.ui> left it for you to run'),
     });
-    const run = (task: number, title: string, agent: string, holds: number[], at: string, ask: string | null) => ({
+    const run = (task: number, title: string, agent: string, holds: number[], at: string) => ({
       task,
       title,
       kind: 'run' as const,
       source: 'task' as const,
       id: String(task),
       agent,
-      ask,
+      ask: null,
       warning: null,
       items: [],
       holds,
@@ -67,8 +67,8 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       last_at: at,
     });
     d.tasks.runs.push(
-      run(3950, 'Split the session store', 'handline.architect', [3951, 3952], ago(19 * 60), 'Run this when the store layout is agreed.'),
-      run(3953, 'Tidy the tab bar', 'handline.ui', [], ago(3 * 60), null),
+      run(3950, 'Split the session store', 'handline.architect', [3951, 3952], ago(19 * 60)),
+      run(3953, 'Tidy the tab bar', 'handline.ui', [], ago(3 * 60)),
     );
     const ask = 'Which goes first: the store or the list?';
     const turns = [
