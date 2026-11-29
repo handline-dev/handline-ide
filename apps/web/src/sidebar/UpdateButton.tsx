@@ -97,6 +97,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLElement | null> }) {
   const [open, setOpen] = useState(false);
   if (!u) return null;
   const ready = updateReady(u);
+  const busy = u.phase === 'preparing';
   return (
     <Popover
       side="top"
@@ -106,8 +107,8 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLElement | null> }) {
       onOpenChange={setOpen}
       trigger={
         <button type="button" className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`} aria-label="Handline update">
-          <RotateCw size={14} />
-          {(ready || !!u.version) && <span>Update</span>}
+          {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <RotateCw size={14} />}
+          {busy ? <span>Updating</span> : (ready || !!u.version) && <span>Update</span>}
         </button>
       }
     >
