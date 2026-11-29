@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// Task.request reads back on the row; tasks.list request=N is N's tree as RequestRows counts it, ended tasks too; and RequestRows
-// takes a task whose request is itself as a request.
+// Task.request reads back on the row; tasks.list request=N is N's tree, ended tasks too.
 func TestTheTasksThatServeARequestAreItsTree(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -33,47 +32,5 @@ func TestTheTasksThatServeARequestAreItsTree(t *testing.T) {
 	}
 	if fmt.Sprint(ids) != "[6 5 3 2 1]" || fmt.Sprint(reqs) != "[<nil> <nil> 1 1 1]" {
 		t.Errorf("request 1's tree: %v, requests %v", ids, reqs)
-	}
-	rows, err := e.RequestRows(now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 1 || rows[0]["task"] != int64(1) || rows[0]["open"] != 3 || rows[0]["done"] != 1 || rows[0]["now"] != "dev" {
-		t.Errorf("one request, T1, with the build done and three open: %v", rows)
-	}
-}
-
-// A message that gave a request its turn_origin is that request's row, not a message row of its own as well.
-func TestAMessageATurnMadeARequestIsListedOnce(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	now := time.Now().Unix()
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind) VALUES(7, 'aaaaaaaaaaa7', "+itoa(now-100)+", 'p1', 'lead', 'new ask', 'landed', 'say')")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, turn_origin) VALUES(1, 'from the ask', 'dev', 'lead', "+itoa(now-90)+", 1, 7)")
-	rows, err := e.RequestRows(now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 1 || rows[0]["task"] != int64(1) || rows[0]["ref"] != "msg_aaaaaaaaaaa7" || rows[0]["origin"] != "lead" { // local-ref-ok
-		t.Errorf("one row, T1, from msg 7: %v", rows)
-	}
-}
-
-// A request a founder's comment started has the comment's tell as turn_origin (a sys message, or the task's return that carried it): its row
-// names no message.
-func TestARequestAFounderCommentStartedNamesNoMessage(t *testing.T) {
-	t.Parallel()
-	for _, tell := range []string{"'sys', 'lead', 'tell', 'landed', 'say'", "'p1', 'lead', 'back to you', 'landed', 'task'"} {
-		e := testEnv(t)
-		now := time.Now().Unix()
-		run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind) VALUES(7, 'aaaaaaaaaaa7', "+itoa(now-100)+", "+tell+")")
-		run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, request, turn_origin) VALUES(1, 'from the comment', 'dev', 'lead', "+itoa(now-90)+", 1, 7)")
-		rows, err := e.RequestRows(now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(rows) != 1 || rows[0]["task"] != int64(1) || rows[0]["ref"] != nil || rows[0]["origin"] != nil {
-			t.Errorf("%s: one row, T1, no message: %v", tell, rows)
-		}
 	}
 }

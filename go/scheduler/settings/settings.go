@@ -75,17 +75,6 @@ const (
 	NoticeDigestS = 300
 )
 
-// The thresholds of RequestRow.attention: a tree task waiting on cap, wall or owner this long, an open tree this long with no activity,
-// a tree task sent back (reopened) this many times.
-const (
-	AttentionWaitKey     = "attention_wait_s"
-	AttentionWaitS       = 3600
-	AttentionQuietKey    = "attention_quiet_s"
-	AttentionQuietS      = 7200
-	AttentionSentBackKey = "attention_sent_back"
-	AttentionSentBack    = 2
-)
-
 // The blocker alarm: a queued task another open task has waited on this long tells its holder, and this long the task's opener. Off by default.
 const (
 	BlockerAlarmKey       = "blocker_alarm"

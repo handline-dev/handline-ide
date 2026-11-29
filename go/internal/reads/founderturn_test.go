@@ -307,21 +307,8 @@ func TestTheDotCountsTheWindowOnly(t *testing.T) {
 	}
 }
 
-func requestRowOf(t *testing.T, e *Env, task int64) map[string]any {
-	t.Helper()
-	rows, err := e.RequestRows(time.Now().Unix())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rows {
-		if r["task"] == task {
-			return r
-		}
-	}
-	return nil
-}
-
-// A request's result is unseen from when it ends: before the floor it counts as seen, a mark before it ended does not cover it, a mark after does.
+// A request's result is unseen from when it ends: before the floor it counts as seen, a mark before it ended does not cover it, a mark after
+// does; an open request and a discard outside the window are not counted.
 func TestAFinishedRequestIsSeenByTheFloorOrAMarkSinceItEnded(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -335,49 +322,38 @@ func TestAFinishedRequestIsSeenByTheFloorOrAMarkSinceItEnded(t *testing.T) {
 	if err := db.SetMeta(e.DB, db.ResultSeenFloorMeta, fmt.Sprint(now-200)); err != nil {
 		t.Fatal(err)
 	}
-	if r := requestRowOf(t, e, 1); r["ended"] != nil || r["status"] != reqDoing {
-		t.Fatalf("open: %v", r)
-	}
-	ended := func(id int64) map[string]any { return requestRowOf(t, e, id)["ended"].(map[string]any) }
-	if ended(2)["seen"] != true || ended(2)["outcome"] != "done" {
-		t.Fatalf("before the floor: %v", ended(2))
-	}
-	if ended(3)["seen"] != false || ended(3)["at"] != ts(now-100) {
-		t.Fatalf("unseen: %v", ended(3))
-	}
-	if r := requestRowOf(t, e, 4); r["progress"] != "discarded" || r["status"] != reqDone || r["ended"].(map[string]any)["outcome"] != "discarded" || r["ended"].(map[string]any)["seen"] != false {
-		t.Fatalf("discarded: %v", r)
-	}
-	if r := requestRowOf(t, e, 5); r != nil {
-		t.Fatalf("a discard outside the window is not listed: %v", r)
-	}
 	count := func() any { return pending(t, e)["counts"].(map[string]any)["unseen_results"] }
 	if count() != 2 {
-		t.Fatalf("%v", count())
+		t.Fatalf("the done and the discard since the floor: %v", count())
 	}
 	if err := db.SetCursor(e.DB, db.ResultSeenKey("p1", 3), now-101); err != nil {
 		t.Fatal(err)
 	}
-	if ended(3)["seen"] != false {
+	if count() != 2 {
 		t.Fatal("a mark from before it ended covers it")
 	}
 	if err := db.SetCursor(e.DB, db.ResultSeenKey("p1", 3), now-99); err != nil {
 		t.Fatal(err)
 	}
-	if ended(3)["seen"] != true || count() != 1 {
-		t.Fatalf("%v %v", ended(3), count())
+	if count() != 1 {
+		t.Fatalf("a mark after it ended: %v", count())
 	}
 }
 
-// unread_comments counts the comments above the founder's marker.
-func TestARequestsUnreadCommentsComeFromTheMarker(t *testing.T) {
+// A result counts only for a request: a task with no parent the founder opened or reports on, or one whose request is itself; not an
+// agent's reporter, a child, or the founder's own todo.
+func TestOnlyARequestsResultIsCounted(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	runAll(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'a', 'bob', 'p1', 1, 'p1')",
-		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, 'bob', 'a', 1), (2, 1, 'bob', 'b', 2)",
-		"INSERT INTO cursors(name, row_id, updated) VALUES('task_seen:p1:1', 1, 1)")
-	if r := requestRowOf(t, e, 1); r["unread_comments"] != int64(1) {
-		t.Fatalf("%v", r)
+	now := time.Now().Unix()
+	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, reporter, parent_task, request, created_at, done_evidence, done_at) VALUES"+
+		"(1, 'reported to the founder', 'dev', 'lead', 'p1', NULL, NULL, 1, 'x', %[1]d), "+
+		"(2, 'its own request', 'dev', 'lead', NULL, NULL, 2, 1, 'x', %[1]d), "+
+		"(3, 'reported to an agent', 'dev', 'lead', 'boss', NULL, NULL, 1, 'x', %[1]d), "+
+		"(4, 'a child', 'dev', 'p1', NULL, 1, NULL, 1, 'x', %[1]d), "+
+		"(5, 'the founder''s todo', 'p1', 'p1', NULL, NULL, NULL, 1, 'x', %[1]d)", now-5))
+	if n, err := e.unseenResults(now); err != nil || n != 2 {
+		t.Fatalf("%d %v", n, err)
 	}
 }
 

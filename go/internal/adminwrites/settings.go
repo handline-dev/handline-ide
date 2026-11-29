@@ -59,7 +59,6 @@ const PromptMin = 20
 var settingKinds = map[string]string{"park_timeout_s": int0, "handoff_note": flag_,
 	"ignore_cache_expiry": flag_, "dev_mode": flag_, "bg_notice_s": int1, "bg_grace_s": int1, "bg_check_s": int1, "notice_digest_s": int1,
 	"input_hold_idle_s": int1, handoff.PromptKey: line, settings.MoveBackgroundWaitKey: int0,
-	settings.AttentionWaitKey: int1, settings.AttentionQuietKey: int1, settings.AttentionSentBackKey: int1,
 	settings.BlockerAlarmKey: flag_, settings.BlockerAlarmHoldKey: int1, settings.BlockerAlarmOpenerKey: int1, settings.ReviewFlowKey: flag_,
 	team.LandedDeadlineKey: int1,
 	"push_prompt_asked":    flag_, "push_task_done": flag_, "push_stall": flag_, "push_account_out": flag_,

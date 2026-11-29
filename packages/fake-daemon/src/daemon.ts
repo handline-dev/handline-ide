@@ -55,8 +55,8 @@ export class FakeDaemon {
   readonly unservedTopics = new Set<Topic>(); // topics `subscribe` refuses, as a daemon that lacks the list does
   readonly inbox: FakeInbox;
   readonly tasks: FakeTasks = new FakeTasks(this, () => this.iso());
-  /** The founder's request rows and task.request; `requests.add` puts a row in. */
-  readonly requests = new FakeRequests(this, () => this.iso());
+  /** The founder's requests and task.request; `requests.add` puts one in. */
+  readonly requests = new FakeRequests(this);
   readonly accounts: FakeAccounts;
   readonly admin: FakeAdmin;
   /** The repos, worktrees and the agent.create operation; `work.stepMs` slows its steps. */

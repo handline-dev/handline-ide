@@ -265,46 +265,6 @@ export type ChatAction = {
   needs?: string;
 };
 
-/** One row of the founder's requests. A request is a task whose reporter is the founder (a task opened by them or made from their message), top of its tree. */
-export type RequestRow = {
-  /** task: a request the founder opened (task.request, or a task of their own for a lead). A message of theirs that is not a task is the chat's, not a request. */
-  kind: "task";
-  /** The request's task; always set (null only from a daemon that still lists messages). */
-  task: number | null;
-  /** The founder's message it was made from; null for a task opened without one. */
-  ref: RequestRef | null;
-  title: string;
-  /** Read from the request's tree of tasks, never stored; the first that holds. waiting_on_you: a task assigned to the founder or a decision card waiting on them, anywhere in the tree. review: an open task has a PR. doing: some task in the tree is open. done: the request's own task has ended, done or discarded (ended says which; the agent that holds it judges and closes it; the founder does not). */
-  status: "waiting_on_you" | "review" | "doing" | "done";
-  /** Who holds the request. */
-  agent: string;
-  /** The agent the message it was made from was sent to. Only on a task made from a message. */
-  origin?: string;
-  /** Agents holding an open task in the tree; empty once done. */
-  holders: string[];
-  /** Open tasks under the request's own. */
-  open: number;
-  /** Ended tasks under the request's own. */
-  done: number;
-  /** The agent holding the open task with the latest activity under the request (the one at work now); null once done or when the founder holds the open one. */
-  now: string | null;
-  /** The open task named by `now` waits on another open task (task_blocks, not dormant). */
-  blocked: boolean;
-  /** The request's state in one line for the list, from the same facts as the fields: `sub 3/5 done, now daemon-core, in review` (subtasks done of all under the request's own task; the agent at work now; `in review` with a PR, `waiting on you`, `blocked`). Without subtasks `now daemon-core, in review`; `done` once done. */
-  progress: string;
-  /** Why the request needs the founder's eye; null when nothing calls for it and once done. Absent from a daemon that does not send it. */
-  attention?: RequestAttention | null;
-  /** Agents' comments on the request that the founder has not read (Task.unread). */
-  unread_comments: number;
-  created: Timestamp;
-  last_activity: Timestamp;
-  /** Orders the rows, newest activity first. */
-  cursor: string;
-  /** Set when status is done; null otherwise. Absent from a daemon that does not send it. */
-  ended?: RequestEnded | null;
-  [key: string]: unknown;
-};
-
 /** One run of a command block of a message or of an agent's reply (shell.open command and block): the last run only. */
 export type CommandRun = {
   /** "<message id>:<n>" for a chat message's block or "r<item id>:<n>" for a reply item's, as shell.open took it. */
@@ -318,24 +278,6 @@ export type CommandRun = {
   exit?: number;
   /** Seconds from start to end; only when state is done or failed. */
   seconds?: number;
-};
-
-/** Why a request needs the founder's eye (RequestRow.attention), read from facts of its tree and stored nowhere. The thresholds are settings; it only labels the row. */
-export type RequestAttention = {
-  /** The first that holds, in this order. overdue: an open tree task is past its time box (Task.time.overdue_since). bounced: an open tree task was sent back (reopened, not restored from discarded, or a turn on it sent back by task.turn.pop, not by a retiring agent) attention_sent_back times or more. waiting: an open tree task, held by no open blocker and no decision card, has waited on full, wall or owner (Task.waiting.on) for attention_wait_s or more. quiet: no tree task's clock runs and nothing in the tree has moved for attention_quiet_s or more. */
-  kind: "overdue" | "bounced" | "waiting" | "quiet";
-  /** The line to show, with no elapsed time in it: `T8504 sent back 2 times`, `T8513 waiting on owner`, `no recent activity`. */
-  text: string;
-  /** The tree task it is about; the request's own for quiet. */
-  task: number;
-};
-
-/** How a finished request ended, and whether the founder has seen it since. */
-export type RequestEnded = {
-  outcome: "done" | "discarded";
-  at: Timestamp;
-  /** True once task.seen has been called on the task since it ended, when the founder ended it themselves, or when it ended before this daemon first kept the mark. */
-  seen: boolean;
 };
 
 /** Lines added to and removed from one text part since the session before: every non-blank line, in order, up to 32 KiB over all of a start's parts. */

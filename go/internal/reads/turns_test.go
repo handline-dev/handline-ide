@@ -9,36 +9,6 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-func TestARequestWaitsOnWhoeverActsOnItsTasks(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	now := time.Now().Unix()
-	at := func(n int64) string { return itoa(now - n) }
-	run(t, e, "INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES"+
-		"(1, 'aaaaaaaaaaa1', "+at(900)+", 'p1', 'lead', 'decide it', 'landed', 'say', 1), "+
-		"(2, 'aaaaaaaaaaa2', "+at(800)+", 'p1', 'lead', 'build it', 'landed', 'say', 1)")
-	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, parent_task, created_at, from_request) VALUES"+
-		"(10, 'decide', 'lead', 'p1', NULL, "+at(850)+", 1), (20, 'build', 'lead', 'p1', NULL, "+at(750)+", 2), (21, 'pick one', 'p1', 'lead', 20, "+at(700)+", NULL)")
-	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(10, 1), (20, 2)")
-	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, pushed_by, since) VALUES(10, 1, 'p1', 'lead', 1), (21, 1, 'dev', 'p1', 1)")
-	rows, err := e.RequestRows(now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	by := map[int64]map[string]any{}
-	for _, r := range rows {
-		if r["task"] != nil {
-			by[r["task"].(int64)] = r
-		}
-	}
-	if by[10]["status"] != reqWaitingOnYou {
-		t.Fatalf("the founder on top: %v", by[10])
-	}
-	if by[20]["status"] == reqWaitingOnYou || by[20]["now"] != "dev" || fmt.Sprint(by[20]["holders"]) != "[dev lead]" {
-		t.Fatalf("dev on top of the founder's child: %v", by[20])
-	}
-}
-
 func TestMyTurnListsTheTasksTheFoundersTurnIsOn(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)

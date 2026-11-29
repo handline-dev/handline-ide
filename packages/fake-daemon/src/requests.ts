@@ -1,6 +1,5 @@
-// The fake daemon's requests: the founder's request rows, all tasks, and task.request, which turns a message of theirs into one. A test
-// or a seed puts rows in with `add`.
-import type { RequestRow, Timestamp } from '@handline/contract';
+// The fake daemon's requests: what the founder's unseen results count and task.request, which turns a message of theirs into one. A
+// test or a seed puts one in with `add`.
 import { Failure } from '#src/errors.ts';
 
 interface Host {
@@ -13,69 +12,49 @@ interface Host {
 }
 type Accepted = (said: string, extra?: object) => unknown;
 
+/** A request: its task, the message it was made from, and, once it ended, whether the founder has seen the result. */
+export type FakeRequest = { task: number; ref: string | null; seen?: boolean };
+
 const METHODS = /^task\.request$/;
 
 export class FakeRequests {
-  readonly rows: RequestRow[] = [];
+  readonly rows: FakeRequest[] = [];
   private host: Host;
-  private now: () => Timestamp;
   private next = 9000;
 
-  constructor(host: Host, now: () => Timestamp) {
+  constructor(host: Host) {
     this.host = host;
-    this.now = now;
   }
 
   owns = (name: string): boolean => METHODS.test(name);
   lists = (): boolean => true;
 
-  /** A request row as the daemon reads it; what a test does not say is the plainest value. */
-  add(row: Partial<RequestRow> & Pick<RequestRow, 'title'>): RequestRow {
-    const full: RequestRow = {
-      kind: 'task',
-      task: row.task ?? this.next++,
-      ref: null,
-      status: 'doing',
-      agent: 'handline.architect',
-      holders: [],
-      open: 0,
-      done: 0,
-      now: null,
-      blocked: false,
-      progress: '',
-      unread_comments: 0,
-      created: this.now(),
-      last_activity: this.now(),
-      cursor: `c${String(9999 - this.rows.length).padStart(4, '0')}`,
-      ...row,
-    };
-    if (full.now === null && full.status !== 'done') full.now = full.holders[0] ?? null;
-    if (row.progress === undefined) full.progress = progressLine(full);
+  add(row: Partial<FakeRequest> = {}): FakeRequest {
+    const full: FakeRequest = { task: row.task ?? this.next++, ref: null, ...row };
     this.rows.unshift(full);
     this.host.emit('for_you', 'for_you.changed', { data: {} }); // the unseen count may move
     return full;
   }
 
-  call(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
+  call(_method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
     const m = this.message(p.request);
     if (!m) throw new Failure('not_found', `no message ${String(p.request)} of the founder's`, { field: 'request' });
     const ref = `msg:${m.id}`;
     const made = this.rows.find((r) => r.ref === ref);
     if (made) return accepted('Already a request.', { task: made.task, existing: true });
-    const title = typeof p.title === 'string' && p.title.trim() ? p.title.trim() : m.body.split('\n')[0]!.slice(0, 80);
-    const row = this.add({ title, ref, agent: m.to, holders: [m.to], origin: m.to });
+    const row = this.add({ ref });
     this.host.chat.change(m as never, { request_task: row.task });
     return accepted('Request made.', { task: row.task });
   }
 
-  /** requests.pending's unseen_results: the finished rows the founder has not seen. */
-  unseen = (): RequestRow[] => this.rows.filter((r) => r.ended?.seen === false);
+  /** requests.pending's unseen_results: the ended requests the founder has not seen. */
+  unseen = (): FakeRequest[] => this.rows.filter((r) => r.seen === false);
 
-  /** task.seen: the row of an ended task is seen. */
+  /** task.seen: the result of an ended task is seen. */
   markSeen(task: number): void {
-    const row = this.rows.find((r) => r.task === task && r.ended && !r.ended.seen);
-    if (!row?.ended) return;
-    row.ended.seen = true;
+    const row = this.rows.find((r) => r.task === task && r.seen === false);
+    if (!row) return;
+    row.seen = true;
     this.host.emit('for_you', 'for_you.changed', { data: {} });
   }
 
@@ -88,16 +67,4 @@ export class FakeRequests {
       return undefined;
     }
   }
-}
-
-/** The one-line progress of a request: the same rule as the daemon's progressLine (go/internal/reads/requests.go). */
-export function progressLine(r: Pick<RequestRow, 'status' | 'open' | 'done' | 'now' | 'blocked'>): string {
-  if (r.status === 'done') return 'done';
-  const parts: string[] = [];
-  if (r.open + r.done > 0) parts.push(`sub ${r.done}/${r.open + r.done} done`);
-  if (r.now) parts.push(`now ${r.now}`);
-  if (r.status === 'waiting_on_you') parts.push('waiting on you');
-  else if (r.blocked) parts.push('blocked');
-  else if (r.status === 'review') parts.push('in review');
-  return parts.join(', ');
 }

@@ -88,9 +88,6 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `move_background_wait_s` | 0 | Per agent. How long a usage move waits on the agent's background work before it goes past it, which ends the work; the agent's note says what ran. 0 waits as long as the work runs. |
 | `notice_digest_s` | 300 | Per agent. Notices to an agent are held this long after the first, then typed once as a digest; an agent idle since they landed gets them with its next delivery instead, unless one asks it to act. |
 | `input_hold_idle_s` | 600 | A person who holds an agent's terminal loses the hold after this long without typing. |
-| `attention_wait_s` | 3600 | A request shows attention waiting once a task of it has waited on cap, wall or owner this long. |
-| `attention_quiet_s` | 7200 | A request shows attention quiet once nothing in its open tree has moved for this long. |
-| `attention_sent_back` | 2 | A request shows attention bounced once a task of it was sent back (reopened) this many times. |
 | `blocker_alarm` | off | A queued task other open tasks wait on tells its holder after `blocker_alarm_s` (3600) and its opener after `blocker_alarm_opener_s` (14400), once each. |
 | `usage_move_before_pct` | 90 | Share of the five-hour window at which an idle agent with work waiting moves to an account with room. 0 moves only at the wall. |
 | `account_split` | auto | `manual`: the daemon never places or moves an agent; it waits at its account's wall. |

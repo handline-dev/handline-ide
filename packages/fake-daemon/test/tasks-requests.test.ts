@@ -76,8 +76,8 @@ test('a finished request stays unseen until task.seen in the count', async () =>
   s.daemon.tasks.verbs = true;
   await s.client.start();
   const task = (await s.client.call('task.new', { owner: ARCH, title: 'built', body: 'b', request_id: 'r1' })).task;
-  s.daemon.requests.add({ title: 'built', task, status: 'done', ended: { outcome: 'done', at: '2026-01-01T00:00:00Z', seen: false } });
-  s.daemon.requests.add({ title: 'open', task: 78 });
+  s.daemon.requests.add({ task, seen: false });
+  s.daemon.requests.add({ task: 78 });
   assert.equal((await s.client.call('requests.pending', {})).counts.unseen_results, 1);
   await s.client.call('task.seen', { task, request_id: 'r2' });
   assert.equal((await s.client.call('requests.pending', {})).counts.unseen_results, 0);

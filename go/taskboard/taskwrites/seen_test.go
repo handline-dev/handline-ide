@@ -66,7 +66,7 @@ func TestSeenMarksAnEndedTasksResultOnly(t *testing.T) {
 		t.Fatalf("an open task got a mark: %d", at)
 	}
 	if at, _ := db.Cursor(d, db.ResultSeenKey("p1", 2)); at < 5 {
-		t.Fatalf("the mark %d is before the end at 5, so RequestRow.ended.seen stays false", at)
+		t.Fatalf("the mark %d is before the end at 5, so the result stays unseen", at)
 	}
 }
 

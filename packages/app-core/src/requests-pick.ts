@@ -1,13 +1,11 @@
 // Picking rows of Requests, and what can be done to all the picked rows at once. Pure.
-import type { PendingRequest, RequestRow } from '@handline/client';
+import type { PendingRequest } from '@handline/client';
 import { laterKey } from '#src/later.ts';
 
-/** A row the person picked: one of their turn, or one of their requests. */
-export type Picked = { key: string; p?: PendingRequest; r?: RequestRow };
+/** A row the person picked: one of their turn. */
+export type Picked = { key: string; p?: PendingRequest };
 export const turnKey = (p: PendingRequest) => `turn:${p.source ?? ''}:${p.id ?? p.task ?? p.items[0]}`;
-export const requestKey = (r: RequestRow) => `request:${r.cursor}`;
 export const turnRow = (p: PendingRequest): Picked => ({ key: turnKey(p), p });
-export const requestRow = (r: RequestRow): Picked => ({ key: requestKey(r), r });
 /** Which rows can be picked together: proposals (Allow or Deny) apart from everything else, so a pick holds one kind. */
 export const pickGroup = (x: Picked): 'proposal' | 'other' => (x.p?.source === 'proposal' && x.p.id ? 'proposal' : 'other');
 
@@ -28,9 +26,6 @@ export function turnsCounted(ps: PendingRequest[]): string {
   return counted(ps.length, kinds.size === 1 && only ? only : 'item');
 }
 
-/** A finished request the founder has not opened since it ended. */
-export const isUnseen = (r: RequestRow): boolean => r.ended?.seen === false;
-
 /** Several rows can stand for one task: a task takes each write once, or the second would fail on what the first did. The write
  * carries the keys of all its rows, as it acts on all of them. */
 function perTask<T extends { keys: string[]; task: number }>(on: T[]): T[] {
@@ -44,12 +39,8 @@ function perTask<T extends { keys: string[]; task: number }>(on: T[]): T[] {
 }
 const rowsIn = (on: { keys: string[] }[]) => on.reduce((n, x) => n + x.keys.length, 0);
 
-/** The finished rows not seen yet, each task once. */
-export const unseenOf = (rows: Picked[]) =>
-  perTask(rows.flatMap((x) => (x.r && x.r.task !== null && isUnseen(x.r) ? [{ keys: [x.key], task: x.r.task }] : [])));
-
 /** What several picked rows share: the turns to give back (`mine`: the tasks whose top turn the founder holds), the rows to put off,
- * the results to mark seen, and the founder's open tasks, to mark done or discard. */
+ * and the proposals to answer. */
 export function bulkOf(rows: Picked[], mine: ReadonlySet<number>) {
   return {
     giveBack: perTask(rows.flatMap((x) => (x.p?.task != null && mine.has(x.p.task) ? [{ keys: [x.key], task: x.p.task }] : []))),
@@ -57,22 +48,15 @@ export function bulkOf(rows: Picked[], mine: ReadonlySet<number>) {
       const later = p ? laterKey(p) : null;
       return p && later ? [{ keys: [key], later, p }] : [];
     }),
-    seen: unseenOf(rows),
     answer: rows.flatMap((x) => (x.p && pickGroup(x) === 'proposal' ? [{ keys: [x.key], proposal: Number(x.p.id), p: x.p }] : [])),
-    close: perTask(
-      rows.flatMap((x) => (x.r && x.r.task !== null && !x.r.ended ? [{ keys: [x.key], task: x.r.task, title: x.r.title }] : [])),
-    ),
   };
 }
 
 /** What each action of several rows is called, naming the rows it acts on: "Discard 3 tasks". */
 export function bulkNames(b: ReturnType<typeof bulkOf>) {
   return {
-    seen: `Mark ${counted(rowsIn(b.seen), 'result')} seen`,
     later: `Put ${turnsCounted(b.later.map((x) => x.p))} off`,
     giveBack: `Give ${counted(rowsIn(b.giveBack), 'turn')} back`,
-    done: `Mark ${counted(b.close.length, 'task')} done`,
-    discard: `Discard ${counted(b.close.length, 'task')}`,
     allow: `Allow ${b.answer.length}`,
     deny: `Deny ${b.answer.length}`,
   };

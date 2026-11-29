@@ -213,55 +213,16 @@ export const SEEDS: Record<string, Seed> = {
     }
   },
 
-  /** The founder's requests: one waiting on them, one in review, one doing, a done one. */
+  /** The founder's finished requests: one seen, one not. */
   requests: (d) => {
-    d.requests.add({
-      title: 'Show the usage graph first',
-      task: 6071,
-      status: 'doing',
-      agent: 'handline.pc',
-      holders: ['handline.pc'],
-      open: 2,
-      done: 1,
-    });
-    d.requests.add({
-      title: 'Open a new shell from the + menu',
-      task: 6068,
-      status: 'review',
-      agent: 'handline.pc',
-      holders: ['handline.pc'],
-      open: 1,
-      done: 2,
-    });
-    d.requests.add({
-      title: 'Which build is live?',
-      task: 6020,
-      status: 'waiting_on_you',
-      agent: 'handline',
-      holders: ['handline'],
-      open: 1,
-      unread_comments: 2,
-    });
-    // The tasks behind the finished rows, so task.seen finds them.
+    // The tasks behind them, so task.seen finds them.
     d.tasks.seed({ id: 5983, from: ME, to: 'handline.pc', title: 'Settings in one place', state: 'done' });
     d.tasks.seed({ id: 8613, from: ME, to: 'handline.ui', title: 'Coffee popover for keep-awake', state: 'done' });
-    const ended = (min: number, seen: boolean) => ({
-      outcome: 'done' as const,
-      at: new Date(Date.now() - min * 60_000).toISOString(),
-      seen,
-    });
-    d.requests.add({ title: 'Settings in one place', task: 5983, status: 'done', agent: 'handline.pc', done: 6, ended: ended(90, true) });
-    d.requests.add({
-      title: 'Coffee popover for keep-awake',
-      task: 8613,
-      status: 'done',
-      agent: 'handline.ui',
-      done: 2,
-      ended: ended(20, false),
-    });
+    d.requests.add({ task: 5983, seen: true });
+    d.requests.add({ task: 8613, seen: false });
   },
 
-  /** The founder's open requests for the Tasks page's My requests chip: one waiting on them, one blocked, two being worked, one not taken yet. */
+  /** The founder's open tasks for the Tasks page's My requests chip: one blocked on the other. */
   'my-requests': (d) => {
     d.tasks.seed({ id: 7031, from: ME, to: 'handline.pc-shell', title: '[결정] 상태 줄 모양', state: 'doing' });
     d.tasks.seed({
@@ -272,33 +233,6 @@ export const SEEDS: Record<string, Seed> = {
       state: 'doing',
       blockers: [{ task: 7031, reason: '' }],
     });
-    d.requests.add({ title: '설정 화면 목차를 좌측으로', task: 7102, status: 'waiting_on_you', open: 1, done: 4 });
-    d.requests.add({
-      title: '상태 줄 모양 정하기',
-      task: 7121,
-      open: 1,
-      done: 0,
-      now: 'handline.pc-chat',
-      blocked: true,
-      holders: ['handline.pc-chat'],
-    });
-    d.requests.add({
-      title: '요청 화면 키보드로 처리',
-      task: 7110,
-      open: 2,
-      done: 3,
-      now: 'handline.daemon-core',
-      holders: ['handline.daemon-core'],
-    });
-    d.requests.add({
-      title: '업데이트 준비 중 로딩 표시',
-      task: 7125,
-      open: 2,
-      done: 1,
-      now: 'handline.pc-shell',
-      holders: ['handline.pc-shell'],
-    });
-    d.requests.add({ title: '닫힌 태스크를 날짜별로 보기', task: 7133 });
   },
 
   /** T1688 waits in line for a turn at ios-build, which the architect uses (T8976). */

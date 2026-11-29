@@ -395,12 +395,6 @@ export type SettingsValues = {
   blocker_alarm_opener_s?: number;
   /** Seconds a gate that waits for a pull request to land (watch until landed) watches when no time box is given, before it opens as timed out and its task goes back to its holder: a week, where any other gate's is a day, since a review can take days. */
   landed_deadline_s?: number;
-  /** How many times a task of a request may be sent back (reopened) before the request shows attention bounced. */
-  attention_sent_back?: number;
-  /** Seconds a request's open tree may go with no activity before it shows attention quiet. */
-  attention_quiet_s?: number;
-  /** Seconds an open task of a request may wait on full, wall or owner before the request shows attention waiting (RequestRow.attention). */
-  attention_wait_s?: number;
   /** The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. Line breaks are joined into one space; under 20 characters after trimming is bad_request (blank means the built-in). settings.get shows the built-in prompt when none is set. Per agent. */
   handoff_prompt?: string;
   /** Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
@@ -523,12 +517,6 @@ export type SettingsChanges = {
   blocker_alarm_opener_s?: number | null;
   /** Seconds a gate that waits for a pull request to land (watch until landed) watches when no time box is given, before it opens as timed out and its task goes back to its holder. null removes the key (back to the default, a week). */
   landed_deadline_s?: number | null;
-  /** How many times a task of a request may be sent back (reopened) before the request shows attention bounced. null removes the key (back to the default). */
-  attention_sent_back?: number | null;
-  /** Seconds a request's open tree may go with no activity before it shows attention quiet. null removes the key (back to the default). */
-  attention_quiet_s?: number | null;
-  /** Seconds an open task of a request may wait on full, wall or owner before the request shows attention waiting (RequestRow.attention). null removes the key (back to the default). */
-  attention_wait_s?: number | null;
   /** The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. settings.get shows the built-in prompt when none is set. Per agent. An empty string is the built-in prompt; null removes the key (back to the default). */
   handoff_prompt?: string | null;
   /** Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
