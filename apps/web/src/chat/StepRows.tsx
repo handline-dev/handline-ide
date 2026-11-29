@@ -5,6 +5,7 @@ import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { StepGroup, folds, variant, type Variant } from '#src/chat/StepGroup.tsx';
 
 /** A Chat agent's turn, which has no terminal to look at: each step on its own line as it lands, and a click opens what it did. A
  *  subagent's steps sit under the call that started it. */
@@ -13,10 +14,33 @@ export function StepRows({ items }: { items: TranscriptItem[] }) {
   const under = new Map<number, TranscriptItem[]>();
   for (const i of items) if (i.parent != null && ids.has(i.parent)) under.set(i.parent, [...(under.get(i.parent) ?? []), i]);
   const top = items.filter((i) => i.parent == null || !ids.has(i.parent));
+  const v = variant();
   return (
     <div className="mb-2 flex w-full max-w-150 min-w-0 flex-col gap-0.5 text-sm">
-      <Rows items={top} under={under} />
+      {v === 'list' ? <Rows items={top} under={under} /> : <Folded items={top} under={under} v={v} />}
     </div>
+  );
+}
+
+/** Steps folded by `v`: each run of folding steps (`turn`: all of them, first) as one line; replies and edits stay as they are. */
+function Folded({ items, under, v }: { items: TranscriptItem[]; under: Map<number, TranscriptItem[]>; v: Variant }) {
+  const parts: TranscriptItem[][] = [];
+  if (v === 'turn') {
+    const f = items.filter(folds);
+    if (f.length) parts.push(f);
+    for (const i of items) if (!folds(i)) parts.push([i]);
+  } else
+    for (const i of items) {
+      const prev = parts.at(-1);
+      if (folds(i) && prev && folds(prev[0]!)) prev.push(i);
+      else parts.push([i]);
+    }
+  return parts.map((p) =>
+    folds(p[0]!) && p.length > 1 ? (
+      <StepGroup key={p[0]!.id} items={p} v={v} rows={<Rows items={p} under={under} />} />
+    ) : (
+      <Rows key={p[0]!.id} items={p} under={under} />
+    ),
   );
 }
 
@@ -27,7 +51,7 @@ function Rows({ items, under }: { items: TranscriptItem[]; under: Map<number, Tr
 }
 
 function Said({ text }: { text?: string }) {
-  return text ? <div className="min-w-0 py-1 text-fg">{<Markdown text={text} />}</div> : null;
+  return text ? <div className={`min-w-0 py-1 ${variant() === 'list' ? 'text-fg' : 'text-muted'}`}>{<Markdown text={text} />}</div> : null;
 }
 
 function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]; under: Map<number, TranscriptItem[]> }) {

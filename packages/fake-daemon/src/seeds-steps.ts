@@ -97,4 +97,38 @@ export const STEP_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     const s = d.sessions.get(ARCH)!;
     s.fx.view = { ...s.fx.view, doing: { text: 'Bash Run the two pause tests 30 times under load', at: iso(1) } };
   },
+  /** A turn like a landing one: thinking and three commands, what it says, then three more with the last still running. */
+  'many-steps': (d) => {
+    const iso = (s: number) => new Date(Date.now() + (60 - s) * 10).toISOString();
+    const steps: [number, Partial<TranscriptItem>][] = [
+      [50, { kind: 'thinking', text: 'Main moved; rebase before raising the push again.' }],
+      [
+        48,
+        {
+          kind: 'tool',
+          tool: 'Bash',
+          text: 'git fetch -q && git merge-base --is-ancestor origin/main aa3c08fa && echo ANCESTOR',
+          output: 'ANCESTOR',
+        },
+      ],
+      [44, { kind: 'tool', tool: 'Bash', text: 'hl propose run "git push origin aa3c08fa:main"', output: 'proposal 5f853499 raised' }],
+      [40, { kind: 'tool', tool: 'Bash', text: 'hl task comment T10067 add "Rebased again to aa3c08fa"', output: 'comment added' }],
+      [
+        38,
+        {
+          kind: 'reply',
+          id: 900_010,
+          text: 'I rebased the branch again onto main; `tools/check.sh` passed and the push waits for your approval.',
+        },
+      ],
+      [30, { kind: 'tool', tool: 'Read', text: 'apps/web/src/chat/StepRows.tsx' }],
+      [20, { kind: 'tool', tool: 'Bash', text: 'git fetch -q origin && git rebase origin/main', output: 'Successfully rebased' }],
+      [10, { kind: 'tool', tool: 'Bash', text: 'tools/check.sh > /tmp/check.log 2>&1; tail -1 /tmp/check.log', running: true }],
+    ];
+    // After the other seeds, so the transcript's last page holds the whole turn.
+    setTimeout(() => {
+      steps.forEach(([sec, it], n) => d.chat.seedItem(ARCH, { at: iso(sec), kind: 'tool', id: 900_021 + 2 * n, ...it }));
+      d.chat.seed(ARCH, { from: ARCH, to: 'human', body: 'Rebased again; the push waits for your approval.', at: iso(36), landing: 'delivered' });
+    });
+  },
 };
