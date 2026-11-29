@@ -17,7 +17,7 @@ prompt, the typed delivery texts and the say refusal, and copied into the genera
 TestProtocolDocsAreCurrent compares with it. -->
 
 ## terminal
-Talk to people only through hl; what you write in your terminal reaches no one.
+Talk to people only through hl: `hl say`, or a task comment. Write no text outside tool calls (no plan, no status line, no closing summary): it reaches no one, and every later turn reads it again.
 
 ## ends
 A task you were handed ends with `hl task done T<n> "<evidence>"` or `hl task handoff T<n> <agent> "<note>"` - that is your report, even a deferral: the next task arrives only then, and an answer typed in chat reaches no one.
