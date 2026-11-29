@@ -84,8 +84,14 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
         className="flex min-w-0 items-baseline gap-2 py-0.5 text-left text-muted enabled:hover:text-fg"
       >
         {i.running && <span aria-hidden className="size-2 shrink-0 self-center rounded-full bg-warning" />}
-        <span className="shrink-0">{thinking ? 'Thought' : verb(i.tool)}</span>
-        {!thinking && i.text && <span className="min-w-0 truncate text-fg">{i.diff ? i.text.split('/').at(-1) : i.text}</span>}
+        {i.description ? (
+          <span className="min-w-0 truncate">{i.description}</span>
+        ) : (
+          <>
+            <span className="shrink-0">{thinking ? 'Thought' : verb(i.tool)}</span>
+            {!thinking && i.text && <span className="min-w-0 truncate text-fg">{i.diff ? i.text.split('/').at(-1) : i.text}</span>}
+          </>
+        )}
         {i.diff && !!i.added && <span className="shrink-0 text-success tabular-nums">+{i.added}</span>}
         {i.diff && !!i.removed && <span className="shrink-0 text-danger tabular-nums">−{i.removed}</span>}
         {meta && <span className="shrink-0 tabular-nums">{meta}</span>}
