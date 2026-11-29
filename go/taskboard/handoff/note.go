@@ -278,6 +278,9 @@ func (e *Env) eligible(agent, kind string, now int64) (bool, error) {
 	if !e.Enabled(agent) {
 		return false, nil
 	}
+	if idle, err := e.skipIdle(agent); err != nil || idle {
+		return false, err
+	}
 	if kind != states.EarlyUsageTrigger {
 		if busy, err := e.Note.HasBackgroundWork(e.DB, agent); err != nil || busy {
 			return false, err
@@ -361,8 +364,30 @@ func (e *Env) AtCacheEdge(agent string, now int64, transcriptPath string) (bool,
 	if !(AskAt*float64(clock.TTL) <= elapsed && elapsed < float64(clock.TTL-AskMarginS)) {
 		return false, nil
 	}
+	if idle, err := e.skipIdle(agent); err != nil || idle {
+		return false, err
+	}
 	return e.Ask(agent, "cache")
 }
+
+// skipIdle is didNoWork, said in the log once per session when it keeps the ask from being made (the ask is looked at every tick).
+func (e *Env) skipIdle(agent string) (bool, error) {
+	idle, err := e.didNoWork(agent)
+	if err != nil || !idle {
+		return false, err
+	}
+	var start int64
+	if err := e.DB.QueryRow("SELECT COALESCE(MAX(id), 0) FROM events WHERE agent = ? AND kind = 'SessionStart'", agent).Scan(&start); err != nil {
+		return false, err
+	}
+	if said, err := db.Cursor(e.DB, idleLoggedKey(agent)); err != nil || said == start {
+		return true, err
+	}
+	e.log("  %s: did nothing since its session began; not asked for a handoff note, the one before is carried", agent)
+	return true, db.SetCursor(e.DB, idleLoggedKey(agent), start)
+}
+
+func idleLoggedKey(agent string) string { return "handoff_idle_logged:" + agent }
 
 // Hold is whether the close or move of kind this agent is due should wait for its note. It asks once per stretch and holds while the ask's
 // turn has not begun, for at most AskWaitS. False means go on, with the note if it was written and without it otherwise: never a

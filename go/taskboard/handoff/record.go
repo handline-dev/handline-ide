@@ -346,12 +346,27 @@ func NoteOf(record string) string {
 	return strings.Join(note, "\n")
 }
 
+// noteLines is the agent's note under its heading: the one it wrote for this close, else (none, or "nothing") the last one it wrote,
+// carried under a heading that says when it was written and how many sessions began since.
 func (e *Env) noteLines(agent string) ([]string, error) {
 	body, err := e.NoteText(agent)
-	if err != nil || body == "" {
+	if err != nil {
 		return nil, err
 	}
-	lines := []string{agentNoteHeading}
+	heading := agentNoteHeading
+	if body == "" || saysNothing(body) {
+		carried, heading2, err := e.carriedNote(agent)
+		if err != nil {
+			return nil, err
+		}
+		if carried != "" {
+			body, heading = carried, heading2
+		}
+	}
+	if body == "" {
+		return nil, nil
+	}
+	lines := []string{heading}
 	for _, l := range textsafe.SplitLines(body) {
 		lines = append(lines, "  "+l)
 	}
@@ -426,13 +441,14 @@ func (e *Env) Record(agent, closedSession string) ([]string, error) {
 	return missing, e.ClearNote(agent) // it is in the record now
 }
 
-// Archive keeps text, the record the agent's note went into, in the agent's archive; with no note there is nothing to keep.
+// Archive keeps text, the record the agent's note went into, in the agent's archive; with no note, or one that says nothing, there is
+// nothing to keep.
 func (e *Env) Archive(agent, text string) error {
 	note, err := e.NoteText(agent)
 	if err != nil {
 		return err
 	}
-	if note == "" {
+	if note == "" || saysNothing(note) {
 		return nil
 	}
 	return e.archive(agent, text)
