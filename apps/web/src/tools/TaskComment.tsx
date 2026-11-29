@@ -55,8 +55,8 @@ function Readers({ names }: { names: string[] }) {
   );
 }
 
-/** A task's parties, for the @ list: who acts on it now, its turns, its owner, who it answers to, who opened it, then whoever wrote on
- *  it, newest first. */
+/** A task's parties, for the @ list: who acts on it now, its turns, its owner, who it answers to, who opened it, who held or passed it,
+ *  then whoever wrote on it, newest first. */
 const parties = (t: TaskDetail): string[] => [
   ...new Set([
     ...(t.acting ? [t.acting] : []),
@@ -64,6 +64,10 @@ const parties = (t: TaskDetail): string[] => [
     t.to,
     t.asker,
     t.from,
+    ...[...t.timeline]
+      .reverse()
+      .filter((e) => e.kind === 'handoff' || e.kind === 'turn')
+      .flatMap((e) => e.who.split('→').map((x) => x.trim())),
     ...[...t.comments].reverse().map((m) => m.author),
   ]),
 ];

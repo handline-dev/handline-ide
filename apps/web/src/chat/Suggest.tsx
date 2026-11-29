@@ -42,8 +42,8 @@ export function useSuggest(draft: string, setDraft: (v: string) => void, command
     mention !== undefined
       ? agents
           .map((a) => ({ a, word: nameOf(a.key) }))
-          // A bare @ offers only the parties when there are any; a letter searches every agent, the parties first.
-          .filter(({ a, word }) => (q ? starts(word, q) : !first.length || first.includes(a.key)))
+          // The parties first, then every other agent; a letter narrows both.
+          .filter(({ word }) => !q || starts(word, q))
           .sort(
             (x, y) =>
               rank(x.a.key) - rank(y.a.key) || Number(!x.word.toLowerCase().startsWith(q)) - Number(!y.word.toLowerCase().startsWith(q)),
