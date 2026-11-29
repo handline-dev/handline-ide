@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { count } from '#src/format/count.ts';
 
-/** What folds: a tool call, thinking, and the agent's own text, which is no message. */
+/** What folds: a tool call, thinking, and the agent's own text, which is no message: it shows only as a faint row of an open group. */
 export const folds = (i: TranscriptItem) => i.kind === 'thinking' || i.kind === 'reply' || i.kind === 'tool';
 
 const VERB: Record<string, string> = { Bash: 'ran', Read: 'read', Edit: 'edited', MultiEdit: 'edited', Write: 'wrote', Grep: 'searched', Glob: 'searched' };
