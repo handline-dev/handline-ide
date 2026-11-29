@@ -111,12 +111,12 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
         {meta && <span className="shrink-0 tabular-nums">{meta}</span>}
         {body && <ChevronRight size={14} className={`shrink-0 self-center transition-transform ${open ? 'rotate-90' : ''}`} />}
       </button>
-      {open && body && <div className="mt-1 mb-1.5 ml-1.5 flex min-w-0 flex-col gap-1.5 border-l border-border pl-3">{body}</div>}
+      {open && body && <div className="mt-1 mb-1.5 flex min-w-0 flex-col gap-1.5">{body}</div>}
     </div>
   );
 }
 
-const block = 'overflow-x-auto rounded bg-surface px-2.5 py-2 font-mono text-xs whitespace-pre';
+const block = 'overflow-x-auto rounded-lg bg-surface px-2.5 py-2 font-mono text-xs whitespace-pre';
 
 function Output({ text, dropped }: { text: string; dropped?: number }) {
   return (
