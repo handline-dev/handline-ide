@@ -27,7 +27,7 @@ export function chatView(
   scope: 'mine' | 'all',
   agent: string,
   me: string,
-  decided: readonly Proposal[] = [],
+  asked: readonly Proposal[] = [],
   steps = false,
 ): { entries: TimelineEntry[]; floor: string | null; older: boolean } {
   const floor = coverage(s);
@@ -38,7 +38,7 @@ export function chatView(
     scope,
     agent,
     me,
-    decided.filter((p) => p.settled && drawn(p.settled)),
+    asked.filter((p) => drawn(p.created)),
     steps,
   );
   return { entries, floor, older: s.moreMessages || s.moreItems };

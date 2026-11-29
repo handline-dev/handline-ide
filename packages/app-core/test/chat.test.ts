@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ChatMessage, TranscriptItem } from '@handline/client';
+import type { ChatMessage, Proposal, TranscriptItem } from '@handline/client';
 import { setup } from '@handline/fake-daemon/helpers';
 import {
   Store,
@@ -85,6 +85,22 @@ test('the message that tells an agent how a proposal was decided is left out of 
   const ids = (scope: 'mine' | 'all') => timeline([outcome, msg({ id: 5, body: 'ok' })], [], scope).map((e) => e.id);
   assert.deepEqual(ids('mine'), [5]);
   assert.deepEqual(ids('all'), [4, 5]);
+});
+
+test('a command asked to be run stays at the time it was asked, answered or not, not at the end', () => {
+  const asked = (id: number, created: string, settled?: string) => ({ id, kind: 'run', created, settled }) as unknown as Proposal;
+  const out = timeline(
+    [msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })],
+    [],
+    'mine',
+    undefined,
+    '',
+    [asked(7, '2026-01-01T01:00:00Z', '2026-01-01T03:00:00Z'), asked(8, '2026-01-01T01:30:00Z')],
+  );
+  assert.deepEqual(
+    out.map((e) => `${e.kind}${e.id}`),
+    ['message1', 'proposal7', 'proposal8', 'message2'],
+  );
 });
 
 test("a reply with the same words as a message is still shown: the agent answering 'ok' to 'ok'", () => {

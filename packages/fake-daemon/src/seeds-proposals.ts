@@ -61,6 +61,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       reason: 'The push needs the workflow scope, which only your login can grant.',
       requested_by: ARCH,
       task: 1684,
+      created: new Date(Date.now() - 3600e3).toISOString(),
     });
     // Two it asked earlier on the same task, one that ran clean and one that failed.
     for (const [id, state, exit] of [
@@ -77,6 +78,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
         requested_by: ARCH,
         task: 1684,
         state: 'approved',
+        created: new Date(Date.now() - (id === 911 ? 3 : 2) * 3600e3).toISOString(),
         settled: new Date().toISOString(),
       });
     book.raise({

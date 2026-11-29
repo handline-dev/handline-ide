@@ -7,7 +7,7 @@ export type TimelineEntry =
   /** The task board's word about a task (`T<N> done by x: ...`), drawn as a task card, not a bubble. */
   | { kind: 'note'; at: string; id: number; message: ChatMessage; task: number }
   | { kind: 'item'; at: string; id: number; item: TranscriptItem }
-  /** An proposal that was decided: it keeps its place at the time it was settled. */
+  /** A command the agent asked the person to run: it keeps its place at the time it was asked, answered or not. */
   | { kind: 'proposal'; at: string; id: number; proposal: Proposal };
 
 /** The sender of the daemon's own notices; its words are never the person's. */
@@ -31,7 +31,7 @@ export function timeline(
   scope: 'mine' | 'all' = 'mine',
   agent?: string,
   me = '',
-  decided: readonly Proposal[] = [],
+  asked: readonly Proposal[] = [],
   /** Keep tool steps in the agent's own chat too, for foldTurns. */
   steps = false,
 ): TimelineEntry[] {
@@ -57,9 +57,9 @@ export function timeline(
           ),
       )
       .map((i): TimelineEntry => ({ kind: 'item', at: i.at, id: i.id, item: i })),
-    ...decided.flatMap((p): TimelineEntry[] => (p.settled ? [{ kind: 'proposal', at: p.settled, id: p.id, proposal: p }] : [])),
+    ...asked.map((p): TimelineEntry => ({ kind: 'proposal', at: p.created, id: p.id, proposal: p })),
   ];
-  const rank = (e: TimelineEntry) => (e.kind === 'item' ? 1 : e.kind === 'proposal' ? 2 : 0); // at one instant: messages, then the transcript, then a decision
+  const rank = (e: TimelineEntry) => (e.kind === 'item' ? 1 : e.kind === 'proposal' ? 2 : 0); // at one instant: messages, then the transcript, then an ask
   const starts = items.filter((i) => i.kind === 'session').map((i) => i.at);
   // A message that waited through a restart and reached the new session reads below that session's line, not above it.
   // Typed is when it entered the terminal: a message that wakes an agent is marked delivered before its new session starts.
