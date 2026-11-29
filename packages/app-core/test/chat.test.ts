@@ -12,6 +12,7 @@ import {
   timeline,
   foldBash,
   foldTurns,
+  joinRuns,
   unblockedStart,
   maybeRanNote,
   restartingLine,
@@ -312,6 +313,18 @@ test('a run of tool steps and session text is one record; a message or an answer
   );
   // Without steps the agent's own chat keeps no tool line, as before.
   assert.equal(timeline([], items, 'mine', A).filter((e) => e.kind === 'item' && e.item.kind === 'tool').length, 0);
+});
+
+test('records with nothing drawn between them join; a quiet line goes before the run, a drawn one ends it', () => {
+  const rec = (id: number) => ({ kind: 'record' as const, id, at: '', until: String(id), items: [item({ id })], steps: 1 });
+  const line = (id: number, quiet: boolean) => ({ kind: 'item' as const, id, quiet });
+  type R = ReturnType<typeof rec> | ReturnType<typeof line>;
+  const rows: R[] = [rec(1), line(2, true), rec(3), line(4, false), rec(5)];
+  const out = joinRuns(rows, (r) => r.kind === 'item' && r.quiet);
+  assert.deepEqual(
+    out.map((r) => (r.kind === 'record' ? `record:${r.items.map((i) => i.id).join(',')}` : `item:${r.id}`)),
+    ['item:2', 'record:1,3', 'item:4', 'record:5'],
+  );
 });
 
 test('a task freed by its last blocker is a start card naming that blocker', () => {

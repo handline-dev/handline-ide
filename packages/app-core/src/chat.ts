@@ -129,6 +129,29 @@ export function foldTurns(entries: TimelineEntry[]): (TimelineEntry | TurnRecord
   return out;
 }
 
+/** Records with nothing drawn between them are one run: a task card moved up to its task's first card, or a line that draws
+ *  nothing, would otherwise split a turn's steps in two. A quiet line goes before the run. */
+export function joinRuns<R extends object>(rows: R[], quiet: (r: R) => boolean): R[] {
+  const out: R[] = [];
+  let run = -1;
+  for (const r of rows) {
+    const rec = 'kind' in r && r.kind === 'record' ? (r as unknown as TurnRecord) : null;
+    if (rec && run >= 0) {
+      const prev = out[run] as unknown as TurnRecord;
+      out[run] = { ...prev, items: [...prev.items, ...rec.items], until: rec.until, steps: prev.steps + rec.steps } as unknown as R;
+      continue;
+    }
+    if (rec) run = out.length;
+    else if (run >= 0 && quiet(r)) {
+      out.splice(run, 0, r);
+      run++;
+      continue;
+    } else run = -1;
+    out.push(r);
+  }
+  return out;
+}
+
 /** The daemon's bashWatch (go/internal/watcher/chat.go); after that an item with none is no longer running as far as anyone can tell. */
 export const BASH_WATCH_MS = 15 * 60_000;
 
