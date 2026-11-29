@@ -4,7 +4,7 @@ import { useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Layers, Monitor } from 'lucide-react';
 import { useMemo } from 'react';
-import { AlongsideStrip } from '#src/chat/agent/AlongsideStrip.tsx';
+import { AlongsideStrip, type Running } from '#src/chat/agent/AlongsideStrip.tsx';
 
 export type Merged = AgentView & { beside?: AgentView[] };
 
@@ -48,8 +48,12 @@ export function ScreenMark({ agent }: { agent: AgentView }) {
   return agent.screens?.some((s) => s.in_use) ? <Monitor size={12} className="text-accent" aria-label="using its screen" /> : null;
 }
 
-/** The hover card's list of those tasks, as the chat's Working alongside strip draws them. */
-export function BesideList({ seats }: { seats: AgentView[] }) {
-  const running = seats.flatMap((s) => (s.task ? [{ task: s.task.id, at: s.state_since }] : []));
+/** The hover card's list of the agent's own task and its sub-agents', each marked whose, as the chat's Working alongside strip draws them. */
+export function BesideList({ agent }: { agent: Merged }) {
+  const seats = agent.beside ?? [];
+  const running: Running[] = [
+    ...(agent.task ? [{ task: agent.task.id, at: agent.state_since, who: 'main' as const }] : []),
+    ...seats.flatMap((s) => (s.task ? [{ task: s.task.id, at: s.state_since, who: 'sub' as const }] : [])),
+  ];
   return <AlongsideStrip running={running} />;
 }

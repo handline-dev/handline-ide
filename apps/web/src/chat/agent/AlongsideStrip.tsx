@@ -16,7 +16,7 @@ export const alongsideMark = (t: Lookable | undefined) => {
   return { working: s === STATE.doing, s };
 };
 
-function Row({ task, at, now }: { task: number; at: string; now: number }) {
+function Row({ task, at, who, now }: Running & { now: number }) {
   const t = useTask(task).data;
   const title = t?.title;
   const open = useOpenable(taskOf(task));
@@ -34,6 +34,7 @@ function Row({ task, at, now }: { task: number; at: string; now: number }) {
       <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
       <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
       {working && <span className="shrink-0 text-xs text-muted tabular-nums">{ago(at, now)}</span>}
+      {who && <span className="w-7 shrink-0 text-xs text-muted">{who}</span>}
       <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
     </button>
   );
@@ -42,12 +43,15 @@ function Row({ task, at, now }: { task: number; at: string; now: number }) {
 /** The tasks the agent runs beside its own now, oldest first. */
 export const useAlongside = (agent: string) => runningAlongside(useChat(agent, 'all').items);
 
-export function AlongsideStrip({ running }: { running: { task: number; at: string }[] }) {
+/** `who` marks whether the agent itself or one of its sub-agents works it, where both show. */
+export type Running = { task: number; at: string; who?: 'main' | 'sub' };
+
+export function AlongsideStrip({ running }: { running: Running[] }) {
   const now = useNow();
   return (
     <div aria-label="Working alongside" className="flex flex-col border-b border-border pb-1">
       {running.map((r) => (
-        <Row key={r.task} task={r.task} at={r.at} now={now} />
+        <Row key={r.task} {...r} now={now} />
       ))}
     </div>
   );

@@ -4,7 +4,7 @@ import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import type { AgentView, Workspace } from '@handline/client';
-import { JobList, type Job } from '#src/chat/agent/BackgroundItem.tsx';
+import { JobList } from '#src/chat/agent/BackgroundItem.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { BesideCount, BesideList, ScreenMark, useWithSeats, type Merged } from '#src/sidebar/Beside.tsx';
@@ -59,11 +59,13 @@ function unreadNote(a: AgentView): string | undefined {
 }
 
 /** Resting on an agent's row shows its device (when there are several) and what runs behind its prompt; with neither, no card. */
-function AgentRowCard({ agent, jobs, beside = [], children }: { agent: string; jobs: Job[]; beside?: AgentView[]; children: ReactNode }) {
-  const device = useAgentDevice(agent);
+function AgentRowCard({ agent, children }: { agent: Merged; children: ReactNode }) {
+  const device = useAgentDevice(agent.key);
+  const jobs = agent.background ?? [];
+  const tasks = !!agent.task || !!agent.beside?.length;
   return (
-    <HoverCard side="right" off={jobs.length === 0 && !device && !beside.length} trigger={<div>{children}</div>}>
-      {beside.length > 0 && <BesideList seats={beside} />}
+    <HoverCard side="right" off={jobs.length === 0 && !device && !tasks} trigger={<div>{children}</div>}>
+      {tasks && <BesideList agent={agent} />}
       {device && <DeviceLine device={device} />}
       {jobs.length > 0 && <JobList jobs={jobs} />}
     </HoverCard>
@@ -127,7 +129,7 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
             />
           )}
           <AgentMenu agent={agent} opens={opens} onShow={() => pick.onSelect(agent.key)}>
-            <AgentRowCard agent={agent.key} jobs={agent.background ?? []} beside={agent.beside}>
+            <AgentRowCard agent={agent}>
               <Row
                 opens={opens}
                 menu={false}
