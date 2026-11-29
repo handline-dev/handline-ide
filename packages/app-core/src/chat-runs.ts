@@ -151,7 +151,7 @@ export function taskRuns(
         ? `${handed ? 'Handed' : 'Assigned'} by ${nameOf(m.from)}`
         : handed
           ? `Handed to ${nameOf(m.to)}`
-          : `Created and assigned to ${nameOf(m.to)}`,
+          : `Opened and assigned to ${nameOf(m.to)}`,
       at: m.at,
     }));
     add(rows, `tasks:${m.id}`);

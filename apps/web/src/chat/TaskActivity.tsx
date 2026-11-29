@@ -1,8 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
-import { isPerson, plainLine, type TaskEvent } from '@handline/app-core';
-import { useMe } from '@handline/app-react';
+import { plainLine, type TaskEvent } from '@handline/app-core';
 import { useFeed, useNameOf, useTaskChanges, useTasks } from '@handline/app-data';
 import { look } from '#src/ui/taskLook.tsx';
 import { spring } from '#src/motion.ts';
@@ -10,17 +9,6 @@ import { clock } from '#src/format/time.ts';
 import { Ago } from '#src/ui/Ago.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-
-/** Where the task stands now and who holds it: "With web-data", "Queued for daemon-core", "Done". */
-function holder(t: Task, me: string, nameOf: (key: string) => string): string {
-  const to = isPerson(t.to, me) ? 'you' : nameOf(t.to);
-  const word = look(t).word;
-  if (t.state === 'done' || t.state === 'discarded' || word === 'Failed') return word;
-  if (t.state === 'queued') return `Queued for ${to}`;
-  if (t.state === 'draft') return `Draft for ${to}`;
-  if (word === 'Waiting') return 'Waiting for you';
-  return t.state === 'doing' && word === 'Doing' ? `With ${to}` : `${word} · with ${to}`;
-}
 
 /** One task the card touched, with its changes, oldest first. */
 type Touched = { id: string; events: TaskEvent[] };
@@ -40,11 +28,8 @@ export function TaskActivity({ events }: { events: TaskEvent[] }) {
     byTask.set(e.id, t);
   }
   const touched = [...byTask.values()];
-  // On hover, under the card in a row the size of a message's: how long ago its last change was; the clock times on the time itself.
-  const ats = events.flatMap((e) => (e.at ? [e.at] : []));
-  const span = ats.length ? (clock(ats[0]) === clock(ats.at(-1)!) ? clock(ats[0]) : `${clock(ats[0])} ~ ${clock(ats.at(-1)!)}`) : '';
   return (
-    <div className="group flex w-full min-w-0 flex-col items-start">
+    <div className="mb-2 flex w-full min-w-0 flex-col items-start">
       <motion.div
         transition={spring}
         // Already there when the chat opens, it just shows; a card that comes later fades in with its line (the stream's AnimatePresence).
@@ -58,29 +43,20 @@ export function TaskActivity({ events }: { events: TaskEvent[] }) {
           ))}
         </AnimatePresence>
       </motion.div>
-      <time
-        dateTime={ats.at(-1)}
-        title={span}
-        className="mb-2 flex h-6 items-center text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-      >
-        {ats.length > 0 && <Ago at={ats.at(-1)!} />}
-      </time>
     </div>
   );
 }
 
 function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
   const s = task ? look(task) : null;
-  const nameOf = useNameOf();
-  const me = useMe();
   const last = t.events.at(-1)!;
-  // Where it stands now, then the newest comment ("With lander · You: OK") or how often it changed ("· 2 changes"). The time shows on hover.
-  // An edit heard live after a comment (the comment's own comment row) leaves the comment the newest thing said.
-  const at = t.events.map((e) => e.kind).lastIndexOf('comment');
-  const said = at >= 0 && t.events.slice(at + 1).every((e) => e.kind === 'edit') ? plainLine(t.events[at].detail) : undefined;
-  const line = [task ? holder(task, me, nameOf) : said ? '' : last.detail, said ?? (t.events.length > 1 && `${t.events.length} changes`)]
-    .filter(Boolean)
+  // What was done to it here, in order ("Opened and assigned to lander · Done"); the same words twice in a row say it once.
+  const line = t.events
+    .map((e) => (e.kind === 'comment' ? plainLine(e.detail) : e.detail))
+    .filter((d, i, all) => d && d !== all[i - 1])
     .join(' · ');
+  // On hover, when: the last change's time, each change's clock in its title.
+  const ats = t.events.flatMap((e) => (e.at ? [e.at] : []));
   return (
     <motion.div
       // A row that comes in opens from no height, so the card grows to it.
@@ -94,7 +70,7 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
       <button
         type="button"
         {...useOpenable(taskOf(Number(t.id.slice(1))))}
-        className={`flex w-full gap-2.5 px-3 py-2 text-left hover:bg-hover/30 ${ruled ? 'border-t border-border' : ''}`}
+        className={`group flex w-full gap-2.5 px-3 py-2 text-left hover:bg-hover/30 ${ruled ? 'border-t border-border' : ''}`}
       >
         <span
           className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md text-accent-fg transition-colors duration-500 motion-reduce:transition-none ${s?.tone ?? 'bg-surface'}`}
@@ -105,7 +81,7 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
             </Swap>
           )}
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="truncate">
             <span className="mr-1 text-muted">{t.id}</span>
             <span className={`font-medium ${task?.state === 'discarded' ? 'text-muted line-through' : 'text-fg'}`}>
@@ -123,6 +99,15 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
             )}
           </div>
         </div>
+        {ats.length > 0 && (
+          <time
+            dateTime={ats.at(-1)}
+            title={ats.map(clock).join(', ')}
+            className="shrink-0 self-start text-xs leading-5 text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          >
+            <Ago at={ats.at(-1)!} />
+          </time>
+        )}
       </button>
     </motion.div>
   );
@@ -150,7 +135,7 @@ function Swap({ k, children }: { k: string; children: ReactNode }) {
 }
 
 /** One task change, read from its history row: what kind of change, and the line under its title. */
-function fromRow(task: number, title: string, rows: HistoryRow[]): TaskEvent | null {
+function fromRow(task: number, title: string, rows: HistoryRow[], nameOf: (key: string) => string): TaskEvent | null {
   const id = `T${task}`;
   const key = `${task}:${rows[0].at}`;
   const at = rows[0].at;
@@ -163,19 +148,39 @@ function fromRow(task: number, title: string, rows: HistoryRow[]): TaskEvent | n
       id,
       title,
       to: assignee(rows),
-      detail: [assignee(rows), state?.now].filter(Boolean).join(' · ') || 'New task',
+      detail: assignee(rows) ? `Opened and assigned to ${nameOf(assignee(rows)!)}` : 'Opened',
     };
-  if (state?.now === 'done') return { key, at, kind: 'done', id, title, detail: state.note ?? '', before: state.was, after: 'done' };
-  if (state?.now === 'discarded') return { key, at, kind: 'discard', id, title, detail: state.note ?? 'Discarded' };
+  if (state?.now === 'done') return { key, at, kind: 'done', id, title, detail: 'Done', before: state.was, after: 'done' };
+  if (state?.now === 'discarded') return { key, at, kind: 'discard', id, title, detail: 'Discarded' };
   const who = rows.find((r) => r.field === 'assignee');
   if (who)
-    return { key, at, kind: 'handoff', id, title, to: who.now, detail: state?.note ?? '', before: who.was || 'nobody', after: who.now };
+    return {
+      key,
+      at,
+      kind: 'handoff',
+      id,
+      title,
+      to: who.now,
+      detail: `Handed to ${nameOf(who.now)}`,
+      before: who.was || 'nobody',
+      after: who.now,
+    };
   const r = rows[0];
   if (r.field === 'blocked_by')
     return { key, at, kind: 'edit', id, title, detail: r.now ? `Waits on ${r.now}` : `No longer waits on ${r.was}` };
-  if (r.field === 'comment') return { key, at, kind: 'edit', id, title, detail: `Comment: ${r.now.replace(/\s+/g, ' ')}` };
+  if (r.field === 'comment') return { key, at, kind: 'edit', id, title, detail: `Commented: ${r.now.replace(/\s+/g, ' ')}` };
   if (r.field === 'body') return { key, at, kind: 'edit', id, title, detail: 'Brief edited' };
-  return { key, at, kind: 'edit', id, title, detail: r.field === 'title' ? '' : r.field, before: r.was || '—', after: r.now || '—' };
+  if (r.field === 'state') return { key, at, kind: 'edit', id, title, detail: `Moved to ${r.now}` };
+  return {
+    key,
+    at,
+    kind: 'edit',
+    id,
+    title,
+    detail: r.field === 'title' ? 'Renamed' : `Changed ${r.field}`,
+    before: r.was || '—',
+    after: r.now || '—',
+  };
 }
 const assignee = (rows: HistoryRow[]) => rows.find((r) => r.field === 'assignee')?.now;
 
@@ -191,9 +196,10 @@ const listen = (f: () => void) => {
 /** The task changes `agent` makes from now on: each task.changed is matched to its newest history row, and kept when the agent made it. */
 export function useTaskActivity(agent: string): TaskEvent[] {
   useFeed('tasks', true);
+  const nameOf = useNameOf();
   useTaskChanges((t, now) => {
     const by = now[0].by;
-    const ev = fromRow(t.id, t.title, now);
+    const ev = fromRow(t.id, t.title, now, nameOf);
     if (!ev) return;
     const list = made.get(by) ?? [];
     if (list.some((x) => x.key === ev.key)) return;
