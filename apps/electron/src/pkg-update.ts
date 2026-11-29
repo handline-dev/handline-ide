@@ -43,6 +43,9 @@ export function isNewer(candidate: string, current: string): boolean {
 
 /** Whether the app runs from anywhere but /Applications, a translocated copy (opened from Downloads or a disk image) included. */
 export const misplaced = (inApplications: boolean, appPath: string): boolean => !inApplications || appPath.includes('/AppTranslocation/');
+/** A built app outside /Applications moves there at start; an unpackaged one never does. */
+export const moveAtStart = (packaged: boolean, inApplications: boolean, appPath: string): boolean =>
+  packaged && misplaced(inApplications, appPath);
 
 /** The release the app reads, and whether the person moved it off the channel the build was made for. */
 export interface Where {

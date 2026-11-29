@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isNewer, misplaced, parseLatest, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
+import { isNewer, misplaced, moveAtStart, parseLatest, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { leftovers, STAGING, swapBundle } from '#src/swap.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 
@@ -298,4 +298,11 @@ test('the go-in-at-once after a move lasts only the first check', async () => {
   await r.u.check();
   assert.equal(r.flow.view.phase, 'ready');
   assert.ok(!r.calls.some((c) => c.startsWith('swap')));
+});
+
+test('a built app outside Applications moves at start; one in Applications or unpackaged does not', () => {
+  assert.equal(moveAtStart(true, false, '/Users/x/Downloads/Handline.app/Contents/Resources/app.asar'), true);
+  assert.equal(moveAtStart(true, true, '/private/var/folders/x/AppTranslocation/y/d/Handline.app/Contents/Resources/app.asar'), true);
+  assert.equal(moveAtStart(true, true, '/Applications/Handline.app/Contents/Resources/app.asar'), false);
+  assert.equal(moveAtStart(false, false, '/Users/x/src/apps/electron'), false);
 });

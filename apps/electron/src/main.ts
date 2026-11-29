@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { offerMove } from '#src/app-place.ts';
+import { moveIfMisplaced } from '#src/app-place.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -323,7 +323,7 @@ if (!app.requestSingleInstanceLock({ background })) {
   void app.whenReady().then(async () => {
     // An unpackaged app shows Electron's icon in the dock until it is told otherwise.
     app.dock?.setIcon(APP_ICON);
-    if (!background) void offerMove(); // an app opened from Downloads or a disk image asks once to move to Applications
+    if (!background) moveIfMisplaced(); // an app opened from Downloads or a disk image moves to Applications
     allowListenerOrigin();
     const settings = new SettingsFile(path.join(app.getPath('userData'), 'settings.json'));
     const current = settings.read();

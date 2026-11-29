@@ -2,15 +2,14 @@
 // update cannot write. Electron's own move puts it in /Applications and starts it there.
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, dialog } from 'electron';
-import { misplaced } from '#src/pkg-update.ts';
+import { app } from 'electron';
+import { moveAtStart } from '#src/pkg-update.ts';
 
 const mark = (name: string) => path.join(app.getPath('userData'), name);
 /** Set before a move an update asked for: the moved app updates at once. */
 const UPDATE_AFTER_MOVE = 'update-after-move';
-const ASKED = 'asked-move';
 
-export const isMisplaced = () => app.isPackaged && misplaced(app.isInApplicationsFolder(), app.getAppPath());
+export const isMisplaced = () => moveAtStart(app.isPackaged, app.isInApplicationsFolder(), app.getAppPath());
 
 /** Moves the app to /Applications and starts it there; false when it could not (the app keeps running where it is). */
 export function moveToApplications(forUpdate: boolean): boolean {
@@ -32,20 +31,7 @@ export function takeUpdateAfterMove(): boolean {
   return true;
 }
 
-/** At start, an app outside /Applications asks once to move there. */
-export async function offerMove(): Promise<void> {
-  if (!isMisplaced() || fs.existsSync(mark(ASKED))) return;
-  try {
-    fs.writeFileSync(mark(ASKED), '');
-  } catch {
-    return; // asked again at the next start
-  }
-  const { response } = await dialog.showMessageBox({
-    type: 'question',
-    message: 'Move Handline to Applications?',
-    buttons: ['Move', 'Not now'],
-    defaultId: 0,
-    cancelId: 1,
-  });
-  if (response === 0) moveToApplications(false);
+/** At start, an app outside /Applications moves there with no question; a move that fails is tried again at the next start. */
+export function moveIfMisplaced(): void {
+  if (isMisplaced()) moveToApplications(false);
 }
