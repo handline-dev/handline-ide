@@ -203,7 +203,7 @@ type fullLaunch struct{ fakeLaunch }
 func (fullLaunch) WakeWait(db.Q, string, *db.AgentState) *WakeWait {
 	return &WakeWait{Account: "a", Window: "slot", Slot: true, Paused: true}
 }
-func (fullLaunch) DescribeWakeWait(w *WakeWait) string                      { return DescribeWakeWait(w) }
+func (fullLaunch) DescribeWakeWait(w *WakeWait) string      { return DescribeWakeWait(w) }
 func (fullLaunch) SlowestPaced(db.Q, string, string) string { return "" }
 
 // slowLaunch has a slower-paced account with room.
@@ -456,6 +456,11 @@ func (h *recordingHandoff) Record(_ db.Q, agent, session string) ([]string, erro
 	}
 	return nil, nil
 }
+func (h *recordingHandoff) Archive(_ db.Q, agent, text string) error {
+	h.calls = append(h.calls, "archive "+agent+": "+text)
+	return nil
+}
+
 func TestAColdWakeIsHandedWhatWokeItAsItsFirstPrompt(t *testing.T) {
 	m, d, tm := newManager(t)
 	d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true

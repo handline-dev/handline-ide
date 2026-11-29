@@ -663,19 +663,24 @@ func (m *Manager) closeAgent(agent string, st SessionStatus, o CloseOpts) (bool,
 	// A record already waiting is the park's, and names the session from before its /clear: this close must neither replace it nor, if
 	// it fails, delete it. One it takes itself is kept only whole - a wake that moves elsewhere drops the resume id, the only complete
 	// copy of the context.
-	wrote := false
+	wrote := ""
 	if must(db.GetHandoff(m.Q, agent)) == "" {
 		text, missing := must2(m.Handoff.Capture(m.Q, agent))
 		if len(missing) == 0 {
 			check(db.SetHandoff(m.Q, agent, text))
-			wrote = true
+			wrote = text
 		}
 	}
 	ok, why := m.endSession(agent, st.SessionID, st, o.KeepPane, o.PaneMayClose)
-	if !ok && wrote {
+	if !ok && wrote != "" {
 		check(db.ClearHandoff(m.Q, agent))
 	}
 	if ok {
+		if wrote != "" {
+			if err := m.Handoff.Archive(m.Q, agent, wrote); err != nil {
+				m.Log("  %s: handoff record not archived: %v", agent, err)
+			}
+		}
 		m.Handoff.ClearNote(m.Q, agent)
 		if o.Idle {
 			must(db.AddEvent(m.Q, agent, IdleCloseKind))

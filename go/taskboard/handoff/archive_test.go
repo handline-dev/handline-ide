@@ -87,6 +87,42 @@ func TestSlowedLinesComeFromEveryAgentNewestFirstWithoutNone(t *testing.T) {
 	}
 }
 
+func TestEveryRegisteredAgentsArchiveIsReadUnderItsNameAndSwept(t *testing.T) {
+	w := newWorld(t)
+	w.exec("INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0)")
+	w.exec("INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'ann', 'p1', 0), (2, 1, 'bob', 'p1', 0)")
+	now := time.Now()
+	var old []string
+	for i, key := range []string{"a1", "a2"} {
+		dir := filepath.Join(w.Home, "agents", key, "handoffs")
+		os.MkdirAll(dir, 0o755)
+		at := now.Add(-time.Duration(i+1) * time.Hour)
+		os.WriteFile(filepath.Join(dir, at.Format(ArchiveLayout)+".md"), []byte("Slowed: "+key+"\n"), 0o644)
+		stale := filepath.Join(dir, now.Add(-91*24*time.Hour).Format(ArchiveLayout)+".md")
+		os.WriteFile(stale, []byte("Slowed: stale\n"), 0o644)
+		old = append(old, stale)
+	}
+	got, err := SlowedLines(w.Home, "*", now.Add(-7*24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, s := range got {
+		lines = append(lines, s.Agent+" "+s.Line)
+	}
+	if strings.Join(lines, ",") != "ann Slowed: a1,bob Slowed: a2" {
+		t.Fatalf("%q", lines)
+	}
+	if err := SweepArchive(w.Home, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range old {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("%s stayed past 90 days", f)
+		}
+	}
+}
+
 func TestTheSweepRemovesOnlyRecordsOlderThanNinetyDays(t *testing.T) {
 	home := t.TempDir()
 	dir := paths.HandoffArchiveDir(home, "a")

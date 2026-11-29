@@ -66,6 +66,7 @@ func (fakeHandoff) AnsweredTurn(db.Q, string) bool                 { return fals
 func (fakeHandoff) Capture(db.Q, string) (string, []string, error) { return "record", nil, nil }
 func (fakeHandoff) Record(db.Q, string, string) ([]string, error)  { return nil, nil }
 func (fakeHandoff) ClearNote(db.Q, string)                         {}
+func (fakeHandoff) Archive(db.Q, string, string) error             { return nil }
 func (fakeHandoff) CacheClock(db.Q, string, string) (int64, int64, bool, bool) {
 	return 0, 0, false, false
 }
@@ -269,6 +270,24 @@ func TestClosingRecordsTheResumeAndClosesThePane(t *testing.T) {
 	}
 	if _, idle, _ := db.LastEventID(m.Q, "b", IdleCloseKind); !idle {
 		t.Fatal("an idle close is recorded, for the start after it")
+	}
+}
+
+func TestAnIdleCloseArchivesTheRecordItTookAndNotOneAlreadyWaiting(t *testing.T) {
+	m, _, _ := newManager(t)
+	h := &recordingHandoff{}
+	m.Handoff = h
+	db.SetTerminal(m.Q, "a", "t1", "/wt")
+	if ok, _, _ := m.CloseAgent("a", SessionStatus{SessionID: "sess-1"}, CloseOpts{Idle: true}); !ok {
+		t.Fatal("not closed")
+	}
+	db.SetTerminal(m.Q, "b", "t2", "/wt")
+	db.SetHandoff(m.Q, "b", "the park's record")
+	if ok, _, _ := m.CloseAgent("b", SessionStatus{SessionID: "sess-2"}, CloseOpts{Idle: true}); !ok {
+		t.Fatal("not closed")
+	}
+	if strings.Join(h.calls, ",") != "archive a: record" {
+		t.Fatalf("%q", h.calls)
 	}
 }
 
