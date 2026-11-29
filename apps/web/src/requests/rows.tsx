@@ -318,7 +318,7 @@ export function TurnLine({
             : p.ask
               ? refs(p.ask)
               : p.kind === 'run'
-                ? runLine(p, p.agent ? nameOf(p.agent) : 'the daemon')
+                ? runLine(p, p.agent ? nameOf(p.agent) : 'the daemon', 'drafts' in p ? (p as RequestsViewRow).drafts : [])
                 : p.warning
                   ? (p.warning.line ?? '') // the icon and its word already say what it is; a step-down offer adds its record
                   : ASK[p.kind]

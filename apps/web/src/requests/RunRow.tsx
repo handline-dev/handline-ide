@@ -10,11 +10,12 @@ import { sayRefusal } from '#src/ui/refusal.tsx';
 
 const list = (ids: number[]) => ids.map((n) => `T${n}`).join(', ');
 
-/** A run row's line when it asks nothing: what waits on the draft, or who left it. */
-export function runLine(p: PendingRequest, name: string): string {
-  const holds = p.holds ?? [];
-  if (holds.length) return `${list(holds)} ${holds.length === 1 ? 'waits' : 'wait'} on it`;
-  return `New draft from ${name}`;
+/** A run row's line when it asks nothing: what Run starts. A parent's drafts by count and first titles; a lone draft's title says it, so
+ *  nothing, unless it holds nothing (left behind): who made it. What waits on it is Holds' line. */
+export function runLine(p: PendingRequest, name: string, kids: readonly Task[] = []): string {
+  const drafts = kids.filter((t) => t.state === 'draft');
+  if (drafts.length) return `${drafts.length} ${drafts.length === 1 ? 'draft' : 'drafts'}: ${drafts.map((t) => t.title).join(', ')}`;
+  return p.holds?.length ? '' : `New draft from ${name}`;
 }
 
 /** The tasks waiting behind a row, each a link, and a run row's answers at its end; nothing when neither. */

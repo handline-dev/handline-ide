@@ -66,7 +66,19 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       first_unread: null,
       last_at: at,
     });
+    // A parent whose drafts its Run starts.
+    d.tasks.seed({ id: 3960, from: 'handline.architect', to: 'handline.architect', title: 'Story: the bell', state: 'queued' });
+    d.tasks.seed({ id: 3961, from: 'handline.architect', to: 'handline.ui', title: 'Bell sound picker', state: 'draft', parent: 3960 });
+    d.tasks.seed({
+      id: 3962,
+      from: 'handline.architect',
+      to: 'handline.ui',
+      title: 'Pause badge on the bell',
+      state: 'draft',
+      parent: 3960,
+    });
     d.tasks.runs.push(
+      run(3960, 'Story: the bell', 'handline.architect', [], ago(25 * 60)),
       run(3950, 'Split the session store', 'handline.architect', [3951, 3952], ago(19 * 60)),
       run(3953, 'Tidy the tab bar', 'handline.ui', [], ago(3 * 60)),
     );
