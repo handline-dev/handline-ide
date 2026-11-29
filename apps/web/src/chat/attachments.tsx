@@ -9,6 +9,7 @@ import { useEffect, type ReactNode } from 'react';
 import { dropAll, dropEntry, keepEntry, takeKept } from '#src/chat/keptFiles.ts';
 import { useMarked } from '#src/chat/marked.tsx';
 import type { Dropped } from '#src/ui/fileDrop.tsx';
+import { toast } from '#src/ui/toast.tsx';
 
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/;
 
@@ -36,15 +37,21 @@ export function useAttachments(agent: string) {
   const takes = useServes('attachment.folder').served;
   const put = useWrite('attachment.put');
   const open = useWrite('attachment.folder');
+  const drop = useWrite('attachment.remove');
   const patch = (key: number, p: Partial<FolderDraft>) =>
     held.set((s) => ({ folders: s.folders.map((f) => (f.key === key ? { ...f, ...p } : f)) }));
   const send = (d: FolderDraft) => {
     patch(d.key, { state: 'uploading', progress: 0, error: undefined });
-    const call = (m: string, p: unknown) => (m === 'attachment.folder' ? open.mutateAsync(p as never) : put.mutateAsync(p as never));
+    const call = (m: string, p: unknown) =>
+      (m === 'attachment.folder' ? open : m === 'attachment.remove' ? drop : put).mutateAsync(p as never);
     const files = d.files.map((f) => ({ path: f.path, file: f.file, mime: (f.file.type || 'application/octet-stream') as never }));
     uploadFolder(call, d.name, files, (sent, total) => patch(d.key, { progress: total ? sent / total : 1 })).then(
       (a) => patch(d.key, { state: 'up', id: a.id }),
-      (e: unknown) => patch(d.key, { state: 'failed', error: e instanceof Error ? e.message : String(e) }),
+      (e: unknown) => {
+        const error = e instanceof Error ? e.message : String(e);
+        toast(`${d.name} did not upload: ${error}`, { tone: 'warning' });
+        patch(d.key, { state: 'failed', error });
+      },
     );
   };
   const kept = entries.get(agent) ?? new Map<string, string>();

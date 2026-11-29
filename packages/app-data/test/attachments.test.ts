@@ -144,4 +144,18 @@ describe('uploadFolder', () => {
     ]);
     expect(seen.at(-1)).toBe(CHUNK + 4);
   });
+
+  it('removes the folder it opened when a file fails, and fails with the daemon reason', async () => {
+    const calls: [string, Record<string, unknown>][] = [];
+    const call = async (m: string, p: Record<string, unknown>) => {
+      calls.push([m, p]);
+      if (m === 'attachment.folder') return { attachment: { id: 'd1', name: 'n', mime: 'inode/directory', bytes: 0 } };
+      if (m === 'attachment.put') throw new RpcError('bad_request', 'a.key holds a key');
+      return { removed_from: 0 };
+    };
+    await expect(uploadFolder(call, 'n', [{ path: 'n/a.key', file: file(3), mime: 'text/plain' as never }])).rejects.toThrow(
+      'a.key holds a key',
+    );
+    expect(calls.at(-1)).toMatchObject(['attachment.remove', { id: 'd1' }]);
+  });
 });
