@@ -7,10 +7,70 @@ import { count } from '#src/format/count.ts';
 /** What folds: a tool call, thinking, and the agent's own text, which is no message: it shows only as a faint row of an open group. */
 export const folds = (i: TranscriptItem) => i.kind === 'thinking' || i.kind === 'reply' || i.kind === 'tool';
 
-const VERB: Record<string, string> = { Bash: 'ran', Read: 'read', Edit: 'edited', MultiEdit: 'edited', Write: 'wrote', Grep: 'searched', Glob: 'searched' };
-const PAST: Record<string, string> = { ran: 'Ran', read: 'Read', edited: 'Edited', wrote: 'Wrote', searched: 'Searched' };
-/** A step's row verb, the tool's name kept out of sight: Ran, Read, Edited; a tool with no verb says Used and its name. */
-export const verb = (tool?: string) => PAST[VERB[tool ?? ''] ?? ''] ?? `Used ${tool ?? 'tool'}`;
+const VERB: Record<string, string> = {
+  Bash: 'ran',
+  Read: 'read',
+  Edit: 'edited',
+  MultiEdit: 'edited',
+  Write: 'wrote',
+  Grep: 'searched',
+  Glob: 'searched',
+  TaskStop: 'stopped',
+  KillShell: 'stopped',
+  Agent: 'delegated',
+  Task: 'delegated',
+  WebFetch: 'opened',
+  WebSearch: 'looked up',
+};
+const PAST: Record<string, string> = {
+  ran: 'Ran',
+  read: 'Read',
+  edited: 'Edited',
+  wrote: 'Wrote',
+  searched: 'Searched',
+  stopped: 'Stopped a background job',
+  delegated: 'Asked a helper agent',
+  opened: 'Opened a web page',
+  'looked up': 'Searched the web',
+};
+const file = (t: string) => t.split('/').at(-1) ?? t;
+/** A step as a reader says it, when its call gave no description: the file's own name, not its path; a search's words in quotes; a
+ *  tool with no verb by its name in words ("Tool search"). */
+export function stepLine(i: TranscriptItem): string {
+  const t = i.text ?? '';
+  switch (i.tool) {
+    case 'Read':
+      return `Read ${file(t)}`;
+    case 'Edit':
+    case 'MultiEdit':
+      return `Edited ${file(t)}`;
+    case 'Write':
+      return `Wrote ${file(t)}`;
+    case 'Grep':
+      return `Searched for “${t}”`;
+    case 'Glob':
+      return `Looked for files named ${t}`;
+    case 'Skill':
+      return `Used the ${t} skill`;
+    case 'Bash':
+      return `Ran ${t}`;
+    case 'Agent':
+    case 'Task':
+      return t ? `Asked a helper agent: ${t}` : 'Asked a helper agent';
+    case 'WebFetch':
+      return t ? `Opened ${t}` : 'Opened a web page';
+    case 'WebSearch':
+      return t ? `Searched the web for “${t}”` : 'Searched the web';
+  }
+  const base = PAST[VERB[i.tool ?? ''] ?? ''];
+  if (base) return base;
+  const words = (i.tool ?? 'a tool')
+    .replace(/^mcp__\w+?__/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase();
+  return `Used ${words}`;
+}
 
 const SAY: Record<string, (n: number) => string> = {
   ran: (n) => `ran ${count(n, 'command')}`,
@@ -18,6 +78,10 @@ const SAY: Record<string, (n: number) => string> = {
   edited: (n) => `edited ${count(n, 'file')}`,
   wrote: (n) => `wrote ${count(n, 'file')}`,
   searched: (n) => `searched ${n === 1 ? 'once' : `${n} times`}`,
+  stopped: (n) => `stopped ${count(n, 'background job')}`,
+  delegated: (n) => `asked ${n === 1 ? 'a helper agent' : `${n} helper agents`}`,
+  opened: (n) => `opened ${count(n, 'web page')}`,
+  'looked up': (n) => `searched the web${n > 1 ? ` ${n} times` : ''}`,
 };
 
 /** "Ran 3 commands, read 2 files": each verb once, in the order it first came. Thinking and the agent's text are not counted. */
