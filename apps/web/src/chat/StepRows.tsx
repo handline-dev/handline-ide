@@ -7,18 +7,18 @@ import type { ReactNode } from 'react';
 import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
-import { StepGroup, folds, stepLine } from '#src/chat/StepGroup.tsx';
+import { LiveLine, StepGroup, folds, stepLine } from '#src/chat/StepGroup.tsx';
 
 /** A Chat agent's turn, which has no terminal to look at: each step on its own line as it lands, and a click opens what it did. A
  *  subagent's steps sit under the call that started it. */
-export function StepRows({ items, extra = NONE }: { items: TranscriptItem[]; extra?: Map<number, ReactNode[]> }) {
+export function StepRows({ items, extra = NONE, live }: { items: TranscriptItem[]; extra?: Map<number, ReactNode[]>; live?: string }) {
   const ids = new Set(items.map((i) => i.id));
   const under = new Map<number, TranscriptItem[]>();
   for (const i of items) if (i.parent != null && ids.has(i.parent)) under.set(i.parent, [...(under.get(i.parent) ?? []), i]);
   const top = items.filter((i) => i.parent == null || !ids.has(i.parent));
   return (
     <div className="mb-8 flex w-full max-w-150 min-w-0 flex-col gap-3 text-sm">
-      <Folded items={top} under={under} extra={extra} />
+      <Folded items={top} under={under} extra={extra} live={live} />
     </div>
   );
 }
@@ -30,10 +30,12 @@ function Folded({
   items,
   under,
   extra,
+  live,
 }: {
   items: TranscriptItem[];
   under: Map<number, TranscriptItem[]>;
   extra: Map<number, ReactNode[]>;
+  live?: string;
 }) {
   const parts: TranscriptItem[][] = [];
   for (const i of items) {
@@ -41,13 +43,18 @@ function Folded({
     if (folds(i) && prev && folds(prev[0]!)) prev.push(i);
     else parts.push([i]);
   }
-  return parts.map((p) =>
-    p.every((i) => i.kind === 'reply') ? null : folds(p[0]!) ? (
-      <StepGroup key={p[0]!.id} items={p} rows={<Rows items={p} under={under} extra={extra} />} />
-    ) : (
-      <Rows key={p[0]!.id} items={p} under={under} extra={extra} />
+  const last = parts.at(-1);
+  const liveGroup = !!live && !!last && folds(last[0]!) && !last.every((i) => i.kind === 'reply');
+  return [
+    ...parts.map((p) =>
+      p.every((i) => i.kind === 'reply') ? null : folds(p[0]!) ? (
+        <StepGroup key={p[0]!.id} items={p} rows={<Rows items={p} under={under} extra={extra} />} live={p === last ? live : undefined} />
+      ) : (
+        <Rows key={p[0]!.id} items={p} under={under} extra={extra} />
+      ),
     ),
-  );
+    live && !liveGroup && <LiveLine key="live" words="Working" minutes={live} />,
+  ];
 }
 
 function Rows({
