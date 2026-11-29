@@ -235,6 +235,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
       <div
         ref={stream}
         onScroll={scroll.onScroll}
+        onPointerDownCapture={scroll.onPress}
         onWheel={scroll.driven}
         onTouchStart={scroll.driven}
         onKeyDown={scroll.driven}
