@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { second, setup } from '#src/helpers.ts';
+import { SEAT_SEEDS } from '#src/seeds-seats.ts';
 
 const ARCH = 'handline.architect';
 
@@ -121,5 +122,22 @@ test('a draft’s opener asks the founder on it and it stays a draft: a Run row,
   assert.deepEqual([t.state, t.turns?.length ?? 0, t.acting, await row()], ['queued', 0, 'handline.term-build', undefined]);
   holder.close();
   owner.close();
+  s.client.close();
+});
+
+test('the founder’s comment on a task a seat holds reaches the seat and the agent it stands in for, once', async () => {
+  const s = setup({ client: 'boss' });
+  s.daemon.tasks.verbs = true;
+  SEAT_SEEDS['seats-busy']!(s.daemon);
+  await s.client.start();
+  const who = async (text: string) =>
+    ((await s.client.call('task.comment.recipients', { task: 9470, text })).recipients as { agent: string; why: string }[]).map(
+      (r) => `${r.agent}:${r.why}`,
+    );
+  assert.deepEqual(await who('no one named'), ['a5:assignee', 'handline.auditor:owner']);
+  assert.deepEqual(await who('@handline.auditor look'), ['a5:asked', 'handline.auditor:owner']); // naming the agent asks its seat
+  const seat = s.daemon.sessions.get('a5')!;
+  seat.fx.task = null;
+  assert.deepEqual(await who('no one named'), ['a5:assignee']); // a seat with no task at hand stands in for no one
   s.client.close();
 });

@@ -60,9 +60,12 @@ export class TaskComments extends TaskStore {
     const top = t.turns?.at(-1);
     const back = founder && top?.agent === FOUNDER;
     const acting = back ? top.by : (t.acting ?? t.to);
-    const named = [...String(p.text).matchAll(NAMED)]
-      .map((m) => m[1]!.replace(/[.-]+$/, ''))
-      .filter((n) => this.isAgent(n) && n !== person);
+    // a seat at work holds it: the founder's words are for the seat to answer, and the agent it stands in for is told them too
+    const along = founder ? this.standsInFor(acting) : '';
+    const seat = (n: string) => (along && n === along ? acting : n);
+    const named = [...new Set([...String(p.text).matchAll(NAMED)].map((m) => seat(m[1]!.replace(/[.-]+$/, ''))))].filter(
+      (n) => this.isAgent(n) && n !== person,
+    );
     if (named.length === 0 && founder && !back && this.unsentDraft(t)) {
       const opener = this.draftOpener(t);
       return { recipients: opener ? [{ agent: opener, why: 'owner' }] : [] };
@@ -71,7 +74,7 @@ export class TaskComments extends TaskStore {
       named.length === 0 && founder && acting === person
         ? ([...(t.comments ?? [])].reverse().find((m) => m.author !== person && this.isAgent(m.author))?.author ?? '')
         : '';
-    const listed = named.length === 0 ? [t.from, acting] : back ? [acting] : [];
+    const listed = (named.length === 0 ? [t.from, acting] : back ? [acting] : []).map(seat);
     const unheld = founder && !this.isAgent(acting);
     const seen = new Set<string>(['', person, 'human', FOUNDER]);
     const recipients: { agent: string; why: Why }[] = [];
@@ -82,7 +85,15 @@ export class TaskComments extends TaskStore {
       if (!(p.now === true || asked || agent === acting || agent === last || unheld)) continue;
       recipients.push({ agent, why: asked ? 'asked' : agent === last ? 'last_writer' : agent === acting ? 'assignee' : 'owner' });
     }
+    if (along && recipients.some((r) => r.agent === acting) && !recipients.some((r) => r.agent === along))
+      recipients.push({ agent: along, why: 'owner' });
     return { recipients };
+  }
+
+  /** The agent a seat at work stands in for, "" for anyone else. */
+  private standsInFor(name: string): string {
+    const s = this.host.sessions.get(name) as { fx?: { task?: unknown; view?: { hired_from?: string } } } | undefined;
+    return s?.fx?.task ? (s.fx.view?.hired_from ?? '') : ''; // at work: a seat with no task stands in for no one
   }
 
   /** task.seen: the marker moves forward to `upto`, by default the task's newest comment, and never back; a task with no comments is marked too. */

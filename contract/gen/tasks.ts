@@ -957,7 +957,8 @@ export interface TasksMethods {
   files?: string[];
   request_id: RequestId;
 }; result: Accepted & {
-    comment: number;
+    /** The comment written. Absent when a temp at work on the task wrote it: a temp speaks on its task only through its agent, so its words went to that agent as a message, or as the turn put on it, and no comment was written. */
+    comment?: number;
   } };
   "task.comment.recipients": { params: {
   task: number;

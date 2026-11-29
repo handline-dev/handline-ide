@@ -124,8 +124,13 @@ const tasks: Record<string, Patch> = {
       };
       changeComments(c, task, (l) => [...l, comment]);
     },
-    reconcile: (c, p, r) =>
-      changeComments(c, as<{ task: number }>(p).task, (l) => renumber(l, (m) => m.id < 0, (r as { comment: number }).comment)),
+    // a temp's words go to its agent and write no comment: the placeholder goes
+    reconcile: (c, p, r) => {
+      const id = (r as { comment?: number }).comment;
+      changeComments(c, as<{ task: number }>(p).task, (l) =>
+        id === undefined ? l.filter((m) => m.id >= 0) : renumber(l, (m) => m.id < 0, id),
+      );
+    },
   },
   'task.comment.edit': {
     touches: commentKeys,
