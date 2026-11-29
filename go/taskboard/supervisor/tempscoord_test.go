@@ -1,13 +1,19 @@
 package supervisor
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/taskboard/attachments"
 )
 
 // While a seat of an agent holds a task, the agent only coordinates: once its own task is done and it is idle, a new task for it still goes to
@@ -67,8 +73,9 @@ func TestManualTempsLeaveTheIdleAgentItsTasks(t *testing.T) {
 	}
 }
 
-// A seat's question to the founder goes to its agent, with how to answer it; the agent's own question to the founder on it leaves the
-// founder's turn right above the seat, so the founder's answer goes back to the seat.
+// A seat's question to the founder goes to its agent alone, with how to answer it: no comment is written on the task. The agent's own
+// question to the founder leaves the founder's turn right above the seat; the seat asking again then is a note to its agent, the founder's
+// question unchanged, and the founder's answer goes back to the seat and is told to the agent too.
 func TestASeatAsksItsAgentAndTheFoundersAnswerGoesBackToTheSeat(t *testing.T) {
 	r, temps, _, second := tempRig(t, false)
 	alice := r.k("alice")
@@ -81,8 +88,12 @@ func TestASeatAsksItsAgentAndTheFoundersAnswerGoesBackToTheSeat(t *testing.T) {
 	var body string
 	r.must(r.DB.QueryRow(`SELECT q.body FROM requests q JOIN task_requests l ON l.request_id = q.id WHERE q.target = ? AND l.task_id = ? ORDER BY q.id DESC LIMIT 1`,
 		alice, second).Scan(&body))
-	if !strings.Contains(body, fmt.Sprintf("Your temp on T%d asks the founder (comment 1)", second)) || !strings.HasSuffix(body, "Comment 1:\nBlue or red?") || !strings.Contains(body, "--turn human") {
+	if !strings.Contains(body, fmt.Sprintf("Your temp on T%d asks the founder; it reaches you only", second)) || !strings.Contains(body, "\n\nBlue or red?\n\n") ||
+		!strings.Contains(body, "--turn human") || !strings.Contains(body, fmt.Sprintf("`hl task pass T%d", second)) {
 		t.Fatalf("alice was asked %q", body)
+	}
+	if n := r.comments(second, seat); n != 0 {
+		t.Fatalf("the seat's question left %d comments on the task", n)
 	}
 	r.turnCall("alice", "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"Blue or red for the badge? I recommend blue","turn":"human","request_id":"c2"}`, second))
 	turns, err := db.Turns(r.DB, second)
@@ -91,12 +102,75 @@ func TestASeatAsksItsAgentAndTheFoundersAnswerGoesBackToTheSeat(t *testing.T) {
 		t.Fatalf("turns %+v: want the founder's alone, right above the seat", turns)
 	}
 	r.turnCall(seat, "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"Blue or red, for the badge only?","turn":"human","request_id":"c2b"}`, second))
-	if turns, _ = db.Turns(r.DB, second); len(turns) != 1 || turns[0].Agent != actor.OwnerKey || !strings.Contains(turns[0].Ask, "badge only") {
-		t.Fatalf("turns %+v: the seat asking again rewrites the founder's question", turns)
+	if turns, _ = db.Turns(r.DB, second); len(turns) != 1 || turns[0].Agent != actor.OwnerKey || strings.Contains(turns[0].Ask, "badge only") {
+		t.Fatalf("turns %+v: the seat asking again rewrote the founder's question", turns)
+	}
+	if said := r.says(alice); len(said) == 0 || !strings.Contains(said[len(said)-1], "for the founder; it reaches you only") ||
+		!strings.Contains(said[len(said)-1], "Blue or red, for the badge only?") {
+		t.Fatalf("alice was told %q", said)
 	}
 	r.turnCall("human", "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"blue","request_id":"c3"}`, second))
 	if got := r.acting(second); got != seat {
 		t.Fatalf("the founder's answer went to %s, not the seat", got)
+	}
+	if n := r.comments(second, seat); n != 0 {
+		t.Fatalf("the task shows %d comments of the seat", n)
+	}
+}
+
+// comments is how many comments by on task tid shows.
+func (r *rig) comments(tid int64, by string) int {
+	r.t.Helper()
+	var n int
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND author = ?", tid, by).Scan(&n))
+	return n
+}
+
+// A seat's comment with no turn, or one naming another agent, is a note to its agent alone, with its files: the images on the message, every
+// file by path in its text. The seat keeps the task, and is told where its words went.
+func TestASeatsCommentIsANoteToItsAgentWithItsFiles(t *testing.T) {
+	r, temps, _, second := tempRig(t, false)
+	alice := r.k("alice")
+	r.must(r.SweepTaskQueue(r.clock))
+	seat := temps.hired[0]
+	dir := paths.AgentDir(r.home, seat)
+	r.must(os.MkdirAll(dir, 0o755))
+	png, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+	shot, plan := filepath.Join(dir, "shot.png"), filepath.Join(dir, "plan.md")
+	r.must(os.WriteFile(shot, png, 0o644))
+	r.must(os.WriteFile(plan, []byte("# plan"), 0o644))
+	files, _ := json.Marshal([]string{shot, plan})
+	out := r.turnCall(seat, "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"@human the header is done","files":%s,"request_id":"c1"}`, second, files))
+	said, _ := out["result"].(map[string]any)["said"].(string)
+	if !strings.Contains(said, fmt.Sprintf("kept off T%d", second)) || strings.Contains(said, "turn") {
+		t.Fatalf("the seat was told %q", said)
+	}
+	if n := r.comments(second, seat); n != 0 || r.acting(second) != seat {
+		t.Fatalf("%d comments of the seat; T%d is %s's", n, second, r.acting(second))
+	}
+	var rid int64
+	var body string
+	r.must(r.DB.QueryRow("SELECT id, body FROM requests WHERE target = ? AND requester = ? AND kind = 'say' ORDER BY id DESC LIMIT 1", alice, seat).Scan(&rid, &body))
+	if !strings.Contains(body, fmt.Sprintf("Your temp on T%d writes on it; it reaches you only", second)) || !strings.Contains(body, "the header is done") ||
+		!strings.Contains(body, "[file 1: ") || !strings.Contains(body, "[file 2: ") {
+		t.Fatalf("alice was told %q", body)
+	}
+	long := strings.Repeat("n", 500) + "END"
+	r.turnCall(seat, "task.comment.add", fmt.Sprintf(`{"task":%d,"text":%q,"request_id":"c1b"}`, second, long))
+	r.must(r.DB.QueryRow("SELECT id FROM requests WHERE target = ? AND requester = ? AND kind = 'say' ORDER BY id DESC LIMIT 1", alice, seat).Scan(&rid))
+	if got := tellText(r.DB, mustReq(r, rid), 1, nil, false, nil, ""); !strings.Contains(got, "nEND") {
+		t.Fatalf("a long note was cut:\n%s", got)
+	}
+	r.must(r.DB.QueryRow("SELECT id FROM requests WHERE target = ? AND requester = ? AND kind = 'say' ORDER BY id LIMIT 1", alice, seat).Scan(&rid))
+	if images, err := attachments.Of(r.DB, rid); err != nil || len(images) != 1 || images[0].Mime != "image/png" {
+		t.Fatalf("the note carries %+v %v, want the one image", images, err)
+	}
+	r.turnCall(seat, "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"Is the old link kept?","turn":"carol","request_id":"c2"}`, second))
+	if got := r.acting(second); got != alice {
+		t.Fatalf("the seat's turn to carol went to %s, not alice", got)
+	}
+	if r.comments(second, seat) != 0 {
+		t.Fatal("the seat's turn left a comment on the task")
 	}
 }
 
@@ -121,14 +195,15 @@ func TestASeatsSayToTheFounderGoesToItsAgent(t *testing.T) {
 		t.Fatalf("%+v", out)
 	}
 	said := r.says(r.k("alice"))
-	if len(said) == 0 || !strings.Contains(said[len(said)-1], fmt.Sprintf("Your temp on T%d writes to the founder: Blue or red?", second)) {
+	if len(said) == 0 || !strings.Contains(said[len(said)-1], fmt.Sprintf("Your temp on T%d writes to the founder; it reaches you only", second)) ||
+		!strings.Contains(said[len(said)-1], "\n\nBlue or red?\n\n") {
 		t.Fatalf("alice was told %q", said)
 	}
 }
 
-// The founder's comment on a task a seat holds reaches the seat only, even when it names the agent the seat stands in for or that agent
-// wrote there last: one conversation answers it.
-func TestTheFoundersCommentOnASeatsTaskReachesTheSeatOnly(t *testing.T) {
+// The founder's comment on a task a seat holds reaches the seat, which answers it, and the agent it stands in for, to know it, even when it
+// names that agent: the agent once.
+func TestTheFoundersCommentOnASeatsTaskReachesTheSeatAndItsAgent(t *testing.T) {
 	r, temps, _, second := tempRig(t, false)
 	alice := r.k("alice")
 	r.must(r.SweepTaskQueue(r.clock))
@@ -136,9 +211,16 @@ func TestTheFoundersCommentOnASeatsTaskReachesTheSeatOnly(t *testing.T) {
 	r.turnCall("alice", "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"handed to my temp","request_id":"c1"}`, second))
 	for _, text := range []string{"keep the old link", fmt.Sprintf("<@%s> keep the old link", alice)} {
 		got, found := r.CommentRecipients(second, actor.OwnerKey, text, false)
-		if !found || len(got) != 1 || got[0].Agent != seat {
-			t.Fatalf("%q reaches %+v, want the seat %s alone", text, got, seat)
+		if !found || len(got) != 2 || got[0].Agent != seat || got[1].Agent != alice {
+			t.Fatalf("%q reaches %+v, want the seat %s, then %s", text, got, seat, alice)
 		}
+	}
+	if got, _ := r.CommentRecipients(second, actor.OwnerKey, fmt.Sprintf("<@%s> keep the old link", r.k("carol")), false); len(got) != 1 || got[0].Agent != r.k("carol") {
+		t.Fatalf("the founder's comment to carol reaches %+v, want carol alone", got)
+	}
+	got, _ := r.CommentRecipients(second, alice, "keep the old link", false)
+	if len(got) != 1 || got[0].Agent != seat {
+		t.Fatalf("alice's comment reaches %+v, want the seat alone", got)
 	}
 }
 
@@ -186,7 +268,7 @@ func TestASeatsLongQuestionReachesItsAgentWholeWithPassAndBack(t *testing.T) {
 	question := strings.Repeat("q", 300) + "\n" + strings.Repeat("r", 299) + "END"
 	out := r.turnCall(seat, "task.comment.add", fmt.Sprintf(`{"task":%d,"text":%q,"turn":"human","request_id":"c1"}`, second, question))
 	said, _ := out["result"].(map[string]any)["said"].(string)
-	if !strings.Contains(r.named(said), "goes first to") || !strings.Contains(said, "the agent you stand in for") {
+	if !strings.Contains(said, "kept off T") || !strings.Contains(said, "the agent you stand in for") || !strings.Contains(said, "turn") {
 		t.Fatalf("the seat was told %q", said)
 	}
 	var rid int64

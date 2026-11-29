@@ -126,7 +126,10 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 		if t.ID == cur || ownTask(t, agent) {
 			continue
 		}
-		note := fmt.Sprintf("You are a temp of %s, given this while it is busy: you have its role, lessons and memory, not its conversation. You go idle once the task is over.", addr.Ref(agent))
+		note := fmt.Sprintf("You are a temp of %s, given this while it is busy: you have its role, lessons and memory, not its conversation. "+
+			"Only %s speaks on this task while you hold it: what you write here (a comment, a turn, a say to the founder) goes to it alone, "+
+			"and it answers you or asks the founder for you. Your done or handoff is the task's report. You go idle once the task is over.",
+			addr.Ref(agent), addr.Ref(agent))
 		if brief := briefOf(q, t); brief != t.Title {
 			note += "\n\n" + brief
 		}

@@ -539,12 +539,16 @@ func (e *Env) TellCommentSkipping(q db.Q, tid, mid int64, by, what, text, to str
 		return nil
 	}
 	ready := what == "added" && must(readyBelow(q, row, by)) // the founder's question on a task Ready for them: told to the agent below their turn
+	along := e.alongside(q, row, by)
 	for _, r := range e.commentRecipients(q, row, by, text, to, now, ready) {
 		if slices.Contains(skip, r.Agent) {
 			continue
 		}
 		who := addr.For(q, r.Agent, by)
 		line := commentLine(tid, mid, what, who, text)
+		if r.Agent == along {
+			line += fmt.Sprintf("\nYour temp holds T%d and answers this; it is for you to know.", tid)
+		}
 		if ready && r.Agent == row.Acting {
 			line += fmt.Sprintf("\nT%d stays Ready for %s: answer in a comment; only their OK, merge or Redo moves it on", tid, who)
 		}
@@ -603,10 +607,14 @@ func (e *Env) commentRecipients(q db.Q, row *db.Task, by, text, to string, now, 
 			readers = append(readers, last)
 		}
 	}
+	along := e.alongside(q, row, by)
+	if along != "" && slices.Contains(readers, row.Acting) && !slices.Contains(readers, along) { // the seat answers it; its agent knows it
+		readers = append(readers, along)
+	}
 	var out []taskwrites.Recipient
 	for _, a := range readers {
 		asked := slices.Contains(named, a)
-		if delivery.ClassOf(delivery.Comment, now || asked || a == row.Acting || a == last || unheld, false) != delivery.ClassNow {
+		if delivery.ClassOf(delivery.Comment, now || asked || a == row.Acting || a == last || a == along || unheld, false) != delivery.ClassNow {
 			continue
 		}
 		why := "owner"
@@ -638,16 +646,22 @@ func draftReaders(readers []string, opener string) []taskwrites.Recipient {
 // seatFor is, for a person's (by) comment on row while a seat at work holds it, the seat in place of the agent it stands in for: the seat is
 // who answers, and the agent hears it only through the seat. Anyone else is themselves.
 func (e *Env) seatFor(q db.Q, row *db.Task, by string) func(string) string {
-	origin := ""
-	if actor.IsPerson(by) {
-		origin = must(paths.StandsInFor(q, row.Acting))
-	}
+	origin := e.alongside(q, row, by)
 	return func(a string) string {
 		if origin != "" && a == origin {
 			return row.Acting
 		}
 		return a
 	}
+}
+
+// alongside is, for a person's (by) comment on row while a seat at work holds it, the agent the seat stands in for: told it too, to know
+// it, while the seat answers it. "" for anyone else.
+func (e *Env) alongside(q db.Q, row *db.Task, by string) string {
+	if !actor.IsPerson(by) {
+		return ""
+	}
+	return must(paths.StandsInFor(q, row.Acting))
 }
 
 // mapOnce is keys through f, each once, in order.

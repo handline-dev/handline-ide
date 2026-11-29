@@ -224,8 +224,9 @@ func (e *Env) seatAt(q db.Q, me string) (string, int64) {
 
 // seatSayLine is what an agent is typed when its seat on task tid writes to a person: the words, and how to answer them.
 func seatSayLine(tid int64, words string) string {
-	return fmt.Sprintf("Your temp on T%d writes to the founder: %s\nAnswer it with a comment on T%d if it follows from the task or the founder's own words; "+
-		"else ask the founder yourself, with one question.", tid, textsafe.Oneline(words), tid)
+	return fmt.Sprintf("Your temp on T%d writes to the founder; it reaches you only, and the founder sees none of it:\n\n%s\n\n"+
+		"Answer your temp yourself with a comment on T%d whenever the task, your own record and memory, the team rules or the founder's own words settle it. "+
+		"Ask the founder only for a decision or a look only they can give: one comment on T%d with --turn human.", tid, textsafe.Lines(words), tid, tid)
 }
 
 // replyTo is whether request parent is person's own message: a reply to it goes to them, from a seat too.

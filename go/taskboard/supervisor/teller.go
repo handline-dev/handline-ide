@@ -374,3 +374,18 @@ func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
 	}
 	return true, fmt.Sprintf("queued for %s; it waits for %s, as no temp of it can start now", addr.Ref(agent), addr.Ref(agent))
 }
+
+// SeatNote is a seat's note to the agent it stands in for: a say, typed once the write commits.
+func (e *Env) SeatNote(tx *sql.Tx, seat, agent, body string) (*taskwrites.Asked, error) {
+	out, err := e.Say(tx, SayIn{Target: agent, Body: body, Requester: seat})
+	if err != nil {
+		return nil, err
+	}
+	return &taskwrites.Asked{OK: out.OK, Msg: out.Message, RID: out.RID, After: func() string {
+		out.After.Run()
+		if out.OK {
+			e.after(out.RID, agent)
+		}
+		return ""
+	}}, nil
+}

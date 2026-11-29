@@ -214,3 +214,7 @@ func (f *fakeTeller) Edited(ed Edited) {
 }
 
 func (f *fakeTeller) ForTemps(db.Q, string, string) (bool, string) { return false, "" }
+
+func (f *fakeTeller) SeatNote(*sql.Tx, string, string, string) (*Asked, error) {
+	return &Asked{OK: true, After: func() string { return "" }}, nil
+}

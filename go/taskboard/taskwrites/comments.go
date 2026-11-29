@@ -67,6 +67,9 @@ type Teller interface {
 	// ForTemps is whether a task by opens for agent now waits, queued and unsent, for a temp of it (agent mid-turn, or a temp of it at work),
 	// and the words that say where it went; false when it is asked of agent at once.
 	ForTemps(q db.Q, by, agent string) (hold bool, where string)
+	// SeatNote writes seat's note to the agent it stands in for as a message, in the transaction of the write; its telling waits for the
+	// commit (Asked.After).
+	SeatNote(tx *sql.Tx, seat, agent, body string) (*Asked, error)
 }
 
 // Recipient is an agent a comment is told to, and why: asked (named with @), last_writer, assignee or owner (Teller.CommentRecipients).
@@ -232,7 +235,8 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		var added int64
 		var popped *Popped // the founder's comment that ended the founder's turn
 		var pushed Handover
-		var asked *Asked // the turn the comment hands over, when it carries one
+		var asked *Asked    // the turn the comment hands over, when it carries one
+		var noted *seatNote // a seat's comment, gone to its agent instead
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			if ok, err := hasTask(tx, tid); err != nil || !ok {
 				if err != nil {
@@ -253,6 +257,24 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				if _, _, err := commentOf(tx, tid, reply); err != nil {
 					return nil, err
 				}
+			}
+			if origin, err := seatAgent(tx, c.Caller.Actor(), tid); err != nil {
+				return nil, err
+			} else if origin != "" { // a seat at work speaks on its task only through its agent
+				told := body
+				if lines := store.FileLines(files); lines != "" {
+					told += "\n" + lines
+				}
+				onPass := ""
+				if evidence != "" {
+					onPass = db.TurnOnPassDone
+				}
+				n, said, err := noteToAgent(tx, tell, store, files, tid, c.Caller.Actor(), origin, told, to, later, onPass, evidence)
+				if err != nil {
+					return nil, err
+				}
+				noted = n
+				return accepted(said, nil), nil
 			}
 			mid, err := db.AddComment(tx, tid, c.Caller.Actor(), body)
 			if err != nil {
@@ -331,7 +353,7 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 					onPass = db.TurnOnPassDone
 				}
 				ask, drop, asked0 := body, "", to
-				if to, ask, drop, err = seatTurn(tx, tid, mid, c.Caller.Actor(), to, body); err != nil {
+				if to, ask, drop, err = seatTurn(tx, tid, c.Caller.Actor(), to, body); err != nil {
 					return nil, err
 				}
 				relayed := to != asked0 // a temp's question to a person goes first to the agent it stands in for
@@ -357,6 +379,14 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			}
 			return accepted(said, map[string]any{"comment": mid}), nil
 		})
+		if noted != nil {
+			if err == nil {
+				if tail := noted.after(tell); tail != "" {
+					out["said"] = out["said"].(string) + "\n" + tail
+				}
+			}
+			return out, err
+		}
 		var skip []string // agents another delivery already carries the comment to
 		if err == nil && asked != nil && !asked.Reask && tell != nil {
 			pushed.After = asked.After

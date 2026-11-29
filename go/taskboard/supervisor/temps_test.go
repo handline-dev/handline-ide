@@ -187,7 +187,7 @@ func (r *rig) says(agent string) []string {
 }
 
 // The agent passes the founder's word on as a comment on the task its seat holds: it reaches the seat mid-turn, as the founder's own
-// comment there does.
+// comment there does, which the agent is told too.
 func TestTheAgentsCommentOnItsSeatsTaskReachesTheSeatAsTheFoundersDoes(t *testing.T) {
 	r, temps, _, second := tempRig(t, false)
 	r.must(r.SweepTaskQueue(r.clock))
@@ -200,11 +200,11 @@ func TestTheAgentsCommentOnItsSeatsTaskReachesTheSeatAsTheFoundersDoes(t *testin
 	if len(got) != 2 || !strings.Contains(got[0], "use the new copy") || !strings.Contains(got[1], "keep the old link") {
 		t.Fatalf("the seat was told %q", got)
 	}
-	if len(r.term.typed) != 2 || len(r.term.modes) != 2 || r.term.modes[0] != r.term.modes[1] {
+	if len(r.term.typed) != 3 || len(r.term.modes) != 3 || r.term.modes[0] != r.term.modes[1] {
 		t.Fatalf("typed %q as %v: the agent's comment and the founder's go the same way", r.term.typed, r.term.modes)
 	}
-	if said := r.says(r.k("alice")); len(said) != 0 {
-		t.Fatalf("alice was told her own comment: %q", said)
+	if said := r.says(r.k("alice")); len(said) != 1 || !strings.Contains(said[0], "keep the old link") || !strings.Contains(said[0], "for you to know") {
+		t.Fatalf("alice was told %q: the founder's comment, to know, and not her own", said)
 	}
 }
 

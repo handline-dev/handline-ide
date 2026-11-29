@@ -178,6 +178,17 @@ func posters(files []Info) {
 	}
 }
 
+// imagesOf is the images among infos, the files a chat message shows.
+func imagesOf(infos []Info) []Info {
+	var out []Info
+	for _, in := range infos {
+		if _, image := kinds[in.Mime]; image {
+			out = append(out, in)
+		}
+	}
+	return out
+}
+
 // AddImages is AddFiles for a message: only images, which a chat shows.
 func (s *Store) AddImages(q db.Q, home, by string, founder bool, paths []string) ([]Info, error) {
 	for _, p := range paths {
@@ -191,6 +202,17 @@ func (s *Store) AddImages(q db.Q, home, by string, founder bool, paths []string)
 // Carry records files as the images of message rid and claims them.
 func (s *Store) Carry(q db.Q, rid int64, files []Info) error {
 	return s.keep(files, func() error { return Record(q, rid, files) })
+}
+
+// CarryAll records the images among files as message rid's and keeps every file KeepFor: a message shows only images, and names the rest
+// by path in its text.
+func (s *Store) CarryAll(q db.Q, rid int64, files []Info) error {
+	return s.keep(files, func() error {
+		if images := imagesOf(files); len(images) > 0 {
+			return Record(q, rid, images)
+		}
+		return nil
+	})
 }
 
 func (s *Store) AttachComment(q db.Q, mid int64, files []Info) error {
