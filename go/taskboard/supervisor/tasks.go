@@ -408,6 +408,12 @@ func (e *Env) freeBlockedBy(q db.Q, tid int64, by string) ([]db.Notice, []string
 // "unblocked" notice is typed (it tells a waiting owner to go on), unless that task goes out to its owner in this step; a result notice is
 // not - it rides on the owner's next delivery.
 func (e *Env) deliverUnblocked(q db.Q, notices []db.Notice, freed []string) {
+	told := map[int64]bool{} // before this step: what goes out again in it reaches no one anew
+	for _, n := range notices {
+		if n.Unblocked != 0 {
+			told[n.Unblocked] = reachedOwner(q, n.Unblocked, n.To)
+		}
+	}
 	moved := map[string]bool{}
 	for _, owner := range freed {
 		changed, _, err := e.AdvanceCurrentTask(q, owner)
@@ -417,7 +423,7 @@ func (e *Env) deliverUnblocked(q db.Q, notices []db.Notice, freed []string) {
 		moved[owner] = changed
 	}
 	for _, n := range notices {
-		if n.Unblocked != 0 && moved[n.To] {
+		if n.Unblocked != 0 && moved[n.To] && !told[n.Unblocked] {
 			if cur, ok := ok2(db.CurrentTask(q, n.To)); ok && cur == n.Unblocked {
 				must(db.RetireIfUndelivered(q, n.RID, "withdrawn", "the task itself went out to its owner in the same step"))
 				continue
@@ -436,6 +442,17 @@ func (e *Env) deliverUnblocked(q db.Q, notices []db.Notice, freed []string) {
 			e.Push(q, owner, 0)
 		}
 	}
+}
+
+// reachedOwner is whether a request of the task that still asks was delivered to owner: a task it was told before it was blocked does
+// not go out again when it is current again, so the unblock notice is what tells it.
+func reachedOwner(q db.Q, tid int64, owner string) bool {
+	for _, r := range must(db.TaskRequests(q, tid)) {
+		if r.Target == owner && db.Asks(r) && r.Kind.String != "say" && r.DeliveredAt.Valid && r.DeliveredAt.Int64 != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ReleaseEndedBlockers releases the tasks a done or discarded task was still blocking, the way a done or a discard releases them. A decision task

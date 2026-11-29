@@ -246,6 +246,37 @@ func TestADoneBlockerReleasesOncePerFinishAndAChildsResultIsNotTold(t *testing.T
 	}
 }
 
+// A task its owner was told and holds, blocked while it works on it, goes out to it no more when the blocker ends: the unblock notice is
+// what tells it, never withdrawn as if the task had gone out again.
+func TestTheOwnerOfAHeldTaskIsToldItsUnblock(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	held := r.newTask(r.k("bob"), r.k("alice"), "held")
+	r.must(func() error { _, _, err := r.AdvanceCurrentTask(r.DB, r.k(("bob"))); return err }())
+	if cur, _, _ := db.CurrentTask(r.DB, r.k("bob")); cur != held {
+		t.Fatalf("current %d", cur)
+	}
+	blocker := r.newTask(r.k("alice"), r.k("alice"), "blocker")
+	db.AddBlock(r.DB, held, blocker)
+	r.must(func() error { _, _, err := r.AdvanceCurrentTask(r.DB, r.k(("bob"))); return err }()) // blocked: it holds nothing current
+	if cur, ok, _ := db.CurrentTask(r.DB, r.k("bob")); ok && cur == held {
+		t.Fatal("a blocked task stayed current")
+	}
+	db.DiscardTask(r.DB, blocker, r.k(("carol")), "not needed")
+	r.term.typed = nil
+	if _, err := r.ReleaseEndedBlockers(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(r.term.typed, "\n"), "task T1 is unblocked - T2, its last open blocker, discarded") {
+		t.Fatalf("%q", r.term.typed)
+	}
+	var withdrawn int
+	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE state = 'withdrawn'")).Scan(&withdrawn)
+	if withdrawn != 0 {
+		t.Fatalf("the notice was withdrawn: %d", withdrawn)
+	}
+}
+
 func TestAnOwnerBusyWithItsCurrentTaskIsStillToldTheUnblock(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
