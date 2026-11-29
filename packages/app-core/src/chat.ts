@@ -106,6 +106,8 @@ export interface TurnRecord {
   items: TranscriptItem[];
   /** The commands run, not counting permission asks. */
   steps: number;
+  /** Lines taken into the run (a restart, a task update), each drawn before the item at `before`. */
+  inside?: { before: number; row: unknown }[];
 }
 
 /** A session's own text (an even reply id) goes in the record; an answer to a request (odd) stays in the chat. */
@@ -129,26 +131,43 @@ export function foldTurns(entries: TimelineEntry[]): (TimelineEntry | TurnRecord
   return out;
 }
 
-/** Records with nothing drawn between them are one run: a task card moved up to its task's first card, or a line that draws
- *  nothing, would otherwise split a turn's steps in two. A quiet line goes before the run. */
-export function joinRuns<R extends object>(rows: R[], quiet: (r: R) => boolean): R[] {
+/** Records with nothing but quiet or minor lines between them are one run: a task card moved up to its task's first card, a
+ *  line that draws nothing, a restart or a task update would otherwise split a turn's steps. A quiet line goes before the run;
+ *  a minor one (`inside`) is kept in the run at its place, as `inside` on the record. */
+export function joinRuns<R extends object>(rows: R[], quiet: (r: R) => boolean, inside: (r: R) => boolean = () => false): R[] {
   const out: R[] = [];
   let run = -1;
+  let held: R[] = [];
+  const flush = () => {
+    out.push(...held);
+    held = [];
+  };
   for (const r of rows) {
     const rec = 'kind' in r && r.kind === 'record' ? (r as unknown as TurnRecord) : null;
     if (rec && run >= 0) {
       const prev = out[run] as unknown as TurnRecord;
-      out[run] = { ...prev, items: [...prev.items, ...rec.items], until: rec.until, steps: prev.steps + rec.steps } as unknown as R;
+      const kept = [...(prev.inside ?? []), ...held.map((row) => ({ before: prev.items.length, row })), ...(rec.inside ?? []).map((x) => ({ ...x, before: x.before + prev.items.length }))];
+      held = [];
+      out[run] = { ...prev, items: [...prev.items, ...rec.items], until: rec.until, steps: prev.steps + rec.steps, inside: kept } as unknown as R;
       continue;
     }
-    if (rec) run = out.length;
-    else if (run >= 0 && quiet(r)) {
+    if (rec) {
+      flush();
+      run = out.length;
+    } else if (run >= 0 && quiet(r)) {
       out.splice(run, 0, r);
       run++;
       continue;
-    } else run = -1;
+    } else if (run >= 0 && inside(r)) {
+      held.push(r);
+      continue;
+    } else {
+      flush();
+      run = -1;
+    }
     out.push(r);
   }
+  flush();
   return out;
 }
 
