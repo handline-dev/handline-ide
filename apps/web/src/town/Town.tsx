@@ -10,11 +10,12 @@ import { useRequests } from '#src/requests/data.ts';
 import { townOf, type House } from '#src/town/model.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
 import { setTownGo, townGo } from '#src/town/goto.ts';
-import { stepTown, useTownHistory } from '#src/town/history.ts';
+import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
 import { kept, NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
 import { figuresOf } from '#src/town/sheet.ts';
 import { Inside } from '#src/town/Inside.tsx';
+import { InBar, TownBar } from '#src/town/TownBar.tsx';
 import { CityView, type Sign } from '#src/town/CityView.tsx';
 import { cityOf, HQ, seatsOf } from '#src/town/city.ts';
 import { SWATCH } from '#src/town/palette.ts';
@@ -35,7 +36,8 @@ function useAspect(): [(el: HTMLDivElement | null) => void, number] {
   return [setEl, aspect];
 }
 
-export function TownTab() {
+/** `full`: covering the app (mode.tsx), else in its tab. */
+export function TownTab({ full = false }: { full?: boolean }) {
   const workspaces = useRead('workspaces.list', {}).data?.workspaces;
   const agents = useAgents().data?.agents;
   const { turn } = useRequests();
@@ -44,7 +46,7 @@ export function TownTab() {
   const town = useMemo(() => townOf(workspaces ?? [], agents ?? [], turn, now), [workspaces, agents, turn, now]);
   const [pane, aspect] = useAspect();
   const city = useMemo(() => cityOf(town.houses, aspect), [town.houses, aspect]);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(() => lastPlace()?.house ?? null);
   // The nearby window is neither saved nor a step: it is only where the founder stands now.
   const [windows, setWindows] = usePersisted<Windows>('town-docks', NONE, kept);
   useTownHistory({ house: picked, windows: kept(windows) }, (p) => {
@@ -122,37 +124,44 @@ export function TownTab() {
   }, [town, city]);
 
   return (
-    <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
-      <GoTo enter={enter} />
-      <ListOr houses={town.houses}>
-        {house ? (
-          <Inside
-            key={house.key}
-            house={house}
-            cameIn={left === house.key}
-            onBack={() => {
-              stepTown();
-              setPicked(null);
-            }}
-          />
-        ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div ref={pane} className="flex min-h-0 flex-1">
-              <CityView
-                city={city}
-                cars={Math.min(working, MAX_CARS)}
-                signs={signs}
-                houses={town.houses}
-                left={left}
-                onEnter={enterFor}
-                onMade={(name) => setMade({ name })}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <TownBar full={full}>
+        <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
+          <GoTo enter={enter} />
+          <ListOr houses={town.houses}>
+            {house ? (
+              <Inside
+                key={house.key}
+                house={house}
+                cameIn={left === house.key}
+                onBack={() => {
+                  stepTown();
+                  setPicked(null);
+                }}
               />
-            </div>
-            <Legend />
-          </div>
-        )}
-      </ListOr>
-    </TownWindows>
+            ) : (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <InBar side="left">
+                  <span className="px-1 font-medium">Town</span>
+                </InBar>
+                <div ref={pane} className="flex min-h-0 flex-1">
+                  <CityView
+                    city={city}
+                    cars={Math.min(working, MAX_CARS)}
+                    signs={signs}
+                    houses={town.houses}
+                    left={left}
+                    onEnter={enterFor}
+                    onMade={(name) => setMade({ name })}
+                  />
+                </div>
+                <Legend />
+              </div>
+            )}
+          </ListOr>
+        </TownWindows>
+      </TownBar>
+    </div>
   );
 }
 

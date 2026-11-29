@@ -1,10 +1,11 @@
 // An office as a 3D room, in metres (scene3d.ts draws it, people.ts puts the people in): the parts every office is built of, and the
-// HQ's room. A cut-open box with the back wall at z = 0: the HQ's people stand together on the left, and on the right two rooms, each
-// parted from it by a low wall with a doorway in the middle: the rest room at the back, and at the front the way in, the founder's desk
-// ahead of the door. A team's office is plan.ts; furniture is in furniture.ts.
+// one-box room of the HQ and of a compact team office. A cut-open box with the back wall at z = 0: the people on the left, and on the
+// right two rooms, each parted from it by a low wall with a doorway in the middle: the rest room at the back, and at the front the way
+// in, the founder's desk ahead of the door. A roomy team office is plan.ts; furniture is in furniture.ts.
 import type { Activity } from '#src/layout/agentList.ts';
 import * as F from '#src/town/furniture.ts';
 import type { House, Person } from '#src/town/model.ts';
+import { placeOf } from '#src/town/steady.ts';
 
 export type Kind =
   | 'floor'
@@ -53,6 +54,10 @@ export const seatName = (p: Place) => `${p.how}:${p.x.toFixed(2)},${p.z.toFixed(
  *  pixels tall a person is drawn (view.ts). */
 export type Room = {
   distance?: number;
+  /** Where across the room the camera stands, in metres; its middle when left out. */
+  eye?: number;
+  /** The whole range the camera moves across, when it moves: the picture is the same size from anywhere in it (view.ts). */
+  eyes?: [number, number];
   pitch?: number;
   personPx?: number;
   w: number;
@@ -75,20 +80,26 @@ export function pen() {
 }
 export type Put = ReturnType<typeof pen>['put'];
 
-export const WALL_H = 1.29;
+/** The outer walls' height, all four alike so they meet level: low, as the front one is seen face on, from the side the founder
+ *  comes in by. */
+export const WALL_H = 1.0;
 export const WALL_T = 0.12;
+/** The squares the founder walks an office by, in metres. */
+export const SQUARE = 0.5;
+/** The middle of the square `v` is in, along one axis. */
+export const onSquare = (v: number) => (Math.floor(v / SQUARE) + 0.5) * SQUARE;
 export const SLAB = 0.22;
 const PITCH = 0.734; // from one person standing to the next in a row
 /** From a desk's left edge to the middle of its chair, where its sitter is. */
 export const CHAIR_MID = 0.367;
-const FIRST = 1.45; // the first row of people
+const FIRST = 1.45; // the first row of people, or of a team's benches
+const ROW = 1.75; // from one bench to the next, with room for the names between
+const SEATS = 4; // on a row of two sofas
 const SOFA = 0.98;
 export const SOFA_ROW = 1.6;
-export const FRONT_H = 1.0; // the front wall, lower than the others: it is seen face on, from the side the founder comes in by
 export const DOOR_W = 0.55;
 export const DOOR_H = 0.95;
 export const FRONT = 0.8; // the floor the front wall covers seen from above, added to the room's depth so nobody sits under it
-export const INNER_H = 0.5; // the walls inside the office: low, so what is behind one and the doorways in it stay in sight
 const DOORWAY = 0.9; // the opening in the middle of each right room's wall to the left
 const REST_TO_DESK = 0.35; // from the rest room's wall to the back of the founder's desk
 const DESK_D = 0.39; // a desk, front to back (furniture.ts)
@@ -102,8 +113,6 @@ export const MY_DESK = 'desk:you';
 export const MY_CHAIR = 'chair:you';
 /** The tag of the empty desk a team's office keeps for the next agent, and of its chair: a click there hires one. */
 export const HIRE_DESK = 'desk:hire';
-/** The tag of a team office's floor plan on its stand: a click there picks how the office is laid out. */
-export const PLAN_BOARD = 'board:plan';
 /** The tag of the stack of papers on a desk (by the desk's tag): its queued tasks, or the founder's decisions. */
 export const papersOf = (desk: string) => `papers:${desk.slice('desk:'.length)}`;
 /** The tag of a working agent's screen, whose picture moves (monitors.tsx). */
@@ -111,6 +120,8 @@ export const screenOf = (key: string) => `screen:${key}`;
 /** The tag of the door the founder comes in and goes out by; a building's in the city is `door:<its key>`. */
 export const DOOR = 'door';
 export const FRONT_PART = 'wall:front';
+/** The part every other wall shares, so walls that meet join as one, with no line where they meet. */
+export const WALLS = 'walls';
 /** Whether a block is the front wall or its door, which an office draws over the people (Inside.tsx). */
 export const inFront = (b: Block) => b.part === FRONT_PART || b.tag === DOOR;
 
@@ -124,37 +135,39 @@ export function paperDesk(put: Put, x: number, z: number, tag: string, n: number
   }
 }
 
-export const AT_DESK: Activity[] = ['working', 'you', 'held', 'error'];
 /** Whose screens are lit: working, or waiting for the founder. */
 export const LIT: Activity[] = ['working', 'you'];
 
-/** The HQ's room: its people (the pinned agents) stand together on the left, `cols` to a row, with room for one more; right of them the
- *  rest room at the back and the way in at the front, the founder's desk ahead of the door, each half the depth unless the sofas need more; `fit` widens the left
- *  by `w` metres and makes the room at least `d` deep (fit.ts shapes it to the picture). A team's office is plan.ts. */
-export function roomOf(house: House, cols: number, fit = { w: 0, d: 0 }): Room {
+/** An office as one box: on the left a team's benches of `cols` desks (the lead first, and an empty one where the founder hires) or
+ *  the HQ's people (the pinned agents) standing `cols` to a row with room for one more; right of them the rest room at the back and the
+ *  way in at the front, the founder's desk ahead of the door, each half the depth unless the sofas need more. `fit` widens the left by
+ *  `w` metres and makes the room at least `d` deep (fit.ts shapes it to the picture). Where each agent is: steady.ts placeOf; the
+ *  screens of `dark` stay dark, still walking to their desks. */
+export function roomOf(house: House, cols: number, fit = { w: 0, d: 0 }, dark: ReadonlySet<string> = new Set()): Room {
   const people = house.lead ? [house.lead, ...house.people.filter((p) => p !== house.lead)] : house.people;
-  // One spot more than it has people: where the next one pinned stands.
+  const hq = house.hq === true;
+  // One desk or spot more than it has people: where the founder hires, or where the next one pinned stands.
   const rows = Math.max(1, Math.ceil((people.length + 1) / cols));
+  // Each has its own sofa seat, in team order, so one getting up moves nobody else; there are sofas for the whole team.
+  const sofaRows = hq ? 1 : Math.max(1, Math.ceil(people.length / SEATS));
   const x0 = 0.6;
-  // Right of the people a column of two rooms: the rest room at the back, and the way in under it with the door in the middle.
+  // Right of the left a column of two rooms: the rest room at the back, and the way in under it with the door in the middle.
   const col = x0 + cols * PITCH + 0.9 + fit.w;
   const lounge = col + 0.45;
   const w = lounge + 2 * SOFA + 0.45;
-  const door = (col + w - DOOR_W) / 2;
-  const last = FIRST + (rows - 1) * STAND_ROW;
+  // On a square's middle, as the founder walks.
+  const door = onSquare((col + w) / 2) - DOOR_W / 2;
+  const last = FIRST + (rows - 1) * (hq ? STAND_ROW : ROW);
   const mineD = 0.95; // from the founder's desk's front edge to the front wall's floor
   const entry = WALL_T + REST_TO_DESK + DESK_D + mineD; // the way in, from the rest room's wall to the front wall's floor
-  const sofas = LOUNGE + 1.3; // the rest room's least depth
+  const sofas = LOUNGE + (sofaRows - 1) * SOFA_ROW + 1.3; // the rest room's least depth
   const d = Math.max(fit.d, FRONT + Math.max(last + 1.35, sofas + entry));
   // The two rooms share the column's depth half and half, the rest room more only when its sofas need it.
   const rest = Math.max(sofas, (d - FRONT - WALL_T) / 2);
-  const places: Place[] = people.map((p, i) => ({
-    person: p,
-    x: x0 + 0.37 + (i % cols) * PITCH,
-    z: FIRST + Math.floor(i / cols) * STAND_ROW,
-    how: 'door',
-  }));
   const { blocks, put } = pen();
+  const places: Place[] = hq
+    ? people.map((p, i) => ({ person: p, x: x0 + 0.37 + (i % cols) * PITCH, z: FIRST + Math.floor(i / cols) * STAND_ROW, how: 'door' }))
+    : benches(put, people, cols, x0, dark);
 
   // The founder's desk, with a paper for every decision waiting on the founder and an empty chair: straight ahead of the door
   // in the middle of its room's depth, but never nearer the door than mineD.
@@ -164,44 +177,78 @@ export function roomOf(house: House, cols: number, fit = { w: 0, d: 0 }): Room {
   F.keyboard(put, mine.x + 0.22, mine.z - 0.08, F.DESK_TOP);
   F.chair(put, mine.x + 0.225, mine.z + 0.3, MY_CHAIR);
 
-  // The rest room: two sofas, a rug and a coffee table in front of them, and a coffee corner on its back wall.
-  F.rug(put, lounge + 0.2, LOUNGE + 1.0);
-  F.sofa(put, lounge, LOUNGE);
-  F.sofa(put, lounge + SOFA, LOUNGE);
-  F.coffeeTable(put, lounge + 0.65, LOUNGE + 0.74);
-  F.plant(put, col + 0.25, 0.25, 0, 0.72);
+  // The rest room: rows of two sofas, a rug and a coffee table before each, SEATS to a row; a coffee corner on its back wall.
+  for (let r = 0; r < sofaRows; r++) {
+    const z = LOUNGE + r * SOFA_ROW;
+    F.rug(put, lounge + 0.2, z + 1.0);
+    F.sofa(put, lounge, z);
+    F.sofa(put, lounge + SOFA, z);
+    F.coffeeTable(put, lounge + 0.65, z + 0.74);
+  }
   F.cabinet(put, lounge + 0.55, 0.47);
   F.coffeeMachine(put, lounge + 0.65, 0.32, 0.45);
   F.cabinet(put, lounge + 0.98, 0.47);
-  F.plant(put, w - 0.25, 0.25, 0, 0.78);
-
-  // Along the back wall on the left: a bookcase and a plant.
+  // Along the back wall on the left: a bookcase.
   F.bookcase(put, 0.05, 0.32);
-  F.plant(put, 0.75, 0.25, 0, 0.85);
+  if (!hq) {
+    people.forEach((p, i) => {
+      if (placeOf(p) !== 'sofa') return;
+      const z = LOUNGE + Math.floor(i / SEATS) * SOFA_ROW - 0.13;
+      places.push({ person: p, x: lounge + 0.27 + (i % SEATS) * 0.48, z, how: 'sofa' });
+    });
+    // Whoever is starting stands beside the founder's desk, two on each side, clear of the door, a row further back for every four more.
+    const stand = [mine.x - 0.35, mine.x - 0.75, mine.x + 1.08, mine.x + 1.48];
+    people
+      .filter((p) => placeOf(p) === 'door')
+      .forEach((p, i) => places.push({ person: p, x: stand[i % 4], z: mine.z + 0.25 - Math.floor(i / 4) * 0.45, how: 'door' }));
+  }
 
   const all = [...shell(w, d, door, col), ...rightRooms(col, w, d, rest), ...blocks];
   return { w, d, wallH: WALL_H, people, blocks: all, places, entry: [door + DOOR_W / 2, d - 0.45] };
 }
 
+/** A team's benches: a desk, screen, keyboard and chair per agent with its queue in papers, a plant on every other desk, and after the
+ *  last the empty desk where the founder hires; laid out as if it were not there, so nobody's moves for it. Who sits there. */
+function benches(put: Put, people: Person[], cols: number, x0: number, dark: ReadonlySet<string>): Place[] {
+  const places: Place[] = [];
+  const at = (i: number) => [x0 + (i % cols) * PITCH, FIRST + Math.floor(i / cols) * ROW];
+  people.forEach((p, i) => {
+    const [x, z] = at(i);
+    const chair = `chair:${p.key}`;
+    const turned = placeOf(p) === 'turned';
+    paperDesk(put, x, z, `desk:${p.key}`, p.queue);
+    const lit = LIT.includes(p.activity) && !dark.has(p.key);
+    F.screen(put, x + 0.17, z - 0.2, F.DESK_TOP, lit, lit && p.activity === 'working' ? screenOf(p.key) : undefined);
+    F.keyboard(put, x + 0.22, z - 0.08, F.DESK_TOP, 0.34);
+    if (i % 2 === 0) F.plant(put, x + 0.07, z - 0.3, F.DESK_TOP, 0.24);
+    F.chair(put, x + 0.225, z + 0.3, chair, turned);
+    if (placeOf(p) === 'desk' || turned) places.push({ person: p, x: x + CHAIR_MID, z: z + 0.2, how: 'desk', chair, turned });
+  });
+  const [hx, hz] = at(people.length);
+  paperDesk(put, hx, hz, HIRE_DESK, 0);
+  F.screen(put, hx + 0.17, hz - 0.2, F.DESK_TOP, false);
+  F.keyboard(put, hx + 0.22, hz - 0.08, F.DESK_TOP, 0.34);
+  F.chair(put, hx + 0.225, hz + 0.3, HIRE_DESK);
+  return places;
+}
+
 /** The low walls of the right rooms: the rest room's to the way in, and the one between both rooms and the left, from the back wall
- *  to the front wall, open in the middle of each room's length (the front wall's cover is not the room's). */
+ *  to the front wall, open into each room (the front wall's cover is not the room's). */
 function rightRooms(col: number, w: number, d: number, rest: number): Block[] {
   const side = (z0: number, z1: number): Block => ({
     from: [col, 0, z0],
-    to: [col + WALL_T, INNER_H, z1],
+    to: [col + WALL_T, WALL_H, z1],
     kind: 'side',
-    part: 'wall:right-rooms',
+    part: WALLS,
     solid: true,
   });
-  /** The wall along [z0, z1] with the doorway in the middle of [z0, mid1]. */
-  const opened = (z0: number, z1: number, mid1: number) => {
-    const mid = (z0 + mid1) / 2;
-    return [side(z0, mid - DOORWAY / 2), side(mid + DOORWAY / 2, z1)];
-  };
+  /** The wall along [z0, z1] with the doorway centred at `mid`. */
+  const opened = (z0: number, z1: number, mid: number) => [side(z0, mid - DOORWAY / 2), side(mid + DOORWAY / 2, z1)];
   return [
-    { from: [col, 0, rest], to: [w, INNER_H, rest + WALL_T], kind: 'wall', part: 'wall:rest', solid: true },
-    ...opened(0, rest, rest),
-    ...opened(rest, d - WALL_T, d - FRONT),
+    { from: [col, 0, rest], to: [w, WALL_H, rest + WALL_T], kind: 'wall', part: WALLS, solid: true },
+    // Into the rest room before its first sofas, along the way between them and their table.
+    ...opened(0, rest, LOUNGE + 0.45),
+    ...opened(rest, d - WALL_T, (rest + d - FRONT) / 2),
   ];
 }
 
@@ -213,13 +260,13 @@ function shell(w: number, d: number, door: number, col: number): Block[] {
   const b: Block[] = [
     { from: [0, -0.01, 0], to: [w, 0, d], kind: 'floor' },
     { from: [-t, -SLAB, -t], to: [w + t, -0.01, d], kind: 'slab' },
-    { from: [-t, 0, -t], to: [w + t, h, 0], kind: 'wall', part: 'back' },
-    { from: [-t, 0, 0], to: [0, h, d], kind: 'side', part: 'left' },
-    { from: [w, 0, 0], to: [w + t, h, d], kind: 'side', part: 'right' },
+    { from: [-t, 0, -t], to: [w + t, h, 0], kind: 'wall', part: WALLS },
+    { from: [-t, 0, 0], to: [0, h, d], kind: 'side', part: WALLS },
+    { from: [w, 0, 0], to: [w + t, h, d], kind: 'side', part: WALLS },
     { from: [0, 0, 0], to: [w, 0.06, 0.09], kind: 'baseboard' },
-    { from: [-t, 0, d - t], to: [door, FRONT_H, d], kind: 'wall', part: FRONT_PART, solid: true },
-    { from: [door + DOOR_W, 0, d - t], to: [w + t, FRONT_H, d], kind: 'wall', part: FRONT_PART, solid: true },
-    { from: [door, DOOR_H, d - t], to: [door + DOOR_W, FRONT_H, d], kind: 'wall', part: FRONT_PART },
+    { from: [-t, 0, d - t], to: [door, h, d], kind: 'wall', part: FRONT_PART, solid: true },
+    { from: [door + DOOR_W, 0, d - t], to: [w + t, h, d], kind: 'wall', part: FRONT_PART, solid: true },
+    { from: [door, DOOR_H, d - t], to: [door + DOOR_W, h, d], kind: 'wall', part: FRONT_PART },
     { from: [door, 0, d - 0.05], to: [door + DOOR_W, DOOR_H, d - 0.01], kind: 'door', tag: DOOR },
     { from: [door + 0.06, 0.55, d - 0.055], to: [door + DOOR_W - 0.06, 0.85, d - 0.005], kind: 'glass', tag: DOOR },
   ];
@@ -227,10 +274,10 @@ function shell(w: number, d: number, door: number, col: number): Block[] {
   const [wx0, wx1] = [1.15, col - 0.3];
   const panes = Math.max(1, Math.round((wx1 - wx0) / 0.89));
   const pane = (wx1 - wx0 - 0.05) / panes;
-  b.push({ from: [wx0, 0.42, -0.02], to: [wx1, 1.18, 0.01], kind: 'frame' });
+  b.push({ from: [wx0, 0.42, -0.02], to: [wx1, 0.92, 0.01], kind: 'frame' });
   for (let k = 0; k < panes; k++) {
     const gx = wx0 + 0.05 + k * pane;
-    b.push({ from: [gx, 0.47, -0.019], to: [gx + pane - 0.05, 1.13, 0.02], kind: 'glass' });
+    b.push({ from: [gx, 0.47, -0.019], to: [gx + pane - 0.05, 0.87, 0.02], kind: 'glass' });
   }
   b.push({ from: [wx0 - 0.05, 0.36, 0], to: [wx1 + 0.05, 0.42, 0.08], kind: 'sill' });
   return b;

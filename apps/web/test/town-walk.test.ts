@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { floorOf, freeAt, pathTo, reach, step } from '#src/town/walk.ts';
+import { floorOf, freeAt, nearestTile, pathTo, reach, step, tilePath, tileStep } from '#src/town/walk.ts';
 
 // A 4 x 3 m room with a table across its middle, open only along the left wall.
 const floor = floorOf(4, 3, [{ x0: 0.6, z0: 1.4, x1: 4, z1: 1.6 }]);
@@ -48,5 +48,31 @@ describe('walking in an office', () => {
     const ran = step(floor, from, [1, 0], reach(2.4, 0.05, true));
     expect(ran[0] - from[0]).toBeCloseTo(2 * (walked[0] - from[0]));
     expect(step(floor, [2, 1.2], [0, 1], reach(2.4, 0.05, true))).toEqual([2, 1.2]);
+  });
+});
+
+describe('squares', () => {
+  const open = floorOf(3, 3, [], { cell: 0.05, body: 0, top: 0 });
+  it('walks square by square, up, down, left or right, from the square it stands in', () => {
+    expect(tilePath(open, 0.5, [0.1, 0.1], [1.3, 0.6])).toEqual([
+      [0.25, 0.25],
+      [0.75, 0.25],
+      [1.25, 0.25],
+      [1.25, 0.75],
+    ]);
+  });
+  it('goes round a wall and finds no way through a closed one', () => {
+    const wall = floorOf(3, 3, [{ x0: 1, z0: 0, x1: 1.5, z1: 2.5 }], { cell: 0.05, body: 0, top: 0 });
+    const path = tilePath(wall, 0.5, [0.25, 0.25], [2.25, 0.25])!;
+    expect(path.at(-1)).toEqual([2.25, 0.25]);
+    expect(path.every(([x, z]) => !(x > 1 && x < 1.5 && z < 2.5))).toBe(true);
+    const shut = floorOf(3, 3, [{ x0: 1, z0: 0, x1: 1.5, z1: 3 }], { cell: 0.05, body: 0, top: 0 });
+    expect(tilePath(shut, 0.5, [0.25, 0.25], [2.25, 0.25])).toBeNull();
+  });
+  it('steps one square along the larger part of a direction, and not into a blocked one', () => {
+    const wall = floorOf(3, 3, [{ x0: 1, z0: 0, x1: 1.5, z1: 3 }], { cell: 0.05, body: 0, top: 0 });
+    expect(tileStep(open, 0.5, [0.3, 0.2], [1, 0.4])).toEqual([0.75, 0.25]);
+    expect(tileStep(wall, 0.5, [0.75, 0.25], [1, 0])).toBeNull();
+    expect(nearestTile(wall, 0.5, [1.2, 0.3])).toEqual([0.75, 0.25]);
   });
 });

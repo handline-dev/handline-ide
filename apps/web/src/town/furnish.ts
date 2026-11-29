@@ -120,24 +120,3 @@ export function printer(put: Put, x: number, z: number) {
   put([x + 0.08, 0.44, z - 0.2], [x + 0.37, 0.46, z - 0.08], 'thing', { part, colour: [96, 100, 116] });
   put([x + 0.1, 0.33, z - 0.04], [x + 0.35, 0.35, z + 0.04], 'paper');
 }
-
-/** A floor plan on a wooden stand 0.8 m wide, facing the camera: rooms drawn in white on blue; every piece carries `tag`. */
-export function planBoard(put: Put, x: number, z: number, tag: string) {
-  const part = `board:${x},${z}`;
-  for (const lx of [x + 0.08, x + 0.68])
-    put([lx, 0, z - 0.06], [lx + 0.04, 0.5, z - 0.02], 'thing', { part, tag, colour: WOOD_DARK, solid: true });
-  put([x, 0.42, z - 0.05], [x + 0.8, 0.46, z + 0.02], 'thing', { part, tag, colour: WOOD });
-  put([x + 0.02, 0.46, z - 0.04], [x + 0.78, 1.02, z], 'thing', { part, tag, colour: [70, 112, 176] });
-  // The rooms' walls in white: the outline, two rooms on the left, a hall, a room on the right.
-  const t = 0.024;
-  const line = (x0: number, y0: number, x1: number, y1: number) =>
-    put([x + x0, y0, z], [x + x1, y1, z + 0.004], 'thing', { part, tag, colour: [226, 236, 250] });
-  line(0.08, 0.94, 0.72, 0.94 + t);
-  line(0.08, 0.53, 0.72, 0.53 + t);
-  line(0.08, 0.53, 0.08 + t, 0.94 + t);
-  line(0.72 - t, 0.53, 0.72, 0.94 + t);
-  line(0.34, 0.53, 0.34 + t, 0.94);
-  line(0.48, 0.53, 0.48 + t, 0.94);
-  line(0.08, 0.74, 0.27, 0.74 + t);
-  line(0.48, 0.76, 0.72, 0.76 + t);
-}

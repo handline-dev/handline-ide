@@ -184,3 +184,70 @@ export function step(f: Floor, at: Spot, [dx, dz]: Spot, dist: number): Spot {
   }
   return at;
 }
+
+/** The middle of the `tile`-wide square (on a grid from the floor's corner) that `at` is in. */
+export const tileMiddle = (tile: number, [x, z]: Spot): Spot => [(Math.floor(x / tile) + 0.5) * tile, (Math.floor(z / tile) + 0.5) * tile];
+/** Whether a square's middle is free floor. */
+const tileFree = (f: Floor, tile: number, [c, r]: [number, number]) =>
+  c >= 0 &&
+  r >= 0 &&
+  (c + 0.5) * tile < f.cols * f.cell &&
+  (r + 0.5) * tile < f.rows * f.cell &&
+  freeAt(f, [(c + 0.5) * tile, (r + 0.5) * tile]);
+
+/** The free square nearest to `at`, its middle; null when there is none. */
+export function nearestTile(f: Floor, tile: number, at: Spot): Spot | null {
+  const [c0, r0] = [Math.floor(at[0] / tile), Math.floor(at[1] / tile)];
+  const most = Math.ceil(Math.max(f.cols, f.rows) * (f.cell / tile));
+  for (let k = 0; k <= most; k++) {
+    let best: [number, number, number] | null = null;
+    for (let r = r0 - k; r <= r0 + k; r++)
+      for (let c = c0 - k; c <= c0 + k; c++) {
+        if (Math.max(Math.abs(r - r0), Math.abs(c - c0)) !== k || !tileFree(f, tile, [c, r])) continue;
+        const d = ((c + 0.5) * tile - at[0]) ** 2 + ((r + 0.5) * tile - at[1]) ** 2;
+        if (!best || d < best[2]) best = [c, r, d];
+      }
+    if (best) return [(best[0] + 0.5) * tile, (best[1] + 0.5) * tile];
+  }
+  return null;
+}
+
+/** The next square's middle one `tile` along `dir` (its larger part) from the square `at` is in, when that square is free and the way to it
+ *  is clear; else null. */
+export function tileStep(f: Floor, tile: number, at: Spot, [dx, dz]: Spot): Spot | null {
+  const [mx, mz] = tileMiddle(tile, at);
+  const [sx, sz] = Math.abs(dx) >= Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+  if (!sx && !sz) return null;
+  const next: Spot = [mx + sx * tile, mz + sz * tile];
+  return tileFree(f, tile, [Math.floor(next[0] / tile), Math.floor(next[1] / tile)]) && clear(f, [mx, mz], next) ? next : null;
+}
+
+/** The squares' middles of the shortest walk square by square (up, down, left or right only) from the square `from` is in to the one
+ *  `to` is in; null when none. */
+export function tilePath(f: Floor, tile: number, from: Spot, to: Spot): Spot[] | null {
+  const start = tileMiddle(tile, from);
+  const goal = tileMiddle(tile, to);
+  const key = ([x, z]: Spot) => `${Math.round(x / tile)},${Math.round(z / tile)}`;
+  const prev = new Map<string, Spot | null>([[key(start), null]]);
+  const queue: Spot[] = [start];
+  for (let i = 0; i < queue.length; i++) {
+    const at = queue[i];
+    if (key(at) === key(goal)) {
+      const out: Spot[] = [];
+      for (let p: Spot | null = at; p; p = prev.get(key(p)) ?? null) out.unshift(p);
+      return out;
+    }
+    for (const d of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as Spot[]) {
+      const next = tileStep(f, tile, at, d);
+      if (!next || prev.has(key(next))) continue;
+      prev.set(key(next), at);
+      queue.push(next);
+    }
+  }
+  return null;
+}

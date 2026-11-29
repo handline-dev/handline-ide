@@ -19,11 +19,15 @@ export type View = {
   w: number;
   h: number;
   toPixel: (x: number, y: number, z: number) => [number, number];
+  /** How far a point on the floor at picture row y moves across, in pixels, for each metre the camera moves right: a + b y. A row of the
+   *  floor is one depth, and the nearer it is the more it moves; a point above the floor moves as its row's floor, near enough for a
+   *  camera within a metre of where the picture was drawn from. */
+  side: [number, number];
 };
 
 /** The camera on a room and the picture's size: whole pixels, the room and its walls inside with a small margin. */
 export function viewOf(room: Room): View {
-  const centre = new Vector3(room.w / 2, 0, room.d / 2);
+  const centre = new Vector3(room.eye ?? room.w / 2, 0, room.d / 2);
   const pitch = room.pitch ?? PITCH;
   const eye = centre.clone().add(new Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(room.distance ?? DISTANCE));
   const camera = new PerspectiveCamera();
@@ -42,12 +46,22 @@ export function viewOf(room: Room): View {
   const [, head] = raw(centre.x, PERSON_M, centre.z);
   const s = (room.personPx ?? PERSON_PX) / (head - foot);
   const [t, H] = [WALL_T, room.wallH];
-  const corners = [-t, room.w + t].flatMap((x) =>
-    [
-      [H, -t],
-      [H, room.d],
-      [-SLAB, room.d],
-    ].map(([y, z]) => raw(x, y, z)),
+  // Across the camera's whole range (`eyes`) too: the picture keeps one size and its middle stays put wherever the camera stands.
+  const mid = -new Vector3(centre.x, 0, centre.z).applyMatrix4(view).z;
+  const from =
+    (e: number) =>
+    (x: number, y: number, z: number): [number, number] => {
+      const [rx, ry] = raw(x + centre.x - e, y, z);
+      return [rx + (e - centre.x) / mid, ry];
+    };
+  const corners = (room.eyes ?? [centre.x]).flatMap((e) =>
+    [-t, room.w + t].flatMap((x) =>
+      [
+        [H, -t],
+        [H, room.d],
+        [-SLAB, room.d],
+      ].map(([y, z]) => from(e)(x, y, z)),
+    ),
   );
   const xs = corners.map((c) => c[0]);
   const ys = corners.map((c) => c[1]);
@@ -70,7 +84,10 @@ export function viewOf(room: Room): View {
     const [rx, ry] = raw(x, y, z);
     return [s * rx + ox, oy - s * ry];
   };
-  return { camera, lift, w, h, toPixel };
+  const across = (z: number) => -s / -new Vector3(centre.x, 0, z).applyMatrix4(view).z;
+  const [y0, y1] = [toPixel(centre.x, 0, 0)[1], toPixel(centre.x, 0, room.d)[1]];
+  const b = (across(room.d) - across(0)) / (y1 - y0);
+  return { camera, lift, w, h, toPixel, side: [across(0) - b * y0, b] };
 }
 
 /** The vertex shader's ending that does the same sum as `toPixel`; it needs `transformed` and a `uLift` uniform. */

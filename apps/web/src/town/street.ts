@@ -234,7 +234,8 @@ export function cityRoom(city: City, cars: number): CityRoom {
     for (let x = 0.3; x < W - 0.6; x += 1.2)
       if (!onAvenue(x) && !onAvenue(x + 0.6)) put([x, 0, z - 0.04], [x + 0.6, 0.004, z + 0.04], 'lane');
     // A crossing just past each avenue, where people step off the corner.
-    for (const a of city.avenues) zebra(put, (a + ROAD) * U + 0.2, (a + ROAD) * U + 2.2, r * U + 0.2, road - 0.4);
+    for (const a of city.avenues)
+      if ((a + ROAD) * U + 2.2 <= W) zebra(put, (a + ROAD) * U + 0.2, (a + ROAD) * U + 2.2, r * U + 0.2, road - 0.4);
   }
   for (const a of city.avenues) {
     const x = (a + ROAD / 2) * U;

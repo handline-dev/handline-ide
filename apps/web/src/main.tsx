@@ -21,7 +21,8 @@ import { Splitter } from '#src/ui/Splitter.tsx';
 import { useScreenLayout } from '#src/layout/screenLayout.ts';
 import { Workspace } from '#src/Workspace.tsx';
 import { TownMode } from '#src/town/mode.tsx';
-import { openTown, useTownOpen } from '#src/town/history.ts';
+import { useTownFull } from '#src/town/history.ts';
+import { useTownKeys } from '#src/town/Windows.tsx';
 import { StatusRow } from '#src/sidebar/StatusRow.tsx';
 import { RequestsAcross } from '#src/requests/shared.tsx';
 import { Onboarding } from '#src/onboarding/Onboarding.tsx';
@@ -39,8 +40,10 @@ const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWi
 
 function App() {
   const [open, setOpen] = useState(true);
-  // The town covers the app with tab bars of its own, which then take the keys.
-  const townOpen = useTownOpen();
+  // The town in full screen covers the app with tab bars of its own, which then take the keys.
+  const townFull = useTownFull();
+  // In its tab, the town's own tab bars take the keys while one of them has them.
+  const townKeys = useTownKeys();
   const [width, setWidth] = useState(sidebarWidth.initial);
   const [dragging, setDragging] = useState(false);
   const { shown, agent, page, onScreen, layout, focus, setFocus, select, selectPage, dispatch, reopenClosed } = useScreenLayout();
@@ -58,9 +61,8 @@ function App() {
   useEffect(() => {
     if (gone) selectPage('requests', 'Requests');
   }, [gone, selectPage]);
-  // Settings and Town cover the app instead of taking a tab.
-  const goPage = (kind: string, title: string) =>
-    kind === 'preferences' ? openSettings() : kind === 'town' ? openTown() : selectPage(kind, title);
+  // Settings covers the app instead of taking a tab.
+  const goPage = (kind: string, title: string) => (kind === 'preferences' ? openSettings() : selectPage(kind, title));
   setPageGo(goPage);
   setAgentGo(select);
   const toggle = () => setOpen((o) => !o);
@@ -114,7 +116,7 @@ function App() {
                   onFocus={setFocus}
                   dispatch={dispatch}
                   reopenClosed={reopenClosed}
-                  quiet={townOpen}
+                  quiet={townFull || (shown === 'town' && townKeys)}
                   lead={
                     <AnimatePresence initial={false}>
                       {!open && (

@@ -25,6 +25,7 @@ import { figuresOf } from '#src/town/sheet.ts';
 import { PersonCard } from '#src/town/PersonCard.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
+import { sideNearer } from '#src/town/near.ts';
 
 /** Cmd-click (Ctrl-click off a Mac): open in a tab bar at once, not on arrival in the nearby window. */
 const pinChord = (e: MouseEvent) => e.metaKey || e.ctrlKey;
@@ -161,7 +162,11 @@ export function Targets({
     width: (b.w + 2 * pad) * scale,
     height: (b.h + 2 * pad) * scale,
   });
-  const personAt = (s: Box & { person: Person; at: [number, number]; face?: 'up' }, id: string, kind: 'desk' | 'spot') => {
+  const personAt = (
+    s: Box & { person: Person; at: [number, number]; face?: 'up'; right?: [number, number] },
+    id: string,
+    kind: 'desk' | 'spot',
+  ) => {
     const person = house.people.find((p) => p.key === s.person.key) ?? s.person;
     const opens = chatOf(person.key);
     return (
@@ -175,7 +180,9 @@ export function Targets({
         quiet={walking}
         onShow={(pin) => {
           onSeek(`${kind}:${person.key}`);
-          founder.go(s.at, () => founder.turn(s.face ?? 'right'));
+          const right = s.right && sideNearer(s.at, s.right, founder.get()?.at, drawn.ground.floor);
+          if (right) founder.go(right, () => founder.turn('left'));
+          else founder.go(s.at, () => founder.turn(s.face ?? 'right'));
           if (pin) keep(opens, person.name);
         }}
         onTerminal={() => show(withAgent('shell', person.key), `Terminal · ${person.name}`)}

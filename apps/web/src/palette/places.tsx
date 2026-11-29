@@ -34,12 +34,12 @@ export function tabEntry(opens: string, nameOf: (key: string) => string): Place 
   return { key: opens, icon: iconOf(opens), label, opens, here: () => goPage(opens, label) };
 }
 
-/** The pages, as the sidebar and the status row open them; Town and Settings cover the app and are no tab. */
+/** The pages, as the sidebar and the status row open them; Settings covers the app and is no tab. */
 const PAGES: { kind: string; tab: boolean }[] = [
   { kind: 'tasks', tab: true },
   { kind: 'requests', tab: true },
   { kind: 'usage', tab: true },
-  { kind: 'town', tab: false },
+  { kind: 'town', tab: true },
   { kind: 'preferences', tab: false },
 ];
 const word = (s: string) => s[0].toUpperCase() + s.slice(1);

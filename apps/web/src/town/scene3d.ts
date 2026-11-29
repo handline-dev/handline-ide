@@ -1,45 +1,62 @@
-// The office room drawn by three.js into three small buffers that shade.ts turns into pixel art: each surface's flat colour, how much
-// sunlight reaches it (with shadows), and per pixel which object it shows, how far away and which way it faces. Floor boards, the view out
+// A room built for three.js, drawn in three passes that live.ts turns into pixel art: each surface's flat colour, how much sunlight
+// reaches it (with shadows), and per pixel which object it shows, how far away and which way it faces. Floor boards, the view out
 // of the window and the lines on a lit screen are drawn from world positions, so they line up whatever the room's size.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Kind, Room } from '#src/town/room.ts';
-import { PROJECT_GLSL, viewOf, type View } from '#src/town/view.ts';
+import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Rect } from '#src/town/walk.ts';
 import { KIND_COLOUR, LIT_KINDS, WALL_TOP } from '#src/town/palette.ts';
-
-type RGB = [number, number, number];
 
 const SUN = new THREE.Vector3(0.45, -1, -0.3).normalize(); // from the windows, back and upper left
 
 /** What a pixel's object is: its block's kind, and the tag the room gave it. */
-export type Meta = { kind: Kind | 'none'; tag?: string };
-/** `solid`: what stands on the floor, as footprints (the founder walks around them). */
-export type Frame = View & { base: Uint8Array; light: Uint8Array; info: Float32Array; meta: Meta[]; solid: Rect[] };
+export type Meta = { kind: Kind | 'none'; tag?: string; part?: string };
+/** A room as a camera sees it: what each object id is, and `solid`, what stands on the floor, as footprints (the founder walks around
+ *  them). */
+export type Seen = View & { meta: Meta[]; solid: Rect[] };
 
+/** Every block is one geometry, its own colour, top, glow, pattern and object id carried by its vertices. */
 const VERTEX = /* glsl */ `
   uniform float uLift;
+  attribute vec3 aColour;
+  attribute vec3 aTop;
+  attribute float aGlow;
+  attribute float aPattern;
+  attribute float aId;
   varying vec3 vWorld;
   varying vec3 vNormal;
   varying float vDepth;
+  varying vec3 vColour;
+  varying vec3 vTop;
+  varying float vGlow;
+  varying float vPattern;
+  varying float vId;
   void main() {
     vec3 transformed = position;
     ${PROJECT_GLSL}
     vWorld = tWorld.xyz;
     vNormal = normalize(mat3(modelMatrix) * normal);
     vDepth = -tTrue.z;
+    vColour = aColour;
+    vTop = aTop;
+    vGlow = aGlow;
+    vPattern = aPattern;
+    vId = aId;
   }`;
 
 /** Flat colour (uTop on a face turned up, where set), or floor boards, the window's view, a screen's lines, bricks, paving, asphalt or a
  *  curtain wall (uPattern 1 to 7); alpha marks a surface lit from within. */
 const BASE_FRAGMENT = /* glsl */ `
-  uniform vec3 uColour;
-  uniform vec3 uTop;
-  uniform float uGlow;
-  uniform int uPattern;
+  varying vec3 vColour;
+  varying vec3 vTop;
+  varying float vGlow;
+  varying float vPattern;
   varying vec3 vWorld;
   varying vec3 vNormal;
   void main() {
-    vec3 c = uTop.r >= 0.0 && vNormal.y > 0.5 ? uTop : uColour;
+    int uPattern = int(vPattern + 0.5);
+    vec3 c = vTop.r >= 0.0 && vNormal.y > 0.5 ? vTop : vColour;
     vec3 w = vWorld;
     if (uPattern == 1) {
       float pz = w.z / 0.16;
@@ -79,22 +96,22 @@ const BASE_FRAGMENT = /* glsl */ `
       if (fract(u / 0.6) < 0.09 || fract(w.y / 1.1) < 0.07) c = vec3(118.0, 128.0, 146.0) / 255.0;
       else c *= 0.97 + 0.06 * step(0.5, fract((u + w.y) / 0.9));
     }
-    gl_FragColor = vec4(c, uGlow);
+    gl_FragColor = vec4(c, vGlow);
   }`;
 
 /** Object id, true depth, and the facing normal packed into one float, 8 bits a component. */
 const INFO_FRAGMENT = /* glsl */ `
   precision highp float;
-  uniform float uId;
+  varying float vId;
   varying vec3 vNormal;
   varying float vDepth;
   void main() {
     vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 q = floor((n * 0.5 + 0.5) * 255.0 + 0.5);
-    gl_FragColor = vec4(uId, vDepth, q.x * 65536.0 + q.y * 256.0 + q.z, 1.0);
+    gl_FragColor = vec4(floor(vId + 0.5), vDepth, q.x * 65536.0 + q.y * 256.0 + q.z, 1.0);
   }`;
 
-type Pass = 'base' | 'light' | 'info';
+export type Pass = 'base' | 'light' | 'info';
 
 /** A cylinder filling a box of `size` along `axis`, with flat facets. */
 function roundOf([w, h, d]: [number, number, number], axis: 'x' | 'y' | 'z'): THREE.BufferGeometry {
@@ -106,61 +123,74 @@ function roundOf([w, h, d]: [number, number, number], axis: 'x' | 'y' | 'z'): TH
   return g;
 }
 
-/** Draws the room once into the three buffers. */
-export function drawRoom(renderer: THREE.WebGLRenderer, room: Room): Frame {
-  const view = viewOf(room);
-  const uLift = { value: view.lift };
-  const scene = new THREE.Scene();
+/** What each object id is, id 0 none, and each block's id: the blocks of one part are one object. */
+export function metaOf(blocks: Room['blocks']): { meta: Meta[]; ids: number[] } {
   const meta: Meta[] = [{ kind: 'none' }];
-  const mats: [THREE.Mesh, Record<Pass, THREE.Material>][] = [];
+  const parts = new Map<string, number>();
+  const ids = blocks.map((b) => {
+    const id = (b.part && parts.get(b.part)) || meta.push({ kind: b.kind, tag: b.tag, part: b.part }) - 1;
+    if (b.part) parts.set(b.part, id);
+    return id;
+  });
+  return { meta, ids };
+}
+
+/** What stands on the floor, as footprints. */
+export const footprints = (blocks: Room['blocks']): Rect[] =>
+  blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
+
+/** The room built for three.js: its blocks as one mesh with its material for each pass, what each object id is, and the sun with its
+ *  shadows, for a camera whose shaders lift by `lift` (view.ts). One mesh is one draw a pass, however many blocks. */
+export function sceneOf(room: Room, lift: number) {
+  const uLift = { value: lift };
+  const scene = new THREE.Scene();
   const light = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   light.onBeforeCompile = (shader) => {
     shader.uniforms.uLift = uLift;
     shader.vertexShader = `uniform float uLift;\n${shader.vertexShader.replace('#include <project_vertex>', PROJECT_GLSL)}`;
   };
-  const add = (mesh: THREE.Mesh, id: number, colour: RGB, glow: boolean, pattern = 0, top: RGB = [-255, 0, 0]) => {
-    const shader = { vertexShader: VERTEX, side: THREE.DoubleSide };
-    const base = new THREE.ShaderMaterial({
-      ...shader,
-      fragmentShader: BASE_FRAGMENT,
-      uniforms: {
-        uLift,
-        uColour: { value: new THREE.Vector3(...colour.map((v) => v / 255)) },
-        uTop: { value: new THREE.Vector3(...top.map((v) => v / 255)) },
-        uGlow: { value: glow ? 1 : 0 },
-        uPattern: { value: pattern },
-      },
-    });
-    const info = new THREE.ShaderMaterial({ ...shader, fragmentShader: INFO_FRAGMENT, uniforms: { uLift, uId: { value: id } } });
-    mesh.castShadow = mesh.receiveShadow = true;
-    mats.push([mesh, { base, light, info }]);
-    scene.add(mesh);
+  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift } };
+  const mats: Record<Pass, THREE.Material> = {
+    base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
+    light,
+    info: new THREE.ShaderMaterial({ ...shader, fragmentShader: INFO_FRAGMENT }),
   };
 
-  const boxes: THREE.BufferGeometry[] = [];
-  const parts = new Map<string, number>();
-  for (const b of room.blocks) {
-    const id = (b.part && parts.get(b.part)) || meta.push({ kind: b.kind, tag: b.tag }) - 1;
-    if (b.part) parts.set(b.part, id);
+  const { meta, ids } = metaOf(room.blocks);
+  const parts = room.blocks.map((b, k) => {
     const size = b.to.map((v, i) => v - b.from[i]) as [number, number, number];
     // Faces no bigger than 30 cm: the camera's sum is not a straight projection, and depth drawn straight across one big face strays by
     // more than a window stands out from its wall.
-    const box = b.round ? roundOf(size, b.round) : new THREE.BoxGeometry(...size, ...size.map((v) => Math.max(1, Math.ceil(v / 0.3))));
-    boxes.push(box);
-    const mesh = new THREE.Mesh(box);
-    mesh.position.set(...(b.from.map((v, i) => v + size[i] / 2) as [number, number, number]));
-    const pattern = b.pattern ?? (b.kind === 'floor' ? 1 : b.kind === 'glass' ? 2 : 0);
+    const made = b.round ? roundOf(size, b.round) : new THREE.BoxGeometry(...size, ...size.map((v) => Math.max(1, Math.ceil(v / 0.3))));
+    const g = made.index ? made.toNonIndexed() : made;
+    if (g !== made) made.dispose();
+    g.translate(...(b.from.map((v, i) => v + size[i] / 2) as [number, number, number]));
     const wall = b.kind === 'wall' || b.kind === 'side';
-    add(
-      mesh,
-      id,
-      b.colour ?? KIND_COLOUR[b.kind],
-      LIT_KINDS.includes(b.kind),
-      pattern,
-      b.top ?? (wall && !b.colour ? WALL_TOP : undefined),
-    );
-  }
-  const solid: Rect[] = room.blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
+    const colour = (b.colour ?? KIND_COLOUR[b.kind]).map((v) => v / 255);
+    const top = (b.top ?? (wall && !b.colour ? WALL_TOP : undefined))?.map((v) => v / 255) ?? [-1, 0, 0];
+    const pattern = b.pattern ?? (b.kind === 'floor' ? 1 : b.kind === 'glass' ? 2 : 0);
+    const n = g.getAttribute('position').count;
+    const each = (values: number[]) => {
+      const out = new Float32Array(n * values.length);
+      for (let i = 0; i < out.length; i++) out[i] = values[i % values.length];
+      return new THREE.BufferAttribute(out, values.length);
+    };
+    g.setAttribute('aColour', each(colour));
+    g.setAttribute('aTop', each(top));
+    g.setAttribute('aGlow', each([LIT_KINDS.includes(b.kind) ? 1 : 0]));
+    g.setAttribute('aPattern', each([pattern]));
+    g.setAttribute('aId', each([ids[k]]));
+    // Only what every part has: the cylinders carry no uv.
+    g.deleteAttribute('uv');
+    return g;
+  });
+  const merged = mergeGeometries(parts) ?? new THREE.BufferGeometry();
+  for (const g of parts) g.dispose();
+  const mesh = new THREE.Mesh(merged, mats.base);
+  mesh.castShadow = mesh.receiveShadow = true;
+  // The shaders move every point from where the camera would see it: the box three.js culls by is not where it is drawn.
+  mesh.frustumCulled = false;
+  scene.add(mesh);
 
   const sun = new THREE.DirectionalLight(0xffffff, Math.PI); // Lambert divides by pi: the light buffer holds N·L
   const middle = new THREE.Vector3(room.w / 2, 0, room.d / 2);
@@ -176,41 +206,25 @@ export function drawRoom(renderer: THREE.WebGLRenderer, room: Room): Frame {
   sun.shadow.normalBias = (2 * r) / 2048;
   scene.add(sun, sun.target);
 
-  const run = (pass: Pass, type: THREE.TextureDataType) => {
-    for (const [mesh, m] of mats) mesh.material = m[pass];
-    // A float depth buffer: the default 16 bits cannot part a window frame from its wall a few centimetres behind, from far off.
-    const target = new THREE.WebGLRenderTarget(view.w, view.h, {
-      type,
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      depthTexture: new THREE.DepthTexture(view.w, view.h, THREE.FloatType),
-    });
-    renderer.setRenderTarget(target);
-    renderer.setClearColor(0x000000, 0);
-    renderer.clear();
-    renderer.render(scene, view.camera);
-    const out = type === THREE.FloatType ? new Float32Array(view.w * view.h * 4) : new Uint8Array(view.w * view.h * 4);
-    renderer.readRenderTargetPixels(target, 0, 0, view.w, view.h, out);
-    renderer.setRenderTarget(null);
-    target.depthTexture?.dispose();
-    target.dispose();
-    return out;
+  /** The mesh takes its material for `pass`. */
+  const use = (pass: Pass) => {
+    mesh.material = mats[pass];
   };
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.BasicShadowMap;
-  const frame: Frame = {
-    ...view,
-    base: run('base', THREE.UnsignedByteType) as Uint8Array,
-    light: run('light', THREE.UnsignedByteType) as Uint8Array,
-    info: run('info', THREE.FloatType) as Float32Array,
-    meta,
-    solid,
+  const dispose = () => {
+    for (const m of Object.values(mats)) m.dispose();
+    merged.dispose();
+    sun.shadow.map?.dispose();
   };
-  for (const [, m] of mats) {
-    m.base.dispose();
-    m.info.dispose();
-  }
-  for (const g of boxes) g.dispose();
-  light.dispose();
-  return frame;
+  return { scene, meta, solid: footprints(room.blocks), use, dispose };
+}
+
+/** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot
+ *  part a window frame from its wall a few centimetres behind, from far off). */
+export function targetOf(w: number, h: number, type: THREE.TextureDataType) {
+  return new THREE.WebGLRenderTarget(w, h, {
+    type,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType),
+  });
 }

@@ -4,8 +4,8 @@
 // prompt cache still live turns its chair to us with a mug, and once the cache runs out sits on a sofa; one starting walks in at the door on a small shadow. Whatever of the room stands nearer than a person (its chair,
 // a sofa's arm) is laid back over it. Each person is one of the sheet's people, teammates different ones while there are enough.
 import type { Person } from '#src/town/model.ts';
-import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, PLAN_BOARD, type Room } from '#src/town/room.ts';
-import type { Frame } from '#src/town/scene3d.ts';
+import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, type Room } from '#src/town/room.ts';
+import type { Seen } from '#src/town/scene3d.ts';
 import type { Picture } from '#src/town/shade.ts';
 import { Vector3 } from 'three';
 import { PERSON_PX } from '#src/town/view.ts';
@@ -43,8 +43,9 @@ const SOFA_FEET = 0.02;
 /** A box in picture pixels. */
 export type Box = { x: number; y: number; w: number; h: number };
 /** What a click opens an agent's chat from, in picture pixels: its figure, or its desk with its chair; `at` is the floor spot (metres)
- *  the founder walks to first, and `face` which way it then looks: to its right at whoever sits at the desk, by default. */
-export type Spot = Box & { person: Person; at: [number, number]; face?: 'up' };
+ *  the founder walks to first, and `face` which way it then looks: to its right at whoever sits at the desk, by default. `right`: the
+ *  desk's other side, where it stands instead when that is nearer, looking left. */
+export type Spot = Box & { person: Person; at: [number, number]; face?: 'up'; right?: [number, number] };
 /** A person's name, centred on x with its top at y. */
 export type Name = { person: Person; x: number; y: number };
 /** A person drawn: its cell of the sheet (`col`, `row`) in `box`, the room's nearer pixels to lay over it as an image in `front`, how
@@ -74,8 +75,6 @@ export type Cast = {
   mine?: Box & { name: [number, number]; at: [number, number]; seat: [number, number] };
   /** The empty desk where the founder hires the next agent, with where its label goes. */
   hire?: Box & { name: [number, number]; at: [number, number] };
-  /** A team office's floor plan, where its layout is picked; `at` beside it. */
-  board?: Box & { name: [number, number]; at: [number, number] };
   /** In the HQ, the dotted figure where the next agent hired would stand: its sheet cell in `cell`, its figure in the box. */
   join?: Box & { cell: Box; row: number; at: [number, number] };
 };
@@ -88,22 +87,28 @@ const JOIN_SPAN = [24, 126] as const;
 /** What lies flat on the floor, under a standing person's feet. */
 export const FLAT = new Set(['floor', 'baseboard', 'rug', 'road', 'walk', 'grass', 'lane']);
 
-/** The pixels a room object covers, by its tag, as a box. */
-/** Every tagged object's box, in one pass over the picture. */
-export function boxesOf(pic: Picture, frame: Frame): Map<string, Box> {
-  const ends = new Map<string, [number, number, number, number]>();
+/** Every tagged object's box and its nearest depth, in one pass over the picture. */
+function tagsOf(pic: Picture, frame: Seen): Map<string, { box: Box; near: number }> {
+  const ends = new Map<string, [number, number, number, number, number]>();
   for (let i = 0; i < pic.id.length; i++) {
     const tag = frame.meta[pic.id[i]]?.tag;
     if (!tag) continue;
     const [x, y] = [i % pic.w, Math.floor(i / pic.w)];
     const e = ends.get(tag);
-    if (e) [e[0], e[1], e[2], e[3]] = [Math.min(e[0], x), Math.min(e[1], y), Math.max(e[2], x), Math.max(e[3], y)];
-    else ends.set(tag, [x, y, x, y]);
+    if (e)
+      [e[0], e[1], e[2], e[3], e[4]] = [
+        Math.min(e[0], x),
+        Math.min(e[1], y),
+        Math.max(e[2], x),
+        Math.max(e[3], y),
+        Math.min(e[4], pic.depth[i]),
+      ];
+    else ends.set(tag, [x, y, x, y, pic.depth[i]]);
   }
-  return new Map([...ends].map(([tag, [x0, y0, x1, y1]]) => [tag, { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }]));
+  return new Map([...ends].map(([tag, [x0, y0, x1, y1, near]]) => [tag, { box: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, near }]));
 }
 
-export function boxOf(pic: Picture, frame: Frame, tag: string): Box | null {
+export function boxOf(pic: Picture, frame: Seen, tag: string): Box | null {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -1, -1];
   for (let i = 0; i < pic.id.length; i++) {
     if (frame.meta[pic.id[i]]?.tag !== tag) continue;
@@ -156,8 +161,10 @@ function frontOf(pic: Picture, box: Box, covers: (i: number) => boolean): Figure
 }
 
 /** Where every placed person is drawn, back to front, and where each is for clicks and names; door shadows go into the picture. */
-export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
+export function castOf(pic: Picture, frame: Seen, room: Room): Cast {
   const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [] };
+  const tags = tagsOf(pic, frame);
+  const boxAt = (tag: string) => tags.get(tag)?.box ?? null;
   const rows = figuresOf(room.people);
   const depthAt = (x: number, z: number) => {
     const [px, py] = frame.toPixel(x, 0.5, z).map(Math.round);
@@ -202,20 +209,19 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
       const [fx, fy] = frame.toPixel(place.x, CHAIR_SEAT, place.z + 0.1);
       const depth = depthByRow(frame.toPixel, depthOf, place.x, place.z + 0.1);
       const seen = draw('sit_mug', fx, fy, (i) => pic.depth[i] < depth(Math.floor(i / pic.w)) - 0.05);
-      cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`) });
+      cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') });
       cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
       continue;
     }
     if (place.how === 'desk' && place.chair) {
-      const chair = boxOf(pic, frame, place.chair);
+      const chair = boxAt(place.chair);
       if (!chair) continue;
       // Head and shoulders show over the chair's back, the head's top 17 px above the chair's top whatever the figure's height: low
       // enough to leave the screen in view.
       const tall = TALL.sit_back[row] * SCALE;
       // Only the sitter's own chair covers it, and anything nearer than that chair: the desk and screen behind it never do.
       const tag = place.chair;
-      let near = Infinity;
-      for (let i = 0; i < pic.id.length; i++) if (frame.meta[pic.id[i]]?.tag === tag) near = Math.min(near, pic.depth[i]);
+      const near = tags.get(tag)?.near ?? Infinity;
       const seen = draw(
         'sit_back',
         chair.x + chair.w / 2,
@@ -242,28 +248,21 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
     cast.spots.push({
       person: p,
       ...seen,
-      ...(sofa ? { at: [place.x, place.z + 0.55], face: 'up' } : { at: [place.x - CHAIR_MID, place.z] }),
+      ...(sofa
+        ? { at: [place.x, place.z + 0.55], face: 'up' }
+        : { at: [place.x - CHAIR_MID, place.z], right: [place.x + CHAIR_MID, place.z] }),
     });
     cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
   }
   for (const person of room.people) {
-    const desk = boxOf(pic, frame, `desk:${person.key}`);
-    if (desk) cast.desks.push({ ...desk, person, at: beside(`desk:${person.key}`) });
-    const papers = boxOf(pic, frame, papersOf(`desk:${person.key}`));
+    const desk = boxAt(`desk:${person.key}`);
+    if (desk) cast.desks.push({ ...desk, person, at: beside(`desk:${person.key}`), right: beside(`desk:${person.key}`, 'right') });
+    const papers = boxAt(papersOf(`desk:${person.key}`));
     // Just before its papers, at the desk's edge on their side (the left in a mirrored office), looking at them.
     if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, sideOf(`desk:${person.key}`)), face: 'up' });
   }
-  const hire = boxOf(pic, frame, HIRE_DESK);
+  const hire = boxAt(HIRE_DESK);
   if (hire) cast.hire = { ...hire, name: [hire.x + hire.w / 2, hire.y + hire.h + 1], at: beside(HIRE_DESK) };
-  const board = boxOf(pic, frame, PLAN_BOARD);
-  const stand = room.blocks.filter((b) => b.tag === PLAN_BOARD);
-  if (board && stand.length)
-    cast.board = {
-      ...board,
-      name: [board.x + board.w / 2, board.y + board.h + 1],
-      // Beside it, so it is not hidden behind the founder.
-      at: [Math.max(...stand.map((b) => b.to[0])) + 0.2, Math.max(...stand.map((b) => b.to[2])) + 0.2],
-    };
   if (room.join) {
     const [x, z] = room.join;
     const [fx, fy] = frame.toPixel(x, 0, z);
@@ -273,7 +272,7 @@ export function castOf(pic: Picture, frame: Frame, room: Room): Cast {
     cast.join = { x: left, y: fy - tall, w: right - left, h: tall, cell, row: JOIN_ROW, at: [x - CHAIR_MID, z] };
   }
   // The founder's desk opens their decisions whether its papers or the desk itself is clicked.
-  const mine = union(union(boxOf(pic, frame, MY_DESK), boxOf(pic, frame, MY_CHAIR)), boxOf(pic, frame, papersOf(MY_DESK)));
+  const mine = union(union(boxAt(MY_DESK), boxAt(MY_CHAIR)), boxAt(papersOf(MY_DESK)));
   const side = beside(MY_DESK);
   if (mine) cast.mine = { ...mine, name: [mine.x + mine.w / 2, mine.y + mine.h + 1], at: side, seat: [side[0] + CHAIR_MID, side[1]] };
   return cast;
@@ -287,7 +286,7 @@ function union(a: Box | null, b: Box | null): Box | null {
 }
 
 /** A soft dark oval on the floor under a standing person. */
-function shadowAt(pic: Picture, frame: Frame, x: number, z: number) {
+function shadowAt(pic: Picture, frame: Seen, x: number, z: number) {
   const [cx, cy] = frame.toPixel(x, 0, z);
   const [ex] = frame.toPixel(x + 0.13, 0, z);
   const [, ey] = frame.toPixel(x, 0, z + 0.07);

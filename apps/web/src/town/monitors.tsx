@@ -4,7 +4,7 @@
 // front of it still covers it.
 import { createContext, use } from 'react';
 import type { Picture } from '#src/town/shade.ts';
-import type { Frame } from '#src/town/scene3d.ts';
+import type { Seen } from '#src/town/scene3d.ts';
 import type { Motion } from '#src/town/motion.ts';
 
 /** What a screen shows while its agent works. */
@@ -77,7 +77,7 @@ export function painter(
 }
 
 /** The moving screens on a picture: every tag starting `screen:`. */
-export function screensOf(pic: Picture, frame: Frame): Screen[] {
+export function screensOf(pic: Picture, frame: Seen): Screen[] {
   const spots = new Map<string, number[]>();
   for (let i = 0; i < pic.id.length; i++) {
     const tag = frame.meta[pic.id[i]]?.tag;

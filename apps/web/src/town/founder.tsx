@@ -8,7 +8,7 @@ import type { Box } from '#src/town/people.ts';
 import type { Picture } from '#src/town/shade.ts';
 import { boxOn, WalkingFigure } from '#src/town/walking.tsx';
 import { LOOKS, lookNow, useLook } from '#src/town/look.ts';
-import { freeAt, nearestFree, pathTo, reach, step, type Floor, type Spot } from '#src/town/walk.ts';
+import { freeAt, nearestFree, nearestTile, pathTo, reach, step, tilePath, tileStep, type Floor, type Spot } from '#src/town/walk.ts';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
 const COL: Record<Facing, number> = { down: 0, up: 3, left: 6, right: 6 };
@@ -27,14 +27,16 @@ const KEYS: Record<string, Spot> = {
 };
 
 /** Where the founder walks: the grid, where it comes in, how fast it walks and how far between its two feet frames, in the ground's own
- *  unit a second. */
-export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number };
+ *  unit a second; with `tile`, it walks square by square, up, down, left or right, on squares that wide. */
+export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number; tile?: number };
 /** An office's ground: its walk, its pixels and objects, and where a floor spot or a point lands in the picture. */
 export type Ground = Walk & {
   pic: Picture;
   /** By the picture's object ids: what never covers the founder, as the floor and a door it walks through; and each one's tag. */
   under: boolean[];
   tags: (string | undefined)[];
+  /** By the picture's object ids: the walls, which go see-through where they hide the founder. */
+  walls: boolean[];
   toPixel: (x: number, y: number, z: number) => [number, number];
   /** The floor spot drawn at picture pixel (px, py). */
   toFloor: (px: number, py: number) => Spot;
@@ -47,13 +49,15 @@ export type Ground = Walk & {
 /** `seated`: in a desk chair, facing the desk. */
 export type Walker = { at: Spot; facing: Facing; walked: number; moving: boolean; seated?: boolean };
 /** The founder's walk in one place: `go` walks to a spot and then does `then`; `put` stands it at a spot at once, facing away, as before
- *  a door; `turn` turns it where it stands; `sit` walks it to `side`, beside a desk chair, and sideways into the chair at `seat`, from
- *  where it gets up to `side` again when it walks on; `get` and `subscribe` follow where it is. */
+ *  a door; `turn` turns it where it stands; `sit` walks it beside a desk chair (to `left`, or as far on its right when that side is
+ *  nearer and free) and sideways into the chair at `seat`, getting up that side again when it walks on; `get` and `subscribe` follow
+ *  where it is. */
 export type Founder = {
+  /** On squares (an office), it stops on the free square nearest `to`. */
   go: (to: Spot, then?: () => void) => void;
   put: (to: Spot) => void;
   turn: (facing: Facing) => void;
-  sit: (seat: Spot, side: Spot) => void;
+  sit: (seat: Spot, left: Spot) => void;
   get: () => Walker | null;
   subscribe: (l: () => void) => () => void;
 };
@@ -68,6 +72,11 @@ export const notMine = (t: EventTarget | null) =>
     (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !!t.closest('[data-no-walk], [role="menu"]')));
 const sameFloor = (a: Floor, b: Floor) =>
   a === b || (a.cols === b.cols && a.rows === b.rows && a.cell === b.cell && a.free.every((v, i) => v === b.free[i]));
+/** The walk square by square to the free square nearest `to`, where it stops; null when there is none. */
+function squaresTo(floor: Floor, tile: number, from: Spot, to: Spot): Spot[] | null {
+  const end = nearestTile(floor, tile, to);
+  return (end && tilePath(floor, tile, from, end)) ?? pathTo(floor, from, to);
+}
 const standing = (at: Spot): Walker => ({ at, facing: 'down', walked: 0, moving: false });
 
 /** Where the founder last stood in each place, so a view drawn again keeps it there; another entry (another door) starts it there. */
@@ -112,7 +121,23 @@ function walkerOf() {
     const off = !freeAt(g.floor, m.at);
     if (off && (dir[0] || dir[1]) && !s.plan) s.plan = { path: [outOf(g.floor, m.at)] };
     let next: Walker;
-    if ((dir[0] || dir[1]) && !off) {
+    // Square by square, a held key plans the next square whenever the founder stands on one.
+    if (g.tile && (dir[0] || dir[1]) && !off && !s.plan?.path.length) {
+      const to = tileStep(g.floor, g.tile, m.at, dir);
+      const mid = nearestTile(g.floor, g.tile, m.at);
+      const on = mid && Math.hypot(mid[0] - m.at[0], mid[1] - m.at[1]) < 1e-6;
+      // Off a square's middle (out of a chair, in by the door), it goes on the way the key says, never back to a square behind it.
+      const ahead = (p: Spot) => (p[0] - m.at[0]) * dir[0] + (p[1] - m.at[1]) * dir[1] > 0;
+      if (!on && mid) s.plan = { path: [ahead(mid) || !to ? mid : to] };
+      else if (to) s.plan = { path: [to] };
+      else {
+        bump.current?.(m.at, dir, founder);
+        if (m.moving || m.facing !== facingOf(dir, m.facing)) s.me = { ...m, facing: facingOf(dir, m.facing), moving: false };
+        emit();
+        return;
+      }
+    }
+    if ((dir[0] || dir[1]) && !off && !g.tile) {
       s.plan = null;
       const at = step(g.floor, m.at, dir, reach(g.speed, dt, s.running));
       if (at === m.at) bump.current?.(m.at, dir, founder);
@@ -152,7 +177,7 @@ function walkerOf() {
       if (!s.ground || !s.me) return;
       // From a chair, or on the way into or out of one, out to its side first: the chair is not free floor.
       const from = freeAt(s.ground.floor, s.me.at) ? s.me.at : outOf(s.ground.floor, s.me.at);
-      const path = pathTo(s.ground.floor, from, to);
+      const path = s.ground.tile ? squaresTo(s.ground.floor, s.ground.tile, from, to) : pathTo(s.ground.floor, from, to);
       s.plan = path ? { path: from === s.me.at ? path : [from, ...path], then } : null;
       wake();
     },
@@ -167,13 +192,19 @@ function walkerOf() {
       s.me = { ...s.me, facing };
       emit();
     },
-    sit: (seat, side) => {
+    sit: (seat, left) => {
       if (s.me?.seated && s.me.at[0] === seat[0] && s.me.at[1] === seat[1]) return;
+      // In from the nearer side: `left`, or the same distance on the chair's right when that is free floor and closer.
+      const right: Spot = [2 * seat[0] - left[0], left[1]];
+      const me = s.me?.at;
+      const far = (p: Spot) => (me ? Math.hypot(p[0] - me[0], p[1] - me[1]) : 0);
+      const side = s.ground && freeAt(s.ground.floor, right) && far(right) < far(left) ? right : left;
       founder.go(side, () => {
         // From here on, a walk out of the chair goes back out this side.
         s.side = side;
         s.plan = {
-          path: [seat],
+          // From the square it stopped on, beside the chair and into it.
+          path: [side, seat],
           then: () => {
             if (!s.me) return;
             s.me = { ...s.me, facing: 'up', seated: true };
@@ -291,6 +322,7 @@ export function FounderDrawing({ founder, ground, label }: { founder: Founder; g
       row={look.row}
       flip={me.facing === 'right'}
       label={label ? { text: label, size: 8, halo: 2.5 } : undefined}
+      seeThrough
     />
   );
 }

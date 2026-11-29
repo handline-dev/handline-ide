@@ -2,7 +2,7 @@
 // the screen's own resolution, and the room's nearer pixels laid back over it in one small canvas as it moves.
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { Ground } from '#src/town/founder.tsx';
-import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
+import { NAME_HALO, NAME_INK, SEE_THROUGH } from '#src/town/palette.ts';
 import { depthByRow, frontPixels, OVER_CHAIR, type Box } from '#src/town/people.ts';
 import type { Spot } from '#src/town/walk.ts';
 import { Monitors } from '#src/town/monitors.tsx';
@@ -22,9 +22,9 @@ export function boxOn(ground: Ground, sheet: Sheet, [x, z]: Spot): Box {
   return { x: fx - w / 2, y: fy + ground.sprite - h, w, h };
 }
 
-/** Cell (`col`, `row`) of `sheet` standing at `at`, mirrored when `flip`, with whatever of the room stands nearer laid over it; `label`
- *  is drawn under the feet, as each agent's name is. `sit` draws it sitting in `chair` (`head`: how far down its cell the head
- *  starts), nothing of it under a seat `seat` metres high, covered only by its chair. */
+/** Cell (`col`, `row`) of `sheet` standing at `at`, mirrored when `flip`, with whatever of the room stands nearer laid over it, a wall
+ *  see-through when `seeThrough` (the founder); `label` is drawn under the feet, as each agent's name is. `sit` draws it sitting in
+ *  `chair` (`head`: how far down its cell the head starts), nothing of it under a seat `seat` metres high, covered only by its chair. */
 export function WalkingFigure({
   ground,
   sheet,
@@ -34,6 +34,7 @@ export function WalkingFigure({
   flip,
   label,
   sit,
+  seeThrough,
 }: {
   ground: Ground;
   sheet: Sheet;
@@ -43,6 +44,7 @@ export function WalkingFigure({
   flip: boolean;
   label?: { text: string; size: number; halo: number };
   sit?: Sitting;
+  seeThrough?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [x, z] = at;
@@ -68,8 +70,16 @@ export function WalkingFigure({
     const nearer = (i: number) => (sit ? ground.tags[pic.id[i]] === sit.chair : pic.depth[i] < depth(Math.floor(i / pic.w)));
     const covers = (i: number) => !under[pic.id[i]] && !moving.has(pic.id[i]) && nearer(i);
     const front = frontPixels(pic, { x: bx, y: by, w: bw, h: bh }, covers);
-    if (front) c.getContext('2d')?.putImageData(front.img, front.x - bx, front.y - by);
-  }, [ground, bx, by, bw, bh, x, z, sit]);
+    if (!front) return;
+    if (seeThrough) {
+      const { img } = front;
+      for (let k = 0; k < img.width * img.height; k++) {
+        const i = (front.y + Math.floor(k / img.width)) * pic.w + front.x + (k % img.width);
+        if (img.data[k * 4 + 3] && ground.walls[pic.id[i]]) img.data[k * 4 + 3] = Math.round(SEE_THROUGH * 255);
+      }
+    }
+    c.getContext('2d')?.putImageData(front.img, front.x - bx, front.y - by);
+  }, [ground, bx, by, bw, bh, x, z, sit, seeThrough]);
   const near = (ground.screens ?? []).filter((s) => {
     if (s.x >= bx + bw || s.x + s.w <= bx || s.y >= by + bh || s.y + s.h <= by) return false;
     const depth = depthByRow(ground.toPixel, ground.depthOf, x, z);

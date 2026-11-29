@@ -6,7 +6,7 @@ import { nearestFree, pathTo, type Floor, type Spot } from '#src/town/walk.ts';
 
 /** Where a person is: `id` names the place (room.ts seatName); `at` is where its figure is on the floor, `stand`
  *  the free floor it gets up to and sits down from. */
-export type Seat = { id: string; at: Spot; stand: Spot };
+export type Seat = { id: string; at: Spot; stand: Spot; sides?: Spot[] };
 /** The door from inside: `inside` the floor just within it, `out` the doorway, where one coming or going is behind the door. */
 export type Door = { inside: Spot; out: Spot };
 /** A person whose seat changed: from where to where, null for out of the door. */
@@ -15,13 +15,21 @@ export type Change = { key: string; from: Seat | null; to: Seat | null };
 /** How far in front of a sofa one stands up, clear of its front. */
 const SOFA_UP = 0.45;
 
-/** A seat and where one gets up to from it: out of a desk chair sideways, into the gap at the desk's left edge between two chairs; off a
- *  sofa forwards. */
+/** A seat and where one gets up to from it: out of a desk chair sideways, into the gap at the desk's left or right edge between two
+ *  chairs (`sides`, the nearer one taken on the way); off a sofa forwards. */
 export function seatOf(place: Place, floor: Floor): Seat {
   const at: Spot = [place.x, place.z];
-  const up: Spot = place.how === 'door' ? at : place.how === 'desk' ? [place.x - CHAIR_MID, place.z] : [place.x, place.z + SOFA_UP];
-  return { id: seatName(place), at, stand: nearestFree(floor, up) ?? up };
+  const free = (p: Spot) => nearestFree(floor, p) ?? p;
+  if (place.how === 'desk') {
+    const sides = [free([place.x - CHAIR_MID, place.z]), free([place.x + CHAIR_MID, place.z])];
+    return { id: seatName(place), at, stand: sides[0], sides };
+  }
+  const up: Spot = place.how === 'door' ? at : [place.x, place.z + SOFA_UP];
+  return { id: seatName(place), at, stand: free(up) };
 }
+
+const nearer = (seat: Pick<Seat, 'stand' | 'sides'>, to: Spot): Spot =>
+  (seat.sides ?? [seat.stand]).reduce((a, b) => (Math.hypot(b[0] - to[0], b[1] - to[1]) < Math.hypot(a[0] - to[0], a[1] - to[1]) ? b : a));
 
 /** Each placed person's seat, by key. */
 export const seatsOf = (room: Room, floor: Floor) => new Map(room.places.map((p) => [p.person.key, seatOf(p, floor)]));
@@ -38,8 +46,11 @@ export function changesOf(was: ReadonlyMap<string, Seat>, now: ReadonlyMap<strin
  *  way, down into the seat. A way the floor does not have is walked straight. */
 export function routeOf(floor: Floor, door: Door, from: Seat | null, to: Seat | null): Spot[] {
   const [a, b] = [from ?? { at: door.out, stand: door.inside }, to ?? { at: door.out, stand: door.inside }];
-  const way = pathTo(floor, a.stand, b.stand) ?? [b.stand];
-  const turns = [a.at, a.stand, ...way, b.at];
+  // Out of and into a desk chair by its side nearer the other end.
+  const up = nearer(a, b.at);
+  const down = nearer(b, up);
+  const way = pathTo(floor, up, down) ?? [down];
+  const turns = [a.at, up, ...way, b.at];
   return turns.filter((p, i) => i === 0 || p[0] !== turns[i - 1][0] || p[1] !== turns[i - 1][1]);
 }
 

@@ -59,19 +59,28 @@ describe('a person whose place changes', () => {
     const route = routeOf(now.floor, now.door, a.from, a.to);
     expect(route[0]).toEqual(a.from!.at);
     expect(route.at(-1)).toEqual(a.to!.at);
-    // Between getting up and sitting down every step is on free floor.
-    const [up, down] = [route.indexOf(a.from!.stand), route.lastIndexOf(a.to!.stand)];
-    expect(up).toBe(1);
-    expect(down).toBe(route.length - 2);
-    expect(steps(route.slice(up, down + 1)).every((p) => freeAt(now.floor, p))).toBe(true);
+    // Up by one side of the old chair, down by one side of the new, and every step between on free floor.
+    const side = (seat: Seat, p: Spot) => (seat.sides ?? [seat.stand]).some((q) => q[0] === p[0] && q[1] === p[1]);
+    expect(side(a.from!, route[1])).toBe(true);
+    expect(side(a.to!, route.at(-2)!)).toBe(true);
+    expect(steps(route.slice(1, -1)).every((p) => freeAt(now.floor, p))).toBe(true);
   });
 
-  it("gets up out of a desk chair sideways, into the free gap at the desk's left edge, and sits down the same way", () => {
+  it('gets into a desk chair by the side nearer where it comes from', () => {
+    const desk = [...now.seats.values()].find((s) => s.sides)!;
+    const [left, right] = desk.sides!;
+    const fromRight = { id: 'x', at: [right[0] + 2, right[1]] as Spot, stand: [right[0] + 2, right[1]] as Spot };
+    const fromLeft = { id: 'y', at: [left[0] - 2, left[1]] as Spot, stand: [left[0] - 2, left[1]] as Spot };
+    expect(routeOf(now.floor, now.door, fromRight, desk).at(-2)).toEqual(right);
+    expect(routeOf(now.floor, now.door, fromLeft, desk).at(-2)).toEqual(left);
+  });
+
+  it("gets up out of a desk chair sideways, into the free gap at the desk's left or right edge", () => {
     for (const seat of now.seats.values()) {
-      // A sofa's sitter gets up forwards; one standing by the door does not get up.
-      if (Math.abs(seat.stand[1] - seat.at[1]) > 0.1 || seat.stand[0] === seat.at[0]) continue;
-      expect(seat.stand[0]).toBeLessThan(seat.at[0] - 0.2);
-      expect(freeAt(now.floor, seat.stand)).toBe(true);
+      if (!seat.sides) continue;
+      expect(seat.sides[0][0]).toBeLessThan(seat.at[0] - 0.2);
+      expect(seat.sides[1][0]).toBeGreaterThan(seat.at[0] + 0.2);
+      for (const p of seat.sides) expect(freeAt(now.floor, p)).toBe(true);
     }
     expect([...now.seats.values()].filter((s) => Math.abs(s.stand[1] - s.at[1]) <= 0.1)).not.toHaveLength(0);
   });

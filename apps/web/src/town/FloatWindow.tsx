@@ -15,6 +15,7 @@ export function FloatWindow({
   bounds,
   docks,
   focus,
+  held,
   onFocus,
   dispatch,
   iconFor,
@@ -27,6 +28,8 @@ export function FloatWindow({
   /** The docks' shares of the town's width, left and right, so it is drawn between them as the town resizes. */
   docks: { left: number; right: number };
   focus: string;
+  /** The pane with the keys, none while the town's tab has not got them. */
+  held: string;
   onFocus: (pane: string) => void;
   dispatch: Dispatch;
   iconFor: IconFor;
@@ -83,8 +86,10 @@ export function FloatWindow({
         width: wide,
         left: `clamp(${lo}, ${f.x * 100}%, max(${lo}, calc(${hi} - ${f.w}px)))`,
         maxWidth: `calc(${hi} - ${lo})`,
+        top: GAP,
+        bottom: GAP,
       }}
-      className="absolute inset-y-4 z-20 flex overflow-hidden rounded-md border border-border bg-bg shadow-xl"
+      className="absolute z-20 flex overflow-hidden rounded-md border border-border bg-bg shadow-xl"
     >
       <Workspace
         root={f.root}
@@ -93,7 +98,7 @@ export function FloatWindow({
         onFocus={onFocus}
         dispatch={dispatch}
         reopenClosed={() => {}}
-        quiet={!holds(f.root, focus)}
+        quiet={!holds(f.root, held)}
         iconFor={iconFor}
         grip={(pane) => {
           if (!single) return grip(pane);

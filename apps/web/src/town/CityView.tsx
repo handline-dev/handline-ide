@@ -1,4 +1,4 @@
-// The city drawn as the offices are (street.ts builds it, scene3d.ts and shade.ts draw it), smaller than an office. The wheel, the corner
+// The city drawn as the offices are (street.ts builds it, live.ts draws it), smaller than an office. The wheel, the corner
 // buttons and M zoom it between the whole town in the pane and the close-up, where the view follows the founder (camera.tsx). Each
 // building has its name on its sign and its counts beside it (Signs.tsx); a click on one walks the founder to its door, which opens, and
 // in, as walking up into a door does; a click on the street walks there. A double click, any click with the whole town in view, and a
@@ -10,7 +10,8 @@ import { afterModals } from '#src/ui/backCloses.ts';
 import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.tsx';
 import { HQ, SITE, type City } from '#src/town/city.ts';
 import { CityControls } from '#src/town/CityControls.tsx';
-import { useDrawn } from '#src/town/cityPicture.ts';
+import { useCity } from '#src/town/cityPicture.ts';
+import { CityCanvas } from '#src/town/CityCanvas.tsx';
 import { Find } from '#src/town/Find.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 import type { Found } from '#src/town/find.ts';
@@ -63,7 +64,10 @@ export function CityView({
   /** A new team was made at the building site: its name. */
   onMade: (name: string) => void;
 }) {
-  const drawn = useDrawn(city, cars);
+  const town = useCity(city, cars);
+  // The camera stands across from the founder: drawn from where it stands now, from by the door before the founder is out.
+  const [eye, setEye] = useState<number | null>(null);
+  const drawn = town.at(eye ?? town.start);
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [pw, ph] = useSize(pane, (el) => [el.clientWidth, el.clientHeight] as const, [0, 0] as const);
   const walk = useMemo(() => {
@@ -99,6 +103,8 @@ export function CityView({
     const door = dz < 0 && drawn.doors.find((d) => atDoor(d, at));
     if (door) enter(f, door);
   });
+  const now = useFounder(founder, (me) => (me ? town.eyeOf(me.at[0]) : town.start));
+  if (now !== eye) setEye(now);
   const { camera, level, scale, can, whole } = useCamera(founder, walk, [drawn.w, drawn.h], [pw, ph]);
   useWheelZoom(pane, camera);
   const field = useRef<HTMLInputElement>(null);
@@ -147,18 +153,19 @@ export function CityView({
   return (
     <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden">
       <Placed camera={camera}>
+        <CityCanvas town={town} drawn={drawn} founder={founder} door={way && doorway ? doorway : null} scale={scale} />
         <svg
           width={drawn.w * scale}
           height={drawn.h * scale}
           viewBox={`0 0 ${drawn.w} ${drawn.h}`}
+          className="relative"
           role="img"
           aria-label="Your team as a city"
         >
-          <image
-            href={drawn.url}
+          <rect
             width={drawn.w}
             height={drawn.h}
-            style={{ imageRendering: 'pixelated' }}
+            fill="transparent"
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
               sought.current = null;

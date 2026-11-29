@@ -3,7 +3,7 @@
 // picture). Each tab bar is the app's own (Workspace.tsx). A tab, a link or a whole bar (its handle, layout/paneGrip.tsx) let go on open
 // space floats there; on the picture's left or right edge it docks there; on another bar it joins it. The handle's menu does the same.
 import { AnimatePresence, motion } from 'framer-motion';
-import { AppWindow, PanelLeft, PanelRight } from 'lucide-react';
+import { AppWindow, PanelLeft, PanelRight, Pin, PinOff, X } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -17,17 +17,19 @@ import {
 } from 'react';
 import { Workspace, type Grip, type IconFor } from '#src/Workspace.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
-import { useOpensOver } from '#src/layout/openTab.tsx';
+import { PaneFocused, useOpensOver } from '#src/layout/openTab.tsx';
 import { PANE_PLACE, type At, type PaneDrop } from '#src/layout/paneGrip.tsx';
 import { holds, panes, stepRatio, type Action, type Pane } from '#src/layout/tree.ts';
 import { spring } from '#src/motion.ts';
 import { DROP_AREA, isTabDrag, readTabDrag, showBox, showZone, sideAt } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
-import { MenuItem } from '#src/ui/Menu.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { boundsIn, clearLeft, GAP } from '#src/town/clear.ts';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
-import { stepTown } from '#src/town/history.ts';
+import { stepTown, useTownFull } from '#src/town/history.ts';
+import { createStore } from '#src/persist/store.ts';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
 import {
   DOCKS_MOST,
@@ -52,7 +54,7 @@ import {
 const CLOSES = 0.18;
 const SCENE = 'scene';
 
-/** `pin` keeps something in a tab bar docked on the left, beside the picture; `shows` says whether a tab bar has it on top, `keeps`
+/** `pin` keeps something in a tab bar docked on the right, beside the picture; `shows` says whether a tab bar has it on top, `keeps`
  *  whether one holds it at all, the nearby window aside; `narrow`: the town is as narrow as a phone; `near` puts what the founder
  *  stands beside in the nearby window (none takes it away), and `nearShows` is what that window shows. */
 type Shown = {
@@ -108,18 +110,39 @@ const MOVES: { to: Place; label: string; icon: ReactNode }[] = [
   { to: 'float', label: 'Float', icon: <AppWindow size={14} /> },
 ];
 
-/** The menu of where a tab bar can go from `at` (its dock's side, or floating); none when nowhere (a phone's sheet). */
-function moveMenu(at: Place, narrow: boolean, go: (to: Place) => void): ReactNode {
+/** The handle's menu: Close, then where the tab bar can go from `at` (its dock's side, or floating). */
+function barMenu(at: Place, narrow: boolean, go: (to: Place) => void, close: () => void): ReactNode {
   const moves = MOVES.filter((m) => m.to !== at && !(narrow && m.to !== 'right'));
-  if (!moves.length) return undefined;
-  return moves.map((m) => (
-    <MenuItem key={m.to} icon={m.icon} onClick={() => go(m.to)}>
-      {m.label}
-    </MenuItem>
-  ));
+  return (
+    <>
+      <MenuItem icon={<X size={14} />} onClick={close}>
+        Close
+      </MenuItem>
+      {moves.length > 0 && <MenuSeparator />}
+      {moves.map((m) => (
+        <MenuItem key={m.to} icon={m.icon} onClick={() => go(m.to)}>
+          {m.label}
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
+/** A floating tab bar's pin docks it on the right, where it stays as the founder walks; a docked one's lets it float again. */
+function PinButton({ at, go }: { at: Place; go: (to: Place) => void }) {
+  const docked = at !== 'float';
+  return (
+    <IconButton label={docked ? 'Unpin' : 'Pin to the side'} onClick={() => go(docked ? 'float' : 'right')}>
+      {docked ? <PinOff size={14} /> : <Pin size={14} />}
+    </IconButton>
+  );
 }
 
 type SetWindows = (next: Windows | ((v: Windows) => Windows)) => void;
+
+const townKeys = createStore(false);
+/** Whether one of the town's tab bars has the keys: the app's own tab bars leave them to it. */
+export const useTownKeys = townKeys.useValue;
 
 /** `windows`: the town's windows and their setter, kept by the town with where it is (history.ts). */
 export function TownWindows({
@@ -134,7 +157,14 @@ export function TownWindows({
   // The pane last clicked, or the thing last brought up; the keys go to it while it is there, else to the first pane (focusIn).
   const [chosen, setChosen] = useState('');
   const [want, setWant] = useState<string | null>(null);
+  // In its tab, the town's tab bars take the keys only while that tab's pane has them.
+  const keys = useContext(PaneFocused);
   const focus = (want && paneShowing(kept(w), want)?.id) || focusIn(w, chosen);
+  const held = keys ? focus : '';
+  useEffect(() => {
+    townKeys.set(!!held);
+    return () => townKeys.set(false);
+  }, [held]);
   const setFocus = (pane: string) => {
     setChosen(pane);
     setWant(null);
@@ -177,8 +207,8 @@ export function TownWindows({
     narrow
       ? act({ type: 'show', opens, title, pane: sideOf(w, focus) ? focus : undefined })
       : act({ type: 'show', opens, title, pane: focus, at: spot() });
-  // What opens from outside a tab bar while the town is up (the status row's bell) opens here, not behind it.
-  useOpensOver((opens) => open(opens, labelOf(opens)));
+  // What opens from outside a tab bar while the town covers the app (the status row's bell) opens here, not behind it.
+  useOpensOver((opens) => open(opens, labelOf(opens)), useTownFull());
   /** The box on screen of a float let go at `at`, its handle under the pointer if there is room, beside the other floats but the one
    *  named `except` (the float a tab bar's last tabs leave). */
   const floatBox = (at: At, except?: string) => {
@@ -210,12 +240,15 @@ export function TownWindows({
     else if (!narrow) act({ type: 'float', what: all(pane), x: spot() });
   };
   const keyed = (pane: Pane) => (k: string) => send(pane)(k === 'ArrowLeft' ? 'left' : k === 'ArrowRight' ? 'right' : 'float');
+  const close = (pane: Pane) => () =>
+    pane.tabs.forEach((t) => act({ type: 'tree', action: { type: 'closeTab', pane: pane.id, tab: t.id } }));
   const gripOf = (pane: Pane, at: Place, moved?: () => void) => ({
     onDrop: (drop: PaneDrop | null, to: At) => placed(pane, drop, to, moved),
     onKey: keyed(pane),
     hint: HINT,
     floatBox,
-    menu: moveMenu(at, narrow, send(pane)),
+    menu: barMenu(at, narrow, send(pane), close(pane)),
+    extra: narrow ? undefined : <PinButton at={at} go={send(pane)} />,
   });
   const dockGrip: Grip = (pane) => gripOf(pane, sideOf(w, pane.id) ?? 'right');
   const tree = (a: Action) => act({ type: 'tree', action: a });
@@ -245,7 +278,8 @@ export function TownWindows({
       <motion.div
         key={side}
         data-no-walk
-        initial={{ [size]: 0, opacity: 0 }}
+        // A docked bar is there at once, at its width.
+        initial={false}
         animate={{ [size]: `${shareOf(side) * 100}%`, [across]: '100%', opacity: 1 }}
         exit={{ [size]: 0, opacity: 0 }}
         transition={drag?.side === side ? { duration: 0 } : spring}
@@ -258,7 +292,7 @@ export function TownWindows({
           onFocus={setFocus}
           dispatch={tree}
           reopenClosed={() => {}}
-          quiet={!holds(root, focus)}
+          quiet={!holds(root, held)}
           grip={dockGrip}
           iconFor={iconFor}
         />
@@ -286,10 +320,10 @@ export function TownWindows({
     );
   };
   const pin = (opens: string, title: string) => {
-    const left = w.docks.left && panes(w.docks.left)[0];
+    const right = w.docks.right && panes(w.docks.right)[0];
     if (narrow || paneShowing(kept(w), opens)) return open(opens, title);
-    if (left) return act({ type: 'show', opens, title, pane: left.id });
-    act({ type: 'dock', what: { opens, title }, side: 'left' });
+    if (right) return act({ type: 'show', opens, title, pane: right.id });
+    act({ type: 'dock', what: { opens, title }, side: 'right' });
   };
   const shown: Shown = {
     show: open,
@@ -336,6 +370,7 @@ export function TownWindows({
               bounds={() => boundsOf(f.id)}
               docks={docks}
               focus={focus}
+              held={held}
               onFocus={(pane) => {
                 setFocus(pane);
                 act({ type: 'raise', float: f.id });

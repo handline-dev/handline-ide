@@ -39,6 +39,8 @@ export type GripProps = {
   floatBox?: (at: At) => { left: number; top: number; width: number; height: number };
   /** The items a click or a right-click on the handle opens. */
   menu?: ReactNode;
+  /** Buttons the tab bar shows before its split button, for where it is (the town's pin). */
+  extra?: ReactNode;
 };
 
 /** The shown tab's title under the pointer while a docked tab bar is carried: a plain element, as the tab drag's own picture is. */

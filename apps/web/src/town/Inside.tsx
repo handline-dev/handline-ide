@@ -1,38 +1,34 @@
 // A workspace's office, shown when its building is clicked: a 3D room drawn as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), drawn
 // at one size filling the pane, the view following the founder. The founder walks in it (founder.tsx): a click on the floor walks there,
 // on a person, desk, its papers or the founder's desk walks there, and standing beside it opens its chat, its tasks or the decisions in
-// the nearby window (NearWindow.tsx); on the empty desk hires; on the floor plan picks compact or roomy (PlanBoard.tsx); the dice in the
-// bar rolls another arrangement (layout.ts). Targets.tsx lays these over the picture; Marks.tsx, monitors.tsx. The door opens when walked
+// the nearby window (NearWindow.tsx); on the empty desk hires. The town's bar names the office, whose menu picks its layout (RoomMenu.tsx,
+// layout.ts). Targets.tsx lays these over the picture; Marks.tsx, monitors.tsx. The door opens when walked
 // into or clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
-import { Dices } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
-import { useTownShown } from '#src/town/Windows.tsx';
-import { THROUGH } from '#src/town/palette.ts';
+import { SEE_THROUGH, THROUGH } from '#src/town/palette.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
-import { useWalker, type Founder } from '#src/town/founder.tsx';
+import { useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
-import { useDrawn } from '#src/town/office.ts';
+import { useOffice } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { Monitors, MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks } from '#src/town/crowd.ts';
-import { useFollow } from '#src/town/pan.ts';
-import { TeamName } from '#src/town/TeamName.tsx';
+import { useFollow, type Lean } from '#src/town/pan.ts';
+import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
+import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
 import { Bubbles, JoinOutline, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
 import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
-import { thingsOf } from '#src/town/near.ts';
+import { squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
-import { PlanBoard, useDensity } from '#src/town/PlanBoard.tsx';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { IconButton } from '#src/ui/IconButton.tsx';
+import { FloorCursor, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
-/** How much of the front wall shows while a person reaches into it. */
-const SEE_THROUGH = 0.4;
 
 /** The pane's size, kept as it resizes. */
 function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
@@ -58,32 +54,42 @@ export function Inside({
   cameIn: boolean;
   onBack: () => void;
 }) {
-  const { show } = useTownShown();
   const [pane, [pw, ph]] = useSize();
   const crowd = useCrowd();
-  // One size whatever the room, grown only so the room covers the pane edge to edge; a room bigger than the pane follows the founder. One
-  // walking to its desk sits before its screen lights.
+  // One size whatever the room or the pane: a room smaller than the pane sits in its middle, a bigger one follows the founder. One walking
+  // to its desk sits before its screen lights.
   const [density, setDensity] = useDensity(house.key);
   const [layout, reroll] = useLayout(house.key, density === 'roomy' && hasMeeting(house.people.length));
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
-  const drawn = useDrawn(useSteady(house), useToDesks(crowd), density, layout);
-  usePlaced(crowd, drawn?.stage ?? null);
-  const scale = drawn ? Math.max(OFFICE_SCALE, pw / drawn.w, ph / drawn.h) : OFFICE_SCALE;
+  const office = useOffice(useSteady(house), useToDesks(crowd), density, layout);
+  // The camera stands across from the founder: drawn from the place nearest it, the one by the door before the founder is in.
+  const [stop, setStop] = useState<number | null>(null);
+  const drawn = office.at(stop ?? office.start);
+  usePlaced(crowd, drawn.stage);
+  const { zoom, step } = useOfficeZoom(pane);
+  const scale = OFFICE_SCALE * zoom;
+  const cursor = useFloorCursor(drawn.ground);
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
   const [swing, setSwing] = useState<{ way: Way; from?: FloorSpot; out?: boolean; crowd?: boolean } | null>(
     cameIn ? { way: 'shut' } : null,
   );
-  const founder = useWalker(drawn?.ground ?? null, house.key, ([x, z], [, dz]) => {
-    const entry = drawn?.ground.entry;
-    if (!swing && entry && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z > entry[1]) setSwing({ way: 'open', from: [x, z], out: true });
+  const founder = useWalker(drawn.ground, house.key, ([x, z], [, dz]) => {
+    const entry = drawn.ground.entry;
+    if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
+  const now = useFounder(founder, (me) => (me ? office.stopOf(me.at[0]) : office.start));
+  if (now !== stop) setStop(now);
+  // Come in by the door, the founder faces into the room while it swings shut.
+  useEffect(() => {
+    if (cameIn) founder.turn('up');
+  }, [cameIn, founder]);
   // One whose task is finished celebrates a few seconds.
   const cheers = useCheers();
   // The front wall goes see-through while a person reaches into it.
   const seeThrough = useSeeThrough(drawn, founder, crowd);
   // The door opens for whoever comes near it once it is free, and shuts when nobody is near.
-  const through = useThroughDoor(crowd, drawn?.stage.door);
+  const through = useThroughDoor(crowd, drawn.stage.door);
   // What a click last sent the founder to: on a spot two things share, the nearby window shows that one.
   const [sought, setSought] = useState<Sought | null>(null);
   const seek = (key: string) => setSought((was) => ({ key, click: (was?.click ?? 0) + 1 }));
@@ -96,48 +102,31 @@ export function Inside({
   else if (!through && swing?.crowd && swing.way === 'open') setSwing({ way: 'shut', out: swing.out, crowd: true });
   // How each moves and what its screen shows, from the newest people: the drawing is not made again for it.
   const motions = new Map(house.people.map((p) => [p.key, p.motion ?? null]));
-  const decisions = house.decisions.length;
 
   /** Walks out of the door: up to it, then, once nobody else swings it, it opens and the founder goes back to the city. */
   const goOut = () => {
-    const entry = drawn?.ground.entry;
-    if (entry) founder.go(entry, () => setLeaving(founder.get()?.at ?? entry));
+    const entry = drawn.ground.entry;
+    founder.go(entry, () => setLeaving(founder.get()?.at ?? entry));
   };
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-2 text-sm">
-        <button type="button" onClick={onBack} className="rounded-md px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg">
-          ← Town
+      <InBar side="left">
+        <button type="button" onClick={onBack} className="rounded-md px-1 text-muted hover:bg-hover hover:text-fg">
+          Town
         </button>
-        <TeamName team={house.key} name={house.name} fixed={house.hq} />
-        <span className="truncate text-xs text-muted">
-          {house.working ? `${house.working} of ${house.people.length} at work` : 'Lights off'}
-        </span>
-        <span className="flex-1" />
-        {!house.hq && (
-          <IconButton label="Another layout" onClick={reroll}>
-            <Dices size={16} />
-          </IconButton>
-        )}
-        <button
-          type="button"
-          onClick={() => show(DESK.opens, DESK.title)}
-          className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg"
-        >
-          Decisions
-          {decisions > 0 && <span className="rounded-full bg-danger px-1.5 text-xs font-medium text-accent-fg">{decisions}</span>}
-        </button>
-      </div>
+        <span className="text-muted">›</span>
+        <RoomMenu team={house.key} name={house.name} fixed={house.hq} density={density} onDensity={setDensity} onReroll={reroll} />
+      </InBar>
       <div className="relative flex min-h-0 flex-1">
         <Followed
           pane={pane}
           founder={founder}
-          room={drawn && { w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel }}
+          room={{ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean }}
           size={[pw, ph]}
           scale={scale}
         >
-          {drawn && pw > 0 && (
+          {pw > 0 && (
             <>
               <MotionsOf value={motions}>
                 <svg
@@ -153,12 +142,14 @@ export function Inside({
                     width={drawn.w}
                     height={drawn.h}
                     style={PIXEL}
+                    onPointerMove={(e) => cursor.over(...pictureAt(e))}
+                    onPointerLeave={cursor.out}
                     onClick={(e) => {
-                      const r = e.currentTarget.getBoundingClientRect();
                       setSought(null);
-                      founder.go(drawn.ground.toFloor((e.clientX - r.left) / scale, (e.clientY - r.top) / scale));
+                      founder.go(drawn.ground.toFloor(...pictureAt(e)));
                     }}
                   />
+                  <FloorCursor at={cursor.at} />
                   <Monitors screens={drawn.screens} />
                   {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
                   <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />
@@ -187,26 +178,29 @@ export function Inside({
                 </svg>
               </MotionsOf>
               <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />
-              {drawn.cast.board && (
-                <PlanBoard board={drawn.cast.board} scale={scale} founder={founder} density={density} onDensity={setDensity} />
-              )}
             </>
           )}
         </Followed>
-        {drawn && (
-          <NearWindow
-            founder={founder}
-            things={thingsOf(drawn.cast, house.people, DESK)}
-            rows={figuresOf(drawn.stage.people)}
-            sought={sought}
-          />
-        )}
+        <ZoomButtons zoom={zoom} step={step} />
+        <NearWindow
+          founder={founder}
+          things={thingsOf(drawn.cast, house.people, DESK, squareOf(drawn.ground))}
+          rows={figuresOf(drawn.stage.people)}
+          sought={sought}
+        />
       </div>
     </div>
   );
 }
 
-type Room = { w: number; h: number; toPixel: (x: number, y: number, z: number) => [number, number] };
+/** The picture pixel under the pointer, through the pane's pan and the picture's lean. */
+function pictureAt(e: React.MouseEvent<SVGElement>): [number, number] {
+  const m = e.currentTarget.ownerSVGElement?.getScreenCTM()?.inverse();
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+  return [p.x, p.y];
+}
+
+type Room = { w: number; h: number; toPixel: (x: number, y: number, z: number) => [number, number]; lean: Lean };
 
 /** The pane, with the room placed where the founder's walk has it; only this draws again at each step. */
 function Followed(props: {
@@ -218,7 +212,9 @@ function Followed(props: {
   children: ReactNode;
 }) {
   const { pane, founder, room, size, scale } = props;
-  const at = useFollow(founder, room?.toPixel ?? null, room ? [room.w, room.h] : [0, 0], size, scale);
+  const { at, d } = useFollow(founder, room?.toPixel ?? null, room ? [room.w, room.h] : [0, 0], size, scale, room?.lean ?? null);
+  // The rows lean across as the camera moves on: a + b y pixels per metre (view.ts), here in screen pixels.
+  const [a, b] = room?.lean.side ?? [0, 0];
   return (
     <div
       ref={pane}
@@ -231,8 +227,12 @@ function Followed(props: {
     >
       {room && (
         <div
-          className="absolute top-0 left-0"
-          style={{ width: room.w * scale, height: room.h * scale, transform: `translate(${at[0]}px, ${at[1]}px)` }}
+          className="absolute top-0 left-0 origin-top-left"
+          style={{
+            width: room.w * scale,
+            height: room.h * scale,
+            transform: `translate(${at[0]}px, ${at[1]}px) matrix(1, 0, ${d * b}, 1, ${d * a * scale}, 0)`,
+          }}
         >
           {props.children}
         </div>

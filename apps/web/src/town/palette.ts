@@ -26,6 +26,8 @@ export const SIGN_INK = css([244, 239, 226]);
 export const SIGN_PLATE = css([58, 62, 72]);
 /** What shows through an open door, a building's from the street or an office's: the dark beyond it. */
 export const THROUGH = css([58, 50, 46]);
+/** How much of a wall shows where it hides the founder or a person reaching into the front wall. */
+export const SEE_THROUGH = 0.4;
 
 export const KIND_COLOUR: Record<Kind, RGB> = {
   floor: [226, 176, 124],

@@ -11,7 +11,7 @@ import type { Entry } from '#src/palette/places.tsx';
 import { useSections } from '#src/palette/sections.tsx';
 import { closePalette, togglePalette, usePaletteOpen } from '#src/palette/store.ts';
 import { useSettingsOpen } from '#src/settings/open.ts';
-import { useTownOpen } from '#src/town/history.ts';
+import { useTownFull } from '#src/town/history.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { MAC } from '#src/ui/keys.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -33,8 +33,8 @@ function Layer() {
 export function PaletteHost() {
   const open = usePaletteOpen();
   const narrow = useNarrow();
-  // Settings and the town cover the workspace the palette goes about in (and its Search row): the key rests under them.
-  const town = useTownOpen();
+  // Settings and the town in full screen cover the workspace the palette goes about in (and its Search row): the key rests under them.
+  const town = useTownFull();
   const settings = useSettingsOpen();
   const covered = town || settings;
   useEffect(() => {

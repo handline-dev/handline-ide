@@ -3,7 +3,7 @@ import { MAC, primaryMod } from '#src/ui/keys.ts';
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
 import { useTabKeys } from '#src/layout/tabKeys.ts';
 import { useAgents, useNameOf, useWrite } from '@handline/app-data';
-import { goPage, setShownWorkspace, type How } from '#src/layout/openTab.tsx';
+import { PaneFocused, setShownWorkspace, type How } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
@@ -75,13 +75,7 @@ function EmptyTab({ onPick }: { onPick: (kind: string) => void }) {
       <p className="text-sm text-muted">Open in this tab</p>
       <div className="flex w-60 flex-col gap-2">
         {[...pages, ...choices.filter((c) => c.kind !== 'tasks')].map((k) => (
-          <Button
-            key={k.kind}
-            variant="soft"
-            size="lg"
-            className="justify-start"
-            onClick={() => (k.kind === 'town' ? goPage(k.kind, k.label) : onPick(k.kind))}
-          >
+          <Button key={k.kind} variant="soft" size="lg" className="justify-start" onClick={() => onPick(k.kind)}>
             {k.icon}
             {k.label}
           </Button>
@@ -221,6 +215,7 @@ function PaneView({
             onTabDragStart={(tab, tabs, e) => startTabDrag(e, { move: { pane: pane.id, tab, tabs } })}
           />
         </div>
+        {grip(pane).extra}
         <SplitButton
           onSplit={(edge) => dispatch({ type: 'split', pane: pane.id, edge })}
           onClose={
@@ -234,13 +229,15 @@ function PaneView({
         />
       </div>
       <div ref={body} {...{ [PANE_BODY]: pane.id }} className="relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
-        <TabBody
-          tab={current}
-          cluster={there}
-          who={who}
-          onOpen={(opens, how) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, pane.id, opens, how)}
-          onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
-        />
+        <PaneFocused.Provider value={focused || root.kind === 'pane'}>
+          <TabBody
+            tab={current}
+            cluster={there}
+            who={who}
+            onOpen={(opens, how) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, pane.id, opens, how)}
+            onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
+          />
+        </PaneFocused.Provider>
         {current && !current.opens && (
           <EmptyTab
             onPick={(kind) =>

@@ -65,6 +65,12 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
     if (n && !shows(n.opens)) show(n.opens, n.title);
   });
   const key = pinned ? near.key : null;
+  // A tab bar that held it closed beside it shuts the window too, so a Close does not bring it straight back.
+  const [held, setHeld] = useState(key);
+  if (held !== key) {
+    setHeld(key);
+    if (held && !key && held === near?.key) setShut(held);
+  }
   useEffect(() => {
     if (key) bringUp(key);
   }, [key]);

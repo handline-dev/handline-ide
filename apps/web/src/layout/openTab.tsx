@@ -22,6 +22,8 @@ export const SHORTCUT: Partial<Record<Gesture, string>> = { tab: MAC ? '⌘ clic
 
 /** The pane a view sits in opens tabs next to itself; set by the workspace around each pane. */
 export const PaneOpen = createContext<Open | null>(null);
+/** Whether the pane a view is drawn in has the keys; true outside a pane. */
+export const PaneFocused = createContext(true);
 /** Moves the tab a view is drawn in to `opens` in place (same tab, a Back step); null outside a pane. */
 export const TabRoute = createContext<((opens: string) => void) | null>(null);
 
@@ -32,19 +34,20 @@ export const setShownWorkspace = (open: Open) => {
   shown = open;
 };
 let over: Open[] = [];
-/** While mounted, what opens from outside a pane opens through `open` (the latest given), not in the workspace under it. */
-export function useOpensOver(open: Open) {
+/** While mounted and `on`, what opens from outside a pane opens through `open` (the latest given), not in the workspace under it. */
+export function useOpensOver(open: Open, on = true) {
   const latest = useRef(open);
   useEffect(() => {
     latest.current = open;
   });
   useEffect(() => {
+    if (!on) return;
     const mine: Open = (opens, how) => latest.current(opens, how);
     over = [...over, mine];
     return () => {
       over = over.filter((o) => o !== mine);
     };
-  }, []);
+  }, [on]);
 }
 
 /** Brings up an app page (Usage, Settings…) in place of what is on screen, as the sidebar's page items do; set once by the app. */

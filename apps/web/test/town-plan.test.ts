@@ -3,7 +3,8 @@ import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { LAYOUTS, layoutOf, rerolled } from '#src/town/layout.ts';
 import { hasMeeting, planOf } from '#src/town/plan.ts';
-import { PLAN_BOARD, seatName, type Room } from '#src/town/room.ts';
+import { HIRE_DESK, MY_DESK, seatName, type Room } from '#src/town/room.ts';
+import { fittedRoom } from '#src/town/fit.ts';
 import { floorOf, nearestFree, type Floor, type Spot } from '#src/town/walk.ts';
 
 const person = (key: string, activity: Activity, cached = false): Person => ({
@@ -53,16 +54,6 @@ function walkable(room: Room, label: string) {
   expect(entry, `door, ${label}`).not.toBeNull();
   const seen = reached(floor, entry!);
   const way = (spot: Spot | null) => spot && seen[Math.floor(spot[1] / floor.cell) * floor.cols + Math.floor(spot[0] / floor.cell)];
-  // Beside the floor plan, where the layout is picked: right of it, or left of it in a mirrored office.
-  const stand = room.blocks.filter((b) => b.tag === PLAN_BOARD);
-  const sides: Spot[] = [
-    [Math.max(...stand.map((b) => b.to[0])) + 0.2, Math.max(...stand.map((b) => b.to[2])) + 0.2],
-    [Math.min(...stand.map((b) => b.from[0])) - 0.2, Math.max(...stand.map((b) => b.to[2])) + 0.2],
-  ];
-  expect(
-    sides.some((s) => way(nearestFree(floor, s)) === 1),
-    `board, ${label}`,
-  ).toBe(true);
   for (const p of room.places) {
     const goal = nearestFree(floor, [p.x, p.z]);
     const near = goal && Math.hypot(goal[0] - p.x, goal[1] - p.z) < 0.5;
@@ -75,26 +66,25 @@ describe('planOf', () => {
     for (let n = 1; n <= 24; n++)
       for (const activity of ['working', 'resting'] as const)
         for (const density of ['roomy', 'compact'] as const)
-          walkable(planOf(team(n, activity), new Set(), layoutOf(0), density), `${density} team of ${n}`);
+          walkable(fittedRoom(team(n, activity), new Set(), density), `${density} team of ${n}`);
   });
 
-  it('keeps a compact office to the team rooms, hall and lounge, no deeper than a roomy one', () => {
-    for (const n of [1, 3, 12, 24]) {
-      const [compact, roomy] = [planOf(team(n), new Set(), layoutOf(0), 'compact'), planOf(team(n))];
-      const kinds = (r: typeof roomy) => r.blocks.map((b) => b.part ?? '');
-      expect(kinds(compact).some((k) => k.startsWith('glass:meeting') || k.startsWith('seat:') || k.startsWith('printer'))).toBe(false);
-      expect(kinds(compact).some((k) => k.startsWith('counter:'))).toBe(true);
-      expect(compact.d).toBeLessThanOrEqual(roomy.d);
-      expect(compact.places.length).toBe(roomy.places.length);
+  it('lays a compact office out as one box: a desk for each agent and one to hire at, a sofa seat for each one resting, no rooms', () => {
+    for (const n of [1, 5, 12]) {
+      const room = fittedRoom(team(n, 'resting'), new Set(), 'compact');
+      const tags = room.blocks.map((b) => b.tag ?? '');
+      expect(tags.filter((t) => t.startsWith('desk:') && t !== MY_DESK && t !== HIRE_DESK && !t.includes('papers'))).toHaveLength(n);
+      expect(tags).toContain(HIRE_DESK);
+      expect(room.places.filter((p) => p.how === 'sofa')).toHaveLength(n);
+      expect(room.blocks.some((b) => b.part?.startsWith('glass:meeting'))).toBe(false);
     }
   });
 
-  it('keeps every desk and sofa seat in reach in every layout, roomy or compact', () => {
+  it('keeps every desk and sofa seat in reach in every roomy layout', () => {
     for (let k = 0; k < LAYOUTS; k++)
       for (const n of [1, 6, 12])
         for (const activity of ['working', 'resting'] as const)
-          for (const density of ['roomy', 'compact'] as const)
-            walkable(planOf(team(n, activity), new Set(), layoutOf(k), density), `${density} layout ${k}, team of ${n}`);
+          walkable(planOf(team(n, activity), new Set(), layoutOf(k)), `layout ${k}, team of ${n}`);
   });
 
   it('rolls an office that looks different each time, over all of those', () => {

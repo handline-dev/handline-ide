@@ -1,0 +1,197 @@
+// A room drawn live: its scene built once, then drawn again by the graphics card wherever the camera stands and shaded into pixel art
+// there, onto a canvas or for reading back. Nothing is kept per camera place.
+import * as THREE from 'three';
+import type { Room } from '#src/town/room.ts';
+import { sceneOf, targetOf, type Meta, type Pass } from '#src/town/scene3d.ts';
+import { FLAT_KINDS, type Picture } from '#src/town/shade.ts';
+import type { Box } from '#src/town/people.ts';
+import type { View } from '#src/town/view.ts';
+
+/** Pixel art on the graphics card: light in three steps, a dark line on the near side of every edge between objects, a light rim where
+ *  a face turns up from the one below it. `tFlags` holds, per object id, whether it is floor-like (no line) and whether it is floor. */
+const SHADE = /* glsl */ `
+  uniform sampler2D tBase;
+  uniform sampler2D tLight;
+  uniform sampler2D tInfo;
+  uniform sampler2D tFlags;
+  uniform sampler2D tJoined;
+  uniform ivec2 uSize;
+  const vec3 TINT = vec3(0.93, 0.95, 1.05);
+  const vec3 INK = vec3(0.04, 0.03, 0.06);
+  vec3 normalOf(float p) {
+    return vec3(floor(p / 65536.0), mod(floor(p / 256.0), 256.0), mod(p, 256.0)) / 255.0 * 2.0 - 1.0;
+  }
+  vec4 flagsOf(float id) { return texelFetch(tFlags, ivec2(int(id), 0), 0); }
+  void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec4 me = texelFetch(tInfo, p, 0);
+    float id = floor(me.r + 0.5);
+    if (id == 0.0) { gl_FragColor = vec4(0.0); return; }
+    vec4 b = texelFetch(tBase, p, 0);
+    float lam = texelFetch(tLight, p, 0).r;
+    float st = b.a > 0.5 ? 1.0 : lam > 0.55 ? 1.0 : lam > 0.2 ? 0.91 : 0.82;
+    vec3 col = b.rgb * st * (st < 1.0 ? TINT : vec3(1.0));
+    vec4 f = flagsOf(id);
+    bool outlined = f.r < 0.5;
+    vec3 n = normalOf(me.b);
+    bool rim = false;
+    for (int k = 0; k < 4; k++) {
+      ivec2 q = p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1));
+      bool inside = q.x >= 0 && q.y >= 0 && q.x < uSize.x && q.y < uSize.y;
+      vec4 o = inside ? texelFetch(tInfo, q, 0) : vec4(0.0);
+      float o2 = floor(o.r + 0.5);
+      if (o2 == 0.0 && inside && texelFetch(tJoined, q, 0).r > 0.5) continue;
+      bool farther = o2 == 0.0 || o.g >= me.g;
+      if (o2 != id && outlined && (!inside || flagsOf(o2).r > 0.5 || farther)) {
+        gl_FragColor = vec4(col * 0.42 + INK, 1.0);
+        return;
+      }
+      if (o2 != id || f.g > 0.5) continue;
+      vec3 n2 = normalOf(o.b);
+      rim = rim || (dot(n, n2) < 0.7 && n.y > n2.y);
+    }
+    gl_FragColor = vec4(rim ? min(col * 1.18, vec3(1.0)) : col, 1.0);
+  }`;
+
+/** The last copy onto the canvas. */
+const COPY = /* glsl */ `
+  uniform sampler2D tShaded;
+  void main() { gl_FragColor = texelFetch(tShaded, ivec2(gl_FragCoord.xy), 0); }`;
+
+export type Live = {
+  /** What each object id in the drawing is. */
+  meta: Meta[];
+  /** Draws the room through `view`, onto the renderer's canvas when it shows it. */
+  draw: (view: View) => void;
+  /** Reads an area of the last drawing, in picture pixels, into `pic`: its colours, object ids and depths. */
+  read: (area: Box, pic: Picture) => void;
+  /** The pixels, picture rows top-down, of a picture drawn under this one that its objects join, taking no line against them. */
+  join: (mask: Uint8Array) => void;
+  dispose: () => void;
+};
+
+/** A renderer drawing pictures of up to `w` by `h` pixels, onto `canvas` when given. */
+export function rendererOf(w: number, h: number, canvas?: HTMLCanvasElement): THREE.WebGLRenderer {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(w, h, false);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.BasicShadowMap;
+  // The sun and the rooms stand still: each room's shadows are drawn once, on its first drawing.
+  renderer.shadowMap.autoUpdate = false;
+  return renderer;
+}
+
+const QUAD = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+/** `room` drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift` (view.ts), shown on the renderer's canvas
+ *  when `show`. */
+export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }: Pick<View, 'w' | 'h' | 'lift'>, show: boolean): Live {
+  const built = sceneOf(room, lift);
+  const targets: Record<Pass | 'shaded', THREE.WebGLRenderTarget> = {
+    base: targetOf(w, h, THREE.UnsignedByteType),
+    light: targetOf(w, h, THREE.UnsignedByteType),
+    info: targetOf(w, h, THREE.FloatType),
+    shaded: targetOf(w, h, THREE.UnsignedByteType),
+  };
+  const flags = new Uint8Array(built.meta.length * 4);
+  built.meta.forEach((m, k) => {
+    flags[k * 4] = k === 0 || FLAT_KINDS.has(m.kind) ? 255 : 0;
+    flags[k * 4 + 1] = m.kind === 'floor' ? 255 : 0;
+  });
+  const tFlags = new THREE.DataTexture(flags, built.meta.length, 1);
+  tFlags.needsUpdate = true;
+  const joined = new Uint8Array(w * h * 4);
+  const tJoined = new THREE.DataTexture(joined, w, h);
+  tJoined.needsUpdate = true;
+  const shading = new THREE.ShaderMaterial({
+    vertexShader: QUAD,
+    fragmentShader: SHADE,
+    uniforms: {
+      tBase: { value: targets.base.texture },
+      tLight: { value: targets.light.texture },
+      tInfo: { value: targets.info.texture },
+      tFlags: { value: tFlags },
+      tJoined: { value: tJoined },
+      uSize: { value: new THREE.Vector2(w, h) },
+    },
+    depthTest: false,
+    depthWrite: false,
+  });
+  const copy = new THREE.ShaderMaterial({
+    vertexShader: QUAD,
+    fragmentShader: COPY,
+    uniforms: { tShaded: { value: targets.shaded.texture } },
+    depthTest: false,
+    depthWrite: false,
+  });
+  const flat = new THREE.Scene();
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading);
+  quad.frustumCulled = false;
+  flat.add(quad);
+  const still = new THREE.OrthographicCamera();
+
+  /** Reads one area of the last drawing into `pic`; GL rows run bottom-up. */
+  const read = (area: Box, pic: Picture) => {
+    const [x0, y0] = [Math.max(0, Math.floor(area.x)), Math.max(0, Math.floor(area.y))];
+    const [x1, y1] = [Math.min(w, Math.ceil(area.x + area.w)), Math.min(h, Math.ceil(area.y + area.h))];
+    const [aw, ah] = [x1 - x0, y1 - y0];
+    if (aw <= 0 || ah <= 0) return;
+    const colour = new Uint8Array(aw * ah * 4);
+    renderer.readRenderTargetPixels(targets.shaded, x0, h - y1, aw, ah, colour);
+    const info = new Float32Array(aw * ah * 4);
+    renderer.readRenderTargetPixels(targets.info, x0, h - y1, aw, ah, info);
+    for (let r = 0; r < ah; r++) {
+      for (let c = 0; c < aw; c++) {
+        const g = ((ah - 1 - r) * aw + c) * 4;
+        const i = (y0 + r) * w + x0 + c;
+        const id = Math.round(info[g]);
+        pic.id[i] = id;
+        pic.depth[i] = id ? info[g + 1] : 1e9;
+        pic.rgba.set(colour.subarray(g, g + 4), i * 4);
+      }
+    }
+  };
+
+  const join = (mask: Uint8Array) => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) joined[((h - 1 - y) * w + x) * 4] = mask[y * w + x] ? 255 : 0;
+    tJoined.needsUpdate = true;
+  };
+
+  const pass = (target: THREE.WebGLRenderTarget | null, scene: THREE.Scene, camera: THREE.Camera) => {
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(scene, camera);
+  };
+  let first = true;
+  const draw = (view: View) => {
+    renderer.shadowMap.needsUpdate = first;
+    first = false;
+    for (const p of ['base', 'light', 'info'] as const) {
+      built.use(p);
+      pass(targets[p], built.scene, view.camera);
+      // The shadows were drawn with the first pass.
+      renderer.shadowMap.needsUpdate = false;
+    }
+    quad.material = shading;
+    pass(targets.shaded, flat, still);
+    if (!show) return;
+    quad.material = copy;
+    pass(null, flat, still);
+  };
+
+  const dispose = () => {
+    built.dispose();
+    for (const t of Object.values(targets)) {
+      t.depthTexture?.dispose();
+      t.dispose();
+    }
+    tFlags.dispose();
+    tJoined.dispose();
+    shading.dispose();
+    copy.dispose();
+    quad.geometry.dispose();
+  };
+  return { meta: built.meta, draw, read, join, dispose };
+}

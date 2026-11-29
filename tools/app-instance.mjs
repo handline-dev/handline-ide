@@ -59,7 +59,8 @@ export async function scratch(prefix) {
     HANDLINE_LISTEN: `127.0.0.1:${listenPort}`,
     HANDLINE_WEB_PORT: String(webPort),
     HANDLINE_DEBUG_PORT: String(debugPort),
-    HANDLINE_BACKGROUND: '1', // no window to the front, no dock icon
+    // No window to the front, no dock icon; HANDLINE_BACKGROUND=0 from the caller shows it, for a person to try a build.
+    HANDLINE_BACKGROUND: process.env.HANDLINE_BACKGROUND === '0' ? '0' : '1',
     HANDLINE_AGENT: '',
     TMPDIR: path.join(root, 'tmp') + '/',
   };
