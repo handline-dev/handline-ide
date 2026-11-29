@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
@@ -97,10 +98,10 @@ func withUnread(task map[string]any, u unread) {
 
 func noUnread(task map[string]any) { withUnread(task, unread{}) }
 
-// askOfDraft is a run row's ask: the first line of the newest comment that opens with the founder on the task, else on its parent; nil when none.
+// askOfDraft is a run row's ask, the task's own words: the first line of its newest comment to the founder, else of its brief; nil
+// when neither. A parent's comment is never one: the row opens on this task, which does not show it.
 func (e *Env) askOfDraft(tid int64) (any, error) {
-	comments, err := query(e.DB, "SELECT m.body FROM task_comments m WHERE m.task_id = ?1 OR m.task_id = (SELECT parent_task FROM tasks WHERE id = ?1) "+
-		"ORDER BY m.task_id = ?1 DESC, m.id DESC", tid)
+	comments, err := query(e.DB, "SELECT body FROM task_comments WHERE task_id = ? ORDER BY id DESC", tid)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +110,12 @@ func (e *Env) askOfDraft(tid int64) (any, error) {
 			return firstLine(withoutLead(m.str("body"))), nil
 		}
 	}
-	return nil, nil
+	brief, err := queryOne(e.DB, "SELECT r.body FROM task_requests l JOIN requests r ON r.id = l.request_id JOIN tasks t ON t.id = l.task_id "+
+		"WHERE l.task_id = ? AND "+briefSQL, tid)
+	if err != nil || brief == nil || strings.TrimSpace(brief.str("body")) == "" {
+		return nil, err
+	}
+	return firstLine(brief.str("body")), nil
 }
 
 // needsYouAndDrafts counts the open tasks the founder owns or that wait on them (Task.waiting.on is founder), and the open drafts.
