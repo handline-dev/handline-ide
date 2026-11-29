@@ -108,6 +108,7 @@ test('a message typed on a schedule is drawn, by its own words; the rest of what
   assert.equal(drawsNothing(msg(2, { from: 'schedule', to: A, body: '[schedule 0 9 * * *] ' }), A, 'human'), true);
   assert.equal(drawsNothing(msg(3, { from: 'sys', to: A, body: 'three tasks wait' }), A, 'human'), true);
   assert.equal(drawsNothing(msg(4, { from: 'web.lead', to: A, body: 'look' }), A, 'human'), true);
+  assert.equal(drawsNothing(msg(5, { from: 'a7', to: A, body: 'look' }), A, 'human', new Set(['a7'])), false);
   // it stands between two task cards as a line of its own
   const rows = taskRuns(
     [notice(1, 10), msg(2, { from: 'schedule', to: A, body: '[schedule 0 9 * * *] look' }), notice(3, 11)],

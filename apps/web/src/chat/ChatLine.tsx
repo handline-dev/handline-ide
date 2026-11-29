@@ -1,6 +1,7 @@
 import { Ago } from '#src/ui/Ago.tsx';
 import { BASH_WATCH_MS, drawsNothing, isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
+import { useSeatsOf } from '@handline/app-data';
 import { motion } from 'framer-motion';
 import { CornerDownRight, Monitor } from 'lucide-react';
 import { BashChip } from '#src/chat/Composer.tsx';
@@ -49,7 +50,8 @@ export function ChatLine({
   fade?: boolean;
 }) {
   const key = `${e.kind}:${e.id}`;
-  if (drawsNothing(e, agent, me)) return null;
+  const seats = useSeatsOf(agent);
+  if (drawsNothing(e, agent, me, seats)) return null;
   const fade = { initial: fades ? { opacity: 0 } : (false as const), animate: { opacity: 1 }, transition: spring };
   if (e.kind === 'item' && e.item.session)
     return (
@@ -85,7 +87,7 @@ export function ChatLine({
     );
   }
   // A message that does not involve the founder is the agent's talk with another. What it said to others is a quiet line, read
-  // whole on a click, and so is a message typed at it on a schedule; what others said to it is not shown.
+  // whole on a click, and so is a message typed at it on a schedule, and a note from a temp of it; what others said to it is not shown.
   if ((e.kind === 'message' || e.kind === 'note') && !isPerson(e.message.from, me) && !isPerson(e.message.to, me)) {
     return (
       <motion.div data-id={key} {...fade} className="flex">

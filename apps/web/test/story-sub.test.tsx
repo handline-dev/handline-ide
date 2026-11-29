@@ -7,6 +7,8 @@ vi.mock('@handline/app-data', () => ({
   useRead: (m: string) => ({ data: m === 'task.get' ? task : { commits: [] } }),
   useAttachmentUrl: () => null,
   useNameOf: () => (k: string) => k,
+  useOwnerOf: () => (k: string) => k,
+  useSeatsOf: () => new Set(),
   useTasks: () => ({ data: { items: [] } }),
   useAgents: () => ({ data: undefined }),
   useWrite: () => ({ mutate: vi.fn(), isPending: false }),

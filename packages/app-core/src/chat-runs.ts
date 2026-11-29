@@ -32,9 +32,11 @@ export const SCHEDULE_SENDER = 'schedule';
 /** A scheduled message's own words: the daemon types `[schedule <cron>] <message>`, and the chat shows the message. */
 export const scheduledText = (body: string): string => body.replace(/^\[schedule [^\]]*\]\s*/, '');
 
+const NO_SEATS: ReadonlySet<string> = new Set();
+
 /** Whether a line draws nothing (what others said to the agent, a session a move started, an empty item): the chat line's own rules, so a
- * run of task cards is not cut by a line nobody sees. */
-export function drawsNothing(e: TimelineEntry, agent: string, me: string): boolean {
+ * run of task cards is not cut by a line nobody sees. A note from one of the agent's `seats` is drawn. */
+export function drawsNothing(e: TimelineEntry, agent: string, me: string, seats = NO_SEATS): boolean {
   if (e.kind === 'item')
     return (
       e.item.session?.cause === 'move' || // the move's own line says it
@@ -47,7 +49,7 @@ export function drawsNothing(e: TimelineEntry, agent: string, me: string): boole
   if (isSystem(e.message.from)) return true;
   // A task the person gave is drawn as its task card; its words already show once, from their own message.
   if (isPerson(e.message.from, me) && isTaskDelivery(e.message)) return true;
-  if (!isPerson(e.message.from, me) && !isPerson(e.message.to, me)) return e.message.from !== agent;
+  if (!isPerson(e.message.from, me) && !isPerson(e.message.to, me)) return e.message.from !== agent && !seats.has(e.message.from);
   const text = e.message.parts ? e.message.parts.some((p) => 'text' in p && p.text.trim()) : !!e.message.body;
   return !text && !(e.message.attachments ?? []).some((a) => a.mime.startsWith('image/'));
 }
@@ -72,6 +74,7 @@ export function taskRuns(
   me: string,
   nameOf: (key: string) => string,
   live: TaskEvent[] = [],
+  seats = NO_SEATS,
 ): ChatRow[] {
   const out: ChatRow[] = [];
   // Task changes heard while the chat is open go in by their time, joining a card next to them, so they scroll up as talk goes on.
@@ -133,7 +136,7 @@ export function taskRuns(
     if (!taskNotice(e, agent, me) || e.kind !== 'message') {
       // A line that draws nothing is kept out of the way: it goes before the card, so the run goes on.
       const last = out.at(-1);
-      if (last && 'events' in last && e.kind !== 'record' && drawsNothing(e, agent, me)) out.splice(out.length - 1, 0, e);
+      if (last && 'events' in last && e.kind !== 'record' && drawsNothing(e, agent, me, seats)) out.splice(out.length - 1, 0, e);
       else out.push(e);
       continue;
     }

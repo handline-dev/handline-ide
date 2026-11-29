@@ -68,7 +68,7 @@ function alongside(d: FakeDaemon, waiting: boolean): void {
         acting: 'p1',
       }),
     } as never);
-    d.sessions.set(seat, newSession({ ...d.sessions.get(ARCH)!.fx, name: seat, view: { hired_from: ARCH } }, ago(10)));
+    d.sessions.set(seat, newSession({ ...d.sessions.get(ARCH)!.fx, name: seat, task: { id, title }, view: { hired_from: ARCH } }, ago(10)));
   }
   d.chat.seedItem(ARCH, { kind: 'reply', text: 'Checking each settings page in dark…', at: ago(9) });
   // Each side task starts, and two of them are handed off: as the daemon writes it, a line at each start and each end.
@@ -83,6 +83,13 @@ function alongside(d: FakeDaemon, waiting: boolean): void {
   line(9460, 'a7', 3);
   line(9458, 'a8', 2, 'handed_off');
   if (!waiting) line(9457, 'a9', 1, 'handed_off');
+  // A temp speaks on its task only through its agent: its comment there reaches the agent as a note.
+  d.chat.seed(ARCH, {
+    from: 'a7',
+    to: ARCH,
+    body: 'The tab bar dims by opacity in dark; should it switch to the unfocused colours?',
+    at: ago(2),
+  });
   d.chat.seedItem('a7', { kind: 'tool', tool: 'Read', text: 'src/Workspace.tsx', at: ago(3) });
   d.chat.seedItem('a7', { kind: 'reply', text: 'The dimmed tab bar uses opacity; switching it to the unfocused colours.', at: ago(2) });
   d.chat.seedItem('a7', { kind: 'tool', tool: 'Edit', text: 'src/styles.css', at: ago(2) });

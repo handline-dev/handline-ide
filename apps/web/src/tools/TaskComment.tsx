@@ -1,5 +1,5 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
-import { foundersTurn, refsIn, renderRefs, toRefs, withImages } from '@handline/app-core';
+import { foundersTurn, ownerOf, refsIn, renderRefs, toRefs, withImages } from '@handline/app-core';
 import type { TaskDetail } from '@handline/client';
 import { knownAttachments, useAgents, useDirectory, useGiveBack, useNameOf, useRead, useServes, useWrite, why } from '@handline/app-data';
 import { Who } from '#src/ui/Who.tsx';
@@ -128,7 +128,8 @@ export function CommentBox({
     .join(' ');
   const served = useServes('task.comment.recipients').served;
   const told = useRead('task.comment.recipients', { task: t.id, text: named }, { enabled: served && !to }).data?.recipients;
-  const reach = !to && told ? told.map((r) => r.agent) : readers(to ?? t.to, sent, known);
+  // A seat reads as its agent, so an agent and its temp are one name here.
+  const reach = [...new Set((!to && told ? told.map((r) => r.agent) : readers(to ?? t.to, sent, known)).map((k) => ownerOf(dir, k)))];
   const done = useWrite('task.done');
   const discard = useWrite('task.discard');
   const change = (what: string, p: { owner?: string; priority?: 1 | 2 | 3; time_box?: string }) =>
@@ -207,7 +208,7 @@ export function CommentBox({
       <Composer
         agent={box}
         commands={commands}
-        mentionFirst={parties(t)}
+        mentionFirst={[...new Set(parties(t).map((k) => ownerOf(dir, k)))]}
         sendLabel={answering ? 'Answer' : undefined}
         onEmpty={answering ? { label: 'Give back', run: () => void giveBack() } : undefined}
         locked={back.pending}

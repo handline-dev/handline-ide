@@ -32,6 +32,8 @@ vi.mock('@handline/app-data', () => ({
   useRead: (m: string) => ({ data: m === 'access.list' ? { rules: [] } : undefined }),
   useSettings: () => ({ isSuccess: false }),
   useNameOf: () => (k: string) => k,
+  useOwnerOf: () => (k: string) => k,
+  useSeatsOf: () => new Set(),
   useProposals: () => ok({ proposals: [] }),
   useTask: () => ({}),
   useWrite: write,

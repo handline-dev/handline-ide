@@ -7,6 +7,8 @@ vi.mock('@handline/app-data', () => ({
   useDirectory: () => ({ agents: [], people: [], workspaces: [] }),
   useAgents: () => ({ data: { agents: [] } }),
   useNameOf: () => (k: string) => k,
+  useOwnerOf: () => (k: string) => k,
+  useSeatsOf: () => new Set(),
 }));
 
 // The thumbnail reads the attachment from the daemon; here it only says which one it would show.

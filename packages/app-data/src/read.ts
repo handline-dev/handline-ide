@@ -1,7 +1,7 @@
 // The read hooks: `useRead` is the one place a read becomes a query, and every named hook is a line over it.
 import { useCallback, useMemo } from 'react';
 import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { EMPTY_DIRECTORY, nameOf, type Directory } from '@handline/app-core';
+import { EMPTY_DIRECTORY, nameOf, ownerOf, type Directory } from '@handline/app-core';
 import { useMe, useStore } from '@handline/app-react';
 import type { CallParams, InboxItem, Methods, WorkspaceRule } from '@handline/client';
 import { useData, useFeed, useServes } from '#src/provider.ts';
@@ -74,6 +74,18 @@ export function useDirectoryReady(): boolean {
 export function useNameOf(here?: string): (key: string) => string {
   const d = useDirectory();
   return useCallback((key: string) => nameOf(d, key, here), [d, here]);
+}
+
+/** ownerOf over the directory: the agent a key stands for, a seat's being its agent's, so a seat draws as its agent everywhere. */
+export function useOwnerOf(): (key: string) => string {
+  const d = useDirectory();
+  return useCallback((key: string) => ownerOf(d, key), [d]);
+}
+
+/** The keys of agent's seats (its temps). */
+export function useSeatsOf(agent: string): ReadonlySet<string> {
+  const { agents } = useDirectory();
+  return useMemo(() => new Set(agents.filter((a) => a.hired_from === agent).map((a) => a.key)), [agents, agent]);
 }
 export const useAgentDetail = (agent: string) => useRead('agent.get', { agent });
 

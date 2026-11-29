@@ -1,7 +1,7 @@
 // Someone in a task: their face (an agent's Town figure, else the initial in a circle) and name, the one look for a writer or an owner wherever a task shows one.
 // An agent's face carries its state as a dot at the bottom right; a person's has none.
 import { nameOf } from '@handline/app-core';
-import { useAgents, useDirectory, useNameOf } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf, useOwnerOf } from '@handline/app-data';
 import { activityOf, type Activity } from '#src/layout/agentList.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -38,7 +38,8 @@ function useActivity(key: string): Activity | null {
 
 /** An agent's face or name, or both: a click brings up its workspace, as its sidebar row does (Cmd opens its chat in a tab, a drag
  *  places it). Inside a clickable card it takes the click for itself. A person's is not a link. */
-function AgentLink({ who, mine, className, children }: { who: string; mine: boolean; className: string; children: ReactNode }) {
+function AgentLink({ who: key, mine, className, children }: { who: string; mine: boolean; className: string; children: ReactNode }) {
+  const who = useOwnerOf()(key);
   const agent = useAgents().data?.agents.some((a) => a.key === who) ?? false;
   const open = useOpenable(agent && !mine ? chatOf(who) : null, { here: () => goAgent(who) });
   if (mine || !agent) return <span className={className}>{children}</span>;
@@ -66,7 +67,8 @@ export function useFigureRow(): (key: string) => number | undefined {
 }
 
 /** An agent's Town face in a circle, the initial for a person or an unknown agent, and an agent's state dot. `size` 16 for a tight row. */
-export function Mark({ who, mine = false, size = 24 }: { who: string; mine?: boolean; size?: 16 | 24 }) {
+export function Mark({ who: key, mine = false, size = 24 }: { who: string; mine?: boolean; size?: 16 | 24 }) {
+  const who = useOwnerOf()(key); // a seat draws as its agent
   const name = useNameOf()(who);
   const act = useActivity(who);
   const row = useFigureRow()(who);
@@ -121,7 +123,8 @@ export function AgentCard({ who }: { who: string }) {
 }
 
 /** `trigger` with the agent's card on hover or focus; a person's or an unknown agent's shows none. */
-export function AgentHover({ who, children }: { who: string; children: ReactNode }) {
+export function AgentHover({ who: key, children }: { who: string; children: ReactNode }) {
+  const who = useOwnerOf()(key);
   const agent = useAgents().data?.agents.some((a) => a.key === who) ?? false;
   return (
     <HoverCard trigger={<span className="inline-flex min-w-0">{children}</span>} off={!agent} side="top">

@@ -11,7 +11,7 @@ import {
   type ChatSource,
   type TaskEvent,
 } from '@handline/app-core';
-import { useAgentDetail, useNameOf, useProposals } from '@handline/app-data';
+import { useAgentDetail, useNameOf, useProposals, useSeatsOf } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -32,6 +32,7 @@ const NO_RUNS: Proposal[] = [];
 export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[] = NO_EVENTS) {
   const nameOf = useNameOf();
   const me = useMe();
+  const seats = useSeatsOf(agent);
   // Drawn by the chat's own rules (mine) whatever was read: what the agent says to other agents shows as quiet lines.
   // A command it asked the person to run stays where it was asked, Run and Deny on it until answered, then how it ended.
   const proposals = useProposals().data?.proposals;
@@ -42,8 +43,8 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     /** What each ! line ran and printed, by its message. */
     bash,
     rows: joinRuns(
-      onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live)),
-      (r) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me),
+      onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live, seats)),
+      (r) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me, seats),
       (r) => 'events' in r || (r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move'),
       mergeRestarts,
     ),
