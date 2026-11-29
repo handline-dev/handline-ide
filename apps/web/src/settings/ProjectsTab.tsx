@@ -1,5 +1,6 @@
 import { baseName } from '#src/format/path.ts';
 // Settings > Projects: the git folders agents work in, each with its worktree setup, and the ones found on this Mac. A project is listed once an agent works in it, so every way to add one starts an agent.
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useRead, useRepos, useWrite, why } from '@handline/app-data';
 import { FolderGit2, Link, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -37,6 +38,7 @@ export function ProjectsTab() {
   const noGit = useMissing('git') !== null;
   const [mode, setMode] = useState<'folder' | 'clone' | 'new' | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const keep = useKeepPlace([editing, mode]);
   return (
     <SettingsPage keep="settings-projects" title="Projects">
       <Block title="Your projects" note={open.length ? undefined : 'None yet.'}>
@@ -50,6 +52,7 @@ export function ProjectsTab() {
               <Button
                 size="sm"
                 aria-label={`Setup for ${r.name}`}
+                {...keep}
                 aria-expanded={editing === r.path}
                 onClick={() => setEditing(editing === r.path ? null : r.path)}
               >
@@ -83,15 +86,15 @@ export function ProjectsTab() {
       <Block title="Other ways to add">
         <NeedsGit>
           <div className="flex flex-wrap gap-2">
-            <Button aria-expanded={mode === 'folder'} onClick={() => setMode('folder')}>
+            <Button {...keep} aria-expanded={mode === 'folder'} onClick={() => setMode('folder')}>
               <FolderGit2 size={14} />
               Browse folder…
             </Button>
-            <Button aria-expanded={mode === 'clone'} onClick={() => setMode('clone')}>
+            <Button {...keep} aria-expanded={mode === 'clone'} onClick={() => setMode('clone')}>
               <Link size={14} />
               Clone from URL…
             </Button>
-            <Button aria-expanded={mode === 'new'} onClick={() => setMode('new')}>
+            <Button {...keep} aria-expanded={mode === 'new'} onClick={() => setMode('new')}>
               <Plus size={14} />
               Create new…
             </Button>

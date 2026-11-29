@@ -1,4 +1,5 @@
 // The one fold for what only a developer sets: closed until opened, its rows under it.
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
@@ -10,10 +11,12 @@ export function Expert({
   /** A border line above it, as at the end of a settings block. */ line?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const keep = useKeepPlace(open);
   return (
     <>
       <button
         type="button"
+        {...keep}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={`flex w-full items-center gap-2 text-sm text-muted hover:text-fg ${line ? 'border-t border-border pt-3' : ''}`}

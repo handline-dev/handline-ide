@@ -1,5 +1,6 @@
 import { Spinner } from '#src/ui/Loading.tsx';
 // A command the app runs for the person, shown as one line that says it is going; its terminal opens below only when asked.
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { PaneTab } from '#src/tools/TerminalTab.tsx';
@@ -7,6 +8,7 @@ import { PaneTab } from '#src/tools/TerminalTab.tsx';
 /** `label` says what runs ("Installing git…"), or with `failed` that it did not work. */
 export function Working({ label, terminal, failed }: { label: string; terminal: string | null; failed?: boolean }) {
   const [open, setOpen] = useState(false);
+  const keep = useKeepPlace(open);
   return (
     <div className="flex w-full flex-col gap-2">
       <div role="status" className="flex items-center gap-2 text-xs text-muted">
@@ -14,6 +16,7 @@ export function Working({ label, terminal, failed }: { label: string; terminal: 
         <span>{label}</span>
         <button
           type="button"
+          {...keep}
           aria-expanded={open}
           disabled={!terminal}
           onClick={() => setOpen(!open)}

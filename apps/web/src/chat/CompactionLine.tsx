@@ -1,4 +1,5 @@
 import { Ago } from '#src/ui/Ago.tsx';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { motion } from 'framer-motion';
 import { ChevronRight, Clock, FileText, FoldVertical, RotateCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -258,6 +259,7 @@ export function HandoffLines({ text, folded }: { text: string | null; folded: bo
 
 function HandoffNote({ text, folded }: { text: string; folded: boolean }) {
   const [open, setOpen] = useState(!folded);
+  const keep = useKeepPlace(open);
   const [all, setAll] = useState(false);
   const rows = text.split('\n');
   const hidden = rows.length - FIRST;
@@ -267,6 +269,7 @@ function HandoffNote({ text, folded }: { text: string; folded: boolean }) {
       <div className="overflow-hidden rounded-lg border border-border">
         <button
           type="button"
+          {...keep}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
           className={`flex w-full items-center gap-2 bg-hover/40 px-3 py-1.5 text-left text-xs text-fg hover:bg-hover/70 ${open ? 'border-b border-border' : ''}`}

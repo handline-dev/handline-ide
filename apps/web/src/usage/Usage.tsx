@@ -1,4 +1,5 @@
 import type { Account } from '@handline/client';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { AccountFacts } from '#src/usage/AccountFacts.tsx';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
@@ -115,6 +116,7 @@ function AccountRows({
   const notPicked = new Map(usage.flatMap((u) => (u.not_picked ? [[u.name, u.not_picked] as const] : [])));
   // The account whose settings are open under its row, as Settings > Accounts opens a row.
   const [open, setOpen] = useState<string | null>(null);
+  const keep = useKeepPlace(open);
   return (
     <>
       {accounts.map((a) => (
@@ -146,6 +148,7 @@ function AccountRows({
               <ReadAgain account={a} />
               <IconButton
                 label={`Settings for ${a.label}`}
+                {...keep}
                 aria-expanded={cluster ? undefined : open === a.name}
                 onClick={() =>
                   cluster ? openSettings({ section: 'accounts', account: a.name, cluster }) : setOpen(open === a.name ? null : a.name)

@@ -2,6 +2,7 @@ import { count } from '#src/format/count.ts';
 // Settings > Devices: every device in one flat list, the master first; a row opens its page. A row says only what its Run · Pause · Off
 // cannot. Under it, where agents run; at the foot, the
 // battery switch, Auto or Manual for a lent Mac taking the master's build, and the reclaim time.
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useNameOf } from '@handline/app-data';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import {
@@ -296,6 +297,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const [open, setOpen] = useState<string | null>(start ?? null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [showOld, setShowOld] = useState(false);
+  const keep = useKeepPlace(showOld);
   // The row clicked last, where a Shift-click's range starts.
   const [anchor, setAnchor] = useState<string | null>(null);
   const page = open ? q.rows.find((r) => r.id === open || (open === MASTER && r.master)) : undefined;
@@ -381,6 +383,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
             <div className="flex items-center gap-3 text-sm">
               <button
                 type="button"
+                {...keep}
                 aria-expanded={showOld}
                 onClick={() => setShowOld((v) => !v)}
                 className="flex flex-1 items-center gap-2 text-left text-muted hover:text-fg"

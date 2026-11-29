@@ -1,4 +1,5 @@
 import { AccountHistory } from '#src/usage/AccountHistory.tsx';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 // Settings > Accounts: one card per account, its row Usage's, opened in place; several stay open and which is kept.
@@ -177,6 +178,7 @@ function Card({
   onStarted: () => void;
 }) {
   const out = a.login_state === 'needs_login';
+  const keep = useKeepPlace(open);
   return (
     <section data-account={a.name} className="border-b border-border">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pr-4 hover:bg-hover/30">
@@ -187,6 +189,7 @@ function Card({
         >
           <button
             type="button"
+            {...keep}
             aria-expanded={open}
             aria-label={`${open ? 'Close' : 'Open'} ${a.label}`}
             onClick={(e) => (e.stopPropagation(), toggle())}

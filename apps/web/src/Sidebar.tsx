@@ -1,4 +1,5 @@
 import { byWorkspace, dotOf, queuedBehind } from '@handline/app-core';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
@@ -211,6 +212,7 @@ export function Section({
   onAgentDrop?: (name: string) => void;
   children: ReactNode;
 }) {
+  const keep = useKeepPlace(folded);
   const take = useDropTarget({
     accepts: () => !!dragged && !!accepts?.(dragged.name),
     onDrop: () => onAgentDrop?.(dragged!.name),
@@ -227,6 +229,7 @@ export function Section({
             <button
               type="button"
               aria-label={folded ? `Unfold ${title}` : `Fold ${title}`}
+              {...keep}
               aria-expanded={!folded}
               onClick={onFold}
               className="-ml-1 rounded text-muted outline-none hover:text-fg focus-visible:text-fg"

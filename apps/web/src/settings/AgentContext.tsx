@@ -1,5 +1,6 @@
 // An agent's settings tab, its top: who it is (its role and standing context, each edited in place under its row and in force from its next
 // fresh start) and its memory notes, each removable.
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useAgentContext, useAgentMemory, useWrite, why } from '@handline/app-data';
 import { AnimatePresence } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
@@ -21,6 +22,7 @@ export function Role({ agent }: { agent: string }) {
   const context = useAgentContext(agent).data;
   const set = useWrite('agent.context.set', agent);
   const [open, setOpen] = useState<Part>();
+  const keep = useKeepPlace(open);
   if (!context) return null;
   const save = (part: Part, text: string) => {
     if (text.trim() === (context[part]?.text ?? '').trim()) return setOpen(undefined);
@@ -48,6 +50,7 @@ export function Role({ agent }: { agent: string }) {
               </span>
               <Button
                 variant="ghost"
+                {...keep}
                 aria-expanded={open === part}
                 className={open === part ? 'invisible' : ''}
                 onClick={() => setOpen(part)}

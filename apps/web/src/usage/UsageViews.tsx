@@ -1,4 +1,5 @@
 import { Bar } from '#src/ui/Meter.tsx';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { MachinesOf } from '#src/connection/PlaceWord.tsx';
 import { pct } from '#src/format/count.ts';
 // Under the Usage graph, one of four views at a time: the accounts, who used it (by agent), which models used it (each agent's use under
@@ -102,6 +103,7 @@ const size = (u: Use) => u.week ?? u.cost;
 export function ByAgent({ win }: { win: Win }) {
   const s = useStats(win).data;
   const [shut, setShut] = useTabState<string[]>('shut', []);
+  const keep = useKeepPlace(shut);
   const dir = useDirectory();
   type Agent = Use & { name: string; accounts: { account: string; use: Use }[]; machines: Set<string> };
   const agents = new Map<string, Agent>();
@@ -151,6 +153,7 @@ export function ByAgent({ win }: { win: Win }) {
             <div key={team} className="flex flex-col">
               <button
                 type="button"
+                {...keep}
                 aria-expanded={open}
                 onClick={() => setShut((x) => (x.includes(team) ? x.filter((n) => n !== team) : [...x, team]))}
                 className="flex items-center gap-1 text-left hover:bg-hover/30"

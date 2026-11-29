@@ -1,4 +1,5 @@
 import { CommandText } from '#src/ui/CommandText.tsx';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { checkedKeys } from '@handline/app-core';
 import { useAgentDetail, useNameOf, usePromptAnswer } from '@handline/app-data';
 import { ruleText } from '#src/settings/AllowRules.tsx';
@@ -52,6 +53,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
       : 'The agent asks';
   const nameOf = useNameOf();
   const [whole, setWhole] = useState(false);
+  const keep = useKeepPlace(whole);
   const long = !!p.command && (p.command.split('\n').length > 3 || p.command.length > 240);
   // The clicked button spins while the write runs and a few seconds after, the time the prompt takes to leave; a prompt still there
   // after that is answerable again.
@@ -101,6 +103,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
               {long && (
                 <button
                   type="button"
+                  {...keep}
                   aria-expanded={whole}
                   onClick={() => setWhole(!whole)}
                   className="text-xs text-accent hover:underline"

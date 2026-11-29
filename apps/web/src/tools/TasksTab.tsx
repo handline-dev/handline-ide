@@ -1,4 +1,5 @@
 import { count } from '#src/format/count.ts';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
@@ -103,6 +104,7 @@ function Tasks({
   setHeld: (b: boolean) => void;
 }) {
   const owner = agent && only ? agent : undefined;
+  const keep = useKeepPlace(held);
   const open = show === 'mine' || show === 'own' || show === 'holds';
   const q = got.find((g) => g.cluster === '')?.data;
   const several = got.length > 1;
@@ -170,6 +172,7 @@ function Tasks({
             <section className="flex flex-col gap-1">
               <button
                 type="button"
+                {...keep}
                 aria-expanded={held}
                 onClick={() => setHeld(!held)}
                 className="flex w-fit items-center gap-1 rounded-sm text-xs font-medium text-muted hover:bg-hover/30"

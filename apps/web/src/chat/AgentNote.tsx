@@ -1,4 +1,5 @@
 import { Ago } from '#src/ui/Ago.tsx';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core';
 import type { ChatMessage } from '@handline/client';
@@ -14,6 +15,7 @@ import { Who } from '#src/ui/Who.tsx';
  * on a schedule is the same quiet line, under the word Scheduled. */
 export function AgentNote({ m }: { m: ChatMessage }) {
   const [open, setOpen] = useState(false);
+  const keep = useKeepPlace(open);
   const scheduled = m.from === SCHEDULE_SENDER;
   const body = scheduled ? scheduledText(m.body) : m.body;
   const first = body.replace(/\s+/g, ' ').trim();
@@ -23,6 +25,7 @@ export function AgentNote({ m }: { m: ChatMessage }) {
       <div className="-mx-2 flex max-w-full min-w-0 flex-col text-xs text-muted">
         <button
           type="button"
+          {...keep}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
           className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"

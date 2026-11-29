@@ -1,4 +1,5 @@
 // The Plan strip on a task page: every sub-task as a flat row in the order the plan runs, the graph opened in place above them.
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Task, TaskDetail } from '@handline/client';
@@ -41,6 +42,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   // eslint-disable-next-line no-restricted-syntax -- a node is picked, not a tab opener of its own
   const openTab = useOpenTab();
   const { run } = useRun();
+  const keep = useKeepPlace(shown);
   if (!live.length) return null;
   const isOpen = shown ?? head.total <= OPEN_UP_TO;
   const drafts = live.filter((x) => x.state === 'draft');
@@ -50,6 +52,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
       <div className="flex h-11 items-center gap-2 text-sm">
         <button
           type="button"
+          {...keep}
           aria-expanded={isOpen}
           onClick={() => setShown(!isOpen)}
           className="flex min-w-0 flex-1 items-center gap-2 self-stretch text-left"

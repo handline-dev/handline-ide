@@ -1,4 +1,5 @@
 import { count } from '#src/format/count.ts';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import type { TurnRecord as Turn } from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
 import { commandGist } from '@handline/app-core';
@@ -14,6 +15,7 @@ import { Markdown } from '#src/ui/Markdown.tsx';
  *  folds them: no card; a click opens them in order under it. */
 export function TurnRecord({ r: all, fade }: { r: Turn; fade: boolean }) {
   const [open, setOpen] = useState(false);
+  const keep = useKeepPlace(open);
   // A permission ask still open is the prompt card at the chat's foot; it joins the record once answered.
   const items = all.items.filter((i) => !(i.kind === 'prompt' && i.open));
   const r = { ...all, items };
@@ -33,6 +35,7 @@ export function TurnRecord({ r: all, fade }: { r: Turn; fade: boolean }) {
       <div className="w-full max-w-150 text-sm">
         <button
           type="button"
+          {...keep}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
           className="flex max-w-full items-center gap-1 py-0.5 text-left text-muted hover:text-fg"
