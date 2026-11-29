@@ -126,7 +126,10 @@ export const TURN_SEEDS: Record<string, Seed> = {
           readers: [{ agent: ARCH, request: 2, state: 'read' as const, at: iso(1) }],
         },
       ],
-      handoffLog: [{ at: iso(15), who: `${ARCH} → ${ME}`, text: 'Three sounds are in the attached file. Pick the one the bell plays.' }],
+      handoffLog: [
+        { at: iso(18), who: 'handline.auditor → handline.architect', text: 'The sound files are in.' },
+        { at: iso(15), who: `${ARCH} → ${ME}`, text: 'Three sounds are in the attached file. Pick the one the bell plays.' },
+      ],
     });
   },
 };
