@@ -1,4 +1,4 @@
-// At the end of a chat whose agent asked the founder for something (a proposal: run a command, change a file or a setting): what it
+// At the end of a chat whose agent asked the founder for something (a proposal: change a file or a setting): what it
 // asks, why, exactly what changes (the command, each change's lines, a file's text before and after), and Deny or Run here, the same
 // answers its Requests row gives.
 import { Refs } from '#src/ui/refs.tsx';
@@ -8,8 +8,6 @@ import type { Proposal } from '@handline/client';
 import { ArrowRight, Lightbulb } from 'lucide-react';
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { TextDiff } from '#src/requests/ProposalView.tsx';
-import { useState } from 'react';
-import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 
 export function ProposalCards({ agent }: { agent: string }) {
@@ -17,16 +15,9 @@ export function ProposalCards({ agent }: { agent: string }) {
   const asked = (id: string) => listed.find((x) => String(x.id) === id && x.requested_by === agent);
   const turns = useRead('requests.pending', {}).data?.answer.filter((x) => x.source === 'proposal' && x.id && asked(x.id)) ?? [];
   const nameOf = useNameOf();
-  // A command asked while this chat is open keeps its place once answered, to say how it ended.
-  const [seen, setSeen] = useState<readonly number[]>([]);
-  const open = turns.map((t) => Number(t.id));
-  if (open.some((id) => !seen.includes(id))) setSeen([...seen, ...open.filter((id) => !seen.includes(id))]);
-  const runs = listed.filter((x) => x.kind === 'run' && x.requested_by === agent && seen.includes(x.id));
+  // A command to run is drawn where it was asked, among the chat's lines (Rows).
   return (
     <>
-      {runs.map((p) => (
-        <RunAsk key={p.id} p={p} who={agent} at={p.created} />
-      ))}
       {turns.map((t) => {
         const p = asked(t.id!)!;
         if (p.kind === 'run') return null;

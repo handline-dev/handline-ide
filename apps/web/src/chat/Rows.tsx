@@ -1,16 +1,19 @@
 // A chat's rows, from its messages and transcript to what is drawn: the live stream and a found message's window draw the same lines.
 import { chatView, foldBash, foldTurns, onePerTask, taskRuns, type ChatSource, type TaskEvent } from '@handline/app-core';
-import { useAgentDetail, useNameOf } from '@handline/app-data';
+import { useAgentDetail, useNameOf, useProposals } from '@handline/app-data';
+import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { moveNoteAfter } from '#src/chat/agent/AccountSwitch.tsx';
 import { ChatLine, type Reply } from '#src/chat/ChatLine.tsx';
+import { RunAsk } from '#src/chat/RunAsk.tsx';
 import { TaskActivity } from '#src/chat/TaskActivity.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
 import { TurnRecord } from '#src/chat/TurnRecord.tsx';
 import { spring } from '#src/motion.ts';
 
 const NO_EVENTS: TaskEvent[] = [];
+const NO_RUNS: Proposal[] = [];
 
 /** The lines of `agent`'s chat as it draws them: each task once, as a row where it first came up. `live`: the task changes heard since
  * the chat opened, which the live stream adds at its end. */
@@ -18,7 +21,10 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const nameOf = useNameOf();
   const me = useMe();
   // Drawn by the chat's own rules (mine) whatever was read: what the agent says to other agents shows as quiet lines.
-  const { entries, bash } = foldBash(chatView(source, 'mine', agent, me, [], true).entries);
+  // A command it asked the person to run stays where it was asked, Run and Deny on it until answered, then how it ended.
+  const proposals = useProposals().data?.proposals;
+  const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
+  const { entries, bash } = foldBash(chatView(source, 'mine', agent, me, runs, true).entries);
   return {
     entries,
     /** What each ! line ran and printed, by its message. */
@@ -60,6 +66,8 @@ export function ChatRows({
           >
             <TaskActivity events={r.events} />
           </motion.div>
+        ) : r.kind === 'proposal' ? (
+          <RunAsk key={`proposal:${r.id}`} p={r.proposal} who={agent} at={r.at} />
         ) : r.kind === 'record' ? (
           steps ? (
             <StepRows key={`record:${r.id}`} items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))} />
