@@ -6,6 +6,7 @@ import { START, chatScroll, type ChatEntry, type Geometry, type ScrollEvent, typ
 
 export const NEAR = 40; // px from the end that still counts as the bottom
 const GLIDE_MS = 600;
+const PRESS_MS = 1500; // how long after a press the pressed control is held in place while the lines grow
 
 /** The first line in view and how far below the top of `box` it sits: what a reader is looking at. */
 function lineInView(box: HTMLElement): { id: string; off: number } | null {
@@ -58,6 +59,7 @@ export function useChatScroll({
   const glide = useRef(0); // until when our own smooth scroll is under way
   const intent = useRef(false); // the person is driving the scroll (wheel, touch, key, scrollbar)
   const place = useRef<{ id: string; off: number } | null>(null); // the line a reader above the bottom is on
+  const pressed = useRef<{ el: Element; top: number; at: number } | null>(null); // a control just pressed in the lines
 
   const geometry = (box: HTMLElement): Geometry => ({ lines: box.scrollHeight, view: box.clientHeight, sent: null });
 
@@ -113,6 +115,14 @@ export function useChatScroll({
     const inner = content.current;
     if (!box || !inner) return;
     const watch = new ResizeObserver(() => {
+      // What the person just pressed stays where they pressed it; what it opens comes out below it.
+      const p = pressed.current;
+      if (p && p.el.isConnected && performance.now() - p.at < PRESS_MS) {
+        const drift = p.el.getBoundingClientRect().top - p.top;
+        intent.current = true; // the person's press: the view is theirs, no longer held at the bottom
+        if (drift) box.scrollTop += drift;
+        return;
+      }
       if (state.current.mode === 'free') {
         if (place.current) putBack(box, place.current);
       } else dispatch({ type: 'grew' });
@@ -124,6 +134,11 @@ export function useChatScroll({
 
   return {
     newer,
+    /** A press on a control in the lines: it stays put while what it opens grows below it (any button, link or summary). */
+    onPress: (e: { target: EventTarget }) => {
+      const el = e.target instanceof Element ? e.target.closest('button, a, summary, [role="button"]') : null;
+      pressed.current = el ? { el, top: el.getBoundingClientRect().top, at: performance.now() } : null;
+    },
     /** The next scroll event is the person's if one of these came first. */
     driven: () => void (intent.current = true),
     onScroll: () => {
