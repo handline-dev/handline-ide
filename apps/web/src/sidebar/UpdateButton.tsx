@@ -1,8 +1,9 @@
-// The desktop shell's update, its own place in the status bar: a newer version with what it changes and Update, its progress, Try again after a failure.
+// The desktop shell's update, its own place in the status bar: a click opens a modal with what the newer version changes and Update, its
+// progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core';
-import { LoaderCircle, RotateCw } from 'lucide-react';
-import { useEffect, useState, type RefObject } from 'react';
-import { Popover } from '#src/ui/Popover.tsx';
+import { CircleFadingArrowUp, LoaderCircle, RotateCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { shell } from '#src/shell.ts';
 
 /** The shell's update, null in a plain browser or while there is none. */
@@ -33,10 +34,9 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
       ? 'Try again'
       : 'Update';
   return (
-    <div className="flex flex-col gap-2 px-2">
-      <p className="font-medium text-fg">Handline {u.version}</p>
+    <div className="flex flex-col gap-3">
       {u.notes.length > 0 && (
-        <ul className="max-h-48 list-disc overflow-y-auto pl-4 text-muted">
+        <ul className="list-disc pl-4 text-muted">
           {u.notes.map((n) => (
             <li key={n}>{n}</li>
           ))}
@@ -91,30 +91,35 @@ function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | '
   );
 }
 
-/** Nothing while there is no update; else a mark in the status bar (accent once ready) that opens the update's line. */
-export function UpdateButton({ bar }: { bar: RefObject<HTMLElement | null> }) {
+/** The update in a modal, kept current while open; it closes itself once the update is gone. */
+function UpdateModal({ close }: { close: () => void }) {
   const u = useShellUpdate();
-  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!u) close();
+  }, [u, close]);
+  if (!u) return null;
+  return (
+    <ModalFrame title={u.version ? `Handline ${u.version}` : 'Handline update'} size="lg" onClose={close}>
+      <UpdateRow u={u} />
+    </ModalFrame>
+  );
+}
+
+/** Nothing while there is no update; else a mark in the status bar (accent once ready) that opens the update in a modal. */
+export function UpdateButton() {
+  const u = useShellUpdate();
   if (!u) return null;
   const ready = updateReady(u);
   const busy = u.phase === 'preparing';
   return (
-    <Popover
-      side="top"
-      align="end"
-      corner={bar}
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <button type="button" className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`} aria-label="Handline update">
-          {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <RotateCw size={14} />}
-          {busy ? <span>Updating</span> : (ready || !!u.version) && <span>Update</span>}
-        </button>
-      }
+    <button
+      type="button"
+      onClick={() => void openModal<void>((close) => <UpdateModal close={() => close()} />)}
+      className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`}
+      aria-label="Handline update"
     >
-      <div className="-mx-2 w-80">
-        <UpdateRow u={u} />
-      </div>
-    </Popover>
+      {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <CircleFadingArrowUp size={14} />}
+      {busy ? <span>Updating</span> : (ready || !!u.version) && <span>Update</span>}
+    </button>
   );
 }
