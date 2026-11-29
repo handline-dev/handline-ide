@@ -1,5 +1,16 @@
 // A chat's rows, from its messages and transcript to what is drawn: the live stream and a found message's window draw the same lines.
-import { chatView, drawsNothing, foldBash, joinRuns, foldTurns, onePerTask, taskRuns, type ChatSource, type TaskEvent } from '@handline/app-core';
+import {
+  chatView,
+  drawsNothing,
+  foldBash,
+  joinRuns,
+  mergeRestarts,
+  foldTurns,
+  onePerTask,
+  taskRuns,
+  type ChatSource,
+  type TaskEvent,
+} from '@handline/app-core';
 import { useAgentDetail, useNameOf, useProposals } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';
@@ -30,8 +41,11 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     entries,
     /** What each ! line ran and printed, by its message. */
     bash,
-    rows: joinRuns(onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live)), (r) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me),
+    rows: joinRuns(
+      onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live)),
+      (r) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me),
       (r) => 'events' in r || (r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move'),
+      mergeRestarts,
     ),
     /** The words of each loaded message, for the line above a reply. */
     words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),

@@ -13,6 +13,7 @@ import {
   foldBash,
   foldTurns,
   joinRuns,
+  mergeRestarts,
   unblockedStart,
   maybeRanNote,
   restartingLine,
@@ -327,10 +328,40 @@ test('records with nothing drawn between them join; a quiet line goes before the
   );
   // A minor line between two runs is kept in the joined run, before the item that followed it; after the last run it stays out.
   const minor: R[] = [rec(1), line(2, false), rec(3), line(4, false)];
-  const joined = joinRuns(minor, () => false, (r) => r.kind === 'item');
+  const joined = joinRuns(
+    minor,
+    () => false,
+    (r) => r.kind === 'item',
+  );
   assert.equal(joined.length, 2);
-  assert.deepEqual((joined[0] as { inside?: { before: number }[] }).inside?.map((x) => x.before), [1]);
+  assert.deepEqual(
+    (joined[0] as { inside?: { before: number }[] }).inside?.map((x) => x.before),
+    [1],
+  );
   assert.equal(joined[1]!.id, 4);
+});
+
+test('two restarts with only quiet lines between them are one row naming both causes, inside a run or outside', () => {
+  const start = (id: number, changed: string) => ({
+    kind: 'item' as const,
+    id,
+    at: '',
+    item: item({ id, kind: 'session', session: { cause: 'restart', changed } as never }),
+  });
+  const quietLine = { kind: 'item' as const, id: 9, at: '', item: item({ id: 9 }), quiet: true };
+  const rows = [start(1, 'team rules'), quietLine, start(2, 'settings')] as unknown as {
+    kind: string;
+    item: { kind: string; session?: { changed?: string } };
+  }[];
+  const out = joinRuns(
+    rows,
+    (r) => r === (quietLine as unknown),
+    () => false,
+    mergeRestarts,
+  );
+  const sessions = out.filter((r) => r.kind === 'item' && r.item.kind === 'session');
+  assert.equal(sessions.length, 1);
+  assert.equal((sessions[0] as { item: { session: { changed: string } } }).item.session.changed, 'team rules, settings');
 });
 
 test('a task freed by its last blocker is a start card naming that blocker', () => {

@@ -134,21 +134,46 @@ export function foldTurns(entries: TimelineEntry[]): (TimelineEntry | TurnRecord
 /** Records with nothing but quiet or minor lines between them are one run: a task card moved up to its task's first card, a
  *  line that draws nothing, a restart or a task update would otherwise split a turn's steps. A quiet line goes before the run;
  *  a minor one (`inside`) is kept in the run at its place, as `inside` on the record. */
-export function joinRuns<R extends object>(rows: R[], quiet: (r: R) => boolean, inside: (r: R) => boolean = () => false): R[] {
+export function joinRuns<R extends object>(
+  rows: R[],
+  quiet: (r: R) => boolean,
+  inside: (r: R) => boolean = () => false,
+  merge: (a: R, b: R) => R | null = () => null,
+): R[] {
   const out: R[] = [];
   let run = -1;
   let held: R[] = [];
+  // Two restarts with only quiet lines between them are one row naming both causes.
+  const merged = (r: R) => {
+    const list = held.length ? held : out;
+    let i = list.length - 1;
+    while (i >= 0 && quiet(list[i]!)) i--;
+    const m = i >= 0 ? merge(list[i]!, r) : null;
+    if (m) list[i] = m;
+    return !!m;
+  };
   const flush = () => {
     out.push(...held);
     held = [];
   };
   for (const r of rows) {
     const rec = 'kind' in r && r.kind === 'record' ? (r as unknown as TurnRecord) : null;
+    if (!rec && merged(r)) continue;
     if (rec && run >= 0) {
       const prev = out[run] as unknown as TurnRecord;
-      const kept = [...(prev.inside ?? []), ...held.map((row) => ({ before: prev.items.length, row })), ...(rec.inside ?? []).map((x) => ({ ...x, before: x.before + prev.items.length }))];
+      const kept = [
+        ...(prev.inside ?? []),
+        ...held.map((row) => ({ before: prev.items.length, row })),
+        ...(rec.inside ?? []).map((x) => ({ ...x, before: x.before + prev.items.length })),
+      ];
       held = [];
-      out[run] = { ...prev, items: [...prev.items, ...rec.items], until: rec.until, steps: prev.steps + rec.steps, inside: kept } as unknown as R;
+      out[run] = {
+        ...prev,
+        items: [...prev.items, ...rec.items],
+        until: rec.until,
+        steps: prev.steps + rec.steps,
+        inside: kept,
+      } as unknown as R;
       continue;
     }
     if (rec) {
@@ -182,6 +207,14 @@ export const maybeRanNote = (body: string) =>
 
 const PLAIN_START = new Set(['launch', 'start']);
 /** One restart is one line: back-to-back session starts collapse into the last, which keeps the handoff and the cause the run was told (a plain launch is the least telling cause). */
+/** Back-to-back restart rows as one: null unless both are a session start, and the second is not a restart after a new conversation. */
+export function mergeRestarts<R extends object>(a: R, b: R): R | null {
+  const [x, y] = [a, b] as unknown as TimelineEntry[];
+  if (x?.kind !== 'item' || y?.kind !== 'item' || x.item.kind !== 'session' || y.item.kind !== 'session') return null;
+  if (!x.item.session?.resumed && y.item.session?.resumed) return null;
+  return mergeSessions(x, y) as unknown as R;
+}
+
 function mergeSessions(a: Extract<TimelineEntry, { kind: 'item' }>, b: Extract<TimelineEntry, { kind: 'item' }>): TimelineEntry {
   const [x, y] = [a.item.session, b.item.session];
   const cause = [y?.cause, x?.cause].find((c) => c && !PLAIN_START.has(c)) ?? y?.cause ?? x?.cause;
