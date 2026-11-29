@@ -11,7 +11,13 @@ export function RestartRow({ s }: { s: NonNullable<TranscriptItem['session']> })
   return (
     <div className="flex min-w-0 items-center gap-2 py-0.5 text-muted">
       <RotateCw size={12} className="shrink-0" />
-      <span className="truncate">{compactionLabel({ ...(s.cause ? { cause: s.cause } : {}), ...(s.resumed ? { resumed: true } : {}), ...(s.changed ? { changed: s.changed } : {}) })}</span>
+      <span className="truncate">
+        {compactionLabel({
+          ...(s.cause ? { cause: s.cause } : {}),
+          ...(s.resumed ? { resumed: true } : {}),
+          ...(s.changed ? { changed: s.changed } : {}),
+        })}
+      </span>
     </div>
   );
 }

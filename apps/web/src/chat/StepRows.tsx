@@ -7,7 +7,6 @@ import type { ReactNode } from 'react';
 import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { Step } from '#src/chat/TurnRecord.tsx';
-import { plainLine } from '@handline/app-core';
 import { StepGroup, folds, stepLine } from '#src/chat/StepGroup.tsx';
 
 /** A Chat agent's turn, which has no terminal to look at: each step on its own line as it lands, and a click opens what it did. A
@@ -66,8 +65,22 @@ function Rows({
   ]);
 }
 
+/** The agent's own text, which is no message: folded like a thought, "Note", and opened to read. */
 function Said({ text }: { text?: string }) {
-  return text ? <div className="min-w-0 truncate py-0.5 text-muted">{plainLine(text.trim().split('\n')[0] ?? '')}</div> : null;
+  if (!text?.trim()) return null;
+  return (
+    <Disclosure
+      className="flex min-w-0 items-baseline gap-2 py-0.5 text-left text-muted hover:text-fg"
+      summary={(open) => (
+        <>
+          <span className="shrink-0">Note</span>
+          <ChevronRight size={14} className={`shrink-0 self-center transition-transform ${open ? 'rotate-90' : ''}`} />
+        </>
+      )}
+    >
+      <p className="mt-1 mb-1.5 whitespace-pre-wrap text-muted">{text.trim()}</p>
+    </Disclosure>
+  );
 }
 
 function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]; under: Map<number, TranscriptItem[]> }) {

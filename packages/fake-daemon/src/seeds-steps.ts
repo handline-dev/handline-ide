@@ -97,12 +97,24 @@ export const STEP_SEEDS: Record<string, (d: FakeDaemon) => void> = {
           kind: 'tool',
           tool: 'Edit',
           text: 'go/internal/daemon/pause_test.go',
-          diff: { hunks: [{ old_start: 88, new_start: 88, lines: ['-\twant := until', '+\twant := until.Truncate(time.Second)'] }], dropped_lines: 0 },
+          diff: {
+            hunks: [{ old_start: 88, new_start: 88, lines: ['-\twant := until', '+\twant := until.Truncate(time.Second)'] }],
+            dropped_lines: 0,
+          },
           added: 1,
           removed: 1,
         },
       ],
-      [1, { kind: 'tool', tool: 'Bash', text: 'go test ./internal/daemon -run TestPause -count=30', description: 'Run the two pause tests 30 times under load', running: true }],
+      [
+        1,
+        {
+          kind: 'tool',
+          tool: 'Bash',
+          text: 'go test ./internal/daemon -run TestPause -count=30',
+          description: 'Run the two pause tests 30 times under load',
+          running: true,
+        },
+      ],
     ];
     for (const [min, it] of steps) d.chat.seedItem(ARCH, { at: iso(min), kind: 'tool', ...it });
     d.chat.setWorking(ARCH, true, 'Working');
