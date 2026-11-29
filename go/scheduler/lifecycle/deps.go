@@ -72,6 +72,8 @@ type HandoffPort interface {
 	// ContextFull: the session's context is at or over the agent's context limit; false when it cannot be read.
 	ContextFull(q db.Q, agent, session string) bool
 	ClearNote(q db.Q, agent string)
+	// Archive keeps a record the agent's note went into, before the note is cleared.
+	Archive(q db.Q, agent, text string) error
 }
 
 // Terminal is the terminal host as the lifecycle uses it: its screen reads, closing a session or its pane, and relaunching.

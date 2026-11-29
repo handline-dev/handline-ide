@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/store"
 )
 
 // Every record handed over with the agent's own note in it is kept, as it was handed, in agents/<a>/handoffs/<YYYYMMDD-HHMMSS>.md, so
@@ -51,11 +52,21 @@ func (e *Env) archive(agent, text string) error {
 	}
 }
 
-// archived is every archived record of every agent ("*") or of one, with the time in its name.
+// archived is every archived record of every agent ("*") or of one, with the time in its name. Every agent's is each folder under
+// agents/, a key's or one under paths.Unregistered.
 func archived(home, agent string) (map[string]time.Time, error) {
-	files, err := filepath.Glob(filepath.Join(paths.HandoffArchiveDir(home, agent), "*.md"))
-	if err != nil {
-		return nil, err
+	patterns := []string{filepath.Join(paths.HandoffArchiveDir(home, agent), "*.md")}
+	if agent == "*" {
+		agents := filepath.Join(home, "agents")
+		patterns = []string{filepath.Join(agents, "*", "handoffs", "*.md"), filepath.Join(agents, paths.Unregistered, "*", "handoffs", "*.md")}
+	}
+	var files []string
+	for _, p := range patterns {
+		got, err := filepath.Glob(p)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, got...)
 	}
 	out := map[string]time.Time{}
 	for _, f := range files {
@@ -93,8 +104,8 @@ type Slowed struct {
 	Line  string
 }
 
-// SlowedLines is every 'Slowed:' line of the records archived since since, of one agent or of all ("" or "*"), newest first.
-// 'Slowed: none' is left out.
+// SlowedLines is every 'Slowed:' line of the records archived since since, of one agent or of all ("" or "*"), newest first, each
+// under its agent's name (its folder's name when no agent has that key). 'Slowed: none' is left out.
 func SlowedLines(home, agent string, since time.Time) ([]Slowed, error) {
 	if agent == "" {
 		agent = "*"
@@ -103,12 +114,26 @@ func SlowedLines(home, agent string, since time.Time) ([]Slowed, error) {
 	if err != nil {
 		return nil, err
 	}
+	d, _ := store.SharedIfThere(paths.DBFile(home)) // a database missing or unreadable: folder names
+	names := map[string]string{}
+	nameOf := func(key string) string {
+		if n, ok := names[key]; ok {
+			return n
+		}
+		names[key] = key
+		if d != nil {
+			if _, n, err := paths.AgentNamed(d, key); err == nil && n != "" {
+				names[key] = n
+			}
+		}
+		return names[key]
+	}
 	var out []Slowed
 	for f, at := range files {
 		if at.Before(since) {
 			continue
 		}
-		who := filepath.Base(filepath.Dir(filepath.Dir(f)))
+		who := nameOf(filepath.Base(filepath.Dir(filepath.Dir(f))))
 		lines, err := slowedIn(f)
 		if err != nil {
 			return nil, err

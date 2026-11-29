@@ -672,6 +672,8 @@ func (h *handoffPort) ContextFull(_ db.Q, agent, session string) bool {
 
 func (h *handoffPort) ClearNote(_ db.Q, agent string) { _ = h.env.ClearNote(agent) }
 
+func (h *handoffPort) Archive(_ db.Q, agent, text string) error { return h.env.Archive(agent, text) }
+
 // observer is the process table of the terminal agents' sessions, with each one's pid.
 type observer struct{ p *Parts }
 
