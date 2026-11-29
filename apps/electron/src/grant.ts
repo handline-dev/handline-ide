@@ -7,9 +7,17 @@ export interface Grant {
   failure: string | null;
   /** The shell is still getting this device's token: the page waits for it (onToken) instead of offering pairing. */
   pending: boolean;
+  /** Why the shell could not pair itself: the page says it, with Try again, never a pairing form. */
+  pairFailure: string | null;
 }
 
-export function grant(token: string | null, ownHost: string | null, owner: { state: string; reason: string }, pending = false): Grant {
+export function grant(
+  token: string | null,
+  ownHost: string | null,
+  owner: { state: string; reason: string },
+  pending = false,
+  pairFailure: string | null = null,
+): Grant {
   const failure = owner.state === 'failed' ? owner.reason || 'the daemon did not start' : null;
-  return { token, ownHost, failure, pending: pending && !token && !failure };
+  return { token, ownHost, failure, pending: pending && !token && !failure, pairFailure: token ? null : pairFailure };
 }
