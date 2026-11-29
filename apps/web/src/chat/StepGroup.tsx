@@ -7,8 +7,32 @@ import { count } from '#src/format/count.ts';
 /** What folds: a tool call, thinking, and the agent's own text, which is no message: it shows only as a faint row of an open group. */
 export const folds = (i: TranscriptItem) => i.kind === 'thinking' || i.kind === 'reply' || i.kind === 'tool';
 
-const VERB: Record<string, string> = { Bash: 'ran', Read: 'read', Edit: 'edited', MultiEdit: 'edited', Write: 'wrote', Grep: 'searched', Glob: 'searched' };
-const PAST: Record<string, string> = { ran: 'Ran', read: 'Read', edited: 'Edited', wrote: 'Wrote', searched: 'Searched' };
+const VERB: Record<string, string> = {
+  Bash: 'ran',
+  Read: 'read',
+  Edit: 'edited',
+  MultiEdit: 'edited',
+  Write: 'wrote',
+  Grep: 'searched',
+  Glob: 'searched',
+  TaskStop: 'stopped',
+  KillShell: 'stopped',
+  Agent: 'delegated',
+  Task: 'delegated',
+  WebFetch: 'opened',
+  WebSearch: 'looked up',
+};
+const PAST: Record<string, string> = {
+  ran: 'Ran',
+  read: 'Read',
+  edited: 'Edited',
+  wrote: 'Wrote',
+  searched: 'Searched',
+  stopped: 'Stopped a background job',
+  delegated: 'Asked a helper agent',
+  opened: 'Opened a web page',
+  'looked up': 'Searched the web',
+};
 /** A step's row verb, the tool's name kept out of sight: Ran, Read, Edited; a tool with no verb says Used and its name. */
 export const verb = (tool?: string) => PAST[VERB[tool ?? ''] ?? ''] ?? `Used ${tool ?? 'tool'}`;
 
@@ -18,6 +42,10 @@ const SAY: Record<string, (n: number) => string> = {
   edited: (n) => `edited ${count(n, 'file')}`,
   wrote: (n) => `wrote ${count(n, 'file')}`,
   searched: (n) => `searched ${n === 1 ? 'once' : `${n} times`}`,
+  stopped: (n) => `stopped ${count(n, 'background job')}`,
+  delegated: (n) => `asked ${n === 1 ? 'a helper agent' : `${n} helper agents`}`,
+  opened: (n) => `opened ${count(n, 'web page')}`,
+  'looked up': (n) => `searched the web${n > 1 ? ` ${n} times` : ''}`,
 };
 
 /** "Ran 3 commands, read 2 files": each verb once, in the order it first came. Thinking and the agent's text are not counted. */
