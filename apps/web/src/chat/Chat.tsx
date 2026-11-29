@@ -251,6 +251,9 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
             <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} />
+            {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
+            <PromptCard agent={agent} />
+            <ProposalCards agent={agent} />
             {/* The dots' row is always there, so turning them on or off does not move the chat. */}
             {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
             {view?.pending_move ? (
@@ -269,8 +272,6 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               />
             )}
             <PauseCard agent={agent} />
-            <PromptCard agent={agent} />
-            <ProposalCards agent={agent} />
           </Page>
         </div>
       </div>
