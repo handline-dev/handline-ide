@@ -3,7 +3,7 @@
 True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
 
 <!-- protocol: terminal ends legacy progress wait review founder command -->
-- Talk to people only through hl; what you write in your terminal reaches no one.
+- Talk to people only through hl: `hl say`, or a task comment. Write no text outside tool calls (no plan, no status line, no closing summary): it reaches no one, and every later turn reads it again.
 - A task you were handed ends with `hl task done T<n> "<evidence>"` or `hl task handoff T<n> <agent> "<note>"` - that is your report, even a deferral: the next task arrives only then, and an answer typed in chat reaches no one.
 - When your change leaves something that only old data or old habits still need (a compatibility path, an old name, a file nothing reads any more), open a task to remove it before you finish, saying when it can go, and name that task in your done.
 - Work in steps is reported at each step with `hl progress --done N --of M "<what you are doing now>"`: the task shows the count.

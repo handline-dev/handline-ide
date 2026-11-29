@@ -13,7 +13,7 @@ import (
 )
 
 // The founder's own words, natively (FounderTyped): a message the founder sends an agent is typed into its terminal as its person's prompt,
-// with no envelope and no instructions. The agent answers with hl say: its terminal text never reaches the chat. Everything else still
+// with no envelope and no instructions. The agent answers with hl say: its own text never reaches the chat. Everything else still
 // reaches the agent as a peer's message, so a typed prompt is always the founder's.
 
 // typedRow is whether row is a founder's message to an agent that takes them typed: one the founder's own connection sent
