@@ -100,7 +100,10 @@ function Line({
   onPick,
   chosen,
   word,
+  peek,
 }: {
+  /** In a popover for noticing: no new-tab button. */
+  peek?: boolean;
   /** Under the row's text, outside its button: links of its own. */
   below?: ReactNode;
   /** Another cluster's name, at the row's end. */
@@ -221,10 +224,10 @@ function Line({
         {below}
       </div>
       {answers && <span className="absolute right-2 bottom-2 flex items-center gap-2">{answers}</span>}
-      {(trailing || (opens && !picking)) && (
+      {(trailing || (opens && !picking && !peek)) && (
         <span className="absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-md bg-surface group-hover/line:flex group-focus-within/line:flex">
           {trailing}
-          {opens && !picking && (
+          {opens && !picking && !peek && (
             <IconButton className="size-6!" label="Open in new tab" onClick={newTab}>
               <SquareArrowOutUpRight size={14} />
             </IconButton>
@@ -270,7 +273,10 @@ export function TurnLine({
   onPick,
   chosen,
   word,
+  peek,
 }: {
+  /** The bar's Your turn popover: it notices, so no Run and no new-tab button. */
+  peek?: boolean;
   word?: ReactNode;
   p: PendingRequest;
   onOpened?: () => void;
@@ -297,6 +303,7 @@ export function TurnLine({
   return (
     <Line
       mark
+      peek={peek}
       row={turnRow(p)}
       word={word}
       onPick={onPick}
@@ -334,7 +341,7 @@ export function TurnLine({
       }
       opens={opens}
       here={opens ? undefined : () => openSettings({ cluster })}
-      trailing={full && answersShown(p) ? undefined : <TurnQuick p={p} />}
+      trailing={full && answersShown(p) ? undefined : <TurnQuick p={p} noRun={peek} />}
       hint={
         p.task !== null && (p.kind === 'ask' || p.kind === 'decide')
           ? `Opens T${p.task} at ${p.agent ? `${nameOf(p.agent)}'s` : 'its'} question in Activity`

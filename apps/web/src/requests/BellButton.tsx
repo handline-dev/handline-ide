@@ -40,7 +40,7 @@ export function BellButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
         {down && <ServiceRow />}
         {rows.map(({ cluster, p }) => (
           <InCluster key={`${cluster}/${p.source}:${p.id ?? p.task}`} id={cluster}>
-            <TurnLine p={p} onOpened={() => setShown(false)} />
+            <TurnLine peek p={p} onOpened={() => setShown(false)} />
           </InCluster>
         ))}
         {!down && rows.length === 0 && <p className="px-2 py-1.5 text-muted">Nothing waits on you</p>}
