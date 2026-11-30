@@ -97,10 +97,10 @@ type Tool struct {
 
 // ToolWindow is which of an agent's tool calls a page needs: at most Limit of them, the newest with an item id below Before, or with
 // Since the oldest from that second on. A zero is no bound. Calls share a second, so Before is held to the id itself: a call the page
-// would drop must not use up a slot.
+// would drop must not use up a slot. With ID, only the item of that id.
 type ToolWindow struct {
-	Before, Since int64
-	Limit         int
+	Before, Since, ID int64
+	Limit             int
 }
 
 // toolItemSQL is a tool_use row's item id (ItemID of its second, ItemTool and seq), as SQL.
@@ -112,7 +112,9 @@ var toolItemSQL = "(at * 1000000 + " + strconv.Itoa(ItemTool*100000) + " + seq %
 func Tools(db *sql.DB, agent string, w ToolWindow) ([]Tool, error) {
 	query, args := "SELECT seq, at, kind, body FROM transcript_events WHERE agent = ? AND kind IN ('tool_use', 'thinking')", []any{agent}
 	order := "DESC"
-	if w.Since > 0 {
+	if w.ID > 0 {
+		query, args = query+" AND at = ? AND "+toolItemSQL+" = ?", append(args, w.ID/1_000_000, w.ID)
+	} else if w.Since > 0 {
 		query, args, order = query+" AND at >= ?", append(args, w.Since/1_000_000), "ASC"
 	} else if w.Before > 0 {
 		query, args = query+" AND "+toolItemSQL+" < ?", append(args, w.Before)
@@ -258,7 +260,7 @@ func FitOutput(text string, max int) (string, int64) {
 	if !cut {
 		return text, 0
 	}
-	return kept, int64(linesIn(text[len(kept):]))
+	return kept, int64(LinesIn(text[len(kept):]))
 }
 
 // cutText is s cut to at most max bytes at a character boundary, and whether it was cut.
@@ -273,8 +275,8 @@ func cutText(s string, max int) (string, bool) {
 	return s, true
 }
 
-// linesIn is how many lines s holds, a last one with no newline included: a cut that leaves anything out cuts at least one.
-func linesIn(s string) int {
+// LinesIn is how many lines s holds, a last one with no newline included: a cut that leaves anything out cuts at least one.
+func LinesIn(s string) int {
 	n := strings.Count(s, "\n")
 	if s != "" && !strings.HasSuffix(s, "\n") {
 		n++

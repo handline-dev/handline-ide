@@ -29,6 +29,7 @@ export const reads = {
   "chat.messages": { resource: "chat-messages", feed: "chat" },
   "chat.transcript": { resource: "chat-transcript", id: "agent", feed: "chat" },
   "chat.locate": { resource: "chat-locate" },
+  "chat.step": { resource: "chat-step", id: "item" },
   "chat.search": { resource: "chat-search" },
   "inbox.list": { resource: "inbox", feed: "inbox" },
   "inbox.get": { resource: "inbox-item", id: "id", feed: "inbox" },

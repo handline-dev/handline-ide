@@ -2,6 +2,8 @@
 import type { ChatMessage, ImagePart, Landing, TextPart, TranscriptItem, Working } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { searchHits } from '#src/chat-search.ts';
+import { lean, whole } from '#src/lean.ts';
+import { Failure } from '#src/errors.ts';
 
 export type Emit = (
   type: 'chat.message' | 'chat.transcript' | 'chat.working',
@@ -38,7 +40,7 @@ export class ChatStore {
   protected sessions: Map<string, { structured?: boolean; state: string }>;
 
   constructor(emit: Emit, now: () => string, sessions: Map<string, { structured?: boolean; state: string }>) {
-    this.emit = emit;
+    this.emit = (type, agent, data) => emit(type, agent, type === 'chat.transcript' ? lean(data as TranscriptItem) : data);
     this.now = now;
     this.sessions = sessions;
   }
@@ -175,7 +177,14 @@ export class ChatStore {
     let items = t.items;
     if (typeof p.before === 'number') items = items.filter((i) => i.id < (p.before as number));
     if (typeof p.since === 'number') items = items.filter((i) => i.id > (p.since as number));
-    return { items: items.slice(-limit), more: items.length > limit, working: t.working };
+    return { items: items.slice(-limit).map(lean), more: items.length > limit, working: t.working };
+  }
+
+  /** One tool or thinking item of the agent whole. */
+  step(p: Record<string, unknown>): TranscriptItem {
+    const i = this.thread(String(p.agent)).items.find((x) => x.id === p.item && (x.kind === 'tool' || x.kind === 'thinking'));
+    if (!i) throw new Failure('not_found', `${String(p.agent)} has no step ${String(p.item)}`, { what: 'item', name: String(p.item) });
+    return whole(i);
   }
 
   /** The newest message number the person has seen per agent. */
@@ -212,7 +221,7 @@ export class ChatStore {
       messages: page.map((x) => this.view(x)),
       more_older: from + limit < list.length,
       more_newer: from > 0,
-      transcript: span.slice(lo, lo + 200),
+      transcript: span.slice(lo, lo + 200).map(lean),
       transcript_more_older: lo > 0,
       transcript_more_newer: lo + 200 < span.length,
     };

@@ -1,9 +1,9 @@
 {
  "fixtures": [
   {
-   "name": "chat.transcript.a_tool_item_carries_its_output",
+   "name": "chat.transcript.a_tool_item_carries_its_line_count_and_chat_step_its_output",
    "spec": "chat.transcript",
-   "about": "a tool item holds the text the tool printed in output; dropped_lines counts the lines the store cut, and is 0 or absent when none were; an item with no output has neither.",
+   "about": "a tool item of chat.transcript carries no output: lines counts what the tool printed and dropped_lines what the store cut (0 or absent when none were); chat.step gives the item with its output. An item with no output has neither.",
    "as": "founder",
    "steps": [
     {
@@ -31,10 +31,17 @@
      "result": {
       "items": {
        "$contains": {
+        "id": {
+         "$type": "integer",
+         "$save": "printed"
+        },
         "kind": "tool",
         "tool": "Bash",
         "text": "printf 'a\\nb\\n'",
-        "output": "a\nb\n",
+        "lines": 2,
+        "output": {
+         "$absent": true
+        },
         "dropped_lines": {
          "$oneOf": [
           0,
@@ -59,10 +66,17 @@
      "result": {
       "items": {
        "$contains": {
+        "id": {
+         "$type": "integer",
+         "$save": "cut"
+        },
         "kind": "tool",
         "tool": "Bash",
         "text": "seq 1 10",
-        "output": "1\n2\n",
+        "lines": 2,
+        "output": {
+         "$absent": true
+        },
         "dropped_lines": 8
        }
       }
@@ -83,6 +97,9 @@
         "kind": "tool",
         "tool": "Bash",
         "text": "true",
+        "lines": {
+         "$absent": true
+        },
         "output": {
          "$absent": true
         },
@@ -90,6 +107,87 @@
          "$absent": true
         }
        }
+      }
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "chat.step",
+      "params": {
+       "agent": "{{output_agent}}",
+       "item": "{{printed}}"
+      }
+     },
+     "result": {
+      "kind": "tool",
+      "tool": "Bash",
+      "text": "printf 'a\\nb\\n'",
+      "output": "a\nb\n",
+      "dropped_lines": {
+       "$oneOf": [
+        0,
+        {
+         "$absent": true
+        }
+       ]
+      }
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "chat.step",
+      "params": {
+       "agent": "{{output_agent}}",
+       "item": "{{cut}}"
+      }
+     },
+     "result": {
+      "kind": "tool",
+      "tool": "Bash",
+      "text": "seq 1 10",
+      "output": "1\n2\n",
+      "dropped_lines": 8
+     }
+    }
+   ]
+  },
+  {
+   "name": "chat.step.an_item_the_agent_does_not_have_is_not_found",
+   "spec": "chat.step",
+   "about": "an item id that is none of the agent's tool or thinking items is not_found.",
+   "as": "founder",
+   "steps": [
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "hello",
+      "params": {
+       "client": "conformance/1",
+       "protocol": 1,
+       "key": "{{founder_key}}"
+      }
+     },
+     "result": {}
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "chat.step",
+      "params": {
+       "agent": "{{output_agent}}",
+       "item": 1
+      }
+     },
+     "error": {
+      "code": -32001,
+      "data": {
+       "code": "not_found"
       }
      }
     }

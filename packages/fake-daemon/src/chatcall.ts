@@ -47,6 +47,10 @@ export function chatMethod(
       return chatCall(() => (chat.seen(p), ok('Seen.')));
     case 'chat.locate':
       return chatCall(() => chat.locate(p));
+    case 'chat.step':
+      checkAgent();
+      if (!Number.isInteger(p.item) || (p.item as number) < 1) throw invalidParams('item is an integer', 'item');
+      return chatCall(() => chat.step(p));
     case 'chat.search':
       return chat.search(p);
     default:

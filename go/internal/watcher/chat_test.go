@@ -554,7 +554,7 @@ func TestAToolCallIsSaidAgainWhenItStopsRunning(t *testing.T) {
 	wantTypes(t, r.types(), "chat.transcript:bob")
 	var item map[string]any
 	json.Unmarshal(r.rows()[0].Data, &item)
-	if item["kind"] != "tool" || item["output"] != "built" || item["running"] != nil {
+	if item["kind"] != "tool" || item["lines"] != float64(1) || item["output"] != nil || item["running"] != nil {
 		t.Fatalf("%v", item)
 	}
 	if c.Pending() {
