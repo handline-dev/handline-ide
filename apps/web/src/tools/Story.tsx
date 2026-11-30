@@ -83,7 +83,7 @@ function useArrows(on: boolean, step: (d: number) => void, box: RefObject<HTMLEl
 export function storyChat(activity: ReactNode, box: ReactNode, id: number) {
   return (
     <>
-      <ScrollFade keep={`task:${id}`} fromEnd data-task-scroll={id} className="min-h-0 flex-1">
+      <ScrollFade keep={`task:${id}`} data-task-scroll={id} className="min-h-0 flex-1">
         <div className="px-4 py-4 text-base text-fg">{activity}</div>
       </ScrollFade>
       {box}
