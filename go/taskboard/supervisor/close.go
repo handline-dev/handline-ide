@@ -233,11 +233,10 @@ type ResolveIn struct {
 
 // Resolved is what ResolveWrite leaves for ResolveTell.
 type Resolved struct {
-	In       ResolveIn
-	Row      *db.Request
-	Proposal string
-	Verdict  string
-	State    string
+	In      ResolveIn
+	Row     *db.Request
+	Verdict string
+	State   string
 }
 
 // ResolveWrite closes the request; ok false is a refusal and nothing was written (the caller rolls back).
@@ -250,13 +249,6 @@ func (e *Env) ResolveWrite(q db.Q, in ResolveIn) (r *Resolved, ok bool, msg stri
 	row := must(db.GetRequest(q, in.RID))
 	if row == nil {
 		return nil, false, fmt.Sprintf("request %d does not exist", in.RID), nil
-	}
-	if e.Proposals == nil {
-		return nil, false, "", errNoProposals
-	}
-	proposal := ""
-	if row.State == "queued" {
-		proposal = e.Proposals.OpenProposalOf(in.RID)
 	}
 	verdict := in.Verdict
 	if in.OpenTasks != nil {
@@ -284,32 +276,12 @@ func (e *Env) ResolveWrite(q db.Q, in ResolveIn) (r *Resolved, ok bool, msg stri
 		}
 		return nil, false, fmt.Sprintf("%s is already %s - nothing to resolve", db.MsgName(q, in.RID), fresh.State), nil
 	}
-	return &Resolved{in, row, proposal, verdict, state}, true, "", nil
+	return &Resolved{in, row, verdict, state}, true, "", nil
 }
 
 // ResolveTell is what resolve says once ResolveWrite has committed.
 func (e *Env) ResolveTell(q db.Q, r *Resolved) (string, error) {
-	applied := ""
-	if r.Proposal != "" {
-		line, report, err := e.Proposals.Answered(q, r.Proposal, r.Row, r.Verdict)
-		if err != nil {
-			return "", err
-		}
-		applied = line
-		if report != "" {
-			if _, err := e.Report(q, r.Row.Requester, report, "proposal approved, apply failed"); err != nil {
-				return "", err
-			}
-		}
-	}
-	msg, err := e.AfterClose(q, r.In.RID, r.Row, r.State)
-	if err != nil {
-		return "", err
-	}
-	if applied != "" {
-		return applied + "\n" + msg, nil
-	}
-	return msg, nil
+	return e.AfterClose(q, r.In.RID, r.Row, r.State)
 }
 
 // Resolve is ResolveWrite and ResolveTell in one, on the Q given: on the database each statement commits on its own, which serves

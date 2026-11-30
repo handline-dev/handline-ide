@@ -31,7 +31,6 @@ func (p *Parts) SupervisorPorts(lc *Lifecycle) supervisor.Ports {
 		Sessions:  sessions{p: p, ho: lc.Handoff},
 		Lifecycle: lifecycleStarter{m: lc.Manager},
 		Evaluate:  evaluate{},
-		Proposals: team.TrustProposals{Trust: team.NewTrust(p.home), Q: p.db},
 		Stuck:     stuck{},
 	}
 }

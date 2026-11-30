@@ -132,7 +132,6 @@
    "hl cancel",
    "hl unstall",
    "hl propose approve|reject|apply|relabel|rehome|links",
-   "hl trust remove|apply|mcp",
    "hl account add|remove|register|cycle|recover|wake (set; the cycle read is Account.cycle in accounts.list)",
    "hl idle-timeout|ignore-cache-expiry (set)",
    "hl dev-mode",

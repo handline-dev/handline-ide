@@ -94,22 +94,6 @@ func TestWaitingPromptsToldStepReturnsItsFailure(t *testing.T) {
 	}
 }
 
-func TestWithoutTheProposalsPortNothingIsResolved(t *testing.T) {
-	r := newRig(t)
-	rid := r.ask(r.k("alice"), r.k(("bob")), "q", "ask")
-	if ok, _, err := r.Resolve(r.DB, ResolveIn{RID: rid, Verdict: "yes"}); err != nil || !ok {
-		t.Fatalf("with the port: %v %v", ok, err)
-	}
-	r.Ports.Proposals = nil
-	rid2 := r.ask(r.k("alice"), r.k(("bob")), "q2", "ask")
-	if _, ok, _, err := r.ResolveWrite(r.DB, ResolveIn{RID: rid2, Verdict: "yes"}); err == nil || ok || !strings.Contains(err.Error(), "proposals port is not wired") {
-		t.Fatalf("%v %v", ok, err)
-	}
-	if row, _ := db.GetRequest(r.DB, rid2); row.State != "queued" {
-		t.Fatalf("%+v", row)
-	}
-}
-
 func TestFinishSayUsesTheCallersTransaction(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))

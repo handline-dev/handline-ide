@@ -8,13 +8,6 @@ import (
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
-type noProposals struct{}
-
-func (noProposals) OpenProposalOf(int64) string { return "" }
-func (noProposals) Answered(db.Q, string, *db.Request, string) (string, string, error) {
-	return "", "", nil
-}
-
 type noEval struct{}
 
 func (noEval) QueuedOrIdle(db.Q, string, string) error { return nil }
@@ -31,7 +24,7 @@ func (noStart) AccountWait(db.Q, string) (string, error) { return "", nil }
 func TestASeatThatTookItsTaskAndEndedHoldsNoHireBack(t *testing.T) {
 	r := newRig(t)
 	tell := &supervisor.Env{DB: r.db, Home: r.home, Log: func(string, ...any) {},
-		Ports: supervisor.Ports{Proposals: noProposals{}, Evaluate: noEval{}, Lifecycle: noStart{}}}
+		Ports: supervisor.Ports{Evaluate: noEval{}, Lifecycle: noStart{}}}
 	r.env.HandOff = func(tid int64, agent, note string) error {
 		return taskwrites.HandOffAsDaemon(r.db, r.home, tell, tid, agent, note)
 	}

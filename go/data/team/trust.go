@@ -5,19 +5,17 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
-	"github.com/handline/handline/go/kit/yamlcompat"
 )
 
 // Standing consent for folders: which folders hl may answer the vendor's trust prompt for, on the
 // founder's own say-so, never inferred from the roster. The declared roots live in the protected store, which no agent can
-// write. The founder's answer to a proposal is applied in trustapply.go.
+// write.
 
 const (
 	trustNS   = "trust"
@@ -233,111 +231,7 @@ func encodeCompactSpaced(list []any) string {
 	return "[" + strings.Join(parts, ", ") + "]"
 }
 
-// Proposal is a trust proposal file, its keys in the order the file has them.
-type Proposal []yamlcompat.Pair
-
-// Get is a field of the proposal.
-func (p Proposal) Get(k string) any { v, _ := pairsGet(p, k); return v }
-
-func (t *Trust) proposalDir() (string, error) {
-	d := filepath.Join(t.Home, "trust_proposals")
-	return d, os.MkdirAll(d, 0o755)
-}
-
-func readProposal(path string) (Proposal, bool, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, false, err
-	}
-	pairs, isMap, err := yamlcompat.ParsePairs(string(b))
-	return pairs, isMap, err
-}
-
-// LoadProposal is the proposal with this id; ok is false when there is none or it is not a map.
-func (t *Trust) LoadProposal(id string) (Proposal, bool, error) {
-	dir, err := t.proposalDir()
-	if err != nil {
-		return nil, false, err
-	}
-	p, isMap, err := readProposal(filepath.Join(dir, id+".yaml"))
-	if os.IsNotExist(err) {
-		return nil, false, nil
-	}
-	return p, isMap && err == nil, err
-}
-
-// Listing is every proposal, by file name.
-func (t *Trust) Listing() ([]Proposal, error) {
-	dir, err := t.proposalDir()
-	if err != nil {
-		return nil, err
-	}
-	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
-	if err != nil {
-		return nil, err
-	}
-	sort.Strings(files)
-	var out []Proposal
-	for _, f := range files {
-		p, isMap, err := readProposal(f)
-		if err != nil {
-			return nil, err
-		}
-		if isMap {
-			out = append(out, p)
-		}
-	}
-	return out, nil
-}
-
-// SaveProposal writes the proposal atomically.
-func (t *Trust) SaveProposal(p Proposal) error {
-	dir, err := t.proposalDir()
-	if err != nil {
-		return err
-	}
-	text, err := yamlcompat.Dump(p)
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".tmp-")
-	if err != nil {
-		return err
-	}
-	if _, err := f.WriteString(text); err != nil {
-		f.Close()
-		os.Remove(f.Name())
-		return err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(f.Name())
-		return err
-	}
-	return os.Rename(f.Name(), filepath.Join(dir, valueText(p.Get("id"))+".yaml"))
-}
-
-var rootReadRe = regexp.MustCompile(`^\[trust\] add (.+) - asked by (\S+)$`)
-
-// RootRead is the root the founder was shown: the path in the decision's own first line, and only if that line names this requester.
-func RootRead(body, requester string) (string, bool) {
-	first, _, _ := strings.Cut(body, "\n")
-	m := rootReadRe.FindStringSubmatch(first)
-	if m == nil || m[2] != requester {
-		return "", false
-	}
-	return m[1], true
-}
-
-// SubjectOf is what the founder is deciding on: the root as it will be matched.
-func SubjectOf(p Proposal) string {
-	root := valueText(p.Get("root"))
-	if r, ok := resolved(root); ok && p.Get("root") != nil {
-		return r
-	}
-	return root
-}
-
-// Enact is the founder adding a root directly, with no proposal to approve.
+// Enact is the founder adding a root directly.
 func (t *Trust) Enact(root, why string) (bool, string) {
 	res, ok := resolved(root)
 	if !ok {
@@ -359,26 +253,4 @@ func (t *Trust) Enact(root, why string) (bool, string) {
 		return false, err.Error()
 	}
 	return true, res + " is now a declared root"
-}
-
-// SettleMoot settles each open proposal for a root the founder has already declared as withdrawn (never as approved), and
-// returns their ids.
-func (t *Trust) SettleMoot() ([]string, error) {
-	props, err := t.Listing()
-	if err != nil {
-		return nil, err
-	}
-	var gone []string
-	for _, p := range props {
-		root, has := p.Get("root").(string)
-		if p.Get("state") == "proposed" && has && root != "" && t.IsDeclared(root) {
-			p = pairsSet(p, "state", "withdrawn")
-			p = pairsSet(p, "verdict", "moot: that root is already declared")
-			if err := t.SaveProposal(p); err != nil {
-				return gone, err
-			}
-			gone = append(gone, valueText(p.Get("id")))
-		}
-	}
-	return gone, nil
 }

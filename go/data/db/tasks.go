@@ -324,24 +324,6 @@ func TaskOfCard(q Q, rid int64) (int64, error) {
 	return 0, nil
 }
 
-// FounderClosed reads a decision task marked done: its evidence is the founder's answer only when the
-// founder owns it and the last of its settle, done and reopen events is the founder's own settle or done.
-func FounderClosed(q Q, t *Task) (bool, error) {
-	if t.Owner != actor.OwnerKey {
-		return false, nil
-	}
-	var kind, agent string
-	err := q.QueryRow("SELECT kind, agent FROM events WHERE "+eventTask+" = ? AND kind IN ('settle_decision_task', 'mark_task_done', 'reopen_task') "+
-		"ORDER BY id DESC LIMIT 1", t.ID).Scan(&kind, &agent)
-	if err == sql.ErrNoRows {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return kind == "settle_decision_task" || kind == "mark_task_done" && agent == actor.OwnerKey, nil
-}
-
 // OpenDecisionCardIDs is the queued cards of the founder's open decision tasks, oldest first; about
 // agent (its requester) when given, whose body starts with prefix when given, and is exactly body when hasBody.
 func OpenDecisionCardIDs(q Q, agent, prefix string, body *string) ([]int64, error) {
