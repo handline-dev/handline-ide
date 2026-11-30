@@ -52,18 +52,17 @@ export function TaskTab({ id }: { id: number }) {
   // Files dropped anywhere on the task go with the next comment, as in the chat.
   const attach = useAttachments(`task:${id}`);
   const [draft, setDraft] = useDraft(`task:${id}`);
-  // Opens at the founder's turn (a first open, or a request-list click's mark); a GO_TURN to an open tab goes there again.
+  // Opens at the top; only a reference that names the turn (a request-list click's mark) goes there, and a GO_TURN to an open tab again.
   const loaded = !!q.data;
-  const onTurn = !!q.data && !CLOSED.includes(q.data.state) && foundersTurn(q.data, me);
   // Bumped when Answer in task asks the comment box to take the keys: as the tab opens, or later through GO_TURN.
   const [typing, setTyping] = useState(() => (takeTyping(id) ? 1 : 0));
   useEffect(() => {
     if (!loaded) return;
     const marked = keptScroll.take(`turn:${id}`);
-    if (!marked && !(onTurn && keptScroll.get(`task:${id}`) === undefined)) return;
+    if (!marked) return;
     const at = setTimeout(() => goToTurn(id), 100);
     return () => clearTimeout(at);
-  }, [loaded, onTurn, id]);
+  }, [loaded, id]);
   useEffect(() => {
     const on = (e: Event) => {
       if ((e as CustomEvent<number>).detail !== id) return;
@@ -130,7 +129,7 @@ export function TaskTab({ id }: { id: number }) {
           <Verbs id={t.id} open={open} state={t.state} />
         </Page>
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <ScrollFade box={scroller} keep={`task:${id}`} fromEnd data-task-scroll={id} className="min-h-0 flex-1">
+          <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className="min-h-0 flex-1">
             <Page className="flex flex-col gap-6 pt-2 pb-4 text-base text-fg">
               <header className="flex flex-col gap-3">
                 <ChangeSize task={t.id} />
