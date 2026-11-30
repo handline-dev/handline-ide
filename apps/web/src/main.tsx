@@ -33,7 +33,7 @@ import { noteRecent } from '#src/palette/store.ts';
 import '#src/styles.css';
 import '#src/theme.ts';
 import { trackShellInsets } from '#src/shellInsets.ts';
-import { MainSkeleton, SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
+import { MainSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { useDirectoryReady } from '@handline/app-data';
 
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
@@ -89,11 +89,14 @@ function App() {
             className="flex shrink-0 flex-col overflow-hidden bg-surface"
           >
             <div className="app-drag shrink-0" style={{ height: 'max(40px, calc(var(--controls-top, 6px) + 34px))' }} />
-            {ready ? (
-              <Sidebar width={width} onScreen={onScreen} here={agent ?? page ?? undefined} onSelectPage={goPage} onSelectAgent={select} />
-            ) : (
-              <SidebarSkeleton />
-            )}
+            <Sidebar
+              width={width}
+              ready={ready}
+              onScreen={onScreen}
+              here={agent ?? page ?? undefined}
+              onSelectPage={goPage}
+              onSelectAgent={select}
+            />
           </motion.div>
           {open && (
             <Splitter

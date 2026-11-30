@@ -13,14 +13,15 @@ import {
   type ChatSource,
   type TaskEvent,
 } from '@handline/app-core';
-import { useAgentDetail, useNameOf, useProposals } from '@handline/app-data';
+import { useAgentDetail, useNameOf, useProposals, useTasks } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';
+import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { moveNoteAfter } from '#src/chat/agent/AccountSwitch.tsx';
 import { ChatLine, type Reply } from '#src/chat/ChatLine.tsx';
 import { RunAsk } from '#src/chat/RunAsk.tsx';
-import { TaskActivity } from '#src/chat/TaskActivity.tsx';
+import { ChatTasks, TaskActivity } from '#src/chat/TaskActivity.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
 import { insideOf } from '#src/chat/InsideLine.tsx';
 import { TurnRecord } from '#src/chat/TurnRecord.tsx';
@@ -42,13 +43,22 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const { entries, bash } = foldBash(view.entries);
   const tasked = onePerTask(taskRuns(foldTurns(entries.map(askAsStep)), agent, me, nameOf, live));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
-  const joined = joinRuns(
-    tasked,
-    quiet,
-    (r) => 'events' in r || (r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move'),
-    mergeRestarts,
+  const inside = (r: (typeof tasked)[number]) =>
+    'events' in r || (r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move');
+  const joined = joinRuns(tasked, quiet, inside, mergeRestarts);
+  const isRecord = (r: (typeof joined)[number]) => !('events' in r) && r.kind === 'record';
+  const hold = holdTopRecord(joined, view.older, isRecord, (r) => !quiet(r) && !inside(r) && !isRecord(r));
+  // Once the top record has shown, it stays: older pages land above it under the loading line, never taking drawn rows back.
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  const shown = shownFor === agent;
+  if (!hold.held && !shown && joined.some(isRecord)) setShownFor(agent);
+  const held = hold.held && !shown;
+  const rows = held ? hold.rows : joined;
+  // Every card's tasks in one read, so the cards draw with their state at once; an older page keeps the last answer while it reads.
+  const taskIds = [...new Set(rows.flatMap((r) => ('events' in r ? r.events.map((e) => Number(e.id.slice(1))) : [])))].sort(
+    (a, b) => a - b,
   );
-  const { rows, held } = holdTopRecord(joined, view.older, (r) => !('events' in r) && r.kind === 'record', quiet);
+  const tasksRead = useTasks({ ids: taskIds }, { enabled: taskIds.length > 0 });
   return {
     entries,
     /** What each ! line ran and printed, by its message. */
@@ -56,6 +66,9 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     rows,
     /** The top record is held back until the line above it is read: a skeleton stands in for it. */
     held,
+    tasks: tasksRead.data?.items ?? null,
+    /** The cards' tasks are read (or there are none): until then the chat waits behind its skeleton. */
+    cardsReady: taskIds.length === 0 || !!tasksRead.data,
     /** The words of each loaded message, for the line above a reply. */
     words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),
     me,
@@ -93,7 +106,9 @@ export function ChatRows({
             transition={spring}
             className="flex"
           >
-            <TaskActivity events={r.events} />
+            <ChatTasks.Provider value={lines.tasks}>
+              <TaskActivity events={r.events} />
+            </ChatTasks.Provider>
           </motion.div>
         ) : r.kind === 'proposal' ? (
           <RunAsk key={`proposal:${r.id}`} p={r.proposal} who={agent} at={r.at} />

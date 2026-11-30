@@ -1,3 +1,4 @@
+import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { byWorkspace, dotOf, queuedBehind } from '@handline/app-core';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
@@ -344,8 +345,11 @@ export function Sidebar({
   here,
   onSelectPage,
   onSelectAgent,
+  ready = true,
 }: {
   width: number;
+  /** The agent and workspace lists have been read: until then a skeleton stands where the agents go, the pages drawn already. */
+  ready?: boolean;
   /** What the panes show (agents' keys, pages' kinds): each is marked as picked. */
   onScreen: string[];
   /** What the focused pane shows. */
@@ -375,7 +379,9 @@ export function Sidebar({
         ))}
       </nav>
       <div ref={scroller} style={fade} className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
-        {unreadOnly ? (
+        {!ready ? (
+          <SidebarSkeleton />
+        ) : unreadOnly ? (
           <UnreadList shown={onScreen} here={here} onSelect={onSelectAgent} />
         ) : (
           <>

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
 import { plainLine, type TaskEvent } from '@handline/app-core';
 import { useFeed, useNameOf, useTaskChanges, useTasks } from '@handline/app-data';
@@ -10,6 +10,9 @@ import { Ago } from '#src/ui/Ago.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
+/** Every card's tasks in a chat, read in one call before its rows draw (useChatRows), so a card draws with its state at once. */
+export const ChatTasks = createContext<readonly Task[] | null>(null);
+
 /** One task the card touched, with its changes, oldest first. */
 type Touched = { id: string; events: TaskEvent[] };
 
@@ -17,8 +20,9 @@ type Touched = { id: string; events: TaskEvent[] };
 export function TaskActivity({ events }: { events: TaskEvent[] }) {
   // Each task's state now, kept current by the tasks feed.
   const ids = [...new Set(events.map((e) => Number(e.id.slice(1))))];
-  const tasks = useTasks({ ids }, { enabled: ids.length > 0 }).data?.items ?? [];
-  const now = new Map(tasks.map((t) => [`T${t.id}`, t]));
+  const read = useContext(ChatTasks);
+  const own = useTasks({ ids }, { enabled: ids.length > 0 && !read }).data?.items ?? [];
+  const now = new Map([...own, ...(read ?? [])].map((t) => [`T${t.id}`, t]));
   if (!events.length) return null;
   // In the order the tasks first came up, so a row stays where it is.
   const byTask = new Map<string, Touched>();

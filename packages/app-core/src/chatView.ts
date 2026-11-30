@@ -41,15 +41,16 @@ export function chatView(
 }
 
 /** While older lines remain, the topmost record may be cut by the page edge, so its count would climb as pages land: it is held back
- *  (`held`) until a line above it is read. Lines that draw nothing before it do not count as above. */
+ *  (`held`) until a line above it is read that a run never joins across (`bound`: a person's message, a turn's end). Lines that
+ *  draw nothing, and lines a run takes in (a task card, a restart), do not count as above. */
 export function holdTopRecord<R>(
   rows: R[],
   older: boolean,
   isRecord: (r: R) => boolean,
-  quiet: (r: R) => boolean,
+  bound: (r: R) => boolean,
 ): { rows: R[]; held: boolean } {
   if (!older) return { rows, held: false };
-  const top = rows.findIndex((r) => isRecord(r) || !quiet(r));
+  const top = rows.findIndex((r) => isRecord(r) || bound(r));
   if (top < 0 || !isRecord(rows[top]!)) return { rows, held: false };
   return { rows: rows.slice(top + 1), held: true };
 }

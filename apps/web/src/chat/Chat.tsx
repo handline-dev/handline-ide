@@ -264,7 +264,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               </div>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
-            <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} />
+            {lines.cardsReady ? <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} /> : <ChatSkeleton />}
             {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
             <PromptCard agent={agent} />
             <ProposalCards agent={agent} />
