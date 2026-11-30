@@ -6,9 +6,9 @@ import { useEffect, useState } from 'react';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { shell } from '#src/shell.ts';
 
-/** The shell's update, null in a plain browser or while there is none. */
-export function useShellUpdate(): ShellUpdate | null {
-  const [u, setU] = useState<ShellUpdate | null>(null);
+/** The shell's update, null in a plain browser or while there is none. `first` stands until the shell says. */
+export function useShellUpdate(first: ShellUpdate | null = null): ShellUpdate | null {
+  const [u, setU] = useState(first);
   useEffect(() => shell()?.onUpdate?.(setU), []);
   return u && u.phase !== 'idle' ? u : null;
 }
@@ -91,9 +91,9 @@ function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | '
   );
 }
 
-/** The update in a modal, kept current while open; it closes itself once the update is gone. */
-function UpdateModal({ close }: { close: () => void }) {
-  const u = useShellUpdate();
+/** The update in a modal, kept current while open. It starts from the button's update: an empty first render would close it at once. */
+function UpdateModal({ first, close }: { first: ShellUpdate; close: () => void }) {
+  const u = useShellUpdate(first);
   useEffect(() => {
     if (!u) close();
   }, [u, close]);
@@ -114,7 +114,7 @@ export function UpdateButton() {
   return (
     <button
       type="button"
-      onClick={() => void openModal<void>((close) => <UpdateModal close={() => close()} />)}
+      onClick={() => void openModal<void>((close) => <UpdateModal first={u} close={() => close()} />)}
       className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`}
       aria-label="Handline update"
     >
