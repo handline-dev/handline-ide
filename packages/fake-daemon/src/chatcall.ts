@@ -45,6 +45,8 @@ export function chatMethod(
       return chatCall(() => (chat.cancel(p), ok('Taken back.')));
     case 'chat.seen':
       return chatCall(() => (chat.seen(p), ok('Seen.')));
+    case 'chat.seen_all':
+      return chatCall(() => (chat.seenAll(), ok("every agent's messages are marked seen")));
     case 'chat.locate':
       return chatCall(() => chat.locate(p));
     case 'chat.step':
