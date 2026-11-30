@@ -41,7 +41,7 @@ export const brokenView =
       <TriangleAlert size={40} className="text-danger" />
       <p className="text-base text-fg">{what} stopped working.</p>
       <div className="flex gap-3">
-        <Button size="lg" variant="primary" onClick={retry}>
+        <Button size="lg" variant="primary" icon={<RotateCw />} onClick={retry}>
           <RotateCw /> Retry
         </Button>
         <Button size="lg" onClick={() => location.reload()}>

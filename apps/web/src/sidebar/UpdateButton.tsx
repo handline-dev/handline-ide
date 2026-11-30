@@ -1,7 +1,7 @@
 // The desktop shell's update, its own place in the status bar: a click opens a modal with what the newer version changes and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core';
-import { CircleFadingArrowUp, LoaderCircle, RotateCw } from 'lucide-react';
+import { CircleFadingArrowUp, LoaderCircle, RefreshCw, RotateCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { shell } from '#src/shell.ts';
@@ -56,7 +56,7 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
         onClick={() => act(failed ? 'retry' : 'restart')}
         className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs text-accent-fg enabled:hover:opacity-90 disabled:opacity-70"
       >
-        {busy && <LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" />}
+        {busy ? <LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" /> : <RefreshCw size={12} />}
         <span className="tabular-nums">{label}</span>
       </button>
     </div>
@@ -79,8 +79,9 @@ function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | '
         <button
           type="button"
           onClick={() => act(ready ? 'restart' : 'retry')}
-          className="shrink-0 rounded-md bg-accent px-2 py-0.5 text-xs text-accent-fg hover:opacity-90"
+          className="flex shrink-0 items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-xs text-accent-fg hover:opacity-90"
         >
+          {u.fix !== 'move' && <RefreshCw size={12} />}
           {ready ? 'Restart now' : u.fix === 'move' ? 'Move' : 'Try again'}
         </button>
       )}

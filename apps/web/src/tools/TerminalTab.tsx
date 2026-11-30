@@ -1,3 +1,4 @@
+import { Keyboard, Play } from 'lucide-react';
 // An agent's terminal on the `bytes` channel: xterm.js draws the host's own escape codes, colour and cursor included.
 import { useEffect, useRef, useState } from 'react';
 import { paneKey, type AgentDetail, type ByteListener, type ByteTerminalView, type ByteViewState } from '@handline/client';
@@ -267,7 +268,7 @@ function BytesTab({
         {state === 'live' && heldBy && !holds ? (
           <div className="input-elsewhere absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-term-bg/70">
             <span className="text-xs text-term-ink">Typing is on {heldBy}</span>
-            <Button variant="primary" onClick={() => take({ agent, force: true })}>
+            <Button variant="primary" icon={<Keyboard />} onClick={() => take({ agent, force: true })}>
               Type here
             </Button>
           </div>
@@ -302,7 +303,7 @@ function StartTerminal({ agent }: { agent: string }) {
   const start = useWrite('session.start', agent);
   return (
     <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2">
-      <Button variant="primary" disabled={start.isPending} onClick={() => start.mutate({ agent })}>
+      <Button variant="primary" icon={<Play />} disabled={start.isPending} onClick={() => start.mutate({ agent })}>
         {start.isPending ? 'Starting…' : 'Start terminal'}
       </Button>
       {start.error ? <span className="text-xs text-term-ink">Could not start it: try again</span> : null}

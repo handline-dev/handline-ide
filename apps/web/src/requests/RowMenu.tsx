@@ -251,8 +251,7 @@ export function BulkButtons() {
         </Button>
       )}
       {b.allow && (
-        <Button variant="primary" {...hint('allow')} onClick={b.allow.run}>
-          <Check size={14} />
+        <Button variant="primary" icon={<Check />} {...hint('allow')} onClick={b.allow.run}>
           {b.allow.label}
         </Button>
       )}

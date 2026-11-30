@@ -2,7 +2,7 @@
 import { lineCommentsText, redoLabel } from '@handline/app-core';
 import type { CommentFile, TaskDetail } from '@handline/client';
 import { useAttachmentUrl, useWrite } from '@handline/app-data';
-import { Play } from 'lucide-react';
+import { Check, Play } from 'lucide-react';
 import { useState } from 'react';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
@@ -138,7 +138,7 @@ export function VerdictButtons({ t }: { t: TaskDetail }) {
       >
         Redo
       </Button>
-      <Button variant="primary" disabled={ok.isPending} onClick={() => ok.mutate({ task: t.id }, { onError: sayRefusal })}>
+      <Button variant="primary" icon={<Check />} disabled={ok.isPending} onClick={() => ok.mutate({ task: t.id }, { onError: sayRefusal })}>
         OK
       </Button>
     </span>
@@ -171,7 +171,7 @@ function NoteWindow({
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" disabled={required && !text.trim()} onClick={() => close(text.trim())}>
+          <Button variant="primary" icon={<Check />} disabled={required && !text.trim()} onClick={() => close(text.trim())}>
             {go}
           </Button>
         </>

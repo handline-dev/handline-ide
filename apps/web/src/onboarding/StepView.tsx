@@ -1,6 +1,6 @@
 // One onboarding step's page (wide and narrow) and the moves between steps it offers.
 import { Dialog } from '@base-ui/react/dialog';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { createContext, useContext, type ReactNode } from 'react';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { closeOnboarding } from '#src/onboarding/data/progress.ts';
@@ -32,7 +32,14 @@ export function StepView({ title, line, primary, children }: { title: string; li
     </button>
   );
   const main = (
-    <Button variant="primary" className={narrow ? 'h-9 flex-1 justify-center' : ''} disabled={primary.disabled} onClick={primary.onClick}>
+    <Button
+      variant="primary"
+      icon={<ArrowRight />}
+      iconEnd
+      className={narrow ? 'h-9 flex-1 justify-center' : ''}
+      disabled={primary.disabled}
+      onClick={primary.onClick}
+    >
       {primary.label}
     </Button>
   );

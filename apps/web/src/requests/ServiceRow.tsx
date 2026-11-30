@@ -1,5 +1,5 @@
 // This Mac's background service while it is stopped: one Your turn row with Start, drawn from the shell, since the daemon is what is down.
-import { ServerOff } from 'lucide-react';
+import { Play, ServerOff } from 'lucide-react';
 import { useService } from '#src/settings/data/service.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -25,7 +25,7 @@ export function ServiceRow() {
         </span>
         {v.reason && <span className="line-clamp-2 break-words text-muted">{v.reason}</span>}
       </span>
-      <Button variant="primary" disabled={v.pending !== null} onClick={start}>
+      <Button variant="primary" icon={<Play />} disabled={v.pending !== null} onClick={start}>
         Start
       </Button>
     </div>

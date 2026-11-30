@@ -2,7 +2,7 @@ import type { Methods } from '@handline/client';
 // Settings: the shared runs of This Mac or of one workspace. A shared run is a set of commands only N agents run at once; the others
 // wait their turn (hl use). Agents set them; the founder sees them here and may add, change or remove any.
 import { useNameOf, useRead, useWrite, why } from '@handline/app-data';
-import { Clock, Bot, Trash2 } from 'lucide-react';
+import { Bot, Check, Clock, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Block } from '#src/settings/Meter.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
@@ -137,6 +137,7 @@ function RunForm({
           <Button onClick={() => close()}>Cancel</Button>
           <Button
             variant="primary"
+            icon={<Check />}
             disabled={!ok}
             busy={saving.busy}
             onClick={() => void saving.go(() => save(d)).then((done) => done && close(d))}

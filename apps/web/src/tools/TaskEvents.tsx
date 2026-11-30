@@ -293,7 +293,7 @@ function EditBox({ text, onSave, onCancel }: { text: string; onSave: (text: stri
         <Button size="sm" onMouseDown={keep} onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="sm" variant="primary" onMouseDown={keep} onClick={() => onSave(draft)}>
+        <Button size="sm" variant="primary" icon={<Check />} onMouseDown={keep} onClick={() => onSave(draft)}>
           Save
         </Button>
       </div>

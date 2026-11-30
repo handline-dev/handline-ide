@@ -1,7 +1,7 @@
 // What a web tab shows over its page while an agent uses it: the edge glow, where it acts or looks, and once the person's press
 // paused it, Continue. Drawn in the page's marks layer, which takes no click; only Continue does.
 import { useNameOf } from '@handline/app-data';
-import { MousePointer2 } from 'lucide-react';
+import { ArrowRight, MousePointer2 } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { shell } from '#src/shell.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -72,7 +72,7 @@ function Paused({ tab, name }: { tab: string; name: string }) {
   return (
     <div className="pointer-events-auto absolute right-3 bottom-3 flex items-center gap-2 rounded-lg border border-border bg-bg py-1 pr-1 pl-3 text-sm">
       <span className="text-muted">{name} paused</span>
-      <Button variant="primary" size="sm" busy={busy} onClick={go}>
+      <Button variant="primary" icon={<ArrowRight />} iconEnd size="sm" busy={busy} onClick={go}>
         Continue
       </Button>
     </div>

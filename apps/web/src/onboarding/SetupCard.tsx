@@ -24,9 +24,8 @@ export function SetupCard() {
           {ob.doneCount} of {ob.total}
         </span>
       </div>
-      <Button variant="primary" className="h-7 justify-center" onClick={() => openOnboarding(ob.resumeStep)}>
+      <Button variant="primary" icon={<ArrowRight />} iconEnd className="h-7 justify-center" onClick={() => openOnboarding(ob.resumeStep)}>
         Continue
-        <ArrowRight size={12} />
       </Button>
     </div>
   );

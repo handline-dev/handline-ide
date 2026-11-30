@@ -2,7 +2,7 @@
 import { classify, sentence, useProposals, useUnstall, useWrite, why } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core';
-import { Play, RotateCw, X } from 'lucide-react';
+import { Check, Play, RotateCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { RunButton } from '#src/requests/RunRow.tsx';
@@ -74,7 +74,7 @@ function ReviewOffer({ id, warning: w }: { id: string; warning: NonNullable<Pend
       <Button disabled={busy} onClick={() => dismiss.mutate({ id }, { onError: fail('put it off') })}>
         Not now
       </Button>
-      <Button variant="primary" disabled={busy} onClick={() => set.mutate(answer, { onError: fail('change it') })}>
+      <Button variant="primary" icon={<Check />} disabled={busy} onClick={() => set.mutate(answer, { onError: fail('change it') })}>
         Yes
       </Button>
     </>
@@ -122,15 +122,9 @@ export function ProposalAnswers({ id, runFirst }: { id: number; runFirst?: boole
       disabled={decide.isPending || !listed || changed}
       title={changed ? 'Changed since it was listed: open it to read it' : listed ? undefined : 'Reading the proposal'}
       onClick={() => answer('approve')}
+      icon={listed?.kind === 'run' ? <Play /> : <Check />}
     >
-      {listed?.kind === 'run' ? (
-        <>
-          <Play size={14} />
-          Run
-        </>
-      ) : (
-        'Allow'
-      )}
+      {listed?.kind === 'run' ? 'Run' : 'Allow'}
     </Button>
   );
   return runFirst ? (

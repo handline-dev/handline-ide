@@ -10,7 +10,7 @@ import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import type { Account } from '@handline/client';
 import { loginRunning } from '@handline/app-core';
 import { useAccounts, useAccountUsage, useSettings, useWrite, why } from '@handline/app-data';
-import { ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
@@ -143,13 +143,13 @@ function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: strin
     <div className="flex flex-col items-end gap-1">
       <Button
         variant="primary"
+        icon={<Plus />}
         disabled={add.isPending}
         onClick={() => {
           const name = free();
           add.mutate({ account: name }, { onSuccess: () => onAdded(name) });
         }}
       >
-        <Plus size={14} />
         Add account
       </Button>
       {!!add.error && (
@@ -340,7 +340,7 @@ function CodeModal({ name, loginId, url, close }: { name: string; loginId: strin
           <Button disabled={cancel.isPending} onClick={stop}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={!code.trim() || sendCode.isPending} onClick={submit}>
+          <Button variant="primary" icon={<Check />} disabled={!code.trim() || sendCode.isPending} onClick={submit}>
             {sendCode.isPending ? 'Sending…' : 'Submit'}
           </Button>
         </>

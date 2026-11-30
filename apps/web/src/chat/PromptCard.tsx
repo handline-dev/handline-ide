@@ -5,7 +5,7 @@ import { useAgentDetail, useNameOf, usePromptAnswer } from '@handline/app-data';
 import { ruleText } from '#src/settings/AllowRules.tsx';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
-import { MessageCircleQuestion, ShieldAlert } from 'lucide-react';
+import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { spring } from '#src/motion.ts';
 import { Button } from '#src/ui/Button.tsx';
@@ -132,6 +132,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
           <div className="flex gap-2 pt-1">
             <Button
               variant="primary"
+              icon={<Check />}
               disabled={!a.picked.length || locked}
               busy={busy('submit')}
               onClick={() => send(checkedKeys(a.opts, a.picked), 'submit')}
@@ -157,7 +158,9 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
           {a.opts.map((o) => (
             <Button
               key={o.key}
-              variant={(o.answer === 'yes' && !o.rule) || (!permission && o.highlighted) ? 'primary' : 'secondary'}
+              {...((o.answer === 'yes' && !o.rule) || (!permission && o.highlighted)
+                ? { variant: 'primary' as const, icon: <Check /> }
+                : { variant: 'secondary' as const })}
               busy={busy(o.key)}
               disabled={locked}
               onClick={() => send(o.key, o.key)}
@@ -186,7 +189,7 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
           }}
         >
           <Input autoFocus value={a.text} onChange={(e) => a.setText(e.target.value)} placeholder="Your answer" />
-          <Button type="submit" variant="primary" disabled={!a.text.trim() || locked} busy={busy('text')}>
+          <Button type="submit" variant="primary" icon={<SendHorizontal />} disabled={!a.text.trim() || locked} busy={busy('text')}>
             Send
           </Button>
         </form>

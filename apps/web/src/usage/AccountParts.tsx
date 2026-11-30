@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 // The modals of an opened account row: Rename and Remove.
 import type { Account } from '@handline/client';
 import { useWrite, why } from '@handline/app-data';
@@ -81,7 +82,7 @@ function RenameModal({ account: a, close }: { account: Account; close: Close<voi
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" disabled={save.isPending} onClick={submit}>
+          <Button variant="primary" icon={<Check />} disabled={save.isPending} onClick={submit}>
             {save.isPending ? 'Saving…' : 'Save'}
           </Button>
         </>

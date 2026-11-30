@@ -2,7 +2,7 @@ import { baseName } from '#src/format/path.ts';
 import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@handline/app-core';
 import { classify, sentence, useAgentDetail, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
-import { Copy, FolderOpen, Pencil, Pin, PinOff, Settings, Trash2 } from 'lucide-react';
+import { Copy, FolderOpen, GitBranch, Pencil, Pin, PinOff, Settings, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { OpenInItems, useOpenInApps } from '#src/AgentOpenIn.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -29,7 +29,7 @@ function askWorktree(name: string, held: HeldWorktree[]) {
             Delete and lose the files
           </Button>
           <Button onClick={() => close('keep')}>Delete, keep the worktree</Button>
-          <Button variant="primary" autoFocus onClick={() => close('save')}>
+          <Button variant="primary" icon={<GitBranch />} autoFocus onClick={() => close('save')}>
             Save to a branch, then delete
           </Button>
         </>

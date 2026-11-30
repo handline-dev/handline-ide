@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, Pencil, Plus, Settings, Trash2, X } from 'lucide-react';
+import { Check, Copy, Ellipsis, Pencil, Plus, Settings, Trash2, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -111,7 +111,9 @@ function Sheet() {
       </Section>
       <Section title="Button">
         <div className="flex items-center gap-2">
-          <Button variant="primary">Primary</Button>
+          <Button variant="primary" icon={<Check />}>
+            Primary
+          </Button>
           <Button>Secondary</Button>
           <Button variant="danger">Danger</Button>
           <Button variant="soft">Soft</Button>
@@ -151,7 +153,7 @@ function Sheet() {
                       description="Esc/backdrop ask first (canClose)."
                       onClose={() => close()}
                       footer={
-                        <Button variant="primary" onClick={() => close('saved')}>
+                        <Button variant="primary" icon={<Check />} onClick={() => close('saved')}>
                           Save
                         </Button>
                       }

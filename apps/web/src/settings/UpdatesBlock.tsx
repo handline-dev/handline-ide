@@ -1,7 +1,7 @@
 // The Updates block of Settings > General: the running version, the channel the installed app follows and where it reads it, and the update when one is ready.
 import { UPDATE_CHANNELS, type ShellUpdate, type UpdateChannel as Channel } from '@handline/app-core';
 import { useRead } from '@handline/app-data';
-import { Download } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { shell } from '#src/shell.ts';
@@ -85,7 +85,7 @@ export function UpdatesBlock() {
           </Setting>
           <Setting title={line(u)}>
             {(ready || failed) && (
-              <Button variant="primary" onClick={() => void shell()?.updateAct?.(ready ? 'restart' : 'retry')}>
+              <Button variant="primary" icon={<RefreshCw />} onClick={() => void shell()?.updateAct?.(ready ? 'restart' : 'retry')}>
                 {ready ? (offered(u) ? 'Update' : 'Restart to update') : u?.fix === 'move' ? 'Move' : 'Try again'}
               </Button>
             )}

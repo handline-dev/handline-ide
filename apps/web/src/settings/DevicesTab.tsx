@@ -367,8 +367,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
                 Join with a link
               </Button>
             )}
-            <Button variant="primary" onClick={() => void openPairSheet()}>
-              <Plus size={14} />
+            <Button variant="primary" icon={<Plus />} onClick={() => void openPairSheet()}>
               Connect a device
             </Button>
           </div>

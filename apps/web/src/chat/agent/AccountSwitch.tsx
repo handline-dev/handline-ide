@@ -3,7 +3,7 @@ import { Refs } from '#src/ui/refs.tsx';
 import { clockTime, labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine, VERBS, type RoomRow } from '@handline/app-core';
 import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
-import { ArrowRight, ArrowRightLeft, Check, ChevronDown, Circle, Clock, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Circle, Clock, TriangleAlert } from 'lucide-react';
 import { clock, useNow } from '#src/format/time.ts';
 import { motion } from 'framer-motion';
 import { useRef, useState } from 'react';
@@ -135,7 +135,7 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
   return (
     <div className="flex items-center gap-2">
       <span ref={split} className="inline-flex">
-        <Button variant="primary" className="rounded-r-none" disabled={pending} onClick={() => go(best.name)}>
+        <Button variant="primary" icon={<ArrowLeftRight />} className="rounded-r-none" disabled={pending} onClick={() => go(best.name)}>
           Switch to {label(best.name)}
           {best.room !== null && ` · ${best.room}% left`}
         </Button>
@@ -146,12 +146,11 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
           trigger={
             <Button
               variant="primary"
+              icon={<ChevronDown />}
               className="rounded-l-none border-l border-accent-fg/30 px-1.5"
               disabled={pending}
               aria-label="Other accounts"
-            >
-              <ChevronDown size={14} />
-            </Button>
+            />
           }
         >
           <div className="px-2 pt-1 pb-0.5 text-xs text-muted">Switch to…</div>

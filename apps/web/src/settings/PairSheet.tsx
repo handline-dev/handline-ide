@@ -3,7 +3,7 @@ import { countdown } from '#src/format/time.ts';
 // address); Next makes a code for it, and the sheet shows the link, its QR and the code with its expiry. A Wi-Fi link is for another Mac's app only, which pins its
 // certificate, so it gets no QR: no phone can open it. The sheet closes with a notice when the device that used the code appears.
 import qrcode from 'qrcode-generator';
-import { Globe, Laptop, RotateCw, Smartphone } from 'lucide-react';
+import { Check, Globe, Laptop, RotateCw, Smartphone } from 'lucide-react';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { useDevices } from '#src/settings/data/devices.ts';
@@ -151,8 +151,7 @@ function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew:
         <div className="absolute inset-0 grid place-items-center">
           <div role="status" className="flex flex-col items-center gap-2 rounded-lg border border-border bg-bg px-5 py-3">
             <span className="text-sm font-medium">Expired</span>
-            <Button variant="primary" onClick={renew}>
-              <RotateCw size={14} />
+            <Button variant="primary" icon={<RotateCw />} onClick={renew}>
               New code
             </Button>
           </div>
@@ -215,11 +214,11 @@ function Sheet({ close }: { close: () => void }) {
       {step === 'address' ? (
         <Button onClick={close}>Cancel</Button>
       ) : joined || invite || !pair.error ? (
-        <Button variant={expired ? 'secondary' : 'primary'} onClick={close}>
+        <Button {...(expired ? { variant: 'secondary' as const } : { variant: 'primary' as const, icon: <Check /> })} onClick={close}>
           Done
         </Button>
       ) : (
-        <Button variant="primary" onClick={() => make(host)} disabled={pair.pending}>
+        <Button variant="primary" icon={<RotateCw />} onClick={() => make(host)} disabled={pair.pending}>
           New code
         </Button>
       )}

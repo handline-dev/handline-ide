@@ -4,7 +4,7 @@ import { Ago } from '#src/ui/Ago.tsx';
 import type { Task, TaskDetail } from '@handline/client';
 import { useNameOf, useRead, useTasks, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ListTodo, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TaskCode } from '#src/tools/TaskCode.tsx';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
@@ -140,7 +140,12 @@ export function DraftButtons({ t, children }: { t: TaskDetail; children?: ReactN
   return (
     <Footer>
       {!plan && t.plan_state === 'none' && (
-        <Button variant="primary" disabled={ask.isPending} onClick={() => ask.mutate({ task: t.id }, { onError: sayRefusal })}>
+        <Button
+          variant="primary"
+          icon={<ListTodo />}
+          disabled={ask.isPending}
+          onClick={() => ask.mutate({ task: t.id }, { onError: sayRefusal })}
+        >
           Ask for a plan
         </Button>
       )}
@@ -181,6 +186,7 @@ function PlanOk({ t }: { t: TaskDetail }) {
   return (
     <Button
       variant="primary"
+      icon={<Check />}
       disabled={ok.isPending}
       onClick={() => ok.mutate({ task: t.id, version: t.plan!.version }, { onError: sayRefusal })}
     >

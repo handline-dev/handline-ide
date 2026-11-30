@@ -1,7 +1,7 @@
 // A workspace's folders: each with its git or plain mark, the default tagged, the agents working in it, a
 // remove on hover; Add folder at the end.
 import { useAgents, useNameOf, useRead, useWrite, why } from '@handline/app-data';
-import { Folder, FolderPlus, GitBranch, X } from 'lucide-react';
+import { Folder, FolderPlus, GitBranch, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
@@ -57,7 +57,7 @@ export function AddFolder({ wsKey, onAdded }: { wsKey: string; onAdded?: (path: 
             placeholder="/path/to/folder"
             className="flex-1"
           />
-          <Button variant="primary" disabled={!typing.trim() || set.isPending} onClick={() => send(typing.trim())}>
+          <Button variant="primary" icon={<Plus />} disabled={!typing.trim() || set.isPending} onClick={() => send(typing.trim())}>
             Add
           </Button>
         </div>

@@ -11,8 +11,7 @@ import { sayRefusal } from '#src/ui/refusal.tsx';
 export function DraftRun({ t }: { t: TaskDetail }) {
   const { run, pending } = useRun();
   return (
-    <Button variant="primary" className="shrink-0" disabled={pending} onClick={() => run([t], new Set(t.blocked_by ?? []))}>
-      <Play size={14} />
+    <Button variant="primary" icon={<Play />} className="shrink-0" disabled={pending} onClick={() => run([t], new Set(t.blocked_by ?? []))}>
       Run
     </Button>
   );
@@ -55,8 +54,7 @@ function RunWindow({ drafts, open, close }: { drafts: Task[]; open: Set<number>;
             {now} start now, {drafts.length - now} wait.
           </span>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" autoFocus disabled={queue.isPending} onClick={go}>
-            <Play size={14} className="mr-1.5" />
+          <Button variant="primary" icon={<Play />} autoFocus disabled={queue.isPending} onClick={go}>
             Run {drafts.length} tasks
           </Button>
         </>

@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 // One "Who it is" part edited in place: the box opens under its row, Save or Cancel closes it.
 import { motion } from 'framer-motion';
 import { useState } from 'react';
@@ -49,7 +50,7 @@ export function RoleEditor({
         />
         <div className="flex justify-end gap-2">
           <Button onClick={close}>Cancel</Button>
-          <Button type="submit" variant="primary" busy={busy}>
+          <Button type="submit" variant="primary" icon={<Check />} busy={busy}>
             Save
           </Button>
         </div>

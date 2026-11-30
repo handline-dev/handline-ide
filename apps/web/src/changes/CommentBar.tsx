@@ -1,3 +1,4 @@
+import { SendHorizontal } from 'lucide-react';
 // The bar over a diff while line comments wait as drafts: how many, and the one button that sends them all, whose words say what
 // sending does there. A task's go on the task (a done one is opened again with them, an open one gets a comment, which is the answer
 // while the person's own turn is on top); an agent's worktree has no task, so they go to its chat. A task's drafts are cleared once
@@ -19,7 +20,7 @@ function Bar({ count, says, label, busy, onSend }: { count: number; says: ReactN
     >
       <span className="font-medium text-fg">{commentCount(count)}</span>
       <span className="min-w-0 flex-1 basis-40 text-xs text-muted">{says}</span>
-      <Button variant="primary" busy={busy} onClick={onSend} className="ml-auto">
+      <Button variant="primary" icon={<SendHorizontal />} busy={busy} onClick={onSend} className="ml-auto">
         {label}
       </Button>
     </div>

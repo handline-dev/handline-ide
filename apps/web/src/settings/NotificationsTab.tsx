@@ -41,8 +41,7 @@ export function NotificationsTab() {
       >
         <div className="flex flex-wrap gap-2">
           {o.notify === 'default' && (
-            <Button variant="primary" onClick={() => void o.askNotify()}>
-              <Bell size={14} />
+            <Button variant="primary" icon={<Bell />} onClick={() => void o.askNotify()}>
               Allow notifications
             </Button>
           )}

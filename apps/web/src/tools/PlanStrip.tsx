@@ -86,8 +86,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
           Graph
         </Button>
         {drafts.length > 0 && (
-          <Button size="sm" variant="primary" onClick={() => run(drafts, open)}>
-            <Play size={12} />
+          <Button size="sm" variant="primary" icon={<Play />} onClick={() => run(drafts, open)}>
             Run
           </Button>
         )}

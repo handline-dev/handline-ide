@@ -1,6 +1,6 @@
 import { useAgentOptions, useDirectory, useNewAgentForm, useOperation, useRead, why } from '@handline/app-data';
 import type { Workspace } from '@handline/client';
-import { Check, Eye } from 'lucide-react';
+import { Check, Eye, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
@@ -88,7 +88,7 @@ function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
       )}
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={() => close()}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!ready || create.isPending}>
+        <Button type="submit" variant="primary" icon={<Plus />} disabled={!ready || create.isPending}>
           {create.isPending ? 'Creating…' : 'Create'}
         </Button>
       </div>

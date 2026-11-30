@@ -1,5 +1,5 @@
 import { Spinner } from '#src/ui/Loading.tsx';
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 
 const variants = {
   primary: 'bg-accent text-accent-fg hover:opacity-90',
@@ -9,7 +9,22 @@ const variants = {
   ghost: 'text-muted hover:bg-hover hover:text-fg',
 };
 
-const sizes = { sm: 'h-6 gap-1.5 px-2 text-xs', md: 'h-7 gap-2 px-3 text-sm', lg: 'h-10 gap-2 px-4 text-base [&>svg]:size-4' };
+const sizes = {
+  sm: 'h-6 gap-1.5 px-2 text-xs [&>svg]:size-3 [&>.contents>svg]:size-3',
+  md: 'h-7 gap-2 px-3 text-sm [&>svg]:size-3.5 [&>.contents>svg]:size-3.5',
+  lg: 'h-10 gap-2 px-4 text-base [&>svg]:size-4 [&>.contents>svg]:size-4',
+};
+
+type Variant = keyof typeof variants;
+/** A primary button must say its icon; `icon={null}` is a deliberate exception. */
+type Look = { variant: 'primary'; icon: ReactNode } | { variant?: Exclude<Variant, 'primary'>; icon?: ReactNode };
+export type ButtonProps = Omit<ComponentProps<'button'>, 'children'> & {
+  size?: keyof typeof sizes;
+  busy?: boolean;
+  /** The icon after the words, as a Continue's arrow. */
+  iconEnd?: boolean;
+  children?: ReactNode;
+} & Look;
 
 /** Text button: sm 24px, md 28px, lg 40px. While `busy`, a spinner over its words at their width, and disabled. */
 export function Button({
@@ -17,10 +32,23 @@ export function Button({
   size = 'md',
   className = '',
   busy = false,
-  children,
+  icon,
+  iconEnd = false,
+  children: words,
   disabled,
   ...props
-}: ComponentProps<'button'> & { variant?: keyof typeof variants; size?: keyof typeof sizes; busy?: boolean }) {
+}: ButtonProps) {
+  const children = iconEnd ? (
+    <>
+      {words}
+      {icon}
+    </>
+  ) : (
+    <>
+      {icon}
+      {words}
+    </>
+  );
   return (
     <button
       type="button"

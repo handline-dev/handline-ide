@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { appLink, deviceName, invite as inviteOf, pairWith, type Invite } from '#src/connection/pairing.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { ChoiceCards } from '#src/ui/ChoiceCards.tsx';
-import { AppWindow, Globe } from 'lucide-react';
+import { AppWindow, Globe, Link } from 'lucide-react';
 
 export function Pair({
   url,
@@ -96,7 +96,7 @@ function PairForm({
         aria-label="Pairing code"
         className="h-8 rounded-md border border-border bg-bg px-2 outline-none placeholder:text-muted focus:border-accent"
       />
-      <Button type="submit" variant="primary" disabled={busy || !text.trim()}>
+      <Button type="submit" variant="primary" icon={<Link />} disabled={busy || !text.trim()}>
         {busy ? 'Pairing…' : 'Pair'}
       </Button>
       {error && (

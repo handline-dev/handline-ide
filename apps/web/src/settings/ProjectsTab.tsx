@@ -2,7 +2,7 @@ import { baseName } from '#src/format/path.ts';
 // Settings > Projects: the git folders agents work in, each with its worktree setup, and the ones found on this Mac. A project is listed once an agent works in it, so every way to add one starts an agent.
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useRead, useRepos, useWrite, why } from '@handline/app-data';
-import { FolderGit2, Link, Plus } from 'lucide-react';
+import { Check, FolderGit2, Link, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NeedsGit, useMissing } from '#src/install/install.tsx';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
@@ -136,7 +136,7 @@ function Form({
     >
       {children}
       <div className="flex items-center gap-3">
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" icon={<Check />} disabled={busy}>
           {busy ? 'Working…' : word}
         </Button>
         {!!error && (

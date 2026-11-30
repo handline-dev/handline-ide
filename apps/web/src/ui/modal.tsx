@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { listeners } from '#src/persist/store.ts';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, Check, X } from 'lucide-react';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { why } from '@handline/app-data';
@@ -241,8 +241,12 @@ function Confirm({
       footer={
         <>
           <Button onClick={() => close(false)}>{cancelText}</Button>
-          <Button variant={danger ? 'danger' : 'primary'} autoFocus busy={call.busy} onClick={yes}>
-            {icon}
+          <Button
+            {...(danger ? { variant: 'danger' as const, icon } : { variant: 'primary' as const, icon: icon ?? <Check /> })}
+            autoFocus
+            busy={call.busy}
+            onClick={yes}
+          >
             {confirmText}
           </Button>
         </>
@@ -272,7 +276,7 @@ export function alert({
       description={message}
       size="sm"
       footer={
-        <Button variant="primary" autoFocus onClick={() => close()}>
+        <Button variant="primary" icon={<Check />} autoFocus onClick={() => close()}>
           {okText}
         </Button>
       }
@@ -333,8 +337,7 @@ function PromptBody({
       )}
       <div className="flex justify-end gap-2">
         <Button onClick={() => close()}>{modalText.cancel}</Button>
-        <Button type="submit" variant="primary" busy={call.busy}>
-          {icon}
+        <Button type="submit" variant="primary" icon={icon ?? <Check />} busy={call.busy}>
           {submitText}
         </Button>
       </div>

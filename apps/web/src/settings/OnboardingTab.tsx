@@ -79,13 +79,14 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="primary"
+            icon={<ArrowRight />}
+            iconEnd
             onClick={() => {
               closeSettings();
               openOnboarding(o.resumeStep);
             }}
           >
             Continue onboarding
-            <ArrowRight size={14} />
           </Button>
           <span className="text-xs text-muted">Opens where you left off: {TITLE[STEPS[o.resumeStep]]}.</span>
         </div>

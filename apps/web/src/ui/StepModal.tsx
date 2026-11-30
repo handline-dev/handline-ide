@@ -1,3 +1,4 @@
+import { ArrowRight } from 'lucide-react';
 import { useSize } from '#src/ui/useSize.ts';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
@@ -70,7 +71,7 @@ export function StepModal({
               <span />
             )}
             {next && (
-              <Button variant="primary" onClick={next.onClick} disabled={next.disabled} busy={next.busy}>
+              <Button variant="primary" icon={<ArrowRight />} iconEnd onClick={next.onClick} disabled={next.disabled} busy={next.busy}>
                 {next.label}
               </Button>
             )}

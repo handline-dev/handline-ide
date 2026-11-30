@@ -2,7 +2,7 @@
 import { useAgents, useNameOf, useScreen, useWrite, why } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import type { ScreenSource } from '@handline/client';
-import { Hand, Monitor, MousePointerClick } from 'lucide-react';
+import { Hand, Monitor, MousePointerClick, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
@@ -64,6 +64,7 @@ function Source({ agent, source, inUse, picker }: { agent: string; source: Scree
         {mine ? (
           <Button
             variant="primary"
+            icon={<Undo2 />}
             size="sm"
             busy={give.isPending}
             onClick={() => give.mutate({ agent, source, request_id: uuid() }, { onError: failed })}

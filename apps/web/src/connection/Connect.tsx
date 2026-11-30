@@ -1,3 +1,4 @@
+import { Play, RotateCw } from 'lucide-react';
 import { Spinner } from '#src/ui/Loading.tsx';
 // Opens the daemon: a listener that wants a device token gets the pairing screen until this browser holds one.
 import { Store, tokenView, type ShellDaemon } from '@handline/app-core';
@@ -205,6 +206,7 @@ function Stopped({ text, waiting = false, onRetry }: { text: string; waiting?: b
       {failed && daemon.canStart && (
         <Button
           variant="primary"
+          icon={<Play />}
           className="w-fit"
           onClick={() => {
             setTried(true);
@@ -215,7 +217,7 @@ function Stopped({ text, waiting = false, onRetry }: { text: string; waiting?: b
         </Button>
       )}
       {onRetry && !failed && (
-        <Button variant="primary" className="w-fit" onClick={onRetry}>
+        <Button variant="primary" icon={<RotateCw />} className="w-fit" onClick={onRetry}>
           Try again
         </Button>
       )}

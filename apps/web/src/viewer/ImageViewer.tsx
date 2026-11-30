@@ -13,7 +13,8 @@ import {
   type MarksState,
 } from '@handline/app-core';
 import { useAttachmentUrl } from '@handline/app-data';
-import { ChevronLeft, ChevronRight, Copy, Download, Maximize, Minus, PenLine, Plus, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, Maximize, Minus, PenLine, Plus, SendHorizontal, Undo2, X } from 'lucide-react';
+import { Button } from '#src/ui/Button.tsx';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { count } from '#src/format/count.ts';
@@ -258,14 +259,15 @@ export function ImageViewer({
         {canMark && (kept > 0 || sendBare || (seed && Object.keys(states).length > 0)) && (
           <>
             {kept > 0 && <span className="tabular-nums">{count(kept, 'comment')}</span>}
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              icon={<SendHorizontal />}
               title={canSend ? `${doneLabel} (⌘Enter sends)` : `${doneLabel} (⌘Enter)`}
               onClick={() => void done(false)}
-              className="h-8 rounded-md bg-accent px-3 text-sm text-accent-fg outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-fg"
+              className="h-8"
             >
               {doneLabel}
-            </button>
+            </Button>
           </>
         )}
       </div>

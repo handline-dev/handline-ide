@@ -32,7 +32,7 @@ function Typed({ go, close }: { go: (folder: string) => void; close: Close<strin
       </Field>
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={() => close()}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!ready}>
+        <Button type="submit" variant="primary" icon={<Plus />} disabled={!ready}>
           Create
         </Button>
       </div>
@@ -59,7 +59,7 @@ function Clone({ go, close }: { go: (folder: string) => void; close: Close<strin
       {!!clone.error && <p className="text-sm text-danger">{why(clone.error)}</p>}
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={() => close()}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={!ready}>
+        <Button type="submit" variant="primary" icon={<GitBranch />} disabled={!ready}>
           {clone.isPending ? 'Cloning…' : 'Clone'}
         </Button>
       </div>

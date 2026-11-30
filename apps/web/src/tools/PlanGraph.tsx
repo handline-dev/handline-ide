@@ -125,8 +125,7 @@ export function PlanGraph({
         <div className="flex shrink-0 items-center gap-3 border-t border-border px-6 py-3 text-xs text-muted">
           <span className="flex-1 truncate">A → B: B starts after A is merged</span>
           {drafts.length > 0 && (
-            <Button variant="primary" onClick={() => run(drafts, open)}>
-              <Play size={14} className="mr-1.5" />
+            <Button variant="primary" icon={<Play />} onClick={() => run(drafts, open)}>
               Run
             </Button>
           )}

@@ -45,8 +45,7 @@ export function RunButton({ task, kids: carried }: { task: number; kids?: Task[]
     queue.mutate({ tasks: [task] }, { onError: sayRefusal });
   };
   return (
-    <Button size="sm" variant="primary" disabled={queue.isPending || (!carried && !listed)} onClick={go}>
-      <Play size={12} />
+    <Button size="sm" variant="primary" icon={<Play />} disabled={queue.isPending || (!carried && !listed)} onClick={go}>
       Run
     </Button>
   );

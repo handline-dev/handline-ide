@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 // Installing a missing tool: its command runs in a window of the daemon's tmux, shown as one line (Working), never in a Terminal.
 import { useRead, useStatus, useWrite } from '@handline/app-data';
 import type { CallParams } from '@handline/client';
@@ -71,7 +72,7 @@ export function NeedsGit({ children }: { children: ReactNode }) {
     <div className="flex flex-col gap-2 pb-4 text-sm">
       <div className="flex items-center gap-3">
         <p className="flex-1">git is needed for a project.</p>
-        <InstallButton tool="git" variant="primary">
+        <InstallButton tool="git" variant="primary" icon={<Download />}>
           Install git
         </InstallButton>
       </div>
