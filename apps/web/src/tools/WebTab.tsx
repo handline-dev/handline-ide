@@ -16,16 +16,22 @@ import { Input } from '#src/ui/Field.tsx';
 import { WebMore } from '#src/tools/WebMore.tsx';
 import { useWebSize, webSizes } from '#src/tools/webSizes.ts';
 
-/** What was typed as an address: `localhost:5173` is a page too. Null when it cannot be one. */
+const SEARCH = 'https://www.google.com/search?q=';
+
+/** Where Enter in the address bar goes: an address (`localhost:5173`, `example.com/a`, a full URL) as typed, anything else a search. */
 export function addressOf(typed: string): string | null {
   const t = typed.trim();
   if (!t) return null;
-  const url = /^https?:\/\//i.test(t) ? t : `http://${t}`;
-  try {
-    return new URL(url).host ? url : null;
-  } catch {
-    return null;
+  if (/^https?:\/\//i.test(t)) return t;
+  if (!/\s/.test(t)) {
+    try {
+      const host = new URL(`http://${t}`).hostname;
+      if (host === 'localhost' || host.includes('.') || host.startsWith('[')) return `http://${t}`;
+    } catch {
+      /* not an address */
+    }
   }
+  return SEARCH + encodeURIComponent(t);
 }
 
 /** A web page beside the chat, its address kept per tab: a <webview> in the shell (every site shows), an iframe in a browser. */
@@ -47,8 +53,10 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   const openTab = useOpenTab();
   // The page as it is on screen, or one element picked in it, to mark up and send to the agent's chat (the shell's webview only).
   const { shot, picking, capture, pick, close: closeShot } = usePageShot(page);
+  // The page may have moved on from `url` (a click in it): the same address typed again loads it, not the page it moved to.
   const open = (a: string) => {
-    if (a === url) page.reload();
+    if (a === page.at()) page.reload();
+    else if (a === url && !page.load(a)) page.reload();
     setUrl(a);
     setTyped(a);
   };

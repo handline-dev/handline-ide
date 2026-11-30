@@ -10,7 +10,14 @@ import { webSizes } from '#src/tools/webSizes.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 /** What the app calls on a <webview> (Electron's element). */
-type Webview = HTMLElement & { goBack(): void; goForward(): void; reload(): void; getWebContentsId(): number };
+type Webview = HTMLElement & {
+  goBack(): void;
+  goForward(): void;
+  reload(): void;
+  loadURL(url: string): Promise<void>;
+  getURL(): string;
+  getWebContentsId(): number;
+};
 /** What draws: the address, and for an iframe the reloads (a reload is a new iframe). */
 type Page = { tab: string; url: string; reload: number };
 
@@ -60,6 +67,21 @@ export function webPage(tab: string) {
         pages.set(tab, { ...p, reload: p.reload + 1 });
         changed();
       }
+    },
+    /** Where the page is now, which moves as the person clicks in it; null for an iframe or a webview not loaded yet. */
+    at(): string | null {
+      try {
+        return WEBVIEW ? ((el() as Webview | null)?.getURL() ?? null) : null;
+      } catch {
+        return null;
+      }
+    },
+    /** Loads `url` in a webview even when its src already names it (the page moved on since); false where it cannot. */
+    load(url: string): boolean {
+      const w = WEBVIEW ? (el() as Webview | null) : null;
+      if (!w) return false;
+      void w.loadURL(url).catch(() => undefined);
+      return true;
     },
     /** Null for an iframe, or a webview not loaded yet. */
     id(): number | null {
