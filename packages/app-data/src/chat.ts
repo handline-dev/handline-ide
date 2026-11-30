@@ -26,6 +26,8 @@ import { useWrite } from '#src/write.ts';
 
 export type ChatScope = 'mine' | 'all';
 const PAGE = 30;
+/** A transcript page: the daemon's most, so one read usually holds a whole turn. */
+const TRANSCRIPT_PAGE = 200;
 
 /**
  * Keeps a row's object when a page is written again with the same row in it. React Query matches rows by position, and a message that
@@ -91,7 +93,7 @@ function chatQueries(store: ReturnType<typeof useStore>, daemon: string, agent: 
         (p) => p.items,
         (p, items) => ({ ...p, items }),
       ),
-      queryFn: ({ pageParam }) => store.client.call('chat.transcript', { agent, before: pageParam, limit: PAGE }),
+      queryFn: ({ pageParam }) => store.client.call('chat.transcript', { agent, before: pageParam, limit: TRANSCRIPT_PAGE }),
       getNextPageParam: (last: TrPage) => (last.more && last.items.length ? last.items[0].id : undefined),
     }),
   ] as const;

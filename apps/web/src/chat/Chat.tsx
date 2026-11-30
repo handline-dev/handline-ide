@@ -1,4 +1,4 @@
-import { Spinner } from '#src/ui/Loading.tsx';
+import { LinesLoading, Spinner } from '#src/ui/Loading.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
 import { agentTerminal, knownUpTo, screenToOpen, turnMinutes } from '@handline/app-core';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
@@ -250,7 +250,13 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
           <Page className="flex flex-col">
             {/* Near the top (400px out), the older page is read; useChatScroll keeps the line in view where it was. */}
             {chat.hasOlder && <div ref={top} aria-hidden className="h-px" />}
-            {chat.loadingOlder && (
+            {/* A turn cut by the page edge waits as one skeleton line, its count shown once it is whole. */}
+            {lines.held && (
+              <div className="w-48 py-2">
+                <LinesLoading lines={1} label="Loading earlier steps" />
+              </div>
+            )}
+            {chat.loadingOlder && !lines.held && (
               <div className="flex items-center justify-center gap-2 py-3 text-xs text-muted">
                 <Spinner />
                 Loading earlier messages

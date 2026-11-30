@@ -1,6 +1,7 @@
 // A chat's rows, from its messages and transcript to what is drawn: the live stream and a found message's window draw the same lines.
 import {
   chatView,
+  holdTopRecord,
   drawsNothing,
   foldBash,
   joinRuns,
@@ -37,17 +38,24 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   // A command it asked the person to run stays where it was asked, Run and Deny on it until answered, then how it ended.
   const proposals = useProposals().data?.proposals;
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
-  const { entries, bash } = foldBash(chatView(source, 'mine', agent, me, runs, true).entries);
+  const view = chatView(source, 'mine', agent, me, runs, true);
+  const { entries, bash } = foldBash(view.entries);
+  const tasked = onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live, seats));
+  const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me, seats);
+  const joined = joinRuns(
+    tasked,
+    quiet,
+    (r) => 'events' in r || (r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move'),
+    mergeRestarts,
+  );
+  const { rows, held } = holdTopRecord(joined, view.older, (r) => !('events' in r) && r.kind === 'record', quiet);
   return {
     entries,
     /** What each ! line ran and printed, by its message. */
     bash,
-    rows: joinRuns(
-      onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live, seats)),
-      (r) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me, seats),
-      (r) => 'events' in r || (r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move'),
-      mergeRestarts,
-    ),
+    rows,
+    /** The top record is held back until the line above it is read: a skeleton stands in for it. */
+    held,
     /** The words of each loaded message, for the line above a reply. */
     words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),
     me,
