@@ -166,7 +166,7 @@ func (p *Prop) subject() string {
 		fields[k] = p.get(k)
 	}
 	for _, x := range p.pairs {
-		shown := p.kind() == "rules" && (strings.HasPrefix(x.Key, "was.") || strings.HasPrefix(x.Key, "then.")) // what the card says
+		shown := strings.HasPrefix(x.Key, "was.") || p.kind() == "rules" && strings.HasPrefix(x.Key, "then.") // what the card says
 		if shown || strings.HasPrefix(x.Key, "repo.") || strings.HasPrefix(x.Key, "set.") || itemKey.MatchString(x.Key) {
 			fields[x.Key] = x.Val
 		}

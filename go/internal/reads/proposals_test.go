@@ -153,8 +153,8 @@ func TestProposalDiffIsOneChangePerLineInTheSpecsWords(t *testing.T) {
 		{"settings", "kind: settings\nagent: w\nset.model: opus\nset.effort: \"\"\n", "set model of w to opus\nset effort of w to (none)"},
 		{"settings with the value it had", "kind: settings\nagent: w\nset.effort: high\nwas.effort: medium\nset.model: opus\nwas.model: \"\"\n",
 			"effort: medium -> high\nmodel: (none) -> opus"},
-		{"settings, one already so", "kind: settings\nagent: w\nset.effort: high\nwas.effort: medium\nset.model: opus\n",
-			"effort: medium -> high\nmodel: opus (already so)"},
+		{"settings, one with no old value", "kind: settings\nagent: w\nset.effort: high\nwas.effort: medium\nset.model: opus\n",
+			"effort: medium -> high\nset model of w to opus"},
 		{"a bundle's settings say whose", "kind: bundle\nagent: x\ni1.kind: settings\ni1.agent: ann\ni1.set.effort: max\ni1.was.effort: low\n" +
 			"i2.kind: settings\ni2.agent: bob\ni2.set.effort: max\ni2.was.effort: high\n",
 			addr.Ref("ann") + " effort: low -> max\n" + addr.Ref("bob") + " effort: high -> max"},

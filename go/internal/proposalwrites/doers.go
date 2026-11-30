@@ -358,10 +358,13 @@ func idleMinutes(seconds int64) string { return strconv.FormatInt((seconds+59)/6
 func (e *Env) doSettings(p step) (bool, string, error) {
 	agent := p.str("agent")
 	changes, problem := e.rosterIn(p).ChangesFor(e.DB, agent, p.sets(), "", idleMinutes)
+	if len(changes) == 0 && !strings.HasPrefix(problem, team.Nothing) {
+		return false, problem, nil
+	}
+	if why := p.notAsShown(changes); why != "" {
+		return false, why, nil
+	}
 	if len(changes) == 0 {
-		if !strings.HasPrefix(problem, team.Nothing) {
-			return false, problem, nil
-		}
 		return true, agent + "'s settings were already so", nil
 	}
 	r := e.rosterIn(p)
@@ -376,6 +379,18 @@ func (e *Env) doSettings(p step) (bool, string, error) {
 		}
 	}
 	return ok, said, nil
+}
+
+// notAsShown is why the settings now are not what the card read as old (its was.* lines), or "": the draft is a file any agent may write.
+func (p step) notAsShown(changes []team.Change) string {
+	for _, kv := range p.setPairs() {
+		k := kv[0]
+		i := slices.IndexFunc(changes, func(c team.Change) bool { return c.Field == k })
+		if i < 0 || !p.has("was."+k) || p.str("was."+k) != changes[i].Old {
+			return k + " is not now as the proposal shows it: raise it again"
+		}
+	}
+	return ""
 }
 
 // SetByAgent is an agent's own change of its settings (the legacy agent_set): only its own, only the ordinary ones.

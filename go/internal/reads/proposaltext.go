@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -194,14 +193,9 @@ func changeLines(it flat) []string {
 			return []string{"change the settings of " + addr.Ref(agent)}
 		}
 		out := make([]string, len(keys))
-		withWas := slices.ContainsFunc(it.keys, func(k string) bool { return strings.HasPrefix(k, "was.") })
 		for i, k := range keys {
 			if _, had := it.m["was."+k]; had { // the value it had when proposed
 				out[i] = fmt.Sprintf("%s: %s -> %s", k, orStr(it.text("was."+k), "(none)"), orStr(vals[k], "(none)"))
-				continue
-			}
-			if withWas { // its agent was read when proposed, and this one was already so
-				out[i] = fmt.Sprintf("%s: %s (already so)", k, orStr(vals[k], "(none)"))
 				continue
 			}
 			out[i] = fmt.Sprintf("set %s of %s to %s", k, addr.Ref(agent), orStr(vals[k], "(none)"))
@@ -295,7 +289,7 @@ func (f flat) subject() string {
 		fields[k] = f.get(k)
 	}
 	for _, k := range f.keys {
-		shown := f.text("kind") == "rules" && (strings.HasPrefix(k, "was.") || strings.HasPrefix(k, "then."))
+		shown := strings.HasPrefix(k, "was.") || f.text("kind") == "rules" && strings.HasPrefix(k, "then.")
 		if shown || strings.HasPrefix(k, "repo.") || strings.HasPrefix(k, "set.") || itemKey.MatchString(k) {
 			fields[k] = f.get(k)
 		}

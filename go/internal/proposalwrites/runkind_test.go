@@ -283,3 +283,86 @@ func TestASettingsProposalKeepsTheValueItHad(t *testing.T) {
 		t.Fatalf("the request reads %q", v["diff"])
 	}
 }
+
+// proposeEffortMax raises alice's settings proposal of effort max (and model, as asked) and answers its number and view.
+func proposeEffortMax(t *testing.T, r *rig, sets, rid string) (int64, map[string]any) {
+	t.Helper()
+	m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"name":"alice","sets":`+sets+`},"why":"hard work","request_id":"`+rid+`"}`)
+	res, _ := m["result"].(map[string]any)
+	if res == nil {
+		t.Fatalf("not raised: %v", m)
+	}
+	n, _ := res["proposal"].(float64)
+	return int64(n), r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))
+}
+
+// A pair that is already so is not drafted, so no line of the card reads "already so".
+func TestASettingsProposalLeavesOutWhatIsAlreadySo(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	if res := r.call("agent.set", `{"agent":"alice","values":{"model":"opus"},"request_id":"m"}`); res["result"] == nil {
+		t.Fatalf("%v", res)
+	}
+	n, v := proposeEffortMax(t, r, `{"effort":"max","model":"opus"}`, "so")
+	if v["diff"] != "effort: "+team.DefaultEffort+" -> max" {
+		t.Fatalf("the request reads %q", v["diff"])
+	}
+	if b, _ := os.ReadFile(r.e.path(fmt.Sprintf("%08x", n))); strings.Contains(string(b), "model") {
+		t.Fatalf("drafted:\n%s", b)
+	}
+}
+
+// The draft is a file any agent may write: an edit of the old value the card shows, or a value changed since, is never set.
+func TestAnEditedOrStaleSettingsProposalIsNotSet(t *testing.T) {
+	t.Parallel()
+	was := "was.effort: " + team.DefaultEffort
+	for i, edit := range [][2]string{
+		{was, "was.effort: max"},
+		{was, was + "\nset.model: opus"},
+		{was, "was.model: x"},
+		{was, ""},
+	} {
+		r := newRig(t)
+		n, v := proposeEffortMax(t, r, `{"effort":"max"}`, fmt.Sprint("e", i))
+		path := r.e.path(fmt.Sprintf("%08x", n))
+		b, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(b), edit[0]) {
+			t.Fatalf("%v %s", err, b)
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(b), edit[0], edit[1], 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		now := r.e.ProposalView(fmt.Sprintf("%08x", n))
+		if now["subject"] == v["subject"] {
+			t.Errorf("%q: the digest did not change", edit)
+		}
+		before := r.settingsText("alice")
+		if d := r.decide(n, "approve", fmt.Sprint(now["subject"]), fmt.Sprint("d", i)); !strings.Contains(fmt.Sprint(d), "raise it again") {
+			t.Errorf("%q: %v", edit, d)
+		}
+		if r.settingsText("alice") != before {
+			t.Errorf("%q: set\n%s", edit, r.settingsText("alice"))
+		}
+	}
+	r := newRig(t)
+	n, v := proposeEffortMax(t, r, `{"effort":"max"}`, "stale")
+	if res := r.call("agent.set", `{"agent":"alice","values":{"effort":"high"},"request_id":"as"}`); res["result"] == nil {
+		t.Fatalf("%v", res)
+	}
+	if d := r.decide(n, "approve", fmt.Sprint(v["subject"]), "ds"); !strings.Contains(fmt.Sprint(d), "raise it again") {
+		t.Fatalf("%v", d)
+	}
+	if !strings.Contains(r.settingsText("alice"), "effort: high") {
+		t.Fatalf("overwritten:\n%s", r.settingsText("alice"))
+	}
+}
+
+// Each settings step of a bundle reads its old values before any is applied: an agent's settings are one change of it.
+func TestABundleHoldsOneSettingsChangePerAgent(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	twice := `{"kind":"bundle","args":{"name":"2 changes","changes":[{"kind":"settings","name":"alice","sets":{"effort":"max"}},{"kind":"settings","name":"alice","sets":{"effort":"high"}}]},"why":"w","request_id":"b2"}`
+	if m := r.callAs("alice", "proposal.propose", twice); !strings.Contains(fmt.Sprint(m), "one settings change per agent") {
+		t.Fatalf("%v", m)
+	}
+}

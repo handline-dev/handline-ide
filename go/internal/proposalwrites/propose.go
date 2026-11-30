@@ -214,16 +214,15 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 		if len(sets) == 0 {
 			return nil, "name the settings to change, key to value"
 		}
-		r := e.roster()
-		if _, err := r.Read(name); err == nil { // an agent a bundle's earlier step makes is checked when it is applied
-			changes, problem := r.ChangesFor(e.DB, name, sets, "", idleMinutes)
-			if len(changes) == 0 {
-				return nil, problem
-			}
-			for _, c := range changes {
-				was[c.Field] = c.Old
-			}
+		changes, problem := e.roster().ChangesFor(e.DB, name, sets, "", idleMinutes)
+		if len(changes) == 0 {
+			return nil, problem
 		}
+		changed := map[string]string{} // a pair that is already so is left out
+		for _, c := range changes {
+			was[c.Field], changed[c.Field] = c.Old, sets[c.Field]
+		}
+		sets = changed
 	}
 	if kind == "settings" && sets["sandbox_allow"] != "" {
 		return nil, "an agent asks for one sandbox entry at a time: hl propose sandbox <kind> [<value>] --why \"...\""
@@ -458,6 +457,7 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 		args map[string]any
 	}
 	var steps []step
+	settingsOf := map[string]bool{} // each step's was is read before any is applied
 	for i, r := range raw {
 		ch, _ := r.(map[string]any)
 		kind := argStr(ch, "kind")
@@ -479,6 +479,12 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 		if len(extra) > 0 {
 			slices.Sort(extra)
 			return refuse("change %d: not an argument: %s", i+1, strings.Join(extra, ", "))
+		}
+		if name := argStr(ch, "name"); kind == "settings" {
+			if settingsOf[name] {
+				return refuse("change %d: one settings change per agent: put %s's settings in one", i+1, name)
+			}
+			settingsOf[name] = true
 		}
 		steps = append(steps, step{i + 1, kind, ch})
 	}
