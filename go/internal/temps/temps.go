@@ -149,8 +149,9 @@ func (e *Env) fresh(seat string) error {
 	return nil
 }
 
-// Waiting is whether agent has a seat at work with no session: one hired that has not started yet, or could not. Another is not hired
-// for it meanwhile, since a start not under way counts against no limit yet.
+// Waiting is whether agent has a seat at work with no session whose work has not reached it yet: one hired that has not started, or could
+// not. Another is not hired for it meanwhile, since a start not under way counts against no limit yet. A seat whose session took its task
+// and ended (it waits on someone, its turn over) is not starting, so it holds no hire back.
 func (e *Env) Waiting(agent string) bool {
 	origin, err := paths.AgentKeyIn(e.DB, agent)
 	if err != nil {
@@ -165,11 +166,22 @@ func (e *Env) Waiting(agent string) bool {
 		if err != nil {
 			return true
 		}
-		if present, _ := e.Session(s); at != 0 && !present {
+		if present, _ := e.Session(s); at == 0 || present {
+			continue
+		}
+		if starting, err := e.starting(s); err != nil || starting {
 			return true
 		}
 	}
 	return false
+}
+
+// starting is whether work queued to seat (its hand-off, or anything sent to it since) is not yet taken by a session of it, so its
+// session is about to start. A landed hand-off whose task it still holds is not.
+func (e *Env) starting(seat string) (bool, error) {
+	var yes bool
+	err := e.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM requests WHERE target = ? AND state = 'queued' AND landed_at IS NULL)", seat).Scan(&yes)
+	return yes, err
 }
 
 // Placement is where a new task for agent can go now: Auto, temps are on and agent is no seat itself; Seated, a seat of agent at work holds

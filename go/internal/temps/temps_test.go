@@ -327,17 +327,33 @@ func TestASeatThatNeverStartedGivesItsTaskBack(t *testing.T) {
 	}
 }
 
-// Waiting is a seat at work with no session yet: another is not hired meanwhile.
+// Waiting is a seat at work with no session that its task has not reached yet: another is not hired meanwhile. One whose session took
+// its task and ended (it waits on the founder) holds no hire back, or every later task for the agent waits for good.
 func TestASeatAtWorkWithNoSessionIsWaiting(t *testing.T) {
 	r := newRig(t)
 	ui := r.key("team/ui")
-	seat, _ := r.hire(ui)
+	seat, tid := r.hire(ui)
+	res, err := r.db.Exec("INSERT INTO requests(ts, requester, target, body, state, kind) VALUES(1, 'daemon', ?, 'a typo', 'queued', 'task')", seat)
+	r.must(err)
+	rid, err := res.LastInsertId()
+	r.must(err)
+	_, err = r.db.Exec("INSERT INTO task_requests(task_id, request_id) VALUES(?, ?)", tid, rid)
+	r.must(err)
 	if !r.env.Waiting(ui) {
 		t.Fatal("a seat at work with no session does not read as waiting")
 	}
 	r.present[seat] = true
 	if r.env.Waiting(ui) {
 		t.Fatal("a seat with a session reads as waiting to start")
+	}
+	r.present[seat] = false
+	_, err = r.db.Exec("UPDATE requests SET state = 'landed' WHERE id = ?", rid)
+	r.must(err)
+	if r.env.Waiting(ui) {
+		t.Fatal("a seat whose session took its task and ended reads as waiting to start")
+	}
+	if next := r.env.Hire(ui, r.task(ui), "note"); next == "" || next == seat {
+		t.Fatalf("the next task went to seat %q, want a new one", next)
 	}
 }
 
