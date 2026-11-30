@@ -2005,7 +2005,7 @@
   },
   {
    "name": "attachment.get",
-   "summary": "Read an attached image or a comment's file, or a small copy of an image, for drawing.",
+   "summary": "Read an attached image, a comment's file or a file inside a folder, or a small copy of an image, for drawing.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2013,6 +2013,15 @@
      "required": true,
      "schema": {
       "$ref": "#/components/schemas/AttachmentId"
+     }
+    },
+    {
+     "name": "path",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "maxLength": 1024,
+      "description": "For a folder (mime inode/directory): the path of one of its files, as attachment.files lists it. Without it a folder is bad_request, field id."
      }
     },
     {
@@ -2088,7 +2097,87 @@
    "x-gates": [
     "role"
    ],
-   "description": "See x-attachments. An id that no longer exists (never put, or kept past its time) is not_found."
+   "description": "See x-attachments. An id that no longer exists (never put, or kept past its time) is not_found. path reads one file of a folder: a path with an empty, . or .. part, a leading /, or a part that is a link is bad_request, field path, so nothing outside the folder is read; path on an attachment that is not a folder, or naming a directory, is bad_request, field path; thumb with path is bad_request, field thumb; a path the folder does not hold is not_found, what attachment. A folder file's mime is by its ending, else by its first bytes."
+  },
+  {
+   "name": "attachment.files",
+   "summary": "List the files of a folder attachment.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/AttachmentId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "files": {
+       "type": "array",
+       "maxItems": 2000,
+       "description": "Every file of the folder, sorted by path; a directory or a link is not listed.",
+       "items": {
+        "type": "object",
+        "properties": {
+         "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its path inside the folder, parts between /; attachment.get takes it as path."
+         },
+         "name": {
+          "type": "string",
+          "description": "The last part of path."
+         },
+         "mime": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$",
+          "maxLength": 100,
+          "description": "By its ending, else by its first bytes; application/octet-stream when neither says."
+         },
+         "size": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Bytes."
+         }
+        },
+        "required": [
+         "path",
+         "name",
+         "mime",
+         "size"
+        ]
+       }
+      }
+     },
+     "required": [
+      "files"
+     ]
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "See x-attachments, folders. An attachment that is not a folder is bad_request, field id; one that no longer exists is not_found. Each file is read with attachment.get and path."
   },
   {
    "name": "attachment.remove",

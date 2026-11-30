@@ -44,6 +44,8 @@ export const NOT_QUERIES = [
   'screen.policy',
   // An image's bytes are read once per image into an object URL (attachments.ts), not kept as a cache entry.
   'attachment.get',
+  // A folder's file list is read when its viewer opens, as its files are.
+  'attachment.files',
   // Logins found on this Mac are read when onboarding's AI step opens (useFoundLogins), not kept.
   'accounts.discover',
   'terminal.attach',
