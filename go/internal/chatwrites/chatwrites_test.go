@@ -26,13 +26,6 @@ type auth struct{ agent string }
 func (a auth) AgentOf(int) string         { return a.agent }
 func (a auth) FounderKeyOK(k string) bool { return a.agent == "" && k == "founder" }
 
-type fakeProposals struct{}
-
-func (fakeProposals) OpenProposalOf(int64) string { return "" }
-func (fakeProposals) Answered(dbpkg.Q, string, *dbpkg.Request, string) (string, string, error) {
-	return "", "", nil
-}
-
 type fakeEval struct{}
 
 func (fakeEval) QueuedOrIdle(dbpkg.Q, string, string) error { return nil }
@@ -53,7 +46,7 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() { d.Close() })
 	teamtest.Seed(t, home, "alice", "bob")
-	env := &supervisor.Env{DB: d, Home: home, Log: func(string, ...any) {}, Ports: supervisor.Ports{Proposals: fakeProposals{}, Evaluate: fakeEval{}}}
+	env := &supervisor.Env{DB: d, Home: home, Log: func(string, ...any) {}, Ports: supervisor.Ports{Evaluate: fakeEval{}}}
 	return &rig{t, d, home, env}
 }
 

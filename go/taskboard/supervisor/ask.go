@@ -1,7 +1,6 @@
 package supervisor
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -257,10 +256,6 @@ func (e *Env) Ask(q db.Q, in AskIn) (out *AskOut, err error) {
 	}
 	return &AskOut{OK: true, Message: msg, RID: rid, After: after, notify: in.Notify, target: in.Target}, nil
 }
-
-// errNoProposals is what a resolve raises while the trust proposals port is not wired: a card that is a proposal's must not be closed
-// without applying it, so nothing is closed.
-var errNoProposals = errors.New("the trust proposals port is not wired: a request cannot be answered until it is")
 
 // SayIn is say's arguments.
 type SayIn struct {

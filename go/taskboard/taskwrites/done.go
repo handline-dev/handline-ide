@@ -194,8 +194,8 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 	}
 }
 
-// CardDecider ends the founder's own decision task through its card while that card is still queued, so what waits on the answer (a trust
-// proposal) runs. handled is false for any other task, which MarkDone then ends; then runs once the call has committed.
+// CardDecider ends the founder's own decision task through its card while that card is still queued, so the asker is told their words.
+// handled is false for any other task, which MarkDone then ends; then runs once the call has committed.
 type CardDecider func(tx *sql.Tx, tid int64, words string) (handled bool, said string, then func(), err error)
 
 // DoneIn is what MarkDone is given: exactly one of Sha (checked against Repo's default branch), Request (already answered) or Words.

@@ -189,19 +189,6 @@ test('a decision on a task tagged review offers Approve and Ask for change in pl
   assert.equal(card.primary, 3);
 });
 
-test('a worktree-removal decision has three answers, not Done', () => {
-  const [card] = myTurn({
-    items: [item({ id: 7, kind: 'decision', task: 5 })],
-    agents: [],
-    tasks: [task({ id: 5, tags: ['worktree-removal'] })],
-  });
-  assert.deepEqual(
-    card.actions.map((a) => (a.type === 'worktree' ? a.answer : a.type)),
-    ['answer', 'keep', 'save', 'force', 'open', 'read'],
-  );
-  assert.equal(card.primary, 4);
-});
-
 test('an open task that asks the person is a card; one an unread item already stands for is counted once; one they only hold is none', () => {
   const asks = { on: 'founder', text: 'needs you', tasks: [], since: '2026-10-15T00:00:00Z' };
   const tasks = [

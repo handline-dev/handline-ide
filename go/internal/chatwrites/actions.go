@@ -2,16 +2,13 @@ package chatwrites
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/supervisor"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -84,15 +81,6 @@ func decide(e *supervisor.Env, tell taskwrites.Teller, q db.Q, tid int64, text s
 			names[i] = fmt.Sprintf("T%d", k.ID)
 		}
 		return refusal(fmt.Sprintf("task T%d still has open child tasks (%s) - finish them first", tid, strings.Join(names, ", "))), nil
-	}
-	if handled, verdict, err := answerWorktree(q, tid, text, time.Now()); err != nil {
-		var re *rpc.Error
-		if errors.As(err, &re) {
-			return refusal(re.Message), nil
-		}
-		return nil, err
-	} else if handled {
-		text = verdict // what was done is the task's answer
 	}
 	card, err := cardOf(q, tid)
 	if err != nil {

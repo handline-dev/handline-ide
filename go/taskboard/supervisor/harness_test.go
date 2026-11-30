@@ -170,7 +170,7 @@ func newRig(t *testing.T) *rig {
 	r.Env = &Env{DB: d, Home: home, Now: func() time.Time { return time.Unix(r.clock, 0) }, Sleep: func(d time.Duration) { r.clock += int64(d / time.Second) }}
 	r.Env.Log = func(f string, a ...any) { r.logs = append(r.logs, r.named(fmt.Sprintf(f, a...))) }
 	r.Env.Ports = Ports{Agents: &sessionAgents{r: r, live: map[string]bool{}, noPeer: map[string]bool{}}, Terminal: r.term, Observer: fakeObserver{map[string]bool{keyOf(t, home, "alice"): true, keyOf(t, home, "bob"): true}}, Dialogs: fakeDialogs{}, Waits: fakeWaits{limit: map[string]bool{}},
-		Idle: fakeIdle{}, Sessions: r.sessions, Lifecycle: r.life, Evaluate: r.eval, Stuck: fakeStuck{}, Proposals: fakeProposals{}}
+		Idle: fakeIdle{}, Sessions: r.sessions, Lifecycle: r.life, Evaluate: r.eval, Stuck: fakeStuck{}}
 	return r
 }
 
@@ -232,10 +232,3 @@ func (r *rig) logged(sub string) bool {
 }
 
 var _ = sql.ErrNoRows
-
-type fakeProposals struct{}
-
-func (fakeProposals) OpenProposalOf(int64) string { return "" }
-func (fakeProposals) Answered(db.Q, string, *db.Request, string) (string, string, error) {
-	return "", "", nil
-}

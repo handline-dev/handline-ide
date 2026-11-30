@@ -81,19 +81,9 @@ func (wiredPorts) StartForWork(db.Q, string) string               { return "" }
 func (wiredPorts) WakeAgent(db.Q, string) (bool, string)          { return false, "" }
 func (wiredPorts) AccountWait(db.Q, string) (string, error)       { return "", nil }
 func (wiredPorts) QueuedOrIdle(db.Q, string, string) error        { return nil }
-func (wiredPorts) OpenProposalOf(int64) string                    { return "" }
-func (wiredPorts) Answered(db.Q, string, *db.Request, string) (string, string, error) {
-	return "", "", nil
-}
-func (wiredPorts) DeliveryBlock(db.Q, string) (string, bool) { return "", false }
+func (wiredPorts) DeliveryBlock(db.Q, string) (string, bool)      { return "", false }
 
 func tellDaemon(t *testing.T, ports bool) (*Daemon, *typedAt) {
-	t.Helper()
-	return wiredDaemon(t, ports, func(*sql.DB, string) supervisor.Proposals { return wiredPorts{} })
-}
-
-// wiredDaemon is tellDaemon with the proposals port given, or none of the ports when !ports.
-func wiredDaemon(t *testing.T, ports bool, proposals func(*sql.DB, string) supervisor.Proposals) (*Daemon, *typedAt) {
 	t.Helper()
 	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
 	home := t.TempDir()
@@ -107,7 +97,7 @@ func wiredDaemon(t *testing.T, ports bool, proposals func(*sql.DB, string) super
 	if ports {
 		cfg.OnOpen = func(d *sql.DB, env *supervisor.Env, _ *nodes.Registry) {
 			env.Ports = supervisor.Ports{Agents: agents, Terminal: noScreen{}, Observer: wiredPorts{}, Dialogs: wiredPorts{}, Waits: wiredPorts{}, Idle: wiredPorts{}, Sessions: wiredPorts{live: live},
-				Lifecycle: wiredPorts{}, Evaluate: wiredPorts{}, Proposals: proposals(d, env.Home), Stuck: wiredPorts{}}
+				Lifecycle: wiredPorts{}, Evaluate: wiredPorts{}, Stuck: wiredPorts{}}
 		}
 	}
 	d, err := Start(cfg)
@@ -295,5 +285,18 @@ func TestCommentRecipientsAreExactlyWhoAddThenTells(t *testing.T) {
 	result(t, founder.ask(fmt.Sprintf(`{"jsonrpc":"2.0","id":10,"method":"task.comment.add","params":{"task":%d,"text":"@alice mind the cache","request_id":"rc1"}}`, tid)))
 	if !told(alice) || told(bob) {
 		t.Fatalf("add told other than recipients said: alice %v bob %v", told(alice), told(bob))
+	}
+}
+
+// Before every port has its owner no card can be resolved, so the founder's task.done on their own todo marks it done as it did before
+// task.done resolved cards (the conformance fixtures play the daemon that way).
+func TestTheFoundersTaskDoneOnTheirOwnTodoWorksBeforeThePortsAreWired(t *testing.T) {
+	d, _ := tellDaemon(t, false)
+	f := pipeTo(t, d, "k")
+	result(t, f.ask(`{"jsonrpc":"2.0","id":2,"method":"task.new","params":{"owner":"human","title":"todo","body":"b","request_id":"n1"}}`))
+	result(t, f.ask(`{"jsonrpc":"2.0","id":3,"method":"task.done","params":{"task":1,"evidence":"did it","request_id":"d1"}}`))
+	task, err := db.GetTask(d.db, 1)
+	if err != nil || task == nil || !task.Ended() {
+		t.Fatalf("not done: %+v %v", task, err)
 	}
 }

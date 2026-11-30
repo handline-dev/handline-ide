@@ -99,7 +99,7 @@ Easy to get wrong:
   while the daemon was down.
 - Everything under `~/.handline` is writable by every agent, so it cannot prove
   the founder asked for something. What only the founder may grant (the declared
-  trust roots, the founder's answer to a roster or trust proposal) is kept in `go/kit/protected`, outside it. The
+  trust roots, the founder's answer to a proposal) is kept in `go/kit/protected`, outside it. The
   proposal drafts stay in `~/.handline`: an agent writes those, so only the
   recorded answer counts.
 

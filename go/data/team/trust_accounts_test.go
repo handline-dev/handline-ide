@@ -93,43 +93,6 @@ func TestMCPServersAreApprovedByContent(t *testing.T) {
 	}
 }
 
-func TestProposalsKeepTheirOrderAndMootOnesAreWithdrawn(t *testing.T) {
-	home := newHome(t)
-	tr := NewTrust(home)
-	repo := filepath.Join(t.TempDir(), "repo")
-	os.MkdirAll(repo, 0o755)
-	p := Proposal{{Key: "id", Val: "ab12cd34"}, {Key: "root", Val: repo}, {Key: "why", Val: "needs it"}, {Key: "requested_by", Val: "worker"},
-		{Key: "created", Val: int64(5)}, {Key: "state", Val: "proposed"}}
-	if err := tr.SaveProposal(p); err != nil {
-		t.Fatal(err)
-	}
-	got, ok, err := tr.LoadProposal("ab12cd34")
-	if err != nil || !ok || got.Get("why") != "needs it" || got[0].Key != "id" || got[5].Key != "state" {
-		t.Fatalf("%v %v %v", got, ok, err)
-	}
-	if _, ok, _ := tr.LoadProposal("nope"); ok {
-		t.Fatal("a proposal from nowhere")
-	}
-	tr.Enact(repo, "")
-	gone, err := tr.SettleMoot()
-	if err != nil || !reflect.DeepEqual(gone, []string{"ab12cd34"}) {
-		t.Fatalf("%v %v", gone, err)
-	}
-	again, _, _ := tr.LoadProposal("ab12cd34")
-	if again.Get("state") != "withdrawn" || again.Get("verdict") != "moot: that root is already declared" {
-		t.Fatalf("%v", again)
-	}
-	if list, _ := tr.Listing(); len(list) != 1 {
-		t.Fatalf("%v", list)
-	}
-	if root, ok := RootRead("[trust] add /a b - asked by worker\n\nwhy", "worker"); !ok || root != "/a b" {
-		t.Fatalf("%q %v", root, ok)
-	}
-	if _, ok := RootRead("[trust] add /a - asked by worker", "other"); ok {
-		t.Fatal("a root read for another requester")
-	}
-}
-
 func account(t *testing.T, home, name string) string {
 	dir := filepath.Join(accountDir(t, home, name), ".claude")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

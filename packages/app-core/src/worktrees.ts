@@ -1,5 +1,7 @@
 // What the worktree pages count. Pure.
-import type { WorktreeAnswer } from '#src/my-turn.ts';
+
+/** What a retire does with a worktree that holds work, as agent.retire's worktree takes it. */
+export type WorktreeAnswer = 'keep' | 'save' | 'force';
 
 /** A worktree that holds work, as the daemon's dirty refusal lists it. */
 export type HeldWorktree = { path: string; files_changed: number; commits_ahead: number };

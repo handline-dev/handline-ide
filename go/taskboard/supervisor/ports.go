@@ -80,16 +80,6 @@ type Evaluate interface {
 	QueuedOrIdle(q db.Q, agent, why string) error
 }
 
-// Proposals is the founder answering a trust proposal. Required: a reply or a resolve with no Proposals
-// port closes nothing, since it cannot tell a proposal's card from any other.
-type Proposals interface {
-	// OpenProposalOf is the id of the open trust proposal a request is the card of, "" for none.
-	OpenProposalOf(rid int64) string
-	// Answered carries out the founder's answer to proposal pid: the line for the proposer, and what to report to the founder when an
-	// approve could not be applied ("" for nothing).
-	Answered(q db.Q, pid string, card *db.Request, verdict string) (line, report string, err error)
-}
-
 // Stuck says why work is not reaching an agent, in the daemon's own words.
 type Stuck interface {
 	// DeliveryBlock is (why, whether it resolves itself); "" when nothing is in the way.
@@ -122,7 +112,6 @@ type Ports struct {
 	Sessions  Sessions
 	Lifecycle Lifecycle
 	Evaluate  Evaluate
-	Proposals Proposals
 	Stuck     Stuck
 	Temps     Temps // optional: nil hires none
 }
@@ -131,5 +120,5 @@ type Ports struct {
 // writes before the ports land makes them and leaves the telling to the tick.
 func (p Ports) Wired() bool {
 	return p.Terminal != nil && p.Observer != nil && p.Dialogs != nil && p.Waits != nil && p.Idle != nil && p.Sessions != nil &&
-		p.Lifecycle != nil && p.Evaluate != nil && p.Proposals != nil && p.Stuck != nil
+		p.Lifecycle != nil && p.Evaluate != nil && p.Stuck != nil
 }
