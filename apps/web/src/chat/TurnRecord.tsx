@@ -1,5 +1,6 @@
 import { count } from '#src/format/count.ts';
-import { useKeepPlace } from '#src/ui/Disclosure.tsx';
+import { Disclosure, useKeepPlace } from '#src/ui/Disclosure.tsx';
+import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
 import type { TurnRecord as Turn } from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
 import { askedOf, commandGist } from '@handline/app-core';
@@ -15,7 +16,7 @@ import { LiveLine, running, stepLine } from '#src/chat/StepGroup.tsx';
 
 /** A turn's tool calls and the agent's own text, folded into one muted line ("Read docs/plan.md ›", "Ran 3 steps ›"), as Claude Code
  *  folds them: no card; a click opens them in order under it. */
-export function TurnRecord({ r: all, fade, live }: { r: Turn; fade: boolean; live?: string }) {
+export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Turn; fade: boolean; live?: string }) {
   const [open, setOpen] = useState(false);
   const keep = useKeepPlace(open);
   // A permission ask still open is the prompt card at the chat's foot; it joins the record once answered.
@@ -48,11 +49,13 @@ export function TurnRecord({ r: all, fade, live }: { r: Turn; fade: boolean; liv
           <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
         </button>
         {open && (
-          <div className="mt-1 ml-1 flex flex-col gap-1.5 border-l border-border pl-3">
-            {r.items.map((i) => (
-              <Step key={i.id} i={i} />
-            ))}
-          </div>
+          <StepAgent value={agent}>
+            <div className="mt-1 ml-1 flex flex-col gap-1.5 border-l border-border pl-3">
+              {r.items.map((i) => (
+                <Step key={i.id} i={i} />
+              ))}
+            </div>
+          </StepAgent>
         )}
       </div>
       <time
@@ -70,6 +73,7 @@ export function TurnRecord({ r: all, fade, live }: { r: Turn; fade: boolean; liv
 function oneLine(i: TranscriptItem): string {
   if (i.kind === 'prompt') return `Asked to use ${i.prompt?.tool ?? 'a tool'}${i.prompt?.command ? `: ${i.prompt.command}` : ''}`;
   if (askedOf(i)) return stepLine(i);
+  if (i.kind === 'thinking') return 'Thought';
   return [i.tool, i.text].filter(Boolean).join(' ');
 }
 
@@ -96,6 +100,7 @@ export function Step({ i }: { i: TranscriptItem }) {
       </div>
     );
   }
+  if (i.kind === 'thinking') return <Thought i={i} />;
   const asked = askedOf(i);
   return (
     <div className="flex min-w-0 items-baseline gap-2">
@@ -103,6 +108,26 @@ export function Step({ i }: { i: TranscriptItem }) {
       {i.text && <Code text={i.text} />}
       {asked && <span className="shrink-0 text-xs text-muted">{asked.word}</span>}
     </div>
+  );
+}
+
+/** A thought, read whole (chat.step) once opened: the transcript carries only its line count. */
+function Thought({ i }: { i: TranscriptItem }) {
+  return (
+    <Disclosure
+      disabled={!opens(i)}
+      className="flex min-w-0 items-baseline gap-2 text-left text-xs text-muted enabled:hover:text-fg"
+      summary={(open) => (
+        <>
+          <span className="shrink-0">Thought</span>
+          {opens(i) && <ChevronRight size={14} className={`shrink-0 self-center transition-transform ${open ? 'rotate-90' : ''}`} />}
+        </>
+      )}
+    >
+      <div className="mt-1 flex min-w-0 flex-col gap-1.5 text-sm">
+        <StepBody i={i} kids={null} />
+      </div>
+    </Disclosure>
   );
 }
 

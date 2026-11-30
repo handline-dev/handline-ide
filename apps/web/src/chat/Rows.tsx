@@ -108,7 +108,7 @@ export function ChatRows({
               live={i === all.length - 1 ? live : undefined}
             />
           ) : (
-            <TurnRecord key={`record:${r.id}`} r={r} fade={i > known} live={i === all.length - 1 ? live : undefined} />
+            <TurnRecord key={`record:${r.id}`} agent={agent} r={r} fade={i > known} live={i === all.length - 1 ? live : undefined} />
           )
         ) : (
           <ChatLine

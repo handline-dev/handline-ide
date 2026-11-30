@@ -10,6 +10,7 @@ import { goAgent } from '#src/layout/openTab.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Step } from '#src/chat/TurnRecord.tsx';
+import { StepAgent } from '#src/chat/StepBody.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 
@@ -98,7 +99,9 @@ function Alongside({
           {/* While it runs, what it does now: one line, no time (the row has the total). */}
           {open && !unfolded && last && last.kind !== 'reply' && (
             <div className="pl-5">
-              <Step i={last} />
+              <StepAgent value={seat}>
+                <Step key={last.id} i={last} />
+              </StepAgent>
             </div>
           )}
         </div>
