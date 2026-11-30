@@ -32,6 +32,9 @@ type Hub struct {
 	WebTab func(agent string) string
 	// Own is this machine's sources without the web tab an agent drives, where a hold taken in a watch is cleared; nil is Open.
 	Own Opener
+	// TabHolder is told who holds the agent's web tab now, "" when nobody does: the app shows the same holder and pauses the page; nil
+	// tells no one.
+	TabHolder func(agent, name string)
 	// Look is told each act on a web tab's page, the reading kinds too, with the target's box or nil for the whole page; nil tells no one.
 	Look func(agent, kind string, box any)
 	// InUse is how long a source is in use after an agent's action; 0 is DefaultInUse.
@@ -47,6 +50,9 @@ type Hub struct {
 	open   map[key]bool
 	timers map[key]func()
 	conns  map[*rpc.Conn]map[key]bool
+
+	// tabMu keeps TabHolder's calls in the order of the holds they tell.
+	tabMu sync.Mutex
 
 	// sends is each page's action notices not yet sent, in the order its actions came; one goroutine a page sends them while any wait.
 	sendMu sync.Mutex
@@ -100,11 +106,13 @@ func (h *Hub) inOrder(k key, send func()) {
 
 type key struct{ agent, source string }
 
-// hold is who took a source; refused is whether the agent was turned away while they held it.
+// hold is who took a source; refused is whether the agent was turned away while they held it, watched whether it was taken in a watch,
+// which its holder's leaving gives back.
 type hold struct {
 	kind, name string
 	since      time.Time
 	refused    bool
+	watched    bool
 }
 
 func (h *Hub) now() time.Time {
@@ -138,6 +146,15 @@ func (h *Hub) init() {
 
 // webTab is the key of a hold of the app's web tab an agent drives: apart from its own browser's, so neither's end ends the other.
 func webTab(agent string) key { return key{agent, "webtab"} }
+
+// holdKey is where a hold of k is kept: an agent's browser that is the app's web tab is held as the tab, as the person's click there
+// holds it, so one holder is shown everywhere and either's Continue ends it.
+func (h *Hub) holdKey(k key) key {
+	if h.tabOf(k) != "" {
+		return webTab(k.agent)
+	}
+	return k
+}
 
 // heldLocked is the holds that keep an agent off k: its own, and for a browser the web tab's, under h.mu.
 func (h *Hub) heldLocked(k key) []*hold {

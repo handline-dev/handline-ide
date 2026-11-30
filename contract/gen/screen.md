@@ -15,7 +15,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `screen.attach`
 
-Watch one of an agent's screen sources: replies with its current frame, then pushes screen_frame, screen_action, screen_holder and screen_ended notices. A source runs on the agent's own machine (a runner's agent's through the master, as its terminal is) and sends only while at least one connection watches it: the first attach starts it, the last detach or hang-up stops it. The reply waits up to 3 s for the source's first frame; `frame` is null when none came. A source sends a frame only when what it shows changes, and the next only once the daemon has passed the last one on, so a slow watcher slows the source and nothing queues. A connection has one attach per agent and source: attaching again answers afresh. An agent with no such source open is not_found (what: source). A source that could not be started is refused, gate state.
+Watch one of an agent's screen sources: replies with its current frame, then pushes screen_frame, screen_action, screen_holder and screen_ended notices. A source runs on the agent's own machine (a runner's agent's through the master, as its terminal is) and sends only while at least one connection watches it: the first attach starts it, the last detach or hang-up stops it. The reply waits up to 3 s for the source's first frame; `frame` is null when none came. A source sends a frame only when what it shows changes, and the next only once the daemon has passed the last one on, so a slow watcher slows the source and nothing queues. A connection has one attach per agent and source: attaching again answers afresh. An agent with no such source open is not_found (what: source). A source that could not be started is refused, gate state. An agent's browser that is the app's web tab (AgentView.screens' web_tab) is pictured by the desktop app (webtab_watch), only while watched and only when the page changed.
 
 ### `screen.detach`
 
@@ -23,7 +23,7 @@ Stop watching a source. Nothing to end is not an error. The holder's last watch 
 
 ### `screen.take`
 
-Become the one who drives the source; while you hold it the agent's own use of it is refused. Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends with screen.give_back, or when its holder no longer watches the source, or when the source goes away.
+Become the one who drives the source; while you hold it the agent's own use of it is refused. Only a connection that watches the source takes it (else refused, gate state). Taking one you hold already is accepted. The hold is kept in the daemon's memory: a daemon that starts again holds nothing. It ends with screen.give_back, or when its holder no longer watches the source, or when the source goes away. An agent's browser that is the app's web tab is held as the tab: the same hold as the person's click in the app, shown to the app (webtab_holder), which pauses the agent there too; a hold taken in the app is given back by the same person here.
 
 ### `screen.give_back`
 
@@ -31,7 +31,7 @@ Return the source to the agent. From the holder only; with no holder it is accep
 
 ### `screen.input`
 
-A mouse, wheel, key or text event into the source, from its holder only. Refused, gate input_holder, unless the caller holds the source (screen.take), and gate state unless it watches it. Coordinates are in the units of the frame's width and height (the page's CSS pixels for a browser, the screen's points for a device), from its top left. Its reply is never kept for a retry.
+A mouse, wheel, key or text event into the source, from its holder only. Refused, gate input_holder, unless the caller holds the source (screen.take), and gate state unless it watches it. Coordinates are in the units of the frame's width and height (the page's CSS pixels for a browser, the screen's points for a device), from its top left. Its reply is never kept for a retry. On the app's web tab the event goes to the page through the app (webtab_input), as the person's own.
 
 ### `screen.act`
 

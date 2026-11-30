@@ -24,6 +24,7 @@ type channel struct {
 	mu       sync.Mutex
 	src      Source
 	started  bool // Start succeeded: Stop is the stopper's to call
+	tab      bool // the source is the app's web tab the agent drove when it started
 	stopped  bool
 	watchers map[*rpc.Conn]*watcher
 	last     *Frame
@@ -82,8 +83,9 @@ func (h *Hub) start(k key, ch *channel) {
 	go h.send(k, ch)
 	src, err := h.source(k)
 	if err == nil {
+		_, tab := src.(TabSource)
 		ch.mu.Lock()
-		ch.src = src
+		ch.src, ch.tab = src, tab
 		ch.mu.Unlock()
 		err = src.Start(func(f Frame) { h.frame(ch, f) }, func() { h.ended(k, ch) })
 	}
@@ -103,6 +105,7 @@ func (h *Hub) start(k key, ch *channel) {
 		src.Stop()
 	default:
 		h.opened(k)
+		go h.Follow(k.agent) // the agent took or let go of a tab while it started
 	}
 	close(ch.ready)
 }
@@ -257,6 +260,16 @@ func (h *Hub) ended(k key, ch *channel) {
 	if err := h.giveBack(k); err != nil {
 		h.logf("screen: %s's %s ended while held, and what the holder typed could not be cleared: %v", k.agent, k.source, err)
 	}
+	h.mu.Lock()
+	tab := h.holds[webTab(k.agent)]
+	h.mu.Unlock()
+	if k.source == "browser" && tab != nil && tab.watched { // taken in the watch that ended: emptied while the tab is still the agent's
+		if err := h.giveBackWith(webTab(k.agent), func() error { return h.release(k, nil, true) }); err != nil {
+			h.logf("screen: %s's web tab was given back with what its holder typed: %v", k.agent, err)
+			_ = h.giveBackWith(webTab(k.agent), nil)
+		}
+		h.changed(k.agent)
+	}
 }
 
 // watchers is who watches k now.
@@ -294,11 +307,16 @@ func (h *Hub) leave(c *rpc.Conn, k key) {
 			delete(h.chans, k)
 		}
 	}
-	hd := h.holds[k]
+	hk, hd := k, h.holds[k]
+	if tk := webTab(k.agent); hd == nil && k.source == "browser" && h.holds[tk] != nil && h.holds[tk].watched { // a web tab taken in a watch
+		hk, hd = tk, h.holds[tk]
+	}
 	h.mu.Unlock()
 	if w != nil && !stillWatches && hd != nil && hd.name == w.name {
-		if err := h.giveBackWith(k, func() error { return h.release(k, ch) }); err != nil {
+		if err := h.giveBackWith(hk, func() error { return h.release(k, ch, hk != k) }); err != nil {
 			h.logf("screen: %s stopped watching %s's %s and it stays held: %v", w.name, k.agent, k.source, err)
+		} else if hk != k {
+			h.changed(k.agent)
 		}
 	}
 	if empty {
@@ -306,9 +324,9 @@ func (h *Hub) leave(c *rpc.Conn, k key) {
 	}
 }
 
-// release clears what a holder typed into k's source: through ch, its watch, while that runs, else through one opened for it. A source that is not open has
-// nothing to clear.
-func (h *Hub) release(k key, ch *channel) error {
+// release clears what a holder typed into k's source: through ch, its watch, while that runs, else through one opened for it: the web
+// tab with tab, else the agent's own. A source that is not open has nothing to clear.
+func (h *Hub) release(k key, ch *channel, tab bool) error {
 	var src Source
 	if ch != nil {
 		ch.mu.Lock()
@@ -319,7 +337,11 @@ func (h *Hub) release(k key, ch *channel) error {
 	}
 	if src == nil {
 		var err error
-		if src, err = h.ownSource(k); errors.Is(err, ErrNotOpen) {
+		open := h.ownSource
+		if tab {
+			open = h.source
+		}
+		if src, err = open(k); errors.Is(err, ErrNotOpen) {
 			return nil
 		} else if err != nil {
 			return err
@@ -338,7 +360,7 @@ func (h *Hub) giveBack(k key) error {
 	h.mu.Lock()
 	ch := h.chans[k]
 	h.mu.Unlock()
-	return h.giveBackWith(k, func() error { return h.release(k, ch) })
+	return h.giveBackWith(k, func() error { return h.release(k, ch, false) })
 }
 
 // giveBackWith is giveBack clearing with release; a nil release clears nothing (the page is gone).
@@ -379,6 +401,17 @@ func (h *Hub) holder(k key) map[string]any {
 
 func (h *Hub) holderChanged(k key) {
 	if k.source == "webtab" { // told as its browser's holder
+		if h.TabHolder != nil {
+			h.tabMu.Lock() // one at a time, each reading the hold as it is now: the last told is the latest
+			h.mu.Lock()
+			name := ""
+			if hd := h.holds[k]; hd != nil {
+				name = hd.name
+			}
+			h.mu.Unlock()
+			h.TabHolder(k.agent, name)
+			h.tabMu.Unlock()
+		}
 		k.source = "browser"
 	}
 	notify(h.watchers(k), "screen_holder", map[string]any{"agent": k.agent, "source": k.source, "holder": h.holder(k)})
@@ -387,5 +420,31 @@ func (h *Hub) holderChanged(k key) {
 func (h *Hub) logf(format string, args ...any) {
 	if h.Log != nil {
 		h.Log(format, args...)
+	}
+}
+
+// tabOf is the web tab k's source is, "" for none.
+func (h *Hub) tabOf(k key) string {
+	if k.source != "browser" || h.WebTab == nil || h.Node != nil && h.Node(k.agent) != "" { // a runner's agent: its own browser there
+		return ""
+	}
+	return h.WebTab(k.agent)
+}
+
+// Follow ends the watch of agent's browser when it no longer shows what the agent drives (its own browser, or the app's web tab), so
+// its watchers attach again to the one it drives now.
+func (h *Hub) Follow(agent string) {
+	k := key{agent, "browser"}
+	h.mu.Lock()
+	ch := h.chans[k]
+	h.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	ch.mu.Lock()
+	was, started := ch.tab, ch.started
+	ch.mu.Unlock()
+	if started && was != (h.tabOf(k) != "") {
+		h.ended(k, ch)
 	}
 }

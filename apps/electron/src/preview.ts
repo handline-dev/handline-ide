@@ -4,10 +4,11 @@
 // window of its own under the same rules, keeping window.opener, which a sign-in popup answers its page through.
 import {
   app,
+  BrowserWindow,
   ipcMain,
+  screen,
   session,
   webContents,
-  type BrowserWindow,
   type IpcMainInvokeEvent,
   type WebContents,
   type WebPreferences,
@@ -127,6 +128,11 @@ export function handlePreview(origin: string, client: DaemonClient): void {
     call: (method, params) => client.call(method, params as never),
     forward,
     shown: (tab, page) => void sizes.show(tab, page as WebContents | null),
+    scale: (page) => {
+      const host = page.hostWebContents as WebContents | null;
+      const win = host && BrowserWindow.fromWebContents(host);
+      return win ? screen.getDisplayMatching(win.getBounds()).scaleFactor : screen.getPrimaryDisplay().scaleFactor;
+    },
   });
   ipcMain.handle(CHANNELS.webTabSize, (e, arg) => setSize(e, origin, sizes, arg));
   ipcMain.handle(CHANNELS.webTabDevTools, (e, id) => {

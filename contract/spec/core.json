@@ -925,6 +925,67 @@
     ]
    },
    "note": "To the connection that serves web tabs: where the agent using the tab acts or looks (act: screen.act's kind, the reading ones too), with the target's box or null for the whole page. Never page text or typed text."
+  },
+  "webtab_watch": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "tab": {
+      "type": "string"
+     },
+     "on": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "tab",
+     "on"
+    ]
+   },
+   "note": "To the connection that serves web tabs: a person watches the agent's browser, which is this tab (on), or no longer does. While on, the app sends the page's picture with webtab.frame whenever it changes."
+  },
+  "webtab_input": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "tab": {
+      "type": "string"
+     },
+     "event": {
+      "$ref": "#/components/schemas/ScreenInput"
+     }
+    },
+    "required": [
+     "tab",
+     "event"
+    ]
+   },
+   "note": "To the connection that serves web tabs: a person's input on the tab's page from a watch (screen.input), sent only while they hold it. The app gives it to the page as the person's own, the password field a key lands in marked as typed."
+  },
+  "webtab_holder": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "tab": {
+      "type": "string"
+     },
+     "name": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "tab",
+     "name"
+    ]
+   },
+   "note": "To the connection that serves web tabs: who holds the page of the agent using the tab now (the person's click there, or a Take over in a watch), null once it is given back (Continue, or Give back in a watch). The agent is paused while it is held."
   }
  },
  "x-terminal": "Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for the input_hold_idle_s setting loses the hold.",

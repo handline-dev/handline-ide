@@ -241,6 +241,7 @@ var specMethods = []SpecMethod{
 	{Name: "webtab.list", Role: "agent", Write: false, Since: 1, Callers: nil, Params: []SpecParam{}, Result: ""},
 	{Name: "webtab.release", Role: "agent", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "webtab.close", Role: "agent", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
+	{Name: "webtab.frame", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "data", Type: "string", Required: true}, {Name: "width", Type: "json.Number", Required: true}, {Name: "height", Type: "json.Number", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "webtab.held", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "webtab.continue", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 }

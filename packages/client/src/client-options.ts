@@ -34,7 +34,14 @@ export type DocNotice = Kinded<'doc_changed'> | Kinded<'doc_closed'>;
 export type ScreenNotice = Kinded<'screen_frame'> | Kinded<'screen_action'> | Kinded<'screen_holder'> | Kinded<'screen_ended'>;
 
 /** A notice to the app that serves web tabs (webtab.serve), its method in `kind`. */
-export type WebTabNotice = Kinded<'webtab_open'> | Kinded<'webtab_close'> | Kinded<'webtab_user'> | Kinded<'webtab_look'>;
+export type WebTabNotice =
+  | Kinded<'webtab_open'>
+  | Kinded<'webtab_close'>
+  | Kinded<'webtab_user'>
+  | Kinded<'webtab_look'>
+  | Kinded<'webtab_watch'>
+  | Kinded<'webtab_input'>
+  | Kinded<'webtab_holder'>;
 
 export type Handler<T> = (value: T) => void;
 
