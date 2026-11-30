@@ -4,6 +4,10 @@ import { refs } from '#src/attachments.ts';
 import { searchHits } from '#src/chat-search.ts';
 import { lean, whole } from '#src/lean.ts';
 import { Failure } from '#src/errors.ts';
+import { FOUNDER } from '#src/founder.ts';
+import { PEOPLE } from '#src/names.ts';
+
+const isPerson = (k: string) => k === FOUNDER || PEOPLE.some((p) => p.key === k);
 
 export type Emit = (
   type: 'chat.message' | 'chat.transcript' | 'chat.working',
@@ -236,10 +240,9 @@ export class ChatStore {
    * task delivery), what it says to another agent, a task another agent gives it, a temp's note, a scheduled message; never the board's. */
   protected listed(m: ChatMessage & { agent: string }): boolean {
     const carriesTask = m.kind === 'task' && !!m.tasks?.length;
-    const agent = (k: string) => this.sessions.has(k);
     if (m.from === 'sys') return false;
     if (m.from === 'schedule' || m.from === m.agent) return true;
-    if (!agent(m.from)) return !carriesTask;
+    if (isPerson(m.from)) return !carriesTask;
     const seat = this.sessions.get(m.from) as { fx?: { view?: { hired_from?: string } } } | undefined;
     return m.to === m.agent && (carriesTask || seat?.fx?.view?.hired_from === m.agent);
   }

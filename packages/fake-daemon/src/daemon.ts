@@ -297,7 +297,7 @@ export class FakeDaemon {
       if (!s.open) this.script.startSession(s, false, actor);
     }
     if (method === 'search') return search([...this.tasks.all()], this.chat.drawn(), p);
-    if (method.startsWith('chat.')) return chatMethod(this.chat, method, p, c.caller.name, agent, ok, this.uploads);
+    if (method.startsWith('chat.')) return chatMethod(this.chat, method, p, c.caller.key, agent, ok, this.uploads);
     const owned = moduleCall(this, c, method, p, ok);
     if (owned) return owned.value;
     const handler = HANDLERS[method];
