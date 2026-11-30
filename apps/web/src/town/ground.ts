@@ -4,7 +4,8 @@ import type { Ground } from '#src/town/founder.tsx';
 import { DOOR, WALLS, type Room } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import type { Picture } from '#src/town/shade.ts';
-import { floorOf, nearestTile, type Floor, type Grid, type Rect, type Spot } from '#src/town/walk.ts';
+import { middleOf, squareAt, squaresFrom, stepsInto } from '#src/town/squares.ts';
+import { floorOf, squaresOf, type Floor, type Grid, type Rect, type Spot } from '#src/town/walk.ts';
 import { FLAT, SCALE } from '#src/town/people.ts';
 import { PERSON_PX } from '#src/town/view.ts';
 
@@ -42,22 +43,42 @@ export function groundOf(
   };
 }
 
-/** How far round a standing person the founder keeps, in metres: with the body's margin, its square is not free floor. */
+/** How far round a standing person the founder keeps, in metres: enough to take its square. */
 const PERSON_R = 0.1;
 
 /** `room` with whoever stands (starting, or in the HQ) on a free square's middle of its own, and each such person solid, so the founder
  *  walks round them as round furniture. */
 export function onSquares(room: Room, solid: readonly Rect[], tile: number): { room: Room; solid: Rect[] } {
-  const floor = floorOf(room.w, room.d, solid);
+  const floor = squaresOf(room.w, room.d, solid, tile);
   const people: Rect[] = [];
+  const taken: number[] = [];
   const places = room.places.map((p) => {
     if (p.how !== 'door') return p;
-    const at = nearestTile(floor, tile, [p.x, p.z]);
-    if (!at) return p;
-    // Taken: the next one stands on another square.
-    floor.free[Math.floor(at[1] / floor.cell) * floor.cols + Math.floor(at[0] / floor.cell)] = 0;
+    const i = squareFor(floor, room.entry, [p.x, p.z], taken);
+    if (i === null) return p;
+    taken.push(i);
+    const at = middleOf(floor, i);
     people.push({ x0: at[0] - PERSON_R, z0: at[1] - PERSON_R, x1: at[0] + PERSON_R, z1: at[1] + PERSON_R });
     return { ...p, x: at[0], z: at[1] };
   });
   return { room: { ...room, places }, solid: [...solid, ...people] };
+}
+
+/** The square nearest `at` one more person can stand on and take: one gets to it from the door, and taken it shuts nobody off, neither
+ *  a square of the floor nor a person already standing from the way out; null when there is none. */
+function squareFor(floor: Floor, entry: Spot, at: Spot, taken: readonly number[]): number | null {
+  const door = squareAt(floor, entry);
+  const open = (from: number[]) => new Set(from.filter((j) => floor.free[j]));
+  const before = open(squaresFrom(floor, entry));
+  // Fewest steps from `at` first, so a wall between counts; then, for what cannot be walked to from there, straight distance.
+  const steps = new Map(squaresFrom(floor, at).map((j, k) => [j, k]));
+  const far = (i: number) => Math.hypot(middleOf(floor, i)[0] - at[0], middleOf(floor, i)[1] - at[1]);
+  const rank = (a: number, b: number) => (steps.get(a) ?? Infinity) - (steps.get(b) ?? Infinity) || far(a) - far(b) || a - b;
+  for (const i of [...before].filter((j) => j !== door).sort(rank)) {
+    floor.free[i] = 0;
+    const after = open(squaresFrom(floor, entry));
+    if (after.size === before.size - 1 && [...taken, i].every((t) => stepsInto(floor, t, after))) return i;
+    floor.free[i] = 1;
+  }
+  return null;
 }

@@ -4,7 +4,9 @@ import { crowdOf, stepped, toDesks, type Mover, type Stage } from '#src/town/cro
 import type { House, Person } from '#src/town/model.ts';
 import { changesOf, doorOf, routeOf, seatsOf, type Seat } from '#src/town/moves.ts';
 import { planOf } from '#src/town/plan.ts';
-import { floorOf, freeAt, type Spot } from '#src/town/walk.ts';
+import { freeAt, squaresOf, type Spot } from '#src/town/walk.ts';
+import { SQUARE } from '#src/town/room.ts';
+import { footprints } from '#src/town/scene3d.ts';
 
 const person = (key: string, activity: Activity, cached = false): Person => ({
   key,
@@ -15,11 +17,10 @@ const person = (key: string, activity: Activity, cached = false): Person => ({
   cached,
 });
 const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] });
-/** The room for `people` laid out as a team's office, its floor as the founder's (only the solid blocks block it), and its seats. */
+/** The room for `people` laid out as a team's office, its floor as the founder's (its squares), and its seats. */
 const laid = (people: Person[]) => {
   const room = planOf(house(people));
-  const solid = room.blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
-  const floor = floorOf(room.w, room.d, solid);
+  const floor = squaresOf(room.w, room.d, footprints(room.blocks), SQUARE);
   return { room, floor, seats: seatsOf(room, floor), door: doorOf(room) };
 };
 /** The stage of a laid room. */
@@ -66,6 +67,16 @@ describe('a person whose place changes', () => {
     expect(steps(route.slice(1, -1)).every((p) => freeAt(now.floor, p))).toBe(true);
   });
 
+  it('walks square by square between getting up and sitting down: one square up, down, left or right at a time', () => {
+    const a = changesOf(was.seats, now.seats).find((c) => c.key === 'a')!;
+    const way = routeOf(now.floor, now.door, a.from, a.to).slice(1, -1);
+    expect(way.length).toBeGreaterThan(2);
+    for (const [i, p] of way.entries()) {
+      for (const v of p) expect(v / SQUARE - 0.5 - Math.round(v / SQUARE - 0.5)).toBeCloseTo(0);
+      if (i) expect(Math.abs(p[0] - way[i - 1][0]) + Math.abs(p[1] - way[i - 1][1])).toBeCloseTo(SQUARE);
+    }
+  });
+
   it('gets into a desk chair by the side nearer where it comes from', () => {
     const desk = [...now.seats.values()].find((s) => s.sides)!;
     const [left, right] = desk.sides!;
@@ -75,12 +86,13 @@ describe('a person whose place changes', () => {
     expect(routeOf(now.floor, now.door, fromLeft, desk).at(-2)).toEqual(left);
   });
 
-  it("gets up out of a desk chair sideways, into the free gap at the desk's left or right edge", () => {
+  it('gets up out of a desk chair backwards, onto either square behind the two it stands across', () => {
     for (const seat of now.seats.values()) {
       if (!seat.sides) continue;
-      expect(seat.sides[0][0]).toBeLessThan(seat.at[0] - 0.2);
-      expect(seat.sides[1][0]).toBeGreaterThan(seat.at[0] + 0.2);
-      for (const p of seat.sides) expect(freeAt(now.floor, p)).toBe(true);
+      expect(seat.sides[0][0]).toBeCloseTo(seat.at[0] - SQUARE / 2);
+      expect(seat.sides[1][0]).toBeCloseTo(seat.at[0] + SQUARE / 2);
+      for (const p of seat.sides) expect(freeAt(now.floor, p) && p[1] > seat.at[1] + SQUARE / 2).toBe(true);
+      expect(freeAt(now.floor, seat.at)).toBe(false);
     }
     expect([...now.seats.values()].filter((s) => Math.abs(s.stand[1] - s.at[1]) <= 0.1)).not.toHaveLength(0);
   });

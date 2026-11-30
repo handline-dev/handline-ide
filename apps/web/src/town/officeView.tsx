@@ -5,7 +5,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import { usePersisted } from '#src/persist/kv.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { notMine, type Ground } from '#src/town/founder.tsx';
-import { nearestTile, type Spot } from '#src/town/walk.ts';
+import { freeAt, tileMiddle, type Spot } from '#src/town/walk.ts';
 
 /** How far out and in the office zooms, as a share of its picture's own size. */
 export const ZOOM = { min: 0.5, max: 3 } as const;
@@ -59,13 +59,15 @@ export function ZoomButtons({ zoom, step }: { zoom: number; step: (dir: 1 | -1) 
   );
 }
 
-/** The square a click at picture pixel (x, y) would walk to, as its four corners in picture pixels, while the pointer is over the floor. */
+/** The square under picture pixel (x, y), where a click walks to, as its four corners in picture pixels, while it is free floor. */
 export function useFloorCursor(ground: Pick<Ground, 'floor' | 'toFloor' | 'toPixel' | 'tile'> | null) {
   const [at, setAt] = useState<string | null>(null);
   const over = (x: number, y: number) => {
     const g = ground?.tile ? ground : null;
-    const mid = g && nearestTile(g.floor, g.tile!, g.toFloor(x, y));
-    if (!g || !mid) return setAt(null);
+    const mid = g && tileMiddle(g.tile!, g.toFloor(x, y));
+    const on = (v: number, n: number) => v >= 0 && v < n * g!.floor.cell;
+    // Off the floor or over a taken square (a desk, a wall), none.
+    if (!g || !mid || !on(mid[0], g.floor.cols) || !on(mid[1], g.floor.rows) || !freeAt(g.floor, mid)) return setAt(null);
     const h = g.tile! / 2;
     const corners: Spot[] = [
       [-h, -h],

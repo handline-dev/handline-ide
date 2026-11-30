@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { figuresOf } from '#src/town/sheet.ts';
-import { inFront, roomOf, WALL_H, WALL_T, WALLS, type Block, type Room } from '#src/town/room.ts';
+import { FRONT, inFront, roomOf, SQUARE, WALL_H, WALL_T, WALLS, type Block, type Room } from '#src/town/room.ts';
 
 const person = (key: string, activity: Activity): Person => ({ key, name: key, activity, doing: null, queue: 0, cached: false });
 const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [], hq: true });
@@ -26,10 +26,10 @@ describe("roomOf (the HQ's)", () => {
       [-WALL_T, door.from[0]],
       [door.to[0], r.w + WALL_T],
     ]);
-    // The founder's desk stands straight ahead inside the door, right of everyone and clear of the front wall's cover.
+    // The founder's desk stands ahead inside the door, its left square the door's, right of everyone and clear of the front wall's cover.
     const mine = r.blocks.find((b) => b.tag === 'desk:you' && b.part?.startsWith('desk:'))!;
-    expect(mine.from[0]).toBeLessThan(door.from[0]);
-    expect(mine.to[0]).toBeGreaterThan(door.to[0]);
+    const doorMid = (door.from[0] + door.to[0]) / 2;
+    expect(mine.from[0] + SQUARE / 2).toBeCloseTo(doorMid);
     expect(Math.max(...r.places.map((p) => p.x))).toBeLessThan(mine.from[0]);
     expect(mine.to[2]).toBeLessThan(r.d - 1.6);
     // The rest room's wall runs from the left to the right wall, behind the founder's desk and in front of every sofa, and
@@ -40,12 +40,13 @@ describe("roomOf (the HQ's)", () => {
     expect(wall.from[0]).toBeLessThan(mine.from[0]);
     expect(wall.to[2]).toBeLessThan(mine.from[2]);
     expect(wall.to[1]).toBe(WALL_H);
-    // The two right rooms share the depth half and half (the front wall's cover, 0.8 m, is neither's), the rest room more only for
-    // its sofas.
-    const half = (room: Room) => (room.d - 0.8 - WALL_T) / 2;
-    expect(wall.from[2]).toBeGreaterThan(half(r));
+    // The two right rooms share the depth half and half, to the nearest square (the front wall's cover is neither's), the rest room
+    // more only for its sofas.
+    const half = (room: Room) => (room.d - FRONT) / 2;
+    const mid = (b: Block) => (b.from[2] + b.to[2]) / 2;
+    expect(mid(wall)).toBeGreaterThan(half(r) - SQUARE / 2);
     const deep = roomOf(house([person('a', 'working'), person('b', 'resting')]), 2, { w: 0, d: 9 });
-    expect(deep.blocks.find((b) => inner(deep)(b) && b.kind === 'wall')!.from[2]).toBeCloseTo(half(deep));
+    expect(Math.abs(mid(deep.blocks.find((b) => inner(deep)(b) && b.kind === 'wall')!) - half(deep))).toBeLessThanOrEqual(SQUARE / 2);
     for (const s of r.blocks.filter((b) => b.part?.startsWith('sofa:'))) {
       expect(s.from[0]).toBeGreaterThan(wall.from[0]);
       expect(s.to[2]).toBeLessThan(wall.from[2]);
@@ -58,10 +59,10 @@ describe("roomOf (the HQ's)", () => {
       .slice(1)
       .map((b, i) => [side[i].to[2], b.from[2]])
       .filter(([a, b]) => b - a > 0.01);
-    expect(gaps.map(([a, b]) => b - a)).toEqual([expect.closeTo(0.9), expect.closeTo(0.9)]);
+    expect(gaps.map(([a, b]) => b - a)).toEqual([expect.closeTo(2 * SQUARE), expect.closeTo(2 * SQUARE)]);
     expect(gaps[0][1]).toBeLessThan(wall.from[2]);
     expect(gaps[1][0]).toBeGreaterThan(wall.to[2]);
-    expect(gaps[1][1]).toBeLessThan(r.d - 0.8);
+    expect(gaps[1][1]).toBeLessThanOrEqual(r.d - FRONT);
   });
 
   it('gives teammates different figures while there are enough', () => {

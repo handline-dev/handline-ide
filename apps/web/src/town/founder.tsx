@@ -8,6 +8,7 @@ import type { Box } from '#src/town/people.ts';
 import type { Picture } from '#src/town/shade.ts';
 import { boxOn, WalkingFigure } from '#src/town/walking.tsx';
 import { LOOKS, lookNow, useLook } from '#src/town/look.ts';
+import { standOf } from '#src/town/squares.ts';
 import { freeAt, nearestFree, nearestTile, pathTo, reach, step, tilePath, tileStep, type Floor, type Spot } from '#src/town/walk.ts';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
@@ -72,11 +73,14 @@ export const notMine = (t: EventTarget | null) =>
     (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || !!t.closest('[data-no-walk], [role="menu"]')));
 const sameFloor = (a: Floor, b: Floor) =>
   a === b || (a.cols === b.cols && a.rows === b.rows && a.cell === b.cell && a.free.every((v, i) => v === b.free[i]));
-/** The walk square by square to the free square nearest `to`, where it stops; null when there is none. */
+/** The walk square by square to the free square nearest `to`, where it stops; null when there is none. A floor with walls on its edges
+ *  has no other way, which would cross them. */
 function squaresTo(floor: Floor, tile: number, from: Spot, to: Spot): Spot[] | null {
   const end = nearestTile(floor, tile, to);
-  return (end && tilePath(floor, tile, from, end)) ?? pathTo(floor, from, to);
+  return (end && tilePath(floor, tile, from, end)) ?? (floor.shut ? null : pathTo(floor, from, to));
 }
+/** The free spot nearest `at`; on a floor with walls on its edges, on the same side of them. */
+const freeNear = (floor: Floor, at: Spot) => (floor.shut ? standOf(floor, at) : nearestFree(floor, at));
 const standing = (at: Spot): Walker => ({ at, facing: 'down', walked: 0, moving: false });
 
 /** Where the founder last stood in each place, so a view drawn again keeps it there; another entry (another door) starts it there. */
@@ -103,7 +107,7 @@ function walkerOf() {
   /** Where one off free floor (in a chair, or half out of it) gets out to: beside the chair it sat down from, when that is the one it is
    *  in, else the nearest free spot. */
   const outOf = (floor: Floor, at: Spot): Spot =>
-    s.side && Math.hypot(s.side[0] - at[0], s.side[1] - at[1]) < 0.6 ? s.side : (nearestFree(floor, at) ?? at);
+    s.side && Math.hypot(s.side[0] - at[0], s.side[1] - at[1]) < 0.6 ? s.side : (freeNear(floor, at) ?? at);
   const stop = () => {
     cancelAnimationFrame(s.frame);
     s.frame = 0;
@@ -236,7 +240,7 @@ function walkerOf() {
     // The room laid out again (another team size) may have put furniture where the founder stood; one seated in the same room stays.
     const same = was && sameFloor(was.floor, ground.floor);
     if (me.seated && !same) me = { ...me, seated: false };
-    if (!freeAt(ground.floor, me.at) && !me.seated) me = { ...me, at: nearestFree(ground.floor, me.at) ?? ground.entry };
+    if (!freeAt(ground.floor, me.at) && !me.seated) me = { ...me, at: freeNear(ground.floor, me.at) ?? ground.entry };
     if (!same) s.side = null;
     s.me = me;
     kept.set(where, { entry, me });

@@ -4,7 +4,7 @@
 // prompt cache still live turns its chair to us with a mug, and once the cache runs out sits on a sofa; one starting walks in at the door on a small shadow. Whatever of the room stands nearer than a person (its chair,
 // a sofa's arm) is laid back over it. Each person is one of the sheet's people, teammates different ones while there are enough.
 import type { Person } from '#src/town/model.ts';
-import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, type Room } from '#src/town/room.ts';
+import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, SEAT_Z, SQUARE, type Room } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import type { Picture } from '#src/town/shade.ts';
 import { Vector3 } from 'three';
@@ -177,11 +177,11 @@ export function castOf(pic: Picture, frame: Seen, room: Room): Cast {
     return { x: cx - w / 2, y: bottom + SCALE - h, w, h }; // a cell keeps one empty row under its figure
   };
 
-  /** Right beside a desk's chair, at its left (or `right`) where the desks of a bench part, level with whoever sits in it: where the
-   *  founder stands to talk. */
+  /** The square behind a desk's chair on the left (or `right`) of the two it stands across: where the founder stands to talk, and gets
+   *  into and out of the chair from. */
   const beside = (tag: string, side: 'left' | 'right' = 'left'): [number, number] => {
     const top = room.blocks.find((b) => b.tag === tag && b.part?.startsWith('desk:'));
-    return top ? [side === 'left' ? top.from[0] : top.to[0], top.to[2] + 0.2] : room.entry;
+    return top ? [side === 'left' ? top.from[0] + SQUARE / 2 : top.to[0] - SQUARE / 2, top.to[2] + 1.5 * SQUARE] : room.entry;
   };
 
   /** The side of a desk its papers lie on. */
@@ -274,7 +274,13 @@ export function castOf(pic: Picture, frame: Seen, room: Room): Cast {
   // The founder's desk opens their decisions whether its papers or the desk itself is clicked.
   const mine = union(union(boxAt(MY_DESK), boxAt(MY_CHAIR)), boxAt(papersOf(MY_DESK)));
   const side = beside(MY_DESK);
-  if (mine) cast.mine = { ...mine, name: [mine.x + mine.w / 2, mine.y + mine.h + 1], at: side, seat: [side[0] + CHAIR_MID, side[1]] };
+  if (mine)
+    cast.mine = {
+      ...mine,
+      name: [mine.x + mine.w / 2, mine.y + mine.h + 1],
+      at: side,
+      seat: [side[0] + SQUARE / 2, side[1] - 1.5 * SQUARE + SEAT_Z],
+    };
   return cast;
 }
 

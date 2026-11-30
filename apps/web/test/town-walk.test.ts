@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { floorOf, freeAt, nearestTile, pathTo, reach, step, tilePath, tileStep } from '#src/town/walk.ts';
+import { standOf } from '#src/town/squares.ts';
+import { floorOf, freeAt, nearestTile, pathTo, reach, squaresOf, step, tilePath, tileStep } from '#src/town/walk.ts';
 
 // A 4 x 3 m room with a table across its middle, open only along the left wall.
 const floor = floorOf(4, 3, [{ x0: 0.6, z0: 1.4, x1: 4, z1: 1.6 }]);
@@ -74,5 +75,31 @@ describe('squares', () => {
     expect(tileStep(open, 0.5, [0.3, 0.2], [1, 0.4])).toEqual([0.75, 0.25]);
     expect(tileStep(wall, 0.5, [0.75, 0.25], [1, 0])).toBeNull();
     expect(nearestTile(wall, 0.5, [1.2, 0.3])).toEqual([0.75, 0.25]);
+  });
+
+  it('takes a square what stands covers a quarter of, and shuts the edge a thin wall runs along, which nobody crosses', () => {
+    // A 2 x 1 m floor of 0.5 m squares: a desk over the first square, and a wall 0.12 m thick on the edge at x = 1, open below 0.5 m.
+    const f = squaresOf(
+      2,
+      1,
+      [
+        { x0: 0, z0: 0, x1: 0.5, z1: 0.4 },
+        { x0: 0.94, z0: 0, x1: 1.06, z1: 0.5 },
+      ],
+      0.5,
+    );
+    expect([...f.free]).toEqual([0, 1, 1, 1, 1, 1, 1, 1]);
+    expect(tileStep(f, 0.5, [0.75, 0.25], [1, 0])).toBeNull();
+    expect(tileStep(f, 0.5, [0.75, 0.75], [1, 0])).toEqual([1.25, 0.75]);
+    expect(tilePath(f, 0.5, [0.75, 0.25], [1.25, 0.25])).toEqual([
+      [0.75, 0.25],
+      [0.75, 0.75],
+      [1.25, 0.75],
+      [1.25, 0.25],
+    ]);
+    // One on the taken square beside the wall gets up onto its own side, though the square across the wall is nearer.
+    f.free[1] = 0;
+    expect(standOf(f, [0.9, 0.25])).toEqual([0.75, 0.75]);
+    expect(standOf(f, [1.25, 0.75])).toEqual([1.25, 0.75]);
   });
 });

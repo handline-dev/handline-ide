@@ -8,7 +8,7 @@ import { groundOf, onSquares } from '#src/town/ground.ts';
 import type { House } from '#src/town/model.ts';
 import { boxOf, castOf, type Box, type Cast } from '#src/town/people.ts';
 import { DOOR, inFront, SQUARE, WALLS, type Room } from '#src/town/room.ts';
-import { floorOf, nearestTile, type Floor } from '#src/town/walk.ts';
+import { nearestTile, squaresOf, type Floor } from '#src/town/walk.ts';
 import { fittedRoom } from '#src/town/fit.ts';
 import type { Density } from '#src/town/fit.ts';
 import { footprints, type Meta, type Seen } from '#src/town/scene3d.ts';
@@ -102,7 +102,7 @@ export function touches(top: Int32Array, box: Box): boolean {
 function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: number }): Office {
   // The founder walks round the walls and the furniture, as the people do, and round whoever stands, each on a square.
   const { room, solid } = onSquares(fitted, footprints(fitted.blocks), SQUARE);
-  const floor = floorOf(room.w, room.d, solid);
+  const floor = squaresOf(room.w, room.d, solid, SQUARE);
   const stage: Stage = { seats: seatsOf(room, floor), door: doorOf(room), floor, people: room.people, layout: `${room.w} ${layout}` };
   // Hinged by the corner, it opens into the room, away from the viewer.
   const leaves = leavesOf(room.blocks, DOOR, 'right');

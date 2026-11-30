@@ -3,9 +3,13 @@ import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { LAYOUTS, layoutOf, rerolled } from '#src/town/layout.ts';
 import { hasMeeting, planOf } from '#src/town/plan.ts';
-import { HIRE_DESK, MY_DESK, seatName, type Room } from '#src/town/room.ts';
+import { HIRE_DESK, MY_DESK, seatName, SQUARE, WALLS, type Room } from '#src/town/room.ts';
+import { footprints } from '#src/town/scene3d.ts';
+import { seatOf } from '#src/town/moves.ts';
 import { fittedRoom } from '#src/town/fit.ts';
-import { floorOf, nearestFree, type Floor, type Spot } from '#src/town/walk.ts';
+import { onSquares } from '#src/town/ground.ts';
+import { squareAt, squaresFrom } from '#src/town/squares.ts';
+import { squaresOf, tilePath, type Floor } from '#src/town/walk.ts';
 
 const person = (key: string, activity: Activity, cached = false): Person => ({
   key,
@@ -21,52 +25,43 @@ const team = (n: number, activity: Activity = 'working'): House => {
 };
 const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] });
 const desks = (r: Room) => r.blocks.filter((b) => b.tag && b.part?.startsWith('desk:')).map((b) => b.tag);
-/** The cells a walk from `from` reaches. */
-function reached(f: Floor, [x, z]: Spot): Uint8Array {
-  const seen = new Uint8Array(f.cols * f.rows);
-  const todo = [Math.floor(z / f.cell) * f.cols + Math.floor(x / f.cell)];
-  seen[todo[0]] = 1;
-  while (todo.length) {
-    const i = todo.pop()!;
-    const [c, r] = [i % f.cols, Math.floor(i / f.cols)];
-    for (const [dc, dr] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ]) {
-      const [c2, r2] = [c + dc, r + dr];
-      const j = r2 * f.cols + c2;
-      if (c2 < 0 || r2 < 0 || c2 >= f.cols || r2 >= f.rows || seen[j] || !f.free[j]) continue;
-      seen[j] = 1;
-      todo.push(j);
-    }
-  }
-  return seen;
-}
-
-/** Asserts each place in `room` is reached on foot from its door. */
-function walkable(room: Room, label: string) {
-  const solid = room.blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
-  // A body wider than the founder's, so every way in reads as a walkway, not a squeeze.
-  const floor = floorOf(room.w, room.d, solid, { cell: 0.05, body: 0.2, top: 0.12 });
-  const entry = nearestFree(floor, room.entry);
-  expect(entry, `door, ${label}`).not.toBeNull();
-  const seen = reached(floor, entry!);
-  const way = (spot: Spot | null) => spot && seen[Math.floor(spot[1] / floor.cell) * floor.cols + Math.floor(spot[0] / floor.cell)];
+/** Asserts each place in `room` is reached on foot, square by square and never across a wall, from its door: the square one gets up to
+ *  from it. Those starting stand on squares of their own and shut no floor off. */
+function walkable(plain: Room, label: string) {
+  const empty = squaresOf(plain.w, plain.d, footprints(plain.blocks), SQUARE);
+  const { room, solid } = onSquares(plain, footprints(plain.blocks), SQUARE);
+  const floor = squaresOf(room.w, room.d, solid, SQUARE);
+  const free = (f: Floor) => new Set(squaresFrom(f, room.entry).filter((i) => f.free[i]));
+  const seen = free(floor);
+  const standing = room.places.filter((p) => p.how === 'door').map((p) => squareAt(floor, [p.x, p.z]));
+  expect(seen.size, `door, ${label}`).toBe([...free(empty)].filter((i) => !standing.includes(i)).length);
   for (const p of room.places) {
-    const goal = nearestFree(floor, [p.x, p.z]);
-    const near = goal && Math.hypot(goal[0] - p.x, goal[1] - p.z) < 0.5;
-    expect(near && way(goal) === 1, `${p.person.key} (${p.how}), ${label}`).toBe(true);
+    const up = seatOf(p, floor).stand;
+    const near = Math.hypot(up[0] - p.x, up[1] - p.z) < 0.6;
+    expect(near && seen.has(squareAt(floor, up)), `${p.person.key} (${p.how}), ${label}`).toBe(true);
   }
 }
 
 describe('planOf', () => {
   it('lets everyone walk from the door to every desk and sofa seat, at any team size and density', () => {
     for (let n = 1; n <= 24; n++)
-      for (const activity of ['working', 'resting'] as const)
+      for (const activity of ['working', 'resting', 'waking'] as const)
         for (const density of ['roomy', 'compact'] as const)
           walkable(fittedRoom(team(n, activity), new Set(), density), `${density} team of ${n}`);
+  });
+
+  it('stands those starting near the door on foot, never behind a wall, however many start at once', () => {
+    for (let n = 1; n <= 24; n++)
+      for (const density of ['roomy', 'compact'] as const) {
+        const plain = fittedRoom(team(n, 'waking'), new Set(), density);
+        const { room } = onSquares(plain, footprints(plain.blocks), SQUARE);
+        const floor = squaresOf(plain.w, plain.d, footprints(plain.blocks), SQUARE);
+        for (const p of room.places)
+          expect(
+            tilePath(floor, SQUARE, room.entry, [p.x, p.z])?.length ?? Infinity,
+            `${density} ${n} ${p.person.key}`,
+          ).toBeLessThanOrEqual(20);
+      }
   });
 
   it('lays a compact office out as one box: a desk for each agent and one to hire at, a sofa seat for each one resting, no rooms', () => {
@@ -82,8 +77,8 @@ describe('planOf', () => {
 
   it('keeps every desk and sofa seat in reach in every roomy layout', () => {
     for (let k = 0; k < LAYOUTS; k++)
-      for (const n of [1, 6, 12])
-        for (const activity of ['working', 'resting'] as const)
+      for (const n of [1, 6, 8, 12])
+        for (const activity of ['working', 'resting', 'waking'] as const)
           walkable(planOf(team(n, activity), new Set(), layoutOf(k)), `layout ${k}, team of ${n}`);
   });
 
@@ -160,6 +155,38 @@ describe('planOf', () => {
       const seats = planOf(team(n, 'resting')).places;
       expect(seats.every((p) => p.how === 'sofa')).toBe(true);
       expect(new Set(seats.map(seatName)).size, `team of ${n}`).toBe(n);
+    }
+  });
+
+  it('lays every wall along the squares and every desk and sofa on whole squares, at any size, density and layout', () => {
+    const on = (v: number) => Math.abs(v / SQUARE - Math.round(v / SQUARE)) < 1e-6;
+    const rooms = [1, 4, 9, 17].flatMap((n) =>
+      (['roomy', 'compact'] as const).flatMap((density) =>
+        [0, 1, 2].map((layout) => ({
+          room: fittedRoom(team(n, 'resting'), new Set(), density, layout),
+          label: `${density} ${layout}, ${n}`,
+        })),
+      ),
+    );
+    for (const { room, label } of rooms) {
+      expect(on(room.w) && on(room.d), label).toBe(true);
+      // A desk's top: two squares across and its front on an edge; a sofa: its left and front on edges; a wall inside: centred on an
+      // edge, along x or along z.
+      const desks = room.blocks.filter((b) => b.tag?.startsWith('desk:') && b.part?.startsWith('desk:'));
+      const sofas = room.blocks.filter((b) => b.part?.startsWith('sofa:') && b.solid);
+      const walls = room.blocks.filter((b) => b.part === WALLS && b.solid && b.from[0] > 0 && b.to[0] < room.w);
+      expect(
+        desks.every((b) => [b.from[0], b.to[0], b.to[2]].every(on)),
+        label,
+      ).toBe(true);
+      expect(
+        sofas.every((b) => on(b.from[0]) && on(b.to[2])),
+        label,
+      ).toBe(true);
+      expect(
+        walls.every((b) => on((b.from[0] + b.to[0]) / 2) || on((b.from[2] + b.to[2]) / 2)),
+        label,
+      ).toBe(true);
     }
   });
 });

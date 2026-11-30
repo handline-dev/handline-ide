@@ -3,7 +3,9 @@
 
 /** A footprint on the ground. */
 export type Rect = { x0: number; z0: number; x1: number; z1: number };
-export type Floor = { cols: number; rows: number; cell: number; free: Uint8Array };
+/** `shut`, on a floor of squares: for each square, whether a wall runs along its right edge and along its bottom edge (two flags a
+ *  square), which nobody walks across. */
+export type Floor = { cols: number; rows: number; cell: number; free: Uint8Array; shut?: Uint8Array };
 export type Spot = [number, number];
 
 /** `cell`: the grid's step; `body`: how far the body keeps from anything; `top`: what is blocked along the top edge (an office's
@@ -29,6 +31,42 @@ export function floorOf(w: number, d: number, solid: readonly Rect[], { cell, bo
     for (let r = r0; r <= r1; r++) free.fill(0, r * cols + c0, r * cols + c1 + 1);
   }
   return { cols, rows, cell, free };
+}
+
+/** How much of a square has to be covered before it is taken: a wall along its edge is not, a desk over it or a desk chair's seat across
+ *  two squares is. */
+const TAKEN = 0.2;
+
+/** An office's floor as whole squares `tile` wide, on a grid from the room's corner: each square free or taken, taken where what stands
+ *  on the floor (or the room's edge) covers a quarter of it. */
+export function squaresOf(w: number, d: number, solid: readonly Rect[], tile: number): Floor {
+  const [cols, rows] = [Math.ceil(w / tile - 1e-6), Math.ceil(d / tile - 1e-6)];
+  const covered = new Float64Array(cols * rows);
+  const cover = ({ x0, z0, x1, z1 }: Rect) => {
+    for (let r = Math.max(0, Math.floor(z0 / tile)); r < Math.min(rows, Math.ceil(z1 / tile)); r++)
+      for (let c = Math.max(0, Math.floor(x0 / tile)); c < Math.min(cols, Math.ceil(x1 / tile)); c++) {
+        const across = Math.min(x1, (c + 1) * tile) - Math.max(x0, c * tile);
+        const deep = Math.min(z1, (r + 1) * tile) - Math.max(z0, r * tile);
+        if (across > 0 && deep > 0) covered[r * cols + c] += across * deep;
+      }
+  };
+  solid.forEach(cover);
+  // A square the room ends inside is partly not floor.
+  cover({ x0: w, z0: 0, x1: cols * tile, z1: rows * tile });
+  cover({ x0: 0, z0: d, x1: w, z1: rows * tile });
+  const free = Uint8Array.from(covered, (a) => (a < TAKEN * tile * tile ? 1 : 0));
+  // What stands across an edge between two squares, along half a square of it or more, shuts it: a wall on the squares' edge.
+  const shut = new Uint8Array(cols * rows * 2);
+  const along = (a0: number, a1: number, k: number) => Math.min(a1, (k + 1) * tile) - Math.max(a0, k * tile) >= tile / 2;
+  for (const { x0, z0, x1, z1 } of solid) {
+    for (let c = Math.max(1, Math.ceil(x0 / tile)); c < Math.min(cols, Math.ceil(x1 / tile)); c++)
+      for (let r = Math.max(0, Math.floor(z0 / tile)); r < Math.min(rows, Math.ceil(z1 / tile)); r++)
+        if (along(z0, z1, r)) shut[(r * cols + c - 1) * 2] = 1;
+    for (let r = Math.max(1, Math.ceil(z0 / tile)); r < Math.min(rows, Math.ceil(z1 / tile)); r++)
+      for (let c = Math.max(0, Math.floor(x0 / tile)); c < Math.min(cols, Math.ceil(x1 / tile)); c++)
+        if (along(x0, x1, c)) shut[((r - 1) * cols + c) * 2 + 1] = 1;
+  }
+  return { cols, rows, cell: tile, free, shut };
 }
 
 const cellOf = (f: Floor, [x, z]: Spot): [number, number] => [
@@ -219,6 +257,10 @@ export function tileStep(f: Floor, tile: number, at: Spot, [dx, dz]: Spot): Spot
   const [sx, sz] = Math.abs(dx) >= Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
   if (!sx && !sz) return null;
   const next: Spot = [mx + sx * tile, mz + sz * tile];
+  const [c, r] = [Math.floor(mx / tile), Math.floor(mz / tile)];
+  // Across a wall on the edge between the two squares, never.
+  const edge = sx ? (r * f.cols + (sx > 0 ? c : c - 1)) * 2 : ((sz > 0 ? r : r - 1) * f.cols + c) * 2 + 1;
+  if (f.shut?.[edge]) return null;
   return tileFree(f, tile, [Math.floor(next[0] / tile), Math.floor(next[1] / tile)]) && clear(f, [mx, mz], next) ? next : null;
 }
 
@@ -227,7 +269,8 @@ export function tileStep(f: Floor, tile: number, at: Spot, [dx, dz]: Spot): Spot
 export function tilePath(f: Floor, tile: number, from: Spot, to: Spot): Spot[] | null {
   const start = tileMiddle(tile, from);
   const goal = tileMiddle(tile, to);
-  const key = ([x, z]: Spot) => `${Math.round(x / tile)},${Math.round(z / tile)}`;
+  // By the square a middle is in: a middle's own sum lands either side of a whole number.
+  const key = ([x, z]: Spot) => `${Math.floor(x / tile)},${Math.floor(z / tile)}`;
   const prev = new Map<string, Spot | null>([[key(start), null]]);
   const queue: Spot[] = [start];
   for (let i = 0; i < queue.length; i++) {

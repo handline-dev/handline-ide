@@ -64,11 +64,12 @@ export function People({
   const names = lineUp(labels, font, (t) => textWidth(t, font)).map((l) => (
     <Label key={l.item.key} x={l.x} y={l.y} font={font} text={l.text} fill={l.item.fill} />
   ));
+  // The names over everyone, so nobody standing by a desk hides its name.
   return [
     ...items.slice(0, behind).map((i) => i.el),
-    ...names,
     <FounderDrawing key="founder" founder={founder} ground={drawn.ground} />,
     ...items.slice(behind).map((i) => i.el),
+    ...names,
   ];
 }
 
