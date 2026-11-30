@@ -31,10 +31,10 @@ function Row({ task, at, who, now }: Running & { now: number }) {
       <span className="grid size-4 shrink-0 place-items-center">
         {working ? <ActivityIcon act="working" /> : <s.icon size={14} className="text-muted" aria-label={s.word} />}
       </span>
+      {who === 'sub' && <span className="shrink-0 rounded-sm border border-border px-1 text-xs text-muted">Sub</span>}
       <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
       <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
       {working && <span className="shrink-0 text-xs text-muted tabular-nums">{ago(at, now)}</span>}
-      {who && <span className="w-7 shrink-0 text-xs text-muted">{who}</span>}
       <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
     </button>
   );
@@ -46,10 +46,11 @@ export const useAlongside = (agent: string) => runningAlongside(useChat(agent, '
 /** `who` marks whether the agent itself or one of its sub-agents works it, where both show. */
 export type Running = { task: number; at: string; who?: 'main' | 'sub' };
 
-export function AlongsideStrip({ running }: { running: Running[] }) {
+/** `ruled`: a line under the list, where the chat box's own rows follow it. */
+export function AlongsideStrip({ running, ruled = true }: { running: Running[]; ruled?: boolean }) {
   const now = useNow();
   return (
-    <div aria-label="Working alongside" className="flex flex-col border-b border-border pb-1">
+    <div aria-label="Working alongside" className={`flex flex-col ${ruled ? 'border-b border-border pb-1' : ''}`}>
       {running.map((r) => (
         <Row key={r.task} {...r} now={now} />
       ))}
