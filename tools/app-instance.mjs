@@ -1,6 +1,6 @@
 // The pieces tools/app-smoke.mjs and tools/app.mjs share to run a separate test instance of the desktop app: a scratch home, free
 // ports (never a fixed one), the app started from a checkout on them, and the processes it leaves found and ended.
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -103,5 +103,12 @@ export function dispose({ root, home, debugPort, pids = [] }, { keepFiles = fals
   }
   // The daemon keeps its protected store outside the home, named for it: the one of this scratch home goes with it.
   fs.rmSync(path.join(os.homedir(), '.config', 'handline', 'protected', home.replaceAll('/', '-')), { recursive: true, force: true });
-  if (!keepFiles) fs.rmSync(root, { recursive: true, force: true });
+  if (keepFiles) return;
+  // Go writes its module cache read-only: made writable first, or rm stops on it.
+  try {
+    execFileSync('chmod', ['-R', 'u+w', root], { stdio: 'ignore' });
+  } catch {
+    /* gone already */
+  }
+  fs.rmSync(root, { recursive: true, force: true });
 }
