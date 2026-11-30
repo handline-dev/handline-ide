@@ -51,6 +51,7 @@ export const CHANNELS = {
   deviceSwipe: 'handline:deviceSwipe',
   deviceText: 'handline:deviceText',
   keepDoors: 'handline:keepDoors',
+  note: 'handline:note',
 } as const;
 
 /** The part of an IPC event this checks: the frame that sent it. */
@@ -406,6 +407,8 @@ export interface DaemonDeps {
   stop(): Promise<void>;
   /** Trusts these doors' certificates from now on, and keeps them for the next launch. */
   keepDoors(doors: Door[]): void;
+  /** One line of the page's in daemon.log. */
+  note(line: string): void;
 }
 
 /** The daemon state the page shows when the daemon is down, and its Start button, with the usual sender check. */
@@ -440,6 +443,13 @@ export class DaemonView {
     const doors = doorsOf(arg);
     if (!doors) return bad('keepDoors takes up to 64 { addr: host:port, fp: sha256 hex or empty }');
     this.d.keepDoors(doors);
+    return { ok: true };
+  }
+  note(e: Sender, arg: unknown): Reply {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    if (typeof arg !== 'string' || !arg || arg.length > 500 || /[\r\n]/.test(arg))
+      return bad('note takes one line of up to 500 characters');
+    this.d.note(arg);
     return { ok: true };
   }
 }

@@ -7,8 +7,6 @@ import {
   type Methods,
   type Notifications,
   type Prompt,
-  type Row,
-  type TerminalSnapshot,
   type Topic,
 } from '#src/protocol.ts';
 import type { Resumed, Transport } from '#src/transport.ts';
@@ -17,6 +15,7 @@ import { BytesChannel } from '#src/bytes-channel.ts';
 import { toBase64 } from '#src/byte-terminal-view.ts';
 import { applyNotice, TerminalView } from '#src/terminal-view.ts';
 import { Listeners } from '#src/listeners.ts';
+import { attachLater, prependRows, snapshotOf } from '#src/text-attach.ts';
 import { belowFloor } from '#src/master.ts';
 import type { CallParams, ClientOptions, ConnectionState, DocNotice, Handler, HelloResult, Pending } from '#src/client-options.ts';
 import type { ScreenNotice } from '#src/client-options.ts';
@@ -47,6 +46,9 @@ export class DaemonClient {
   private resumeHandlers = new Listeners<Resumed>();
   private wasOpen = false; // the next connection is a reconnect
   private stateHandlers = new Listeners<ConnectionState>();
+  private retryHandlers = new Listeners<string>();
+  /** Why the newest reconnect try failed; null once a connection opens. */
+  retryReason: string | null = null;
   private views = new Map<string, TerminalView>();
   /** The terminal channel in format `bytes`, for a pane that renders the host's own escape codes. */
   readonly bytes = new BytesChannel(
@@ -83,6 +85,11 @@ export class DaemonClient {
     return this.stateHandlers.add(fn);
   }
 
+  /** Each failed reconnect try, with why. */
+  onRetry(fn: Handler<string>): () => void {
+    return this.retryHandlers.add(fn);
+  }
+
   private setState(s: ConnectionState): void {
     if (this.state === s) return;
     this.state = s;
@@ -112,6 +119,7 @@ export class DaemonClient {
       this.opening = false;
     }
     this.wasOpen = true;
+    this.retryReason = null;
     this.setState('open');
     for (const w of this.waitingForOpen.splice(0)) w.ok();
   }
@@ -154,7 +162,17 @@ export class DaemonClient {
     const from = this.cursor;
     if (back && r) this.cursor = r.cursor;
     if (back) this.resumeHandlers.emit({ from });
-    for (const v of this.views.values()) await this.attach(v);
+    // A view that cannot attach now (its agent's session is not up yet after a restart) is tried again on its own: it must not take
+    // the whole connection down, which would retry every view and topic in a loop until that one agent is back.
+    for (const v of this.views.values())
+      await this.attach(v).catch((e) => {
+        if (e instanceof RpcError && e.code === 'transport') throw e; // the connection itself went: open fails and is tried again
+        attachLater(
+          () => this.attach(v),
+          () => !this.closing && this.views.get(v.agent) === v && this.state === 'open',
+          1000,
+        );
+      });
     await this.bytes.reattachAll();
   }
 
@@ -190,6 +208,7 @@ export class DaemonClient {
           this.failPending(e);
           return;
         }
+        this.retryHandlers.emit((this.retryReason = e instanceof Error ? e.message : String(e)));
         await new Promise((res) => setTimeout(res, delay));
         delay = Math.min(delay * 2, r.maxMs);
       }
@@ -392,27 +411,12 @@ export class DaemonClient {
       const params = { agent: v.agent, format, history: 100 };
       return this.state === 'open' ? this.call('terminal.attach', params) : this.callNow('terminal.attach', params);
     };
-    // Colour when the daemon offers it; a host that cannot serve it refuses as `unsupported` and the pane asks again for plain text.
-    const styled = this.hello?.capabilities.terminal_format?.includes('styled');
-    const snap = styled
-      ? await ask('styled').catch((e: { gate?: string }) => {
-          if (e.gate !== 'unsupported') throw e;
-          return ask('text');
-        })
-      : await ask('text');
-    v.setSnapshot(snap as TerminalSnapshot);
+    v.setSnapshot(await snapshotOf(ask, !!this.hello?.capabilities.terminal_format?.includes('styled')));
   }
 
   /** Fetches older scrollback into the view. Lines that scrolled off while attached arrive on a fresh attach. */
   async loadOlder(v: TerminalView, limit = 100): Promise<void> {
-    const h = await this.call('terminal.history', { terminal: v.terminal, before: v.historyFirst, limit, format: v.format });
-    const rows = h.lines as Row[];
-    v.prependHistory(
-      h.first,
-      rows.map((r) => r.text),
-      h.more,
-      rows.map((r) => r.spans),
-    );
+    prependRows(v, await this.call('terminal.history', { terminal: v.terminal, before: v.historyFirst, limit, format: v.format }));
   }
 
   // ---- session control ----

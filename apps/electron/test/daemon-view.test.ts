@@ -16,6 +16,7 @@ test('the page reads the daemon state and presses Start or Stop only from the wi
     start: () => void started++,
     stop: async () => void stopped++,
     keepDoors: () => {},
+    note: () => {},
   });
   assert.deepEqual(d.view(win), { ok: true, state: 'failed', reason: 'the daemon exited at start (exit 1)', canStart: true });
   assert.equal(d.view(frame).ok, false);
@@ -43,6 +44,7 @@ test('the doors the page hands over are checked, and only from the window', () =
     start: () => {},
     stop: async () => {},
     keepDoors: (doors) => void kept.push(doors),
+    note: () => {},
   });
   const fp = 'ab'.repeat(32);
   assert.deepEqual(d.keepDoors(win, [{ addr: '10.0.0.2:7443', fp }]), { ok: true });
@@ -52,6 +54,22 @@ test('the doors the page hands over are checked, and only from the window', () =
   assert.equal(d.keepDoors(win, [{ addr: '10.0.0.2:7443', fp: 'zz' }]).ok, false);
   assert.equal(d.keepDoors(frame, [{ addr: '10.0.0.2:7443', fp }]).ok, false);
   assert.deepEqual(kept, [[{ addr: '10.0.0.2:7443', fp }], [{ addr: '127.0.0.1:7462', fp: '' }]]);
+});
+
+test('a line the page writes to daemon.log is one line, from the window only', () => {
+  const lines: string[] = [];
+  const d = new DaemonView(ORIGIN, {
+    view: () => ({ state: 'running', reason: '', canStart: true }),
+    start: () => {},
+    stop: async () => {},
+    keepDoors: () => {},
+    note: (l) => void lines.push(l),
+  });
+  assert.deepEqual(d.note(win, 'page reconnect failed: x'), { ok: true });
+  assert.equal(d.note(win, 'two\nlines').ok, false);
+  assert.equal(d.note(win, 'x'.repeat(501)).ok, false);
+  assert.equal(d.note(frame, 'y').ok, false);
+  assert.deepEqual(lines, ['page reconnect failed: x']);
 });
 
 test('the preload keeps the last daemon state for a listener that registers after it, and sends every change', async () => {

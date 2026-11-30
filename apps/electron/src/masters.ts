@@ -49,7 +49,7 @@ export class Doors {
 /** The page's calls on this Mac's daemon: its state, Start, Stop, and the doors the page hands over. */
 export function serveOwnDaemon(o: {
   origin: string;
-  own: Pick<Own, 'daemon' | 'startDaemon' | 'stopDaemon' | 'onDaemon'>;
+  own: Pick<Own, 'daemon' | 'startDaemon' | 'stopDaemon' | 'onDaemon' | 'note'>;
   doors: () => Doors | null;
   send: (v: ShellDaemon) => void;
 }): void {
@@ -58,10 +58,12 @@ export function serveOwnDaemon(o: {
     start: () => o.own.startDaemon(),
     stop: () => o.own.stopDaemon(),
     keepDoors: (list) => o.doors()?.keep(list),
+    note: (line) => o.own.note(line),
   });
   ipcMain.handle(CHANNELS.daemon, (e) => d.view(e));
   ipcMain.handle(CHANNELS.startDaemon, (e) => d.start(e));
   ipcMain.handle(CHANNELS.stopDaemon, (e) => d.stop(e));
   ipcMain.handle(CHANNELS.keepDoors, (e, arg) => d.keepDoors(e, arg));
+  ipcMain.handle(CHANNELS.note, (e, arg) => d.note(e, arg));
   o.own.onDaemon(() => o.send(o.own.daemon()));
 }
