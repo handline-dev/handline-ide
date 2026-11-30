@@ -13,6 +13,7 @@ import { ServerPicker } from '#src/tools/ServerPicker.tsx';
 import { WebSlot, webPage } from '#src/tools/webPages.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Input } from '#src/ui/Field.tsx';
+import { WebMore, type Size } from '#src/tools/WebMore.tsx';
 
 /** What was typed as an address: `localhost:5173` is a page too. Null when it cannot be one. */
 export function addressOf(typed: string): string | null {
@@ -37,6 +38,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   const needAgent = (go: () => void) => () => (agent ? go() : toast('Open an agent first', { tone: 'warning' }));
   const [url, setUrl] = usePersisted(`tab/${tab}/url`, start);
   const [typed, setTyped] = useState(url);
+  const [size, setSize] = usePersisted<Size>(`tab/${tab}/size`, null);
   const page = webPage(tab);
   const canShoot = !!shell()?.capturePreview;
   const canPick = !!shell()?.pickElement;
@@ -93,6 +95,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
             <SquareDashedMousePointer size={14} />
           </IconButton>
         )}
+        {url && <WebMore size={size} onSize={setSize} onDevTools={() => {}} />}
         {url && (
           <a
             href={url}
