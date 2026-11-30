@@ -84,6 +84,7 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     pairAgain: () => call(CHANNELS.pairAgain),
     stopDaemon: () => call(CHANNELS.stopDaemon),
     keepDoors: (doors) => call(CHANNELS.keepDoors, doors),
+    note: (line) => call(CHANNELS.note, line),
     onDaemon: daemon.on,
     cli: () => call(CHANNELS.cli),
     linkCli: () => call(CHANNELS.linkCli),

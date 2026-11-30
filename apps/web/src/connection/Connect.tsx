@@ -12,6 +12,7 @@ import { Pair } from '#src/connection/Pair.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { doorUrl, Machines, masterConnect } from '#src/connection/cluster.ts';
 import { JoinedClusters } from '#src/connection/clusters.tsx';
+import { noteRetries } from '#src/connection/retryNote.ts';
 import { KeepMachines, MasterName } from '#src/connection/master.tsx';
 
 export function Connect({ children }: { children: ReactNode }) {
@@ -66,7 +67,7 @@ export function Connect({ children }: { children: ReactNode }) {
   // The owner's machines: the page joins whichever is master now, with the same token.
   const machines = useMemo(() => new Machines(storage, url), [storage, url]);
   const name = useSyncExternalStore(machines.subscribe, () => machines.get().master?.name ?? '');
-  const several = useSyncExternalStore(machines.subscribe, () => machines.get().urls.length > 1);
+  const several = useSyncExternalStore(machines.subscribe, () => (machines.get().machines ?? 1) > 1);
   const master = useMemo(() => ({ name, several }), [name, several]);
   const seen = useCallback(
     (st: { master: { id: string; number: number }; nodes: Node[] }) => {
@@ -91,6 +92,7 @@ export function Connect({ children }: { children: ReactNode }) {
       const said = st === 'open' ? masterOf(client.hello) : null;
       if (said) machines.joined(m.at(), said);
     });
+    noteRetries(client);
     const s = new Store(client);
     if (insecure) s.fail(`Refusing ${url}: use wss:// for a daemon that is not on this machine.`);
     return s;

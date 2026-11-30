@@ -11,6 +11,8 @@ export type Kept = {
   last: string | null;
   /** The highest master seen, and its machine's name. */
   master: (MasterSays & { name: string }) | null;
+  /** How many machines node.status lists; one Mac has two doors (loopback and its Tailscale name) but is one machine. */
+  machines?: number;
 };
 
 const KEY = 'machines';
@@ -42,7 +44,13 @@ function readAll(store: KV | null): Kept[] {
 
 const isKept = (v: unknown): v is Kept => {
   const k = v as Partial<Kept> | null;
-  return !!k && Array.isArray(k.urls) && k.urls.every((u) => typeof u === 'string') && (k.last === null || typeof k.last === 'string');
+  return (
+    !!k &&
+    Array.isArray(k.urls) &&
+    k.urls.every((u) => typeof u === 'string') &&
+    (k.last === null || typeof k.last === 'string') &&
+    (k.machines === undefined || typeof k.machines === 'number')
+  );
 };
 
 /** A door's url: wss with a certificate, plain ws only where the link is already private (loopback, Tailscale); null otherwise. */
@@ -55,7 +63,7 @@ export function doorUrl(door: { addr: string; fp: string }): string | null {
 /** The kept machines after a node.status: every door it lists, the page's own url first. */
 export function withNodes(k: Kept, url: string, nodes: Node[]): Kept {
   const doors = nodes.flatMap((n) => (n.door ? [doorUrl(n.door)] : [])).filter((u): u is string => !!u);
-  return { ...k, urls: [...new Set([url, ...doors])] };
+  return { ...k, urls: [...new Set([url, ...doors])], machines: new Set(nodes.map((n) => n.id)).size };
 }
 
 /** The highest master of the two; a seen one keeps its name when the hello names none. */

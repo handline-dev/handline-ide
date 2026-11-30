@@ -50,6 +50,15 @@ describe('the kept machines', () => {
       node('c', { addr: '10.0.0.3:7443', fp: '' }),
     ]);
     expect(k.urls).toEqual(['ws://page/rpc', 'wss://10.0.0.2:7443/rpc']);
+    expect(k.machines).toBe(3);
+  });
+
+  it('count one Mac with two doors as one machine', () => {
+    const k = withNodes({ urls: ['ws://127.0.0.1:7443/rpc'], last: null, master: null }, 'ws://127.0.0.1:7443/rpc', [
+      node('a', { addr: 'mini.tail1.ts.net:7443', fp: '' }),
+    ]);
+    expect(k.urls.length).toBe(2);
+    expect(k.machines).toBe(1);
   });
 
   it('are found again from any of their urls', () => {
