@@ -43,3 +43,17 @@ export function chatView(
   );
   return { entries, floor, older: s.moreMessages || s.moreItems };
 }
+
+/** While older lines remain, the topmost record may be cut by the page edge, so its count would climb as pages land: it is held back
+ *  (`held`) until a line above it is read. Lines that draw nothing before it do not count as above. */
+export function holdTopRecord<R>(
+  rows: R[],
+  older: boolean,
+  isRecord: (r: R) => boolean,
+  quiet: (r: R) => boolean,
+): { rows: R[]; held: boolean } {
+  if (!older) return { rows, held: false };
+  const top = rows.findIndex((r) => isRecord(r) || !quiet(r));
+  if (top < 0 || !isRecord(rows[top]!)) return { rows, held: false };
+  return { rows: rows.slice(top + 1), held: true };
+}
