@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from '#src/helpers.ts';
+import { newSession } from '#src/session.ts';
 
 test("an agent's chat lists by sender kind, not by whether the sender has a session", async () => {
   const { daemon, client } = setup();
@@ -19,4 +20,44 @@ test("an agent's chat lists by sender kind, not by whether the sender has a sess
     .filter((b) => seeded.includes(b))
     .sort();
   assert.deepEqual(got, ['agent task', 'person say']);
+});
+
+test("an agent's chat and a person's view of a task leave out the talk between the agent and its own temps", async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const agent = 'handline.architect';
+  const fx = daemon.sessions.get(agent)!.fx;
+  daemon.sessions.set('a7', newSession({ ...fx, name: 'a7', view: { hired_from: agent } }, new Date().toISOString()));
+  const task = { kind: 'task' as const, tasks: [{ id: 7, title: 't' }] };
+  daemon.chat.seed(agent, { body: 'temp note', from: 'a7', to: agent });
+  daemon.chat.seed(agent, { body: 'temp hands back', from: 'a7', to: agent, ...task });
+  daemon.chat.seed(agent, { body: 'to own temp', from: agent, to: 'a7' });
+  daemon.chat.seed(agent, { body: 'to another', from: agent, to: 'handline.auditor' });
+  daemon.chat.seed('handline.auditor', { body: 'temp gives another a task', from: 'a7', to: 'handline.auditor', ...task });
+  const bodies = (ms: { body: string }[]) => ms.map((m) => m.body).filter((b) => b.includes('temp') || b === 'to another');
+  assert.deepEqual(bodies((await client.call('chat.messages', { agent })).messages), ['to another']);
+  assert.deepEqual(bodies((await client.call('chat.messages', { agent: 'handline.auditor' })).messages), ['temp gives another a task']);
+  assert.deepEqual(bodies((await client.call('chat.search', { query: 'temp' })).messages), ['temp gives another a task']);
+
+  const at = new Date().toISOString();
+  const handoffLog = [
+    { at, who: `${agent} → a7`, text: 'take it' },
+    { at, who: 'a7 → handline.auditor', text: 'land it' },
+  ];
+  daemon.tasks.seed({ id: 7, from: 'human', to: 'a7', title: 't', state: 'doing', handoffLog } as never);
+  daemon.tasks.comment({ task: 7, text: 'a question' }, 'add', 'a7', true);
+  daemon.tasks.comment({ task: 7, text: 'an answer <@a7>' }, 'add', agent, true);
+  daemon.tasks.comment({ task: 7, text: '<@a7> <@handline.auditor> look' }, 'add', agent, true);
+  daemon.tasks.comment({ task: 7, text: '<@human> done' }, 'add', agent, true);
+  const got = await client.call('task.get', { task: 7 });
+  assert.deepEqual(
+    got.comments.map((m) => m.text),
+    ['<@a7> <@handline.auditor> look', '<@human> done'],
+  );
+  assert.deepEqual(
+    got.timeline.filter((r) => r.kind === 'handoff').map((r) => r.who),
+    ['a7 → handline.auditor'],
+  );
+  assert.equal(got.unread, 2);
+  assert.equal(daemon.tasks.get({ task: 7 }, true).comments.length, 4); // an agent still reads them all
 });
