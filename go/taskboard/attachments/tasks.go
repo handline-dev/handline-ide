@@ -36,6 +36,10 @@ UNION ALL SELECT task_id, body FROM task_comments WHERE body LIKE '%](attachment
 UNION ALL SELECT json_extract(payload, '$.task_id'), json_extract(payload, '$.note') FROM events
 	WHERE kind IN ('reject_task', 'task_handoff') AND json_valid(payload) AND payload LIKE '%](attachment:%'`
 
+// briefFilesHeld is, per task, the images its brief (its first linked request) was sent with.
+const briefFilesHeld = `SELECT l.task_id, m.value FROM task_requests l JOIN meta m ON m.name = 'attachments:' || l.request_id
+	WHERE l.rowid = (SELECT MIN(f.rowid) FROM task_requests f WHERE f.task_id = l.task_id)`
+
 // Held is kept from now while a task naming it (or a comment file) is open, else from when the last such task closed.
 func Held(q db.Q, now int64) (map[string]int64, error) {
 	held := map[string]int64{}
@@ -49,7 +53,7 @@ func Held(q db.Q, now int64) (map[string]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	return held, heldBy(q, now, commentFilesHeld, func(files string) []string {
+	return held, heldBy(q, now, commentFilesHeld+" UNION ALL "+briefFilesHeld, func(files string) []string {
 		var infos []Info
 		json.Unmarshal([]byte(files), &infos)
 		ids := make([]string, len(infos))

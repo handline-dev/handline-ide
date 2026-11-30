@@ -12,7 +12,6 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/requestref"
 )
 
@@ -52,7 +51,7 @@ func requestTask(tx *sql.Tx, rid int64) (tid int64, err error) {
 }
 
 // requestMethod is task.request: a founder's message becomes a task the founder opened (opened_by human), held by the lead it was sent to,
-// with the message as its first comment. A message converts once.
+// with the message, its images and path refs as its brief. A message converts once.
 func requestMethod(home string) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		owner, title := "", ""
@@ -111,19 +110,6 @@ func requestMethod(home string) func(*rpc.Conn, map[string]any) (any, error) {
 				if err := db.SetCurrentTask(tx, owner, tid, true); err != nil {
 					return nil, err
 				}
-			}
-			files, err := attachments.Of(tx, rid)
-			if err != nil {
-				return nil, err
-			}
-			// A ref is a path, not a kept file: the comment says it in words, numbered after the files.
-			comment := strings.Join(append([]string{req.Body}, attachments.PathRefLines(attachments.PathRefsOf(tx, rid), len(files))...), "\n")
-			mid, err := db.AddComment(tx, tid, req.Requester, strings.TrimSpace(comment))
-			if err != nil {
-				return nil, err
-			}
-			if err := attachments.New(home).AttachComment(tx, mid, files); err != nil {
-				return nil, err
 			}
 			if err := addEvent(tx, c.Caller.Actor(), "task_request", kv{"task_id", tid}, kv{"chat_request", rid}, kv{"owner", owner}); err != nil {
 				return nil, err

@@ -5001,7 +5001,7 @@
   },
   {
    "name": "task.request",
-   "summary": "Make a founder's chat message a request: a task the founder opened (opened_by the person's key), owned by the lead the message was sent to. The message becomes its first comment, images included. A message converts once; a second call returns the task already made from it.",
+   "summary": "Make a founder's chat message a request: a task the founder opened (opened_by the person's key), owned by the lead the message was sent to. The message is its brief, with the images and path refs it was sent with; no comment is written in the founder's name, and the task's timeline has no row for that message. A message converts once; a second call returns the task already made from it.",
    "paramStructure": "by-name",
    "params": [
     {

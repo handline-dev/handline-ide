@@ -3,11 +3,13 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/taskboard/attachments"
 )
 
 func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
@@ -255,5 +257,51 @@ func TestAPersonsTaskViewLeavesOutTheTalkBetweenAnAgentAndItsTemps(t *testing.T)
 	}
 	if rows, comments = view(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Key: ui}}); len(rows) != 13 || len(comments) != 5 {
 		t.Fatalf("the agent sees %d rows and %d comments: %q", len(rows), len(comments), rows)
+	}
+}
+
+// A task made from the founder's message has that message as its brief, once: its words, the path refs it was sent with, and the images
+// it was sent with; the timeline has no row for it, and the task's other requests stay.
+func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	bob := teamtest.Key(t, e.Home, "bob")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, from_request) VALUES(1, 'fix it', ?, 'p1', 10, 1)", bob)
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'p1', ?, 'fix it', 'landed', 'say', 1), "+
+		"(2, 20, ?, 'p1', 'which page?', 'landed', 'say', 1)", bob, bob)
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 2)")
+	pic, err := attachments.New(e.Home).Add("shot.png", "image/png", []byte("png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := attachments.Record(e.DB, 1, []attachments.Info{pic}); err != nil {
+		t.Fatal(err)
+	}
+	if err := attachments.RecordPathRefs(e.DB, 1, []attachments.PathRef{{Path: "/w/spec.md"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := got.(map[string]any)
+	// an edit that sent the shown brief back stores the lines: they show once
+	run(t, e, "UPDATE requests SET body = ? WHERE id = 1", task["body"])
+	if again, err := e.taskGet(nil, map[string]any{"task": json.Number("1")}); err != nil || again.(map[string]any)["body"] != task["body"] {
+		t.Fatalf("after an edit kept the lines: %q %v", again.(map[string]any)["body"], err)
+	}
+	if want := "fix it\n![](attachment:" + pic.ID + ")\n[file 2: /w/spec.md]"; task["body"] != want {
+		t.Fatalf("brief %q, want %q: the words, the image, the path ref numbered after it", task["body"], want)
+	}
+	if parts := fmt.Sprint(task["body_parts"]); !strings.Contains(parts, pic.ID) || !strings.Contains(parts, "[file 2: /w/spec.md]") {
+		t.Fatalf("brief parts %s: want the image and the path ref", parts)
+	}
+	var rows []string
+	for _, r := range task["timeline"].([]any) {
+		rows = append(rows, fmt.Sprint(r.(map[string]any)["text"]))
+	}
+	if fmt.Sprint(rows) != "[landed  which page?]" {
+		t.Fatalf("timeline %q: want only the other request", rows)
 	}
 }

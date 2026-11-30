@@ -28,8 +28,9 @@ func seconds(v any) float64 {
 // taskTimeline is TaskDetail.timeline: the task's comments, handoffs (a request that carried one is that handoff's
 // row), the other requests linked to it (not a comment's tell, the ask a comment to the founder opens or a return that told a comment, which repeat the comment), the edits of its brief, its marks done, the notes it was sent back with, the lessons added on it and the commands its agents asked the founder to run while doing it, oldest first to the
 // fraction of a second. parts cuts a text at the images it names; a comment, a handoff, an edit and a reject row carry them. hide, for a
-// person's view, leaves out the handoffs, turns and requests between an agent and its own temps; comments come already filtered.
-func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) []any, hide tempTalk) ([]any, error) {
+// person's view, leaves out the handoffs, turns and requests between an agent and its own temps; comments come already filtered. The
+// request the task was made from (from) is its brief, not a row.
+func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(string) []any, hide tempTalk) ([]any, error) {
 	type entry struct {
 		at  float64
 		row map[string]any
@@ -77,7 +78,7 @@ func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) [
 		}
 	}
 	for _, r := range reqs {
-		if carried[r.i("id")] || r.i("notice") == 2 || r.set("comment_id") { // a comment's tell, or the ask a comment to the founder opened, repeats the comment row
+		if r.i("id") == from || carried[r.i("id")] || r.i("notice") == 2 || r.set("comment_id") { // a comment's tell, or the ask a comment to the founder opened, repeats the comment row
 			continue
 		}
 		if r.str("requester") == db.NoticeRequester { // the board's own: a notice belongs to its chat, a delivery repeats the assign, handoff or turn row

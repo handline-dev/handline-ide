@@ -885,7 +885,10 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		noUnread(task)
 	}
 	parts := func(text string) []any { return images.Parts(text, agent) }
-	if p := parts(first.str("body")); p != nil {
+	// The brief is the first request with the images and path refs it was sent with.
+	brief := images.MessageText(e.DB, first.i("id"), first.str("body"))
+	task["body"] = brief
+	if p := parts(brief); p != nil {
 		task["body_parts"] = p
 	}
 	if err := e.taskResultOf(*tid, task); err != nil {
@@ -958,7 +961,7 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	task["comments"] = ms
-	if task["timeline"], err = e.taskTimeline(*tid, comments, reqs, parts, hide); err != nil {
+	if task["timeline"], err = e.taskTimeline(*tid, t.i("from_request"), comments, reqs, parts, hide); err != nil {
 		return nil, err
 	}
 	blockers, err := e.blockers(*tid)

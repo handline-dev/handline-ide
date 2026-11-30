@@ -286,6 +286,17 @@ func TestATaskHoldsOnlyWhatItsBriefCommentsAndNotesName(t *testing.T) {
 	if err != nil || len(held) != 0 {
 		t.Fatalf("a say linked to a task is not its brief: %v %v", held, err)
 	}
+	// the images the brief was sent with (a founder's message made a task) are held as the brief's own; the say's are not
+	sent := putAll(t, s, q, "b.png", "image/png", pngOf(3, 3), 1000)
+	if err := Record(q, 10, []Info{*sent}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(q, 11, []Info{*said}); err != nil {
+		t.Fatal(err)
+	}
+	if held, err = Held(q, 5); err != nil || len(held) != 1 || held[sent.ID] != 5 {
+		t.Fatalf("held %v %v: want the brief's sent image alone", held, err)
+	}
 }
 
 func TestPartsCutATextAtItsImagesAndSayWhichAreGone(t *testing.T) {
