@@ -44,6 +44,7 @@ export const CHANNELS = {
   capturePreview: 'handline:capturePreview',
   pickElement: 'handline:pickElement',
   cancelPick: 'handline:cancelPick',
+  webTab: 'handline:webTab',
   deviceShot: 'handline:deviceShot',
   deviceTap: 'handline:deviceTap',
   deviceList: 'handline:deviceList',

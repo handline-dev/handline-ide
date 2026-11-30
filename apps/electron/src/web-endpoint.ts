@@ -1,0 +1,242 @@
+// Each web tab's page as a DevTools endpoint of its own, for the agent's browser client: on loopback, under a random token per page,
+// with /json/list showing that one page and its websocket. Never Electron's app-wide debugging port. The commands go to the page's
+// debugger (one per page, leased with the element pick), except what reaches past the page, which is refused, and a few carried out
+// the page's own way (web-input.ts, and a reload, which over DevTools destroys a web tab's page).
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import http from 'node:http';
+import type { Duplex } from 'node:stream';
+import { WebSocketServer, type RawData, type WebSocket } from 'ws';
+import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '#src/debug-lease.ts';
+import { sendKey, type KeyPage } from '#src/web-input.ts';
+import { showable } from '#src/web-address.ts';
+
+type OnMessage = (event: unknown, method: string, params: unknown, sessionId?: string) => void;
+/** The part of a page (Electron's WebContents) its endpoint uses. */
+export interface EndpointPage extends KeyPage {
+  readonly id: number;
+  isDestroyed(): boolean;
+  getURL(): string;
+  getTitle(): string;
+  reload(): void;
+  reloadIgnoringCache(): void;
+  debugger: Leased['debugger'] & {
+    sendCommand(method: string, params?: object, sessionId?: string): Promise<unknown>;
+    on(event: 'message', listener: OnMessage): unknown;
+    removeListener(event: 'message', listener: OnMessage): unknown;
+  };
+}
+
+/** The domains an agent may use: the page's own document, scripts, input, look and log. Anything else (the browser, other targets,
+ * storage of any site, request interception, tracing) reaches past the page. Within the page the agent has what the page has,
+ * the signed-in sites it loads included: driving the person's own web tab is the point. */
+const DOMAINS = new Set([
+  'Page',
+  'Runtime',
+  'DOM',
+  'DOMSnapshot',
+  'CSS',
+  'Input',
+  'Emulation',
+  'Accessibility',
+  'Overlay',
+  'Log',
+  'Inspector',
+  'Network',
+]);
+/** Methods of those domains that still reach past the page: cookies of any site, the shared cache, a fetch with the session's
+ * credentials, downloads into any folder, closing or raising the tab. */
+const REFUSED_METHODS = new Set([
+  'Network.getCookies',
+  'Network.getAllCookies',
+  'Network.setCookie',
+  'Network.setCookies',
+  'Network.deleteCookies',
+  'Network.clearBrowserCookies',
+  'Network.clearBrowserCache',
+  'Network.loadNetworkResource',
+  'Network.setCookieControls',
+  'Page.close',
+  'Page.crash',
+  'Page.setDownloadBehavior',
+  'Page.bringToFront',
+]);
+/** Events not passed on: the raw Cookie and Set-Cookie headers, HttpOnly ones included. */
+const HELD_EVENTS = new Set(['Network.requestWillBeSentExtraInfo', 'Network.responseReceivedExtraInfo']);
+
+/** Why the method is refused, or null. */
+export function refusal(method: string, params: Record<string, unknown>): string | null {
+  if (!DOMAINS.has(method.split('.')[0]) || REFUSED_METHODS.has(method)) return `${method} reaches past this page`;
+  if (method === 'Page.createIsolatedWorld' && params.grantUniveralAccess) return `${method} with universal access reaches past this page`;
+  if (method === 'Page.navigate' && !(typeof params.url === 'string' && (showable(params.url) || params.url === 'about:blank')))
+    return 'a web tab opens http(s) addresses only';
+  return null;
+}
+
+type Served = { token: Buffer; target: string; page: EndpointPage; socket: WebSocket | null; onDetach: () => void };
+
+export class PageEndpoints {
+  private server: http.Server | null = null;
+  private starting: Promise<void> | null = null;
+  private port = 0;
+  private served = new Map<EndpointPage, Served>();
+  private wss = new WebSocketServer({ noServer: true, maxPayload: 16 << 20 });
+  private leases: DebugLeases;
+  constructor(d: { leases?: DebugLeases } = {}) {
+    this.leases = d.leases ?? appLeases;
+  }
+
+  /** Serves the page and answers its endpoint, the token in its path; the same one while the page is served. */
+  async serve(page: EndpointPage): Promise<string> {
+    await this.start();
+    let s = this.served.get(page);
+    if (!s) {
+      const onDetach = () => this.closeSockets(page);
+      s = { token: randomBytes(32), target: `page-${page.id}`, page, socket: null, onDetach };
+      page.debugger.on('detach', onDetach);
+      this.served.set(page, s);
+    }
+    return `http://127.0.0.1:${this.port}/${s.token.toString('hex')}`;
+  }
+
+  /** Stops serving the page: its token no longer answers and its connections close. */
+  drop(page: EndpointPage): void {
+    const s = this.served.get(page);
+    if (!s) return;
+    this.served.delete(page);
+    this.closeSockets(page, s);
+    if (!page.isDestroyed()) page.debugger.removeListener('detach', s.onDetach);
+  }
+
+  stop(): void {
+    for (const page of [...this.served.keys()]) this.drop(page);
+    this.wss.close();
+    this.server?.close();
+    this.server = null;
+    this.starting = null;
+  }
+
+  private start(): Promise<void> {
+    this.starting ??= new Promise((resolve, reject) => {
+      const server = http.createServer((req, res) => this.http(req, res));
+      server.on('upgrade', (req, socket, head) => this.upgrade(req, socket, head));
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', () => {
+        this.port = (server.address() as { port: number }).port;
+        this.server = server;
+        resolve();
+      });
+    });
+    return this.starting;
+  }
+
+  /** A browser page's request carries an Origin, and a DNS-rebound one a foreign Host: both are refused. */
+  private refused(req: http.IncomingMessage): boolean {
+    const host = req.headers.host;
+    return req.headers.origin !== undefined || (host !== `127.0.0.1:${this.port}` && host !== `localhost:${this.port}`);
+  }
+
+  /** The served page whose token starts the path, and the rest of the path. */
+  private find(url: string | undefined): { s: Served; rest: string } | null {
+    const m = /^\/([0-9a-f]{64})(\/[^?]*)?/.exec(url ?? '');
+    if (!m) return null;
+    const given = Buffer.from(m[1], 'hex');
+    for (const s of this.served.values()) if (timingSafeEqual(s.token, given)) return { s, rest: m[2] ?? '' };
+    return null;
+  }
+
+  private http(req: http.IncomingMessage, res: http.ServerResponse): void {
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (this.refused(req)) return send(403, { error: 'refused' });
+    const found = this.find(req.url);
+    if (!found || found.s.page.isDestroyed()) return send(404, { error: 'no such page' });
+    const { s, rest } = found;
+    if (rest === '/json' || rest === '/json/list') return send(200, [this.target(s)]);
+    if (rest === '/json/version') return send(200, { Browser: 'Handline', 'Protocol-Version': '1.3' });
+    if (rest === `/json/activate/${s.target}`) return send(200, 'Target activated');
+    send(404, { error: 'not served' });
+  }
+
+  private target(s: Served) {
+    const ws = `ws://127.0.0.1:${this.port}/${s.token.toString('hex')}/devtools/page/${s.target}`;
+    return { id: s.target, type: 'page', title: s.page.getTitle(), url: s.page.getURL(), webSocketDebuggerUrl: ws };
+  }
+
+  /** One connection per page at a time: two agents' clients would share the page's one session and its enables. */
+  private upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+    const found = this.refused(req) ? null : this.find(req.url);
+    if (!found || found.rest !== `/devtools/page/${found.s.target}` || found.s.page.isDestroyed()) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (found.s.socket) {
+      socket.end('HTTP/1.1 409 Conflict\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.connect(found.s, ws));
+  }
+
+  /** The lease is taken once the handshake is done, so a handshake that fails holds nothing. */
+  private connect(s: Served, ws: WebSocket): void {
+    const { page } = s;
+    if (s.socket || page.isDestroyed()) return ws.close(1013, 'the page is taken');
+    let lease: Lease;
+    try {
+      lease = this.leases.take(page);
+    } catch {
+      return ws.close(1013, "the page's developer tools are open");
+    }
+    s.socket = ws;
+    const onEvent: OnMessage = (_e, method, params, sessionId) => {
+      if (!sessionId && !HELD_EVENTS.has(method) && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ method, params }));
+    };
+    page.debugger.on('message', onEvent);
+    // Commands are carried out in the order they came: a key sent the page's own way would otherwise pass a command still running.
+    let queue = Promise.resolve();
+    ws.on('message', (data: RawData) => void (queue = queue.then(() => this.command(s, ws, lease, data))));
+    ws.once('close', () => {
+      if (s.socket === ws) s.socket = null;
+      if (!page.isDestroyed()) page.debugger.removeListener('message', onEvent);
+      lease.give();
+    });
+  }
+
+  private async command(s: Served, ws: WebSocket, lease: Lease, data: RawData): Promise<void> {
+    let m: { id?: unknown; method?: unknown; params?: unknown; sessionId?: unknown };
+    try {
+      m = JSON.parse(data.toString()) as typeof m;
+    } catch {
+      return;
+    }
+    if (typeof m.id !== 'number' || typeof m.method !== 'string') return;
+    const params = (m.params && typeof m.params === 'object' ? m.params : {}) as Record<string, unknown>;
+    let reply: object;
+    try {
+      if (m.sessionId !== undefined) throw new Error('this endpoint has the page only');
+      if (!lease.held()) throw new Error("the page's developer tools took the page");
+      reply = { id: m.id, result: (await this.run(s.page, m.method, params)) ?? {} };
+    } catch (e) {
+      reply = { id: m.id, error: { code: -32000, message: e instanceof Error ? e.message : String(e) } };
+    }
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(reply));
+  }
+
+  private async run(page: EndpointPage, method: string, params: Record<string, unknown>): Promise<unknown> {
+    const why = refusal(method, params);
+    if (why) throw new Error(why);
+    if (page.isDestroyed()) throw new Error('the page is gone');
+    if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
+    if (method === 'Input.insertText') return page.insertText(typeof params.text === 'string' ? params.text : '');
+    if (method === 'Input.dispatchKeyEvent') {
+      if (!(await sendKey(page, params))) throw new Error('not a key this page can be sent');
+      return;
+    }
+    return page.debugger.sendCommand(method, params);
+  }
+
+  private closeSockets(page: EndpointPage, s = this.served.get(page)): void {
+    s?.socket?.close(1001, 'the page went away');
+  }
+}

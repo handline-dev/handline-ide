@@ -1,0 +1,257 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { WebSocket } from 'ws';
+import { DebugLeases } from '#src/debug-lease.ts';
+import { PageEndpoints, type EndpointPage } from '#src/web-endpoint.ts';
+
+/** A web tab's page: its debugger answers every command with its name, and keeps what was asked of it. */
+function fakePage(id = 7) {
+  const s = { attached: false, attaches: 0, detaches: 0, reloads: 0, destroyed: false, othersDebugger: false };
+  const sent: string[] = [];
+  const input: unknown[] = [];
+  const on = new Map<string, Set<(...a: never[]) => void>>();
+  const listen = (ev: string, f: (...a: never[]) => void) => void (on.get(ev) ?? on.set(ev, new Set()).get(ev)!).add(f);
+  const emit = (ev: string, ...a: unknown[]) => [...(on.get(ev) ?? [])].forEach((f) => (f as (...x: unknown[]) => void)(...a));
+  const page: EndpointPage = {
+    id,
+    isDestroyed: () => s.destroyed,
+    getURL: () => 'https://example.com/',
+    getTitle: () => 'Example',
+    reload: () => void s.reloads++,
+    reloadIgnoringCache: () => void s.reloads++,
+    sendInputEvent: (e) => void input.push(e),
+    insertText: async (t) => void input.push({ text: t }),
+    selectAll: () => void input.push('selectAll'),
+    copy: () => void input.push('copy'),
+    cut: () => void input.push('cut'),
+    paste: () => void input.push('paste'),
+    undo: () => void input.push('undo'),
+    redo: () => void input.push('redo'),
+    debugger: {
+      isAttached: () => s.attached,
+      attach() {
+        if (s.othersDebugger) throw new Error('Another debugger is already attached');
+        s.attached = true;
+        s.attaches++;
+      },
+      detach() {
+        s.attached = false;
+        s.detaches++;
+      },
+      async sendCommand(method) {
+        if (!s.attached) throw new Error('not attached');
+        sent.push(method);
+        return { did: method };
+      },
+      on: listen,
+      removeListener: (ev: string, f: (...a: never[]) => void) => void on.get(ev)?.delete(f),
+    },
+  };
+  const listeners = (ev: string) => on.get(ev)?.size ?? 0;
+  return { page, s, sent, input, emit, listeners };
+}
+
+function get(url: string, headers: Record<string, string> = {}): Promise<{ status: number; body: unknown }> {
+  return new Promise((resolve, reject) => {
+    http
+      .get(url, { headers }, (res) => {
+        let b = '';
+        res.on('data', (c) => (b += c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(b) }));
+      })
+      .on('error', reject);
+  });
+}
+
+/** A DevTools connection: send a command, get its answer. */
+async function connect(url: string, headers: Record<string, string> = {}) {
+  const ws = new WebSocket(url, { headers });
+  const events: { method: string }[] = [];
+  const answers = new Map<number, (m: unknown) => void>();
+  ws.on('message', (d) => {
+    const m = JSON.parse(d.toString()) as { id?: number; method?: string };
+    if (m.id !== undefined) answers.get(m.id)?.(m);
+    else events.push(m as { method: string });
+  });
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+  });
+  let n = 0;
+  const call = (method: string, params: object = {}) =>
+    new Promise<{ result?: unknown; error?: { message: string } }>((resolve) => {
+      answers.set(++n, resolve as (m: unknown) => void);
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+  const closed = new Promise((resolve) => ws.once('close', resolve));
+  return { ws, call, events, closed };
+}
+
+async function served() {
+  const leases = new DebugLeases();
+  const endpoints = new PageEndpoints({ leases });
+  const f = fakePage();
+  const base = await endpoints.serve(f.page);
+  const list = (await get(`${base}/json/list`)).body as { id: string; type: string; url: string; webSocketDebuggerUrl: string }[];
+  return { endpoints, leases, f, base, list, ws: list[0].webSocketDebuggerUrl };
+}
+
+test('each page has its own random token: its /json/list shows that one page; a wrong or another token finds nothing', async (t) => {
+  const { endpoints, f, base, list } = await served();
+  t.after(() => endpoints.stop());
+  const other = fakePage(8);
+  const otherBase = await endpoints.serve(other.page);
+  assert.match(base, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{64}$/);
+  assert.notEqual(base, otherBase);
+  assert.equal(await endpoints.serve(f.page), base, 'the same token while the page is served');
+  assert.deepEqual(list, [
+    {
+      id: 'page-7',
+      type: 'page',
+      title: 'Example',
+      url: 'https://example.com/',
+      webSocketDebuggerUrl: `${base.replace('http', 'ws')}/devtools/page/page-7`,
+    },
+  ]);
+  const port = new URL(base).port;
+  assert.equal((await get(`http://127.0.0.1:${port}/json/list`)).status, 404);
+  assert.equal((await get(`http://127.0.0.1:${port}/${'0'.repeat(64)}/json/list`)).status, 404);
+  assert.equal((await get(`${base}/json/new?about:blank`)).status, 404);
+  endpoints.drop(f.page);
+  assert.equal((await get(`${base}/json/list`)).status, 404, 'a dropped page answers no more');
+});
+
+test('a request with an Origin, or with a Host that is not loopback, is refused, over http and websocket', async (t) => {
+  const { endpoints, f, base, ws } = await served();
+  t.after(() => endpoints.stop());
+  const port = new URL(base).port;
+  assert.equal((await get(`${base}/json/list`, { Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await get(`${base}/json/list`, { Host: `evil.example:${port}` })).status, 403);
+  assert.equal((await get(`${base}/json/list`, { Host: `localhost:${port}` })).status, 200);
+  await assert.rejects(connect(ws, { Origin: 'https://evil.example' }), /403/);
+  await assert.rejects(connect(ws, { Host: `evil.example:${port}` }), /403/);
+  await assert.rejects(connect(ws.replace('page-7', 'page-8')), /403/);
+  assert.equal(f.s.attaches, 0, 'a refused connection never touched the page');
+});
+
+test('the page is driven over its websocket; what reaches past it is refused and never sent', async (t) => {
+  const { endpoints, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  const c = await connect(ws);
+  assert.deepEqual((await c.call('Runtime.evaluate', { expression: '1' })).result, { did: 'Runtime.evaluate' });
+  for (const m of [
+    'Browser.close',
+    'Target.createTarget',
+    'Storage.getCookies',
+    'Network.getAllCookies',
+    'Network.getCookies',
+    'IndexedDB.requestDatabaseNames',
+    'DOMStorage.getDOMStorageItems',
+    'Page.close',
+  ])
+    assert.match((await c.call(m)).error?.message ?? '', /reaches past this page/, m);
+  assert.match((await c.call('Page.navigate', { url: 'file:///etc/passwd' })).error?.message ?? '', /http\(s\) addresses only/);
+  assert.match(
+    (await c.call('Page.createIsolatedWorld', { frameId: 'F', grantUniveralAccess: true })).error?.message ?? '',
+    /universal access/,
+  );
+  assert.deepEqual((await c.call('Page.navigate', { url: 'https://example.org/' })).result, { did: 'Page.navigate' });
+  assert.deepEqual(f.sent, ['Runtime.evaluate', 'Page.navigate']);
+  const answer = new Promise((resolve) => c.ws.on('message', (d) => resolve(JSON.parse(d.toString()))));
+  c.ws.send(JSON.stringify({ id: 99, method: 'Runtime.evaluate', params: {}, sessionId: 'S1' }));
+  assert.match(JSON.stringify(await answer), /the page only/);
+  f.emit('message', {}, 'Page.loadEventFired', { timestamp: 1 }, '');
+  f.emit('message', {}, 'DOM.setChildNodes', {}, 'S9');
+  f.emit('message', {}, 'Network.responseReceivedExtraInfo', { headers: { 'set-cookie': 'sid=1' } }, '');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(
+    c.events.map((e) => e.method),
+    ['Page.loadEventFired'],
+    "only the page's own events, not another session's, nor the raw cookie headers",
+  );
+  c.ws.close();
+});
+
+test('a reload is the page’s own, and keys and text go to the page’s own input, never to the window’s focus', async (t) => {
+  const { endpoints, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  const c = await connect(ws);
+  await c.call('Page.reload');
+  assert.equal(f.s.reloads, 1);
+  await c.call('Input.insertText', { text: 'hi' });
+  await c.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', text: '\r', modifiers: 0 });
+  await c.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', modifiers: 0 });
+  await c.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowLeft', modifiers: 8 });
+  await c.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'a', modifiers: 4, commands: ['selectAll'] });
+  assert.deepEqual(f.input, [
+    { text: 'hi' },
+    { type: 'keyDown', keyCode: 'Enter', modifiers: [] },
+    { type: 'char', keyCode: 'Enter', modifiers: [] },
+    { type: 'keyUp', keyCode: 'Enter', modifiers: [] },
+    { type: 'keyDown', keyCode: 'Left', modifiers: ['shift'] },
+    'selectAll',
+  ]);
+  assert.deepEqual(f.sent, [], 'none went over DevTools');
+  c.ws.close();
+});
+
+test('the debugger is leased: the endpoint and the pick share one attach, and the last to let go detaches', async (t) => {
+  const { endpoints, leases, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  const a = await connect(ws);
+  const pick = leases.take(f.page);
+  assert.deepEqual([f.s.attaches, leases.count(f.page)], [1, 2]);
+  await assert.rejects(connect(ws), /409/, 'one connection per page');
+  a.ws.close();
+  await a.closed;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual([f.s.attached, f.s.detaches, leases.count(f.page)], [true, 0, 1]);
+  pick.give();
+  pick.give();
+  assert.deepEqual([f.s.attached, f.s.detaches, f.listeners('message'), f.listeners('detach')], [false, 1, 0, 1]);
+});
+
+test('a lease from before the developer tools took the page gives back nothing of a later attach', () => {
+  const leases = new DebugLeases();
+  const f = fakePage();
+  const old = leases.take(f.page);
+  f.s.attached = false;
+  f.emit('detach', {}, 'replaced_with_devtools');
+  assert.equal(old.held(), false);
+  const pick = leases.take(f.page);
+  old.give();
+  assert.deepEqual([f.s.attached, f.s.attaches, f.s.detaches, leases.count(f.page), pick.held()], [true, 2, 0, 1, true]);
+  pick.give();
+  assert.deepEqual([f.s.attached, f.listeners('detach')], [false, 0]);
+});
+
+test('opening the page’s developer tools ends the connection; with them open a new one is closed at once', async (t) => {
+  const { endpoints, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  const c = await connect(ws);
+  f.s.attached = false;
+  f.s.othersDebugger = true;
+  f.emit('detach', {}, 'replaced_with_devtools');
+  await c.closed;
+  const again = await connect(ws);
+  assert.equal(await new Promise((r) => again.ws.once('close', (code) => r(code))), 1013);
+});
+
+test('the token is in no log', async (t) => {
+  const logged: string[] = [];
+  const keep = { log: console.log, error: console.error, warn: console.warn };
+  for (const k of ['log', 'error', 'warn'] as const) console[k] = (...a: unknown[]) => void logged.push(a.join(' '));
+  t.after(() => Object.assign(console, keep));
+  const { endpoints, base, ws } = await served();
+  t.after(() => endpoints.stop());
+  const c = await connect(ws);
+  await c.call('Browser.close');
+  await c.call('Runtime.evaluate');
+  c.ws.send('not json');
+  c.ws.close();
+  await c.closed;
+  await get(`${base}/json/list`, { Origin: 'x' });
+  const token = base.split('/').pop()!;
+  assert.ok(!logged.some((l) => l.includes(token)), logged.join('\n'));
+});

@@ -1,0 +1,114 @@
+{
+ "methods": [
+  {
+   "name": "webtab.set",
+   "summary": "The desktop app tells the daemon one of its web tabs an agent can drive: its address, its title and the endpoint its page is served on.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "tab",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The web tab's id in the app's layout."
+     }
+    },
+    {
+     "name": "url",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "title",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "endpoint",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "http://127.0.0.1:<port>/<token>: the page's DevTools endpoint, /json/list and its websocket under it. The token is a secret."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "Sent again on each change of address or title and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it."
+  },
+  {
+   "name": "webtab.drop",
+   "summary": "The desktop app tells the daemon a web tab is gone.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "tab",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The web tab's id in the app's layout."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "A tab not told is accepted too. Keeps no reply and leaves no event."
+  }
+ ]
+}

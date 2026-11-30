@@ -38,6 +38,7 @@ var layer = map[string]int{
 	"layers":                 0,
 	"homefiles":              0,
 	"screenpipe":             0,
+	"webtab":                 0,
 	"outcome":                0,
 	"status":                 0,
 	"scheduler/staymove":     0,

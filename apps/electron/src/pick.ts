@@ -5,6 +5,7 @@
 // the shell asks only for the way down to the clicked element, and a page with more nodes than NODE_CAP is not read at all.
 import { boundElement, PICK_LIMITS, type Fail, type PickedElement } from '@handline/app-core';
 import { fromWindow, type Sender } from '#src/bridge.ts';
+import { leases as appLeases, type DebugLeases, type Lease } from '#src/debug-lease.ts';
 import { pngSize } from '#src/devices.ts';
 import { boxIn, locate, scaleOf, stylesOf, textOfHtml, Tree, type DomNode, type Located } from '#src/pick-dom.ts';
 
@@ -42,6 +43,8 @@ export interface PickDeps {
   settleMs?: number;
   /** The most nodes a page may hold for an element of it to be read (NODE_CAP). */
   nodeCap?: number;
+  /** The page's debugger, shared with the agent's endpoint. */
+  leases?: DebugLeases;
 }
 
 export type PickFail = Fail<'bad_request' | 'busy' | 'cancelled' | 'timeout' | 'other_site' | 'unavailable'>;
@@ -150,9 +153,11 @@ export class ElementPicker {
     const onNavigate = () => stop('navigated');
     const timer = setTimeout(() => stop('timeout'), this.d.limitMs ?? LIMIT_MS);
     this.picking.set(id, stop);
+    const leases = this.d.leases ?? appLeases;
+    let lease: Lease | null = null;
     try {
       try {
-        dbg.attach('1.3');
+        lease = leases.take(page);
       } catch {
         return fail('unavailable', "Close the page's developer tools, then pick again.");
       }
@@ -173,7 +178,7 @@ export class ElementPicker {
       page.removeListener('destroyed', onGone);
       page.removeListener('render-process-gone', onGone);
       page.removeListener('did-navigate', onNavigate);
-      release(page);
+      if (lease) release(page, leases, lease, frames);
     }
   }
 
@@ -263,11 +268,15 @@ function armFrame(send: Send, session: string, frames: string[]): void {
   })().catch(() => undefined);
 }
 
-/** Lets go of the page: detaching ends inspect mode and every session with it. */
-function release(page: PickPage): void {
-  try {
-    if (!page.isDestroyed() && page.debugger.isAttached()) page.debugger.detach();
-  } catch {
-    /* already let go */
+/** Lets go of the page. The last lease detaches, which ends inspect mode and every session; while the agent's endpoint keeps the
+ * debugger, they are ended by hand. */
+function release(page: PickPage, leases: DebugLeases, lease: Lease, frames: string[]): void {
+  if (lease.held() && leases.count(page) > 1 && !page.isDestroyed()) {
+    const send = (method: string, params: object, session?: string) =>
+      page.debugger.sendCommand(method, params, session).catch(() => undefined);
+    void send('Overlay.setInspectMode', INSPECT_OFF);
+    for (const s of frames) void send('Overlay.setInspectMode', INSPECT_OFF, s);
+    void send('Target.setAutoAttach', { autoAttach: false, waitForDebuggerOnStart: false });
   }
+  lease.give();
 }

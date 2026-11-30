@@ -52,6 +52,7 @@ import (
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/internal/watcher"
+	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/lock"
@@ -186,6 +187,7 @@ type Daemon struct {
 	usageSeen map[string]string // the usage loop's own: each account's row as last told the accounts topic (usageKey); nil before the first look
 	tchan     *termchan.Env     // the terminal channel and the input hold
 	screens   *screenpipe.Hub   // the agents' screen sources, watched and held
+	webtabs   *webtab.Tabs      // the desktop app's web tabs an agent can drive
 	res       *sysres.Sampler   // what the machine and each agent use; nil when the daemon does not watch
 	placer    *placement.Placer // the machine each session opens on
 	load      *procload.Tracker // every process and whose it is; nil when the daemon does not watch
@@ -448,6 +450,7 @@ func Start(cfg Config) (*Daemon, error) {
 	}}
 	d.tchan.Holds = d.holds
 	d.screens = d.screenHub()
+	d.webtabs = webtab.New()
 	d.single, held = single, true
 	// The stored leases come back before the spool, so a turn that ended while no daemon ran frees its holds.
 	if err := d.leases.Adopt(); err != nil {
@@ -818,6 +821,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { pausewrites.Register(s, nil, d.pauseChanged) },
 		func(s *rpc.Server) { (&screen.Env{DB: d.db, Home: d.cfg.Home}).Register(s) },
 		func(s *rpc.Server) { d.screens.Register(s) },
+		func(s *rpc.Server) { d.webtabs.Register(s) },
 		func(s *rpc.Server) { proposalwrites.Register(s, d.proposalEnv()) },
 		func(s *rpc.Server) { prompts.Register(s, d.prompts) },
 		func(s *rpc.Server) {

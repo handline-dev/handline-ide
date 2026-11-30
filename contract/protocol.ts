@@ -11,6 +11,7 @@ import { SCREEN_METHODS, SCREEN_APP_CACHE, SCREEN_APP_WRITES, type ScreenMethods
 import { TASKS_METHODS, TASKS_APP_CACHE, TASKS_APP_WRITES, type TasksMethods } from './gen/tasks.ts';
 import { TEAM_METHODS, TEAM_APP_CACHE, TEAM_APP_WRITES, type TeamMethods } from './gen/team.ts';
 import { TERMINAL_METHODS, TERMINAL_APP_CACHE, TERMINAL_APP_WRITES, type TerminalMethods } from './gen/terminal.ts';
+import { WEBTAB_METHODS, WEBTAB_APP_CACHE, WEBTAB_APP_WRITES, type WebtabMethods } from './gen/webtab.ts';
 
 export * from './gen/core.ts';
 export * from './gen/accounts.ts';
@@ -22,8 +23,9 @@ export * from './gen/screen.ts';
 export * from './gen/tasks.ts';
 export * from './gen/team.ts';
 export * from './gen/terminal.ts';
+export * from './gen/webtab.ts';
 
-export interface Methods extends CoreMethods, AccountsMethods, AgentsMethods, ChatMethods, DevicesMethods, ReposMethods, ScreenMethods, TasksMethods, TeamMethods, TerminalMethods {}
+export interface Methods extends CoreMethods, AccountsMethods, AgentsMethods, ChatMethods, DevicesMethods, ReposMethods, ScreenMethods, TasksMethods, TeamMethods, TerminalMethods, WebtabMethods {}
 
 export type MethodName = keyof Methods;
 
@@ -38,6 +40,7 @@ export const METHODS: { [K in MethodName]: { role: Role; callers: Role[] | null;
   ...TASKS_METHODS,
   ...TEAM_METHODS,
   ...TERMINAL_METHODS,
+  ...WEBTAB_METHODS,
 };
 
 /** How the app caches each read and writes each write (x-app in core.json). */
@@ -52,6 +55,7 @@ export const APP_CACHE = {
   ...TASKS_APP_CACHE,
   ...TEAM_APP_CACHE,
   ...TERMINAL_APP_CACHE,
+  ...WEBTAB_APP_CACHE,
 };
 
 export const APP_WRITES = {
@@ -65,4 +69,5 @@ export const APP_WRITES = {
   ...TASKS_APP_WRITES,
   ...TEAM_APP_WRITES,
   ...TERMINAL_APP_WRITES,
+  ...WEBTAB_APP_WRITES,
 };
