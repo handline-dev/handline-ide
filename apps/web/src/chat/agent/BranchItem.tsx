@@ -1,4 +1,5 @@
 import { useWorktrees } from '@handline/app-data';
+import { DiffCount } from '#src/ui/DiffCount.tsx';
 import type { PullUnavailable, Worktree } from '@handline/client';
 import { Check, Copy, FileDiff, GitBranch } from 'lucide-react';
 import { PullChip, PullsUnavailable } from '#src/ui/PullChip.tsx';
@@ -27,7 +28,7 @@ export function BranchItem({ agent, branch, path }: { agent: string; branch: str
             <span className="truncate">{branch}</span>
             {changed.length > 0 && (
               <span className="shrink-0 tabular-nums">
-                <span className="text-success">+{added}</span> <span className="text-danger">−{deleted}</span>
+                <DiffCount added={added} deleted={deleted} />
               </span>
             )}
           </button>
@@ -66,7 +67,7 @@ function BranchCard({
             <DiffAt key={f.path} agent={agent} path={f.path}>
               <span className="truncate text-fg">{f.path}</span>
               <span className="shrink-0 tabular-nums">
-                <span className="text-success">+{f.added}</span> <span className="text-danger">−{f.deleted}</span>
+                <DiffCount added={f.added} deleted={f.deleted} />
               </span>
             </DiffAt>
           ))}

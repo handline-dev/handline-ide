@@ -1,8 +1,9 @@
 import { RunAsk } from '#src/chat/RunAsk.tsx';
+import { ResultCommit } from '#src/tools/ResultCommit.tsx';
 import { outsideBlockers } from '#src/tools/subtasks.ts';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
-import { activityOf, foundersTurn, taskOutcome, isPerson, turnChain, type ActivityItem } from '@handline/app-core';
+import { activityOf, foundersTurn, isPerson, taskOutcome, turnChain, type ActivityItem } from '@handline/app-core';
 import { useNameOf, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
 import { CommentRow, EventRow, ReadyTurn, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
@@ -202,10 +203,12 @@ export function TaskTab({ id }: { id: number }) {
               ) : (
                 t.evidence && (
                   <Section title="Result">
-                    <ResultChips evidence={t.evidence} title={t.title} />
-                    <Flash text={t.evidence}>
-                      <Markdown text={t.evidence} />
-                    </Flash>
+                    <ResultCommit task={t.id} evidence={t.evidence} title={t.title} />
+                    {taskOutcome(t.evidence, t.title).sha !== t.evidence.trim() && (
+                      <Flash text={t.evidence}>
+                        <Markdown text={t.evidence} />
+                      </Flash>
+                    )}
                   </Section>
                 )
               )}
@@ -358,14 +361,6 @@ function Activity({
       </div>
     </Section>
   );
-}
-
-/** What the work came to: the pull request when the evidence names one, else the commit. */
-function ResultChips({ evidence, title }: { evidence: string; title: string }) {
-  const o = taskOutcome(evidence, title);
-  const chip = o.pr !== null ? `PR #${o.pr}` : o.sha;
-  if (!chip) return null;
-  return <span className="mb-2 inline-block w-fit rounded-md bg-surface px-2 py-0.5 font-mono text-xs text-fg">{chip}</span>;
 }
 
 /** The task page drawn empty while it loads, in its own layout: the state and title, the line under it, the field rows, the body and the
