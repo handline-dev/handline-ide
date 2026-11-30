@@ -14,6 +14,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `chat.send_now` | member | yes | `request`, `request_id` | `Accepted & {receipt}` | `refused`, `not_found`, `bad_request` |  | decided: send now |
 | `chat.cancel` | member | yes | `request`, `confirm?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: withdraw |
 | `chat.seen` | member | yes | `agent`, `up_to`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: mark seen |
+| `chat.seen_all` | member | yes | `request_id` | `Accepted` | `refused`, `bad_request` |  | decided: mark all read |
 | `attachment.put` | member | yes | `name`, `mime`, `bytes`, `offset?`, `upload?`, `data`, `folder?`, `rel_path?`, `request_id` | `Accepted & {upload, received, attachment}` | `refused`, `not_found`, `bad_request` | role, limit | decided: attach image |
 | `attachment.folder` | member | yes | `name`, `request_id` | `Accepted & {attachment}` | `refused`, `bad_request` | role, limit | decided: attach folder |
 | `attachment.get` | member |  | `id`, `thumb?`, `offset?` | `{mime, bytes, offset, data, done}` | `refused`, `not_found`, `bad_request` | role | not cached |
@@ -61,6 +62,10 @@ Take back a message the person sent, delivered or not. The person's own undo. A 
 ### `chat.seen`
 
 Record that the person has an agent's messages in front of them, up to a message number. What it moves: the agent's messages to the person up to up_to leave the FOR YOU list as new (the mailbox's unseen count). Only that list forgets; decisions still count in the summary. An ask raised by a task comment stays open past up_to (task.comment.add says what closes it). A client sends the newest of the agent's messages that has been in view, never merely loaded, so opening a chat clears only what it showed.
+
+### `chat.seen_all`
+
+Record that the person has every agent's messages in front of them, up to the newest message now. chat.seen for every agent that has written to the person, with up_to the highest message number when the call runs, so a message that arrives after the call stays unseen. Unlike chat.seen it marks what the client may not have drawn yet: it is the person's explicit Mark all read.
 
 ### `attachment.put`
 

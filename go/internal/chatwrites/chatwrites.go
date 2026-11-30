@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
@@ -33,6 +34,7 @@ func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller) {
 	s.Register("chat.send_now", rpc.Method{Waits: true, Handler: w.sendNow})
 	s.Register("chat.cancel", rpc.Method{Handler: w.cancel})
 	s.Register("chat.seen", rpc.Method{Handler: w.seen})
+	s.Register("chat.seen_all", rpc.Method{Handler: w.seenAll})
 	s.Register("inbox.mark_read", rpc.Method{Handler: w.markRead})
 	w.registerMessages(s)
 	w.registerAnswers(s)
@@ -481,6 +483,43 @@ func (w *writes) seen(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		return map[string]any{"accepted": true, "said": said}, nil
 	})
+}
+
+// seenAll is chat.seen for every agent that ever wrote to the person, up to the newest message when it runs.
+func (w *writes) seenAll(c *rpc.Conn, _ map[string]any) (any, error) {
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		var newest int64
+		if err := tx.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests").Scan(&newest); err != nil {
+			return nil, fmt.Errorf("newest message: %w", err)
+		}
+		agents, err := writersToPerson(tx)
+		if err != nil {
+			return nil, fmt.Errorf("who wrote to the person: %w", err)
+		}
+		for _, a := range agents {
+			if err := ForYouSeen(tx, a, newest); err != nil {
+				return nil, fmt.Errorf("marking %s seen: %w", a, err)
+			}
+		}
+		return map[string]any{"accepted": true, "said": "every agent's messages are marked seen"}, nil
+	})
+}
+
+func writersToPerson(tx *sql.Tx) ([]string, error) {
+	rows, err := tx.Query("SELECT DISTINCT requester FROM requests WHERE target = ? AND requester != ?", actor.OwnerKey, actor.OwnerKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 func (w *writes) sendNow(c *rpc.Conn, p map[string]any) (any, error) {
