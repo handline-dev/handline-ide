@@ -4,6 +4,8 @@
 import { listeners } from '#src/persist/store.ts';
 import { useEffect, useSyncExternalStore } from 'react';
 import { shell } from '#src/shell.ts';
+import { WebDrive } from '#src/tools/WebDrive.tsx';
+import { guardFocus, hiding, webAgents } from '#src/tools/webAgents.ts';
 
 /** What the app calls on a <webview> (Electron's element). */
 type Webview = HTMLElement & { goBack(): void; goForward(): void; reload(): void; getWebContentsId(): number };
@@ -15,6 +17,10 @@ const pages = new Map<string, Page>();
 /** Read each frame, not drawn: the slots showing each tab (the newest last) and each page's element. */
 const slots = new Map<string, HTMLElement[]>();
 const els = new Map<string, HTMLElement>();
+/** Each page's marks layer (an agent's glow and pointer), laid over it the same way. */
+const marks = new Map<string, HTMLElement>();
+/** The webtab_open each new tab answers on its first webTab call. */
+const opens = new Map<string, string>();
 let list: Page[] = [];
 const { emit, subscribe } = listeners();
 const changed = () => {
@@ -68,6 +74,10 @@ export function webPage(tab: string) {
 export function WebSlot({ tab, url }: { tab: string; url: string }) {
   useEffect(() => {
     const p = pages.get(tab);
+    if (!p) {
+      const o = webAgents.claim(url);
+      if (o) opens.set(tab, o.open);
+    }
     if (p?.url !== url) {
       pages.set(tab, { tab, url, reload: p?.reload ?? 0 });
       changed();
@@ -97,14 +107,14 @@ function place(last: Map<string, string>) {
       .at(-1);
     const r = slot?.getBoundingClientRect();
     const shown = !!r && r.width > 0 && r.height > 0;
-    const key = shown ? `${r.left},${r.top},${r.width},${r.height},${dragging}` : 'off';
+    const driven = !!webAgents.get().tabs[tab]?.agent;
+    const key = shown ? `${r.left},${r.top},${r.width},${r.height},${dragging}` : `off,${driven}`;
     if (last.get(tab) === key) continue;
     last.set(tab, key);
-    Object.assign(el.style, {
-      visibility: shown ? 'visible' : 'hidden',
-      pointerEvents: shown && !dragging ? 'auto' : 'none',
-      ...(shown ? { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` } : {}),
-    });
+    const box = shown ? { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` } : {};
+    Object.assign(el.style, { ...hiding(shown, driven), pointerEvents: shown && !dragging ? 'auto' : 'none', ...box });
+    const m = marks.get(tab);
+    if (m) Object.assign(m.style, { display: shown ? 'block' : 'none', ...box });
   }
 }
 
@@ -130,8 +140,10 @@ export function WebPages() {
       frame = requestAnimationFrame(loop);
     };
     loop();
+    const off2 = serveAgents();
     return () => {
       cancelAnimationFrame(frame);
+      off2?.();
       for (const [e, f] of ons) removeEventListener(e, f, true);
     };
   }, []);
@@ -150,15 +162,25 @@ function tellShell(tab: string) {
   if (!el) return;
   const tell = () => {
     try {
-      void shell()?.webTab?.({ tab, id: el.getWebContentsId() });
+      const open = opens.get(tab);
+      void shell()
+        ?.webTab?.({ tab, id: el.getWebContentsId(), ...(open ? { open } : {}) })
+        .catch(() => undefined);
+      opens.delete(tab);
     } catch {
       /* not attached yet: did-attach tells */
     }
   };
+  // An agent's click moves the focus into the page: it goes back where it was, so the person's typing stays in the composer.
+  const guard = () => {
+    if (guardFocus(webAgents.get().tabs[tab], Date.now()) && had?.isConnected) had.focus();
+  };
   el.addEventListener('did-attach', tell);
+  el.addEventListener('focus', guard);
   tell();
   return () => {
     el.removeEventListener('did-attach', tell);
+    el.removeEventListener('focus', guard);
     void shell()?.webTab?.({ tab, id: null });
   };
 }
@@ -166,6 +188,8 @@ function tellShell(tab: string) {
 // Under the menus, dialogs and Settings (z-40, z-50); hidden until the loop lays it over its slot.
 // White under the page, as a browser draws one that sets no background; the page's own background still covers it.
 const STYLE = { position: 'fixed', zIndex: 1, visibility: 'hidden', border: 0, background: 'white' } as const;
+// Over the page, taking no click (its Continue takes its own); shown only with the page.
+const MARKS = { position: 'fixed', zIndex: 2, display: 'none', pointerEvents: 'none' } as const;
 
 function Laid({ page: { tab, url, reload } }: { page: Page }) {
   const ref = (el: HTMLElement | null) => {
@@ -174,9 +198,39 @@ function Laid({ page: { tab, url, reload } }: { page: Page }) {
     return () => void (els.get(tab) === el && els.delete(tab));
   };
   useEffect(() => (WEBVIEW ? tellShell(tab) : undefined), [tab]);
+  const markRef = (m: HTMLDivElement | null) => {
+    if (!m) return;
+    marks.set(tab, m);
+    return () => void (marks.get(tab) === m && marks.delete(tab));
+  };
   return WEBVIEW ? (
-    <webview ref={ref} src={url} partition="persist:preview" allowpopups style={STYLE} />
+    <>
+      <webview ref={ref} src={url} partition="persist:preview" allowpopups style={STYLE} />
+      <div ref={markRef} style={MARKS}>
+        <WebDrive tab={tab} />
+      </div>
+    </>
   ) : (
     <iframe key={reload} ref={ref} src={url} title={url} style={STYLE} />
   );
+}
+
+/** The element that had the focus last outside a page: where an agent's click gives it back to. */
+let had: HTMLElement | null = null;
+
+/** Takes the daemon's web tab notices and says the window serves web tabs; the shell's webview only. */
+function serveAgents() {
+  const sh = shell();
+  if (!WEBVIEW || !sh?.onWebTabNotice || !sh.webTabsReady) return;
+  const keep = (e: FocusEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.tagName !== 'WEBVIEW') had = t;
+  };
+  addEventListener('focusin', keep, true);
+  const off = sh.onWebTabNotice((n) => webAgents.apply(n));
+  void sh.webTabsReady().catch(() => undefined);
+  return () => {
+    off();
+    removeEventListener('focusin', keep, true);
+  };
 }

@@ -190,7 +190,7 @@ func TestAgentsDriveTheAppsWebTabsOneAtATime(t *testing.T) {
 
 	// where it looks goes to the app with the box, never text; letting go closes the tab opened for it
 	tabs.Look(ann, "read", nil)
-	if l := w.notice("webtab_look"); l["tab"] != "t1" || l["kind"] != "read" || l["box"] != nil || len(l) != 3 {
+	if l := w.notice("webtab_look"); l["tab"] != "t1" || l["act"] != "read" || l["box"] != nil || len(l) != 3 {
 		t.Fatalf("look: %v", l)
 	}
 	result(t, a.call("webtab.release", `"request_id":"r2"`))

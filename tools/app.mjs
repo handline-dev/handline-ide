@@ -208,6 +208,7 @@ const commands = {
         fake.unref();
         state.pids.push(String(fake.pid));
         env.HANDLINE_WS = `ws://127.0.0.1:${wsPort}`;
+        env.HANDLINE_SOCKET = path.join(s.root, 'fake.sock'); // the shell's own calls (web tabs) reach the fake too
         delete env.HANDLINE_LISTEN;
         // --cluster: a second fake daemon (seed second-cluster) the shell lists as a joined cluster; --cluster=offline lists it not
         // answering, with no daemon behind it.

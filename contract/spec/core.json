@@ -905,7 +905,7 @@
      "tab": {
       "type": "string"
      },
-     "kind": {
+     "act": {
       "type": "string"
      },
      "box": {
@@ -921,11 +921,11 @@
     },
     "required": [
      "tab",
-     "kind",
+     "act",
      "box"
     ]
    },
-   "note": "To the connection that serves web tabs: where the agent using the tab acts or looks (screen.act's kinds, the reading ones too), with the target's box or null for the whole page. Never page text or typed text."
+   "note": "To the connection that serves web tabs: where the agent using the tab acts or looks (act: screen.act's kind, the reading ones too), with the target's box or null for the whole page. Never page text or typed text."
   }
  },
  "x-terminal": "Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for the input_hold_idle_s setting loses the hold.",

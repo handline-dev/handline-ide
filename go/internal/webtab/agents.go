@@ -600,10 +600,10 @@ func (t *Tabs) cont(c *rpc.Conn, p map[string]any) (any, error) {
 	return map[string]any{"accepted": true, "said": "given back"}, nil
 }
 
-// Look tells the app where the agent using a tab acts or looks: kind, and the target's box or nil for the whole page.
+// Look tells the app where the agent using a tab acts or looks: the act, and the target's box or nil for the whole page.
 func (t *Tabs) Look(agent, kind string, box any) {
 	if tab, _, ok := t.Mine(agent); ok {
-		t.tell("webtab_look", map[string]any{"tab": tab, "kind": kind, "box": box})
+		t.tell("webtab_look", map[string]any{"tab": tab, "act": kind, "box": box})
 	}
 }
 

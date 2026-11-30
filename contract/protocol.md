@@ -275,7 +275,7 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 - `webtab_open`: To the connection that serves web tabs (webtab.serve): open a web tab for agent beside its chat at url, and tell it with webtab.set carrying open. Params: `{   open: string;   agent: string;   url: string; }`
 - `webtab_close`: To the connection that serves web tabs: close this tab, which an agent opened and let go of. Params: `{   tab: string; }`
 - `webtab_user`: To the connection that serves web tabs: the agent that uses the tab now, null for none. The app serves the page under a new token when it changes, so an endpoint goes with the agent it was given to. Params: `{   tab: string;   agent: string | null; }`
-- `webtab_look`: To the connection that serves web tabs: where the agent using the tab acts or looks (screen.act's kinds, the reading ones too), with the target's box or null for the whole page. Never page text or typed text. Params: `{   tab: string;   kind: string;   box: ScreenBox | null; }`
+- `webtab_look`: To the connection that serves web tabs: where the agent using the tab acts or looks (act: screen.act's kind, the reading ones too), with the target's box or null for the whole page. Never page text or typed text. Params: `{   tab: string;   act: string;   box: ScreenBox | null; }`
 
 ## Terminal channel
 

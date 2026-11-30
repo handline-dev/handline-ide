@@ -19,6 +19,7 @@ import { StatusLine } from '#src/chat/agent/StatusLine.tsx';
 import { FootRow, HoldCard, useHoldLine } from '#src/chat/agent/HoldBar.tsx';
 import { HeldCard } from '#src/chat/agent/HeldCard.tsx';
 import { PauseCard } from '#src/chat/PauseCard.tsx';
+import { useWebTabBeside, WebPausedLine } from '#src/chat/WebBeside.tsx';
 import { PromptCard } from '#src/chat/PromptCard.tsx';
 import { ProposalCards } from '#src/chat/ProposalCard.tsx';
 import { takeToChat } from '#src/chat/toChat.ts';
@@ -76,6 +77,7 @@ export function Chat({ agent }: { agent: string }) {
     { name: 'screen', hint: 'Open the screen beside', icon: <Monitor size={14} />, run: () => openTab('screen', 'side') },
   ];
   useScreenBeside(agent, openTab);
+  useWebTabBeside(agent, openTab);
   const [draft, setDraft] = useDraft(agent);
   const attach = useAttachments(agent);
   // A screenshot marked in a Web tab goes with the next message too.
@@ -281,6 +283,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               />
             )}
             <PauseCard agent={agent} />
+            <WebPausedLine agent={agent} />
           </Page>
         </div>
       </div>

@@ -15,6 +15,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, zoneAt, showZone, showSlot, DROP_AREA } from '#src/ui/dnd.tsx';
 import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
 import { dotOf } from '#src/layout/TabDot.tsx';
+import { isWebTab, useWebTabCloses, WebTabIcon } from '#src/layout/webTabsHere.tsx';
 import { agentOf, carryIn } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
 import { PANE_BODY, PaneGrip, type GripProps } from '#src/layout/paneGrip.tsx';
@@ -199,7 +200,7 @@ function PaneView({
               ...t,
               title: t.opens ? titles[i]! : t.title,
               ...joinedLabel(t.opens),
-              icon: iconFor?.(t.opens) ?? iconOf(t.opens),
+              icon: iconFor?.(t.opens) ?? (isWebTab(t.opens) ? <WebTabIcon tab={t.id} base={iconOf(t.opens)} /> : iconOf(t.opens)),
               dot: t.id === pane.active ? null : dotOf(t.opens, who),
               // The screen's last Empty tab is what closing leaves: it has no close to offer.
               closable: !(root.kind === 'pane' && pane.tabs.length === 1 && !t.opens),
@@ -301,6 +302,7 @@ export function Workspace({
       </SplitView>
     );
   const closeShells = useCloseShells(agent);
+  useWebTabCloses(root, dispatch);
   // Cmd+W (Ctrl+W elsewhere) closes the tab on screen in the pane last used, Cmd+Shift+T opens the last closed again; the desktop
   // shell's menu items send the same keys. The tab keys move through its tabs (layout/tabKeys).
   useTabKeys(

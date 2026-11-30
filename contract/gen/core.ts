@@ -1574,7 +1574,7 @@ export interface Notifications {
 };
   webtab_look: {
   tab: string;
-  kind: string;
+  act: string;
   box: ScreenBox | null;
 };
 }

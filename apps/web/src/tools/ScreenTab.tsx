@@ -12,9 +12,9 @@ import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
 
 const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator' };
 
-/** The sources the agent has open, the one in use first. */
+/** The sources the agent has open, the one in use first. A browser it drives in the app's Web tab shows there, not here. */
 export function useScreens(agent: string) {
-  const list = useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? [];
+  const list = (useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? []).filter((s) => !s.web_tab);
   return [...list].sort((a, b) => Number(b.in_use) - Number(a.in_use));
 }
 
