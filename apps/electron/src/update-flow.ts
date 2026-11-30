@@ -16,6 +16,8 @@ export interface UpdateView {
   version: string;
   /** What the offered update changes, newest first; empty when the source does not say. */
   notes: string[];
+  /** The offered update is downloaded: its restart installs it at once. */
+  downloaded: boolean;
 }
 export type UpdateAct = 'restart' | 'later' | 'retry' | 'details';
 export const UPDATE_ACTS: readonly UpdateAct[] = ['restart', 'later', 'retry', 'details'];
@@ -36,9 +38,10 @@ export const RETRY_MS = 10 * 60_000;
 export const RETRY_MAX_MS = 60 * 60_000;
 
 export class UpdateFlow {
-  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', notes: [] };
+  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', notes: [], downloaded: false };
   /** The version a ready (or put-off) update installs, '' when none is or the updater does not say. */
   readyVersion = '';
+  private gotVersion = '';
   /** The command output behind a failure, for "Details". */
   log = '';
   private listeners: (() => void)[] = [];
@@ -65,11 +68,22 @@ export class UpdateFlow {
     this.listeners.push(f);
   }
   /** The offer stays on the view while it is being installed or failed, so what it changes can still be read. */
-  private set(view: Omit<UpdateView, 'version' | 'notes'>): void {
+  private set(view: Omit<UpdateView, 'version' | 'notes' | 'downloaded'>): void {
     this.cancelRetry();
     if (view.phase !== 'ready' && view.phase !== 'later') this.readyVersion = '';
     const offer = view.phase === 'idle' ? { version: '', notes: [] } : { version: this.view.version, notes: this.view.notes };
-    this.view = { ...offer, ...view };
+    const next = { ...offer, ...view };
+    this.view = { ...next, downloaded: this.got(next.version) };
+    for (const f of this.listeners) f();
+  }
+  private got = (version: string) => version !== '' && version === this.gotVersion;
+
+  /** `version` needs only the restart ('' for none); the phase and a failure's timer stand. */
+  downloaded(version: string): void {
+    this.gotVersion = version;
+    const downloaded = this.got(this.view.version);
+    if (downloaded === this.view.downloaded) return;
+    this.view = { ...this.view, downloaded };
     for (const f of this.listeners) f();
   }
 

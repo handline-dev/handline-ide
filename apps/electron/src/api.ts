@@ -76,6 +76,7 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     update: () => call(CHANNELS.update),
     updateChannel: () => call(CHANNELS.updateChannel),
     setUpdateChannel: (c) => call(CHANNELS.setUpdateChannel, c),
+    setDownloadAhead: (on) => call(CHANNELS.setDownloadAhead, on),
     updateAct: (what) => call(CHANNELS.updateAct, what),
     onUpdate: update.on,
     daemon: () => call(CHANNELS.daemon),

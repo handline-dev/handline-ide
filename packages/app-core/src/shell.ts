@@ -53,6 +53,8 @@ export interface ShellUpdate {
   fix?: 'move';
   version: string;
   notes: string[];
+  /** The offered update is downloaded: its restart installs it at once. */
+  downloaded: boolean;
 }
 
 /** One cluster this Mac joined: its name (the master's, else its address), its master's WebSocket and this Mac's device token there,
@@ -176,8 +178,10 @@ export interface ShellApi {
   /** The release channel the app reads updates from and the address on it (null for a build that reads none), the running version (null for a checkout), and picking
    * another channel; it looks there at once. */
   updateChannel?(): Promise<
-    { ok: true; channel: UpdateChannel | null; version: string | null; source: string | null } | Fail<'bad_request'>
+    { ok: true; channel: UpdateChannel | null; version: string | null; source: string | null; ahead: boolean } | Fail<'bad_request'>
   >;
+  /** Downloads a found update before Update is pressed, or not; on, it looks at once. */
+  setDownloadAhead?(on: boolean): Promise<{ ok: true } | Fail<'bad_request'>>;
   setUpdateChannel?(channel: UpdateChannel): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The app's own daemon: its state now, its last state and every change, and a Start that brings it up again (a no-op while it starts or runs). */
   daemon?(): Promise<({ ok: true } & ShellDaemon) | Fail<'bad_request'>>;

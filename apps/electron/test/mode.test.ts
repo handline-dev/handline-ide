@@ -76,3 +76,12 @@ test('a picked update channel is kept; a name that is none of the three is dropp
   fs.writeFileSync(file, JSON.stringify({ updateChannel: 'edge' }));
   assert.equal(new SettingsFile(file).read().updateChannel, undefined);
 });
+
+test('downloading in advance is off unless it was turned on', () => {
+  const file = tmp();
+  assert.equal(new SettingsFile(file).read().downloadAhead, undefined);
+  new SettingsFile(file).write({ openAtLogin: true, downloadAhead: true });
+  assert.equal(new SettingsFile(file).read().downloadAhead, true);
+  fs.writeFileSync(file, JSON.stringify({ downloadAhead: 'yes' }));
+  assert.equal(new SettingsFile(file).read().downloadAhead, undefined);
+});

@@ -250,16 +250,24 @@ test('update channel: read and picked only from the window, one of the three, an
     set: (c) => void picked.push(c),
     version: () => '0.1.9',
     source: () => source,
+    ahead: () => false,
+    setAhead: (on) => void aheads.push(on),
   });
+  const aheads: boolean[] = [];
   const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
-  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source });
+  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false });
+  assert.deepEqual(u.setAhead(top, true), { ok: true });
+  assert.equal(u.setAhead(top, 'yes').ok, false);
+  assert.equal(u.setAhead(evil, false).ok, false);
+  assert.deepEqual(aheads, [true]);
   assert.equal(u.get(evil).ok, false);
   assert.deepEqual(u.set(top, 'canary'), { ok: true });
   assert.equal(u.set(top, 'edge').ok, false);
   assert.equal(u.set(evil, 'stable').ok, false);
   now = null;
   assert.equal(u.set(top, 'stable').ok, false);
+  assert.equal(u.setAhead(top, true).ok, false);
   assert.deepEqual(picked, ['canary']);
 });
 
@@ -356,7 +364,7 @@ test('the page asks for the app build and restarts the daemon only from the wind
 
 test('the update notice reads its state and presses its buttons only from the window, with one of the four words', () => {
   const pressed: string[] = [];
-  const view = { phase: 'ready' as const, step: '', fraction: 0, reason: '', version: '', notes: [] };
+  const view = { phase: 'ready' as const, step: '', fraction: 0, reason: '', version: '', notes: [], downloaded: false };
   const u = new Update(ORIGIN, { view: () => view, act: (w) => void pressed.push(w), details: () => void pressed.push('details') });
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
   assert.deepEqual(u.view(top), { ok: true, ...view });
