@@ -95,6 +95,7 @@ export function TaskTab({ id }: { id: number }) {
       turn={turn}
       onReply={(id) => setReplyTo(t.comments.find((m) => m.id === id) ?? null)}
       items={activityOf(t.comments, t.timeline, me, nameOf)}
+      okFrom={t.review?.ok_from}
     />
   );
   const box = (
@@ -249,6 +250,7 @@ export function TaskChat({ id }: { id: number }) {
                 turn={t.turns?.at(-1)}
                 onReply={(m) => setReplyTo(t.comments.find((x) => x.id === m) ?? null)}
                 items={items}
+                okFrom={t.review?.ok_from}
               />
             ),
             <CommentBox
@@ -309,10 +311,13 @@ function Activity({
   turn,
   onReply,
   bare,
+  okFrom,
 }: {
   /** No Activity heading: the story's chat is only this. */
   bare?: boolean;
   task: number;
+  /** The founder's comment its agent took as their OK, merge. */
+  okFrom?: number;
   items: ActivityItem[];
   open?: OpenTurn;
   turn?: Turn;
@@ -344,6 +349,7 @@ function Activity({
               quoted={i.replyTo != null ? (items.find((r) => r.comment === i.replyTo)?.note ?? '(deleted)') : undefined}
               onReply={onReply}
               task={task}
+              okTaken={okFrom != null && i.comment === okFrom}
               onEdited={
                 i.comment != null && earlierOf(i.comment).length
                   ? () =>

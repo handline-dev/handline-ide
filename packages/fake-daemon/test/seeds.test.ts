@@ -102,6 +102,7 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
     [
       [9411, true, 0],
       [9412, false, 1],
+      [9413, false, 0],
     ],
   );
   const ready = await client.call('task.get', { task: 9411 });

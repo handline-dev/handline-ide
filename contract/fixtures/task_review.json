@@ -7,7 +7,7 @@
    "with": {
     "boss": "founder"
    },
-   "about": "A task that was never Ready has review null; OK and Redo of it are refused, a Redo with no note is bad_request (field note) and an agent's OK is refused at the role gate.",
+   "about": "A task that was never Ready has review null; OK and Redo of it are refused, a Redo with no note is bad_request (field note) and an agent's OK that names no comment of the founder's is refused.",
    "steps": [
     {
      "send": {
@@ -162,8 +162,7 @@
      "error": {
       "code": -32002,
       "data": {
-       "code": "refused",
-       "gate": "role"
+       "code": "refused"
       }
      }
     }

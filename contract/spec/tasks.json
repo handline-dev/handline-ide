@@ -895,6 +895,10 @@
                  "type": "boolean",
                  "description": "True when the newest OK was the daemon's automatic one for a fix to a screen, given without the founder's look."
                 },
+                "ok_from": {
+                 "type": "integer",
+                 "description": "The founder's comment the newest OK was taken from: its assignee recorded it (task.ok with comment); absent for an OK of the founder's own button or the daemon's."
+                },
                 "request": {
                  "type": "string",
                  "description": "The founder's own words of the request the task serves, oldest first, as the newest Ready kept them; absent when none."
@@ -1375,6 +1379,10 @@
            "auto": {
             "type": "boolean",
             "description": "True when the newest OK was the daemon's automatic one for a fix to a screen, given without the founder's look."
+           },
+           "ok_from": {
+            "type": "integer",
+            "description": "The founder's comment the newest OK was taken from: its assignee recorded it (task.ok with comment); absent for an OK of the founder's own button or the daemon's."
            },
            "request": {
             "type": "string",
@@ -5663,7 +5671,7 @@
   },
   {
    "name": "task.ok",
-   "summary": "\"OK, merge\": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it.",
+   "summary": "\"OK, merge\": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it. Its assignee, or the agent that made it Ready, records it so from the founder's comment it names (comment): the same verdict, which also keeps the agent (by) and the comment (evidence), and TaskDetail.review.ok_from shows it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -5671,6 +5679,14 @@
      "required": true,
      "schema": {
       "type": "integer"
+     }
+    },
+    {
+     "name": "comment",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The founder's comment on the task, written after its newest Ready, that the agent takes as their OK. An agent caller must give it; the founder gives none."
      }
     },
     {
@@ -5687,7 +5703,7 @@
      "$ref": "#/components/schemas/Accepted"
     }
    },
-   "x-role": "owner",
+   "x-role": "agent",
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
@@ -5705,7 +5721,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller (gate role)."
+   "description": "Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller with no comment, one that neither holds nor made the task Ready, a person other than the founder, and a comment that is not the founder's or came before the newest Ready."
   },
   {
    "name": "task.redo",

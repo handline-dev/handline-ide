@@ -155,11 +155,12 @@ export const STORY_SEEDS: Record<string, Seed> = {
     }
   },
 
-  /** A story with two sub-tasks run: one Ready for you with before and after pictures and a video, one working again after a Redo. */
+  /** A story with three sub-tasks run: one Ready for you with before and after pictures and a video, one working again after a Redo, one
+   *  its agent took your OK for from your comment. */
   'story-review': (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
     d.tasks.verbs = true;
-    const [story, ready, redo] = [9410, 9411, 9412];
+    const [story, ready, redo, taken] = [9410, 9411, 9412, 9413];
     d.tasks.seed({
       id: story,
       my_request: true,
@@ -169,7 +170,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
       state: 'doing',
       created: iso(200),
       body: 'Show how many chats are unread.',
-      blockers: [ready, redo].map((task) => ({ task, reason: '' })),
+      blockers: [ready, redo, taken].map((task) => ({ task, reason: '' })),
     });
     const sub = (id: number, to: string, title: string, min: number) => ({
       id,
@@ -243,5 +244,10 @@ export const STORY_SEEDS: Record<string, Seed> = {
     const first = d.tasks.comment({ task: redo, text: 'Done: a red badge on each chat row.' }, 'add', AUD, true);
     d.tasks.comment({ task: redo, text: 'Redo: the badge covers the agent name on the phone.' }, 'add', ME);
     d.tasks.find(redo).review = { ready: false, land_by: ARCH, comment: first, at: iso(30), redo: 1, ok: false };
+
+    d.tasks.seed({ ...sub(taken, TERM, 'Mark read on open', 130), state: 'doing' });
+    const done = d.tasks.comment({ task: taken, text: 'Done: opening a chat marks it read.' }, 'add', TERM, true);
+    const yes = d.tasks.comment({ task: taken, text: 'Good, ship it.' }, 'add', ME);
+    d.tasks.find(taken).review = { ready: false, land_by: ARCH, comment: done, at: iso(20), redo: 0, ok: true, ok_from: yes };
   },
 };

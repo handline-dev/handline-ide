@@ -208,6 +208,8 @@ export type TaskDetail = Task & {
       ok: boolean;
       /** True when the newest OK was the daemon's automatic one for a fix to a screen, given without the founder's look. */
       auto?: boolean;
+      /** The founder's comment the newest OK was taken from: its assignee recorded it (task.ok with comment); absent for an OK of the founder's own button or the daemon's. */
+      ok_from?: number;
       /** The founder's own words of the request the task serves, oldest first, as the newest Ready kept them; absent when none. */
       request?: string;
       /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
@@ -331,6 +333,8 @@ export type TaskDetail = Task & {
     ok: boolean;
     /** True when the newest OK was the daemon's automatic one for a fix to a screen, given without the founder's look. */
     auto?: boolean;
+    /** The founder's comment the newest OK was taken from: its assignee recorded it (task.ok with comment); absent for an OK of the founder's own button or the daemon's. */
+    ok_from?: number;
     /** The founder's own words of the request the task serves, oldest first, as the newest Ready kept them; absent when none. */
     request?: string;
     /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
@@ -1114,6 +1118,8 @@ export interface TasksMethods {
 }; result: Accepted };
   "task.ok": { params: {
   task: number;
+  /** The founder's comment on the task, written after its newest Ready, that the agent takes as their OK. An agent caller must give it; the founder gives none. */
+  comment?: number;
   request_id: RequestId;
 }; result: Accepted };
   "task.redo": { params: {
@@ -1209,7 +1215,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.edit": { role: "agent", callers: null, write: true, since: 1 },
   "task.plan": { role: "agent", callers: null, write: true, since: 1 },
   "task.plan_ok": { role: "owner", callers: null, write: true, since: 1 },
-  "task.ok": { role: "owner", callers: null, write: true, since: 1 },
+  "task.ok": { role: "agent", callers: null, write: true, since: 1 },
   "task.redo": { role: "owner", callers: null, write: true, since: 1 },
   "task.plan_ask": { role: "member", callers: null, write: true, since: 1 },
   "task.core_ask": { role: "member", callers: null, write: true, since: 1 },

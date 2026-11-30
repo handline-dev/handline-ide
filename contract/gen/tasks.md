@@ -39,7 +39,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.edit` | agent | yes | `task`, `owner?`, `reporter?`, `title?`, `body?`, `evidence?`, `time_box?`, `priority?`, `estimate?`, `blocked_by?`, `unblock?`, `parent?`, `no_parent?`, `add_tags?`, `remove_tags?`, `request_id`, `pr?`, `pr_repo?` | `Accepted` | `refused`, `not_found` |  | authored: edit |
 | `task.plan` | agent | yes | `task`, `text`, `request_id` | `Accepted & {version}` | `refused`, `not_found`, `bad_request` |  | decided: plan |
 | `task.plan_ok` | owner | yes | `task`, `ok?`, `version?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: plan OK |
-| `task.ok` | owner | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: OK, merge |
+| `task.ok` | agent | yes | `task`, `comment?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: OK, merge |
 | `task.redo` | owner | yes | `task`, `note`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Redo |
 | `task.plan_ask` | member | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for a plan |
 | `task.core_ask` | member | yes | `task`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for core logic |
@@ -186,7 +186,7 @@ The founder marks the task's plan as it stands OK, or with ok false takes that b
 
 ### `task.ok`
 
-"OK, merge": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it. Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller (gate role).
+"OK, merge": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it. Its assignee, or the agent that made it Ready, records it so from the founder's comment it names (comment): the same verdict, which also keeps the agent (by) and the comment (evidence), and TaskDetail.review.ok_from shows it. Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller with no comment, one that neither holds nor made the task Ready, a person other than the founder, and a comment that is not the founder's or came before the newest Ready.
 
 ### `task.redo`
 

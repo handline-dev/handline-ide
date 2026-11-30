@@ -23,6 +23,7 @@ var taskCmds = map[string]taskCmd{
 	"edit": taskEdit, "merge": taskMerge, "done": taskDone, "reopen": taskReopen, "release": taskRelease,
 	"discard": taskDiscard, "board": taskBoard, "wait": taskWait, "request": taskRequest,
 	"turn": taskTurnGone, "pass": taskPop("pass"), "back": taskPop("send_back"), "plan": taskPlan,
+	"ok": taskOK,
 }
 
 // taskReads are the subcommands that change nothing, so no verb_chain is recorded for them.

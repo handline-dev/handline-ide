@@ -188,9 +188,13 @@ func autoWhy(s screenRead) string {
 }
 
 // okNote is how the founder's OK of a Ready opens its note to the land_by agent: with the commit he saw, when a change was read.
-func okNote(r *db.Review) string {
-	if r.Tip == "" {
-		return "OK, merge (the founder). "
+func okNote(r *db.Review, evidence int64) string {
+	who := "the founder"
+	if evidence != 0 {
+		who = fmt.Sprintf("the founder's comment %d", evidence)
 	}
-	return fmt.Sprintf("OK, merge (the founder), at %s. ", shortID(r.Tip))
+	if r.Tip == "" {
+		return fmt.Sprintf("OK, merge (%s). ", who)
+	}
+	return fmt.Sprintf("OK, merge (%s), at %s. ", who, shortID(r.Tip))
 }

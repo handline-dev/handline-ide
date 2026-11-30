@@ -136,7 +136,10 @@ export function CommentRow({
   onReply,
   onEdited,
   task,
+  okTaken,
 }: {
+  /** The founder's comment its agent took as their OK, merge. */
+  okTaken?: boolean;
   /** The task it is on; with it, the founder's own comment can be edited and deleted. */
   task?: number;
   i: ActivityItem;
@@ -207,6 +210,12 @@ export function CommentRow({
               ) : (
                 <span className="text-xs text-muted">edited</span>
               ))}
+            {okTaken && (
+              <span className="flex items-center gap-1 text-xs text-success">
+                <Check size={12} />
+                OK, merge
+              </span>
+            )}
             {turn && <span className="text-xs font-medium text-warning">{word}</span>}
             {i.later && !turn && (
               <span className="flex items-center gap-1 text-xs text-warning">

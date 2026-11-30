@@ -95,7 +95,7 @@ func readyTask(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 }
 
 // okMethod is task.ok, "OK, merge": the founder's turn on a Ready task comes off, and the task goes to the land_by agent it waited for,
-// with the assignee's result as the note, as the assignee's own handoff would have.
+// with the assignee's result as the note, as the assignee's own handoff would have. Its assignee records it so from the founder's comment.
 func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		tid, err := taskID(p)
@@ -103,12 +103,21 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			return nil, err
 		}
 		me := c.Caller.Actor()
+		evidence, err := okEvidence(p, me)
+		if err != nil {
+			return nil, err
+		}
 		var (
 			h     Handover
 			asked *Asked
 		)
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-			r, err := readyTask(tx, tid, me)
+			var r *db.Review
+			if evidence == 0 {
+				r, err = readyTask(tx, tid, me)
+			} else {
+				r, err = readyFromComment(tx, tid, me, evidence)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -119,10 +128,10 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if _, _, _, err := db.PopTurn(tx, tid, me, db.TurnPass, "", 0, 0); err != nil {
 				return nil, err
 			}
-			if err := db.AddVerdict(tx, tid, me, db.VerdictOK, 0, changeFields(r.Content, r.Tip)...); err != nil {
+			if err := db.AddVerdict(tx, tid, actor.OwnerKey, db.VerdictOK, 0, okFields(r, me, evidence)...); err != nil {
 				return nil, err
 			}
-			if h, asked, err = handOff(tx, tell, tid, me, r.LandBy, okNote(r)+result, paths.ListAgents(home), false); err != nil {
+			if h, asked, err = handOff(tx, tell, tid, me, r.LandBy, okNote(r, evidence)+result, paths.ListAgents(home), false); err != nil {
 				return nil, err
 			}
 			if !asked.OK { // all of it rolls back: the task stays Ready

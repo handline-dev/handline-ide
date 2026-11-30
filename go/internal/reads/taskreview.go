@@ -9,6 +9,9 @@ func (e *Env) reviewOf(tid int64) (any, error) {
 		return nil, err
 	}
 	out := map[string]any{"ready": r.Ready, "land_by": r.LandBy, "comment": r.Comment, "at": ts(r.At), "redo": r.Redo, "ok": r.OK, "auto": r.OK && r.Auto}
+	if r.OK && r.OKFrom != 0 {
+		out["ok_from"] = r.OKFrom
+	}
 	if r.Request != "" {
 		out["request"] = r.Request
 	}

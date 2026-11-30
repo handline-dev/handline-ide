@@ -30,6 +30,7 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
   The daemon reads the change from your branch: a small edit of existing screen files goes on with an automatic OK, anything
   else waits for the founder's OK, merge or Redo. An OK holds only for the change it was given for. Put the founder on the task
   (`--turn human`) only for a design choice (A/B) or when it misreads the screen twice.
+- On a task Ready for the founder, a comment of the founder's that approves it is answered with `hl task ok T<n> --comment <id>`; anything else they write there is a question to answer.
 - A task or a say can be refused; the refusal says why, and the policy behind
   it is deliberate, not a fault to route around. A name that is not on
   `hl team` (a bare `auditor` for `<team>.auditor`) is refused with "unknown

@@ -49,14 +49,15 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
         </div>
       )}
       {review.redo > 0 && <p className="text-xs text-muted">Sent back {review.redo === 1 ? 'once' : `${review.redo} times`}.</p>}
-      {!review.ready &&
-        (review.auto ? (
-          <LandedUnseen t={t} />
-        ) : (
-          <p className="text-xs text-muted">{review.ok ? 'OK given; merging.' : 'Sent back; being worked again.'}</p>
-        ))}
+      {!review.ready && (review.auto ? <LandedUnseen t={t} /> : <p className="text-xs text-muted">{verdictLine(review)}</p>)}
     </div>
   );
+}
+
+/** What the newest verdict was: an OK the agent took from the founder's comment names that comment. */
+function verdictLine(review: NonNullable<TaskDetail['review']>) {
+  if (!review.ok) return 'Sent back; being worked again.';
+  return review.ok_from ? `OK, merge (from your comment ${review.ok_from})` : 'OK given; merging.';
 }
 
 /** A picture framed as one, under a window bar and a little faded, so its buttons do not look live. */

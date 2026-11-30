@@ -33,6 +33,8 @@ type Review struct {
 	// Redo is how many times the founder sent it back; OK whether the newest verdict is an OK, Auto whether that OK was automatic.
 	Redo     int
 	OK, Auto bool
+	// OKFrom is the founder's comment the newest OK was taken from by the agent that recorded it (task.ok with a comment); 0 for none.
+	OKFrom int64
 	// By is who made the newest Ready: the agent that finished it, whose review level and record it counts in.
 	By string
 	// Content and Tip are the change the newest Ready was made for (gitrun.Change: its id and the commit it ends at), "" when none was read;
@@ -62,7 +64,7 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 			r.Redo++
 		}
 		r.OK, r.Auto, newest = payloadStr(v.payload, "verdict") == VerdictOK, v.agent == AutoVerdictBy, v.id
-		r.Judged, r.JudgedTip = payloadStr(v.payload, "content"), payloadStr(v.payload, "tip")
+		r.Judged, r.JudgedTip, r.OKFrom = payloadStr(v.payload, "content"), payloadStr(v.payload, "tip"), payloadNum(v.payload, "evidence")
 	}
 	if last.id > newest {
 		turns, err := Turns(q, tid)
