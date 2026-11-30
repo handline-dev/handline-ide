@@ -4,7 +4,7 @@
 
 /** The part of a page (Electron's WebContents) the agent's keys use. */
 export interface KeyPage {
-  sendInputEvent(e: KeyEvent | MouseEvent): void;
+  sendInputEvent(e: KeyEvent | MouseEvent | Pointer): void;
   insertText(text: string): Promise<void>;
   selectAll(): void;
   copy(): void;
@@ -15,6 +15,7 @@ export interface KeyPage {
 }
 type Modifier = 'alt' | 'control' | 'meta' | 'shift' | 'leftbuttondown' | 'middlebuttondown' | 'rightbuttondown';
 type KeyEvent = { type: 'keyDown' | 'char' | 'keyUp'; keyCode: string; modifiers?: Modifier[] };
+type Pointer = { type: 'mouseMove' | 'mouseWheel'; x: number; y: number; deltaX?: number; deltaY?: number; modifiers?: Modifier[] };
 type MouseEvent = {
   type: 'mouseDown' | 'mouseUp';
   x: number;
@@ -106,3 +107,70 @@ export function sendPress(page: KeyPage, p: Record<string, unknown>): boolean {
 
 /** The key code a char event types: Enter's carriage return is the Enter key. */
 const charCode = (text: string, keyCode: string): string => (text === '\r' ? 'Enter' : text || keyCode);
+
+/** A person's input from a watch of the page (screen.input's ScreenInput, sent on as webtab_input). */
+export type ScreenInput = {
+  kind: 'mouse' | 'wheel' | 'key' | 'text';
+  action?: string;
+  x?: number;
+  y?: number;
+  dx?: number;
+  dy?: number;
+  button?: string;
+  clicks?: number;
+  key?: string;
+  code?: string;
+  text?: string;
+  modifiers?: number;
+};
+
+/** The editing command a shortcut runs (Cmd on a Mac, else Ctrl): a key sent into a page does not reach the app's Edit menu, which
+ * runs them in the person's own window. */
+export function shortcut(key: string, bits: number, mac = process.platform === 'darwin'): Command | null {
+  const own = mac ? 4 : 2;
+  if ((bits & 15 & ~8) !== own) return null;
+  const k = key.toLowerCase();
+  if (k === 'z') return bits & 8 ? 'redo' : 'undo';
+  if (bits & 8) return null;
+  return ({ a: 'selectAll', c: 'copy', x: 'cut', y: mac ? null : 'redo' } as Record<string, Command | null>)[k] ?? null;
+}
+
+/** Gives a person's input from a watch to the page the way its own comes; false for one it cannot give. held is the button a move
+ * drags with. */
+export async function sendScreenInput(page: KeyPage, ev: ScreenInput, held?: string): Promise<boolean> {
+  const x = Math.round(ev.x ?? 0);
+  const y = Math.round(ev.y ?? 0);
+  const modifiers = modifiersOf(ev.modifiers);
+  switch (ev.kind) {
+    case 'mouse':
+      if (ev.action === 'move') {
+        const drag = BUTTONS.find((b) => b === held);
+        page.sendInputEvent({ type: 'mouseMove', x, y, modifiers: drag ? [...modifiers, `${drag}buttondown`] : modifiers });
+        return true;
+      }
+      return sendPress(page, {
+        type: ev.action === 'down' ? 'mousePressed' : ev.action === 'up' ? 'mouseReleased' : '',
+        x,
+        y,
+        button: ev.button,
+        clickCount: ev.clicks || 1,
+        modifiers: ev.modifiers,
+      });
+    case 'wheel': // DevTools' wheel delta is how far the page scrolls; Electron's is the wheel's turn, the other way
+      return (page.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -(ev.dx ?? 0), deltaY: -(ev.dy ?? 0), modifiers }), true);
+    case 'key': {
+      const down = ev.action === 'down';
+      const type = down ? (ev.text ? 'keyDown' : 'rawKeyDown') : 'keyUp';
+      // a paste comes as its text (the watcher's clipboard), never as Cmd or Ctrl+V, which pastes this machine's
+      if ((ev.modifiers ?? 0) & 6 && ev.key?.toLowerCase() === 'v') return true;
+      const command = shortcut(ev.key ?? '', ev.modifiers ?? 0);
+      const commands = command ? [command] : [];
+      return sendKey(page, { type, key: ev.key, code: ev.code, text: down ? ev.text : '', modifiers: ev.modifiers, commands });
+    }
+    case 'text':
+      if (!ev.text) return false;
+      await page.insertText(ev.text);
+      return true;
+  }
+  return false;
+}

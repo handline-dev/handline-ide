@@ -7,10 +7,11 @@ import type { WebTabNotice } from '@handline/client';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
 import { followPerson, type HoldPage } from '#src/web-hold.ts';
+import { TabWatches, type WatchPage } from '#src/web-watch.ts';
 
 type PageEvent = 'destroyed' | 'did-navigate' | 'did-navigate-in-page' | 'page-title-updated';
 /** The part of a web tab's page this follows. */
-export interface TabPage extends EndpointPage, HoldPage {
+export interface TabPage extends EndpointPage, HoldPage, WatchPage {
   readonly id: number;
   hostWebContents: unknown;
   getType(): string;
@@ -19,7 +20,7 @@ export interface TabPage extends EndpointPage, HoldPage {
   removeListener(event: PageEvent, listener: () => void): unknown;
   removeListener(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
 }
-type Method = 'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue';
+type Method = 'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue' | 'webtab.frame';
 export interface WebTabsDeps {
   page(id: number): TabPage | null | undefined;
   endpoints: { serve(page: TabPage): Promise<string>; drop(page: TabPage): void; acting(page: { id: number }): boolean };
@@ -27,6 +28,8 @@ export interface WebTabsDeps {
   call(method: Method, params: Record<string, unknown>): Promise<unknown>;
   /** Hands a daemon notice on to the app window (it opens, closes and marks its tabs). */
   forward(notice: ShellWebTabNotice): void;
+  /** Device pixels per unit of the page's input: the scale factor of the display its window is on. */
+  scale(page: TabPage): number;
 }
 type Caller = Sender & { sender: unknown };
 type Held = { page: TabPage; endpoint: string; off: () => void; open?: string };
@@ -46,9 +49,14 @@ export class WebTabs {
   private serving = false;
   private origin: string;
   private d: WebTabsDeps;
+  private watches: TabWatches;
   constructor(origin: string, d: WebTabsDeps) {
     this.origin = origin;
     this.d = d;
+    this.watches = new TabWatches({
+      send: (tab, f) => d.call('webtab.frame', { tab, ...f, request_id: rid() }),
+      scale: (page) => d.scale(page as TabPage),
+    });
   }
 
   /** The app window says it opens, closes and marks tabs for agents: the daemon is told this connection serves them. */
@@ -62,6 +70,7 @@ export class WebTabs {
   /** The window is gone: no more tabs are opened for agents until a window is ready again. */
   unready(): void {
     this.serving = false;
+    this.watches.clear(); // the daemon ends their watches with the window
     void this.d.call('webtab.serve', { stop: true, request_id: rid() }).catch(() => undefined);
   }
 
@@ -70,6 +79,7 @@ export class WebTabs {
     const driven = [...this.users.keys()];
     this.users.clear();
     this.holds.clear();
+    this.watches.clear();
     for (const tab of driven) void this.rotate(tab); // the agent's endpoint ends with the daemon's word that it has the tab
   }
 
@@ -89,6 +99,12 @@ export class WebTabs {
 
   /** A daemon notice: the driving agent is kept (a change serves the page anew), and every notice goes on to the window. */
   notice(n: WebTabNotice): void {
+    if (n.kind === 'webtab_watch' || n.kind === 'webtab_input') return void this.watches.ask(n, this.tabs.get(n.tab)?.page);
+    if (n.kind === 'webtab_holder' && !n.name) this.holds.delete(n.tab);
+    if (n.kind === 'webtab_holder' && n.name && this.users.has(n.tab) && !this.holds.has(n.tab)) {
+      this.holds.add(n.tab); // taken in a watch: paused here as by the person's own click
+      void this.rotate(n.tab);
+    }
     if (n.kind === 'webtab_user') {
       const was = this.users.get(n.tab) ?? null;
       if (n.agent) this.users.set(n.tab, n.agent);
@@ -127,6 +143,7 @@ export class WebTabs {
       return { ok: true };
     }
     this.tabs.set(tab, { page, endpoint, off: this.follow(tab, page), ...(typeof open === 'string' && open ? { open } : {}) });
+    this.watches.shows(tab, page);
     this.tell(tab);
     return { ok: true };
   }
@@ -148,6 +165,7 @@ export class WebTabs {
     page.on('destroyed', gone);
     const person = followPerson(tab, page, {
       acting: (p) => this.d.endpoints.acting(p),
+      remote: (p) => this.watches.remote(p),
       driven: (t) => this.users.has(t),
       isHeld: (t) => this.holds.has(t),
       held: (t) => {
@@ -202,6 +220,7 @@ export class WebTabs {
     this.tabs.delete(tab);
     this.users.delete(tab);
     this.holds.delete(tab);
+    this.watches.shows(tab, undefined);
     h.off();
     this.d.endpoints.drop(h.page);
     void this.d.call('webtab.drop', { tab, request_id: rid() }).catch(() => undefined);

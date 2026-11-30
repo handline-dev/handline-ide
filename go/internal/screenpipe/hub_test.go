@@ -76,6 +76,24 @@ func (f *fake) counts() (int, int, int) {
 	return f.started, f.stopped, f.released
 }
 
+// tabbed is the fake as the app's web tab.
+type tabbed struct{ *fake }
+
+func (tabbed) WebTab() {}
+
+// openTab makes a1's browser the web tab while hub.WebTab names one, as the daemon's opener does.
+func (w *world) openTab() {
+	w.hub.Open = func(agent, source string) (Source, error) {
+		if agent != "a1" {
+			return nil, ErrNotOpen
+		}
+		if w.hub.WebTab("a1") != "" {
+			return tabbed{w.src}, nil
+		}
+		return w.src, nil
+	}
+}
+
 // world is a hub with one agent, a1, whose browser is the fake, and servers for the founder and for a1.
 type world struct {
 	hub            *Hub
@@ -698,5 +716,120 @@ func TestAWebTabsHoldAndTheOwnBrowsersEndApart(t *testing.T) {
 	}
 	if got := refusal(p.call("screen.give_back", page+req())); got == "" {
 		t.Fatal("a watch gave the tab back")
+	}
+}
+
+// An agent's browser that is the app's web tab has one holder wherever it is taken: a Take over in a watch holds the tab, as the person's
+// click in the app does, and the app is told; a hold taken in the app is given back by the same person from a watch, and another's is
+// not; input reaches the page only while the caller holds it; the holder's leaving the watch gives back only a hold taken in one.
+func TestAWebTabHasOneHolderInTheAppAndInAWatch(t *testing.T) {
+	w := newWorld(t)
+	var told []string
+	w.hub.WebTab = func(agent string) string { return map[string]string{"a1": "t1"}[agent] }
+	w.hub.TabHolder = func(agent, name string) { w.mu.Lock(); told = append(told, agent+":"+name); w.mu.Unlock() }
+	w.openTab()
+	toldNow := func() string { w.mu.Lock(); defer w.mu.Unlock(); return strings.Join(told, "|") }
+	a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
+	click := `,"event":{"kind":"mouse","action":"down","x":10,"y":20,"button":"left"}`
+	result(t, p.call("screen.attach", page))
+	if got := refusal(p.call("screen.input", page+click+req())); !strings.Contains(got, "take it first") {
+		t.Fatalf("input before a take: %q", got)
+	}
+	result(t, p.call("screen.take", page+req()))
+	w.hub.mu.Lock()
+	hd := w.hub.holds[webTab("a1")]
+	own := w.hub.holds[key{"a1", "browser"}]
+	w.hub.mu.Unlock()
+	if hd == nil || own != nil {
+		t.Fatalf("a take in a watch held the tab %v, the own browser %v", hd, own)
+	}
+	me := hd.name
+	if got := toldNow(); got != "a1:"+me {
+		t.Fatalf("the app was told %q", got)
+	}
+	if got := refusal(a.call("screen.act", `"source":"browser","kind":"read"`)); got == "" {
+		t.Fatal("the agent read a page taken in a watch")
+	}
+	result(t, p.call("screen.input", page+click+req()))
+	result(t, p.call("screen.give_back", page+req()))
+	if _, _, released := w.src.counts(); released != 1 {
+		t.Errorf("released %d times", released)
+	}
+	if got := toldNow(); got != "a1:"+me+"|a1:" {
+		t.Fatalf("the app was told %q", got)
+	}
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+
+	w.hub.HoldTab("a1", me) // the same person's click in the app
+	if got := refusal(p.call("screen.input", page+click+req())); got != "" {
+		t.Fatalf("the holder's input from a watch: %q", got)
+	}
+	result(t, p.call("screen.give_back", page+req()))
+	if w.hub.HeldTab("a1") != "" {
+		t.Fatal("a give back from a watch left the app's hold")
+	}
+	w.hub.HoldTab("a1", "Someone")
+	if got := refusal(p.call("screen.input", page+click+req())); got != "Someone has the page" {
+		t.Fatalf("input while another holds the tab: %q", got)
+	}
+	if got := refusal(p.call("screen.give_back", page+req())); got != "Someone has the page" {
+		t.Fatalf("a give back of another's hold: %q", got)
+	}
+	result(t, p.call("screen.detach", page))
+	if w.hub.HeldTab("a1") != "Someone" {
+		t.Fatal("leaving the watch gave back a hold taken in the app")
+	}
+	if err := w.hub.GiveBackTab("a1", nil); err != nil {
+		t.Fatal(err)
+	}
+	result(t, p.call("screen.attach", page))
+	result(t, p.call("screen.take", page+req()))
+	result(t, p.call("screen.detach", page))
+	if who := w.hub.HeldTab("a1"); who != "" {
+		t.Fatalf("leaving the watch kept its own take: %q", who)
+	}
+	w.src.mu.Lock()
+	n := len(w.src.inputs)
+	w.src.mu.Unlock()
+	if n != 2 {
+		t.Errorf("%d inputs reached the page, want the holder's 2", n)
+	}
+}
+
+// A tab taken in a watch and then let go of can still be given back from the watch; a watch whose source is no longer what the agent
+// drives ends, and with it a tab hold taken in it.
+func TestATakenTabLetGoOfIsGivenBackAndAWatchFollowsTheAgentsBrowser(t *testing.T) {
+	w := newWorld(t)
+	var mu sync.Mutex
+	tab := "t1"
+	w.hub.WebTab = func(agent string) string { mu.Lock(); defer mu.Unlock(); return map[string]string{"a1": tab}[agent] }
+	setTab := func(s string) { mu.Lock(); tab = s; mu.Unlock() }
+	w.openTab()
+	a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
+	result(t, p.call("screen.attach", page))
+	result(t, p.call("screen.take", page+req()))
+	setTab("") // let go of without the hub's word
+	result(t, p.call("screen.give_back", page+req()))
+	if who := w.hub.HeldTab("a1"); who != "" {
+		t.Fatalf("still held by %q", who)
+	}
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+
+	w.hub.Follow("a1") // its watch began on the tab
+	p.notice("screen_ended", 0)
+	result(t, p.call("screen.attach", page))
+	w.hub.Follow("a1")
+	if p.count("screen_ended") != 1 {
+		t.Fatal("a watch of what the agent still drives ended")
+	}
+	result(t, p.call("screen.detach", page))
+	setTab("t1")
+	result(t, p.call("screen.attach", page))
+	result(t, p.call("screen.take", page+req()))
+	setTab("")
+	w.hub.Follow("a1")
+	p.notice("screen_ended", 1)
+	if who := w.hub.HeldTab("a1"); who != "" {
+		t.Fatalf("the tab taken in the watch that ended is still held by %q", who)
 	}
 }

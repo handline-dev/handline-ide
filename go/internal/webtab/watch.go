@@ -1,0 +1,148 @@
+package webtab
+
+import (
+	"encoding/base64"
+	"encoding/json"
+
+	"github.com/handline/handline/go/internal/screenpipe"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// watch is a person watching the web tab an agent uses (its browser as pictures): the app sends the tab's frames while it lasts.
+type watch struct {
+	tab   string
+	frame func(screenpipe.Frame)
+	ended func()
+}
+
+// maxFrame is the largest frame taken, in base64: the app keeps a picture under it, and a call's whole line under rpc.MaxLineBytes.
+const maxFrame = 900 << 10
+
+// Watch starts the pictures of the web tab agent uses: the app captures its page only while watched, and the watch ends (ended) when
+// the tab is no longer the agent's, closes, or its app stops serving. screenpipe.ErrNotOpen when the agent uses no tab.
+func (t *Tabs) Watch(agent string, frame func(screenpipe.Frame), ended func()) (stop func(), err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tab := t.mineLocked(agent)
+	if tab == "" || t.host == nil {
+		return nil, screenpipe.ErrNotOpen
+	}
+	if old := t.watches[agent]; old != nil {
+		go old.ended()
+	}
+	w := &watch{tab: tab, frame: frame, ended: ended}
+	t.watches[agent] = w
+	t.tellLocked("webtab_watch", map[string]any{"tab": tab, "on": true})
+	return func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if t.watches[agent] == w {
+			delete(t.watches, agent)
+			t.tellLocked("webtab_watch", map[string]any{"tab": tab, "on": false})
+		}
+	}, nil
+}
+
+// endWatchesLocked ends each watch whose tab is no longer its agent's or whose app is gone; under mu, the ends told off it.
+func (t *Tabs) endWatchesLocked() {
+	for agent, w := range t.watches {
+		if _, ok := t.tabs[w.tab]; ok && t.users[w.tab] == agent && t.host != nil {
+			continue
+		}
+		delete(t.watches, agent)
+		if _, ok := t.tabs[w.tab]; ok {
+			t.tellLocked("webtab_watch", map[string]any{"tab": w.tab, "on": false})
+		}
+		go w.ended()
+	}
+}
+
+// mineLocked is the tab agent uses, "" for none; under mu.
+func (t *Tabs) mineLocked(agent string) string {
+	for id, a := range t.users {
+		if _, has := t.tabs[id]; has && a == agent {
+			return id
+		}
+	}
+	return ""
+}
+
+// Input sends a person's input to the web tab agent uses, through the app, which gives it to the page as the person's own.
+func (t *Tabs) Input(agent string, ev screenpipe.Input) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tab := t.mineLocked(agent)
+	if tab == "" || t.host == nil {
+		return screenpipe.ErrNotOpen
+	}
+	t.tellLocked("webtab_input", map[string]any{"tab": tab, "event": ev.Wire()})
+	return nil
+}
+
+// Holder is told who holds agent's page now, "" for nobody: the app pauses the tab and shows the same holder. A hold that ends here
+// ends as webtab.continue's does.
+func (t *Tabs) Holder(agent, name string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tab := t.mineLocked(agent)
+	if tab == "" {
+		return
+	}
+	if name != "" {
+		t.taken[tab] = true
+		t.holders[tab] = name
+	} else if t.taken[tab] {
+		delete(t.taken, tab)
+		delete(t.pending, tab)
+	}
+	t.tellLocked("webtab_holder", map[string]any{"tab": tab, "name": orNil(name)})
+}
+
+// frame is webtab.frame: the app's picture of a watched tab, passed to its watch. One for a tab nobody watches now is dropped.
+func (t *Tabs) frame(c *rpc.Conn, p map[string]any) (any, error) {
+	if err := app(c); err != nil {
+		return nil, err
+	}
+	tab, _ := p["tab"].(string)
+	data, _ := p["data"].(string)
+	width, _ := num(p["width"])
+	height, _ := num(p["height"])
+	switch {
+	case tab == "":
+		return nil, bad("tab is the web tab's id", "tab")
+	case data == "" || len(data) > maxFrame:
+		return nil, bad("data is a JPEG in base64", "data")
+	case width < 1 || height < 1:
+		return nil, bad("width and height are the page's size", "width")
+	}
+	jpeg, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return nil, bad("data is a JPEG in base64", "data")
+	}
+	t.mu.Lock()
+	var to func(screenpipe.Frame)
+	for agent, w := range t.watches {
+		if w.tab == tab && t.users[tab] == agent {
+			to = w.frame
+		}
+	}
+	t.mu.Unlock()
+	if to != nil {
+		to(screenpipe.Frame{JPEG: jpeg, Width: int(width), Height: int(height)})
+	}
+	return map[string]any{"accepted": true, "said": "frame"}, nil
+}
+
+// num is a JSON number as it comes off a connection, or as Go wrote it.
+func num(v any) (float64, bool) {
+	switch n := v.(type) {
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	}
+	return 0, false
+}
