@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
-import { SEE_THROUGH, THROUGH } from '#src/town/palette.ts';
+import { LAWN, SEE_THROUGH, THROUGH } from '#src/town/palette.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
 import { useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
@@ -162,7 +162,7 @@ export function Inside({
                   width={drawn.w * scale}
                   height={drawn.h * scale}
                   viewBox={`0 0 ${drawn.w} ${drawn.h}`}
-                  className="block"
+                  className="block overflow-visible"
                   role="img"
                   aria-label={`${house.name}'s office`}
                 >
@@ -260,6 +260,8 @@ function Followed(props: {
     <div
       ref={pane}
       className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+      // The lawn the office stands on.
+      style={{ background: LAWN }}
       // Focus going to something out of view scrolls even a pane that hides its overflow; only the walk moves the view.
       onScroll={(e) => {
         e.currentTarget.scrollLeft = 0;

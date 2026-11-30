@@ -37,12 +37,12 @@ export function useSpot(drawn: Drawn, founder: Founder, spot: string | null | un
   return lit?.box ?? null;
 }
 
-/** The picture dimmed all over but round `box`. */
+/** The picture dimmed all over but round `box`, and the lawn past it (its svg draws past its edge). */
 export function Spotlight({ box, w, h }: { box: Box; w: number; h: number }) {
   const [x, y, bw, bh] = [box.x - PAD, box.y - PAD, box.w + 2 * PAD, box.h + 2 * PAD];
   return (
     <path
-      d={`M0 0H${w}V${h}H0Z M${x} ${y}v${bh}h${bw}v${-bh}Z`}
+      d={`M${-w} ${-h}H${2 * w}V${2 * h}H${-w}Z M${x} ${y}v${bh}h${bw}v${-bh}Z`}
       fillRule="evenodd"
       className="pointer-events-none fill-fg/50 transition-all duration-300"
     />
