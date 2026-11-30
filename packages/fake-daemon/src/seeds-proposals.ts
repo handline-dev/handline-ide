@@ -96,7 +96,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       kind: 'rules',
       agent: ws,
       title: `rules <@${ws}>`,
-      diff: `land_by: (none) -> @architect\nland_check: (none) -> hl land check`,
+      diff: `land_by: (none) -> <@${ARCH}>\nland_check: (none) -> hl land check`,
       reason: 'One agent lands, and a screen change lands only with your OK.',
       requested_by: ARCH,
     });

@@ -1,3 +1,5 @@
+import { RULE_NAMES } from '#src/rule-names.ts';
+
 // What an HR proposal is called in a list: a plain phrase per kind with the agent's name, not the daemon's `<kind> <agent>`. Pure.
 
 type P = { kind?: string; agent: string; title: string; diff: string; changes?: readonly { kind: string; agent: string }[] | null };
@@ -58,20 +60,24 @@ export function decidedTitle(p: P & { reason?: string | null }, nameOf: (key: st
 export type ChangeRow = { what: string; from?: string; to: string } | { text: string };
 
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+/** A rule is named as the workspace page names it, and a yes or no rule reads Yes or No. */
+const word = (key: string, rules: boolean) => (rules && RULE_NAMES[key]) || cap(key.replace(/_/g, ' '));
+const yes = (v: string, rules: boolean) => (rules && (v === 'true' || v === 'false') ? (v === 'true' ? 'Yes' : 'No') : v);
 /** A proposal's change lines as rows: `model: sonnet -> opus` is Model from sonnet to opus, `effort: high` is Effort to high,
  *  `set model of x to opus` is Model to opus; a line in no such form is kept as it is. */
-export function changeRows(diff: string): ChangeRow[] {
+export function changeRows(diff: string, kind?: string): ChangeRow[] {
+  const rules = kind === 'rules';
   return diff
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
     .map((l): ChangeRow => {
       let m = /^([a-z_ ]+):\s*(.+?)\s*->\s*(.+)$/i.exec(l);
-      if (m) return { what: cap(m[1].replace(/_/g, ' ')), from: m[2], to: m[3] };
+      if (m) return { what: word(m[1], rules), from: yes(m[2], rules), to: yes(m[3], rules) };
       m = /^set ([a-z_ ]+?) of \S+ to (.+)$/i.exec(l);
       if (m) return { what: cap(m[1].replace(/_/g, ' ')), to: m[2] };
       m = /^([a-z_]+):\s*(.+)$/i.exec(l);
-      if (m && m[1] !== 'run' && m[1] !== 'cwd') return { what: cap(m[1].replace(/_/g, ' ')), to: m[2] };
+      if (m && m[1] !== 'run' && m[1] !== 'cwd') return { what: word(m[1], rules), to: yes(m[2], rules) };
       return { text: l };
     });
 }
