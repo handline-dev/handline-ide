@@ -43,6 +43,8 @@ export type Block = {
   round?: 'x' | 'y' | 'z';
   /** The founder walks round it. */
   solid?: boolean;
+  /** Drawn as this piece of a model (models.gen.ts: its name and which coloured part), fitted into the block's box. */
+  model?: [string, number];
 };
 /** Where a person is: on a desk chair (its tag), on a sofa, or standing (`door`, as one starting does inside the door, and the HQ's
  *  people do); (x, z) on the floor. */
@@ -59,6 +61,8 @@ export type Room = {
   /** The whole range the camera moves across, when it moves: the picture is the same size from anywhere in it (view.ts). */
   eyes?: [number, number];
   pitch?: number;
+  /** How far the grounds round it reach, in metres, which the picture takes in (yard.ts). */
+  yard?: number;
   personPx?: number;
   w: number;
   d: number;

@@ -10,3 +10,4 @@ contract/fixtures
 *.py
 go
 tsconfig*.json
+*.gen.ts

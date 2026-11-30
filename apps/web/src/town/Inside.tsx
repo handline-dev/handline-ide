@@ -9,6 +9,8 @@ import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
 import { LAWN, SEE_THROUGH, THROUGH } from '#src/town/palette.ts';
+import { YARD } from '#src/town/yard.ts';
+import { SLAB } from '#src/town/room.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
 import { useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
@@ -32,6 +34,8 @@ import { FloorCursor, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/to
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
+/** How much closer an example office is shown while something in it is lit. */
+const FOCUS = 2.2;
 
 /** The pane's size, kept as it resizes. */
 function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
@@ -82,7 +86,6 @@ export function Inside({
   const { zoom, step } = useOfficeZoom(pane);
   // An example office fills its pane, to see whole; a team's is drawn at one size whatever the pane.
   const fit = demo && pw > 0 && drawn.w > 0 ? Math.min(pw / drawn.w, ph / drawn.h) : OFFICE_SCALE;
-  const scale = fit * zoom;
   const cursor = useFloorCursor(drawn.ground);
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
@@ -95,6 +98,9 @@ export function Inside({
   });
   const now = useFounder(founder, (me) => (me ? office.stopOf(me.at[0]) : office.start));
   const lit = useSpot(drawn, founder, spot, !demo);
+  // In an example office, what is lit is brought up close, in the pane's middle.
+  const scale = fit * zoom * (demo && lit ? FOCUS : 1);
+  const focus: [number, number] | null = demo && lit ? [lit.x + lit.w / 2, lit.y + lit.h / 2] : null;
   if (now !== stop) setStop(now);
   // Come in by the door, the founder faces into the room while it swings shut.
   useEffect(() => {
@@ -154,6 +160,7 @@ export function Inside({
           size={[pw, ph]}
           scale={scale}
           still={demo}
+          focus={focus}
         >
           {pw > 0 && (
             <>
@@ -166,6 +173,11 @@ export function Inside({
                   role="img"
                   aria-label={`${house.name}'s office`}
                 >
+                  <Lawn
+                    w={drawn.stage.floor.cols * drawn.stage.floor.cell}
+                    d={drawn.stage.floor.rows * drawn.stage.floor.cell}
+                    toPixel={drawn.ground.toPixel}
+                  />
                   <image
                     href={drawn.url}
                     width={drawn.w}
@@ -231,6 +243,37 @@ function Preview({ house, shown }: { house: House; shown: Density }) {
   return <Inside key={shown} house={copy} cameIn={false} onBack={() => undefined} demo shown={shown} />;
 }
 
+/** Rings of lawn from the grounds' full green out to where it is gone: each a rectangle on the ground, so seen through the camera a
+ *  trapezoid, the fade as wide on the ground at the back as at the front. */
+const RINGS = 12;
+/** Where the lawn is gone, past the grounds' edge, in metres from the walls. */
+const FADE_TO = YARD + 0.4;
+/** Where the lawn starts to fade, a little inside where the grounds' pieces stop. */
+const FADE_FROM = YARD - 0.6;
+
+/** The lawn the office (`w` by `d` metres) stands on, under its picture, fading into the page round the grounds' edge (yard.ts YARD),
+ *  where its last pieces stand. */
+function Lawn({ w, d, toPixel }: { w: number; d: number; toPixel: (x: number, y: number, z: number) => [number, number] }) {
+  const ring = (m: number) =>
+    [
+      [-m, -m],
+      [w + m, -m],
+      [w + m, d + m],
+      [-m, d + m],
+    ]
+      .map(([x, z]) => toPixel(x, -SLAB, z).join(','))
+      .join(' ');
+  return (
+    <g className="pointer-events-none">
+      {Array.from({ length: RINGS }, (_, k) => (
+        // Each ring laid over the ones outside it, so the green builds up toward the solid middle.
+        <polygon key={k} points={ring(FADE_TO - ((FADE_TO - FADE_FROM) * k) / RINGS)} fill={LAWN} fillOpacity={0.22} />
+      ))}
+      <polygon points={ring(FADE_FROM)} fill={LAWN} />
+    </g>
+  );
+}
+
 /** The picture pixel under the pointer, through the pane's pan and the picture's lean. */
 function pictureAt(e: React.MouseEvent<SVGElement>): [number, number] {
   const m = e.currentTarget.ownerSVGElement?.getScreenCTM()?.inverse();
@@ -249,19 +292,19 @@ function Followed(props: {
   scale: number;
   /** The room held in the pane's middle, the camera not following: an example office, small enough to see whole. */
   still?: boolean;
+  /** With `still`, the picture pixel held in the pane's middle instead. */
+  focus?: [number, number] | null;
   children: ReactNode;
 }) {
   const { pane, founder, room, size, scale } = props;
   const followed = useFollow(founder, room?.toPixel ?? null, room ? [room.w, room.h] : [0, 0], size, scale, room?.lean ?? null);
-  const { at, d } = props.still ? { at: followOf(null, room ? [room.w, room.h] : [0, 0], size, scale), d: 0 } : followed;
+  const { at, d } = props.still ? { at: followOf(props.focus ?? null, room ? [room.w, room.h] : [0, 0], size, scale), d: 0 } : followed;
   // The rows lean across as the camera moves on: a + b y pixels per metre (view.ts), here in screen pixels.
   const [a, b] = room?.lean.side ?? [0, 0];
   return (
     <div
       ref={pane}
       className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
-      // The lawn the office stands on.
-      style={{ background: LAWN }}
       // Focus going to something out of view scrolls even a pane that hides its overflow; only the walk moves the view.
       onScroll={(e) => {
         e.currentTarget.scrollLeft = 0;
@@ -275,6 +318,8 @@ function Followed(props: {
             width: room.w * scale,
             height: room.h * scale,
             transform: `translate(${at[0]}px, ${at[1]}px) matrix(1, 0, ${d * b}, 1, ${d * a * scale}, 0)`,
+            // An example office glides between what it shows; a walked one follows the founder at once.
+            transition: props.still ? 'transform 400ms, width 400ms, height 400ms' : undefined,
           }}
         >
           {props.children}

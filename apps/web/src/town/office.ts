@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { WebGLRenderer } from 'three';
 import type { Ground } from '#src/town/founder.tsx';
 import { groundOf, onSquares } from '#src/town/ground.ts';
+import { yardOf } from '#src/town/yard.ts';
 import type { House } from '#src/town/model.ts';
 import { boxOf, castOf, type Box, type Cast } from '#src/town/people.ts';
 import { DOOR, inFront, SQUARE, WALLS, type Room } from '#src/town/room.ts';
@@ -70,7 +71,7 @@ export type Office = {
  *  screens stay dark till they sit. */
 export function useOffice(house: House, dark = '', density: Density = 'roomy', layout = 0): Office {
   const sig = sigOf(house, dark, density, layout);
-  const lay = () => ({ sig, layout, room: fittedRoom(house, new Set(dark ? dark.split(',') : []), density, layout) });
+  const lay = () => ({ sig, layout, room: yardOf(fittedRoom(house, new Set(dark ? dark.split(',') : []), density, layout)) });
   const [laid, setLaid] = useState(lay);
   if (laid.sig !== sig) setLaid(lay());
   const office = useMemo(() => officeOf(laid), [laid]);

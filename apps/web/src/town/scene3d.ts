@@ -7,6 +7,7 @@ import type { Kind, Room } from '#src/town/room.ts';
 import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Rect } from '#src/town/walk.ts';
 import { KIND_COLOUR, LIT_KINDS, WALL_TOP } from '#src/town/palette.ts';
+import { MODELS } from '#src/town/models.gen.ts';
 
 const SUN = new THREE.Vector3(0.45, -1, -0.3).normalize(); // from the windows, back and upper left
 
@@ -141,6 +142,25 @@ export const footprints = (blocks: Room['blocks']): Rect[] =>
 
 /** The room built for three.js: its blocks as one mesh with its material for each pass, what each object id is, and the sun with its
  *  shadows, for a camera whose shaders lift by `lift` (view.ts). One mesh is one draw a pass, however many blocks. */
+/** A model's part (models.gen.ts) stretched to fill a box of `size`, centred on the origin as a box is: the whole model's bounds fill
+ *  the box, so its parts stay in place against each other. */
+function modelOf([name, piece]: [string, number], size: [number, number, number]): THREE.BufferGeometry {
+  const parts = MODELS[name] ?? [];
+  const all = parts.flatMap((p) => p.tris);
+  const lo = [0, 1, 2].map((a) => Math.min(...all.filter((_, i) => i % 3 === a)));
+  const hi = [0, 1, 2].map((a) => Math.max(...all.filter((_, i) => i % 3 === a)));
+  const tris = parts[piece]?.tris ?? [];
+  const out = new Float32Array(tris.length);
+  for (let i = 0; i < tris.length; i++) {
+    const a = i % 3;
+    out[i] = ((tris[i] - lo[a]) / (hi[a] - lo[a] || 1) - 0.5) * size[a];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 export function sceneOf(room: Room, lift: number) {
   const uLift = { value: lift };
   const scene = new THREE.Scene();
@@ -161,7 +181,11 @@ export function sceneOf(room: Room, lift: number) {
     const size = b.to.map((v, i) => v - b.from[i]) as [number, number, number];
     // Faces no bigger than 30 cm: the camera's sum is not a straight projection, and depth drawn straight across one big face strays by
     // more than a window stands out from its wall.
-    const made = b.round ? roundOf(size, b.round) : new THREE.BoxGeometry(...size, ...size.map((v) => Math.max(1, Math.ceil(v / 0.3))));
+    const made = b.model
+      ? modelOf(b.model, size)
+      : b.round
+        ? roundOf(size, b.round)
+        : new THREE.BoxGeometry(...size, ...size.map((v) => Math.max(1, Math.ceil(v / 0.3))));
     const g = made.index ? made.toNonIndexed() : made;
     if (g !== made) made.dispose();
     g.translate(...(b.from.map((v, i) => v + size[i] / 2) as [number, number, number]));

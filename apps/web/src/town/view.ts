@@ -11,6 +11,8 @@ const DISTANCE = 24; // metres from the room's middle: far enough that the persp
 export const PERSON_PX = 39;
 const PERSON_M = 0.86;
 const MARGIN = 3;
+/** How high the trees on an office's grounds reach (yard.ts). */
+export const TREE_H = 2.6;
 
 export type View = {
   camera: PerspectiveCamera;
@@ -54,12 +56,14 @@ export function viewOf(room: Room): View {
       const [rx, ry] = raw(x + centre.x - e, y, z);
       return [rx + (e - centre.x) / mid, ry];
     };
+  // With grounds round it (yard.ts), their edge: the trees' tops behind, the ground in front.
+  const yard = room.yard ?? 0;
   const corners = (room.eyes ?? [centre.x]).flatMap((e) =>
-    [-t, room.w + t].flatMap((x) =>
+    [-t - yard, room.w + t + yard].flatMap((x) =>
       [
-        [H, -t],
+        [yard ? Math.max(H, TREE_H) : H, -t - yard],
         [H, room.d],
-        [-SLAB, room.d],
+        [-SLAB, room.d + yard],
       ].map(([y, z]) => from(e)(x, y, z)),
     ),
   );
