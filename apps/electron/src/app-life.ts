@@ -71,6 +71,14 @@ export const saveUpdateChannel =
     settings.write({ ...settings.read(), updateChannel: channel });
   };
 
+/** Settings' Download updates in advance: kept in the settings file. */
+export const saveDownloadAhead =
+  (settings: SettingsFile, current: Settings) =>
+  (on: boolean): void => {
+    current.downloadAhead = on;
+    settings.write({ ...settings.read(), downloadAhead: on });
+  };
+
 /** What the tray reads of the update flow. */
 export const trayUpdate = (flow: UpdateFlow): TrayUpdate => ({
   phase: flow.view.phase,

@@ -42,6 +42,8 @@ export interface Settings {
   openAtLogin: boolean;
   /** The release channel updates come from, when the person picked one; else the one the build was made for (update-channel.ts). */
   updateChannel?: UpdateChannel;
+  /** Download a found update before Update is pressed. Off unless turned on. */
+  downloadAhead?: boolean;
   /** Quit without asking first ("Don't show again"). */
   quietQuit?: boolean;
   /** The clusters this Mac joined (clusters.ts): each engine's home is named by its id; the name is the one its master last gave. */
@@ -89,6 +91,7 @@ export class SettingsFile {
     return {
       openAtLogin: kept.openAtLogin !== false,
       ...(isChannel(kept.updateChannel) ? { updateChannel: kept.updateChannel } : {}),
+      ...(kept.downloadAhead === true ? { downloadAhead: true } : {}),
       ...(kept.quietQuit === true ? { quietQuit: true } : {}),
       ...(doors ? { doors } : {}),
       ...(clusters?.length ? { clusters } : {}),

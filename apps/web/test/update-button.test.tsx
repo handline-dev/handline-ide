@@ -11,6 +11,7 @@ const view = (phase: ShellUpdate['phase'], over: Partial<ShellUpdate> = {}): She
   reason: '',
   version: '',
   notes: [],
+  downloaded: false,
   ...over,
 });
 

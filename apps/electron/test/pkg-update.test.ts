@@ -38,6 +38,7 @@ function rigPorts(o: Rig = {}, calls: string[] = []): PkgPorts {
     arch: () => o.arch ?? 'arm64',
     text: async (url) => (calls.push(`text ${url}`), YML),
     download: async (url, progress) => (calls.push(`download ${url}`), progress(0.5), '/tmp/x.zip'),
+    discard: (zip) => void calls.push(`discard ${zip}`),
     sha512: async () => o.sum ?? 'ZZZ==',
     stage: async () => (calls.push('stage'), '/stage/Handline.app'),
     idle: async () => o.idle ?? true,
