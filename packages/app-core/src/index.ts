@@ -3,6 +3,7 @@ export * from '#src/chat.ts';
 export * from '#src/command.ts';
 export * from '#src/chatScroll.ts';
 export * from '#src/chatView.ts';
+export * from '#src/askStep.ts';
 export * from '#src/model.ts';
 export * from '#src/shell.ts';
 export * from '#src/store.ts';

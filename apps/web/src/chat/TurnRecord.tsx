@@ -2,7 +2,7 @@ import { count } from '#src/format/count.ts';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import type { TurnRecord as Turn } from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
-import { commandGist } from '@handline/app-core';
+import { askedOf, commandGist } from '@handline/app-core';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
@@ -11,7 +11,7 @@ import { Ago } from '#src/ui/Ago.tsx';
 import { spring } from '#src/motion.ts';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { LiveLine, running } from '#src/chat/StepGroup.tsx';
+import { LiveLine, running, stepLine } from '#src/chat/StepGroup.tsx';
 
 /** A turn's tool calls and the agent's own text, folded into one muted line ("Read docs/plan.md ›", "Ran 3 steps ›"), as Claude Code
  *  folds them: no card; a click opens them in order under it. */
@@ -69,6 +69,7 @@ export function TurnRecord({ r: all, fade, live }: { r: Turn; fade: boolean; liv
 /** One step as the folded line says it: the tool and what it touched, a permission ask as what it asked. */
 function oneLine(i: TranscriptItem): string {
   if (i.kind === 'prompt') return `Asked to use ${i.prompt?.tool ?? 'a tool'}${i.prompt?.command ? `: ${i.prompt.command}` : ''}`;
+  if (askedOf(i)) return stepLine(i);
   return [i.tool, i.text].filter(Boolean).join(' ');
 }
 
@@ -95,10 +96,12 @@ export function Step({ i }: { i: TranscriptItem }) {
       </div>
     );
   }
+  const asked = askedOf(i);
   return (
     <div className="flex min-w-0 items-baseline gap-2">
       {i.tool && <span className="shrink-0 text-xs text-muted">{i.tool}</span>}
       {i.text && <Code text={i.text} />}
+      {asked && <span className="shrink-0 text-xs text-muted">{asked.word}</span>}
     </div>
   );
 }
