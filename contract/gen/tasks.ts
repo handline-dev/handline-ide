@@ -206,6 +206,12 @@ export type TaskDetail = Task & {
       redo: number;
       /** True when the founder's newest verdict is OK: it went to land_by, and its next finish goes there as asked. */
       ok: boolean;
+      /** True when the newest OK was the daemon's automatic one for a fix to a screen, given without the founder's look. */
+      auto?: boolean;
+      /** The founder's own words of the request the task serves, oldest first, as the newest Ready kept them; absent when none. */
+      request?: string;
+      /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
+      fresh_eyes?: string;
     } | null;
   } & TaskLook)[];
   /** What happened on the task as one list, oldest first: its comments, its handoffs (a handoff's note is its entry, not a second one), the requests linked to it, the edits of its brief, its marks done, each time it was sent back and the commands its agents asked the founder to run while doing it. Overlaps `events`, `comments`, `handoffs` and `deliveries`, which stay. */
@@ -323,6 +329,12 @@ export type TaskDetail = Task & {
     redo: number;
     /** True when the founder's newest verdict is OK: it went to land_by, and its next finish goes there as asked. */
     ok: boolean;
+    /** True when the newest OK was the daemon's automatic one for a fix to a screen, given without the founder's look. */
+    auto?: boolean;
+    /** The founder's own words of the request the task serves, oldest first, as the newest Ready kept them; absent when none. */
+    request?: string;
+    /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
+    fresh_eyes?: string;
   } | null;
 };
 

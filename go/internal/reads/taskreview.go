@@ -8,5 +8,12 @@ func (e *Env) reviewOf(tid int64) (any, error) {
 	if err != nil || r == nil {
 		return nil, err
 	}
-	return map[string]any{"ready": r.Ready, "land_by": r.LandBy, "comment": r.Comment, "at": ts(r.At), "redo": r.Redo, "ok": r.OK}, nil
+	out := map[string]any{"ready": r.Ready, "land_by": r.LandBy, "comment": r.Comment, "at": ts(r.At), "redo": r.Redo, "ok": r.OK, "auto": r.OK && r.Auto}
+	if r.Request != "" {
+		out["request"] = r.Request
+	}
+	if r.FreshEyes != "" {
+		out["fresh_eyes"] = r.FreshEyes
+	}
+	return out, nil
 }

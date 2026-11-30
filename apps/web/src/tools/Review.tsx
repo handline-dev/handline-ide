@@ -12,8 +12,10 @@ import { Markdown } from '#src/ui/Markdown.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { playVideo } from '#src/viewer/VideoPlayer.tsx';
+import { AskedWords, FreshEyes, LandedUnseen } from '#src/tools/ReadyWords.tsx';
 
-/** A Ready task's result, in the order the founder judges it: the pictures or video, the code, then what changed from the plan. */
+/** A Ready task's result, in the order the founder judges it: his words of the request, the pictures or video, the fresh-eyes answer,
+ *  the code, then what changed from the plan. */
 export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskDetail['review']> }) {
   const comment = t.comments.find((m) => m.id === review.comment);
   const files = comment?.files ?? [];
@@ -23,6 +25,7 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
   const others = files.filter((f) => f.kind !== 'image' && f.kind !== 'video');
   return (
     <div className="flex flex-col gap-5 text-sm">
+      <AskedWords review={review} />
       <div className="grid grid-cols-3 gap-3">
         {pictures.map((f) => (
           <Framed key={f.id} f={f} />
@@ -32,6 +35,7 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
         ))}
       </div>
       <MessageImages images={others.map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.bytes }))} />
+      <FreshEyes review={review} />
       <details className="rounded-md border border-border">
         <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs text-muted">
           Code <ChangeSize task={t.id} />
@@ -45,7 +49,12 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
         </div>
       )}
       {review.redo > 0 && <p className="text-xs text-muted">Sent back {review.redo === 1 ? 'once' : `${review.redo} times`}.</p>}
-      {!review.ready && <p className="text-xs text-muted">{review.ok ? 'OK given; merging.' : 'Sent back; being worked again.'}</p>}
+      {!review.ready &&
+        (review.auto ? (
+          <LandedUnseen t={t} />
+        ) : (
+          <p className="text-xs text-muted">{review.ok ? 'OK given; merging.' : 'Sent back; being worked again.'}</p>
+        ))}
     </div>
   );
 }

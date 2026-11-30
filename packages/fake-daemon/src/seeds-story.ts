@@ -193,7 +193,17 @@ export const STORY_SEEDS: Record<string, Seed> = {
     const result = 'Done: the count comes from chat.list. Changed from the plan: nothing. Before and after, and the badge counting up.';
     const comment = d.tasks.commentWithFiles(ready, TERM, result, files);
     d.tasks.turnPush(ready, comment, result, TERM);
-    d.tasks.find(ready).review = { ready: true, land_by: ARCH, comment, at: iso(5), redo: 0, ok: false };
+    d.tasks.find(ready).review = {
+      ready: true,
+      land_by: ARCH,
+      comment,
+      at: iso(5),
+      redo: 0,
+      ok: false,
+      auto: false,
+      request: 'Show how many chats are unread on the sidebar.',
+      fresh_eyes: 'A sidebar of chats. Each row with unread messages has a count at its right end. It matches the request.',
+    };
     // its code: a commit on the agent's branch that names the task
     const file = (path: string, added: number, deleted: number, diff: string) => ({
       path,
