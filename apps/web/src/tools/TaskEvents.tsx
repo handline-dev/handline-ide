@@ -3,9 +3,9 @@ import { Face, Name } from '#src/ui/Face.tsx';
 // An Activity line's parts: its round mark, its hover row, a comment (the founder's open turn among them), and a change in words.
 import type { ActivityItem } from '@handline/app-core';
 import type { TaskDetail } from '@handline/client';
-import { addressText, isPerson, toldOf } from '@handline/app-core';
+import { addressText, isPerson, ownerOf, toldOf } from '@handline/app-core';
 import { useMe } from '@handline/app-react';
-import { useNameOf, useWrite } from '@handline/app-data';
+import { useDirectory, useNameOf, useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { confirm } from '#src/ui/modal.tsx';
@@ -153,7 +153,9 @@ export function CommentRow({
   const mine = isPerson(i.who, me);
   const toYou = !mine && ((!!i.to && isPerson(i.to, me)) || (!!i.turn && isPerson(i.turnTo ?? '', me)));
   // Whom the comment went to: whom the daemon told it to (its readers), never worked out here.
-  const told = mine ? toldOf(i, me) : [];
+  // A temp reads as its agent, so an agent and its temp told the same comment are one name.
+  const dir = useDirectory();
+  const told = mine ? [...new Set(toldOf(i, me).map((k) => ownerOf(dir, k)))] : [];
   const to = toYou ? ['you'] : i.to && !mine ? [i.to] : told;
   const [editing, setEditing] = useState(false);
   const edit = useWrite('task.comment.edit');
