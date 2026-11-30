@@ -816,10 +816,12 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	ins(5, bob, amy, "say")        // to another agent: a quiet line
 	ins(6, amy, bob, "say")        // another agent's word: not listed
 	ins(7, amy, bob, "task")       // another agent's task: a card
-	ins(8, temp, bob, "say")       // its temp's note: a quiet line
+	ins(8, temp, bob, "say")       // its temp's note: not in bob's chat
 	ins(9, "schedule", bob, "say") // on a schedule: listed
 	ins(10, "sys", bob, "say")     // the board's own: never
-	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 3), (1, 7)")
+	ins(11, bob, temp, "say")      // to its own temp: not in bob's chat
+	ins(12, temp, bob, "task")     // a task its temp hands back: not in bob's chat
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 3), (1, 7), (1, 12)")
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload, dedup_key) VALUES(4, 'p1', 'proposal_outcome', '{"proposal": 1, "request": 4}', 'proposal_outcome:4')`)
 	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
@@ -829,10 +831,10 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	for _, m := range got.(map[string]any)["messages"].([]any) {
 		ids = append(ids, m.(map[string]any)["id"].(int64))
 	}
-	if fmt.Sprint(ids) != "[9 8 7 5 2 1]" {
+	if fmt.Sprint(ids) != "[9 7 5 2 1]" {
 		t.Fatalf("bob's chat lists %v", ids)
 	}
-	for id := int64(1); id <= 10; id++ {
+	for id := int64(1); id <= 12; id++ {
 		listed, err := e.ChatLists(id, bob)
 		if err != nil || listed != slices.Contains(ids, id) {
 			t.Errorf("ChatLists(%d) = %v (%v), the page says %v", id, listed, err, slices.Contains(ids, id))
@@ -847,7 +849,7 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	if HasChat("gate") || HasChat("sys") || HasChat("schedule") || HasChat("p1") || !HasChat(bob) {
 		t.Fatal("only an agent has a chat")
 	}
-	// bob's own search finds what its chat lists and amy's word to it, each in the chat that lists it; never the board's
+	// bob's own search finds what its chat lists, amy's word to it and its temp's, each in the chat that lists it; never the board's
 	got, err = e.chatSearch(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Key: bob}}, map[string]any{"query": "x"})
 	if err != nil {
 		t.Fatal(err)
@@ -856,7 +858,7 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	for _, m := range got.(map[string]any)["messages"].([]any) {
 		where[m.(map[string]any)["id"].(int64)] = m.(map[string]any)["agent"].(string)
 	}
-	if fmt.Sprint(len(where)) != "7" || where[6] != amy || where[1] != bob || where[4] != "" || where[10] != "" {
+	if fmt.Sprint(len(where)) != "8" || where[6] != amy || where[8] != temp || where[12] != temp || where[1] != bob || where[4] != "" || where[10] != "" {
 		t.Fatalf("bob's search: %v", where)
 	}
 }

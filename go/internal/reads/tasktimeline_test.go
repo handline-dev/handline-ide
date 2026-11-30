@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 func TestATasksTimelineIsEverythingThatHappenedOnItInOrder(t *testing.T) {
@@ -194,5 +195,65 @@ func TestATasksTimelineHasItsTurnsAndSaysWhatTheDaemonDelivered(t *testing.T) {
 	want := []string{"request|p1 → " + bob + "|landed  a|queue|<nil>", "turn|" + bob + " → p1|now?|<nil>|push", "turn|p1 → " + bob + "||<nil>|pop"}
 	if fmt.Sprint(rows) != fmt.Sprint(want) {
 		t.Fatalf("got  %q\nwant %q", rows, want)
+	}
+}
+
+// A person's view of a task leaves out the talk between an agent and its own temps: the hiring handoff and the one back, the turns passed
+// between them and the requests that carry those, a temp's comment and the agent's comment that names only its temps, which its unread count leaves out too. The agent's comment
+// to the founder stays, as do a handoff and a turn to anyone else; an agent reads all of it.
+func TestAPersonsTaskViewLeavesOutTheTalkBetweenAnAgentAndItsTemps(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "ui", "")
+	addAgent(t, e, "temp", "")
+	addAgent(t, e, "amy", "")
+	ui, temp, amy := teamtest.Key(t, e.Home, "ui"), teamtest.Key(t, e.Home, "temp"), teamtest.Key(t, e.Home, "amy")
+	run(t, e, "UPDATE agents SET hired_from = ? WHERE 'a' || id = ?", ui, temp)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', ?, 'p1', 10)", ui)
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
+		"(1, 30, ?, ?, 'T1 is your turn, from temp: a', 'landed', 'task', 1), (2, 40, ?, ?, 'T1 is your turn again: a', 'landed', 'task', 1), "+
+		"(3, 45, ?, ?, 'a word to amy', 'landed', 'say', 1)", temp, ui, ui, temp, ui, amy)
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 2), (1, 3)")
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, ?, ?, 21), (2, 1, ?, 'from the temp', 22), "+
+		"(3, 1, ?, '<@p1> news', 23), (4, 1, ?, ?, 24), (5, 1, ?, 'a note to self', 25)",
+		ui, "<@"+temp+"> use my analysis", temp, ui, ui, "<@"+temp+"> <@p1> both", ui)
+	for _, ev := range []struct {
+		ts            int
+		who, kind, at string
+	}{
+		{20, "daemon", "task_handoff", fmt.Sprintf(`"from": %q, "to": %q, "note": "You are a temp of ui"`, ui, temp)},
+		{30, temp, "task_turn_push", fmt.Sprintf(`"to": %q, "ask": "Your temp asks the founder"`, ui)},
+		{40, ui, "task_turn_pop", fmt.Sprintf(`"agent": %q, "to": %q, "request_id": 2`, ui, temp)},
+		{50, temp, "task_handoff", fmt.Sprintf(`"from": %q, "to": %q, "note": "done, yours to report"`, temp, ui)},
+		{60, ui, "task_turn_push", `"to": "p1", "ask": "ship it?"`},
+		{70, ui, "task_handoff", fmt.Sprintf(`"from": %q, "to": %q, "note": "land it"`, ui, amy)},
+	} {
+		run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", ev.ts, ev.who, ev.kind, `{"task_id": 1, `+ev.at+`}`)
+	}
+	view := func(c *rpc.Conn) (rows []string, comments []any) {
+		got, err := e.taskGet(c, map[string]any{"task": json.Number("1")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range got.(map[string]any)["timeline"].([]any) {
+			m := r.(map[string]any)
+			rows = append(rows, fmt.Sprintf("%v %v", m["kind"], m["text"]))
+		}
+		for _, m := range got.(map[string]any)["comments"].([]any) {
+			comments = append(comments, m.(map[string]any)["id"])
+		}
+		return rows, comments
+	}
+	rows, comments := view(nil)
+	want := []string{"comment <@p1> news", "comment <@" + temp + "> <@p1> both", "comment a note to self", "request landed  a word to amy",
+		"turn ship it?", "handoff land it"}
+	if fmt.Sprint(rows) != fmt.Sprint(want) || fmt.Sprint(comments) != "[3 4 5]" {
+		t.Fatalf("the founder sees\n%q %v\nwant\n%q [3 4 5]", rows, comments, want)
+	}
+	if u, err := e.unreadOf(1); err != nil || u.n != 3 || u.first != 3 {
+		t.Fatalf("the founder's unread count: %+v %v, want the 3 comments it shows from comment 3", u, err)
+	}
+	if rows, comments = view(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Key: ui}}); len(rows) != 13 || len(comments) != 5 {
+		t.Fatalf("the agent sees %d rows and %d comments: %q", len(rows), len(comments), rows)
 	}
 }

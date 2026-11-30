@@ -71,19 +71,21 @@ const personKeys = "(SELECT 'p' || id FROM people)"
 
 // chatLists is the one rule for the requests agent's chat lists; its page, its live events, chat.locate and chat.search all follow it, and
 // the client only decides how a listed line looks. Listed: a person's words with it, either way, but not a person's task delivery (drawn
-// as its task card from the transcript); what it says to another agent; what another agent sends it only when it carries a task, or when
-// that agent is a temp of it; what it was sent on a schedule. Never the task board's own words (a proposal's outcome among them). Left out too: a notice the digest has listed (the digest line carries it) and a request that forwards a comment or a turn's
-// return (db.ForwardedSQL), which the task's page draws.
+// as its task card from the transcript); what it says to another agent; what another agent sends it only when it carries a task; what it
+// was sent on a schedule. Never the task board's own words (a proposal's outcome among them). Left out too: a notice the digest has listed
+// (the digest line carries it), a request that forwards a comment or a turn's return (db.ForwardedSQL), which the task's page draws, and
+// anything between it and its own temps, either way.
 func chatLists(agent string) (string, []any) {
 	carriesTask := "(kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = requests.id))"
 	other := "requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" + actor.Schedule + "')"
 	return "((" +
-		"(requester IN " + personKeys + " AND target = ? AND NOT " + carriesTask + ")" +
-		" OR (requester = ? AND target IN " + personKeys + ")" +
-		" OR (requester = ? AND target NOT IN " + personKeys + ")" +
-		" OR (target = ? AND " + other + " AND (" + carriesTask + " OR requester IN (SELECT 'a' || id FROM agents WHERE hired_from = ?)))" +
-		" OR (requester = '" + actor.Schedule + "' AND target = ?)" +
-		") AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + "))", []any{agent, agent, agent, agent, agent, agent}
+			"(requester IN " + personKeys + " AND target = ? AND NOT " + carriesTask + ")" +
+			" OR (requester = ? AND target IN " + personKeys + ")" +
+			" OR (requester = ? AND target NOT IN " + personKeys + ")" +
+			" OR (target = ? AND " + other + " AND " + carriesTask + ")" +
+			" OR (requester = '" + actor.Schedule + "' AND target = ?)" +
+			") AND NOT " + tempTalkSQL + " AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + "))",
+		[]any{agent, agent, agent, agent, agent, agent, agent, agent, agent}
 }
 
 // HasChat is whether n has a chat of its own: an agent, not a person and not the task board, the scheduler or the gate, which only send.

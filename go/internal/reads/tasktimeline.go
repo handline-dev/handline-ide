@@ -27,8 +27,9 @@ func seconds(v any) float64 {
 
 // taskTimeline is TaskDetail.timeline: the task's comments, handoffs (a request that carried one is that handoff's
 // row), the other requests linked to it (not a comment's tell, the ask a comment to the founder opens or a return that told a comment, which repeat the comment), the edits of its brief, its marks done, the notes it was sent back with, the lessons added on it and the commands its agents asked the founder to run while doing it, oldest first to the
-// fraction of a second. parts cuts a text at the images it names; a comment, a handoff, an edit and a reject row carry them.
-func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) []any) ([]any, error) {
+// fraction of a second. parts cuts a text at the images it names; a comment, a handoff, an edit and a reject row carry them. hide, for a
+// person's view, leaves out the handoffs, turns and requests between an agent and its own temps; comments come already filtered.
+func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) []any, hide tempTalk) ([]any, error) {
 	type entry struct {
 		at  float64
 		row map[string]any
@@ -82,6 +83,9 @@ func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) [
 		if r.str("requester") == db.NoticeRequester { // the board's own: a notice belongs to its chat, a delivery repeats the assign, handoff or turn row
 			continue
 		}
+		if hide.between(r.str("requester"), r.str("target")) {
+			continue
+		}
 		first := ""
 		if lines := textsafe.SplitLines(strings.TrimSpace(r.str("body"))); len(lines) > 0 {
 			first = lines[0]
@@ -100,6 +104,9 @@ func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) [
 			if p["at"] != nil {
 				at = seconds(p["at"])
 			}
+			if hide.between(text(p["from"]), text(p["to"])) {
+				continue
+			}
 			note, _ := p["note"].(string)
 			add(at, fmt.Sprintf("%v → %v", p["from"], p["to"]), "handoff", note, nil, nil, true)
 		case "edit_task":
@@ -115,6 +122,9 @@ func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) [
 			note, _ := p["note"].(string)
 			add(at, ev.str("agent"), "reject", note, nil, nil, true)
 		case "task_turn_push":
+			if hide.between(ev.str("agent"), text(p["to"])) {
+				continue
+			}
 			var comment any // the comment the turn was handed over with
 			if m, _ := rpc.AsInt(p["comment"]); m != 0 {
 				comment = m
@@ -122,7 +132,7 @@ func (e *Env) taskTimeline(tid int64, comments, reqs []row, parts func(string) [
 			add(at, fmt.Sprintf("%s → %s", ev.str("agent"), text(p["to"])), "turn", text(p["ask"]), comment, nil, false)
 			out[len(out)-1].row["turn"] = "push"
 		case "task_turn_pop":
-			if to := text(p["to"]); to != "" { // a stack cleared by an end or a draft gives the task to no one; a note is a comment's row
+			if to := text(p["to"]); to != "" && !hide.between(text(p["agent"]), to) { // a stack cleared by an end or a draft gives the task to no one; a note is a comment's row
 				add(at, fmt.Sprintf("%s → %s", text(p["agent"]), to), "turn", "", nil, nil, false)
 				out[len(out)-1].row["turn"] = "pop"
 			}

@@ -214,7 +214,7 @@ export type TaskDetail = Task & {
       fresh_eyes?: string;
     } | null;
   } & TaskLook)[];
-  /** What happened on the task as one list, oldest first: its comments, its handoffs (a handoff's note is its entry, not a second one), the requests linked to it, the edits of its brief, its marks done, each time it was sent back and the commands its agents asked the founder to run while doing it. Overlaps `events`, `comments`, `handoffs` and `deliveries`, which stay. */
+  /** What happened on the task as one list, oldest first: its comments, its handoffs (a handoff's note is its entry, not a second one), the requests linked to it, the edits of its brief, its marks done, each time it was sent back and the commands its agents asked the founder to run while doing it. Overlaps `events`, `comments`, `handoffs` and `deliveries`, which stay. A person's view, here and in `comments`, leaves out the talk between an agent and its own temps: a temp's comments, an agent's comment that names only its temps, and the handoffs, turns and requests between them. */
   timeline: {
     at: Timestamp;
     /** The author, or `from → to` for a handoff or a turn. */

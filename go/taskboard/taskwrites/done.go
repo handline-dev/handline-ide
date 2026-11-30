@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/requestref"
@@ -114,6 +115,9 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 					return nil, err
 				}
 				if t != nil && !t.ended() {
+					if err := tempDoneRefusal(tx, by, t); err != nil {
+						return nil, err
+					}
 					if err := mayCloseRefusal(tx, by, t); err != nil {
 						return nil, err
 					}
@@ -264,6 +268,20 @@ func lookUp(in DoneIn) *shaLook {
 		lk.commitFull, lk.commitOnBase, lk.commitWhy = commitIn(in.Repo, in.Commit, base)
 	}
 	return lk
+}
+
+// tempDoneRefusal refuses a temp's done of a task whose result goes to a person: the temp hands it to its agent, who reports.
+func tempDoneRefusal(tx *sql.Tx, by string, t *task) error {
+	from, err := paths.HiredFrom(tx, by)
+	if err != nil || from == "" {
+		return err
+	}
+	to, err := asker(tx, t)
+	if err != nil || !actor.IsPerson(t.Owner) && !actor.IsPerson(to) {
+		return err
+	}
+	return refusal(fmt.Sprintf("%s reports to %s only: hand T%d to it (hl task handoff T%d %s '<the result>'), and it reports to the founder",
+		addr.For(tx, by, by), addr.For(tx, by, from), t.ID, t.ID, addr.For(tx, by, from)))
 }
 
 // mayCloseRefusal refuses a done of t by who may not mark it done.

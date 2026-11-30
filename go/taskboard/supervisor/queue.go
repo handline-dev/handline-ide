@@ -127,9 +127,10 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 			continue
 		}
 		note := fmt.Sprintf("You are a temp of %s, given this while it is busy: you have its role, lessons and memory, not its conversation. "+
-			"Only %s speaks on this task while you hold it: what you write here (a comment, a turn, a say to the founder) goes to it alone, "+
-			"and it answers you or asks the founder for you. Your done or handoff is the task's report. You go idle once the task is over.",
-			addr.Ref(agent), addr.Ref(agent))
+			"You report to %s only: what you write on this task (a comment, a turn) goes to it alone, a say reaches it alone, "+
+			"and it answers you or asks the founder for you. When the founder asked for the task, hand it to %s with the result, and it reports; "+
+			"else your done is the report. You may still hand a branch to land, or work, to another agent. You go idle once the task is over.",
+			addr.Ref(agent), addr.Ref(agent), addr.Ref(agent))
 		if brief := briefOf(q, t); brief != t.Title {
 			note += "\n\n" + brief
 		}

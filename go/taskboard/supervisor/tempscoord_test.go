@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/attachments"
@@ -186,18 +188,54 @@ func TestTheAgentAnswersItsSeatWithAPass(t *testing.T) {
 	}
 }
 
-// A seat's word to the founder goes to its agent instead.
-func TestASeatsSayToTheFounderGoesToItsAgent(t *testing.T) {
+// A temp says nothing to anyone but its agent: to the founder or another agent it is refused with one line, and nothing is written.
+func TestATempSaysOnlyToItsAgent(t *testing.T) {
+	r, temps, _, _ := tempRig(t, false)
+	r.must(r.SweepTaskQueue(r.clock))
+	seat := temps.hired[0]
+	for _, to := range []string{actor.OwnerKey, r.k("carol")} {
+		out := r.say(SayVerbIn{Requester: seat, Target: to, Body: "Blue or red?"})
+		if out.OK || !strings.HasSuffix(out.Msg, " reports to lead only") {
+			t.Fatalf("a say to %s: %+v", to, out)
+		}
+	}
+	r.must(team.SetHiredFor(r.DB, seat, 0)) // idle, it is still a temp
+	if out := r.say(SayVerbIn{Requester: seat, Target: actor.OwnerKey, Body: "Blue or red?"}); out.OK {
+		t.Fatalf("an idle temp's say to the founder: %+v", out)
+	}
+	var n int
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE body LIKE '%Blue or red?%'").Scan(&n))
+	if n != 0 {
+		t.Fatalf("%d refused says were written", n)
+	}
+	if out := r.say(SayVerbIn{Requester: seat, Target: r.k("alice"), Body: "Blue or red?"}); !out.OK {
+		t.Fatalf("a say to its agent: %+v", out)
+	}
+}
+
+// A temp's done is refused on a task whose result goes to the founder (its owner, or whom it answers to); it hands it to its agent. On a
+// task an agent opened, its done closes it.
+func TestATempsDoneOnTheFoundersTaskIsRefused(t *testing.T) {
 	r, temps, _, second := tempRig(t, false)
 	r.must(r.SweepTaskQueue(r.clock))
-	out := r.say(SayVerbIn{Requester: temps.hired[0], Target: actor.OwnerKey, Body: "Blue or red?"})
-	if !out.OK {
-		t.Fatalf("%+v", out)
+	seat := temps.hired[0]
+	var owner string
+	r.must(r.DB.QueryRow("SELECT owner FROM tasks WHERE id = ?", second).Scan(&owner))
+	done := func(id string) string {
+		return fmt.Sprintf(`{"task":%d,"evidence":"fixed","request_id":%q}`, second, id)
 	}
-	said := r.says(r.k("alice"))
-	if len(said) == 0 || !strings.Contains(said[len(said)-1], fmt.Sprintf("Your temp on T%d writes to the founder; it reaches you only", second)) ||
-		!strings.Contains(said[len(said)-1], "\n\nBlue or red?\n\n") {
-		t.Fatalf("alice was told %q", said)
+	for i, set := range []string{"UPDATE tasks SET reporter = ? WHERE id = ?", "UPDATE tasks SET reporter = NULL, owner = ? WHERE id = ?"} {
+		_, err := r.DB.Exec(set, actor.OwnerKey, second)
+		r.must(err)
+		r.refusedCall(seat, "task.done", done(fmt.Sprint(i)), fmt.Sprintf("reports to lead only: hand T%d to it", second))
+	}
+	_, err := r.DB.Exec("UPDATE tasks SET owner = ? WHERE id = ?", owner, second)
+	r.must(err)
+	r.turnCall(seat, "task.done", done("ok"))
+	var at sql.NullInt64
+	r.must(r.DB.QueryRow("SELECT done_at FROM tasks WHERE id = ?", second).Scan(&at))
+	if !at.Valid {
+		t.Fatalf("T%d stays open after the temp's done on an agent's task", second)
 	}
 }
 

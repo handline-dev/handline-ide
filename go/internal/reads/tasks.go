@@ -944,6 +944,13 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	var hide tempTalk // a person's view leaves out the talk between an agent and its own temps
+	if !agent {
+		if hide, err = loadTempTalk(e.DB); err != nil {
+			return nil, err
+		}
+		comments = slices.DeleteFunc(comments, func(m row) bool { return hide.comment(m.str("author"), m.str("body")) })
+	}
 	ms := make([]any, len(comments))
 	for i, m := range comments {
 		if ms[i], err = commentJSON(e.DB, m, parts, images, agent); err != nil {
@@ -951,7 +958,7 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	task["comments"] = ms
-	if task["timeline"], err = e.taskTimeline(*tid, comments, reqs, parts); err != nil {
+	if task["timeline"], err = e.taskTimeline(*tid, comments, reqs, parts, hide); err != nil {
 		return nil, err
 	}
 	blockers, err := e.blockers(*tid)
