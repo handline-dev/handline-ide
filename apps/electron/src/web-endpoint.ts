@@ -7,7 +7,7 @@ import http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '#src/debug-lease.ts';
-import { sendKey, type KeyPage } from '#src/web-input.ts';
+import { sendKey, sendPress, type KeyPage } from '#src/web-input.ts';
 import { showable } from '#src/web-address.ts';
 
 type OnMessage = (event: unknown, method: string, params: unknown, sessionId?: string) => void;
@@ -81,6 +81,9 @@ export class PageEndpoints {
   private served = new Map<EndpointPage, Served>();
   private wss = new WebSocketServer({ noServer: true, maxPayload: 16 << 20 });
   private leases: DebugLeases;
+  /** The pages whose input is the agent's right now: set only around the page's own input calls, whose input events fire inside the
+   * call (sendInputEvent; insertText fires none). */
+  private agentInput = new Set<number>();
   constructor(d: { leases?: DebugLeases } = {}) {
     this.leases = d.leases ?? appLeases;
   }
@@ -98,12 +101,40 @@ export class PageEndpoints {
     return `http://127.0.0.1:${this.port}/${s.token.toString('hex')}`;
   }
 
+  /** Whether an input event the page fires now is the agent's, not the person's. */
+  acting(page: { id: number }): boolean {
+    return this.agentInput.has(page.id);
+  }
+
+  /** The page with each input call marked as the agent's while it runs. */
+  private marked(page: EndpointPage): KeyPage {
+    const mark = <T>(f: () => T): T => {
+      this.agentInput.add(page.id);
+      try {
+        return f();
+      } finally {
+        this.agentInput.delete(page.id);
+      }
+    };
+    return {
+      sendInputEvent: (e) => mark(() => page.sendInputEvent(e)),
+      insertText: (t) => mark(() => page.insertText(t)),
+      selectAll: () => page.selectAll(),
+      copy: () => page.copy(),
+      cut: () => page.cut(),
+      paste: () => page.paste(),
+      undo: () => page.undo(),
+      redo: () => page.redo(),
+    };
+  }
+
   /** Stops serving the page: its token no longer answers and its connections close. */
   drop(page: EndpointPage): void {
     const s = this.served.get(page);
     if (!s) return;
     this.served.delete(page);
-    this.closeSockets(page, s);
+    s.socket?.terminate(); // a close would wait on the agent's end; its queued commands end with command's own check
+    s.socket = null;
     if (!page.isDestroyed()) page.debugger.removeListener('detach', s.onDetach);
   }
 
@@ -190,7 +221,8 @@ export class PageEndpoints {
     }
     s.socket = ws;
     const onEvent: OnMessage = (_e, method, params, sessionId) => {
-      if (!sessionId && !HELD_EVENTS.has(method) && ws.readyState === ws.OPEN) ws.send(JSON.stringify({ method, params }));
+      if (!sessionId && !HELD_EVENTS.has(method) && s.socket === ws && ws.readyState === ws.OPEN)
+        ws.send(JSON.stringify({ method, params }));
     };
     page.debugger.on('message', onEvent);
     // Commands are carried out in the order they came: a key sent the page's own way would otherwise pass a command still running.
@@ -215,6 +247,7 @@ export class PageEndpoints {
     let reply: object;
     try {
       if (m.sessionId !== undefined) throw new Error('this endpoint has the page only');
+      if (this.served.get(s.page) !== s || s.socket !== ws) throw new Error('the page is no longer served here');
       if (!lease.held()) throw new Error("the page's developer tools took the page");
       reply = { id: m.id, result: (await this.run(s.page, m.method, params)) ?? {} };
     } catch (e) {
@@ -228,15 +261,17 @@ export class PageEndpoints {
     if (why) throw new Error(why);
     if (page.isDestroyed()) throw new Error('the page is gone');
     if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
-    if (method === 'Input.insertText') return page.insertText(typeof params.text === 'string' ? params.text : '');
+    const own = this.marked(page);
+    if (method === 'Input.insertText') return own.insertText(typeof params.text === 'string' ? params.text : '');
     if (method === 'Input.dispatchKeyEvent') {
-      if (!(await sendKey(page, params))) throw new Error('not a key this page can be sent');
+      if (!(await sendKey(own, params))) throw new Error('not a key this page can be sent');
       return;
     }
+    if (method === 'Input.dispatchMouseEvent' && sendPress(own, params)) return;
     return page.debugger.sendCommand(method, params);
   }
 
-  private closeSockets(page: EndpointPage, s = this.served.get(page)): void {
-    s?.socket?.close(1001, 'the page went away');
+  private closeSockets(page: EndpointPage): void {
+    this.served.get(page)?.socket?.close(1001, 'the page went away');
   }
 }

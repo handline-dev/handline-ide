@@ -33,6 +33,13 @@ export type ScreenNotice =
   | ({ kind: 'screen_holder' } & Notifications['screen_holder'])
   | ({ kind: 'screen_ended' } & Notifications['screen_ended']);
 
+/** A notice to the app that serves web tabs (webtab.serve), its method in `kind`. */
+export type WebTabNotice =
+  | ({ kind: 'webtab_open' } & Notifications['webtab_open'])
+  | ({ kind: 'webtab_close' } & Notifications['webtab_close'])
+  | ({ kind: 'webtab_user' } & Notifications['webtab_user'])
+  | ({ kind: 'webtab_look' } & Notifications['webtab_look']);
+
 export type Handler<T> = (value: T) => void;
 
 /** A call sent and not yet answered. */

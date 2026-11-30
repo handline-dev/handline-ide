@@ -1,34 +1,49 @@
 // The app window's web tabs, told to the daemon so an agent can drive one: each tab's address, title and the endpoint its page is
-// served on (web-endpoint.ts). The endpoint's token goes to the daemon only, which keeps it in memory; it is logged nowhere.
+// served on (web-endpoint.ts). The endpoint's token goes to the daemon only, which keeps it in memory; it is logged nowhere. The page
+// is served under a new token whenever the agent driving it changes, so an endpoint goes with the agent it was given to.
 import { randomUUID } from 'node:crypto';
-import type { Fail } from '@handline/app-core';
+import type { Fail, ShellWebTabNotice } from '@handline/app-core';
+import type { WebTabNotice } from '@handline/client';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';
+import { followPerson, type HoldPage } from '#src/web-hold.ts';
 
 type PageEvent = 'destroyed' | 'did-navigate' | 'did-navigate-in-page' | 'page-title-updated';
 /** The part of a web tab's page this follows. */
-export interface TabPage extends EndpointPage {
+export interface TabPage extends EndpointPage, HoldPage {
+  readonly id: number;
   hostWebContents: unknown;
   getType(): string;
   on(event: PageEvent, listener: () => void): unknown;
+  on(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
   removeListener(event: PageEvent, listener: () => void): unknown;
+  removeListener(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
 }
+type Method = 'webtab.set' | 'webtab.drop' | 'webtab.serve' | 'webtab.held' | 'webtab.continue';
 export interface WebTabsDeps {
   page(id: number): TabPage | null | undefined;
-  endpoints: { serve(page: TabPage): Promise<string>; drop(page: TabPage): void };
-  /** A write on the daemon; a failure is dropped: the next change or connect tells it again. */
-  call(method: 'webtab.set' | 'webtab.drop', params: Record<string, unknown>): Promise<unknown>;
+  endpoints: { serve(page: TabPage): Promise<string>; drop(page: TabPage): void; acting(page: { id: number }): boolean };
+  /** A write on the daemon. */
+  call(method: Method, params: Record<string, unknown>): Promise<unknown>;
+  /** Hands a daemon notice on to the app window (it opens, closes and marks its tabs). */
+  forward(notice: ShellWebTabNotice): void;
 }
 type Caller = Sender & { sender: unknown };
-type Held = { page: TabPage; endpoint: string; off: () => void };
+type Held = { page: TabPage; endpoint: string; off: () => void; open?: string };
 
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
+const rid = () => randomUUID();
 
 export class WebTabs {
   private tabs = new Map<string, Held>();
   /** Each tab's latest word from the window: a show waiting on its endpoint is dropped if a later word came meanwhile. */
   private said = new Map<string, { word: number; page: TabPage | null }>();
   private words = 0;
+  /** The agent driving each tab, as the daemon said (webtab_user). */
+  private users = new Map<string, string>();
+  /** The tabs the person holds: told to the daemon once, until Continue or the agent leaving the tab. */
+  private holds = new Set<string>();
+  private serving = false;
   private origin: string;
   private d: WebTabsDeps;
   constructor(origin: string, d: WebTabsDeps) {
@@ -36,10 +51,60 @@ export class WebTabs {
     this.d = d;
   }
 
-  /** The app window says which page shows a tab, or (id null) that the tab is gone. */
+  /** The app window says it opens, closes and marks tabs for agents: the daemon is told this connection serves them. */
+  ready(e: Caller): { ok: true } | Fail<'bad_request'> {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    this.serving = true;
+    void this.d.call('webtab.serve', { request_id: rid() }).catch(() => undefined);
+    return { ok: true };
+  }
+
+  /** The window is gone: no more tabs are opened for agents until a window is ready again. */
+  unready(): void {
+    this.serving = false;
+    void this.d.call('webtab.serve', { stop: true, request_id: rid() }).catch(() => undefined);
+  }
+
+  /** The daemon connection dropped: who drives which tab is said again on the next serve. */
+  forget(): void {
+    const driven = [...this.users.keys()];
+    this.users.clear();
+    this.holds.clear();
+    for (const tab of driven) void this.rotate(tab); // the agent's endpoint ends with the daemon's word that it has the tab
+  }
+
+  /** The window's Continue on a tab the person paused: the agent may act again. */
+  async resume(e: Caller, arg: unknown): Promise<{ ok: true } | Fail<'bad_request'>> {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    const tab = (arg as { tab?: unknown } | null)?.tab;
+    if (typeof tab !== 'string' || !tab) return bad('tab is a name');
+    try {
+      await this.d.call('webtab.continue', { tab, request_id: rid() });
+      this.holds.delete(tab);
+      return { ok: true };
+    } catch (err) {
+      return bad(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** A daemon notice: the driving agent is kept (a change serves the page anew), and every notice goes on to the window. */
+  notice(n: WebTabNotice): void {
+    if (n.kind === 'webtab_user') {
+      const was = this.users.get(n.tab) ?? null;
+      if (n.agent) this.users.set(n.tab, n.agent);
+      else this.users.delete(n.tab);
+      if (was !== n.agent) {
+        this.holds.delete(n.tab);
+        void this.rotate(n.tab);
+      }
+    }
+    this.d.forward(n);
+  }
+
+  /** The app window says which page shows a tab, or (id null) that the tab is gone; open names the agent's ask it answers. */
   async show(e: Caller, arg: unknown): Promise<{ ok: true } | Fail<'bad_request'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    const { tab, id } = (arg ?? {}) as { tab?: unknown; id?: unknown };
+    const { tab, id, open } = (arg ?? {}) as { tab?: unknown; id?: unknown; open?: unknown };
     if (typeof tab !== 'string' || !tab) return bad('tab is a name');
     if (id === null) {
       this.said.delete(tab);
@@ -61,6 +126,18 @@ export class WebTabs {
       if (!kept || page.isDestroyed()) this.d.endpoints.drop(page);
       return { ok: true };
     }
+    this.tabs.set(tab, { page, endpoint, off: this.follow(tab, page), ...(typeof open === 'string' && open ? { open } : {}) });
+    this.tell(tab);
+    return { ok: true };
+  }
+
+  /** Tells the daemon every tab again, and that this connection serves them: on each connect, a restarted daemon knowing none. */
+  tellAll(): void {
+    if (this.serving) void this.d.call('webtab.serve', { request_id: rid() }).catch(() => undefined);
+    for (const tab of this.tabs.keys()) this.tell(tab);
+  }
+
+  private follow(tab: string, page: TabPage): () => void {
     const tell = () => this.tell(tab);
     const gone = () => {
       this.said.delete(tab);
@@ -69,25 +146,53 @@ export class WebTabs {
     const events: PageEvent[] = ['did-navigate', 'did-navigate-in-page', 'page-title-updated'];
     for (const ev of events) page.on(ev, tell);
     page.on('destroyed', gone);
-    const off = () => {
+    const person = followPerson(tab, page, {
+      acting: (p) => this.d.endpoints.acting(p),
+      driven: (t) => this.users.has(t),
+      isHeld: (t) => this.holds.has(t),
+      held: (t) => {
+        this.holds.add(t);
+        this.d.forward({ kind: 'webtab_held', tab: t });
+        // not told: the person's next press or key tells it
+        void this.d.call('webtab.held', { tab: t, request_id: rid() }).catch(() => this.holds.delete(t));
+        void this.rotate(t); // the agent's connection to the page ends: nothing of it runs while the person has it
+      },
+    });
+    return () => {
+      person();
       if (page.isDestroyed()) return;
       for (const ev of events) page.removeListener(ev, tell);
       page.removeListener('destroyed', gone);
     };
-    this.tabs.set(tab, { page, endpoint, off });
-    this.tell(tab);
-    return { ok: true };
   }
 
-  /** Tells the daemon every tab again: on each connect, a restarted daemon knowing none. */
-  tellAll(): void {
-    for (const tab of this.tabs.keys()) this.tell(tab);
+  /** Serves the tab's page under a new token and tells it: the old endpoint answers no more. */
+  private async rotate(tab: string): Promise<void> {
+    const h = this.tabs.get(tab);
+    if (!h || h.page.isDestroyed()) return;
+    this.d.endpoints.drop(h.page);
+    const endpoint = await this.d.endpoints.serve(h.page);
+    if (this.tabs.get(tab) !== h || h.page.isDestroyed()) {
+      if (!h.page.isDestroyed() && ![...this.tabs.values()].some((x) => x.page === h.page)) this.d.endpoints.drop(h.page);
+      return;
+    }
+    h.endpoint = endpoint;
+    this.tell(tab);
   }
 
   private tell(tab: string): void {
     const h = this.tabs.get(tab);
     if (!h || h.page.isDestroyed()) return;
-    const params = { tab, url: h.page.getURL(), title: h.page.getTitle(), endpoint: h.endpoint, request_id: randomUUID() };
+    const open = h.open;
+    delete h.open;
+    const params = {
+      tab,
+      url: h.page.getURL(),
+      title: h.page.getTitle(),
+      endpoint: h.endpoint,
+      request_id: rid(),
+      ...(open ? { open } : {}),
+    };
     void this.d.call('webtab.set', params).catch(() => undefined);
   }
 
@@ -95,8 +200,10 @@ export class WebTabs {
     const h = this.tabs.get(tab);
     if (!h) return;
     this.tabs.delete(tab);
+    this.users.delete(tab);
+    this.holds.delete(tab);
     h.off();
     this.d.endpoints.drop(h.page);
-    void this.d.call('webtab.drop', { tab, request_id: randomUUID() }).catch(() => undefined);
+    void this.d.call('webtab.drop', { tab, request_id: rid() }).catch(() => undefined);
   }
 }

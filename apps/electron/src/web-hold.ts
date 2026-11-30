@@ -1,0 +1,49 @@
+// The person's own click or key in a web tab's page an agent drives: it pauses the agent (webtab.held) until they press Continue. The
+// agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), set only around the page's own input calls.
+
+/** Puts the focused field in the page's record of password fields a person typed into, which Continue empties (the daemon's
+ * emptyTyped, go/internal/browser/cast.go, reads the same record). */
+export const MARK_TYPED = `(() => {
+	const el = document.activeElement;
+	if (!el || el.tagName !== "INPUT" || el.type !== "password") return;
+	const s = window[Symbol.for("typedPasswords")] ||= new Set();
+	if (s.has(el)) return;
+	s.add(el);
+	if (el.form) el.form.addEventListener("submit", () => s.delete(el), {once: true});
+})()`;
+
+export interface HoldPage {
+  readonly id: number;
+  isDestroyed(): boolean;
+  executeJavaScript(code: string): Promise<unknown>;
+  on(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
+  removeListener(event: 'before-input-event' | 'before-mouse-event', listener: (e: unknown, input: { type: string }) => void): unknown;
+}
+
+export interface HoldDeps {
+  acting(page: { id: number }): boolean;
+  /** Whether an agent drives the tab now (webtab_user), and whether the person holds it already. */
+  driven(tab: string): boolean;
+  isHeld(tab: string): boolean;
+  /** The person took the tab: told once, until Continue or the agent leaving it. */
+  held(tab: string): void;
+}
+
+/** Follows the person's presses and keys on tab's page; answers what stops following. A key of theirs marks the password field it
+ * lands in, driven or not, so a tab an agent takes later is emptied of it too (the main frame's fields only). */
+export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => void {
+  const person = (key: boolean) => {
+    if (d.acting(page)) return;
+    if (key) void page.executeJavaScript(MARK_TYPED).catch(() => undefined);
+    if (d.driven(tab) && !d.isHeld(tab)) d.held(tab);
+  };
+  const onKey = (_e: unknown, input: { type: string }) => input.type === 'keyDown' && person(true);
+  const onMouse = (_e: unknown, input: { type: string }) => input.type === 'mouseDown' && person(false);
+  page.on('before-input-event', onKey);
+  page.on('before-mouse-event', onMouse);
+  return () => {
+    if (page.isDestroyed()) return;
+    page.removeListener('before-input-event', onKey);
+    page.removeListener('before-mouse-event', onMouse);
+  };
+}

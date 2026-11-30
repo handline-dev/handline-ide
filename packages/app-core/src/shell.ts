@@ -1,8 +1,12 @@
 // The surface between the web app and the desktop shell (docs/electron-bridge.md): its types and the settings keys the page may set.
 // Pure, no DOM: the shell's preload and the web app both import it.
 
-import type { Methods, SettingsChanges } from '@handline/client';
+import type { Methods, SettingsChanges, WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
+
+/** A daemon notice to the app that serves web tabs, or the shell's own word that the person took a tab an agent drives (its
+ * paused bar shows until webTabContinue). */
+export type ShellWebTabNotice = WebTabNotice | { kind: 'webtab_held'; tab: string };
 
 /** The settings the Settings page and the status bar's resource area edit, the only keys the shell sets on its behalf (the other daemon settings are not the page's to change). */
 export const PAGE_SETTINGS = [
@@ -138,7 +142,14 @@ export interface ShellApi {
   cancelPick?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Which <webview> page shows a web tab, by its getWebContentsId(), or null once the tab's page is gone: the shell serves the page to
    * the agents' browser client and tells the daemon. */
-  webTab?(a: { tab: string; id: number | null }): Promise<{ ok: true } | Fail<'bad_request'>>;
+  webTab?(a: { tab: string; id: number | null; open?: string }): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** The window opens, closes and marks web tabs for agents: the shell tells the daemon, which may then ask for one (onWebTabNotice).
+   * A tab opened for webtab_open is shown with webTab and that notice's open. */
+  webTabsReady?(): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** The daemon's notices to the app that serves web tabs: open one for an agent, close one, the agent driving one, where it looks. */
+  onWebTabNotice?(cb: (n: ShellWebTabNotice) => void): () => void;
+  /** The person's Continue on a web tab their click or key paused: its agent may act again. */
+  webTabContinue?(a: { tab: string }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The booted iOS simulators and the Android devices adb sees, and whether idb is installed (a simulator is driven through it). */
   deviceList?(): Promise<
     { ok: true; devices: { kind: 'android' | 'ios'; id: string; name: string }[]; idb: boolean } | Fail<'bad_request' | 'unavailable'>

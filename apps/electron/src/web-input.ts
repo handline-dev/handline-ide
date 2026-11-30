@@ -4,7 +4,7 @@
 
 /** The part of a page (Electron's WebContents) the agent's keys use. */
 export interface KeyPage {
-  sendInputEvent(e: { type: 'keyDown' | 'char' | 'keyUp'; keyCode: string; modifiers?: Modifier[] }): void;
+  sendInputEvent(e: KeyEvent | MouseEvent): void;
   insertText(text: string): Promise<void>;
   selectAll(): void;
   copy(): void;
@@ -13,7 +13,16 @@ export interface KeyPage {
   undo(): void;
   redo(): void;
 }
-type Modifier = 'alt' | 'control' | 'meta' | 'shift';
+type Modifier = 'alt' | 'control' | 'meta' | 'shift' | 'leftbuttondown' | 'middlebuttondown' | 'rightbuttondown';
+type KeyEvent = { type: 'keyDown' | 'char' | 'keyUp'; keyCode: string; modifiers?: Modifier[] };
+type MouseEvent = {
+  type: 'mouseDown' | 'mouseUp';
+  x: number;
+  y: number;
+  button: 'left' | 'middle' | 'right';
+  clickCount: number;
+  modifiers?: Modifier[];
+};
 
 /** DevTools' modifier bits. */
 const BITS: [number, Modifier][] = [
@@ -67,6 +76,31 @@ export async function sendKey(page: KeyPage, p: Record<string, unknown>): Promis
   // DevTools types the text of a keyDown with it; Electron's keyDown types nothing on its own.
   if (type === 'keyDown' && long) await page.insertText(text);
   else if (type === 'keyDown' && text) page.sendInputEvent({ type: 'char', keyCode: charCode(text, keyCode), modifiers });
+  return true;
+}
+
+const BUTTONS = ['left', 'middle', 'right'] as const;
+
+/** Input.dispatchMouseEvent's press or release, carried out on the page as the person's own comes; false for any other mouse event,
+ * which goes to DevTools: only a press tells the person's input from the agent's. A press it cannot send this way throws: over
+ * DevTools it would read as the person's. */
+export function sendPress(page: KeyPage, p: Record<string, unknown>): boolean {
+  const type = p.type === 'mousePressed' ? 'mouseDown' : p.type === 'mouseReleased' ? 'mouseUp' : null;
+  if (!type) return false;
+  const button = BUTTONS.find((b) => b === p.button);
+  if (!button || typeof p.x !== 'number' || typeof p.y !== 'number')
+    throw new Error('a press is of the left, middle or right button at x, y');
+  const clickCount = typeof p.clickCount === 'number' ? p.clickCount : 1;
+  // the button held down, from which the page reads the event's buttons; a release holds none
+  const down: Modifier[] = type === 'mouseDown' ? [`${button}buttondown` as Modifier] : [];
+  page.sendInputEvent({
+    type,
+    x: Math.round(p.x),
+    y: Math.round(p.y),
+    button,
+    clickCount,
+    modifiers: [...modifiersOf(p.modifiers), ...down],
+  });
   return true;
 }
 

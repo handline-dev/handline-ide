@@ -90,11 +90,28 @@ export function handlePreview(origin: string, client: DaemonClient): void {
   ipcMain.handle(CHANNELS.capturePreview, (e, id) => capturePage(e, origin, id));
   ipcMain.handle(CHANNELS.pickElement, (e, id) => picker.pick(e, id));
   ipcMain.handle(CHANNELS.cancelPick, (e, id) => picker.cancel(e, id));
+  let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
   const tabs = new WebTabs(origin, {
     page: (id) => webContents.fromId(id),
     endpoints: new PageEndpoints(),
     call: (method, params) => client.call(method, params as never),
+    forward: (n) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n)),
   });
   ipcMain.handle(CHANNELS.webTab, (e, arg) => tabs.show(e, arg));
-  client.onState((st) => st === 'open' && tabs.tellAll());
+  ipcMain.handle(CHANNELS.webTabsReady, (e) => {
+    const said = tabs.ready(e);
+    if (said.ok && window !== e.sender) {
+      window = e.sender;
+      const w = e.sender;
+      w.once('destroyed', () => {
+        if (window !== w) return;
+        window = null;
+        tabs.unready();
+      });
+    }
+    return said;
+  });
+  ipcMain.handle(CHANNELS.webTabContinue, (e, arg) => tabs.resume(e, arg));
+  client.webTab.add((n) => tabs.notice(n));
+  client.onState((st) => (st === 'open' ? tabs.tellAll() : tabs.forget()));
 }

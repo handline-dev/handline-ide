@@ -1,5 +1,5 @@
 // window.handline as the page sees it, made from the preload's ipcRenderer (docs/electron-bridge.md). Calls return a result and never throw.
-import type { NavigateTo, ShellApi, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core';
+import type { NavigateTo, ShellApi, ShellWebTabNotice, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core';
 import { CHANNELS } from '#src/bridge.ts';
 
 export interface Ipc {
@@ -32,6 +32,8 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     lastWhy = typeof why === 'string' ? why : null;
     tokenListeners.forEach((f) => f(t, lastWhy));
   });
+  const webTabListeners = new Set<(n: ShellWebTabNotice) => void>();
+  ipc.on(CHANNELS.webTabNotice, (_e, n) => webTabListeners.forEach((f) => f(n as ShellWebTabNotice)));
   const call = async <R>(channel: string, arg?: unknown): Promise<R> => {
     try {
       return (await ipc.invoke(channel, arg)) as R;
@@ -65,6 +67,12 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     pickElement: (id) => call(CHANNELS.pickElement, id),
     cancelPick: (id) => call(CHANNELS.cancelPick, id),
     webTab: (a) => call(CHANNELS.webTab, a),
+    webTabsReady: () => call(CHANNELS.webTabsReady),
+    webTabContinue: (a) => call(CHANNELS.webTabContinue, a),
+    onWebTabNotice(cb) {
+      webTabListeners.add(cb);
+      return () => void webTabListeners.delete(cb);
+    },
     deviceShot: (a) => call(CHANNELS.deviceShot, a),
     deviceTap: (a) => call(CHANNELS.deviceTap, a),
     deviceList: () => call(CHANNELS.deviceList),

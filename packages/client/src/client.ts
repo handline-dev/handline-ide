@@ -15,10 +15,11 @@ import { BytesChannel } from '#src/bytes-channel.ts';
 import { toBase64 } from '#src/byte-terminal-view.ts';
 import { applyNotice, TerminalView } from '#src/terminal-view.ts';
 import { Listeners } from '#src/listeners.ts';
+import { emitKinded } from '#src/kinded.ts';
 import { attachLater, prependRows, snapshotOf } from '#src/text-attach.ts';
 import { belowFloor } from '#src/master.ts';
 import type { CallParams, ClientOptions, ConnectionState, DocNotice, Handler, HelloResult, Pending } from '#src/client-options.ts';
-import type { ScreenNotice } from '#src/client-options.ts';
+import type { ScreenNotice, WebTabNotice } from '#src/client-options.ts';
 
 export type { CallParams, ClientOptions, ConnectionState, HelloResult } from '#src/client-options.ts';
 
@@ -42,6 +43,8 @@ export class DaemonClient {
   private docHandlers = new Listeners<DocNotice>();
   /** Notices of the screen sources this connection watches (screen.attach). */
   readonly screen = new Listeners<ScreenNotice>();
+  /** Notices to the app that serves web tabs (webtab.serve on this connection). */
+  readonly webTab = new Listeners<WebTabNotice>();
   private gapHandlers = new Listeners<Notifications['gap']>();
   private resumeHandlers = new Listeners<Resumed>();
   private wasOpen = false; // the next connection is a reconnect
@@ -338,10 +341,6 @@ export class DaemonClient {
         this.eventHandlers.emit(e);
         break;
       }
-      case 'doc_changed':
-      case 'doc_closed':
-        this.docHandlers.emit({ kind: method, ...(params as object) } as DocNotice);
-        break;
       case 'gap': {
         const g = params as Notifications['gap'];
         this.cursor = g.cursor;
@@ -364,7 +363,7 @@ export class DaemonClient {
         break;
       }
       default:
-        if (method.startsWith('screen_')) this.screen.emit({ kind: method, ...(params as object) } as ScreenNotice);
+        emitKinded(method, params, { doc_: this.docHandlers, screen_: this.screen, webtab_: this.webTab });
     }
   }
 

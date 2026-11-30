@@ -196,6 +196,32 @@ test('a reload is the page’s own, and keys and text go to the page’s own inp
   c.ws.close();
 });
 
+test('a mouse press is the page’s own input, marked as the agent’s while it is sent; a move goes over DevTools', async (t) => {
+  const { endpoints, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  const marks: boolean[] = [];
+  const send = f.page.sendInputEvent;
+  f.page.sendInputEvent = (e) => (marks.push(endpoints.acting(f.page)), send(e));
+  const c = await connect(ws);
+  await c.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 10.4, y: 20, button: 'left', clickCount: 1, modifiers: 4 });
+  await c.call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 10.4, y: 20, button: 'left', clickCount: 1 });
+  await c.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 2 });
+  assert.deepEqual(f.input, [
+    { type: 'mouseDown', x: 10, y: 20, button: 'left', clickCount: 1, modifiers: ['meta', 'leftbuttondown'] },
+    { type: 'mouseUp', x: 10, y: 20, button: 'left', clickCount: 1, modifiers: [] },
+  ]);
+  assert.deepEqual(marks, [true, true]);
+  const odd = await c.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1, y: 2, button: 'back' });
+  assert.match(
+    odd.error?.message ?? '',
+    /left, middle or right/,
+    'a press it cannot send as the page’s own is refused, not sent over DevTools',
+  );
+  assert.equal(endpoints.acting(f.page), false, 'no mark is left after the call');
+  assert.deepEqual(f.sent, ['Input.dispatchMouseEvent']);
+  c.ws.close();
+});
+
 test('the debugger is leased: the endpoint and the pick share one attach, and the last to let go detaches', async (t) => {
   const { endpoints, leases, f, ws } = await served();
   t.after(() => endpoints.stop());
@@ -224,6 +250,29 @@ test('a lease from before the developer tools took the page gives back nothing o
   assert.deepEqual([f.s.attached, f.s.attaches, f.s.detaches, leases.count(f.page), pick.held()], [true, 2, 0, 1, true]);
   pick.give();
   assert.deepEqual([f.s.attached, f.listeners('detach')], [false, 0]);
+});
+
+test('a page taken away runs nothing more of the connection it had, even a command already queued or a client that will not close', async (t) => {
+  const { endpoints, f, ws } = await served();
+  t.after(() => endpoints.stop());
+  const c = await connect(ws);
+  let go = () => {};
+  const first = new Promise<void>((r) => (go = r));
+  const send = f.page.debugger.sendCommand;
+  f.page.debugger.sendCommand = async (m, p) => {
+    const answer = await send(m, p);
+    if (f.sent.length === 1) await first;
+    return answer;
+  };
+  void c.call('Runtime.enable');
+  void c.call('Runtime.evaluate', { expression: 'document.activeElement.value' });
+  while (!f.sent.length) await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => setTimeout(r, 50)); // the second command is queued behind the first
+  endpoints.drop(f.page);
+  await c.closed;
+  go();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(f.sent, ['Runtime.enable']);
 });
 
 test('opening the page’s developer tools ends the connection; with them open a new one is closed at once', async (t) => {
