@@ -83,7 +83,7 @@ test('chatView draws only what both sources have read, and no head of system lin
   const items = [item(10, '2026-01-02T12:00:00Z'), item(11, '2026-01-03T12:00:00Z')];
   const s = { messages, items, moreMessages: false, moreItems: true };
   assert.equal(coverage(s), '2026-01-02T12:00:00Z');
-  const v = chatView(s, 'mine', 'b');
+  const v = chatView(s, 'b');
   assert.deepEqual(
     v.entries.map((e) => e.id),
     [10, 3, 11],
@@ -95,7 +95,6 @@ test('chatView draws only what both sources have read, and no head of system lin
 test('chatView draws everything when both sources reached the start', () => {
   const v = chatView(
     { messages: [msg(1, '2026-01-01T10:00:00Z')], items: [item(2, '2026-01-02T10:00:00Z')], moreMessages: false, moreItems: false },
-    'mine',
     'b',
   );
   assert.equal(v.entries.length, 2);

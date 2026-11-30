@@ -24,7 +24,6 @@ export function coverage(s: ChatSource): string | null {
 /** The entries to draw, oldest first, and whether older ones are still to be read above them. */
 export function chatView(
   s: ChatSource,
-  scope: 'mine' | 'all',
   agent: string,
   asked: readonly Proposal[] = [],
   steps = false,
@@ -34,7 +33,6 @@ export function chatView(
   const entries = timeline(
     s.messages.filter((m) => drawn(m.at)),
     s.items.filter((i) => drawn(i.at)),
-    scope,
     agent,
     asked.filter((p) => drawn(p.created)),
     steps,

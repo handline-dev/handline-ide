@@ -12,11 +12,10 @@ export type TimelineEntry =
 const isToolStep = (i: TranscriptItem) =>
   i.kind === 'tool' || i.kind === 'thinking' || (i.kind === 'prompt' && i.prompt?.kind === 'permission');
 
-/** Everything on screen for one agent, oldest first: the messages its chat lists (the daemon decides which) and the agent's transcript by time. In the agent's own chat (`mine`) no tool line is shown: it stays on the Activity tab. */
+/** Everything on screen for one agent, oldest first: the messages its chat lists (the daemon decides which) and the agent's transcript by time. No tool line is shown unless `steps`: it stays on the Activity tab. */
 export function timeline(
   messages: ChatMessage[],
   items: TranscriptItem[],
-  scope: 'mine' | 'all' = 'mine',
   agent?: string,
   asked: readonly Proposal[] = [],
   /** Keep tool steps in the agent's own chat too, for foldTurns. */
@@ -30,9 +29,8 @@ export function timeline(
       .filter(
         (i) =>
           !(
-            scope === 'mine' &&
-            ((!steps && isToolStep(i)) ||
-              (agent && i.task_event && i.task_event.event !== 'unblocked' && i.task_event.who !== agent && i.task_event.who !== 'human'))
+            (!steps && isToolStep(i)) ||
+            (agent && i.task_event && i.task_event.event !== 'unblocked' && i.task_event.who !== agent && i.task_event.who !== 'human')
           ),
       )
       .map((i): TimelineEntry => ({ kind: 'item', at: i.at, id: i.id, item: i })),

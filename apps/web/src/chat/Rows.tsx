@@ -38,7 +38,7 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   // A command it asked the person to run stays where it was asked, Run and Deny on it until answered, then how it ended.
   const proposals = useProposals().data?.proposals;
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
-  const view = chatView(source, 'mine', agent, runs, true);
+  const view = chatView(source, agent, runs, true);
   const { entries, bash } = foldBash(view.entries);
   const tasked = onePerTask(taskRuns(foldTurns(entries.map(askAsStep)), agent, me, nameOf, live));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
