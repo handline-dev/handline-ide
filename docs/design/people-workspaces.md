@@ -85,6 +85,9 @@ every key through them. Routes and tab ids use keys, so open tabs survive a rena
 | `land_by` | the one agent that may push to a repo's default branch |
 | `land_check` | a command that must pass before such a push |
 
+The owner sets them (`workspace.rule.set`). An agent asks with `hl propose rules <workspace|machine> <key>=<value> ...`; the owner's
+approve sets every pair, or none.
+
 The land guard is advisory: the PreToolUse hook reads a Bash `git push` that updates the default branch and runs `land_check` in the
 agent's folder first. It does not see a push wrapped in a script or another way to land, and lets the push through when the daemon
 does not answer.

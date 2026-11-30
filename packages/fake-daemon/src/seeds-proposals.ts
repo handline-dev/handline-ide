@@ -90,6 +90,16 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       asked: { sets: { kind: 'host', value: 'pypi.org' } },
       reason: 'The audit tests install their Python linters from PyPI.',
     });
+    const ws = d.spaces.list()[0]!.key;
+    book.raise({
+      id: 913,
+      kind: 'rules',
+      agent: ws,
+      title: `rules <@${ws}>`,
+      diff: `land_by: (none) -> @architect\nland_check: (none) -> hl land check`,
+      reason: 'One agent lands, and a screen change lands only with your OK.',
+      requested_by: ARCH,
+    });
   },
 
   /** A context change with its file before and after, and a bundle whose steps each carry their change. */

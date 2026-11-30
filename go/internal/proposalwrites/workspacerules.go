@@ -2,12 +2,16 @@ package proposalwrites
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -27,51 +31,76 @@ func (e *Env) workspaceRuleSet(c *rpc.Conn, params map[string]any) (any, error) 
 	if !has {
 		return nil, rpc.BadRequestError("value is the rule's value, or null to clear it", "value", rpc.InvalidParams)
 	}
-	if !team.IsRuleKey(key) {
-		return nil, rpc.BadRequestError(team.NotARule(key).Error(), "key", rpc.InvalidParams)
-	}
-	var value any
-	if raw != nil {
-		var err error
-		if value, err = team.ParseRule(key, raw); err != nil {
-			return nil, rpc.BadRequestError(err.Error(), "value", rpc.InvalidParams)
-		}
-	}
-	if err := e.ruleNamesKnown(key, value); err != nil {
+	value, field, why, err := e.ruleValue(e.DB, ws, key, raw)
+	if err != nil {
 		return nil, err
+	}
+	if why != "" {
+		return nil, rpc.BadRequestError(why, field, rpc.InvalidParams)
 	}
 	by := c.Caller.Actor()
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		if ws != team.MachineRules {
-			var there bool
-			if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = ?)", ws).Scan(&there); err != nil {
+			if there, err := workspaceThere(tx, ws); err != nil {
 				return nil, err
 			} else if !there {
 				return nil, rpc.NotFoundError(where + " is gone")
 			}
 		}
-		if value == nil {
-			if err := team.ClearRule(tx, ws, key); err != nil {
-				return nil, err
-			}
-			return map[string]any{"accepted": true, "said": fmt.Sprintf("%s: %s cleared", where, key)}, nil
-		}
-		if err := team.SetRule(tx, ws, key, value, by, time.Now().Unix()); err != nil {
+		if err := putRule(tx, ws, key, value, by); err != nil {
 			return nil, err
 		}
-		return map[string]any{"accepted": true, "said": fmt.Sprintf("%s: %s set", where, key)}, nil
+		done := "set"
+		if value == nil {
+			done = "cleared"
+		}
+		return map[string]any{"accepted": true, "said": fmt.Sprintf("%s: %s %s", where, key, done)}, nil
 	})
 }
 
-// ruleNamesKnown refuses an account no login has.
-func (e *Env) ruleNamesKnown(key string, value any) error {
-	if key == team.RuleAccounts && value != nil {
+// putRule keeps value (from ruleValue) as key's on workspace ws, set by by; nil clears it.
+func putRule(tx *sql.Tx, ws int64, key string, value any, by string) error {
+	if value == nil {
+		return team.ClearRule(tx, ws, key)
+	}
+	return team.SetRule(tx, ws, key, value, by, time.Now().Unix())
+}
+
+func workspaceThere(q db.Q, ws int64) (there bool, err error) {
+	err = q.QueryRow("SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = ?)", ws).Scan(&there)
+	return there, err
+}
+
+// ruleValue is raw as the value key is kept with on workspace ws (a land_by as the agent's key), nil for a nil raw; or why it cannot be,
+// and whether the key or the value is at fault.
+func (e *Env) ruleValue(q db.Q, ws int64, key string, raw any) (value any, field, why string, err error) {
+	if !team.IsRuleKey(key) {
+		return nil, "key", team.NotARule(key).Error(), nil
+	}
+	if raw == nil {
+		return nil, "", "", nil
+	}
+	value, bad := team.ParseRule(key, raw)
+	if bad != nil {
+		return nil, "value", bad.Error(), nil
+	}
+	switch {
+	case key == team.RuleAccounts:
 		have := paths.ListAccounts(e.Home)
 		for _, a := range value.([]string) {
 			if !slices.Contains(have, a) {
-				return rpc.BadRequestError(fmt.Sprintf("no account %s (%s)", a, strings.Join(have, ", ")), "value", rpc.InvalidParams)
+				return nil, "value", fmt.Sprintf("no account %s (%s)", a, strings.Join(have, ", ")), nil
 			}
 		}
+	case key == team.RuleLandBy && value != "":
+		who := value.(string)
+		k, err := addr.Resolve(q, addr.Who{Workspace: ws}, who)
+		if _, refused := errors.AsType[*addr.Refusal](err); refused || (err == nil && actor.KindOf(k) != actor.Agent) {
+			return nil, "value", "no agent " + who, nil
+		} else if err != nil {
+			return nil, "", "", err
+		}
+		value = k
 	}
-	return nil
+	return value, "", "", nil
 }

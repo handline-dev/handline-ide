@@ -233,6 +233,27 @@ func changeLines(it flat) []string {
 	case "sandbox":
 		_, v := it.sets()
 		return []string{team.SandboxEntry{Kind: v["kind"], Value: v["value"]}.Phrase()}
+	case "rules":
+		keys, vals := it.sets()
+		out := make([]string, len(keys))
+		ref := func(k, v string) string { // land_by is kept as the agent's key
+			if k == team.RuleLandBy {
+				who, tail := strings.CutSuffix(v, team.FromMachine)
+				v = addr.Ref(who)
+				if tail {
+					v += team.FromMachine
+				}
+			}
+			return orStr(v, "(none)")
+		}
+		for i, k := range keys {
+			then := vals[k] // of a set; a clear says what it leaves in force
+			if then == "" {
+				then = it.text("then." + k)
+			}
+			out[i] = fmt.Sprintf("%s: %s -> %s", k, ref(k, it.text("was."+k)), ref(k, then))
+		}
+		return out
 	case "run":
 		command, cwd := it.runCommand()
 		return []string{fmt.Sprintf("run in %s, with its output told to %s: %s", cwd, addr.Ref(agent), command)}
@@ -274,7 +295,8 @@ func (f flat) subject() string {
 		fields[k] = f.get(k)
 	}
 	for _, k := range f.keys {
-		if strings.HasPrefix(k, "repo.") || strings.HasPrefix(k, "set.") || itemKey.MatchString(k) {
+		shown := f.text("kind") == "rules" && (strings.HasPrefix(k, "was.") || strings.HasPrefix(k, "then."))
+		if shown || strings.HasPrefix(k, "repo.") || strings.HasPrefix(k, "set.") || itemKey.MatchString(k) {
 			fields[k] = f.get(k)
 		}
 	}

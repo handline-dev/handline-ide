@@ -12,6 +12,11 @@ test('an HR proposal is called by what it does, with the name', () => {
   );
   assert.equal(proposalTitle({ kind: 'sandbox', agent: 'a10', title: 'sandbox a10', diff: '' }, nameOf), "Widen ui's sandbox");
   assert.equal(proposalTitle({ kind: 'bundle', agent: '3 changes', title: 'bundle 3 changes', diff: 'a\nb\nc' }, nameOf), '3 changes');
+  assert.equal(proposalTitle({ kind: 'rules', agent: 'a10', title: 'rules a10', diff: '' }, nameOf), "Change ui's rules");
+  assert.equal(
+    proposalTitle({ kind: 'rules', agent: 'machine', title: 'rules machine', diff: '' }, nameOf),
+    "Change this machine's default rules",
+  );
   assert.equal(proposalTitle({ kind: 'mystery', agent: 'a10', title: 'mystery a10', diff: '' }, nameOf), 'mystery a10');
 });
 

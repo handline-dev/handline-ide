@@ -25,6 +25,8 @@ func propose(c *hlclient.Client, args []string) (int, bool) {
 		return proposalPropose(c, sub, rest)
 	case "settings":
 		return proposalSettings(c, rest)
+	case "rules":
+		return proposalRules(c, rest)
 	case "sandbox":
 		return proposalSandbox(c, rest)
 	case "schedule":
@@ -150,16 +152,14 @@ func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
 	if problem != "" {
 		return wrongArgs("%s", problem)
 	}
-	sets := map[string]any{}
-	for _, kv := range p.pos[1:] {
-		k, v, has := strings.Cut(kv, "=")
-		if !has || k == "" {
-			return wrongArgs("%q is not key=value", kv)
-		}
+	sets, problem := keyValues(p.pos[1:])
+	if problem != "" {
+		return wrongArgs("%s", problem)
+	}
+	for k := range sets {
 		if !slices.Contains(team.Editable, k) {
 			return wrongArgs("%s is not a setting (settings: %s)", k, strings.Join(team.Editable, ", "))
 		}
-		sets[k] = v
 	}
 	me := c.AskingAgent()
 	if me == "" {
@@ -168,6 +168,45 @@ func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
 	}
 	c.NoteVerbChain([]string{"propose", "settings"})
 	return said(c.Write("proposal.propose", map[string]any{"kind": "settings", "why": why, "args": map[string]any{"name": p.pos[0], "sets": sets}})), true
+}
+
+// keyValues reads words written key=value, or says which is not.
+func keyValues(words []string) (map[string]any, string) {
+	out := map[string]any{}
+	for _, kv := range words {
+		k, v, has := strings.Cut(kv, "=")
+		if !has || k == "" {
+			return nil, fmt.Sprintf("%q is not key=value", kv)
+		}
+		if _, twice := out[k]; twice {
+			return nil, k + " is given twice"
+		}
+		out[k] = v
+	}
+	return out, ""
+}
+
+// proposalRules asks the founder for kept rules of a workspace, or of the machine default: `hl propose rules <workspace|machine>
+// <key>=<value> ... --why "..."`, set by the founder's OK; an empty value clears a rule. Which keys and values there are the daemon says.
+func proposalRules(c *hlclient.Client, args []string) (int, bool) {
+	p, ok := parse(args, []string{"--why"}, nil, nil)
+	if !ok || len(p.pos) < 2 {
+		return 0, false
+	}
+	why, problem := proposalWhy(p)
+	if problem != "" {
+		return wrongArgs("%s", problem)
+	}
+	sets, problem := keyValues(p.pos[1:])
+	if problem != "" {
+		return wrongArgs("%s", problem)
+	}
+	if c.AskingAgent() == "" {
+		fmt.Println(hlclient.WhoRefusal("propos"))
+		return 1, true
+	}
+	c.NoteVerbChain([]string{"propose", "rules"})
+	return said(c.Write("proposal.propose", map[string]any{"kind": "rules", "why": why, "args": map[string]any{"name": p.pos[0], "sets": sets}})), true
 }
 
 // proposalSandbox asks the founder for one entry of the asking agent's sandbox list: `hl propose sandbox <host|command|write|cert> [<value>]
@@ -363,6 +402,11 @@ func proposalList(c *hlclient.Client, args []string) (int, bool) {
 		fmt.Printf("%08x  %s%s%sby %s\n", num(r, "id"), pad(str(r, "kind"), kw), pad(textsafe.Oneline(str(r, "agent")), w), pad(str(r, "state"), 13), textsafe.Oneline(by))
 		if run, ok := r["run"].(map[string]any); ok {
 			fmt.Printf("          %s\n", runLine(run))
+		}
+		if k := str(r, "kind"); k == "settings" || k == "rules" {
+			for _, l := range strings.Split(str(r, "diff"), "\n") {
+				fmt.Printf("          %s\n", textsafe.Oneline(l))
+			}
 		}
 	}
 	return 0, true

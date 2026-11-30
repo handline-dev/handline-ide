@@ -1,5 +1,5 @@
 // A workspace at a glance: what needs you, five numbers, and who waits on whom; its folders and rules under Settings.
-import { type RuleRow, useAgents, useRead, useTasks, useWorkspaceRules } from '@handline/app-data';
+import { type RuleRow, useAgents, useNameOf, useRead, useTasks, useWorkspaceRules } from '@handline/app-data';
 import type { AgentView as Agent, PendingRequest, Stats, Task } from '@handline/client';
 import type { ReactNode } from 'react';
 import { useTabState } from '#src/persist/tabState.ts';
@@ -133,11 +133,22 @@ const RULE_NAMES: Record<RuleRow['key'], string> = {
   land_check: 'Check before landing',
 };
 
-const valueOf = (r: RuleRow) =>
-  !r.on ? 'None' : Array.isArray(r.value) ? r.value.join(', ') : typeof r.value === 'boolean' ? (r.value ? 'Yes' : 'No') : String(r.value);
+const valueOf = (r: RuleRow, nameOf: (key: string) => string) =>
+  !r.on
+    ? 'None'
+    : r.key === 'land_by'
+      ? nameOf(String(r.value))
+      : Array.isArray(r.value)
+        ? r.value.join(', ')
+        : typeof r.value === 'boolean'
+          ? r.value
+            ? 'Yes'
+            : 'No'
+          : String(r.value);
 
 function Settings({ ws }: { ws: string }) {
   const rules = useWorkspaceRules(ws).data?.rules ?? [];
+  const nameOf = useNameOf(ws);
   return (
     <div className="flex flex-col gap-6">
       <section>
@@ -151,7 +162,7 @@ function Settings({ ws }: { ws: string }) {
             <div key={r.key} className="flex min-h-10 items-center justify-between gap-3 border-b border-border py-2">
               <span className="text-fg">{RULE_NAMES[r.key]}</span>
               <span className="truncate text-muted">
-                {valueOf(r)}
+                {valueOf(r, nameOf)}
                 {r.on && r.source === 'machine' && ' · machine default'}
               </span>
             </div>

@@ -20,7 +20,7 @@ import (
 // ItemKinds are the changes one proposal can ask for; a bundle holds several. StepOrder is the order a team diff is applied in: agents exist
 // before anything names them, and the standing context of what is left is last.
 var (
-	itemKinds = []string{"add", "retire", "rename", "team", "settings", "context", "schedule", "global", "run", "sandbox"}
+	itemKinds = []string{"add", "retire", "rename", "team", "settings", "context", "schedule", "global", "run", "sandbox", "rules"}
 	stepOrder = []string{"team", "add", "rename", "settings", "schedule", "retire", "context", "global"}
 )
 
@@ -166,7 +166,8 @@ func (p *Prop) subject() string {
 		fields[k] = p.get(k)
 	}
 	for _, x := range p.pairs {
-		if strings.HasPrefix(x.Key, "repo.") || strings.HasPrefix(x.Key, "set.") || itemKey.MatchString(x.Key) {
+		shown := p.kind() == "rules" && (strings.HasPrefix(x.Key, "was.") || strings.HasPrefix(x.Key, "then.")) // what the card says
+		if shown || strings.HasPrefix(x.Key, "repo.") || strings.HasPrefix(x.Key, "set.") || itemKey.MatchString(x.Key) {
 			fields[x.Key] = x.Val
 		}
 	}

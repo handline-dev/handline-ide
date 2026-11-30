@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -26,8 +27,12 @@ const (
 	RuleLandCheck      = "land_check"
 )
 
-// MachineRules is the workspace number of the machine default.
-const MachineRules = 0
+// MachineRules is the workspace number of the machine default, and MachineName its name in a rules proposal.
+const (
+	MachineRules = 0
+	MachineName  = "machine"
+	FromMachine  = " (machine default)" // after a value a workspace follows
+)
 
 // ModeOrder is Modes from weakest to strongest, the order mode_max caps by.
 var ModeOrder = []string{"plan", "default", "acceptEdits", "auto"}
@@ -113,6 +118,41 @@ func ParseRule(key string, v any) (any, error) {
 		}
 		return b, nil
 	}
+}
+
+// RuleFromText is key's value written as text (RuleText's form), as JSON would decode it for ParseRule to judge.
+func RuleFromText(key, text string) any {
+	switch key {
+	case RuleAgentCap:
+		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+			return n
+		}
+	case RuleReviewRequired:
+		switch text {
+		case "true":
+			return true
+		case "false":
+			return false
+		}
+	case RuleAccounts, RuleToolsDeny:
+		var out []any
+		for _, s := range strings.Split(text, ",") {
+			out = append(out, s)
+		}
+		return out
+	}
+	return text
+}
+
+// RuleText is value (from ParseRule) as text, "" for nil.
+func RuleText(value any) string {
+	switch v := value.(type) {
+	case nil:
+		return ""
+	case []string:
+		return strings.Join(v, ", ")
+	}
+	return fmt.Sprint(value)
 }
 
 // wholeNumber is v as a whole number, however JSON was decoded.
@@ -271,6 +311,11 @@ func (k *KeptBlocks) Block(name string) string {
 	}
 	if err != nil {
 		return k.last[name]
+	}
+	for i, r := range rules {
+		if who, isText := r.Value.(string); isText && r.Key == RuleLandBy {
+			rules[i].Value = addr.For(k.Q, "", who) // the agents read its name
+		}
 	}
 	k.last[name] = RulesBlock(rules)
 	return k.last[name]

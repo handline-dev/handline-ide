@@ -13,7 +13,7 @@ export type TeamAgent = {
 
 export type Proposal = {
   id: number;
-  /** The agent the proposal is about, as the card heads it `<kind> <agent>`. For a bundle: `<N> changes`, not an agent's name. */
+  /** The agent the proposal is about, as the card heads it `<kind> <agent>`. For rules: the workspace's key, or `machine`. For a bundle: `<N> changes`, not an agent's name. */
   agent: string;
   /** One line, the card's head: `<kind> <agent>`; a bundle's is `bundle <N> changes`. Text from agents' names; draw as text. */
   title: string;
@@ -73,7 +73,7 @@ export type Proposal = {
     /** Context only: the whole text approving sets, trimmed as it is kept. Text from an agent: draw as plain text. */
     after?: string;
   }[];
-  /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text. */
+  /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text. */
   kind?: string;
   /** Kind run only: the command and, once the approve started it, its run. The run's output goes to the proposing agent: a card says so before the press. */
   run?: {
@@ -96,7 +96,7 @@ export type Proposal = {
 
 /** What the proposal changes, by kind (hl propose). Every kind needs name. */
 export type ProposalArgs = {
-  /** The agent the proposal is about (the new agent's name for add; a team's manager for team). */
+  /** The agent the proposal is about (the new agent's name for add; a team's manager for team; for rules a workspace's key or name, or `machine` for the machine default). */
   name: string;
   team?: string;
   repo?: string;
@@ -109,7 +109,7 @@ export type ProposalArgs = {
   members?: string[];
   /** team: repo by member. */
   repos?: { [key: string]: string };
-  /** settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as agent.set checks an entry of sandbox_allow; one the agent has already is bad_request. */
+  /** settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as agent.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: WorkspaceRule keys, each value as text (a list with commas, true or false), empty to clear it; what workspace.rule.set would refuse is refused. */
   sets?: { [key: string]: string };
   /** bundle: the steps, at most 40, each judged against the roster the earlier ones leave. name is then ignored (send the count, `3 changes`). */
   changes?: { [key: string]: unknown }[];
@@ -163,7 +163,7 @@ export type Workspace = {
 export type WorkspaceRule = {
   /** The rule's key. */
   key: "accounts" | "agent_cap" | "tools_deny" | "mode_max" | "review_required" | "land_by" | "land_check";
-  /** accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; land_by: an agent's name; land_check: a shell command. 0, an empty list or name and false are no rule. */
+  /** accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; land_by: an agent's key (workspace.rule.set takes its name too, and refuses one no agent has); land_check: a shell command. 0, an empty list or name and false are no rule. */
   value: unknown;
   /** Whether the value is a rule, not 0, empty or false. */
   on: boolean;
@@ -188,7 +188,7 @@ export type WorkspaceFolder = {
 
 export interface TeamMethods {
   "proposal.propose": { params: {
-  kind: "add" | "retire" | "rename" | "team" | "settings" | "context" | "schedule" | "run" | "sandbox" | "bundle";
+  kind: "add" | "retire" | "rename" | "team" | "settings" | "context" | "schedule" | "run" | "sandbox" | "rules" | "bundle";
   args: ProposalArgs;
   why?: string;
   request_id: RequestId;

@@ -264,6 +264,35 @@ func TestProposeSettingsAsksTheFounderForAnAgentsSettings(t *testing.T) {
 	}
 }
 
+func TestProposeRulesAsksTheFounderForAWorkspacesRulesAndListShowsThem(t *testing.T) {
+	r := newRig(t)
+	calls := r.daemon(map[string]string{"proposal.propose": `{"accepted":true,"proposal":7,"said":"proposal 00000007 raised."}`,
+		"proposal.list": `{"proposals":[{"id":7,"kind":"rules","agent":"shop","state":"open","requested_by":"a.one","diff":"land_by: (none) -> @lander\nagent_cap: 2 -> (none)"}]}`})
+	if out, errs, code := r.run(asAgent, "propose", "rules", "shop", "land_by=lander", "agent_cap=", "land_check=a=b c", "--why", "one lands"); code != 0 || errs != "" || out == "" {
+		t.Fatalf("%d %q %q", code, out, errs)
+	}
+	for _, c := range []struct {
+		args []string
+		errs string
+	}{
+		{[]string{"propose", "rules", "shop", "land_by=x"}, "--why"},
+		{[]string{"propose", "rules", "shop", "--why", "w"}, "arguments not understood"},
+		{[]string{"propose", "rules", "shop", "land_by", "--why", "w"}, "is not key=value"},
+		{[]string{"propose", "rules", "shop", "land_by=a", "land_by=b", "--why", "w"}, "given twice"},
+	} {
+		if _, errs, code := r.run(asAgent, c.args...); code != 2 || !strings.Contains(errs, c.errs) {
+			t.Errorf("%v: %d %q", c.args, code, errs)
+		}
+	}
+	want := []string{`proposal.propose {"args":{"name":"shop","sets":{"agent_cap":"","land_by":"lander","land_check":"a=b c"}},"kind":"rules","why":"one lands"}`}
+	if got := sent(calls()); !reflect.DeepEqual(got, want) {
+		t.Errorf("calls\n got  %v\n want %v", got, want)
+	}
+	if out, _, _ := r.run(nil, "propose", "list"); !strings.Contains(out, "  land_by: (none) -> @lander\n          agent_cap: 2 -> (none)\n") {
+		t.Errorf("list:\n%s", out)
+	}
+}
+
 func TestProposeSandboxAsksForOneEntryOfTheAgentsOwnList(t *testing.T) {
 	r := newRig(t)
 	calls := r.daemon(map[string]string{"proposal.propose": `{"accepted":true,"proposal":6,"said":"proposal 00000006 raised."}`})

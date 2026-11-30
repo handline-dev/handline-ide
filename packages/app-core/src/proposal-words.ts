@@ -11,6 +11,7 @@ const PHRASE: Record<string, (who: string) => string> = {
   context: (who) => `Change ${who}'s prompt`,
   schedule: (who) => `Change ${who}'s schedule`,
   sandbox: (who) => `Widen ${who}'s sandbox`,
+  rules: (who) => (who === 'machine' ? "Change this machine's default rules" : `Change ${who}'s rules`),
   run: () => 'Run a command',
 };
 

@@ -184,8 +184,8 @@ func (s *snapshot) drop() { os.RemoveAll(s.dir) }
 func namesOf(items []*Prop) map[string]bool {
 	out := map[string]bool{}
 	for _, it := range items {
-		if it.kind() == "global" {
-			continue // its name is a switch, and config.yaml is kept whole
+		if it.kind() == "global" || it.kind() == "rules" {
+			continue // its name is a switch or a workspace: config.yaml is kept whole, and the rules are the transaction's
 		}
 		out[it.str("agent")] = true
 		if it.kind() == "rename" {
@@ -229,7 +229,7 @@ func (e *Env) doer(kind string) func(*Env, step) (bool, string, error) {
 	return map[string]func(*Env, step) (bool, string, error){
 		"add": (*Env).doAdd, "settings": (*Env).doSettings, "context": (*Env).doContext, "retire": (*Env).doRetire,
 		"rename": (*Env).doRename, "team": (*Env).doTeam,
-		"schedule": (*Env).doSchedule, "global": (*Env).doGlobal, "sandbox": (*Env).doSandbox,
+		"schedule": (*Env).doSchedule, "global": (*Env).doGlobal, "sandbox": (*Env).doSandbox, "rules": (*Env).doRules,
 	}[kind]
 }
 

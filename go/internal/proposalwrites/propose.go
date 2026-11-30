@@ -21,8 +21,11 @@ import (
 )
 
 // proposable are the kinds `hl propose` raises from a session: the roster changes, an agent's settings, schedule and sandbox list,
-// and a command.
-var proposable = []string{"add", "retire", "rename", "team", "context", "settings", "schedule", "run", "sandbox"}
+// a command, and a workspace's kept rules.
+var proposable = []string{"add", "retire", "rename", "team", "context", "settings", "schedule", "run", "sandbox", "rules"}
+
+// alone are the kinds no bundle holds.
+var alone = []string{"run", "sandbox", "rules"}
 
 // maxSteps bounds a team diff.
 const maxSteps = 40
@@ -418,11 +421,22 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		changes, _ := args["changes"].([]any)
 		return e.proposeBundle(c, changes, argStr(params, "why"))
 	}
+	raisedSaid := "proposal %s raised. Nothing changes until the founder decides it; an approve is applied then, and you are told how it went."
+	if argStr(params, "kind") == "rules" {
+		prop, why, err := e.draftRules(c.Caller.Actor(), args, argStr(params, "why"))
+		if err != nil {
+			return nil, err
+		}
+		if why != "" {
+			return refuse("%s", why)
+		}
+		return e.raised(c, prop, fmt.Sprintf(raisedSaid, prop.id()))
+	}
 	prop, why := e.draft(c.Caller.Actor(), argStr(params, "kind"), args, argStr(params, "why"), paths.ListAgents(e.Home))
 	if why != "" {
 		return refuse("%s", why)
 	}
-	return e.raised(c, prop, fmt.Sprintf("proposal %s raised. Nothing changes until the founder decides it; an approve is applied then, and you are told how it went.", prop.id()))
+	return e.raised(c, prop, fmt.Sprintf(raisedSaid, prop.id()))
 }
 
 // proposeBundle is proposal.propose of kind bundle: a whole team diff, each step judged against the roster the steps before it leave, in the order they are applied.
@@ -450,11 +464,11 @@ func (e *Env) proposeBundle(c *rpc.Conn, raw []any, why string) (any, error) {
 		if kind == "" || argStr(ch, "name") == "" {
 			return refuse("change %d needs a kind and a name", i+1)
 		}
-		if kind == "run" || kind == "sandbox" {
+		if slices.Contains(alone, kind) {
 			return refuse("change %d: a %s is proposed alone (hl propose %s), never in a bundle", i+1, kind, kind)
 		}
 		if !slices.Contains(itemKinds, kind) {
-			return refuse("change %d: kind must be one of %s", i+1, strings.Join(slices.DeleteFunc(slices.Clone(itemKinds), func(k string) bool { return k == "run" || k == "sandbox" }), ", "))
+			return refuse("change %d: kind must be one of %s", i+1, strings.Join(slices.DeleteFunc(slices.Clone(itemKinds), func(k string) bool { return slices.Contains(alone, k) }), ", "))
 		}
 		var extra []string
 		for k := range ch {

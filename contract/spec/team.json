@@ -30,7 +30,7 @@
      },
      "agent": {
       "type": "string",
-      "description": "The agent the proposal is about, as the card heads it `<kind> <agent>`. For a bundle: `<N> changes`, not an agent's name."
+      "description": "The agent the proposal is about, as the card heads it `<kind> <agent>`. For rules: the workspace's key, or `machine`. For a bundle: `<N> changes`, not an agent's name."
      },
      "title": {
       "type": "string",
@@ -194,7 +194,7 @@
      },
      "kind": {
       "type": "string",
-      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text."
+      "description": "What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text."
      },
      "run": {
       "type": "object",
@@ -261,7 +261,7 @@
     "properties": {
      "name": {
       "type": "string",
-      "description": "The agent the proposal is about (the new agent's name for add; a team's manager for team)."
+      "description": "The agent the proposal is about (the new agent's name for add; a team's manager for team; for rules a workspace's key or name, or `machine` for the machine default)."
      },
      "team": {
       "type": "string"
@@ -301,7 +301,7 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as agent.set checks an entry of sandbox_allow; one the agent has already is bad_request."
+      "description": "settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as agent.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: WorkspaceRule keys, each value as text (a list with commas, true or false), empty to clear it; what workspace.rule.set would refuse is refused."
      },
      "changes": {
       "type": "array",
@@ -476,7 +476,7 @@
       "description": "The rule's key."
      },
      "value": {
-      "description": "accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; land_by: an agent's name; land_check: a shell command. 0, an empty list or name and false are no rule."
+      "description": "accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; land_by: an agent's key (workspace.rule.set takes its name too, and refuses one no agent has); land_check: a shell command. 0, an empty list or name and false are no rule."
      },
      "on": {
       "type": "boolean",
@@ -540,7 +540,7 @@
  "methods": [
   {
    "name": "proposal.propose",
-   "summary": "Propose a roster change; the founder decides (hl propose add, retire, rename, team, settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), and diff, which is kind bundle: args.changes lists several changes decided once and applied together or not at all).",
+   "summary": "Propose a roster change; the founder decides (hl propose add, retire, rename, team, settings, context, schedule, sandbox (one entry the founder's approve adds to the agent's sandbox_allow, keeping the rest; never in a bundle), rules (kept rules of a workspace or the machine default, set by the founder's approve as workspace.rule.set would, all or none; never in a bundle), run (a shell command the founder's approve runs in a terminal window; at most 5 open per agent, the sixth refused), and diff, which is kind bundle: args.changes lists several changes decided once and applied together or not at all).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -558,6 +558,7 @@
        "schedule",
        "run",
        "sandbox",
+       "rules",
        "bundle"
       ]
      }
