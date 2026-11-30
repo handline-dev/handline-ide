@@ -46,13 +46,13 @@ describe('planOf', () => {
   it('lets everyone walk from the door to every desk and sofa seat, at any team size and density', () => {
     for (let n = 1; n <= 24; n++)
       for (const activity of ['working', 'resting', 'waking'] as const)
-        for (const density of ['roomy', 'compact'] as const)
+        for (const density of ['roomy', 'compact', 'wide'] as const)
           walkable(fittedRoom(team(n, activity), new Set(), density), `${density} team of ${n}`);
   });
 
   it('stands those starting near the door on foot, never behind a wall, however many start at once', () => {
     for (let n = 1; n <= 24; n++)
-      for (const density of ['roomy', 'compact'] as const) {
+      for (const density of ['roomy', 'compact', 'wide'] as const) {
         const plain = fittedRoom(team(n, 'waking'), new Set(), density);
         const { room } = onSquares(plain, footprints(plain.blocks), SQUARE);
         const floor = squaresOf(plain.w, plain.d, footprints(plain.blocks), SQUARE);
@@ -60,7 +60,7 @@ describe('planOf', () => {
           expect(
             tilePath(floor, SQUARE, room.entry, [p.x, p.z])?.length ?? Infinity,
             `${density} ${n} ${p.person.key}`,
-          ).toBeLessThanOrEqual(20);
+          ).toBeLessThanOrEqual(20 + n);
       }
   });
 

@@ -1,23 +1,19 @@
 // An office's menu, from its name in the town's bar: the team's name (Enter renames it, workspace.set; a name the daemon refuses says
 // why in a toast), the office's layout, Compact or Roomy, kept per office in this browser, and for a roomy one another arrangement.
 import { useWrite, why } from '@handline/app-data';
-import { ChevronDown, Dices } from 'lucide-react';
+import { ChevronDown, Dices, LayoutGrid } from 'lucide-react';
 import { useState } from 'react';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { usePersisted } from '#src/persist/kv.ts';
-import type { Density } from '#src/town/fit.ts';
+import { DENSITIES, WORD, type Density } from '#src/town/fit.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
-import { Segmented } from '#src/ui/Segmented.tsx';
 import { toast } from '#src/ui/toast.tsx';
-
-const DENSITIES = ['compact', 'roomy'] as const;
-const WORD: Record<Density, string> = { compact: 'Compact', roomy: 'Roomy' };
 
 /** An office's layout, kept per office. */
 export const useDensity = (team: string) =>
-  usePersisted<Density>(`town/density/${team}`, 'roomy', (d) => (DENSITIES.includes(d) ? d : 'roomy'));
+  usePersisted<Density>(`town/density/${team}`, 'wide', (d) => (DENSITIES.includes(d) ? d : 'wide'));
 
 /** `fixed`: the HQ, whose name and layout are its own: its name alone, no menu. */
 export function RoomMenu(props: {
@@ -26,6 +22,8 @@ export function RoomMenu(props: {
   fixed?: boolean;
   density: Density;
   onDensity: (d: Density) => void;
+  /** Opens the layouts to pick from (LayoutPick.tsx). */
+  onPick: () => void;
   onReroll: () => void;
 }) {
   const { name, fixed } = props;
@@ -44,7 +42,7 @@ export function RoomMenu(props: {
   );
 }
 
-function Room({ team, name, density, onDensity, onReroll }: Parameters<typeof RoomMenu>[0]) {
+function Room({ team, name, density, onPick, onReroll }: Parameters<typeof RoomMenu>[0]) {
   const set = useWrite('workspace.set');
   const [typed, setTyped] = useState(name);
   const rename = () => {
@@ -66,7 +64,10 @@ function Room({ team, name, density, onDensity, onReroll }: Parameters<typeof Ro
           }}
         />
       </Field>
-      <Segmented label="Layout" value={density} options={DENSITIES} word={(d) => WORD[d]} onChange={onDensity} />
+      <Button variant="soft" onClick={onPick}>
+        <LayoutGrid size={14} />
+        Layout: {WORD[density]}
+      </Button>
       {density === 'roomy' && (
         <Button variant="soft" onClick={onReroll}>
           <Dices size={14} />

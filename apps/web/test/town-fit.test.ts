@@ -17,11 +17,17 @@ const deskAt = (h: House, key: string) => {
 };
 
 describe('fittedRoom', () => {
-  it('draws the HQ at every size as a 4:3 picture', () => {
+  it('draws the HQ at every size as a 4:3 picture, and every team office of rooms near that', () => {
     for (const n of [0, 1, 3, 8, 15, 30, 33, 61])
       for (const activity of ['working', 'resting'] as const) {
         const v = viewOf(fittedRoom({ ...team(n, activity), lead: null, hq: true }));
         expect(v.w / v.h).toBeCloseTo(4 / 3, 1);
+      }
+    for (const n of [1, 6, 12, 24])
+      for (const density of ['wide'] as const) {
+        const v = viewOf(fittedRoom(team(n), new Set(), density));
+        expect(v.w / v.h, `${density} ${n}`).toBeGreaterThan(1);
+        expect(v.w / v.h, `${density} ${n}`).toBeLessThan(2.1);
       }
   });
 

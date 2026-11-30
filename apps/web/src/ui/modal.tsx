@@ -124,7 +124,7 @@ export function ModalHost() {
   ));
 }
 
-const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl' };
+const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', wide: 'max-w-5xl' };
 
 /** The one modal frame: title, optional description, body, footer actions, close button. */
 export function ModalFrame({

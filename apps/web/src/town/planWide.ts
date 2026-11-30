@@ -1,0 +1,190 @@
+// A team's office laid out wide: rooms each as big as what is in them, in rows of about the same length with a corridor across between
+// them; the front row has the hall with the founder's desk and the door. fit.ts takes the number of rows whose picture comes nearest 4:3.
+// Only a row's last room takes what the row lacks of the longest, so little floor stands bare.
+import * as F from '#src/town/furniture.ts';
+import * as G from '#src/town/furnish.ts';
+import { layoutOf, type Colours, type Layout } from '#src/town/layout.ts';
+import type { House, Person } from '#src/town/model.ts';
+import {
+  CORRIDOR,
+  desks,
+  founderDesk,
+  hasMeeting,
+  HALL,
+  LOUNGE_TOP,
+  PITCH,
+  ROW1,
+  rug,
+  SEATS,
+  shell,
+  SIDE,
+  TILE,
+  wall,
+} from '#src/town/plan.ts';
+import { placeOf } from '#src/town/steady.ts';
+import { DOOR_W, FRONT, onSquare, pen, SOFA, SQUARE, sq, WALL_H, WALL_T as T, type Place, type Put, type Room } from '#src/town/room.ts';
+
+/** Desks to a team room at most, in one row. */
+const DESKS = 6;
+/** A team this big has a kitchen; a smaller one's office stays small. */
+const KITCHEN_FROM = 4;
+/** Every room's depth: a row of desks with their names, a lounge's sofas, a kitchen. */
+const ROOM_D = sq(9);
+const WIDTH = { meeting: sq(10), lounge: sq(10), kitchen: sq(12), hall: HALL };
+type Kind = keyof typeof WIDTH | 'team';
+/** A room: `w` wide; a team room's `desks`. */
+type Item = { kind: Kind; w: number; desks?: number };
+/** A room as drawn: `n` of its kind side by side as one (lounge groups). */
+type Box = Item & { n: number };
+
+/** The rooms of a team of `people`, in the order they fill the rows: team rooms of up to DESKS desks, the hire desk counted, the desks
+ *  shared out evenly, each as wide as its desks; a meeting room once there are two team rooms; a lounge group of SEATS seats for every
+ *  SEATS people; the kitchen once there are KITCHEN_FROM people. */
+function roomsOf(people: number): Item[] {
+  const seats = people + 1;
+  const teams = Math.max(1, Math.ceil(seats / DESKS));
+  const each = Math.ceil(seats / teams);
+  const team = (t: number): Item => {
+    const desks = Math.min(each, seats - t * each);
+    return { kind: 'team', w: 2 * SIDE + desks * PITCH, desks };
+  };
+  const one = (kind: keyof typeof WIDTH): Item => ({ kind, w: WIDTH[kind] });
+  return [
+    ...Array.from({ length: teams }, (_, t) => team(t)),
+    ...(hasMeeting(people) ? [one('meeting')] : []),
+    ...Array.from({ length: Math.max(1, Math.ceil(people / SEATS)) }, () => one('lounge')),
+    ...(people >= KITCHEN_FROM ? [one('kitchen')] : []),
+  ];
+}
+
+const span = (items: Item[]) => items.reduce((a, k) => a + k.w, 0);
+
+/** The rooms in `rows` rows of about the same length, filled in order. */
+function rowsOf(people: number, rows: number): Item[][] {
+  const rooms = roomsOf(people);
+  rows = Math.min(rows, rooms.length);
+  const long = (span(rooms) + HALL) / rows;
+  const out: Item[][] = [[]];
+  for (const room of rooms) {
+    const row = out[out.length - 1];
+    if (row.length && span(row) + room.w / 2 > long && out.length < rows) out.push([room]);
+    else row.push(room);
+  }
+  // The hall in the front row; in every row between, a way through in its middle, so each corridor is reached from the door.
+  out.forEach((row, r) => r && row.splice(Math.floor(row.length / 2), 0, { kind: 'hall', w: HALL }));
+  return out;
+}
+
+/** A row's rooms, lounge groups side by side made one, what the row lacks of the office's width `w` shared out over them on whole squares. */
+function boxesOf(items: Item[], w: number): Box[] {
+  const out: Box[] = [];
+  for (const item of items) {
+    const last = out.at(-1);
+    if (item.kind === 'lounge' && last?.kind === 'lounge') {
+      last.n++;
+      last.w += item.w;
+    } else out.push({ ...item, n: 1 });
+  }
+  const more = Math.floor((w - span(out)) / SQUARE / out.length + 1e-6) * SQUARE;
+  out.forEach((b) => (b.w += more));
+  out[out.length - 1].w += w - span(out);
+  return out;
+}
+
+/** `rows`: how many rows of rooms (fit.ts picks the one whose picture comes nearest 4:3). */
+export function planWide(house: House, dark: ReadonlySet<string> = new Set(), layout: Layout = layoutOf(0), rows = 2): Room {
+  const people = house.lead ? [house.lead, ...house.people.filter((p) => p !== house.lead)] : house.people;
+  const kinds = rowsOf(people.length, rows);
+  rows = kinds.length;
+  const w = Math.max(...kinds.map(span));
+  const pitch = ROOM_D + CORRIDOR;
+  // A corridor after every row but the last, which reaches the front wall; one row alone has the corridor before the front wall.
+  const floor = rows === 1 ? pitch : (rows - 1) * pitch + ROOM_D;
+  const d = floor + FRONT;
+  const places: Place[] = [];
+  const { blocks, put } = pen();
+  let door = 0;
+  const teams: { x: number; z: number; desks: number }[] = [];
+  let lounges = 0;
+
+  kinds.forEach((row, r) => {
+    const z = r * pitch;
+    const last = rows > 1 && r === rows - 1;
+    const onto = last ? z : z + ROOM_D; // the wall onto the corridor
+    let x = 0;
+    boxesOf(row, w).forEach((box, i) => {
+      if (i) wall(put, 'z', x, last ? z - T / 2 : z, last ? floor + FRONT - T : z + ROOM_D);
+      if (box.kind === 'hall') {
+        if (r === rows - 1) {
+          door = onSquare(x + box.w / 2) - DOOR_W / 2;
+          rug(put, x + 0.15, floor - 0.6, x + box.w - 0.15, d, TILE);
+        }
+      } else {
+        // A row between two corridors has its back wall on the one behind it.
+        if (r && !last) wall(put, 'x', z, x - (i ? T / 2 : 0), x + box.w + T / 2);
+        // A kitchen's counter runs along its back wall: one facing the corridor that way has its doorway past the counter's end.
+        const gap = box.kind === 'kitchen' && last ? x + sq(9.5) : x + box.w / 2;
+        wall(put, 'x', onto, x - (i ? T / 2 : 0), x + box.w + T / 2, onSquare(gap));
+      }
+      if (box.kind === 'team') teams.push({ x, z, desks: box.desks ?? 0 });
+      for (let g = 0; g < box.n; g++) {
+        const at = box.kind === 'lounge' ? x + g * WIDTH.lounge : x;
+        const k = box.kind === 'lounge' ? lounges++ : teams.length - 1;
+        furnish(put, places, people, { kind: box.kind, x: at, z, w: box.kind === 'lounge' ? WIDTH.lounge : box.w }, layout.colours, k);
+      }
+      x += box.w;
+    });
+  });
+  // Each person's desk in turn, the team rooms filled one after another.
+  const spot = (i: number) => {
+    let t = 0;
+    for (; t < teams.length - 1 && i >= teams[t].desks; t++) i -= teams[t].desks;
+    return { x: teams[t].x + SIDE + i * PITCH, z: teams[t].z + ROW1 };
+  };
+  desks(put, places, people, spot, dark);
+  founderDesk(put, places, people, { door, floor, decisions: house.decisions.length });
+  const all = [...shell(w, d, door), ...blocks];
+  return { w, d, wallH: WALL_H, people, blocks: all, places, entry: [door + DOOR_W / 2, d - SQUARE / 2] };
+}
+
+/** What stands in a room of `kind` at x, its top at z, w wide; `k`, which of its kind it is. A team room's desks come after (desks). */
+function furnish(
+  put: Put,
+  places: Place[],
+  people: Person[],
+  at: { kind: Kind; x: number; z: number; w: number },
+  colours: Colours,
+  k: number,
+) {
+  const { kind, x, z, w } = at;
+  if (kind === 'team') {
+    rug(put, x + 0.2, z + 0.45, x + w - 0.2, z + ROOM_D - 0.15, colours.rugs[k % colours.rugs.length]);
+    G.lowShelf(put, x + 0.25, z + 0.27);
+    G.lowShelf(put, x + w - 0.95, z + 0.27);
+  } else if (kind === 'meeting') {
+    rug(put, x + 0.3, z + 0.45, x + w - 0.3, z + ROOM_D - 0.2, colours.meeting);
+    G.table(put, x + (w - sq(5)) / 2, z + sq(5), sq(5), 0.6, 3);
+  } else if (kind === 'kitchen') {
+    rug(put, x, z, x + w, z + ROOM_D, TILE);
+    G.counter(put, x + sq(1), z + sq(1) + 0.02, sq(5));
+    G.fridge(put, x + sq(7), z + sq(1) + 0.02);
+    G.table(put, x + sq(2), z + sq(6), sq(4), 0.55, 2);
+  } else if (kind === 'lounge') loungeGroup(put, places, people, x, z, colours, k);
+}
+
+/** The `k`th group of a lounge, SEATS seats, at x with its top at z, ROOM_D deep: two sofas and an armchair on a rug, a coffee table before
+ *  them; its seats are the team's, in team order, of those resting with no prompt cache. */
+function loungeGroup(put: Put, places: Place[], people: Person[], x: number, z: number, colours: Colours, k: number) {
+  rug(put, x + 0.2, z + 0.4, x + WIDTH.lounge - 0.2, z + ROOM_D - 0.15, colours.lounge);
+  const [sofa, arm, sz] = [x + sq(1), x + sq(8), z + LOUNGE_TOP + sq(1)];
+  F.sofa(put, sofa, sz, colours.sofa);
+  F.sofa(put, sofa + SOFA, sz, colours.sofa);
+  G.armchair(put, arm, sz, colours.sofa);
+  F.coffeeTable(put, sofa + sq(2), sz + sq(2));
+  // Four on the two sofas, the fifth in the armchair.
+  people.forEach((p, i) => {
+    const s = i - k * SEATS;
+    if (placeOf(p) !== 'sofa' || s < 0 || s >= SEATS) return;
+    places.push({ person: p, x: s < 4 ? sofa + Math.floor(s / 2) * SOFA + 0.27 + (s % 2) * 0.48 : arm + 0.25, z: sz - 0.13, how: 'sofa' });
+  });
+}

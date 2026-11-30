@@ -18,6 +18,8 @@ import { Monitors, MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks } from '#src/town/crowd.ts';
 import { followOf, useFollow, type Lean } from '#src/town/pan.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
+import { pickLayout } from '#src/town/LayoutPick.tsx';
+import type { Density } from '#src/town/fit.ts';
 import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
 import { Bubbles, JoinOutline, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
@@ -51,6 +53,7 @@ export function Inside({
   onBack,
   demo = false,
   spot,
+  shown,
 }: {
   house: House;
   /** The founder walked in by the door, which then shuts behind it. */
@@ -60,14 +63,15 @@ export function Inside({
   demo?: boolean;
   /** What is lit, the rest dimmed (Spotlight.tsx). */
   spot?: string | null;
+  /** An example office's layout, wide when left out. */
+  shown?: Density;
 }) {
   const [pane, [pw, ph]] = useSize();
   const crowd = useCrowd();
   // One size whatever the room or the pane: a room smaller than the pane sits in its middle, a bigger one follows the founder. One walking
   // to its desk sits before its screen lights.
   const [chosen, setDensity] = useDensity(house.key);
-  // An example office is the compact one, whole at a glance.
-  const density = demo ? 'compact' : chosen;
+  const density = demo ? (shown ?? 'wide') : chosen;
   const [layout, reroll] = useLayout(house.key, density === 'roomy' && hasMeeting(house.people.length));
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const office = useOffice(useSteady(house), useToDesks(crowd), density, layout);
@@ -76,7 +80,9 @@ export function Inside({
   const drawn = office.at(stop ?? office.start);
   usePlaced(crowd, drawn.stage);
   const { zoom, step } = useOfficeZoom(pane);
-  const scale = OFFICE_SCALE * zoom;
+  // An example office fills its pane, to see whole; a team's is drawn at one size whatever the pane.
+  const fit = demo && pw > 0 && drawn.w > 0 ? Math.min(pw / drawn.w, ph / drawn.h) : OFFICE_SCALE;
+  const scale = fit * zoom;
   const cursor = useFloorCursor(drawn.ground);
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
@@ -129,7 +135,15 @@ export function Inside({
         {demo ? (
           <span className="px-1 font-medium">{house.name}</span>
         ) : (
-          <RoomMenu team={house.key} name={house.name} fixed={house.hq} density={density} onDensity={setDensity} onReroll={reroll} />
+          <RoomMenu
+            team={house.key}
+            name={house.name}
+            fixed={house.hq}
+            density={density}
+            onDensity={setDensity}
+            onPick={() => void pickLayout(density, (d) => <Preview house={house} shown={d} />).then((d) => d && setDensity(d))}
+            onReroll={reroll}
+          />
         )}
       </InBar>
       <div className="relative flex min-h-0 flex-1">
@@ -209,6 +223,12 @@ export function Inside({
       </div>
     </div>
   );
+}
+
+/** `house`'s office drawn `shown`, to look at: under its own key, so walking in it leaves the founder where it stands in the office. */
+function Preview({ house, shown }: { house: House; shown: Density }) {
+  const [copy] = useState<House>(() => ({ ...house, key: `pick:${house.key}` }));
+  return <Inside key={shown} house={copy} cameIn={false} onBack={() => undefined} demo shown={shown} />;
 }
 
 /** The picture pixel under the pointer, through the pane's pan and the picture's lean. */
