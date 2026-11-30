@@ -1,5 +1,6 @@
 // A chat's rows, from its messages and transcript to what is drawn: the live stream and a found message's window draw the same lines.
 import {
+  askAsStep,
   chatView,
   holdTopRecord,
   drawsNothing,
@@ -40,7 +41,7 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
   const view = chatView(source, 'mine', agent, me, runs, true);
   const { entries, bash } = foldBash(view.entries);
-  const tasked = onePerTask(taskRuns(foldTurns(entries), agent, me, nameOf, live, seats));
+  const tasked = onePerTask(taskRuns(foldTurns(entries.map(askAsStep)), agent, me, nameOf, live, seats));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me, seats);
   const joined = joinRuns(
     tasked,

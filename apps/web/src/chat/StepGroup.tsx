@@ -1,5 +1,6 @@
 // A run of steps folded to one muted line that says what it did ("Ran 3 commands, edited 2 files +7 −3"); a click opens them as a bordered list.
 import type { TranscriptItem } from '@handline/client';
+import { askedOf } from '@handline/app-core';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
@@ -54,8 +55,10 @@ export function stepLine(i: TranscriptItem): string {
       return `Looked for files named ${t}`;
     case 'Skill':
       return `Used the ${t} skill`;
-    case 'Bash':
-      return `Ran ${t}`;
+    case 'Bash': {
+      const a = askedOf(i);
+      return a ? `${a.ran ? 'Ran' : 'Not run'} ${t} · ${a.word}` : `Ran ${t}`;
+    }
     case 'Agent':
     case 'Task':
       return t ? `Asked a helper agent: ${t}` : 'Asked a helper agent';
@@ -94,7 +97,9 @@ export function summary(items: TranscriptItem[]): string {
     const k = VERB[i.tool ?? ''] ?? i.tool ?? 'tool';
     n.set(k, (n.get(k) ?? 0) + 1);
   }
-  const s = [...n].map(([k, c]) => SAY[k]?.(c) ?? `used ${k}${c > 1 ? ` ${c} times` : ''}`).join(', ') || 'thought';
+  const notRun = items.filter((i) => askedOf(i)?.ran === false).length;
+  const said = [...n].map(([k, c]) => SAY[k]?.(c) ?? `used ${k}${c > 1 ? ` ${c} times` : ''}`);
+  const s = [...said, ...(notRun ? [`${notRun} not run`] : [])].join(', ') || 'thought';
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
