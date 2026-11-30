@@ -2,6 +2,7 @@
 // A workspace's row beats the machine default's; a key set on neither is not listed.
 import type { Actor, Workspace, WorkspaceRule } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
+import { identOf } from '#src/names.ts';
 
 type Key = WorkspaceRule['key'];
 interface Row {
@@ -13,6 +14,7 @@ interface Host {
   now: () => Date;
   spaces: { list(): Workspace[] };
   accounts: { list(): { accounts: { name: string }[] } };
+  sessions: { keys(): Iterable<string> };
 }
 type Ok = (said: string, extra?: object) => object;
 
@@ -26,7 +28,7 @@ const KINDS: Record<Key, { valid: (v: unknown) => boolean; kind: string; on: (v:
   tools_deny: { valid: names, kind: 'a list of tool names', on: (v) => (v as string[]).length > 0 },
   mode_max: { valid: (v) => v === '' || MODES.includes(v as string), kind: `empty or ${MODES.join(', ')}`, on: (v) => v !== '' },
   review_required: { valid: (v) => typeof v === 'boolean', kind: 'true or false', on: (v) => v === true },
-  land_by: { valid: (v) => typeof v === 'string', kind: 'an agent name', on: (v) => v !== '' },
+  land_by: { valid: (v) => typeof v === 'string', kind: "an agent's name or key (its key is kept)", on: (v) => v !== '' },
   land_check: { valid: (v) => typeof v === 'string', kind: 'a shell command', on: (v) => v !== '' },
 };
 const isKey = (k: unknown): k is Key => typeof k === 'string' && Object.hasOwn(KINDS, k);
@@ -86,9 +88,19 @@ export class FakeRules {
       const missing = (p.value as string[]).filter((a) => !known.has(a));
       if (missing.length) throw invalidParams(`no account ${missing.join(', ')}`, 'value');
     }
+    const value = key === 'land_by' && p.value !== '' ? this.agentKey(ws, p.value as string) : p.value;
     const rows = this.rows.get(ws) ?? new Map<Key, Row>();
     this.rows.set(ws, rows);
-    rows.set(key, { value: p.value, set_by: actor.name, set_at: Math.floor(this.host.now().getTime() / 1000) });
+    rows.set(key, { value, set_by: actor.name, set_at: Math.floor(this.host.now().getTime() / 1000) });
     return ok(`${key} is set.`);
+  }
+
+  /** The key who names, as addr.Resolve finds it: a key, an agent of workspace ws, an agent whose name no other has; else refused. */
+  private agentKey(ws: string, who: string): string {
+    const agents = [...this.host.sessions.keys()].map(identOf);
+    const named = agents.filter((a) => a.name === who);
+    const hit = agents.find((a) => a.key === who) ?? named.find((a) => a.workspace === ws) ?? (named.length === 1 ? named[0] : undefined);
+    if (!hit) throw invalidParams(`no agent ${who}`, 'value');
+    return hit.key;
   }
 }

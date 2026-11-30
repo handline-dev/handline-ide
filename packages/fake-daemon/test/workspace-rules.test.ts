@@ -56,3 +56,28 @@ test('workspace.rule.set refuses an unknown key, a value of the wrong kind, an a
   await bad({ workspace: 'w999', key: 'agent_cap', value: 1 }, 'not_found');
   client.close();
 });
+
+test("workspace.rule.set keeps a land_by as the agent's key, by name or key, and refuses a name no agent has", async () => {
+  const { client } = setup();
+  await client.start();
+  const [a] = (await client.call('workspaces.list', {})).workspaces;
+  assert.ok(a, 'a seeded workspace');
+  const agent = (await client.call('agents.list', {})).agents.find((x) => x.workspace === a.key && x.name !== 'lead');
+  assert.ok(agent, 'an agent of the workspace');
+  const set = (value: string, n: number) =>
+    client.call('workspace.rule.set', { workspace: a.key, key: 'land_by', value, request_id: `land-${n}` } as never);
+  const landBy = async () => (await client.call('workspace.rules', { workspace: a.key })).rules.find((r) => r.key === 'land_by')?.value;
+
+  await set(agent.name, 1);
+  assert.equal(await landBy(), agent.key);
+  await set(agent.key, 2);
+  assert.equal(await landBy(), agent.key);
+  await assert.rejects(set('no-such-agent', 3), (e: RpcError) => {
+    assert.equal(e.code, 'bad_request');
+    assert.equal(e.message, 'no agent no-such-agent');
+    assert.equal((e.data as { field?: string }).field, 'value');
+    return true;
+  });
+  assert.equal(await landBy(), agent.key);
+  client.close();
+});
