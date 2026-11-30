@@ -5,7 +5,7 @@ import { searchHits } from '#src/chat-search.ts';
 import { lean, whole } from '#src/lean.ts';
 import { Failure } from '#src/errors.ts';
 import { FOUNDER } from '#src/founder.ts';
-import { PEOPLE } from '#src/names.ts';
+import { OWNER, PEOPLE } from '#src/names.ts';
 
 const isPerson = (k: string) => k === FOUNDER || PEOPLE.some((p) => p.key === k);
 
@@ -197,7 +197,7 @@ export class ChatStore {
   /** chat.seen for every agent that wrote to the person, up to the newest message when it runs. */
   seenAll() {
     const newest = Math.max(0, ...this.messages.map((m) => m.id));
-    for (const m of this.messages) if (isPerson(m.to) && !isPerson(m.from)) this.seen({ agent: m.from, up_to: newest });
+    for (const m of this.messages) if (m.to === OWNER && m.from !== OWNER) this.seen({ agent: m.from, up_to: newest });
   }
   /** When the newest message the person has seen in an agent's chat was sent; null for a chat not seen. */
   seenAt(agent: string): string | null {
