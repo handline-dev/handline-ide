@@ -338,6 +338,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     allowListenerOrigin();
     const settings = new SettingsFile(path.join(app.getPath('userData'), 'settings.json'));
     const current = settings.read();
+    flow.skipping(current.skippedVersion ?? '', (v) => settings.write({ ...settings.read(), skippedVersion: v }));
     const login = loginLaunch(current.openAtLogin, background);
     // The device token, the layouts and the settings are kept per page origin, so the page keeps one port from launch to launch.
     const web = await pageServer();

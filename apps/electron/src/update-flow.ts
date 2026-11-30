@@ -19,8 +19,8 @@ export interface UpdateView {
   /** The offered update is downloaded: its restart installs it at once. */
   downloaded: boolean;
 }
-export type UpdateAct = 'restart' | 'later' | 'retry' | 'details';
-export const UPDATE_ACTS: readonly UpdateAct[] = ['restart', 'later', 'retry', 'details'];
+export type UpdateAct = 'restart' | 'later' | 'retry' | 'skip' | 'details';
+export const UPDATE_ACTS: readonly UpdateAct[] = ['restart', 'later', 'retry', 'skip', 'details'];
 
 /** A Later is asked about again after this long (an update that is still waiting is raised once a day, never as a second window). */
 export const REMIND_MS = 24 * 3_600_000;
@@ -48,6 +48,9 @@ export class UpdateFlow {
   private restartFn: () => void = () => undefined;
   private retryFn: () => void = () => undefined;
   private laterAt = 0;
+  /** The version Skip this version was pressed on, and where it is kept. */
+  private skipped = '';
+  private keepSkipped: (version: string) => void = () => undefined;
   private now: () => number;
   private after: (fn: () => void, ms: number) => () => void;
   private cancelRetry: () => void = () => undefined;
@@ -87,6 +90,12 @@ export class UpdateFlow {
     for (const f of this.listeners) f();
   }
 
+  /** The skipped version as kept, and how a new skip is kept. */
+  skipping(version: string, keep: (version: string) => void): void {
+    this.skipped = version;
+    this.keepSkipped = keep;
+  }
+
   idle(): void {
     this.failures = 0;
     if (this.view.phase !== 'idle') this.set({ phase: 'idle', step: '', fraction: 0, reason: '' });
@@ -96,6 +105,7 @@ export class UpdateFlow {
   }
   /** The update can be installed: the restart button runs `restart`, which installs `version`; `notes` say what it changes. */
   ready(restart: () => void, version = '', notes: string[] = []): void {
+    if (version && version === this.skipped) return this.idle();
     this.failures = 0;
     this.restartFn = restart;
     this.readyVersion = version;
@@ -120,6 +130,14 @@ export class UpdateFlow {
     this.laterAt = this.now();
     this.set({ ...this.view, phase: 'later' });
   }
+  /** Only an offer that names its version can be skipped; the next newer one is offered as usual. */
+  private skip(): void {
+    const v = this.view.version;
+    if (!v || (this.view.phase !== 'ready' && this.view.phase !== 'later')) return;
+    this.skipped = v;
+    this.keepSkipped(v);
+    this.idle();
+  }
   /** A put-off update comes back once a day: true when it was raised again. */
   remind(): boolean {
     if (this.view.phase !== 'later' || this.now() - this.laterAt < REMIND_MS) return false;
@@ -129,6 +147,7 @@ export class UpdateFlow {
   /** What a button of the notice or the menu does. `details` is the owner's: it opens the log. */
   act(what: UpdateAct): void {
     if (what === 'later') this.later();
+    else if (what === 'skip') this.skip();
     else if (what === 'restart' && (this.view.phase === 'ready' || this.view.phase === 'later')) this.restartFn();
     else if (what === 'retry' && this.view.phase === 'failed') this.retryFn();
   }

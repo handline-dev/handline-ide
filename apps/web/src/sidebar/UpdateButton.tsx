@@ -1,9 +1,10 @@
-// The desktop shell's update, its own place in the status bar: a click opens a modal with what the newer version changes and Update, its
+// The desktop shell's update, its own place in the status bar: a click opens a popover with the version, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core';
-import { CircleFadingArrowUp, LoaderCircle, RefreshCw, RotateCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { ModalFrame, openModal } from '#src/ui/modal.tsx';
+import { ChevronDown, CircleCheck, CircleFadingArrowUp, LoaderCircle, RefreshCw, RotateCw } from 'lucide-react';
+import { useEffect, useState, type RefObject } from 'react';
+import { Button } from '#src/ui/Button.tsx';
+import { Popover } from '#src/ui/Popover.tsx';
 import { shell } from '#src/shell.ts';
 
 /** The shell's update, null in a plain browser or while there is none. `first` stands until the shell says. */
@@ -15,10 +16,11 @@ export function useShellUpdate(first: ShellUpdate | null = null): ShellUpdate | 
 
 export const updateReady = (u: ShellUpdate | null) => u?.phase === 'ready' || u?.phase === 'later';
 
-/** The update in its popover. An offer (a version) says what it changes before anything is downloaded; its Update button stays, busy with
- *  the download's percent, until the app restarts. A build made under a running app has no version: Restart now. */
+/** The update in its popover: the version it installs, that agents keep running, its notes behind a link, Skip this version and Update.
+ *  Update stays, busy with the download's percent, until the app restarts. A build made under a running app has no version: Restart now. */
 export function UpdateRow({ u }: { u: ShellUpdate }) {
-  const act = (what: 'restart' | 'retry' | 'details') =>
+  const [notes, setNotes] = useState(false);
+  const act = (what: 'restart' | 'retry' | 'skip' | 'details') =>
     void shell()
       ?.updateAct?.(what)
       .catch(() => {});
@@ -36,34 +38,52 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
         ? 'Restart to update'
         : 'Update';
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex w-72 flex-col gap-2.5 p-1">
+      <h2 className="text-base font-semibold">Update to {u.version}</h2>
+      <p className="flex items-center gap-1.5 text-xs text-muted">
+        <CircleCheck size={13} className="shrink-0" />
+        Agents keep running through the update
+      </p>
       {u.notes.length > 0 && (
-        <ul className="list-disc pl-4 text-muted">
+        <button type="button" onClick={() => setNotes((n) => !n)} className="flex items-center gap-1 self-start text-xs text-accent">
+          {notes ? 'Hide release notes' : 'View release notes'}
+          <ChevronDown size={12} className={notes ? 'rotate-180' : ''} />
+        </button>
+      )}
+      {notes && (
+        <ul className="max-h-48 list-disc overflow-y-auto pl-4 text-xs text-muted">
           {u.notes.map((n) => (
             <li key={n}>{n}</li>
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted">Agents keep running during the update</p>
       {failed && (
         <p role="alert" className="text-xs text-danger">
           {u.reason}
         </p>
       )}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => act(failed ? 'retry' : 'restart')}
-        className="flex items-center justify-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs text-accent-fg enabled:hover:opacity-90 disabled:opacity-70"
-      >
-        {busy ? <LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" /> : <RefreshCw size={12} />}
-        <span className="tabular-nums">{label}</span>
-      </button>
+      <div className="flex gap-1.5">
+        {ready && (
+          <Button size="sm" onClick={() => act('skip')}>
+            Skip this version
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="primary"
+          className="flex-1"
+          busy={busy}
+          icon={<RefreshCw />}
+          onClick={() => act(failed ? 'retry' : 'restart')}
+        >
+          <span className="tabular-nums">{label}</span>
+        </Button>
+      </div>
     </div>
   );
 }
 
-function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | 'retry' | 'details') => void; ready: boolean }) {
+function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | 'retry' | 'skip' | 'details') => void; ready: boolean }) {
   const line = ready
     ? 'A Handline update is ready.'
     : u.phase === 'failed'
@@ -94,35 +114,28 @@ function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | '
   );
 }
 
-/** The update in a modal, kept current while open. It starts from the button's update: an empty first render would close it at once. */
-function UpdateModal({ first, close }: { first: ShellUpdate; close: () => void }) {
-  const u = useShellUpdate(first);
-  useEffect(() => {
-    if (!u) close();
-  }, [u, close]);
-  if (!u) return null;
-  return (
-    <ModalFrame title={u.version ? `Handline ${u.version}` : 'Handline update'} size="lg" onClose={close}>
-      <UpdateRow u={u} />
-    </ModalFrame>
-  );
-}
-
-/** Nothing while there is no update; else a mark in the status bar (accent once ready) that opens the update in a modal. */
-export function UpdateButton() {
+/** Nothing while there is no update; else a mark in the status bar (accent once ready) that opens the update in a popover above it. */
+export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const u = useShellUpdate();
+  const [open, setOpen] = useState(false);
   if (!u) return null;
   const ready = updateReady(u);
   const busy = u.phase === 'preparing';
   return (
-    <button
-      type="button"
-      onClick={() => void openModal<void>((close) => <UpdateModal first={u} close={() => close()} />)}
-      className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`}
-      aria-label="Handline update"
+    <Popover
+      side="top"
+      align="end"
+      corner={bar}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <button type="button" className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`} aria-label="Handline update">
+          {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <CircleFadingArrowUp size={14} />}
+          {busy ? <span>Updating</span> : (ready || !!u.version) && <span>{ready && u.downloaded ? 'Restart to update' : 'Update'}</span>}
+        </button>
+      }
     >
-      {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <CircleFadingArrowUp size={14} />}
-      {busy ? <span>Updating</span> : (ready || !!u.version) && <span>{ready && u.downloaded ? 'Restart to update' : 'Update'}</span>}
-    </button>
+      {open && <UpdateRow u={u} />}
+    </Popover>
   );
 }

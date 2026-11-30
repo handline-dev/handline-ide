@@ -398,7 +398,8 @@ export class Update {
   }
   act(e: Sender, arg: unknown): Reply {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    if (typeof arg !== 'string' || !UPDATE_ACTS.includes(arg as UpdateAct)) return bad('updateAct takes restart, later, retry or details');
+    if (typeof arg !== 'string' || !UPDATE_ACTS.includes(arg as UpdateAct))
+      return bad('updateAct takes restart, later, retry, skip or details');
     if (arg === 'details') this.d.details();
     else this.d.act(arg as Exclude<UpdateAct, 'details'>);
     return { ok: true };

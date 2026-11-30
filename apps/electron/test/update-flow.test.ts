@@ -88,3 +88,26 @@ test('the version a ready update installs is kept while it is ready or put off, 
   f.failed('ENOSPC', () => undefined);
   assert.equal(f.readyVersion, '');
 });
+
+test('skip keeps the offered version, goes idle, and that version is not offered again; a newer one is', () => {
+  const f = new UpdateFlow();
+  const kept: string[] = [];
+  f.skipping('', (v) => kept.push(v));
+  f.act('skip'); // nothing offered: nothing to skip
+  f.ready(() => undefined, '0.42.0', ['a']);
+  f.act('skip');
+  assert.deepEqual(kept, ['0.42.0']);
+  assert.equal(f.view.phase, 'idle');
+  f.ready(() => undefined, '0.42.0', ['a']);
+  assert.equal(f.view.phase, 'idle');
+  f.ready(() => undefined, '0.43.0', ['b']);
+  assert.equal(f.view.phase, 'ready');
+  assert.equal(f.view.version, '0.43.0');
+});
+
+test('a version skipped in an earlier run is not offered', () => {
+  const f = new UpdateFlow();
+  f.skipping('0.42.0', () => undefined);
+  f.ready(() => undefined, '0.42.0');
+  assert.equal(f.view.phase, 'idle');
+});

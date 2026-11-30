@@ -198,7 +198,7 @@ export interface ShellApi {
   checkUpdate?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The update notice: where the update is, and its buttons. `onUpdate` is called now with the last state and on every change. */
   update?(): Promise<({ ok: true } & ShellUpdate) | Fail<'bad_request'>>;
-  updateAct?(what: 'restart' | 'later' | 'retry' | 'details'): Promise<{ ok: true } | Fail<'bad_request'>>;
+  updateAct?(what: 'restart' | 'later' | 'retry' | 'skip' | 'details'): Promise<{ ok: true } | Fail<'bad_request'>>;
   onUpdate?(cb: (v: ShellUpdate) => void): () => void;
   /** The release channel the app reads updates from and the address on it (null for a build that reads none), the running version (null for a checkout), and picking
    * another channel; it looks there at once. */
