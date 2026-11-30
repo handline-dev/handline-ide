@@ -413,6 +413,36 @@ func TestSeenMovesTheMarkAndReadsWhatIsBehindIt(t *testing.T) {
 	}
 }
 
+func TestSeenAllMarksEveryAgentUpToNowAndNotWhatArrivesAfter(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	s := r.server("")
+	gone, err := dbpkg.AddRequest(r.db, dbpkg.NewRequest{Requester: "removed-agent", Target: r.k("human"), Body: "old", Kind: "ask"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	between := r.request("alice", "bob", "not to the person")
+	a, b := r.request("alice", "human", "one"), r.request("bob", "human", "two")
+	if res := r.result(r.one(s, "chat.seen_all", `{"request_id":"sa1"}`)); res["accepted"] != true {
+		t.Fatal(res)
+	}
+	later := r.request("alice", "human", "three")
+	if r.count("SELECT COUNT(*) FROM requests WHERE id IN (?, ?, ?) AND read_at IS NOT NULL", a, b, gone) != 3 {
+		t.Fatal("every writer's messages are read, a removed agent's too")
+	}
+	if r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND read_at IS NOT NULL", between) != 0 {
+		t.Fatal("a message between agents is left alone")
+	}
+	if r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND read_at IS NOT NULL", later) != 0 {
+		t.Fatal("a message after the call stays unseen")
+	}
+	for _, who := range []string{"alice", "bob"} {
+		if c, _ := dbpkg.Cursor(r.db, "for_you_seen:"+r.k(who)); c != b {
+			t.Fatalf("%s's mark is the newest message at the call: %d", who, c)
+		}
+	}
+}
+
 func TestSendNowMarksTheMessageAndRefusesOneThatIsNoLongerWaiting(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

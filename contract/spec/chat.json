@@ -1765,6 +1765,42 @@
    "description": "What it moves: the agent's messages to the person up to up_to leave the FOR YOU list as new (the mailbox's unseen count). Only that list forgets; decisions still count in the summary. An ask raised by a task comment stays open past up_to (task.comment.add says what closes it). A client sends the newest of the agent's messages that has been in view, never merely loaded, so opening a chat clears only what it showed."
   },
   {
+   "name": "chat.seen_all",
+   "summary": "Record that the person has every agent's messages in front of them, up to the newest message now.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "member",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "mark all read"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "description": "chat.seen for every agent that has written to the person, with up_to the highest message number when the call runs, so a message that arrives after the call stays unseen. Unlike chat.seen it marks what the client may not have drawn yet: it is the person's explicit Mark all read."
+  },
+  {
    "name": "attachment.put",
    "summary": "Upload a file for a message, in chunks; the last chunk returns the Attachment to name in chat.send.",
    "paramStructure": "by-name",

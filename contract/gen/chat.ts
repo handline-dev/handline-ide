@@ -393,6 +393,9 @@ export interface ChatMethods {
   up_to: number;
   request_id: RequestId;
 }; result: Accepted };
+  "chat.seen_all": { params: {
+  request_id: RequestId;
+}; result: Accepted };
   "attachment.put": { params: {
   name: string;
   /** The file's type, as a MIME type (`application/octet-stream` when the client does not know). PNG, JPEG, GIF and WebP are checked against the first bytes; any other type is kept as sent. */
@@ -611,6 +614,7 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
   "chat.send_now": { role: "member", callers: null, write: true, since: 1 },
   "chat.cancel": { role: "member", callers: null, write: true, since: 1 },
   "chat.seen": { role: "member", callers: null, write: true, since: 1 },
+  "chat.seen_all": { role: "member", callers: null, write: true, since: 1 },
   "attachment.put": { role: "member", callers: null, write: true, since: 1 },
   "attachment.folder": { role: "member", callers: null, write: true, since: 1 },
   "attachment.get": { role: "member", callers: null, write: false, since: 1 },
@@ -639,11 +643,12 @@ export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CHAT_APP_WRITES: { [K in "chat.send" | "chat.send_now" | "chat.cancel" | "chat.seen" | "attachment.put" | "attachment.folder" | "attachment.remove" | "request.withdraw" | "inbox.mark_read" | "answer.add"]: { kind: WriteKind; label: string } | false } = {
+export const CHAT_APP_WRITES: { [K in "chat.send" | "chat.send_now" | "chat.cancel" | "chat.seen" | "chat.seen_all" | "attachment.put" | "attachment.folder" | "attachment.remove" | "request.withdraw" | "inbox.mark_read" | "answer.add"]: { kind: WriteKind; label: string } | false } = {
   "chat.send": {"kind": "authored", "label": "send"},
   "chat.send_now": {"kind": "decided", "label": "send now"},
   "chat.cancel": {"kind": "decided", "label": "withdraw"},
   "chat.seen": {"kind": "decided", "label": "mark seen"},
+  "chat.seen_all": {"kind": "decided", "label": "mark all read"},
   "attachment.put": {"kind": "decided", "label": "attach image"},
   "attachment.folder": {"kind": "decided", "label": "attach folder"},
   "attachment.remove": {"kind": "decided", "label": "delete the photo"},
