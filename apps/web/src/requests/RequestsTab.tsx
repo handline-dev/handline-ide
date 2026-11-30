@@ -1,27 +1,21 @@
 import { letterOf } from '@handline/app-core';
 import { useSize } from '#src/ui/useSize.ts';
-import { Ago } from '#src/ui/Ago.tsx';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
 // finished are in Tasks (My requests). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Children, isValidElement, useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { Children, isValidElement, useEffect, useRef, type ReactNode } from 'react';
 import { spring } from '#src/motion.ts';
-import { Lightbulb, ListChecks } from 'lucide-react';
-import type { PendingRequest, Proposal, RequestsDecision } from '@handline/client';
+import type { PendingRequest, RequestsDecision } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { useDirectory, useNameOf } from '@handline/app-data';
-import { chatOf, taskOf } from '#src/layout/kinds.tsx';
-import { useOpenable } from '#src/layout/openable.tsx';
+import { useNameOf } from '@handline/app-data';
 import {
-  decidedTitle,
   isPainted,
   laterWords,
   pickAllState,
   pickGroup,
-  plainRefs,
   requestClick,
   turnKey,
   turnRow,
@@ -36,6 +30,7 @@ import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/sh
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
+import { DecidedLine, DecidedProposal } from '#src/requests/DecidedRows.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
@@ -227,12 +222,16 @@ function Requests({ all }: { all: AllRequests }) {
           word={several && <HereWord />}
           chosen={!!chosen && isPainted(keyOf(chosen), keyOf(x))}
           onPick={
-            split && x.p.task !== null
-              ? () =>
-                  click({ key: keyOf(x), task: x.p.task, comment: x.p.source === 'comment' && x.p.id ? Number(x.p.id) : undefined }, () =>
-                    choose(x, showable.indexOf(x)),
-                  )
-              : undefined
+            !split
+              ? undefined
+              : x.p.task !== null
+                ? () =>
+                    click({ key: keyOf(x), task: x.p.task, comment: x.p.source === 'comment' && x.p.id ? Number(x.p.id) : undefined }, () =>
+                      choose(x, showable.indexOf(x)),
+                    )
+                : isProposal(x.p)
+                  ? () => choose(x, showable.indexOf(x))
+                  : undefined
           }
         />
       </NoPick>
@@ -280,6 +279,12 @@ function Requests({ all }: { all: AllRequests }) {
                               )
                           : undefined
                       }
+                      onPickProposal={
+                        split
+                          ? (id) => setChosen({ key: `${a.cluster}/hr:${id}`, at: lastAt, task: null, proposal: id, cluster: a.cluster })
+                          : undefined
+                      }
+                      paintedProposal={(id) => isPainted(chosenKey, `${a.cluster}/hr:${id}`)}
                     />
                   </InCluster>
                 ))}
@@ -323,12 +328,16 @@ function Decided({
   more,
   painted,
   onPick,
+  onPickProposal,
+  paintedProposal,
   word,
 }: {
   items: RequestsDecision[];
   more: boolean;
   painted: (task: number) => boolean;
   onPick?: (task: number) => void;
+  onPickProposal?: (id: number) => void;
+  paintedProposal: (id: number) => boolean;
   word?: ReactNode;
 }) {
   const nameOf = useNameOf();
@@ -351,7 +360,12 @@ function Decided({
               onPick={onPick && (() => onPick(d.task!.id))}
             />
           ) : d.proposal ? (
-            <DecidedProposal key={`hr:${d.proposal.id}`} x={d.proposal} />
+            <DecidedProposal
+              key={`hr:${d.proposal.id}`}
+              x={d.proposal}
+              chosen={paintedProposal(d.proposal.id)}
+              onPick={onPickProposal && (() => onPickProposal(d.proposal!.id))}
+            />
           ) : null,
         )}
       </Rows>
@@ -361,69 +375,5 @@ function Decided({
         </Button>
       )}
     </section>
-  );
-}
-
-type DecidedTask = NonNullable<RequestsDecision['task']>;
-
-const ANSWER: Record<string, string> = { approved: 'Allowed', rejected: 'Denied', apply_failed: 'Allowed, not applied' };
-
-/** A proposal the founder answered, drawn as a task decision is: what it asked, the answer, and when. It opens the asking agent's
- *  chat, as its Your turn row did. */
-function DecidedProposal({ x }: { x: Proposal }) {
-  const nameOf = useNameOf();
-  const dir = useDirectory();
-  const asker = x.requested_by ?? x.agent;
-  const open = useOpenable(chatOf(asker));
-  return (
-    <button type="button" {...open} className="flex w-full gap-2.5 border-b border-border px-2 py-3 text-left hover:bg-hover/30">
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="grid h-lh w-4 shrink-0 self-start place-items-center text-muted">
-            <Lightbulb size={16} />
-          </span>
-          <span className="truncate font-medium text-fg">{decidedTitle(x, nameOf, (t) => plainRefs(dir, t))}</span>
-          <span className="shrink-0 text-muted">{nameOf(asker)}</span>
-          <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">
-            <Ago at={x.settled!} />
-          </span>
-        </span>
-        <span className="truncate text-muted">
-          You {ANSWER[x.state] ?? x.state}
-          {x.note ? ` “${x.note.replace(/\s+/g, ' ')}”` : ''}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** A decision: a click shows its task beside the list as a Your turn row does (onPick), else opens it the standard way. */
-function DecidedLine({ t, who, chosen, onPick }: { t: DecidedTask; who: string; chosen: boolean; onPick?: () => void }) {
-  const open = useOpenable(taskOf(t.id));
-  const after = t.state === 'done' ? 'done' : t.state === 'discarded' ? 'discarded' : `${who} is on it`;
-  return (
-    <button
-      type="button"
-      {...open}
-      onClick={(e: MouseEvent) => (onPick && !e.metaKey && !e.ctrlKey && !e.altKey ? onPick() : open.onClick(e))}
-      className={`flex w-full gap-2.5 border-b border-border px-2 py-3 text-left ${chosen ? 'bg-selected' : 'hover:bg-hover/30'}`}
-    >
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="grid h-lh w-4 shrink-0 self-start place-items-center text-muted">
-            <ListChecks size={16} />
-          </span>
-          <span className="shrink-0 text-muted tabular-nums">T{t.id}</span>
-          <span className="truncate font-medium text-fg">{t.title}</span>
-          <span className="shrink-0 text-muted">{who}</span>
-          <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">
-            <Ago at={t.decided.at} />
-          </span>
-        </span>
-        <span className="truncate text-muted">
-          You “{t.decided.answer.replace(/\s+/g, ' ')}” → {after}
-        </span>
-      </span>
-    </button>
   );
 }
