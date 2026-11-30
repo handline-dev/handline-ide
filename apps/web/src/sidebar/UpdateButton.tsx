@@ -32,7 +32,9 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
       : u.step || 'Updating'
     : failed
       ? 'Try again'
-      : 'Update';
+      : u.downloaded
+        ? 'Restart to update'
+        : 'Update';
   return (
     <div className="flex flex-col gap-3">
       {u.notes.length > 0 && (
@@ -119,7 +121,7 @@ export function UpdateButton() {
       aria-label="Handline update"
     >
       {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <CircleFadingArrowUp size={14} />}
-      {busy ? <span>Updating</span> : (ready || !!u.version) && <span>Update</span>}
+      {busy ? <span>Updating</span> : (ready || !!u.version) && <span>{ready && u.downloaded ? 'Restart to update' : 'Update'}</span>}
     </button>
   );
 }

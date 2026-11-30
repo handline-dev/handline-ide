@@ -27,7 +27,7 @@ import { untilUp } from '#src/clusters.ts';
 import { serveClusters } from '#src/clusters-app.ts';
 import { ownDaemon, readFounderKey, type Own } from '#src/own.ts';
 import { quitQuietly } from '#src/ask.ts';
-import { askBeforeQuit, countWorking, loginLaunch, saveOpenAtLogin, saveUpdateChannel, trayFollow, trayUpdate } from '#src/app-life.ts';
+import { askBeforeQuit, countWorking, loginLaunch, saveDownloadAhead, saveOpenAtLogin, saveUpdateChannel, trayFollow, trayUpdate } from '#src/app-life.ts';
 import { addressesChosen, listenAddress, magicDnsName, onTailnet, TAILSCALE_CLIS, windowDaemon } from '#src/tailnet.ts';
 import { Cli, Connection, Page, Settings, Update, CHANNELS } from '#src/bridge.ts';
 import { OpenLinks } from '#src/open-link.ts';
@@ -422,8 +422,9 @@ if (!app.requestSingleInstanceLock({ background })) {
       .then(() => following?.start());
     const checking = setInterval(() => void updater.check().catch(() => undefined), 30_000);
     app.on('quit', () => clearInterval(checking));
-    const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), picked: () => current.updateChannel });
-    handleUpdateChannel(origin, pkg, saveUpdateChannel(settings, current));
+    const ahead = () => current.downloadAhead === true;
+    const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), picked: () => current.updateChannel, ahead });
+    handleUpdateChannel(origin, pkg, saveUpdateChannel(settings, current), { get: ahead, set: saveDownloadAhead(settings, current) });
     app.on('quit', pkg.stop);
 
     const desk = new Desk(client, {

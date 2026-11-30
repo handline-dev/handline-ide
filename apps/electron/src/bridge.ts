@@ -32,6 +32,7 @@ export const CHANNELS = {
   update: 'handline:update',
   updateChannel: 'handline:updateChannel',
   setUpdateChannel: 'handline:setUpdateChannel',
+  setDownloadAhead: 'handline:setDownloadAhead',
   daemon: 'handline:daemon',
   startDaemon: 'handline:startDaemon',
   stopDaemon: 'handline:stopDaemon',
@@ -330,13 +331,16 @@ export interface UpdateChannelDeps {
   /** The channel updates come from; null for a build that reads none (a checkout). */
   get(): UpdateChannel | null;
   set(channel: UpdateChannel): void;
+  /** Whether a found update is downloaded before Update is pressed. */
+  ahead(): boolean;
+  setAhead(on: boolean): void;
   /** The running app's version; null for a checkout, whose version is Electron's. */
   version(): string | null;
   /** The address updates are read from now, on the channel in use; null for a build that reads none. */
   source(): string | null;
 }
 
-/** The update channel in Settings: which one the app reads, and picking another. */
+/** Updates in Settings: the channel the app reads, picking another, and downloading in advance. */
 export class UpdateChannelCalls {
   private origin: string;
   private d: UpdateChannelDeps;
@@ -344,15 +348,23 @@ export class UpdateChannelCalls {
     this.origin = origin;
     this.d = d;
   }
-  get(e: Sender): { ok: true; channel: UpdateChannel | null; version: string | null; source: string | null } | Fail<'bad_request'> {
+  get(
+    e: Sender,
+  ): { ok: true; channel: UpdateChannel | null; version: string | null; source: string | null; ahead: boolean } | Fail<'bad_request'> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    return { ok: true, channel: this.d.get(), version: this.d.version(), source: this.d.source() };
+    return { ok: true, channel: this.d.get(), version: this.d.version(), source: this.d.source(), ahead: this.d.ahead() };
   }
   set(e: Sender, arg: unknown): Reply {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     if (!isChannel(arg) || this.d.get() === null)
       return bad('setUpdateChannel takes stable, nightly or canary, on a build that reads updates');
     this.d.set(arg);
+    return { ok: true };
+  }
+  setAhead(e: Sender, arg: unknown): Reply {
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
+    if (typeof arg !== 'boolean' || this.d.get() === null) return bad('setDownloadAhead takes true or false, on a build that reads updates');
+    this.d.setAhead(arg);
     return { ok: true };
   }
 }

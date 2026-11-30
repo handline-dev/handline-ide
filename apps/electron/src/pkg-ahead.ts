@@ -1,0 +1,114 @@
+// Downloading an update in advance: a found release is downloaded, checked and unpacked in the background, at most one at a time, and the press takes it.
+// A failure is silent: the next check tries again, and a press downloads as if there had been none.
+import type { Latest } from '#src/pkg-update.ts';
+
+export interface Prepared {
+  version: string;
+  staged: string;
+}
+type Say = (step: string, fraction: number) => void;
+
+export interface AheadDeps {
+  on(): boolean;
+  /** The address in use: what was prepared from another one is not used. */
+  base(): string;
+  prepare(latest: Latest, say: Say, live: () => boolean): Promise<Prepared>;
+  /** The version that only needs the restart, '' for none. */
+  downloaded(version: string): void;
+}
+
+interface Job {
+  base: string;
+  /** The release it was started for, and the one prepared: a newer one when the first was gone from the release by then. */
+  asked: string;
+  version: string;
+  going: boolean;
+  step: string;
+  fraction: number;
+  /** Where a press that waits on this job is told how far along it is. */
+  say: Say | null;
+  done: Promise<Prepared | null>;
+}
+
+const serves = (job: Job, latest: Latest) => job.asked === latest.version || job.version === latest.version;
+
+export class Ahead {
+  private job: Job | null = null;
+  private d: AheadDeps;
+  constructor(d: AheadDeps) {
+    this.d = d;
+  }
+
+  /** A release of another channel is not the one to install. */
+  dropStale(): void {
+    if (this.job && this.job.base !== this.d.base()) this.drop();
+  }
+
+  private drop(): void {
+    this.job = null;
+    this.d.downloaded('');
+  }
+
+  /** Nothing while one is being prepared (the next check comes back for a newer one) or when this one is. */
+  start(latest: Latest): void {
+    if (!this.d.on()) return;
+    this.dropStale();
+    if (this.job && (this.job.going || serves(this.job, latest))) return;
+    this.drop();
+    const job: Job = {
+      base: this.d.base(),
+      asked: latest.version,
+      version: latest.version,
+      going: true,
+      step: 'Downloading',
+      fraction: 0,
+      say: null,
+      done: Promise.resolve(null),
+    };
+    this.job = job;
+    job.done = this.run(job, latest);
+  }
+
+  private async run(job: Job, latest: Latest): Promise<Prepared | null> {
+    const live = () => this.job === job && job.base === this.d.base();
+    const say: Say = (step, fraction) => {
+      job.step = step;
+      job.fraction = fraction;
+      job.say?.(step, fraction);
+    };
+    try {
+      const got = await this.d.prepare(latest, say, live);
+      if (!live()) {
+        if (this.job === job) this.drop();
+        return null;
+      }
+      job.version = got.version;
+      this.d.downloaded(got.version);
+      return got;
+    } catch {
+      if (this.job === job) this.drop();
+      return null;
+    } finally {
+      job.going = false;
+    }
+  }
+
+  /** The press: what is prepared, waited for when it is still under way; null when there is none for
+   * `offered`, so the press prepares its own. It is used once. */
+  async take(offered: Latest, say: Say): Promise<Prepared | null> {
+    this.dropStale();
+    const job = this.job;
+    if (!job) return null;
+    if (!serves(job, offered)) {
+      this.drop();
+      return null;
+    }
+    if (job.going) {
+      say(job.step, job.fraction);
+      job.say = say;
+    }
+    const got = await job.done;
+    if (this.job === job) this.drop();
+    return got;
+  }
+}

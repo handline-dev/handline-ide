@@ -46,6 +46,7 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
     },
     download: (url, progress) => downloadTo(app.getPath('temp'), url, progress),
     sha512: sha512Of,
+    discard: (zip) => fs.rmSync(zip, { force: true }),
     stage: (zip) => unpackApp(zip, path.join(path.dirname(installedApp()), STAGING), path.basename(installedApp())),
     idle: o.idle,
     misplaced: isMisplaced,
@@ -61,7 +62,7 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
 
 /** Looks for a newer build once a minute after launch and then every half hour, on the release of the channel the person picked (`picked`), else the
  * build's own. `channel` is the one in use and `source` its address, null for a build with no update address (a checkout); `look` checks at once. */
-export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolean>; picked: () => UpdateChannel | undefined }): {
+export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolean>; picked: () => UpdateChannel | undefined; ahead: () => boolean }): {
   stop: () => void;
   look: () => void;
   channel: () => UpdateChannel | null;
@@ -73,7 +74,7 @@ export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolea
   sweepSwap();
   const channel = () => o.picked() ?? built;
   const moved = takeUpdateAfterMove();
-  const updater = new SelfUpdater(ports(o), o.flow, () => ({ base: withChannel(base, channel()), switched: channel() !== built }), moved);
+  const updater = new SelfUpdater(ports(o), o.flow, () => ({ base: withChannel(base, channel()), switched: channel() !== built }), moved, o.ahead);
   const look = () => void updater.check();
   const first = setTimeout(look, moved ? 0 : 60_000);
   const every = setInterval(look, 30 * 60_000);
@@ -93,6 +94,7 @@ export function handleUpdateChannel(
   origin: string,
   pkg: { channel: () => UpdateChannel | null; source: () => string | null; look: () => void },
   set: (c: UpdateChannel) => void,
+  ahead: { get: () => boolean; set: (on: boolean) => void },
 ): void {
   const look = pkg.look;
   const u = new UpdateChannelCalls(origin, {
@@ -103,7 +105,13 @@ export function handleUpdateChannel(
       set(c);
       look();
     },
+    ahead: ahead.get,
+    setAhead: (on) => {
+      ahead.set(on);
+      if (on) look();
+    },
   });
   ipcMain.handle(CHANNELS.updateChannel, (e) => u.get(e));
   ipcMain.handle(CHANNELS.setUpdateChannel, (e, arg) => u.set(e, arg));
+  ipcMain.handle(CHANNELS.setDownloadAhead, (e, arg) => u.setAhead(e, arg));
 }

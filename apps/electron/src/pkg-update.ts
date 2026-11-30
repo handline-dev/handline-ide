@@ -2,6 +2,7 @@
 // made for (the rolling release of .github/workflows/mac-release.yml), and offers a newer build as the one update notice (update-flow.ts). Its button
 // downloads the zip, checks it, prepares the new Handline.app beside the old one, swaps the two (swap.ts) and starts the new one. This is the whole of what an updater does here, behind PkgUpdater, so that
 // electron-updater can take its place once a Developer ID is there (Squirrel.Mac refuses an ad-hoc signed update).
+import { Ahead } from '#src/pkg-ahead.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
 export interface PkgUpdater {
@@ -62,6 +63,8 @@ export interface PkgPorts {
   /** Saves the file; `progress` is called with 0 to 1. */
   download(url: string, progress: (fraction: number) => void): Promise<string>;
   sha512(file: string): Promise<string>;
+  /** Removes a download that will not be used. */
+  discard(zip: string): void;
   /** Unpacks the zip beside the installed app and returns the new Handline.app's path. */
   stage(zip: string): Promise<string>;
   /** True when nothing on screen would be lost by asking. */
@@ -98,7 +101,8 @@ export function notesBetween(json: string, current: string, next: string, switch
 }
 
 /** Offers a newer build when the app is idle, with what it changes; the check reads only the yml and the notes. Nothing is downloaded until the
- * person presses the button: then it is downloaded, checked, unpacked, swapped in and started, in one go. */
+ * person presses the button: then it is downloaded, checked, unpacked, swapped in and started, in one go. With `ahead` on (Settings), what can be done before the restart is done as soon as a release is found,
+ * offered or not: the press only swaps and starts. */
 export class SelfUpdater implements PkgUpdater {
   private busy = false;
   /** The button was pressed and the update has not failed: a second press must not start another, whose swap would remove the only copy of the old app. */
@@ -109,16 +113,25 @@ export class SelfUpdater implements PkgUpdater {
   private where: () => Where;
   /** Right after a move an update asked for: the staged update goes in at once, with no second press. */
   private auto: boolean;
-  constructor(ports: PkgPorts, flow: UpdateFlow, where: () => Where, auto = false) {
+  private ahead: Ahead;
+  private staging: Promise<unknown> = Promise.resolve();
+  constructor(ports: PkgPorts, flow: UpdateFlow, where: () => Where, auto = false, aheadOn: () => boolean = () => false) {
     this.ports = ports;
     this.flow = flow;
     this.where = where;
     this.auto = auto;
+    this.ahead = new Ahead({
+      on: () => aheadOn() && !this.going && !ports.misplaced(),
+      base: this.base,
+      prepare: (latest, say, live) => this.prepare(latest, say, live),
+      downloaded: (version) => flow.downloaded(version),
+    });
   }
   private base = () => this.where().base.replace(/\/+$/, '');
 
   async check(): Promise<void> {
     this.flow.remind();
+    if (!this.going) this.ahead.dropStale();
     const phase = this.flow.view.phase;
     // Later, installing, or offered already (a newer release than the one offered is offered instead).
     if (this.busy || this.going || (phase !== 'idle' && phase !== 'failed' && phase !== 'ready')) return;
@@ -130,6 +143,7 @@ export class SelfUpdater implements PkgUpdater {
       if (!latest) return;
       // Right after a move the person already pressed Update: it goes in at once.
       if (auto) return await this.install(latest);
+      this.ahead.start(latest);
       if (latest.version === this.flow.readyVersion || !(await this.ports.idle())) return; // owed: the next check offers again
       await this.offer(latest);
     } catch {
@@ -176,10 +190,8 @@ export class SelfUpdater implements PkgUpdater {
     if (this.going) return;
     this.going = true;
     try {
-      const latest = await this.fetch(offered, true);
-      this.flow.preparing('Checking', 1);
-      if ((await this.ports.sha512(latest.zip)) !== latest.sha512) throw new Error('the download does not match its checksum');
-      const staged = await this.ports.stage(latest.zip);
+      const say = (step: string, f: number) => this.flow.preparing(step, f);
+      const { staged } = (await this.ahead.take(offered, say)) ?? (await this.prepare(offered, say));
       this.flow.preparing('Restarting', 1);
       await this.ports.swapAndRestart(staged);
     } catch (e) {
@@ -193,15 +205,41 @@ export class SelfUpdater implements PkgUpdater {
     }
   }
 
-  /** `reread`: a zip gone from the release (its channel moved on) reads the release once more and takes what it names. */
-  private async fetch(latest: Latest, reread: boolean): Promise<Latest & { zip: string }> {
-    this.flow.preparing('Downloading', 0);
+  /** Downloads, checks and unpacks. One unpacking at a time: they share a folder. `live` false by then: what came is dropped. */
+  private async prepare(
+    offered: Latest,
+    say: (step: string, fraction: number) => void,
+    live: () => boolean = () => true,
+  ): Promise<{ version: string; staged: string }> {
+    const latest = await this.fetch(offered, true, say);
     try {
-      return { ...latest, zip: await this.ports.download(`${this.base()}/${latest.path}`, (f) => this.flow.preparing('Downloading', f)) };
+      say('Checking', 1);
+      if ((await this.ports.sha512(latest.zip)) !== latest.sha512) throw new Error('the download does not match its checksum');
+      const stage = this.staging.then(() => {
+        if (!live()) throw new Error('no longer wanted');
+        return this.ports.stage(latest.zip);
+      });
+      this.staging = stage.catch(() => undefined);
+      return { version: latest.version, staged: await stage };
+    } catch (e) {
+      this.ports.discard(latest.zip);
+      throw e;
+    }
+  }
+
+  /** `reread`: a zip gone from the release (its channel moved on) reads the release once more and takes what it names. */
+  private async fetch(
+    latest: Latest,
+    reread: boolean,
+    say: (step: string, fraction: number) => void,
+  ): Promise<Latest & { zip: string }> {
+    say('Downloading', 0);
+    try {
+      return { ...latest, zip: await this.ports.download(`${this.base()}/${latest.path}`, (f) => say('Downloading', f)) };
     } catch (e) {
       const now = reread && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;
       if (!now || now.path === latest.path) throw e;
-      return this.fetch(now, false);
+      return this.fetch(now, false, say);
     }
   }
 
