@@ -23,7 +23,8 @@ export function seatOf(place: Place, floor: Floor): Seat {
   // The middle of the free square nearest, on the same side of any wall, as everyone stands on one.
   const free = (p: Spot) => standOf(floor, p) ?? p;
   if (place.how === 'desk') {
-    const z = onSquare(place.z) + SQUARE;
+    // Up from the side away from the desk: behind one facing the camera, before one facing its screen.
+    const z = onSquare(place.z) + (place.down ? -SQUARE : SQUARE);
     const sides = [free([place.x - SQUARE / 2, z]), free([place.x + SQUARE / 2, z])];
     return { id: seatName(place), at, stand: sides[0], sides };
   }

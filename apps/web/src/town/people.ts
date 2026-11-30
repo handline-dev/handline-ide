@@ -38,6 +38,8 @@ export const OVER_CHAIR = 17;
 const CHAIR_SEAT_UNDER = 0.2;
 /** How high the feet of one turned to the camera on a desk chair hang, in metres: under the seat, with the legs down. */
 const CHAIR_SEAT = 0.1;
+/** How far over a head its name's bottom stays, in picture pixels: clear of the marks over it (Marks.tsx). */
+const NAME_OVER = 10;
 /** How high a sofa sitter's feet hang, in metres: low, so it sits down in the cushion with its legs down its front. */
 const SOFA_FEET = 0.02;
 /** A box in picture pixels. */
@@ -47,7 +49,8 @@ export type Box = { x: number; y: number; w: number; h: number };
  *  desk's other side, where it stands instead when that is nearer, looking left. */
 export type Spot = Box & { person: Person; at: [number, number]; face?: 'up'; right?: [number, number] };
 /** A person's name, centred on x with its top at y. */
-export type Name = { person: Person; x: number; y: number };
+/** A name centred on x with its top at y, or with `up` its bottom. */
+export type Name = { person: Person; x: number; y: number; up?: boolean };
 /** A person drawn: its cell of the sheet (`col`, `row`) in `box`, the room's nearer pixels to lay over it as an image in `front`, how
  *  far into the room it is (`z`), so the founder walks in front of or behind it, and the picture row it ends at (`cut`), if not its box's. */
 export type Figure = {
@@ -178,10 +181,16 @@ export function castOf(pic: Picture, frame: Seen, room: Room): Cast {
   };
 
   /** The square behind a desk's chair on the left (or `right`) of the two it stands across: where the founder stands to talk, and gets
-   *  into and out of the chair from. */
+   *  into and out of the chair from. A desk faced from across, its chair on the far side, has that square beyond it. */
   const beside = (tag: string, side: 'left' | 'right' = 'left'): [number, number] => {
     const top = room.blocks.find((b) => b.tag === tag && b.part?.startsWith('desk:'));
-    return top ? [side === 'left' ? top.from[0] + SQUARE / 2 : top.to[0] - SQUARE / 2, top.to[2] + 1.5 * SQUARE] : room.entry;
+    if (!top) return room.entry;
+    const chair = room.blocks.find((b) => b.part?.startsWith('chair:') && (b.tag === tag || b.tag === tag.replace(/^desk:/, 'chair:')));
+    const across = !!chair && chair.to[2] <= top.from[2];
+    return [
+      side === 'left' ? top.from[0] + SQUARE / 2 : top.to[0] - SQUARE / 2,
+      across ? top.from[2] - 1.5 * SQUARE : top.to[2] + 1.5 * SQUARE,
+    ];
   };
 
   /** The side of a desk its papers lie on. */
@@ -210,7 +219,9 @@ export function castOf(pic: Picture, frame: Seen, room: Room): Cast {
       const depth = depthByRow(frame.toPixel, depthOf, place.x, place.z + 0.1);
       const seen = draw('sit_mug', fx, fy, (i) => pic.depth[i] < depth(Math.floor(i / pic.w)) - 0.05);
       cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') });
-      cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
+      // Behind its desk, facing us: the name over its head, clear of the desk.
+      const x = seen.x + seen.w / 2;
+      cast.names.push(place.down ? { person: p, x, y: seen.y - NAME_OVER, up: true } : { person: p, x, y: seen.y + seen.h + 1 });
       continue;
     }
     if (place.how === 'desk' && place.chair) {

@@ -56,7 +56,13 @@ export function People({
   const labels = [
     ...drawn.cast.names
       .filter((n) => !movers.has(n.person.key))
-      .map((n) => ({ item: { key: `name:${n.person.key}`, fill: NAME_INK }, x: n.x, y: n.y, text: n.person.name })),
+      .map((n) => ({
+        item: { key: `name:${n.person.key}`, fill: NAME_INK },
+        x: n.x,
+        y: n.up ? n.y - font : n.y,
+        up: n.up,
+        text: n.person.name,
+      })),
     // In the accent colour: something to do, not somebody.
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),
     ...(mine ? [{ item: { key: 'you', fill: NAME_INK }, x: mine.name[0], y: mine.name[1], text: 'You' }] : []),

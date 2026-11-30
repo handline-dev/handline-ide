@@ -2,6 +2,7 @@
 // over it, none tall in front, where they would stand over the room. The pieces are CC0 3D models (Kenney Nature
 // Kit, models.gen.ts) drawn through the same pass as the office; the lawn itself is the pane's colour (palette.ts LAWN), so it runs on
 // past the picture with no seam.
+import { sizeOf } from '#src/town/kit.ts';
 import { MODELS } from '#src/town/models.gen.ts';
 import { pen, SLAB, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { TREE_H } from '#src/town/view.ts';
@@ -10,15 +11,6 @@ import { TREE_H } from '#src/town/view.ts';
 export const YARD = 4;
 /** How far past the walls pieces stand: out into the lawn's fading edge (Inside.tsx), so it fades round them. */
 export const REACH = YARD - 0.2;
-
-/** A model's width, height and depth in its own units. */
-function sizeOf(name: string): [number, number, number] {
-  const all = (MODELS[name] ?? []).flatMap((p) => p.tris);
-  return [0, 1, 2].map((a) => {
-    const v = all.filter((_, i) => i % 3 === a);
-    return Math.max(...v) - Math.min(...v);
-  }) as [number, number, number];
-}
 
 /** Model `name` standing on the ground at (x, z), `tall` metres high; a part coloured like wood is a trunk, the rest leaves. */
 function piece(put: Put, name: string, x: number, z: number, tall: number) {

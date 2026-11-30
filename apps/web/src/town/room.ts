@@ -48,7 +48,15 @@ export type Block = {
 };
 /** Where a person is: on a desk chair (its tag), on a sofa, or standing (`door`, as one starting does inside the door, and the HQ's
  *  people do); (x, z) on the floor. */
-export type Place = { person: Person; x: number; z: number; how: 'desk' | 'sofa' | 'door'; chair?: string; turned?: boolean };
+export type Place = {
+  person: Person;
+  x: number;
+  z: number;
+  how: 'desk' | 'sofa' | 'door';
+  chair?: string;
+  turned?: boolean;
+  down?: boolean;
+};
 /** A place's name, different once the desk or sofa stands elsewhere. */
 export const seatName = (p: Place) => `${p.how}:${p.x.toFixed(2)},${p.z.toFixed(2)}`;
 /** `entry`: where the founder comes in, inside the door. */

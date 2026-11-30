@@ -6,6 +6,8 @@ import type { Put } from '#src/town/room.ts';
 type RGB = [number, number, number];
 
 export const DESK_TOP = 0.384;
+/** A desk's depth, front to back. */
+export const DESK_D = 0.39;
 const DESK: RGB = [236, 236, 232];
 const STEEL: RGB = [176, 182, 192];
 const INK: RGB = [52, 56, 70];
@@ -33,7 +35,7 @@ const BOOKS: RGB[] = [
 /** A desk 0.73 m wide and 0.39 m deep: a white top on four square steel legs, a panel across the back between them. */
 export function desk(put: Put, x: number, z: number, tag: string) {
   const part = `desk:${x},${z}`;
-  const [x0, x1, z0, z1] = [x, x + 0.734, z - 0.39, z];
+  const [x0, x1, z0, z1] = [x, x + 0.734, z - DESK_D, z];
   put([x0, DESK_TOP - 0.03, z0], [x1, DESK_TOP, z1], 'thing', { part, tag, colour: DESK, solid: true });
   for (const lx of [x0 + 0.02, x1 - 0.08])
     for (const lz of [z0 + 0.02, z1 - 0.08]) put([lx, 0, lz], [lx + 0.06, DESK_TOP - 0.03, lz + 0.06], 'thing', { part, colour: STEEL });
@@ -80,6 +82,16 @@ export function screen(put: Put, x: number, z: number, y: number, lit: boolean, 
       pattern: 3,
     });
   else put([x + 0.02, y + 0.1, z - 0.03], [x + 0.373, y + 0.274, z - 0.022], 'thing', { part, colour: SCREEN_DARK });
+}
+
+/** A screen on a desk at height y seen from behind, facing away from the camera: a foot, a neck and the panel's back. */
+export function screenBack(put: Put, x: number, z: number, y: number) {
+  const part = `screen:${x},${z}`;
+  const mid = x + 0.197;
+  put([mid - 0.07, y, z - 0.08], [mid + 0.07, y + 0.01, z], 'thing', { part, colour: INK });
+  put([mid - 0.018, y, z - 0.06], [mid + 0.018, y + 0.1, z - 0.03], 'thing', { part, colour: INK });
+  put([x, y + 0.08, z - 0.1], [x + 0.393, y + 0.294, z - 0.06], 'thing', { part, colour: INK });
+  put([mid - 0.08, y + 0.12, z - 0.06], [mid + 0.08, y + 0.24, z - 0.045], 'thing', { part, colour: SCREEN_DARK });
 }
 
 /** A keyboard and, `mouse` metres to its right, a mouse, on a desk at height y. */

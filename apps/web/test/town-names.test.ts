@@ -40,6 +40,16 @@ describe('lineUp', () => {
     expect(overlap(out)).toBe(false);
   });
 
+  it('lifts the second line of names over those facing the camera above the first', () => {
+    const out = lineUp(
+      bench(['daemon-tasks', 'audit-daemon', 'ui'], 10).map((l) => ({ ...l, up: true })),
+      2,
+      width,
+    );
+    expect(out[1].y).toBeLessThan(out[0].y);
+    expect(overlap(out)).toBe(false);
+  });
+
   it('lays out each bench on its own', () => {
     const out = lineUp([...bench(['long-name-a', 'b'], 10, 0), ...bench(['long-name-c', 'd'], 10, 50)], 2, width);
     expect(out.map((l) => l.y)).toEqual([0, 0, 50, 50]);

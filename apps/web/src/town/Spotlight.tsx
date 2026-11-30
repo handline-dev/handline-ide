@@ -22,8 +22,13 @@ function litOf(drawn: Drawn, spot: string): { box: Box; at: [number, number] } |
   if (!parts.length || !at) return null;
   const [x0, y0] = [Math.min(...parts.map((p) => p.x)), Math.min(...parts.map((p) => p.y))];
   const name = cast.names.find((n) => n.person.key === spot);
-  const [x1, y1] = [Math.max(...parts.map((p) => p.x + p.w)), Math.max(...parts.map((p) => p.y + p.h), name ? name.y + NAME_H : 0)];
-  return { box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, at };
+  // A name over its sitter has its bottom at y, and room for a second line above.
+  const top = name?.up ? Math.min(y0, name.y - 2 * NAME_H) : y0;
+  const [x1, y1] = [
+    Math.max(...parts.map((p) => p.x + p.w)),
+    Math.max(...parts.map((p) => p.y + p.h), name && !name.up ? name.y + NAME_H : 0),
+  ];
+  return { box: { x: x0, y: top, w: x1 - x0, h: y1 - top }, at };
 }
 
 /** The box `spot` lights, null for none; when `walk`, the founder walks to it each time `spot` changes, so a view that follows the founder

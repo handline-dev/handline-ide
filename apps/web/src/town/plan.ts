@@ -55,7 +55,7 @@ const RIGHT_W = sq(10);
 const MEETING_D = sq(7); // with the kitchen, leaves two lounge rows beside two team rooms
 const KITCHEN_D = sq(7);
 const UNDER = sq(5); // the floor under the team rooms, before the front wall
-const DOORWAY = sq(2);
+export const DOORWAY = sq(2);
 export const LOUNGE_TOP = sq(3); // the lounge's depth before its sofa rows
 export const TILE: RGB = [244, 230, 210];
 
@@ -170,14 +170,25 @@ export function desks(
   put: Put,
   places: Place[],
   people: Person[],
-  spot: (i: number) => { x: number; z: number },
+  spot: (i: number) => { x: number; z: number; down?: boolean },
   dark: ReadonlySet<string>,
 ) {
   // Resting while its prompt cache lives, an agent stays at its desk with its chair turned to the camera; after, it goes to a sofa.
   const turned = (p: Person) => placeOf(p) === 'turned';
   people.forEach((p, i) => {
-    const { x, z } = spot(i);
+    const { x, z, down } = spot(i);
     const chair = `chair:${p.key}`;
+    if (down) {
+      // Across its desk, facing the camera: the screen's back toward us, the chair on the desk's far side, the sitter on its seat.
+      const far = z - F.DESK_D;
+      paperDesk(put, x, z, `desk:${p.key}`, p.queue);
+      F.screenBack(put, x + 0.17, z - 0.02, F.DESK_TOP);
+      F.keyboard(put, x + 0.22, far + 0.13, F.DESK_TOP);
+      F.chair(put, x + 0.225, far, chair, true);
+      if (placeOf(p) === 'desk' || turned(p))
+        places.push({ person: p, x: x + CHAIR_MID, z: far - 0.16, how: 'desk', chair, turned: true, down: true });
+      return;
+    }
     paperDesk(put, x, z, `desk:${p.key}`, p.queue);
     const lit = LIT.includes(p.activity) && !dark.has(p.key);
     F.screen(put, x + 0.17, z - 0.2, F.DESK_TOP, lit, lit && p.activity === 'working' ? screenOf(p.key) : undefined);
@@ -190,6 +201,11 @@ export function desks(
   });
   const hire = spot(people.length);
   paperDesk(put, hire.x, hire.z, HIRE_DESK, 0);
+  if (hire.down) {
+    F.screenBack(put, hire.x + 0.17, hire.z - 0.02, F.DESK_TOP);
+    F.chair(put, hire.x + 0.225, hire.z - F.DESK_D, HIRE_DESK, true);
+    return;
+  }
   F.screen(put, hire.x + 0.17, hire.z - 0.2, F.DESK_TOP, false);
   F.keyboard(put, hire.x + 0.22, hire.z - 0.08, F.DESK_TOP, 0.34);
   F.chair(put, hire.x + 0.225, hire.z + 0.3, HIRE_DESK);

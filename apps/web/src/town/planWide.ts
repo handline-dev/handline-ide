@@ -8,12 +8,12 @@ import type { House, Person } from '#src/town/model.ts';
 import {
   CORRIDOR,
   desks,
+  DOORWAY,
   founderDesk,
   hasMeeting,
   HALL,
   LOUNGE_TOP,
   PITCH,
-  ROW1,
   rug,
   SEATS,
   shell,
@@ -21,6 +21,7 @@ import {
   TILE,
   wall,
 } from '#src/town/plan.ts';
+import { bookcase, kit } from '#src/town/kit.ts';
 import { placeOf } from '#src/town/steady.ts';
 import { DOOR_W, FRONT, onSquare, pen, SOFA, SQUARE, sq, WALL_H, WALL_T as T, type Place, type Put, type Room } from '#src/town/room.ts';
 
@@ -30,6 +31,8 @@ const DESKS = 6;
 const KITCHEN_FROM = 4;
 /** Every room's depth: a row of desks with their names, a lounge's sofas, a kitchen. */
 const ROOM_D = sq(9);
+/** A pair of desks' front, from a team room's back wall. */
+const POD = sq(5);
 const WIDTH = { meeting: sq(10), lounge: sq(10), kitchen: sq(12), hall: HALL };
 type Kind = keyof typeof WIDTH | 'team';
 /** A room: `w` wide; a team room's `desks`. */
@@ -46,7 +49,7 @@ function roomsOf(people: number): Item[] {
   const each = Math.ceil(seats / teams);
   const team = (t: number): Item => {
     const desks = Math.min(each, seats - t * each);
-    return { kind: 'team', w: 2 * SIDE + desks * PITCH, desks };
+    return { kind: 'team', w: 2 * SIDE + Math.ceil(desks / 2) * PITCH, desks };
   };
   const one = (kind: keyof typeof WIDTH): Item => ({ kind, w: WIDTH[kind] });
   return [
@@ -71,7 +74,7 @@ function rowsOf(people: number, rows: number): Item[][] {
     else row.push(room);
   }
   // The hall in the front row; in every row between, a way through in its middle, so each corridor is reached from the door.
-  out.forEach((row, r) => r && row.splice(Math.floor(row.length / 2), 0, { kind: 'hall', w: HALL }));
+  out.forEach((row, r) => (r || out.length === 1) && row.splice(Math.floor(row.length / 2), 0, { kind: 'hall', w: HALL }));
   return out;
 }
 
@@ -113,6 +116,7 @@ export function planWide(house: House, dark: ReadonlySet<string> = new Set(), la
     const onto = last ? z : z + ROOM_D; // the wall onto the corridor
     let x = 0;
     boxesOf(row, w).forEach((box, i) => {
+      let doorway: number | undefined;
       if (i) wall(put, 'z', x, last ? z - T / 2 : z, last ? floor + FRONT - T : z + ROOM_D);
       if (box.kind === 'hall') {
         if (r === rows - 1) {
@@ -125,12 +129,21 @@ export function planWide(house: House, dark: ReadonlySet<string> = new Set(), la
         // A kitchen's counter runs along its back wall: one facing the corridor that way has its doorway past the counter's end.
         const gap = box.kind === 'kitchen' && last ? x + sq(9.5) : x + box.w / 2;
         wall(put, 'x', onto, x - (i ? T / 2 : 0), x + box.w + T / 2, onSquare(gap));
+        if (last) doorway = onSquare(gap);
       }
       if (box.kind === 'team') teams.push({ x, z, desks: box.desks ?? 0 });
       for (let g = 0; g < box.n; g++) {
         const at = box.kind === 'lounge' ? x + g * WIDTH.lounge : x;
         const k = box.kind === 'lounge' ? lounges++ : teams.length - 1;
-        furnish(put, places, people, { kind: box.kind, x: at, z, w: box.kind === 'lounge' ? WIDTH.lounge : box.w }, layout.colours, k);
+        const room = {
+          kind: box.kind,
+          x: at,
+          z,
+          w: box.kind === 'lounge' ? WIDTH.lounge : box.w,
+          front: last,
+          doorway,
+        };
+        furnish(put, places, people, room, layout.colours, k);
       }
       x += box.w;
     });
@@ -139,7 +152,10 @@ export function planWide(house: House, dark: ReadonlySet<string> = new Set(), la
   const spot = (i: number) => {
     let t = 0;
     for (; t < teams.length - 1 && i >= teams[t].desks; t++) i -= teams[t].desks;
-    return { x: teams[t].x + SIDE + i * PITCH, z: teams[t].z + ROW1 };
+    // Desks in pairs face to face: one across the pair facing the camera, the next facing the back wall. So the hire desk, after the last,
+    // faces the back wall before someone's, or stands alone facing the camera; its sign never stands over a sitter.
+    const x = teams[t].x + SIDE + Math.floor(i / 2) * PITCH;
+    return i % 2 ? { x, z: teams[t].z + POD } : { x, z: teams[t].z + POD - SQUARE, down: true };
   };
   desks(put, places, people, spot, dark);
   founderDesk(put, places, people, { door, floor, decisions: house.decisions.length });
@@ -147,29 +163,68 @@ export function planWide(house: House, dark: ReadonlySet<string> = new Set(), la
   return { w, d, wallH: WALL_H, people, blocks: all, places, entry: [door + DOOR_W / 2, d - SQUARE / 2] };
 }
 
-/** What stands in a room of `kind` at x, its top at z, w wide; `k`, which of its kind it is. A team room's desks come after (desks). */
+/** What stands in a room of `kind` at x, its top at z, w wide; `k`, which of its kind it is. A team room's desks come after (desks).
+ *  `front`: in the front row, what stands at its front shows, no corridor wall before it; `doorway`: where the doorway in its
+ *  back wall is, which nothing stands in. Every piece stands on whole squares, counted from the room's corner, a negative column from
+ *  its right. */
 function furnish(
   put: Put,
   places: Place[],
   people: Person[],
-  at: { kind: Kind; x: number; z: number; w: number },
+  at: { kind: Kind; x: number; z: number; w: number; front: boolean; doorway?: number },
   colours: Colours,
   k: number,
 ) {
-  const { kind, x, z, w } = at;
+  const { kind, x, z, w, front, doorway } = at;
+  const cols = Math.round(w / SQUARE);
+  const back = ROOM_D / SQUARE - 1;
+  const piece = (name: string, col: number, row: number, size: [number, number], tall: number, y?: number, draw: typeof bookcase = kit) => {
+    const x0 = x + sq(col < 0 ? cols + col : col);
+    const open = doorway === undefined || row > 0 || x0 + sq(size[0]) <= doorway - DOORWAY / 2 + 1e-6 || x0 >= doorway + DOORWAY / 2 - 1e-6;
+    if (open) draw(put, name, x0, z + sq(row), size, tall, { back: row === 0, y });
+  };
   if (kind === 'team') {
     rug(put, x + 0.2, z + 0.45, x + w - 0.2, z + ROOM_D - 0.15, colours.rugs[k % colours.rugs.length]);
-    G.lowShelf(put, x + 0.25, z + 0.27);
-    G.lowShelf(put, x + w - 0.95, z + 0.27);
+    piece('bookcaseOpenLow', 0, 0, [2, 1], 0.55, undefined, bookcase);
+    piece('pottedPlant', -1, 0, [1, 1], 0.9);
+    if (front) {
+      piece('trashcan', 0, back, [1, 1], 0.3);
+      piece('plantSmall2', -1, back, [1, 1], 0.55);
+    }
   } else if (kind === 'meeting') {
     rug(put, x + 0.3, z + 0.45, x + w - 0.3, z + ROOM_D - 0.2, colours.meeting);
     G.table(put, x + (w - sq(5)) / 2, z + sq(5), sq(5), 0.6, 3);
+    // The screen on the back wall, centred over the table (on half squares then, in an odd width), or beside the doorway when that is there.
+    const tv = doorway === undefined ? cols / 2 - 1 : Math.floor((doorway - DOORWAY / 2 - x) / SQUARE + 1e-6) - 2;
+    piece('sideTable', tv, 0, [2, 1], 0.4);
+    piece('televisionModern', tv, 0, [2, 1], 0.5, 0.4);
+    piece('pottedPlant', 0, 0, [1, 1], 0.9);
+    piece('pottedPlant', -1, 0, [1, 1], 0.9);
   } else if (kind === 'kitchen') {
     rug(put, x, z, x + w, z + ROOM_D, TILE);
     G.counter(put, x + sq(1), z + sq(1) + 0.02, sq(5));
+    // On the counter's top, clear of its fruit bowl, sink and kettle.
+    piece('kitchenCoffeeMachine', 2, 0, [1, 1], 0.3, 0.45);
+    piece('kitchenMicrowave', 3, 0, [1, 1], 0.25, 0.45);
     G.fridge(put, x + sq(7), z + sq(1) + 0.02);
+    G.cooler(put, x + w - sq(1) + 0.08, z + sq(1) - 0.05);
     G.table(put, x + sq(2), z + sq(6), sq(4), 0.55, 2);
-  } else if (kind === 'lounge') loungeGroup(put, places, people, x, z, colours, k);
+    G.table(put, x + sq(7), z + sq(6), sq(4), 0.55, 2);
+    if (front) piece('plantSmall2', 0, back, [1, 1], 0.55);
+  } else if (kind === 'lounge') {
+    loungeGroup(put, places, people, x, z, colours, k);
+    piece('pottedPlant', 0, 0, [1, 1], 0.9);
+    piece('bookcaseOpen', 2, 0, [2, 1], 1.0, undefined, bookcase);
+    // Between the second sofa and the armchair.
+    piece('lampRoundFloor', 7, LOUNGE_TOP / SQUARE, [1, 1], 1.1);
+    if (front) {
+      // Before the sofas, a corner for two: armchairs either side of a low glass table.
+      piece('loungeChairRelax', 1, back - 1, [1, 2], 0.5);
+      piece('tableCoffeeGlass', 2, back - 1, [2, 2], 0.25);
+      piece('loungeChairRelax', 4, back - 1, [1, 2], 0.5);
+      piece('pottedPlant', -1, back, [1, 1], 0.9);
+    }
+  } else if (kind === 'hall' && front) piece('coatRackStanding', 0, back, [1, 1], 1.1);
 }
 
 /** The `k`th group of a lounge, SEATS seats, at x with its top at z, ROOM_D deep: two sofas and an armchair on a rug, a coffee table before
