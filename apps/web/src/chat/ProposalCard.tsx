@@ -23,7 +23,7 @@ export function ProposalCards({ agent }: { agent: string }) {
         const p = asked(t.id!)!;
         if (p.kind === 'run') return null;
         return (
-          <div key={t.id} data-proposal={t.id} className="mt-2 flex flex-col gap-3 rounded-lg border border-border p-3 text-sm">
+          <div key={t.id} data-proposal={t.id} className="my-2 flex flex-col gap-3 rounded-lg border border-border p-3 text-sm">
             <div className="flex gap-2.5">
               <Lightbulb size={16} className="mt-0.5 shrink-0 text-warning" />
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -36,7 +36,7 @@ export function ProposalCards({ agent }: { agent: string }) {
               </div>
             </div>
             <Changes p={p} />
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 max-sm:*:flex-1">
               <TurnQuick p={t} />
             </div>
           </div>
