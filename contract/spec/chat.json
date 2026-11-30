@@ -356,7 +356,7 @@
      },
      "text": {
       "type": "string",
-      "description": "For kind thinking: the summary of the agent's thinking, as the agent's session kept it."
+      "description": "For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.transcript, chat.locate and the live event only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer."
      },
      "tool": {
       "type": "string"
@@ -367,7 +367,11 @@
      },
      "output": {
       "type": "string",
-      "description": "For kind tool: the text the tool printed, as the store holds it. Absent when the store holds none."
+      "description": "For kind tool: the text the tool printed, as the store holds it, only in chat.step's answer. For kind bash: the command's output, in every read. Absent when the store holds none."
+     },
+     "lines": {
+      "type": "integer",
+      "description": "For kind tool: how many lines its output has as the store holds it; for kind thinking: how many lines its text has. Absent when there is none: then chat.step has nothing more to show for it but a diff (see `added`) or the whole `text`."
      },
      "dropped_lines": {
       "type": "integer",
@@ -375,11 +379,11 @@
      },
      "parent": {
       "type": "integer",
-      "description": "For kind tool or thinking: the id of the tool item whose call started the subagent that made this step. Absent for the agent's own steps. A subagent's own text is no item: the calling item's `output` is its final word."
+      "description": "For kind tool or thinking: the id of the tool item whose call started the subagent that made this step. Absent for the agent's own steps. A subagent's own text is no item: the calling item's `output` (chat.step) is its final word."
      },
      "diff": {
       "type": "object",
-      "description": "For kind tool, once its result came: the file change an edit or a write over an existing file made, as hunks from the start, cut like `output`. Absent for a call that changed no file.",
+      "description": "For kind tool, once its result came, only in chat.step's answer: the file change an edit or a write over an existing file made, as hunks from the start, cut like `output`. Absent for a call that changed no file.",
       "properties": {
        "hunks": {
         "type": "array",
@@ -423,11 +427,11 @@
      },
      "added": {
       "type": "integer",
-      "description": "With diff: the lines the whole change added, the cut ones included."
+      "description": "For kind tool, when its result made a file change (chat.step's `diff`): the lines the whole change added, the cut ones included."
      },
      "removed": {
       "type": "integer",
-      "description": "With diff: the lines the whole change removed, the cut ones included."
+      "description": "For kind tool, when its result made a file change (chat.step's `diff`): the lines the whole change removed, the cut ones included."
      },
      "running": {
       "type": "boolean",
@@ -1229,7 +1233,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "Oldest first, in pages: `before` reads the page just older than an item id, `since` reads the items from the second that id is in. Items are the agent's replies, its tool calls, the prompts it opened and the events of the tasks it acts on (the agent the top turn is on, else the owner). A tool item's id is the second of the call and its `output` is what the store held when the page was read: a result that lands in a later second than its call is not sent again by `since`, so a client that needs it reads the page again (without `since`). A page carries at most 2 MiB of tool output between its items; the newest items keep their output and an older one is cut to fit, with `dropped_lines` counting what was left out. Session items (kind session) are part of the list: each carries session.cause and session.handoff, and sorts among the others by its second. With `task` and a seat as agent, the pages are bounded by the seat's hire for that task: a task's concurrent work, read the same during it and after it ends."
+   "description": "Oldest first, in pages: `before` reads the page just older than an item id, `since` reads the items from the second that id is in. Items are the agent's replies, its tool calls, the prompts it opened and the events of the tasks it acts on (the agent the top turn is on, else the owner). A tool item's id is the second of the call and its `lines`, `added` and `removed` are what the store held when the page was read: a result that lands in a later second than its call is not sent again by `since`, so a client that needs it reads the page again (without `since`). A tool or thinking item carries only what its folded row shows: no `output`, `diff` or thinking text, and a tool's `text` cut to its first line; `lines`, `added` and `removed` say there is output or a file change, and chat.step reads the item whole. Session items (kind session) are part of the list: each carries session.cause and session.handoff, and sorts among the others by its second. With `task` and a seat as agent, the pages are bounded by the seat's hire for that task: a task's concurrent work, read the same during it and after it ends."
   },
   {
    "name": "chat.locate",
@@ -1338,6 +1342,51 @@
     }
    ],
    "description": "not_found when the request does not exist or no chat draws it (withdrawn, or never reached its target). The page has up to `limit` messages, about half of them older than the one asked for. When the request exists and only no chat draws it, the not_found data also carries `from`, `to` and `body` of that request (body as typed, control characters stripped), so a client can say what it was; for a request that does not exist it carries none of them."
+  },
+  {
+   "name": "chat.step",
+   "summary": "One tool or thinking item of an agent's transcript whole: its output, file change, thinking text and full text.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "item",
+     "required": true,
+     "schema": {
+      "type": "integer"
+     },
+     "description": "The id of a tool or thinking item, as chat.transcript gives it."
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/TranscriptItem"
+    }
+   },
+   "x-role": "member",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "chat-step",
+    "id": "item",
+    "feed": null
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "description": "The item as chat.transcript gives it, with what that leaves out: a tool item's `output` and `diff` and its whole `text`, a thinking item's `text`. `running` is not said: the transcript's item and its live event say it. An item id that is not one of this agent's tool or thinking items is not_found (what: item)."
   },
   {
    "name": "chat.search",

@@ -63,7 +63,7 @@ func TestARunningTurnsTranscriptFillsTheChatOnlyWithTheSetting(t *testing.T) {
 		}
 		// The tool row is told with its call and gets its output when the result line is read: wait for what is checked, not the rows.
 		filled := func(g map[string]map[string]any) bool {
-			return g["reply"]["text"] == "Reading it." && g["tool"]["output"] == "package a"
+			return g["reply"]["text"] == "Reading it." && g["tool"]["lines"] == float64(1)
 		}
 		got := kinds()
 		for end := time.Now().Add(5 * time.Second); on && !filled(got) && time.Now().Before(end); got = kinds() {

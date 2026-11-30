@@ -73,7 +73,7 @@ func TestChatTranscriptServesAToolCallWithItsOutput(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	for i, ev := range []struct{ kind, body string }{
-		{"tool_use", `{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"seq 1 10","description":"Count to ten"}}}`},
+		{"tool_use", `{"tool_use":{"id":"u1","tool":"Bash","input":{"command":"seq 1 10\necho done","description":"Count to ten"}}}`},
 		{"tool_result", `{"tool_result":{"tool_use_id":"u1","ok":true,"text":"1\n2\n","truncated":true,"dropped_lines":8}}`},
 		{"tool_use", `{"tool_use":{"id":"u2","tool":"Bash","input":{"command":"true"}}}`},
 	} {
@@ -91,8 +91,18 @@ func TestChatTranscriptServesAToolCallWithItsOutput(t *testing.T) {
 			tools = append(tools, m)
 		}
 	}
-	if len(tools) != 2 || tools[0]["text"] != "seq 1 10" || tools[0]["output"] != "1\n2\n" || tools[0]["dropped_lines"] != int64(8) || tools[0]["description"] != "Count to ten" {
+	if len(tools) != 2 || tools[0]["text"] != "seq 1 10" || tools[0]["lines"] != 2 || tools[0]["dropped_lines"] != int64(8) || tools[0]["description"] != "Count to ten" {
 		t.Fatalf("%v", tools)
+	}
+	if _, has := tools[0]["output"]; has {
+		t.Fatalf("a page carries no output: chat.step reads it: %v", tools[0])
+	}
+	whole, err := e.chatStep(nil, map[string]any{"agent": bob, "item": json.Number(fmt.Sprint(tools[0]["id"]))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := whole.(map[string]any); w["output"] != "1\n2\n" || w["text"] != "seq 1 10\necho done" || w["dropped_lines"] != int64(8) || w["description"] != "Count to ten" {
+		t.Fatalf("chat.step gives the call whole: %v", w)
 	}
 	if _, has := tools[1]["output"]; has || tools[1]["text"] != "true" {
 		t.Fatalf("a call with no result has no output: %v", tools[1])
@@ -178,33 +188,6 @@ func TestChatTranscriptListsTheConversationsAnAgentBeganAmongItsItems(t *testing
 	}
 	if n := len(before.(map[string]any)["items"].([]any)); n != 2 {
 		t.Fatalf("the page before a session item holds what is older: %d", n)
-	}
-}
-
-func TestAPageCarriesAtMostTheOutputBudgetAndSaysWhatItCut(t *testing.T) {
-	t.Parallel()
-	big := strings.Repeat("x", 800<<10) + "\n"
-	items := []map[string]any{
-		{"id": int64(1), "output": big + "tail\n", "dropped_lines": int64(3)},
-		{"id": int64(2), "output": big},
-		{"id": int64(3), "output": big},
-		{"id": int64(4), "kind": "reply"},
-	}
-	fitToolOutput(items)
-	total := 0
-	for _, it := range items {
-		if o, ok := it["output"].(string); ok {
-			total += len(o)
-		}
-	}
-	if total > toolOutputBudget {
-		t.Fatalf("%d bytes", total)
-	}
-	if items[2]["output"] != big || items[1]["output"] != big || items[1]["dropped_lines"] != nil {
-		t.Fatal("the newest items keep what fits")
-	}
-	if o := items[0]["output"].(string); len(o) != toolOutputBudget-2*len(big) || items[0]["dropped_lines"] != int64(3+2) {
-		t.Fatalf("the oldest is cut to what is left, and the count it came with grows by the lines left out: %d %v", len(o), items[0]["dropped_lines"])
 	}
 }
 

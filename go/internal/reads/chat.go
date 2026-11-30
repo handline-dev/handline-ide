@@ -735,7 +735,6 @@ func (e *Env) transcriptSpan(agent string, from, to, at int64) (items []any, cut
 		cutOlder, cutNewer = cutOlder || lo > 0, cutNewer || lo+maxLimit < len(span)
 		span = span[lo : lo+maxLimit]
 	}
-	fitToolOutput(span)
 	items = make([]any, len(span))
 	for i, it := range span {
 		items[i] = it
@@ -1117,7 +1116,6 @@ func (e *Env) chatTranscript(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		items = kept
 	}
-	fitToolOutput(items)
 	if items, err = e.withBashItems(agent, items, before, since, more); err != nil {
 		return nil, err
 	}
@@ -1168,29 +1166,6 @@ func (e *Env) hireSpan(seat string, tid int64) (lo, hi int64, err error) {
 		hi = (left.Int64 + 1) * 1_000_000
 	}
 	return lo, hi, nil
-}
-
-// toolOutputBudget is the tool output, in bytes, one page carries between its items.
-const toolOutputBudget = 2 << 20
-
-// fitToolOutput holds a page's tool output to toolOutputBudget, newest item first: the one that crosses it is cut to what is left and
-// the ones older than that carry none, each with the lines left out added to dropped_lines, so a cut is always said.
-func fitToolOutput(items []map[string]any) {
-	left := toolOutputBudget
-	for i := len(items) - 1; i >= 0; i-- {
-		out, ok := items[i]["output"].(string)
-		if !ok {
-			continue
-		}
-		kept, dropped := transcript.FitOutput(out, left)
-		left -= len(kept)
-		if dropped == 0 {
-			continue
-		}
-		items[i]["output"] = kept
-		was, _ := items[i]["dropped_lines"].(int64)
-		items[i]["dropped_lines"] = was + dropped
-	}
 }
 
 // working is the spec's Working: whether the agent's turn is running, and the line that says why it is held up.

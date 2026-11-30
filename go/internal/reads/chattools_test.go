@@ -2,10 +2,14 @@ package reads
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // steps writes agent's transcript rows at second 1000, seq from 1, and reads chat.transcript's tool and thinking items.
@@ -48,22 +52,60 @@ func TestAThinkingBlockASubagentsStepsAndAnEditsDiffAreItems(t *testing.T) {
 		[2]string{"tool_result", `{"tool_result":{"tool_use_id":"e1","ok":true,"text":"updated","diff":{"hunks":[{"old_start":3,"new_start":3,"lines":["-b","+c"]}],"dropped_lines":0},"added":1,"removed":1},"parent":"a1"}`},
 		[2]string{"tool_result", `{"tool_result":{"tool_use_id":"a1","ok":true,"text":"the subagent's last word"}}`},
 	)
-	if len(items) != 4 || items[0]["kind"] != "thinking" || items[0]["text"] != "weighing the two" {
+	if len(items) != 4 || items[0]["kind"] != "thinking" || items[0]["lines"] != 1 {
 		t.Fatalf("%v", items)
 	}
+	for _, it := range items {
+		for _, k := range []string{"output", "diff"} {
+			if _, has := it[k]; has {
+				t.Fatalf("a page carries no %s: %v", k, it)
+			}
+		}
+		if _, has := it["text"]; has && it["kind"] == "thinking" {
+			t.Fatalf("a page carries no thinking text: %v", it)
+		}
+	}
 	agentCall := items[1]["id"]
-	if _, has := items[1]["parent"]; has || items[1]["output"] != "the subagent's last word" {
-		t.Fatalf("the agent's own call, with the subagent's final word: %v", items[1])
+	if _, has := items[1]["parent"]; has {
+		t.Fatalf("the agent's own call: %v", items[1])
 	}
 	if items[2]["kind"] != "thinking" || items[2]["parent"] != agentCall || items[3]["parent"] != agentCall {
 		t.Fatalf("the subagent's steps name the call that ran it: %v", items)
 	}
-	b, _ := json.Marshal(items[3]["diff"])
-	if string(b) != `{"dropped_lines":0,"hunks":[{"lines":["-b","+c"],"new_start":3,"old_start":3}]}` || items[3]["added"] != int64(1) || items[3]["removed"] != int64(1) {
-		t.Fatalf("the edit's change: %s %v", b, items[3])
+	if items[3]["added"] != int64(1) || items[3]["removed"] != int64(1) {
+		t.Fatalf("the edit's size: %v", items[3])
 	}
-	if _, has := items[1]["diff"]; has {
-		t.Fatalf("a call that changed no file has no diff: %v", items[1])
+	whole := func(id any) map[string]any {
+		got, err := e.chatStep(nil, map[string]any{"agent": bob, "item": json.Number(fmt.Sprint(id))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	if w := whole(items[0]["id"]); w["text"] != "weighing the two" {
+		t.Fatalf("chat.step gives the thinking text: %v", w)
+	}
+	if w := whole(agentCall); w["output"] != "the subagent's last word" || w["diff"] != nil {
+		t.Fatalf("the agent's own call, with the subagent's final word and no diff: %v", w)
+	}
+	b, _ := json.Marshal(whole(items[3]["id"])["diff"])
+	if string(b) != `{"dropped_lines":0,"hunks":[{"lines":["-b","+c"],"new_start":3,"old_start":3}]}` {
+		t.Fatalf("the edit's change: %s", b)
+	}
+	_, err := e.chatStep(nil, map[string]any{"agent": bob, "item": json.Number(fmt.Sprint(items[0]["id"].(int64) + 1_000_000))})
+	var nf *rpc.Error
+	if !errors.As(err, &nf) || nf.Code != "not_found" {
+		t.Fatalf("an item it does not have: %v", err)
+	}
+}
+
+func TestARowCarriesTheFirstLineOfItsCallCutTo200Characters(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("é", rowMax+5)
+	for in, want := range map[string]string{"one": "one", "a\nb": "a", "\n  \ncd\ne": "cd", long + "\nx": long[:2*rowMax], "": ""} {
+		if got := rowText(in); got != want {
+			t.Errorf("rowText(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

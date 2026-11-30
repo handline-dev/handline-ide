@@ -81,18 +81,20 @@ export type TranscriptItem = {
   id: number;
   at: Timestamp;
   kind: "reply" | "tool" | "thinking" | "prompt" | "task_event" | "session" | "task_batch" | "bash" | "task_comment" | "account_moved" | "move_failed" | "machine_moved" | "concurrent_work";
-  /** For kind thinking: the summary of the agent's thinking, as the agent's session kept it. */
+  /** For kind tool: what the call was asked (the command, else the path, pattern, address or description), in chat.transcript, chat.locate and the live event only its first line that is not blank, cut to 200 code points; chat.step gives it whole. For kind thinking: the summary of the agent's thinking, as the agent's session kept it, only in chat.step's answer. */
   text?: string;
   tool?: string;
   /** For kind tool: the one-line description the agent gave the call (a Bash call's `description` input), when it gave one; `text` stays what it was asked. */
   description?: string;
-  /** For kind tool: the text the tool printed, as the store holds it. Absent when the store holds none. */
+  /** For kind tool: the text the tool printed, as the store holds it, only in chat.step's answer. For kind bash: the command's output, in every read. Absent when the store holds none. */
   output?: string;
+  /** For kind tool: how many lines its output has as the store holds it; for kind thinking: how many lines its text has. Absent when there is none: then chat.step has nothing more to show for it but a diff (see `added`) or the whole `text`. */
+  lines?: number;
   /** For kind tool or bash: how many lines the store cut from the end of the output (it keeps the start). 0 or absent when nothing was cut. */
   dropped_lines?: number;
-  /** For kind tool or thinking: the id of the tool item whose call started the subagent that made this step. Absent for the agent's own steps. A subagent's own text is no item: the calling item's `output` is its final word. */
+  /** For kind tool or thinking: the id of the tool item whose call started the subagent that made this step. Absent for the agent's own steps. A subagent's own text is no item: the calling item's `output` (chat.step) is its final word. */
   parent?: number;
-  /** For kind tool, once its result came: the file change an edit or a write over an existing file made, as hunks from the start, cut like `output`. Absent for a call that changed no file. */
+  /** For kind tool, once its result came, only in chat.step's answer: the file change an edit or a write over an existing file made, as hunks from the start, cut like `output`. Absent for a call that changed no file. */
   diff?: {
     hunks: {
       /** The hunk's first line in the file before. */
@@ -105,9 +107,9 @@ export type TranscriptItem = {
     /** How many lines were cut from the end of the change. 0 when nothing was. */
     dropped_lines: number;
   };
-  /** With diff: the lines the whole change added, the cut ones included. */
+  /** For kind tool, when its result made a file change (chat.step's `diff`): the lines the whole change added, the cut ones included. */
   added?: number;
-  /** With diff: the lines the whole change removed, the cut ones included. */
+  /** For kind tool, when its result made a file change (chat.step's `diff`): the lines the whole change removed, the cut ones included. */
   removed?: number;
   /** For kind tool: true while the call runs: it has no result and the agent's turn is still going, or it was started in the background and its job is in the agent's background list (AgentView.background). Absent once it stops; a live chat.transcript event sends the item again then. */
   running?: boolean;
@@ -340,6 +342,10 @@ export interface ChatMethods {
     /** The span has newer items than transcript holds; continue with chat.transcript since the last item's id. */
     transcript_more_newer: boolean;
   } };
+  "chat.step": { params: {
+  agent: Who;
+  item: number;
+}; result: TranscriptItem };
   "chat.search": { params: {
   agent?: Who;
   query: string;
@@ -609,6 +615,7 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
   "chat.messages": { role: "member", callers: null, write: false, since: 1 },
   "chat.transcript": { role: "member", callers: null, write: false, since: 1 },
   "chat.locate": { role: "member", callers: null, write: false, since: 1 },
+  "chat.step": { role: "member", callers: null, write: false, since: 1 },
   "chat.search": { role: "agent", callers: null, write: false, since: 1 },
   "chat.send": { role: "member", callers: null, write: true, since: 1 },
   "chat.send_now": { role: "member", callers: null, write: true, since: 1 },
@@ -628,10 +635,11 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.locate" | "chat.search" | "attachment.get" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "chat.messages": {"resource": "chat-messages", "feed": "chat"},
   "chat.transcript": {"resource": "chat-transcript", "id": "agent", "feed": "chat"},
   "chat.locate": {"resource": "chat-locate", "feed": null},
+  "chat.step": {"resource": "chat-step", "id": "item", "feed": null},
   "chat.search": {"resource": "chat-search", "feed": null},
   "attachment.get": false,
   "inbox.list": {"resource": "inbox", "feed": "inbox"},
