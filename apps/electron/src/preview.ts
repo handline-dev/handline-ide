@@ -3,10 +3,11 @@
 // is kept on disk, so a sign-in lasts past a restart, and is shared by every web tab. A page's popup (a sign-in window) opens as a
 // window of its own under the same rules, keeping window.opener, which a sign-in popup answers its page through.
 import {
+  BrowserWindow,
   ipcMain,
+  screen,
   session,
   webContents,
-  type BrowserWindow,
   type IpcMainInvokeEvent,
   type WebContents,
   type WebPreferences,
@@ -96,6 +97,11 @@ export function handlePreview(origin: string, client: DaemonClient): void {
     endpoints: new PageEndpoints(),
     call: (method, params) => client.call(method, params as never),
     forward: (n) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n)),
+    scale: (page) => {
+      const host = page.hostWebContents as WebContents | null;
+      const win = host && BrowserWindow.fromWebContents(host);
+      return win ? screen.getDisplayMatching(win.getBounds()).scaleFactor : screen.getPrimaryDisplay().scaleFactor;
+    },
   });
   ipcMain.handle(CHANNELS.webTab, (e, arg) => tabs.show(e, arg));
   ipcMain.handle(CHANNELS.webTabsReady, (e) => {

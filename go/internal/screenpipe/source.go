@@ -34,6 +34,12 @@ type Source interface {
 	Release() error
 }
 
+// TabSource is a source that is the app's web tab the agent drives, not its own browser.
+type TabSource interface {
+	Source
+	WebTab()
+}
+
 // ErrNotOpen is an Opener's answer for an agent with no such source open.
 var ErrNotOpen = errors.New("not open")
 

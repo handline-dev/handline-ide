@@ -67,8 +67,8 @@ func ParseInput(v any) (Input, error) {
 	return ev, nil
 }
 
-// wire is ev as ParseInput reads it.
-func (ev Input) wire() map[string]any {
+// Wire is ev as ParseInput reads it.
+func (ev Input) Wire() map[string]any {
 	return map[string]any{"kind": ev.Kind, "action": ev.Action, "x": ev.X, "y": ev.Y, "dx": ev.DX, "dy": ev.DY, "button": ev.Button,
 		"clicks": ev.Clicks, "key": ev.Key, "code": ev.Code, "text": ev.Text, "modifiers": ev.Modifiers}
 }

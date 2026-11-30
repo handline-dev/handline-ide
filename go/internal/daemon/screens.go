@@ -2,11 +2,13 @@ package daemon
 
 import (
 	"database/sql"
+	"sync"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
+	"github.com/handline/handline/go/internal/webtab"
 )
 
 // screenHub is the screen pipeline: the agents' browsers and devices on this machine, a runner's agent's over its link, and the agent told in its
@@ -18,8 +20,8 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 	}
 	own := browser.Opener(d.cfg.Home)
 	pages := func(agent, source string) (screenpipe.Source, error) { // the app's web tab when the agent drives one, else its own browser
-		if _, endpoint, ok := d.webtabs.Mine(agent); ok {
-			return browser.OpenTab(endpoint), nil
+		if _, _, ok := d.webtabs.Mine(agent); ok {
+			return &tabSource{tabs: d.webtabs, agent: agent}, nil
 		}
 		return own(agent, source)
 	}
@@ -27,6 +29,7 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 	h.Own = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": own, sim.Source: sim.Opener(d.cfg.Home)})
 	h.WebTab = func(agent string) string { return d.webtabs.Tab(agent) }
 	h.Look = func(agent, kind string, box any) { d.webtabs.Look(agent, kind, box) }
+	h.TabHolder = func(agent, name string) { d.webtabs.Holder(agent, name) }
 	h.Log = d.cfg.Log
 	if d.nodes != nil {
 		h.Stream, h.Call, h.NodeName = d.nodes.Stream, d.nodes.Call, d.nodes.NodeName
@@ -49,4 +52,47 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 		e.After(rid, agent)
 	}
 	return h
+}
+
+// tabSource is the app's web tab an agent drives, as pictures: the app captures its page while it is watched, and gives a person's input
+// to it as their own.
+type tabSource struct {
+	tabs  *webtab.Tabs
+	agent string
+
+	mu   sync.Mutex
+	stop func()
+}
+
+func (s *tabSource) Start(frame func(screenpipe.Frame), ended func()) error {
+	stop, err := s.tabs.Watch(s.agent, frame, ended)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.stop = stop
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *tabSource) Stop() {
+	s.mu.Lock()
+	stop := s.stop
+	s.stop = nil
+	s.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
+func (s *tabSource) WebTab() {}
+
+func (s *tabSource) Input(ev screenpipe.Input) error { return s.tabs.Input(s.agent, ev) }
+
+// Release empties the password fields the holder typed into on the page the agent's tab is served on now.
+func (s *tabSource) Release() error {
+	if _, endpoint, ok := s.tabs.Mine(s.agent); ok {
+		return browser.EmptyTyped(endpoint)
+	}
+	return nil
 }

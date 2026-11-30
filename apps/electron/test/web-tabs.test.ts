@@ -27,6 +27,23 @@ function setup() {
   const agentActs = { on: false };
   const scripts: string[] = [];
   (page as unknown as { executeJavaScript: (c: string) => Promise<void> }).executeJavaScript = async (c) => void scripts.push(c);
+  const pictured = { on: 0, off: 0 };
+  const inputs: unknown[] = [];
+  Object.assign(page, {
+    beginFrameSubscription: () => void pictured.on++,
+    endFrameSubscription: () => void pictured.off++,
+    capturePage: async () => ({
+      isEmpty: () => false,
+      getSize: () => ({ width: 800, height: 600 }),
+      resize: () => assert.fail('a page in its own units is not scaled'),
+      toJPEG: () => Buffer.from('jpg'),
+    }),
+    sendInputEvent: (e: { type: string }) => {
+      inputs.push(e);
+      emit(e.type.startsWith('key') ? 'before-input-event' : 'before-mouse-event', e);
+    },
+    insertText: async (text: string) => void inputs.push({ text }),
+  });
   const tabs = new WebTabs(ORIGIN, {
     page: (id) => (id === 3 ? page : null),
     endpoints: {
@@ -36,6 +53,7 @@ function setup() {
     },
     call: async (method, params) => void calls.push([method, params]),
     forward: (n) => void forwarded.push(n.kind),
+    scale: () => 1,
   });
   const told = () => calls.map(([m, p]) => [m, p.tab, p.url, p.title, p.endpoint]);
   return {
@@ -47,6 +65,8 @@ function setup() {
     forwarded,
     agentActs,
     scripts,
+    pictured,
+    inputs,
     told,
     listeners: () => [...on.values()].reduce((n, x) => n + x.size, 0),
   };
@@ -179,4 +199,66 @@ test('a daemon connection that drops ends the endpoint of the agent driving a ta
   t.tabs.forget();
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(t.served.slice(n), ['drop', 'serve']);
+});
+
+test("a watched tab is pictured until the watch ends; a watch's take pauses it as a click does, and its holder's input holds nothing new", async () => {
+  const t = setup();
+  const tick = () => new Promise((r) => setImmediate(r));
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  t.tabs.notice({ kind: 'webtab_watch', tab: 'w1', on: true });
+  await tick();
+  const frames = t.calls.filter(([m]) => m === 'webtab.frame');
+  assert.deepEqual(
+    frames.map(([, p]) => [p.tab, p.data, p.width, p.height]),
+    [['w1', Buffer.from('jpg').toString('base64'), 800, 600]],
+  );
+  t.tabs.notice({ kind: 'webtab_watch', tab: 'w1', on: false });
+  assert.deepEqual(t.pictured, { on: 1, off: 1 });
+
+  const n = t.served.length;
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ron' });
+  await tick();
+  assert.deepEqual(t.served.slice(n), ['drop', 'serve'], "the agent's connection ends, as on the person's own click");
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ron' });
+  await tick();
+  assert.equal(t.served.length, n + 2, 'once');
+  t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'mouse', action: 'down', x: 5.4, y: 6, button: 'left', clicks: 1 } });
+  t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'text', text: 'pw' } });
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: null });
+  t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'key', action: 'down', key: 'a', code: 'KeyA', text: 'a' } });
+  await tick();
+  await tick();
+  assert.deepEqual(t.inputs.slice(0, 2), [
+    { type: 'mouseDown', x: 5, y: 6, button: 'left', clickCount: 1, modifiers: ['leftbuttondown'] },
+    { text: 'pw' },
+  ]);
+  assert.equal(t.calls.filter(([m]) => m === 'webtab.held').length, 0, 'the watch holder is held already');
+  assert.equal(t.scripts.length, 2, 'the pasted text and the key mark the password field they land in');
+  assert.ok(!t.forwarded.includes('webtab_watch') && !t.forwarded.includes('webtab_input'), 'the window is not told');
+  assert.equal(t.forwarded.filter((k) => k === 'webtab_holder').length, 3, 'who holds it is shown in the window');
+});
+
+test("a watch's drag carries its pressed button, and its shortcuts run the page's own editing commands, never a paste of this machine", async () => {
+  const t = setup();
+  const tick = () => new Promise((r) => setImmediate(r));
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  const edits: string[] = [];
+  for (const c of ['selectAll', 'copy', 'cut', 'paste', 'undo', 'redo'])
+    Object.assign(t.tabs['tabs'].get('w1')!.page, { [c]: () => void edits.push(c) });
+  const input = (event: object) => t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event } as never);
+  input({ kind: 'mouse', action: 'down', x: 1, y: 1, button: 'left', clicks: 1 });
+  input({ kind: 'mouse', action: 'move', x: 9, y: 1 });
+  input({ kind: 'mouse', action: 'up', x: 9, y: 1, button: 'left', clicks: 1 });
+  input({ kind: 'mouse', action: 'move', x: 12, y: 1 });
+  const meta = process.platform === 'darwin' ? 4 : 2;
+  for (const key of ['a', 'c', 'v', 'z']) input({ kind: 'key', action: 'down', key, code: `Key${key.toUpperCase()}`, modifiers: meta });
+  input({ kind: 'key', action: 'down', key: 'z', code: 'KeyZ', modifiers: meta | 8 });
+  for (let i = 0; i < 12; i++) await tick();
+  const moves = (t.inputs as { type: string; modifiers?: string[] }[]).filter((e) => e.type === 'mouseMove');
+  assert.deepEqual(
+    moves.map((m) => m.modifiers),
+    [['leftbuttondown'], []],
+  );
+  assert.deepEqual(edits, ['selectAll', 'copy', 'undo', 'redo']);
 });

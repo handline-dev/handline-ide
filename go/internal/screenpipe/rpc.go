@@ -149,7 +149,7 @@ func (h *Hub) input(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	h.mu.Lock()
 	h.init()
-	hd := h.holds[k]
+	hd := h.holds[h.holdKey(k)]
 	h.mu.Unlock()
 	switch {
 	case hd == nil:
@@ -192,7 +192,8 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	name := callerName(c)
 	h.mu.Lock()
-	hd := h.holds[k]
+	hk := h.holdKey(k) // under mu: a tab let go of meanwhile ends this hold after it (Unhold), never before
+	hd := h.holds[hk]
 	switch {
 	case hd != nil && hd.name == name:
 	case hd != nil && !force:
@@ -200,10 +201,13 @@ func (h *Hub) take(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
 	default:
 		refused := hd != nil && hd.refused
-		h.holds[k] = &hold{kind: callerKind(c), name: name, since: h.now(), refused: refused}
+		h.holds[hk] = &hold{kind: callerKind(c), name: name, since: h.now(), refused: refused, watched: true}
 	}
 	h.mu.Unlock()
-	h.holderChanged(k)
+	h.holderChanged(hk)
+	if hk != k {
+		h.changed(k.agent)
+	}
 	return map[string]any{"accepted": true, "said": "you have " + k.agent + "'s " + pageWord(k.source), "holder": h.holder(k)}, nil
 }
 
@@ -214,16 +218,26 @@ func (h *Hub) giveBackCall(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	h.mu.Lock()
 	h.init()
-	hd, held := h.holds[k], h.heldLocked(k)
-	h.mu.Unlock()
-	if hd == nil && len(held) > 0 {
-		return nil, rpc.Refused(held[0].name+" has the app's web tab: Continue there gives it back", "state", "")
+	ch := h.chans[k]
+	hk := h.holdKey(k)
+	hd := h.holds[hk]
+	for _, other := range []key{k, webTab(k.agent)} { // the other of the two, as a tab gained or let go of left it
+		if hd == nil && k.source == "browser" {
+			hk, hd = other, h.holds[other]
+		}
 	}
+	if hd == nil {
+		hk = k
+	}
+	h.mu.Unlock()
 	if hd != nil && hd.name != callerName(c) {
 		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
 	}
-	if err := h.giveBack(k); err != nil {
+	if err := h.giveBackWith(hk, func() error { return h.release(k, ch, hk != k) }); err != nil {
 		return nil, rpc.Refused(err.Error()+"; it is still yours: try again", "state", "")
+	}
+	if hk != k {
+		h.changed(k.agent)
 	}
 	return map[string]any{"accepted": true, "said": k.agent + " has its " + pageWord(k.source) + " back", "holder": h.holder(k)}, nil
 }

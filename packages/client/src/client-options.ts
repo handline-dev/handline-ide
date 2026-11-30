@@ -38,7 +38,10 @@ export type WebTabNotice =
   | ({ kind: 'webtab_open' } & Notifications['webtab_open'])
   | ({ kind: 'webtab_close' } & Notifications['webtab_close'])
   | ({ kind: 'webtab_user' } & Notifications['webtab_user'])
-  | ({ kind: 'webtab_look' } & Notifications['webtab_look']);
+  | ({ kind: 'webtab_look' } & Notifications['webtab_look'])
+  | ({ kind: 'webtab_watch' } & Notifications['webtab_watch'])
+  | ({ kind: 'webtab_input' } & Notifications['webtab_input'])
+  | ({ kind: 'webtab_holder' } & Notifications['webtab_holder']);
 
 export type Handler<T> = (value: T) => void;
 

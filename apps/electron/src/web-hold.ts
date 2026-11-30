@@ -22,6 +22,8 @@ export interface HoldPage {
 
 export interface HoldDeps {
   acting(page: { id: number }): boolean;
+  /** Whether it is the input of a person holding the tab from a watch, whose hold the daemon has already. */
+  remote(page: { id: number }): boolean;
   /** Whether an agent drives the tab now (webtab_user), and whether the person holds it already. */
   driven(tab: string): boolean;
   isHeld(tab: string): boolean;
@@ -35,7 +37,7 @@ export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => vo
   const person = (key: boolean) => {
     if (d.acting(page)) return;
     if (key) void page.executeJavaScript(MARK_TYPED).catch(() => undefined);
-    if (d.driven(tab) && !d.isHeld(tab)) d.held(tab);
+    if (d.driven(tab) && !d.isHeld(tab) && !d.remote(page)) d.held(tab);
   };
   const onKey = (_e: unknown, input: { type: string }) => input.type === 'keyDown' && person(true);
   const onMouse = (_e: unknown, input: { type: string }) => input.type === 'mouseDown' && person(false);

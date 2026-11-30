@@ -96,7 +96,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [tasks](gen/tasks.md): 42 methods
 - [team](gen/team.md): 17 methods
 - [terminal](gen/terminal.md): 9 methods
-- [webtab](gen/webtab.md): 11 methods
+- [webtab](gen/webtab.md): 12 methods
 
 ## Who the caller is
 
@@ -276,6 +276,9 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 - `webtab_close`: To the connection that serves web tabs: close this tab, which an agent opened and let go of. Params: `{   tab: string; }`
 - `webtab_user`: To the connection that serves web tabs: the agent that uses the tab now, null for none. The app serves the page under a new token when it changes, so an endpoint goes with the agent it was given to. Params: `{   tab: string;   agent: string | null; }`
 - `webtab_look`: To the connection that serves web tabs: where the agent using the tab acts or looks (act: screen.act's kind, the reading ones too), with the target's box or null for the whole page. Never page text or typed text. Params: `{   tab: string;   act: string;   box: ScreenBox | null; }`
+- `webtab_watch`: To the connection that serves web tabs: a person watches the agent's browser, which is this tab (on), or no longer does. While on, the app sends the page's picture with webtab.frame whenever it changes. Params: `{   tab: string;   on: boolean; }`
+- `webtab_input`: To the connection that serves web tabs: a person's input on the tab's page from a watch (screen.input), sent only while they hold it. The app gives it to the page as the person's own, the password field a key lands in marked as typed. Params: `{   tab: string;   event: ScreenInput; }`
+- `webtab_holder`: To the connection that serves web tabs: who holds the page of the agent using the tab now (the person's click there, or a Take over in a watch), null once it is given back (Continue, or Give back in a watch). The agent is paused while it is held. Params: `{   tab: string;   name: string | null; }`
 
 ## Terminal channel
 

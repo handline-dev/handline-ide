@@ -458,12 +458,13 @@ func Start(cfg Config) (*Daemon, error) {
 		Remote: func(agent string) bool { return d.screens.Node != nil && d.screens.Node(agent) != "" },
 		Hold:   func(agent, name string) { d.screens.HoldTab(agent, name) },
 		Continue: func(agent, endpoint string) error {
-			return d.screens.GiveBackTab(agent, browser.OpenTab(endpoint).Release)
+			return d.screens.GiveBackTab(agent, func() error { return browser.EmptyTyped(endpoint) })
 		},
 		Unhold: func(agent string) { _ = d.screens.GiveBackTab(agent, nil) },
-		Empty:  func(endpoint string) error { return browser.OpenTab(endpoint).Release() },
+		Empty:  browser.EmptyTyped,
 		Held:   func(agent string) string { return d.screens.HeldTab(agent) },
 		Changed: func(agent string) {
+			go d.screens.Follow(agent)
 			if d.screens.Changed != nil {
 				d.screens.Changed(agent)
 			}

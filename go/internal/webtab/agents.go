@@ -130,6 +130,7 @@ func app(c *rpc.Conn) error {
 
 func (t *Tabs) registerAgents(s *rpc.Server) {
 	s.Register("webtab.serve", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.serve})
+	s.Register("webtab.frame", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.frame})
 	s.Register("webtab.held", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.held})
 	s.Register("webtab.continue", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.cont})
 	s.Register("webtab.open", rpc.Method{Unkept: true, OwnEvent: true, Waits: true, Handler: t.open})
@@ -147,8 +148,9 @@ func (t *Tabs) wait() time.Duration {
 	return DefaultWait
 }
 
-// broadcast wakes every call waiting on a change of the tabs; under mu.
+// broadcast wakes every call waiting on a change of the tabs, and ends the watches it ends; under mu.
 func (t *Tabs) broadcast() {
+	t.endWatchesLocked()
 	close(t.changed)
 	t.changed = make(chan struct{})
 }
@@ -203,8 +205,16 @@ func (t *Tabs) serve(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	t.mu.Lock()
 	t.host = conn
-	for id, a := range t.users { // a window that came back is told who uses its tabs again
+	for id, a := range t.users { // a window that came back is told who uses its tabs again, and which are watched
 		t.tellLocked("webtab_user", map[string]any{"tab": id, "agent": a})
+	}
+	for id := range t.users {
+		if t.taken[id] && t.holders[id] != "" {
+			t.tellLocked("webtab_holder", map[string]any{"tab": id, "name": t.holders[id]})
+		}
+	}
+	for _, w := range t.watches {
+		t.tellLocked("webtab_watch", map[string]any{"tab": w.tab, "on": true})
 	}
 	t.mu.Unlock()
 	conn.OnClose(func() {
