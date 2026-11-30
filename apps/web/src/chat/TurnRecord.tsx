@@ -33,7 +33,7 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
       initial={fade ? { opacity: 0 } : false}
       animate={{ opacity: 1 }}
       transition={spring}
-      className="group flex flex-col items-start"
+      className="group flex flex-col items-start pb-3"
     >
       <div className="w-full max-w-150 text-sm">
         <button
@@ -47,6 +47,13 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
           <span className="min-w-0 truncate">{live ? running(what) : what}</span>
           {live && <span className="shrink-0 tabular-nums">· {live}</span>}
           <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
+          <time
+            dateTime={r.until}
+            title={clock(r.at) === clock(r.until) ? clock(r.at) : `${clock(r.at)} ~ ${clock(r.until)}`}
+            className="ml-1 shrink-0 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+          >
+            <Ago at={r.until} />
+          </time>
         </button>
         {open && (
           <StepAgent value={agent}>
@@ -58,13 +65,6 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
           </StepAgent>
         )}
       </div>
-      <time
-        dateTime={r.until}
-        title={clock(r.at) === clock(r.until) ? clock(r.at) : `${clock(r.at)} ~ ${clock(r.until)}`}
-        className="mb-2 flex h-6 items-center text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-      >
-        <Ago at={r.until} />
-      </time>
     </motion.div>
   );
 }

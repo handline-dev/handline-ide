@@ -150,7 +150,7 @@ export function ChatLine({
         </p>
       )}
       {/* On hover: the agent's [buttons] time; mine: read or not, time, [buttons]. */}
-      <div className="mb-2 flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+      <div className="flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
         {mine && e.kind === 'message' ? (
           <>
             <Ticks level={tickLevel(e.message)} />
