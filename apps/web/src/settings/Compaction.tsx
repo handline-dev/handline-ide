@@ -1,8 +1,10 @@
 // Agent switches for every agent (Settings > Agents) and for one agent (its settings page), where its own switch is over the shared one:
-// context compaction, and Claude Code's reminder after quiet turns and its lean prompt.
+// context compaction, and Claude Code's subagent model, reminder after quiet turns and lean prompt.
 import { useSettings, useWrite, why } from '@handline/app-data';
+import type { ReactNode } from 'react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
+import { SubagentModel } from '#src/settings/SubagentModel.tsx';
 
 type Key = 'compact_at_task_end' | 'compact_now_stops_turn' | 'no_silence_reminder' | 'lean_prompt' | 'fresh_after_task';
 type Values = Partial<Record<Key, boolean | null>>;
@@ -42,11 +44,11 @@ export function CompactionSettings({ agent }: { agent?: string }) {
 }
 
 export function QuietSettings({ agent }: { agent?: string }) {
-  return <AgentSwitches agent={agent} title="Claude Code" switches={QUIET} />;
+  return <AgentSwitches agent={agent} title="Claude Code" switches={QUIET} first={<SubagentModel agent={agent} />} />;
 }
 
 /** The switches; with `agent`, that agent's own, which writes null when it matches every agent's. */
-function AgentSwitches({ agent, title, switches }: { agent?: string; title: string; switches: Switch[] }) {
+function AgentSwitches({ agent, title, switches, first }: { agent?: string; title: string; switches: Switch[]; first?: ReactNode }) {
   const settings = useSettings(agent).data;
   const shared = useSettings().data?.values as Values | undefined;
   const save = useWrite('settings.set');
@@ -54,6 +56,7 @@ function AgentSwitches({ agent, title, switches }: { agent?: string; title: stri
   const own = (agent ? settings.overrides : undefined) as Values | undefined;
   return (
     <Block title={title}>
+      {first}
       {switches.map(({ key, title, note, inverted = false }) => {
         const on = ((own?.[key] ?? shared[key]) === true) !== inverted;
         const set = (shown: boolean) => {

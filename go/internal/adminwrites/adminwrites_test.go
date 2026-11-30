@@ -403,6 +403,24 @@ func TestTheDefaultModelAndEffortPerVendor(t *testing.T) {
 	}
 }
 
+// subagent_model takes inherit or a model name; an agent's own goes through agent.set, not here.
+func TestTheGlobalSubagentModel(t *testing.T) {
+	r := newRig(t)
+	r.result(r.one("settings.set", `{"changes":{"subagent_model":"sonnet"},"request_id":"s1"}`))
+	if got := r.file("config.yaml"); !strings.Contains(got, "subagent_model: sonnet") {
+		t.Fatalf("%q", got)
+	}
+	r.result(r.one("settings.set", `{"changes":{"subagent_model":"inherit"},"request_id":"s2"}`))
+	for i, bad := range []string{`""`, `"two words"`, `"--yolo"`, `"default"`, `true`} {
+		if r.code(r.one("settings.set", `{"changes":{"subagent_model":`+bad+`},"request_id":"s`+strconv.Itoa(i+3)+`"}`)) != "bad_request" {
+			t.Fatalf("%s was taken", bad)
+		}
+	}
+	if r.code(r.one("settings.set", `{"changes":{"subagent_model":"haiku"},"agent":"alice","request_id":"s9"}`)) != "bad_request" {
+		t.Fatal("an agent's own is agent.set's")
+	}
+}
+
 // Writing a setting node.status shows (placement, node_build_auto, cluster_name) tells the nodes topic; another setting does not.
 func TestThePlacementSettingTellsTheNodesTopic(t *testing.T) {
 	r := newRig(t)

@@ -51,10 +51,14 @@ func (fakeDriver) LaunchArgv(exe string, o cli.LaunchArgs) []string {
 	return argv
 }
 func (fakeDriver) LaunchEnv(o cli.LaunchEnvArgs) map[string]string {
+	env := map[string]string{}
 	if o.NoSilenceReminder {
-		return map[string]string{"QUIET_TURNS": "1"}
+		env["QUIET_TURNS"] = "1"
 	}
-	return nil
+	if o.SubagentModel != "" {
+		env["SUBAGENT_MODEL"] = o.SubagentModel
+	}
+	return env
 }
 func (fakeDriver) PromptArgv(p string) []string                { return []string{"--", p} }
 func (fakeDriver) TranscriptDir(string, string) (string, bool) { return "", false }

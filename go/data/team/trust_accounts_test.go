@@ -325,7 +325,8 @@ func TestSettingsProblemAndChanges(t *testing.T) {
 		"weight": {"mid", "weight must be one of light, heavy"}, "context_k": {"0", "context must be a whole number of thousands of tokens, at least 1"},
 		"idle_close": {"x", "idle close must be a whole number of minutes (0 = never), or blank to follow the global time"},
 		"browser":    {"ie", "browser must be off or chrome"}, "mode": {"wild", "mode must be one of default, auto, acceptEdits, plan"},
-		"repo": {"/no/such/folder", "repo '/no/such/folder' is not a folder"}, "model ": {"on", "model 'on' would not be read back as text"}} {
+		"repo": {"/no/such/folder", "repo '/no/such/folder' is not a folder"}, "model ": {"on", "model 'on' would not be read back as text"},
+		"subagent_model": {"two words", "subagent_model must be default, inherit or a model name"}} {
 		form := map[string]string{}
 		for k, v := range good {
 			form[k] = v
@@ -343,6 +344,15 @@ func TestSettingsProblemAndChanges(t *testing.T) {
 	want := []Change{{"model", "sonnet", "opus"}, {"browser", "off", "chrome"}, {"context_k", "200", "100"}, {"handoff_note", "default", "on"}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v %v", got, err)
+	}
+	for _, v := range []string{"default", "inherit", "sonnet"} {
+		if p := SettingsProblem(map[string]string{"model": "opus", "effort": "high", "weight": "light", "browser": "off", "context_k": "200",
+			"handoff_note": "default", "subagent_model": v}); p != "" {
+			t.Errorf("subagent_model %s: %s", v, p)
+		}
+	}
+	if !Privileged("subagent_model") {
+		t.Fatal("an agent asks for its subagent model")
 	}
 	if !Privileged("repo") || Privileged("model") || Privileged("handoff_note") || !Privileged("anything_new") {
 		t.Fatal("privileged")
@@ -371,6 +381,18 @@ func TestSaveSettingsWritesThroughRegisterAndTheRest(t *testing.T) {
 	cfg, _ := r.Read("worker")
 	if cfg["model"] != "opus" || cfg["effort"] != "medium" || cfg["context_tokens"] != int64(100000) || cfg["chrome"] != true || cfg["handoff_note"] != true {
 		t.Fatalf("%v", cfg)
+	}
+	for _, c := range []struct{ to, want string }{{"sonnet", "sonnet"}, {"inherit", "inherit"}, {"default", ""}} {
+		if ok, said := r.SaveSettings("worker", []Change{{"subagent_model", "x", c.to}}, idle); !ok {
+			t.Fatal(said)
+		}
+		got, _ := r.Read("worker")
+		if v, _ := got["subagent_model"].(string); v != c.want {
+			t.Fatalf("subagent_model %s reads %q", c.to, v)
+		}
+		if s, err := r.SettingsOf(r.DB.(*sql.DB), "worker", "", nil); err != nil || s["subagent_model"] != c.to {
+			t.Fatalf("subagent_model %s shows %q", c.to, s["subagent_model"])
+		}
 	}
 	if ok, said := r.SaveSettings("worker", []Change{{"effort", "medium", "huge"}}, idle); ok || !strings.HasPrefix(said, "not saved: effort must be one of") {
 		t.Fatalf("%v %s", ok, said)

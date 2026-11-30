@@ -59,12 +59,19 @@ func (Driver) PermissionModeArgv(mode string) []string {
 	return nil
 }
 
-// LaunchEnv turns off, when asked, the reminder Claude Code adds after five turns with no text; unset leaves Claude Code's own choice.
+// LaunchEnv turns off, when asked, the reminder Claude Code adds after five turns with no text, and puts every subagent on the model
+// asked for: the forced one, as the plain default moves neither the built-in subagents nor one whose definition names a model. Unset
+// leaves Claude Code's own choice.
 func (Driver) LaunchEnv(o agent.LaunchEnvArgs) map[string]string {
+	env := map[string]string{}
 	if o.NoSilenceReminder {
-		return map[string]string{"CLAUDE_CODE_SILENT_TURN_REMINDER": "0"}
+		env["CLAUDE_CODE_SILENT_TURN_REMINDER"] = "0"
 	}
-	return map[string]string{}
+	if o.SubagentModel != "" {
+		env["CLAUDE_CODE_SUBAGENT_MODEL"] = o.SubagentModel
+		env["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"] = "1"
+	}
+	return env
 }
 
 // PromptArgv ends the options first, so a prompt that starts with a dash is read as the prompt and not as an unknown option.

@@ -123,3 +123,11 @@ func TestTheLaunchEnvTurnsTheSilentTurnReminderOffOnlyWhenAsked(t *testing.T) {
 		t.Fatal(env)
 	}
 }
+
+// A subagent model is forced, so the built-in subagents and one whose definition names a model run on it too.
+func TestTheLaunchEnvForcesTheSubagentModelOnlyWhenOneIsAsked(t *testing.T) {
+	env := (Driver{}).LaunchEnv(agent.LaunchEnvArgs{SubagentModel: "sonnet"})
+	if env["CLAUDE_CODE_SUBAGENT_MODEL"] != "sonnet" || env["CLAUDE_CODE_SUBAGENT_MODEL_FORCE"] != "1" || len(env) != 2 {
+		t.Fatal(env)
+	}
+}

@@ -55,6 +55,7 @@ const KEYS = [
   'default_effort_claude',
   'default_model_codex',
   'default_effort_codex',
+  'subagent_model',
 ];
 
 test('settings.get serves every SettingsValues key, a load limit reads back, and null restores the default', async () => {

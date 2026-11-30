@@ -31,6 +31,8 @@ type LaunchEnvArgs struct {
 	// NoSilenceReminder: the CLI does not remind the model, after turns with no text, to tell the person what it is doing; nobody reads
 	// the terminal.
 	NoSilenceReminder bool
+	// SubagentModel is the model every subagent runs on, "" for the CLI's own choice.
+	SubagentModel string
 }
 
 // LaunchArgs are what a vendor's launch line is built from.

@@ -20,15 +20,17 @@ import (
 
 var (
 	Editable = []string{"model", "effort", "weight", "repo", "browser",
-		"context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow", "mode", "device", "session_mode"}
+		"context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow", "mode", "device", "session_mode", SubagentModelKey}
 	// Optional fields are not on every form: the settings tab does not draw them yet, so a form without them leaves them be.
-	Optional      = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "device": true, "session_mode": true}
+	Optional = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "device": true, "session_mode": true, SubagentModelKey: true}
 	// SessionModes are how an agent's sessions run: in a terminal, or headless with the chat as their only view.
-	SessionModes = []string{"terminal", "chat"}
+	SessionModes  = []string{"terminal", "chat"}
 	BrowserModes  = []string{"off", "chrome"}
 	BrowserCustom = "custom"
 	Weights       = []string{"light", "heavy"}
 	HandoffNotes  = []string{"default", "on", "off"}
+	// FollowGlobal is an agent setting's value when it has none of its own and follows config.yaml's.
+	FollowGlobal = "default"
 	// Ordinary is the one split between what an agent may set on its own and what raises what it may do: only these apply when
 	// an agent asks; every other field, and any added later, waits for the founder as a proposal.
 	Ordinary = map[string]bool{"model": true, "effort": true, "context_k": true, "handoff_note": true}
@@ -82,7 +84,8 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(
 		"weight": orDefault(cfg, "weight", "light"), "repo": orDefault(cfg, "repo", ""),
 		"sandbox": onOff(r.SandboxOn(agent, cfg)), "sandbox_allow": SandboxAllowText(SandboxEntries(cfg)),
 		"device": orDefault(cfg, "device", ""), "session_mode": SessionMode(cfg), "session_mode_in_force": inForce, "mode": r.ModeOf(agent, cfg), "browser": BrowserMode(cfg),
-		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "handoff_note": note, "idle_close": idle}, nil
+		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "handoff_note": note, "idle_close": idle,
+		SubagentModelKey: orDefault(cfg, SubagentModelKey, FollowGlobal)}, nil
 }
 
 func allDigits(s string) bool {
@@ -124,6 +127,9 @@ func SettingsProblem(form map[string]string) string {
 	}
 	if !contains(HandoffNotes, form["handoff_note"]) {
 		return "handoff note must be on, off or default"
+	}
+	if v, has := form[SubagentModelKey]; has && v != FollowGlobal && !ValidSubagentModel(v) {
+		return "subagent_model must be default, inherit or a model name"
 	}
 	if k := strings.TrimSpace(form["context_k"]); !allDigits(k) || mustAtoi(k) < 1 {
 		return "context must be a whole number of thousands of tokens, at least 1"
@@ -218,6 +224,8 @@ func (r *Roster) SaveSettings(agent string, changes []Change, idle IdleClose) (b
 	delete(next, "idle_close")
 	note, hasNote := next["handoff_note"]
 	delete(next, "handoff_note")
+	sub, hasSub := next[SubagentModelKey]
+	delete(next, SubagentModelKey)
 	if hasIdle {
 		if err := idle.Parse(idleVal); err != nil { // a bad one is refused before the file is written
 			return false, "not saved: " + err.Error()
@@ -274,6 +282,15 @@ func (r *Roster) SaveSettings(agent string, changes []Change, idle IdleClose) (b
 		}
 		if err := r.SetKeys(agent, []yamlcompat.Pair{{Key: "handoff_note", Val: v}}); err != nil {
 			return false, "handoff note not saved: " + err.Error()
+		}
+	}
+	if hasSub {
+		var v any // default: none of its own
+		if sub != FollowGlobal {
+			v = sub
+		}
+		if err := r.SetKeys(agent, []yamlcompat.Pair{{Key: SubagentModelKey, Val: v}}); err != nil {
+			return false, "subagent model not saved: " + err.Error()
 		}
 	}
 	if hasIdle {

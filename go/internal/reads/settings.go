@@ -165,11 +165,20 @@ func (e *Env) settingsValues() map[string]any {
 		nodes.ReclaimKey:                s.ConfigSeconds(nodes.ReclaimKey, nodes.ReclaimS),
 		usage.NetworkAddressesKey:       hostsSetting(cfg[usage.NetworkAddressesKey]),
 		leases.PortRangeKey:             portRangeSetting(cfg),
+		team.SubagentModelKey:           subagentModel(s.TextSetting("", team.SubagentModelKey)),
 	}
 	for _, v := range team.DefaultsVendors {
 		out[team.DefaultModelKey(v)], out[team.DefaultEffortKey(v)] = team.NewAgentDefaultsOf(cfg, v)
 	}
 	return out
+}
+
+// subagentModel is the global subagent_model as the screen shows it: inherit when unset or unreadable.
+func subagentModel(v string) string {
+	if !team.ValidSubagentModel(v) {
+		return team.SubagentInherit
+	}
+	return v
 }
 
 // hostsSetting is network_addresses as written: the list of hosts, or nil when unset (the network listener serves -listen).

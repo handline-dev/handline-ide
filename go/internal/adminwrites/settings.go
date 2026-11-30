@@ -44,6 +44,7 @@ const (
 	hosts  = "hosts"
 	ports  = "lo-hi"
 	model  = "model"
+	submod = "subagent model"
 	effort = "effort"
 )
 
@@ -61,7 +62,7 @@ var settingKinds = map[string]string{"park_timeout_s": int0, "handoff_note": fla
 	"input_hold_idle_s": int1, handoff.PromptKey: line, settings.MoveBackgroundWaitKey: int0,
 	settings.BlockerAlarmKey: flag_, settings.BlockerAlarmHoldKey: int1, settings.BlockerAlarmOpenerKey: int1, settings.ReviewFlowKey: flag_,
 	team.LandedDeadlineKey: int1, team.ScreenFixLinesKey: int0,
-	"push_prompt_asked":    flag_, "push_task_done": flag_, "push_stall": flag_, "push_account_out": flag_,
+	"push_prompt_asked": flag_, "push_task_done": flag_, "push_stall": flag_, "push_account_out": flag_,
 	"push_only_away": flag_, "push_sound": flag_,
 	keepawake.Key: awake, housekeeping.OrphansKey: reaper,
 	loadgate.AgentCapKey: int0, loadgate.LoadPctKey: int0, loadgate.RAMFreePctKey: pct, loadgate.DiskFreeGBKey: int0,
@@ -74,7 +75,7 @@ var settingKinds = map[string]string{"park_timeout_s": int0, "handoff_note": fla
 	leases.PortRangeKey:            ports,
 	usage.NetworkAddressesKey:      hosts,
 	team.DefaultModelKey("claude"): model, team.DefaultEffortKey("claude"): effort,
-	team.DefaultModelKey("codex"): model, team.DefaultEffortKey("codex"): effort}
+	team.DefaultModelKey("codex"): model, team.DefaultEffortKey("codex"): effort, team.SubagentModelKey: submod}
 
 var perAgent = map[string]bool{"park_timeout_s": true, "ignore_cache_expiry": true, "bg_notice_s": true, "bg_grace_s": true, "bg_check_s": true,
 	"notice_digest_s": true, handoff.PromptKey: true, usage.SplitKey: true, screen.BlockKey: true, settings.MoveBackgroundWaitKey: true,
@@ -156,6 +157,10 @@ func settingValue(key string, v any) (any, error) {
 		if s, ok := v.(string); ok && team.ValidModelName(s) {
 			return s, nil
 		}
+	case submod:
+		if s, ok := v.(string); ok && team.ValidSubagentModel(s) {
+			return s, nil
+		}
 	case effort:
 		if s, ok := v.(string); ok && slices.Contains(team.ValidEffort, s) {
 			return s, nil
@@ -182,7 +187,8 @@ func settingValue(key string, v any) (any, error) {
 		cname: fmt.Sprintf("a name of 1 to %d characters on one line", ClusterNameMax),
 		hosts: fmt.Sprintf("a list of at most %d different hosts from connection.addresses", HostsMax),
 		ports: "a range of ports like 4000-4999, from 1 to 65535",
-		model: fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", team.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", ")}[kind]
+		model: fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", team.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", "),
+		submod: team.SubagentInherit + " or a model name"}[kind]
 	if kind == cname { // a cluster always has a name
 		return nil, badParam(fmt.Sprintf("%s is %s", key, what), key)
 	}

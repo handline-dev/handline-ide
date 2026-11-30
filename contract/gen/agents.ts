@@ -264,6 +264,8 @@ export type AgentSettingValues = {
   session_mode?: "" | "terminal" | "chat";
   /** Read only: how its sessions run, its own session_mode or else its workspace's. A session Open terminal gave (agent.open_terminal) runs in a terminal whatever this says, until it ends. */
   session_mode_in_force?: "terminal" | "chat";
+  /** The model the agent's subagents run on, from its next start: default follows the global subagent_model, inherit leaves each on the model Claude Code picks, a model name puts every subagent on it. The founder's: an agent asks with `hl propose settings`. */
+  subagent_model?: string;
 };
 
 export type NeedsYou = {

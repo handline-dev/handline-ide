@@ -420,7 +420,11 @@ export class FakeAdmin {
         throw badRequest('reap_orphans is dry, on or off', 'reap_orphans');
       if (key.startsWith('default_effort_') && value !== null && !EFFORTS.includes(value as string))
         throw badRequest(`${key} is one of ${EFFORTS.join(', ')}`, key);
-      if (key.startsWith('default_model_') && value !== null && (typeof value !== 'string' || !/^(?!-)[^\s'"]{1,100}$/.test(value)))
+      if (
+        (key.startsWith('default_model_') || key === 'subagent_model') &&
+        value !== null &&
+        (typeof value !== 'string' || !/^(?!-)[^\s'"]{1,100}$/.test(value) || (key === 'subagent_model' && value === 'default'))
+      )
         throw badRequest(`${key} is a model name of at most 100 characters, no spaces, not starting with -`, key);
       const values = this.values as Record<string, unknown>;
       if (value === null) {

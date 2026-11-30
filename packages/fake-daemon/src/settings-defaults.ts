@@ -57,6 +57,7 @@ export const DEFAULTS: Settings['values'] = {
   default_effort_claude: 'medium',
   default_model_codex: '',
   default_effort_codex: 'medium',
+  subagent_model: 'inherit',
 };
 /** The efforts a model takes. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];

@@ -17,6 +17,7 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
   mode: 'default',
   device: '',
   session_mode: '',
+  subagent_model: 'default',
 });
 
 /** The keys an agent may change on itself; the rest are the founder's. */
@@ -48,6 +49,8 @@ function check(key: string, v: unknown): string {
   if (WHOLE.has(key) && !/^[0-9]*$/.test(v)) throw badRequest(`${key} is a whole number`, key);
   if (key === 'context_k' && !v) throw badRequest('context_k is a whole number', key);
   if (key === 'model' && !v.trim()) throw badRequest('model is not empty', key);
+  if (key === 'subagent_model' && !/^(?!-)[^\s'"]{1,100}$/.test(v))
+    throw badRequest('subagent_model must be default, inherit or a model name', key);
   if (key === 'sandbox_allow' && v.split('\n').some((l) => l.trim() && !ENTRY.test(l.trim())))
     throw badRequest('sandbox_allow is one entry per line: <day> <host|command|write|cert> <value>', key);
   return v;

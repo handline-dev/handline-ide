@@ -457,6 +457,8 @@ export type SettingsValues = {
   default_model_codex?: string;
   /** The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null puts back the default. */
   default_effort_codex?: "low" | "medium" | "high" | "xhigh" | "max";
+  /** The model every subagent of a Claude agent runs on, from its next start: inherit, the default, leaves each subagent on the model Claude Code picks (the agent's own, unless the subagent names one); a model name puts every subagent on it, the built-in ones and one whose definition names another included. An agent's own value is agent.set's subagent_model, over this one. */
+  subagent_model?: string;
   /** Delete an agent's worktree when it sleeps: when its session closes, changes to tracked files are committed on its branch (never pushed) and the folder is deleted; untracked files or an operation half done keep it. Its next wake makes it again at the same path from its branch, runs the project's setup there and resumes the same conversation. Off by default. */
   worktree_remove_on_sleep?: boolean;
   /** Most memory the agents' processes may use together, in GB; 0 is off, the default. Over it the daemon closes the longest-idle sessions one at a time, never one mid-turn; their work stays and they wake from their handoff. */
@@ -609,6 +611,8 @@ export type SettingsChanges = {
   default_model_codex?: string | null;
   /** The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null removes the key (back to the default). */
   default_effort_codex?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
+  /** The model every subagent of a Claude agent runs on, from its next start: inherit, the default, leaves each subagent on the model Claude Code picks (the agent's own, unless the subagent names one); a model name puts every subagent on it, the built-in ones and one whose definition names another included. An agent's own value is agent.set's subagent_model, over this one. null removes the key (back to inherit). */
+  subagent_model?: string | null;
 };
 
 /** One method as a daemon lists it: its role and whether this caller may call it. */

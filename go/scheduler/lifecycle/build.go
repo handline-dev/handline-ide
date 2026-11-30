@@ -273,8 +273,10 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	if site.Node != "" {
 		env[team.ConfigDirEnv(drv.Name())] = m.dirs[acct] // the runner's own folder for the account (checked above)
 	}
-	quiet := (&settings.Settings{Home: l.Home, Roster: l.Roster}).AgentFlag(agent, settings.NoSilenceReminderKey, false)
-	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: quiet}) {
+	s := &settings.Settings{Home: l.Home, Roster: l.Roster}
+	quiet := s.AgentFlag(agent, settings.NoSilenceReminderKey, false)
+	sub := team.SubagentModelFor(s.TextSetting(agent, team.SubagentModelKey))
+	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: quiet, SubagentModel: sub}) {
 		env[k] = v
 	}
 	if site.Node == "" {
