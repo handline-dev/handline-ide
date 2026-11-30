@@ -272,7 +272,7 @@ func (h *Hub) act(c *rpc.Conn, params map[string]any) (any, error) {
 		h.Look(k.agent, kind, box)
 	}
 	if slices.Contains(acting, kind) && (box != nil || !slices.Contains(boxed[k.source], kind)) {
-		to, params := h.watchers(k), map[string]any{"agent": k.agent, "source": k.source, "kind": kind, "box": box,
+		to, params := h.watchers(k), map[string]any{"agent": k.agent, "source": k.source, "act": kind, "box": box,
 			"at": h.now().UTC().Format("2006-01-02T15:04:05Z")}
 		h.inOrder(k, func() { notify(to, "screen_action", params) })
 	}

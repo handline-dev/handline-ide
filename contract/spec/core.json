@@ -770,7 +770,7 @@
      "source": {
       "$ref": "#/components/schemas/ScreenSource"
      },
-     "kind": {
+     "act": {
       "type": "string"
      },
      "box": {
@@ -790,12 +790,12 @@
     "required": [
      "agent",
      "source",
-     "kind",
+     "act",
      "box",
      "at"
     ]
    },
-   "note": "What the agent does on a watched source (screen.act's acting kinds), with its target's box when it has one, so a watcher can show it. Never what it types."
+   "note": "What the agent does on a watched source (act: screen.act's kind, the acting ones), with its target's box when it has one, so a watcher can show it. Never what it types."
   },
   "screen_holder": {
    "params": {

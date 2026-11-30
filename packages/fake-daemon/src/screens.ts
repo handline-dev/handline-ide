@@ -66,7 +66,7 @@ export class FakeScreens {
       const key = `${agent}/${source}`;
       if (this.holders.has(key) || !this.watchers.get(key)?.size) return;
       const t = TARGETS[this.step++ % TARGETS.length];
-      this.send(key, 'screen_action', { agent, source, kind: t.kind, box: t.box, at: this.iso() });
+      this.send(key, 'screen_action', { agent, source, act: t.kind, box: t.box, at: this.iso() });
     }, STEP_MS);
     this.timer.unref?.();
   }
