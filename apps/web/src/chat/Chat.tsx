@@ -51,7 +51,7 @@ export function Chat({ agent }: { agent: string }) {
   const served = useChatServed();
   const { send } = useChatActions(agent);
   // Whether a turn is running, for Stop: the same read the stream suspends on, here without suspending.
-  const running = useChat(agent, 'all').working.turn_running;
+  const running = useChat(agent).working.turn_running;
   const run = useVerbRun(agent);
   const compacting = useCompacting(agent);
   const switchLock = useSwitchLock(agent);
@@ -183,9 +183,8 @@ function Shell({ children }: { children: ReactNode }) {
 
 /** The chat's lines, oldest first. Suspends until the first pages are in; an older page is read near the top without suspending. */
 function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) => void; ref: Ref<{ sent: () => void }> }) {
-  // Every message the agent sent or received (the all scope), drawn by the chat's own rules (mine): app-core's all view leaves out
-  // what the agent says to other agents, which this chat shows as quiet lines (ChatLine drops what others say to it).
-  const chat = useChatSuspense(agent, 'all');
+  // The lines the daemon lists for this agent's chat.
+  const chat = useChatSuspense(agent);
   // Opening the chat reads what the agent said: its newest message, and what it sent the Inbox about itself.
   useChatReadMarks(agent, chat);
   // Each task once, as a row where it first came up, changed in place by what comes later.

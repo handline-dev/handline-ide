@@ -1,7 +1,6 @@
 // The `chat` topic as cache edits: a transcript item or the working line is added as sent; a message replaces its own row,
 // or the optimistic row this person's send made, or is added when it is new.
 import type { ChatMessage, Event as WireEvent, TranscriptItem, Working } from '@handline/client';
-import type { AgentView } from '@handline/client';
 import { edit, mapPages, type Ctx, type Pages } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
 import { reread } from '#src/reread.ts';
@@ -59,15 +58,8 @@ export function chatEvent({ qc, d, me }: Ctx, e: WireEvent): void {
     const working = e.data as unknown as Working;
     edit<Pages<TrPage>>(qc, qk.transcript(d, agent), (data) => mapPages(data, (p, i) => (i === 0 ? { ...p, working } : p)), e.cursor);
   } else if (e.type === 'chat.message') {
+    // The daemon sends a message only to the chats that list it.
     const m = e.data as unknown as ChatMessage;
-    const names = new Set(qc.getQueryData<{ agents: AgentView[] }>(qk.agents(d))?.agents.map((a) => a.key));
-    const talkBetweenAgents = names.has(m.from) && names.has(m.to);
-    for (const [key, cached] of qc.getQueriesData<Pages<MsgPage>>({ queryKey: qk.chatMessagesOf(d, agent) })) {
-      const scope = key[4];
-      const known = cached?.pages.some((p) => p.messages.some((x) => x.id === m.id));
-      // The *mine* tab holds no talk between two agents; a message already in it is still updated.
-      if (cached && (known || scope !== 'mine' || !talkBetweenAgents))
-        edit<Pages<MsgPage>>(qc, key, (data) => takeMessage(data, m, me), e.cursor);
-    }
+    edit<Pages<MsgPage>>(qc, qk.chatMessages(d, agent), (data) => takeMessage(data, m, me), e.cursor);
   }
 }

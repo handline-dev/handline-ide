@@ -55,7 +55,7 @@ type Chat struct {
 func (*Chat) Name() string { return "chat" }
 
 func (*Chat) Tables() []string {
-	return []string{"agent_view", "cursors", "events", "meta", "operations", "prompt_blocks", "requests", "session_starts", "task_comments", "task_requests", "task_turns", "tasks"}
+	return []string{"agent_view", "agents", "comment_tells", "cursors", "events", "meta", "operations", "people", "prompt_blocks", "requests", "session_starts", "task_comments", "task_requests", "task_turns", "tasks"}
 }
 
 // Pending is whether a command run was still running at the last look and the terminal host is asked: its window ends without a write. So
@@ -247,14 +247,21 @@ func (c *Chat) requests(q *sql.DB, emit Emit) error {
 	return nil
 }
 
-// tell says a message to the chat of its agents.
+// tell says a message to the chats of its agents that list it.
 func (c *Chat) tell(emit Emit, req *reads.ChatRequest) error {
 	var told []string
 	for _, agent := range []string{req.Target, req.Requester} {
-		if actor.IsPerson(agent) || slices.Contains(told, agent) {
+		if !reads.HasChat(agent) || slices.Contains(told, agent) {
 			continue
 		}
 		told = append(told, agent)
+		listed, err := c.Reads.ChatLists(req.ID, agent)
+		if err != nil {
+			return err
+		}
+		if !listed {
+			continue
+		}
 		if err := c.say(emit, "chat.message", agent, req.Message); err != nil {
 			return err
 		}

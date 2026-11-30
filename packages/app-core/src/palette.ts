@@ -1,8 +1,6 @@
 // The command palette's decisions: what the typed text asks for, which places match it, what is kept as recent. Pure.
 import type { SearchHit } from '@handline/client';
-import { isPersonKey } from '#src/chat.ts';
 import { letterOf } from '#src/keys.ts';
-import { isSystem } from '#src/task-people.ts';
 
 type Chord = { code?: string; key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
 
@@ -73,11 +71,6 @@ export function snippetParts(snippet: string, query: string): { text: string; hi
     { text: snippet.slice(at + q.length), hit: false },
   ].filter((p) => p.text);
 }
-
-/** The agent whose chat draws a message hit: what an agent said to another agent is a line of the sender's chat (the receiver's
- * leaves it out); anything else, a message the daemon typed on a schedule among it, is in the chat the daemon names. */
-export const chatOfHit = (hit: Pick<SearchHit, 'agent' | 'from'>): string | undefined =>
-  hit.from && !isPersonKey(hit.from) && !isSystem(hit.from) && hit.agent && hit.agent !== hit.from ? hit.from : hit.agent;
 
 /** The row an arrow, Home or End moves to from `at` among `count`, round the ends; `at` when the key is none of them. */
 export function stepRow(at: number, count: number, key: string): number {

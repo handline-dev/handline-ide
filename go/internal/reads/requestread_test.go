@@ -172,7 +172,7 @@ func TestAMessagesImagesReadBackInPartsWithAPathOnlyForAnAgent(t *testing.T) {
 		"see ![it](attachment:"+ids[0]+") here")
 	listed, _ := s.Lookup(ids[1])
 	attachments.Record(e.DB, 1, []attachments.Info{listed})
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob, "scope": "mine"})
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
 		t.Fatal(err)
 	}

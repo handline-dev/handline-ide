@@ -16,6 +16,7 @@ import (
 // ChatRequest is one request as chat.messages shows it.
 type ChatRequest struct {
 	Message           map[string]any
+	ID                int64
 	Requester, Target string
 }
 
@@ -37,7 +38,7 @@ func (p *ChatRequests) Get(id int64) (*ChatRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ChatRequest{Message: m, Requester: r.str("requester"), Target: r.str("target")}, nil
+	return &ChatRequest{Message: m, ID: id, Requester: r.str("requester"), Target: r.str("target")}, nil
 }
 
 // TaskEventItem is the task event with that id as a transcript item, and the agent acting on the task it names, as chat.transcript gives

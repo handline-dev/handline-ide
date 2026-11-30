@@ -871,8 +871,6 @@ export type SearchHit = {
   request?: number;
   /** Only a message: the agent whose chat shows it. */
   agent?: Who;
-  /** Only a message: which of that agent's chats shows it (as in chat.locate). */
-  scope?: "mine" | "all";
   /** A comment: its author. A message: who sent it. */
   from?: Who;
 };

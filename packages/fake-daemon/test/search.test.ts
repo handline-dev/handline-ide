@@ -34,7 +34,7 @@ test('search finds a task by its title, brief and evidence, a comment and a mess
       ['message', said, ARCH, 'Is the quince ripe?'],
     ],
   );
-  assert.deepEqual([hits[3].title, hits[3].from, hits[4].scope, hits[4].from], ['Commented', ARCH, 'mine', 'human']);
+  assert.deepEqual([hits[3].title, hits[3].from, hits[4].from], ['Commented', ARCH, 'human']);
 });
 
 test('search bounds its hits per kind and says when there are more', async () => {

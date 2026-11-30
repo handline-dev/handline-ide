@@ -1,6 +1,6 @@
 // What the palette lists for the text typed: with none, what was on screen lately; a task number, that task first; then the places
 // that answer it, then what search finds, grouped by kind with the words found.
-import { chatOfHit, goMatches, hitGroups, SCHEDULE_SENDER, scheduledText, snippetParts, taskNumberOf } from '@handline/app-core';
+import { goMatches, hitGroups, SCHEDULE_SENDER, scheduledText, snippetParts, taskNumberOf } from '@handline/app-core';
 import { useNameOf, useRead, useServes, useTask } from '@handline/app-data';
 import type { SearchHit } from '@handline/client';
 import { MessageSquareText } from 'lucide-react';
@@ -106,7 +106,7 @@ function useHitEntry(query: string): (hit: SearchHit, i: number) => Entry {
       };
     // A message that delivers a task is that task's card in the chat: it opens the task. Any other opens with the lines around it.
     const opens = hit.task ? taskOf(hit.task) : messageOf(hit.request!);
-    const chat = chatOfHit(hit);
+    const chat = hit.agent;
     return {
       key: `hit:message:${hit.request ?? i}`,
       icon: iconOf('chat'),

@@ -28,7 +28,7 @@ test('chat-actions puts the OK and No buttons on a message', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'chat-actions');
   await client.start();
-  const { messages } = await client.call('chat.messages', { agent: 'handline.architect', scope: 'all' });
+  const { messages } = await client.call('chat.messages', { agent: 'handline.architect' });
   const keys = messages
     .flatMap((m) => m.actions ?? [])
     .map((a) => a.key)

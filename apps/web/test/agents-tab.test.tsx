@@ -20,7 +20,6 @@ vi.mock('@handline/app-data', () => ({
   useAgents: () => ok({ agents }),
   useNameOf: () => (k: string) => k,
   useOwnerOf: () => (k: string) => k,
-  useSeatsOf: () => new Set(),
   useLessons: () => ok({ items: [] }),
 }));
 vi.mock('@handline/app-react', () => ({ useMe: () => 'human' }));

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SearchHit } from '@handline/client';
-import { chatOfHit, goMatches, hitGroups, isPaletteChord, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
+import { goMatches, hitGroups, isPaletteChord, snippetParts, stepRow, taskNumberOf, withRecent } from '#src/palette.ts';
 
 const key = (over: Partial<Parameters<typeof isPaletteChord>[0]>) => ({
   code: 'KeyK',
@@ -75,15 +75,6 @@ test('a snippet is cut at its first match, whatever the case of its ASCII letter
   ]);
   assert.deepEqual(snippetParts('no match here', 'zzz'), [{ text: 'no match here', hit: false }]);
   assert.deepEqual(snippetParts('anything', ''), [{ text: 'anything', hit: false }]);
-});
-
-test('a message hit is in the chat that draws it: the sender for talk between agents, else the one the daemon names', () => {
-  assert.equal(chatOfHit({ agent: 'a2', from: 'a1' }), 'a1');
-  assert.equal(chatOfHit({ agent: 'a2', from: 'p1' }), 'a2');
-  assert.equal(chatOfHit({ agent: 'a1', from: 'a1' }), 'a1');
-  assert.equal(chatOfHit({ agent: 'a2', from: 'human' }), 'a2');
-  assert.equal(chatOfHit({ agent: 'a2', from: 'schedule' }), 'a2'); // typed by the daemon: it has no chat of its own
-  assert.equal(chatOfHit({}), undefined);
 });
 
 test('arrows walk the rows round the ends, Home and End go to them', () => {

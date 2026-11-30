@@ -86,7 +86,7 @@ export class ChatStore {
   }
   change(m: ChatMessage & { agent: string }, patch: Partial<ChatMessage>) {
     Object.assign(m, patch, { state_at: this.now() });
-    this.emit('chat.message', m.agent, this.view(m));
+    this.tell(m);
   }
   /** How many messages name image id or were sent with it: attachment.remove's count. */
   naming(id: string): number {
@@ -150,7 +150,7 @@ export class ChatStore {
       at,
       kind: 'question',
     });
-    this.emit('chat.message', agent, this.view(this.find(id)));
+    this.tell(this.find(id));
     return id;
   }
 
@@ -158,11 +158,8 @@ export class ChatStore {
 
   messagesOf(p: Record<string, unknown>) {
     const agent = String(p.agent);
-    const mine = p.scope === 'mine';
     const limit = typeof p.limit === 'number' ? p.limit : 50;
-    let list = this.messages.filter(
-      (m) => m.agent === agent && !(m.receipt && m.landing === 'withdrawn') && (!mine || this.shownInMine(m)),
-    );
+    let list = this.messages.filter((m) => m.agent === agent && !(m.receipt && m.landing === 'withdrawn') && this.listed(m));
     if (typeof p.before === 'number') list = list.filter((m) => m.id < (p.before as number));
     if (typeof p.since === 'number') list = list.filter((m) => m.id > (p.since as number));
     // since pages forward from the id (the oldest after it first), before pages back from the newest.
@@ -202,8 +199,7 @@ export class ChatStore {
   locate(p: Record<string, unknown>) {
     const m = this.find(p.request);
     const agent = typeof p.agent === 'string' ? p.agent : m.agent;
-    const scope = this.shownInMine(m) ? 'mine' : 'all';
-    const list = this.messages.filter((x) => x.agent === agent).sort((a, b) => b.id - a.id);
+    const list = this.messages.filter((x) => x.agent === agent && this.listed(x)).sort((a, b) => b.id - a.id);
     const at = list.findIndex((x) => x.id === m.id);
     const limit = typeof p.limit === 'number' ? p.limit : 50;
     const from = Math.max(0, at - Math.floor(limit / 2));
@@ -216,7 +212,6 @@ export class ChatStore {
     const lo = Math.max(0, Math.min((centre < 0 ? span.length : centre) - 100, span.length - 200));
     return {
       agent,
-      scope,
       message: this.view(m),
       messages: page.map((x) => this.view(x)),
       more_older: from + limit < list.length,
@@ -226,18 +221,30 @@ export class ChatStore {
       transcript_more_newer: lo + 200 < span.length,
     };
   }
-  /** Messages whose body holds the text, newest first, each with the agent and the chat (scope) that shows it. */
+  /** Messages whose body holds the text, newest first, each with the agent whose chat lists it. */
   search(p: Record<string, unknown>) {
-    const hits = searchHits(this.messages, p, (m) => this.shownInMine(m));
-    return { messages: hits.map((m) => ({ ...this.view(m), agent: m.agent, scope: this.shownInMine(m) ? 'mine' : 'all' })) };
+    const hits = searchHits(this.messages, p, (m) => this.listed(m));
+    return { messages: hits.map((m) => ({ ...this.view(m), agent: m.agent })) };
   }
   /** Every message a chat draws, with the chat that shows it, for a read across chats (search). */
   drawn() {
     return this.messages
-      .filter((m) => !(m.receipt && m.landing === 'withdrawn'))
-      .map((m) => ({ ...m, scope: this.shownInMine(m) ? ('mine' as const) : ('all' as const), task: m.tasks?.[0]?.id }));
+      .filter((m) => !(m.receipt && m.landing === 'withdrawn') && this.listed(m))
+      .map((m) => ({ ...m, task: m.tasks?.[0]?.id }));
   }
-  protected shownInMine(m: ChatMessage & { agent: string }): boolean {
-    return !this.sessions.has(m.from) || !this.sessions.has(m.to);
+  /** The daemon's rule for what an agent's chat lists, for the chat a message was seeded in: a person's words with it (not a person's
+   * task delivery), what it says to another agent, a task another agent gives it, a temp's note, a scheduled message; never the board's. */
+  protected listed(m: ChatMessage & { agent: string }): boolean {
+    const carriesTask = m.kind === 'task' && !!m.tasks?.length;
+    const agent = (k: string) => this.sessions.has(k);
+    if (m.from === 'sys') return false;
+    if (m.from === 'schedule' || m.from === m.agent) return true;
+    if (!agent(m.from)) return !carriesTask;
+    const seat = this.sessions.get(m.from) as { fx?: { view?: { hired_from?: string } } } | undefined;
+    return m.to === m.agent && (carriesTask || seat?.fx?.view?.hired_from === m.agent);
+  }
+  /** A message to its chat, when the chat lists it. */
+  protected tell(m: ChatMessage & { agent: string }): void {
+    if (this.listed(m)) this.emit('chat.message', m.agent, this.view(m));
   }
 }

@@ -57,7 +57,6 @@ vi.mock('@handline/app-data', async (real) => ({
   ...(await real<object>()),
   useNameOf: () => (k: string) => k,
   useOwnerOf: () => (k: string) => k,
-  useSeatsOf: () => new Set(),
   useServes: () => ({ served: true }),
 }));
 vi.mock('#src/settings/PairSheet.tsx', () => ({ openPairSheet: vi.fn() }));

@@ -82,14 +82,15 @@ const searchCommentsSQL = "SELECT m.id, m.task_id, m.author, m.body, m.created_a
 	`WHERE m.body LIKE ? ESCAPE '\' ORDER BY m.id DESC LIMIT ?`
 
 // searchMessagesSQL is the requests a chat draws that hold the text: not one taken back or never delivered, not a notice a digest
-// listed or a comment's forward (chatScope leaves both out), not the daemon's own notices (no screen shows them as talk), and not a
-// task's brief (briefSQL), which is that task's hit. A message between people is in no agent's chat. All of it is said here, before the limit, so
+// listed or a comment's forward (chatLists leaves both out), not the daemon's own notices (no screen shows them as talk), not a person's
+// task delivery (drawn as its task card), and not a task's brief (briefSQL), which is that task's hit. A message between people is in no agent's chat. All of it is said here, before the limit, so
 // the limit counts hits.
 var searchMessagesSQL = "SELECT id, ts, requester, target, " +
 	"(SELECT MIN(task_id) FROM task_requests WHERE request_id = requests.id) AS task_id, " +
 	"(SELECT t.title FROM tasks t JOIN task_requests q ON q.task_id = t.id WHERE q.request_id = requests.id ORDER BY t.id LIMIT 1) AS task_title, " +
 	"body FROM requests WHERE state NOT IN " + neverReached + ` AND body LIKE ? ESCAPE '\'` +
 	" AND requester != '" + actor.Sys + "' AND NOT (requester IN " + personKeys + " AND target IN " + personKeys + ")" +
+	" AND NOT (requester IN " + personKeys + " AND kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = requests.id))" +
 	" AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + ")" +
 	" AND NOT EXISTS (SELECT 1 FROM task_requests l JOIN tasks t ON t.id = l.task_id JOIN requests r ON r.id = l.request_id " +
 	"WHERE l.request_id = requests.id AND " + briefSQL + ") ORDER BY id DESC LIMIT ?"
@@ -164,7 +165,7 @@ func taskHit(t row, text string) map[string]any {
 // messageHit is a request as a hit with the chat that shows it, as chat.search finds it for a person; nil when no chat does (a
 // message between people).
 func (e *Env) messageHit(r row, text string) (map[string]any, error) {
-	found, err := e.locateMessage(r.i("id"), ownerOfChat(r), false)
+	found, err := e.locateMessage(r.i("id"), ownerOfChat(r))
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func (e *Env) messageHit(r row, text string) (map[string]any, error) {
 		return nil, nil
 	}
 	hit := map[string]any{"kind": "message", "at": ts(r["ts"]), "snippet": snippetOf(r.str("body"), text), "request": r.i("id"),
-		"agent": found.agent, "scope": found.tab, "from": r.str("requester")}
+		"agent": found.agent, "from": r.str("requester")}
 	if r["task_id"] != nil {
 		hit["task"], hit["title"] = r.i("task_id"), r.str("task_title")
 	}

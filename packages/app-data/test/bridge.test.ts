@@ -262,7 +262,7 @@ describe('resume', () => {
     pages: Array.from({ length: n }, () => ({ messages: [], more: true })),
     pageParams: Array.from({ length: n }, (_, i) => i || undefined),
   });
-  const key = (agent: string) => qk.chatMessages(D, agent, 'mine');
+  const key = (agent: string) => qk.chatMessages(D, agent);
   it('drops a chat to its first page unless the person is reading up in it, and reads every query again', () => {
     qc.setQueryData(key('a'), pages(3));
     qc.setQueryData(key('b'), pages(3));

@@ -1,7 +1,6 @@
 // How the chat's lines become what is drawn: task notices, task comments and task changes heard live gathered into task cards, each task
 // in one card only; and which lines draw nothing at all.
-import { isPerson, isTaskDelivery, unblockedStart, type TimelineEntry, type TurnRecord } from '#src/chat.ts';
-import { isSystem } from '#src/task-people.ts';
+import { isPerson, unblockedStart, type TimelineEntry, type TurnRecord } from '#src/chat.ts';
 
 /** `start`: a task this agent was given, by its maker or handed on by its holder; `comment`: a comment on it, its detail "Who: first line";
  * `alongside`: work on it beside the agent's own (a seat of it), its detail `started`, or how it ended (`done`, `handed_off`, `discarded`). */
@@ -32,11 +31,9 @@ export const SCHEDULE_SENDER = 'schedule';
 /** A scheduled message's own words: the daemon types `[schedule <cron>] <message>`, and the chat shows the message. */
 export const scheduledText = (body: string): string => body.replace(/^\[schedule [^\]]*\]\s*/, '');
 
-const NO_SEATS: ReadonlySet<string> = new Set();
-
-/** Whether a line draws nothing (what others said to the agent, a session a move started, an empty item): the chat line's own rules, so a
- * run of task cards is not cut by a line nobody sees. A note from one of the agent's `seats` is drawn. */
-export function drawsNothing(e: TimelineEntry, agent: string, me: string, seats = NO_SEATS): boolean {
+/** Whether a line draws nothing (a session a move started, an empty item or message): the chat line's own rules, so a run of task cards
+ * is not cut by a line nobody sees. Which messages are in the chat at all is the daemon's (chat.messages). */
+export function drawsNothing(e: TimelineEntry): boolean {
   if (e.kind === 'item')
     return (
       e.item.session?.cause === 'move' || // the move's own line says it
@@ -51,11 +48,6 @@ export function drawsNothing(e: TimelineEntry, agent: string, me: string, seats 
   if (e.kind === 'proposal') return false;
   // A message typed on a schedule is a quiet line: it is why the agent took a turn nobody asked for, and the list of schedules opens on it.
   if (e.message.from === SCHEDULE_SENDER) return !scheduledText(e.message.body).trim();
-  // The daemon's own bookkeeping (sys digests and nudges) is not shown anywhere.
-  if (isSystem(e.message.from)) return true;
-  // A task the person gave is drawn as its task card; its words already show once, from their own message.
-  if (isPerson(e.message.from, me) && isTaskDelivery(e.message)) return true;
-  if (!isPerson(e.message.from, me) && !isPerson(e.message.to, me)) return e.message.from !== agent && !seats.has(e.message.from);
   const text = e.message.parts ? e.message.parts.some((p) => 'text' in p && p.text.trim()) : !!e.message.body;
   return !text && !(e.message.attachments ?? []).some((a) => a.mime.startsWith('image/'));
 }
@@ -80,7 +72,6 @@ export function taskRuns(
   me: string,
   nameOf: (key: string) => string,
   live: TaskEvent[] = [],
-  seats = NO_SEATS,
 ): ChatRow[] {
   const out: ChatRow[] = [];
   // Task changes heard while the chat is open go in by their time, joining a card next to them, so they scroll up as talk goes on.
@@ -142,7 +133,7 @@ export function taskRuns(
     if (!taskNotice(e, agent, me) || e.kind !== 'message') {
       // A line that draws nothing is kept out of the way: it goes before the card, so the run goes on.
       const last = out.at(-1);
-      if (last && 'events' in last && e.kind !== 'record' && drawsNothing(e, agent, me, seats)) out.splice(out.length - 1, 0, e);
+      if (last && 'events' in last && e.kind !== 'record' && drawsNothing(e)) out.splice(out.length - 1, 0, e);
       else out.push(e);
       continue;
     }

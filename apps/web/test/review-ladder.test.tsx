@@ -33,7 +33,6 @@ vi.mock('@handline/app-data', () => ({
   useSettings: () => ({ isSuccess: false }),
   useNameOf: () => (k: string) => k,
   useOwnerOf: () => (k: string) => k,
-  useSeatsOf: () => new Set(),
   useProposals: () => ok({ proposals: [] }),
   useTask: () => ({}),
   useWrite: write,

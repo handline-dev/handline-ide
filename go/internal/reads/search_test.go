@@ -13,8 +13,8 @@ import (
 )
 
 type searchHit struct {
-	Kind, At, Snippet, Field, Title, Agent, Scope, From string
-	Task, Comment, Request                              int64
+	Kind, At, Snippet, Field, Title, Agent, From string
+	Task, Comment, Request                       int64
 }
 
 func searchOf(t *testing.T, e *Env, params map[string]any) (hits []searchHit, more bool) {
@@ -42,7 +42,7 @@ func (h searchHit) line() string {
 	case "comment":
 		return fmt.Sprintf("comment %d on %d by %s", h.Comment, h.Task, h.From)
 	}
-	return fmt.Sprintf("message %d in %s %s task %d", h.Request, h.Agent, h.Scope, h.Task)
+	return fmt.Sprintf("message %d in %s task %d", h.Request, h.Agent, h.Task)
 }
 
 func TestSearchFindsTasksCommentsAndTheMessagesAChatDraws(t *testing.T) {
@@ -87,8 +87,8 @@ func TestSearchFindsTasksCommentsAndTheMessagesAChatDraws(t *testing.T) {
 	want := []string{
 		"task 4 result", "task 3 result", "task 2 brief", "task 1 title",
 		"comment 5 on 1 by " + bob,
-		"message 24 in " + cy + " all task 2", "message 21 in " + cy + " all task 0", "message 20 in " + bob + " mine task 0",
-		"message 19 in " + bob + " mine task 6",
+		"message 24 in " + cy + " task 2", "message 21 in " + bob + " task 0", "message 20 in " + bob + " task 0",
+		"message 19 in " + bob + " task 6",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") || more {
 		t.Fatalf("more %v, hits:\n%s\nwant:\n%s", more, strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -98,12 +98,12 @@ func TestSearchFindsTasksCommentsAndTheMessagesAChatDraws(t *testing.T) {
 		by[h.line()] = h
 	}
 	for line, w := range map[string]searchHit{
-		"task 2 brief":                          {Snippet: "Fix the checkout flow", Title: "Second", At: "1970-01-01T00:03:20Z"},
-		"task 1 title":                          {Snippet: "Rename the Checkout screen", Title: "Rename the Checkout screen", At: "1970-01-01T00:01:40Z"},
-		"task 4 result":                         {Snippet: "the checkout holds", Title: "Fourth", At: "1970-01-01T00:06:40Z"},
-		"comment 5 on 1 by " + bob:              {Snippet: "I agree on the CHECKOUT wording", Title: "Rename the Checkout screen", At: "1970-01-01T00:02:30Z"},
-		"message 24 in " + cy + " all task 2":   {Snippet: "checkout again, to you", Title: "Second", At: "1970-01-01T00:04:00Z"},
-		"message 20 in " + bob + " mine task 0": {Snippet: "a checkout question", At: "1970-01-01T00:03:40Z"},
+		"task 2 brief":                     {Snippet: "Fix the checkout flow", Title: "Second", At: "1970-01-01T00:03:20Z"},
+		"task 1 title":                     {Snippet: "Rename the Checkout screen", Title: "Rename the Checkout screen", At: "1970-01-01T00:01:40Z"},
+		"task 4 result":                    {Snippet: "the checkout holds", Title: "Fourth", At: "1970-01-01T00:06:40Z"},
+		"comment 5 on 1 by " + bob:         {Snippet: "I agree on the CHECKOUT wording", Title: "Rename the Checkout screen", At: "1970-01-01T00:02:30Z"},
+		"message 24 in " + cy + " task 2":  {Snippet: "checkout again, to you", Title: "Second", At: "1970-01-01T00:04:00Z"},
+		"message 20 in " + bob + " task 0": {Snippet: "a checkout question", At: "1970-01-01T00:03:40Z"},
 	} {
 		h := by[line]
 		if h.Snippet != w.Snippet || h.Title != w.Title || h.At != w.At {
@@ -115,7 +115,7 @@ func TestSearchFindsTasksCommentsAndTheMessagesAChatDraws(t *testing.T) {
 	if n := len(limited); n != 7 || limited[6].Request != 20 {
 		t.Errorf("a limit of 3 gives %d hits, the last %v", n, limited[n-1])
 	}
-	if h := by["message 20 in "+bob+" mine task 0"]; h.From != "p1" {
+	if h := by["message 20 in "+bob+" task 0"]; h.From != "p1" {
 		t.Errorf("a message hit says who sent it: %q", h.From)
 	}
 }

@@ -68,24 +68,30 @@ func wantTypes(t *testing.T, got []string, want ...string) {
 	}
 }
 
+// A message goes to each agent's chat that lists it (a task amy gives bob is in both), never to the founder's.
 func TestAChangedRequestIsOneChatMessageToEachAgentOfItAndNotToTheFounder(t *testing.T) {
 	r := newChatRig(t)
 	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'p1', 'bob', 'old', 'queued', 'say')")
 	c := r.chat()
 	r.scan(c)
 	wantTypes(t, r.types()) // the first look says nothing, not even for the newest second
-	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 200, 'amy', 'bob', 'hello', 'queued', 'say')")
+	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(3, 150, 'amy', 'bob', 'only amy lists it', 'queued', 'say')")
+	r.scan(c)
+	wantTypes(t, r.types(), "chat.message:amy") // what another agent says to bob is not in bob's chat
+	exec(t, r.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'bob', 'amy', 1)")
+	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 200, 'amy', 'bob', 'hello', 'queued', 'task')")
+	exec(t, r.d, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 2)")
 	r.scan(c)
 	r.scan(c)
-	wantTypes(t, r.types(), "chat.message:bob", "chat.message:amy")
-	got := r.rows()[0]
+	wantTypes(t, r.types(), "chat.message:amy", "chat.message:bob", "chat.message:amy")
+	got := r.rows()[1]
 	var m map[string]any
 	if json.Unmarshal(got.Data, &m) != nil || m["id"] != float64(2) || m["from"] != "amy" || m["body"] != "hello" || string(got.Target) != `{"id":"bob","screen":"agent"}` || got.Title != nil {
 		t.Fatalf("%s", got.Data)
 	}
 	exec(t, r.d, "UPDATE requests SET state = 'landed', state_at = 300 WHERE id = 2")
 	r.scan(c)
-	wantTypes(t, r.types(), "chat.message:bob", "chat.message:amy", "chat.message:bob", "chat.message:amy")
+	wantTypes(t, r.types(), "chat.message:amy", "chat.message:bob", "chat.message:amy", "chat.message:bob", "chat.message:amy")
 }
 
 func TestAReplyToTheFoundersMessageIsAMessageOfItsOwn(t *testing.T) {

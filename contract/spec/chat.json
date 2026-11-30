@@ -212,14 +212,6 @@
       "type": "string",
       "description": "Only in chat.search hits: the agent whose chat shows the message."
      },
-     "scope": {
-      "type": "string",
-      "enum": [
-       "mine",
-       "all"
-      ],
-      "description": "Only in chat.search hits: which of that agent's chats shows it (the jump is chat.locate)."
-     },
      "receipt": {
       "$ref": "#/components/schemas/Receipt",
       "description": "Only for a message to a structured agent, while it is drawn (a withdrawn one is not). Changes ride the chat event. See x-delivery."
@@ -276,10 +268,6 @@
         "type": "null"
        }
       ]
-     },
-     "proposal": {
-      "type": "integer",
-      "description": "Only on the message that tells an agent how the founder decided its proposal: that proposal's id, as proposal.list gives it. A client that draws the decided proposal as a card can leave this line out."
      },
      "actions": {
       "type": "array",
@@ -1054,7 +1042,7 @@
  "methods": [
   {
    "name": "chat.messages",
-   "summary": "Messages of an agent's chat, newest first. Page with before (older) or since (newer).",
+   "summary": "The lines of an agent's chat, newest first: a person's words with it either way (not a person's task delivery or a proposal's outcome, drawn as their cards), what it says to another agent, what another agent sends it with a task or as a temp of it, and what it was sent on a schedule; never the task board's own. The chat.message event follows the same rule. Page with before (older) or since (newer).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1062,18 +1050,6 @@
      "required": true,
      "schema": {
       "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "scope",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "enum": [
-       "mine",
-       "all"
-      ],
-      "description": "mine: person and this agent; all: everything it sent or received."
      }
     },
     {
@@ -1270,7 +1246,6 @@
      "type": "object",
      "required": [
       "agent",
-      "scope",
       "message",
       "messages",
       "more_older",
@@ -1283,14 +1258,6 @@
       "agent": {
        "$ref": "#/components/schemas/Who",
        "description": "The agent whose chat shows it."
-      },
-      "scope": {
-       "type": "string",
-       "enum": [
-        "mine",
-        "all"
-       ],
-       "description": "mine: person and this agent; all: everything it sent or received."
       },
       "message": {
        "$ref": "#/components/schemas/ChatMessage"
@@ -1390,7 +1357,7 @@
   },
   {
    "name": "chat.search",
-   "summary": "Find messages by text; each hit carries the scope that shows it (the jump is chat.locate). An agent searches only its own messages: `agent` absent is the caller, any other name is refused (gate role).",
+   "summary": "Find messages by text; each hit carries the agent whose chat lists it (the jump is chat.locate). An agent searches only its own messages: `agent` absent is the caller, any other name is refused (gate role).",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1405,18 +1372,6 @@
      "required": true,
      "schema": {
       "type": "string"
-     }
-    },
-    {
-     "name": "scope",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "enum": [
-       "mine",
-       "all"
-      ],
-      "description": "mine: person and this agent; all: everything it sent or received."
      }
     },
     {

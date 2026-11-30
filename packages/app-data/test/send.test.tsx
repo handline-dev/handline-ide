@@ -13,7 +13,7 @@ async function connected(seed?: (s: ReturnType<typeof setup>) => void) {
   seed?.(s);
   const store = new Store(s.client);
   await store.start();
-  const v = probe(() => ({ chat: useChat(AUD, 'mine'), act: useChatActions(AUD) }));
+  const v = probe(() => ({ chat: useChat(AUD), act: useChatActions(AUD) }));
   await mount(store, v.node);
   await until(() => v.get().chat.status === 'ready', 'the conversation');
   const rows = (body: string) => v.get().chat.messages.filter((m) => m.body === body);
@@ -42,7 +42,7 @@ describe('send as one operation with a receipt', () => {
   it("a send's waiting row goes only in the chat of the agent it is said to", async () => {
     const { store, daemon } = await connected();
     const other = 'handline.architect';
-    const v = probe(() => ({ aud: useChat(AUD, 'mine'), arch: useChat(other, 'mine'), act: useChatActions(other) }));
+    const v = probe(() => ({ aud: useChat(AUD), arch: useChat(other), act: useChatActions(other) }));
     await mount(store, v.node);
     await until(() => v.get().aud.status === 'ready' && v.get().arch.status === 'ready', 'both conversations');
     daemon.knobs.latency(300);
@@ -82,14 +82,17 @@ describe('send as one operation with a receipt', () => {
     expect(calls[1]!.request_id).toBe(calls[0]!.request_id);
   });
 
-  it('a task goes into chat.send, and a retry repeats it under the same id', async () => {
+  it('a task goes into chat.send, a retry repeats it under the same id, and the sent task leaves the chat for its card', async () => {
     const { store, daemon, v, rows } = await connected();
     const spy = vi.spyOn(store.client, 'call');
     daemon.knobs.refuse('chat.send', 'state', 'no', undefined, 1);
     act(() => v.get().act.send('Fix the gap\nthe brief', { task: { title: 'Fix the gap' } }));
     await until(() => rows('Fix the gap\nthe brief')[0]?.state === 'failed', 'the failed row');
     act(() => v.get().act.retry(rows('Fix the gap\nthe brief')[0]!.id));
-    await until(() => (rows('Fix the gap\nthe brief')[0]?.id ?? 0) > 0, 'sent');
+    await until(
+      () => spy.mock.calls.filter((c) => c[0] === 'chat.send').length === 2 && rows('Fix the gap\nthe brief').length === 0,
+      'sent',
+    );
     const calls = spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { task?: { title: string }; request_id: string });
     expect(calls.map((c) => c.task)).toEqual([{ title: 'Fix the gap' }, { title: 'Fix the gap' }]);
     expect(calls[1]!.request_id).toBe(calls[0]!.request_id);

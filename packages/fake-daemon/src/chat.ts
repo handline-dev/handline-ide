@@ -43,8 +43,11 @@ export class FakeChat extends ChatStore {
       landed_at: null,
       sending_reason: open ? null : 'the agent has no open session',
     });
+    // A send that gives a task is that task's delivery; the fake opens no task, so the message's own number stands in for it.
+    const task = p.task as { title?: unknown } | undefined;
+    if (task) Object.assign(this.find(id), { kind: 'task', tasks: [{ id, title: String(task.title ?? body) }] });
     if (receipt) Object.assign(this.find(id), receiptPatch({ ...this.find(id), receipt }, receipt.state, at));
-    this.emit('chat.message', agent, this.view(this.find(id)));
+    this.tell(this.find(id));
     if (receipt?.state === 'sent') this.steps.push(() => this.settle(id, 'confirmed'));
     if (open && !receipt)
       this.steps.push(

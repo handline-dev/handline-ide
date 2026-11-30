@@ -5,11 +5,11 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 | Method | Role | Write | Params | Result | Errors | Gates | App |
 |---|---|---|---|---|---|---|---|
-| `chat.messages` | member |  | `agent`, `scope`, `before?`, `since?`, `limit?` | `{messages, more} & ReadCursor` | `not_found`, `bad_request` |  | `chat-messages`, fed by chat |
+| `chat.messages` | member |  | `agent`, `before?`, `since?`, `limit?` | `{messages, more} & ReadCursor` | `not_found`, `bad_request` |  | `chat-messages`, fed by chat |
 | `chat.transcript` | member |  | `agent`, `before?`, `since?`, `limit?`, `task?` | `{items, more, working} & ReadCursor` | `not_found`, `bad_request` |  | `chat-transcript` by agent, fed by chat |
-| `chat.locate` | member |  | `request`, `agent?`, `limit?` | `{agent, scope, message, messages, more_older, more_newer, transcript, transcript_more_older, transcript_more_newer}` | `not_found`, `bad_request` |  | `chat-locate`, snapshot |
+| `chat.locate` | member |  | `request`, `agent?`, `limit?` | `{agent, message, messages, more_older, more_newer, transcript, transcript_more_older, transcript_more_newer}` | `not_found`, `bad_request` |  | `chat-locate`, snapshot |
 | `chat.step` | member |  | `agent`, `item` | `TranscriptItem` | `not_found`, `bad_request` |  | `chat-step` by item, snapshot |
-| `chat.search` | agent |  | `agent?`, `query`, `scope?`, `with?`, `since?`, `limit?` | `{messages}` | `bad_request`, `not_found`, `refused` | role | `chat-search`, snapshot |
+| `chat.search` | agent |  | `agent?`, `query`, `with?`, `since?`, `limit?` | `{messages}` | `bad_request`, `not_found`, `refused` | role | `chat-search`, snapshot |
 | `chat.send` | member | yes | `agent`, `body`, `task?`, `parent?`, `quote?`, `attachments?`, `refs?`, `parent_item?`, `delivery?`, `request_id` | `Accepted & {request, receipt}` | `refused`, `not_found`, `bad_request` | access_needed, role, state | authored: send |
 | `chat.send_now` | member | yes | `request`, `request_id` | `Accepted & {receipt}` | `refused`, `not_found`, `bad_request` |  | decided: send now |
 | `chat.cancel` | member | yes | `request`, `confirm?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: withdraw |
@@ -28,7 +28,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `chat.messages`
 
-Messages of an agent's chat, newest first. Page with before (older) or since (newer).
+The lines of an agent's chat, newest first: a person's words with it either way (not a person's task delivery or a proposal's outcome, drawn as their cards), what it says to another agent, what another agent sends it with a task or as a temp of it, and what it was sent on a schedule; never the task board's own. The chat.message event follows the same rule. Page with before (older) or since (newer).
 
 ### `chat.transcript`
 
@@ -44,7 +44,7 @@ One tool or thinking item of an agent's transcript whole: its output, file chang
 
 ### `chat.search`
 
-Find messages by text; each hit carries the scope that shows it (the jump is chat.locate). An agent searches only its own messages: `agent` absent is the caller, any other name is refused (gate role).
+Find messages by text; each hit carries the agent whose chat lists it (the jump is chat.locate). An agent searches only its own messages: `agent` absent is the caller, any other name is refused (gate role).
 
 ### `chat.send`
 

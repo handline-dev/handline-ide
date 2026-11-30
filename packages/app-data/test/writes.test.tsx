@@ -44,10 +44,7 @@ const msg = (id: number, over: object = {}) => ({
   tasks: [],
   ...over,
 });
-const chatSeed: [Key, unknown][] = [
-  [qk.chatMessages(D, 'a', 'mine'), { pages: [{ messages: [msg(5)], more: false }], pageParams: [undefined] }],
-  [qk.chatMessages(D, 'a', 'all'), { pages: [{ messages: [msg(5)], more: false }], pageParams: [undefined] }],
-];
+const chatSeed: [Key, unknown][] = [[qk.chatMessages(D, 'a'), { pages: [{ messages: [msg(5)], more: false }], pageParams: [undefined] }]];
 const task = (id: number, state: string) => ({
   id,
   from: 'founder',
@@ -408,7 +405,7 @@ describe('workspace writes, against the fake daemon', () => {
 });
 
 describe('chat send, against the fake daemon', () => {
-  const view = () => probe(() => ({ chat: useChat(ARCH, 'mine'), act: useChatActions(ARCH) }));
+  const view = () => probe(() => ({ chat: useChat(ARCH), act: useChatActions(ARCH) }));
   const mine = (c: { messages: { body: string; id: number; state: string; sending_reason: string | null }[] }, body: string) =>
     c.messages.filter((m) => m.body === body);
 

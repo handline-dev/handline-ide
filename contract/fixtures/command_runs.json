@@ -64,8 +64,7 @@
       "id": 4,
       "method": "chat.messages",
       "params": {
-       "agent": "{{runs_agent}}",
-       "scope": "mine"
+       "agent": "{{runs_agent}}"
       }
      },
      "result": {
@@ -170,8 +169,7 @@
       "id": 4,
       "method": "chat.messages",
       "params": {
-       "agent": "{{runs_agent}}",
-       "scope": "mine"
+       "agent": "{{runs_agent}}"
       }
      },
      "result": {
@@ -280,8 +278,7 @@
       "id": 4,
       "method": "chat.messages",
       "params": {
-       "agent": "{{runs_agent}}",
-       "scope": "mine"
+       "agent": "{{runs_agent}}"
       }
      },
      "result": {
@@ -405,8 +402,7 @@
       "id": 5,
       "method": "chat.messages",
       "params": {
-       "agent": "{{runs_agent}}",
-       "scope": "mine"
+       "agent": "{{runs_agent}}"
       }
      },
      "result": {

@@ -8,6 +8,7 @@ package schedules
 
 import (
 	"fmt"
+	"github.com/handline/handline/go/kit/actor"
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
@@ -16,7 +17,7 @@ import (
 )
 
 // Requester is who a scheduled message is from.
-const Requester = "schedule"
+const Requester = actor.Schedule
 
 // Runner sweeps the schedules of Agents.
 type Runner struct {

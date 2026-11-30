@@ -359,7 +359,6 @@
       "method": "chat.messages",
       "params": {
        "agent": "{{reply_agent}}",
-       "scope": "mine",
        "limit": 1
       }
      },

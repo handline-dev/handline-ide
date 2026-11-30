@@ -7,7 +7,7 @@ import type { Script } from '#src/script.ts';
 const AUD = 'handline.auditor'; // a structured session
 const TERM = 'handline.term-build'; // a terminal agent
 const states = async (client: ReturnType<typeof setup>['client'], agent = AUD) =>
-  (await client.call('chat.messages', { agent, scope: 'mine' })).messages.map((m) => `${m.body}:${m.receipt?.state}`);
+  (await client.call('chat.messages', { agent })).messages.map((m) => `${m.body}:${m.receipt?.state}`);
 
 test('a message to an idle structured agent is sent, then confirmed by the CLI echo', async () => {
   const { client, daemon } = setup();
@@ -16,7 +16,7 @@ test('a message to an idle structured agent is sent, then confirmed by the CLI e
   assert.equal(r.receipt?.state, 'sent');
   assert.match(r.receipt!.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-/);
   assert.deepEqual(await states(client), ['hello:sent']);
-  const m = (await client.call('chat.messages', { agent: AUD, scope: 'mine' })).messages[0]!;
+  const m = (await client.call('chat.messages', { agent: AUD })).messages[0]!;
   assert.equal(m.landing, 'typed');
   daemon.chat.tick();
   assert.deepEqual(await states(client), ['hello:confirmed']);
@@ -32,7 +32,7 @@ test('a repeat returns the receipt as it is now, writes nothing, and other param
   assert.equal(again.replayed, true);
   assert.equal(again.request, first.request);
   assert.deepEqual(again.receipt, { state: 'confirmed', uuid: first.receipt!.uuid });
-  assert.equal((await client.call('chat.messages', { agent: AUD, scope: 'mine' })).messages.length, 1);
+  assert.equal((await client.call('chat.messages', { agent: AUD })).messages.length, 1);
   await assert.rejects(
     client.call('chat.send', { agent: AUD, body: 'other', request_id: 'op-2' }),
     (e: RpcError) => e.data?.field === 'request_id',
@@ -48,10 +48,7 @@ test('while a turn runs a message is queued by default and written with delivery
   const n = await client.call('chat.send', { agent: AUD, body: 'now', request_id: 'op-4', delivery: 'now' });
   assert.equal(q.receipt?.state, 'queued');
   assert.equal(n.receipt?.state, 'sent');
-  assert.equal(
-    (await client.call('chat.messages', { agent: AUD, scope: 'mine' })).messages.find((m) => m.body === 'later')!.landing,
-    'queued',
-  );
+  assert.equal((await client.call('chat.messages', { agent: AUD })).messages.find((m) => m.body === 'later')!.landing, 'queued');
   await assert.rejects(
     client.call('chat.send', { agent: AUD, body: 'x', request_id: 'op-5', delivery: 'soon' as 'now' }),
     (e: RpcError) => e.data?.field === 'delivery',
@@ -92,7 +89,7 @@ test('a message lost after it was written is unknown, stays unknown on a repeat,
   daemon.chat.lose(AUD);
   daemon.chat.tick();
   assert.deepEqual(await states(client), ['in flight:unknown']);
-  assert.equal((await client.call('chat.messages', { agent: AUD, scope: 'mine' })).messages[0]!.landing, 'typed');
+  assert.equal((await client.call('chat.messages', { agent: AUD })).messages[0]!.landing, 'typed');
   const again = await client.call('chat.send', { agent: AUD, body: 'in flight', request_id: 'op-10' });
   assert.equal(again.receipt?.state, 'unknown');
   assert.equal(again.receipt?.uuid, r.receipt?.uuid);
@@ -104,7 +101,7 @@ test('a terminal agent accepts delivery and has no receipt', async () => {
   await client.start();
   const r = await client.call('chat.send', { agent: TERM, body: 'hi', request_id: 'op-11', delivery: 'now' });
   assert.equal(r.receipt, undefined);
-  assert.equal((await client.call('chat.messages', { agent: TERM, scope: 'mine' })).messages[0]!.receipt, undefined);
+  assert.equal((await client.call('chat.messages', { agent: TERM })).messages[0]!.receipt, undefined);
   client.close();
 });
 

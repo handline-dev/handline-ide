@@ -26,7 +26,6 @@ export function chatView(
   s: ChatSource,
   scope: 'mine' | 'all',
   agent: string,
-  me: string,
   asked: readonly Proposal[] = [],
   steps = false,
 ): { entries: TimelineEntry[]; floor: string | null; older: boolean } {
@@ -37,7 +36,6 @@ export function chatView(
     s.items.filter((i) => drawn(i.at)),
     scope,
     agent,
-    me,
     asked.filter((p) => drawn(p.created)),
     steps,
   );

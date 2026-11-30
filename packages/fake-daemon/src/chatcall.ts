@@ -29,11 +29,11 @@ export function chatMethod(
 ): unknown {
   switch (method) {
     case 'chat.messages':
-      checkRead(p, true);
+      checkRead(p);
       checkAgent();
       return chat.messagesOf(p);
     case 'chat.transcript':
-      checkRead(p, false);
+      checkRead(p);
       checkAgent();
       return chat.transcriptOf(p);
     case 'chat.send':
@@ -64,9 +64,8 @@ function checkLimit(limit: unknown, max: number): void {
     throw invalidParams(`limit is a whole number from 1 to ${max}`, 'limit');
 }
 
-/** The params a chat read checks before it looks for the agent, in the daemon's order: scope, since with before, limit. */
-function checkRead(p: Record<string, unknown>, scoped: boolean): void {
-  if (scoped && p.scope !== 'mine' && p.scope !== 'all') throw invalidParams('scope is mine or all', 'scope');
+/** The params a chat read checks before it looks for the agent, in the daemon's order: since with before, limit. */
+function checkRead(p: Record<string, unknown>): void {
   if (p.before !== undefined && p.since !== undefined) throw invalidParams('before and since are one or the other', 'since');
   checkLimit(p.limit, 200);
 }

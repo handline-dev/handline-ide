@@ -50,8 +50,6 @@ export type ChatMessage = {
   }[];
   /** Only in chat.search hits: the agent whose chat shows the message. */
   agent?: string;
-  /** Only in chat.search hits: which of that agent's chats shows it (the jump is chat.locate). */
-  scope?: "mine" | "all";
   /** Only for a message to a structured agent, while it is drawn (a withdrawn one is not). Changes ride the chat event. See x-delivery. */
   receipt?: Receipt;
   /** Every attachment of the message (images, files, folders), in order: those the body names that are still kept, then those sent in `attachments`. Absent when it has none. */
@@ -66,8 +64,6 @@ export type ChatMessage = {
     /** The reply's first 300 characters (Unicode code points, no ellipsis) when the message was sent. */
     text: string;
   } | null;
-  /** Only on the message that tells an agent how the founder decided its proposal: that proposal's id, as proposal.list gives it. A client that draws the decided proposal as a card can leave this line out. */
-  proposal?: number;
   /** One-tap buttons for a message to the founder that waits on a decision about a task it is tied to. Present only while that task is owned by the founder and open (OK, No). Never read from the words; gone once the task changes, so a client refetches when a task event arrives. A tap calls `verb` with `params` (the client adds request_id); an action with `needs` takes that param from the person first. No answer state: each is an ordinary task verb. */
   actions?: ChatAction[];
   /** On a message of the founder's to an agent: the request task made from it (task.request); null for none. */
@@ -299,8 +295,6 @@ export type LineChange = {
 export interface ChatMethods {
   "chat.messages": { params: {
   agent: Who;
-  /** mine: person and this agent; all: everything it sent or received. */
-  scope: "mine" | "all";
   before?: number;
   since?: number;
   limit?: number;
@@ -328,8 +322,6 @@ export interface ChatMethods {
 }; result: {
     /** The agent whose chat shows it. */
     agent: Who;
-    /** mine: person and this agent; all: everything it sent or received. */
-    scope: "mine" | "all";
     message: ChatMessage;
     /** A page, newest first, containing message; continue with chat.messages before (older) or since (newer). */
     messages: ChatMessage[];
@@ -349,8 +341,6 @@ export interface ChatMethods {
   "chat.search": { params: {
   agent?: Who;
   query: string;
-  /** mine: person and this agent; all: everything it sent or received. */
-  scope?: "mine" | "all";
   /** Only messages whose other party is this name: an agent, or `human` for the person. When one agent's messages are searched (`agent`, or the caller for an agent), the party other than that agent; when the person searches every agent (no `agent`), messages from or to the name. A name no message has finds nothing. */
   with?: Who;
   /** Only messages sent at or after this time; one that is not a timestamp is bad_request (field since). */

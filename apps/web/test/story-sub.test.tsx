@@ -8,7 +8,6 @@ vi.mock('@handline/app-data', () => ({
   useAttachmentUrl: () => null,
   useNameOf: () => (k: string) => k,
   useOwnerOf: () => (k: string) => k,
-  useSeatsOf: () => new Set(),
   useTasks: () => ({ data: { items: [] } }),
   useAgents: () => ({ data: undefined }),
   useWrite: () => ({ mutate: vi.fn(), isPending: false }),

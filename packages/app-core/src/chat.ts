@@ -4,48 +4,27 @@ import type { ChatMessage, Proposal, TranscriptItem } from '@handline/client';
 
 export type TimelineEntry =
   | { kind: 'message'; at: string; id: number; message: ChatMessage }
-  /** The task board's word about a task (`T<N> done by x: ...`), drawn as a task card, not a bubble. */
-  | { kind: 'note'; at: string; id: number; message: ChatMessage; task: number }
   | { kind: 'item'; at: string; id: number; item: TranscriptItem }
   /** A command the agent asked the person to run: it keeps its place at the time it was asked, answered or not. */
   | { kind: 'proposal'; at: string; id: number; proposal: Proposal };
-
-/** The sender of the daemon's own notices; its words are never the person's. */
-export const NOTICE_SENDER = 'sys';
-/** What a sys message is: a task's news (`T<N> done by ...`), or a delivery notice (`#<N> to x was written ...`) that only concerns the sender. */
-export function noticeOf(m: ChatMessage): { kind: 'task'; task: number } | { kind: 'delivery' } | null {
-  if (m.from !== NOTICE_SENDER) return null;
-  const task = /^T(\d+)\s/.exec(m.body);
-  if (task) return { kind: 'task', task: Number(task[1]) };
-  return /^#\d+\s/.test(m.body) ? { kind: 'delivery' } : null;
-}
 
 /** A permission request is a tool step (what the agent asked to run), so it is Activity's like the tool line; other dialogs stay in Chat. */
 const isToolStep = (i: TranscriptItem) =>
   i.kind === 'tool' || i.kind === 'thinking' || (i.kind === 'prompt' && i.prompt?.kind === 'permission');
 
-/** Everything on screen for one agent, oldest first: the messages and the agent's transcript by time. In the agent's own chat (`mine`) nothing the task board sent and no tool line is shown: they still reach the agent and stay on the Activity tab. */
+/** Everything on screen for one agent, oldest first: the messages its chat lists (the daemon decides which) and the agent's transcript by time. In the agent's own chat (`mine`) no tool line is shown: it stays on the Activity tab. */
 export function timeline(
   messages: ChatMessage[],
   items: TranscriptItem[],
   scope: 'mine' | 'all' = 'mine',
   agent?: string,
-  me = '',
   asked: readonly Proposal[] = [],
   /** Keep tool steps in the agent's own chat too, for foldTurns. */
   steps = false,
 ): TimelineEntry[] {
   const out: TimelineEntry[] = [
-    ...messages.flatMap((m): TimelineEntry[] => {
-      if (scope === 'mine' && m.from === NOTICE_SENDER) return [];
-      if (scope === 'mine' && m.proposal != null) return []; // the outcome of a proposal is drawn as its card, not as this line
-      // What this agent says to another agent is that agent's room's, not this one's: the all tab shows what reaches the agent and what it says to the person.
-      if (scope === 'all' && agent && m.from === agent && m.to !== agent && !isPerson(m.to, me)) return [];
-      const n = noticeOf(m);
-      if (n?.kind === 'task') return [{ kind: 'note', at: m.at, id: m.id, message: m, task: n.task }];
-      return [{ kind: 'message', at: m.at, id: m.id, message: m }];
-    }),
-    // A task card sits in the chat of the agent that made the change, or of the founder acting for it (`human`); the *all* tab shows every one.
+    ...messages.map((m): TimelineEntry => ({ kind: 'message', at: m.at, id: m.id, message: m })),
+    // A task card sits in the chat of the agent that made the change, or of the founder acting for it (`human`).
     // An unblocked card is the exception: its `who` closed the blocker, and it belongs to the agent the task starts for.
     ...items
       .filter(
@@ -238,7 +217,7 @@ export const plainLine = (text: string): string =>
     .trim();
 /** A task handed to an agent: the board sends it in the asker's name, when the agent reaches it, so it is the task's delivery and not words the person wrote then. */
 export const isTaskDelivery = (m: ChatMessage) => m.kind === 'task' && !!m.tasks?.length;
-/** Who a message is from, for the agent whose chat this is: the person, the agent, or someone else (another agent, the task board: the *all* tab, notices). Only the person's own words sit on the person's side. */
+/** Who a message is from, for the agent whose chat this is: the person, the agent, or someone else (another agent). Only the person's own words sit on the person's side. */
 export function sideOf(m: ChatMessage, agent: string, me: string): 'person' | 'agent' | 'other' {
   if (m.from === agent) return 'agent';
   if (isTaskDelivery(m)) return 'other';

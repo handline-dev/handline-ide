@@ -88,7 +88,6 @@
         "agent": {
          "$type": "string"
         },
-        "scope": "mine",
         "at": {
          "$type": "timestamp"
         }

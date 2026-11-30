@@ -5,7 +5,6 @@ import { setup } from '@handline/fake-daemon/helpers';
 import {
   Store,
   isTaskDelivery,
-  noticeOf,
   tickLevel,
   handoffLine,
   sideOf,
@@ -82,23 +81,12 @@ test('the timeline puts messages and transcript items in time order, a message f
   );
 });
 
-test('the message that tells an agent how a proposal was decided is left out of its chat, the card shows it', () => {
-  const outcome = msg({ id: 4, body: 'proposal 858cde9b applied: x', proposal: 7 });
-  const ids = (scope: 'mine' | 'all') => timeline([outcome, msg({ id: 5, body: 'ok' })], [], scope).map((e) => e.id);
-  assert.deepEqual(ids('mine'), [5]);
-  assert.deepEqual(ids('all'), [4, 5]);
-});
-
 test('a command asked to be run stays at the time it was asked, answered or not, not at the end', () => {
   const asked = (id: number, created: string, settled?: string) => ({ id, kind: 'run', created, settled }) as unknown as Proposal;
-  const out = timeline(
-    [msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })],
-    [],
-    'mine',
-    undefined,
-    '',
-    [asked(7, '2026-01-01T01:00:00Z', '2026-01-01T03:00:00Z'), asked(8, '2026-01-01T01:30:00Z')],
-  );
+  const out = timeline([msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })], [], 'mine', undefined, [
+    asked(7, '2026-01-01T01:00:00Z', '2026-01-01T03:00:00Z'),
+    asked(8, '2026-01-01T01:30:00Z'),
+  ]);
   assert.deepEqual(
     out.map((e) => `${e.kind}${e.id}`),
     ['message1', 'proposal7', 'proposal8', 'message2'],
@@ -152,23 +140,6 @@ test('the ticks: none until sent, one sent and not read, two read', () => {
   assert.equal(tickLevel(pm({ landing: 'delivered', receipt: { state: 'confirmed' } as ChatMessage['receipt'] })), 2);
 });
 
-test("the task board's words are left out of the agent's own chat and shown in the All view", () => {
-  const news = pm({ id: 7, from: 'sys', to: A, body: 'T3492 done by handline.pair: -' }); // local-ref-ok
-  const delivery = pm({ id: 8, from: 'sys', to: A, body: '#28387 to handline.pair was written to its session' }); // local-ref-ok
-  assert.deepEqual(noticeOf(news), { kind: 'task', task: 3492 });
-  assert.deepEqual(noticeOf(delivery), { kind: 'delivery' });
-  assert.equal(noticeOf(pm({ from: 'human', body: 'T1 done by me' })), null);
-  const kinds = (scope: 'mine' | 'all') => timeline([news, delivery], [], scope).map((e) => `${e.kind}${e.id}`);
-  const waits = pm({ id: 9, from: 'sys', to: A, body: 'task T4136 now waits on T4148' }); // local-ref-ok
-  assert.deepEqual(
-    timeline([news, delivery, waits, pm({ id: 10, from: 'human', to: A })], [], 'mine').map((e) => `${e.kind}${e.id}`),
-    ['message10'],
-  );
-  assert.deepEqual(kinds('mine'), []);
-  assert.deepEqual(kinds('all'), ['note7', 'message8']);
-  assert.equal(sideOf(delivery, A, 'Handline desktop'), 'other');
-});
-
 test('back-to-back restarts are one line saying all that changed; a resume that failed into a fresh start is that fresh start; a restart after a new conversation is its own line', () => {
   const at = '2026-01-01T00:00:00Z';
   const start = (id: number, session: object) =>
@@ -205,27 +176,6 @@ test('handoffLine says why and what for each phase', () => {
   assert.deepEqual(handoffLine({ cause: 'context_full', phase: 'writing' }), { why: 'Context full', what: 'Writing the handoff' });
   assert.equal(handoffLine({ cause: 'context_full', phase: 'starting' }).what, 'Starting a new session');
   assert.equal(handoffLine({ cause: 'odd', phase: 'writing' }).why, 'odd');
-});
-
-test('in the all room, what the agent says to another agent is not shown; what it says to the person, and what reaches it, is', () => {
-  const ms = [
-    msg({ id: 1, from: A, to: 'handline.auditor', body: 'say to auditor' }),
-    msg({ id: 2, from: 'handline.auditor', to: A, body: 'say to me' }),
-    msg({ id: 3, from: A, to: 'human', body: 'to the person' }),
-    msg({ id: 4, from: A, to: 'Handline desktop', body: 'to the device' }),
-  ];
-  assert.deepEqual(
-    timeline(ms, [], 'all', A, 'Handline desktop').map((e) => e.id),
-    [2, 3, 4],
-  );
-  assert.deepEqual(
-    timeline(ms, [], 'mine', A, 'Handline desktop').map((e) => e.id),
-    [1, 2, 3, 4],
-  ); // mine is left as it was
-  assert.deepEqual(
-    timeline(ms, [], 'all', A).map((e) => e.id),
-    [2, 3],
-  ); // no `me`: a device name is not known as the person
 });
 
 test('a restart is one line: back-to-back session starts collapse and keep the cause and the handoff', () => {
@@ -307,7 +257,7 @@ test('a run of tool steps and session text is one record; a message or an answer
     item({ id: 31, at: at(5), kind: 'reply', text: 'Answer to a request' }),
     item({ id: 40, at: at(7), kind: 'tool', tool: 'Edit', text: 'a.ts' }),
   ];
-  const out = foldTurns(timeline([msg({ id: 1, at: at(6), from: 'human', to: A })], items, 'mine', A, '', [], true));
+  const out = foldTurns(timeline([msg({ id: 1, at: at(6), from: 'human', to: A })], items, 'mine', A, [], true));
   assert.deepEqual(
     out.map((e) => (e.kind === 'record' ? `record:${e.items.map((i) => i.id).join(',')}:${e.steps}` : `${e.kind}:${e.id}`)),
     ['record:10,12,14,20:2', 'item:31', 'message:1', 'record:40:1'],

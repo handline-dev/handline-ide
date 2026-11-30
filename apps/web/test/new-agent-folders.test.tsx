@@ -18,7 +18,6 @@ const mutate = vi.fn();
 vi.mock('@handline/app-data', () => ({
   useNameOf: () => (k: string) => k,
   useOwnerOf: () => (k: string) => k,
-  useSeatsOf: () => new Set(),
   useWrite: () => ({ mutate, isPending: false, error: null }),
   useAgents: () => ({ data: { agents: [{ key: 'a1', workspace: 'w1', folder: null }] } }),
   classify: (e: unknown) => e,

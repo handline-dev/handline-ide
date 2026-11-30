@@ -13,7 +13,7 @@ import {
   type ChatSource,
   type TaskEvent,
 } from '@handline/app-core';
-import { useAgentDetail, useNameOf, useProposals, useSeatsOf } from '@handline/app-data';
+import { useAgentDetail, useNameOf, useProposals } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -34,15 +34,14 @@ const NO_RUNS: Proposal[] = [];
 export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[] = NO_EVENTS) {
   const nameOf = useNameOf();
   const me = useMe();
-  const seats = useSeatsOf(agent);
-  // Drawn by the chat's own rules (mine) whatever was read: what the agent says to other agents shows as quiet lines.
+  // The lines the daemon lists for this chat, drawn by its own rules (mine): no tool lines; what the agent says to other agents shows as quiet lines.
   // A command it asked the person to run stays where it was asked, Run and Deny on it until answered, then how it ended.
   const proposals = useProposals().data?.proposals;
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
-  const view = chatView(source, 'mine', agent, me, runs, true);
+  const view = chatView(source, 'mine', agent, runs, true);
   const { entries, bash } = foldBash(view.entries);
-  const tasked = onePerTask(taskRuns(foldTurns(entries.map(askAsStep)), agent, me, nameOf, live, seats));
-  const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r, agent, me, seats);
+  const tasked = onePerTask(taskRuns(foldTurns(entries.map(askAsStep)), agent, me, nameOf, live));
+  const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
   const joined = joinRuns(
     tasked,
     quiet,

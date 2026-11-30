@@ -18,7 +18,7 @@ export type SearchTask = {
   comments?: { id: number; author: string; at: string; text: string }[];
 };
 /** A message as search reads it, with the chat that shows it. */
-export type SearchMessage = { id: number; at: string; from: string; body: string; agent: string; scope: 'mine' | 'all'; task?: number };
+export type SearchMessage = { id: number; at: string; from: string; body: string; agent: string; task?: number };
 
 /** A to Z lowered and nothing else, as the daemon's LIKE compares. */
 const fold = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
@@ -88,7 +88,6 @@ export function search(tasks: SearchTask[], messages: SearchMessage[], p: Record
         snippet: snippetOf(m.body, query),
         request: m.id,
         agent: m.agent,
-        scope: m.scope,
         from: m.from,
         ...(m.task !== undefined && titles.has(m.task) ? { task: m.task, title: titles.get(m.task) } : {}),
       })),

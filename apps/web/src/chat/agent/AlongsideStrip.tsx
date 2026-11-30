@@ -41,7 +41,7 @@ function Row({ task, at, who, now }: Running & { now: number }) {
 }
 
 /** The tasks the agent runs beside its own now, oldest first. */
-export const useAlongside = (agent: string) => runningAlongside(useChat(agent, 'all').items);
+export const useAlongside = (agent: string) => runningAlongside(useChat(agent).items);
 
 /** `who` marks whether the agent itself or one of its sub-agents works it, where both show. */
 export type Running = { task: number; at: string; who?: 'main' | 'sub' };

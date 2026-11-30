@@ -82,11 +82,6 @@ export function useOwnerOf(): (key: string) => string {
   return useCallback((key: string) => ownerOf(d, key), [d]);
 }
 
-/** The keys of agent's seats (its temps). */
-export function useSeatsOf(agent: string): ReadonlySet<string> {
-  const { agents } = useDirectory();
-  return useMemo(() => new Set(agents.filter((a) => a.hired_from === agent).map((a) => a.key)), [agents, agent]);
-}
 export const useAgentDetail = (agent: string) => useRead('agent.get', { agent });
 
 export const useAgentOptions = () => useRead('agent.options', {});

@@ -66,53 +66,13 @@
       "id": 2,
       "method": "chat.messages",
       "params": {
-       "agent": "no.such.agent",
-       "scope": "mine"
+       "agent": "no.such.agent"
       }
      },
      "error": {
       "code": -32001,
       "data": {
        "code": "not_found"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "chat.messages.scope_is_mine_or_all",
-   "spec": "chat.messages",
-   "about": "Any other scope is bad_request naming it.",
-   "as": "founder",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "chat.messages",
-      "params": {
-       "agent": "x",
-       "scope": "everyone"
-      }
-     },
-     "error": {
-      "code": -32602,
-      "data": {
-       "code": "bad_request",
-       "field": "scope"
       }
      }
     }
@@ -142,8 +102,7 @@
       "id": 2,
       "method": "chat.messages",
       "params": {
-       "agent": "x",
-       "scope": "mine"
+       "agent": "x"
       }
      },
      "error": {

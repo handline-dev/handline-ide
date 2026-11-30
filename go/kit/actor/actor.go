@@ -26,8 +26,9 @@ const (
 
 // The reserved keys: no row has them.
 const (
-	Sys  = "sys"
-	Gate = "gate"
+	Sys      = "sys"
+	Gate     = "gate"
+	Schedule = "schedule" // who a scheduled message is from
 )
 
 // OwnerKey is the owner's key where the daemon names the person with no caller in hand: a request to them, their card, an event they

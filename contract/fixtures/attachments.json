@@ -731,8 +731,7 @@
       "id": 6,
       "method": "chat.messages",
       "params": {
-       "agent": "{{ask_agent}}",
-       "scope": "mine"
+       "agent": "{{ask_agent}}"
       }
      },
      "result": {
@@ -1621,8 +1620,7 @@
       "id": 5,
       "method": "chat.messages",
       "params": {
-       "agent": "{{ask_agent}}",
-       "scope": "mine"
+       "agent": "{{ask_agent}}"
       }
      },
      "result": {

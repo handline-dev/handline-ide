@@ -24,7 +24,6 @@ import { forgetRow, newOperationId, operationOf, type Delivery, type SendTask } 
 import { useDirectory } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
 
-export type ChatScope = 'mine' | 'all';
 const PAGE = 30;
 /** A transcript page: the daemon's most, so one read usually holds a whole turn. */
 const TRANSCRIPT_PAGE = 200;
@@ -72,17 +71,17 @@ export const placesHeld = (qc: QueryClient): ReadonlySet<string> => heldPlace.ge
 const byId = <T extends { id: number }>(lists: T[][]): T[] => [...new Map(lists.flat().map((x) => [x.id, x])).values()];
 
 /** The two paged reads a chat is drawn from: its messages and the agent's transcript. */
-function chatQueries(store: ReturnType<typeof useStore>, daemon: string, agent: string, scope: ChatScope) {
+function chatQueries(store: ReturnType<typeof useStore>, daemon: string, agent: string) {
   return [
     infiniteQueryOptions({
-      queryKey: qk.chatMessages(daemon, agent, scope),
+      queryKey: qk.chatMessages(daemon, agent),
       staleTime: Infinity,
       initialPageParam: undefined as number | undefined,
       structuralSharing: sharedRows<MsgPage, ChatMessage>(
         (p) => p.messages,
         (p, messages) => ({ ...p, messages }),
       ),
-      queryFn: ({ pageParam }) => store.client.call('chat.messages', { agent, scope, before: pageParam, limit: PAGE }),
+      queryFn: ({ pageParam }) => store.client.call('chat.messages', { agent, before: pageParam, limit: PAGE }),
       getNextPageParam: (last: MsgPage) => (last.more && last.messages.length ? Math.min(...last.messages.map((x) => x.id)) : undefined),
     }),
     infiniteQueryOptions({
@@ -146,10 +145,10 @@ function chatOf(msgs: Paged<MsgPage>, tr: Paged<TrPage>, served: boolean, holdPl
   };
 }
 
-/** One agent's conversation, in the tab (`mine` or `all`) shown. */
-export function useChat(agent: string, scope: ChatScope): Chat {
+/** One agent's conversation: the lines its chat lists, and its transcript. */
+export function useChat(agent: string): Chat {
   const { holdPlace, served, on, store, daemon } = useChatBase(agent);
-  const [mq, tq] = chatQueries(store, daemon, agent, scope);
+  const [mq, tq] = chatQueries(store, daemon, agent);
   return chatOf(useInfiniteQuery({ ...mq, enabled: on }), useInfiniteQuery({ ...tq, enabled: on }), served, holdPlace);
 }
 
@@ -157,9 +156,9 @@ export function useChat(agent: string, scope: ChatScope): Chat {
  * asked at once, so the chat appears whole. Older pages (loadOlder) and live lines never suspend: they arrive as `loadingOlder`
  * and events. Render it only where the chat is served and the daemon connected (`useChatServed`); a failed read throws to the
  * nearest error boundary. */
-export function useChatSuspense(agent: string, scope: ChatScope): Chat {
+export function useChatSuspense(agent: string): Chat {
   const { holdPlace, served, store, daemon } = useChatBase(agent);
-  const [mq, tq] = chatQueries(store, daemon, agent, scope);
+  const [mq, tq] = chatQueries(store, daemon, agent);
   // Both reads start before either suspends, so the second does not wait for the first.
   usePrefetchInfiniteQuery(mq);
   usePrefetchInfiniteQuery(tq);
@@ -182,12 +181,12 @@ export function useChatActions(agent: string) {
   const sendNow = useWrite('chat.send_now', agent);
   const cancel = useWrite('chat.cancel', agent);
   const rows = (f: (m: ChatMessage) => boolean) => {
-    for (const [key] of qc.getQueriesData<Pages<MsgPage>>({ queryKey: qk.chatMessagesOf(daemon, agent) }))
+    for (const [key] of qc.getQueriesData<Pages<MsgPage>>({ queryKey: qk.chatMessages(daemon, agent) }))
       qc.setQueryData<Pages<MsgPage>>(key, (d) => d && mapPages(d, (p) => ({ ...p, messages: p.messages.filter(f) })));
   };
   const failed = (id: number) =>
     qc
-      .getQueriesData<Pages<MsgPage>>({ queryKey: qk.chatMessagesOf(daemon, agent) })
+      .getQueriesData<Pages<MsgPage>>({ queryKey: qk.chatMessages(daemon, agent) })
       .flatMap(([, d]) => d?.pages.flatMap((p) => p.messages) ?? [])
       .find((m) => m.id === id && m.state === 'failed');
   /** One operation id per message; a retry of a failed row sends the row's own. */

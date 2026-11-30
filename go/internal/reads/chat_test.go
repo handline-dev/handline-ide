@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/handline/handline/go/data/team/teamtest"
 
 	"github.com/handline/handline/go/internal/cmdruns"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/attachments"
 )
 
@@ -36,7 +38,7 @@ func TestAMessageToAStructuredAgentCarriesItsReceiptAndLandsAsItSays(t *testing.
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob, "scope": "mine"})
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +265,7 @@ func TestAMessageCarriesItsImages(t *testing.T) {
 	if err := attachments.Record(e.DB, 1, []attachments.Info{img}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob, "scope": "mine"})
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,13 +287,13 @@ func TestAMessageCarriesItsImages(t *testing.T) {
 	}
 }
 
-func TestAnHROutcomeMessageCarriesItsProposalAndNoOtherDoes(t *testing.T) {
+func TestAProposalsOutcomeMessageIsNotListedInTheChat(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	for _, q := range []string{
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'p1', '" + bob + "', 'proposal aaaa0007 applied: ...', 'queued', 'say')",
+		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 1, 'sys', '" + bob + "', 'proposal aaaa0007 applied: ...', 'queued', 'say')",
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 2, 'p1', '" + bob + "', 'plain', 'queued', 'say')",
 		`INSERT INTO events(ts, agent, kind, payload, dedup_key) VALUES(1, 'p1', 'proposal_outcome', '{"proposal": 2684354567, "request": 1}', 'proposal_outcome:1')`,
 	} {
@@ -299,20 +301,15 @@ func TestAnHROutcomeMessageCarriesItsProposalAndNoOtherDoes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob, "scope": "mine"})
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(got)
-	var out struct{ Messages []map[string]any }
+	var out struct{ Messages []struct{ ID int64 } }
 	json.Unmarshal(b, &out)
-	if len(out.Messages) != 2 {
-		t.Fatalf("%s", b)
-	}
-	for _, m := range out.Messages {
-		if p, has := m["proposal"]; (m["id"] == float64(1)) != (has && p == float64(2684354567)) {
-			t.Fatalf("only the outcome names its proposal: %s", b)
-		}
+	if len(out.Messages) != 1 || out.Messages[0].ID != 2 {
+		t.Fatalf("the outcome, the board's word, is drawn as its run card, not listed: %s", b)
 	}
 }
 
@@ -368,23 +365,23 @@ func TestANoticeTheDigestListedIsNotDrawnAgainBesideTheDigest(t *testing.T) {
 	addAgent(t, e, "bob", "")
 	bob := teamtest.Key(t, e.Home, "bob")
 	for _, q := range []string{
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at) VALUES(1, 1, 'sys', '" + bob + "', 'task T1 now waits on T2', 'landed', 'say', 1, 1)",
-		"INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at, delivered_at) VALUES(2, 2, 'sys', '" + bob + "', 'T3 done by x: ok', 'landed', 'say', 1, 2, 3)",
+		"INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at) VALUES(1, 1, 'p1', '" + bob + "', 'T1 comment 4 by you: a', 'landed', 'say', 2, 1)",
+		"INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at, delivered_at) VALUES(2, 2, 'p1', '" + bob + "', 'T3 comment 5 by you: b', 'landed', 'say', 2, 2, 3)",
 		"INSERT INTO requests(id, ts, requester, target, body, state, kind, landed_at) VALUES(3, 4, 'sys', '" + bob + "', 'Result digest - 1 result since 00:00', 'landed', 'say', 4)",
 	} {
 		if _, err := e.DB.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob, "scope": "all"})
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(got)
 	var out struct{ Messages []struct{ ID int64 } }
 	json.Unmarshal(b, &out)
-	if len(out.Messages) != 2 || out.Messages[0].ID != 3 || out.Messages[1].ID != 1 {
-		t.Fatalf("a notice still waiting for the digest and the digest are drawn; the digested one is not: %s", b)
+	if len(out.Messages) != 1 || out.Messages[0].ID != 1 {
+		t.Fatalf("a notice still waiting for the digest is drawn; the digested one and the board's digest are not: %s", b)
 	}
 }
 
@@ -416,7 +413,7 @@ func TestAMessageToTheFounderCarriesTheButtonsItsTaskStateAsksFor(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob, "scope": "mine"})
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +436,7 @@ func TestAMessageToTheFounderCarriesTheButtonsItsTaskStateAsksFor(t *testing.T) 
 	if _, err := e.DB.Exec("UPDATE tasks SET done_evidence = 'ok' WHERE id = 2"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = e.chatMessages(nil, map[string]any{"agent": bob, "scope": "mine"})
+	got, _ = e.chatMessages(nil, map[string]any{"agent": bob})
 	if b, _ = json.Marshal(got); strings.Contains(string(b), `"actions"`) {
 		t.Fatalf("a closed task keeps its buttons: %s", b)
 	}
@@ -588,7 +585,7 @@ func TestChatLocateFindsAScheduledMessageInItsAgentsChat(t *testing.T) {
 		}
 		m := got.(map[string]any)
 		msg := m["message"].(map[string]any)
-		if m["agent"] != "bob" || m["scope"] != "all" || msg["id"] != int64(7) || msg["from"] != "schedule" || len(m["messages"].([]any)) != 2 {
+		if m["agent"] != "bob" || msg["id"] != int64(7) || msg["from"] != "schedule" || len(m["messages"].([]any)) != 2 {
 			t.Fatalf("%v: %v", name, m)
 		}
 	}
@@ -630,8 +627,8 @@ func TestChatTranscriptServesAReplysRuns(t *testing.T) {
 	}
 }
 
-// A turn's return that told a comment still on the task is not drawn again in the chat; a Give back with no comment, a return whose comment
-// was deleted and a board line telling a comment keep theirs.
+// A turn's return that told a comment still on the task is not drawn again in the chat; a Give back with no comment and a return whose
+// comment was deleted keep theirs. The board's line telling a comment is never listed.
 func TestTheChatLeavesOutAReturnThatToldAComment(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -642,9 +639,9 @@ func TestTheChatLeavesOutAReturnThatToldAComment(t *testing.T) {
 		"(4, 4, 'p1', '"+bob+"', 'T3 is your turn again: human passed it: c', 'landed', 'task'), (5, 5, 'sys', '"+bob+"', 'T1 comment by the founder', 'landed', 'say')",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', '"+bob+"', 'p1', 1)",
 		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'p1', 'now', 1), (9, 1, 'p1', 'also', 5)",
-		// 8 is a comment since deleted: its return shows again; 9's tell is a board line, which stays
+		// 8 is a comment since deleted: its return shows again
 		"INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(7, '"+bob+"', 1), (8, '"+bob+"', 4), (9, '"+bob+"', 5)")
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob, "scope": "all"})
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -652,7 +649,7 @@ func TestTheChatLeavesOutAReturnThatToldAComment(t *testing.T) {
 	for _, m := range got.(map[string]any)["messages"].([]any) {
 		ids[fmt.Sprint(m.(map[string]any)["id"])] = true
 	}
-	if len(ids) != 4 || ids["1"] {
+	if len(ids) != 3 || ids["1"] || ids["5"] {
 		t.Fatalf("%v", ids)
 	}
 }
@@ -759,7 +756,7 @@ func TestBackgroundWorkIsNoTurnToStop(t *testing.T) {
 }
 
 // An agent's chat is one thread every person sees: the owner's and a member's messages to the agent and its replies to each, each
-// naming who wrote it; a request between the agent and another agent is not in it.
+// naming who wrote it; what it says to another agent is in it too, as a quiet line.
 func TestAnAgentsChatIsOneThreadEveryPersonSees(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -777,7 +774,7 @@ func TestAnAgentsChatIsOneThreadEveryPersonSees(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := e.chatMessages(nil, map[string]any{"agent": bob, "scope": "mine"})
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -793,7 +790,73 @@ func TestAnAgentsChatIsOneThreadEveryPersonSees(t *testing.T) {
 	for _, m := range out.Messages {
 		who[m.ID] = m.From
 	}
-	if len(who) != 3 || who[1] != "p1" || who[2] != "p2" || who[3] != bob {
+	if len(who) != 4 || who[1] != "p1" || who[2] != "p2" || who[3] != bob || who[4] != bob {
 		t.Fatalf("%s", b)
+	}
+}
+
+// One rule says what an agent's chat lists, and its page, its live events and chat.locate all follow it.
+func TestAnAgentsChatListsByOneRule(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	addAgent(t, e, "amy", "")
+	bob, amy := teamtest.Key(t, e.Home, "bob"), teamtest.Key(t, e.Home, "amy")
+	addAgent(t, e, "temp", "")
+	temp := teamtest.Key(t, e.Home, "temp")
+	run(t, e, "UPDATE agents SET hired_from = ? WHERE 'a' || id = ?", bob, temp)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', ?, 'p1', 1)", bob)
+	ins := func(id int, from, to, kind string) {
+		run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(?, ?, ?, ?, 'x', 'landed', ?)", id, id, from, to, kind)
+	}
+	ins(1, "p1", bob, "say")       // the person's word: listed
+	ins(2, bob, "p1", "say")       // its answer: listed
+	ins(3, "p1", bob, "task")      // the person's task delivery: its task card
+	ins(4, "sys", bob, "say")      // a proposal's outcome, the board's: its run card
+	ins(5, bob, amy, "say")        // to another agent: a quiet line
+	ins(6, amy, bob, "say")        // another agent's word: not listed
+	ins(7, amy, bob, "task")       // another agent's task: a card
+	ins(8, temp, bob, "say")       // its temp's note: a quiet line
+	ins(9, "schedule", bob, "say") // on a schedule: listed
+	ins(10, "sys", bob, "say")     // the board's own: never
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 3), (1, 7)")
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload, dedup_key) VALUES(4, 'p1', 'proposal_outcome', '{"proposal": 1, "request": 4}', 'proposal_outcome:4')`)
+	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, m := range got.(map[string]any)["messages"].([]any) {
+		ids = append(ids, m.(map[string]any)["id"].(int64))
+	}
+	if fmt.Sprint(ids) != "[9 8 7 5 2 1]" {
+		t.Fatalf("bob's chat lists %v", ids)
+	}
+	for id := int64(1); id <= 10; id++ {
+		listed, err := e.ChatLists(id, bob)
+		if err != nil || listed != slices.Contains(ids, id) {
+			t.Errorf("ChatLists(%d) = %v (%v), the page says %v", id, listed, err, slices.Contains(ids, id))
+		}
+	}
+	if found, err := e.locateMessage(6, bob); err != nil || found.kind != "chat" || found.agent != amy {
+		t.Fatalf("amy's word to bob is found in amy's chat: %+v %v", found, err)
+	}
+	if found, err := e.locateMessage(10, bob); err != nil || found.kind != "alone" {
+		t.Fatalf("the board's word is in no chat: %+v %v", found, err)
+	}
+	if HasChat("gate") || HasChat("sys") || HasChat("schedule") || HasChat("p1") || !HasChat(bob) {
+		t.Fatal("only an agent has a chat")
+	}
+	// bob's own search finds what its chat lists and amy's word to it, each in the chat that lists it; never the board's
+	got, err = e.chatSearch(&rpc.Conn{Caller: rpc.Caller{Role: "agent", Key: bob}}, map[string]any{"query": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	where := map[int64]string{}
+	for _, m := range got.(map[string]any)["messages"].([]any) {
+		where[m.(map[string]any)["id"].(int64)] = m.(map[string]any)["agent"].(string)
+	}
+	if fmt.Sprint(len(where)) != "7" || where[6] != amy || where[1] != bob || where[4] != "" || where[10] != "" {
+		t.Fatalf("bob's search: %v", where)
 	}
 }

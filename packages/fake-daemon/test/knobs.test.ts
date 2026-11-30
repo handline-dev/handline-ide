@@ -57,7 +57,7 @@ test('refuse with a count lets the next call through, and only the named method 
 test('chat: messages come back newest first with a flag for more, and the transcript with the working line', async () => {
   const { client } = setup();
   await client.start();
-  const m = await client.call('chat.messages', { agent: ARCH, scope: 'mine', limit: 2 });
+  const m = await client.call('chat.messages', { agent: ARCH, limit: 2 });
   assert.equal(m.messages.length, 2);
   assert.equal(m.more, true);
   assert.ok(m.messages[0]!.id > m.messages[1]!.id);
@@ -88,6 +88,6 @@ test('a daemon started without chat does not list or serve the chat methods', as
   const h = await client.start();
   assert.ok(!h.methods.some((m) => m.name.startsWith('chat.')));
   assert.equal(h.capabilities.chat, false);
-  await assert.rejects(client.call('chat.messages', { agent: ARCH, scope: 'mine' }), (e: RpcError) => e.gate === 'unsupported');
+  await assert.rejects(client.call('chat.messages', { agent: ARCH }), (e: RpcError) => e.gate === 'unsupported');
   client.close();
 });

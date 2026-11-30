@@ -94,7 +94,7 @@ export const chatWrites: Record<string, Patch> = {
       );
       if (request_id) rememberOperation(row.id, request_id, delivery, task);
       // Only the chat of the agent it is said to: another agent's chat must not show it.
-      edit<Pages<MsgPage>>(c.qc, qk.chatMessagesOf(c.d, agent), (d) =>
+      edit<Pages<MsgPage>>(c.qc, qk.chatMessages(c.d, agent), (d) =>
         mapPages(d, (page, i) => (i === 0 ? { ...page, messages: [row, ...page.messages] } : page)),
       );
     },
@@ -111,9 +111,10 @@ export const chatWrites: Record<string, Patch> = {
       );
       return true;
     },
-    // The daemon's number replaces the row's, unless its event already put the real message in.
+    // The daemon's number replaces the row's, unless its event already put the real message in. A send that gave a task leaves the
+    // chat: the daemon lists no task delivery, which draws as its task card.
     reconcile: (c, p, result) => {
-      const { agent, body, request_id } = sendParams(p);
+      const { agent, body, request_id, task } = sendParams(p);
       const { request, receipt } = result as { request: number; receipt?: Receipt };
       if (request_id) forgetOperation(request_id);
       editAll(c, (d) => {
@@ -121,7 +122,7 @@ export const chatWrites: Record<string, Patch> = {
         return mapPages(d, (page) => ({
           ...page,
           messages: page.messages.flatMap((m) =>
-            m.id < 0 && m.to === agent && m.body === body && m.state !== 'failed' ? (has ? [] : [{ ...m, id: request }]) : [m],
+            m.id < 0 && m.to === agent && m.body === body && m.state !== 'failed' ? (has || task ? [] : [{ ...m, id: request }]) : [m],
           ),
         }));
       });

@@ -26,7 +26,7 @@ test('a small image is one chunk, comes back whole, and is sent with a message',
   assert.equal(got.done, true);
   assert.deepEqual(Buffer.from(got.data, 'base64'), PNG);
   const sent = await client.call('chat.send', { agent: AUD, body: '', attachments: [r.attachment!.id], request_id: 'op-s' });
-  const m = (await client.call('chat.messages', { agent: AUD, scope: 'mine' })).messages.find((x) => x.id === sent.request)!;
+  const m = (await client.call('chat.messages', { agent: AUD })).messages.find((x) => x.id === sent.request)!;
   assert.deepEqual(m.attachments, [r.attachment]);
   await client.call('chat.send', { agent: AUD, body: 'again', attachments: [r.attachment!.id], request_id: 'op-t' });
   client.close();
@@ -38,7 +38,7 @@ test("a message's images are its body's references, then the listed ids it does 
   const [a, b] = [(await put(client, PNG)).attachment!, (await put(client, png(100))).attachment!];
   const body = `see ![the button](attachment:${a.id})`;
   const sent = await client.call('chat.send', { agent: AUD, body, attachments: [b.id, a.id], request_id: 'op-m' });
-  const m = (await client.call('chat.messages', { agent: AUD, scope: 'mine' })).messages.find((x) => x.id === sent.request)!;
+  const m = (await client.call('chat.messages', { agent: AUD })).messages.find((x) => x.id === sent.request)!;
   assert.deepEqual(m.attachments, [a, b]);
   assert.deepEqual(m.parts, [{ text: 'see ' }, { image: a, caption: 'the button' }, { image: b, caption: '' }]);
   const refs = ['1', '2', '3', '4'].map((n) => `![x](attachment:000000000000000${n})`).join('');

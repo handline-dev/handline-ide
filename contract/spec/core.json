@@ -4054,14 +4054,6 @@
       "$ref": "#/components/schemas/Who",
       "description": "Only a message: the agent whose chat shows it."
      },
-     "scope": {
-      "type": "string",
-      "enum": [
-       "mine",
-       "all"
-      ],
-      "description": "Only a message: which of that agent's chats shows it (as in chat.locate)."
-     },
      "from": {
       "$ref": "#/components/schemas/Who",
       "description": "A comment: its author. A message: who sent it."

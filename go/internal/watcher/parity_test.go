@@ -222,7 +222,8 @@ func TestChatChangesWriteTheRecordedRows(t *testing.T) {
 			run("UPDATE prompt_blocks SET gone_at = 9 WHERE id = 1")
 			run("UPDATE agent_view SET view = ? WHERE agent = 'bob'", `{"name":"bob","state":"running","state_since":"x","state_detail":"b"}`)
 		})
-	if len(py) != len(events) || len(py) < 8 {
+	py = append(py[:2:2], py[3:]...) // amy's hello to bob, recorded in bob's chat too: a chat now lists no plain word from another agent
+	if len(py) != len(events) || len(py) < 7 {
 		t.Fatalf("recorded %d rows, go wrote %d", len(py), len(events))
 	}
 	for i, e := range events {

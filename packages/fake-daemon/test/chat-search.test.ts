@@ -8,8 +8,8 @@ test('chat.search finds a message by text, and refuses a limit that is not a pos
   await client.start();
   const hit = await client.call('chat.search', { query: 'contract fixtures', limit: 1 });
   assert.deepEqual(
-    hit.messages.map((m) => [m.agent, m.scope]),
-    [['handline.architect', 'mine']],
+    hit.messages.map((m) => m.agent),
+    ['handline.architect'],
   );
   for (const limit of [-1, 0, 1.5, '3' as never]) {
     await assert.rejects(client.call('chat.search', { query: 'contract', limit }), (e: RpcError) => e.data?.field === 'limit');

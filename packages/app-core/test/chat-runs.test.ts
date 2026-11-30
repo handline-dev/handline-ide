@@ -55,7 +55,7 @@ const nameOf = (k: string) => k.split('.').at(-1)!;
 const cards = (rows: ReturnType<typeof taskRuns>) => rows.filter((r): r is TaskCard => 'events' in r);
 
 test('task notices in a row are one card, and a line that draws nothing between them does not cut it', () => {
-  const rows = taskRuns([notice(1, 10), msg(2, { from: 'handline.lead', to: A }), notice(3, 11)], A, 'human', nameOf);
+  const rows = taskRuns([notice(1, 10), msg(2, { body: '' }), notice(3, 11)], A, 'human', nameOf);
   assert.equal(rows.length, 2);
   assert.deepEqual(
     cards(rows)[0].events.map((e) => [e.id, e.detail]),
@@ -89,31 +89,22 @@ test('a task change heard live goes in by its time, and one its notice already s
 });
 
 test('a session a move started draws nothing: its move line says it', () => {
-  assert.equal(drawsNothing(item(1, { text: '', session: { cause: 'move' } } as Partial<TranscriptItem>), A, 'human'), true);
-  assert.equal(drawsNothing(item(1, { text: '', session: { cause: 'context_full' } } as Partial<TranscriptItem>), A, 'human'), false);
+  assert.equal(drawsNothing(item(1, { text: '', session: { cause: 'move' } } as Partial<TranscriptItem>)), true);
+  assert.equal(drawsNothing(item(1, { text: '', session: { cause: 'context_full' } } as Partial<TranscriptItem>)), false);
 });
 
 test('a thought draws though a page carries its line count, not its text', () => {
-  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined, lines: 2 } as Partial<TranscriptItem>), A, 'human'), false);
-  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined } as Partial<TranscriptItem>), A, 'human'), true);
+  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined, lines: 2 } as Partial<TranscriptItem>)), false);
+  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined } as Partial<TranscriptItem>)), true);
 });
 
-test('a task the person gave draws no line of its words; their own message keeps them', () => {
-  const tasks = [{ id: 7, title: 'Back and Forward' }];
-  assert.equal(drawsNothing(msg(1, { from: 'human', to: A, kind: 'task', tasks, body: 'Make it work' }), A, 'human'), true);
-  assert.equal(drawsNothing(msg(2, { from: 'human', to: A, body: 'Make it work' }), A, 'human'), false);
-});
-
-test('a message typed on a schedule is drawn, by its own words; the rest of what the daemon sends is not', () => {
+test('a message typed on a schedule is drawn, by its own words', () => {
   const scheduled = msg(1, { from: 'schedule', to: A, body: '[schedule 30 9 * * 1-5] Read the open requests.' });
-  assert.equal(drawsNothing(scheduled, A, 'human'), false);
+  assert.equal(drawsNothing(scheduled), false);
   assert.equal(scheduledText(scheduled.kind === 'message' ? scheduled.message.body : ''), 'Read the open requests.');
   // a message that only happens to start like one keeps its words
   assert.equal(scheduledText('[scheduled] look'), '[scheduled] look');
-  assert.equal(drawsNothing(msg(2, { from: 'schedule', to: A, body: '[schedule 0 9 * * *] ' }), A, 'human'), true);
-  assert.equal(drawsNothing(msg(3, { from: 'sys', to: A, body: 'three tasks wait' }), A, 'human'), true);
-  assert.equal(drawsNothing(msg(4, { from: 'web.lead', to: A, body: 'look' }), A, 'human'), true);
-  assert.equal(drawsNothing(msg(5, { from: 'a7', to: A, body: 'look' }), A, 'human', new Set(['a7'])), false);
+  assert.equal(drawsNothing(msg(2, { from: 'schedule', to: A, body: '[schedule 0 9 * * *] ' })), true);
   // it stands between two task cards as a line of its own
   const rows = taskRuns(
     [notice(1, 10), msg(2, { from: 'schedule', to: A, body: '[schedule 0 9 * * *] look' }), notice(3, 11)],

@@ -308,5 +308,10 @@
   "version": 161,
   "name": "agent_lean_prompt",
   "additive": true
+ },
+ {
+  "version": 162,
+  "name": "comment_tells_counted",
+  "additive": true
  }
 ]

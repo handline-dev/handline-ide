@@ -115,7 +115,7 @@ describe('a read', () => {
   it('a daemon without chat says so and is never asked for it', async () => {
     const { store, client } = await connected({ daemon: { chat: false } });
     const spy = vi.spyOn(client, 'call');
-    const p = probe(() => useChat(ARCH, 'mine'));
+    const p = probe(() => useChat(ARCH));
     await mount(store, p.node);
     await sleep(30);
     expect(p.get().status).toBe('off');
@@ -125,7 +125,7 @@ describe('a read', () => {
   it('chat is read, paged, and its events reach the cache', async () => {
     const { store, daemon } = await connected();
     daemon.knobs.latency(100); // the fake would otherwise answer before the first assertion
-    const p = probe(() => useChat(ARCH, 'mine'));
+    const p = probe(() => useChat(ARCH));
     await mount(store, p.node);
     expect(p.get().status).toBe('loading');
     await until(() => p.get().status === 'ready', 'the conversation');

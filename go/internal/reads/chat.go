@@ -39,8 +39,7 @@ const requestSelect = "SELECT id, ref, ts, state_at, requester, target, state, b
 	"delivered_at, typed_at, landed_at, parent_id, quote, kind, " +
 	"(SELECT group_concat(task_id) FROM task_requests WHERE request_id = requests.id) AS tasks, " +
 	"(SELECT t.title FROM tasks t JOIN task_requests q ON q.task_id = t.id WHERE q.request_id = requests.id ORDER BY t.id LIMIT 1) AS task_title, " +
-	"(SELECT MIN(task_id) FROM task_requests WHERE request_id = requests.id) AS task_id, " +
-	"(SELECT json_extract(payload, '$.proposal') FROM events WHERE dedup_key = 'proposal_outcome:' || requests.id) AS proposal FROM requests"
+	"(SELECT MIN(task_id) FROM task_requests WHERE request_id = requests.id) AS task_id FROM requests"
 
 // chat is what one call reads with: the database and the task board, loaded when a task delivery needs it.
 type chat struct {
@@ -70,15 +69,35 @@ func (c *chat) taskState(taskID int64) (any, error) {
 // personKeys is every person's key, removed ones too: their words stay in the thread.
 const personKeys = "(SELECT 'p' || id FROM people)"
 
-// chatScope is the requests a chat draws. A notice the digest has listed is left out: the digest line carries it, and drawing both shows it
-// twice; so is a request that forwards a comment or a turn's return (db.ForwardedSQL), which the task's page draws.
-func chatScope(agent string, everyone bool) (string, []any) {
-	undigested := " AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + ")"
-	if everyone {
-		return "((requester = ? OR target = ?)" + undigested + ")", []any{agent, agent}
-	}
-	// One thread per agent that every person sees (T9185): each request names who wrote it.
-	return "(((requester IN " + personKeys + " AND target = ?) OR (requester = ? AND target IN " + personKeys + "))" + undigested + ")", []any{agent, agent}
+// chatLists is the one rule for the requests agent's chat lists; its page, its live events, chat.locate and chat.search all follow it, and
+// the client only decides how a listed line looks. Listed: a person's words with it, either way, but not a person's task delivery (drawn
+// as its task card from the transcript); what it says to another agent; what another agent sends it only when it carries a task, or when
+// that agent is a temp of it; what it was sent on a schedule. Never the task board's own words (a proposal's outcome among them). Left out too: a notice the digest has listed (the digest line carries it) and a request that forwards a comment or a turn's
+// return (db.ForwardedSQL), which the task's page draws.
+func chatLists(agent string) (string, []any) {
+	carriesTask := "(kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = requests.id))"
+	other := "requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" + actor.Schedule + "')"
+	return "((" +
+		"(requester IN " + personKeys + " AND target = ? AND NOT " + carriesTask + ")" +
+		" OR (requester = ? AND target IN " + personKeys + ")" +
+		" OR (requester = ? AND target NOT IN " + personKeys + ")" +
+		" OR (target = ? AND " + other + " AND (" + carriesTask + " OR requester IN (SELECT 'a' || id FROM agents WHERE hired_from = ?)))" +
+		" OR (requester = '" + actor.Schedule + "' AND target = ?)" +
+		") AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + "))", []any{agent, agent, agent, agent, agent, agent}
+}
+
+// HasChat is whether n has a chat of its own: an agent, not a person and not the task board, the scheduler or the gate, which only send.
+func HasChat(n string) bool {
+	return n != "" && !actor.IsPerson(n) && n != actor.Sys && n != actor.Schedule && n != actor.Gate
+}
+
+// ChatLists is whether agent's chat lists request id, whatever its state: a live event goes to the chats that list it, and a client
+// changes a copy it holds even after the page has stopped drawing it (a message taken back).
+func (e *Env) ChatLists(id int64, agent string) (bool, error) {
+	where, args := chatLists(agent)
+	var n int
+	err := e.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE id = ? AND "+where, append([]any{id}, args...)...).Scan(&n)
+	return n > 0, err
 }
 
 // rows adds the live state of the task a task delivery carries (the only row drawn as a card).
@@ -106,8 +125,8 @@ func (c *chat) requestRow(id int64) (row, error) {
 }
 
 // page is a chat's requests, oldest first, and whether older ones remain; since reads from that id on.
-func (c *chat) page(agent string, everyone bool, before, since *int64, limit int) ([]row, bool, error) {
-	where, args := chatScope(agent, everyone)
+func (c *chat) page(agent string, before, since *int64, limit int) ([]row, bool, error) {
+	where, args := chatLists(agent)
 	q := requestSelect + " WHERE state NOT IN " + neverReached + " AND " + where
 	if since != nil {
 		rs, err := query(c.e.DB, q+" AND id >= ? ORDER BY id", append(args, *since)...)
@@ -137,8 +156,8 @@ func (c *chat) page(agent string, everyone bool, before, since *int64, limit int
 }
 
 // after is the limit requests just newer than id, oldest first, and whether newer ones remain.
-func (c *chat) after(agent string, everyone bool, id int64, limit int) ([]row, bool, error) {
-	where, args := chatScope(agent, everyone)
+func (c *chat) after(agent string, id int64, limit int) ([]row, bool, error) {
+	where, args := chatLists(agent)
 	rs, err := query(c.e.DB, requestSelect+" WHERE state NOT IN "+neverReached+" AND "+where+
 		" AND id > ? ORDER BY id LIMIT ?", append(args, id, limit+1)...)
 	if err != nil {
@@ -290,9 +309,6 @@ func (c *chat) messageOf(r row) (map[string]any, error) {
 	if receipt != nil {
 		m["receipt"] = receipt
 	}
-	if r["proposal"] != nil {
-		m["proposal"] = r.i("proposal")
-	}
 	runs, err := cmdruns.Of(c.e.DB, r.i("id"))
 	if err != nil {
 		return nil, err
@@ -372,21 +388,6 @@ func (e *Env) chatAgent(params map[string]any, required bool) (string, error) {
 	return "", err
 }
 
-// chatScopeParam is whether the chat is the all-chat; present is false when scope was left out and it is not required.
-func chatScopeParam(params map[string]any, required bool) (everyone, present bool, err error) {
-	v, has := params["scope"]
-	if (!has || v == nil) && !required {
-		return false, false, nil
-	}
-	switch v {
-	case "mine":
-		return false, true, nil
-	case "all":
-		return true, true, nil
-	}
-	return false, false, badParam("scope is mine or all", "scope")
-}
-
 func rangedInt(params map[string]any, key string, lo, hi int64) (*int64, error) {
 	v, has := params[key]
 	if !has || v == nil {
@@ -412,7 +413,6 @@ func limitOr(params map[string]any, hi int64, def int) (int, error) {
 }
 
 type chatQuery struct {
-	everyone      bool
 	before, since *int64
 	limit         int
 }
@@ -420,9 +420,6 @@ type chatQuery struct {
 func readChatQuery(params map[string]any, def int) (chatQuery, error) {
 	var q chatQuery
 	var err error
-	if q.everyone, _, err = chatScopeParam(params, true); err != nil {
-		return q, err
-	}
 	if q.before, err = rangedInt(params, "before", 0, 0); err != nil {
 		return q, err
 	}
@@ -451,9 +448,9 @@ func (e *Env) chatMessages(c *rpc.Conn, params map[string]any) (any, error) {
 	var rs []row
 	var more bool
 	if q.since != nil {
-		rs, more, err = ch.after(agent, q.everyone, *q.since, q.limit)
+		rs, more, err = ch.after(agent, *q.since, q.limit)
 	} else {
-		rs, more, err = ch.page(agent, q.everyone, q.before, nil, q.limit)
+		rs, more, err = ch.page(agent, q.before, nil, q.limit)
 	}
 	if err != nil {
 		return nil, err
@@ -578,11 +575,11 @@ type located struct {
 	kind    string // here, chat or alone
 	request int64
 	agent   string
-	tab     string
 }
 
-// locateMessage is the chat the request numbered mid is drawn in.
-func (e *Env) locateMessage(mid int64, agent string, everyone bool) (located, error) {
+// locateMessage is the chat the request numbered mid is drawn in: agent's own when it lists it, else that of the request's other agent
+// end that does.
+func (e *Env) locateMessage(mid int64, agent string) (located, error) {
 	r, err := queryOne(e.DB, "SELECT id, requester, target, state FROM requests WHERE id = ?", mid)
 	if err != nil || r == nil {
 		return located{kind: "alone"}, err
@@ -592,29 +589,25 @@ func (e *Env) locateMessage(mid int64, agent string, everyone bool) (located, er
 	case "denied", "withdrawn", "replaced":
 		return located{kind: "alone", request: req}, nil
 	}
-	ends := []string{r.str("requester"), r.str("target")}
-	founders := actor.IsPerson(ends[0]) || actor.IsPerson(ends[1])
-	if ends[0] == agent || ends[1] == agent {
-		tab := "mine"
-		if everyone || !founders {
-			tab = "all"
+	seen := map[string]bool{}
+	for _, n := range []string{agent, r.str("target"), r.str("requester")} {
+		if !HasChat(n) || seen[n] {
+			continue
 		}
-		return located{"here", req, agent, tab}, nil
-	}
-	var elsewhere []string
-	for _, n := range ends {
-		if !actor.IsPerson(n) {
-			elsewhere = append(elsewhere, n)
+		seen[n] = true
+		listed, err := e.ChatLists(req, n)
+		if err != nil {
+			return located{}, err
+		}
+		if listed {
+			kind := "chat"
+			if n == agent {
+				kind = "here"
+			}
+			return located{kind, req, n}, nil
 		}
 	}
-	if len(elsewhere) == 0 {
-		return located{kind: "alone", request: req}, nil
-	}
-	tab := "all"
-	if founders {
-		tab = "mine"
-	}
-	return located{"chat", req, elsewhere[0], tab}, nil
+	return located{kind: "alone", request: req}, nil
 }
 
 func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
@@ -649,21 +642,21 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 	if agent == "" {
 		return nil, noMessage(nothing)
 	}
-	found, err := e.locateMessage(mid, agent, false)
+	found, err := e.locateMessage(mid, agent)
 	if err != nil {
 		return nil, err
 	}
 	if found.kind == "alone" {
 		return nil, noMessage(nothing)
 	}
-	chatAgent, everyone := found.agent, found.tab == "all"
+	chatAgent := found.agent
 	ch := &chat{e: e, agent: isAgent(c)}
 	back0 := found.request + 1
-	back, older, err := ch.page(chatAgent, everyone, &back0, nil, limit/2+1)
+	back, older, err := ch.page(chatAgent, &back0, nil, limit/2+1)
 	if err != nil {
 		return nil, err
 	}
-	ahead, newer, err := ch.after(chatAgent, everyone, found.request, limit-len(back))
+	ahead, newer, err := ch.after(chatAgent, found.request, limit-len(back))
 	if err != nil {
 		return nil, err
 	}
@@ -682,10 +675,6 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 			break
 		}
 	}
-	scope := "mine"
-	if everyone {
-		scope = "all"
-	}
 	// The transcript of the same stretch of time, so the client draws the window with no second call: from the second of the oldest message
 	// to the end of that of the newest, or on to now when nothing is newer.
 	from, to := all[len(all)-1].i("ts")*1_000_000, int64(0)
@@ -696,7 +685,7 @@ func (e *Env) chatLocate(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"agent": chatAgent, "scope": scope, "message": message, "messages": page, "more_older": older, "more_newer": newer,
+	return map[string]any{"agent": chatAgent, "message": message, "messages": page, "more_older": older, "more_newer": newer,
 		"transcript": items, "transcript_more_older": cutOlder, "transcript_more_newer": cutNewer}, nil
 }
 
@@ -751,21 +740,18 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	everyone, scoped, err := chatScopeParam(params, false)
-	if err != nil {
-		return nil, err
-	}
 	agent, err := e.chatAgent(params, false)
 	if err != nil {
 		return nil, err
 	}
-	if isAgent(c) {
-		// An agent searches its own messages only, every one it sent or received unless it asks for mine.
+	own := isAgent(c)
+	if own {
+		// An agent searches its own messages only, every one it sent or received, each found in the chat that lists it.
 		me := c.Caller.Key
 		if agent != "" && agent != me {
 			return nil, rpc.Refused("an agent searches only its own messages", "role", "leave out agent")
 		}
-		agent, everyone = me, everyone || !scoped
+		agent = me
 	}
 	with, err := optStr(params, "with")
 	if err != nil {
@@ -777,8 +763,16 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	like := likeOf(strings.TrimSpace(query_))
 	where, scopeArgs := "1 = 1", []any{}
-	if agent != "" {
-		where, scopeArgs = chatScope(agent, everyone)
+	switch {
+	case own: // what its chat lists, and another agent's word to it, which the sender's chat lists
+		where, scopeArgs = chatLists(agent)
+		where = "(" + where + " OR (target = ? AND requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" +
+			actor.Schedule + "') AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + ")))"
+		scopeArgs = append(scopeArgs, agent)
+	case agent != "":
+		where, scopeArgs = chatLists(agent)
+	default: // the board's own words are in no chat
+		where = "requester NOT IN ('" + actor.Sys + "', '" + actor.Gate + "')"
 	}
 	switch {
 	case with != nil && agent != "":
@@ -812,14 +806,13 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 		if chatAgent == "" {
 			continue
 		}
-		found, err := e.locateMessage(h.i("id"), chatAgent, everyone)
+		found, err := e.locateMessage(h.i("id"), chatAgent)
 		if err != nil {
 			return nil, err
 		}
 		if found.kind == "alone" {
 			continue
 		}
-		shown, tab := found.agent, found.tab
 		full, err := ch.requestRow(h.i("id"))
 		if err != nil {
 			return nil, err
@@ -828,7 +821,7 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		m["agent"], m["scope"] = shown, tab
+		m["agent"] = found.agent
 		out = append(out, m)
 	}
 	return map[string]any{"messages": out}, nil

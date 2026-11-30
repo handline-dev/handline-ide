@@ -4,8 +4,8 @@ import { invalidParams } from '#src/errors.ts';
 
 type Held = ChatMessage & { agent: string };
 
-/** Messages whose body holds the text, newest first, after agent, with, since and scope; at most limit. */
-export function searchHits(messages: Held[], p: Record<string, unknown>, shownInMine: (m: Held) => boolean): Held[] {
+/** Messages a chat lists whose body holds the text, newest first, after agent, with and since; at most limit. */
+export function searchHits(messages: Held[], p: Record<string, unknown>, listed: (m: Held) => boolean): Held[] {
   const query = typeof p.query === 'string' ? p.query.trim().toLowerCase() : '';
   if (!query) throw invalidParams('query is text and not empty', 'query');
   if (p.limit !== undefined && !(Number.isInteger(p.limit) && (p.limit as number) > 0))
@@ -22,7 +22,7 @@ export function searchHits(messages: Held[], p: Record<string, unknown>, shownIn
         Date.parse(m.at) >= since &&
         !(m.receipt && m.landing === 'withdrawn') &&
         m.body.toLowerCase().includes(query) &&
-        (p.scope !== 'mine' || shownInMine(m)),
+        listed(m),
     )
     .sort((a, b) => b.id - a.id)
     .slice(0, limit);

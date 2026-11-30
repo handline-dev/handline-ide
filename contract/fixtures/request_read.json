@@ -25,8 +25,7 @@
       "id": 2,
       "method": "chat.messages",
       "params": {
-       "agent": "{{ask_agent}}",
-       "scope": "mine"
+       "agent": "{{ask_agent}}"
       }
      },
      "result": {
