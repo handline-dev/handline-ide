@@ -91,3 +91,21 @@ func TestRequestWordsAreTheFoundersOwnOnTheRequestTree(t *testing.T) {
 		t.Fatalf("a task of no request: %q %v", got, err)
 	}
 }
+
+// The newest Ready's request words and fresh-eyes answer are what TaskReview reports; an older Ready's are not.
+func TestTaskReviewKeepsTheNewestReadysWordsAndFreshEyes(t *testing.T) {
+	q := open(t)
+	if err := AddReady(q, 4, "a1", "a8", 10, KV{"request", "old words"}, KV{"fresh_eyes", "old answer"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddReady(q, 4, "a1", "a8", 11, KV{"request", "make it short"}, KV{"fresh_eyes", "it is short"}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := TaskReview(q, 4)
+	if err != nil || r == nil {
+		t.Fatal(r, err)
+	}
+	if r.Request != "make it short" || r.FreshEyes != "it is short" || r.Comment != 11 {
+		t.Errorf("review = %+v", r)
+	}
+}

@@ -1,0 +1,37 @@
+// What a screen change's Ready keeps beside its pictures: the founder's own words of the request, and the fresh-eyes answer on them.
+import type { TaskDetail } from '@handline/client';
+import { useWrite } from '@handline/app-data';
+import { Button } from '#src/ui/Button.tsx';
+import { sayRefusal } from '#src/ui/refusal.tsx';
+
+type Review = NonNullable<TaskDetail['review']>;
+
+/** The founder's words, first, so the pictures are judged against them. */
+export function AskedWords({ review }: { review: Review }) {
+  if (!review.request) return null;
+  return <blockquote className="border-l-2 border-accent pl-3 whitespace-pre-wrap text-fg">{review.request}</blockquote>;
+}
+
+/** The fresh-eyes answer, verbatim, under the pictures it was given. */
+export function FreshEyes({ review }: { review: Review }) {
+  if (!review.fresh_eyes) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs text-muted">Fresh eyes</span>
+      <p className="whitespace-pre-wrap text-muted">{review.fresh_eyes}</p>
+    </div>
+  );
+}
+
+/** A fix that took the automatic OK: it landed without the founder's look, and Reopen sends it back. */
+export function LandedUnseen({ t }: { t: TaskDetail }) {
+  const reopen = useWrite('task.reopen');
+  return (
+    <span className="flex items-center justify-between gap-2 text-xs text-muted">
+      Landed without your look
+      <Button disabled={reopen.isPending} onClick={() => reopen.mutate({ task: t.id }, { onError: sayRefusal })}>
+        Reopen
+      </Button>
+    </span>
+  );
+}
