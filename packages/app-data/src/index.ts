@@ -3,6 +3,7 @@ export * from '#src/bridge.ts';
 export * from '#src/cache.ts';
 export * from '#src/chat.ts';
 export * from '#src/chat-events.ts';
+export * from '#src/step.ts';
 export * from '#src/errors.ts';
 export * from '#src/provider.ts';
 export * from '#src/read.ts';

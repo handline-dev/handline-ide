@@ -93,6 +93,11 @@ test('a session a move started draws nothing: its move line says it', () => {
   assert.equal(drawsNothing(item(1, { text: '', session: { cause: 'context_full' } } as Partial<TranscriptItem>), A, 'human'), false);
 });
 
+test('a thought draws though a page carries its line count, not its text', () => {
+  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined, lines: 2 } as Partial<TranscriptItem>), A, 'human'), false);
+  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined } as Partial<TranscriptItem>), A, 'human'), true);
+});
+
 test('a task the person gave draws no line of its words; their own message keeps them', () => {
   const tasks = [{ id: 7, title: 'Back and Forward' }];
   assert.equal(drawsNothing(msg(1, { from: 'human', to: A, kind: 'task', tasks, body: 'Make it work' }), A, 'human'), true);

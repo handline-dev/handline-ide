@@ -10,6 +10,7 @@ import { goAgent } from '#src/layout/openTab.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Step } from '#src/chat/TurnRecord.tsx';
+import { StepRows } from '#src/chat/StepRows.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 
 function MainTask({ id, title }: { id: number; title?: string }) {
@@ -90,10 +91,8 @@ function Alongside({
             {took && took !== 'now' && ` · ${took}`}
           </button>
           {unfolded && (
-            <div className="flex flex-col gap-2 border-l border-border pl-4">
-              {items.map((i) => (
-                <Step key={i.id} i={i} />
-              ))}
+            <div className="border-l border-border pl-4">
+              <StepRows agent={seat} items={items} />
             </div>
           )}
           {/* While it runs, what it does now: one line, no time (the row has the total). */}

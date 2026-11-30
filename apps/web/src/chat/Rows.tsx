@@ -102,6 +102,7 @@ export function ChatRows({
           steps ? (
             <StepRows
               key={`record:${r.id}`}
+              agent={agent}
               items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))}
               extra={insideOf(r)}
               live={i === all.length - 1 ? live : undefined}
