@@ -16,7 +16,7 @@ import { useOffice } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { Monitors, MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks } from '#src/town/crowd.ts';
-import { useFollow, type Lean } from '#src/town/pan.ts';
+import { followOf, useFollow, type Lean } from '#src/town/pan.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
 import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
@@ -27,6 +27,7 @@ import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
 import { FloorCursor, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
+import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
 
@@ -48,17 +49,25 @@ export function Inside({
   house,
   cameIn,
   onBack,
+  demo = false,
+  spot,
 }: {
   house: House;
   /** The founder walked in by the door, which then shuts behind it. */
   cameIn: boolean;
   onBack: () => void;
+  /** An example office (tour.ts): to look at and walk in, with nothing that reaches a real agent. */
+  demo?: boolean;
+  /** What is lit, the rest dimmed (Spotlight.tsx). */
+  spot?: string | null;
 }) {
   const [pane, [pw, ph]] = useSize();
   const crowd = useCrowd();
   // One size whatever the room or the pane: a room smaller than the pane sits in its middle, a bigger one follows the founder. One walking
   // to its desk sits before its screen lights.
-  const [density, setDensity] = useDensity(house.key);
+  const [chosen, setDensity] = useDensity(house.key);
+  // An example office is the compact one, whole at a glance.
+  const density = demo ? 'compact' : chosen;
   const [layout, reroll] = useLayout(house.key, density === 'roomy' && hasMeeting(house.people.length));
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const office = useOffice(useSteady(house), useToDesks(crowd), density, layout);
@@ -79,6 +88,7 @@ export function Inside({
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
   const now = useFounder(founder, (me) => (me ? office.stopOf(me.at[0]) : office.start));
+  const lit = useSpot(drawn, founder, spot, !demo);
   if (now !== stop) setStop(now);
   // Come in by the door, the founder faces into the room while it swings shut.
   useEffect(() => {
@@ -116,7 +126,11 @@ export function Inside({
           Town
         </button>
         <span className="text-muted">›</span>
-        <RoomMenu team={house.key} name={house.name} fixed={house.hq} density={density} onDensity={setDensity} onReroll={reroll} />
+        {demo ? (
+          <span className="px-1 font-medium">{house.name}</span>
+        ) : (
+          <RoomMenu team={house.key} name={house.name} fixed={house.hq} density={density} onDensity={setDensity} onReroll={reroll} />
+        )}
       </InBar>
       <div className="relative flex min-h-0 flex-1">
         <Followed
@@ -125,6 +139,7 @@ export function Inside({
           room={{ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean }}
           size={[pw, ph]}
           scale={scale}
+          still={demo}
         >
           {pw > 0 && (
             <>
@@ -175,19 +190,22 @@ export function Inside({
                   </g>
                   <Bubbles drawn={drawn} crowd={crowd} />
                   <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
+                  {lit && <Spotlight box={lit} w={drawn.w} h={drawn.h} />}
                 </svg>
               </MotionsOf>
-              <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />
+              {!demo && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
             </>
           )}
         </Followed>
         <ZoomButtons zoom={zoom} step={step} />
-        <NearWindow
-          founder={founder}
-          things={thingsOf(drawn.cast, house.people, DESK, squareOf(drawn.ground))}
-          rows={figuresOf(drawn.stage.people)}
-          sought={sought}
-        />
+        {!demo && (
+          <NearWindow
+            founder={founder}
+            things={thingsOf(drawn.cast, house.people, DESK, squareOf(drawn.ground))}
+            rows={figuresOf(drawn.stage.people)}
+            sought={sought}
+          />
+        )}
       </div>
     </div>
   );
@@ -209,10 +227,13 @@ function Followed(props: {
   room: Room | null;
   size: [number, number];
   scale: number;
+  /** The room held in the pane's middle, the camera not following: an example office, small enough to see whole. */
+  still?: boolean;
   children: ReactNode;
 }) {
   const { pane, founder, room, size, scale } = props;
-  const { at, d } = useFollow(founder, room?.toPixel ?? null, room ? [room.w, room.h] : [0, 0], size, scale, room?.lean ?? null);
+  const followed = useFollow(founder, room?.toPixel ?? null, room ? [room.w, room.h] : [0, 0], size, scale, room?.lean ?? null);
+  const { at, d } = props.still ? { at: followOf(null, room ? [room.w, room.h] : [0, 0], size, scale), d: 0 } : followed;
   // The rows lean across as the camera moves on: a + b y pixels per metre (view.ts), here in screen pixels.
   const [a, b] = room?.lean.side ?? [0, 0];
   return (

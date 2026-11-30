@@ -20,6 +20,7 @@ import { CityView, type Sign } from '#src/town/CityView.tsx';
 import { cityOf, HQ, seatsOf } from '#src/town/city.ts';
 import { SWATCH } from '#src/town/palette.ts';
 import { TownList, usePictureShown } from '#src/town/List.tsx';
+import { Tour } from '#src/town/Tour.tsx';
 
 const MAX_CARS = 8;
 const statusOf = (h: House) => (h.working ? `${h.working} of ${h.people.length} at work` : 'Lights off');
@@ -91,6 +92,9 @@ export function TownTab({ full = false }: { full?: boolean }) {
   };
   // A team just made from here: once it and its lead are listed, the founder goes into its office once, with the lead's chat up.
   const [made, setMade] = useState<{ name: string } | null>(null);
+  // The first run's tour, once; the team it makes is landed in with its lead lit until the founder does anything.
+  const [toured, setToured] = usePersisted('town-toured', false);
+  const [landing, setLanding] = useState<string | null>(null);
   const fresh = made ? town.houses.find((h) => h.name === made.name && h.lead) : undefined;
   const went = useRef<{ name: string } | null>(null);
   useEffect(() => {
@@ -129,16 +133,28 @@ export function TownTab({ full = false }: { full?: boolean }) {
         <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
           <GoTo enter={enter} />
           <ListOr houses={town.houses}>
-            {house ? (
-              <Inside
-                key={house.key}
-                house={house}
-                cameIn={left === house.key}
-                onBack={() => {
-                  stepTown();
-                  setPicked(null);
+            {!toured ? (
+              <Tour
+                onDone={() => setToured(true)}
+                onMade={(name) => {
+                  setToured(true);
+                  setMade({ name });
+                  setLanding(name);
                 }}
               />
+            ) : house ? (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col" onPointerDownCapture={() => setLanding(null)}>
+                <Inside
+                  key={house.key}
+                  house={house}
+                  cameIn={left === house.key}
+                  spot={landing === house.name ? house.lead?.key : null}
+                  onBack={() => {
+                    stepTown();
+                    setPicked(null);
+                  }}
+                />
+              </div>
             ) : (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <InBar side="left">

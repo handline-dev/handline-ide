@@ -67,7 +67,7 @@ function Clone({ go, close }: { go: (folder: string) => void; close: Close<strin
   );
 }
 
-const ICONS: Record<Word, ReactNode> = {
+export const ICONS: Record<Word, ReactNode> = {
   Empty: <Plus size={26} />,
   Coding: <Code size={26} />,
   Writing: <PenLine size={26} />,
@@ -90,38 +90,45 @@ function Way({ icon, word, onClick }: { icon: ReactNode; word: string; onClick: 
   );
 }
 
-type Step = 'choose' | 'type' | 'clone' | { name: string; operation: string };
+type Step = 'choose' | 'type' | 'clone';
 
-/** A new team: a tile makes one at once, named after it; or a project brought in, named after its folder. Nothing is asked. */
-function Start({ close }: { close: Close<string> }) {
-  const [step, setStep] = useState<Step>('choose');
+/** Makes a team at once: `make` takes `base` for its name, or the next free one past it (on `folder`, else in a new folder the daemon
+ *  makes, its lead given `role`); `made` is its name and the operation making it, once begun. */
+export function useMakeTeam() {
   const workspaces = useRead('workspaces.list', {}).data?.workspaces;
   const agents = useRead('agents.list', {}).data?.agents;
   const people = useRead('people.list', {}).data?.people;
   const create = useWrite('workspace.create');
+  const [made, setMade] = useState<{ name: string; operation: string } | null>(null);
   // A name is picked once every name it must not take is known.
   const ready = !!(workspaces && agents && people) && !create.isPending;
-  /** Makes the team `base` names (on `folder`, else in a new folder the daemon makes, its lead given `role`) at once. */
   const make = (base: string, how: { folder?: string; role?: string } = {}) => {
     if (!workspaces || !agents || !people || create.isPending) return;
     const name = freeName(base, takenNames(workspaces, agents, people));
     create.mutate(createParams(name, how), {
-      onSuccess: (r) => setStep({ name, operation: (r as { operation: string }).operation }),
+      onSuccess: (r) => setMade({ name, operation: (r as { operation: string }).operation }),
       onError: (e) => toast(why(e), { tone: 'warning' }),
     });
   };
+  return { ready, make, made };
+}
+
+/** A new team: a tile makes one at once, named after it; or a project brought in, named after its folder. Nothing is asked. */
+function Start({ close }: { close: Close<string> }) {
+  const [step, setStep] = useState<Step>('choose');
+  const { ready, make, made } = useMakeTeam();
   const choose = shell()?.pickFolder;
   const fromFolder = (folder: string) => make(nameOf(folder), { folder });
+  if (made)
+    return (
+      <OperationProgress operation={made.operation} failed="The team was not made." onDone={() => close(made.name)} close={() => close()} />
+    );
   if (step === 'type') return <Typed go={fromFolder} close={close} />;
   if (step === 'clone')
     return (
       <NeedsGit>
         <Clone go={fromFolder} close={close} />
       </NeedsGit>
-    );
-  if (typeof step === 'object')
-    return (
-      <OperationProgress operation={step.operation} failed="The team was not made." onDone={() => close(step.name)} close={() => close()} />
     );
   const open = () =>
     choose
