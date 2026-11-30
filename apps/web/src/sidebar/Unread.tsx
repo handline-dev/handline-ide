@@ -1,4 +1,4 @@
-// The founder's unread view: a button in the sidebar's top bar with how many agents wrote to them unread, which swaps the sidebar's
+// The founder's unread view: a button on the agents' heading with how many agents wrote to them unread, which swaps the sidebar's
 // sections for a flat list of those agents (NavPrefs.unread_only, kept by the daemon across the founder's devices); and a folded
 // workspace's marks, so what waits inside shows without unfolding it.
 import { Linked } from '#src/ui/Markdown.tsx';
@@ -11,28 +11,23 @@ import { activityOf, holdLine, type Activity } from '#src/layout/agentList.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
-import { IconButton } from '#src/ui/IconButton.tsx';
 
-/** At the right of the top bar: pressed while the unread view is on; a click turns it on or off. */
+/** At the right of the agents' heading: pressed while the unread view is on; a click turns it on or off. */
 export function UnreadButton() {
   const { nav, change } = useNav();
   const n = unreadCount(useAgents().data?.agents ?? []);
   const on = nav.unread_only;
   return (
-    <IconButton
-      label={n ? `${n} ${n === 1 ? 'agent' : 'agents'} wrote to you` : 'Unread'}
+    <button
+      type="button"
+      title={n ? `${n} ${n === 1 ? 'agent' : 'agents'} wrote to you` : 'Unread'}
       aria-pressed={on}
       onClick={() => change({ unread_only: !on })}
-      className={`relative ${on ? 'bg-selected text-fg' : ''}`}
+      className={`flex h-6 items-center gap-1 rounded-md px-1.5 text-xs tabular-nums outline-none hover:text-fg focus-visible:text-fg ${on ? 'bg-selected text-fg' : n ? 'text-accent' : 'text-muted'}`}
     >
-      <MessageSquareDot size={16} />
-      {/* On the icon's corner, so the bar keeps its width whatever the count. */}
-      {n > 0 && (
-        <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-accent px-1 text-xs font-medium text-accent-fg tabular-nums">
-          {n}
-        </span>
-      )}
-    </IconButton>
+      <MessageSquareDot size={14} />
+      {n > 0 && n}
+    </button>
   );
 }
 

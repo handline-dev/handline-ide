@@ -27,7 +27,8 @@ import { chatOf, footerPages, pages, workspaceOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { SearchRow } from '#src/palette/SearchRow.tsx';
-import { FoldMarks, UnreadButton, UnreadList } from '#src/sidebar/Unread.tsx';
+import { FoldMarks, UnreadList } from '#src/sidebar/Unread.tsx';
+import { AgentsHeading } from '#src/sidebar/AgentsHeading.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -47,7 +48,6 @@ export function SidebarControls({ onToggle }: { onToggle: () => void }) {
       <IconButton label="Forward" onClick={() => history.forward()}>
         <ChevronRight size={16} />
       </IconButton>
-      <UnreadButton />
     </div>
   );
 }
@@ -379,6 +379,7 @@ export function Sidebar({
         ))}
       </nav>
       <div ref={scroller} style={fade} className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
+        <AgentsHeading />
         {!ready ? (
           <SidebarSkeleton />
         ) : unreadOnly ? (
