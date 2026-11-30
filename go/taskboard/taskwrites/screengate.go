@@ -1,0 +1,200 @@
+package taskwrites
+
+import (
+	"database/sql"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/taskboard/attachments"
+)
+
+// The screen gate: a finish handed to the land_by agent whose change has screen work waits for an OK, whoever asked for it. The daemon
+// reads the change from the repo itself; a fix to a screen with a fresh-eyes record takes an automatic OK, anything else is Ready for the
+// founder. An OK holds only for the change it was given for, and a later change is judged over the one OK'd.
+
+// screenRead is a finish's change as read before its handoff, with how it stands as a fix.
+type screenRead struct {
+	change gitrun.Change
+	screen bool
+	// fix is whether the change (over the OK'd one, okTip, when there is one) only edits existing non-test screen files, in at most limit
+	// lines; why says what is not, else "".
+	fix    bool
+	lines  int
+	limit  int64
+	why    string
+	okTip  string
+	unread bool // the change could not be read: due, and no fix
+}
+
+// goesToLandBy is whether a handoff of task tid to `to` reaches the task's land_by agent, a seat of it included (paths.TakesTask).
+func goesToLandBy(q db.Q, tid int64, to string) bool {
+	landBy, err := landByOf(q, tid)
+	if err != nil || landBy == "" {
+		return false
+	}
+	dest, err := paths.TakesTask(q, to, tid)
+	return err == nil && dest == landBy
+}
+
+// landByOf is the land_by agent of the workspace task tid's owner is in, "" for none.
+func landByOf(q db.Q, tid int64) (string, error) {
+	var owner string
+	if err := q.QueryRow("SELECT owner FROM tasks WHERE id = ?", tid).Scan(&owner); err != nil {
+		if err == sql.ErrNoRows {
+			err = nil
+		}
+		return "", err
+	}
+	rules, _, err := team.AgentRules(q, owner)
+	if err != nil {
+		return "", err
+	}
+	for _, r := range rules {
+		if r.Key == team.RuleLandBy {
+			s, _ := r.Value.(string)
+			return s, nil
+		}
+	}
+	return "", nil
+}
+
+// readScreen reads task tid's change from agent's repo when `to` is the task's land_by agent; the zero screenRead otherwise, or when
+// there is no change (which no OK is then bound to). A change that cannot be read is held as screen work that is no fix: the gate
+// fails closed.
+func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
+	if !goesToLandBy(q, tid, to) {
+		return screenRead{}
+	}
+	cfg, err := team.NewRoster(home).Read(agent)
+	repo, _ := cfg["repo"].(string)
+	if err != nil || repo == "" {
+		return screenRead{}
+	}
+	ch, err := gitrun.TaskChange(repo, tid)
+	if err != nil {
+		return screenRead{screen: true, unread: true, why: "its change could not be read: " + err.Error()}
+	}
+	if ch.ID == "" {
+		return screenRead{}
+	}
+	files := make([]gitrun.TaskFile, len(ch.Files))
+	for i, f := range ch.Files {
+		files[i] = gitrun.TaskFile{Path: f.Path, Deleted: f.Status == 'D'}
+	}
+	s := screenRead{change: ch, screen: slices.Contains(db.WorksOf(files), db.WorkScreen), limit: team.ScreenFixLinesOf(home, cfg)}
+	if !s.screen {
+		return s
+	}
+	judged := ch.Files
+	if r, err := db.TaskReview(q, tid); err == nil && r != nil && r.OK && r.JudgedTip != "" && r.Judged != ch.ID {
+		if old, err := gitrun.ChangeAt(repo, r.JudgedTip); err == nil {
+			judged, s.okTip = ch.Since(old), r.JudgedTip
+		}
+	}
+	s.fix, s.lines, s.why = screenFix(judged, s.limit)
+	return s
+}
+
+// screenFix is whether files are a fix to a screen: each an edit of an existing non-test text file of the screen work, at most limit
+// lines in all; why names what is not.
+func screenFix(files []gitrun.ChangedFile, limit int64) (fix bool, lines int, why string) {
+	for _, f := range files {
+		switch {
+		case f.Status == 'A':
+			return false, 0, "a new file, " + f.Path
+		case f.Status == 'D':
+			return false, 0, "a deleted file, " + f.Path
+		case db.WorkOf(f.Path) != db.WorkScreen:
+			return false, 0, "a file outside the screens, " + f.Path
+		case db.TestPath(f.Path):
+			return false, 0, "a test file, " + f.Path
+		case f.Binary:
+			return false, 0, "a binary file, " + f.Path
+		case f.Lines() == 0:
+			return false, 0, "a mode change, " + f.Path
+		}
+		lines += f.Lines()
+	}
+	if int64(lines) > limit {
+		return false, lines, fmt.Sprintf("%d lines, over screen_fix_lines %d", lines, limit)
+	}
+	return true, lines, ""
+}
+
+// screenAuto is whether a screen finish goes on with an automatic OK, and why not when it does not: a fix with a fresh-eyes record;
+// never after a Redo the founder has not OK'd since.
+func screenAuto(tx *sql.Tx, tid int64, s screenRead, freshEyes string, files []attachments.Info) (bool, string, error) {
+	r, err := db.TaskReview(tx, tid)
+	if err != nil {
+		return false, "", err
+	}
+	switch {
+	case r != nil && !r.OK && r.Redo > 0:
+		return false, "sent back by the founder", nil
+	case s.okTip != "" && (r == nil || !r.OK || r.JudgedTip != s.okTip):
+		return false, "its OK changed while it was read", nil
+	case !s.fix:
+		return false, "not a fix: " + s.why, nil
+	case !hasRecord(freshEyes, files):
+		return false, "no fresh-eyes record: the before and after pictures in files and the fresh-eyes answer in fresh_eyes", nil
+	}
+	return true, "", nil
+}
+
+// hasRecord is whether a finish carries a fresh-eyes record: the answer, and at least two pictures (before and after).
+func hasRecord(freshEyes string, files []attachments.Info) bool {
+	pictures := 0
+	for _, f := range files {
+		if strings.HasPrefix(f.Mime, "image/") {
+			pictures++
+		}
+	}
+	return strings.TrimSpace(freshEyes) != "" && pictures >= 2
+}
+
+// changeFields are what a Ready or a verdict keeps of the change it is for; none when no change was read.
+func changeFields(content, tip string) []db.KV {
+	if content == "" {
+		return nil
+	}
+	return []db.KV{{K: "content", V: content}, {K: "tip", V: tip}}
+}
+
+// screenFields are what a screen finish's Ready keeps: the record it came with, the founder's words of its request, and how it stood as a
+// fix.
+func screenFields(tx *sql.Tx, tid int64, s screenRead, freshEyes string) ([]db.KV, error) {
+	words, err := db.RequestWords(tx, tid)
+	if err != nil {
+		return nil, err
+	}
+	out := []db.KV{{K: "screen", V: true}, {K: "fix", V: s.fix}, {K: "lines", V: s.lines}}
+	for _, f := range [][2]string{{"not_fix", s.why}, {"fresh_eyes", strings.TrimSpace(freshEyes)}, {"request", words}, {"over", s.okTip}} {
+		if f[1] != "" {
+			out = append(out, db.KV{K: f[0], V: f[1]})
+		}
+	}
+	return out, nil
+}
+
+// shortID is a content id as a line names it.
+func shortID(id string) string {
+	return id[:min(len(id), 12)]
+}
+
+// autoWhy is the line an automatic OK of a screen finish is told by, with the commit it was given for.
+func autoWhy(s screenRead) string {
+	return fmt.Sprintf("a fix to a screen, %d lines of at most %d; content %s at %s", s.lines, s.limit, shortID(s.change.ID), shortID(s.change.Tip))
+}
+
+// okNote is how the founder's OK of a Ready opens its note to the land_by agent: with the commit he saw, when a change was read.
+func okNote(r *db.Review) string {
+	if r.Tip == "" {
+		return "OK, merge (the founder). "
+	}
+	return fmt.Sprintf("OK, merge (the founder), at %s. ", shortID(r.Tip))
+}

@@ -33,6 +33,7 @@ const KEYS = [
   'screencapture_via_handline',
   'agent_placement',
   'review_flow',
+  'screen_fix_lines',
   'landed_deadline_s',
   'pace_target_pct',
   'pace_burst_pct',

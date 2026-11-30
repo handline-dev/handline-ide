@@ -1,0 +1,92 @@
+package gitrun
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tgit(t, dir, "add", name)
+}
+
+func lines(n int, word string) string {
+	return strings.Repeat(word+"\n", n)
+}
+
+// A task's change is read from the newest branch holding its commits, against its merge base: each file's status and lines, and an id a
+// clean rebase keeps. A later version of the work is what it changes over the earlier one.
+func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "apps/a.tsx", lines(10, "a"))
+	write(t, dir, "apps/gone.tsx", "x\n")
+	write(t, dir, "go/main.go", lines(5, "m"))
+	tgit(t, dir, "commit", "-q", "-m", "seed")
+	if c, err := TaskChange(dir, 7); err != nil || c.ID != "" {
+		t.Fatalf("no commit names the task: %+v %v", c, err)
+	}
+	tgit(t, dir, "checkout", "-q", "-b", "work")
+	write(t, dir, "apps/a.tsx", lines(9, "a")+"b\n")
+	write(t, dir, "apps/new.tsx", "n\n")
+	tgit(t, dir, "rm", "-q", "apps/gone.tsx")
+	tgit(t, dir, "commit", "-q", "-m", "part (T7)")
+	tgit(t, dir, "commit", "-q", "--allow-empty", "-m", "other (T70)")
+	c, err := TaskChange(dir, 7)
+	if err != nil || c.ID == "" || c.Tip != tgit(t, dir, "rev-parse", "work") {
+		t.Fatalf("%+v %v", c, err)
+	}
+	got := map[string]ChangedFile{}
+	for _, f := range c.Files {
+		got[f.Path] = f
+	}
+	if a := got["apps/a.tsx"]; a.Status != 'M' || a.Lines() != 2 || got["apps/new.tsx"].Status != 'A' || got["apps/gone.tsx"].Status != 'D' || len(got) != 3 {
+		t.Fatalf("%+v", c.Files)
+	}
+
+	// main moves on elsewhere; the rebase moves no line of the work, so its id stays.
+	tgit(t, dir, "checkout", "-q", "main")
+	write(t, dir, "go/main.go", lines(6, "m"))
+	tgit(t, dir, "commit", "-q", "-m", "elsewhere")
+	tgit(t, dir, "checkout", "-q", "work")
+	tgit(t, dir, "rebase", "-q", "main")
+	again, err := TaskChange(dir, 7)
+	if err != nil || again.ID != c.ID || again.Tip == c.Tip || len(again.Since(c)) != 0 {
+		t.Fatalf("a clean rebase: %+v %v, since %+v", again, err, again.Since(c))
+	}
+
+	// A review fix of one line is a two-line edit over the first version; dropping the new file puts it back as a delete.
+	write(t, dir, "apps/a.tsx", lines(8, "a")+"c\nb\n")
+	tgit(t, dir, "rm", "-q", "apps/new.tsx")
+	tgit(t, dir, "commit", "-q", "-m", "fix (T7)")
+	fixed, err := TaskChange(dir, 7)
+	if err != nil || fixed.ID == c.ID {
+		t.Fatalf("%+v %v", fixed, err)
+	}
+	delta := map[string]ChangedFile{}
+	for _, f := range fixed.Since(c) {
+		delta[f.Path] = f
+	}
+	if a := delta["apps/a.tsx"]; a.Status != 'M' || a.Lines() != 2 || delta["apps/new.tsx"].Status != 'D' || len(delta) != 2 {
+		t.Fatalf("%+v", delta)
+	}
+	if old, err := ChangeAt(dir, c.Tip); err != nil || old.ID != c.ID {
+		t.Fatalf("the first version read again: %+v %v", old, err)
+	}
+}
+
+func TestHeaderPathTakesThePathOnce(t *testing.T) {
+	for in, want := range map[string]string{"a/x.go b/x.go": "x.go", "a/d e/f g b/d e/f g": "d e/f g"} {
+		if got := headerPath(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

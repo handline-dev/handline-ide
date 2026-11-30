@@ -1,0 +1,275 @@
+package taskwrites
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/paths"
+)
+
+// screenEnv is a worker and its lander in one workspace, with the worker's repo: main holds apps/web/src/a.tsx (100 lines),
+// apps/web/test/a.test.tsx and go/a.go; each task works on a branch of its own.
+type screenEnv struct {
+	t              *testing.T
+	d              *sql.DB
+	home, repo     string
+	worker, lander string
+	as             func(agent, method, params string) map[string]any
+}
+
+func newScreenEnv(t *testing.T) *screenEnv {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/worker", "gp/lander")
+	homes.Store(d, home)
+	e := &screenEnv{t: t, d: d, home: home, repo: t.TempDir(), worker: teamtest.Key(t, home, "gp/worker"), lander: teamtest.Key(t, home, "gp/lander")}
+	teamtest.Set(t, home, "gp/worker", "repo", e.repo)
+	gp, _, _ := team.WorkspaceID(d, "gp")
+	if err := team.SetRule(d, gp, team.RuleLandBy, e.lander, "p1", 1); err != nil {
+		t.Fatal(err)
+	}
+	e.git("init", "-q", "-b", "main")
+	e.write("apps/web/src/a.tsx", 100)
+	e.write("apps/web/test/a.test.tsx", 5)
+	e.write("go/a.go", 5)
+	e.git("commit", "-q", "-m", "seed")
+	dir := paths.AgentDir(home, "gp/worker")
+	for _, name := range []string{"before.png", "after.png"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("\x89PNG\r\n\x1a\n"+name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "eyes.md"), []byte("A first-time user finds the badge at once."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.as = writesAs(t, d, home, &fakeTeller{db: d})
+	return e
+}
+
+func (e *screenEnv) git(args ...string) string {
+	e.t.Helper()
+	r := gitrun.Run(e.repo, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	if r.RC != 0 {
+		e.t.Fatalf("git %v: %s", args, r.Stderr)
+	}
+	return strings.TrimSpace(r.Stdout)
+}
+
+// write writes name with n lines and stages it.
+func (e *screenEnv) write(name string, n int) {
+	e.t.Helper()
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, "line %d\n", i)
+	}
+	p := filepath.Join(e.repo, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+	e.git("add", name)
+}
+
+// edit changes lines [from, to) of name to say what, and stages it.
+func (e *screenEnv) edit(name string, from, to int, what string) {
+	e.t.Helper()
+	p := filepath.Join(e.repo, name)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	for i := from; i < to; i++ {
+		lines[i] = fmt.Sprintf("line %d %s", i, what)
+	}
+	if err := os.WriteFile(p, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+	e.git("add", name)
+}
+
+// task opens task id, the worker's, on a branch of its own from main.
+func (e *screenEnv) task(id int) {
+	e.t.Helper()
+	exec(e.t, e.d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 'part', %q, 'gp', 1)", id, e.worker))
+	e.git("checkout", "-q", "-b", fmt.Sprintf("t%d", id), "main")
+}
+
+func (e *screenEnv) commit(id int) {
+	e.t.Helper()
+	e.git("commit", "-q", "-m", fmt.Sprintf("part (T%d)", id))
+}
+
+// finish is the worker's handoff of task id to the lander: with the record (before and after pictures and the fresh-eyes answer) or
+// without; what the daemon said, or its refusal.
+func (e *screenEnv) finish(id int, record bool) string {
+	e.t.Helper()
+	extra := ""
+	if record {
+		dir := paths.AgentDir(e.home, "gp/worker")
+		b, _ := os.ReadFile(filepath.Join(dir, "eyes.md"))
+		files, _ := json.Marshal([]string{filepath.Join(dir, "before.png"), filepath.Join(dir, "after.png")})
+		extra = fmt.Sprintf(`"files":%s,"fresh_eyes":%q,`, files, b)
+	}
+	r := e.as(e.worker, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"built it",%s`, id, e.lander, extra))
+	if s := errText(r); s != "" {
+		return s
+	}
+	res, _ := r["result"].(map[string]any)
+	return fmt.Sprint(res["said"])
+}
+
+// back is the lander's handoff of task id back to the worker, for more work.
+func (e *screenEnv) back(id int) {
+	e.t.Helper()
+	if got := errText(e.as(e.lander, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"one more change",`, id, e.worker))); got != "" {
+		e.t.Fatal(got)
+	}
+}
+
+func (e *screenEnv) review(id int) db.Review {
+	e.t.Helper()
+	r, err := db.TaskReview(e.d, int64(id))
+	if err != nil || r == nil {
+		e.t.Fatal(r, err)
+	}
+	return *r
+}
+
+func (e *screenEnv) holder(id int) string {
+	e.t.Helper()
+	a, err := db.Acting(e.d, int64(id))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return a
+}
+
+// A screen change handed to the lander waits for the founder unless it is a fix with its record; his OK holds for the change he OK'd: a
+// clean rebase needs nothing, a small change after it with a record goes on by itself, and a large one comes back to him.
+func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.write("apps/web/src/new.tsx", 3)
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.commit(1)
+	if got := e.finish(1, true); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "a new file, apps/web/src/new.tsx") {
+		t.Fatalf("a new screen file: %q", got)
+	}
+	r := e.review(1)
+	if !r.Ready || r.Content == "" || r.Tip != e.git("rev-parse", "t1") || e.holder(1) != "p1" {
+		t.Fatalf("%+v", r)
+	}
+	if got := errText(e.as("", "task.ok", `"task":1,`)); got != "" {
+		t.Fatal(got)
+	}
+	if r := e.review(1); !r.OK || r.Auto || r.Judged != r.Content || e.holder(1) != e.lander {
+		t.Fatalf("the founder's OK: %+v, held by %s", r, e.holder(1))
+	}
+
+	// main moves on and the branch is rebased with no line of it changed: the OK holds, and it goes as a plain handoff.
+	e.back(1)
+	e.git("checkout", "-q", "main")
+	e.edit("go/a.go", 0, 1, "elsewhere")
+	e.git("commit", "-q", "-m", "elsewhere")
+	e.git("checkout", "-q", "t1")
+	e.git("rebase", "-q", "main")
+	if got := e.finish(1, false); !strings.HasPrefix(got, "T1 handed to") {
+		t.Fatalf("a clean rebase: %q", got)
+	}
+
+	// A small review fix over the OK'd change, with its record: an automatic OK naming the fix and the new content.
+	e.back(1)
+	e.edit("apps/web/src/a.tsx", 10, 13, "spacing")
+	e.commit(1)
+	if got := e.finish(1, false); !strings.Contains(got, "no fresh-eyes record") {
+		t.Fatalf("a fix with no record: %q", got)
+	}
+	if got := errText(e.as("", "task.ok", `"task":1,`)); got != "" {
+		t.Fatal(got)
+	}
+	e.back(1)
+	e.edit("apps/web/src/a.tsx", 20, 21, "color")
+	e.commit(1)
+	if got := e.finish(1, true); !strings.Contains(got, "with an automatic OK (a fix to a screen, 2 lines of at most 150") {
+		t.Fatalf("a small fix with its record: %q", got)
+	}
+	r = e.review(1)
+	if !r.OK || !r.Auto || r.Judged == "" || r.Judged != r.Content || r.Tip != e.git("rev-parse", "t1") || e.holder(1) != e.lander {
+		t.Fatalf("the automatic OK: %+v", r)
+	}
+	var why, fresh, request string
+	if err := e.d.QueryRow("SELECT json_extract(payload, '$.why') FROM events WHERE kind = 'task_verdict' ORDER BY id DESC LIMIT 1").Scan(&why); err != nil || why != "fix" {
+		t.Fatalf("the verdict names %q (%v)", why, err)
+	}
+	if err := e.d.QueryRow("SELECT json_extract(payload, '$.fresh_eyes'), COALESCE(json_extract(payload, '$.request'), '') FROM events "+
+		"WHERE kind = 'task_ready' ORDER BY id DESC LIMIT 1").Scan(&fresh, &request); err != nil || fresh != "A first-time user finds the badge at once." {
+		t.Fatalf("the Ready keeps the answer verbatim: %q (%v)", fresh, err)
+	}
+
+	// A large change after that comes back to the founder.
+	e.back(1)
+	e.edit("apps/web/src/a.tsx", 0, 100, "redone")
+	e.commit(1)
+	if got := e.finish(1, true); !strings.Contains(got, "is Ready for the founder") || !strings.Contains(got, "over screen_fix_lines 150") {
+		t.Fatalf("a large change after the OK: %q", got)
+	}
+	if !e.review(1).Ready {
+		t.Fatal("not Ready")
+	}
+}
+
+// Only edits of existing non-test screen files within the limit are a fix; work with no screen file is not held for the screen gate.
+func TestOnlyASmallEditOfExistingScreenFilesIsAFix(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/test/a.test.tsx", 0, 1, "kept")
+	e.commit(1)
+	if got := e.finish(1, true); !strings.Contains(got, "a test file, apps/web/test/a.test.tsx") {
+		t.Fatalf("a test-only change: %q", got)
+	}
+	e.task(2)
+	e.edit("apps/web/src/a.tsx", 0, 3, "wider")
+	e.commit(2)
+	exec(t, e.d, fmt.Sprintf("UPDATE agents SET screen_fix_lines = 4 WHERE id = %s", strings.TrimPrefix(e.worker, "a")))
+	if got := e.finish(2, true); !strings.Contains(got, "6 lines, over screen_fix_lines 4") {
+		t.Fatalf("over the agent's own limit: %q", got)
+	}
+	e.task(3)
+	e.edit("go/a.go", 0, 1, "daemon")
+	e.commit(3)
+	if got := e.finish(3, false); !strings.HasPrefix(got, "T3 handed to") {
+		t.Fatalf("daemon work: %q", got)
+	}
+	e.task(4)
+	e.edit("apps/web/src/a.tsx", 30, 31, "tidy")
+	e.edit("go/a.go", 2, 3, "too")
+	e.commit(4)
+	if got := e.finish(4, true); !strings.Contains(got, "a file outside the screens, go/a.go") {
+		t.Fatalf("screen and daemon work: %q", got)
+	}
+}
+
+// A task with the founder's turn open is not handed to the lander at all.
+func TestAHandoffToTheLanderWaitsForAnOpenFounderTurn(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("go/a.go", 0, 1, "daemon")
+	e.commit(1)
+	if got := errText(e.as(e.worker, "task.comment.add", `"task":1,"text":"merge now or after the release?","turn":"p1",`)); got != "" {
+		t.Fatal(got)
+	}
+	if got := e.finish(1, false); !strings.Contains(got, "has the founder's turn open") {
+		t.Fatalf("%q", got)
+	}
+}

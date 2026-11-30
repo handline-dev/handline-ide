@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -320,7 +321,7 @@ func taskBegin(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--checked", "--misses", "--tests"}, nil, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--checked", "--misses", "--tests", "--fresh-eyes"}, nil, nil)
 	if !ok || len(p.pos) < 2 || len(p.pos) > 3 {
 		return 0, false
 	}
@@ -365,6 +366,14 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 		if v, given := p.opt("--" + k); given {
 			params[k] = v
 		}
+	}
+	if path, given := p.opt("--fresh-eyes"); given { // the fresh-eyes answer, kept verbatim from its file
+		b, err := os.ReadFile(path)
+		if err != nil {
+			fmt.Printf("could not read %s: %v\n", path, err)
+			return 1, true
+		}
+		params["fresh_eyes"] = string(b)
 	}
 	return said(c.Write("task.handoff", params)), true
 }

@@ -86,6 +86,31 @@ func LandedDeadline(home string) int64 {
 	return LandedDeadlineS
 }
 
+// ScreenFixLinesKey is how many lines a change may change and still be a fix to a screen: one that only edits existing non-test files
+// of the screen work goes to its land_by agent with an automatic OK when its finish carries a fresh-eyes record; any other screen change
+// waits for the founder. Global and per agent; 0 sends every screen change to the founder.
+const (
+	ScreenFixLinesKey = "screen_fix_lines"
+	ScreenFixLines    = 150
+)
+
+// ScreenFixLinesOf is the agent's own screen_fix_lines (agentCfg, as Roster.Read gives it), then home's, then ScreenFixLines.
+func ScreenFixLinesOf(home string, agentCfg map[string]any) int64 {
+	for _, m := range []map[string]any{agentCfg, config(home)} {
+		switch n := m[ScreenFixLinesKey].(type) {
+		case int64:
+			if n >= 0 {
+				return n
+			}
+		case int:
+			if n >= 0 {
+				return int64(n)
+			}
+		}
+	}
+	return ScreenFixLines
+}
+
 // config is home's config.yaml, nil when it cannot be read.
 func config(home string) map[string]any {
 	b, err := os.ReadFile(paths.ConfigFile(home))

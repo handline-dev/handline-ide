@@ -103,6 +103,10 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if err != nil {
 			return nil, err
 		}
+		freshEyes, err := optText(p, "fresh_eyes")
+		if err != nil {
+			return nil, err
+		}
 		me := c.Caller.Actor()
 		said := strings.TrimSpace(textsafe.Text(note))
 		toFounder := actor.IsPerson(to) && me != actor.OwnerKey // an agent's handoff to the founder is the founder's turn, hung on the note as a comment
@@ -110,9 +114,11 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			return nil, badParam("a handoff to the founder says what they decide, and what you recommend", "note")
 		}
 		reviewFlow := team.ReviewFlow(home)
-		var works []string // the kinds of work a finish held back for the founder is, from its commits: read before the write
+		var works []string    // the kinds of work a finish held back for the founder is, from its commits: read before the write
+		var screen screenRead // and its change, when it goes to the land_by agent
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
 			works = TaskWorks(home, me, tid)
+			screen = readScreen(c.Server().DB, home, me, tid, to)
 		}
 		store := attachments.New(home)
 		files, err := store.AddFiles(c.Server().DB, home, me, false, paths) // read before the write: a video is large; one never linked is swept
@@ -126,6 +132,8 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			comment int64
 			landBy  string // a finish held back from it: Ready for the founder
 			skip    bool   // ... or not held back: its review level lets it go on without the founder
+			auto    bool   // ... or a fix to a screen with its record, or the OK'd change rebased: an automatic OK
+			notAuto string // why a screen finish is Ready for the founder
 			level   string
 			model   string
 			judged  string // the kind of work whose level judged the finish
@@ -137,7 +145,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			}
 			var err error
-			if landBy, err = readyFor(tx, tid, me, to, reviewFlow); err != nil {
+			if landBy, err = readyFor(tx, tid, me, to, reviewFlow, screen); err != nil {
 				return nil, err
 			}
 			if landBy != "" && said == "" {
@@ -145,11 +153,23 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					tid, addr.Ref(landBy)))
 			}
 			maySkip := false
+			var more []db.KV // what the Ready keeps of the change and, for a screen finish, of its record
 			if landBy != "" {
 				if model, err = team.NewRosterOn(tx, home).Model(me); err != nil {
 					return nil, err
 				}
-				if maySkip, skip, level, judged, err = skipsFounder(tx, tid, me, rep, works, model); err != nil {
+				more = changeFields(screen.change.ID, screen.change.Tip)
+				if screen.screen { // review levels do not judge screen work: only a fix with its record goes on without the founder
+					judged = db.WorkScreen
+					if auto, notAuto, err = screenAuto(tx, tid, screen, freshEyes, files); err != nil {
+						return nil, err
+					}
+					sf, err := screenFields(tx, tid, screen, freshEyes)
+					if err != nil {
+						return nil, err
+					}
+					more = append(more, sf...)
+				} else if maySkip, skip, level, judged, err = skipsFounder(tx, tid, me, rep, works, model); err != nil {
 					return nil, err
 				}
 			}
@@ -170,16 +190,20 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					return nil, err
 				}
 				switch {
-				case skip:
-					if err = db.AddReady(tx, tid, me, landBy, comment, rep.fields(true, works, model, judged)...); err == nil {
-						err = db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0)
+				case skip || auto:
+					why, kv := fmt.Sprintf("review level %s", level), []db.KV(nil)
+					if auto {
+						why, kv = autoWhy(screen), []db.KV{{K: "why", V: "fix"}}
+					}
+					if err = db.AddReady(tx, tid, me, landBy, comment, append(rep.fields(skip, works, model, judged), more...)...); err == nil {
+						err = db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0, append(kv, changeFields(screen.change.ID, screen.change.Tip)...)...)
 					}
 					if err == nil {
-						h, asked, err = handOff(tx, tell, tid, me, landBy, fmt.Sprintf("OK without the founder (review level %s). %s", level, said), agents, false)
+						h, asked, err = handOff(tx, tell, tid, me, landBy, fmt.Sprintf("OK without the founder (%s). %s", why, said), agents, false)
 					}
 				default:
 					if h, asked, err = pushTurn(tx, tell, tid, me, actor.OwnerKey, said, comment, "", ""); err == nil && landBy != "" && asked.OK && !asked.Reask {
-						err = db.AddReady(tx, tid, me, landBy, comment, rep.fields(maySkip, works, model, judged)...)
+						err = db.AddReady(tx, tid, me, landBy, comment, append(rep.fields(maySkip, works, model, judged), more...)...)
 					}
 				}
 			} else {
@@ -197,7 +221,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			}
 			if !asked.OK {
-				if skip { // all of it rolls back, the automatic OK too: the task stays the worker's, its finish to be tried again
+				if skip || auto { // all of it rolls back, the automatic OK too: the task stays the worker's, its finish to be tried again
 					return nil, refusal(asked.Msg)
 				}
 				return nil, &rpc.CommitThen{Err: refusal(asked.Msg)}
@@ -210,8 +234,15 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				msg = fmt.Sprintf("T%d goes to %s without the founder (your review level is %s); the founder can still Redo it", tid, addr.Ref(landBy), level)
 				return accepted(msg, nil), nil
 			}
+			if auto {
+				msg = fmt.Sprintf("T%d goes to %s with an automatic OK (%s); the founder can still Redo it", tid, addr.Ref(landBy), autoWhy(screen))
+				return accepted(msg, nil), nil
+			}
 			if landBy != "" {
 				msg = fmt.Sprintf("T%d is Ready for the founder (comment %d): \"OK, merge\" hands it to %s, \"Redo\" sends it back to you", tid, comment, addr.Ref(landBy))
+				if notAuto != "" {
+					msg += "; it waits for them: " + notAuto
+				}
 				return accepted(msg, nil), nil
 			}
 			return accepted(fmt.Sprintf("T%d handed to %s: %s", tid, addr.Ref(to), msg), nil), nil

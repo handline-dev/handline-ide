@@ -60,7 +60,7 @@ var settingKinds = map[string]string{"park_timeout_s": int0, "handoff_note": fla
 	"ignore_cache_expiry": flag_, "dev_mode": flag_, "bg_notice_s": int1, "bg_grace_s": int1, "bg_check_s": int1, "notice_digest_s": int1,
 	"input_hold_idle_s": int1, handoff.PromptKey: line, settings.MoveBackgroundWaitKey: int0,
 	settings.BlockerAlarmKey: flag_, settings.BlockerAlarmHoldKey: int1, settings.BlockerAlarmOpenerKey: int1, settings.ReviewFlowKey: flag_,
-	team.LandedDeadlineKey: int1,
+	team.LandedDeadlineKey: int1, team.ScreenFixLinesKey: int0,
 	"push_prompt_asked":    flag_, "push_task_done": flag_, "push_stall": flag_, "push_account_out": flag_,
 	"push_only_away": flag_, "push_sound": flag_,
 	keepawake.Key: awake, housekeeping.OrphansKey: reaper,
@@ -79,7 +79,7 @@ var settingKinds = map[string]string{"park_timeout_s": int0, "handoff_note": fla
 var perAgent = map[string]bool{"park_timeout_s": true, "ignore_cache_expiry": true, "bg_notice_s": true, "bg_grace_s": true, "bg_check_s": true,
 	"notice_digest_s": true, handoff.PromptKey: true, usage.SplitKey: true, screen.BlockKey: true, settings.MoveBackgroundWaitKey: true,
 	settings.CompactAtTaskEndKey: true, settings.CompactNowStopsKey: true, settings.NoSilenceReminderKey: true, settings.RestartReclaimedKey: true,
-	settings.FreshAfterTaskKey: true, settings.LeanPromptKey: true}
+	settings.FreshAfterTaskKey: true, settings.LeanPromptKey: true, team.ScreenFixLinesKey: true}
 
 // joinLines is a handoff prompt as one line: the line breaks typed in the box become one space, and the ends are trimmed.
 func joinLines(s string) string {

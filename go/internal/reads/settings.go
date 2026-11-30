@@ -29,7 +29,8 @@ import (
 
 // perAgent is rpc_settings.PER_AGENT: the settings an agent's row may override.
 var perAgent = []string{"park_timeout_s", "ignore_cache_expiry", "bg_notice_s", "bg_grace_s", "bg_check_s", "notice_digest_s", handoff.PromptKey, usage.SplitKey, screen.BlockKey,
-	settings.MoveBackgroundWaitKey, settings.CompactAtTaskEndKey, settings.CompactNowStopsKey, settings.NoSilenceReminderKey, settings.RestartReclaimedKey, settings.FreshAfterTaskKey, settings.LeanPromptKey}
+	settings.MoveBackgroundWaitKey, settings.CompactAtTaskEndKey, settings.CompactNowStopsKey, settings.NoSilenceReminderKey, settings.RestartReclaimedKey, settings.FreshAfterTaskKey, settings.LeanPromptKey,
+	team.ScreenFixLinesKey}
 
 // hooksWanted is the events our hook is installed for: claudecode.Wanted, which a test keeps equal.
 var hooksWanted = []string{"SessionStart", "SessionEnd", "Stop", "StopFailure", "SubagentStop", "PostCompact", "UserPromptSubmit",
@@ -132,6 +133,7 @@ func (e *Env) settingsValues() map[string]any {
 		settings.BlockerAlarmOpenerKey: s.ConfigSeconds(settings.BlockerAlarmOpenerKey, settings.BlockerAlarmOpenerS),
 		settings.ReviewFlowKey:         s.ReviewFlow(),
 		team.LandedDeadlineKey:         team.LandedDeadline(e.Home),
+		team.ScreenFixLinesKey:         team.ScreenFixLinesOf(e.Home, nil),
 		handoff.PromptKey:              handoffPrompt(s.TextSetting("", handoff.PromptKey)),
 		// Whether each notifications event raises a notice on the founder's devices; the event is on the topic either way.
 		"push_prompt_asked": s.Flag("push_prompt_asked", true), "push_task_done": s.Flag("push_task_done", true),

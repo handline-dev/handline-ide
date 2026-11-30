@@ -829,7 +829,7 @@ export interface TasksMethods {
   to: Who;
   /** Markdown. It may name images (x-attachments, texts); they are the task's while it is open. */
   note?: string;
-  /** As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a story's sub-task finished (Ready); on any other handoff they are bad_request (field files). */
+  /** As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task, screen work, or with review_flow a task that serves the founder); on any other handoff they are bad_request (field files). */
   files?: string[];
   /** A story's sub-task finished: the lessons the fresh check was given and found kept (lessons.list), in a line. With misses empty and tests pass, it may go on without the founder at the agent's review level (agent.review). */
   checked?: string;
@@ -837,6 +837,8 @@ export interface TasksMethods {
   misses?: string;
   /** Whether the tests passed; only pass may skip the founder. */
   tests?: "pass" | "fail";
+  /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic OK; the daemon reads the change from the branch itself and adds the founder's request words. */
+  fresh_eyes?: string;
   request_id: RequestId;
 }; result: Accepted };
   "task.turn.pop": { params: {

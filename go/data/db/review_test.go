@@ -38,14 +38,56 @@ func TestATaskServesTheFounderThroughItsRequestOrAParent(t *testing.T) {
 		flow bool
 		want bool
 	}{{3, false, false}, {3, true, true}, {5, true, false}, {6, false, true}} {
-		if got, err := ReadyDue(q, c.tid, c.flow); err != nil || got != c.want {
+		if got, err := ReadyDue(q, c.tid, c.flow, false, ""); err != nil || got != c.want {
 			t.Errorf("T%d Ready due with the flow %v: %v, want %v (%v)", c.tid, c.flow, got, c.want, err)
 		}
 	}
 	if err := AddVerdict(q, 3, "p1", VerdictOK, 0); err != nil {
 		t.Fatal(err)
 	}
-	if due, _ := ReadyDue(q, 3, true); due {
+	if due, _ := ReadyDue(q, 3, true, false, ""); due {
 		t.Error("an OK task is Ready due again")
+	}
+	// Screen work is due whoever asked for it; an OK holds only for the change it was given for.
+	if due, _ := ReadyDue(q, 5, false, true, "c1"); !due {
+		t.Error("an agent's own screen change is not due")
+	}
+	if err := AddVerdict(q, 5, AutoVerdictBy, VerdictOK, 0, KV{"content", "c1"}, KV{"tip", "s1"}); err != nil {
+		t.Fatal(err)
+	}
+	for content, want := range map[string]bool{"c1": false, "c2": true, "": false} {
+		if due, _ := ReadyDue(q, 5, false, true, content); due != want {
+			t.Errorf("after an OK of c1, %q due %v, want %v", content, due, want)
+		}
+	}
+	if due, _ := ReadyDue(q, 3, true, true, "c1"); !due {
+		t.Error("an OK given for no change read covers a change read later")
+	}
+}
+
+// A Ready carries the founder's own words of the request its task serves: the brief he wrote and his comments on its tasks, nobody else's.
+func TestRequestWordsAreTheFoundersOwnOnTheRequestTree(t *testing.T) {
+	q := open(t)
+	if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, request, parent_task) VALUES(1, 't', 'a1', 'p1', 1, 1, NULL), " +
+		"(2, 't', 'a2', 'a1', 1, 1, 1), (3, 't', 'a2', 'a2', 1, NULL, NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	brief, err := AddRequest(q, NewRequest{Requester: "p1", Target: "a1", Body: "make the badge red", Kind: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("INSERT INTO task_requests(task_id, request_id) VALUES(1, ?)", brief); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]any{{2, "p1"}, {2, "a1"}, {3, "p1"}} {
+		if _, err := AddComment(q, int64(c[0].(int)), c[1].(string), c[1].(string)+" says"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := RequestWords(q, 2); err != nil || got != "make the badge red\n\np1 says" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if got, err := RequestWords(q, 3); err != nil || got != "" {
+		t.Fatalf("a task of no request: %q %v", got, err)
 	}
 }

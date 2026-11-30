@@ -102,6 +102,7 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `host_active_cap`, `load_per_core_pct`, `ram_free_min_pct` | 0 (off) | Machine limits on a new session: agents mid-turn, 1-minute load per core, free memory. |
 | `disk_free_min_gb` | 0 | Free disk under which the founder is warned; 0 warns at 10 GB. |
 | `review_flow` | off | A finished task that serves the founder is Ready for their look (see Review below). |
+| `screen_fix_lines` | 150 | Per agent. How many lines a screen change may change and still be a fix that goes on without the founder (see Review below). 0 sends every screen change to the founder. |
 | `landed_deadline_s` | 604800 | How long a gate that waits for a pull request to land (`hl task wait --until landed`) watches when no time box is given, before it times out and its task goes back to its holder. A week, where any other gate's is a day: a review can take days. Not in the Settings page: set it in `config.yaml` or with `settings.set`. |
 | `agents_memory_max_gb` | 0 (off) | Over this much agent memory the longest-idle sessions close. |
 | `worktree_remove_on_sleep` | off | A closed agent's worktree is deleted after its tracked changes are committed on its branch; untracked files keep it. Its next wake makes it again at the same path and resumes. |
@@ -123,6 +124,15 @@ tasks come to the founder is set per agent and kind of work (`agent.review_set`)
 schema), screen (`apps/`, `packages/`), docs (`docs/`, `*.md`, or only deletions) and daemon (the rest). Contract work
 always stays at every. After 10 first-look OKs in a row at a level the founder is offered the next level down; only the
 founder lowers a level, and a Redo puts every kind of that task back to every.
+
+Screen work is not judged by levels. A finish handed to the land_by agent whose change has screen work waits for an OK,
+whoever asked for it. The daemon reads the change from the task's newest branch in the repo, against its merge base, and
+keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most `screen_fix_lines`
+lines, goes on with an automatic OK when the finish carries its fresh-eyes record: the before and after pictures as
+files and the fresh-eyes answer verbatim (`hl task handoff ... --attach before.png --attach after.png --fresh-eyes FILE`).
+Anything else is Ready for the founder. An OK holds only for the change it was given for: a clean rebase keeps it, and a
+later change is judged as a fix over the change OK'd. A task with the founder's turn open is not handed to the land_by
+agent at all.
 
 ## Shared settings
 

@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/handline/handline/go/kit/actor"
 )
@@ -34,6 +35,9 @@ type Review struct {
 	OK, Auto bool
 	// By is who made the newest Ready: the agent that finished it, whose review level and record it counts in.
 	By string
+	// Content and Tip are the change the newest Ready was made for (gitrun.Change: its id and the commit it ends at), "" when none was read;
+	// Judged and JudgedTip the same of the newest verdict, which holds only for that change.
+	Content, Tip, Judged, JudgedTip string
 }
 
 // TaskReview is how the task stands with the founder, nil when it was never Ready.
@@ -43,7 +47,8 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 		return nil, err
 	}
 	last := ready[len(ready)-1]
-	r := &Review{LandBy: payloadStr(last.payload, "land_by"), Comment: payloadNum(last.payload, "comment"), At: last.at, By: last.agent}
+	r := &Review{LandBy: payloadStr(last.payload, "land_by"), Comment: payloadNum(last.payload, "comment"), At: last.at, By: last.agent,
+		Content: payloadStr(last.payload, "content"), Tip: payloadStr(last.payload, "tip")}
 	verdicts, err := taskEvents(q, VerdictKind, tid)
 	if err != nil {
 		return nil, err
@@ -54,6 +59,7 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 			r.Redo++
 		}
 		r.OK, r.Auto, newest = payloadStr(v.payload, "verdict") == VerdictOK, v.agent == AutoVerdictBy, v.id
+		r.Judged, r.JudgedTip = payloadStr(v.payload, "content"), payloadStr(v.payload, "tip")
 	}
 	if last.id > newest {
 		turns, err := Turns(q, tid)
@@ -77,23 +83,28 @@ func ServesFounder(q Q, tid int64) (bool, error) {
 	return yes, err
 }
 
-// ReadyDue is whether a finish of the task goes to the founder first: it was opened as a draft (a story's sub-task), or, with the review
-// flow on, it serves the founder; and the founder has not said OK since it was last sent back.
-func ReadyDue(q Q, tid int64, reviewFlow bool) (bool, error) {
-	due, err := OpenedAsDraft(q, tid)
+// ReadyDue is whether a finish of the task goes to the founder first: its change has screen work, it was opened as a draft (a story's
+// sub-task), or, with the review flow on, it serves the founder; and no OK holds for it. An OK holds until the task is sent back, and
+// only for the change it was given for: content, the change read now, is another ("" when none was read, which the OK still covers).
+func ReadyDue(q Q, tid int64, reviewFlow, screen bool, content string) (bool, error) {
+	due := screen
+	var err error
+	if !due {
+		due, err = OpenedAsDraft(q, tid)
+	}
 	if err == nil && !due && reviewFlow {
 		due, err = ServesFounder(q, tid)
 	}
 	if err != nil || !due {
 		return false, err
 	}
-	var verdict string
-	err = q.QueryRow("SELECT COALESCE(json_extract(payload, '$.verdict'), '') FROM events WHERE kind = ? AND "+eventTask+" = ? ORDER BY id DESC LIMIT 1",
-		VerdictKind, tid).Scan(&verdict)
+	var verdict, judged string
+	err = q.QueryRow("SELECT COALESCE(json_extract(payload, '$.verdict'), ''), COALESCE(json_extract(payload, '$.content'), '') FROM events "+
+		"WHERE kind = ? AND "+eventTask+" = ? ORDER BY id DESC LIMIT 1", VerdictKind, tid).Scan(&verdict, &judged)
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil
 	}
-	return verdict != VerdictOK, err
+	return verdict != VerdictOK || content != "" && judged != content, err
 }
 
 // AddReady records that the task is Ready for the founder, by its assignee, waiting to go to landBy, its result in comment `comment`; more
@@ -113,12 +124,14 @@ func MaySkipCount(q Q, agent, work, model string, after int64) (int, error) {
 	return n, err
 }
 
-// AddVerdict records the founder's verdict on a Ready task: VerdictOK, or VerdictRedo with its note's comment.
-func AddVerdict(q Q, tid int64, by, verdict string, comment int64) error {
+// AddVerdict records the founder's verdict on a Ready task: VerdictOK, or VerdictRedo with its note's comment; more is what it was
+// given for (the change's content and tip).
+func AddVerdict(q Q, tid int64, by, verdict string, comment int64, more ...KV) error {
 	payload := []KV{{"task_id", tid}, {"verdict", verdict}}
 	if comment != 0 {
 		payload = append(payload, KV{"comment", comment})
 	}
+	payload = append(payload, more...)
 	_, err := AddEvent(q, by, VerdictKind, payload...)
 	return err
 }
@@ -140,4 +153,42 @@ func ReadyWorks(q Q, tid int64) ([]string, error) {
 		works = append(works, w)
 	}
 	return works, rows.Err()
+}
+
+// requestWordsMax is how much of the founder's words a Ready keeps.
+const requestWordsMax = 8000
+
+// RequestWords are the founder's own words of the request task tid serves, oldest first: the request's brief when the founder wrote it,
+// the message it began from, and the founder's comments on every task of it; "" for a task that serves none.
+func RequestWords(q Q, tid int64) (string, error) {
+	var req sql.NullInt64
+	if err := q.QueryRow("SELECT request FROM tasks WHERE id = ?", tid).Scan(&req); err != nil || !req.Valid {
+		if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
+		return "", err
+	}
+	rows, err := q.Query("SELECT body FROM ("+
+		"SELECT 0 AS k, l.rowid AS n, r.body FROM task_requests l JOIN requests r ON r.id = l.request_id WHERE l.task_id = ?1 AND r.requester = ?2 "+
+		"AND l.rowid = (SELECT MIN(rowid) FROM task_requests WHERE task_id = ?1) "+
+		"UNION ALL SELECT 1, r.id, r.body FROM tasks t JOIN requests r ON r.id = t.turn_origin WHERE t.id = ?1 AND r.requester = ?2 "+
+		"UNION ALL SELECT 2, c.id, c.body FROM task_comments c JOIN tasks t ON t.id = c.task_id WHERE t.request = ?1 AND c.author = ?2"+
+		") WHERE COALESCE(body, '') != '' ORDER BY k, n", req.Int64, actor.OwnerKey)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var parts []string
+	for rows.Next() {
+		var b string
+		if err := rows.Scan(&b); err != nil {
+			return "", err
+		}
+		parts = append(parts, strings.TrimSpace(b))
+	}
+	words := strings.Join(parts, "\n\n")
+	if len(words) > requestWordsMax {
+		words = strings.ToValidUTF8(words[:requestWordsMax], "") + "…"
+	}
+	return words, rows.Err()
 }

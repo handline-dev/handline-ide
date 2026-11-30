@@ -3678,7 +3678,7 @@
       "items": {
        "type": "string"
       },
-      "description": "As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a story's sub-task finished (Ready); on any other handoff they are bad_request (field files)."
+      "description": "As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task, screen work, or with review_flow a task that serves the founder); on any other handoff they are bad_request (field files)."
      }
     },
     {
@@ -3707,6 +3707,14 @@
        "fail"
       ],
       "description": "Whether the tests passed; only pass may skip the founder."
+     }
+    },
+    {
+     "name": "fresh_eyes",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic OK; the daemon reads the change from the branch itself and adds the founder's request words."
      }
     },
     {

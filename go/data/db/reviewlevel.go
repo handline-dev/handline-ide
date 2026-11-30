@@ -52,6 +52,17 @@ func WorkOf(p string) string {
 	return WorkDaemon
 }
 
+// TestPath is whether the file at p is a test: under a test folder, or named as one (x_test.go, x.test.ts, x.spec.tsx).
+func TestPath(p string) bool {
+	for _, d := range strings.Split(path.Dir(p), "/") {
+		if d == "test" || d == "tests" || d == "__tests__" || d == "testdata" {
+			return true
+		}
+	}
+	base := path.Base(p)
+	return strings.HasSuffix(strings.TrimSuffix(base, path.Ext(base)), "_test") || strings.Contains(base, ".test.") || strings.Contains(base, ".spec.")
+}
+
 // WorksOf are the kinds of work a task that changed files is, in Works order: docs alone for only deletions outside contract and data,
 // none for no files.
 func WorksOf(files []gitrun.TaskFile) []string {

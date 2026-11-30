@@ -18,8 +18,9 @@ import (
 
 // readyFor is the land_by agent an agent's handoff of task tid to `to` is held back from, as a Ready for the founder; "" for a handoff
 // that goes as asked. The land_by is the one of the task's owner's workspace, whoever hands it on, and only the agent working the task
-// finishes it so. An agent's handoff of a task that is Ready now is refused: only the founder's verdict moves it on.
-func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool) (string, error) {
+// finishes it so. An agent's handoff of a task that is Ready now is refused: only the founder's verdict moves it on; so is its handoff to
+// the land_by agent while the founder has a turn open on it. s is the task's change as read before (readScreen).
+func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool, s screenRead) (string, error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil || actor.IsPerson(by) {
 		return "", err // no task: handOff refuses it
@@ -32,25 +33,32 @@ func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool) (string, er
 	if actor.IsPerson(to) {
 		return "", nil
 	}
-	rules, _, err := team.AgentRules(tx, t.Owner)
+	if !goesToLandBy(tx, tid, to) {
+		return "", nil
+	}
+	landBy, err := landByOf(tx, tid)
 	if err != nil {
 		return "", err
 	}
-	landBy := false
-	for _, r := range rules {
-		landBy = landBy || r.Key == team.RuleLandBy && r.Value == to
-	}
-	if !landBy {
-		return "", nil
-	}
-	if due, err := db.ReadyDue(tx, tid, reviewFlow); err != nil || !due {
+	turns, err := db.Turns(tx, tid)
+	if err != nil {
 		return "", err
+	}
+	for _, u := range turns {
+		if actor.IsPerson(u.Agent) {
+			return "", refusal(fmt.Sprintf("T%d has the founder's turn open: it goes to %s once they answer it", tid, addr.Ref(to)))
+		}
+	}
+	if !s.unread {
+		if due, err := db.ReadyDue(tx, tid, reviewFlow, s.screen, s.change.ID); err != nil || !due {
+			return "", err
+		}
 	}
 	if t.Acting != by {
 		return "", refusal(fmt.Sprintf("T%d goes to the founder before %s: %s, who works it, finishes it",
 			tid, addr.Ref(to), addr.Ref(t.Acting)))
 	}
-	return to, nil
+	return landBy, nil
 }
 
 // readyNow is whether task tid is open and Ready for the founder now.
@@ -111,10 +119,10 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if _, _, _, err := db.PopTurn(tx, tid, me, db.TurnPass, "", 0, 0); err != nil {
 				return nil, err
 			}
-			if err := db.AddVerdict(tx, tid, me, db.VerdictOK, 0); err != nil {
+			if err := db.AddVerdict(tx, tid, me, db.VerdictOK, 0, changeFields(r.Content, r.Tip)...); err != nil {
 				return nil, err
 			}
-			if h, asked, err = handOff(tx, tell, tid, me, r.LandBy, "OK, merge (the founder). "+result, paths.ListAgents(home), false); err != nil {
+			if h, asked, err = handOff(tx, tell, tid, me, r.LandBy, okNote(r)+result, paths.ListAgents(home), false); err != nil {
 				return nil, err
 			}
 			if !asked.OK { // all of it rolls back: the task stays Ready
