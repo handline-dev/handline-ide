@@ -17,15 +17,17 @@ type priceEntry struct {
 
 // InputPrices is the list price of input tokens in USD per million, by model pattern, the first that matches wins.
 var InputPrices = []priceEntry{
-	{"fable-5-1", 10}, {"mythos-5-1", 10}, {"fable", 10}, {"mythos", 10},
-	{"opus-5-5", 4}, {"opus", 5}, {"sonnet-5", 2}, {"sonnet", 3}, {"haiku", 1},
+	{"fable-5-2", 8}, {"mythos-5-2", 8}, {"fable-5-1", 10}, {"mythos-5-1", 10}, {"fable", 10}, {"mythos", 10},
+	{"opus-5-5", 4}, {"opus", 5}, {"sonnet-5-5", 2}, {"sonnet-5", 2}, {"sonnet", 3}, {"haiku", 1},
 }
 
 // DefaultPattern prices a model that matches none.
 const DefaultPattern = "sonnet"
 
 // CacheReadMult is a cache read as a multiple of the input price where it is not 0.1x.
-var CacheReadMult = map[string]float64{"opus-5-5": 0.05, "fable-5-1": 0.025, "mythos-5-1": 0.025}
+var CacheReadMult = map[string]float64{
+	"opus-5-5": 0.05, "sonnet-5-5": 0.05, "fable-5-2": 0.025, "mythos-5-2": 0.025, "fable-5-1": 0.025, "mythos-5-1": 0.025,
+}
 
 // Kinds in the order token_calls keeps them, with their multiple of the model's input price.
 var kindMult = []struct {
@@ -46,15 +48,30 @@ type Tokens struct {
 // CacheHourMult is what a cache write held for an hour costs, as a multiple of the input price; a 5-minute one costs the cc multiple.
 const CacheHourMult = 2.0
 
-// PatternOf is the first pattern of table that model contains, else the default one.
+// PatternOf is the first pattern of table that model contains, not followed by a digit (a dated fable-5-2025... is not fable-5-2), else the default one.
 func PatternOf(model string, table []priceEntry) string {
 	m := strings.ToLower(model)
 	for _, p := range table {
-		if strings.Contains(m, p.Pattern) {
+		if containsWhole(m, p.Pattern) {
 			return p.Pattern
 		}
 	}
 	return DefaultPattern
+}
+
+func containsWhole(s, pat string) bool {
+	for i := strings.Index(s, pat); i >= 0; {
+		end := i + len(pat)
+		if end == len(s) || s[end] < '0' || s[end] > '9' {
+			return true
+		}
+		j := strings.Index(s[i+1:], pat)
+		if j < 0 {
+			return false
+		}
+		i += 1 + j
+	}
+	return false
 }
 
 // PricesFromConfig is InputPrices with config.yaml's token_prices laid over it. A pattern the table has takes
