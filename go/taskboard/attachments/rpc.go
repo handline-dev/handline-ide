@@ -8,12 +8,13 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// Register adds attachment.put, attachment.folder, attachment.get and attachment.remove to the server's table. A dry run keeps no
+// Register adds attachment.put, attachment.folder, attachment.get, attachment.files and attachment.remove to the server's table. A dry run keeps no
 // reply, so attachment.remove keeps none and leaves its own write event.
 func Register(srv *rpc.Server, s *Store, emit Emit) {
 	srv.Register("attachment.put", rpc.Method{Handler: s.put})
 	srv.Register("attachment.folder", rpc.Method{Handler: s.folder})
 	srv.Register("attachment.get", rpc.Method{Verbatim: true, Handler: s.get})
+	srv.Register("attachment.files", rpc.Method{Handler: s.files})
 	srv.Register("attachment.remove", rpc.Method{Unkept: true, OwnEvent: true, Handler: s.removeMethod(emit)})
 }
 
@@ -112,9 +113,38 @@ func (s *Store) get(_ *rpc.Conn, p map[string]any) (any, error) {
 			return nil, badParam("offset is where the chunk starts in the file", "offset")
 		}
 	}
-	g, err := s.Get(id, thumb, offset)
+	var g *GetOut
+	var err error
+	if v := p["path"]; v != nil {
+		rel, ok := v.(string)
+		switch {
+		case !ok:
+			return nil, badParam("path is a file's path inside the folder", "path")
+		case thumb:
+			return nil, badParam("a folder's file has no small copy: get it without thumb", "thumb")
+		}
+		g, err = s.GetFile(id, rel, offset)
+	} else {
+		g, err = s.Get(id, thumb, offset)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"mime": g.Mime, "bytes": g.Bytes, "offset": g.Start, "data": g.Data, "done": g.Done}, nil
+}
+
+func (s *Store) files(_ *rpc.Conn, p map[string]any) (any, error) {
+	id, ok := p["id"].(string)
+	if !ok || !ValidID(id) {
+		return nil, badParam("id is an attachment id", "id")
+	}
+	list, err := s.Files(id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, len(list))
+	for i, f := range list {
+		out[i] = f.Map()
+	}
+	return map[string]any{"files": out}, nil
 }

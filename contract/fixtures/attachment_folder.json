@@ -1087,6 +1087,237 @@
      }
     }
    ]
+  },
+  {
+   "name": "attachment.files.lists_a_folder_and_get_reads_one_by_path",
+   "spec": "attachment.files",
+   "about": "attachment.files lists a folder's files sorted by path with name, mime and size; attachment.get with path reads one.",
+   "as": "founder",
+   "steps": [
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "hello",
+      "params": {
+       "client": "conformance/1",
+       "protocol": 1,
+       "key": "{{founder_key}}"
+      }
+     },
+     "result": {}
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "attachment.folder",
+      "params": {
+       "name": "notes",
+       "request_id": "conf-fo-100"
+      }
+     },
+     "result": {
+      "accepted": true,
+      "attachment": {
+       "id": {
+        "$regex": "^[0-9a-f]{16}$",
+        "$save": "dir"
+       },
+       "mime": "inode/directory"
+      }
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "attachment.put",
+      "params": {
+       "name": "b.md",
+       "mime": "text/plain",
+       "bytes": 6,
+       "data": "YmV0YSEK",
+       "request_id": "conf-fo-101",
+       "folder": "{{dir}}",
+       "rel_path": "sub/b.md"
+      }
+     },
+     "result": {
+      "received": 6
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "attachment.put",
+      "params": {
+       "name": "a.md",
+       "mime": "text/plain",
+       "bytes": 6,
+       "data": "YWxwaGEK",
+       "request_id": "conf-fo-102",
+       "folder": "{{dir}}",
+       "rel_path": "a.md"
+      }
+     },
+     "result": {
+      "received": 6
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "attachment.files",
+      "params": {
+       "id": "{{dir}}"
+      }
+     },
+     "result": {
+      "files": [
+       {
+        "path": "a.md",
+        "name": "a.md",
+        "mime": "text/markdown",
+        "size": 6
+       },
+       {
+        "path": "sub/b.md",
+        "name": "b.md",
+        "mime": "text/markdown",
+        "size": 6
+       }
+      ]
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "attachment.get",
+      "params": {
+       "id": "{{dir}}",
+       "path": "sub/b.md"
+      }
+     },
+     "result": {
+      "mime": "text/markdown",
+      "bytes": 6,
+      "offset": 0,
+      "data": "YmV0YSEK",
+      "done": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "attachment.get.a_path_out_of_the_folder_is_bad_request",
+   "spec": "attachment.get",
+   "about": "A path with a .. part, or an absolute one, is bad_request, field path: nothing outside the folder is read.",
+   "as": "founder",
+   "steps": [
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "hello",
+      "params": {
+       "client": "conformance/1",
+       "protocol": 1,
+       "key": "{{founder_key}}"
+      }
+     },
+     "result": {}
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "attachment.folder",
+      "params": {
+       "name": "notes",
+       "request_id": "conf-fo-110"
+      }
+     },
+     "result": {
+      "accepted": true,
+      "attachment": {
+       "id": {
+        "$regex": "^[0-9a-f]{16}$",
+        "$save": "dir"
+       },
+       "mime": "inode/directory"
+      }
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "attachment.put",
+      "params": {
+       "name": "a.md",
+       "mime": "text/plain",
+       "bytes": 6,
+       "data": "YWxwaGEK",
+       "request_id": "conf-fo-111",
+       "folder": "{{dir}}",
+       "rel_path": "a.md"
+      }
+     },
+     "result": {
+      "received": 6
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "attachment.get",
+      "params": {
+       "id": "{{dir}}",
+       "path": "../a.md"
+      }
+     },
+     "error": {
+      "code": {
+       "$oneOf": [
+        -32600,
+        -32602
+       ]
+      },
+      "data": {
+       "code": "bad_request",
+       "field": "path"
+      }
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "attachment.get",
+      "params": {
+       "id": "{{dir}}",
+       "path": "/etc/hosts"
+      }
+     },
+     "error": {
+      "code": {
+       "$oneOf": [
+        -32600,
+        -32602
+       ]
+      },
+      "data": {
+       "code": "bad_request",
+       "field": "path"
+      }
+     }
+    }
+   ]
   }
  ]
 }

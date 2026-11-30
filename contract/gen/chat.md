@@ -17,7 +17,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `chat.seen_all` | member | yes | `request_id` | `Accepted` | `refused`, `bad_request` |  | decided: mark all read |
 | `attachment.put` | member | yes | `name`, `mime`, `bytes`, `offset?`, `upload?`, `data`, `folder?`, `rel_path?`, `request_id` | `Accepted & {upload, received, attachment}` | `refused`, `not_found`, `bad_request` | role, limit | decided: attach image |
 | `attachment.folder` | member | yes | `name`, `request_id` | `Accepted & {attachment}` | `refused`, `bad_request` | role, limit | decided: attach folder |
-| `attachment.get` | member |  | `id`, `thumb?`, `offset?` | `{mime, bytes, offset, data, done}` | `refused`, `not_found`, `bad_request` | role | not cached |
+| `attachment.get` | member |  | `id`, `path?`, `thumb?`, `offset?` | `{mime, bytes, offset, data, done}` | `refused`, `not_found`, `bad_request` | role | not cached |
+| `attachment.files` | member |  | `id` | `{files}` | `refused`, `not_found`, `bad_request` | role | not cached |
 | `attachment.remove` | owner | yes | `id`, `dry_run?`, `request_id` | `Accepted & {removed_from}` | `refused`, `not_found`, `bad_request` | role | decided: delete the photo |
 | `inbox.list` | agent |  | `unread?`, `kind?`, `agent?`, `before?`, `limit?`, `wait_s?` | `{items, more} & ReadCursor` |  |  | `inbox`, fed by inbox |
 | `inbox.queue` | agent |  | `whose?`, `all?`, `since?`, `wait_s?` | `{whose, newest, head, on_hold, history, waiting, lines, dealt}` | `refused`, `bad_request` | listing | not cached |
@@ -77,7 +78,11 @@ Open a folder attachment that attachment.put then fills file by file, for a drop
 
 ### `attachment.get`
 
-Read an attached image or a comment's file, or a small copy of an image, for drawing. See x-attachments. An id that no longer exists (never put, or kept past its time) is not_found.
+Read an attached image, a comment's file or a file inside a folder, or a small copy of an image, for drawing. See x-attachments. An id that no longer exists (never put, or kept past its time) is not_found. path reads one file of a folder: a path with an empty, . or .. part, a leading /, or a part that is a link is bad_request, field path, so nothing outside the folder is read; path on an attachment that is not a folder, or naming a directory, is bad_request, field path; thumb with path is bad_request, field thumb; a path the folder does not hold is not_found, what attachment. A folder file's mime is by its ending, else by its first bytes.
+
+### `attachment.files`
+
+List the files of a folder attachment. See x-attachments, folders. An attachment that is not a folder is bad_request, field id; one that no longer exists is not_found. Each file is read with attachment.get and path.
 
 ### `attachment.remove`
 

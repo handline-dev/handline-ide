@@ -430,6 +430,8 @@ export interface ChatMethods {
   } };
   "attachment.get": { params: {
   id: AttachmentId;
+  /** For a folder (mime inode/directory): the path of one of its files, as attachment.files lists it. Without it a folder is bad_request, field id. */
+  path?: string;
   /** A copy with its longest side at most 320 px, as PNG or JPEG, in one reply (at most 256 KiB). Default false. */
   thumb?: boolean;
   /** Where to read the original from. Default 0. Not with thumb. */
@@ -444,6 +446,21 @@ export interface ChatMethods {
     data: string;
     /** True when this reply reaches the end. */
     done: boolean;
+  } };
+  "attachment.files": { params: {
+  id: AttachmentId;
+}; result: {
+    /** Every file of the folder, sorted by path; a directory or a link is not listed. */
+    files: {
+      /** Its path inside the folder, parts between /; attachment.get takes it as path. */
+      path: string;
+      /** The last part of path. */
+      name: string;
+      /** By its ending, else by its first bytes; application/octet-stream when neither says. */
+      mime: string;
+      /** Bytes. */
+      size: number;
+    }[];
   } };
   "attachment.remove": { params: {
   id: AttachmentId;
@@ -618,6 +635,7 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
   "attachment.put": { role: "member", callers: null, write: true, since: 1 },
   "attachment.folder": { role: "member", callers: null, write: true, since: 1 },
   "attachment.get": { role: "member", callers: null, write: false, since: 1 },
+  "attachment.files": { role: "member", callers: null, write: false, since: 1 },
   "attachment.remove": { role: "owner", callers: null, write: true, since: 1 },
   "inbox.list": { role: "agent", callers: null, write: false, since: 1 },
   "inbox.queue": { role: "agent", callers: null, write: false, since: 1 },
@@ -629,13 +647,14 @@ export const CHAT_METHODS: { [K in keyof ChatMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CHAT_APP_CACHE: { [K in "chat.messages" | "chat.transcript" | "chat.locate" | "chat.step" | "chat.search" | "attachment.get" | "attachment.files" | "inbox.list" | "inbox.queue" | "inbox.get" | "request.read"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "chat.messages": {"resource": "chat-messages", "feed": "chat"},
   "chat.transcript": {"resource": "chat-transcript", "id": "agent", "feed": "chat"},
   "chat.locate": {"resource": "chat-locate", "feed": null},
   "chat.step": {"resource": "chat-step", "id": "item", "feed": null},
   "chat.search": {"resource": "chat-search", "feed": null},
   "attachment.get": false,
+  "attachment.files": false,
   "inbox.list": {"resource": "inbox", "feed": "inbox"},
   "inbox.queue": false,
   "inbox.get": {"resource": "inbox-item", "id": "id", "feed": "inbox"},

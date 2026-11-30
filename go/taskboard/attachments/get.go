@@ -34,7 +34,7 @@ func (s *Store) Get(id string, thumb bool, offset int64) (*GetOut, error) {
 		return nil, err
 	}
 	if info.IsFolder() {
-		return nil, badParam("a folder has no bytes to get: its files are on the daemon's machine", "id")
+		return nil, badParam("a folder has no bytes to get: attachment.files lists its files, each read with path", "id")
 	}
 	path, mime := s.Path(info), info.Mime
 	if thumb {
@@ -47,6 +47,11 @@ func (s *Store) Get(id string, thumb bool, offset int64) (*GetOut, error) {
 		return nil, unknownImage(id)
 	}
 	defer f.Close()
+	return chunkOf(f, mime, offset)
+}
+
+// chunkOf reads at most MaxChunk of f from offset.
+func chunkOf(f *os.File, mime string, offset int64) (*GetOut, error) {
 	st, err := f.Stat()
 	if err != nil {
 		return nil, err
