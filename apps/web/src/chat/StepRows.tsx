@@ -1,4 +1,5 @@
 import type { TranscriptItem } from '@handline/client';
+import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { fileOf } from '#src/layout/kinds.tsx';
@@ -124,8 +125,7 @@ function StepRow({ i, kids, under }: { i: TranscriptItem; kids: TranscriptItem[]
         <>
           {i.running && <span aria-hidden className="size-2 shrink-0 self-center rounded-full bg-warning" />}
           <span className="min-w-0 truncate">{i.description || (thinking ? 'Thought' : stepLine(i))}</span>
-          {!!i.added && <span className="shrink-0 text-success tabular-nums">+{i.added}</span>}
-          {!!i.removed && <span className="shrink-0 text-danger tabular-nums">−{i.removed}</span>}
+          <DiffCount added={i.added} deleted={i.removed} />
           {meta && <span className="shrink-0 tabular-nums">{meta}</span>}
           {has && <ChevronRight size={14} className={`shrink-0 self-center transition-transform ${open ? 'rotate-90' : ''}`} />}
         </>

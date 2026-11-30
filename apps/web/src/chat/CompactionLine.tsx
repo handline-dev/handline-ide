@@ -1,4 +1,5 @@
 import { Ago } from '#src/ui/Ago.tsx';
+import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { motion } from 'framer-motion';
 import { ChevronRight, Clock, FileText, FoldVertical, RotateCw } from 'lucide-react';
@@ -170,8 +171,7 @@ function PartLines({ l, at, close }: { l: LineChange; at: string; close: () => v
       <div className="flex items-center gap-2 border-b border-border bg-hover/40 px-3 py-1.5 text-xs">
         <FileText size={13} className="shrink-0 text-muted" />
         <span className="min-w-0 flex-1 truncate font-mono text-fg">{l.part}</span>
-        <span className="font-mono text-success">+{l.added.length}</span>
-        <span className="font-mono text-danger">−{l.removed.length}</span>
+        <DiffCount added={l.added.length} deleted={l.removed.length} />
       </div>
       <pre className="max-h-96 overflow-auto py-1 font-mono text-xs leading-5 whitespace-pre-wrap">
         {shown.map((r, i) => (

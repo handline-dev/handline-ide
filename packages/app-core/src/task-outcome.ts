@@ -36,7 +36,8 @@ export function taskOutcome(evidence: string | null | undefined, title: string |
     verdict: v?.verdict ?? null,
     rest: v ? v.rest : e,
     pr: prNumber(e) ?? prNumber(t),
-    sha: new RegExp(SHA).exec(e)?.[1] ?? null,
+    // "@<sha>" in a verdict line, or a done whose whole evidence is the commit (the land_by agent's done).
+    sha: new RegExp(SHA).exec(e)?.[1] ?? /^((?=[0-9]*[a-f])[0-9a-f]{7,40})$/.exec(e)?.[1] ?? null,
     live: /^(?:UX live|Web half)\b/.test(e) || /^(?:live[- ]check|re-?check)\b/i.test(t),
   };
 }

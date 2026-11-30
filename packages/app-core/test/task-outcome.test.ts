@@ -47,3 +47,9 @@ test('anything else has no verdict, as merge_ready.py does not take it as a pass
   assert.equal(taskOutcome('PASS @8488680c0 PR #893 menu order is right', null).rest, 'menu order is right');
   assert.deepEqual(taskOutcome(null, null), { verdict: null, pr: null, sha: null, live: false, rest: '' });
 });
+
+test('a done whose whole evidence is a commit id names that commit; a word with hex in it does not', () => {
+  assert.equal(taskOutcome('cb3d90b5f668b6917338f428077c6178b3a147e0', 'x').sha, 'cb3d90b5f668b6917338f428077c6178b3a147e0');
+  assert.equal(taskOutcome('deadbeef cafe', 'x').sha, null);
+  assert.equal(taskOutcome('1234567', 'x').sha, null);
+});

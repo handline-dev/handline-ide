@@ -1,10 +1,11 @@
 import type { Methods } from '@handline/client';
+import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { count } from '#src/format/count.ts';
 // A task's code: its commits with All changes first, and the files of what is picked, each opening its diff in the look of the agent's
 // Changes. In a tab of its own (code:<id>, CodeTab) and in a story sub-task's Code tab; the task's change size opens the tab (ChangeSize).
 // A line or a file takes a comment; the comments wait as drafts of the task, on every view of its code, and go out once (CommentBar).
 import { useRead } from '@handline/app-data';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { diffFiles } from '@handline/app-core';
 import { TaskCommentBar } from '#src/changes/CommentBar.tsx';
 import { Elsewhere, File, noted } from '#src/changes/DiffFile.tsx';
@@ -27,11 +28,7 @@ const sum = (rows: { added: number; deleted: number }[]) => ({
 });
 
 function Lines({ added, deleted }: { added: number; deleted: number }) {
-  return (
-    <span className="shrink-0 text-xs tabular-nums">
-      <span className="text-success">+{added}</span> <span className="text-danger">−{deleted}</span>
-    </span>
-  );
+  return <DiffCount added={added} deleted={deleted} />;
 }
 
 /** The task's change size, "+280 −72 · 26 files", which opens its Code tab by the app's one scheme; nothing while it has no commits. */
@@ -47,7 +44,7 @@ export function ChangeSize({ task }: { task: number }) {
       title="Open its code"
       className="self-start rounded-sm text-sm text-muted hover:bg-hover/30 hover:text-fg"
     >
-      <span className="text-success">+{added}</span> <span className="text-danger">−{deleted}</span> · {count(all.files.length, 'file')}
+      <DiffCount added={added} deleted={deleted} /> {count(all.files.length, 'file')}
     </button>
   );
 }
@@ -63,9 +60,28 @@ export function CodeTab({ id }: { id: number }) {
   );
 }
 
+// A commit a click elsewhere asked the task's Code tab to show: kept for a tab that mounts after it, and told to one already open.
+const wanted = new Map<number, string>();
+const PICK = 'handline:pick-commit';
+export function pickCommit(task: number, sha: string) {
+  wanted.set(task, sha);
+  setTimeout(() => window.dispatchEvent(new CustomEvent(PICK, { detail: task })));
+}
+
 /** Commits on top, the picked one's files under them. */
 export function TaskCode({ task }: { task: number }) {
   const [commit, pick] = useState<string | null>(null);
+  useEffect(() => {
+    const take = () => {
+      const w = wanted.get(task);
+      wanted.delete(task);
+      if (w) pick(w);
+    };
+    take();
+    const on = (e: Event) => (e as CustomEvent<number>).detail === task && take();
+    window.addEventListener(PICK, on);
+    return () => window.removeEventListener(PICK, on);
+  }, [task]);
   const all = useRead('task.changes', { task });
   const one = useRead('task.changes', { task, commit: commit ?? undefined }, { enabled: !!commit });
   if (all.isPending) return <LinesLoading label="Loading the changes" />;
@@ -98,13 +114,13 @@ export function TaskCode({ task }: { task: number }) {
             <span className="shrink-0 font-mono text-xs text-muted">{c.sha.slice(0, 7)}</span>
             <span className="min-w-0 flex-1 truncate text-fg">{c.subject}</span>
             {c.agent && <Name who={c.agent} className="shrink-0 text-muted" />}
-            <span className="shrink-0 text-xs text-muted">
-              <Ago at={c.at} />
-            </span>
             <span className={`shrink-0 text-xs ${c.landed ? 'text-muted' : 'text-warning'}`}>
               {c.landed ? `on ${c.branch}` : `not on ${c.branch} yet`}
             </span>
             <Lines added={c.added} deleted={c.deleted} />
+            <span className="w-14 shrink-0 text-right text-xs text-muted">
+              <Ago at={c.at} />
+            </span>
           </button>
         ))}
       </section>

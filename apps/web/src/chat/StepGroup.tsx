@@ -1,4 +1,5 @@
 // A run of steps folded to one muted line that says what it did ("Ran 3 commands, edited 2 files +7 −3"); a click opens them as a bordered list.
+import { DiffCount } from '#src/ui/DiffCount.tsx';
 import type { TranscriptItem } from '@handline/client';
 import { askedOf } from '@handline/app-core';
 import { ChevronRight } from 'lucide-react';
@@ -127,8 +128,7 @@ export function StepGroup({ items, rows, live }: { items: TranscriptItem[]; rows
         <>
           {live && <Spinner />}
           <span className="min-w-0 truncate">{live ? running(summary(items)) : summary(items)}</span>
-          {add > 0 && <span className="shrink-0 text-success tabular-nums">+{add}</span>}
-          {del > 0 && <span className="shrink-0 text-danger tabular-nums">−{del}</span>}
+          <DiffCount added={add} deleted={del} />
           {live && <span className="shrink-0 tabular-nums">· {live}</span>}
           <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
         </>
