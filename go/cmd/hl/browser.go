@@ -45,6 +45,14 @@ func browserCmd(c *hlclient.Client, args []string) (int, bool) {
 		if len(rest) != 0 {
 			return wrongArgs("close takes nothing")
 		}
+		if had, err := releaseWebTab(c); had || err != nil {
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "hl browser close: "+err.Error())
+				return 1, true
+			}
+			fmt.Println("let go of the web tab (closed if it was opened for you)")
+			return 0, true
+		}
 		if browser.Running(dir) != nil {
 			if err := act(c, "close", nil); err != nil {
 				fmt.Fprintln(os.Stderr, "hl browser close: "+err.Error())
@@ -174,6 +182,34 @@ func screenAct(c *hlclient.Client, source, kind string, box *[4]float64) error {
 func browse(c *hlclient.Client, dir, verb string, p parsed, within time.Duration) error {
 	var b *browser.Browser
 	var err error
+	switch {
+	case verb == "open" && !p.flags["--show"]:
+		var why string
+		if b, why, err = openWebTab(c); err != nil {
+			return err
+		}
+		if b != nil {
+			fmt.Println("in the app's web tab, beside your chat")
+		} else {
+			fmt.Println("in your own browser: " + why)
+		}
+	case verb == "open":
+		if _, err := releaseWebTab(c); err != nil {
+			return err
+		}
+	default:
+		if b, err = webTab(c); err != nil {
+			return err
+		}
+		if b == nil && verb == "tab" && browser.Running(dir) == nil { // no page of its own yet: the tabs are the app's, to pick one
+			if served, _, err := webTabRows(c); err == nil && served {
+				return browseWebTab(c, nil, verb, p, within)
+			}
+		}
+	}
+	if b != nil {
+		return browseWebTab(c, b, verb, p, within)
+	}
 	if verb == "open" {
 		if b = browser.Running(dir); b == nil || b.Show != p.flags["--show"] { // the engine is looked up, or fetched, only to start one
 			engine, eerr := browser.Engine(c.Home)
@@ -185,6 +221,29 @@ func browse(c *hlclient.Client, dir, verb string, p parsed, within time.Duration
 	} else {
 		b, err = browser.Opened(dir)
 	}
+	return browseIn(c, b, err, verb, p, within)
+}
+
+// browseWebTab is a verb on the app's web tab, whose controls are fewer: no size, and its tabs are the app's.
+func browseWebTab(c *hlclient.Client, b *browser.Browser, verb string, p parsed, within time.Duration) error {
+	switch verb {
+	case "viewport", "dialog": // a size and a dialog answer are kept by the agent's own browser only
+		return browser.ErrWebTab
+	case "tab":
+		if err := act(c, verb, nil); err != nil {
+			return err
+		}
+		out, err := webTabVerb(c, p)
+		if err == nil {
+			fmt.Println(out)
+		}
+		return err
+	}
+	return browseIn(c, b, nil, verb, p, within)
+}
+
+// browseIn is verb on browser b, or err when b could not be had.
+func browseIn(c *hlclient.Client, b *browser.Browser, err error, verb string, p parsed, within time.Duration) error {
 	if err != nil {
 		return err
 	}

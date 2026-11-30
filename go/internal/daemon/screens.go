@@ -16,7 +16,17 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 	if h == nil {
 		h = &screenpipe.Hub{}
 	}
-	h.Open = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": browser.Opener(d.cfg.Home), sim.Source: sim.Opener(d.cfg.Home)})
+	own := browser.Opener(d.cfg.Home)
+	pages := func(agent, source string) (screenpipe.Source, error) { // the app's web tab when the agent drives one, else its own browser
+		if _, endpoint, ok := d.webtabs.Mine(agent); ok {
+			return browser.OpenTab(endpoint), nil
+		}
+		return own(agent, source)
+	}
+	h.Open = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": pages, sim.Source: sim.Opener(d.cfg.Home)})
+	h.Own = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": own, sim.Source: sim.Opener(d.cfg.Home)})
+	h.WebTab = func(agent string) string { return d.webtabs.Tab(agent) }
+	h.Look = func(agent, kind string, box any) { d.webtabs.Look(agent, kind, box) }
 	h.Log = d.cfg.Log
 	if d.nodes != nil {
 		h.Stream, h.Call, h.NodeName = d.nodes.Stream, d.nodes.Call, d.nodes.NodeName

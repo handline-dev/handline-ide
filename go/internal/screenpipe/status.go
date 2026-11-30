@@ -35,7 +35,8 @@ func (h *Hub) whoHas(k key) (map[string]any, []string) {
 	defer h.mu.Unlock()
 	h.init()
 	holder := map[string]any{"kind": "agent", "name": k.agent, "since": nil}
-	if hd := h.holds[k]; hd != nil {
+	if held := h.heldLocked(k); len(held) > 0 {
+		hd := held[0]
 		holder = map[string]any{"kind": hd.kind, "name": hd.name, "since": hd.since.UTC().Format("2006-01-02T15:04:05Z")}
 	}
 	names := []string{}

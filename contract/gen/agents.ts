@@ -375,6 +375,8 @@ export type ScheduleFire = {
 export type AgentScreen = {
   source: ScreenSource;
   in_use: boolean;
+  /** For source browser: the app's web tab the agent drives (webtab.use), absent when it drives its own browser. */
+  web_tab?: string;
 };
 
 export interface AgentsMethods {

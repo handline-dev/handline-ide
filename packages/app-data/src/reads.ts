@@ -54,6 +54,9 @@ export const NOT_QUERIES = [
   'screen.detach',
   'screen.act',
   'screen.status',
+  // An agent's hl browser reads the web tab it drives and the app's web tabs.
+  'webtab.mine',
+  'webtab.list',
   // A shared document is a stream like the terminal: the editor holds it (doc.open, doc.pull catch-up, doc.close).
   'doc.open',
   'doc.pull',

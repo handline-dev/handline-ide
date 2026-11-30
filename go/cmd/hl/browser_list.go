@@ -12,6 +12,12 @@ import (
 // does not refuse it and watchers are shown nothing. A browser that is not open is not started; reading the tabs only renumbers them, as
 // hl browser tab does.
 func browserList(c *hlclient.Client, dir string) error {
+	if served, rows, err := webTabRows(c); err == nil && (served || len(rows) > 0) {
+		fmt.Println("Web tabs in the app (hl browser tab <n> drives one):")
+		if len(rows) > 0 {
+			fmt.Println(webTabLines(c.CurrentAgent(), rows))
+		}
+	}
 	b := browser.Running(dir)
 	if b == nil {
 		fmt.Println("no browser open")

@@ -96,7 +96,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 - [tasks](gen/tasks.md): 42 methods
 - [team](gen/team.md): 17 methods
 - [terminal](gen/terminal.md): 9 methods
-- [webtab](gen/webtab.md): 2 methods
+- [webtab](gen/webtab.md): 11 methods
 
 ## Who the caller is
 
@@ -272,6 +272,10 @@ Every agent (AgentView.status) and every task (Task.status) carries one status: 
 - `screen_action`: What the agent does on a watched source (screen.act's acting kinds), with its target's box when it has one, so a watcher can show it. Never what it types. Params: `{   agent: string;   source: ScreenSource;   kind: string;   box: ScreenBox | null;   at: Timestamp; }`
 - `screen_holder`: Who drives a watched source changed (screen.take, give_back, or its holder stopped watching). Params: `{   agent: string;   source: ScreenSource;   holder: ScreenHolder; }`
 - `screen_ended`: The source went away (the agent closed its browser): the attach is over. Params: `{   agent: string;   source: ScreenSource; }`
+- `webtab_open`: To the connection that serves web tabs (webtab.serve): open a web tab for agent beside its chat at url, and tell it with webtab.set carrying open. Params: `{   open: string;   agent: string;   url: string; }`
+- `webtab_close`: To the connection that serves web tabs: close this tab, which an agent opened and let go of. Params: `{   tab: string; }`
+- `webtab_user`: To the connection that serves web tabs: the agent that uses the tab now, null for none. The app serves the page under a new token when it changes, so an endpoint goes with the agent it was given to. Params: `{   tab: string;   agent: string | null; }`
+- `webtab_look`: To the connection that serves web tabs: where the agent using the tab acts or looks (screen.act's kinds, the reading ones too), with the target's box or null for the whole page. Never page text or typed text. Params: `{   tab: string;   kind: string;   box: ScreenBox | null; }`
 
 ## Terminal channel
 

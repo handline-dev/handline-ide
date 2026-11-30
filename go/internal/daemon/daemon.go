@@ -28,6 +28,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/boardcopy"
+	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/chatrelay"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/chatwrites"
@@ -407,6 +408,7 @@ func Start(cfg Config) (*Daemon, error) {
 		if kind == "SessionEnd" {
 			d.leases.ReleaseAgent(agent, "", false, "the session ended")
 			go func() {
+				d.webtabs.Release(agent)               // before the slow part: its next session may open one
 				(&sim.Env{Home: cfg.Home}).Reap(agent) // the simulators and emulators it booted
 				d.screens.Closed(agent, sim.Source)
 			}()
@@ -450,8 +452,23 @@ func Start(cfg Config) (*Daemon, error) {
 		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)
 	}}
 	d.tchan.Holds = d.holds
-	d.screens = d.screenHub()
 	d.webtabs = webtab.New()
+	d.screens = d.screenHub()
+	d.webtabs.Hooks = webtab.Hooks{
+		Remote: func(agent string) bool { return d.screens.Node != nil && d.screens.Node(agent) != "" },
+		Hold:   func(agent, name string) { d.screens.HoldTab(agent, name) },
+		Continue: func(agent, endpoint string) error {
+			return d.screens.GiveBackTab(agent, browser.OpenTab(endpoint).Release)
+		},
+		Unhold: func(agent string) { _ = d.screens.GiveBackTab(agent, nil) },
+		Empty:  func(endpoint string) error { return browser.OpenTab(endpoint).Release() },
+		Held:   func(agent string) string { return d.screens.HeldTab(agent) },
+		Changed: func(agent string) {
+			if d.screens.Changed != nil {
+				d.screens.Changed(agent)
+			}
+		},
+	}
 	d.single, held = single, true
 	// The stored leases come back before the spool, so a turn that ended while no daemon ran frees its holds.
 	if err := d.leases.Adopt(); err != nil {

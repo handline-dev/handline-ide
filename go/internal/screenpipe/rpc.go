@@ -173,7 +173,7 @@ func (h *Hub) input(c *rpc.Conn, params map[string]any) (any, error) {
 // pageWord is what a refusal calls the source.
 func pageWord(source string) string {
 	switch source {
-	case "browser":
+	case "browser", "webtab":
 		return "page"
 	case "sim":
 		return "device"
@@ -214,8 +214,11 @@ func (h *Hub) giveBackCall(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	h.mu.Lock()
 	h.init()
-	hd := h.holds[k]
+	hd, held := h.holds[k], h.heldLocked(k)
 	h.mu.Unlock()
+	if hd == nil && len(held) > 0 {
+		return nil, rpc.Refused(held[0].name+" has the app's web tab: Continue there gives it back", "state", "")
+	}
 	if hd != nil && hd.name != callerName(c) {
 		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
 	}
@@ -251,19 +254,22 @@ func (h *Hub) act(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	h.mu.Lock()
 	h.init()
-	hd := h.holds[k]
-	if hd != nil {
+	held := h.heldLocked(k)
+	for _, hd := range held {
 		hd.refused = true
 	}
 	h.mu.Unlock()
-	if hd != nil {
-		return nil, rpc.Refused(hd.name+" has the "+pageWord(k.source), "input_holder", "")
+	if len(held) > 0 {
+		return nil, rpc.Refused(held[0].name+" has the "+pageWord(k.source), "input_holder", "")
 	}
 	if kind == "close" {
 		h.closed(k)
 	} else {
 		h.opened(k)
 		h.use(k)
+	}
+	if h.Look != nil && k.source == "browser" && (box != nil || !slices.Contains(boxed[k.source], kind)) {
+		h.Look(k.agent, kind, box)
 	}
 	if slices.Contains(acting, kind) && (box != nil || !slices.Contains(boxed[k.source], kind)) {
 		to, params := h.watchers(k), map[string]any{"agent": k.agent, "source": k.source, "kind": kind, "box": box,

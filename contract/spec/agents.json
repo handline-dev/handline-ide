@@ -1427,6 +1427,10 @@
      },
      "in_use": {
       "type": "boolean"
+     },
+     "web_tab": {
+      "type": "string",
+      "description": "For source browser: the app's web tab the agent drives (webtab.use), absent when it drives its own browser."
      }
     },
     "required": [

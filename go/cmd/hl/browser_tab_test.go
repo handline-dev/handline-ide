@@ -1,0 +1,78 @@
+package main
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/internal/hlclient"
+)
+
+const tabEndpoint = "http://127.0.0.1:1/0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+
+// open takes the app's web tab when the daemon gives one, and the agent's own browser, saying why, when it does not.
+func TestBrowserOpenTakesTheAppsWebTabElseItsOwnBrowser(t *testing.T) {
+	if e, why := pickWebTab(map[string]any{"tab": "t1", "endpoint": tabEndpoint}, nil); e != tabEndpoint || why != "" {
+		t.Fatalf("given a tab: %q %q", e, why)
+	}
+	for _, c := range []struct {
+		res  map[string]any
+		err  error
+		want string
+	}{
+		{nil, &hlclient.RPCError{Code: "refused", Message: "no app serves web tabs"}, "no app serves web tabs"},
+		{nil, errors.New("the daemon is not running"), "the daemon is not running"},
+		{map[string]any{}, nil, "the daemon gave no web tab"},
+	} {
+		if e, why := pickWebTab(c.res, c.err); e != "" || why != c.want {
+			t.Errorf("%v %v: %q %q", c.res, c.err, e, why)
+		}
+	}
+	r := newRig(t)
+	r.daemon(map[string]string{"webtab.open": `{"tab":"t1","endpoint":"` + tabEndpoint + `"}`})
+	if out, errs, code := r.run(asAgent, "browser", "open", "https://example.com/"); code != 1 || out != "in the app's web tab, beside your chat\n" || errs == "" {
+		t.Fatalf("open on a web tab: %d %q %q", code, out, errs)
+	}
+}
+
+// close lets go of the web tab the agent drives, and leaves its own browser alone; tab lists the app's tabs, its own marked.
+func TestBrowserCloseAndTabWorkOnTheAppsWebTabs(t *testing.T) {
+	r := newRig(t)
+	list := `{"served":true,"tabs":[{"tab":"t1","url":"https://a/","title":"A","user":"a.one","opened_by":"a.one"},` +
+		`{"tab":"t2","url":"https://b/","title":"B","user":"a.two","opened_by":null}]}`
+	calls := r.daemon(map[string]string{"webtab.mine": `{"tab":"t1","endpoint":"` + tabEndpoint + `"}`, "webtab.list": list,
+		"webtab.use": "error[state]:a.two is using this tab"})
+	out, errs, code := r.run(asAgent, "browser", "close")
+	if code != 0 || !strings.Contains(out, "let go of the web tab") || errs != "" {
+		t.Fatalf("close: %d %q %q", code, out, errs)
+	}
+	if s := strings.Join(sent(calls()), " "); !strings.Contains(s, "webtab.release") {
+		t.Errorf("close sent %s", s)
+	}
+	out, errs, code = r.run(asAgent, "browser", "tab")
+	if code != 0 || out != "* 1  A  https://a/\n  2  B  https://b/  (a.two is using it)\n" {
+		t.Fatalf("tab: %d %q %q", code, out, errs)
+	}
+	if _, errs, code = r.run(asAgent, "browser", "tab", "2"); code != 1 || !strings.Contains(errs, "a.two is using this tab") {
+		t.Fatalf("tab 2: %d %q", code, errs)
+	}
+	if _, errs, code = r.run(asAgent, "browser", "viewport", "800", "600"); code != 1 || !strings.Contains(errs, "web tab has no such control") {
+		t.Fatalf("viewport: %d %q", code, errs)
+	}
+	if _, errs, code = r.run(asAgent, "browser", "dialog", "accept"); code != 1 || !strings.Contains(errs, "web tab has no such control") {
+		t.Fatalf("dialog: %d %q", code, errs)
+	}
+}
+
+// A person has the web tab: every verb says so, close too, and none falls back to the agent's own browser.
+func TestBrowserSaysWhoHasTheWebTab(t *testing.T) {
+	r := newRig(t)
+	no := "error[input_holder]:Ron has the page"
+	r.daemon(map[string]string{"webtab.mine": no, "webtab.open": no})
+	for _, args := range [][]string{{"read"}, {"eval", "1"}, {"open", "https://example.com/"}, {"open", "https://example.com/", "--show"}, {"close"}} {
+		out, errs, code := r.run(asAgent, append([]string{"browser"}, args...)...)
+		if code != 1 || out != "" || !strings.Contains(errs, "Ron has the page") {
+			t.Errorf("%v: %d %q %q", args, code, out, errs)
+		}
+	}
+}

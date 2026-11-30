@@ -115,11 +115,18 @@ type target struct {
 }
 
 func (b *Browser) endpoint(path, method string) (*http.Response, error) {
-	req, err := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d%s", b.Port, path), nil)
+	base := fmt.Sprintf("http://127.0.0.1:%d", b.Port)
+	if b.Base != "" {
+		base = b.Base
+	}
+	req, err := http.NewRequest(method, base+path, nil)
 	if err != nil {
 		return nil, err
 	}
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil && b.Base != "" {
+		return nil, errNoPage // the error names the address, and the address holds the page's token
+	}
 	if err == nil && resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
 		return nil, fmt.Errorf("%s: %s", path, resp.Status)
@@ -127,8 +134,11 @@ func (b *Browser) endpoint(path, method string) (*http.Response, error) {
 	return resp, err
 }
 
-// dialBrowser is a connection to the browser itself.
+// dialBrowser is a connection to the browser itself; a web tab's page has none.
 func (b *Browser) dialBrowser() (*conn, error) {
+	if b.Base != "" {
+		return nil, ErrWebTab
+	}
 	resp, err := b.endpoint("/json/version", http.MethodGet)
 	if err != nil {
 		return nil, err
@@ -193,5 +203,9 @@ func (b *Browser) dialPageOr(open bool) (*conn, error) {
 		id := pick.ID
 		_ = b.update(func(b *Browser) { b.PageID = id })
 	}
-	return dial(pick.WS)
+	c, err := dial(pick.WS)
+	if err != nil && b.Base != "" {
+		return nil, errNoPage
+	}
+	return c, err
 }

@@ -632,3 +632,71 @@ func TestNoticesGoOutInOrderPerPageAndASlowOneHoldsUpNoOther(t *testing.T) {
 		}
 	}
 }
+
+// The person's hold of the app's web tab is taken outside a watch: every verb is refused until it is given back, which releases the page
+// and tells the refused agent once; each act on it, the reading ones too, is told to the tab as a look with its box; the view names the tab.
+func TestAWebTabIsHeldOutsideAWatchAndToldWhereTheAgentLooks(t *testing.T) {
+	w := newWorld(t)
+	var looks []string
+	w.hub.WebTab = func(agent string) string { return map[string]string{"a1": "t1"}[agent] }
+	w.hub.Look = func(agent, kind string, box any) {
+		w.mu.Lock()
+		looks = append(looks, fmt.Sprintf("%s %s %v", agent, kind, box != nil))
+		w.mu.Unlock()
+	}
+	a := dial(t, w.agent, "")
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+	result(t, a.call("screen.act", `"source":"browser","kind":"click"`))
+	result(t, a.call("screen.act", `"source":"browser","kind":"click","box":{"x":1,"y":2,"width":3,"height":4}`))
+	if s := w.hub.Sources("a1"); len(s) != 1 || s[0].(map[string]any)["web_tab"] != "t1" {
+		t.Fatalf("the view: %v", s)
+	}
+	w.hub.HoldTab("a1", "Ron")
+	if got := refusal(a.call("screen.act", `"source":"browser","kind":"wait"`)); got != "Ron has the page" {
+		t.Fatalf("while held: %q", got)
+	}
+	if w.hub.HeldTab("a1") != "Ron" {
+		t.Fatal("not held")
+	}
+	if err := w.hub.GiveBackTab("a1", w.src.Release); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, released := w.src.counts(); released != 1 {
+		t.Errorf("released %d times", released)
+	}
+	if got := w.heard(); len(got) != 1 || got[0] != "a1: Ron gave the page back" {
+		t.Errorf("told %v", got)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if strings.Join(looks, "|") != "a1 read false|a1 click true" {
+		t.Errorf("looks %v", looks)
+	}
+}
+
+// The hold of the web tab is not the hold of the agent's own browser: a give-back of either leaves the other, and the agent stays refused.
+func TestAWebTabsHoldAndTheOwnBrowsersEndApart(t *testing.T) {
+	w := newWorld(t)
+	a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+	result(t, p.call("screen.attach", `"agent":"a1","source":"browser"`))
+	result(t, p.call("screen.take", page+req()))
+	w.hub.HoldTab("a1", "Ron")
+	if err := w.hub.GiveBackTab("a1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := refusal(a.call("screen.act", `"source":"browser","kind":"read"`)); got == "" {
+		t.Fatal("the tab's end gave the own browser back")
+	}
+	w.hub.HoldTab("a1", "Ron")
+	result(t, p.call("screen.detach", `"agent":"a1","source":"browser"`))
+	if _, _, released := w.src.counts(); released != 1 {
+		t.Errorf("the own browser was released %d times", released)
+	}
+	if got := refusal(a.call("screen.act", `"source":"browser","kind":"read"`)); got != "Ron has the page" {
+		t.Fatalf("the watch's end gave the tab back: %q", got)
+	}
+	if got := refusal(p.call("screen.give_back", page+req())); got == "" {
+		t.Fatal("a watch gave the tab back")
+	}
+}

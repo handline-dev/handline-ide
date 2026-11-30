@@ -24,7 +24,18 @@ type Browser struct {
 	Tabs   []string `json:"tabs,omitempty"`   // the pages in the order hl browser tab numbers them
 	Accept bool     `json:"accept,omitempty"` // how the page's dialogs are answered: accepted, else dismissed
 	Reply  string   `json:"reply,omitempty"`  // what an accepted prompt answers
+	// Base is a web tab's page endpoint (http://127.0.0.1:<port>/<token>) in place of a Chrome's port: one page, kept nowhere.
+	Base string `json:"-"`
 }
+
+// ErrWebTab is what a verb that needs the whole browser (a download, another tab, a size) answers on the app's web tab.
+var ErrWebTab = errors.New("the app's web tab has no such control: hl browser close, then hl browser open --show uses your own browser")
+
+// errNoPage is a web tab's page that does not answer, said without its address, which holds the token.
+var errNoPage = errors.New("the web tab's page does not answer: it may have closed (hl browser list)")
+
+// AtTab is the app's web tab whose page is served at endpoint.
+func AtTab(endpoint string) *Browser { return &Browser{Base: strings.TrimSuffix(endpoint, "/")} }
 
 // startWithin is how long a starting Chrome has to open its DevTools port.
 const startWithin = 30 * time.Second
@@ -179,6 +190,10 @@ func (b *Browser) save() error {
 
 // update changes the state as it is now on disk, under the lock, and leaves b as saved: another command may have changed it since b was read.
 func (b *Browser) update(change func(*Browser)) error {
+	if b.Base != "" {
+		change(b)
+		return nil
+	}
 	return held(b.Dir, func() error {
 		if k := kept(b.Dir); k != nil {
 			*b = *k

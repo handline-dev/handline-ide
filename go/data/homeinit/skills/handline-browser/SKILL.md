@@ -5,16 +5,16 @@ description: Drive a web browser with hl browser - open a page, read its text or
 
 # hl browser
 
-Your own headless Chrome: no other agent shares it, it keeps its pages between commands, and it closes when your session ends. A target is a ref from `read --tree` (`e12`) or a CSS selector. Each verb below follows `hl browser`; `hl browser` alone lists them all.
+With the app running on your machine, a web tab beside your chat that the person sees: their click or key in it pauses you (`<person> has the page`) until they press Continue. Otherwise, or with `open --show`, your own Chrome, headless unless shown. No other agent shares yours; it keeps its page between commands and goes when your session ends. A target is a ref from `read --tree` (`e12`) or a CSS selector. Each verb below follows `hl browser`; `hl browser` alone lists them all.
 
 - `open <url>` (`--show` shows the window); `read --tree` lists elements with refs (read again after a load); plain `read` is the text.
 - `click e12`, `type e7 "hello" --enter`, `press Shift+Tab`, `hover e3`, `drag e3 e9`, `select e5 Green`.
 - `scroll down [600] [--in e4]`; `back`, `forward`, `reload`; `viewport 390 844`.
 - `wait --text "Saved"` or `wait '#result'` (10 s unless `--timeout 30s`).
-- `tab` lists tabs; `tab new <url>`, `tab 2`, `tab close 2`.
+- `tab` lists tabs (the app's web tabs, yours first); `tab 2` drives one, a tab the person opened too; `tab close 2`; `tab new <url>` in your own Chrome.
 - `list` shows what is open, its tabs and who has it or watches it; it acts on nothing, so it works while a person has the page.
 - `upload e8 file.pdf` and `download e6 [dir]` use paths inside your worktree.
 - A dialog the page opens is answered at once and printed; `dialog accept [reply]` or `dialog dismiss` (the default) sets the answer.
 - `console` shows the page's logs and errors; `network` what it loaded, with each status.
 - `eval "document.title"` runs a script; `shot out.png [--full]` saves a PNG to attach.
-- `close`.
+- `close` lets go of the web tab (closing it if it was opened for you), or closes your Chrome.

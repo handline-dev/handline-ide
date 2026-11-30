@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -24,15 +25,43 @@ type Tab struct {
 // Endpoint is the tab's DevTools endpoint, with its token.
 func (t Tab) Endpoint() string { return t.endpoint }
 
-// Tabs are the web tabs told now.
+// Tabs are the web tabs told now, and the agents that use them.
 type Tabs struct {
-	mu   sync.Mutex
-	tabs map[string]Tab
-	seen map[*rpc.Conn]bool // the connections whose close drops their tabs
+	Hooks Hooks
+	// Wait is how long an agent's open or use waits on the app; 0 is DefaultWait.
+	Wait time.Duration
+
+	mu      sync.Mutex
+	tabs    map[string]Tab
+	seen    map[*rpc.Conn]bool // the connections whose close drops their tabs
+	host    *rpc.Conn          // the app's connection that opens and closes tabs (webtab.serve)
+	users   map[string]string  // tab -> the agent that uses it
+	byAgent map[string]string  // tab -> the agent it was opened for
+	pending map[string]bool    // the tabs given to their agent but not yet new and emptied: no endpoint of theirs is answered
+	taken   map[string]bool    // the tabs a person took from the agent using them, until Continue (webtab.held)
+	outbox  []notice           // what the app is yet to be told, in order
+	sending bool
+	waiting map[string]waiting // a webtab_open's open -> the webtab.open that waits for its tab
+	opening map[string]bool    // the agents whose webtab.open waits
+	opens   int
+	changed chan struct{} // closed and made anew on each set
+}
+
+type notice struct {
+	to   *rpc.Conn
+	body []byte
+}
+
+type waiting struct {
+	agent string
+	got   chan string
 }
 
 // New is an empty set of tabs.
-func New() *Tabs { return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}} }
+func New() *Tabs {
+	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{},
+		waiting: map[string]waiting{}, opening: map[string]bool{}, changed: make(chan struct{})}
+}
 
 // tokenPath is the endpoint's path: the token the app made, 32 bytes in hex.
 var tokenPath = regexp.MustCompile(`^/[0-9a-f]{64}$`)
@@ -41,6 +70,7 @@ var tokenPath = regexp.MustCompile(`^/[0-9a-f]{64}$`)
 func (t *Tabs) Register(s *rpc.Server) {
 	s.Register("webtab.set", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.set})
 	s.Register("webtab.drop", rpc.Method{Unkept: true, OwnEvent: true, Handler: t.drop})
+	t.registerAgents(s)
 }
 
 func bad(msg, field string) error { return rpc.BadRequestError(msg, field, rpc.InvalidParams) }
@@ -65,7 +95,7 @@ func local(c *rpc.Conn) error {
 }
 
 func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := local(c); err != nil {
+	if err := app(c); err != nil {
 		return nil, err
 	}
 	id, _ := p["tab"].(string)
@@ -78,12 +108,22 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 	if !loopback(endpoint) {
 		return nil, bad("endpoint is http://127.0.0.1:<port>/<token>", "endpoint")
 	}
+	openID, _ := p["open"].(string)
 	conn := c.Root()
 	t.mu.Lock()
 	t.tabs[id] = Tab{ID: id, URL: address, Title: title, endpoint: endpoint, conn: conn}
 	first := !t.seen[conn]
 	t.seen[conn] = true
+	w, asked := t.waiting[openID]
+	if asked {
+		delete(t.waiting, openID)
+		w.got <- id
+	}
+	t.broadcast()
 	t.mu.Unlock()
+	if openID != "" && !asked { // opened for an ask that gave up: nobody will use it
+		t.tell("webtab_close", map[string]any{"tab": id})
+	}
 	if first {
 		conn.OnClose(func() { t.dropConn(conn) })
 	}
@@ -91,7 +131,7 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 }
 
 func (t *Tabs) drop(c *rpc.Conn, p map[string]any) (any, error) {
-	if err := local(c); err != nil {
+	if err := app(c); err != nil {
 		return nil, err
 	}
 	id, _ := p["tab"].(string)
@@ -99,19 +139,36 @@ func (t *Tabs) drop(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, bad("tab is the web tab's id", "tab")
 	}
 	t.mu.Lock()
-	delete(t.tabs, id)
+	user := t.forget(id)
 	t.mu.Unlock()
+	t.left(user)
 	return map[string]any{"accepted": true, "said": "web tab dropped"}, nil
+}
+
+// forget takes tab id out, with its user and opener, and wakes who waits on it; under mu. It says the agent that used it.
+func (t *Tabs) forget(id string) string {
+	user := t.users[id]
+	delete(t.tabs, id)
+	delete(t.users, id)
+	delete(t.byAgent, id)
+	delete(t.pending, id)
+	delete(t.taken, id)
+	t.broadcast()
+	return user
 }
 
 func (t *Tabs) dropConn(conn *rpc.Conn) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	delete(t.seen, conn)
+	var users []string
 	for id, tab := range t.tabs {
 		if tab.conn == conn {
-			delete(t.tabs, id)
+			users = append(users, t.forget(id))
 		}
+	}
+	t.mu.Unlock()
+	for _, u := range users {
+		t.left(u)
 	}
 }
 

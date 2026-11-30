@@ -242,3 +242,24 @@ func Opener(home string) screenpipe.Opener {
 		return OpenCast(AgentDir(home, agent))
 	}
 }
+
+// TabPage is the app's web tab an agent drives, as a source: the person sees and uses it in the app itself, so it sends no frames and
+// takes no input from here; what it does is the release, over the page's endpoint.
+type TabPage struct{ b *Browser }
+
+// OpenTab is the web tab served at endpoint as a source.
+func OpenTab(endpoint string) *TabPage { return &TabPage{b: AtTab(endpoint)} }
+
+func (s *TabPage) Start(func(screenpipe.Frame), func()) error { return ErrWebTab }
+func (s *TabPage) Stop()                                      {}
+func (s *TabPage) Input(screenpipe.Input) error               { return ErrWebTab }
+
+func (s *TabPage) Release() error {
+	c, err := s.b.dialPageOr(false)
+	if err != nil {
+		return err
+	}
+	defer c.close()
+	_, err = c.call("Runtime.evaluate", map[string]any{"expression": emptyTyped})
+	return err
+}

@@ -1560,6 +1560,23 @@ export interface Notifications {
   agent: string;
   source: ScreenSource;
 };
+  webtab_open: {
+  open: string;
+  agent: string;
+  url: string;
+};
+  webtab_close: {
+  tab: string;
+};
+  webtab_user: {
+  tab: string;
+  agent: string | null;
+};
+  webtab_look: {
+  tab: string;
+  kind: string;
+  box: ScreenBox | null;
+};
 }
 
 /** The state words the daemon sends; an open set, so a client keeps a fallback. */

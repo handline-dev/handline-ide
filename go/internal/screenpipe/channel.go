@@ -297,7 +297,7 @@ func (h *Hub) leave(c *rpc.Conn, k key) {
 	hd := h.holds[k]
 	h.mu.Unlock()
 	if w != nil && !stillWatches && hd != nil && hd.name == w.name {
-		if err := h.giveBack(k); err != nil {
+		if err := h.giveBackWith(k, func() error { return h.release(k, ch) }); err != nil {
 			h.logf("screen: %s stopped watching %s's %s and it stays held: %v", w.name, k.agent, k.source, err)
 		}
 	}
@@ -306,12 +306,9 @@ func (h *Hub) leave(c *rpc.Conn, k key) {
 	}
 }
 
-// release clears what a holder typed into k's source: through the watched source, else one opened for it. A source that is not open has
+// release clears what a holder typed into k's source: through ch, its watch, while that runs, else through one opened for it. A source that is not open has
 // nothing to clear.
-func (h *Hub) release(k key) error {
-	h.mu.Lock()
-	ch := h.chans[k]
-	h.mu.Unlock()
+func (h *Hub) release(k key, ch *channel) error {
 	var src Source
 	if ch != nil {
 		ch.mu.Lock()
@@ -322,7 +319,7 @@ func (h *Hub) release(k key) error {
 	}
 	if src == nil {
 		var err error
-		if src, err = h.source(k); errors.Is(err, ErrNotOpen) {
+		if src, err = h.ownSource(k); errors.Is(err, ErrNotOpen) {
 			return nil
 		} else if err != nil {
 			return err
@@ -339,12 +336,23 @@ func (h *Hub) release(k key) error {
 // turned away meanwhile hears it may go on.
 func (h *Hub) giveBack(k key) error {
 	h.mu.Lock()
+	ch := h.chans[k]
+	h.mu.Unlock()
+	return h.giveBackWith(k, func() error { return h.release(k, ch) })
+}
+
+// giveBackWith is giveBack clearing with release; a nil release clears nothing (the page is gone).
+func (h *Hub) giveBackWith(k key, release func() error) error {
+	h.mu.Lock()
 	hd := h.holds[k]
 	h.mu.Unlock()
 	if hd == nil {
 		return nil
 	}
-	if err := h.release(k); err != nil {
+	if release == nil {
+		release = func() error { return nil }
+	}
+	if err := release(); err != nil {
 		return fmt.Errorf("the password fields %s typed into could not be emptied: %w", hd.name, err)
 	}
 	h.mu.Lock()
@@ -370,6 +378,9 @@ func (h *Hub) holder(k key) map[string]any {
 }
 
 func (h *Hub) holderChanged(k key) {
+	if k.source == "webtab" { // told as its browser's holder
+		k.source = "browser"
+	}
 	notify(h.watchers(k), "screen_holder", map[string]any{"agent": k.agent, "source": k.source, "holder": h.holder(k)})
 }
 

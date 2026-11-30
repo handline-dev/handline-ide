@@ -36,6 +36,14 @@
      }
     },
     {
+     "name": "open",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The webtab_open notice's open this tab answers: a tab the app opened because an agent asked for one."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -64,7 +72,7 @@
    "x-gates": [
     "role"
    ],
-   "description": "Sent again on each change of address or title and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it."
+   "description": "Sent again on each change of address or title and on each connect; a tab already told is replaced. The daemon keeps the tabs in memory only, and the endpoint in no log, event or database row: the write keeps no reply and leaves no event. A tab goes with webtab.drop, or with the connection that told it. A set with open is the tab an agent's webtab.open waits for: that agent uses it and opened it."
   },
   {
    "name": "webtab.drop",
@@ -109,6 +117,483 @@
     "role"
    ],
    "description": "A tab not told is accepted too. Keeps no reply and leaves no event."
+  },
+  {
+   "name": "webtab.serve",
+   "summary": "The desktop app says this connection opens and closes web tabs for agents (webtab_open, webtab_close) and is told who uses each (webtab_user), or with stop that it no longer does.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "stop",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "True: this connection no longer serves web tabs (its window closed); webtab.open is refused at once."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "Local socket only. Until a connection has said it, webtab.open is refused and an agent's hl browser uses its own browser. The last connection to say it is the one asked; it lasts while that connection does. Keeps no reply and leaves no event. Which agent uses which tab is kept in memory only: a daemon that starts again knows none, and the app forgets them when its connection drops."
+  },
+  {
+   "name": "webtab.open",
+   "summary": "An agent asks for a web tab of its own: the tab it uses, else a new one the app opens beside its chat.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "url",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The address the new tab opens; about:blank when absent."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "tab": {
+       "type": "string"
+      },
+      "endpoint": {
+       "type": "string",
+       "description": "The page's DevTools endpoint, http://127.0.0.1:<port>/<token>. For this agent only, while it uses the tab: the app makes a new token when the tab's user changes."
+      }
+     },
+     "required": [
+      "tab",
+      "endpoint"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state",
+    "input_holder"
+   ],
+   "description": "The caller is the agent itself, on the app's own machine. One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they Continue."
+  },
+  {
+   "name": "webtab.use",
+   "summary": "An agent takes a web tab to drive: one it opened, or one the person opened.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "tab",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The web tab's id in the app's layout."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "tab": {
+       "type": "string"
+      },
+      "endpoint": {
+       "type": "string",
+       "description": "The page's DevTools endpoint, http://127.0.0.1:<port>/<token>. For this agent only, while it uses the tab: the app makes a new token when the tab's user changes."
+      }
+     },
+     "required": [
+      "tab",
+      "endpoint"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state",
+    "input_holder"
+   ],
+   "description": "The caller is the agent itself. One agent at a time on a tab: one another agent uses is refused, gate state, with `<agent> is using this tab`. Taking another tab lets go of the one it used. The answer waits up to 20 s for the page served under a new token, else refused, gate state, and the tab is not the agent's. The password fields a person typed into on the page and did not submit are emptied before the answer; one that cannot be emptied is refused, gate state. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they Continue."
+  },
+  {
+   "name": "webtab.mine",
+   "summary": "An agent's own read of the web tab it uses.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "tab": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "endpoint": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "tab",
+      "endpoint"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "input_holder"
+   ],
+   "description": "The caller is the agent itself. tab and endpoint are null when it uses none. A tab still being given to it (webtab.use or webtab.open not answered yet) is refused, gate input_holder. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they Continue."
+  },
+  {
+   "name": "webtab.list",
+   "summary": "An agent's own read of the app's web tabs, its own first.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "served": {
+       "type": "boolean",
+       "description": "An app serves web tabs on this machine (webtab.serve)."
+      },
+      "tabs": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "tab": {
+          "type": "string"
+         },
+         "url": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         },
+         "user": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The agent that uses it."
+         },
+         "opened_by": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The agent it was opened for; null for a tab the person opened."
+         }
+        },
+        "required": [
+         "tab",
+         "url",
+         "title",
+         "user",
+         "opened_by"
+        ]
+       }
+      }
+     },
+     "required": [
+      "served",
+      "tabs"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "The caller is the agent itself. The tabs it uses or opened come first, then the rest by id. No endpoint."
+  },
+  {
+   "name": "webtab.release",
+   "summary": "An agent lets go of the web tab it uses, and closes it when it opened it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "The caller is the agent itself. An agent with no tab is accepted too. A tab it opened is closed (webtab_close); one the person opened stays. While a person holds the agent's page it is refused, gate input_holder."
+  },
+  {
+   "name": "webtab.close",
+   "summary": "An agent closes a web tab it opened.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "tab",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The web tab's id in the app's layout."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state"
+   ],
+   "description": "The caller is the agent itself. A tab it did not open is refused, gate state. The app closes it (webtab_close). While a person holds the agent's page it is refused, gate input_holder."
+  },
+  {
+   "name": "webtab.held",
+   "summary": "The desktop app says the person used a web tab's page (a click or key of theirs): the agent using it pauses.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "tab",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The web tab's id in the app's layout."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "description": "Local socket only. The agent using the tab is held, as screen.take holds a source: each of its hl browser verbs is refused with `<person> has the page` until webtab.continue. A tab no agent uses is accepted and holds nothing. Keeps no reply and leaves no event."
+  },
+  {
+   "name": "webtab.continue",
+   "summary": "The person gives a web tab back to the agent using it (Continue).",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "tab",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The web tab's id in the app's layout."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "role",
+    "state"
+   ],
+   "description": "Local socket only. The password fields the person typed into and did not submit are emptied first, then the agent may act again and, if it was refused meanwhile, is told so in one line, as with screen.give_back. Refused, gate state, when the fields could not be emptied: the page stays the person's. A tab no agent uses is accepted. The hold also ends with the agent's session, or when the tab or its app goes: the fields are then emptied before an agent is next given the page (webtab.use)."
   }
  ]
 }

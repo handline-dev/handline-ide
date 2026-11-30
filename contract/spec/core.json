@@ -836,6 +836,96 @@
     ]
    },
    "note": "The source went away (the agent closed its browser): the attach is over."
+  },
+  "webtab_open": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "open": {
+      "type": "string"
+     },
+     "agent": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "open",
+     "agent",
+     "url"
+    ]
+   },
+   "note": "To the connection that serves web tabs (webtab.serve): open a web tab for agent beside its chat at url, and tell it with webtab.set carrying open."
+  },
+  "webtab_close": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "tab": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "tab"
+    ]
+   },
+   "note": "To the connection that serves web tabs: close this tab, which an agent opened and let go of."
+  },
+  "webtab_user": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "tab": {
+      "type": "string"
+     },
+     "agent": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "tab",
+     "agent"
+    ]
+   },
+   "note": "To the connection that serves web tabs: the agent that uses the tab now, null for none. The app serves the page under a new token when it changes, so an endpoint goes with the agent it was given to."
+  },
+  "webtab_look": {
+   "params": {
+    "type": "object",
+    "properties": {
+     "tab": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "box": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/ScreenBox"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "tab",
+     "kind",
+     "box"
+    ]
+   },
+   "note": "To the connection that serves web tabs: where the agent using the tab acts or looks (screen.act's kinds, the reading ones too), with the target's box or null for the whole page. Never page text or typed text."
   }
  },
  "x-terminal": "Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for the input_hold_idle_s setting loses the hold.",

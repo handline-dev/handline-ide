@@ -28,6 +28,12 @@ type Hub struct {
 	Tell func(agent, text string)
 	// Log is told what went wrong off any caller; nil logs nothing.
 	Log func(format string, args ...any)
+	// WebTab is the app's web tab an agent drives as its browser, "" for its own browser; nil: none does.
+	WebTab func(agent string) string
+	// Own is this machine's sources without the web tab an agent drives, where a hold taken in a watch is cleared; nil is Open.
+	Own Opener
+	// Look is told each act on a web tab's page, the reading kinds too, with the target's box or nil for the whole page; nil tells no one.
+	Look func(agent, kind string, box any)
 	// InUse is how long a source is in use after an agent's action; 0 is DefaultInUse.
 	InUse time.Duration
 	// Now and After are the clock: After runs f once d has passed, and gives back what stops it. nil is the real one.
@@ -130,6 +136,68 @@ func (h *Hub) init() {
 	}
 }
 
+// webTab is the key of a hold of the app's web tab an agent drives: apart from its own browser's, so neither's end ends the other.
+func webTab(agent string) key { return key{agent, "webtab"} }
+
+// heldLocked is the holds that keep an agent off k: its own, and for a browser the web tab's, under h.mu.
+func (h *Hub) heldLocked(k key) []*hold {
+	var out []*hold
+	if hd := h.holds[k]; hd != nil {
+		out = append(out, hd)
+	}
+	if k.source == "browser" {
+		if hd := h.holds[webTab(k.agent)]; hd != nil {
+			out = append(out, hd)
+		}
+	}
+	return out
+}
+
+// HoldTab is a person's pause of the agent in the app's web tab it drives: their click or key there.
+func (h *Hub) HoldTab(agent, name string) {
+	if name == "" {
+		name = "the person"
+	}
+	k := webTab(agent)
+	h.mu.Lock()
+	h.init()
+	if hd := h.holds[k]; hd != nil && hd.name == name {
+		h.mu.Unlock()
+		return
+	}
+	refused := h.holds[k] != nil && h.holds[k].refused
+	h.holds[k] = &hold{kind: "person", name: name, since: h.now(), refused: refused}
+	h.mu.Unlock()
+	h.holderChanged(k)
+	h.changed(agent)
+}
+
+// HeldTab is the person who holds the agent's page (its web tab, or its own browser), "" for none. The agent is being turned away by it,
+// so it is told when they give it back.
+func (h *Hub) HeldTab(agent string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.init()
+	held := h.heldLocked(key{agent, "browser"})
+	for _, hd := range held {
+		hd.refused = true
+	}
+	if len(held) == 0 {
+		return ""
+	}
+	return held[0].name
+}
+
+// GiveBackTab ends a person's hold of the agent's web tab once release has emptied the password fields they typed into; a nil release
+// empties nothing, for a page that is gone or that the agent left. A hold of the agent's own browser stays.
+func (h *Hub) GiveBackTab(agent string, release func() error) error {
+	err := h.giveBackWith(webTab(agent), release)
+	if err == nil {
+		h.changed(agent)
+	}
+	return err
+}
+
 // source is k's source wherever its agent runs.
 func (h *Hub) source(k key) (Source, error) {
 	if h.Node != nil {
@@ -144,6 +212,14 @@ func (h *Hub) source(k key) (Source, error) {
 		return nil, ErrNotOpen
 	}
 	return h.Open(k.agent, k.source)
+}
+
+// ownSource is k's source as a watch had it: never the web tab.
+func (h *Hub) ownSource(k key) (Source, error) {
+	if h.Own == nil || h.Node != nil && h.Node(k.agent) != "" {
+		return h.source(k)
+	}
+	return h.Own(k.agent, k.source)
 }
 
 // changed tells the view off the caller: an agent's call does not wait for its view to be worked out.
@@ -215,7 +291,13 @@ func (h *Hub) Sources(agent string) []any {
 	for _, s := range Sources {
 		k := key{agent, s}
 		if h.open[k] {
-			out = append(out, map[string]any{"source": s, "in_use": h.inUseLocked(k)})
+			row := map[string]any{"source": s, "in_use": h.inUseLocked(k)}
+			if s == "browser" && h.WebTab != nil {
+				if tab := h.WebTab(agent); tab != "" {
+					row["web_tab"] = tab
+				}
+			}
+			out = append(out, row)
 		}
 	}
 	return out
