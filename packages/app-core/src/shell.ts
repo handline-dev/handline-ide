@@ -136,6 +136,9 @@ export interface ShellApi {
   >;
   /** Stops the pick on that page: its pickElement answers `cancelled`. The app window's Esc does not reach the page. */
   cancelPick?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** Which <webview> page shows a web tab, by its getWebContentsId(), or null once the tab's page is gone: the shell serves the page to
+   * the agents' browser client and tells the daemon. */
+  webTab?(a: { tab: string; id: number | null }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The booted iOS simulators and the Android devices adb sees, and whether idb is installed (a simulator is driven through it). */
   deviceList?(): Promise<
     { ok: true; devices: { kind: 'android' | 'ios'; id: string; name: string }[]; idb: boolean } | Fail<'bad_request' | 'unavailable'>

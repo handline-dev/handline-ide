@@ -19,12 +19,14 @@
     "@handline/app-core": "workspace:*",
     "@handline/client": "workspace:*",
     "@handline/client-node": "workspace:*",
-    "qrcode-generator": "^2.0.4"
+    "qrcode-generator": "^2.0.4",
+    "ws": "^8.22.0"
   },
   "devDependencies": {
     "@handline/config": "workspace:*",
     "@handline/fake-daemon": "workspace:*",
     "@handline/web": "workspace:*",
+    "@types/ws": "^8.18.2",
     "electron": "^38",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.25",

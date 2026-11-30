@@ -23,4 +23,7 @@ export const NOT_FROM_UI = [
   // `hl lesson add` and `hl lesson merge`: an agent keeps its own lessons; the founder only removes one (lesson.remove).
   'lesson.add',
   'lesson.merge',
+  // The desktop shell's own connection tells its web tabs; no screen does.
+  'webtab.set',
+  'webtab.drop',
 ] as const;

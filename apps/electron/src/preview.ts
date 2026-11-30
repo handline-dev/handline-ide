@@ -1,21 +1,26 @@
 // The web tab's pages: <webview> elements the app window draws among its own, so the app's menus and dialogs show over them.
-// The window decides what each one gets: no preload, a sandbox, its own session that grants no permission, http(s) only, no new windows.
-import { ipcMain, session, webContents, type BrowserWindow, type IpcMainInvokeEvent, type WebPreferences } from 'electron';
+// The window decides what each one gets: no preload, a sandbox, its own session that grants no permission, http(s) only. The session
+// is kept on disk, so a sign-in lasts past a restart, and is shared by every web tab. A page's popup (a sign-in window) opens as a
+// window of its own under the same rules, keeping window.opener, which a sign-in popup answers its page through.
+import {
+  ipcMain,
+  session,
+  webContents,
+  type BrowserWindow,
+  type IpcMainInvokeEvent,
+  type WebContents,
+  type WebPreferences,
+} from 'electron';
+import type { DaemonClient } from '@handline/client';
 import type { Fail } from '@handline/app-core';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
+import { showable } from '#src/web-address.ts';
+import { PageEndpoints } from '#src/web-endpoint.ts';
+import { WebTabs } from '#src/web-tabs.ts';
 
-const PARTITION = 'preview';
+const PARTITION = 'persist:preview';
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
-
-/** What a page in a web tab may load: an http(s) address. */
-export const showable = (src: string): boolean => {
-  try {
-    return /^https?:$/.test(new URL(src).protocol);
-  } catch {
-    return false;
-  }
-};
 
 /** The preferences a web tab's page runs with, whatever the app window asked for. */
 export function lockDown(prefs: WebPreferences): void {
@@ -39,14 +44,27 @@ export function guardWebviews(w: BrowserWindow): void {
     lockDown(prefs);
     params.partition = PARTITION;
   });
-  w.webContents.on('did-attach-webview', (_e, guest) => {
-    // A link that wants a new window stays out: a tab is one page. And it stays on http(s) wherever it goes.
-    guest.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const keep = (e: { url: string; preventDefault(): void }) => void (!showable(e.url) && e.preventDefault());
-    guest.on('will-navigate', keep);
-    guest.on('will-frame-navigate', keep);
-    guest.on('will-redirect', keep);
-  });
+  w.webContents.on('did-attach-webview', (_e, guest) => guard(guest));
+}
+
+/** A web tab's page, or a popup of one: it stays on http(s) wherever it goes, and its popups open under the same rules. */
+function guard(page: WebContents): void {
+  page.setWindowOpenHandler(({ url }) =>
+    showable(url)
+      ? {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            autoHideMenuBar: true,
+            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true },
+          },
+        }
+      : { action: 'deny' },
+  );
+  page.on('did-create-window', (popup) => guard(popup.webContents));
+  const keep = (e: { url: string; preventDefault(): void }) => void (!showable(e.url) && e.preventDefault());
+  page.on('will-navigate', keep);
+  page.on('will-frame-navigate', keep);
+  page.on('will-redirect', keep);
 }
 
 /** A web tab's page as drawn now, for the person to mark: the page is named by its id, and must be one this window holds. */
@@ -65,10 +83,18 @@ export async function capturePage(
     : { ok: true, png: image.toPNG().toString('base64') };
 }
 
-/** The app window's calls on a web tab's page: its picture, and an element the person picks in it (pick.ts). */
-export function handlePreview(origin: string): void {
+/** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
+ * tab, which the daemon is told with the page's endpoint (web-tabs.ts). */
+export function handlePreview(origin: string, client: DaemonClient): void {
   const picker = new ElementPicker(origin, { page: (id) => webContents.fromId(id) });
   ipcMain.handle(CHANNELS.capturePreview, (e, id) => capturePage(e, origin, id));
   ipcMain.handle(CHANNELS.pickElement, (e, id) => picker.pick(e, id));
   ipcMain.handle(CHANNELS.cancelPick, (e, id) => picker.cancel(e, id));
+  const tabs = new WebTabs(origin, {
+    page: (id) => webContents.fromId(id),
+    endpoints: new PageEndpoints(),
+    call: (method, params) => client.call(method, params as never),
+  });
+  ipcMain.handle(CHANNELS.webTab, (e, arg) => tabs.show(e, arg));
+  client.onState((st) => st === 'open' && tabs.tellAll());
 }

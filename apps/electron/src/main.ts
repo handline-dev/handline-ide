@@ -387,7 +387,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     handleCli(origin, own);
     ipcMain.handle(CHANNELS.screen, (e, arg) => page.screen(e, arg));
     ipcMain.handle(CHANNELS.unsent, (e, arg) => page.setUnsent(e, arg));
-    handlePreview(origin);
+    handlePreview(origin, client);
     handleDevices(origin);
     handleFounderCalls(origin, client, app.getPath('temp'));
     const composer = new Composer(origin, { env: editorEnv, tmp: app.getPath('temp') });

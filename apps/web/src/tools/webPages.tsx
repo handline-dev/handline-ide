@@ -144,6 +144,25 @@ export function WebPages() {
   );
 }
 
+/** Tells the shell which page shows the tab once it is attached, so agents can be given it, and that it is gone when it goes. */
+function tellShell(tab: string) {
+  const el = els.get(tab) as Webview | undefined;
+  if (!el) return;
+  const tell = () => {
+    try {
+      void shell()?.webTab?.({ tab, id: el.getWebContentsId() });
+    } catch {
+      /* not attached yet: did-attach tells */
+    }
+  };
+  el.addEventListener('did-attach', tell);
+  tell();
+  return () => {
+    el.removeEventListener('did-attach', tell);
+    void shell()?.webTab?.({ tab, id: null });
+  };
+}
+
 // Under the menus, dialogs and Settings (z-40, z-50); hidden until the loop lays it over its slot.
 // White under the page, as a browser draws one that sets no background; the page's own background still covers it.
 const STYLE = { position: 'fixed', zIndex: 1, visibility: 'hidden', border: 0, background: 'white' } as const;
@@ -154,8 +173,9 @@ function Laid({ page: { tab, url, reload } }: { page: Page }) {
     els.set(tab, el);
     return () => void (els.get(tab) === el && els.delete(tab));
   };
+  useEffect(() => (WEBVIEW ? tellShell(tab) : undefined), [tab]);
   return WEBVIEW ? (
-    <webview ref={ref} src={url} partition="preview" style={STYLE} />
+    <webview ref={ref} src={url} partition="persist:preview" allowpopups style={STYLE} />
   ) : (
     <iframe key={reload} ref={ref} src={url} title={url} style={STYLE} />
   );

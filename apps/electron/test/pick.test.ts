@@ -339,7 +339,15 @@ test('a pick ends, and lets go of the page, when no click comes, the page moves 
     ['Esc in the page', (f) => f.emit('message', {}, 'Overlay.inspectModeCanceled', {}, ''), 'cancelled', /cancelled/],
     ['navigation', (f) => f.emit('did-navigate'), 'unavailable', /page changed/],
     ['a crash', (f) => f.emit('render-process-gone'), 'unavailable', /page closed/],
-    ['the developer tools', (f) => f.emit('detach', {}, 'replaced_with_devtools'), 'cancelled', /developer tools took over/],
+    [
+      'the developer tools',
+      (f) => {
+        f.s.attached = false; // Electron has let go when it says so
+        f.emit('detach', {}, 'replaced_with_devtools');
+      },
+      'cancelled',
+      /developer tools took over/,
+    ],
   ];
   for (const [what, end, code, message] of ends) {
     const f = fake();
@@ -350,7 +358,8 @@ test('a pick ends, and lets go of the page, when no click comes, the page moves 
     assert.equal(failed(r), code, what);
     assert.match((r as { message: string }).message, message, what);
     assert.ok(!f.log.includes('capturePage'), what);
-    released(f);
+    if (what === 'the developer tools') assert.deepEqual([f.s.attached, f.s.detaches, f.listeners()], [false, 0, 0]);
+    else released(f);
   }
 });
 
