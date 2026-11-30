@@ -256,23 +256,42 @@ test('a page taken away runs nothing more of the connection it had, even a comma
   const { endpoints, f, ws } = await served();
   t.after(() => endpoints.stop());
   const c = await connect(ws);
+  const inside = endpoints as unknown as { wss: { clients: Set<WebSocket> }; command: (...a: unknown[]) => Promise<void> };
+  const [socket] = inside.wss.clients;
+  let came = 0;
+  const queued = new Promise<void>((r) => socket.on('message', () => ++came === 2 && r())); // after the endpoint's own listener
+  const command = inside.command.bind(endpoints);
+  let ended = 0;
+  let settled = () => {};
+  const bothEnded = new Promise<void>((r) => (settled = r));
+  inside.command = async (...a) => {
+    await command(...a);
+    if (++ended === 2) settled();
+  };
   let go = () => {};
   const first = new Promise<void>((r) => (go = r));
+  let running = () => {};
+  const firstRunning = new Promise<void>((r) => (running = r));
   const send = f.page.debugger.sendCommand;
+  const asked: string[] = []; // the fake refuses a detached page, so a command run after the drop shows only here
   f.page.debugger.sendCommand = async (m, p) => {
+    asked.push(m);
     const answer = await send(m, p);
-    if (f.sent.length === 1) await first;
+    if (asked.length === 1) {
+      running();
+      await first;
+    }
     return answer;
   };
   void c.call('Runtime.enable');
   void c.call('Runtime.evaluate', { expression: 'document.activeElement.value' });
-  while (!f.sent.length) await new Promise((r) => setTimeout(r, 5));
-  await new Promise((r) => setTimeout(r, 50)); // the second command is queued behind the first
+  await firstRunning;
+  await queued;
   endpoints.drop(f.page);
   await c.closed;
   go();
-  await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(f.sent, ['Runtime.enable']);
+  await bothEnded;
+  assert.deepEqual(asked, ['Runtime.enable']);
 });
 
 test('opening the page’s developer tools ends the connection; with them open a new one is closed at once', async (t) => {
