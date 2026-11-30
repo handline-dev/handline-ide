@@ -1,0 +1,222 @@
+package landok
+
+import (
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/gitrun"
+)
+
+// repoEnv is a repo whose main holds apps/web/src/a.tsx and go/a.go, and a database to keep Readies and verdicts in.
+type repoEnv struct {
+	t    *testing.T
+	d    *sql.DB
+	repo string
+}
+
+func newRepoEnv(t *testing.T) *repoEnv {
+	e := &repoEnv{t: t, d: teamtest.DB(t, t.TempDir()), repo: t.TempDir()}
+	e.git("init", "-q", "-b", "main")
+	e.write("apps/web/src/a.tsx", "a\nb\nc\n")
+	e.write("go/a.go", "package a\n")
+	e.commit("seed")
+	return e
+}
+
+// gitIdent is who the test's commits are by.
+var gitIdent = []string{"-c", "user.name=t", "-c", "user.email=t@example.com"}
+
+func (e *repoEnv) git(args ...string) string {
+	e.t.Helper()
+	r := gitrun.Run(e.repo, append(gitIdent, args...)...)
+	if r.RC != 0 {
+		e.t.Fatalf("git %v: %s", args, r.Stderr)
+	}
+	return strings.TrimSpace(r.Stdout)
+}
+
+func (e *repoEnv) write(name, body string) {
+	e.t.Helper()
+	p := filepath.Join(e.repo, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+	e.git("add", name)
+}
+
+func (e *repoEnv) commit(subject string) string {
+	e.git("commit", "-q", "-m", subject)
+	return e.git("rev-parse", "HEAD")
+}
+
+// ok records a Ready of task tid for the change base..tip and the founder's OK of it.
+func (e *repoEnv) ok(tid int64, base, tip string) {
+	e.t.Helper()
+	ch, err := gitrun.ChangeBetween(e.repo, base, tip)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	more := []db.KV{{K: "content", V: ch.ID}, {K: "tip", V: ch.Tip}}
+	if err := db.AddReady(e.d, tid, "a1", "a2", 0, more...); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := db.AddVerdict(e.d, tid, "p1", db.VerdictOK, 0, more...); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *repoEnv) find(base, tip string) []string {
+	e.t.Helper()
+	found, err := Find(e.d, e.repo, base, tip)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var out []string
+	for _, u := range found {
+		out = append(out, fmt.Sprint(u.Tasks))
+	}
+	return out
+}
+
+func TestScreenWorkWithNoOKIsFoundAndNamedByItsSubject(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.write("go/a.go", "package a\n\nvar x = 1\n")
+	e.commit("go only (T7)")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	tip := e.commit("the badge (T8)")
+	if got := e.find(base, tip); len(got) != 1 || got[0] != "[8]" {
+		t.Fatalf("found %v, want the screen commit of T8 alone", got)
+	}
+}
+
+func TestAnOKForTheContentLetsItLandAndARedoTakesItBack(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	e.commit("the badge (T8)")
+	e.write("go/a.go", "package a\n\nvar x = 1\n")
+	tip := e.commit("its data (T8)")
+	e.ok(8, base, tip)
+	if got := e.find(base, tip); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: the OK holds for the two commits as one change", got)
+	}
+	if err := db.AddVerdict(e.d, 8, "p1", db.VerdictRedo, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.find(base, tip); len(got) != 1 {
+		t.Fatalf("found %v, want the change again once the founder sent it back", got)
+	}
+}
+
+func TestARebaseOntoANewerMainKeepsTheOK(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "-b", "work")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	e.ok(8, base, e.commit("the badge (T8)"))
+	e.git("checkout", "-q", "main")
+	e.write("go/b.go", "package a\n")
+	main := e.commit("other work (T9)")
+	e.git("checkout", "-q", "work")
+	e.git("rebase", "-q", "main")
+	tip := e.git("rev-parse", "HEAD")
+	if got := e.find(main, tip); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: the rebase moved no line of the change", got)
+	}
+	e.write("apps/web/src/a.tsx", "a\nB\nC\n")
+	tip = e.commit("one more line (T8)")
+	if got := e.find(main, tip); len(got) != 1 || got[0] != "[8]" {
+		t.Fatalf("found %v, want the change past the OK", got)
+	}
+}
+
+func TestOnlyScreenWorkNeedsAnOK(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.write("go/a.go", "package a\n\nvar x = 1\n")
+	tip := e.commit("go only (T7)")
+	if got := e.find(base, tip); len(got) != 0 {
+		t.Fatalf("found %v, want nothing for a change with no screen work", got)
+	}
+}
+
+func TestTheReadyAtTheCommitNamesTheTask(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	tip := e.commit("the badge, no task named")
+	if err := db.AddReady(e.d, 12, "a1", "a2", 0, db.KV{K: "content", V: "x"}, db.KV{K: "tip", V: tip}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.find(base, tip); len(got) != 1 || got[0] != "[12]" {
+		t.Fatalf("found %v, want T12 by its Ready", got)
+	}
+}
+
+func TestCheckRefusesAPushOfScreenWorkWithNoOKAndLetsARebasedOKdOneThrough(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/lander")
+	e := &repoEnv{t: t, d: d, repo: t.TempDir()}
+	e.git("init", "-q", "-b", "main")
+	e.write("apps/web/src/a.tsx", "a\nb\nc\n")
+	base := e.commit("seed")
+	lander := teamtest.Key(t, home, "gp/lander")
+	teamtest.Set(t, home, "gp/lander", "repo", e.repo)
+	e.git("checkout", "-q", "-b", "work")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	tip := e.commit("the badge (T8)")
+	why, err := Check(d, home, lander, tip)
+	if err != nil || !strings.Contains(why, "T8") || !strings.Contains(why, "no OK") {
+		t.Fatalf("Check = %q, %v; want a refusal naming T8", why, err)
+	}
+	e.ok(8, base, tip)
+	e.git("checkout", "-q", "main")
+	e.write("go/b.go", "package a\n")
+	e.commit("other work (T9)")
+	e.git("checkout", "-q", "work")
+	e.git("rebase", "-q", "main")
+	if why, err := Check(d, home, lander, e.git("rev-parse", "HEAD")); err != nil || why != "" {
+		t.Fatalf("Check after the rebase = %q, %v; want it let through", why, err)
+	}
+}
+
+func TestAMergeIsJudgedAsOneChange(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "-b", "side")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	e.commit("the badge (T8)")
+	e.git("checkout", "-q", "main")
+	e.git("merge", "-q", "--no-ff", "-m", "merge side", "side")
+	tip := e.git("rev-parse", "HEAD")
+	if got := e.find(base, tip); len(got) != 1 || got[0] != "[8]" {
+		t.Fatalf("found %v, want the merged screen work", got)
+	}
+}
+
+func TestTwoOKdBranchesMergedInOneLookPass(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "-b", "one")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	e.ok(1, base, e.commit("the badge (T1)"))
+	e.git("checkout", "-q", "-b", "two", base)
+	e.write("apps/web/src/b.tsx", "b\n")
+	e.ok(2, base, e.commit("the list (T2)"))
+	e.git("checkout", "-q", "main")
+	e.git("merge", "-q", "--no-ff", "-m", "merge one", "one")
+	e.git("merge", "-q", "--no-ff", "-m", "merge two", "two")
+	if got := e.find(base, e.git("rev-parse", "HEAD")); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: each merge brings a change with its OK", got)
+	}
+}

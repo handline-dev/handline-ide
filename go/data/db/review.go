@@ -195,3 +195,62 @@ func RequestWords(q Q, tid int64) (string, error) {
 	}
 	return words, rows.Err()
 }
+
+// OKFor is the task an OK holds for content (a change's id) now: the newest verdict of the task is an OK given for that content; 0 for
+// none.
+func OKFor(q Q, content string) (int64, error) {
+	if content == "" {
+		return 0, nil
+	}
+	rows, err := q.Query("SELECT DISTINCT "+eventTask+" FROM events WHERE kind = ? AND json_valid(payload) AND json_extract(payload, '$.content') = ?",
+		VerdictKind, content)
+	if err != nil {
+		return 0, err
+	}
+	var tids []int64
+	for rows.Next() {
+		var tid sql.NullInt64
+		if err := rows.Scan(&tid); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if tid.Valid {
+			tids = append(tids, tid.Int64)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, tid := range tids {
+		r, err := TaskReview(q, tid)
+		if err != nil {
+			return 0, err
+		}
+		if r != nil && r.OK && r.Judged == content {
+			return tid, nil
+		}
+	}
+	return 0, nil
+}
+
+// ReadyAt are the tasks whose Ready was made for a change ending at commit tip, oldest first.
+func ReadyAt(q Q, tip string) ([]int64, error) {
+	rows, err := q.Query("SELECT "+eventTask+" FROM events WHERE kind = ? AND json_valid(payload) AND json_extract(payload, '$.tip') = ? "+
+		"GROUP BY 1 ORDER BY MIN(id)", ReadyKind, tip)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var tid sql.NullInt64
+		if err := rows.Scan(&tid); err != nil {
+			return nil, err
+		}
+		if tid.Valid {
+			out = append(out, tid.Int64)
+		}
+	}
+	return out, rows.Err()
+}

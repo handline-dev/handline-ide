@@ -6651,6 +6651,63 @@
    ]
   },
   {
+   "name": "land.check",
+   "summary": "Whether what the agent would push to the default branch (its commit tip) lands only screen work an OK was given for; the workspace's land_check runs it as hl land check before a push.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/Who"
+     }
+    },
+    {
+     "name": "tip",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "type": "boolean"
+      },
+      "why": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ok",
+      "why"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "not_self"
+   ],
+   "x-callers": [
+    "agent"
+   ],
+   "x-app-cache": false
+  },
+  {
    "name": "screen.policy",
    "summary": "Whether the PreToolUse guard refuses a shell screencapture (the setting screencapture_via_handline).",
    "paramStructure": "by-name",

@@ -3,7 +3,6 @@ package taskwrites
 import (
 	"database/sql"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
@@ -11,6 +10,7 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/attachments"
+	"github.com/handline/handline/go/taskboard/landok"
 )
 
 // The screen gate: a finish handed to the land_by agent whose change has screen work waits for an OK, whoever asked for it. The daemon
@@ -82,11 +82,7 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	if ch.ID == "" {
 		return screenRead{}
 	}
-	files := make([]gitrun.TaskFile, len(ch.Files))
-	for i, f := range ch.Files {
-		files[i] = gitrun.TaskFile{Path: f.Path, Deleted: f.Status == 'D'}
-	}
-	s := screenRead{change: ch, screen: slices.Contains(db.WorksOf(files), db.WorkScreen), limit: team.ScreenFixLinesOf(home, cfg)}
+	s := screenRead{change: ch, screen: landok.Screen(ch), limit: team.ScreenFixLinesOf(home, cfg)}
 	if !s.screen {
 		return s
 	}

@@ -189,6 +189,26 @@ func HasOrigin(repo string) bool {
 	return Run(repo, "config", "--get", "remote.origin.url").RC == 0
 }
 
+// NamedTasks are the tasks subject's last parenthesis names, as Names reads them.
+func NamedTasks(subject string) []int64 {
+	open := strings.LastIndex(subject, "(")
+	end := strings.Index(subject[max(open, 0):], ")")
+	if open < 0 || end < 0 {
+		return nil
+	}
+	var out []int64
+	for _, part := range strings.Split(subject[open+1:open+end], ",") {
+		digits, ok := strings.CutPrefix(strings.TrimSpace(part), "T")
+		if !ok || digits == "" || strings.Trim(digits, "0123456789") != "" {
+			continue
+		}
+		if n, err := strconv.ParseInt(digits, 10, 64); err == nil && n > 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // Names is whether subject's last parenthesis names task tid as a whole token: "(T9201)" or "(T9139, T9140)".
 func Names(subject string, tid int64) bool {
 	open := strings.LastIndex(subject, "(")

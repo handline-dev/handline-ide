@@ -77,6 +77,7 @@ import (
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/handoff"
+	"github.com/handline/handline/go/taskboard/landok"
 	"github.com/handline/handline/go/taskboard/supervisor"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -820,6 +821,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { d.hooks.Register(s) },
 		func(s *rpc.Server) { pausewrites.Register(s, nil, d.pauseChanged) },
 		func(s *rpc.Server) { (&screen.Env{DB: d.db, Home: d.cfg.Home}).Register(s) },
+		func(s *rpc.Server) { landok.Register(s, d.db, d.cfg.Home) },
 		func(s *rpc.Server) { d.screens.Register(s) },
 		func(s *rpc.Server) { d.webtabs.Register(s) },
 		func(s *rpc.Server) { proposalwrites.Register(s, d.proposalEnv()) },

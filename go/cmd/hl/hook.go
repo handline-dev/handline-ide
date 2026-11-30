@@ -166,11 +166,12 @@ func landGuard(c *hlclient.Client, agent, tool string, input any, cwd string) st
 		}
 		return string(out)
 	}
-	check := func(dir, command string) (string, bool) {
+	check := func(dir, command, tip string) (string, bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), landCheckLimit)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "sh", "-c", command)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), session.PushTipEnv+"="+tip)
 		cmd.WaitDelay = 5 * time.Second // a grandchild holding the pipe open does not outlast the limit
 		out, err := cmd.CombinedOutput()
 		lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")

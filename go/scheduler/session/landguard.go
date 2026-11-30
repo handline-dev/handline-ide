@@ -13,8 +13,16 @@ type Land struct{ By, Check string }
 // Git is what LandGuard asks of the repo a push is run in: the output of `git args...` in dir, "" when it fails.
 type Git func(dir string, args ...string) string
 
-// Check runs the land_check command in dir; the tail of its output and false when it fails.
-type Check func(dir, command string) (string, bool)
+// Check runs the land_check command in dir, telling it the commit the push sends (PushTipEnv); the tail of its output and false when it
+// fails.
+type Check func(dir, command, tip string) (string, bool)
+
+// PushTipEnv names, in land_check's environment, the commit the push sends to the default branch; PushTipUnknown when it cannot be told
+// (a ref written as a shell variable), which hl land check refuses.
+const (
+	PushTipEnv     = "HANDLINE_PUSH_TIP"
+	PushTipUnknown = "unknown"
+)
 
 var (
 	segmentRE = regexp.MustCompile(`&&|\|\||[;|\n&]`)
@@ -75,8 +83,8 @@ func PushesToGit(tool string, toolInput any) bool {
 	return tool == "Bash" && len(pushesOf(command, "")) > 0
 }
 
-// onDefault is the default branch if the push updates it, "" if not.
-func (p push) onDefault(git Git) string {
+// onDefault is the default branch if the push updates it, "" if not, and the commit it sends there ("" when it cannot be told).
+func (p push) onDefault(git Git) (branch, tip string) {
 	def := git(p.dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
 	def = strings.TrimPrefix(strings.TrimSpace(def), "origin/")
 	if def == "" {
@@ -88,15 +96,15 @@ func (p push) onDefault(git Git) string {
 		}
 	}
 	if def == "" {
-		return ""
+		return "", ""
 	}
 	var refs []string
 	for _, a := range p.args {
 		switch {
 		case a == "-d" || a == "--delete" || a == "-n" || a == "--dry-run":
-			return "" // taking a branch off, or trying a push, is not landing on it
+			return "", "" // taking a branch off, or trying a push, is not landing on it
 		case a == "--all" || a == "--mirror":
-			return def
+			return def, p.commit(git, def)
 		case !strings.HasPrefix(a, "-"):
 			refs = append(refs, strings.Trim(a, `"'`))
 		}
@@ -110,11 +118,12 @@ func (p push) onDefault(git Git) string {
 	}
 	for _, r := range refs {
 		dst := strings.TrimPrefix(r, "+")
+		src := dst
 		if i := strings.LastIndex(dst, ":"); i >= 0 {
 			if i == 0 {
 				continue // :main deletes it
 			}
-			dst = dst[i+1:]
+			src, dst = dst[:i], dst[i+1:]
 		}
 		if dst == "HEAD" || dst == "" {
 			if current == "" {
@@ -123,10 +132,18 @@ func (p push) onDefault(git Git) string {
 			dst = current
 		}
 		if strings.TrimPrefix(dst, "refs/heads/") == def {
-			return def
+			return def, p.commit(git, src)
 		}
 	}
-	return ""
+	return "", ""
+}
+
+// commit is the commit rev names where the push runs, "" when it names none.
+func (p push) commit(git Git, rev string) string {
+	if rev == "" || strings.HasPrefix(rev, "-") {
+		return ""
+	}
+	return strings.TrimSpace(git(p.dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}"))
 }
 
 // LandGuard is the reason to refuse a Bash call that pushes to a repo's default branch under the workspace's land rules, "" to let it
@@ -137,18 +154,21 @@ func LandGuard(tool string, toolInput any, agent, cwd string, rules Land, git Gi
 	if tool != "Bash" || (rules.By == "" && rules.Check == "") {
 		return ""
 	}
-	checked := map[string]bool{} // a command with two pushes in one folder runs the check once
+	checked := map[string]bool{} // a command with two pushes of one commit in one folder runs the check once
 	for _, p := range pushesOf(command, cwd) {
-		branch := p.onDefault(git)
+		branch, tip := p.onDefault(git)
+		if tip == "" {
+			tip = PushTipUnknown
+		}
 		if branch == "" {
 			continue
 		}
 		if rules.By != "" && agent != rules.By {
 			return fmt.Sprintf("Refused: land_by says only %s pushes to %s in this workspace. Hand the branch to it with hl task handoff.", rules.By, branch)
 		}
-		if rules.Check != "" && !checked[p.dir] {
-			checked[p.dir] = true
-			if tail, ok := check(p.dir, rules.Check); !ok {
+		if rules.Check != "" && !checked[p.dir+" "+tip] {
+			checked[p.dir+" "+tip] = true
+			if tail, ok := check(p.dir, rules.Check, tip); !ok {
 				return fmt.Sprintf("Refused: land_check `%s` failed, so nothing was pushed to %s. The end of its output:\n%s", rules.Check, branch, tail)
 			}
 		}

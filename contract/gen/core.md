@@ -35,6 +35,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.history` | member |  | `limit?` | `{captures}` | `bad_request` |  | `screen-history`, snapshot |
 | `screen.picture` | member |  | `id` | `{mime, data}` | `not_found`, `refused`, `bad_request` |  | not cached |
+| `land.check` | agent (only agent) |  | `agent`, `tip` | `{ok, why}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.policy` | agent (only agent) |  | `agent` | `{via}` | `refused`, `bad_request` | not_self | not cached |
 
 ### `hello`
@@ -156,6 +157,10 @@ The window captures agents made with hl screen, newest first: who, which task, t
 ### `screen.picture`
 
 The PNG of one capture, by the id screen.history gave, as base64. Only a file under the home's shots folder; larger than 8 MiB is refused.
+
+### `land.check`
+
+Whether what the agent would push to the default branch (its commit tip) lands only screen work an OK was given for; the workspace's land_check runs it as hl land check before a push.
 
 ### `screen.policy`
 

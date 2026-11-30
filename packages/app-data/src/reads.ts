@@ -73,6 +73,8 @@ export const NOT_QUERIES = [
   'request.read',
   // `hl hook PermissionRequest`: an agent's session waiting on the founder's answer, which the app gives through prompt.answer.
   'permission.ask',
+  // `hl land check`: a workspace's land_check before a push.
+  'land.check',
   // `hl use`: an agent's wait for a lease, its giving back and --extend. No screen yet.
   'lease.take',
   'lease.release',

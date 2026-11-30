@@ -23,6 +23,7 @@ var commands = map[string]command{
 	"propose":   propose,
 	"init":      initCmd,
 	"inbox":     inbox,
+	"land":      landCmd,
 	"launch":    launch,
 	"lesson":    lesson,
 	"desk":      desk,

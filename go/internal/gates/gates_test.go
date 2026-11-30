@@ -32,8 +32,11 @@ func (s *Sweep) reads(read func(ctx context.Context, target, until string) (watc
 
 type doneTeller struct {
 	taskwrites.Teller
-	done []int64
+	done     []int64
+	notified []db.Notice
 }
+
+func (d *doneTeller) Notified(told []db.Notice) { d.notified = append(d.notified, told...) }
 
 func (d *doneTeller) Done(tid int64, _, _ string, _ []db.Notice, finished bool) {
 	if finished {

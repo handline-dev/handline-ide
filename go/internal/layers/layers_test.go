@@ -73,6 +73,7 @@ var layer = map[string]int{
 	"scheduler/cronspec":      3,
 	"scheduler/dangling":      3,
 	"taskboard/handoff":       3,
+	"taskboard/landok":        3,
 	"heal":                    3,
 	"housekeeping":            3,
 	"scheduler/keepawake":     3,

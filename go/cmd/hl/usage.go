@@ -43,6 +43,7 @@ var usages = map[string][2]string{
 	"screen":     {`hl screen list   |   hl screen shot --app <name> [--window <id>]   (a native window saved as a PNG, its path printed; for a web page use hl browser, for a phone app hl sim)`, `hl screen shot --app Finder`},
 	"sim":        {`hl sim list   |   hl sim boot <device>   |   hl sim install <app>   |   hl sim launch <bundle id|package>   |   hl sim tree [--json]   |   hl sim tap (<x> <y> | --label L | --id I | --text T)   |   hl sim swipe (up|down|left|right | <x1> <y1> <x2> <y2>)   |   hl sim type "<text>"   |   hl sim button <name>   |   hl sim rotate <portrait|left|right|upsidedown>   |   hl sim screenshot <file.png>   |   hl sim shutdown   (a command after boot takes --device <name|id> when you hold more than one)`, `hl sim tap --label "General"`},
 	"version":    {`hl version`, `hl version`},
+	"land":       {`hl land check [<commit>]   (a workspace's land_check: refuses a push whose screen work no OK was given for; the commit is HEAD by default)`, `hl land check`},
 	"handoff":    {`hl handoff slow [--since <span>] [--agent <name>]`, `hl handoff slow --since 7d`},
 	"chat":       {`hl chat search "<text>" [--with <name>] [--since <span>] [--limit N]`, `hl chat search "nav order" --with handline --since 2d`},
 	"task":       {`hl task <new|show|list|board|done|handoff|pass|back|edit|comment|begin|start|reopen|release|discard|accept|reject|queue|draft|plan|merge|request> ...`, `hl task show T12`}, // local-ref-ok: the usage example

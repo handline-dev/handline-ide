@@ -89,6 +89,12 @@ The land guard is advisory: the PreToolUse hook reads a Bash `git push` that upd
 agent's folder first. It does not see a push wrapped in a script or another way to land, and lets the push through when the daemon
 does not answer.
 
+`hl land check` is the land_check of the screen gate: it asks the daemon (`land.check`) whether the commits the push lands that have
+screen work each carry an OK given for exactly their change. Commits are matched to OKs by content id (the change's
+`git patch-id --verbatim`), never by commit text, so a rebase that moves no line of the change keeps its OK. In a workspace whose
+land_check runs it, the gate pass also fetches each of its repos' default branch every 5 minutes: screen work that reached it with no OK
+is told to the founder once, and the done tasks it belongs to (by the Ready made at its commit, else by the subject) are reopened.
+
 ## Resource leases
 
 - A shared run (`go/scheduler/runs`) is a name, the commands it covers (a program, a program and its first words, a script path, or a

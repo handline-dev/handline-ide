@@ -75,7 +75,12 @@ func ChangeAt(repo, tip string) (Change, error) {
 	if mb.RC != 0 {
 		return Change{}, fmt.Errorf("git merge-base %s in %s: %s", tip, repo, strings.TrimSpace(mb.Stderr))
 	}
-	c := Change{Tip: strings.TrimSpace(Run(repo, "rev-parse", "--verify", "--quiet", tip+"^{commit}").Stdout), Base: strings.TrimSpace(mb.Stdout)}
+	return ChangeBetween(repo, strings.TrimSpace(mb.Stdout), tip)
+}
+
+// ChangeBetween is the change tip makes over base.
+func ChangeBetween(repo, base, tip string) (Change, error) {
+	c := Change{Tip: strings.TrimSpace(Run(repo, "rev-parse", "--verify", "--quiet", tip+"^{commit}").Stdout), Base: base}
 	d := RunTimeout(repo, 30*time.Second, "--no-optional-locks", "-c", "core.quotePath=false", "diff", "--no-renames", "--no-color", "--no-ext-diff",
 		"--src-prefix=a/", "--dst-prefix=b/", c.Base, c.Tip)
 	if d.RC != 0 || c.Tip == "" {
@@ -91,6 +96,41 @@ func ChangeAt(repo, tip string) (Change, error) {
 	c.ID, c.Files = id, parseDiff(d.Stdout)
 	return c, nil
 }
+
+// Commit is one commit of a range, by its sha and subject; Merge whether it has more than one parent.
+type Commit struct {
+	SHA, Subject string
+	Merge        bool
+}
+
+// Commits are the commits base..tip, oldest first: those on tip's first-parent line, or with all every one a merge brings in.
+func Commits(repo, base, tip string, all bool) ([]Commit, error) {
+	line := "--first-parent"
+	if all {
+		line = "--topo-order"
+	}
+	r := RunTimeout(repo, 20*time.Second, "--no-optional-locks", "log", line, "--reverse", "--format=%H%x1f%P%x1f%s", base+".."+tip)
+	if r.RC != 0 {
+		return nil, fmt.Errorf("git log %s..%s in %s: %s", short(base), short(tip), repo, strings.TrimSpace(r.Stderr))
+	}
+	var out []Commit
+	for _, l := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
+		if f := strings.SplitN(l, "\x1f", 3); len(f) == 3 {
+			out = append(out, Commit{SHA: f[0], Subject: f[2], Merge: len(strings.Fields(f[1])) > 1})
+		}
+	}
+	return out, nil
+}
+
+// FullRef is Ref by its whole name, which no tag or other ref of the same short name can stand in for; "" when there is none.
+func (b Base) FullRef() string {
+	if b.Ref() == "" {
+		return ""
+	}
+	return b.full(b.Ref())
+}
+
+func short(sha string) string { return sha[:min(len(sha), 12)] }
 
 // patchID is git patch-id --verbatim of the diff.
 func patchID(repo, diff string) (string, error) {

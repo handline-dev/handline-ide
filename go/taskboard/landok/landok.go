@@ -1,0 +1,144 @@
+// Package landok is the push-level side of the screen gate: what a push to the default branch lands is matched to the OKs the founder
+// (or the automatic OK of a fix) gave, by the content id each OK was given for (gitrun.Change.ID), never by commit text. A stretch of
+// commits with screen work that no OK holds for is refused before the push (land.check, run by the land guard as the workspace's
+// land_check) and reported after it (the watcher in package gates).
+package landok
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/gitrun"
+)
+
+// Command is what a workspace's land_check holds to run this check before a push; the watcher looks only at workspaces whose land_check
+// holds it.
+const Command = "hl land check"
+
+// MaxCommits is the most commits one OK'd change is looked for in.
+const MaxCommits = 20
+
+// Unapproved is a stretch of commits that lands screen work no OK holds for.
+type Unapproved struct {
+	From, To gitrun.Commit // its first and last commit
+	Content  string        // its change's id
+	Tasks    []int64       // the tasks it belongs to: by the Ready made at its last commit, else by the subjects
+}
+
+// Line is the refusal or notice line for u.
+func (u Unapproved) Line() string {
+	at := short(u.To.SHA)
+	if u.From.SHA != u.To.SHA {
+		at = short(u.From.SHA) + ".." + at
+	}
+	who := "no task names it"
+	if len(u.Tasks) > 0 {
+		ts := make([]string, len(u.Tasks))
+		for i, t := range u.Tasks {
+			ts[i] = fmt.Sprintf("T%d", t)
+		}
+		who = strings.Join(ts, ", ")
+	}
+	return fmt.Sprintf("%s (%s, content %s) lands screen work no OK was given for", who, at, short(u.Content))
+}
+
+// Find is each stretch of base..tip in repo that lands screen work no OK holds for. The commits are matched from the oldest: the longest
+// stretch from there whose change has an OK passes as one; else the commit alone passes when it has no screen work, and is Unapproved
+// when it has. The commits are those on tip's first-parent line: a merge is one step, the change it brings over its first parent.
+func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
+	commits, err := gitrun.Commits(repo, base, tip, false)
+	if err != nil || len(commits) == 0 {
+		return nil, err
+	}
+	if all, err := gitrun.ChangeBetween(repo, base, tip); err != nil || !Screen(all) {
+		return nil, err
+	}
+	points := append([]string{base}, shas(commits)...)
+	var out []Unapproved
+	for i := 0; i < len(commits); {
+		j, err := longestOK(q, repo, points, i)
+		if err != nil {
+			return nil, err
+		}
+		if j > i {
+			i = j
+			continue
+		}
+		u, err := judge(q, repo, points[i], commits[i:i+1])
+		if err != nil {
+			return nil, err
+		}
+		if u != nil {
+			out = append(out, *u)
+		}
+		i++
+	}
+	return out, nil
+}
+
+// longestOK is the end of the longest stretch from commit i, of at most MaxCommits commits, whose change an OK holds for; i when none
+// does.
+func longestOK(q db.Q, repo string, points []string, i int) (int, error) {
+	for j := min(len(points)-1, i+MaxCommits); j > i; j-- {
+		ch, err := gitrun.ChangeBetween(repo, points[i], points[j])
+		if err != nil {
+			return 0, err
+		}
+		if tid, err := db.OKFor(q, ch.ID); err != nil || tid != 0 {
+			return j, err
+		}
+	}
+	return i, nil
+}
+
+// judge is commits (from base) as one Unapproved when their change has screen work and no OK holds for it; nil otherwise.
+func judge(q db.Q, repo, base string, commits []gitrun.Commit) (*Unapproved, error) {
+	last := commits[len(commits)-1]
+	ch, err := gitrun.ChangeBetween(repo, base, last.SHA)
+	if err != nil || ch.ID == "" || !Screen(ch) {
+		return nil, err
+	}
+	if tid, err := db.OKFor(q, ch.ID); err != nil || tid != 0 {
+		return nil, err
+	}
+	tasks, err := db.ReadyAt(q, last.SHA)
+	if err != nil {
+		return nil, err
+	}
+	if len(tasks) == 0 && len(commits) == 1 && last.Merge {
+		if commits, err = gitrun.Commits(repo, base, last.SHA, true); err != nil {
+			return nil, err
+		}
+	}
+	if len(tasks) == 0 {
+		for _, c := range commits {
+			for _, t := range gitrun.NamedTasks(c.Subject) {
+				if !slices.Contains(tasks, t) {
+					tasks = append(tasks, t)
+				}
+			}
+		}
+	}
+	return &Unapproved{From: commits[0], To: last, Content: ch.ID, Tasks: tasks}, nil
+}
+
+// Screen is whether ch has screen work, as the screen gate reads a finish's change.
+func Screen(ch gitrun.Change) bool {
+	files := make([]gitrun.TaskFile, len(ch.Files))
+	for i, f := range ch.Files {
+		files[i] = gitrun.TaskFile{Path: f.Path, Deleted: f.Status == 'D'}
+	}
+	return slices.Contains(db.WorksOf(files), db.WorkScreen)
+}
+
+func shas(cs []gitrun.Commit) []string {
+	out := make([]string, len(cs))
+	for i, c := range cs {
+		out[i] = c.SHA
+	}
+	return out
+}
+
+func short(sha string) string { return sha[:min(len(sha), 12)] }

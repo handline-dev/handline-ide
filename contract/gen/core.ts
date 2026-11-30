@@ -1356,6 +1356,13 @@ export interface CoreMethods {
     mime: string;
     data: string;
   } };
+  "land.check": { params: {
+  agent: Who;
+  tip: string;
+}; result: {
+    ok: boolean;
+    why: string;
+  } };
   "screen.policy": { params: {
   agent: Who;
 }; result: {
@@ -1394,11 +1401,12 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "screen.shot": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.history": { role: "member", callers: null, write: false, since: 1 },
   "screen.picture": { role: "member", callers: null, write: false, since: 1 },
+  "land.check": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.policy": { role: "agent", callers: ["agent"], write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "events.feed" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "events.feed" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1420,6 +1428,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "screen.shot": false,
   "screen.history": {"resource": "screen-history", "feed": null},
   "screen.picture": false,
+  "land.check": false,
   "screen.policy": false,
 };
 

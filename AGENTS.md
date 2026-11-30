@@ -28,8 +28,8 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
   When its answer matches the request, save it verbatim to a file and hand the task to its land_by agent with the pictures and
   that file (`hl task handoff T<own> <land_by> "<note>" --attach before.png --attach after.png --fresh-eyes answer.md`).
   The daemon reads the change from your branch: a small edit of existing screen files goes on with an automatic OK, anything
-  else waits for the founder's OK, merge or Redo. Put the founder on the task (`--turn human`) only for a design choice (A/B)
-  or when it misreads the screen twice.
+  else waits for the founder's OK, merge or Redo. An OK holds only for the change it was given for. Put the founder on the task
+  (`--turn human`) only for a design choice (A/B) or when it misreads the screen twice.
 - A task or a say can be refused; the refusal says why, and the policy behind
   it is deliberate, not a fault to route around. A name that is not on
   `hl team` (a bare `auditor` for `<team>.auditor`) is refused with "unknown
@@ -132,7 +132,9 @@ agent from the daemon's database; this file does not repeat them.
 - Landing: no pull requests. Keep your meaningful commits (no squash); fold review fixups into the commit they fix. Just
   before pushing, `git fetch` and `git rebase origin/main` (no merge commits), get `tools/check.sh` green, have a review
   subagent read the diff, then `git push origin HEAD:main` (fast-forward only, never force). If the push is refused,
-  fetch, rebase and check again. Whoever turns main red fixes it first.
+  fetch, rebase and check again. Whoever turns main red fixes it first. Where the workspace's land_check runs `hl land check`,
+  a push with screen work is refused unless an OK was given for exactly that change (a rebase that moves no line of it keeps
+  the OK); screen work that reaches main without one is told to the founder and its task reopened.
 - A new limit, hold or refusal merges off by default, behind a setting the app can change; its default becomes on only when the founder asks for that change.
 - UI: don't design a screen alone. Agree on its shape with the human first,
   and after you build it, the human checks it by eye. Passing tests do not

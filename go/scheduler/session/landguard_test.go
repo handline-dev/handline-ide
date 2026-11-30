@@ -19,7 +19,7 @@ func TestLandGuardHoldsPushesToTheDefaultBranch(t *testing.T) {
 		return ""
 	}
 	var ran []string
-	check := func(dir, command string) (string, bool) {
+	check := func(dir, command, _ string) (string, bool) {
 		ran = append(ran, dir+": "+command)
 		return "line\nFAIL it", command != "false"
 	}
@@ -66,7 +66,7 @@ func TestLandGuardReadsQuotedRefsAndWrappedPushes(t *testing.T) {
 		return ""
 	}
 	n := 0
-	check := func(string, string) (string, bool) { n++; return "", true }
+	check := func(string, string, string) (string, bool) { n++; return "", true }
 	by := Land{By: "a8", Check: "c"}
 	for command, deny := range map[string]bool{
 		`git push origin 'main'`: true, `FOO=1 git push origin main`: true, `env git push origin main`: true,
@@ -79,5 +79,42 @@ func TestLandGuardReadsQuotedRefsAndWrappedPushes(t *testing.T) {
 	LandGuard("Bash", map[string]any{"command": "git push origin main && git push origin main"}, "a8", "/r", by, git, check)
 	if n != 1 {
 		t.Errorf("the check ran %d times for one command", n)
+	}
+}
+
+func TestLandCheckIsToldTheCommitThePushSends(t *testing.T) {
+	git := func(dir string, args ...string) string {
+		switch a := strings.Join(args, " "); {
+		case a == "symbolic-ref --short refs/remotes/origin/HEAD":
+			return "origin/main\n"
+		case a == "rev-parse --abbrev-ref HEAD":
+			return "main\n"
+		case strings.HasPrefix(a, "rev-parse --verify --quiet --end-of-options "):
+			return "sha-" + strings.TrimSuffix(args[len(args)-1], "^{commit}") + "\n"
+		}
+		return ""
+	}
+	var tips []string
+	check := func(_, _, tip string) (string, bool) { tips = append(tips, tip); return "", true }
+	for _, command := range []string{"git push origin ui:main", "git push origin +abc123:refs/heads/main", "git push", "git push origin main"} {
+		LandGuard("Bash", map[string]any{"command": command}, "a8", "/r", Land{Check: "c"}, git, check)
+	}
+	if want := []string{"sha-ui", "sha-abc123", "sha-HEAD", "sha-main"}; strings.Join(tips, " ") != strings.Join(want, " ") {
+		t.Fatalf("the check was told %v, want %v", tips, want)
+	}
+}
+
+func TestAPushWhoseCommitCannotBeToldTellsTheCheckSo(t *testing.T) {
+	git := func(_ string, args ...string) string {
+		if args[0] == "symbolic-ref" {
+			return "origin/main\n"
+		}
+		return ""
+	}
+	var tip string
+	check := func(_, _, t string) (string, bool) { tip = t; return "", true }
+	LandGuard("Bash", map[string]any{"command": `git push origin "$SHA":main`}, "a8", "/r", Land{Check: "c"}, git, check)
+	if tip != PushTipUnknown {
+		t.Fatalf("the check was told %q, want %q", tip, PushTipUnknown)
 	}
 }
