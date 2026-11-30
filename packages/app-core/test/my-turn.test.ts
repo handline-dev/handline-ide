@@ -202,12 +202,15 @@ test('a worktree-removal decision has three answers, not Done', () => {
   assert.equal(card.primary, 4);
 });
 
-test('an open task given to the person is a card; one an unread item already stands for is counted once', () => {
+test('an open task that asks the person is a card; one an unread item already stands for is counted once; one they only hold is none', () => {
+  const asks = { on: 'founder', text: 'needs you', tasks: [], since: '2026-10-15T00:00:00Z' };
   const tasks = [
-    task({ id: 1, to: 'human' }),
-    task({ id: 2, to: 'human' }),
-    task({ id: 3, to: 'human', state: 'done' }),
-    task({ id: 4, to: 'someone' }),
+    task({ id: 1, to: 'human', waiting: asks }),
+    task({ id: 2, to: 'human', waiting: asks }),
+    task({ id: 3, to: 'human', state: 'done', waiting: asks }),
+    task({ id: 4, to: 'someone', waiting: asks }),
+    task({ id: 5, to: 'human', waiting: null }),
+    task({ id: 6, to: 'human', waiting: { ...asks, on: 'owner', text: 'owner busy' } }),
   ];
   const cards = myTurn({ items: [item({ id: 9, kind: 'decision', task: 2 })], agents: [], tasks });
   assert.deepEqual(cards.map((c) => [c.key, c.kind]).sort(), [

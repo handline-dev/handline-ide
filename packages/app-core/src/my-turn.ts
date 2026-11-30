@@ -1,5 +1,5 @@
 // What waits on the person, as one list of cards (docs/my-turn.md): unread inbox items that need an answer, and agents that
-// say `needs_you`, and open tasks given to the person. Built only from fields the web client already reads; priority and deadline come from the item's task.
+// say `needs_you`, and open tasks given to the person that ask them something. Built only from fields the web client already reads; priority and deadline come from the item's task.
 import { agentTerminal } from '#src/agent-terminal.ts';
 import type { AgentView, InboxItem, MachineNeed, Task } from '@handline/client';
 import { isPerson } from '#src/chat.ts';
@@ -79,7 +79,8 @@ export const APPROVED = 'Approved';
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
 const at = (iso: string | null | undefined) => (Number.isFinite(ms(iso)) ? ms(iso) : 0);
 
-/** The open tasks given to the person that no unread item already stands for; a task leaves when it is done, discarded or handed on. */
+/** The open tasks given to the person that ask them something (the daemon's waiting on the founder) and no unread item already stands for;
+ * one they only hold asks nothing. */
 function taskCards(
   tasks: readonly Task[],
   shown: ReadonlySet<number>,
@@ -87,7 +88,7 @@ function taskCards(
   when: (task: number | null) => Pick<Card, 'priority' | 'due'>,
 ): Card[] {
   return tasks
-    .filter((t) => !CLOSED.includes(t.state) && isPerson(t.to, me) && !shown.has(t.id))
+    .filter((t) => !CLOSED.includes(t.state) && isPerson(t.to, me) && t.waiting?.on === 'founder' && !shown.has(t.id))
     .map((t) => ({
       key: `task:${t.id}`,
       kind: 'task',
