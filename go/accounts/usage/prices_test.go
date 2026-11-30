@@ -10,7 +10,7 @@ func TestCostMatchesThePriceTable(t *testing.T) {
 	tok := Tokens{Inp: 1000, CC: 2000, CR: 300000, Out: 500, Thinking: 200}
 	for model, want := range map[string]float64{
 		"claude-opus-5-5-x": 0.084, "claude-opus-4-1": 0.18, "claude-sonnet-5": 0.072, "claude-haiku-5-5": 0.036,
-		"weird": 0.108, "claude-fable-5-1": 0.135, "Mythos-5": 0.36,
+		"claude-sonnet-5-5": 0.042, "claude-fable-5-2": 0.108, "claude-fable-5-20260115": 0.36, "weird": 0.108, "claude-fable-5-1": 0.135, "Mythos-5": 0.36,
 	} {
 		if got := Cost(model, tok, nil); math.Abs(got-want) > 1e-12 {
 			t.Errorf("%s: %v, want %v", model, got, want)
