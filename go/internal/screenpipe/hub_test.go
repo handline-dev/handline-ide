@@ -372,7 +372,7 @@ func TestAnActionReachesWatchersWithItsBoxAndNeverTheText(t *testing.T) {
 	result(t, a.call("screen.act", `"source":"browser","kind":"type","text":"hunter2","box":{"x":1,"y":2,"width":30,"height":4}`))
 	n := c.notice("screen_action", 0)
 	box, _ := n["box"].(map[string]any)
-	if n["kind"] != "type" || box == nil || box["x"] != float64(1) || box["height"] != float64(4) || n["agent"] != "a1" {
+	if n["act"] != "type" || box == nil || box["x"] != float64(1) || box["height"] != float64(4) || n["agent"] != "a1" {
 		t.Errorf("the type action: %v", n)
 	}
 	raw, _ := json.Marshal(n)
@@ -380,7 +380,7 @@ func TestAnActionReachesWatchersWithItsBoxAndNeverTheText(t *testing.T) {
 		t.Errorf("the action carries what was typed: %s", raw)
 	}
 	result(t, a.call("screen.act", `"source":"browser","kind":"open"`))
-	if n := c.notice("screen_action", 1); n["kind"] != "open" || n["box"] != nil {
+	if n := c.notice("screen_action", 1); n["act"] != "open" || n["box"] != nil {
 		t.Errorf("open: %v", n)
 	}
 	if got := c.count("screen_action"); got != 2 {
@@ -577,10 +577,10 @@ func TestADeviceIsHeldAndShownAsThePageIsUnderItsOwnWords(t *testing.T) {
 	result(t, a.call("screen.act", `"source":"sim","kind":"tap"`)) // before the target is found: a check only
 	result(t, a.call("screen.act", `"source":"sim","kind":"tap","box":{"x":100,"y":200,"width":0,"height":0}`))
 	result(t, a.call("screen.act", `"source":"sim","kind":"type"`))
-	if n := c.notice("screen_action", 0); n["kind"] != "tap" || n["source"] != "sim" || n["box"].(map[string]any)["y"] != float64(200) {
+	if n := c.notice("screen_action", 0); n["act"] != "tap" || n["source"] != "sim" || n["box"].(map[string]any)["y"] != float64(200) {
 		t.Errorf("the tap: %v", n)
 	}
-	if n := c.notice("screen_action", 1); n["kind"] != "type" || n["box"] != nil {
+	if n := c.notice("screen_action", 1); n["act"] != "type" || n["box"] != nil {
 		t.Errorf("a device's typing has no box and is shown: %v", n)
 	}
 	if got := c.count("screen_action"); got != 2 {

@@ -1547,7 +1547,7 @@ export interface Notifications {
   screen_action: {
   agent: string;
   source: ScreenSource;
-  kind: string;
+  act: string;
   box: ScreenBox | null;
   at: Timestamp;
 };

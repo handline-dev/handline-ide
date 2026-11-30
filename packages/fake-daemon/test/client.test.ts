@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RpcError } from '@handline/client';
-import { type Event } from '@handline/client';
+import { type Event, type ScreenNotice } from '@handline/client';
 import { refused } from '#src/errors.ts';
 import { flush, second, setup, until } from '#src/helpers.ts';
 
@@ -453,4 +453,19 @@ test('hello carries the founder key when the client has one, read at each connec
   await c.start().catch(() => {});
   c.close();
   assert.equal((sent[0] as { key?: string }).key, 'k-1');
+});
+
+test('a screen action reaches its listener with its method as kind and the act kept', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { daemon, client } = setup();
+  await client.start();
+  const got: ScreenNotice[] = [];
+  client.screen.add((n) => got.push(n));
+  daemon.screens.busy = { agent: A, source: 'browser' };
+  await client.call('screen.attach', { agent: A, source: 'browser' });
+  t.mock.timers.tick(1800);
+  await until(() => got.some((n) => n.kind === 'screen_action'), 'the action');
+  const n = got.find((x) => x.kind === 'screen_action');
+  assert.ok(n?.kind === 'screen_action' && typeof n.act === 'string' && n.act !== '' && n.agent === A, JSON.stringify(n));
+  client.close();
 });

@@ -23,22 +23,18 @@ export interface ClientOptions {
   master?: { floor: () => MasterSays | null; below?: (said: MasterSays) => void };
 }
 
+/** A notice with its method in `kind`: one whose own params have a `kind` does not build, as that would overwrite the method. */
+type KindFree = { [M in keyof Notifications]: 'kind' extends keyof Notifications[M] ? never : M }[keyof Notifications];
+type Kinded<M extends KindFree> = { kind: M } & Notifications[M];
+
 /** A doc notice, its method in `kind`. */
-export type DocNotice = ({ kind: 'doc_changed' } & Notifications['doc_changed']) | ({ kind: 'doc_closed' } & Notifications['doc_closed']);
+export type DocNotice = Kinded<'doc_changed'> | Kinded<'doc_closed'>;
 
 /** A watched screen source's notice, its method in `kind`. */
-export type ScreenNotice =
-  | ({ kind: 'screen_frame' } & Notifications['screen_frame'])
-  | ({ kind: 'screen_action' } & Notifications['screen_action'])
-  | ({ kind: 'screen_holder' } & Notifications['screen_holder'])
-  | ({ kind: 'screen_ended' } & Notifications['screen_ended']);
+export type ScreenNotice = Kinded<'screen_frame'> | Kinded<'screen_action'> | Kinded<'screen_holder'> | Kinded<'screen_ended'>;
 
 /** A notice to the app that serves web tabs (webtab.serve), its method in `kind`. */
-export type WebTabNotice =
-  | ({ kind: 'webtab_open' } & Notifications['webtab_open'])
-  | ({ kind: 'webtab_close' } & Notifications['webtab_close'])
-  | ({ kind: 'webtab_user' } & Notifications['webtab_user'])
-  | ({ kind: 'webtab_look' } & Notifications['webtab_look']);
+export type WebTabNotice = Kinded<'webtab_open'> | Kinded<'webtab_close'> | Kinded<'webtab_user'> | Kinded<'webtab_look'>;
 
 export type Handler<T> = (value: T) => void;
 
