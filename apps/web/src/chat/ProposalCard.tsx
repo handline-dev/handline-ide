@@ -2,10 +2,11 @@
 // asks, why, exactly what changes (the command, each change's lines, a file's text before and after), and Deny or Run here, the same
 // answers its Requests row gives.
 import { Refs } from '#src/ui/refs.tsx';
-import { changeRows, plainRefs, proposalTitle } from '@handline/app-core';
+import { plainRefs, proposalTitle } from '@handline/app-core';
 import { useDirectory, useNameOf, useProposals, useRead } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
-import { ArrowRight, Lightbulb } from 'lucide-react';
+import { Lightbulb } from 'lucide-react';
+import { ChangeRows } from '#src/requests/ChangeRows.tsx';
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { TextDiff } from '#src/requests/ProposalView.tsx';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
@@ -74,30 +75,7 @@ function Changes({ p }: { p: Proposal }) {
             folder={p.run?.cwd}
           />
         ) : (
-          <Rows key={i} diff={plainRefs(dir, c.diff)} />
-        ),
-      )}
-    </div>
-  );
-}
-
-/** A setting change as a person reads it: what changes, the old value struck through when the change names it, an arrow, the new. */
-function Rows({ diff }: { diff: string }) {
-  return (
-    <div className="flex flex-col divide-y divide-border rounded-md border border-border">
-      {changeRows(diff).map((r, k) =>
-        'text' in r ? (
-          <p key={k} className="px-3 py-2 text-fg">
-            {r.text}
-          </p>
-        ) : (
-          <p key={k} className="flex flex-wrap items-center gap-2 px-3 py-2">
-            <span className="w-24 shrink-0 text-muted">{r.what}</span>
-            {r.from && <span className="text-muted line-through">{r.from}</span>}
-            {r.from && <ArrowRight size={14} className="text-muted" />}
-            {!r.from && <span className="text-muted">set to</span>}
-            <span className="font-medium text-fg">{r.to}</span>
-          </p>
+          <ChangeRows key={i} diff={plainRefs(dir, c.diff)} kind={c.kind} place={c.kind === 'rules' ? c.agent : undefined} />
         ),
       )}
     </div>

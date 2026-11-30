@@ -6,6 +6,7 @@ import { plainRefs, proposalTitle } from '@handline/app-core';
 import { useDirectory, useNameOf, useProposals } from '@handline/app-data';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { ago } from '#src/format/time.ts';
+import { ChangeRows } from '#src/requests/ChangeRows.tsx';
 import { DiffLines, diffLines, type Line } from '#src/tools/TaskDiff.tsx';
 
 /** Changed lines with two unchanged lines around each; a longer unchanged run reads as one line saying how many it hides. */
@@ -22,8 +23,6 @@ function folded(lines: Line[]): (Line | { hidden: number })[] {
   });
   return out;
 }
-
-const rows = (diff: string) => diff.split('\n').filter((l) => l.trim());
 
 export function TextDiff({ before, after }: { before: string; after: string }) {
   return (
@@ -91,13 +90,7 @@ export function ProposalView({ id }: { id: number }) {
             ) : c.kind === 'run' ? (
               <CommandText key={i} text={p.run?.command ?? plainRefs(dir, c.diff)} folder={p.run?.cwd} />
             ) : (
-              <ul key={i} className="flex flex-col rounded-md border border-border">
-                {rows(plainRefs(dir, c.diff)).map((l, k) => (
-                  <li key={k} className="border-t border-border px-3 py-2 font-mono text-xs first:border-t-0">
-                    {l}
-                  </li>
-                ))}
-              </ul>
+              <ChangeRows key={i} diff={plainRefs(dir, c.diff)} kind={c.kind} place={c.kind === 'rules' ? c.agent : undefined} />
             ),
           )}
         </section>

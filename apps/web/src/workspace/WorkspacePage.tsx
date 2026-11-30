@@ -2,6 +2,7 @@
 import { type RuleRow, useAgents, useNameOf, useRead, useTasks, useWorkspaceRules } from '@handline/app-data';
 import type { AgentView as Agent, PendingRequest, Stats, Task } from '@handline/client';
 import type { ReactNode } from 'react';
+import { RULE_NAMES } from '@handline/app-core';
 import { useTabState } from '#src/persist/tabState.ts';
 import { activityOf } from '#src/layout/agentList.ts';
 import { useNow } from '#src/format/time.ts';
@@ -122,16 +123,6 @@ function Overview({ ws }: { ws: string }) {
     </div>
   );
 }
-
-const RULE_NAMES: Record<RuleRow['key'], string> = {
-  accounts: 'Accounts',
-  agent_cap: 'Agents at once',
-  tools_deny: 'Tools denied',
-  mode_max: 'Most permissive mode',
-  review_required: 'Review required',
-  land_by: 'Lands by',
-  land_check: 'Check before landing',
-};
 
 const valueOf = (r: RuleRow, nameOf: (key: string) => string) =>
   !r.on
