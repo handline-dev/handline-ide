@@ -83,7 +83,7 @@ test('the timeline puts messages and transcript items in time order, a message f
 
 test('a command asked to be run stays at the time it was asked, answered or not, not at the end', () => {
   const asked = (id: number, created: string, settled?: string) => ({ id, kind: 'run', created, settled }) as unknown as Proposal;
-  const out = timeline([msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })], [], 'mine', undefined, [
+  const out = timeline([msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })], [], undefined, [
     asked(7, '2026-01-01T01:00:00Z', '2026-01-01T03:00:00Z'),
     asked(8, '2026-01-01T01:30:00Z'),
   ]);
@@ -169,7 +169,7 @@ test('back-to-back restarts are one line saying all that changed; a resume that 
 
 test('an unblocked card is in the chat of the agent the task starts for, though another agent closed the blocker', () => {
   const freed = taskItem('unblocked', { who: 'bob', closed_task: 8 });
-  assert.equal(timeline([], [freed], 'mine', 'alice').length, 1);
+  assert.equal(timeline([], [freed], 'alice').length, 1);
 });
 
 test('handoffLine says why and what for each phase', () => {
@@ -234,7 +234,7 @@ test('foldBash folds an item into the message that sent it; an item with no load
     { id: 2, at, kind: 'bash', command: 'pwd' },
     { id: 3, at, kind: 'bash', command: 'old', request: 99 },
   ] as TranscriptItem[];
-  const { entries, bash } = foldBash(timeline([m], items, 'mine', 'a'));
+  const { entries, bash } = foldBash(timeline([m], items, 'a'));
   assert.deepEqual(
     entries.map((e) => `${e.kind}:${e.id}`),
     ['message:7', 'item:2', 'item:3'],
@@ -257,13 +257,13 @@ test('a run of tool steps and session text is one record; a message or an answer
     item({ id: 31, at: at(5), kind: 'reply', text: 'Answer to a request' }),
     item({ id: 40, at: at(7), kind: 'tool', tool: 'Edit', text: 'a.ts' }),
   ];
-  const out = foldTurns(timeline([msg({ id: 1, at: at(6), from: 'human', to: A })], items, 'mine', A, [], true));
+  const out = foldTurns(timeline([msg({ id: 1, at: at(6), from: 'human', to: A })], items, A, [], true));
   assert.deepEqual(
     out.map((e) => (e.kind === 'record' ? `record:${e.items.map((i) => i.id).join(',')}:${e.steps}` : `${e.kind}:${e.id}`)),
     ['record:10,12,14,20:2', 'item:31', 'message:1', 'record:40:1'],
   );
   // Without steps the agent's own chat keeps no tool line, as before.
-  assert.equal(timeline([], items, 'mine', A).filter((e) => e.kind === 'item' && e.item.kind === 'tool').length, 0);
+  assert.equal(timeline([], items, A).filter((e) => e.kind === 'item' && e.item.kind === 'tool').length, 0);
 });
 
 test('records with nothing drawn between them join; a quiet line goes before the run, a drawn one ends it', () => {
@@ -334,7 +334,7 @@ test('who a message is from', () => {
   assert.equal(sideOf(msg({ from: 'handline.auditor' }), A, 'Handline desktop'), 'other');
 });
 
-test('a task card is in the chat of the agent that made the change; the all tab shows every one', () => {
+test('a task card is in the chat of the agent that made the change', () => {
   const card = (id: number, who: string) =>
     ({
       id,
@@ -344,11 +344,7 @@ test('a task card is in the chat of the agent that made the change; the all tab 
     }) as unknown as TranscriptItem;
   const items = [card(1, 'alice'), card(2, 'bob'), card(3, 'human')];
   assert.deepEqual(
-    timeline([], items, 'mine', 'alice').map((e) => e.id),
+    timeline([], items, 'alice').map((e) => e.id),
     [1, 3],
   ); // the founder acts on the agent's behalf
-  assert.deepEqual(
-    timeline([], items, 'all', 'alice').map((e) => e.id),
-    [1, 2, 3],
-  );
 });
