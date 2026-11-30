@@ -111,8 +111,12 @@ func (e *Env) needsYouAndDrafts() (needs, drafts int, err error) {
 		case "draft":
 			drafts++
 		case "queued", "doing":
-			if actingOf(t) == e.person() {
-				needs++
+			if actingOf(t) == e.person() && e.person() != actor.OwnerKey {
+				if _, asked, err := e.personAsked(t.i("id"), e.person()); err != nil {
+					return 0, 0, err
+				} else if asked {
+					needs++
+				}
 				continue
 			}
 			if e.person() != actor.OwnerKey {

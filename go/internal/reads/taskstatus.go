@@ -47,8 +47,8 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 				text += " - last read failed: " + why
 			}
 			return at(status.Running, status.Watch, text, t.i("sent_at")), nil
-		case actor.IsPerson(owner):
-			return at(status.Waiting, status.You, "yours to do", t.i("created_at")), nil
+		case actor.IsPerson(owner): // held by them, asking them nothing: a todo of their own
+			return at(status.Running, status.Turn, "yours to do", t.i("created_at")), nil
 		case state == "queued":
 			return at(status.Preparing, status.Work, owner+" gets it at the next tick", t.i("created_at")), nil
 		}

@@ -65,7 +65,8 @@ func TestATaskCountsTheCommentsAboveTheFoundersMarkerAndNamesTheFirst(t *testing
 }
 
 // Requests are grouped by task: a question is an answer row, unread comments on a task the founder answers for are a comment row, and a task
-// the founder read drops out of the comments but never out of the answers. Needs you counts the task they own and the one waiting on their answer.
+// the founder read drops out of the comments but never out of the answers. Needs you counts the task waiting on their answer, not the one they
+// only hold.
 func TestRequestsPendingGroupsByTaskAndNeverReadsAQuestionAway(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -84,7 +85,7 @@ func TestRequestsPendingGroupsByTaskAndNeverReadsAQuestionAway(t *testing.T) {
 	if taskIDs(got["comments"]) != "[2]" || comments[0]["kind"] != "comment" {
 		t.Fatalf("comments on a task the founder answers for, and none on T3 or on T1 (already an answer): %v", comments)
 	}
-	if counts["answer"] != 1 || counts["comments"] != 1 || counts["needs_you"] != 2 || counts["drafts"] != 1 {
+	if counts["answer"] != 1 || counts["comments"] != 1 || counts["needs_you"] != 1 || counts["drafts"] != 1 {
 		t.Fatalf("the badges' counts: %v", counts)
 	}
 	deferNav(t, e, `{"comment:1":{"until":"`+stamp(time.Now().Unix()+3600)+`"}}`)

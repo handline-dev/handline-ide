@@ -19,7 +19,7 @@ test('a read marker counts the comments above it, never moves back, and drops a 
   const before = await s.client.call('requests.pending', {});
   assert.deepEqual(
     [before.comments.map((r) => [r.task, r.kind, r.unread, r.first_unread]), before.counts.comments, before.counts.needs_you],
-    [[[task, 'comment', 2, 1]], 1, 1],
+    [[[task, 'comment', 2, 1]], 1, 0], // a todo of the founder's own asks them nothing: no needs-you
   );
   await s.client.call('task.seen', { task, upto: 1, request_id: 'r4' });
   assert.deepEqual([(await s.client.call('task.get', { task })).unread, (await s.client.call('task.get', { task })).first_unread], [1, 2]);

@@ -65,11 +65,11 @@ func TestNewOpensATaskAndAsksItsOwnerInOneTransaction(t *testing.T) {
 		t.Fatalf("the founder's task opens queued: %v", r[0])
 	}
 	todo := "SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = 6 AND r.requester = 'p1' " +
-		"AND r.target = 'p1' AND r.body = 'b' AND r.kind = 'task' AND r.state = 'queued'"
+		"AND r.target = 'p1' AND r.body = 'b' AND r.kind = 'task' AND r.state = 'withdrawn'"
 	if r[1]["error"] != nil || count(t, db, todo) != 1 ||
 		count(t, db, "SELECT COUNT(*) FROM tasks WHERE id = 6 AND owner = 'p1' AND opened_by = 'p1' AND queued_by = 'p1' AND expects = 'report'") != 1 ||
 		count(t, db, "SELECT COUNT(*) FROM events WHERE kind = 'task_new' AND json_extract(payload, '$.task_id') = 6 AND json_extract(payload, '$.request_id') IS NOT NULL") != 1 {
-		t.Fatalf("the founder's own todo opens queued, a report, its brief on the one request it carries: %v", r[1])
+		t.Fatalf("the founder's own todo opens queued, a report, its brief settled on the one request it carries: %v", r[1])
 	}
 	f = &fakeTeller{deny: "no edge"}
 	r = call(t, mk("manager", f), line(2, base, "d1"))
@@ -206,5 +206,19 @@ func TestNewRefusesATitleThatRepeatsAnOpenTaskUnderTheSameParent(t *testing.T) {
 	}
 	if n := count(t, db, "SELECT COUNT(*) FROM tasks WHERE parent_task = 1 AND title LIKE 'Story 1-0%'"); n != 1 {
 		t.Fatalf("only the insisted one opens: %d", n)
+	}
+}
+
+// A decision the daemon asks the founder (AskFounder) keeps its brief queued on their screen, where a todo of their own keeps it settled.
+func TestADecisionTheDaemonAsksTheFounderStaysOpenToThem(t *testing.T) {
+	t.Parallel()
+	db, _ := discardEnv(t)
+	tid, err := AskFounder(db, &fakeTeller{}, "trust this repo?", "the repo asks to be trusted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, fmt.Sprintf("SELECT COUNT(*) FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = %d "+
+		"AND r.target = 'p1' AND r.state = 'queued'", tid)); n != 1 {
+		t.Fatalf("the decision's request open to the founder: %d", n)
 	}
 }

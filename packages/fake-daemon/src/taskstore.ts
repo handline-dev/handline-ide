@@ -36,6 +36,8 @@ export type Row = Task &
     turnLog?: { at: string; who: string; text: string; turn: 'push' | 'pop'; comment?: number }[]; // turns pushed (`by → to`, the ask) and given back (`from → to`)
     handoffLog?: { at: string; who: string; text: string }[]; // handoffs (`from → to`, the note)
     blockers: { task: number; reason: string; at?: string }[];
+    /** A todo the founder opened for themselves: it asks them nothing, so it does not wait on them. */
+    own?: boolean;
     clock?: TaskClock | null;
     /** The working session's to-do list; task.get serves it, and leaves it out when there is none. */
     todo?: TaskDetail['todo'];
@@ -162,7 +164,7 @@ export class TaskStore {
     const t = this.rows.find((r) => r.id === id);
     return !!t && t.state !== 'done' && t.state !== 'discarded';
   }
-  /** As the daemon: behind the open blockers, else on the founder when it is the founder's own, else nothing (the fake has no owners to wait on). */
+  /** As the daemon: behind the open blockers, else on the founder when a question is open to them, else nothing (the fake has no owners to wait on). */
   protected waiting(t: Row): Task['waiting'] {
     if (t.state !== 'queued' && t.state !== 'doing') return null;
     const on = t.blockers.filter((b) => this.open(b.task));
@@ -170,10 +172,23 @@ export class TaskStore {
       const tasks = on.map((b) => b.task).sort((a, b) => a - b);
       return { on: 'task', text: `blocked by ${tasks.map((id) => `T${id}`).join(', ')}`, tasks, since: on[0]!.at ?? t.created };
     }
-    return t.to === 'human' ? { on: 'founder', text: 'needs you', tasks: [], since: t.created } : null;
+    // a question open to the founder: theirs to answer, not a todo of their own, which asks them nothing
+    return t.to === 'human' && !t.own ? { on: 'founder', text: 'needs you', tasks: [], since: t.created } : null;
   }
   protected view(row: Row): Task {
-    const { body: _b, comments: _m, notes: _n, blockers, clock, estimate: _e, todo: _todo, spend: _spend, pull: _pull, ...t } = row;
+    const {
+      body: _b,
+      comments: _m,
+      notes: _n,
+      blockers,
+      clock,
+      estimate: _e,
+      todo: _todo,
+      spend: _spend,
+      pull: _pull,
+      own: _own,
+      ...t
+    } = row;
     const ended = t.state === 'done' || t.state === 'discarded';
     const fresh = (row.comments ?? []).filter((m) => m.author !== 'human' && m.id > (this.seenUpto.get(row.id) ?? 0));
     const opener = this.draftOpener(row);

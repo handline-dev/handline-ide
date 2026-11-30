@@ -694,14 +694,8 @@ func (e *Env) waitingOf(t row, state string, waits []row, rec map[string]any) (m
 		sort.Slice(on, func(i, j int) bool { return on[i] < on[j] })
 		return map[string]any{"on": "task", "text": "blocked by " + tids(on), "tasks": on, "since": ts(since)}, since, nil
 	}
-	// CROSS JOIN reads the task's few links first; left to plan, sqlite walks every request to the founder for each task.
-	asked, err := queryOne(e.DB, "SELECT MIN(r.ts) AS since FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id "+
-		"WHERE l.task_id = ? AND r.target = ? AND "+founderOpen, t.i("id"), actor.OwnerKey)
-	if err != nil {
-		return nil, 0, err
-	}
-	if asked.set("since") {
-		return map[string]any{"on": "founder", "text": "needs you", "tasks": []int64{}, "since": ts(asked.i("since"))}, asked.i("since"), nil
+	if since, asked, err := e.founderAsked(t.i("id")); err != nil || asked {
+		return map[string]any{"on": "founder", "text": "needs you", "tasks": []int64{}, "since": ts(since)}, since, err
 	}
 	if len(rec) == 0 {
 		return nil, 0, nil
@@ -709,6 +703,33 @@ func (e *Env) waitingOf(t row, state string, waits []row, rec map[string]any) (m
 	cause, since := holdCause(rec)
 	return map[string]any{"on": cause, "text": setText(rec["why"]), "tasks": []int64{}, "since": ts(since)}, since, nil
 }
+
+// founderAsked is whether a question is open to the founder on task tid, and since when (personAsked).
+func (e *Env) founderAsked(tid int64) (int64, bool, error) { return e.personAsked(tid, actor.OwnerKey) }
+
+// personAsked is whether a question is open to person on task tid, and since when: their turn is on top (a --turn human comment, a Look
+// or Ready finish, an agent's handoff to them), or a request to them linked to the task is still open (a decision raised for them). A
+// task they only hold (a todo of their own, its brief kept settled, or one opened before it was) asks them nothing.
+func (e *Env) personAsked(tid int64, person string) (int64, bool, error) {
+	top, err := queryOne(e.DB, "SELECT agent, since FROM task_turns WHERE task_id = ? ORDER BY pos DESC LIMIT 1", tid)
+	if err != nil {
+		return 0, false, err
+	}
+	if top != nil && top.str("agent") == person {
+		return top.i("since"), true, nil
+	}
+	// CROSS JOIN reads the task's few links first; left to plan, sqlite walks every request to the founder for each task.
+	asked, err := queryOne(e.DB, "SELECT MIN(r.ts) AS since FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id "+
+		"WHERE l.task_id = ? AND r.target = ? AND "+founderOpen+" AND NOT "+selfTodoSQL, tid, person)
+	if err != nil || !asked.set("since") {
+		return 0, false, err
+	}
+	return asked.i("since"), true, nil
+}
+
+// selfTodoSQL is a request r, linked by l, that is the brief of a person's todo of their own: from them to them, on a task that asks for
+// no decision.
+const selfTodoSQL = "(r.requester = r.target AND (SELECT expects FROM tasks WHERE id = l.task_id) != 'decision')"
 
 // holdCause is a hold record's cause and since when, unix seconds.
 func holdCause(rec map[string]any) (string, int64) {

@@ -114,6 +114,7 @@ export class FakeTasks extends TaskReviews {
       id,
       from: person,
       to: owner,
+      own: !agent && owner === 'human',
       title: p.title,
       body: String(p.body ?? ''),
       state: p.draft === true ? 'draft' : 'queued',

@@ -117,6 +117,11 @@ func (e *Env) heldBy(tid int64, me string, blocked bool) (map[string]any, error)
 		}
 		return now("held_as_sub_task", agents, ids), nil
 	}
+	if own, err := queryOne(e.DB, "SELECT owner, "+taskActing+" FROM tasks WHERE id = ?", tid); err != nil {
+		return nil, err
+	} else if own != nil && actor.IsPerson(own.str("owner")) && actingOf(own) == own.str("owner") { // a person's todo nobody else acts on
+		return now("held", []string{own.str("owner")}, nil), nil
+	}
 	last, err := query(e.DB, "SELECT r.state, r.target FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id DESC LIMIT 1", tid)
 	if err != nil {
 		return nil, err

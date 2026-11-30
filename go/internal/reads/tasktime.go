@@ -211,7 +211,11 @@ func (e *Env) taskSpans(t row, start, end int64) ([]stretch, error) {
 				cut()
 				state = open(at, segWorking, "", 0, acting())
 			}
-			switch top := acting(); {
+			top := "" // only a person's turn on top asks them; a task they merely own does not
+			if n := len(turns); n > 0 {
+				top = turns[n-1]
+			}
+			switch {
 			case actor.IsPerson(top) && founderTurn < 0:
 				founderTurn = open(at, segFounder, waitFounder, 0, "")
 			case !actor.IsPerson(top) && founderTurn >= 0:
@@ -302,7 +306,8 @@ func (e *Env) taskSpans(t row, start, end int64) ([]stretch, error) {
 		}
 	}
 	asks, err := query(e.DB, "SELECT r.ts, r.state, r.state_at FROM requests r JOIN task_requests l ON l.request_id = r.id "+
-		"WHERE l.task_id = ? AND r.target = '"+actor.OwnerKey+"' AND COALESCE(r.kind, '') != 'say'", tid)
+		"WHERE l.task_id = ? AND r.target = '"+actor.OwnerKey+"' AND COALESCE(r.kind, '') != 'say' "+
+		"AND NOT "+selfTodoSQL, tid)
 	if err != nil {
 		return nil, err
 	}

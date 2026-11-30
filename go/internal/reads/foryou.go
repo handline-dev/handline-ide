@@ -77,7 +77,8 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		return nil, 0, err
 	}
 	owned, err := query(e.DB, "SELECT *, "+taskActing+", "+
-		"COALESCE((SELECT since FROM task_turns WHERE task_id = tasks.id ORDER BY pos DESC LIMIT 1), created_at) AS turn_since "+
+		"COALESCE((SELECT since FROM task_turns WHERE task_id = tasks.id ORDER BY pos DESC LIMIT 1), created_at) AS turn_since, "+
+		"(SELECT agent FROM task_turns WHERE task_id = tasks.id ORDER BY pos DESC LIMIT 1) AS turn_top "+
 		"FROM tasks WHERE "+db.ActingSQL("tasks")+" = ? AND "+openTask+" ORDER BY id", e.person())
 	if err != nil {
 		return nil, 0, err
@@ -85,7 +86,8 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	for _, t := range owned {
 		s := b.state(t)
 		asked := s == "draft" && t.str("owner") != e.person() // its opener's question to them on a draft: Run is one answer
-		if s != "queued" && s != "doing" && !asked {
+		// an open task is theirs to answer only with their turn on top: one they merely hold (a todo of their own) asks them nothing
+		if !asked && (s != "queued" && s != "doing" || t.str("turn_top") != e.person()) {
 			continue
 		}
 		ask, err := asks(t.i("id"))

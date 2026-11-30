@@ -331,10 +331,10 @@ func resultLines(r obj, tid int64, home string) []string {
 	return out
 }
 
-// waitsOn is what holds a task's clock: the founder when they hold it, else its open blockers and
+// waitsOn is what holds a task's clock: the founder when a question is open to them on it, else its open blockers and
 // open children, each the founder holds marked so; "" for none.
 func waitsOn(t obj) string {
-	if str(t, "to") == "human" {
+	if w, _ := t["waiting"].(map[string]any); w != nil && w["on"] == "founder" { // the daemon's word: a question open to the founder
 		return "human"
 	}
 	var on []string

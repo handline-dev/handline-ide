@@ -4,7 +4,7 @@
    "name": "task.board.the_founders_own_todo",
    "spec": "task.board",
    "as": "founder",
-   "about": "The founder's board is the tasks it owns: its own todo, held by the founder while the request on it asks.",
+   "about": "The founder's board is the tasks it owns: its own todo, which asks no one, held by the founder.",
    "steps": [
     {
      "send": {

@@ -217,7 +217,8 @@ func TestTaskShowReadsAPausedClock(t *testing.T) {
 		{held, "timeout paused: waiting on T9, T8"},
 		{obj{"subtasks": held["subtasks"]}, "timeout paused: waiting on T8"},
 		{obj{}, "paused, 1h20m left"},
-		{obj{"to": "human"}, "timeout paused: waiting on human"},
+		{obj{"waiting": obj{"on": "founder"}}, "timeout paused: waiting on human"},
+		{obj{"to": "human"}, "paused, 1h20m left"}, // held by the founder, asking them nothing
 		{obj{"blockers": []any{obj{"task": float64(9), "owner": "human"}}}, "timeout paused: waiting on T9 (human)"},
 	} {
 		if got := timeoutLines(box, 0, waitsOn(c.task)); len(got) != 2 || got[0] != "timeout 2h00m" || got[1] != c.want {

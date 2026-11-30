@@ -517,9 +517,14 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		return tid, &Asked{OK: true, Msg: fmt.Sprintf("a draft: %s is not asked until it is queued (`hl task queue T%d`)", addr.Ref(owner), tid)}, nil
 	}
 	if me == actor.OwnerKey && actor.IsPerson(owner) {
-		// A todo of the founder's own: routing has no founder-to-founder edge, so its brief is written as the request any task to the
-		// founder carries, queued on their screen, without being routed or told.
-		rid, err := db.AddRequest(tx, db.NewRequest{Requester: actor.OwnerKey, Target: actor.OwnerKey, Body: body, Kind: "task"})
+		// Routing has no founder-to-founder edge, so the brief is written as the request any task to the founder carries, without being
+		// routed or told: queued on their screen for a decision the daemon asks them (AskFounder); any other asks them nothing, so its
+		// brief is kept settled, as a draft's is.
+		state := ""
+		if expects != "decision" {
+			state = "withdrawn"
+		}
+		rid, err := db.AddRequest(tx, db.NewRequest{Requester: actor.OwnerKey, Target: actor.OwnerKey, Body: body, Kind: "task", State: state})
 		if err != nil {
 			return 0, nil, err
 		}

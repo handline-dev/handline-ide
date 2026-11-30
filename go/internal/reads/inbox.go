@@ -75,7 +75,8 @@ func (e *Env) mailboxRowsKept(kept bool) ([]mailbox, error) {
 // partial index holds (requests_founder_open, requests_read_says); the two never share a row.
 func mailboxQuery(person string, kept bool, now int64) (string, []any) {
 	cols := "SELECT id, ref, ts, requester, kind, body, read_at, COALESCE(comment_id, 0) AS comment FROM requests WHERE target = ? AND "
-	sql, args := cols+founderOpen, []any{person}
+	sql, args := cols+founderOpen+" AND NOT EXISTS (SELECT 1 FROM task_requests l JOIN requests r ON r.id = l.request_id "+
+		"WHERE l.request_id = requests.id AND "+selfTodoSQL+")", []any{person}
 	if kept {
 		sql += " UNION ALL " + cols + "kind = 'say' AND state = 'landed' AND read_at >= ?"
 		args = append(args, person, now-readSayKeepS)

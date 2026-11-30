@@ -227,7 +227,7 @@ export class TaskComments extends TaskStore {
         answer: answer.size + runs.length + shown.length,
         notes: notes.length,
         comments: comments.length,
-        needs_you: open.filter((r) => r.state !== 'draft' && (r.to === 'human' || this.waiting(r)?.on === 'founder')).length,
+        needs_you: open.filter((r) => r.state !== 'draft' && this.waiting(r)?.on === 'founder').length,
         drafts: open.filter((r) => r.state === 'draft').length,
         unseen_results: this.host.requests.unseen().length,
       },

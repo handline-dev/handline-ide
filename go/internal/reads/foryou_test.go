@@ -14,7 +14,7 @@ func seedForYou(t *testing.T, e *Env) []string {
 	t.Helper()
 	now := time.Now().Unix()
 	for _, q := range []string{
-		// task 1: given to the founder (owned by human, queued); task 2: tagged review, with a comment ask on it; task 3: an agent's own
+		// task 1: a decision raised for the founder (owned by them, its request open); task 2: tagged review, with a comment ask on it; task 3: an agent's own
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'pick one', 'p1', 'boss', 10, 'boss')",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(2, 'look at it', 'w', 'boss', 20, 'boss')",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(3, 'draft', 'p1', 'boss', 25)",
@@ -22,6 +22,8 @@ func seedForYou(t *testing.T, e *Env) []string {
 		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 2, 'w', '@human is it right?', 30)",
 		"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'w', 'p1', '@human is it right?', 'queued', 7, 1)",
 		"INSERT INTO task_requests(task_id, request_id) VALUES(2, 70)",
+		"INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(73, 'aaaaaaaaaab3', 10, 'boss', 'p1', 'pick one', 'queued', 'task', 1)",
+		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 73)",
 		// an ask on no task, and a say (nothing asked)
 		"INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok) VALUES(71, 'aaaaaaaaaaa8', 40, 'w', 'p1', 'which colour?', 'queued', 'ask', 1)",
 		"INSERT INTO requests(id, ref, ts, requester, target, body, state, kind, edge_ok, landed_at) VALUES(72, 'aaaaaaaaaaa9', 41, 'w', 'p1', 'fyi', 'landed', 'say', 1, 41)",
@@ -82,7 +84,7 @@ func TestEachKindLeavesTheCountWhenItIsAnswered(t *testing.T) {
 	e := testEnv(t)
 	keys := seedForYou(t, e)
 	for i, q := range []string{
-		"UPDATE tasks SET done_evidence = 'x', done_at = 70 WHERE id = 1",
+		"UPDATE tasks SET done_evidence = 'x', done_at = 70 WHERE id = 1; UPDATE requests SET state = 'landed' WHERE id = 73",
 		"UPDATE requests SET state = 'landed' WHERE id = 70",
 		"UPDATE requests SET state = 'landed' WHERE id = 71",
 		"UPDATE prompt_blocks SET gone_at = 1 WHERE fingerprint = 'fp1'",
@@ -114,6 +116,7 @@ func TestADeferredItemIsListedWithItsLaterAndLeftOutOfTheCount(t *testing.T) {
 	seedForYou(t, e)
 	now := time.Now().Unix()
 	run(t, e, "UPDATE tasks SET queued_by = 'boss' WHERE id = 3")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(3, 1, 'p1', 'decide', 'boss', 25)")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(4, 'waited on', 'w', 'boss', 5, 'boss')")
 	deferNav(t, e, `{"task:1":{"until":"`+stamp(now+3600)+`"},"comment:7":{"after_task":4},"machine:disk":{"until":"`+stamp(now+60)+`"}}`)
 	got, count := forYou(t, e)
@@ -146,8 +149,8 @@ func TestADeferralThatIsOverLeavesItsItemInTheCount(t *testing.T) {
 	}
 }
 
-// A task row in Requests is dated when the founder's turn came on it, not when the task was made; a task the founder owns with no turn
-// on it is dated when it was made.
+// A task row in Requests is dated when the founder's turn came on it, not when the task was made; a task the founder only holds, with
+// no turn on it and nothing asked, is not theirs to answer and is not listed.
 func TestAFoundersTurnRowIsDatedWhenTheTurnCame(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -158,8 +161,8 @@ func TestAFoundersTurnRowIsDatedWhenTheTurnCame(t *testing.T) {
 	if it := got["task\x001"]; it == nil || it["since"] != stamp(500) {
 		t.Errorf("the top turn's time: %v", it)
 	}
-	if it := got["task\x002"]; it == nil || it["since"] != stamp(20) {
-		t.Errorf("no turn, the task's own time: %v", it)
+	if it := got["task\x002"]; it != nil {
+		t.Errorf("a task the founder only holds is listed: %v", it)
 	}
 }
 

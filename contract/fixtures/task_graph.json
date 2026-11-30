@@ -315,9 +315,9 @@
    ]
   },
   {
-   "name": "tasks.list.waiting_on_the_founder",
+   "name": "tasks.list.the_founders_todo_waits_on_no_one",
    "spec": "tasks.list",
-   "about": "A task with an open request to the founder and no open blocker waits on the founder.",
+   "about": "A todo the founder opens for themselves asks them nothing: it does not wait on them.",
    "as": "founder",
    "steps": [
     {
@@ -367,14 +367,7 @@
         "id": "{{t}}",
         "blocked_by": [],
         "waits": [],
-        "waiting": {
-         "on": "founder",
-         "text": "needs you",
-         "tasks": [],
-         "since": {
-          "$type": "timestamp"
-         }
-        }
+        "waiting": null
        }
       ],
       "more": false
