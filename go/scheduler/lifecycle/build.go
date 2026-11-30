@@ -277,6 +277,9 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: quiet}) {
 		env[k] = v
 	}
+	if site.Node == "" {
+		guardElectron(env)
+	}
 	if site.Node == "" && len(confined.NoWrite) > 0 {
 		leaveOriginHead(env) // only where origin/HEAD is among the files the session may not write (MainRefFiles)
 	}
