@@ -60,6 +60,9 @@ func (p *Page) Settle() error {
 
 func (p *Page) Close() { p.c.close() }
 
+// WebTab is whether the page is the app's web tab.
+func (p *Page) WebTab() bool { return p.b.Base != "" }
+
 // loadWithin is how long open waits for the page to load.
 const loadWithin = 30 * time.Second
 

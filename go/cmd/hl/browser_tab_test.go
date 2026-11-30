@@ -56,9 +56,6 @@ func TestBrowserCloseAndTabWorkOnTheAppsWebTabs(t *testing.T) {
 	if _, errs, code = r.run(asAgent, "browser", "tab", "2"); code != 1 || !strings.Contains(errs, "a.two is using this tab") {
 		t.Fatalf("tab 2: %d %q", code, errs)
 	}
-	if _, errs, code = r.run(asAgent, "browser", "viewport", "800", "600"); code != 1 || !strings.Contains(errs, "web tab has no such control") {
-		t.Fatalf("viewport: %d %q", code, errs)
-	}
 	if _, errs, code = r.run(asAgent, "browser", "dialog", "accept"); code != 1 || !strings.Contains(errs, "web tab has no such control") {
 		t.Fatalf("dialog: %d %q", code, errs)
 	}

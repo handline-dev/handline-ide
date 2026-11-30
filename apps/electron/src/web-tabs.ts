@@ -27,6 +27,8 @@ export interface WebTabsDeps {
   call(method: Method, params: Record<string, unknown>): Promise<unknown>;
   /** Hands a daemon notice on to the app window (it opens, closes and marks its tabs). */
   forward(notice: ShellWebTabNotice): void;
+  /** The page that shows a tab now, or null once the tab has none. */
+  shown?(tab: string, page: TabPage | null): void;
 }
 type Caller = Sender & { sender: unknown };
 type Held = { page: TabPage; endpoint: string; off: () => void; open?: string };
@@ -127,6 +129,7 @@ export class WebTabs {
       return { ok: true };
     }
     this.tabs.set(tab, { page, endpoint, off: this.follow(tab, page), ...(typeof open === 'string' && open ? { open } : {}) });
+    this.d.shown?.(tab, page);
     this.tell(tab);
     return { ok: true };
   }
@@ -203,6 +206,7 @@ export class WebTabs {
     this.users.delete(tab);
     this.holds.delete(tab);
     h.off();
+    this.d.shown?.(tab, null);
     this.d.endpoints.drop(h.page);
     void this.d.call('webtab.drop', { tab, request_id: rid() }).catch(() => undefined);
   }

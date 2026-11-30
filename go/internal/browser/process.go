@@ -28,7 +28,7 @@ type Browser struct {
 	Base string `json:"-"`
 }
 
-// ErrWebTab is what a verb that needs the whole browser (a download, another tab, a size) answers on the app's web tab.
+// ErrWebTab is what a verb that needs the whole browser (a download, another tab) answers on the app's web tab.
 var ErrWebTab = errors.New("the app's web tab has no such control: hl browser close, then hl browser open --show uses your own browser")
 
 // errNoPage is a web tab's page that does not answer, said without its address, which holds the token.

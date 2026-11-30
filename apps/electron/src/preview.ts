@@ -3,6 +3,7 @@
 // is kept on disk, so a sign-in lasts past a restart, and is shared by every web tab. A page's popup (a sign-in window) opens as a
 // window of its own under the same rules, keeping window.opener, which a sign-in popup answers its page through.
 import {
+  app,
   ipcMain,
   session,
   webContents,
@@ -12,12 +13,15 @@ import {
   type WebPreferences,
 } from 'electron';
 import type { DaemonClient } from '@handline/client';
-import type { Fail } from '@handline/app-core';
+import type { Fail, ShellWebTabNotice } from '@handline/app-core';
+import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
 import { showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
 import { WebTabs } from '#src/web-tabs.ts';
+import { saveInto } from '#src/web-download.ts';
+import { sizeOf, TabSizes } from '#src/web-size.ts';
 
 const PARTITION = 'persist:preview';
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
@@ -67,17 +71,35 @@ function guard(page: WebContents): void {
   page.on('will-redirect', keep);
 }
 
+/** The web tab page with this id, which must be one the calling window holds. */
+function ownPage(e: IpcMainInvokeEvent, origin: string, id: unknown): { ok: true; page: WebContents } | Fail<'bad_request'> {
+  if (!fromWindow(e, origin)) return bad('not from the app window');
+  if (typeof id !== 'number') return bad('id is a number');
+  const page = webContents.fromId(id);
+  if (!page || page.hostWebContents !== e.sender) return bad('not a page of this window');
+  return { ok: true, page };
+}
+
+/** The window's size for a tab (null for the pane's own) and the pane it is drawn in. */
+async function setSize(e: IpcMainInvokeEvent, origin: string, sizes: TabSizes, arg: unknown): Promise<{ ok: true } | Fail<'bad_request'>> {
+  if (!fromWindow(e, origin)) return bad('not from the app window');
+  const { tab, size, pane } = (arg ?? {}) as { tab?: unknown; size?: unknown; pane?: unknown };
+  const s = sizeOf(size);
+  const p = pane === undefined ? undefined : sizeOf(pane);
+  if (typeof tab !== 'string' || !tab || s === undefined || (pane !== undefined && !p)) return bad('a tab, a size or null, and a pane');
+  await sizes.set(tab, { size: s, ...(p ? { pane: p } : {}) });
+  return { ok: true };
+}
+
 /** A web tab's page as drawn now, for the person to mark: the page is named by its id, and must be one this window holds. */
 export async function capturePage(
   e: IpcMainInvokeEvent,
   origin: string,
   id: unknown,
 ): Promise<{ ok: true; png: string } | Fail<'bad_request' | 'unavailable'>> {
-  if (!fromWindow(e, origin)) return bad('not from the app window');
-  if (typeof id !== 'number') return bad('id is a number');
-  const page = webContents.fromId(id);
-  if (!page || page.hostWebContents !== e.sender) return bad('not a page of this window');
-  const image = await page.capturePage();
+  const own = ownPage(e, origin, id);
+  if (!own.ok) return own;
+  const image = await own.page.capturePage();
   return image.isEmpty()
     ? { ok: false, code: 'unavailable', message: 'The page is blank.' }
     : { ok: true, png: image.toPNG().toString('base64') };
@@ -91,12 +113,35 @@ export function handlePreview(origin: string, client: DaemonClient): void {
   ipcMain.handle(CHANNELS.pickElement, (e, id) => picker.pick(e, id));
   ipcMain.handle(CHANNELS.cancelPick, (e, id) => picker.cancel(e, id));
   let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
+  const forward = (n: ShellWebTabNotice) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n));
+  const sizes = new TabSizes();
+  const sized = async (page: WebContents, size: Size | null) => {
+    const tab = sizes.tabOf(page);
+    if (!tab) throw new Error('the page is not a tab now');
+    await sizes.set(tab, { size });
+    forward({ kind: 'webtab_size', tab, size });
+  };
   const tabs = new WebTabs(origin, {
     page: (id) => webContents.fromId(id),
-    endpoints: new PageEndpoints(),
+    endpoints: new PageEndpoints({ sized: (page, size) => sized(page as WebContents, size) }),
     call: (method, params) => client.call(method, params as never),
-    forward: (n) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n)),
+    forward,
+    shown: (tab, page) => void sizes.show(tab, page as WebContents | null),
   });
+  ipcMain.handle(CHANNELS.webTabSize, (e, arg) => setSize(e, origin, sizes, arg));
+  ipcMain.handle(CHANNELS.webTabDevTools, (e, id) => {
+    const page = ownPage(e, origin, id);
+    if (!page.ok) return page;
+    page.page.openDevTools({ mode: 'detach' });
+    return { ok: true };
+  });
+  session.fromPartition(PARTITION).on(
+    'will-download',
+    saveInto(
+      () => app.getPath('downloads'),
+      (name, ok) => forward({ kind: 'webtab_download', name, ok }),
+    ),
+  );
   ipcMain.handle(CHANNELS.webTab, (e, arg) => tabs.show(e, arg));
   ipcMain.handle(CHANNELS.webTabsReady, (e) => {
     const said = tabs.ready(e);

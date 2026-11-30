@@ -69,6 +69,8 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     webTab: (a) => call(CHANNELS.webTab, a),
     webTabsReady: () => call(CHANNELS.webTabsReady),
     webTabContinue: (a) => call(CHANNELS.webTabContinue, a),
+    webTabSize: (a) => call(CHANNELS.webTabSize, a),
+    webTabDevTools: (id) => call(CHANNELS.webTabDevTools, id),
     onWebTabNotice(cb) {
       webTabListeners.add(cb);
       return () => void webTabListeners.delete(cb);

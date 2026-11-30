@@ -6,6 +6,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
 import { guardFocus, hiding, webAgents } from '#src/tools/webAgents.ts';
+import { webSizes } from '#src/tools/webSizes.ts';
+import { toast } from '#src/ui/toast.tsx';
 
 /** What the app calls on a <webview> (Electron's element). */
 type Webview = HTMLElement & { goBack(): void; goForward(): void; reload(): void; getWebContentsId(): number };
@@ -95,6 +97,14 @@ export function WebSlot({ tab, url }: { tab: string; url: string }) {
   return <div ref={ref} className="min-h-0 flex-1 bg-bg" />;
 }
 
+/** The box a page is drawn in: its slot, or a set size centred in it, cut to the slot where it is larger. */
+export function sized(r: { left: number; top: number; width: number; height: number }, size: { width: number; height: number } | null) {
+  if (!size) return r;
+  const width = Math.min(size.width, Math.floor(r.width));
+  const height = Math.min(size.height, Math.floor(r.height));
+  return { left: r.left + Math.floor((r.width - width) / 2), top: r.top + Math.floor((r.height - height) / 2), width, height };
+}
+
 /** While a tab is dragged, the pages let it through to the drop places under them. */
 let dragging = false;
 
@@ -108,11 +118,15 @@ function place(last: Map<string, string>) {
     const r = slot?.getBoundingClientRect();
     const shown = !!r && r.width > 0 && r.height > 0;
     const driven = !!webAgents.get().tabs[tab]?.agent;
-    const key = shown ? `${r.left},${r.top},${r.width},${r.height},${dragging}` : `off,${driven}`;
+    const size = webSizes.get(tab);
+    const key = shown ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height}` : `off,${driven}`;
     if (last.get(tab) === key) continue;
     last.set(tab, key);
-    const box = shown ? { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` } : {};
-    Object.assign(el.style, { ...hiding(shown, driven), pointerEvents: shown && !dragging ? 'auto' : 'none', ...box });
+    const b = shown ? sized(r, size) : null;
+    const box = b ? { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` } : {};
+    const edge = { outline: size && shown ? '1px solid var(--color-border)' : '' };
+    Object.assign(el.style, { ...hiding(shown, driven), pointerEvents: shown && !dragging ? 'auto' : 'none', ...box, ...edge });
+    if (shown && WEBVIEW) webSizes.pane(tab, r.width, r.height);
     const m = marks.get(tab);
     if (m) Object.assign(m.style, { display: shown ? 'block' : 'none', ...box });
   }
@@ -227,7 +241,12 @@ function serveAgents() {
     if (t.tagName !== 'WEBVIEW') had = t;
   };
   addEventListener('focusin', keep, true);
-  const off = sh.onWebTabNotice((n) => webAgents.apply(n));
+  const off = sh.onWebTabNotice((n) => {
+    if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
+    else if (n.kind === 'webtab_download')
+      toast(n.ok ? `Downloaded ${n.name}` : `Download failed: ${n.name}`, n.ok ? {} : { tone: 'warning' });
+    else webAgents.apply(n);
+  });
   void sh.webTabsReady().catch(() => undefined);
   return () => {
     off();

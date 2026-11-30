@@ -48,6 +48,8 @@ export const CHANNELS = {
   webTabsReady: 'handline:webTabsReady',
   webTabNotice: 'handline:webTabNotice',
   webTabContinue: 'handline:webTabContinue',
+  webTabSize: 'handline:webTabSize',
+  webTabDevTools: 'handline:webTabDevTools',
   deviceShot: 'handline:deviceShot',
   deviceTap: 'handline:deviceTap',
   deviceList: 'handline:deviceList',

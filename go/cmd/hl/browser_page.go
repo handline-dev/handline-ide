@@ -83,7 +83,9 @@ func onPage(c *hlclient.Client, page *browser.Page, verb string, p parsed, withi
 		w, _ := atoi(p.pos[0])
 		h, _ := atoi(p.pos[1])
 		var exe string
-		if exe, err = os.Executable(); err == nil {
+		if page.WebTab() {
+			err = page.SizeTab(w, h)
+		} else if exe, err = os.Executable(); err == nil {
 			err = page.Resize(w, h, exe, "browser", keepVerb)
 		}
 	case "upload":

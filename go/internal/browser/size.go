@@ -50,6 +50,13 @@ func (b *Browser) Keep(id string, width, height int, ready func()) error {
 	}
 }
 
+// SizeTab sizes the app's web tab page: the app holds the size, one value with the size the person picks in the tab's menu.
+func (p *Page) SizeTab(width, height int) error {
+	_, err := p.c.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 0,
+		"mobile": false})
+	return err
+}
+
 func keeperFile(dir, id string) string { return filepath.Join(dir, "size-"+id+".pid") }
 
 // keptWithin is how long a process holding a size has to say it holds it.

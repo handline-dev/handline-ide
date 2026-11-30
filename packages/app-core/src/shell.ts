@@ -5,8 +5,15 @@ import type { Methods, SettingsChanges, WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
 
 /** A daemon notice to the app that serves web tabs, or the shell's own word that the person took a tab an agent drives (its
- * paused bar shows until webTabContinue). */
-export type ShellWebTabNotice = WebTabNotice | { kind: 'webtab_held'; tab: string };
+ * paused bar shows until webTabContinue), that a tab's size changed (an agent's hl browser viewport), or how a person's download in
+ * one ended (saved to Downloads, or not). */
+export type ShellWebTabNotice =
+  | WebTabNotice
+  | { kind: 'webtab_held'; tab: string }
+  | { kind: 'webtab_size'; tab: string; size: WebSize | null }
+  | { kind: 'webtab_download'; name: string; ok: boolean };
+/** The size a web tab's page is laid out at, in CSS pixels. */
+export type WebSize = { width: number; height: number };
 
 /** The settings the Settings page and the status bar's resource area edit, the only keys the shell sets on its behalf (the other daemon settings are not the page's to change). */
 export const PAGE_SETTINGS = [
@@ -150,6 +157,10 @@ export interface ShellApi {
   onWebTabNotice?(cb: (n: ShellWebTabNotice) => void): () => void;
   /** The person's Continue on a web tab their click or key paused: its agent may act again. */
   webTabContinue?(a: { tab: string }): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** A web tab's size (null for the pane's own) and the pane it is drawn in; one value with an agent's hl browser viewport. */
+  webTabSize?(a: { tab: string; size: WebSize | null; pane?: WebSize }): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** Opens the developer tools of a web tab's page, by its getWebContentsId(); agents are refused that page while they are open. */
+  webTabDevTools?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The booted iOS simulators and the Android devices adb sees, and whether idb is installed (a simulator is driven through it). */
   deviceList?(): Promise<
     { ok: true; devices: { kind: 'android' | 'ios'; id: string; name: string }[]; idb: boolean } | Fail<'bad_request' | 'unavailable'>

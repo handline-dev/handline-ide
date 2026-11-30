@@ -224,10 +224,10 @@ func browse(c *hlclient.Client, dir, verb string, p parsed, within time.Duration
 	return browseIn(c, b, err, verb, p, within)
 }
 
-// browseWebTab is a verb on the app's web tab, whose controls are fewer: no size, and its tabs are the app's.
+// browseWebTab is a verb on the app's web tab, whose controls are fewer: no dialog answer, and its tabs are the app's.
 func browseWebTab(c *hlclient.Client, b *browser.Browser, verb string, p parsed, within time.Duration) error {
 	switch verb {
-	case "viewport", "dialog": // a size and a dialog answer are kept by the agent's own browser only
+	case "dialog": // a dialog answer is kept by the agent's own browser only
 		return browser.ErrWebTab
 	case "tab":
 		if err := act(c, verb, nil); err != nil {

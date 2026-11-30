@@ -9,6 +9,7 @@ import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '#src/debug-lease.ts';
 import { sendKey, sendPress, type KeyPage } from '#src/web-input.ts';
 import { showable } from '#src/web-address.ts';
+import { sizeOf, type Size } from '#src/web-size.ts';
 
 type OnMessage = (event: unknown, method: string, params: unknown, sessionId?: string) => void;
 /** The part of a page (Electron's WebContents) its endpoint uses. */
@@ -72,6 +73,16 @@ export function refusal(method: string, params: Record<string, unknown>): string
   return null;
 }
 
+const SIZE_METHODS = new Set(['Emulation.setDeviceMetricsOverride', 'Emulation.clearDeviceMetricsOverride']);
+
+/** The tab size an agent's command asks for: a width and height of 0 clears it, as DevTools has it. */
+export function agentSize(method: string, params: Record<string, unknown>): Size | null {
+  if (method === 'Emulation.clearDeviceMetricsOverride' || (params.width === 0 && params.height === 0)) return null;
+  const size = sizeOf({ width: params.width, height: params.height });
+  if (size === undefined) throw new Error('a size is whole pixels from 1 to 10000');
+  return size;
+}
+
 type Served = { token: Buffer; target: string; page: EndpointPage; socket: WebSocket | null; onDetach: () => void };
 
 export class PageEndpoints {
@@ -84,8 +95,11 @@ export class PageEndpoints {
   /** The pages whose input is the agent's right now: set only around the page's own input calls, whose input events fire inside the
    * call (sendInputEvent; insertText fires none). */
   private agentInput = new Set<number>();
-  constructor(d: { leases?: DebugLeases } = {}) {
+  /** Sizes the page's tab (web-size.ts): an agent's size is the tab's, the one the person picks. */
+  private sized?: (page: EndpointPage, size: Size | null) => Promise<void>;
+  constructor(d: { leases?: DebugLeases; sized?: (page: EndpointPage, size: Size | null) => Promise<void> } = {}) {
     this.leases = d.leases ?? appLeases;
+    this.sized = d.sized;
   }
 
   /** Serves the page and answers its endpoint, the token in its path; the same one while the page is served. */
@@ -260,6 +274,7 @@ export class PageEndpoints {
     const why = refusal(method, params);
     if (why) throw new Error(why);
     if (page.isDestroyed()) throw new Error('the page is gone');
+    if (this.sized && SIZE_METHODS.has(method)) return this.sized(page, agentSize(method, params));
     if (method === 'Page.reload') return void (params.ignoreCache ? page.reloadIgnoringCache() : page.reload());
     const own = this.marked(page);
     if (method === 'Input.insertText') return own.insertText(typeof params.text === 'string' ? params.text : '');
