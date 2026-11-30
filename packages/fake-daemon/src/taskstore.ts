@@ -9,6 +9,7 @@ import type { SeedCommit } from '#src/taskchanges.ts';
 import { invalidParams } from '#src/errors.ts';
 import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
+import { between, tempComment } from '#src/tempview.ts';
 
 export class TaskFailure extends Error {
   code: 'not_found' | 'refused' | 'bad_request';
@@ -190,7 +191,9 @@ export class TaskStore {
       ...t
     } = row;
     const ended = t.state === 'done' || t.state === 'discarded';
-    const fresh = (row.comments ?? []).filter((m) => m.author !== 'human' && m.id > (this.seenUpto.get(row.id) ?? 0));
+    const fresh = (row.comments ?? []).filter(
+      (m) => m.author !== 'human' && m.id > (this.seenUpto.get(row.id) ?? 0) && !tempComment(this.host.sessions, m.author, m.text),
+    );
     const opener = this.draftOpener(row);
     return {
       ...t,
@@ -312,7 +315,14 @@ export class TaskStore {
     };
     // Whom a comment is written to, as the daemon reads it (addr.Lead): the person its leading mention names.
     const lead = (text: string) => /^\s*<@(human|p\d+)>/.exec(text)?.[1];
-    const comments = (t.comments ?? []).map((m) => {
+    // A person's view leaves out the talk between an agent and its own temps: their comments, handoffs and turns.
+    const seats = this.host.sessions;
+    const shown = (m: { author: string; text: string }) => agent || !tempComment(seats, m.author, m.text);
+    const passes = (n: { who: string }) => {
+      const [from = '', to = ''] = n.who.split(' → ');
+      return agent || !between(seats, from, to);
+    };
+    const comments = (t.comments ?? []).filter(shown).map((m) => {
       const to = lead(m.text);
       return withParts(to ? { ...m, to } : m, m.text);
     });
@@ -345,17 +355,19 @@ export class TaskStore {
         .filter((r) => r.parent === t.id)
         .map((r) => ({ id: r.id, title: r.title, owner: r.to, plan_state: planState(r), review: r.review ?? null, ...this.look(r.id) })),
       timeline: [
-        ...(t.comments ?? []).map((m) =>
-          withParts(
-            { at: m.at, who: m.author, kind: 'comment' as const, text: m.text, comment: m.id, edited_at: m.edited_at ?? null },
-            m.text,
+        ...(t.comments ?? [])
+          .filter(shown)
+          .map((m) =>
+            withParts(
+              { at: m.at, who: m.author, kind: 'comment' as const, text: m.text, comment: m.id, edited_at: m.edited_at ?? null },
+              m.text,
+            ),
           ),
-        ),
         ...(t.notes ?? []).map((n) =>
           withParts({ at: n.at, who: n.who, kind: 'reject' as const, text: n.text, comment: null, edited_at: null }, n.text),
         ),
-        ...(t.turnLog ?? []).map((n) => ({ ...n, kind: 'turn' as const, comment: n.comment ?? null, edited_at: null })),
-        ...(t.handoffLog ?? []).map((n) => ({ ...n, kind: 'handoff' as const, comment: null, edited_at: null })),
+        ...(t.turnLog ?? []).filter(passes).map((n) => ({ ...n, kind: 'turn' as const, comment: n.comment ?? null, edited_at: null })),
+        ...(t.handoffLog ?? []).filter(passes).map((n) => ({ ...n, kind: 'handoff' as const, comment: null, edited_at: null })),
         ...[...this.lessons.values(), this.removedLessons]
           .flat()
           .filter((l) => l.task === t.id)

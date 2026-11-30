@@ -6,6 +6,7 @@ import { lean, whole } from '#src/lean.ts';
 import { Failure } from '#src/errors.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
+import { hiredFrom } from '#src/tempview.ts';
 
 const isPerson = (k: string) => k === FOUNDER || PEOPLE.some((p) => p.key === k);
 
@@ -242,14 +243,15 @@ export class ChatStore {
       .map((m) => ({ ...m, task: m.tasks?.[0]?.id }));
   }
   /** The daemon's rule for what an agent's chat lists, for the chat a message was seeded in: a person's words with it (not a person's
-   * task delivery), what it says to another agent, a task another agent gives it, a temp's note, a scheduled message; never the board's. */
+   * task delivery), what it says to another agent, a task another agent gives it, a scheduled message; never the board's, and nothing
+   * between it and its own temps, either way. */
   protected listed(m: ChatMessage & { agent: string }): boolean {
     const carriesTask = m.kind === 'task' && !!m.tasks?.length;
     if (m.from === 'sys') return false;
-    if (m.from === 'schedule' || m.from === m.agent) return true;
+    if (m.from === 'schedule') return true;
     if (isPerson(m.from)) return !carriesTask;
-    const seat = this.sessions.get(m.from) as { fx?: { view?: { hired_from?: string } } } | undefined;
-    return m.to === m.agent && (carriesTask || seat?.fx?.view?.hired_from === m.agent);
+    if (m.from === m.agent) return hiredFrom(this.sessions, m.to) !== m.agent;
+    return m.to === m.agent && carriesTask && hiredFrom(this.sessions, m.from) !== m.agent;
   }
   /** A message to its chat, when the chat lists it. */
   protected tell(m: ChatMessage & { agent: string }): void {

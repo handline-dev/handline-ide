@@ -85,7 +85,7 @@ export function ChatLine({
     );
   }
   // A message that does not involve the founder is the agent's talk with another: a quiet line, read whole on a click. What it said to
-  // others, a message typed at it on a schedule and a note from a temp of it; the daemon lists no other.
+  // others and a message typed at it on a schedule; the daemon lists no other (a task between agents is its task card).
   if (e.kind === 'message' && !isPerson(e.message.from, me) && !isPerson(e.message.to, me)) {
     return (
       <motion.div data-id={key} {...fade} className="flex">

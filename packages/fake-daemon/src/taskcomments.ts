@@ -3,6 +3,7 @@ import type { Comment, CommentFile, CommentReader } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { TaskFailure, TaskStore, type Row } from '#src/taskstore.ts';
 import { FOUNDER } from '#src/founder.ts';
+import { tempComment } from '#src/tempview.ts';
 
 /** Why task.comment.recipients names an agent. */
 type Why = 'asked' | 'assignee' | 'owner' | 'last_writer';
@@ -250,7 +251,13 @@ export class TaskComments extends TaskStore {
       if (answer.has(`task:${t.id}`) || t.state === 'discarded') continue;
       const v = this.view(t);
       const m = (t.comments ?? [])
-        .filter((x) => x.author !== 'human' && x.id > (this.seenUpto.get(t.id) ?? 0) && TO_FOUNDER.test(x.text))
+        .filter(
+          (x) =>
+            x.author !== 'human' &&
+            x.id > (this.seenUpto.get(t.id) ?? 0) &&
+            TO_FOUNDER.test(x.text) &&
+            !tempComment(this.host.sessions, x.author, x.text),
+        )
         .at(-1);
       const seen = m && this.host.chat.seenAt(m.author);
       if (!m || (seen && seen >= m.at)) continue; // seen as a card in its author's chat
