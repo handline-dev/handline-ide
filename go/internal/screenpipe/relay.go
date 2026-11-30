@@ -76,7 +76,7 @@ func (s *relaySource) Input(ev Input) error {
 	s.mu.Lock()
 	id := s.id
 	s.mu.Unlock()
-	_, err := s.call(s.node, "runner.screen.input", map[string]any{"stream": id, "event": ev.wire()})
+	_, err := s.call(s.node, "runner.screen.input", map[string]any{"stream": id, "event": ev.Wire()})
 	return err
 }
 

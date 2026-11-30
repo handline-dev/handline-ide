@@ -41,6 +41,8 @@ type Tabs struct {
 	taken   map[string]bool    // the tabs a person took from the agent using them, until Continue (webtab.held)
 	outbox  []notice           // what the app is yet to be told, in order
 	sending bool
+	watches map[string]*watch  // agent -> the watch of the tab it uses
+	holders map[string]string  // tab -> who took it last (Holder), told again to a window that comes back while it is taken
 	waiting map[string]waiting // a webtab_open's open -> the webtab.open that waits for its tab
 	opening map[string]bool    // the agents whose webtab.open waits
 	opens   int
@@ -60,7 +62,7 @@ type waiting struct {
 // New is an empty set of tabs.
 func New() *Tabs {
 	return &Tabs{tabs: map[string]Tab{}, seen: map[*rpc.Conn]bool{}, users: map[string]string{}, byAgent: map[string]string{}, pending: map[string]bool{}, taken: map[string]bool{},
-		waiting: map[string]waiting{}, opening: map[string]bool{}, changed: make(chan struct{})}
+		watches: map[string]*watch{}, holders: map[string]string{}, waiting: map[string]waiting{}, opening: map[string]bool{}, changed: make(chan struct{})}
 }
 
 // tokenPath is the endpoint's path: the token the app made, 32 bytes in hex.

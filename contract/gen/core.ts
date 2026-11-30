@@ -1,7 +1,7 @@
 // Generated from contract/spec/ by contract/generate.py; do not edit.
 /* eslint-disable */
 import type { DocUpdate } from './repos.ts';
-import type { ScreenBox, ScreenHolder, ScreenSource } from './screen.ts';
+import type { ScreenBox, ScreenHolder, ScreenInput, ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
 
 /** UTC, RFC 3339. */
@@ -1576,6 +1576,18 @@ export interface Notifications {
   tab: string;
   act: string;
   box: ScreenBox | null;
+};
+  webtab_watch: {
+  tab: string;
+  on: boolean;
+};
+  webtab_input: {
+  tab: string;
+  event: ScreenInput;
+};
+  webtab_holder: {
+  tab: string;
+  name: string | null;
 };
 }
 

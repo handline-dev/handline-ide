@@ -67,6 +67,17 @@ export interface WebtabMethods {
   tab: string;
   request_id: RequestId;
 }; result: Accepted };
+  "webtab.frame": { params: {
+  /** The web tab's id in the app's layout. */
+  tab: string;
+  /** The picture, a JPEG in base64. */
+  data: string;
+  /** The page's width in the units a person's input on it is given in. */
+  width: number;
+  /** The page's height, in the same units. */
+  height: number;
+  request_id: RequestId;
+}; result: Accepted };
   "webtab.held": { params: {
   /** The web tab's id in the app's layout. */
   tab: string;
@@ -89,6 +100,7 @@ export const WEBTAB_METHODS: { [K in keyof WebtabMethods]: { role: Role; callers
   "webtab.list": { role: "agent", callers: null, write: false, since: 1 },
   "webtab.release": { role: "agent", callers: null, write: true, since: 1 },
   "webtab.close": { role: "agent", callers: null, write: true, since: 1 },
+  "webtab.frame": { role: "owner", callers: null, write: true, since: 1 },
   "webtab.held": { role: "owner", callers: null, write: true, since: 1 },
   "webtab.continue": { role: "owner", callers: null, write: true, since: 1 },
 };
@@ -100,7 +112,7 @@ export const WEBTAB_APP_CACHE: { [K in "webtab.mine" | "webtab.list"]: { resourc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const WEBTAB_APP_WRITES: { [K in "webtab.set" | "webtab.drop" | "webtab.serve" | "webtab.open" | "webtab.use" | "webtab.release" | "webtab.close" | "webtab.held" | "webtab.continue"]: { kind: WriteKind; label: string } | false } = {
+export const WEBTAB_APP_WRITES: { [K in "webtab.set" | "webtab.drop" | "webtab.serve" | "webtab.open" | "webtab.use" | "webtab.release" | "webtab.close" | "webtab.frame" | "webtab.held" | "webtab.continue"]: { kind: WriteKind; label: string } | false } = {
   "webtab.set": false,
   "webtab.drop": false,
   "webtab.serve": false,
@@ -108,6 +120,7 @@ export const WEBTAB_APP_WRITES: { [K in "webtab.set" | "webtab.drop" | "webtab.s
   "webtab.use": false,
   "webtab.release": false,
   "webtab.close": false,
+  "webtab.frame": false,
   "webtab.held": false,
   "webtab.continue": false,
 };

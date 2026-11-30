@@ -14,6 +14,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `webtab.list` | agent |  | none | `{served, tabs}` | `refused`, `bad_request` | role | not cached |
 | `webtab.release` | agent | yes | `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.close` | agent | yes | `tab`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role, state | not from the app |
+| `webtab.frame` | owner | yes | `tab`, `data`, `width`, `height`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.held` | owner | yes | `tab`, `request_id` | `Accepted` | `refused`, `bad_request` | role | not from the app |
 | `webtab.continue` | owner | yes | `tab`, `request_id` | `Accepted` | `refused`, `bad_request` | role, state | not from the app |
 
@@ -52,6 +53,10 @@ An agent lets go of the web tab it uses, and closes it when it opened it. The ca
 ### `webtab.close`
 
 An agent closes a web tab it opened. The caller is the agent itself. A tab it did not open is refused, gate state. The app closes it (webtab_close). While a person holds the agent's page it is refused, gate input_holder.
+
+### `webtab.frame`
+
+The desktop app sends a picture of a watched web tab's page (webtab_watch): the daemon passes it to the people watching the agent's browser. Local socket only, and refused to an agent. Sent only while the tab is watched, and only when its picture changed. One for a tab nobody watches now is accepted and dropped. Keeps no reply and leaves no event.
 
 ### `webtab.held`
 
