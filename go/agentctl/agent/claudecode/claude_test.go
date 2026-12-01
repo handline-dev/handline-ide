@@ -30,7 +30,6 @@ type fixture struct {
 		Hide        []string `json:"hide"`
 		NoWrite     []string `json:"no_write"`
 		Trusted     []string `json:"trusted"`
-		MCPApproved []string `json:"mcp_approved"`
 		AllowWrite  []string `json:"allow_write"`
 		AllowDomain []string `json:"allow_domains"`
 		CacheDir    string   `json:"cache_dir"`
@@ -79,7 +78,7 @@ func TestLaunchArgvMatchesTheFixture(t *testing.T) {
 	for _, c := range f.Launch {
 		o := agent.LaunchArgs{Model: str(c.Model, ""), Effort: str(c.Effort, "high"), Disallowed: str(c.Disallowed, "Task"),
 			MCPArgs: c.MCP, Preamble: str(c.Preamble, ""), Hide: c.Hide, NoWrite: c.NoWrite, MemoryDir: str(c.MemoryDir, ""),
-			Trusted: c.Trusted, Chrome: c.Chrome, SandboxOff: c.Sandbox != nil && !*c.Sandbox, MCPApproved: c.MCPApproved,
+			Trusted: c.Trusted, Chrome: c.Chrome, SandboxOff: c.Sandbox != nil && !*c.Sandbox,
 			AllowWrite: c.AllowWrite, AllowDomains: c.AllowDomain, CacheDir: c.CacheDir,
 			WeakerNetwork: c.Weaker, Excluded: c.Excluded}
 		if got := (Driver{}).LaunchArgv(str(c.Exe, "/bin/claude"), o); !reflect.DeepEqual(got, c.Argv) {

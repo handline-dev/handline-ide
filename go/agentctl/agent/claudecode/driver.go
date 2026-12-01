@@ -221,9 +221,6 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 		// A subagent may run on the agent's own model or a lower one; Claude Code runs a pick above it on the agent's own.
 		settings.Set("availableModels", models)
 	}
-	if len(o.MCPApproved) > 0 {
-		settings.Set("enabledMcpjsonServers", o.MCPApproved) // else the session waits at start for a person to approve them
-	}
 	if settings.Len() > 0 {
 		argv = append(argv, "--settings", Dumps(settings, 0, true))
 	}

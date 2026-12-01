@@ -45,7 +45,6 @@ type LaunchArgs struct {
 	Trusted                   []string // nil: not asked for
 	Chrome                    bool
 	SandboxOff                bool
-	MCPApproved               []string
 	// ReadAllow are files and folders the session may read with its file tools without asking: the attachments folder and the founder's grants.
 	ReadAllow []string
 	// AlwaysAllow are the tool rules (Tool(content)) the founder always allows the agent: its session starts with them allowed.

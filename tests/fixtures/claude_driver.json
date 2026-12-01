@@ -122,14 +122,10 @@
    ]
   },
   {
-   "name": "trusted_and_approved",
+   "name": "trusted",
    "trusted": [
     "Source control: github.com/acme",
     "\"quoted\""
-   ],
-   "mcp_approved": [
-    "a",
-    "b"
    ],
    "argv": [
     "/bin/claude",
@@ -139,7 +135,7 @@
     "high",
     "--no-chrome",
     "--settings",
-    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"Source control: github.com/acme\", \"\\\"quoted\\\"\"]}, \"enabledMcpjsonServers\": [\"a\", \"b\"]}"
+    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"Source control: github.com/acme\", \"\\\"quoted\\\"\"]}}"
    ]
   },
   {
@@ -147,7 +143,6 @@
    "hide": [],
    "no_write": [],
    "trusted": [],
-   "mcp_approved": [],
    "argv": [
     "/bin/claude",
     "--disallowedTools",
@@ -237,9 +232,6 @@
    ],
    "chrome": true,
    "sandbox": false,
-   "mcp_approved": [
-    "s"
-   ],
    "argv": [
     "/bin/claude",
     "--model",
@@ -252,7 +244,7 @@
     "--append-system-prompt",
     "p",
     "--settings",
-    "{\"autoMemoryDirectory\": \"/m\", \"sandbox\": {\"filesystem\": {\"denyRead\": [\"/a/\"], \"denyWrite\": [\"/b\"]}, \"enabled\": false}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\", \"Read(//a/**)\", \"Edit(//b)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"t\"]}, \"availableModels\": [\"haiku\", \"sonnet\"], \"enabledMcpjsonServers\": [\"s\"]}"
+    "{\"autoMemoryDirectory\": \"/m\", \"sandbox\": {\"filesystem\": {\"denyRead\": [\"/a/\"], \"denyWrite\": [\"/b\"]}, \"enabled\": false}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\", \"Read(//a/**)\", \"Edit(//b)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"t\"]}, \"availableModels\": [\"haiku\", \"sonnet\"]}"
    ]
   }
  ],

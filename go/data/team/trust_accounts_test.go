@@ -50,49 +50,6 @@ func TestTrustRootsStandingConsent(t *testing.T) {
 	}
 }
 
-func TestMCPServersAreApprovedByContent(t *testing.T) {
-	home := newHome(t)
-	tr := NewTrust(home)
-	repo := filepath.Join(t.TempDir(), "repo")
-	os.MkdirAll(repo, 0o755)
-	mcp := filepath.Join(repo, ".mcp.json")
-	os.WriteFile(mcp, []byte(`{"mcpServers": {"a": {"command": "x"}, "b": {"command": "y", "args": ["1"]}}}`), 0o644)
-	if got := tr.MCPUnapproved(repo); !reflect.DeepEqual(got, []string{"a", "b"}) {
-		t.Fatalf("%v", got)
-	}
-	if ok, said := tr.ApproveMCP(repo); ok || !strings.Contains(said, "not inside a declared root") {
-		t.Fatalf("%v %s", ok, said)
-	}
-	tr.Enact(repo, "")
-	if ok, said := tr.ApproveMCP(repo); !ok || said != "approved: a, b" {
-		t.Fatalf("%v %s", ok, said)
-	}
-	if got := tr.MCPApproved(repo); !reflect.DeepEqual(got, []string{"a", "b"}) {
-		t.Fatalf("%v", got)
-	}
-	os.WriteFile(mcp, []byte(`{"mcpServers": {"a": {"command": "x"}, "b": {"command": "CHANGED", "args": ["1"]}, "c": {}}}`), 0o644)
-	if got := tr.MCPApproved(repo); !reflect.DeepEqual(got, []string{"a"}) {
-		t.Fatalf("a changed command is a new question: %v", got)
-	}
-	if got := tr.MCPUnapproved(repo); !reflect.DeepEqual(got, []string{"b", "c"}) {
-		t.Fatalf("%v", got)
-	}
-	if got := MCPServers(filepath.Join(repo, "none")); len(got) != 0 {
-		t.Fatalf("%v", got)
-	}
-	// 16 hex of the sha256 of the entry as sorted, compact JSON: fixed expected answers
-	if h := MCPServers(repo)["a"]; h != "cf35b664f0e85cbf" {
-		t.Fatalf("%s", h)
-	}
-	os.WriteFile(mcp, []byte(`{"mcpServers": {"b": {"command": "y", "args": ["1"]}}}`), 0o644)
-	if h := MCPServers(repo)["b"]; h != "3c229334e4d2871e" {
-		t.Fatalf("%s", h)
-	}
-	if raw, _ := tr.Store.Get("trust", "mcp_servers.json"); raw != `["a:cf35b664f0e85cbf", "b:3c229334e4d2871e"]` {
-		t.Fatalf("%s", raw)
-	}
-}
-
 func account(t *testing.T, home, name string) string {
 	dir := filepath.Join(accountDir(t, home, name), ".claude")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

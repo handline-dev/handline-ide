@@ -201,10 +201,6 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 		site.warn("warning: agent '%s' has mode %s, but %s has no such mode - starting it as usual", agent, chosen, drv.Name())
 	}
 	cwd := site.Cwd
-	var approved []string
-	if p.McpApproved != nil {
-		approved = p.McpApproved(cwd)
-	}
 	granted, err := access.ForLaunch(l.Q, agent, resuming)
 	if err != nil {
 		return nil, nil, err
@@ -245,7 +241,7 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 		NoWrite:   confined.NoWrite,
 		MemoryDir: memoryDir, Trusted: trusted, Chrome: team.Chrome(cfg),
 		SandboxOff:  !sandboxed,
-		MCPApproved: approved, ReadAllow: append([]string{filepath.Join(l.Home, "attachments")}, granted...),
+		ReadAllow:   append([]string{filepath.Join(l.Home, "attachments")}, granted...),
 		AlwaysAllow: rules,
 		LandPush:    landPush,
 		AllowWrite:  allowWrite, AllowDomains: allowDomains, CacheDir: cacheDir, AddDirs: l.addDirs(site, agent, granted),
