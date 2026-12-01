@@ -11,6 +11,9 @@ const set = (next: Layer[]) => {
   else delete document.body.dataset.layer;
 };
 
+/** How many full-screen layers are open now. */
+export const layersOpen = () => layers.length;
+
 /** While `open`, this component is a full-screen layer. */
 export function useWindowLayer(open: boolean, { drag = false }: { drag?: boolean } = {}) {
   useEffect(() => {

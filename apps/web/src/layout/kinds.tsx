@@ -5,7 +5,6 @@ import {
   FileText,
   Globe,
   Gauge,
-  House,
   Inbox,
   SlidersHorizontal,
   Settings,
@@ -35,7 +34,6 @@ const kinds: Record<string, { label: string; icon: ReactNode }> = {
   web: tab('Web', Globe),
   requests: tab('Requests', Inbox),
   usage: tab('Usage', Gauge),
-  town: tab('Town', House),
   settings: tab('Settings', Settings),
   preferences: tab('Settings', SlidersHorizontal),
   help: tab('Help', CircleHelp),
@@ -168,7 +166,7 @@ export const iconOf = (kind?: string): ReactNode => {
 };
 
 /** The app's pages, which a tab can be. */
-export const pages = ['tasks', 'requests', 'usage', 'town'].map((kind) => ({ kind, ...kinds[kind] }));
+export const pages = ['tasks', 'requests', 'usage'].map((kind) => ({ kind, ...kinds[kind] }));
 /** The sidebar's pages: above the agents, and at the bottom (the app's settings and help). */
 export const sidebarPages = ['tasks', 'requests'].map((kind) => ({ kind, ...kinds[kind] }));
 export const footerPages = ['preferences', 'help'].map((kind) => ({ kind, ...kinds[kind] }));

@@ -17,7 +17,7 @@ import {
 } from 'react';
 import { Workspace, type Grip, type IconFor } from '#src/Workspace.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
-import { PaneFocused, useOpensOver } from '#src/layout/openTab.tsx';
+import { useOpensOver } from '#src/layout/openTab.tsx';
 import { PANE_PLACE, type At, type PaneDrop } from '#src/layout/paneGrip.tsx';
 import { holds, panes, stepRatio, type Action, type Pane } from '#src/layout/tree.ts';
 import { spring } from '#src/motion.ts';
@@ -28,8 +28,7 @@ import { MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { boundsIn, clearLeft, GAP } from '#src/town/clear.ts';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
-import { stepTown, useTownFull } from '#src/town/history.ts';
-import { createStore } from '#src/persist/store.ts';
+import { stepTown } from '#src/town/history.ts';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
 import {
   DOCKS_MOST,
@@ -140,10 +139,6 @@ function PinButton({ at, go }: { at: Place; go: (to: Place) => void }) {
 
 type SetWindows = (next: Windows | ((v: Windows) => Windows)) => void;
 
-const townKeys = createStore(false);
-/** Whether one of the town's tab bars has the keys: the app's own tab bars leave them to it. */
-export const useTownKeys = townKeys.useValue;
-
 /** `windows`: the town's windows and their setter, kept by the town with where it is (history.ts). */
 export function TownWindows({
   iconFor,
@@ -157,14 +152,7 @@ export function TownWindows({
   // The pane last clicked, or the thing last brought up; the keys go to it while it is there, else to the first pane (focusIn).
   const [chosen, setChosen] = useState('');
   const [want, setWant] = useState<string | null>(null);
-  // In its tab, the town's tab bars take the keys only while that tab's pane has them.
-  const keys = useContext(PaneFocused);
   const focus = (want && paneShowing(kept(w), want)?.id) || focusIn(w, chosen);
-  const held = keys ? focus : '';
-  useEffect(() => {
-    townKeys.set(!!held);
-    return () => townKeys.set(false);
-  }, [held]);
   const setFocus = (pane: string) => {
     setChosen(pane);
     setWant(null);
@@ -207,8 +195,8 @@ export function TownWindows({
     narrow
       ? act({ type: 'show', opens, title, pane: sideOf(w, focus) ? focus : undefined })
       : act({ type: 'show', opens, title, pane: focus, at: spot() });
-  // What opens from outside a tab bar while the town covers the app (the status row's bell) opens here, not behind it.
-  useOpensOver((opens) => open(opens, labelOf(opens)), useTownFull());
+  // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
+  useOpensOver((opens) => open(opens, labelOf(opens)));
   /** The box on screen of a float let go at `at`, its handle under the pointer if there is room, beside the other floats but the one
    *  named `except` (the float a tab bar's last tabs leave). */
   const floatBox = (at: At, except?: string) => {
@@ -292,7 +280,7 @@ export function TownWindows({
           onFocus={setFocus}
           dispatch={tree}
           reopenClosed={() => {}}
-          quiet={!holds(root, held)}
+          quiet={!holds(root, focus)}
           grip={dockGrip}
           iconFor={iconFor}
         />
@@ -370,7 +358,6 @@ export function TownWindows({
               bounds={() => boundsOf(f.id)}
               docks={docks}
               focus={focus}
-              held={held}
               onFocus={(pane) => {
                 setFocus(pane);
                 act({ type: 'raise', float: f.id });

@@ -5,7 +5,8 @@ import { useContext, useEffect, useRef, type ReactNode, type RefObject } from 'r
 import { useTabState } from '#src/persist/tabState.ts';
 import { planOf } from '#src/layout/kinds.tsx';
 import { PlanGraph } from '#src/tools/PlanGraph.tsx';
-import { TabRoute } from '#src/layout/openTab.tsx';
+import { PaneFocused, TabRoute } from '#src/layout/openTab.tsx';
+import { layersOpen } from '#src/layout/windowLayer.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useEscape } from '#src/ui/useEscape.ts';
@@ -35,7 +36,8 @@ export function PlanTab({ id, sub: picked }: { id: number; sub: number | null })
     if (next) pick(next.id);
   };
   useEscape(!!sub, () => pick(null));
-  useArrows(!!sub, step, box);
+  const keys = useContext(PaneFocused);
+  useArrows(!!sub && keys, step, box);
   if (!t) return <div className="flex-1" />;
   return (
     <div ref={box} className="flex min-h-0 min-w-0 flex-1">
@@ -67,8 +69,10 @@ function useArrows(on: boolean, step: (d: number) => void, box: RefObject<HTMLEl
   });
   useEffect(() => {
     if (!on) return;
+    // The layers it is drawn in (the town); one opened over it later (a picture, a window) takes the keys.
+    const under = layersOpen();
     const key = (e: KeyboardEvent) => {
-      if (document.body.dataset.layer) return; // a picture or a window is open over the story: the keys are its own
+      if (layersOpen() > under) return;
       const el = e.target as HTMLElement | null;
       if (el && el !== document.body && !box.current?.contains(el)) return;
       if (el?.closest('input, textarea, select, [role=separator]') || el?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;

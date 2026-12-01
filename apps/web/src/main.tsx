@@ -21,8 +21,7 @@ import { Splitter } from '#src/ui/Splitter.tsx';
 import { useScreenLayout } from '#src/layout/screenLayout.ts';
 import { Workspace } from '#src/Workspace.tsx';
 import { TownMode } from '#src/town/mode.tsx';
-import { useTownFull } from '#src/town/history.ts';
-import { useTownKeys } from '#src/town/Windows.tsx';
+import { inTown, useInTown } from '#src/layout/appMode.ts';
 import { StatusRow } from '#src/sidebar/StatusRow.tsx';
 import { RequestsAcross } from '#src/requests/shared.tsx';
 import { Onboarding } from '#src/onboarding/Onboarding.tsx';
@@ -40,10 +39,8 @@ const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWi
 
 function App() {
   const [open, setOpen] = useState(true);
-  // The town in full screen covers the app with tab bars of its own, which then take the keys.
-  const townFull = useTownFull();
-  // In its tab, the town's own tab bars take the keys while one of them has them.
-  const townKeys = useTownKeys();
+  // In Town mode the town covers the app with tab bars of its own, which then take the keys.
+  const town = useInTown();
   const [width, setWidth] = useState(sidebarWidth.initial);
   const [dragging, setDragging] = useState(false);
   const { shown, agent, page, onScreen, layout, focus, setFocus, select, selectPage, dispatch, reopenClosed } = useScreenLayout();
@@ -66,10 +63,11 @@ function App() {
   setPageGo(goPage);
   setAgentGo(select);
   const toggle = () => setOpen((o) => !o);
-  // Cmd+B (Ctrl+B off a Mac) toggles the sidebar; captured so a terminal does not take it, but left to the editor's bold.
+  // Cmd+B (Ctrl+B off a Mac) toggles the sidebar; captured so a terminal does not take it, but left to the editor's bold. The town has
+  // no sidebar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (letterOf(e) !== 'b' || e.altKey || e.shiftKey || !primaryMod(e)) return;
+      if (letterOf(e) !== 'b' || e.altKey || e.shiftKey || !primaryMod(e) || inTown()) return;
       if (e.target instanceof Element && e.target.closest('.cm-editor')) return;
       e.preventDefault();
       setOpen((o) => !o);
@@ -119,7 +117,7 @@ function App() {
                   onFocus={setFocus}
                   dispatch={dispatch}
                   reopenClosed={reopenClosed}
-                  quiet={townFull || (shown === 'town' && townKeys)}
+                  quiet={town}
                   lead={
                     <AnimatePresence initial={false}>
                       {!open && (
@@ -145,8 +143,9 @@ function App() {
         </div>
         <StatusRow />
       </div>
-      <Settings />
+      {/* Settings after the town, which it covers when opened from there (the bottom bar, a person's card). */}
       <TownMode />
+      <Settings />
       <PaletteHost />
       {/* Fixed top-left; right of the Mac window buttons in the shell (shellInsets.ts). Last in the page: the shell
           takes the last region drawn where drag strips and this overlap. */}
