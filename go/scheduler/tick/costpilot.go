@@ -5,6 +5,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/kit/actor"
 )
 
 // The cost pilot spends fewer cache tokens on an idle agent; each half is off until the agent's own setting turns it on. Renewal
@@ -230,7 +231,17 @@ func (c *CostPilot) Fold(t *Tick, agent string, now int64, st Status) (bool, str
 // from the record, never an edge: due on every tick until a handoff or a new session comes after the close; the delivery holds the head
 // while it is due (FreshHeld), so the task goes to the new session.
 func FreshDue(q db.Q, cfg Config, agent string, row *db.AgentState) bool {
-	if row == nil || closedAt(row) || !freshOn(cfg, agent) {
+	return row != nil && !closedAt(row) && freshOwed(q, cfg, agent)
+}
+
+// FreshOwed is FreshDue for a closed agent's wake: the wake starts the new session rather than resume the one that closed the task.
+func FreshOwed(q db.Q, cfg Config, agent string) (owed bool, err error) {
+	err = guard(func() { owed = freshOwed(q, cfg, agent) })
+	return owed, err
+}
+
+func freshOwed(q db.Q, cfg Config, agent string) bool {
+	if !freshOn(cfg, agent) {
 		return false
 	}
 	var last sql.NullInt64 // the task it closed last
@@ -268,18 +279,39 @@ func FreshDue(q db.Q, cfg Config, agent string, row *db.AgentState) bool {
 	return false
 }
 
-// FreshHeld is whether the delivery holds agent's next task for a fresh session: FreshDue, only while the tick can hand the agent off
-// (applies is the tick's TriggersApply, and the agent is not stalled) and no context compact is due, which goes first. A failure is the
-// error.
-func FreshHeld(q db.Q, cfg Config, agent string, applies func(*db.AgentState) bool) (held bool, err error) {
+// FreshHeld is whether the delivery holds request rid, a task told to agent, for a fresh session: FreshDue, or the agent works a task now
+// and rid's task is unrelated to it, so it waits for the fresh session that follows that task's end. Only while the tick can hand the
+// agent off (applies is the tick's TriggersApply, and the agent is not stalled) and no context compact is due, which goes first. A failure
+// is the error.
+func FreshHeld(q db.Q, cfg Config, agent string, rid int64, applies func(*db.AgentState) bool) (held bool, err error) {
 	err = guard(func() {
 		row := must(db.GetAgentState(q, agent))
 		if row == nil || !applies(row) || row.State == states.Stalled || must(db.CompactDueSince(q, agent)) != 0 {
 			return
 		}
-		held = FreshDue(q, cfg, agent, row)
+		held = FreshDue(q, cfg, agent, row) || freshOn(cfg, agent) && behindUnrelatedWork(q, agent, rid)
 	})
 	return held, err
+}
+
+// behindUnrelatedWork: agent's current task is in progress and rid carries a task of agent's unrelated to it. A person's request (the
+// founder's answer on a task) is never held behind it. It lasts while the session is open: a closed agent holding its task resumes and is
+// told.
+func behindUnrelatedWork(q db.Q, agent string, rid int64) bool {
+	if !inProgress(q, agent) {
+		return false
+	}
+	if r := must(db.GetRequest(q, rid)); r == nil || actor.IsPerson(r.Requester) {
+		return false
+	}
+	tid, _ := must2(db.CurrentTask(q, agent))
+	cur := must(db.GetTask(q, tid))
+	for _, next := range must(db.TasksForRequest(q, rid)) {
+		if next.Acting == agent && !related(cur, next) {
+			return true
+		}
+	}
+	return false
 }
 
 func freshOn(cfg Config, agent string) bool {

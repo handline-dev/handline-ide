@@ -224,6 +224,9 @@ type Manager struct {
 	WhatChanged func(agent string) string
 	// LoadHeld is why the machine's load holds the daemon's own start of an agent, "" when it does not (loadgate); nil holds nothing.
 	LoadHeld func(agent string) string
+	// FreshOwed is whether agent's wake starts a new session rather than resume the one that closed its last task (fresh_after_task);
+	// nil is never.
+	FreshOwed func(q db.Q, agent string) (bool, error)
 
 	Locks *AgentLocks // shared with Spawns, so a spawn and a wake take the same lock; made on first use when nil
 	once  sync.Once

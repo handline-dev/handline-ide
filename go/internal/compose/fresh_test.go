@@ -26,8 +26,14 @@ func TestTheDeliveryHoldsANextTaskForTheFreshSessionWhenTheGlobalSwitchIsOn(t *t
 			yaml = "fresh_after_task: true\n"
 		}
 		os.WriteFile(filepath.Join(home, "config.yaml"), []byte(yaml), 0o644)
-		if held, err := lc.Env.FreshDue(p.db, "bob"); held != on || err != nil {
+		if held, err := lc.Env.FreshHeld(p.db, "bob", rid); held != on || err != nil {
 			t.Fatalf("switch %v: held %v, %v", on, held, err)
 		}
+		// Closed, its wake starts the fresh session instead.
+		p.db.Exec("UPDATE agent_state SET closed_at = 200 WHERE agent = 'bob'")
+		if owed, err := p.LC.Manager.FreshOwed(p.db, "bob"); owed != on || err != nil {
+			t.Fatalf("switch %v: owed %v, %v", on, owed, err)
+		}
+		p.db.Exec("UPDATE agent_state SET closed_at = NULL WHERE agent = 'bob'")
 	}
 }

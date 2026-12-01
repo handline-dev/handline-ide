@@ -192,8 +192,8 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	lc.Env.LoadHeld = forWork
 	lc.Env.Paused = gate.Paused
 	freshCfg := tickConfig{roster: roster, set: settings}
-	lc.Env.FreshDue = func(q db.Q, agent string) (bool, error) {
-		return tick.FreshHeld(q, freshCfg, agent, lifecycle.TriggersApply)
+	lc.Env.FreshHeld = func(q db.Q, agent string, rid int64) (bool, error) {
+		return tick.FreshHeld(q, freshCfg, agent, rid, lifecycle.TriggersApply)
 	}
 	lc.Env.ActNow = p.ActNow
 	desks := &worktreepool.Pool{DB: q, Setup: spawns.Prepare, Now: cfg.Now,
@@ -218,7 +218,8 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		Delivery: lc.Env, Handoff: hp, Term: termPort{tm}, Blocked: noBlocked{}, Launch: launchPort, Spawn: spawns,
 		Agents: agentsPort{home: home, roster: roster, accounts: accounts, env: lc.Env, usage: uenv}, Status: &lifecycle.StatusAdapter{Env: uenv, Q: q},
 		Observe: observer{p: p}, Typing: terminalLock{home: p.home}, TermRun: termRun{p}, Desks: desks, Locks: p.Locks, OnLaunch: onLaunch,
-		LoadHeld: forWork, OnStartStall: tellOpenerOfStall(lc.Env, cfg.Log), WhatChanged: launcher.WhatChanged,
+		LoadHeld: forWork, FreshOwed: func(q db.Q, agent string) (bool, error) { return tick.FreshOwed(q, freshCfg, agent) },
+		OnStartStall: tellOpenerOfStall(lc.Env, cfg.Log), WhatChanged: launcher.WhatChanged,
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() }}
 	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, usage: uenv, roster: roster, term: tm}
 	hp.limit = tickUsage{roster: roster}.ContextLimit

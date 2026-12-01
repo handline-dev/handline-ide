@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
 )
 
 // taskOf writes a task of owner's under parent (0: none), done at doneAt (0: open), and answers its id.
@@ -46,8 +47,11 @@ func agentRow(t *testing.T, tk *Tick, agent string) {
 	}
 }
 
+// freshHeld is whether the delivery holds a's latest request.
 func freshHeld(tk *Tick) (bool, error) {
-	return FreshHeld(tk.Q, tk.Config, "a", tk.Lifecycle.TriggersApply)
+	var rid int64
+	_ = tk.Q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests WHERE target = 'a'").Scan(&rid)
+	return FreshHeld(tk.Q, tk.Config, "a", rid, tk.Lifecycle.TriggersApply)
 }
 
 func freshWorld(t *testing.T) (*Tick, *world) {
@@ -79,28 +83,29 @@ func TestADoneWithAnUnrelatedTaskQueuedStartsFreshAndTheTaskWaitsForTheNewSessio
 
 func TestAFreshStartIsOwedOnlyBetweenUnrelatedTasksWithNothingInProgress(t *testing.T) {
 	cases := map[string]struct {
-		set  func(tk *Tick, w *world)
-		want bool
+		set      func(tk *Tick, w *world)
+		want     bool
+		heldOnly bool // held for the fresh session that follows the task in progress, with no handoff yet
 	}{
-		"switch off": {func(tk *Tick, w *world) { w.cfg = map[string]any{} }, false},
+		"switch off": {func(tk *Tick, w *world) { w.cfg = map[string]any{} }, false, false},
 		"off for the agent, on globally": {func(tk *Tick, w *world) {
 			w.cfg = map[string]any{FreshKey: false}
 			w.global = map[string]any{FreshKey: true}
-		}, false},
+		}, false, false},
 		"on globally": {func(tk *Tick, w *world) {
 			w.cfg = map[string]any{}
 			w.global = map[string]any{FreshKey: true}
-		}, true},
+		}, true, false},
 		"nothing queued": {func(tk *Tick, w *world) {
 			if _, err := tk.Q.Exec("DELETE FROM requests"); err != nil {
 				t.Fatal(err)
 			}
-		}, false},
+		}, false, false},
 		"a task in progress": {func(tk *Tick, w *world) {
 			if err := db.SetCurrentTask(tk.Q, "a", taskOf(t, tk, "a", 0, 0), true); err != nil {
 				t.Fatal(err)
 			}
-		}, false},
+		}, false, true},
 		"a current task that only waits on a blocker": {func(tk *Tick, w *world) {
 			cur, blocker := taskOf(t, tk, "a", 0, 0), taskOf(t, tk, "b", 0, 0)
 			if _, err := tk.Q.Exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)", cur, blocker); err != nil {
@@ -109,22 +114,22 @@ func TestAFreshStartIsOwedOnlyBetweenUnrelatedTasksWithNothingInProgress(t *test
 			if err := db.SetCurrentTask(tk.Q, "a", cur, true); err != nil {
 				t.Fatal(err)
 			}
-		}, true},
+		}, true, false},
 		"a session began after the done": {func(tk *Tick, w *world) {
 			if _, err := tk.Q.Exec("INSERT INTO events(ts, agent, kind) VALUES(9500, 'a', 'SessionStart')"); err != nil {
 				t.Fatal(err)
 			}
-		}, false},
+		}, false, false},
 		"a handoff followed the done": {func(tk *Tick, w *world) {
 			if err := startedHandoff(tk, "a", 9_500); err != nil {
 				t.Fatal(err)
 			}
-		}, false},
+		}, false, false},
 		"another agent's task is in progress": {func(tk *Tick, w *world) {
 			if err := db.SetCurrentTask(tk.Q, "b", taskOf(t, tk, "b", 0, 0), true); err != nil {
 				t.Fatal(err)
 			}
-		}, true},
+		}, true, false},
 	}
 	for name, c := range cases {
 		tk, w := freshWorld(t)
@@ -136,7 +141,7 @@ func TestAFreshStartIsOwedOnlyBetweenUnrelatedTasksWithNothingInProgress(t *test
 			t.Fatalf("%s: %v", name, err)
 		}
 		supervise(tk, "a")
-		if fired := w.did("handoff a task_done"); fired != c.want || held != c.want {
+		if fired := w.did("handoff a task_done"); fired != c.want || held != (c.want || c.heldOnly) {
 			t.Errorf("%s: handed off %v, held %v, want %v", name, fired, held, c.want)
 		}
 	}
@@ -236,5 +241,79 @@ func TestTheHoldLiftsWhileTheTickCannotHandTheAgentOffAndABadHandoffRowFailsNoth
 	}
 	if held, err := freshHeld(tk); !held || err != nil {
 		t.Fatalf("a handoff row with no task id is a closed task of no parent: %v %v", held, err)
+	}
+}
+
+// The real order: a task is handed to the agent while it works another, it closes that one inside its turn, then the turn ends.
+func TestATaskHandedOnMidTaskWaitsForTheFreshSessionThatFollowsTheDone(t *testing.T) {
+	for _, relatedNext := range []bool{false, true} {
+		tk, w := freshWorld(t)
+		story := taskOf(t, tk, "lead", 0, 0)
+		cur := taskOf(t, tk, "a", 0, story)
+		if err := db.SetCurrentTask(tk.Q, "a", cur, true); err != nil {
+			t.Fatal(err)
+		}
+		var nextParent int64
+		if relatedNext {
+			nextParent = story
+		}
+		queued(t, tk, "a", taskOf(t, tk, "a", 0, nextParent))
+		if held, err := freshHeld(tk); err != nil || held == relatedNext {
+			t.Fatalf("related %v: held %v while the other task is in progress (%v)", relatedNext, held, err)
+		}
+		if supervise(tk, "a"); w.did("handoff a task_done") {
+			t.Fatalf("related %v: handed off mid-task", relatedNext)
+		}
+		if _, err := tk.Q.Exec("UPDATE tasks SET done_evidence = 'ok', done_at = 9000 WHERE id = ?", cur); err != nil {
+			t.Fatal(err)
+		}
+		held, _ := freshHeld(tk)
+		if supervise(tk, "a"); w.did("handoff a task_done") != !relatedNext || held == relatedNext {
+			t.Fatalf("related %v: after the done held %v, calls %v", relatedNext, held, w.calls)
+		}
+	}
+}
+
+// The founder's answer on a task the agent put on their turn is told at once, though the agent works another task now.
+func TestTheFoundersAnswerIsNotHeldBehindTheTaskInProgress(t *testing.T) {
+	tk, _ := freshWorld(t)
+	if err := db.SetCurrentTask(tk.Q, "a", taskOf(t, tk, "a", 0, 0), true); err != nil {
+		t.Fatal(err)
+	}
+	rid, err := db.AddRequest(tk.Q, db.NewRequest{Requester: actor.OwnerKey, Target: "a", Body: "yes", Kind: "task"})
+	if err == nil {
+		err = db.LinkRequest(tk.Q, taskOf(t, tk, "a", 0, 0), rid)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held, err := freshHeld(tk); err != nil || held {
+		t.Fatalf("the founder's answer is held: %v %v", held, err)
+	}
+}
+
+// A closed agent is owed the fresh start its wake makes; the tick's own trigger is for an open session only.
+func TestAClosedAgentIsOwedAFreshStartUntilASessionBegins(t *testing.T) {
+	tk, _ := freshWorld(t)
+	taskOf(t, tk, "a", 9_000, 0)
+	queued(t, tk, "a", taskOf(t, tk, "a", 0, 0))
+	if _, err := tk.Q.Exec("UPDATE agent_state SET closed_at = 9100, resume_session = 's1' WHERE agent = 'a'"); err != nil {
+		t.Fatal(err)
+	}
+	row, err := db.GetAgentState(tk.Q, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if FreshDue(tk.Q, tk.Config, "a", row) {
+		t.Fatal("due for a closed session")
+	}
+	if owed, err := FreshOwed(tk.Q, tk.Config, "a"); err != nil || !owed {
+		t.Fatalf("not owed to the wake: %v %v", owed, err)
+	}
+	if _, err := tk.Q.Exec("INSERT INTO events(ts, agent, kind) VALUES(9500, 'a', 'SessionStart')"); err != nil {
+		t.Fatal(err)
+	}
+	if owed, _ := FreshOwed(tk.Q, tk.Config, "a"); owed {
+		t.Fatal("still owed once a session began")
 	}
 }

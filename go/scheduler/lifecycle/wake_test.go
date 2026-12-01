@@ -1224,3 +1224,23 @@ func TestAMovesWakeDoesNotPickAgainOffTheWallItLeaves(t *testing.T) {
 		t.Fatalf("the wake moved it again: %v (asked %v)", p, asked)
 	}
 }
+
+// fresh_after_task: a closed agent woken for a task unrelated to the one it closed starts fresh; a warm restart keeps its conversation.
+func TestAWakeOwedAFreshSessionDoesNotResume(t *testing.T) {
+	for _, c := range []struct {
+		owed, warm, resumed bool
+	}{{false, false, true}, {true, false, false}, {true, true, true}} {
+		m, d, tm := newManager(t)
+		d.waitingMsg, d.tookPrompt, tm.launchOK = "Here is your request.", true, true
+		m.FreshOwed = func(db.Q, string) (bool, error) { return c.owed, nil }
+		db.SetTerminal(m.Q, "a", "t1", "/wt")
+		db.SetClosed(m.Q, "a", "sess-1")
+		db.AddEvent(m.Q, "a", "Stop")
+		if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true, Warm: c.warm}); err != nil || !ok {
+			t.Fatalf("%+v: %v %q %v", c, ok, said, err)
+		}
+		if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume sess-1") != c.resumed {
+			t.Fatalf("%+v: %v", c, tm.relaunched)
+		}
+	}
+}

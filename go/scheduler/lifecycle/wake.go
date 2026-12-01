@@ -526,6 +526,12 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		}
 		row = must(db.GetAgentState(m.Q, agent))
 	}
+	// A closed agent woken for a task unrelated to the one it closed starts fresh, as an open one is handed off for it (fresh_after_task).
+	if movedTo == "" && !warm && row.ResumeSession.String != "" && m.FreshOwed != nil && must(m.FreshOwed(m.Q, agent)) {
+		m.freshFrom(agent, row.ResumeSession.String)
+		m.Log("  %s: starts a fresh session for its next task, unrelated to the one it closed", agent)
+		row = must(db.GetAgentState(m.Q, agent))
+	}
 	if owed := m.moveOwed(agent, row); movedTo == "" && owed != nil {
 		// A person moved it while it was closed: the session goes with it (carried) and the handoff record is the fallback.
 		to, _ := owed["to"].(string)

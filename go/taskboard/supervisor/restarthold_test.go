@@ -202,7 +202,7 @@ func TestATaskWaitsForTheFreshSessionDueBeforeIt(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	due := true
-	r.FreshDue = func(db.Q, string) (bool, error) { return due, nil }
+	r.FreshHeld = func(db.Q, string, int64) (bool, error) { return due, nil }
 	r.task(r.k("bob"), r.k("alice"), "a task")
 	if sent, _ := r.DeliverQueued(r.DB, r.k("bob")); sent || r.term.last() != "" {
 		t.Fatalf("told the session that is to close: %q", r.term.last())
@@ -210,5 +210,28 @@ func TestATaskWaitsForTheFreshSessionDueBeforeIt(t *testing.T) {
 	due = false
 	if sent, _ := r.DeliverQueued(r.DB, r.k("bob")); !sent {
 		t.Fatal("not told once the fresh session is up")
+	}
+}
+
+// A task handed on is marked send-now and told at once, mid-turn too; it waits for the fresh session as a queued one does. A message does not.
+func TestAHandedOnTaskWaitsForTheFreshSessionButAMessageDoesNot(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	due := true
+	var asked []int64
+	r.FreshHeld = func(_ db.Q, _ string, rid int64) (bool, error) { asked = append(asked, rid); return due, nil }
+	rid := r.task("bob", "alice", "a task handed on")
+	if _, err := r.DB.Exec("UPDATE requests SET send_now = 1 WHERE id = ?", rid); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.TellNow(r.DB, rid); got == "sent" || r.term.last() != "" || len(asked) != 1 || asked[0] != rid {
+		t.Fatalf("told the session that is to close: %q %q %v", got, r.term.last(), asked)
+	}
+	if got, _ := r.TellNow(r.DB, r.ask(r.k("alice"), r.k("bob"), "a word", "ask")); got != "sent" {
+		t.Fatalf("a message was held: %q", got)
+	}
+	due = false
+	if got, _ := r.TellNow(r.DB, rid); got != "sent" {
+		t.Fatalf("not told once the fresh session is up: %q", got)
 	}
 }
