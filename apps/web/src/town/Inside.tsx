@@ -2,7 +2,7 @@
 // at one size filling the pane, the view following the founder. The founder walks in it (founder.tsx): a click on the floor walks there,
 // on a person, desk, its papers or the founder's desk walks there, and standing beside it opens its chat, its tasks or the decisions in
 // the nearby window (NearWindow.tsx); on the empty desk hires. The town's bar names the office, whose menu picks its layout (RoomMenu.tsx,
-// layout.ts). Targets.tsx lays these over the picture; Marks.tsx, monitors.tsx. The door opens when walked
+// layout.ts). Targets.tsx lays these over the picture; Marks.tsx. The working agents' screens move (monitors.tsx). The door opens when walked
 // into or clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { House } from '#src/town/model.ts';
@@ -16,7 +16,7 @@ import { useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { useOffice } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
-import { Monitors, MotionsOf } from '#src/town/monitors.tsx';
+import { MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks } from '#src/town/crowd.ts';
 import { followOf, useFollow, type Lean } from '#src/town/pan.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
@@ -182,6 +182,7 @@ export function Inside({
                     source={drawn.room}
                     scale={scale}
                     shadows={drawn.cast.shadows}
+                    lit={drawn.lit}
                     onPoint={(what, at) => {
                       if (what === 'move') return cursor.over(...at);
                       if (what === 'leave') return cursor.out();
@@ -191,7 +192,6 @@ export function Inside({
                   />
                   <Layer drawn={drawn} scale={scale}>
                     <FloorCursor at={cursor.at} />
-                    <Monitors screens={drawn.screens} />
                     {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
                   </Layer>
                   <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />

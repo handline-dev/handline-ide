@@ -1,26 +1,22 @@
 // A working agent's screen moves by what it does (motion.ts): reading, its lines of text scroll up; writing, a line types out on a white
-// page with a cursor at its end; running something, lines run up a dark terminal. Each lit screen the picture shows (by its tag, room.ts
-// screenOf) becomes a strip of frames per kind, one frame under the next, painted only on that screen's own pixels, so whoever sits in
-// front of it still covers it.
-import { createContext, use } from 'react';
-import type { Picture } from '#src/town/shade.ts';
-import type { Seen } from '#src/town/scene3d.ts';
+// page with a cursor at its end; running something, lines run up a dark terminal. Each lit screen of a drawing (by its tag, room.ts
+// screenOf) gets a strip of frames per kind, one frame under the next, in one atlas; the office's picture (pixelView.ts) shows the frame of
+// the moment on that screen's own pixels, by their object ids, so whoever sits in front of it still covers it.
+import { createContext, use, useLayoutEffect } from 'react';
+import type { PixelView } from '#src/town/pixelView.ts';
+import type { Box } from '#src/town/people.ts';
 import type { Motion } from '#src/town/motion.ts';
+import type { Cover } from '#src/town/cover.ts';
 
 /** What a screen shows while its agent works. */
 export type Kind = 'scroll' | 'type' | 'terminal';
-/** One moving screen: where its frames go on the picture, and a strip per kind of `frames` frames, each `h` tall; `key` is its agent's,
- *  `id` its object's id in the picture and `pixel` the index of one of its pixels. */
-export type Screen = {
-  key: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  strips: Record<Kind, { url: string; frames: number }>;
-  id: number;
-  pixel: number;
-};
+const KINDS: Kind[] = ['scroll', 'type', 'terminal'];
+/** A strip of `frames` frames in the atlas, from its top at column x. */
+export type Strip = { x: number; frames: number };
+/** One moving screen: its agent's `key`, its tag's number in the drawing's flags (cover.ts), its box on the picture and its strips. */
+export type Screen = { key: string; tag: number; box: Box; strips: Record<Kind, Strip> };
+/** A drawing's moving screens: the strips of them all in `atlas`, and the drawing's object ids and their flags to find their pixels. */
+export type Lit = { screens: Screen[]; atlas: HTMLCanvasElement; ids: HTMLCanvasElement; flags: Uint8Array };
 
 /** How each agent moves, by key, for the screens (Inside.tsx gives the newest). */
 export const MotionsOf = createContext<ReadonlyMap<string, Motion | null>>(new Map());
@@ -76,77 +72,80 @@ export function painter(
   };
 }
 
-/** The moving screens on a picture: every tag starting `screen:`. */
-export function screensOf(pic: Picture, frame: Seen): Screen[] {
-  const spots = new Map<string, number[]>();
-  for (let i = 0; i < pic.id.length; i++) {
-    const tag = frame.meta[pic.id[i]]?.tag;
-    if (!tag?.startsWith('screen:')) continue;
-    const list = spots.get(tag);
-    if (list) list.push(i);
-    else spots.set(tag, [i]);
-  }
-  return [...spots].map(([tag, spot]) => stripsOf(pic, tag.slice('screen:'.length), spot));
+/** Where each screen's strips go in the atlas, from the screens' sizes: per screen, the three kinds side by side, each its box wide and
+ *  its frames under each other; the atlas is as wide as them all and as tall as the longest. */
+export function atlasOf(boxes: readonly Box[]): { strips: Record<Kind, Strip>[]; w: number; h: number } {
+  let [x, h] = [0, 1];
+  const strips = boxes.map((box) => {
+    const each = {} as Record<Kind, Strip>;
+    for (const kind of KINDS) {
+      const { frames } = painter(kind, box.w, box.h);
+      each[kind] = { x, frames };
+      [x, h] = [x + box.w, Math.max(h, frames * box.h)];
+    }
+    return each;
+  });
+  return { strips, w: Math.max(1, x), h };
 }
 
-function stripsOf(pic: Picture, key: string, spot: number[]): Screen {
-  const xs = spot.map((i) => i % pic.w);
-  const ys = spot.map((i) => Math.floor(i / pic.w));
-  const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
-  const [w, h] = [Math.max(...xs) - x0 + 1, Math.max(...ys) - y0 + 1];
-  // The screen's lightest pixel is its glow; text is that, dimmed.
-  let bg = spot[0];
-  const sum = (i: number) => pic.rgba[i * 4] + pic.rgba[i * 4 + 1] + pic.rgba[i * 4 + 2];
-  for (const i of spot) if (sum(i) > sum(bg)) bg = i;
-  const glow = [...pic.rgba.subarray(bg * 4, bg * 4 + 3)];
-  const strip = (kind: Kind) => {
-    const { frames, at } = painter(kind, w, h);
-    const [ground, text] = kind === 'terminal' ? [DARK, 1] : [1, DIM];
-    const img = new ImageData(w, h * frames);
-    for (let f = 0; f < frames; f++)
-      for (const i of spot) {
-        const [x, y] = [(i % pic.w) - x0, Math.floor(i / pic.w) - y0];
+/** The moving screens of a drawing: each tag in `tags` (projected.ts tagsOf) starting `screen:` that the drawing's `cover` holds, lit
+ *  `glow`. */
+export function litOf(tags: ReadonlyMap<string, { box: Box }>, cover: Cover, glow: readonly number[]): Lit {
+  const found = [...tags].filter(([tag, { box }]) => tag.startsWith('screen:') && cover.tags.has(tag) && box.w > 0 && box.h > 0);
+  const { strips, w, h } = atlasOf(found.map(([, { box }]) => box));
+  const atlas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const img = new ImageData(w, h);
+  const screens = found.map(([tag, { box }], k) => {
+    for (const kind of KINDS) paint(img, strips[k][kind].x, kind, box, glow);
+    return { key: tag.slice('screen:'.length), tag: cover.tags.get(tag)!, box, strips: strips[k] };
+  });
+  atlas.getContext('2d')?.putImageData(img, 0, 0);
+  return { screens, atlas, ids: cover.id, flags: cover.flags };
+}
+
+/** A kind's frames, one under the next, at column `x0` of `img`: ink is the glow dimmed; a page being written is white where it is blank. */
+function paint(img: ImageData, x0: number, kind: Kind, { w, h }: Box, glow: readonly number[]) {
+  const { frames, at } = painter(kind, w, h);
+  const [ground, text] = kind === 'terminal' ? [DARK, 1] : [1, DIM];
+  for (let f = 0; f < frames; f++)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
         const p = at(f, x, y);
         const shade = p === 'cursor' ? DIM * DIM : p ? text : ground;
-        // A page being written is white where it is blank.
         const page = kind === 'type' && !p ? PAGE : 0;
-        img.data.set([...glow.map((c) => c * shade + (255 - c * shade) * page), 255], ((f * h + y) * w + x) * 4);
+        const i = ((f * h + y) * img.width + x0 + x) * 4;
+        for (let c = 0; c < 3; c++) img.data[i + c] = glow[c] * shade + (255 - glow[c] * shade) * page;
+        img.data[i + 3] = 255;
       }
-    const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = [w, h * frames];
-    canvas.getContext('2d')?.putImageData(img, 0, 0);
-    return { url: canvas.toDataURL(), frames };
-  };
-  const strips = { scroll: strip('scroll'), type: strip('type'), terminal: strip('terminal') };
-  return { key, x: x0, y: y0, w, h, strips, id: pic.id[spot[0]], pixel: spot[0] };
 }
 
-/** The moving screens over the room's picture, each the strip of what its agent does seen through a window one frame tall, stepping a
- *  frame at a time; still on its first frame when the viewer asks for less motion. */
-export function Monitors({ screens }: { screens: Screen[] }) {
+/** Which frame of `frames` a strip of `kind` shows at `now` (ms). */
+export const frameAt = (kind: Kind, frames: number, now: number) => Math.floor(now / FRAME_MS[kind]) % Math.max(1, frames);
+
+/** `lit`'s screens on `view` (given to it with its picture), each showing the frame of the moment of what its agent does (MotionsOf),
+ *  drawn again as a frame changes; still on its first frame when the viewer asks for less motion. */
+export function useScreens(view: PixelView | null, lit: Lit | null | undefined) {
   const motions = use(MotionsOf);
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  return (
-    <g className="pointer-events-none">
-      {screens.map((s) => {
-        const kind = screenKind(motions.get(s.key));
-        const { url, frames } = s.strips[kind];
-        return (
-          <svg key={`${s.x},${s.y}`} x={s.x} y={s.y} width={s.w} height={s.h} viewBox={`0 0 ${s.w} ${s.h}`} overflow="hidden">
-            <image key={kind} href={url} width={s.w} height={s.h * frames} style={{ imageRendering: 'pixelated' }}>
-              {!still && (
-                <animate
-                  attributeName="y"
-                  values={Array.from({ length: frames }, (_, f) => -f * s.h).join(';')}
-                  dur={`${frames * FRAME_MS[kind]}ms`}
-                  calcMode="discrete"
-                  repeatCount="indefinite"
-                />
-              )}
-            </image>
-          </svg>
-        );
-      })}
-    </g>
-  );
+  const kinds = (lit?.screens ?? []).map((s) => screenKind(motions.get(s.key))).join(' ');
+  useLayoutEffect(() => {
+    if (!view || !lit?.screens.length) return;
+    const each = kinds.split(' ') as Kind[];
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let [shown, frame] = ['', 0];
+    const tick = () => {
+      const now = still ? 0 : performance.now();
+      const at = lit.screens.map((s, k) => {
+        const strip = s.strips[each[k]];
+        return [strip.x, frameAt(each[k], strip.frames, now) * s.box.h] as const;
+      });
+      const key = at.join(' ');
+      if (key !== shown) {
+        shown = key;
+        view.frames(at);
+      }
+      if (!still) frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [view, lit, kinds]);
 }

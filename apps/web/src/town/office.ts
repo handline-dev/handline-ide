@@ -21,7 +21,8 @@ import type { Picture } from '#src/town/shade.ts';
 import { leavesOf } from '#src/town/swing.ts';
 import type { Stage } from '#src/town/crowd.ts';
 import { doorOf, seatsOf } from '#src/town/moves.ts';
-import { screensOf, type Screen } from '#src/town/monitors.tsx';
+import { litOf, type Lit } from '#src/town/monitors.tsx';
+import { SCREEN_LIT } from '#src/town/furniture.ts';
 import type { Lean } from '#src/town/pan.ts';
 
 let renderer: WebGLRenderer | null = null;
@@ -36,7 +37,7 @@ export type Front = {
   people: boolean;
   swing: (to: { angle: number; out: boolean } | null) => void;
 };
-/** `stage`: who sits where, for the people's walks (crowd.ts); `screens`: the working agents' screens, which move. */
+/** `stage`: who sits where, for the people's walks (crowd.ts); `lit`: the working agents' screens, which move. */
 export type Drawn = {
   /** The room's picture, on a canvas of its own at the picture's size. */
   room: HTMLCanvasElement;
@@ -46,7 +47,7 @@ export type Drawn = {
   ground: Ground;
   front: Front;
   stage: Stage;
-  screens: Screen[];
+  lit: Lit;
   /** Where the camera stood across the room, and how the picture leans as it moves on from there (pan.ts). */
   lean: Lean;
   /** What of the room hides the people. */
@@ -127,8 +128,8 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
   });
   const canvas = () => Object.assign(document.createElement('canvas'), { width: frame.w, height: frame.h });
   /** The drawing from `stop`, in its steps: the room drawn and copied onto its canvas with its ids and depths onto two more (what hides the
-   *  people), and of its pixels only what the moving screens and the front wall's joins need read back; the front wall drawn joining it
-   *  and copied onto its own. */
+   *  people and find the moving screens), and of its pixels only what the front wall's joins need read back; the front wall drawn joining
+   *  it and copied onto its own. */
   const drawing = (stop: number) => {
     renderer ??= rendererOf(frame.w, frame.h);
     if (!lives) {
@@ -149,8 +150,6 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
     inside.packTo(cover.id, cover.depth);
     const joins = boxAround(wallBlocks, view.toPixel);
     const needs: Box[] = [joins];
-    for (const [tag, { box }] of tagsOf(room.blocks, seen))
-      if (tag.startsWith('screen:')) needs.push({ x: box.x - 1, y: box.y - 1, w: box.w + 2, h: box.h + 2 });
     let mask: Uint8Array | null = null;
     /** The front wall drawn onto its canvas as it stands now, joining the room's side walls under it with no line. */
     const wall = () => {
@@ -260,10 +259,10 @@ function drawnFrom(
   const { room: pic } = pics;
   const cast = castOf(seen, room);
   const top = topsOf(kept.wallBlocks, seen.toPixel, pic.w, pic.h);
-  const screens = screensOf(pic, seen);
   const walk = groundOf(pic, seen, room, { speed: 1.4, stride: 0.16, tile: SQUARE, floor: kept.floor });
   // The way in is the free square nearest inside the door: the founder comes in on it and pushes the door open walking down from it.
   const tags = tagsOf(room.blocks, seen);
+  const lit = litOf(tags, cover, SCREEN_LIT);
   const ground = {
     ...walk,
     entry: nearestTile(kept.floor, SQUARE, walk.entry) ?? walk.entry,
@@ -277,5 +276,5 @@ function drawnFrom(
     people: cast.figures.some((f) => touches(top, f.box)),
   };
   const lean = { eye: kept.eye, w: room.w, side: seen.side };
-  return { room: canvases.room, w: pic.w, h: pic.h, cast, ground, front, screens, stage: kept.stage, lean, cover };
+  return { room: canvases.room, w: pic.w, h: pic.h, cast, ground, front, lit, stage: kept.stage, lean, cover };
 }

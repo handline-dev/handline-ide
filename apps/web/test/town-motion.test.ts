@@ -3,7 +3,7 @@ import type { AgentView, Workspace } from '@handline/client';
 import type { Activity } from '#src/layout/agentList.ts';
 import { townOf } from '#src/town/model.ts';
 import { motionOf } from '#src/town/motion.ts';
-import { painter, screenKind } from '#src/town/monitors.tsx';
+import { atlasOf, frameAt, painter, screenKind } from '#src/town/monitors.tsx';
 
 describe('motionOf', () => {
   it('reads while its newest call looks at things, and while it has called nothing yet', () => {
@@ -61,6 +61,28 @@ describe('townOf motion', () => {
 });
 
 describe('screens', () => {
+  it('lay each screen out in the atlas: its three kinds side by side, each its own width, frames under each other', () => {
+    const { strips, w, h } = atlasOf([
+      { x: 5, y: 5, w: 10, h: 4 },
+      { x: 40, y: 5, w: 6, h: 3 },
+    ]);
+    expect(strips.map((s) => [s.scroll.x, s.type.x, s.terminal.x])).toEqual([
+      [0, 10, 20],
+      [30, 36, 42],
+    ]);
+    expect(w).toBe(48);
+    expect(h).toBe(Math.max(...strips.flatMap((s, k) => Object.values(s).map((t) => t.frames * [4, 3][k]))));
+    expect(atlasOf([])).toEqual({ strips: [], w: 1, h: 1 });
+  });
+
+  it('show the frame of the moment, stepping at its kind pace and starting over', () => {
+    expect([frameAt('scroll', 12, 0), frameAt('scroll', 12, 179), frameAt('scroll', 12, 180), frameAt('scroll', 12, 12 * 180)]).toEqual([
+      0, 0, 1, 0,
+    ]);
+    expect(frameAt('terminal', 12, 130)).toBe(1);
+    expect(frameAt('type', 0, 1000)).toBe(0);
+  });
+
   it('show what their agent does: scrolling text, a line typing out, a terminal', () => {
     expect([screenKind('reading'), screenKind('writing'), screenKind('running'), screenKind(null)]).toEqual([
       'scroll',

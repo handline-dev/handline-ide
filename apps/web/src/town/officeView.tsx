@@ -14,6 +14,7 @@ import type { Box } from '#src/town/people.ts';
 import { freeAt, tileMiddle, type Spot } from '#src/town/walk.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
 import type { Front } from '#src/town/office.ts';
+import { useScreens, type Lit } from '#src/town/monitors.tsx';
 
 /** How far out and in the office zooms, as a share of its picture's own size. */
 export const ZOOM = { min: 0.5, max: 3 } as const;
@@ -124,12 +125,13 @@ export function useLeant(w: number, h: number, part?: Box) {
 
 /** A drawing's canvas (`source`, at the picture's own size) shown `scale` times as big at the screen's pixels by the graphics card,
  *  nearest-neighbour: its own lean drawn into it, and the page's lean on it undone, so no step of the way blurs a pixel. `shadows` darken
- *  its floor. */
+ *  its floor; the working agents' screens (`lit`) move on it. */
 export function Picture({
   source,
   scale,
   shadows,
   drawnAt,
+  lit,
   onPoint,
 }: {
   source: HTMLCanvasElement;
@@ -137,6 +139,7 @@ export function Picture({
   shadows?: readonly Shadow[];
   /** Changes when `source` is drawn again in place. */
   drawnAt?: number;
+  lit?: Lit;
   /** The pointer moving over it, leaving it or clicking, at that pixel of the picture. */
   onPoint?: (what: 'move' | 'leave' | 'click', at: [number, number]) => void;
 }) {
@@ -148,8 +151,12 @@ export function Picture({
     return () => made?.dispose();
   }, []);
   const { lean, pad, ratio, style } = useLeant(source.width * scale, source.height * scale);
-  useLayoutEffect(() => view?.show(source, shadows, SHADOW), [view, source, shadows, drawnAt]);
-  useLayoutEffect(() => view?.draw(scale, ratio, lean, pad), [view, source, shadows, drawnAt, scale, ratio, lean, pad]);
+  useLayoutEffect(() => {
+    view?.show(source, shadows, SHADOW);
+    view?.lit(lit ?? null);
+  }, [view, source, shadows, drawnAt, lit]);
+  useLayoutEffect(() => view?.draw(scale, ratio, lean, pad), [view, source, shadows, drawnAt, lit, scale, ratio, lean, pad]);
+  useScreens(view, lit);
   // Where the pointer is on the canvas, unleant, then back through the lean drawn into it to the picture's pixel.
   const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {
     const [x, y] = [e.nativeEvent.offsetX - pad, e.nativeEvent.offsetY];

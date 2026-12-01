@@ -1,8 +1,14 @@
 // A picture shown on a canvas of its own at the screen's pixels by the graphics card: each screen pixel takes the picture pixel under it,
-// nearest-neighbour, the rows leant across as the walk leans the rest of the office (pan.ts), so it stays crisp at any zoom and lean.
+// nearest-neighbour, the rows leant across as the walk leans the rest of the office (pan.ts), so it stays crisp at any zoom and lean. A
+// moving screen's pixels (monitors.tsx), found by their object ids, take the frame of the moment from its strip instead.
+import { FLAGS_W } from '#src/town/cover.ts';
+import type { Lit } from '#src/town/monitors.tsx';
 
 /** The most shadows a picture darkens. */
 const SHADOWS = 64;
+/** The most moving screens a picture shows. The shadows and screens take 3 uniform vectors in all a piece, near the 224 a fragment
+ *  shader is sure of: raise either only with the other lowered. */
+const SCREENS = 64;
 
 const VERTEX = `#version 300 es
 in vec2 corner;
@@ -20,7 +26,27 @@ uniform float pad;
 uniform int shadows;
 uniform vec4 shadow[${SHADOWS}];
 uniform vec3 shade;
+uniform sampler2D ids;
+uniform sampler2D flags;
+uniform sampler2D atlas;
+uniform int screens;
+uniform ivec4 screenBox[${SCREENS}];
+uniform ivec3 screenAt[${SCREENS}];
 out vec4 colour;
+/** The frame of the moment where p is a moving screen's pixel (screenAt: its tag's number and the frame's top left in the atlas). */
+void screen(ivec2 p) {
+  int id = int(dot(round(texelFetch(ids, p, 0).rgb * 255.0), vec3(65536.0, 256.0, 1.0)));
+  if (id == 0) return;
+  vec4 f = texelFetch(flags, ivec2(id % ${FLAGS_W}, id / ${FLAGS_W}), 0) * 255.0;
+  int tag = int(round(f.g)) * 256 + int(round(f.b));
+  if (tag == 0) return;
+  for (int k = 0; k < screens; k++) {
+    if (screenAt[k].x != tag) continue;
+    ivec2 q = p - screenBox[k].xy;
+    if (q.x >= 0 && q.y >= 0 && q.x < screenBox[k].z && q.y < screenBox[k].w) colour = texelFetch(atlas, screenAt[k].yz + q, 0);
+    return;
+  }
+}
 void main() {
   // The canvas pixel in the office's layout pixels, top-down, from the picture's left edge; then back before the lean, then in the
   // picture's pixels.
@@ -29,6 +55,7 @@ void main() {
   ivec2 p = ivec2(floor(at / scale));
   if (p.x < 0 || p.y < 0 || p.x >= int(size.x) || p.y >= int(size.y)) { colour = vec4(0.0); return; }
   colour = texelFetch(picture, p, 0);
+  if (screens > 0) screen(p);
   // Under a standing person, the floor darkened as one picture pixel each.
   for (int k = 0; k < shadows; k++) {
     vec2 d = (vec2(p) - shadow[k].xy) / shadow[k].zw;
@@ -48,6 +75,10 @@ export type PixelView = {
   /** Draws it `scale` times as big, leant by `lean`, on a canvas `ratio` canvas pixels to a layout pixel that reaches `pad` layout
    *  pixels past the picture each side, where its rows lean out. */
   draw: (scale: number, ratio: number, lean: LeanBy, pad: number) => void;
+  /** The moving screens on the picture, none when null; the next draw shows them. */
+  lit: (lit: Lit | null) => void;
+  /** Where in the atlas the frame each screen shows now starts (in `lit.screens` order); draws again as last drawn. */
+  frames: (at: readonly (readonly [number, number])[]) => void;
   dispose: () => void;
 };
 
@@ -86,15 +117,45 @@ export function pixelViewOf(canvas: HTMLCanvasElement): PixelView | null {
   const at = gl.getAttribLocation(program, 'corner');
   gl.enableVertexAttribArray(at);
   gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  const where = (name: string) => gl.getUniformLocation(program, name);
+  const places = new Map<string, WebGLUniformLocation | null>();
+  const where = (name: string) => {
+    if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name));
+    return places.get(name)!;
+  };
+  /** A texture of exact pixels on unit `n`, bound there to be filled; packed values (`packed`) go in untouched. */
+  const textures: WebGLTexture[] = [];
+  const onUnit = (n: number, packed = false) => {
+    gl.activeTexture(gl.TEXTURE0 + n);
+    textures[n] ??= gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, textures[n]);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !packed);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, packed ? gl.NONE : gl.BROWSER_DEFAULT_WEBGL);
+  };
+  for (const [n, name] of ['picture', 'ids', 'flags', 'atlas'].entries()) gl.uniform1i(where(name), n);
   let size = [0, 0];
   let [w0, h0] = [0, 0];
+  let screens: Lit['screens'] = [];
+  let last: (() => void) | null = null;
+  const draw = (scale: number, ratio: number, lean: LeanBy, pad: number) => {
+    const [w, h] = [Math.round((size[0] * scale + 2 * pad) * ratio), Math.round(size[1] * scale * ratio)];
+    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+    // The browser may grant less than asked.
+    [w0, h0] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+    gl.viewport(0, 0, w0, h0);
+    gl.uniform2f(where('size'), size[0], size[1]);
+    gl.uniform1f(where('scale'), scale);
+    gl.uniform1f(where('ratio'), (ratio * w0) / w);
+    gl.uniform2f(where('lean'), lean.skew, lean.shift);
+    gl.uniform1f(where('height'), h0);
+    gl.uniform1f(where('pad'), pad);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
   return {
     show: (source, shadows = [], shade = [1, 1, 1]) => {
+      onUnit(0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
       size = [source.width, source.height];
       const kept = shadows.slice(0, SHADOWS);
@@ -107,23 +168,34 @@ export function pixelViewOf(canvas: HTMLCanvasElement): PixelView | null {
       gl.uniform3f(where('shade'), ...shade);
     },
     draw: (scale, ratio, lean, pad) => {
-      const [w, h] = [Math.round((size[0] * scale + 2 * pad) * ratio), Math.round(size[1] * scale * ratio)];
-      if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
-      // The browser may grant less than asked.
-      [w0, h0] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
-      gl.viewport(0, 0, w0, h0);
-      gl.uniform2f(where('size'), size[0], size[1]);
-      gl.uniform1f(where('scale'), scale);
-      gl.uniform1f(where('ratio'), (ratio * w0) / w);
-      gl.uniform2f(where('lean'), lean.skew, lean.shift);
-      gl.uniform1f(where('height'), h0);
-      gl.uniform1f(where('pad'), pad);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      last = () => draw(scale, ratio, lean, pad);
+      last();
+    },
+    lit: (lit) => {
+      screens = lit?.screens.slice(0, SCREENS) ?? [];
+      gl.uniform1i(where('screens'), screens.length);
+      if (!lit || !screens.length) return;
+      onUnit(1, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lit.ids);
+      onUnit(2, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FLAGS_W, lit.flags.length / 4 / FLAGS_W, 0, gl.RGBA, gl.UNSIGNED_BYTE, lit.flags);
+      onUnit(3);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lit.atlas);
+      gl.uniform4iv(
+        where('screenBox'),
+        screens.flatMap((s) => [s.box.x, s.box.y, s.box.w, s.box.h]),
+      );
+    },
+    frames: (at) => {
+      if (!screens.length) return;
+      gl.uniform3iv(
+        where('screenAt'),
+        screens.flatMap((s, k) => [s.tag, ...(at[k] ?? [s.strips.scroll.x, 0])]),
+      );
+      last?.();
     },
     dispose: () => {
-      gl.deleteTexture(texture);
+      for (const t of textures) gl.deleteTexture(t);
       gl.deleteBuffer(corners);
       gl.deleteProgram(program);
       // Let go of the context itself: the page keeps only a few, and drops the oldest, the office's own drawing's among them.
