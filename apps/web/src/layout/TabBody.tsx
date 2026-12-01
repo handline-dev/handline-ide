@@ -34,7 +34,7 @@ export function TabBody({
   tab: Tab | undefined;
   cluster: string;
   who: string | null;
-  onOpen: (opens: string, how?: How) => void;
+  onOpen: (opens: string, how?: How, id?: string) => void;
   onChoose: (opens: string, title: string) => void;
 }) {
   const own = ownedBy(current?.opens ?? '');

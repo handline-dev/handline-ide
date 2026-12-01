@@ -1,12 +1,15 @@
 // A web tab's page lives here, in one layer over the app, not in the tab: a tab moved to another pane or workspace leaves and comes
 // back as a new element, and a page in it would load again. The tab draws a slot; its page follows the slot's box each frame and
-// waits hidden while no slot shows it. It goes when no layout has its tab any more (sweepTabState).
+// waits hidden while no slot shows it. It goes when no layout has its tab any more (sweepTabState). A tab an agent asks for is
+// opened here at once, whatever is on screen: its page is laid before its tab is in a layout (webAgents' kept).
 import { listeners } from '#src/persist/store.ts';
 import { useEffect, useSyncExternalStore } from 'react';
 import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
-import { guardFocus, hiding, webAgents } from '#src/tools/webAgents.ts';
+import { guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
+import { newId } from '#src/layout/tree.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
+import { webTitles } from '#src/tools/webTitles.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 /** What the app calls on a <webview> (Electron's element). */
@@ -18,8 +21,8 @@ type Webview = HTMLElement & {
   getURL(): string;
   getWebContentsId(): number;
 };
-/** What draws: the address, and for an iframe the reloads (a reload is a new iframe). */
-type Page = { tab: string; url: string; reload: number };
+/** What draws: the address it loads, the one its tab asked for, and for an iframe the reloads (a reload is a new iframe). */
+type Page = { tab: string; url: string; asked: string; reload: number };
 
 const WEBVIEW = !!shell()?.webview;
 const pages = new Map<string, Page>();
@@ -43,6 +46,8 @@ export function dropWebPages(tabs: ReadonlySet<string>) {
   const gone = [...pages.keys()].filter((t) => !tabs.has(t));
   for (const t of gone) pages.delete(t);
   if (gone.length) changed();
+  webAgents.forget(gone);
+  webTitles.forget(gone);
 }
 
 /** Back, forward, reload and the id to capture the tab's page by. Back and forward reach an iframe's history on the app's origin only. */
@@ -98,12 +103,9 @@ export function webPage(tab: string) {
 export function WebSlot({ tab, url }: { tab: string; url: string }) {
   useEffect(() => {
     const p = pages.get(tab);
-    if (!p) {
-      const o = webAgents.claim(url);
-      if (o) opens.set(tab, o.open);
-    }
-    if (p?.url !== url) {
-      pages.set(tab, { tab, url, reload: p?.reload ?? 0 });
+    if (p?.asked !== url) {
+      // A page not open yet (after a restart) goes back to where it was; a new address asked for goes there.
+      pages.set(tab, { tab, url: p ? url : webTitles.start(tab, url), asked: url, reload: p?.reload ?? 0 });
       changed();
     }
   }, [tab, url]);
@@ -127,11 +129,14 @@ export function sized(r: { left: number; top: number; width: number; height: num
   return { left: r.left + Math.floor((r.width - width) / 2), top: r.top + Math.floor((r.height - height) / 2), width, height };
 }
 
+const UNLAID = { width: 1280, height: 800 };
+
 /** While a tab is dragged, the pages let it through to the drop places under them. */
 let dragging = false;
 
 /** Lays each page over the newest slot of its tab on screen, or hides it; one loop for every page, writing only what changed. */
-function place(last: Map<string, string>) {
+const last = new Map<string, string>();
+function place() {
   for (const [tab, el] of els) {
     const slot = slots
       .get(tab)
@@ -139,16 +144,20 @@ function place(last: Map<string, string>) {
       .at(-1);
     const r = slot?.getBoundingClientRect();
     const shown = !!r && r.width > 0 && r.height > 0;
-    const driven = !!webAgents.get().tabs[tab]?.agent;
+    const s = webAgents.get();
+    const driven = !!s.tabs[tab]?.agent || s.kept.some((k) => k.tab === tab);
     const size = webSizes.get(tab);
     const key = shown ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height}` : `off,${driven}`;
     if (last.get(tab) === key) continue;
     last.set(tab, key);
-    const b = shown ? sized(r, size) : null;
+    // A page never laid over a slot has the webview's default box, too small to use: it gets the agent's size or UNLAID.
+    const unlaid = !shown && driven && !el.style.width;
+    const b = shown ? sized(r, size) : unlaid ? { left: 0, top: 0, ...(size ?? UNLAID) } : null;
     const box = b ? { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` } : {};
     const edge = { outline: size && shown ? '1px solid var(--color-border)' : '' };
     Object.assign(el.style, { ...hiding(shown, driven), pointerEvents: shown && !dragging ? 'auto' : 'none', ...box, ...edge });
     if (shown && WEBVIEW) webSizes.pane(tab, r.width, r.height);
+    else if (b && WEBVIEW) webSizes.pane(tab, b.width, b.height);
     const m = marks.get(tab);
     if (m) Object.assign(m.style, { display: shown ? 'block' : 'none', ...box });
   }
@@ -169,17 +178,19 @@ export function WebPages() {
       ['blur', off],
     ] as const;
     for (const [e, f] of ons) addEventListener(e, f, true);
-    const last = new Map<string, string>();
     let frame = 0;
     const loop = () => {
-      place(last);
+      place();
       frame = requestAnimationFrame(loop);
     };
     loop();
     const off2 = serveAgents();
+    const off3 = webAgents.subscribe(openAsked);
+    openAsked();
     return () => {
       cancelAnimationFrame(frame);
       off2?.();
+      off3();
       for (const [e, f] of ons) removeEventListener(e, f, true);
     };
   }, []);
@@ -204,19 +215,30 @@ function tellShell(tab: string) {
         .catch(() => undefined);
       opens.delete(tab);
     } catch {
-      /* not attached yet: did-attach tells */
+      /* not ready yet: dom-ready tells */
     }
   };
   // An agent's click moves the focus into the page: it goes back where it was, so the person's typing stays in the composer.
   const guard = () => {
     if (guardFocus(webAgents.get().tabs[tab], Date.now()) && had?.isConnected) had.focus();
   };
-  el.addEventListener('did-attach', tell);
-  el.addEventListener('focus', guard);
+  const title = (e: Event) => webTitles.title(tab, (e as Event & { title: string }).title);
+  const moved = (e: Event) => {
+    const n = e as Event & { url: string; isMainFrame?: boolean };
+    if (n.isMainFrame !== false) webTitles.at(tab, n.url, n.type === 'did-navigate');
+  };
+  const on = [
+    ['did-attach', tell],
+    ['dom-ready', tell], // its id is readable only after dom-ready, which may come after did-attach
+    ['focus', guard],
+    ['page-title-updated', title],
+    ['did-navigate', moved],
+    ['did-navigate-in-page', moved],
+  ] as const;
+  for (const [n, f] of on) el.addEventListener(n, f);
   tell();
   return () => {
-    el.removeEventListener('did-attach', tell);
-    el.removeEventListener('focus', guard);
+    for (const [n, f] of on) el.removeEventListener(n, f);
     void shell()?.webTab?.({ tab, id: null });
   };
 }
@@ -231,7 +253,9 @@ function Laid({ page: { tab, url, reload } }: { page: Page }) {
   const ref = (el: HTMLElement | null) => {
     if (!el) return;
     els.set(tab, el);
-    return () => void (els.get(tab) === el && els.delete(tab));
+    last.delete(tab);
+    place(); // now, not on the next frame: a minimized window draws no frames, and a kept page needs its size to be used
+    return () => void (els.get(tab) === el && els.delete(tab) && last.delete(tab));
   };
   useEffect(() => (WEBVIEW ? tellShell(tab) : undefined), [tab]);
   const markRef = (m: HTMLDivElement | null) => {
@@ -249,6 +273,27 @@ function Laid({ page: { tab, url, reload } }: { page: Page }) {
   ) : (
     <iframe key={reload} ref={ref} src={url} title={url} style={STYLE} />
   );
+}
+
+/** Opens each tab an agent asked for as a page here, kept until its chat takes it; drops one its agent let go of meanwhile. */
+let opening = false;
+function openAsked() {
+  if (opening) return; // its own keep and closed tell it again
+  opening = true;
+  const s = webAgents.get();
+  for (const o of s.opening) {
+    const tab = newId();
+    pages.set(tab, { tab, url: o.url, asked: o.url, reload: 0 });
+    opens.set(tab, o.open);
+    webAgents.keep(o.open, tab);
+  }
+  for (const tab of keptClosing(s)) {
+    pages.delete(tab);
+    webAgents.closed(tab);
+    webAgents.forget([tab]);
+  }
+  opening = false;
+  if (s.opening.length || keptClosing(s).length) changed();
 }
 
 /** The element that had the focus last outside a page: where an agent's click gives it back to. */

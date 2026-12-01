@@ -3,7 +3,8 @@ import { useAgents, useNameOf, useScreen, useWrite, why } from '@handline/app-da
 import { useStore } from '@handline/app-react';
 import type { ScreenSource } from '@handline/client';
 import { Hand, Monitor, MousePointerClick, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -14,7 +15,11 @@ const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator
 
 /** The sources the agent has open, the one in use first. A browser it drives in the app's Web tab shows there, not here. */
 export function useScreens(agent: string) {
-  const list = (useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? []).filter((s) => !s.web_tab);
+  // An agent's browser in a Web tab here is that tab, not a picture: its row may lag (no web_tab yet, or after a let go).
+  const web = useSyncExternalStore(webAgents.subscribe, () => hasWebTab(webAgents.get(), agent));
+  const list = (useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? []).filter(
+    (s) => !s.web_tab && !(web && s.source === 'browser'),
+  );
   return [...list].sort((a, b) => Number(b.in_use) - Number(a.in_use));
 }
 

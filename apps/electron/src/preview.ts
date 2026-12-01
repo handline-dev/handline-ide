@@ -18,7 +18,7 @@ import type { Fail, ShellWebTabNotice } from '@handline/app-core';
 import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
-import { showable } from '#src/web-address.ts';
+import { attachable, showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
 import { WebTabs } from '#src/web-tabs.ts';
 import { saveInto } from '#src/web-download.ts';
@@ -45,7 +45,7 @@ export function guardWebviews(w: BrowserWindow): void {
   own.setPermissionRequestHandler((_wc, _permission, grant) => grant(false));
   own.setPermissionCheckHandler(() => false);
   w.webContents.on('will-attach-webview', (e, prefs, params) => {
-    if (!showable(params.src)) return e.preventDefault();
+    if (!attachable(params.src)) return e.preventDefault();
     lockDown(prefs);
     params.partition = PARTITION;
   });

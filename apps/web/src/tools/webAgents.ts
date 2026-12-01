@@ -6,9 +6,18 @@ import { listeners } from '#src/persist/store.ts';
 export type Look = { act: string; box: { x: number; y: number; width: number; height: number } | null; at: number };
 export type Driven = { agent: string | null; look: Look | null; held: boolean };
 export type Opening = { open: string; agent: string; url: string };
-export type WebAgents = { tabs: Record<string, Driven>; opening: Opening[]; closing: string[] };
+/** A tab opened for an agent's ask whose chat has not shown since: its page is laid, hidden, and the tab is in no layout yet. */
+export type Kept = { tab: string; agent: string; url: string };
+/** `owners`: the agent each tab was opened for, while its page lives. */
+export type WebAgents = {
+  tabs: Record<string, Driven>;
+  opening: Opening[];
+  closing: string[];
+  kept: Kept[];
+  owners: Record<string, string>;
+};
 
-export const EMPTY: WebAgents = { tabs: {}, opening: [], closing: [] };
+export const EMPTY: WebAgents = { tabs: {}, opening: [], closing: [], kept: [], owners: {} };
 const NONE: Driven = { agent: null, look: null, held: false };
 
 /** The state after one notice; `now` stamps a look. */
@@ -36,13 +45,37 @@ export function onNotice(s: WebAgents, n: ShellWebTabNotice, now: number): WebAg
   return s;
 }
 
-/** The open a new tab at `url` answers: the oldest asked for that address. */
-export const openFor = (s: WebAgents, url: string) => s.opening.find((o) => o.url === url) ?? null;
+/** Ask `open` answered by tab `tab`, kept until its agent's chat shows. */
+export const keep = (s: WebAgents, open: string, tab: string): WebAgents => {
+  const o = s.opening.find((x) => x.open === open);
+  if (!o) return s;
+  const kept = [...s.kept, { tab, agent: o.agent, url: o.url }];
+  return { ...s, opening: s.opening.filter((x) => x !== o), kept, owners: { ...s.owners, [tab]: o.agent } };
+};
 
-/** How a laid page hides: one an agent uses stays painting at opacity 0 (hidden, its input and captures hang); others hide. */
+/** The tabs whose pages are gone are no one's. */
+export const forget = (s: WebAgents, tabs: readonly string[]): WebAgents => {
+  if (!tabs.some((t) => t in s.owners)) return s;
+  const owners = { ...s.owners };
+  for (const t of tabs) delete owners[t];
+  return { ...s, owners };
+};
+
+/** Whether `agent` has a Web tab here, kept or laid: its browser is that tab, not a picture in the Agent screen. */
+export const hasWebTab = (s: WebAgents, agent: string) =>
+  Object.values(s.owners).includes(agent) || Object.values(s.tabs).some((d) => d.agent === agent);
+
+/** A kept tab leaves the kept list: its chat took it into the layout, or its agent let go of it before. */
+export const unkeep = (s: WebAgents, tab: string): WebAgents => ({ ...s, kept: s.kept.filter((k) => k.tab !== tab) });
+
+/** The kept tabs the daemon closed: they are in no layout, so the root drops their pages. */
+export const keptClosing = (s: WebAgents) => s.kept.filter((k) => s.closing.includes(k.tab)).map((k) => k.tab);
+
+/** How a laid page hides: one an agent uses stays painting, below what a screen can show (hidden, its input and captures hang; at
+ * opacity 0 it is not drawn and each capture waits about 3 s); others hide. */
 export function hiding(shown: boolean, driven: boolean): { visibility: 'visible' | 'hidden'; opacity: string } {
   if (shown) return { visibility: 'visible', opacity: '1' };
-  return driven ? { visibility: 'visible', opacity: '0' } : { visibility: 'hidden', opacity: '1' };
+  return driven ? { visibility: 'visible', opacity: '0.001' } : { visibility: 'hidden', opacity: '1' };
 }
 
 /** A look shows this long after the agent's last call, as AgentView.screens' in_use does. */
@@ -62,14 +95,19 @@ export const webAgents = {
     state = onNotice(state, n, Date.now());
     emit();
   },
-  /** The open for `url` is taken by a tab; null when none waits. */
-  claim(url: string): Opening | null {
-    const o = openFor(state, url);
-    if (o) {
-      state = { ...state, opening: state.opening.filter((x) => x !== o) };
-      emit();
-    }
-    return o;
+  keep(open: string, tab: string) {
+    state = keep(state, open, tab);
+    emit();
+  },
+  forget(tabs: readonly string[]) {
+    const next = forget(state, tabs);
+    if (next === state) return;
+    state = next;
+    emit();
+  },
+  unkeep(tab: string) {
+    state = unkeep(state, tab);
+    emit();
   },
   /** The person's Continue was taken. */
   resumed(tab: string) {
@@ -79,7 +117,7 @@ export const webAgents = {
     emit();
   },
   closed(tab: string) {
-    state = { ...state, closing: state.closing.filter((t) => t !== tab) };
+    state = unkeep({ ...state, closing: state.closing.filter((t) => t !== tab) }, tab);
     emit();
   },
 };

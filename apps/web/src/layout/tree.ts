@@ -23,7 +23,8 @@ export type Target = { pane: string; index?: number; edge?: never } | { pane: st
 
 export type Action =
   | { type: 'select'; pane: string; tab: string }
-  | { type: 'open'; opens: string; title: string; to: Target }
+  /** `id`: the tab's id when it is made already (a Web tab an agent asked for, its page laid before). */
+  | { type: 'open'; opens: string; title: string; to: Target; id?: string }
   /** Brings up the tab that opens this, wherever it is; else opens it in the first pane. */
   | { type: 'show'; opens: string; title: string }
   | { type: 'choose'; pane: string; tab: string; opens: string; title: string }
@@ -152,7 +153,7 @@ function change(root: Node, action: Action): Node {
     case 'select':
       return onPane(root, action.pane, (p) => ({ ...p, active: action.tab }));
     case 'open': {
-      const tab = { id: newId(), title: action.title, opens: action.opens };
+      const tab = { id: action.id ?? newId(), title: action.title, opens: action.opens };
       const to = action.to;
       return onPane(root, to.pane, (p) => (to.edge ? attach(p, to.edge, pane([tab])) : { ...insert(p, tab, to.index), back: p.active }));
     }

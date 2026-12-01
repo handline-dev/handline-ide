@@ -1,13 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY, GUARD_MS, guardFocus, hiding, onNotice, openFor, type WebAgents } from '#src/tools/webAgents.ts';
+import {
+  EMPTY,
+  forget,
+  GUARD_MS,
+  guardFocus,
+  hasWebTab,
+  hiding,
+  keep,
+  keptClosing,
+  onNotice,
+  unkeep,
+  type WebAgents,
+} from '#src/tools/webAgents.ts';
+import { webLabel, webTitles } from '#src/tools/webTitles.ts';
 
 const run = (s: WebAgents, ...ns: Parameters<typeof onNotice>[1][]) => ns.reduce((x, n) => onNotice(x, n, 100), s);
 
 describe('web tabs an agent uses', () => {
-  it('opens the tab asked for once, by its address, and closes the one let go of', () => {
-    const s = run(EMPTY, { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://a/' });
-    expect(openFor(s, 'http://a/')?.open).toBe('o1');
-    expect(openFor(s, 'http://b/')).toBeNull();
+  it('keeps the tab opened for an ask by the ask id, whatever is on screen, and closes the one let go of', () => {
+    const s = run(
+      EMPTY,
+      { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'http://a/' },
+      { kind: 'webtab_open', open: 'o2', agent: 'bob', url: 'http://a/' },
+    );
+    // The second ask of the same address is taken by its own id, not the oldest of that address.
+    const k = keep(s, 'o2', 't2');
+    expect(k.opening.map((o) => o.open)).toEqual(['o1']);
+    expect(k.kept).toEqual([{ tab: 't2', agent: 'bob', url: 'http://a/' }]);
+    // An ask taken already opens nothing more: a closed tab is not given back until the agent asks again.
+    expect(keep(k, 'o2', 't3')).toBe(k);
+    expect(unkeep(k, 't2').kept).toEqual([]);
+    // A kept tab the agent let go of before its chat showed: the root drops its page.
+    expect(keptClosing(run(k, { kind: 'webtab_close', tab: 't2' }))).toEqual(['t2']);
     const c = run(s, { kind: 'webtab_user', tab: 't', agent: 'bob' }, { kind: 'webtab_close', tab: 't' });
     expect(c.closing).toEqual(['t']);
     expect(c.tabs.t).toBeUndefined();
@@ -29,7 +53,7 @@ describe('web tabs an agent uses', () => {
   });
 
   it('hides a driven page with opacity, others with visibility', () => {
-    expect(hiding(false, true)).toEqual({ visibility: 'visible', opacity: '0' });
+    expect(hiding(false, true)).toEqual({ visibility: 'visible', opacity: '0.001' });
     expect(hiding(false, false)).toEqual({ visibility: 'hidden', opacity: '1' });
     expect(hiding(true, true)).toEqual({ visibility: 'visible', opacity: '1' });
   });
@@ -40,5 +64,28 @@ describe('web tabs an agent uses', () => {
     expect(guardFocus({ agent: 'bob', look, held: false }, GUARD_MS)).toBe(false);
     expect(guardFocus({ agent: 'bob', look, held: true }, 1)).toBe(false);
     expect(guardFocus(undefined, 1)).toBe(false);
+  });
+
+  it('counts a tab opened for an agent as its Web tab until its page goes, and one it drives', () => {
+    const k = keep(run(EMPTY, { kind: 'webtab_open', open: 'o1', agent: 'bob', url: 'about:blank' }), 'o1', 't1');
+    // Laid beside the chat, the tab is still bob's: the Agent screen leaves bob's browser out.
+    expect(hasWebTab(unkeep(k, 't1'), 'bob')).toBe(true);
+    expect(hasWebTab(k, 'ann')).toBe(false);
+    expect(hasWebTab(forget(k, ['t1']), 'bob')).toBe(false);
+    expect(hasWebTab(run(EMPTY, { kind: 'webtab_user', tab: 't', agent: 'ann' }), 'ann')).toBe(true);
+  });
+
+  it('labels a web tab by its live title, else its live host, else the address it opened, else Web', () => {
+    expect(webLabel({ title: 'Docs', url: 'https://a.com/x' }, 'web:about:blank')).toBe('Docs');
+    expect(webLabel({ url: 'https://a.com/x' }, 'web:about:blank')).toBe('a.com');
+    expect(webLabel(undefined, 'web:http://localhost:5173/')).toBe('localhost:5173');
+    expect(webLabel(undefined, 'web:about:blank')).toBe('Web');
+  });
+
+  it('reopens a tab where its page last was', () => {
+    expect(webTitles.start('t9', 'about:blank')).toBe('about:blank');
+    webTitles.at('t9', 'https://a.com/1');
+    webTitles.at('t9', 'about:blank');
+    expect(webTitles.start('t9', 'about:blank')).toBe('https://a.com/1');
   });
 });

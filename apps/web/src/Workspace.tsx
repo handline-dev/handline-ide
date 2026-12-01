@@ -16,6 +16,7 @@ import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, zoneAt, showZone
 import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
 import { dotOf } from '#src/layout/TabDot.tsx';
 import { isWebTab, useWebTabCloses, WebTabIcon } from '#src/layout/webTabsHere.tsx';
+import { useWebTitles, webLabel } from '#src/tools/webTitles.ts';
 import { agentOf, carryIn } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
 import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocus.ts';
@@ -56,7 +57,7 @@ function dropTo(e: DragEvent, to: Target, { root, agent, dispatch, nameOf }: Con
 /** Opens `opens` from pane `from`, where `how` asks (whereTo). Something already open is brought up where it is, not opened twice.
  * An agent's kind asked for bare (the chat's Agent terminal button) is opened naming the agent it was asked from: a tab that named
  * none would draw with whichever agent the focused tab shows, and once it is the focused tab itself, with none, and go blank. */
-export function openFrom({ root, agent, dispatch, nameOf, focus }: Context, from: string, bare: string, how: How = 'here') {
+export function openFrom({ root, agent, dispatch, nameOf, focus }: Context, from: string, bare: string, how: How = 'here', id?: string) {
   const opens = carryIn(bare, agent);
   const title = labelOf(opens, nameOf);
   // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
@@ -66,7 +67,7 @@ export function openFrom({ root, agent, dispatch, nameOf, focus }: Context, from
     dispatch({ type: 'show', opens, title });
     return focus(at.id);
   }
-  dispatch({ type: 'open', opens, title, to: whereTo(root, from, how) });
+  dispatch({ type: 'open', opens, title, to: whereTo(root, from, how), ...(id ? { id } : {}) });
 }
 
 /** An Empty tab's body: pick what it shows, the pages first, then the tab bar's + list. Town covers the app instead of taking the tab,
@@ -131,10 +132,11 @@ function PaneView({
   const workspaceCluster = useContext(SpaceCluster);
   const whoKey = who && spaceOf(agentOf(current?.opens) ? there : workspaceCluster, who);
   const nameOf = useNamesHere(who);
+  const live = useWebTitles();
   const titles = sameNames(
     pane.tabs.map((t) => t.opens ?? ''),
     nameOf,
-  );
+  ).map((title, i) => (isWebTab(pane.tabs[i]!.opens) ? webLabel(live[pane.tabs[i]!.id], pane.tabs[i]!.opens) : title));
   const closeShells = useCloseShells(who);
   const close = (ids: string[]) => {
     closeShells(pane.tabs.filter((t) => ids.includes(t.id)));
@@ -236,7 +238,7 @@ function PaneView({
             tab={current}
             cluster={there}
             who={who}
-            onOpen={(opens, how) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, pane.id, opens, how)}
+            onOpen={(opens, how, id) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, pane.id, opens, how, id)}
             onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
           />
         </PaneFocused.Provider>
@@ -361,7 +363,7 @@ export function Workspace({
   const agentKey = agent && spaceOf(workspaceCluster, agent);
   useEffect(() => {
     if (!quiet && !grip)
-      setShownWorkspace((opens, how) => openFrom({ root, agent: agentKey, dispatch, nameOf, focus: onFocus }, focus, opens, how));
+      setShownWorkspace((opens, how, id) => openFrom({ root, agent: agentKey, dispatch, nameOf, focus: onFocus }, focus, opens, how, id));
   });
   return (
     <div {...{ [DROP_AREA]: '' }} className="flex min-h-0 min-w-0 flex-1">
