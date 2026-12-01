@@ -13,6 +13,9 @@ export class TaskReviews extends TaskPlans {
         'refused',
         `T${t.id} is not Ready for you: only a story's sub-task its assignee finished waits for Approve or Send back`,
       );
+    if (p.ready !== undefined && !(Number.isInteger(p.ready) && Number(p.ready) > 0))
+      throw invalidParams('ready is a comment number', 'ready');
+    if (p.ready !== undefined && p.ready !== t.review.comment) throw new TaskFailure('refused', 'a newer result came: look again');
     return t as Row & { review: NonNullable<Row['review']> };
   }
 

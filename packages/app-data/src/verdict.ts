@@ -18,7 +18,8 @@ export function useVerdict(task: number) {
     daemon,
     refresh,
     review: () => qc.getQueryData<TaskDetail>(queryKey)?.review,
-    ok: () => ok({ task }).then(again),
-    redo: (note: string) => redo({ task, note }).then(again),
+    // `ready`: the comment of the Ready it was pressed on. A refusal (a newer result came) reads the task again too.
+    ok: (ready: number) => ok({ task, ready }).finally(again),
+    redo: (ready: number, note: string) => redo({ task, ready, note }).finally(again),
   };
 }

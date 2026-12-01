@@ -125,7 +125,18 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   const asked = await client.call('task.get', { task: 9411 });
   assert.deepEqual([asked.review?.ready, asked.turns], [true, ready.turns]); // a question to the assignee: still Ready
   await assert.rejects(client.call('task.turn.pop', { task: 9411, outcome: 'pass', request_id: 'pop-9411' }), /Approve or Send back/);
-  const sent = await client.call('task.redo', { task: 9411, note: 'Make the badge round.', request_id: 'redo-9411' });
+  const shown = ready.review!.comment;
+  await assert.rejects(client.call('task.ok', { task: 9411, ready: 0, request_id: 'ok-bad' }), /ready is a comment number/);
+  await assert.rejects(
+    client.call('task.redo', { task: 9411, ready: 1.5, note: 'x', request_id: 'redo-bad' }),
+    /ready is a comment number/,
+  );
+  await assert.rejects(client.call('task.ok', { task: 9411, ready: shown + 1, request_id: 'ok-old' }), /a newer result came: look again/);
+  await assert.rejects(
+    client.call('task.redo', { task: 9411, ready: shown + 1, note: 'x', request_id: 'redo-old' }),
+    /a newer result came: look again/,
+  );
+  const sent = await client.call('task.redo', { task: 9411, ready: shown, note: 'Make the badge round.', request_id: 'redo-9411' });
   assert.match(sent.said, /^T9411 sent back to \S+ \(1×\)$/);
   const back = await client.call('task.get', { task: 9411 });
   assert.deepEqual([back.review?.ready, back.review?.redo, back.turns?.length ?? 0], [false, 1, 0]);

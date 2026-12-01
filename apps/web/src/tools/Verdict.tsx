@@ -45,7 +45,7 @@ export function Verdict({ t }: { t: TaskDetail }) {
   const sendBack = (words: string, text = () => words, then = () => {}) => {
     notes.set(key, words); // until it is sent: an Undo or a refusal gives the words back
     press(false, () =>
-      v.redo(text()).then(() => {
+      v.redo(asked, text()).then(() => {
         notes.delete(key);
         then();
       }),
@@ -94,7 +94,7 @@ export function Verdict({ t }: { t: TaskDetail }) {
       >
         Send back
       </Button>
-      <Button variant="primary" icon={<Check />} onClick={() => press(true, v.ok)}>
+      <Button variant="primary" icon={<Check />} onClick={() => press(true, () => v.ok(asked))}>
         Approve
       </Button>
     </span>
