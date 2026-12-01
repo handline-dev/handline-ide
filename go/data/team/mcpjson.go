@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -230,42 +229,6 @@ func writeIndented(b *strings.Builder, v any, depth int) {
 			b.WriteByte('\n')
 		}
 		b.WriteString(end + "}")
-	default:
-		writeValue(b, v)
-	}
-}
-
-// encodeSorted is v as compact JSON with no spaces and each object's keys sorted, ASCII only.
-func encodeSorted(v any) string {
-	var b strings.Builder
-	writeSorted(&b, v)
-	return b.String()
-}
-
-func writeSorted(b *strings.Builder, v any) {
-	switch x := v.(type) {
-	case []any:
-		b.WriteByte('[')
-		for i, e := range x {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			writeSorted(b, e)
-		}
-		b.WriteByte(']')
-	case *jobj:
-		keys := append([]string(nil), x.keys...)
-		sort.Strings(keys)
-		b.WriteByte('{')
-		for i, k := range keys {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			writeString(b, k)
-			b.WriteByte(':')
-			writeSorted(b, x.vals[k])
-		}
-		b.WriteByte('}')
 	default:
 		writeValue(b, v)
 	}

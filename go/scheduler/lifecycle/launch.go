@@ -122,8 +122,6 @@ type LaunchPorts struct {
 	Held func(agent string) team.Held
 	// Routing is the roster; nil when there is none.
 	Routing func() *team.Team
-	// McpApproved is the MCP servers of the launch's working directory that the founder approved, so a launch may enable them.
-	McpApproved func(cwd string) []string
 	// PaneAgent is the agent the daemon stamped the pane with ("" for a pane it did not open for an agent); nil: no pane is stamped.
 	PaneAgent func(handle string) string
 	// RegisterWorker joins the agent's terminal to the team's Run.

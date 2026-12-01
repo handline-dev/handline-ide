@@ -127,8 +127,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			}
 			return h
 		},
-		Routing:     routing,
-		McpApproved: team.NewTrust(home).MCPApproved,
+		Routing: routing,
 	}}
 	launchPort := lifecycle.LaunchPort{L: launcher}
 	ho := &handoff.Env{DB: q, Home: home, Heads: lc.Env, Now: cfg.Now,
