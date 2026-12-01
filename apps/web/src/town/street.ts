@@ -1,7 +1,7 @@
 // The city in metres, built from boxes and cylinders as the office is (scene3d.ts draws it): city.ts's layout, a tile to U metres, with
 // each workspace a building as wide as its team, a window per seat lit while that agent works and red while it is stopped on a fault, the
 // building site where a new team is added (site.ts), and the street things between them.
-import { HQ, ROAD, SITE, type City, type Lot } from '#src/town/city.ts';
+import { CITY_PITCH, HQ, ROAD, SITE, type City, type Lot } from '#src/town/city.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { buildSite } from '#src/town/site.ts';
@@ -306,9 +306,10 @@ export function cityRoom(city: City, cars: number): CityRoom {
   const tallest = Math.max(1, ...city.lots.map((l) => (l.key === HQ ? 4 : l.h - 2) * FH + 0.2));
   const hq = doors.find((d) => d.key === HQ);
   return {
-    distance: 200,
+    // As low as the offices are seen, so the buildings' fronts, windows and signs show.
+    distance: 90,
     personPx: CITY_PERSON_PX,
-    pitch: (68 * Math.PI) / 180,
+    pitch: CITY_PITCH,
     w: W,
     d: D,
     wallH: tallest,

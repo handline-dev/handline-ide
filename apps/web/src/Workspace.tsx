@@ -70,8 +70,7 @@ export function openFrom({ root, agent, dispatch, nameOf, focus }: Context, from
   dispatch({ type: 'open', opens, title, to: whereTo(root, from, how), ...(id ? { id } : {}) });
 }
 
-/** An Empty tab's body: pick what it shows, the pages first, then the tab bar's + list. Town covers the app instead of taking the tab,
- *  as it does from the sidebar. */
+/** An Empty tab's body: pick what it shows, the pages first, then the tab bar's + list. */
 function EmptyTab({ onPick }: { onPick: (kind: string) => void }) {
   return (
     <div className="m-auto flex flex-col items-center gap-3">
@@ -110,6 +109,7 @@ function PaneView({
   lead,
   grip,
   iconFor,
+  quiet,
 }: {
   root: Node;
   pane: Pane;
@@ -122,6 +122,8 @@ function PaneView({
   focused: boolean;
   onFocus: (pane: string) => void;
   lead?: ReactNode;
+  /** The workspace takes no keys (Workspace's `quiet`): neither does what this pane shows. */
+  quiet: boolean;
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -233,7 +235,7 @@ function PaneView({
         />
       </div>
       <div ref={body} {...{ [PANE_BODY]: pane.id }} className="relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
-        <PaneFocused.Provider value={focused || root.kind === 'pane'}>
+        <PaneFocused.Provider value={!quiet && (focused || root.kind === 'pane')}>
           <TabBody
             tab={current}
             cluster={there}
@@ -278,7 +280,7 @@ export function Workspace({
   /** Opens the last closed tab again; a tab whose pane is gone goes to this pane. */
   reopenClosed: (pane: string) => void;
   lead?: ReactNode;
-  /** Takes no keys and is not where the sidebar opens: another layout is on top (the town), or holds the focus. */
+  /** Takes no keys and is not where the sidebar opens: the town is on top, or another layout holds the focus. */
   quiet?: boolean;
   grip?: Grip;
   iconFor?: IconFor;
@@ -306,6 +308,7 @@ export function Workspace({
         focused={node.id === focus}
         onFocus={onFocus}
         lead={topLeft ? lead : undefined}
+        quiet={quiet}
         grip={gripOf}
         iconFor={iconFor}
       />

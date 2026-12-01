@@ -1,4 +1,4 @@
-// The app's bottom bar: the status dot and this device (ClusterButton), Usage, keep-awake, Run · Pause · Off, the alerts' bell.
+// The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
 import { ArchiveX, Check, Coffee, Gauge, Pause, Unplug } from 'lucide-react';
 import { MODE_WORD, OFF_TEXT, StateWord, refused } from '#src/settings/DeviceControls.tsx';
 import { confirm } from '#src/ui/modal.tsx';
@@ -8,6 +8,7 @@ import { useRef, useState, type RefObject } from 'react';
 import type { KeepAwake } from '#src/settings/data/machine.ts';
 import { Popover } from '#src/ui/Popover.tsx';
 import { LoadButton } from '#src/sidebar/LoadButton.tsx';
+import { ModeSwitch } from '#src/sidebar/ModeSwitch.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { MODES, useOwnMac, useSetAsideUnseen, type Mode } from '#src/settings/data/devices.ts';
 import { useStatusRow, type Level } from '#src/sidebar/status.ts';
@@ -52,6 +53,7 @@ export function StatusRow() {
         host={s.host}
         lead={<span aria-label={s.level} className={`size-2 shrink-0 rounded-full ${s.paused ? 'bg-warning' : DOT[s.level]}`} />}
       />
+      <ModeSwitch bar={bar} />
       <span className="min-w-0 flex-1 truncate">
         {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
         <button type="button" {...usage} className="flex items-center gap-1 tabular-nums hover:text-fg hover:underline">

@@ -8,6 +8,7 @@ import type { AgentView } from '@handline/client';
 import { MessageSquareDot } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { activityOf, holdLine, type Activity } from '#src/layout/agentList.ts';
+import { inTown } from '#src/layout/appMode.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
@@ -47,8 +48,8 @@ export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      // An Esc another thing took (a menu, a popover closing) is not for this view.
-      if (e.defaultPrevented || e.key !== 'Escape' || t?.closest('input, textarea, [contenteditable], [role=dialog]')) return;
+      // An Esc another thing took (a menu, a popover closing) is not for this view, nor one in the town over it.
+      if (e.defaultPrevented || e.key !== 'Escape' || inTown() || t?.closest('input, textarea, [contenteditable], [role=dialog]')) return;
       change({ unread_only: false });
     };
     window.addEventListener('keydown', onKey);
