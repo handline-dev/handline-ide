@@ -24,7 +24,7 @@ import { pickLayout } from '#src/town/LayoutPick.tsx';
 import type { Density } from '#src/town/fit.ts';
 import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
-import { Bubbles, JoinOutline, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
+import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
 import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
 import { squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
@@ -181,6 +181,7 @@ export function Inside({
                   <Picture
                     source={drawn.room}
                     scale={scale}
+                    shadows={drawn.cast.shadows}
                     onPoint={(what, at) => {
                       if (what === 'move') return cursor.over(...at);
                       if (what === 'leave') return cursor.out();
@@ -192,7 +193,10 @@ export function Inside({
                     <FloorCursor at={cursor.at} />
                     <Monitors screens={drawn.screens} />
                     {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
-                    <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />
+                  </Layer>
+                  <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />
+                  <Layer drawn={drawn} scale={scale}>
+                    <Names drawn={drawn} crowd={crowd} scale={scale} />
                   </Layer>
                   <div
                     className="pointer-events-none absolute inset-0"

@@ -2,13 +2,15 @@
 // the office and the + and − buttons at its bottom right; the square under the pointer that a click walks to.
 import { Minus, Plus } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { pixelViewOf, ratioFor, type LeanBy, type PixelView } from '#src/town/pixelView.ts';
+import { pixelViewOf, ratioFor, type LeanBy, type PixelView, type Shadow } from '#src/town/pixelView.ts';
+import { SHADOW } from '#src/town/palette.ts';
 
 /** How much more room a picture's canvas takes at a time for its rows leaning out, in layout pixels. */
 const PAD_STEP = 32;
 import { usePersisted } from '#src/persist/kv.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { notMine, type Ground } from '#src/town/founder.tsx';
+import type { Box } from '#src/town/people.ts';
 import { freeAt, tileMiddle, type Spot } from '#src/town/walk.ts';
 
 /** How far out and in the office zooms, as a share of its picture's own size. */
@@ -93,33 +95,56 @@ export function FloorCursor({ at }: { at: string | null }) {
 /** How the office's rows lean as the walk moves the camera on (Inside.tsx Followed); its pictures draw the lean themselves. */
 export const Leaning = createContext<LeanBy>({ skew: 0, shift: 0 });
 
+/** Where a canvas drawn at the screen's pixels over a picture `w` by `h` layout pixels goes: room either side for the rows the lean
+ *  moves out, in steps so the canvas is seldom made again, and the page's lean on it undone (its own is drawn into it). With `part`, only
+ *  that part of the picture (layout pixels), as leant. */
+export function useLeant(w: number, h: number, part?: Box) {
+  const lean = useContext(Leaning);
+  const reach = Math.max(Math.abs(lean.shift), Math.abs(lean.skew * h + lean.shift));
+  const pad = PAD_STEP * Math.ceil((reach + 2) / PAD_STEP);
+  const across = (y: number) => lean.skew * y + lean.shift;
+  const [x0, y0] = part ? [Math.floor(part.x + Math.min(across(part.y), across(part.y + part.h))), Math.floor(part.y)] : [-pad, 0];
+  // A part's canvas keeps its size as it moves, so it is not made again.
+  const [vw, vh] = part
+    ? [Math.ceil(part.w + Math.abs(across(part.y + part.h) - across(part.y))) + 1, Math.ceil(part.h) + 1]
+    : [w + 2 * pad, h];
+  const ratio = ratioFor(vw, vh, window.devicePixelRatio || 1);
+  const style = {
+    left: x0,
+    top: y0,
+    width: vw,
+    height: vh,
+    imageRendering: 'pixelated',
+    transform: `matrix(1, 0, ${-lean.skew}, 1, ${-lean.shift - lean.skew * y0}, 0)`,
+  } as const;
+  return { lean, pad, ratio, style, at: [x0, y0] as [number, number], view: [vw, vh] as [number, number] };
+}
+
 /** A drawing's canvas (`source`, at the picture's own size) shown `scale` times as big at the screen's pixels by the graphics card,
- *  nearest-neighbour: its own lean drawn into it, and the page's lean on it undone, so no step of the way blurs a pixel. */
+ *  nearest-neighbour: its own lean drawn into it, and the page's lean on it undone, so no step of the way blurs a pixel. `shadows` darken
+ *  its floor. */
 export function Picture({
   source,
   scale,
+  shadows,
   onPoint,
 }: {
   source: HTMLCanvasElement;
   scale: number;
+  shadows?: readonly Shadow[];
   /** The pointer moving over it, leaving it or clicking, at that pixel of the picture. */
   onPoint?: (what: 'move' | 'leave' | 'click', at: [number, number]) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<PixelView | null>(null);
-  const lean = useContext(Leaning);
   useLayoutEffect(() => {
     const made = ref.current && pixelViewOf(ref.current);
     setView(made);
     return () => made?.dispose();
   }, []);
-  const [w, h] = [source.width * scale, source.height * scale];
-  // Room either side for the rows the lean moves out, in steps so the canvas is seldom made again.
-  const reach = Math.max(Math.abs(lean.shift), Math.abs(lean.skew * h + lean.shift));
-  const pad = PAD_STEP * Math.ceil((reach + 2) / PAD_STEP);
-  const ratio = ratioFor(w + 2 * pad, h, window.devicePixelRatio || 1);
-  useLayoutEffect(() => view?.show(source), [view, source]);
-  useLayoutEffect(() => view?.draw(scale, ratio, lean, pad), [view, source, scale, ratio, lean, pad]);
+  const { lean, pad, ratio, style } = useLeant(source.width * scale, source.height * scale);
+  useLayoutEffect(() => view?.show(source, shadows, SHADOW), [view, source, shadows]);
+  useLayoutEffect(() => view?.draw(scale, ratio, lean, pad), [view, source, shadows, scale, ratio, lean, pad]);
   // Where the pointer is on the canvas, unleant, then back through the lean drawn into it to the picture's pixel.
   const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {
     const [x, y] = [e.nativeEvent.offsetX - pad, e.nativeEvent.offsetY];
@@ -128,14 +153,8 @@ export function Picture({
   return (
     <canvas
       ref={ref}
-      className="absolute top-0 origin-top-left"
-      style={{
-        left: -pad,
-        width: w + 2 * pad,
-        height: h,
-        imageRendering: 'pixelated',
-        transform: `matrix(1, 0, ${-lean.skew}, 1, ${-lean.shift}, 0)`,
-      }}
+      className="absolute origin-top-left"
+      style={style}
       onPointerMove={onPoint && ((e) => onPoint('move', at(e)))}
       onPointerLeave={onPoint && ((e) => onPoint('leave', at(e)))}
       onClick={onPoint && ((e) => onPoint('click', at(e)))}

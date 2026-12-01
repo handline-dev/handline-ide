@@ -1,5 +1,5 @@
 // What an agent's finished task looks like in its office (cheers.ts says who): a green tick pops over its head and confetti bursts round
-// it twice, while its figure hops (Cast.tsx). All CSS animation in picture pixels, so nothing is drawn again frame by frame.
+// it twice, while its figure hops (cover.ts hopAt). The tick and confetti are CSS animation in picture pixels.
 import { CHEER_MS, useElapsed } from '#src/town/cheers.ts';
 import { CONFETTI, NAME_HALO, STEP_DONE } from '#src/town/palette.ts';
 
@@ -25,13 +25,9 @@ const PIECE = Array.from({ length: PIECES }, (_, i) => {
 });
 
 export const CHEER_CSS = [
-  '@keyframes town-hop{0%,30%,60%,100%{translate:0 0}15%,45%{translate:0 -4px}}',
   '@keyframes town-tick{0%{opacity:0;scale:.2}12%{opacity:1;scale:1.15}20%{scale:1}85%{opacity:1}100%{opacity:0}}',
   '@keyframes town-confetti{0%{opacity:1;translate:0 0;rotate:0deg}55%{opacity:1;translate:var(--dx) var(--dy)}100%{opacity:0;translate:var(--dx) calc(var(--dy) + 9px);rotate:var(--turn)}}',
 ].join('');
-
-/** How the figure of one cheering hops, three times through the cheer, `skip` ms in. */
-export const hop = (skip: number) => ({ animation: `town-hop ${CHEER_MS / 3}ms ease-out ${-skip}ms 3` });
 
 /** A tick and confetti over the head whose top's middle is (x, y), for a cheer begun at `began`. */
 export function Cheer({ x, y, began }: { x: number; y: number; began: number }) {

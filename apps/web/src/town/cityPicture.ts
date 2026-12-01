@@ -13,6 +13,7 @@ import type { Picture } from '#src/town/shade.ts';
 import { cityRoom, type CityRoom, type Door } from '#src/town/street.ts';
 import { floorOf, nearestFree } from '#src/town/walk.ts';
 import { viewOf, type View } from '#src/town/view.ts';
+import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
 
 const WALK = { speed: 2.4, stride: 0.2, grid: { cell: 0.1, body: 0.15, top: 0 } };
 
@@ -34,6 +35,8 @@ export type Town = {
   /** The picture's size and its shaders' lift, the same from anywhere (view.ts). */
   frame: Pick<View, 'w' | 'h' | 'lift'>;
   pic: Picture;
+  /** What of the city hides the founder: its canvases drawn again with each drawing (CityCanvas.tsx). */
+  cover: Cover;
   start: number;
   eyeOf: (x: number) => number;
   at: (eye: number) => Drawn;
@@ -80,7 +83,8 @@ function townOf(city: City, cars: number): Town {
     last = { eye, drawn };
     return drawn;
   };
-  return { room, frame: { w, h, lift }, pic, start: eyeOf(room.entry[0]), eyeOf, at };
+  const cover = { ...coverCanvases(w, h), ...flagsOf(meta) };
+  return { room, frame: { w, h, lift }, pic, cover, start: eyeOf(room.entry[0]), eyeOf, at };
 }
 
 /** Each tag's box in the picture: round all its blocks' corners. */

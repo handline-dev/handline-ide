@@ -7,7 +7,8 @@ import type { Ground } from '#src/town/founder.tsx';
 import { groundOf, onSquares } from '#src/town/ground.ts';
 import { yardOf } from '#src/town/yard.ts';
 import type { House } from '#src/town/model.ts';
-import { castOf, paintShadows, type Box, type Cast } from '#src/town/people.ts';
+import { castOf, type Box, type Cast } from '#src/town/people.ts';
+import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
 import { boxAround, tagsOf, topsOf } from '#src/town/projected.ts';
 import { DOOR, inFront, SQUARE, WALLS, type Room } from '#src/town/room.ts';
 import { nearestTile, squaresOf, type Floor } from '#src/town/walk.ts';
@@ -42,6 +43,8 @@ export type Drawn = {
   screens: Screen[];
   /** Where the camera stood across the room, and how the picture leans as it moves on from there (pan.ts). */
   lean: Lean;
+  /** What of the room hides the people. */
+  cover: Cover;
 };
 
 /** What a drawing shows: its decisions, each person's name and state, and whose screen stays dark, so a poll that changes nothing draws
@@ -106,9 +109,7 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
   const range: Room = { ...fitted, eyes: [0, fitted.w] };
   const frame = viewOf(range);
   const wallBlocks = range.blocks.filter(inFront);
-  let lives: { room: Live; wall: Live } | null = null;
-  /** How many drawings were made, and which the room's targets hold. */
-  let [drawings, onTargets] = [0, 0];
+  let lives: { room: Live; wall: Live; flags: ReturnType<typeof flagsOf> } | null = null;
   const blank = (): Picture => ({
     w: frame.w,
     h: frame.h,
@@ -117,15 +118,15 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
     depth: new Float32Array(frame.w * frame.h),
   });
   const canvas = () => Object.assign(document.createElement('canvas'), { width: frame.w, height: frame.h });
-  /** The drawing from `stop`, in its steps: the room drawn and copied onto its canvas, and of its pixels only what the people laid over it,
-   *  the moving screens and the front wall's joins need read back; the front wall drawn joining it and copied onto its own, and its pixels
+  /** The drawing from `stop`, in its steps: the room drawn and copied onto its canvas with its ids and depths onto two more (what hides the
+   *  people), and of its pixels only what the moving screens and the front wall's joins need read back; the front wall drawn joining it and copied onto its own, and its pixels
    *  round the door read back. */
   const drawing = (stop: number) => {
     renderer ??= rendererOf(frame.w, frame.h);
-    lives ??= {
-      room: liveOf(renderer, { ...range, blocks: range.blocks.filter((b) => !inFront(b)) }, frame, false),
-      wall: liveOf(renderer, { ...range, blocks: wallBlocks }, frame, false),
-    };
+    if (!lives) {
+      const room = liveOf(renderer, { ...range, blocks: range.blocks.filter((b) => !inFront(b)) }, frame, false);
+      lives = { room, wall: liveOf(renderer, { ...range, blocks: wallBlocks }, frame, false), flags: flagsOf(room.meta) };
+    }
     const { room: inside, wall: front } = lives;
     const eye = Math.min(room.w, stop * STOP);
     const view = viewOf({ ...range, eye });
@@ -133,13 +134,12 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
     // Each drawing gets pictures of its own, holding only what is read back.
     const pics = { room: blank(), wall: blank() };
     const canvases = { room: canvas(), wall: canvas() };
+    const cover = { ...coverCanvases(frame.w, frame.h), ...lives.flags };
     inside.draw(view);
     inside.copyTo(canvases.room);
-    const mine = ++drawings;
-    onTargets = mine;
+    inside.packTo(cover.id, cover.depth);
     const joins = boxAround(wallBlocks, view.toPixel);
     const needs: Box[] = [joins];
-    castOf(pics.room, seen, room, (b) => needs.push(b));
     for (const [tag, { box }] of tagsOf(room.blocks, seen))
       if (tag.startsWith('screen:')) needs.push({ x: box.x - 1, y: box.y - 1, w: box.w + 2, h: box.h + 2 });
     return {
@@ -162,18 +162,7 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
         front.draw(view);
         front.copyTo(canvases.wall);
       },
-      done: () =>
-        drawnFrom(seen, room, pics, canvases, {
-          floor,
-          stage,
-          leaves,
-          eye,
-          wallBlocks,
-          // Only while the room's targets still hold this drawing: a newer one drawn there is from another place.
-          read: (box: Box) => {
-            if (onTargets === mine) inside.read(box, pics.room);
-          },
-        }),
+      done: () => drawnFrom(seen, room, pics, canvases, cover, { floor, stage, leaves, eye, wallBlocks }),
     };
   };
   const drawNow = (stop: number) => {
@@ -245,11 +234,11 @@ function drawnFrom(
   room: Room,
   pics: { room: Picture; wall: Picture },
   canvases: { room: HTMLCanvasElement; wall: HTMLCanvasElement },
-  kept: { floor: Floor; stage: Stage; leaves: Leaves | null; eye: number; wallBlocks: Room['blocks']; read: (box: Box) => void },
+  cover: Cover,
+  kept: { floor: Floor; stage: Stage; leaves: Leaves | null; eye: number; wallBlocks: Room['blocks'] },
 ): Drawn {
   const { room: pic, wall } = pics;
-  const cast = castOf(pic, seen, room);
-  paintShadows(canvases.room, cast.shadows);
+  const cast = castOf(seen, room);
   const top = topsOf(kept.wallBlocks, seen.toPixel, pic.w, pic.h);
   const screens = screensOf(pic, seen);
   const walk = groundOf(pic, seen, room, { speed: 1.4, stride: 0.16, tile: SQUARE, floor: kept.floor });
@@ -258,8 +247,6 @@ function drawnFrom(
   const ground = {
     ...walk,
     entry: nearestTile(kept.floor, SQUARE, walk.entry) ?? walk.entry,
-    screens,
-    read: kept.read,
     boxOf: (tag: string) => tags.get(tag)?.box ?? null,
   };
   const front = {
@@ -270,5 +257,5 @@ function drawnFrom(
     people: cast.figures.some((f) => touches(top, f.box)),
   };
   const lean = { eye: kept.eye, w: room.w, side: seen.side };
-  return { room: canvases.room, w: pic.w, h: pic.h, cast, ground, front, leaves: kept.leaves, screens, stage: kept.stage, lean };
+  return { room: canvases.room, w: pic.w, h: pic.h, cast, ground, front, leaves: kept.leaves, screens, stage: kept.stage, lean, cover };
 }

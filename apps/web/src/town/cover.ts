@@ -1,0 +1,75 @@
+// What hides a person drawn on the graphics card (figures.tsx): the room's object ids and depths, packed in the colours of two canvases
+// (live.ts packTo), and what each object is; and each person's rule for which of the room's pixels stand in front of it.
+import type { Meta } from '#src/town/scene3d.ts';
+import { DOOR, WALLS } from '#src/town/room.ts';
+import { FLAT } from '#src/town/people.ts';
+import type { Box } from '#src/town/people.ts';
+import { CHEER_MS } from '#src/town/cheers.ts';
+
+/** An object's kind, as bits of its flags. */
+export const IS = { flat: 1, door: 2, wall: 4 } as const;
+/** What a walker never hides behind: the floor, and a door it walks through (door.tsx swings it out of the picture). */
+export const UNDER = IS.flat | IS.door;
+/** How many objects a row of the flags holds. */
+export const FLAGS_W = 1024;
+
+/** A drawing's ids and depths, `w` by `h` picture pixels, and per object id its flags and tag number (`flags`, RGBA rows FLAGS_W wide). */
+export type Cover = { id: HTMLCanvasElement; depth: HTMLCanvasElement; flags: Uint8Array; tags: ReadonlyMap<string, number> };
+
+/** Two canvases at the picture's size for packTo. */
+export const coverCanvases = (w: number, h: number) => {
+  const one = () => Object.assign(document.createElement('canvas'), { width: w, height: h });
+  return { id: one(), depth: one() };
+};
+
+/** Each object's flags (R: IS bits) and tag number (G high, B low byte; 0 none), and the tags' numbers, from 1. */
+export function flagsOf(meta: readonly Meta[]): { flags: Uint8Array; tags: Map<string, number> } {
+  const tags = new Map<string, number>();
+  const flags = new Uint8Array(FLAGS_W * Math.max(1, Math.ceil(meta.length / FLAGS_W)) * 4);
+  meta.forEach((m, k) => {
+    let n = 0;
+    if (m.tag) {
+      n = tags.get(m.tag) ?? tags.size + 1;
+      tags.set(m.tag, n);
+    }
+    const bits = (FLAT.has(m.kind) ? IS.flat : 0) | (m.tag?.split(':')[0] === DOOR ? IS.door : 0) | (m.part === WALLS ? IS.wall : 0);
+    flags.set([bits, (n >> 8) & 255, n & 255, 255], k * 4);
+  });
+  return { flags, tags };
+}
+
+/** Which of the room's pixels hide a person: one not `skip`ped (IS bits) whose tag is `tag`, or nearer than `a + b * row` metres, plus the
+ *  room's own depth at picture pixel `probe` when given. `see`: a wall hiding it is see-through. */
+export type Rule = { a: number; b: number; probe?: [number, number]; tag?: string; skip?: number; see?: boolean };
+
+/** Hidden only by `tag`. */
+export const onlyBy = (tag: string): Rule => ({ a: -1e9, b: 0, tag });
+
+/** How far from the camera one standing upright at (x, z) is at each picture row, less `less`: a row higher up is a point higher on its
+ *  body, which the camera looking down sees nearer. A chair's back just behind someone is nearer than their waist but farther than their
+ *  head, and covers neither. */
+export function byRow(
+  toPixel: (x: number, y: number, z: number) => [number, number],
+  depthOf: (x: number, y: number, z: number) => number,
+  [x, z]: [number, number],
+  less = 0,
+): Pick<Rule, 'a' | 'b'> {
+  const [[, feet], [, metre]] = [toPixel(x, 0, z), toPixel(x, 1, z)];
+  const [low, high] = [depthOf(x, 0, z), depthOf(x, 1, z)];
+  const b = (low - high) / (feet - metre);
+  return { a: low - b * feet - less, b };
+}
+
+/** A person drawn: cell `cell` (sheet pixels) of the sheet at `url` in `box` (picture pixels), mirrored when `flip`, only its top `shown`
+ *  picture rows, hopping from `hop` (ms, Date.now) for a cheer, hidden by the room as `rule` says (never, without one). */
+export type Sprite = { key: string; url: string; cell: Box; box: Box; shown?: number; flip?: boolean; hop?: number; rule?: Rule };
+
+/** How far up a cheering person is, in picture pixels, `ms` into the cheer: three times through it, two hops of 4 in its first 60%. */
+export function hopAt(ms: number): number {
+  if (!(ms >= 0) || ms >= CHEER_MS) return 0;
+  const t = ((ms * 3) / CHEER_MS) % 1;
+  const ease = (u: number) => 1 - (1 - u) * (1 - u);
+  if (t >= 0.6) return 0;
+  const u = (t % 0.3) / 0.15;
+  return -4 * (u < 1 ? ease(u) : 1 - ease(u - 1)) || 0;
+}

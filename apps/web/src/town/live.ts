@@ -58,6 +58,18 @@ const COPY = /* glsl */ `
   uniform sampler2D tShaded;
   void main() { gl_FragColor = texelFetch(tShaded, ivec2(gl_FragCoord.xy), 0); }`;
 
+/** The info pass's object id (`uWhich` 0) or depth (1) as a 24-bit number in the colour, for a picture of colours only to carry (cover.ts
+ *  reads it back on the graphics card). Depth is in 1/1024 m; where nothing is drawn, the farthest. */
+const PACK = /* glsl */ `
+  uniform sampler2D tInfo;
+  uniform int uWhich;
+  void main() {
+    vec4 me = texelFetch(tInfo, ivec2(gl_FragCoord.xy), 0);
+    float id = floor(me.r + 0.5);
+    float v = uWhich == 0 ? id : id == 0.0 ? 16777215.0 : floor(clamp(me.g * 1024.0 + 0.5, 0.0, 16777215.0));
+    gl_FragColor = vec4(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0), 255.0) / 255.0;
+  }`;
+
 export type Live = {
   /** What each object id in the drawing is. */
   meta: Meta[];
@@ -69,6 +81,8 @@ export type Live = {
   readSoon: (area: Box, pic: Picture) => Promise<void>;
   /** The last drawing onto `canvas`, `w` by `h` pixels: copied by the graphics card, nothing read back. */
   copyTo: (canvas: HTMLCanvasElement) => void;
+  /** The last drawing's object ids and depths onto `id` and `depth`, packed in their colours (PACK): copied, nothing read back. */
+  packTo: (id: HTMLCanvasElement, depth: HTMLCanvasElement) => void;
   /** The pixels, picture rows top-down, of a picture drawn under this one that its objects join, taking no line against them. */
   join: (mask: Uint8Array) => void;
   dispose: () => void;
@@ -87,6 +101,10 @@ export function rendererOf(w: number, h: number, canvas?: HTMLCanvasElement): TH
 }
 
 const QUAD = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+/** A pass over the whole picture by `fragment`. */
+const flatOf = (fragment: string, uniforms: Record<string, THREE.IUniform>) =>
+  new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader: fragment, uniforms, depthTest: false, depthWrite: false });
 
 /** The pixels `area` takes in of a picture `w` by `h`, clipped to it: its corner, size, GL row (rows run bottom-up there) and buffers for
  *  its colours and info. */
@@ -133,27 +151,16 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
   const joined = new Uint8Array(w * h * 4);
   const tJoined = new THREE.DataTexture(joined, w, h);
   tJoined.needsUpdate = true;
-  const shading = new THREE.ShaderMaterial({
-    vertexShader: QUAD,
-    fragmentShader: SHADE,
-    uniforms: {
-      tBase: { value: targets.base.texture },
-      tLight: { value: targets.light.texture },
-      tInfo: { value: targets.info.texture },
-      tFlags: { value: tFlags },
-      tJoined: { value: tJoined },
-      uSize: { value: new THREE.Vector2(w, h) },
-    },
-    depthTest: false,
-    depthWrite: false,
+  const shading = flatOf(SHADE, {
+    tBase: { value: targets.base.texture },
+    tLight: { value: targets.light.texture },
+    tInfo: { value: targets.info.texture },
+    tFlags: { value: tFlags },
+    tJoined: { value: tJoined },
+    uSize: { value: new THREE.Vector2(w, h) },
   });
-  const copy = new THREE.ShaderMaterial({
-    vertexShader: QUAD,
-    fragmentShader: COPY,
-    uniforms: { tShaded: { value: targets.shaded.texture } },
-    depthTest: false,
-    depthWrite: false,
-  });
+  const copy = flatOf(COPY, { tShaded: { value: targets.shaded.texture } });
+  const pack = flatOf(PACK, { tInfo: { value: targets.info.texture }, uWhich: { value: 0 } });
   const flat = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading);
   quad.frustumCulled = false;
@@ -217,6 +224,20 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0);
   };
 
+  const packTo = (id: HTMLCanvasElement, depth: HTMLCanvasElement) => {
+    renderer.setSize(w, h, false);
+    quad.material = pack;
+    for (const [which, canvas] of [id, depth].entries()) {
+      pack.uniforms.uWhich.value = which;
+      pass(null, flat, still);
+      canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0);
+    }
+    // A shown drawing goes back on its canvas.
+    if (!show) return;
+    quad.material = copy;
+    pass(null, flat, still);
+  };
+
   const dispose = () => {
     built.dispose();
     for (const t of Object.values(targets)) {
@@ -227,7 +248,8 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     tJoined.dispose();
     shading.dispose();
     copy.dispose();
+    pack.dispose();
     quad.geometry.dispose();
   };
-  return { meta: built.meta, draw, read, readSoon, copyTo, join, dispose };
+  return { meta: built.meta, draw, read, readSoon, copyTo, packTo, join, dispose };
 }

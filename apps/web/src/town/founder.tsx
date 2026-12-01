@@ -1,13 +1,13 @@
 // The founder, in the look picked for it (look.ts): standing, left foot and right foot, facing down, up and left (right is left mirrored). In the city and in
-// an office it walks where a click sends it, or where the arrow keys (or WASD) push it, running while Shift is held; in an office the
-// room's nearer pixels are laid over it, as over the seated people. Its place lives outside React: only what draws it, or picks something
+// an office it walks where a click sends it, or where the arrow keys (or WASD) push it, running while Shift is held; whatever of the
+// room stands nearer hides it, as it hides the seated people. Its place lives outside React: only what draws it, or picks something
 // by it, follows it.
-import type { Screen } from '#src/town/monitors.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Box } from '#src/town/people.ts';
 import type { Picture } from '#src/town/shade.ts';
-import { boxOn, WalkingFigure } from '#src/town/walking.tsx';
-import { LOOKS, lookNow, useLook } from '#src/town/look.ts';
+import type { Sprite } from '#src/town/cover.ts';
+import { boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
+import { LOOKS, lookNow, useLook, type Look } from '#src/town/look.ts';
 import { standOf } from '#src/town/squares.ts';
 import { freeAt, nearestFree, nearestTile, pathTo, reach, step, tilePath, tileStep, type Floor, type Spot } from '#src/town/walk.ts';
 
@@ -30,24 +30,15 @@ const KEYS: Record<string, Spot> = {
 /** Where the founder walks: the grid, where it comes in, how fast it walks and how far between its two feet frames, in the ground's own
  *  unit a second; with `tile`, it walks square by square, up, down, left or right, on squares that wide. */
 export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number; tile?: number };
-/** An office's ground: its walk, its pixels and objects, and where a floor spot or a point lands in the picture. */
+/** An office's ground: its walk, its pixels, and where a floor spot or a point lands in the picture. */
 export type Ground = Walk & {
   pic: Picture;
-  /** By the picture's object ids: what never covers the founder, as the floor and a door it walks through; and each one's tag. */
-  under: boolean[];
-  tags: (string | undefined)[];
-  /** By the picture's object ids: the walls, which go see-through where they hide the founder. */
-  walls: boolean[];
   toPixel: (x: number, y: number, z: number) => [number, number];
   /** The floor spot drawn at picture pixel (px, py). */
   toFloor: (px: number, py: number) => Spot;
   depthOf: (x: number, y: number, z: number) => number;
   /** How many picture pixels a sheet pixel of the founder takes here. */
   sprite: number;
-  /** The screens that move (an office's working ones), laid over a walker they stand in front of as they move. */
-  screens?: Screen[];
-  /** Reads `box` of the drawing into `pic`, where only what is needed is read back (an office's). */
-  read?: (box: Box) => void;
   /** Where the object tagged `tag` is on the picture, without looking at its pixels. */
   boxOf?: (tag: string) => Box | null;
 };
@@ -313,24 +304,32 @@ const useMe = (f: Founder) => useSyncExternalStore(f.subscribe, f.get);
 /** The founder's box on the picture standing at (x, z) on `ground`. */
 export const founderBox = (ground: Ground, at: Spot): Box => boxOn(ground, LOOKS[lookNow()].sheet, at);
 
-/** The founder in an office or the city, in the frame for its facing and stride, with whatever stands nearer laid over it. `label` is
- *  drawn under the feet, as each agent's name is. */
-export function FounderDrawing({ founder, ground, label }: { founder: Founder; ground: Ground; label?: string }) {
-  const me = useMe(founder);
-  const look = useLook();
+/** The founder as drawn with the people (figures.tsx), in the frame for its facing and stride, `look` picked; none while it is nowhere. */
+export function founderSprite(me: Walker | null, ground: Ground, look: Look): Sprite | null {
   if (!me) return null;
   const col = COL[me.facing] + (me.moving ? WALK[Math.floor(me.walked / ground.stride) % 4] : 0);
-  return (
-    <WalkingFigure
-      sit={me.seated ? look.sit : undefined}
-      ground={ground}
-      sheet={look.sheet}
-      at={me.at}
-      col={col}
-      row={look.row}
-      flip={me.facing === 'right'}
-      label={label ? { text: label, size: 8, halo: 2.5 } : undefined}
-      seeThrough
-    />
-  );
+  return walkerSprite('founder', ground, {
+    sheet: look.sheet,
+    at: me.at,
+    col,
+    row: look.row,
+    flip: me.facing === 'right',
+    sit: me.seated ? look.sit : undefined,
+    see: true,
+  });
+}
+
+/** The founder and its look, drawn again as it walks. */
+export const useFounderSprite = (founder: Founder, ground: Ground) => {
+  const me = useMe(founder);
+  const look = useLook();
+  return { me, sprite: founderSprite(me, ground, look) };
+};
+
+/** `text` under the founder's feet, as each agent's name is. */
+export function FounderName({ founder, ground, text }: { founder: Founder; ground: Ground; text: string }) {
+  const at = useFounder(founder, (me) => (me ? me.at.join(',') : null));
+  if (!at) return null;
+  const [x, z] = at.split(',').map(Number);
+  return <WalkerName ground={ground} at={[x, z]} text={text} size={8} halo={2.5} />;
 }

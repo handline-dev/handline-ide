@@ -2,16 +2,16 @@
 // figure bottom-centred in its cell, composed from a body and a head layer on one dot grid (3 sheet pixels a dot). They are drawn over the room's
 // pixels at the screen's own resolution, never snapped to the room's grid. One at its desk sits with its back to us; an idle one with its
 // prompt cache still live turns its chair to us with a mug, and once the cache runs out sits on a sofa; one starting walks in at the door on a small shadow. Whatever of the room stands nearer than a person (its chair,
-// a sofa's arm) is laid back over it. Each person is one of the sheet's people, teammates different ones while there are enough.
+// a sofa's arm) hides it (cover.ts). Each person is one of the sheet's people, teammates different ones while there are enough.
 import type { Person } from '#src/town/model.ts';
 import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, SEAT_Z, SQUARE, type Room } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
-import type { Picture } from '#src/town/shade.ts';
 import { Vector3 } from 'three';
 import { PERSON_PX } from '#src/town/view.ts';
 import { figuresOf, SHEET } from '#src/town/sheet.ts';
 import { tagsOf } from '#src/town/projected.ts';
-import { SHADOW } from '#src/town/palette.ts';
+import { byRow, IS, type Rule } from '#src/town/cover.ts';
+import type { Shadow } from '#src/town/pixelView.ts';
 
 export const BUBBLE = `${import.meta.env.BASE_URL}town/bubble.png`;
 export const BUBBLE_PX = 19;
@@ -53,15 +53,15 @@ export type Spot = Box & { person: Person; at: [number, number]; face?: 'up'; ri
 /** A person's name, centred on x with its top at y. */
 /** A name centred on x with its top at y, or with `up` its bottom. */
 export type Name = { person: Person; x: number; y: number; up?: boolean };
-/** A person drawn: its cell of the sheet (`col`, `row`) in `box`, the room's nearer pixels to lay over it as an image in `front`, how
- *  far into the room it is (`z`), so the founder walks in front of or behind it, and the picture row it ends at (`cut`), if not its box's. */
+/** A person drawn: its cell of the sheet (`col`, `row`) in `box`, what of the room hides it (`rule`), how far into the room it is (`z`),
+ *  so the founder walks in front of or behind it, and the picture row it ends at (`cut`), if not its box's. */
 export type Figure = {
   person: Person;
   col: number;
   row: number;
   box: Box;
   z: number;
-  front?: { url: string } & Box;
+  rule: Rule;
   cut?: number;
 };
 /** Where a mark over a person goes: the middle of its head's top, or of its chair's when nobody sits at its desk. */
@@ -94,60 +94,12 @@ const JOIN_SPAN = [24, 126] as const;
 /** What lies flat on the floor, under a standing person's feet. */
 export const FLAT = new Set(['floor', 'baseboard', 'rug', 'road', 'walk', 'grass', 'lane']);
 
-/** How far from the camera one standing upright at (x, z) is at each picture row: a row higher up is a point higher on its body, which
- *  the camera looking down sees nearer. A chair's back just behind someone is nearer than their waist but farther than their head, and
- *  covers neither. */
-export function depthByRow(
-  toPixel: (x: number, y: number, z: number) => [number, number],
-  depthOf: (x: number, y: number, z: number) => number,
-  x: number,
-  z: number,
-): (row: number) => number {
-  const [[, feet], [, metre]] = [toPixel(x, 0, z), toPixel(x, 1, z)];
-  const [low, high] = [depthOf(x, 0, z), depthOf(x, 1, z)];
-  return (row) => low + ((high - low) * (feet - row)) / (feet - metre);
-}
-
-/** The room's pixels inside `box` that `covers` picks, with where they start; none when nothing is picked. */
-export function frontPixels(pic: Picture, box: Box, covers: (i: number) => boolean): { img: ImageData; x: number; y: number } | undefined {
-  const [x0, y0] = [Math.max(0, Math.floor(box.x)), Math.max(0, Math.floor(box.y))];
-  const [x1, y1] = [Math.min(pic.w, Math.ceil(box.x + box.w)), Math.min(pic.h, Math.ceil(box.y + box.h))];
-  if (x1 <= x0 || y1 <= y0) return undefined;
-  const img = new ImageData(x1 - x0, y1 - y0);
-  let any = false;
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      const i = y * pic.w + x;
-      if (!pic.id[i] || !covers(i)) continue;
-      img.data.set(pic.rgba.subarray(i * 4, i * 4 + 4), ((y - y0) * img.width + x - x0) * 4);
-      any = true;
-    }
-  }
-  return any ? { img, x: x0, y: y0 } : undefined;
-}
-
-/** The same pixels as a small image, for a person who sits still. */
-function frontOf(pic: Picture, box: Box, covers: (i: number) => boolean): Figure['front'] {
-  const px = frontPixels(pic, box, covers);
-  if (!px) return undefined;
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [px.img.width, px.img.height];
-  canvas.getContext('2d')?.putImageData(px.img, 0, 0);
-  return { url: canvas.toDataURL(), x: px.x, y: px.y, w: px.img.width, h: px.img.height };
-}
-
-/** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. `need`
- *  hears each area of the picture it looks at: what a drawing reads back before laying people over it. */
-export function castOf(pic: Picture, frame: Seen, room: Room, need?: (box: Box) => void): Cast {
+/** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
+export function castOf(frame: Seen, room: Room): Cast {
   const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
   const tags = tagsOf(room.blocks, frame);
   const boxAt = (tag: string) => tags.get(tag)?.box ?? null;
   const rows = figuresOf(room.people);
-  const depthAt = (x: number, z: number) => {
-    const [px, py] = frame.toPixel(x, 0.5, z).map(Math.round);
-    need?.({ x: px, y: py, w: 1, h: 1 });
-    return pic.depth[py * pic.w + px] ?? 1e9;
-  };
   const depthOf = (x: number, y: number, z: number) => -new Vector3(x, y, z).applyMatrix4(frame.camera.matrixWorldInverse).z;
   /** The cell box for a pose with its figure's feet (or seat) centred at (cx, bottom). */
   const boxFor = (pose: Pose, cx: number, bottom: number): Box => {
@@ -180,11 +132,10 @@ export function castOf(pic: Picture, frame: Seen, room: Room, need?: (box: Box) 
   for (const place of [...room.places].sort((a, b) => a.z - b.z)) {
     const p = place.person;
     const row = rows.get(p.key) ?? 0;
-    const draw = (pose: Pose, cx: number, bottom: number, covers: (i: number) => boolean) => {
+    const draw = (pose: Pose, cx: number, bottom: number, rule: Rule) => {
       const box = boxFor(pose, cx, bottom);
-      need?.(box);
       const tall = TALL[pose][row] * SCALE;
-      const figure: Figure = { person: p, col: POSES.indexOf(pose), row, box, z: place.z, front: frontOf(pic, box, covers) };
+      const figure: Figure = { person: p, col: POSES.indexOf(pose), row, box, z: place.z, rule };
       cast.figures.push(figure);
       cast.heads.push({ key: p.key, x: cx, y: bottom - tall });
       return { x: cx - box.w / 2, y: bottom - tall, w: box.w, h: tall };
@@ -192,8 +143,7 @@ export function castOf(pic: Picture, frame: Seen, room: Room, need?: (box: Box) 
     if (place.how === 'desk' && place.chair && place.turned) {
       // Turned to the camera on its chair: only what is nearer than the sitter, row by row, hides it, never the desk and screen behind.
       const [fx, fy] = frame.toPixel(place.x, CHAIR_SEAT, place.z + 0.1);
-      const depth = depthByRow(frame.toPixel, depthOf, place.x, place.z + 0.1);
-      const seen = draw('sit_mug', fx, fy, (i) => pic.depth[i] < depth(Math.floor(i / pic.w)) - 0.05);
+      const seen = draw('sit_mug', fx, fy, byRow(frame.toPixel, depthOf, [place.x, place.z + 0.1], 0.05));
       cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') });
       // Behind its desk, facing us: the name over its head, clear of the desk.
       const x = seen.x + seen.w / 2;
@@ -208,13 +158,8 @@ export function castOf(pic: Picture, frame: Seen, room: Room, need?: (box: Box) 
       const tall = TALL.sit_back[row] * SCALE;
       // Only the sitter's own chair covers it, and anything nearer than that chair: the desk and screen behind it never do.
       const tag = place.chair;
-      const near = tags.get(tag)?.near ?? Infinity;
-      const seen = draw(
-        'sit_back',
-        chair.x + chair.w / 2,
-        chair.y - OVER_CHAIR + tall,
-        (i) => frame.meta[pic.id[i]]?.tag === tag || pic.depth[i] < near - 0.05,
-      );
+      const near = tags.get(tag)?.near ?? 1e9;
+      const seen = draw('sit_back', chair.x + chair.w / 2, chair.y - OVER_CHAIR + tall, { a: near - 0.05, b: 0, tag });
       // Seen from behind, its legs are under the desk: nothing of it shows below its seat, between the chair's legs.
       const figure = cast.figures.at(-1);
       if (figure) figure.cut = frame.toPixel(place.x, CHAIR_SEAT_UNDER, place.z + 0.08)[1];
@@ -227,11 +172,9 @@ export function castOf(pic: Picture, frame: Seen, room: Room, need?: (box: Box) 
     if (!sofa) cast.shadows.push(shadowAt(frame, place.x, place.z));
     // A sitter sinks into the sofa: only what stands well in front of it hides it. One standing is hidden by what stands nearer than its
     // body, never by the floor.
-    const depth = depthAt(place.x, place.z);
+    const probe = frame.toPixel(place.x, 0.5, place.z).map(Math.round) as [number, number];
     const body = depthOf(place.x, 0.45, place.z);
-    const seen = sofa
-      ? draw('sit_mug', fx, fy, (i) => pic.depth[i] < depth - 0.6)
-      : draw('walk_down', fx, fy, (i) => !FLAT.has(frame.meta[pic.id[i]]?.kind ?? '') && pic.depth[i] < body);
+    const seen = sofa ? draw('sit_mug', fx, fy, { a: -0.6, b: 0, probe }) : draw('walk_down', fx, fy, { a: body, b: 0, skip: IS.flat });
     cast.spots.push({
       person: p,
       ...seen,
@@ -278,26 +221,10 @@ function union(a: Box | null, b: Box | null): Box | null {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 }
 
-/** A soft dark oval on the floor: its middle and its two half widths, in picture pixels. */
-export type Shadow = { cx: number; cy: number; rx: number; ry: number };
-
 /** The shadow under a standing person at (x, z). */
 function shadowAt(frame: Seen, x: number, z: number): Shadow {
   const [cx, cy] = frame.toPixel(x, 0, z);
   const [ex] = frame.toPixel(x + 0.13, 0, z);
   const [, ey] = frame.toPixel(x, 0, z + 0.07);
   return { cx, cy, rx: Math.max(1, ex - cx), ry: Math.max(1, ey - cy) };
-}
-
-/** Darkens the floor under each shadow on `canvas`, pixel by pixel as the picture's own pixels. */
-export function paintShadows(canvas: HTMLCanvasElement, shadows: readonly Shadow[]) {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.fillStyle = SHADOW;
-  for (const { cx, cy, rx, ry } of shadows)
-    for (let y = Math.floor(cy - ry); y <= cy + ry; y++)
-      for (let px = Math.floor(cx - rx); px <= cx + rx; px++)
-        if (((px - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) ctx.fillRect(px, y, 1, 1);
-  ctx.globalCompositeOperation = 'source-over';
 }

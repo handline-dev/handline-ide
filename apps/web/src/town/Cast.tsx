@@ -4,7 +4,7 @@
 import { useRead } from '@handline/app-data';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useMovers, type Crowd, type Mover } from '#src/town/crowd.ts';
-import { FounderDrawing, founderBox, useFounder, type Founder } from '#src/town/founder.tsx';
+import { founderBox, useFounder, useFounderSprite, type Founder } from '#src/town/founder.tsx';
 import type { Door } from '#src/town/moves.ts';
 import { lineUp } from '#src/town/names.ts';
 import { touches, type Drawn } from '#src/town/office.ts';
@@ -12,16 +12,18 @@ import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { BUBBLE, walkColumn, type Cast, type Figure } from '#src/town/people.ts';
 import { PEOPLE_SHEET, SHEET } from '#src/town/sheet.ts';
 import { outlineDots } from '#src/town/outline.ts';
-import { boxOn, WalkingFigure } from '#src/town/walking.tsx';
+import { boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
 import { WALKERS } from '#src/town/look.ts';
-import { useElapsed, type Cheering } from '#src/town/cheers.ts';
-import { hop } from '#src/town/Cheer.tsx';
+import type { Cheering } from '#src/town/cheers.ts';
 import { useLookIndex } from '#src/town/look.ts';
+import type { Sprite } from '#src/town/cover.ts';
+import { Figures } from '#src/town/figures.tsx';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
 /** Metres between the two feet frames. */
 const STRIDE = 0.16;
 
+/** Everyone in the office, the founder among them, back to front on one canvas (figures.tsx), each hidden where the room stands nearer. */
 export function People({
   drawn,
   founder,
@@ -37,21 +39,24 @@ export function People({
   cheers: Cheering;
 }) {
   const movers = useMovers(crowd);
-  const font = nameSize(scale);
+  const { me, sprite: mine } = useFounderSprite(founder, drawn.ground);
   const items = [
     ...drawn.cast.figures
       .filter((f) => !movers.has(f.person.key))
-      .map((f) => ({
-        z: f.z,
-        el: <Drawing key={f.person.key} figure={f} cheer={cheers.get(f.person.key)} />,
-      })),
-    ...[...movers].map(([key, m]) => ({
-      z: m.at[1],
-      el: <Walking key={key} drawn={drawn} mover={m} label={{ text: m.name, size: font, halo: font * HALO }} />,
-    })),
+      .map((f) => ({ z: f.z, sprite: figureSprite(f, cheers.get(f.person.key)) })),
+    ...[...movers].map(([key, m]) => ({ z: m.at[1], sprite: moverSprite(drawn, key, m) })),
   ].sort((a, b) => a.z - b.z);
-  // Those up to `behind` are behind the founder. One list, each keyed, so nobody is drawn anew as the founder walks past.
-  const behind = useFounder(founder, (me) => (me ? items.filter((i) => i.z <= me.at[1]).length : 0));
+  // Those up to `behind` are behind the founder.
+  const behind = me ? items.filter((i) => i.z <= me.at[1]).length : 0;
+  const sprites = [...items.slice(0, behind).map((i) => i.sprite), ...(mine ? [mine] : []), ...items.slice(behind).map((i) => i.sprite)];
+  return <Figures sprites={sprites} cover={drawn.cover} w={drawn.w} h={drawn.h} scale={scale} />;
+}
+
+/** The names under the people and the desks, over everyone, so nobody standing by a desk hides its name; and each walker's under its
+ *  feet. */
+export function Names({ drawn, crowd, scale }: { drawn: Drawn; crowd: Crowd; scale: number }) {
+  const movers = useMovers(crowd);
+  const font = nameSize(scale);
   const { hire, mine } = drawn.cast;
   const labels = [
     ...drawn.cast.names
@@ -67,30 +72,39 @@ export function People({
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),
     ...(mine ? [{ item: { key: 'you', fill: NAME_INK }, x: mine.name[0], y: mine.name[1], text: 'You' }] : []),
   ];
-  const names = lineUp(labels, font, (t) => textWidth(t, font)).map((l) => (
-    <Label key={l.item.key} x={l.x} y={l.y} font={font} text={l.text} fill={l.item.fill} />
-  ));
-  // The names over everyone, so nobody standing by a desk hides its name.
   return [
-    ...items.slice(0, behind).map((i) => i.el),
-    <FounderDrawing key="founder" founder={founder} ground={drawn.ground} />,
-    ...items.slice(behind).map((i) => i.el),
-    ...names,
+    ...[...movers].map(([key, m]) => (
+      <WalkerName key={`walk:${key}`} ground={drawn.ground} at={m.at} text={m.name} size={font} halo={font * HALO} />
+    )),
+    ...lineUp(labels, font, (t) => textWidth(t, font)).map((l) => (
+      <Label key={l.item.key} x={l.x} y={l.y} font={font} text={l.text} fill={l.item.fill} />
+    )),
   ];
 }
 
-function Walking({ drawn, mover: m, label }: { drawn: Drawn; mover: Mover; label: { text: string; size: number; halo: number } }) {
-  return (
-    <WalkingFigure
-      ground={drawn.ground}
-      sheet={WALKERS}
-      at={m.at}
-      col={walkColumn(m.facing, m.walked / STRIDE)}
-      row={m.row}
-      flip={m.facing === 'right'}
-      label={label}
-    />
-  );
+/** One walking to a new place, in its frame of the walking sheet. */
+const moverSprite = (drawn: Drawn, key: string, m: Mover) =>
+  walkerSprite(key, drawn.ground, {
+    sheet: WALKERS,
+    at: m.at,
+    col: walkColumn(m.facing, m.walked / STRIDE),
+    row: m.row,
+    flip: m.facing === 'right',
+  });
+
+/** A placed person in its cell of the people sheet, sitting or standing still, down to its `cut`; hopping from `cheer` while it cheers,
+ *  its chair staying put. */
+function figureSprite({ person, box, col, row, cut, rule }: Figure, cheer?: number): Sprite {
+  const [cw, ch] = SHEET.cell;
+  return {
+    key: person.key,
+    url: PEOPLE_SHEET,
+    cell: { x: col * cw, y: row * ch, w: cw, h: ch },
+    box,
+    shown: cut === undefined ? undefined : cut - box.y,
+    hop: cheer,
+    rule,
+  };
 }
 
 /** The bubbles over those waiting for the founder, once they sit. */
@@ -157,24 +171,6 @@ export function Label({ x, y, font, text, fill = NAME_INK }: { x: number; y: num
     >
       {text}
     </text>
-  );
-}
-
-/** A person at the screen's own resolution (smoothly scaled, never snapped to the room's pixels), sitting still, then the room's nearer
- *  pixels over it; while it cheers (`cheer`: when that began) it hops, its chair staying put. */
-function Drawing({ figure: { box, col, row, front, cut }, cheer }: { figure: Figure; cheer?: number }) {
-  const [cw, ch] = SHEET.cell;
-  const shown = cut === undefined ? box.h : Math.max(0, Math.min(box.h, cut - box.y));
-  const skip = useElapsed(cheer);
-  return (
-    <g className="pointer-events-none">
-      <g style={cheer ? hop(skip) : undefined}>
-        <svg x={box.x} y={box.y} width={box.w} height={shown} viewBox={`${col * cw} ${row * ch} ${cw} ${(ch * shown) / box.h}`}>
-          <image href={PEOPLE_SHEET} width={SHEET.size[0]} height={SHEET.size[1]} />
-        </svg>
-      </g>
-      {front && <image href={front.url} x={front.x} y={front.y} width={front.w} height={front.h} style={PIXEL} />}
-    </g>
   );
 }
 

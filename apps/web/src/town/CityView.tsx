@@ -15,7 +15,8 @@ import { CityCanvas } from '#src/town/CityCanvas.tsx';
 import { Find } from '#src/town/Find.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 import type { Found } from '#src/town/find.ts';
-import { FounderDrawing, useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
+import { FounderName, useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
+import { FounderFigure } from '#src/town/figures.tsx';
 import type { House } from '#src/town/model.ts';
 import { THROUGH } from '#src/town/palette.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
@@ -153,7 +154,7 @@ export function CityView({
   return (
     <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden">
       <Placed camera={camera}>
-        <CityCanvas town={town} drawn={drawn} founder={founder} door={way && doorway ? doorway : null} scale={scale} />
+        <CityCanvas town={town} drawn={drawn} door={way && doorway ? doorway : null} scale={scale} />
         <svg
           width={drawn.w * scale}
           height={drawn.h * scale}
@@ -192,9 +193,13 @@ export function CityView({
             />
           )}
           <Signs doors={places} signs={{ ...signs, [SITE]: SITE_SIGN }} boxes={drawn.boxes} scale={scale} onPick={pick} />
-          <FounderDrawing founder={founder} ground={walk} label={scale < 1 ? undefined : 'You'} />
-          {scale < 1 && <YouTag founder={founder} ground={walk} scale={scale} />}
+          {scale < 1 ? (
+            <YouTag founder={founder} ground={walk} scale={scale} />
+          ) : (
+            <FounderName founder={founder} ground={walk} text="You" />
+          )}
         </svg>
+        <FounderFigure founder={founder} ground={walk} cover={town.cover} fresh={drawn} w={drawn.w} h={drawn.h} scale={scale} />
         <MyLook founder={founder} ground={walk} scale={scale} />
       </Placed>
       <Find

@@ -1,12 +1,12 @@
 // What the founder walks on in a drawn room, an office or the city: the room's footprints as a walk grid, and the camera's sums both ways.
 import { Vector3 } from 'three';
 import type { Ground } from '#src/town/founder.tsx';
-import { DOOR, WALLS, type Room } from '#src/town/room.ts';
+import type { Room } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import type { Picture } from '#src/town/shade.ts';
 import { middleOf, squareAt, squaresFrom, stepsInto } from '#src/town/squares.ts';
 import { floorOf, squaresOf, type Floor, type Grid, type Rect, type Spot } from '#src/town/walk.ts';
-import { FLAT, SCALE } from '#src/town/people.ts';
+import { SCALE } from '#src/town/people.ts';
 import { PERSON_PX } from '#src/town/view.ts';
 
 /** `speed` in metres a second and `stride` between the two feet frames; `grid` the walk grid's step and margins (an office's when left out);
@@ -27,10 +27,6 @@ export function groundOf(
   };
   return {
     pic,
-    // A door swings away from the picture's pixels of it (door.tsx), so those never cover the founder walking through it.
-    under: frame.meta.map((m) => FLAT.has(m.kind) || m.tag?.split(':')[0] === DOOR),
-    tags: frame.meta.map((m) => m.tag),
-    walls: frame.meta.map((m) => m.part === WALLS),
     floor: walk.floor ?? floorOf(room.w, room.d, frame.solid, walk.grid),
     entry: room.entry,
     speed: walk.speed,
