@@ -4,7 +4,7 @@
 // the nearby window (NearWindow.tsx); on the empty desk hires. The town's bar names the office, whose menu picks its layout (RoomMenu.tsx,
 // layout.ts). Targets.tsx lays these over the picture; Marks.tsx, monitors.tsx. The door opens when walked
 // into or clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
@@ -81,7 +81,7 @@ export function Inside({
   const office = useOffice(useSteady(house), useToDesks(crowd), density, layout);
   // The camera stands across from the founder: drawn from the place nearest it, the one by the door before the founder is in.
   const [stop, setStop] = useState<number | null>(null);
-  const drawn = office.at(stop ?? office.start);
+  const drawn = useSyncExternalStore(office.subscribe, () => office.shown(stop ?? office.start));
   usePlaced(crowd, drawn.stage);
   const { zoom, step } = useOfficeZoom(pane);
   // An example office fills its pane, to see whole; a team's is drawn at one size whatever the pane.
@@ -102,6 +102,7 @@ export function Inside({
   const scale = fit * zoom * (demo && lit ? FOCUS : 1);
   const focus: [number, number] | null = demo && lit ? [lit.x + lit.w / 2, lit.y + lit.h / 2] : null;
   if (now !== stop) setStop(now);
+  useEffect(() => office.go(now), [office, now]);
   // Come in by the door, the founder faces into the room while it swings shut.
   useEffect(() => {
     if (cameIn) founder.turn('up');

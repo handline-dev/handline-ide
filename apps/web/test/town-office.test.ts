@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { topsOf, touches } from '#src/town/office.ts';
+import { boxAround, topsOf, touches } from '#src/town/office.ts';
 import type { Picture } from '#src/town/shade.ts';
 import { onSquares } from '#src/town/ground.ts';
 import type { Room } from '#src/town/room.ts';
@@ -27,6 +27,16 @@ describe('the front wall layer', () => {
     // Partly off the picture: only its columns on the picture count.
     expect(touches(top, { x: -3, y: 0, w: 4, h: 8 })).toBe(true);
     expect(touches(top, { x: 4.5, y: 0, w: 9, h: 8 })).toBe(false);
+  });
+
+  it('reads back only the box round the wall: every corner of its blocks as projected, a pixel more each way', () => {
+    const blocks: Room['blocks'] = [
+      { from: [0, 0, 5], to: [2, 1, 5.1], kind: 'wall' },
+      { from: [3, 0, 5], to: [4, 1, 5.1], kind: 'wall' },
+    ];
+    // A flat stand-in camera: x to the right, y up the picture, z down it.
+    const toPixel = (x: number, y: number, z: number): [number, number] => [10 * x, 10 * z - 10 * y];
+    expect(boxAround(blocks, toPixel)).toEqual({ x: -1, y: 39, w: 42, h: 13 });
   });
 });
 

@@ -65,6 +65,8 @@ export type Live = {
   draw: (view: View) => void;
   /** Reads an area of the last drawing, in picture pixels, into `pic`: its colours, object ids and depths. */
   read: (area: Box, pic: Picture) => void;
+  /** As read, without waiting for the graphics card: the page goes on while it finishes and hands the pixels back. */
+  readSoon: (area: Box, pic: Picture) => Promise<void>;
   /** The pixels, picture rows top-down, of a picture drawn under this one that its objects join, taking no line against them. */
   join: (mask: Uint8Array) => void;
   dispose: () => void;
@@ -83,6 +85,31 @@ export function rendererOf(w: number, h: number, canvas?: HTMLCanvasElement): TH
 }
 
 const QUAD = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+/** The pixels `area` takes in of a picture `w` by `h`, clipped to it: its corner, size, GL row (rows run bottom-up there) and buffers for
+ *  its colours and info. */
+function spanOf(area: Box, w: number, h: number) {
+  const [x0, y0] = [Math.max(0, Math.floor(area.x)), Math.max(0, Math.floor(area.y))];
+  const [x1, y1] = [Math.min(w, Math.ceil(area.x + area.w)), Math.min(h, Math.ceil(area.y + area.h))];
+  const [aw, ah] = [Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
+  return { x0, y0, aw, ah, gy: h - y1, colour: new Uint8Array(aw * ah * 4), info: new Float32Array(aw * ah * 4) };
+}
+
+/** Lays an area read back into `pic`. */
+function fill({ x0, y0, aw, ah, colour, info }: ReturnType<typeof spanOf>, pic: Picture) {
+  for (let r = 0; r < ah; r++) {
+    const row = (ah - 1 - r) * aw * 4;
+    const at = (y0 + r) * pic.w + x0;
+    // A row's colours in one copy: one per pixel is most of a drawing's time.
+    pic.rgba.set(colour.subarray(row, row + aw * 4), at * 4);
+    for (let c = 0; c < aw; c++) {
+      const g = row + c * 4;
+      const id = Math.round(info[g]);
+      pic.id[at + c] = id;
+      pic.depth[at + c] = id ? info[g + 1] : 1e9;
+    }
+  }
+}
 
 /** `room` drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift` (view.ts), shown on the renderer's canvas
  *  when `show`. */
@@ -131,28 +158,27 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
   flat.add(quad);
   const still = new THREE.OrthographicCamera();
 
-  /** Reads one area of the last drawing into `pic`; GL rows run bottom-up. */
+  /** Reads one area of the last drawing into `pic`. */
   const read = (area: Box, pic: Picture) => {
-    const [x0, y0] = [Math.max(0, Math.floor(area.x)), Math.max(0, Math.floor(area.y))];
-    const [x1, y1] = [Math.min(w, Math.ceil(area.x + area.w)), Math.min(h, Math.ceil(area.y + area.h))];
-    const [aw, ah] = [x1 - x0, y1 - y0];
-    if (aw <= 0 || ah <= 0) return;
-    const colour = new Uint8Array(aw * ah * 4);
-    renderer.readRenderTargetPixels(targets.shaded, x0, h - y1, aw, ah, colour);
-    const info = new Float32Array(aw * ah * 4);
-    renderer.readRenderTargetPixels(targets.info, x0, h - y1, aw, ah, info);
-    for (let r = 0; r < ah; r++) {
-      for (let c = 0; c < aw; c++) {
-        const g = ((ah - 1 - r) * aw + c) * 4;
-        const i = (y0 + r) * w + x0 + c;
-        const id = Math.round(info[g]);
-        pic.id[i] = id;
-        pic.depth[i] = id ? info[g + 1] : 1e9;
-        pic.rgba.set(colour.subarray(g, g + 4), i * 4);
-      }
-    }
+    const a = spanOf(area, w, h);
+    if (!a.aw || !a.ah) return;
+    renderer.readRenderTargetPixels(targets.shaded, a.x0, a.gy, a.aw, a.ah, a.colour);
+    renderer.readRenderTargetPixels(targets.info, a.x0, a.gy, a.aw, a.ah, a.info);
+    fill(a, pic);
   };
-
+  const readSoon = async (area: Box, pic: Picture) => {
+    const a = spanOf(area, w, h);
+    if (!a.aw || !a.ah) return;
+    const reads = [
+      renderer.readRenderTargetPixelsAsync(targets.shaded, a.x0, a.gy, a.aw, a.ah, a.colour),
+      renderer.readRenderTargetPixelsAsync(targets.info, a.x0, a.gy, a.aw, a.ah, a.info),
+    ];
+    // three leaves its pixel buffer bound while it waits, and a read at once (another office's first drawing) would read nothing.
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    await Promise.all(reads);
+    fill(a, pic);
+  };
   const join = (mask: Uint8Array) => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) joined[((h - 1 - y) * w + x) * 4] = mask[y * w + x] ? 255 : 0;
     tJoined.needsUpdate = true;
@@ -193,5 +219,5 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     copy.dispose();
     quad.geometry.dispose();
   };
-  return { meta: built.meta, draw, read, join, dispose };
+  return { meta: built.meta, draw, read, readSoon, join, dispose };
 }
