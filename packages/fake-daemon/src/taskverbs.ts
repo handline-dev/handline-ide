@@ -43,7 +43,7 @@ export class TaskVerbs extends TaskComments {
     this.change(t, { turns: [...(t.turns ?? []), turn], acting: FOUNDER, turnLog: log });
   }
   /** The founder's comment while their turn is on top passes it (docs/design/turns.md), unless the task is Ready for them: then it is a
-   * question to its assignee and the turn stays for OK or Redo. A comment with turn human puts the founder on top. */
+   * question to its assignee and the turn stays for Approve or Send back. A comment with turn human puts the founder on top. */
   override comment(p: Record<string, unknown>, op: 'add' | 'edit' | 'delete', person: string, agent = false): number {
     if (op === 'add' && p.turn !== undefined && p.turn !== 'human')
       throw new TaskFailure('refused', 'the fake daemon hands turns to human only');
@@ -58,7 +58,7 @@ export class TaskVerbs extends TaskComments {
     const t = this.find(p.task);
     const top = t.turns?.at(-1);
     if (top?.agent !== FOUNDER) throw new TaskFailure('refused', `task ${t.id} is not the founder's turn`);
-    if (t.review?.ready) throw new TaskFailure('refused', `T${t.id} is Ready for you: answer it with OK, merge or Redo`);
+    if (t.review?.ready) throw new TaskFailure('refused', `T${t.id} is Ready for you: answer it with Approve or Send back`);
     const log = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${top.by}`, text: '', turn: 'pop' as const }];
     const back = this.openerAsked(t) && t.turns!.length === 1 ? t.to : top.by; // a draft goes back to no one: its opener is told
     this.change(t, { turns: t.turns!.slice(0, -1), acting: back, turnLog: log });

@@ -15,7 +15,8 @@ export const REVIEW_WORKS: ReviewWork[] = ['contract', 'screen', 'daemon', 'docs
 type Rung = { level: ReviewLevel; record: { task: number; ok_first: boolean; at: string }[] };
 
 /** The headings the daemon's launch prompt puts over an agent's lessons and a person's (db.Section), counted in their bytes. */
-const LESSONS_HEADING = "# What you learned (your lessons)\nFrom the founder's Redo notes. Apply them to every task.";
+const LESSONS_HEADING =
+  "# What you learned (your lessons)\nFrom the founder's notes when they sent your work back. Apply them to every task.";
 const FOUNDER_HEADING =
   "# The founder's preferences\nWhat the founder said they want, kept by the agents who work for them. Follow them on every task.";
 

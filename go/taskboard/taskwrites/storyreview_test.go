@@ -127,7 +127,7 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 		errText(as("", "task.turn.pop", `"task":1,"outcome":"pass",`)),
 		errText(as("", "task.comment.add", fmt.Sprintf(`"task":1,"text":"ask the lander","turn":%q,`, lander))),
 	} {
-		if refused != "T1 is Ready for you: answer it with OK, merge or Redo" {
+		if refused != "T1 is Ready for you: answer it with Approve or Send back" {
 			t.Fatalf("%q", refused)
 		}
 	}
@@ -141,7 +141,7 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 		t.Fatal("a redo with no note")
 	}
 
-	if got := said(as("", "task.redo", `"task":1,"note":"the badge overlaps on the phone",`)); got != "T1 sent back to gp/worker: Redo 1" {
+	if got := said(as("", "task.redo", `"task":1,"note":"the badge overlaps on the phone",`)); got != "T1 sent back to gp/worker (1×)" {
 		t.Fatalf("%q", named(d, got))
 	}
 	if r = review(); r.Ready || r.Redo != 1 {
@@ -156,21 +156,21 @@ func TestAStorysSubTaskWaitsForTheFoundersOKBeforeItGoesToLand(t *testing.T) {
 	if got := errText(as(k("gp"), "task.handoff", fmt.Sprintf(`"task":1,"to":%q,"note":"ship it",`, lander))); !strings.Contains(got, "who works it, finishes it") {
 		t.Fatal("the lead skipped the founder")
 	}
-	if count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/worker' AND body LIKE 'T1 대표님 Redo 1 (댓글 %): the badge overlaps on the phone%First keep one lesson%hl lesson add \"<the lesson>\" --task T1%'") != 1 {
+	if count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/worker' AND body LIKE 'T1 sent back by the founder, 1× (comment %): the badge overlaps on the phone%First keep one lesson%hl lesson add \"<the lesson>\" --task T1%'") != 1 {
 		t.Fatal("the worker is not told the redo")
 	}
 
 	if got := said(hand(1, lander, "fixed the badge")); !strings.HasPrefix(got, "T1 is Ready for the founder") {
 		t.Fatalf("after a redo the finish is Ready again: %q", got)
 	}
-	if got := said(as("", "task.ok", `"task":1,`)); named(d, got) != "T1 is OK: handed to gp/lander to merge" {
+	if got := said(as("", "task.ok", `"task":1,`)); named(d, got) != "T1 is approved: handed to gp/lander to merge" {
 		t.Fatalf("%q", named(d, got))
 	}
 	if r = review(); r.Ready || !r.OK || r.Redo != 1 {
 		t.Fatalf("%+v", r)
 	}
 	if count(t, d, "SELECT COUNT(*) FROM tasks WHERE id = 1 AND owner = 'gp/lander'") != 1 ||
-		count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/lander' AND body LIKE '%OK, merge (the founder). fixed the badge%'") != 1 {
+		count(t, d, "SELECT COUNT(*) FROM requests WHERE target = 'gp/lander' AND body LIKE '%Approved (the founder). fixed the badge%'") != 1 {
 		t.Fatal("OK hands the task to the land_by agent with the result")
 	}
 	if count(t, d, "SELECT COUNT(*) FROM task_turns WHERE task_id = 1") != 0 {
@@ -235,13 +235,13 @@ func TestWithTheReviewFlowAFinishOfTheFoundersWorkIsReady(t *testing.T) {
 	if got := hand(3); !strings.HasPrefix(got, "T3 is Ready for the founder") {
 		t.Fatalf("a task below the founder's request: %q", got)
 	}
-	if got := named(d, as("", "task.ok", `"task":3,`)["result"].(map[string]any)["said"].(string)); got != "T3 is OK: handed to gp/lander to merge" {
+	if got := named(d, as("", "task.ok", `"task":3,`)["result"].(map[string]any)["said"].(string)); got != "T3 is approved: handed to gp/lander to merge" {
 		t.Fatalf("%q", got)
 	}
 	if got := hand(1); !strings.HasPrefix(got, "T1 is Ready for the founder") {
 		t.Fatalf("the founder's own request: %q", got)
 	}
-	if got := named(d, as("", "task.redo", `"task":1,"note":"not yet",`)["result"].(map[string]any)["said"].(string)); got != "T1 sent back to gp/worker: Redo 1" {
+	if got := named(d, as("", "task.redo", `"task":1,"note":"not yet",`)["result"].(map[string]any)["said"].(string)); got != "T1 sent back to gp/worker (1×)" {
 		t.Fatalf("%q", got)
 	}
 	if got := hand(4); !strings.HasPrefix(got, "T4 handed to gp/lander") {

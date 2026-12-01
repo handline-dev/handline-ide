@@ -16,7 +16,7 @@ import (
 func okEvidence(p map[string]any, by string) (int64, error) {
 	_, given := p["comment"]
 	if by != actor.OwnerKey && actor.IsPerson(by) {
-		return 0, refusal("OK, merge is the founder's")
+		return 0, refusal("Approve is the founder's")
 	}
 	if by == actor.OwnerKey {
 		if given {
@@ -25,7 +25,7 @@ func okEvidence(p map[string]any, by string) (int64, error) {
 		return 0, nil
 	}
 	if !given {
-		return 0, refusal("OK, merge is the founder's: an agent records it only from their comment (--comment <id>)")
+		return 0, refusal("Approve is the founder's: an agent records it only from their comment (--comment <id>)")
 	}
 	n, ok := rpc.AsInt(p["comment"])
 	if !ok || n <= 0 {
@@ -46,7 +46,7 @@ func readyFromComment(tx *sql.Tx, tid int64, by string, mid int64) (*db.Review, 
 		return nil, err
 	}
 	if r == nil || !r.Ready {
-		return nil, refusal(fmt.Sprintf("T%d is not Ready: only the founder's comment on a Ready task can be taken as their OK", tid))
+		return nil, refusal(fmt.Sprintf("T%d is not Ready: only the founder's comment on a Ready task can be taken as their approval", tid))
 	}
 	if by != t.Owner && by != r.By {
 		return nil, refusal(fmt.Sprintf("T%d is not yours: only the agent that made it Ready records the founder's OK", tid))
@@ -56,10 +56,10 @@ func readyFromComment(tx *sql.Tx, tid int64, by string, mid int64) (*db.Review, 
 		return nil, err
 	}
 	if author != actor.OwnerKey {
-		return nil, refusal(fmt.Sprintf("comment %d is not the founder's: only their own comment is their OK", mid))
+		return nil, refusal(fmt.Sprintf("comment %d is not the founder's: only their own comment is their approval", mid))
 	}
 	if mid <= r.Comment {
-		return nil, refusal(fmt.Sprintf("comment %d came before T%d was Ready: only a comment on this result is their OK", mid, tid))
+		return nil, refusal(fmt.Sprintf("comment %d came before T%d was Ready: only a comment on this result is their approval", mid, tid))
 	}
 	return r, nil
 }

@@ -199,7 +199,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 						err = db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0, append(kv, changeFields(screen.change.ID, screen.change.Tip)...)...)
 					}
 					if err == nil {
-						h, asked, err = handOff(tx, tell, tid, me, landBy, fmt.Sprintf("OK without the founder (%s). %s", why, said), agents, false)
+						h, asked, err = handOff(tx, tell, tid, me, landBy, fmt.Sprintf("Approved without the founder (%s). %s", why, said), agents, false)
 					}
 				default:
 					if h, asked, err = pushTurn(tx, tell, tid, me, actor.OwnerKey, said, comment, "", ""); err == nil && landBy != "" && asked.OK && !asked.Reask {
@@ -231,15 +231,15 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return accepted(fmt.Sprintf("T%d: %s", tid, msg), nil), nil
 			}
 			if skip {
-				msg = fmt.Sprintf("T%d goes to %s without the founder (your review level is %s); the founder can still Redo it", tid, addr.Ref(landBy), level)
+				msg = fmt.Sprintf("T%d goes to %s without the founder (your review level is %s); the founder can still send it back", tid, addr.Ref(landBy), level)
 				return accepted(msg, nil), nil
 			}
 			if auto {
-				msg = fmt.Sprintf("T%d goes to %s with an automatic OK (%s); the founder can still Redo it", tid, addr.Ref(landBy), autoWhy(screen))
+				msg = fmt.Sprintf("T%d goes to %s with an automatic approval (%s); the founder can still send it back", tid, addr.Ref(landBy), autoWhy(screen))
 				return accepted(msg, nil), nil
 			}
 			if landBy != "" {
-				msg = fmt.Sprintf("T%d is Ready for the founder (comment %d): \"OK, merge\" hands it to %s, \"Redo\" sends it back to you", tid, comment, addr.Ref(landBy))
+				msg = fmt.Sprintf("T%d is Ready for the founder (comment %d): \"Approve\" hands it to %s, \"Send back\" returns it to you", tid, comment, addr.Ref(landBy))
 				if notAuto != "" {
 					msg += "; it waits for them: " + notAuto
 				}

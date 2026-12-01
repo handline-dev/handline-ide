@@ -55,7 +55,7 @@ var usages = map[string][2]string{
 	"task done":  {`hl task done T<n> "<evidence>" [--request <msg>] [--repo PATH] [--commit SHA] [--shot FILE]`, `hl task done T12 "PR #400 (sha 1a2b3c4), tests green"`},
 	"task handoff": {`hl task handoff T<n> <agent> "<note>" [--file PATH] [--attach FILE] [--checked "<lessons the fresh check kept>" --misses "<what it found>" --tests pass|fail] [--fresh-eyes FILE] (gives the task away; the founder's decision is hl task comment T<n> add "..." --turn human;` +
 		` a story's sub-task or a screen change handed to the land_by agent waits for the founder's OK first, the note and --attach files, pictures or an MP4/MOV video with a same-named picture as its poster, its result;` +
-		` a fix to a screen with --attach before.png --attach after.png and --fresh-eyes FILE, the fresh-eyes answer verbatim, goes on with an automatic OK)`, `hl task handoff T12 builder "the parser half is yours"`},
+		` a fix to a screen with --attach before.png --attach after.png and --fresh-eyes FILE, the fresh-eyes answer verbatim, goes on with an automatic approval)`, `hl task handoff T12 builder "the parser half is yours"`},
 	"task turn": {`hl task turn ... is gone: hl task comment T<n> add "<text>" --turn <agent|human> [--done "<evidence>"]`,
 		`hl task comment T12 add "Ship to beta now, or after the fix? I recommend now." --turn human`},
 	"task pass": {`hl task pass T<n> ["<note>"] (your turn is done; the task goes back to the one below)`, `hl task pass T12 "reviewed: fine"`},
@@ -76,7 +76,7 @@ var usages = map[string][2]string{
 	"task queue":       {`hl task queue T<n> [T<m> ...]`, `hl task queue T12`},
 	"task draft":       {`hl task draft T<n> [T<m> ...]`, `hl task draft T12`},
 	"task plan":        {`hl task plan T<n> (--file PATH | --ok | --not-ok)`, `hl task plan T12 --file plan.md`},                                                                               // local-ref-ok: the usage example
-	"task ok":          {`hl task ok T<n> --comment <id> (on a Ready task you finished: records the founder's OK, merge from their comment that approves it)`, `hl task ok T12 --comment 345`}, // local-ref-ok: the usage example
+	"task ok":          {`hl task ok T<n> --comment <id> (on a Ready task you finished: records the founder's approval from their comment)`, `hl task ok T12 --comment 345`}, // local-ref-ok: the usage example
 	"task merge":       {`hl task merge T<n> T<m> [...]`, `hl task merge T12 T13`},
 	"hook":             {`hl hook <event>`, `hl hook Stop`},
 	"propose":          {`hl propose <add|retire|rename|team|context|settings|rules|sandbox|schedule|bundle|run|list|withdraw> ...`, `hl propose settings web effort=high --why "its reviews miss bugs"`},

@@ -873,7 +873,7 @@
                 },
                 "land_by": {
                  "type": "string",
-                 "description": "The land_by agent \"OK, merge\" hands it to (task.ok)."
+                 "description": "The land_by agent \"Approve\" hands it to (task.ok)."
                 },
                 "comment": {
                  "type": "integer",
@@ -1358,7 +1358,7 @@
            },
            "land_by": {
             "type": "string",
-            "description": "The land_by agent \"OK, merge\" hands it to (task.ok)."
+            "description": "The land_by agent \"Approve\" hands it to (task.ok)."
            },
            "comment": {
             "type": "integer",
@@ -1406,7 +1406,7 @@
           "type": "null"
          }
         ],
-        "description": "How a story's sub-task (one opened as a draft) stands with the founder: when its assignee finishes it, by handing it to its workspace's land_by agent, it is Ready for the founder instead (a task_ready event); OK and Redo are task_verdict events. null when it was never Ready."
+        "description": "How a story's sub-task (one opened as a draft) stands with the founder: when its assignee finishes it, by handing it to its workspace's land_by agent, it is Ready for the founder instead (a task_ready event); Approve and Send back are task_verdict events. null when it was never Ready."
        }
       },
       "required": [
@@ -3746,7 +3746,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic OK; the daemon reads the change from the branch itself and adds the founder's request words."
+      "description": "A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words."
      }
     },
     {
@@ -3843,7 +3843,7 @@
      "$ref": "#/components/errors/bad_request"
     }
    ],
-   "description": "By the agent of the top turn or the founder. The turn comes off and the one below acts again: an agent gets the task at the front of its queue, with the note as a comment. A pass of a turn pushed with on_pass done closes the task with its evidence through the usual done gates instead; when a gate refuses (open children), the turn still comes off and the refusal is added to the note. While human is on top, the founder's comment on the task (task.comment.add) is a pass with the comment as its note, and the founder's give back is a pass with none. On a task Ready for the founder (TaskDetail.review.ready) neither passes: their give back is refused (\"T<n> is Ready for you: answer it with OK, merge or Redo\"), and their comment leaves the turn on and is told to the agent below it."
+   "description": "By the agent of the top turn or the founder. The turn comes off and the one below acts again: an agent gets the task at the front of its queue, with the note as a comment. A pass of a turn pushed with on_pass done closes the task with its evidence through the usual done gates instead; when a gate refuses (open children), the turn still comes off and the refusal is added to the note. While human is on top, the founder's comment on the task (task.comment.add) is a pass with the comment as its note, and the founder's give back is a pass with none. On a task Ready for the founder (TaskDetail.review.ready) neither passes: their give back is refused (\"T<n> is Ready for you: answer it with Approve or Send back\"), and their comment leaves the turn on and is told to the agent below it."
   },
   {
    "name": "task.done",
@@ -5671,7 +5671,7 @@
   },
   {
    "name": "task.ok",
-   "summary": "\"OK, merge\": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it. Its assignee, or the agent that made it Ready, records it so from the founder's comment it names (comment): the same verdict, which also keeps the agent (by) and the comment (evidence), and TaskDetail.review.ok_from shows it.",
+   "summary": "\"Approve\": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it. Its assignee, or the agent that made it Ready, records it so from the founder's comment it names (comment): the same verdict, which also keeps the agent (by) and the comment (evidence), and TaskDetail.review.ok_from shows it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -5686,7 +5686,7 @@
      "required": false,
      "schema": {
       "type": "integer",
-      "description": "The founder's comment on the task, written after its newest Ready, that the agent takes as their OK. An agent caller must give it; the founder gives none."
+      "description": "The founder's comment on the task, written after its newest Ready, that the agent takes as their approval. An agent caller must give it; the founder gives none."
      }
     },
     {
@@ -5707,7 +5707,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
-    "label": "OK, merge"
+    "label": "Approve"
    },
    "x-since": 1,
    "errors": [
@@ -5725,7 +5725,7 @@
   },
   {
    "name": "task.redo",
-   "summary": "\"Redo\": the founder sends a story's sub-task that is Ready back to its assignee with a note, kept as their comment; the agent is typed it at once. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again.",
+   "summary": "\"Send back\": the founder sends a story's sub-task that is Ready back to its assignee with a note, kept as their comment; the agent is typed it at once. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -5762,7 +5762,7 @@
    "x-write": true,
    "x-app-write": {
     "kind": "decided",
-    "label": "Redo"
+    "label": "Send back"
    },
    "x-since": 1,
    "errors": [
@@ -5880,7 +5880,7 @@
   },
   {
    "name": "lesson.add",
-   "summary": "An agent keeps one thing it learned (from a Redo, on task): its next sessions start with it in their launch prompt; with about founder, a preference of the founder's that every agent's next session starts with. Writes a `lesson` event on the task.",
+   "summary": "An agent keeps one thing it learned (from a Send back, on task): its next sessions start with it in their launch prompt; with about founder, a preference of the founder's that every agent's next session starts with. Writes a `lesson` event on the task.",
    "paramStructure": "by-name",
    "params": [
     {

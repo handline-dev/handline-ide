@@ -655,12 +655,12 @@ func planLines(t obj) []string {
 		line := ""
 		switch {
 		case r["ready"] == true:
-			line = fmt.Sprintf("Ready for the founder since %s (comment %d): OK, merge hands it to %s", stamp(r["at"]), num(r, "comment"), str(r, "land_by"))
+			line = fmt.Sprintf("Ready for the founder since %s (comment %d): Approve hands it to %s", stamp(r["at"]), num(r, "comment"), str(r, "land_by"))
 		case r["ok"] == true:
-			line = "OK by the founder: it goes to " + str(r, "land_by") + " to merge"
+			line = "Approved by the founder: it goes to " + str(r, "land_by") + " to merge"
 		}
 		if n := num(r, "redo"); n > 0 {
-			line = strings.TrimPrefix(fmt.Sprintf("%s; Redo %d", line, n), "; ")
+			line = strings.TrimPrefix(fmt.Sprintf("%s; sent back %d×", line, n), "; ")
 		}
 		if line != "" {
 			out = append(out, "", line)

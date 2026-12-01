@@ -62,7 +62,7 @@ func LiveLessons(q Q, agent string) ([]Lesson, error) {
 
 // LessonsSection is the launch prompt's part that carries an agent's own lessons, "" for none.
 func LessonsSection(lessons []Lesson) string {
-	return section("# What you learned (your lessons)\nFrom the founder's Redo notes. Apply them to every task.", lessons)
+	return section("# What you learned (your lessons)\nFrom the founder's notes when they sent your work back. Apply them to every task.", lessons)
 }
 
 // FounderSection is the launch prompt's part that carries the founder's lessons (rows whose agent is their key), "" for none.

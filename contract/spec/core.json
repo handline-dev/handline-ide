@@ -2450,14 +2450,14 @@
      },
      "review_flow": {
       "type": "boolean",
-      "description": "With it on, a task that serves the founder (in a founder request's tree, or the founder's own) is Ready for the founder when its assignee finishes it to its land_by agent, as a story's sub-task is; the founder's OK lands it and Redo sends it back. Off by default.",
+      "description": "With it on, a task that serves the founder (in a founder request's tree, or the founder's own) is Ready for the founder when its assignee finishes it to its land_by agent, as a story's sub-task is; the founder's Approve lands it and Send back returns it. Off by default.",
       "default": false
      },
      "screen_fix_lines": {
       "type": "integer",
       "minimum": 0,
       "default": 150,
-      "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic OK; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent."
+      "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent."
      },
      "usage_move_before_pct": {
       "type": "integer",
@@ -3020,7 +3020,7 @@
      },
      "review_flow": {
       "type": "boolean",
-      "description": "With it on, a task that serves the founder (in a founder request's tree, or the founder's own) is Ready for the founder when its assignee finishes it to its land_by agent, as a story's sub-task is; the founder's OK lands it and Redo sends it back. Off by default."
+      "description": "With it on, a task that serves the founder (in a founder request's tree, or the founder's own) is Ready for the founder when its assignee finishes it to its land_by agent, as a story's sub-task is; the founder's Approve lands it and Send back returns it. Off by default."
      },
      "screen_fix_lines": {
       "oneOf": [
@@ -3032,7 +3032,7 @@
         "type": "null"
        }
       ],
-      "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic OK; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. null removes the key (back to the default)."
+      "description": "How many lines a screen change may change and still be a fix: one that only edits existing non-test files of the apps and app packages, whose finish to its land_by agent carries a fresh-eyes record (the before and after pictures and the fresh-eyes answer), goes on with an automatic approval; any other screen change is Ready for the founder. 0 sends every screen change to the founder. Per agent. null removes the key (back to the default)."
      },
      "usage_move_before_pct": {
       "oneOf": [

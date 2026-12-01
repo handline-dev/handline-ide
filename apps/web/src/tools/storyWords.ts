@@ -25,6 +25,6 @@ export function wordOf(x: Task, sub: Sub | undefined, me: string, open: Set<numb
   const after = startsAfter(x, open);
   if (x.state !== 'done' && x.state !== 'discarded' && after.length)
     return { text: `Waiting on ${after.map((n) => `T${n}`).join(', ')}`, kind: 'waiting' };
-  if (x.state === 'doing' && sub?.review?.redo) return { text: `Working · Redo ${sub.review.redo}`, kind: 'other' };
+  if (x.state === 'doing' && sub?.review?.redo) return { text: `Working · sent back ${sub.review.redo}×`, kind: 'other' };
   return { text: look(x).word, kind: 'other' };
 }

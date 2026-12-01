@@ -123,12 +123,12 @@ tasks come to the founder is set per agent and kind of work (`agent.review_set`)
 1 in 5, or never. The kind is read from the files a task's commits change: contract (the contract, migrations, a store's
 schema), screen (`apps/`, `packages/`), docs (`docs/`, `*.md`, or only deletions) and daemon (the rest). Contract work
 always stays at every. After 10 first-look OKs in a row at a level the founder is offered the next level down; only the
-founder lowers a level, and a Redo puts every kind of that task back to every.
+founder lowers a level, and a Send back puts every kind of that task back to every.
 
 Screen work is not judged by levels. A finish handed to the land_by agent whose change has screen work waits for an OK,
 whoever asked for it. The daemon reads the change from the task's newest branch in the repo, against its merge base, and
 keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most `screen_fix_lines`
-lines, goes on with an automatic OK when the finish carries its fresh-eyes record: the before and after pictures as
+lines, goes on with an automatic approval when the finish carries its fresh-eyes record: the before and after pictures as
 files and the fresh-eyes answer verbatim (`hl task handoff ... --attach before.png --attach after.png --fresh-eyes FILE`).
 Anything else is Ready for the founder. An OK holds only for the change it was given for: a clean rebase keeps it, and a
 later change is judged as a fix over the change OK'd. A task with the founder's turn open is not handed to the land_by

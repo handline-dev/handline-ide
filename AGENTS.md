@@ -27,8 +27,8 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
   where both change) and runs the `ui-fresh-eyes` subagent with only those pictures, the request line, and whether a test app is running.
   When its answer matches the request, save it verbatim to a file and hand the task to its land_by agent with the pictures and
   that file (`hl task handoff T<own> <land_by> "<note>" --attach before.png --attach after.png --fresh-eyes answer.md`).
-  The daemon reads the change from your branch: a small edit of existing screen files goes on with an automatic OK, anything
-  else waits for the founder's OK, merge or Redo. An OK holds only for the change it was given for. Put the founder on the task
+  The daemon reads the change from your branch: a small edit of existing screen files goes on with an automatic approval, anything
+  else waits for the founder's Approve or Send back. An approval holds only for the change it was given for. Put the founder on the task
   (`--turn human`) only for a design choice (A/B) or when it misreads the screen twice.
 - On a task Ready for the founder, a comment of the founder's that approves it is answered with `hl task ok T<n> --comment <id>`; anything else they write there is a question to answer.
 - A task or a say can be refused; the refusal says why, and the policy behind

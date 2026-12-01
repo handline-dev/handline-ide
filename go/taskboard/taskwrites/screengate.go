@@ -194,7 +194,7 @@ func okNote(r *db.Review, evidence int64) string {
 		who = fmt.Sprintf("the founder's comment %d", evidence)
 	}
 	if r.Tip == "" {
-		return fmt.Sprintf("OK, merge (%s). ", who)
+		return fmt.Sprintf("Approved (%s). ", who)
 	}
-	return fmt.Sprintf("OK, merge (%s), at %s. ", who, shortID(r.Tip))
+	return fmt.Sprintf("Approved (%s), at %s. ", who, shortID(r.Tip))
 }

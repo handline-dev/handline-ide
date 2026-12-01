@@ -7,7 +7,7 @@
    "with": {
     "boss": "founder"
    },
-   "about": "A task that was never Ready has review null; OK and Redo of it are refused, a Redo with no note is bad_request (field note) and an agent's OK that names no comment of the founder's is refused.",
+   "about": "A task that was never Ready has review null; Approve and Send back of it are refused, a Send back with no note is bad_request (field note) and an agent's Approve that names no comment of the founder's is refused.",
    "steps": [
     {
      "send": {

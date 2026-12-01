@@ -71,7 +71,7 @@ func TestTheAssigneeRecordsTheFoundersOKFromTheirComment(t *testing.T) {
 		"json_extract(payload, '$.by') = %q AND json_extract(payload, '$.evidence') = %d", actor.OwnerKey, e.worker, yes)) != 1 {
 		t.Fatal("the verdict is not the founder's with the agent and the comment")
 	}
-	if count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM requests WHERE target = %q AND body LIKE '%%OK, merge (the founder''s comment %d), at %%'",
+	if count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM requests WHERE target = %q AND body LIKE '%%Approved (the founder''s comment %d), at %%'",
 		e.lander, yes)) != 1 {
 		t.Fatal("the lander is not told whose OK it is")
 	}

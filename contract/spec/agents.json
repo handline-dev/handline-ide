@@ -4062,7 +4062,7 @@
   },
   {
    "name": "agent.review_set",
-   "summary": "The founder sets how many of an agent's finished tasks of one kind of work come to them: every (the default), one_in_two, one_in_three, one_in_five (the others take an automatic OK and go to the land_by agent) or never (none, unless it must). contract work stays at every. Each change is kept with who and when; a Redo puts every kind of the task back to every by itself, and the daemon never lowers a level.",
+   "summary": "The founder sets how many of an agent's finished tasks of one kind of work come to them: every (the default), one_in_two, one_in_three, one_in_five (the others take an automatic approval and go to the land_by agent) or never (none, unless it must). contract work stays at every. Each change is kept with who and when; a Send back puts every kind of the task back to every by itself, and the daemon never lowers a level.",
    "paramStructure": "by-name",
    "params": [
     {

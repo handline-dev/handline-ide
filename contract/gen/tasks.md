@@ -39,8 +39,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.edit` | agent | yes | `task`, `owner?`, `reporter?`, `title?`, `body?`, `evidence?`, `time_box?`, `priority?`, `estimate?`, `blocked_by?`, `unblock?`, `parent?`, `no_parent?`, `add_tags?`, `remove_tags?`, `request_id`, `pr?`, `pr_repo?` | `Accepted` | `refused`, `not_found` |  | authored: edit |
 | `task.plan` | agent | yes | `task`, `text`, `request_id` | `Accepted & {version}` | `refused`, `not_found`, `bad_request` |  | decided: plan |
 | `task.plan_ok` | owner | yes | `task`, `ok?`, `version?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: plan OK |
-| `task.ok` | agent | yes | `task`, `comment?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: OK, merge |
-| `task.redo` | owner | yes | `task`, `note`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Redo |
+| `task.ok` | agent | yes | `task`, `comment?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Approve |
+| `task.redo` | owner | yes | `task`, `note`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Send back |
 | `task.plan_ask` | member | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for a plan |
 | `task.core_ask` | member | yes | `task`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for core logic |
 | `lesson.add` | agent (only agent) | yes | `text`, `task`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `not_found`, `bad_request` |  | not from the app |
@@ -82,7 +82,7 @@ Hand a task to another agent. Anyone may hand an open task on, not only its owne
 
 ### `task.turn.pop`
 
-End the top turn on a task: pass, or send it back with why. By the agent of the top turn or the founder. The turn comes off and the one below acts again: an agent gets the task at the front of its queue, with the note as a comment. A pass of a turn pushed with on_pass done closes the task with its evidence through the usual done gates instead; when a gate refuses (open children), the turn still comes off and the refusal is added to the note. While human is on top, the founder's comment on the task (task.comment.add) is a pass with the comment as its note, and the founder's give back is a pass with none. On a task Ready for the founder (TaskDetail.review.ready) neither passes: their give back is refused ("T<n> is Ready for you: answer it with OK, merge or Redo"), and their comment leaves the turn on and is told to the agent below it.
+End the top turn on a task: pass, or send it back with why. By the agent of the top turn or the founder. The turn comes off and the one below acts again: an agent gets the task at the front of its queue, with the note as a comment. A pass of a turn pushed with on_pass done closes the task with its evidence through the usual done gates instead; when a gate refuses (open children), the turn still comes off and the refusal is added to the note. While human is on top, the founder's comment on the task (task.comment.add) is a pass with the comment as its note, and the founder's give back is a pass with none. On a task Ready for the founder (TaskDetail.review.ready) neither passes: their give back is refused ("T<n> is Ready for you: answer it with Approve or Send back"), and their comment leaves the turn on and is told to the agent below it.
 
 ### `task.done`
 
@@ -186,11 +186,11 @@ The founder marks the task's plan as it stands OK, or with ok false takes that b
 
 ### `task.ok`
 
-"OK, merge": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it. Its assignee, or the agent that made it Ready, records it so from the founder's comment it names (comment): the same verdict, which also keeps the agent (by) and the comment (evidence), and TaskDetail.review.ok_from shows it. Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller with no comment, one that neither holds nor made the task Ready, a person other than the founder, and a comment that is not the founder's or came before the newest Ready.
+"Approve": the founder's verdict on a story's sub-task that is Ready. Their turn on it comes off and it is handed to the land_by agent it waited for (TaskDetail.review.land_by), with the agent's result as the note, as the agent's own handoff would have been. A task_verdict event (ok) records it. Its assignee, or the agent that made it Ready, records it so from the founder's comment it names (comment): the same verdict, which also keeps the agent (by) and the comment (evidence), and TaskDetail.review.ok_from shows it. Refused (`refused`): a task that is not Ready now (never finished, or already answered); an agent caller with no comment, one that neither holds nor made the task Ready, a person other than the founder, and a comment that is not the founder's or came before the newest Ready.
 
 ### `task.redo`
 
-"Redo": the founder sends a story's sub-task that is Ready back to its assignee with a note, kept as their comment; the agent is typed it at once. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again. Bad request (`bad_request`, field note): no note. Refused (`refused`): a task that is not Ready now; an agent caller (gate role).
+"Send back": the founder sends a story's sub-task that is Ready back to its assignee with a note, kept as their comment; the agent is typed it at once. A task_verdict event (redo) records it, and TaskDetail.review.redo counts them. The agent's next finish is Ready again. Bad request (`bad_request`, field note): no note. Refused (`refused`): a task that is not Ready now; an agent caller (gate role).
 
 ### `task.plan_ask`
 
@@ -202,7 +202,7 @@ Ask the task's assignee to write only its key function and that function's test,
 
 ### `lesson.add`
 
-An agent keeps one thing it learned (from a Redo, on task): its next sessions start with it in their launch prompt; with about founder, a preference of the founder's that every agent's next session starts with. Writes a `lesson` event on the task. Refused (`refused`) when the lessons would pass their 3 KB limit (the prompt section; the founder's have their own): merge similar ones first with lesson.merge; or when said is not the founder's. Not found: no such task.
+An agent keeps one thing it learned (from a Send back, on task): its next sessions start with it in their launch prompt; with about founder, a preference of the founder's that every agent's next session starts with. Writes a `lesson` event on the task. Refused (`refused`) when the lessons would pass their 3 KB limit (the prompt section; the founder's have their own): merge similar ones first with lesson.merge; or when said is not the founder's. Not found: no such task.
 
 ### `lesson.merge`
 

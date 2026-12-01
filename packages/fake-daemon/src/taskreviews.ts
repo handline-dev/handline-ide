@@ -9,7 +9,10 @@ export class TaskReviews extends TaskPlans {
     if (!Number.isInteger(p.task)) throw invalidParams('task is a task number', 'task');
     const t = this.find(p.task);
     if (!t.review?.ready || t.state === 'done' || t.state === 'discarded')
-      throw new TaskFailure('refused', `T${t.id} is not Ready for you: only a story's sub-task its assignee finished waits for OK or Redo`);
+      throw new TaskFailure(
+        'refused',
+        `T${t.id} is not Ready for you: only a story's sub-task its assignee finished waits for Approve or Send back`,
+      );
     return t as Row & { review: NonNullable<Row['review']> };
   }
 

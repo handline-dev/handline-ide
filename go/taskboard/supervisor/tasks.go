@@ -587,7 +587,7 @@ func (e *Env) TellCommentSkipping(q db.Q, tid, mid int64, by, what, text, to str
 			line += fmt.Sprintf("\nYour temp holds T%d and answers this; it is for you to know.", tid)
 		}
 		if ready && r.Agent == row.Acting {
-			line += fmt.Sprintf("\nT%d stays Ready for %s: answer in a comment; only their OK, merge or Redo moves it on", tid, who)
+			line += fmt.Sprintf("\nT%d stays Ready for %s: answer in a comment; only their Approve or Send back moves it on", tid, who)
 		}
 		rid := e.typeSay(q, r.Agent, line, "task comment")
 		e.linkCommentTell(q, mid, r.Agent, rid)

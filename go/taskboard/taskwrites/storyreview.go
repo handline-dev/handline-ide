@@ -28,7 +28,7 @@ func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool, s screenRea
 	if r, err := db.TaskReview(tx, tid); err != nil {
 		return "", err
 	} else if r != nil && r.Ready {
-		return "", refusal(fmt.Sprintf("T%d is Ready for the founder: it waits for their OK, merge or Redo", tid))
+		return "", refusal(fmt.Sprintf("T%d is Ready for the founder: it waits for their Approve or Send back", tid))
 	}
 	if actor.IsPerson(to) {
 		return "", nil
@@ -72,7 +72,7 @@ func readyNow(tx *sql.Tx, tid int64) (bool, error) {
 
 // readyRefusal is the founder's no to any answer of a Ready task but OK, merge or Redo.
 func readyRefusal(tid int64) string {
-	return fmt.Sprintf("T%d is Ready for you: answer it with OK, merge or Redo", tid)
+	return fmt.Sprintf("T%d is Ready for you: answer it with Approve or Send back", tid)
 }
 
 // readyTask is task tid's review, refused unless the task is Ready now and by may answer the founder's turn on it.
@@ -86,7 +86,7 @@ func readyTask(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 		return nil, err
 	}
 	if r == nil || !r.Ready {
-		return nil, refusal(fmt.Sprintf("T%d is not Ready for you: only a story's sub-task its assignee finished waits for OK or Redo", tid))
+		return nil, refusal(fmt.Sprintf("T%d is not Ready for you: only a story's sub-task its assignee finished waits for Approve or Send back", tid))
 	}
 	if why := turnRefusal(t, tid, by); why != "" {
 		return nil, refusal(why)
@@ -137,7 +137,7 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if !asked.OK { // all of it rolls back: the task stays Ready
 				return nil, refusal(asked.Msg)
 			}
-			return accepted(fmt.Sprintf("T%d is OK: handed to %s to merge", tid, addr.Ref(r.LandBy)), nil), nil
+			return accepted(fmt.Sprintf("T%d is approved: handed to %s to merge", tid, addr.Ref(r.LandBy)), nil), nil
 		})
 		if err != nil {
 			return nil, err
@@ -194,7 +194,7 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			if err := redoToEvery(tx, home, r.By, tid, me); err != nil {
 				return nil, err
 			}
-			told := fmt.Sprintf("T%d 대표님 Redo %d (댓글 %d): %s\n\nFirst keep one lesson from this note, what to do differently from now on: "+
+			told := fmt.Sprintf("T%d sent back by the founder, %d× (comment %d): %s\n\nFirst keep one lesson from this note, what to do differently from now on: "+
 				"`hl lesson add \"<the lesson>\" --task T%d`. Then work it again on your branch, and hand it to %s as before: it comes to the founder "+
 				"first again.", tid, r.Redo+1, comment, note, tid, addr.Ref(r.LandBy))
 			if skipped {
@@ -205,7 +205,7 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 					return nil, refusal(asked.Msg)
 				}
 				to = r.By
-				return accepted(fmt.Sprintf("T%d sent back to %s: Redo %d", tid, addr.Ref(r.By), r.Redo+1), map[string]any{"comment": comment}), nil
+				return accepted(fmt.Sprintf("T%d sent back to %s (%d×)", tid, addr.Ref(r.By), r.Redo+1), map[string]any{"comment": comment}), nil
 			}
 			if popped, err = popTurnTold(tx, home, tell, tid, me, db.TurnSendBack, note, comment, told); err != nil {
 				return nil, err
@@ -213,7 +213,7 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			if popped.Asked != nil && !popped.Asked.OK { // all of it rolls back: the task stays Ready
 				return nil, refusal(popped.Asked.Msg)
 			}
-			return accepted(fmt.Sprintf("T%d sent back to %s: Redo %d", tid, addr.Ref(popped.To), r.Redo+1), map[string]any{"comment": comment}), nil
+			return accepted(fmt.Sprintf("T%d sent back to %s (%d×)", tid, addr.Ref(popped.To), r.Redo+1), map[string]any{"comment": comment}), nil
 		})
 		if err != nil {
 			return nil, err

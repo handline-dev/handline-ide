@@ -201,7 +201,7 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 	e.back(1)
 	e.edit("apps/web/src/a.tsx", 20, 21, "color")
 	e.commit(1)
-	if got := e.finish(1, true); !strings.Contains(got, "with an automatic OK (a fix to a screen, 2 lines of at most 150") {
+	if got := e.finish(1, true); !strings.Contains(got, "with an automatic approval (a fix to a screen, 2 lines of at most 150") {
 		t.Fatalf("a small fix with its record: %q", got)
 	}
 	r = e.review(1)

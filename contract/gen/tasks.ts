@@ -197,7 +197,7 @@ export type TaskDetail = Task & {
     review: {
       /** True while it waits for the founder's verdict: the founder's turn its Ready put on is still on top. Only task.ok or task.redo takes it off: the founder's comment is a question its assignee is told, and their give back is refused. */
       ready: boolean;
-      /** The land_by agent "OK, merge" hands it to (task.ok). */
+      /** The land_by agent "Approve" hands it to (task.ok). */
       land_by: string;
       /** The comment that carries the agent's result, with its files (pictures, a video and its poster), of the newest Ready. */
       comment: number;
@@ -318,11 +318,11 @@ export type TaskDetail = Task & {
     /** Which part the founder asked for; null when none was given. */
     note: string | null;
   } | null;
-  /** How a story's sub-task (one opened as a draft) stands with the founder: when its assignee finishes it, by handing it to its workspace's land_by agent, it is Ready for the founder instead (a task_ready event); OK and Redo are task_verdict events. null when it was never Ready. */
+  /** How a story's sub-task (one opened as a draft) stands with the founder: when its assignee finishes it, by handing it to its workspace's land_by agent, it is Ready for the founder instead (a task_ready event); Approve and Send back are task_verdict events. null when it was never Ready. */
   review: {
     /** True while it waits for the founder's verdict: the founder's turn its Ready put on is still on top. Only task.ok or task.redo takes it off: the founder's comment is a question its assignee is told, and their give back is refused. */
     ready: boolean;
-    /** The land_by agent "OK, merge" hands it to (task.ok). */
+    /** The land_by agent "Approve" hands it to (task.ok). */
     land_by: string;
     /** The comment that carries the agent's result, with its files (pictures, a video and its poster), of the newest Ready. */
     comment: number;
@@ -853,7 +853,7 @@ export interface TasksMethods {
   misses?: string;
   /** Whether the tests passed; only pass may skip the founder. */
   tests?: "pass" | "fail";
-  /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic OK; the daemon reads the change from the branch itself and adds the founder's request words. */
+  /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words. */
   fresh_eyes?: string;
   request_id: RequestId;
 }; result: Accepted };
@@ -1118,7 +1118,7 @@ export interface TasksMethods {
 }; result: Accepted };
   "task.ok": { params: {
   task: number;
-  /** The founder's comment on the task, written after its newest Ready, that the agent takes as their OK. An agent caller must give it; the founder gives none. */
+  /** The founder's comment on the task, written after its newest Ready, that the agent takes as their approval. An agent caller must give it; the founder gives none. */
   comment?: number;
   request_id: RequestId;
 }; result: Accepted };
@@ -1266,8 +1266,8 @@ export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.
   "task.edit": {"kind": "authored", "label": "edit"},
   "task.plan": {"kind": "decided", "label": "plan"},
   "task.plan_ok": {"kind": "decided", "label": "plan OK"},
-  "task.ok": {"kind": "decided", "label": "OK, merge"},
-  "task.redo": {"kind": "decided", "label": "Redo"},
+  "task.ok": {"kind": "decided", "label": "Approve"},
+  "task.redo": {"kind": "decided", "label": "Send back"},
   "task.plan_ask": {"kind": "decided", "label": "ask for a plan"},
   "task.core_ask": {"kind": "decided", "label": "ask for core logic"},
   "lesson.add": false,
