@@ -45,7 +45,7 @@
     "--append-system-prompt",
     "You are a.one.\nBe brief: é",
     "--settings",
-    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}}"
+    "{\"sandbox\": {\"enabled\": true}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\"]}, \"availableModels\": [\"haiku\", \"sonnet\", \"opus\"]}"
    ]
   },
   {
@@ -252,7 +252,7 @@
     "--append-system-prompt",
     "p",
     "--settings",
-    "{\"autoMemoryDirectory\": \"/m\", \"sandbox\": {\"filesystem\": {\"denyRead\": [\"/a/\"], \"denyWrite\": [\"/b\"]}, \"enabled\": false}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\", \"Read(//a/**)\", \"Edit(//b)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"t\"]}, \"enabledMcpjsonServers\": [\"s\"]}"
+    "{\"autoMemoryDirectory\": \"/m\", \"sandbox\": {\"filesystem\": {\"denyRead\": [\"/a/\"], \"denyWrite\": [\"/b\"]}, \"enabled\": false}, \"permissions\": {\"deny\": [\"Bash(go clean:*)\", \"Read(//a/**)\", \"Edit(//b)\"]}, \"autoMode\": {\"environment\": [\"$defaults\", \"t\"]}, \"availableModels\": [\"haiku\", \"sonnet\"], \"enabledMcpjsonServers\": [\"s\"]}"
    ]
   }
  ],
