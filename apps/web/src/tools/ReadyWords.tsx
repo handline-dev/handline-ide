@@ -2,6 +2,7 @@
 import type { TaskDetail } from '@handline/client';
 import { useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
+import { Markdown } from '#src/ui/Markdown.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 type Review = NonNullable<TaskDetail['review']>;
@@ -9,7 +10,11 @@ type Review = NonNullable<TaskDetail['review']>;
 /** The founder's words, first, so the pictures are judged against them. */
 export function AskedWords({ review }: { review: Review }) {
   if (!review.request) return null;
-  return <blockquote className="border-l-2 border-accent pl-3 whitespace-pre-wrap text-fg">{review.request}</blockquote>;
+  return (
+    <blockquote className="border-l-2 border-accent pl-3 text-fg">
+      <Markdown text={review.request} />
+    </blockquote>
+  );
 }
 
 /** The fresh-eyes answer, verbatim, under the pictures it was given. */
@@ -18,7 +23,9 @@ export function FreshEyes({ review }: { review: Review }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs text-muted">Fresh eyes</span>
-      <p className="whitespace-pre-wrap text-muted">{review.fresh_eyes}</p>
+      <div className="text-muted">
+        <Markdown text={review.fresh_eyes} />
+      </div>
     </div>
   );
 }

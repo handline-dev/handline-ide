@@ -4,7 +4,7 @@ import type { CommentFile, TaskDetail } from '@handline/client';
 import { useAttachmentUrl, useWrite } from '@handline/app-data';
 import { Check, Play } from 'lucide-react';
 import { useState } from 'react';
-import { MessageImages } from '#src/chat/MessageImages.tsx';
+import { MessageImages, missingWord, PicturesViewer } from '#src/chat/MessageImages.tsx';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { ChangeSize, TaskCode } from '#src/tools/TaskCode.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -17,6 +17,7 @@ import { AskedWords, FreshEyes, LandedUnseen } from '#src/tools/ReadyWords.tsx';
 /** A Ready task's result, in the order the founder judges it: his words of the request, the pictures or video, the fresh-eyes answer,
  *  the code, then what changed from the plan. */
 export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskDetail['review']> }) {
+  const [open, setOpen] = useState<string | null>(null);
   const comment = t.comments.find((m) => m.id === review.comment);
   const files = comment?.files ?? [];
   const posters = new Set(files.map((f) => f.poster).filter(Boolean));
@@ -28,12 +29,13 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
       <AskedWords review={review} />
       <div className="grid grid-cols-3 gap-3">
         {pictures.map((f) => (
-          <Framed key={f.id} f={f} />
+          <PictureThumb key={f.id} f={f} onOpen={() => setOpen(f.id)} />
         ))}
         {videos.map((f) => (
           <Video key={f.id} f={f} />
         ))}
       </div>
+      <PicturesViewer pictures={pictures.map((f) => ({ id: f.id, name: f.name }))} open={open} onClose={() => setOpen(null)} />
       <MessageImages images={others.map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.bytes }))} />
       <FreshEyes review={review} />
       <details className="rounded-md border border-border">
@@ -60,23 +62,23 @@ function verdictLine(review: NonNullable<TaskDetail['review']>) {
   return review.ok_from ? `OK, merge (from your comment ${review.ok_from})` : 'OK given; merging.';
 }
 
-/** A picture framed as one, under a window bar and a little faded, so its buttons do not look live. */
-function Framed({ f }: { f: CommentFile }) {
-  const { url } = useAttachmentUrl(f.id, false);
+/** A picture of the result, cut to one height; a click opens it whole. */
+function PictureThumb({ f, onOpen }: { f: CommentFile; onOpen: () => void }) {
+  const { url, failed, removed, gone } = useAttachmentUrl(f.id, false);
   return (
-    <figure className="flex flex-col gap-1">
-      <div className="overflow-hidden rounded-md border border-border">
-        <div className="flex h-5 items-center gap-1 border-b border-border bg-surface px-2">
-          {[0, 1, 2].map((i) => (
-            <span key={i} className="size-1.5 rounded-full bg-muted/50" />
-          ))}
-        </div>
+    <figure className="flex min-w-0 flex-col gap-1">
+      <button
+        type="button"
+        onClick={onOpen}
+        title={f.name}
+        className="overflow-hidden rounded-md border border-border bg-surface outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
         {url ? (
-          <img src={url} alt={f.name} className="h-32 w-full object-cover object-top opacity-80" />
+          <img src={url} alt={f.name} className="h-37 w-full object-cover object-top" />
         ) : (
-          <div className="h-32 bg-hover/30" />
+          <span className="grid h-37 place-items-center text-xs text-muted">{missingWord({ failed, removed, gone })}</span>
         )}
-      </div>
+      </button>
       <figcaption className="text-xs text-muted">{f.name.replace(/\.\w+$/, '')}</figcaption>
     </figure>
   );

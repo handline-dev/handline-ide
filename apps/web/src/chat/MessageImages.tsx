@@ -56,10 +56,8 @@ const isPicture = (mime: string | null | undefined) => !mime || mime.startsWith(
 /** Every place's attachments: a picture as a thumbnail (opens the viewer), a video as its poster, any other file as a chip that saves it; `small` halves thumbnails. */
 export function MessageImages({ images, small = false }: { images: Shown[]; small?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
-  const reply = useContext(MarkReply);
   if (!images.length) return null;
   const pictures: Picture[] = images.filter((a) => !a.video && isPicture(a.mime)).map((a) => ({ id: a.id, name: a.name }));
-  const start = pictures.findIndex((p) => p.id === open);
   // Files and pictures in rows of their own: a short file chip beside a tall picture looks out of place.
   const files = images.filter((a) => !isPicture(a.mime));
   const shown = images.filter((a) => isPicture(a.mime));
@@ -82,20 +80,32 @@ export function MessageImages({ images, small = false }: { images: Shown[]; smal
           </div>
         )}
       </div>
-      {start >= 0 && (
-        <ImageViewer
-          pictures={pictures}
-          start={start}
-          onClose={() => setOpen(null)}
-          onMarked={reply ? (marked, send) => reply.marked.add(marked, send) : undefined}
-          doneLabel={reply?.label}
-          from={reply?.marked.count}
-          canSend={!!reply}
-        />
-      )}
+      <PicturesViewer pictures={pictures} open={open} onClose={() => setOpen(null)} />
     </div>
   );
 }
+
+/** The viewer on these pictures, at the one whose id is `open` (closed while none is); marks go to the box below, where there is one. */
+export function PicturesViewer({ pictures, open, onClose }: { pictures: Picture[]; open: string | null; onClose: () => void }) {
+  const reply = useContext(MarkReply);
+  const start = open === null ? -1 : pictures.findIndex((p) => p.id === open);
+  if (start < 0) return null;
+  return (
+    <ImageViewer
+      pictures={pictures}
+      start={start}
+      onClose={onClose}
+      onMarked={reply ? (marked, send) => reply.marked.add(marked, send) : undefined}
+      doneLabel={reply?.label}
+      from={reply?.marked.count}
+      canSend={!!reply}
+    />
+  );
+}
+
+/** What stands where a picture that cannot show would be. */
+export const missingWord = ({ failed, removed, gone }: { failed?: boolean; removed?: boolean; gone?: boolean }) =>
+  failed ? 'Did not load' : removed ? 'Deleted' : gone ? 'Not kept' : '';
 
 /** Saves an attachment as a file in the browser's downloads. */
 export const saveAttachment = (read: (id: string) => Promise<Blob>) => async (id: string, name: string) => {
@@ -150,9 +160,7 @@ function Thumb({ a, small, onOpen }: { a: Shown; small: boolean; onOpen: () => v
       {url ? (
         <img src={url} alt={a.name} className="h-full w-auto max-w-80 min-w-20 object-cover object-top" />
       ) : (
-        <span className="grid size-full place-items-center text-xs text-muted">
-          {failed ? 'Did not load' : removed ? 'Deleted' : gone ? 'Not kept' : ''}
-        </span>
+        <span className="grid size-full place-items-center text-xs text-muted">{missingWord({ failed, removed, gone })}</span>
       )}
       {a.video && (
         <span className="absolute inset-0 m-auto flex size-8 items-center justify-center rounded-full bg-fg/60 text-bg">
