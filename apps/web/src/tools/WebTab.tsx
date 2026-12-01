@@ -15,6 +15,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { WebMore } from '#src/tools/WebMore.tsx';
 import { useWebSize, webSizes } from '#src/tools/webSizes.ts';
+import { useWebTitles } from '#src/tools/webTitles.ts';
 
 const SEARCH = 'https://www.google.com/search?q=';
 
@@ -44,7 +45,14 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   const to = agent ? nameOf(agent) : 'an agent';
   const needAgent = (go: () => void) => () => (agent ? go() : toast('Open an agent first', { tone: 'warning' }));
   const [url, setUrl] = usePersisted(`tab/${tab}/url`, start);
-  const [typed, setTyped] = useState(url);
+  // The address bar follows the page where it moves (a click in it, an agent's open), as a browser's does.
+  const at = useWebTitles()[tab]?.url;
+  const [typed, setTyped] = useState(at ?? url);
+  const [seen, setSeen] = useState(at);
+  if (at !== seen) {
+    setSeen(at);
+    if (at) setTyped(at);
+  }
   const size = useWebSize(tab);
   const page = webPage(tab);
   const canShoot = !!shell()?.capturePreview;

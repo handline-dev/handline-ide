@@ -4,7 +4,7 @@ import { MAC } from '#src/ui/keys.ts';
 import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 
 export type How = 'here' | 'side' | 'below';
-export type Open = (opens: string, how?: How) => void;
+export type Open = (opens: string, how?: How, id?: string) => void;
 
 /** How a click or key asks to open; 'here' is what a plain click does where it is. */
 export type Gesture = How | 'tab';
@@ -42,7 +42,7 @@ export function useOpensOver(open: Open, on = true) {
   });
   useEffect(() => {
     if (!on) return;
-    const mine: Open = (opens, how) => latest.current(opens, how);
+    const mine: Open = (opens, how, id) => latest.current(opens, how, id);
     over = [...over, mine];
     return () => {
       over = over.filter((o) => o !== mine);
@@ -67,5 +67,5 @@ export const goAgent = (key: string) => toAgent(key);
 /** Opens a tab: from the caller's own pane when it sits in one, else in the workspace on screen. */
 export function useOpenTab(): Open {
   const pane = useContext(PaneOpen);
-  return pane ?? ((opens, how) => (over[over.length - 1] ?? shown)(opens, how));
+  return pane ?? ((opens, how, id) => (over[over.length - 1] ?? shown)(opens, how, id));
 }

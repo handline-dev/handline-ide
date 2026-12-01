@@ -2,8 +2,9 @@
 import { withSeats } from '@handline/app-core';
 import { useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
-import { Layers, Monitor } from 'lucide-react';
-import { useMemo } from 'react';
+import { Globe, Layers, Monitor } from 'lucide-react';
+import { useMemo, useSyncExternalStore } from 'react';
+import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
 import { AlongsideStrip, type Running } from '#src/chat/agent/AlongsideStrip.tsx';
 
 export type Merged = AgentView & { beside?: AgentView[] };
@@ -43,9 +44,14 @@ export function BesideCount({ n }: { n: number }) {
   );
 }
 
-/** While the agent has a screen open (its browser, its simulator): a mark; the chat's screen button opens it. */
+/** While the agent has a screen open (its browser, its simulator): a mark; a globe when its only screen is a Web tab here. */
 export function ScreenMark({ agent }: { agent: AgentView }) {
-  return agent.screens?.length ? <Monitor size={12} className="text-accent" aria-label="using its screen" /> : null;
+  const web = useSyncExternalStore(webAgents.subscribe, () => hasWebTab(webAgents.get(), agent.key));
+  const screens = agent.screens ?? [];
+  if (!screens.length) return null;
+  if (screens.every((s) => s.web_tab || (web && s.source === 'browser')))
+    return <Globe size={12} className="text-accent" aria-label="using a web page" />;
+  return <Monitor size={12} className="text-accent" aria-label="using its screen" />;
 }
 
 /** The hover card's list of the agent's own task and its sub-agents', a sub-agent's marked Sub, as the chat's Working alongside strip draws them. */

@@ -1,4 +1,4 @@
-// The agent's Web tabs from its chat: one it asks for opens beside the chat while the chat shows, and the chat says when the
+// The agent's Web tabs from its chat: one it asked for goes beside the chat when the chat shows, and the chat says when the
 // person's use of the page paused it.
 import { Pause } from 'lucide-react';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -7,23 +7,26 @@ import { webAgents } from '#src/tools/webAgents.ts';
 import { useContinue } from '#src/tools/WebDrive.tsx';
 import { Button } from '#src/ui/Button.tsx';
 
-/** The asks a tab was opened for: each opens one tab, however often the chat draws. */
-const opened = new Set<string>();
+const placed = new Set<string>();
 
-/** Opens the Web tabs `agent` asked for beside its chat, the composer keeping the focus. Mounted only while the chat shows: one asked
- * for meanwhile waits for it. The new tab takes the ask by its address (webPages' claim). */
-export function useWebTabBeside(agent: string, openTab: (opens: string, how: 'side') => void) {
-  const asked = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().opening);
-  const mine = asked.filter((o) => o.agent === agent);
-  const key = mine.map((o) => `${o.open} ${o.url}`).join('\n');
+/** Puts the Web tabs kept for `agent` (laid at the root when it asked, webPages' openAsked) beside its chat, the composer keeping the
+ * focus. The tab keeps its id, so its page goes on as it is. */
+export function useWebTabBeside(agent: string, openTab: (opens: string, how: 'side', id: string) => void) {
+  const kept = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().kept);
+  const key = kept
+    .filter((k) => k.agent === agent)
+    .map((k) => `${k.tab} ${k.url}`)
+    .join('\n');
   useEffect(() => {
+    for (const t of placed) if (!webAgents.get().kept.some((k) => k.tab === t)) placed.delete(t);
     if (!key) return;
     const had = document.activeElement as HTMLElement | null;
     for (const line of key.split('\n')) {
-      const [open, url] = [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)];
-      if (opened.has(open)) continue;
-      opened.add(open);
-      openTab(webOf(url), 'side');
+      const [tab, url] = [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)];
+      // Once: the same chat drawn twice, or drawn again before the layout has the tab (the sweep unkeeps it then).
+      if (placed.has(tab)) continue;
+      placed.add(tab);
+      openTab(webOf(url), 'side', tab);
     }
     requestAnimationFrame(() => had?.focus());
   }, [key, openTab]);
