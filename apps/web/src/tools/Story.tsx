@@ -68,6 +68,7 @@ function useArrows(on: boolean, step: (d: number) => void, box: RefObject<HTMLEl
   useEffect(() => {
     if (!on) return;
     const key = (e: KeyboardEvent) => {
+      if (document.body.dataset.layer) return; // a picture or a window is open over the story: the keys are its own
       const el = e.target as HTMLElement | null;
       if (el && el !== document.body && !box.current?.contains(el)) return;
       if (el?.closest('input, textarea, select, [role=separator]') || el?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;

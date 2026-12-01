@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RpcError } from '@handline/client';
-import { CHUNK, forgetAttachment, knownAttachments, rememberAttachment, uploadFolder, uploadImage, whyNotImage } from '#src/attachments.ts';
+import {
+  CHUNK,
+  forgetAttachment,
+  holdOriginal,
+  knownAttachments,
+  rememberAttachment,
+  uploadFolder,
+  uploadImage,
+  urlOf,
+  whyNotImage,
+} from '#src/attachments.ts';
 
 const file = (n: number) => new Blob([new Uint8Array(n)], { type: 'image/png' });
 const A = { id: 'a1', name: 'x.png', mime: 'image/png' as const, bytes: 0 };
@@ -157,5 +167,26 @@ describe('uploadFolder', () => {
       'a.key holds a key',
     );
     expect(calls.at(-1)).toMatchObject(['attachment.remove', { id: 'd1' }]);
+  });
+});
+
+describe('holdOriginal', () => {
+  it('drops the URL only when its last holder lets go, and the next use reads it again', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    let reads = 0;
+    const call = async () => ({ mime: 'image/png', bytes: 1, offset: 0, data: btoa('x'), done: true, n: ++reads });
+    const thumbnail = holdOriginal('o1');
+    const viewer = holdOriginal('o1');
+    const first = await urlOf(call, 'o1', false);
+    viewer();
+    await Promise.resolve();
+    expect(revoke).not.toHaveBeenCalled();
+    expect(await urlOf(call, 'o1', false)).toBe(first);
+    thumbnail();
+    await Promise.resolve();
+    expect(revoke).toHaveBeenCalledWith(first!.url);
+    await urlOf(call, 'o1', false);
+    expect(reads).toBe(2);
+    revoke.mockRestore();
   });
 });

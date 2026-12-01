@@ -172,7 +172,7 @@ export async function readImage(call: Call, id: string, thumb: boolean): Promise
 export type ReadAttachment = { url: string; mime: string; size: number };
 const urls = new Map<string, Promise<ReadAttachment | null>>();
 /** An object URL for the attachment, read once per attachment and size; null when the daemon no longer has it. */
-const urlOf = (call: Call, id: string, thumb: boolean): Promise<ReadAttachment | null> => {
+export const urlOf = (call: Call, id: string, thumb: boolean): Promise<ReadAttachment | null> => {
   const key = `${id}:${thumb ? 't' : 'o'}`;
   let p = urls.get(key);
   if (!p) {
@@ -201,11 +201,21 @@ export function markRemoved(id: string): void {
   onRemoved.forEach((f) => f(id));
 }
 
-/** Lets go of an image's object URL; the next use reads it again. */
-const release = (id: string, thumb: boolean) => {
-  const key = `${id}:${thumb ? 't' : 'o'}`;
-  void urls.get(key)?.then((u) => u && URL.revokeObjectURL(u.url));
-  urls.delete(key);
+const holders = new Map<string, number>();
+/** Holds an original's object URL; the returned call lets go of it. Once nobody holds it, it is dropped and the next use reads it again. */
+export const holdOriginal = (id: string): (() => void) => {
+  const key = `${id}:o`;
+  holders.set(key, (holders.get(key) ?? 0) + 1);
+  return () => {
+    const left = (holders.get(key) ?? 1) - 1;
+    if (left > 0) return void holders.set(key, left);
+    holders.delete(key);
+    void urls.get(key)?.then(
+      (u) => u && URL.revokeObjectURL(u.url),
+      () => {},
+    );
+    urls.delete(key);
+  };
 };
 
 /** An attachment as a URL once read (`attempt` up reads it again after a failure), with its type and size: `gone` when the daemon has dropped it (the name is shown without the picture), `failed` when the read itself failed. */
@@ -228,6 +238,7 @@ export function useAttachmentUrl(
   }, [id]);
   useEffect(() => {
     let live = true;
+    const letGo = thumb ? undefined : holdOriginal(id); // the original is large: kept only while something shows it
     setState({ read: null, gone: false, failed: false });
     urlOf((m, p) => store.client.call(m as never, p as never), id, thumb).then(
       (read) => live && setState({ read, gone: read === null, failed: false }),
@@ -235,7 +246,7 @@ export function useAttachmentUrl(
     );
     return () => {
       live = false;
-      if (!thumb) release(id, false); // the original is large: kept only while it is open
+      letGo?.();
     };
   }, [store, id, thumb, attempt]); // a higher `attempt` reads it again
   const { read, gone, failed } = state;
