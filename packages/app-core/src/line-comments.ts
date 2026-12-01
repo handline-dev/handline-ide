@@ -190,4 +190,4 @@ export function taskCommentRoute(t: Turns & { review?: { ready: boolean } | null
   return { via: 'comment', label: 'Comment' };
 }
 
-export const redoLabel = (n: number) => `Redo with ${commentCount(n)}`;
+export const redoLabel = (n: number) => `Send back with ${commentCount(n)}`;

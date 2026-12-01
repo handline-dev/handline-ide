@@ -33,11 +33,7 @@
   "apps/web/src/requests/RequestsTab.tsx": ["Requests did not load.", "No task to show."],
   "apps/web/src/requests/RowMenu.tsx": ["Nothing to do to all of these"],
   "apps/web/src/settings/AgentContext.tsx": ["Nothing yet."],
-  "apps/web/src/settings/AgentPage.tsx": [
-    "Who it is, what it remembers and learned, and what it may do.",
-    "A level is how many of its finished tasks of that kind wait for your OK or Redo; the others merge once the check and tests pass.",
-    "OKs in a row at first look offer one step less, and any Redo puts it back to Every. Contract and data work is always looked at."
-  ],
+  "apps/web/src/settings/AgentPage.tsx": ["Who it is, what it remembers and learned, and what it may do."],
   "apps/web/src/settings/DevicePage.tsx": ["No agent stays here.", "Not heard from yet."],
   "apps/web/src/settings/DevicesTab.tsx": ["Devices did not load."],
   "apps/web/src/settings/MachineSections.tsx": ["The daemon has not reported the machine yet.", "No agent is running."],

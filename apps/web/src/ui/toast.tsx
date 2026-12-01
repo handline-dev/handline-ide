@@ -6,10 +6,11 @@ import { spring } from '#src/motion.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 
-/** Toasts: `toast('...')` from anywhere; one <ToastHost /> at the root draws them at the bottom right.
- * Each leaves by itself after `ms` (4s), or by its X. */
+/** Toasts: `toast('...')` from anywhere; one <ToastHost /> at the root draws them at the bottom center.
+ * Each leaves by itself after `ms` (4s), by its X, by its `action`'s button, or by the function `toast` returns. */
 type Tone = 'info' | 'warning';
-type Entry = { id: number; message: ReactNode; tone: Tone };
+type Action = { label: string; run: () => void };
+type Entry = { id: number; message: ReactNode; tone: Tone; action?: Action };
 
 let entries: Entry[] = [];
 let nextId = 0;
@@ -20,10 +21,11 @@ const set = (next: Entry[]) => {
 };
 const dismiss = (id: number) => set(entries.filter((e) => e.id !== id));
 
-export function toast(message: ReactNode, { tone = 'info', ms = 4000 }: { tone?: Tone; ms?: number } = {}) {
+export function toast(message: ReactNode, { tone = 'info', ms = 4000, action }: { tone?: Tone; ms?: number; action?: Action } = {}) {
   const id = ++nextId;
-  set([...entries, { id, message, tone }]);
+  set([...entries, { id, message, tone, action }]);
   setTimeout(() => dismiss(id), ms);
+  return () => dismiss(id);
 }
 
 const icons: Record<Tone, ReactNode> = {
@@ -34,7 +36,11 @@ const icons: Record<Tone, ReactNode> = {
 export function ToastHost() {
   const list = useSyncExternalStore(subscribe, () => entries);
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-80 flex-col items-end gap-2">
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 bottom-10 z-50 mx-auto flex w-80 max-w-full flex-col items-center gap-2"
+    >
       <AnimatePresence initial={false}>
         {list.map((t) => (
           <motion.div
@@ -42,12 +48,24 @@ export function ToastHost() {
             layout
             initial={{ opacity: 0, y: 12, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 24 }}
+            exit={{ opacity: 0, y: 12 }}
             transition={spring}
             className="pointer-events-auto flex w-full items-start gap-2 rounded-lg border border-border bg-bg p-3 text-sm text-fg shadow-popover"
           >
             <span className="mt-0.5 shrink-0">{icons[t.tone]}</span>
             <span className="flex-1">{typeof t.message === 'string' ? <Refs text={t.message} /> : t.message}</span>
+            {t.action && (
+              <button
+                type="button"
+                className="font-medium text-accent hover:underline"
+                onClick={() => {
+                  dismiss(t.id);
+                  t.action?.run();
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
             <IconButton size="sm" label="Dismiss" onClick={() => dismiss(t.id)}>
               <X size={12} />
             </IconButton>

@@ -20,7 +20,8 @@ export class TaskReviews extends TaskPlans {
     const t = this.readyTask(p);
     const to = t.review.land_by;
     const handoffLog = [...(t.handoffLog ?? []), { at: this.now(), who: `human → ${to}`, text: 'Approved (the founder).' }];
-    this.change(t, { turns: t.turns?.slice(0, -1), acting: to, to, handoffLog, review: { ...t.review, ready: false, ok: true } });
+    const turnLog = [...(t.turnLog ?? []), { at: this.now(), who: `human → ${t.to}`, text: '', turn: 'pop' as const }];
+    this.change(t, { turns: t.turns?.slice(0, -1), acting: to, to, handoffLog, turnLog, review: { ...t.review, ready: false, ok: true } });
     return `T${t.id} is approved: handed to ${to} to merge`;
   }
 

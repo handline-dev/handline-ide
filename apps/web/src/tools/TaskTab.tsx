@@ -28,7 +28,8 @@ import { ChangeSize } from '#src/tools/TaskCode.tsx';
 import { PlanStrip } from '#src/tools/PlanStrip.tsx';
 import { storyChat } from '#src/tools/Story.tsx';
 import { DraftRun } from '#src/tools/RunPlan.tsx';
-import { Result, VerdictButtons } from '#src/tools/Review.tsx';
+import { Verdict } from '#src/tools/Verdict.tsx';
+import { Result } from '#src/tools/Review.tsx';
 import { useAttachments } from '#src/chat/attachments.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { Page } from '#src/ui/Page.tsx';
@@ -97,6 +98,7 @@ export function TaskTab({ id }: { id: number }) {
       onReply={(id) => setReplyTo(t.comments.find((m) => m.id === id) ?? null)}
       items={activityOf(t.comments, t.timeline, me, nameOf)}
       okFrom={t.review?.ok_from}
+      verdict={t.review ? { comment: t.review.comment, node: <Verdict t={t} /> } : undefined}
     />
   );
   const box = (
@@ -128,7 +130,6 @@ export function TaskTab({ id }: { id: number }) {
             <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
           </h1>
           {t.state === 'draft' && <DraftRun t={t} />}
-          {t.review?.ready && <VerdictButtons t={t} />}
           <Verbs id={t.id} open={open} state={t.state} />
         </Page>
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -201,6 +202,8 @@ export function TaskTab({ id }: { id: number }) {
               {t.review ? (
                 <Section title="Result">
                   <Result t={t} review={t.review} />
+                  {/* Its comment can be one this person is not shown; the answer is never without a place. */}
+                  {!t.comments.some((m) => m.id === t.review?.comment) && <Verdict t={t} />}
                 </Section>
               ) : (
                 t.evidence && (
@@ -313,7 +316,10 @@ function Activity({
   onReply,
   bare,
   okFrom,
+  verdict,
 }: {
+  /** The comment that asks to finish the task, and what stands under it. */
+  verdict?: { comment: number; node: ReactNode };
   /** No Activity heading: the story's chat is only this. */
   bare?: boolean;
   task: number;
@@ -351,6 +357,7 @@ function Activity({
               onReply={onReply}
               task={task}
               okTaken={okFrom != null && i.comment === okFrom}
+              verdict={verdict && i.comment === verdict.comment ? verdict.node : undefined}
               onEdited={
                 i.comment != null && earlierOf(i.comment).length
                   ? () =>

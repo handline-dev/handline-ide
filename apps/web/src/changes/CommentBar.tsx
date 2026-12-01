@@ -66,7 +66,7 @@ export function TaskCommentBar({ task }: { task: number }) {
   ) : route.via === 'reopen' ? (
     'The task is done: sending opens it again, with these as one comment on it'
   ) : t.review?.ready ? (
-    'Sent as one comment that asks its agent; the task stays Ready. Redo takes them too.'
+    'Sent as one comment that asks its agent; the task stays Ready. Send back takes them too.'
   ) : (
     'Sent as one comment on the task'
   );

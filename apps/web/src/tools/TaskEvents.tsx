@@ -137,9 +137,12 @@ export function CommentRow({
   onEdited,
   task,
   okTaken,
+  verdict,
 }: {
   /** The founder's comment its agent took as their OK, merge. */
   okTaken?: boolean;
+  /** Under the comment that asks to finish the task: the buttons, or the answer. */
+  verdict?: ReactNode;
   /** The task it is on; with it, the founder's own comment can be edited and deleted. */
   task?: number;
   i: ActivityItem;
@@ -254,6 +257,7 @@ export function CommentRow({
             </div>
           )}
           <ReadBy readers={i.readers} />
+          {verdict && <div className="mt-3 border-t border-border pt-3">{verdict}</div>}
         </div>
         <div
           className={`absolute ${turn ? 'top-1.5 right-3' : 'top-0 right-0'} flex items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100`}

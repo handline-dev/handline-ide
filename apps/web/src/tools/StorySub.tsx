@@ -17,7 +17,8 @@ import { look } from '#src/ui/taskLook.tsx';
 import { TaskChat } from '#src/tools/TaskTab.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
-import { note, Result, VerdictButtons } from '#src/tools/Review.tsx';
+import { note, Result } from '#src/tools/Review.tsx';
+import { Verdict } from '#src/tools/Verdict.tsx';
 
 type Tab = 'chat' | 'plan' | 'code' | 'result';
 const CLOSED = ['done', 'discarded'];
@@ -113,22 +114,19 @@ export function SubTask({
           </div>
         </ScrollFade>
       )}
-      {t.review?.ready ? <Verdict t={t} /> : t.state === 'draft' && <DraftButtons t={t} />}
+      {t.review?.ready ? (
+        <Footer>
+          <Verdict t={t} />
+        </Footer>
+      ) : (
+        t.state === 'draft' && <DraftButtons t={t} />
+      )}
     </div>
   );
 }
 
 function Footer({ children }: { children: ReactNode }) {
   return <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-6 py-3">{children}</div>;
-}
-
-/** A Ready task's buttons, on every tab: Redo with a note, or OK. */
-function Verdict({ t }: { t: TaskDetail }) {
-  return (
-    <Footer>
-      <VerdictButtons t={t} />
-    </Footer>
-  );
 }
 
 /** A draft's buttons, before Run: ask for a plan or its core logic, and Plan OK; `children` goes last (a draft's own page puts Run

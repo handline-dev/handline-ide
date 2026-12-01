@@ -1,0 +1,24 @@
+import { useQueryClient } from '@tanstack/react-query';
+import type { TaskDetail } from '@handline/client';
+import { useData } from '#src/provider.ts';
+import { qk } from '#src/reads.ts';
+import { useWrite } from '#src/write.ts';
+
+/** The founder's answers to a Ready task, each settled once the task is read again, and the task's review as the cache has it (undefined: not read): usable
+ * after the screen that asked is gone. */
+export function useVerdict(task: number) {
+  const qc = useQueryClient();
+  const { daemon } = useData();
+  const { mutateAsync: ok } = useWrite('task.ok');
+  const { mutateAsync: redo } = useWrite('task.redo');
+  const queryKey = qk.task(daemon, task);
+  const refresh = () => qc.refetchQueries({ queryKey, type: 'all' }, { throwOnError: true });
+  const again = () => refresh().catch(() => {});
+  return {
+    daemon,
+    refresh,
+    review: () => qc.getQueryData<TaskDetail>(queryKey)?.review,
+    ok: () => ok({ task }).then(again),
+    redo: (note: string) => redo({ task, note }).then(again),
+  };
+}

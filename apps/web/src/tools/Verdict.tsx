@@ -1,0 +1,115 @@
+// The founder's verdict on a Ready task: Send back or Approve, held a few seconds so it can be undone, then what they answered.
+import { lineCommentsText, redoLabel, verdictOf } from '@handline/app-core';
+import type { TaskDetail } from '@handline/client';
+import { useVerdict } from '@handline/app-data';
+import { useMe } from '@handline/app-react';
+import { Check, Undo2 } from 'lucide-react';
+import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
+import { clock } from '#src/format/time.ts';
+import { note } from '#src/tools/Review.tsx';
+import { Ago } from '#src/ui/Ago.tsx';
+import { Button } from '#src/ui/Button.tsx';
+import { hold, useHeld } from '#src/ui/held.ts';
+import { sayRefusal } from '#src/ui/refusal.tsx';
+
+/** A Send back's words by what they answer, until it is sent. */
+const notes = new Map<string, string>();
+
+/** A Ready task's buttons, or the answer given. While line comments on its code wait as drafts, a second Send back takes them as its note
+ * (the whole text, typed to the agent), after asking for any words to add: sending comments alone never sends a task back. */
+export function Verdict({ t }: { t: TaskDetail }) {
+  const me = useMe();
+  const v = useVerdict(t.id);
+  const drafts = useLineDrafts(taskPlace(t.id));
+  const key = `verdict:${v.daemon}:${t.id}`;
+  const waiting = useHeld(key);
+  const n = drafts.list.length;
+  const given = waiting ? { ok: waiting.value === 'ok', at: waiting.at } : verdictOf(t, me);
+  if (given) return <Given {...given} />;
+  if (!t.review?.ready) return null;
+  const asked = t.review.comment;
+  const press = (ok: boolean, send: () => Promise<unknown>) =>
+    hold({
+      key,
+      value: ok ? 'ok' : 'redo',
+      label: `T${t.id} ${ok ? 'approved' : 'sent back'}`,
+      send,
+      refresh: v.refresh,
+      stale: () => {
+        const now = v.review();
+        if (now === undefined) return `T${t.id} could not be read. Your answer was not sent.`;
+        return now?.ready && now.comment === asked ? null : `T${t.id} changed. Your answer was not sent.`;
+      },
+      failed: sayRefusal,
+    });
+  const sendBack = (words: string, text = () => words, then = () => {}) => {
+    notes.set(key, words); // until it is sent: an Undo or a refusal gives the words back
+    press(false, () =>
+      v.redo(text()).then(() => {
+        notes.delete(key);
+        then();
+      }),
+    );
+  };
+  return (
+    <span className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted">
+      <span className="mr-1">Finish this task?</span>
+      {n > 0 && (
+        <Button
+          icon={<Undo2 />}
+          onClick={() =>
+            void note({
+              title: redoLabel(n),
+              hint: 'Anything to add (optional)',
+              go: 'Send back',
+              required: false,
+              initial: notes.get(key),
+            }).then((lead) => {
+              if (lead === undefined) return;
+              const sent = drafts.now();
+              // As they are when it goes: edited or sent as a comment while it was held.
+              let last = sent;
+              sendBack(
+                lead,
+                () => {
+                  const now = drafts.now();
+                  last = now.length ? now : sent;
+                  return now.length || !lead ? lineCommentsText(last, { lead }) : lead;
+                },
+                () => drafts.drop(last.map((c) => c.id)),
+              );
+            })
+          }
+        >
+          {redoLabel(n)}
+        </Button>
+      )}
+      <Button
+        icon={<Undo2 />}
+        onClick={() =>
+          void note({ title: 'Send back', hint: 'What to change', go: 'Send back', required: true, initial: notes.get(key) }).then(
+            (words) => words && sendBack(words),
+          )
+        }
+      >
+        Send back
+      </Button>
+      <Button variant="primary" icon={<Check />} onClick={() => press(true, v.ok)}>
+        Approve
+      </Button>
+    </span>
+  );
+}
+
+function Given({ ok, at }: { ok: boolean; at: string }) {
+  const Icon = ok ? Check : Undo2;
+  return (
+    <span className="flex min-h-7 items-center justify-end gap-1 text-xs text-muted">
+      <Icon size={12} />
+      {ok ? 'Approved' : 'Sent back'} ·{' '}
+      <time dateTime={at} title={clock(at)}>
+        <Ago at={at} />
+      </time>
+    </span>
+  );
+}

@@ -23,6 +23,7 @@ export * from '#src/doc-calls.ts';
 export * from '#src/task-changes.ts';
 export * from '#src/chat-read.ts';
 export * from '#src/task-actions.ts';
+export * from '#src/verdict.ts';
 export * from '#src/prompt-answer.ts';
 export * from '#src/first-task.ts';
 export * from '#src/new-agent.ts';

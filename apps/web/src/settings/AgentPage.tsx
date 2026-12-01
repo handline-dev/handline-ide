@@ -91,7 +91,7 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
         <p className="text-sm text-muted">
           {founder
             ? 'None yet. When you tell an agent how you want something done, it keeps it here.'
-            : 'Nothing yet. When you Redo its work, it keeps one lesson from your note.'}
+            : 'Nothing yet. When you send its work back, it keeps one lesson from your note.'}
         </p>
       )}
       {!!shown.length && (
@@ -101,7 +101,7 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm text-fg">{l.text}</span>
                 <span className="text-xs text-muted">
-                  {[l.task != null && (founder ? `T${l.task}` : `Redo on T${l.task}`), day(l.created_at)].filter(Boolean).join(' · ')}
+                  {[l.task != null && (founder ? `T${l.task}` : `Sent back on T${l.task}`), day(l.created_at)].filter(Boolean).join(' · ')}
                 </span>
               </span>
               <IconButton
@@ -155,9 +155,13 @@ function Review({ agent }: { agent: string }) {
       title="Review"
       action={
         <InfoTip label="What the levels mean">
-          A level is how many of its finished tasks of that kind wait for your OK or Redo; the others merge once the check and tests pass.{' '}
-          {RUN} OKs in a row at first look offer one step less, and any Redo puts it back to Every. Contract and data work is always looked
-          at.
+          <ul className="list-disc pl-4">
+            <li>Level: how many you see</li>
+            <li>Others: land after checks</li>
+            <li>{RUN} approvals: one step less</li>
+            <li>Send back: Every again</li>
+            <li>Contract and data: always shown</li>
+          </ul>
         </InfoTip>
       }
     >
@@ -199,7 +203,7 @@ function ReviewRow({ agent, rung: r }: { agent: string; rung: Rung }) {
   );
 }
 
-/** The last ten first looks, oldest first: a filled dot an OK, a cross a Redo, a ring a look not had yet. */
+/** The last ten first looks, oldest first: a filled dot an approval, a cross a send back, a ring a look not had yet. */
 function Dots({ record }: { record: Rung['record'] }) {
   const last = record.slice(-RUN);
   return (

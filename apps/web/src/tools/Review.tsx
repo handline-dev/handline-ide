@@ -1,16 +1,13 @@
 // A Ready task's result and the founder's verdict on it: shared by a story's sub-task panel and a task's own page.
-import { lineCommentsText, redoLabel } from '@handline/app-core';
 import type { CommentFile, TaskDetail } from '@handline/client';
-import { useAttachmentUrl, useWrite } from '@handline/app-data';
+import { useAttachmentUrl } from '@handline/app-data';
 import { Check, Play } from 'lucide-react';
 import { useState } from 'react';
 import { MessageImages, missingWord, PicturesViewer } from '#src/chat/MessageImages.tsx';
-import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { ChangeSize, TaskCode } from '#src/tools/TaskCode.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
-import { sayRefusal } from '#src/ui/refusal.tsx';
 import { playVideo } from '#src/viewer/VideoPlayer.tsx';
 import { AskedWords, FreshEyes, LandedUnseen } from '#src/tools/ReadyWords.tsx';
 
@@ -103,54 +100,9 @@ function Poster({ id }: { id: string }) {
   return url ? <img src={url} alt="" className="h-37 w-full object-cover object-top opacity-80" /> : <div className="h-37 bg-hover/30" />;
 }
 
-/** Redo with a note, or OK: a Ready task's verdict. While line comments on its code wait as drafts, a second Redo sends it back with
- * them as its note (the whole text, which a Redo types to the agent), after asking for any words to add: a Redo raises the agent's review
- * level and has it keep a lesson, so it is never what sending comments does by itself. */
-export function VerdictButtons({ t }: { t: TaskDetail }) {
-  const ok = useWrite('task.ok');
-  const redo = useWrite('task.redo');
-  const drafts = useLineDrafts(taskPlace(t.id));
-  const n = drafts.list.length;
-  return (
-    <span className="flex flex-wrap justify-end gap-2">
-      {n > 0 && (
-        <Button
-          disabled={redo.isPending}
-          onClick={() =>
-            void note({ title: redoLabel(n), hint: 'Anything to add (optional)', go: 'Send back', required: false }).then((lead) => {
-              if (lead === undefined) return;
-              const sent = drafts.now();
-              // The drafts are dropped on the call's own promise, not in a callback given with the call: a Redo that goes through
-              // takes these buttons off the screen, and such a callback is not run once they are gone.
-              void redo
-                .mutateAsync({ task: t.id, note: lineCommentsText(sent, { lead }) })
-                .then(() => drafts.drop(sent.map((c) => c.id)), sayRefusal);
-            })
-          }
-        >
-          {redoLabel(n)}
-        </Button>
-      )}
-      <Button
-        disabled={redo.isPending}
-        onClick={() =>
-          void note({ title: 'Redo', hint: 'What to change', go: 'Send back', required: true }).then(
-            (n) => n && redo.mutate({ task: t.id, note: n }, { onError: sayRefusal }),
-          )
-        }
-      >
-        Redo
-      </Button>
-      <Button variant="primary" icon={<Check />} disabled={ok.isPending} onClick={() => ok.mutate({ task: t.id }, { onError: sayRefusal })}>
-        OK
-      </Button>
-    </span>
-  );
-}
-
 /** A note for an ask: resolves the text (maybe empty when not required), or undefined when cancelled. */
-export function note({ title, hint, go, required }: { title: string; hint: string; go: string; required: boolean }) {
-  return openModal<string>((close) => <NoteWindow title={title} hint={hint} go={go} required={required} close={close} />);
+export function note({ initial, ...o }: { title: string; hint: string; go: string; required: boolean; initial?: string }) {
+  return openModal<string>((close) => <NoteWindow {...o} initial={initial} close={close} />);
 }
 
 function NoteWindow({
@@ -158,15 +110,17 @@ function NoteWindow({
   hint,
   go,
   required,
+  initial = '',
   close,
 }: {
   title: string;
   hint: string;
   go: string;
   required: boolean;
+  initial?: string;
   close: (v?: string) => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initial);
   return (
     <ModalFrame
       title={title}

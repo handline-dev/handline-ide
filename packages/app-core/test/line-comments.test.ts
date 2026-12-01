@@ -230,5 +230,5 @@ test('where the comments go: a done task is reopened, an open one commented, and
   assert.deepEqual(taskCommentRoute(mine, 'me', 1), { via: 'comment', label: 'Answer with 1 comment', answers: 'team.builder' });
   // Ready for the founder: a comment asks and the turn stays, so it is a plain comment; Redo is its own button
   assert.deepEqual(taskCommentRoute({ ...mine, review: { ready: true } }, 'me', 2), { via: 'comment', label: 'Comment' });
-  assert.equal(redoLabel(2), 'Redo with 2 comments');
+  assert.equal(redoLabel(2), 'Send back with 2 comments');
 });
