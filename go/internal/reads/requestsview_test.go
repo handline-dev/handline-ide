@@ -69,7 +69,7 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 	if got := rowsOf(turn); got != "[T1:queued:true T4:queued:true T3:queued:true P10:retire]" {
 		t.Fatalf("what holds work first, then newest first: %s", got)
 	}
-	if fmt.Sprint(turn[0]["holds"]) != "[2]" || turn[3]["task"] != nil || fmt.Sprint(turn[0]["drafts"]) != "[]" {
+	if fmt.Sprint(turn[0]["holds"]) != "[2]" || turn[3]["task"] != nil {
 		t.Fatalf("a row keeps what requests.pending says of it: %v", turn[0])
 	}
 	if got := decidedOf(v); got != "[P11:approved T5]" || v["decided_more"] != false || len(v["later"].([]map[string]any)) != 0 {

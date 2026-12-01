@@ -166,12 +166,11 @@ func pendingRow(task any, title, kind string, items []int64, u unread, at any) m
 // turnRows makes the rows of for_you items: one per task with something only the founder can act on, its strongest item named, and an
 // item with no task as its own row. A row put off carries the item's later.
 func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf map[string]founderWarning) ([]map[string]any, map[int64]map[string]any, error) {
-	rank := map[string]int{"note": -1, "comment": 0, "run": 0, "warning": 1, "ask": 2, "decide": 3, "allow": 4}
+	rank := map[string]int{"note": -1, "comment": 0, "warning": 1, "ask": 2, "decide": 3, "allow": 4}
 	answer, byTask := []map[string]any{}, map[int64]map[string]any{}
-	asked := map[int64]bool{} // tasks with the founder's turn on top
 	for _, it := range items {
 		kind, id := it["kind"].(string), it["id"].(string)
-		ask := map[string]string{"allow": "allow", "decide": "decide", "review": "decide", "run": "run"}[it["asks"].(string)]
+		ask := map[string]string{"allow": "allow", "decide": "decide", "review": "decide"}[it["asks"].(string)]
 		var line, agent any
 		agent = it["agent"]
 		var warning map[string]any
@@ -215,9 +214,8 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 				return nil, nil, err
 			}
 			onTop := turn != nil && actor.IsPerson(turn.str("agent"))
-			asked[tid] = asked[tid] || onTop
 			// a task the founder owns with no turn and no request open on it is the Tasks page's Needs you, not their turn
-			if len(items) == 0 && kind == "task" && !onTop && ask != "run" {
+			if len(items) == 0 && kind == "task" && !onTop {
 				continue
 			}
 			if onTop && kind == "task" {
@@ -266,11 +264,6 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 		}
 		answer = append(answer, out)
 	}
-	for _, r := range answer { // a run row says only its turn's ask: no other item's words, a notice's included, are what Run starts
-		if tid, _ := r["task"].(int64); r["kind"] == "run" && !asked[tid] {
-			r["ask"] = nil
-		}
-	}
 	return answer, byTask, nil
 }
 
@@ -282,7 +275,7 @@ func (e *Env) orderRows(rows []map[string]any, b *board) error {
 		if !ok {
 			continue
 		}
-		holds, since, err := e.holdsOf(tid, r["kind"] == "run", b)
+		holds, since, err := e.holdsOf(tid, b)
 		if err != nil {
 			return err
 		}

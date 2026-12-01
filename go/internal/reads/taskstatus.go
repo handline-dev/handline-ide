@@ -24,12 +24,12 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 		if owner, err := e.personIsOwner(); err != nil {
 			return status.Status{}, err
 		} else if owner && b != nil { // only the founder runs it, so only their read says it waits on them
-			c, ok, err := e.draftCallOf(t, b)
+			held, since, err := e.heldOn(t.i("id"), b)
 			if err != nil {
 				return status.Status{}, err
 			}
-			if ok {
-				return at(status.Waiting, status.You, c.text(), c.since), nil
+			if len(held) > 0 {
+				return at(status.Waiting, status.You, "waits for you to run it: "+taskList(held)+" wait on it", since), nil
 			}
 		}
 		return at(status.Waiting, status.Opener, "draft: "+t.str("opened_by")+" has not queued it", t.i("created_at")), nil

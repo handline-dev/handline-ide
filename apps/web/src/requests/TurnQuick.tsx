@@ -1,12 +1,11 @@
 // A Requests row's answers: a proposal's Allow or Deny, a step-down offer's Yes or Not now, a warning's dismiss, or Later.
 import { classify, sentence, useProposals, useUnstall, useWrite, why } from '@handline/app-data';
-import type { PendingRequest, RequestsViewRow } from '@handline/client';
+import type { PendingRequest } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core';
 import { Check, Play, RotateCw, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
 import { useState } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
-import { RunButton } from '#src/requests/RunRow.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -14,7 +13,7 @@ import { toast } from '#src/ui/toast.tsx';
 /** A proposal's Allow (Run for a command) or Deny; a step-down offer's Yes or Not now; a daemon warning's dismiss, kept by the daemon while its cause
  *  lasts; else a dismiss until tomorrow 09:00 (Later). An Allow names the subject proposal.list showed; one the daemon refuses as
  *  changed since stays off on this row, so a changed proposal is opened and read before it is allowed. */
-export function TurnQuick({ p, noRun }: { p: PendingRequest; noRun?: boolean }) {
+export function TurnQuick({ p }: { p: PendingRequest }) {
   const act = useRowActions();
   const dismiss = useWrite('warning.dismiss');
   if (p.source === 'proposal' && p.id) return <ProposalAnswers id={Number(p.id)} />;
@@ -56,17 +55,12 @@ export function TurnQuick({ p, noRun }: { p: PendingRequest; noRun?: boolean }) 
   // A note is not put off: opening its task reads it.
   if (!later || p.kind === 'note') return null;
   return (
-    <>
-      {!noRun && p.kind === 'run' && p.task !== null && (
-        <RunButton task={p.task} kids={'drafts' in p ? (p as RequestsViewRow).drafts : undefined} />
-      )}
-      <IconButton
-        label="Dismiss until tomorrow 09:00"
-        onClick={() => void act.later([{ keys: [turnKey(p)], later }], tomorrowAt9(Date.now()))}
-      >
-        <X size={14} />
-      </IconButton>
-    </>
+    <IconButton
+      label="Dismiss until tomorrow 09:00"
+      onClick={() => void act.later([{ keys: [turnKey(p)], later }], tomorrowAt9(Date.now()))}
+    >
+      <X size={14} />
+    </IconButton>
   );
 }
 

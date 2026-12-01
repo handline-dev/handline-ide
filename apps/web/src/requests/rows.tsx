@@ -9,7 +9,6 @@ import {
   MailWarning,
   MessageCircleQuestion,
   MessageSquare,
-  Play,
   ShieldQuestion,
   Signpost,
   SquareArrowOutUpRight,
@@ -33,7 +32,7 @@ import { goToTurnOf } from '#src/tools/TaskTurn.ts';
 import { WARN, WARN_WORD } from '#src/requests/warnings.ts';
 import { useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
-import { Holds, runLine } from '#src/requests/RunRow.tsx';
+import { Holds } from '#src/requests/Holds.tsx';
 
 const KIND: Record<PendingRequest['kind'], typeof HardDrive> = {
   allow: ShieldQuestion,
@@ -42,7 +41,6 @@ const KIND: Record<PendingRequest['kind'], typeof HardDrive> = {
   warning: MailWarning,
   comment: MessageSquare,
   note: MessageSquare,
-  run: Play,
 };
 
 /** What kind of thing waits on the founder, at a glance; the word in the grey line says it too. */
@@ -57,7 +55,6 @@ function turnIcon(p: PendingRequest): ReactNode {
 
 /** In Requests, what a row is about: a task, an account, or the warning's own thing. */
 function subjectIcon(p: PendingRequest): ReactNode {
-  if (p.kind === 'run') return <Play size={16} className="text-muted" />;
   if (p.task !== null) return <ListChecks size={16} className="text-muted" />;
   if (p.source === 'proposal') return <Lightbulb size={16} className="text-muted" />;
   if (p.warning?.kind === 'login') return <UserRound size={16} className="text-warning" />;
@@ -71,7 +68,6 @@ const ASK: Record<PendingRequest['kind'], string> = {
   warning: 'Warning',
   comment: 'New comments',
   note: 'Note',
-  run: 'Run',
 };
 
 // The box sits at the row's left: over the icon on hover, and while rows are picked in a gap that opens beside it.
@@ -263,8 +259,7 @@ function turnOpens(p: PendingRequest, asker?: string | null): string | null {
 }
 
 /** In Requests' own list, a proposal's and a step-down offer's answers always show; the others' on hover. */
-const answersShown = (p: PendingRequest) =>
-  p.kind === 'run' || p.source === 'proposal' || p.warning?.kind === 'review' || !!p.warning?.stall;
+const answersShown = (p: PendingRequest) => p.source === 'proposal' || p.warning?.kind === 'review' || !!p.warning?.stall;
 
 /** Something waiting on the founder: what is asked, who asks (an agent, or the daemon itself), how long ago. */
 export function TurnLine({
@@ -277,7 +272,7 @@ export function TurnLine({
   word,
   peek,
 }: {
-  /** The bar's Your turn popover: it notices, so no Run and no new-tab button. */
+  /** The bar's Your turn popover: it notices, so no new-tab button. */
   peek?: boolean;
   word?: ReactNode;
   p: PendingRequest;
@@ -316,9 +311,8 @@ export function TurnLine({
         lead: p.source === 'proposal' ? '' : p.task !== null ? `T${p.task}` : p.warning ? WARN_WORD[p.warning.kind] : '',
         who: proposal ? (proposal.requested_by ? nameOf(proposal.requested_by) : 'daemon') : daemon ? 'daemon' : nameOf(p.agent!),
         wait: until ? `back ${until}` : ago(p.last_at),
-        // A run row's Run sits in its own line under the text, so a narrow row keeps its words.
-        answers: answersShown(p) && p.kind !== 'run' ? <TurnQuick p={p} /> : undefined,
-        below: <Holds p={p} answers={p.kind === 'run' ? <TurnQuick p={p} /> : undefined} />,
+        answers: answersShown(p) ? <TurnQuick p={p} /> : undefined,
+        below: <Holds p={p} />,
       })}
       meta={
         full
@@ -326,11 +320,9 @@ export function TurnLine({
             ? proposal.reason
             : p.ask
               ? refs(p.ask)
-              : p.kind === 'run'
-                ? runLine(p, p.agent ? nameOf(p.agent) : 'the daemon', 'drafts' in p ? (p as RequestsViewRow).drafts : [])
-                : p.warning
-                  ? (p.warning.line ?? '') // the icon and its word already say what it is; a step-down offer adds its record
-                  : ASK[p.kind]
+              : p.warning
+                ? (p.warning.line ?? '') // the icon and its word already say what it is; a step-down offer adds its record
+                : ASK[p.kind]
           : [
               until ? `back ${until}` : ASK[p.kind],
               daemon ? 'daemon' : nameOf(p.agent!),
@@ -343,7 +335,7 @@ export function TurnLine({
       }
       opens={opens}
       here={opens ? undefined : () => openSettings({ cluster })}
-      trailing={full && answersShown(p) ? undefined : <TurnQuick p={p} noRun={peek} />}
+      trailing={full && answersShown(p) ? undefined : <TurnQuick p={p} />}
       hint={
         p.task !== null && (p.kind === 'ask' || p.kind === 'decide')
           ? `Opens T${p.task} at ${p.agent ? `${nameOf(p.agent)}'s` : 'its'} question in Activity`

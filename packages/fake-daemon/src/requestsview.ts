@@ -53,7 +53,6 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       state: t?.state ?? null,
       my_turn: !!t && open(t.id) && top?.agent === 'p1',
       proposal: (r.source === 'proposal' && proposals.find((x) => String(x.id) === r.id)) || null,
-      drafts: r.kind === 'run' && t ? tasks.filter((x) => x.parent === t.id) : [],
       ...(back && { later: back }),
     };
   };

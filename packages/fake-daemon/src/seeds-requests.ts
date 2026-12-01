@@ -14,18 +14,23 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       { task: 1787, reason: 'needs the list' },
     ];
   },
-  /** Drafts only the founder can run: one two queued tasks wait on, one its agent left behind, and a founder's turn that holds a task up. */
-  'draft-runs': (d) => {
+  /** A founder's turn that holds a task up, and a draft queued work waits on, which is no row of theirs. */
+  'held-turn': (d) => {
     const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
-    // The daemon's status line of a draft only the founder can run.
-    const waits = (text: string) => ({ state: 'waiting', reason: 'run', text, until: null, since: ago(19 * 60), tasks: [] });
     d.tasks.seed({
       id: 3950,
       from: 'handline.architect',
       to: 'handline.term-build',
       title: 'Split the session store',
       state: 'draft',
-      status: waits('waits for you to run it: T3951, T3952 wait on it'),
+      status: {
+        state: 'waiting',
+        reason: 'you',
+        text: 'waits for you to run it: T3951 wait on it',
+        until: null,
+        since: ago(19 * 60),
+        tasks: [],
+      },
     });
     d.tasks.seed({
       id: 3951,
@@ -35,53 +40,6 @@ export const REQUEST_SEEDS: Record<string, Seed> = {
       state: 'queued',
       blockers: [{ task: 3950, reason: 'needs the split store' }],
     });
-    d.tasks.seed({
-      id: 3952,
-      from: 'handline.architect',
-      to: 'handline.ui',
-      title: 'Session list filters',
-      state: 'queued',
-      blockers: [{ task: 3951, reason: 'needs the split list' }],
-    });
-    d.tasks.seed({
-      id: 3953,
-      from: 'handline.ui',
-      to: 'handline.ui',
-      title: 'Tidy the tab bar',
-      state: 'draft',
-      status: waits('<@handline.ui> left it for you to run'),
-    });
-    const run = (task: number, title: string, agent: string, holds: number[], at: string) => ({
-      task,
-      title,
-      kind: 'run' as const,
-      source: 'task' as const,
-      id: String(task),
-      agent,
-      ask: null,
-      warning: null,
-      items: [],
-      holds,
-      unread: 0,
-      first_unread: null,
-      last_at: at,
-    });
-    // A parent whose drafts its Run starts.
-    d.tasks.seed({ id: 3960, from: 'handline.architect', to: 'handline.architect', title: 'Story: the bell', state: 'queued' });
-    d.tasks.seed({ id: 3961, from: 'handline.architect', to: 'handline.ui', title: 'Bell sound picker', state: 'draft', parent: 3960 });
-    d.tasks.seed({
-      id: 3962,
-      from: 'handline.architect',
-      to: 'handline.ui',
-      title: 'Pause badge on the bell',
-      state: 'draft',
-      parent: 3960,
-    });
-    d.tasks.runs.push(
-      run(3960, 'Story: the bell', 'handline.architect', [], ago(25 * 60)),
-      run(3950, 'Split the session store', 'handline.architect', [3951, 3952], ago(19 * 60)),
-      run(3953, 'Tidy the tab bar', 'handline.ui', [], ago(3 * 60)),
-    );
     const ask = 'Which goes first: the store or the list?';
     const turns = [
       {

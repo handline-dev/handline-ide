@@ -17,7 +17,7 @@ const NAMED = /(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g;
 export interface Pending {
   task: number | null;
   title: string;
-  kind: 'allow' | 'decide' | 'ask' | 'warning' | 'comment' | 'note' | 'run';
+  kind: 'allow' | 'decide' | 'ask' | 'warning' | 'comment' | 'note';
   source?: 'task' | 'comment' | 'prompt' | 'proposal' | 'machine';
   id?: string;
   agent?: string | null;
@@ -42,8 +42,6 @@ export interface Pending {
 export class TaskComments extends TaskStore {
   /** The daemon's own warnings in requests.pending (a login gone, weekly use about to be lost); a seed puts them in. */
   readonly warnings: Pending[] = [];
-  /** Drafts only the founder can run (queued work waits on them, or their agent left them); a seed puts them in. */
-  readonly runs: Pending[] = [];
   /** What waits on a task, by task: a seed puts it in, and a founder's turn row on that task carries it. */
   readonly holds = new Map<number, number[]>();
   /** The warnings the founder dismissed, by id. */
@@ -179,7 +177,7 @@ export class TaskComments extends TaskStore {
         answer.set(`task:${t.id}`, {
           task: t.id,
           title: t.title,
-          kind: t.state === 'draft' ? 'run' : 'decide', // a draft its opener asks on: Run is one answer
+          kind: 'decide',
           source: 'task',
           id: String(t.id),
           agent: top.by,
@@ -218,14 +216,13 @@ export class TaskComments extends TaskStore {
       if (ha !== hb) return ha ? -1 : 1;
       return ha ? a.last_at.localeCompare(b.last_at) : newest(a, b);
     };
-    const runs = this.runs.filter((r) => r.task === null || (!answer.has(`task:${r.task}`) && this.runnable(r.task, r.holds ?? [])));
     const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!));
     const open = this.rows.filter((r) => r.state !== 'done' && r.state !== 'discarded');
     return {
-      answer: [...answer.values(), ...runs, ...shown, ...notes].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(holdsFirst),
+      answer: [...answer.values(), ...shown, ...notes].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(holdsFirst),
       comments: comments.sort(newest),
       counts: {
-        answer: answer.size + runs.length + shown.length,
+        answer: answer.size + shown.length,
         notes: notes.length,
         comments: comments.length,
         needs_you: open.filter((r) => r.state !== 'draft' && this.waiting(r)?.on === 'founder').length,
@@ -233,14 +230,6 @@ export class TaskComments extends TaskStore {
         unseen_results: this.host.requests.unseen().length,
       },
     };
-  }
-
-  /** As the daemon: a run row stands while its task is a draft, and one nothing waits on (left behind) until the founder sees it at its newest comment. */
-  private runnable(id: number, holds: number[]): boolean {
-    const t = this.rows.find((r) => r.id === id);
-    if (t?.state !== 'draft') return false;
-    const newest = (t.comments ?? []).reduce((n, m) => Math.max(n, m.id), 0);
-    return holds.length > 0 || (this.seenUpto.get(id) ?? -1) < newest;
   }
 
   /** As the daemon: the newest comment to the founder by anyone but the founder, unread on its task and in its author's chat, on a task no row

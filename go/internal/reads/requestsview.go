@@ -31,7 +31,7 @@ func (e *Env) requestsView(_ *rpc.Conn, params map[string]any) (any, error) {
 	return e.view(limit, nil, false)
 }
 
-// view is requests.view from the for_you items (nil: read them). light reads the run rows' drafts and the decided tasks as their bare rows,
+// view is requests.view from the for_you items (nil: read them). light reads the decided tasks as their bare rows,
 // enough to tell a change of what the view shows (RequestsViewKey).
 func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string]any, error) {
 	c := &rpc.Conn{Caller: rpc.Caller{Kind: "person", Key: e.person(), Role: "member"}} // the person's own reads of tasks.list
@@ -58,7 +58,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 	}
 	for _, rows := range [][]map[string]any{turn, p.later} {
 		for _, r := range rows {
-			if err := e.viewRow(c, r, b, proposals, light); err != nil {
+			if err := e.viewRow(r, b, proposals); err != nil {
 				return nil, err
 			}
 		}
@@ -75,10 +75,9 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 		"counts": map[string]any{"turn": len(turn), "unseen_results": results}}, nil
 }
 
-// viewRow adds what a row draws beyond requests.pending: its task's state and whether the founder holds its top turn, the proposal it is,
-// and a run row's children.
-func (e *Env) viewRow(c *rpc.Conn, r map[string]any, b *board, proposals map[string]map[string]any, light bool) error {
-	r["state"], r["my_turn"], r["proposal"], r["drafts"] = nil, false, nil, []any{}
+// viewRow adds what a row draws beyond requests.pending: its task's state and whether the founder holds its top turn, and the proposal it is.
+func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[string]any) error {
+	r["state"], r["my_turn"], r["proposal"] = nil, false, nil
 	if r["source"] == "proposal" {
 		if x := proposals[fmt.Sprint(r["id"])]; x != nil {
 			r["proposal"] = x
@@ -99,19 +98,6 @@ func (e *Env) viewRow(c *rpc.Conn, r map[string]any, b *board, proposals map[str
 		return err
 	}
 	r["my_turn"] = top != nil && top.str("agent") == e.person() && st != "done" && st != "discarded"
-	if r["kind"] == "run" && light {
-		kids, err := query(e.DB, "SELECT id, title, queued_at, done_at, discarded_at FROM tasks WHERE parent_task = ? ORDER BY id", tid)
-		if err != nil {
-			return err
-		}
-		r["drafts"] = kids
-	} else if r["kind"] == "run" {
-		kids, err := e.tasksList(c, map[string]any{"parent": json.Number(fmt.Sprint(tid)), "all": true, "limit": json.Number(fmt.Sprint(maxLimit))})
-		if err != nil {
-			return err
-		}
-		r["drafts"] = kids.(map[string]any)["items"]
-	}
 	return nil
 }
 
@@ -190,7 +176,7 @@ func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all
 }
 
 // RequestsViewKey is a digest of what requests.view answers the person from the for_you items, for the for_you watch: the light view,
-// whose run row drafts and decided tasks are their bare rows, changes whenever the view does.
+// whose decided tasks are their bare rows, changes whenever the view does.
 func (e *Env) RequestsViewKey(forYou []map[string]any) (string, error) {
 	v, err := e.view(decidedPage, forYou, true)
 	if err != nil {

@@ -85,7 +85,7 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	}
 	for _, t := range owned {
 		s := b.state(t)
-		asked := s == "draft" && t.str("owner") != e.person() // its opener's question to them on a draft: Run is one answer
+		asked := s == "draft" && t.str("owner") != e.person() // its opener's question to them on a draft
 		// an open task is theirs to answer only with their turn on top: one they merely hold (a todo of their own) asks them nothing
 		if !asked && (s != "queued" && s != "doing" || t.str("turn_top") != e.person()) {
 			continue
@@ -94,9 +94,6 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		if asked {
-			ask = "run"
-		}
 		from := t.str("reporter")
 		if from == "" {
 			from = t.str("opened_by")
@@ -104,19 +101,9 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		add(forYouItem("task", strconv.FormatInt(t.i("id"), 10), from, t.str("title"), ask, ts(t["turn_since"])))
 	}
 
-	// Drafts only the founder can run: queued work waits on them, or their agent left them behind.
 	owner, err := e.personIsOwner()
 	if err != nil {
 		return nil, 0, err
-	}
-	if owner {
-		runs, err := e.runItems(b)
-		if err != nil {
-			return nil, 0, err
-		}
-		for _, it := range runs {
-			add(it)
-		}
 	}
 
 	// The prompts agents wait on, while the screen watch still sees them; an owner answers them, as an owner types into terminals.
