@@ -92,7 +92,7 @@ test('story seeds a story with five drafts, their plans in every state a node sh
   client.close();
 });
 
-test('story-review seeds a sub-task Ready for you with pictures and a video, and one working after a Redo; OK and Redo answer it', async () => {
+test('story-review seeds a sub-task Ready for you with pictures and a video, and one working after a Send back; Approve and Send back answer it', async () => {
   const { client, daemon } = setup();
   applySeeds(daemon, 'story-review');
   await client.start();
@@ -125,12 +125,14 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   const asked = await client.call('task.get', { task: 9411 });
   assert.deepEqual([asked.review?.ready, asked.turns], [true, ready.turns]); // a question to the assignee: still Ready
   await assert.rejects(client.call('task.turn.pop', { task: 9411, outcome: 'pass', request_id: 'pop-9411' }), /Approve or Send back/);
-  await client.call('task.redo', { task: 9411, note: 'Make the badge round.', request_id: 'redo-9411' });
+  const sent = await client.call('task.redo', { task: 9411, note: 'Make the badge round.', request_id: 'redo-9411' });
+  assert.match(sent.said, /^T9411 sent back to \S+ \(1×\)$/);
   const back = await client.call('task.get', { task: 9411 });
   assert.deepEqual([back.review?.ready, back.review?.redo, back.turns?.length ?? 0], [false, 1, 0]);
 
   daemon.tasks.find(9412).review = { ...daemon.tasks.find(9412).review!, ready: true };
-  await client.call('task.ok', { task: 9412, request_id: 'ok-9412b' });
+  const okd = await client.call('task.ok', { task: 9412, request_id: 'ok-9412b' });
+  assert.equal(okd.said, 'T9412 is approved: handed to handline.architect to merge'); // local-ref-ok
   const merged = await client.call('task.get', { task: 9412 });
   assert.deepEqual([merged.to, merged.review?.ok, merged.review?.ready], ['handline.architect', true, false]); // local-ref-ok
   client.close();

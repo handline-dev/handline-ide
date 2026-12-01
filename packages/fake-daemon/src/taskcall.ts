@@ -91,8 +91,10 @@ export function taskCall(
         if (agent)
           throw new TaskFailure('refused', "Approve is the founder's: an agent records it only from their comment (--comment <id>)");
         return ok(tasks.ok(p));
-      case 'task.redo':
-        return ok('Sent back.', { comment: tasks.redo(p, person) });
+      case 'task.redo': {
+        const { said, comment } = tasks.redo(p, person);
+        return ok(said, { comment });
+      }
       case 'task.done':
         return ok(tasks.done(p));
       case 'task.reopen':
