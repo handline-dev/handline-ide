@@ -39,7 +39,6 @@ const PAGES: { kind: string; tab: boolean }[] = [
   { kind: 'tasks', tab: true },
   { kind: 'requests', tab: true },
   { kind: 'usage', tab: true },
-  { kind: 'town', tab: true },
   { kind: 'preferences', tab: false },
 ];
 const word = (s: string) => s[0].toUpperCase() + s.slice(1);

@@ -1,4 +1,4 @@
-// The town, over the whole app (town/mode.tsx): the team as a small city drawn as the offices are (CityView.tsx; city.ts lays it out).
+// The town, over the whole app in Town mode (town/mode.tsx): the team as a small city drawn as the offices are (CityView.tsx; city.ts lays it out).
 // Every workspace is a building with a window per agent, lit while it works; a building nobody works in goes grey, and a car drives for
 // each agent at work, up to a few. The founder's glass HQ holds every decision and the pinned agents. Walking into a building goes inside
 // its office (Inside.tsx).
@@ -18,7 +18,6 @@ import { Inside } from '#src/town/Inside.tsx';
 import { InBar, TownBar } from '#src/town/TownBar.tsx';
 import { CityView, type Sign } from '#src/town/CityView.tsx';
 import { cityOf, HQ, seatsOf } from '#src/town/city.ts';
-import { SWATCH } from '#src/town/palette.ts';
 import { TownList, usePictureShown } from '#src/town/List.tsx';
 import { Tour } from '#src/town/Tour.tsx';
 
@@ -37,8 +36,7 @@ function useAspect(): [(el: HTMLDivElement | null) => void, number] {
   return [setEl, aspect];
 }
 
-/** `full`: covering the app (mode.tsx), else in its tab. */
-export function TownTab({ full = false }: { full?: boolean }) {
+export function TownTab() {
   const workspaces = useRead('workspaces.list', {}).data?.workspaces;
   const agents = useAgents().data?.agents;
   const { turn } = useRequests();
@@ -129,7 +127,7 @@ export function TownTab({ full = false }: { full?: boolean }) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <TownBar full={full}>
+      <TownBar>
         <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
           <GoTo enter={enter} />
           <ListOr houses={town.houses}>
@@ -171,7 +169,6 @@ export function TownTab({ full = false }: { full?: boolean }) {
                     onMade={(name) => setMade({ name })}
                   />
                 </div>
-                <Legend />
               </div>
             )}
           </ListOr>
@@ -196,42 +193,4 @@ function GoTo({ enter }: { enter: (key: string) => void }) {
     if (person) show(`chat:${person.key}`, person.name);
   });
   return null;
-}
-
-/** What the windows and badges mean, under the city: in full where the pane is wide, in a word or two where it is narrow, so it never
- *  takes more than two rows. */
-function Legend() {
-  // A phone's width has the list, which says it all in words; the picture there goes without a key.
-  if (useTownShown().narrow) return null;
-  const square = (background: string) => <span className="size-3 rounded-sm" style={{ background }} />;
-  const pin = (fill: string, text: string) => (
-    <span
-      className="flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-bold text-accent-fg"
-      style={{ background: fill }}
-    >
-      {text}
-    </span>
-  );
-  // Each mark, what it means in full, and in short.
-  const rows: [ReactNode, string, string][] = [
-    [square(SWATCH.lit), 'A window per agent: working', 'Working'],
-    [square(SWATCH.dark), 'Idle', 'Idle'],
-    [square(SWATCH.stopped), 'Stopped', 'Stopped'],
-    [square(SWATCH.empty), 'Nobody at work', 'Nobody at work'],
-    [pin('var(--warning)', '!'), 'Waiting for you', 'Waiting for you'],
-    [pin('var(--danger)', '1'), 'Decisions for you', 'Decisions'],
-  ];
-  return (
-    <div className="@container shrink-0 border-t border-border text-xs text-muted">
-      <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
-        {rows.map(([mark, word, short]) => (
-          <span key={word} className="flex items-center gap-1.5 whitespace-nowrap">
-            {mark}
-            <span className="hidden @4xl:inline">{word}</span>
-            <span className="@4xl:hidden">{short}</span>
-          </span>
-        ))}
-      </div>
-    </div>
-  );
 }

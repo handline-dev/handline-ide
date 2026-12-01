@@ -1,7 +1,8 @@
 // A permission ask's answers as the terminal lists them: one full-width row each, numbered, the number key choosing it while no field
 // has the keys.
 import { Loader2 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useContext, useEffect } from 'react';
+import { PaneFocused } from '#src/layout/openTab.tsx';
 
 export type Choice = { key: string; label: string };
 
@@ -16,7 +17,10 @@ export function PermissionChoices({
   locked: boolean;
   pick: (key: string) => void;
 }) {
+  // Only while its pane has the keys: a prompt behind the town or in a pane beside is answered by its buttons.
+  const keys = useContext(PaneFocused);
   useEffect(() => {
+    if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (locked || e.metaKey || e.ctrlKey || e.altKey || t?.closest('input,textarea,[contenteditable="true"]')) return;
@@ -28,7 +32,7 @@ export function PermissionChoices({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choices, locked, pick]);
+  }, [choices, locked, pick, keys]);
   return (
     <div role="group" aria-label="Answer" className="flex flex-col">
       {choices.map((c, i) => (

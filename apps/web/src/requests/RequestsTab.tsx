@@ -4,7 +4,7 @@ import { useSize } from '#src/ui/useSize.ts';
 // finished are in Tasks (My requests). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Children, isValidElement, useEffect, useRef, type ReactNode } from 'react';
+import { Children, isValidElement, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { spring } from '#src/motion.ts';
 import type { PendingRequest, RequestsDecision } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
@@ -26,6 +26,7 @@ import { goToTurnOf, showComment } from '#src/tools/TaskTurn.ts';
 import { isAlert } from '#src/requests/warnings.ts';
 import { showMoreDecided, type useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
+import { PaneFocused } from '#src/layout/openTab.tsx';
 import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/shared.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
@@ -200,7 +201,10 @@ function Requests({ all }: { all: AllRequests }) {
   useEffect(() => {
     stepRef.current = step;
   });
+  // Only while its pane has the keys: not behind the town, nor from a pane beside the one in use.
+  const keys = useContext(PaneFocused);
   useEffect(() => {
+    if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t?.closest('input, textarea, select') || t?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -209,7 +213,7 @@ function Requests({ all }: { all: AllRequests }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [keys]);
   // Another cluster's row is drawn in it, so its answers and menu go there; it is not picked with this Mac's.
   const line = (x: At, until?: string) => (
     <InCluster key={keyOf(x)} id={x.cluster} dim>

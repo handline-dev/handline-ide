@@ -1,6 +1,7 @@
 import { Keyboard, Play } from 'lucide-react';
 // An agent's terminal on the `bytes` channel: xterm.js draws the host's own escape codes, colour and cursor included.
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { PaneFocused } from '#src/layout/openTab.tsx';
 import { paneKey, type AgentDetail, type ByteListener, type ByteTerminalView, type ByteViewState } from '@handline/client';
 import { useStore } from '@handline/app-react';
 import { useAgentDetail, useNameOf, useWrite } from '@handline/app-data';
@@ -103,6 +104,12 @@ function BytesTab({
   const [attempt, setAttempt] = useState(0); // Retry runs the effect again
   const hasTerminal = !!detail.terminal;
   const key = shell ? paneKey(shell) : agent; // what the view and the kept screen are filed under
+  // Read when the shell goes live: one behind the town or in a pane beside takes no keys.
+  const keys = useRef(true);
+  const focused = useContext(PaneFocused);
+  useEffect(() => {
+    keys.current = focused;
+  });
 
   useEffect(() => {
     if (!hasTerminal) return;
@@ -203,7 +210,7 @@ function BytesTab({
         }
         if (v.state === 'live') setEverLive(true);
         // A shell is opened to be typed in (a command run from the chat may ask for input at once): it takes the keys as it goes live.
-        if (wentLive && shell) pane.focus();
+        if (wentLive && shell && keys.current) pane.focus();
       };
       const onEvent: ByteListener = (e, v) => {
         if (e.type === 'marker') return pane.mark(markerLabel(e.marker));

@@ -8,8 +8,9 @@ export const HQ = 'hq';
 /** The building site's key among the buildings: no workspace has it. */
 export const SITE = '+team';
 
-// A strip from the top, in tiles: pavement behind the buildings, the buildings, pavement in front, the road.
-const BACK = 1;
+// A strip from the top, in tiles: pavement behind the buildings, the buildings, pavement in front, the road. The pavement behind is as
+// deep as the tallest building hides, seen as low as the city is (street.ts), so the road behind each row shows whole.
+const BACK = 4;
 const BUILD = 6;
 const FRONT = 2;
 export const ROAD = 3;
@@ -19,6 +20,8 @@ const SPAN = ROAD + 1 + LOTS + 1; // an avenue, then a block with pavement each 
 const WALL = 3; // two floors of windows over the ground floor
 const HQ_WIDTH = 6;
 const SITE_WIDTH = 4;
+/** How steeply the city is seen (street.ts): a tile of depth is drawn about this much of a tile across. */
+export const CITY_PITCH = (56 * Math.PI) / 180;
 
 /** A building as wide as its team: two floors of windows between its corner columns. */
 export const widthFor = (people: number) => Math.min(7, Math.max(4, Math.ceil(people / 2) + 2));
@@ -51,7 +54,7 @@ const sizeOf = (cols: number, strips: number) => [cols * SPAN + ROAD, strips * S
 
 /** The HQ, then every workspace, then the building site, in blocks: the site is the first free lot after the last building, in its block
  *  when that has room and in a block of its own when it is full. As many blocks to a strip as fill a pane of this shape (width over
- *  height) at the largest scale, and parks out to the pane's edges. */
+ *  height) at the largest scale, its depth seen foreshortened, and parks out to the pane's edges. */
 export function cityOf(houses: House[], aspect: number): City {
   const items = [
     { key: HQ, w: HQ_WIDTH, seats: [] as Activity[], empty: false },
@@ -66,7 +69,7 @@ export function cityOf(houses: House[], aspect: number): City {
   let best = 0;
   for (let c = 1; c <= groups.length; c++) {
     const [w, h] = sizeOf(c, Math.ceil(groups.length / c));
-    const s = Math.min(aspect / w, 1 / h);
+    const s = Math.min(aspect / w, 1 / (h * Math.sin(CITY_PITCH)));
     if (s > best) [cols, best] = [c, s];
   }
   const [w, h] = sizeOf(cols, Math.ceil(groups.length / cols));
