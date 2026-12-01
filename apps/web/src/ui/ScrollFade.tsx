@@ -8,7 +8,7 @@ const none: Edges = { top: false, bottom: false, left: false, right: false };
 
 /** One axis of the mask: each end fades only while there is more to scroll that way. */
 const ramp = (dir: string, start: boolean, end: boolean) =>
-  `linear-gradient(${dir}, transparent 0, black ${start ? FADE : 0}px, black calc(100% - ${end ? FADE : 0}px), transparent 100%)`;
+  `linear-gradient(${dir}, transparent 0, black ${!start ? '0px' : dir === 'to bottom' ? `var(--fade-top, ${FADE}px)` : `${FADE}px`}, black calc(100% - ${end ? FADE : 0}px), transparent 100%)`;
 
 /** The style that fades `ref`'s edges, on each of its four sides, while there is more to scroll that way.
  * For a scroll area that has its own ref; ScrollFade is the same as a plain box. */

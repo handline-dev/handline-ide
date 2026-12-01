@@ -123,6 +123,7 @@ export function StepGroup({ items, rows, live }: { items: TranscriptItem[]; rows
   const del = items.reduce((s, i) => s + (i.removed ?? 0), 0);
   return (
     <Disclosure
+      stick
       className="flex min-w-0 items-center gap-2 py-1 text-left text-muted hover:text-fg"
       summary={(open) => (
         <>

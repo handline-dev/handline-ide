@@ -1,6 +1,7 @@
 // The web side of the chat's scroll: measures the view, feeds the events to the shared `chatScroll` and does what it answers. This is the only
 // place that sets the stream's scroll position, and the PC enters a chat at the bottom and never pins a sent message to the top.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { placeFor } from '#src/ui/Disclosure.tsx';
 import { keptScroll } from '#src/ui/keptScroll.ts';
 import { START, chatScroll, type ChatEntry, type Geometry, type ScrollEvent, type ScrollState } from '@handline/app-core';
 
@@ -118,7 +119,7 @@ export function useChatScroll({
       // What the person just pressed stays where they pressed it; what it opens comes out below it.
       const p = pressed.current;
       if (p && p.el.isConnected && performance.now() - p.at < PRESS_MS) {
-        const drift = p.el.getBoundingClientRect().top - p.top;
+        const drift = p.el.getBoundingClientRect().top - placeFor(p.el, p.top, box);
         intent.current = true; // the person's press: the view is theirs, no longer held at the bottom
         if (drift) box.scrollTop += drift;
         return;

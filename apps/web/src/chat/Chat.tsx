@@ -41,6 +41,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNow } from '#src/format/time.ts';
 import { useTabState } from '#src/persist/tabState.ts';
@@ -243,7 +244,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
         onTouchStart={scroll.driven}
         onKeyDown={scroll.driven}
         onPointerDown={scroll.driven}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className={`min-h-0 flex-1 overflow-y-auto ${SHARP_TOP}`}
         style={fade}
       >
         {/* At least as tall as the view, its lines at the bottom: a short chat sits on the box, as a messenger's does. */}

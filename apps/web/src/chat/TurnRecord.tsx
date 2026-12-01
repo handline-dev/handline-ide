@@ -1,5 +1,5 @@
 import { count } from '#src/format/count.ts';
-import { Disclosure, useKeepPlace } from '#src/ui/Disclosure.tsx';
+import { Disclosure, STUCK, useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
 import type { TurnRecord as Turn } from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
@@ -40,8 +40,9 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
           type="button"
           {...keep}
           aria-expanded={open}
+          data-stick={open ? '' : undefined}
           onClick={() => setOpen(!open)}
-          className="flex max-w-full items-center gap-1 py-0.5 text-left text-muted hover:text-fg"
+          className={`flex max-w-full items-center gap-1 py-0.5 text-left text-muted hover:text-fg ${open ? `w-full ${STUCK}` : ''}`}
         >
           {live && <Spinner />}
           <span className="min-w-0 truncate">{live ? running(what) : what}</span>

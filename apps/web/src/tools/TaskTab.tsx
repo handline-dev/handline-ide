@@ -33,6 +33,7 @@ import { useAttachments } from '#src/chat/attachments.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { Clamped } from '#src/ui/Clamped.tsx';
+import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { keptScroll } from '#src/ui/keptScroll.ts';
 import { useTabState } from '#src/persist/tabState.ts';
@@ -131,7 +132,7 @@ export function TaskTab({ id }: { id: number }) {
           <Verbs id={t.id} open={open} state={t.state} />
         </Page>
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className="min-h-0 flex-1">
+          <ScrollFade box={scroller} keep={`task:${id}`} data-task-scroll={id} className={`min-h-0 flex-1 ${SHARP_TOP}`}>
             <Page className="flex flex-col gap-6 pt-2 pb-4 text-base text-fg">
               <header className="flex flex-col gap-3">
                 <ChangeSize task={t.id} />
