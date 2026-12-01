@@ -363,3 +363,28 @@ func TestLaunchArgvAddsTheWorkspacesOtherFolders(t *testing.T) {
 		t.Fatalf("%q", argv)
 	}
 }
+
+// A subagent may use the agent's own model family or a lower one; an unknown model or none sets no list.
+func TestModelsUpToListsTheOwnFamilyAndBelow(t *testing.T) {
+	for model, want := range map[string][]string{
+		"haiku":                 {"haiku"},
+		"sonnet":                {"haiku", "sonnet"},
+		"opus":                  {"haiku", "sonnet", "opus"},
+		"fable":                 {"haiku", "sonnet", "opus", "fable", "mythos"},
+		"mythos":                {"haiku", "sonnet", "opus", "fable", "mythos"},
+		"claude-opus-5-5":       {"haiku", "sonnet", "opus"},
+		"claude-sonnet-5-5[1m]": {"haiku", "sonnet"},
+		"Opus[1M]":              {"haiku", "sonnet", "opus"},
+		"opusplan":              {"haiku", "sonnet", "opus"},
+		"gpt-5":                 nil,
+		"":                      nil,
+	} {
+		if got := modelsUpTo(model); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %v, want %v", model, got, want)
+		}
+		argv := (Driver{}).LaunchArgv("/bin/claude", agent.LaunchArgs{Model: model, Effort: "high", Disallowed: "Task"})
+		if has := strings.Contains(argv[len(argv)-1], "availableModels"); has != (want != nil) {
+			t.Errorf("%q: availableModels in settings = %v", model, has)
+		}
+	}
+}

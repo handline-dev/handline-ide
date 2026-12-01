@@ -84,6 +84,28 @@ func (Driver) TranscriptDir(configDir, worktree string) (string, bool) {
 // leanTools are the tools a lean prompt leaves out beside the denied ones: no agent calls them, and their schemas are in every request.
 var leanTools = []string{"Workflow", "ListAgents"}
 
+// modelLadder is the Claude model families, lowest first, each with the aliases that name it.
+var modelLadder = [][]string{{"haiku"}, {"sonnet"}, {"opus"}, {"fable", "mythos"}}
+
+// modelsUpTo lists the aliases of model's family and every family below it, lowest first; nil for a model of no known
+// family. An id or a suffixed name counts as its family (claude-opus-5-5, opus[1m]).
+func modelsUpTo(model string) []string {
+	m := strings.ToLower(model)
+	top := -1
+	for i, fam := range modelLadder {
+		for _, a := range fam {
+			if strings.Contains(m, a) {
+				top = i
+			}
+		}
+	}
+	var out []string
+	for _, fam := range modelLadder[:top+1] {
+		out = append(out, fam...)
+	}
+	return out
+}
+
 // LaunchArgv is the command line a session starts with. Every setting goes in one --settings object, since a second
 // one would replace the first.
 func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
@@ -194,6 +216,10 @@ func (Driver) LaunchArgv(exe string, o agent.LaunchArgs) []string {
 	if o.LeanPrompt {
 		settings.Set("disableBundledSkills", true) // the skills that ship with Claude Code; the account's and the workspace's stay
 		settings.Set("syncClaudeAiSkills", false)  // the claude.ai skills synced to the account (anthropic-skills:*)
+	}
+	if models := modelsUpTo(o.Model); len(models) > 0 {
+		// A subagent may run on the agent's own model or a lower one; Claude Code runs a pick above it on the agent's own.
+		settings.Set("availableModels", models)
 	}
 	if len(o.MCPApproved) > 0 {
 		settings.Set("enabledMcpjsonServers", o.MCPApproved) // else the session waits at start for a person to approve them
