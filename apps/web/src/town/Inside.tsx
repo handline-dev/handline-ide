@@ -4,7 +4,7 @@
 // the nearby window (NearWindow.tsx); on the empty desk hires. The town's bar names the office, whose menu picks its layout (RoomMenu.tsx,
 // layout.ts). Targets.tsx lays these over the picture; Marks.tsx, monitors.tsx. The door opens when walked
 // into or clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
@@ -30,10 +30,9 @@ import { squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { FloorCursor, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
+import { FloorCursor, Leaning, Picture, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 
-const PIXEL = { imageRendering: 'pixelated' } as const;
 /** How much closer an example office is shown while something in it is lit. */
 const FOCUS = 2.2;
 
@@ -166,59 +165,66 @@ export function Inside({
           {pw > 0 && (
             <>
               <MotionsOf value={motions}>
-                <svg
-                  width={drawn.w * scale}
-                  height={drawn.h * scale}
-                  viewBox={`0 0 ${drawn.w} ${drawn.h}`}
-                  className="block overflow-visible"
+                <div
+                  className="relative"
+                  style={{ width: drawn.w * scale, height: drawn.h * scale }}
                   role="img"
                   aria-label={`${house.name}'s office`}
                 >
-                  <Lawn
-                    w={drawn.stage.floor.cols * drawn.stage.floor.cell}
-                    d={drawn.stage.floor.rows * drawn.stage.floor.cell}
-                    toPixel={drawn.ground.toPixel}
-                  />
-                  <image
-                    href={drawn.url}
-                    width={drawn.w}
-                    height={drawn.h}
-                    style={PIXEL}
-                    onPointerMove={(e) => cursor.over(...pictureAt(e))}
-                    onPointerLeave={cursor.out}
-                    onClick={(e) => {
+                  <Layer drawn={drawn} scale={scale}>
+                    <Lawn
+                      w={drawn.stage.floor.cols * drawn.stage.floor.cell}
+                      d={drawn.stage.floor.rows * drawn.stage.floor.cell}
+                      toPixel={drawn.ground.toPixel}
+                    />
+                  </Layer>
+                  <Picture
+                    source={drawn.room}
+                    scale={scale}
+                    onPoint={(what, at) => {
+                      if (what === 'move') return cursor.over(...at);
+                      if (what === 'leave') return cursor.out();
                       setSought(null);
-                      founder.go(drawn.ground.toFloor(...pictureAt(e)));
+                      founder.go(drawn.ground.toFloor(...at));
                     }}
                   />
-                  <FloorCursor at={cursor.at} />
-                  <Monitors screens={drawn.screens} />
-                  {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
-                  <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />
-                  <g opacity={seeThrough ? SEE_THROUGH : 1} style={{ transition: 'opacity 150ms' }} className="pointer-events-none">
-                    <image href={drawn.front.url} width={drawn.w} height={drawn.h} style={PIXEL} />
-                    {drawn.front.door && drawn.leaves && swing && (
-                      <DoorSwing
-                        pic={drawn.front.pic}
-                        door={{ box: drawn.front.door, through: THROUGH, leaves: drawn.leaves }}
-                        toPixel={drawn.ground.toPixel}
-                        way={swing.way}
-                        out={swing.out}
-                        onDone={() => {
-                          if (swing.crowd && swing.way === 'open') return; // held open till they are through
-                          if (swing.way !== 'open') return setSwing(null);
-                          // Sent somewhere else while it opened: it shuts again.
-                          const [me, from] = [founder.get()?.at, swing.from];
-                          if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) onBack();
-                          else setSwing({ way: 'shut', out: true });
-                        }}
-                      />
-                    )}
-                  </g>
-                  <Bubbles drawn={drawn} crowd={crowd} />
-                  <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
-                  {lit && <Spotlight box={lit} w={drawn.w} h={drawn.h} />}
-                </svg>
+                  <Layer drawn={drawn} scale={scale}>
+                    <FloorCursor at={cursor.at} />
+                    <Monitors screens={drawn.screens} />
+                    {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
+                    <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />
+                  </Layer>
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{ opacity: seeThrough ? SEE_THROUGH : 1, transition: 'opacity 150ms' }}
+                  >
+                    <Picture source={drawn.front.canvas} scale={scale} />
+                    <Layer drawn={drawn} scale={scale}>
+                      {drawn.front.door && drawn.leaves && swing && (
+                        <DoorSwing
+                          pic={drawn.front.pic}
+                          door={{ box: drawn.front.door, through: THROUGH, leaves: drawn.leaves }}
+                          toPixel={drawn.ground.toPixel}
+                          way={swing.way}
+                          out={swing.out}
+                          onDone={() => {
+                            if (swing.crowd && swing.way === 'open') return; // held open till they are through
+                            if (swing.way !== 'open') return setSwing(null);
+                            // Sent somewhere else while it opened: it shuts again.
+                            const [me, from] = [founder.get()?.at, swing.from];
+                            if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) onBack();
+                            else setSwing({ way: 'shut', out: true });
+                          }}
+                        />
+                      )}
+                    </Layer>
+                  </div>
+                  <Layer drawn={drawn} scale={scale}>
+                    <Bubbles drawn={drawn} crowd={crowd} />
+                    <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
+                    {lit && <Spotlight box={lit} w={drawn.w} h={drawn.h} />}
+                  </Layer>
+                </div>
               </MotionsOf>
               {!demo && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
             </>
@@ -276,10 +282,18 @@ function Lawn({ w, d, toPixel }: { w: number; d: number; toPixel: (x: number, y:
 }
 
 /** The picture pixel under the pointer, through the pane's pan and the picture's lean. */
-function pictureAt(e: React.MouseEvent<SVGElement>): [number, number] {
-  const m = e.currentTarget.ownerSVGElement?.getScreenCTM()?.inverse();
-  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
-  return [p.x, p.y];
+/** One layer of what is drawn over or under the office's pictures, in the pictures' own pixels; it takes no clicks. */
+function Layer({ drawn, scale, children }: { drawn: { w: number; h: number }; scale: number; children: ReactNode }) {
+  return (
+    <svg
+      width={drawn.w * scale}
+      height={drawn.h * scale}
+      viewBox={`0 0 ${drawn.w} ${drawn.h}`}
+      className="pointer-events-none absolute top-0 left-0 overflow-visible"
+    >
+      {children}
+    </svg>
+  );
 }
 
 type Room = { w: number; h: number; toPixel: (x: number, y: number, z: number) => [number, number]; lean: Lean };
@@ -302,6 +316,7 @@ function Followed(props: {
   const { at, d } = props.still ? { at: followOf(props.focus ?? null, room ? [room.w, room.h] : [0, 0], size, scale), d: 0 } : followed;
   // The rows lean across as the camera moves on: a + b y pixels per metre (view.ts), here in screen pixels.
   const [a, b] = room?.lean.side ?? [0, 0];
+  const lean = useMemo(() => ({ skew: d * b, shift: d * a * scale }), [a, b, d, scale]);
   return (
     <div
       ref={pane}
@@ -318,12 +333,12 @@ function Followed(props: {
           style={{
             width: room.w * scale,
             height: room.h * scale,
-            transform: `translate(${at[0]}px, ${at[1]}px) matrix(1, 0, ${d * b}, 1, ${d * a * scale}, 0)`,
+            transform: `translate(${at[0]}px, ${at[1]}px) matrix(1, 0, ${lean.skew}, 1, ${lean.shift}, 0)`,
             // An example office glides between what it shows; a walked one follows the founder at once.
             transition: props.still ? 'transform 400ms, width 400ms, height 400ms' : undefined,
           }}
         >
-          {props.children}
+          <Leaning.Provider value={lean}>{props.children}</Leaning.Provider>
         </div>
       )}
     </div>

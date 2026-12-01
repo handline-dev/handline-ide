@@ -67,6 +67,8 @@ export type Live = {
   read: (area: Box, pic: Picture) => void;
   /** As read, without waiting for the graphics card: the page goes on while it finishes and hands the pixels back. */
   readSoon: (area: Box, pic: Picture) => Promise<void>;
+  /** The last drawing onto `canvas`, `w` by `h` pixels: copied by the graphics card, nothing read back. */
+  copyTo: (canvas: HTMLCanvasElement) => void;
   /** The pixels, picture rows top-down, of a picture drawn under this one that its objects join, taking no line against them. */
   join: (mask: Uint8Array) => void;
   dispose: () => void;
@@ -207,6 +209,14 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     pass(null, flat, still);
   };
 
+  const copyTo = (canvas: HTMLCanvasElement) => {
+    renderer.setSize(w, h, false);
+    quad.material = copy;
+    pass(null, flat, still);
+    // Straight after the drawing, before the page shows it, the renderer's canvas still holds it.
+    canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0);
+  };
+
   const dispose = () => {
     built.dispose();
     for (const t of Object.values(targets)) {
@@ -219,5 +229,5 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     copy.dispose();
     quad.geometry.dispose();
   };
-  return { meta: built.meta, draw, read, readSoon, join, dispose };
+  return { meta: built.meta, draw, read, readSoon, copyTo, join, dispose };
 }

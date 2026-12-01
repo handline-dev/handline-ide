@@ -1,7 +1,11 @@
 // How near the office is shown and where a click on its floor would walk to: a smooth zoom kept in this browser, the wheel or a pinch over
 // the office and the + and − buttons at its bottom right; the square under the pointer that a click walks to.
 import { Minus, Plus } from 'lucide-react';
-import { useEffect, useState, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { pixelViewOf, ratioFor, type LeanBy, type PixelView } from '#src/town/pixelView.ts';
+
+/** How much more room a picture's canvas takes at a time for its rows leaning out, in layout pixels. */
+const PAD_STEP = 32;
 import { usePersisted } from '#src/persist/kv.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { notMine, type Ground } from '#src/town/founder.tsx';
@@ -84,4 +88,57 @@ export function useFloorCursor(ground: Pick<Ground, 'floor' | 'toFloor' | 'toPix
 export function FloorCursor({ at }: { at: string | null }) {
   if (!at) return null;
   return <polygon points={at} className="pointer-events-none fill-accent/20 stroke-accent" strokeWidth={1} />;
+}
+
+/** How the office's rows lean as the walk moves the camera on (Inside.tsx Followed); its pictures draw the lean themselves. */
+export const Leaning = createContext<LeanBy>({ skew: 0, shift: 0 });
+
+/** A drawing's canvas (`source`, at the picture's own size) shown `scale` times as big at the screen's pixels by the graphics card,
+ *  nearest-neighbour: its own lean drawn into it, and the page's lean on it undone, so no step of the way blurs a pixel. */
+export function Picture({
+  source,
+  scale,
+  onPoint,
+}: {
+  source: HTMLCanvasElement;
+  scale: number;
+  /** The pointer moving over it, leaving it or clicking, at that pixel of the picture. */
+  onPoint?: (what: 'move' | 'leave' | 'click', at: [number, number]) => void;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [view, setView] = useState<PixelView | null>(null);
+  const lean = useContext(Leaning);
+  useLayoutEffect(() => {
+    const made = ref.current && pixelViewOf(ref.current);
+    setView(made);
+    return () => made?.dispose();
+  }, []);
+  const [w, h] = [source.width * scale, source.height * scale];
+  // Room either side for the rows the lean moves out, in steps so the canvas is seldom made again.
+  const reach = Math.max(Math.abs(lean.shift), Math.abs(lean.skew * h + lean.shift));
+  const pad = PAD_STEP * Math.ceil((reach + 2) / PAD_STEP);
+  const ratio = ratioFor(w + 2 * pad, h, window.devicePixelRatio || 1);
+  useLayoutEffect(() => view?.show(source), [view, source]);
+  useLayoutEffect(() => view?.draw(scale, ratio, lean, pad), [view, source, scale, ratio, lean, pad]);
+  // Where the pointer is on the canvas, unleant, then back through the lean drawn into it to the picture's pixel.
+  const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {
+    const [x, y] = [e.nativeEvent.offsetX - pad, e.nativeEvent.offsetY];
+    return [(x - lean.skew * y - lean.shift) / scale, y / scale];
+  };
+  return (
+    <canvas
+      ref={ref}
+      className="absolute top-0 origin-top-left"
+      style={{
+        left: -pad,
+        width: w + 2 * pad,
+        height: h,
+        imageRendering: 'pixelated',
+        transform: `matrix(1, 0, ${-lean.skew}, 1, ${-lean.shift}, 0)`,
+      }}
+      onPointerMove={onPoint && ((e) => onPoint('move', at(e)))}
+      onPointerLeave={onPoint && ((e) => onPoint('leave', at(e)))}
+      onClick={onPoint && ((e) => onPoint('click', at(e)))}
+    />
+  );
 }

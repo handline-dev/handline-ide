@@ -10,6 +10,8 @@ import type { Picture } from '#src/town/shade.ts';
 import { Vector3 } from 'three';
 import { PERSON_PX } from '#src/town/view.ts';
 import { figuresOf, SHEET } from '#src/town/sheet.ts';
+import { tagsOf } from '#src/town/projected.ts';
+import { SHADOW } from '#src/town/palette.ts';
 
 export const BUBBLE = `${import.meta.env.BASE_URL}town/bubble.png`;
 export const BUBBLE_PX = 19;
@@ -74,6 +76,8 @@ export type Cast = {
   /** The stacks of papers on agents' desks: their queued tasks. */
   papers: Spot[];
   names: Name[];
+  /** The soft dark ovals on the floor under those standing. */
+  shadows: Shadow[];
   /** `seat`: its chair, where the founder sits down from `at`. */
   mine?: Box & { name: [number, number]; at: [number, number]; seat: [number, number] };
   /** The empty desk where the founder hires the next agent, with where its label goes. */
@@ -89,37 +93,6 @@ const JOIN_SPAN = [24, 126] as const;
 
 /** What lies flat on the floor, under a standing person's feet. */
 export const FLAT = new Set(['floor', 'baseboard', 'rug', 'road', 'walk', 'grass', 'lane']);
-
-/** Every tagged object's box and its nearest depth, in one pass over the picture. */
-function tagsOf(pic: Picture, frame: Seen): Map<string, { box: Box; near: number }> {
-  const ends = new Map<string, [number, number, number, number, number]>();
-  for (let i = 0; i < pic.id.length; i++) {
-    const tag = frame.meta[pic.id[i]]?.tag;
-    if (!tag) continue;
-    const [x, y] = [i % pic.w, Math.floor(i / pic.w)];
-    const e = ends.get(tag);
-    if (e)
-      [e[0], e[1], e[2], e[3], e[4]] = [
-        Math.min(e[0], x),
-        Math.min(e[1], y),
-        Math.max(e[2], x),
-        Math.max(e[3], y),
-        Math.min(e[4], pic.depth[i]),
-      ];
-    else ends.set(tag, [x, y, x, y, pic.depth[i]]);
-  }
-  return new Map([...ends].map(([tag, [x0, y0, x1, y1, near]]) => [tag, { box: { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }, near }]));
-}
-
-export function boxOf(pic: Picture, frame: Seen, tag: string): Box | null {
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -1, -1];
-  for (let i = 0; i < pic.id.length; i++) {
-    if (frame.meta[pic.id[i]]?.tag !== tag) continue;
-    const [x, y] = [i % pic.w, Math.floor(i / pic.w)];
-    [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
-  }
-  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
-}
 
 /** How far from the camera one standing upright at (x, z) is at each picture row: a row higher up is a point higher on its body, which
  *  the camera looking down sees nearer. A chair's back just behind someone is nearer than their waist but farther than their head, and
@@ -163,14 +136,16 @@ function frontOf(pic: Picture, box: Box, covers: (i: number) => boolean): Figure
   return { url: canvas.toDataURL(), x: px.x, y: px.y, w: px.img.width, h: px.img.height };
 }
 
-/** Where every placed person is drawn, back to front, and where each is for clicks and names; door shadows go into the picture. */
-export function castOf(pic: Picture, frame: Seen, room: Room): Cast {
-  const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [] };
-  const tags = tagsOf(pic, frame);
+/** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. `need`
+ *  hears each area of the picture it looks at: what a drawing reads back before laying people over it. */
+export function castOf(pic: Picture, frame: Seen, room: Room, need?: (box: Box) => void): Cast {
+  const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
+  const tags = tagsOf(room.blocks, frame);
   const boxAt = (tag: string) => tags.get(tag)?.box ?? null;
   const rows = figuresOf(room.people);
   const depthAt = (x: number, z: number) => {
     const [px, py] = frame.toPixel(x, 0.5, z).map(Math.round);
+    need?.({ x: px, y: py, w: 1, h: 1 });
     return pic.depth[py * pic.w + px] ?? 1e9;
   };
   const depthOf = (x: number, y: number, z: number) => -new Vector3(x, y, z).applyMatrix4(frame.camera.matrixWorldInverse).z;
@@ -207,6 +182,7 @@ export function castOf(pic: Picture, frame: Seen, room: Room): Cast {
     const row = rows.get(p.key) ?? 0;
     const draw = (pose: Pose, cx: number, bottom: number, covers: (i: number) => boolean) => {
       const box = boxFor(pose, cx, bottom);
+      need?.(box);
       const tall = TALL[pose][row] * SCALE;
       const figure: Figure = { person: p, col: POSES.indexOf(pose), row, box, z: place.z, front: frontOf(pic, box, covers) };
       cast.figures.push(figure);
@@ -248,7 +224,7 @@ export function castOf(pic: Picture, frame: Seen, room: Room): Cast {
     }
     const sofa = place.how === 'sofa';
     const [fx, fy] = frame.toPixel(place.x, sofa ? SOFA_FEET : 0, place.z);
-    if (!sofa) shadowAt(pic, frame, place.x, place.z);
+    if (!sofa) cast.shadows.push(shadowAt(frame, place.x, place.z));
     // A sitter sinks into the sofa: only what stands well in front of it hides it. One standing is hidden by what stands nearer than its
     // body, never by the floor.
     const depth = depthAt(place.x, place.z);
@@ -302,17 +278,26 @@ function union(a: Box | null, b: Box | null): Box | null {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 }
 
-/** A soft dark oval on the floor under a standing person. */
-function shadowAt(pic: Picture, frame: Seen, x: number, z: number) {
+/** A soft dark oval on the floor: its middle and its two half widths, in picture pixels. */
+export type Shadow = { cx: number; cy: number; rx: number; ry: number };
+
+/** The shadow under a standing person at (x, z). */
+function shadowAt(frame: Seen, x: number, z: number): Shadow {
   const [cx, cy] = frame.toPixel(x, 0, z);
   const [ex] = frame.toPixel(x + 0.13, 0, z);
   const [, ey] = frame.toPixel(x, 0, z + 0.07);
-  const [rx, ry] = [Math.max(1, ex - cx), Math.max(1, ey - cy)];
-  for (let y = Math.floor(cy - ry); y <= cy + ry; y++) {
-    for (let px = Math.floor(cx - rx); px <= cx + rx; px++) {
-      if (((px - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1 || px < 0 || y < 0 || px >= pic.w || y >= pic.h) continue;
-      const i = (y * pic.w + px) * 4;
-      pic.rgba.set([pic.rgba[i] * 0.82, pic.rgba[i + 1] * 0.8, pic.rgba[i + 2] * 0.84, pic.rgba[i + 3]], i);
-    }
-  }
+  return { cx, cy, rx: Math.max(1, ex - cx), ry: Math.max(1, ey - cy) };
+}
+
+/** Darkens the floor under each shadow on `canvas`, pixel by pixel as the picture's own pixels. */
+export function paintShadows(canvas: HTMLCanvasElement, shadows: readonly Shadow[]) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = SHADOW;
+  for (const { cx, cy, rx, ry } of shadows)
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++)
+      for (let px = Math.floor(cx - rx); px <= cx + rx; px++)
+        if (((px - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) ctx.fillRect(px, y, 1, 1);
+  ctx.globalCompositeOperation = 'source-over';
 }

@@ -1,25 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { boxAround, topsOf, touches } from '#src/town/office.ts';
-import type { Picture } from '#src/town/shade.ts';
+import { latestOf, touches, type Drawn } from '#src/town/office.ts';
+import { boxAround, tagsOf, topsOf } from '#src/town/projected.ts';
+import type { Seen } from '#src/town/scene3d.ts';
+import { PerspectiveCamera } from 'three';
 import { onSquares } from '#src/town/ground.ts';
 import type { Room } from '#src/town/room.ts';
 import { floorOf, freeAt } from '#src/town/walk.ts';
 
-/** A picture `w` wide whose rows from `from[x]` down are covered in column x. */
-const wall = (from: number[], h: number): Picture => {
-  const w = from.length;
-  const id = new Int32Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (y >= from[x]) id[y * w + x] = 1;
-  return { w, h, rgba: new Uint8ClampedArray(w * h * 4), id, depth: new Float32Array(w * h) };
-};
+/** A flat stand-in camera: x to the right, y up the picture, z down it, ten pixels a metre. */
+const toPixel = (x: number, y: number, z: number): [number, number] => [10 * x, 10 * z - 10 * y];
+const block = (from: [number, number, number], to: [number, number, number], more: Partial<Room['blocks'][number]> = {}) =>
+  ({ from, to, kind: 'wall', ...more }) as Room['blocks'][number];
 
 describe('the front wall layer', () => {
-  it('finds the topmost covered row of each column, the height where none is', () => {
-    expect([...topsOf(wall([6, 4, 10, 4], 10))]).toEqual([6, 4, 10, 4]);
+  it('finds the topmost row the projected blocks cover in each column, the height where none do', () => {
+    // A wall 1 m high from x 0 to 2 standing at z 1, and a low one from x 3 to 4: tops at rows 0 and 5, none past x 4.
+    const tops = topsOf([block([0, 0, 1], [2, 1, 1.1]), block([3, 0, 1], [4, 0.5, 1.1])], toPixel, 6 * 10, 20);
+    expect([tops[5], tops[15], tops[25], tops[35], tops[45]]).toEqual([0, 0, 20, 5, 20]);
   });
 
   it('is touched by a box whose bottom reaches below the wall top in a column it spans', () => {
-    const top = topsOf(wall([6, 6, 10, 10, 10], 10));
+    const top = Int32Array.from([6, 6, 10, 10, 10]);
     expect(touches(top, { x: 0, y: 0, w: 2, h: 6 })).toBe(false);
     expect(touches(top, { x: 0, y: 0, w: 2, h: 7 })).toBe(true);
     // A box over columns the wall leaves open never touches it, however low.
@@ -30,13 +31,27 @@ describe('the front wall layer', () => {
   });
 
   it('reads back only the box round the wall: every corner of its blocks as projected, a pixel more each way', () => {
-    const blocks: Room['blocks'] = [
-      { from: [0, 0, 5], to: [2, 1, 5.1], kind: 'wall' },
-      { from: [3, 0, 5], to: [4, 1, 5.1], kind: 'wall' },
-    ];
-    // A flat stand-in camera: x to the right, y up the picture, z down it.
-    const toPixel = (x: number, y: number, z: number): [number, number] => [10 * x, 10 * z - 10 * y];
+    const blocks = [block([0, 0, 5], [2, 1, 5.1]), block([3, 0, 5], [4, 1, 5.1])];
     expect(boxAround(blocks, toPixel)).toEqual({ x: -1, y: 39, w: 42, h: 13 });
+  });
+
+  it('gives each tag the box of every block of the parts it is on, and its nearest depth', () => {
+    const camera = new PerspectiveCamera();
+    camera.position.set(0, 0, 10);
+    camera.updateMatrixWorld();
+    const frame = { camera, toPixel } as unknown as Seen;
+    const tags = tagsOf(
+      [
+        block([0, 0, 1], [1, 0.1, 2], { part: 'chair:a', tag: 'chair:a' }),
+        block([0, 0.1, 1], [1, 1, 1.2], { part: 'chair:a' }),
+        block([5, 0, 0], [6, 1, 1], { part: 'desk:b', tag: 'desk:b' }),
+      ],
+      frame,
+    );
+    // The chair's back, untagged, is in its box: from its top at row 0 down to its seat's front at row 20.
+    expect(tags.get('chair:a')?.box).toEqual({ x: 0, y: 0, w: 10, h: 20 });
+    expect(tags.get('chair:a')?.near).toBeCloseTo(8);
+    expect(tags.get('desk:b')?.box).toEqual({ x: 50, y: -10, w: 10, h: 20 });
   });
 });
 
@@ -65,5 +80,35 @@ describe('whoever stands', () => {
     expect(solid).toHaveLength(2);
     expect(floorOf(4, 4, solid).free.some(Boolean)).toBe(true);
     expect(freeAt(floorOf(4, 4, solid), [1.25, 1.75])).toBe(false);
+  });
+});
+
+describe('the latest drawing', () => {
+  it('draws the first at once, then only the last place asked, one at a time, and tells those listening', async () => {
+    const as = (stop: number) => ({ stop }) as unknown as Drawn;
+    const drawn: number[] = [];
+    const waits: (() => void)[] = [];
+    const latest = latestOf(
+      (s) => s,
+      as,
+      (s) => new Promise((done) => waits.push(() => (drawn.push(s), done(as(s))))),
+    );
+    expect(latest.shown(2)).toEqual({ stop: 2 });
+    let heard = 0;
+    latest.subscribe(() => heard++);
+    latest.go(3);
+    latest.go(4);
+    latest.go(5);
+    waits.shift()?.();
+    await new Promise((r) => setTimeout(r));
+    // The one under way finishes, then only the last asked is drawn.
+    waits.shift()?.();
+    await new Promise((r) => setTimeout(r));
+    expect(drawn).toEqual([3, 5]);
+    expect(latest.shown(0)).toEqual({ stop: 5 });
+    expect(heard).toBe(2);
+    latest.stop();
+    latest.go(6);
+    expect(waits).toHaveLength(0);
   });
 });

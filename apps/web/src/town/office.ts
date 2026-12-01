@@ -1,18 +1,19 @@
 // An office's drawing (Inside.tsx shows it): the room without its front wall, which the people are drawn into, and the front wall with
-// its door as a picture of its own laid over them, see-through while a person touches it. Drawn by the graphics card (live.ts) when what it shows changes or the camera, across from the
-// founder, passes another place, and kept no longer.
+// its door as a picture of its own laid over them, see-through while a person touches it. Drawn by the graphics card (live.ts) when what
+// it shows changes or the camera, across from the founder, passes another place, and copied by it onto a canvas of its own each.
 import { useEffect, useMemo, useState } from 'react';
 import type { WebGLRenderer } from 'three';
 import type { Ground } from '#src/town/founder.tsx';
 import { groundOf, onSquares } from '#src/town/ground.ts';
 import { yardOf } from '#src/town/yard.ts';
 import type { House } from '#src/town/model.ts';
-import { boxOf, castOf, type Box, type Cast } from '#src/town/people.ts';
+import { castOf, paintShadows, type Box, type Cast } from '#src/town/people.ts';
+import { boxAround, tagsOf, topsOf } from '#src/town/projected.ts';
 import { DOOR, inFront, SQUARE, WALLS, type Room } from '#src/town/room.ts';
 import { nearestTile, squaresOf, type Floor } from '#src/town/walk.ts';
 import { fittedRoom } from '#src/town/fit.ts';
 import type { Density } from '#src/town/fit.ts';
-import { footprints, type Meta, type Seen } from '#src/town/scene3d.ts';
+import { footprints, type Seen } from '#src/town/scene3d.ts';
 import { liveOf, rendererOf, type Live } from '#src/town/live.ts';
 import { viewOf } from '#src/town/view.ts';
 import type { Picture } from '#src/town/shade.ts';
@@ -24,12 +25,13 @@ import type { Lean } from '#src/town/pan.ts';
 
 let renderer: WebGLRenderer | null = null;
 
-/** The front wall's picture: its image, its pixels (the door swings out of them), the door's box, and for each pixel column the wall's
- *  topmost row (the picture's height where the wall is not); `people` when a seated person reaches into it. */
-export type Front = { url: string; pic: Picture; door: Box | null; top: Int32Array; people: boolean };
+/** The front wall's picture: its canvas, its pixels round the door (the door swings out of them), the door's box, and for each pixel
+ *  column the wall's topmost row (the picture's height where the wall is not); `people` when a seated person reaches into it. */
+export type Front = { canvas: HTMLCanvasElement; pic: Picture; door: Box | null; top: Int32Array; people: boolean };
 /** `stage`: who sits where, for the people's walks (crowd.ts); `screens`: the working agents' screens, which move. */
 export type Drawn = {
-  url: string;
+  /** The room's picture, on a canvas of its own at the picture's size. */
+  room: HTMLCanvasElement;
   w: number;
   h: number;
   cast: Cast;
@@ -57,10 +59,6 @@ const sigOf = (house: House, dark: string, density: Density, layout: number) =>
 /** How far apart the camera's places across the room are, in metres. The camera stands across from the founder: the room is drawn
  *  again from the nearest place as the founder walks past each, and leans between them (pan.ts). */
 const STOP = 1;
-/** How long a drawing's images are kept after a newer one shows. */
-const FORGET_MS = 1000;
-/** Lets go of a drawing's images made by urlSoon. */
-const forget = (d: Drawn) => [d.url, d.front.url].forEach((u) => u.startsWith('blob:') && URL.revokeObjectURL(u));
 
 /** An office laid out: whatever stays the same wherever the camera stands, and its drawing from one place, the latest it has. */
 export type Office = {
@@ -88,45 +86,6 @@ export function useOffice(house: House, dark = '', density: Density = 'roomy', l
   return office;
 }
 
-const canvasOf = (pic: Picture) => {
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [pic.w, pic.h];
-  canvas.getContext('2d')?.putImageData(new ImageData(pic.rgba, pic.w, pic.h), 0, 0);
-  return canvas;
-};
-const urlOf = (pic: Picture) => canvasOf(pic).toDataURL();
-/** As urlOf, without holding up the page: encoded off the page's thread and decoded before it is handed back, so it shows at once. */
-async function urlSoon(pic: Picture): Promise<string> {
-  const blob = await new Promise<Blob | null>((done) => canvasOf(pic).toBlob(done));
-  if (!blob) return urlOf(pic);
-  const url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.src = url;
-  await img.decode().catch(() => undefined);
-  return url;
-}
-
-/** The box in picture pixels round `blocks` as `toPixel` puts them, a pixel more each way. */
-export function boxAround(blocks: Room['blocks'], toPixel: (x: number, y: number, z: number) => [number, number]): Box {
-  const [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  const box = { x0, y0, x1, y1 };
-  for (const b of blocks)
-    for (const x of [b.from[0], b.to[0]])
-      for (const y of [b.from[1], b.to[1]])
-        for (const z of [b.from[2], b.to[2]]) {
-          const [px, py] = toPixel(x, y, z);
-          [box.x0, box.y0, box.x1, box.y1] = [Math.min(box.x0, px), Math.min(box.y0, py), Math.max(box.x1, px), Math.max(box.y1, py)];
-        }
-  return { x: box.x0 - 1, y: box.y0 - 1, w: box.x1 - box.x0 + 2, h: box.y1 - box.y0 + 2 };
-}
-
-/** For each pixel column, the topmost row a picture covers; its height where it covers none. */
-export function topsOf(pic: Picture): Int32Array {
-  const top = new Int32Array(pic.w).fill(pic.h);
-  for (let i = 0; i < pic.id.length; i++) if (pic.id[i] && Math.floor(i / pic.w) < top[i % pic.w]) top[i % pic.w] = Math.floor(i / pic.w);
-  return top;
-}
-
 /** Whether a box on the picture reaches into the front wall: below the wall's top in any of its columns. */
 export function touches(top: Int32Array, box: Box): boolean {
   const bottom = box.y + box.h;
@@ -148,6 +107,8 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
   const frame = viewOf(range);
   const wallBlocks = range.blocks.filter(inFront);
   let lives: { room: Live; wall: Live } | null = null;
+  /** How many drawings were made, and which the room's targets hold. */
+  let [drawings, onTargets] = [0, 0];
   const blank = (): Picture => ({
     w: frame.w,
     h: frame.h,
@@ -155,7 +116,10 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
     id: new Int32Array(frame.w * frame.h),
     depth: new Float32Array(frame.w * frame.h),
   });
-  /** The drawing from `stop`, in its steps: the room drawn, its pixels read back; the front wall drawn joining it, its pixels read back. */
+  const canvas = () => Object.assign(document.createElement('canvas'), { width: frame.w, height: frame.h });
+  /** The drawing from `stop`, in its steps: the room drawn and copied onto its canvas, and of its pixels only what the people laid over it,
+   *  the moving screens and the front wall's joins need read back; the front wall drawn joining it and copied onto its own, and its pixels
+   *  round the door read back. */
   const drawing = (stop: number) => {
     renderer ??= rendererOf(frame.w, frame.h);
     lives ??= {
@@ -165,54 +129,86 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
     const { room: inside, wall: front } = lives;
     const eye = Math.min(room.w, stop * STOP);
     const view = viewOf({ ...range, eye });
-    // Each drawing gets pictures of its own: a person's shadow is laid into the room's.
+    const seen: Seen = { ...view, meta: inside.meta, solid };
+    // Each drawing gets pictures of its own, holding only what is read back.
     const pics = { room: blank(), wall: blank() };
+    const canvases = { room: canvas(), wall: canvas() };
     inside.draw(view);
+    inside.copyTo(canvases.room);
+    const mine = ++drawings;
+    onTargets = mine;
+    const joins = boxAround(wallBlocks, view.toPixel);
+    const needs: Box[] = [joins];
+    castOf(pics.room, seen, room, (b) => needs.push(b));
+    for (const [tag, { box }] of tagsOf(room.blocks, seen))
+      if (tag.startsWith('screen:')) needs.push({ x: box.x - 1, y: box.y - 1, w: box.w + 2, h: box.h + 2 });
     return {
       inside,
       front,
       pics,
-      whole: { x: 0, y: 0, w: frame.w, h: frame.h },
-      // Only where the front wall is: the rest of its picture stays empty, and reading it back is most of a drawing's time.
-      wall: boxAround(wallBlocks, view.toPixel),
+      needs,
+      door: boxAround(
+        wallBlocks.filter((b) => b.tag === DOOR),
+        view.toPixel,
+      ),
       /** The front wall drawn, once the room's pixels are read: it joins the side walls under it with no line. */
       walls: () => {
         const mask = new Uint8Array(pics.room.id.length);
-        for (let i = 0; i < mask.length; i++) mask[i] = inside.meta[pics.room.id[i]]?.part === WALLS ? 1 : 0;
+        const [x0, y0] = [Math.max(0, Math.floor(joins.x)), Math.max(0, Math.floor(joins.y))];
+        const [x1, y1] = [Math.min(frame.w, Math.ceil(joins.x + joins.w)), Math.min(frame.h, Math.ceil(joins.y + joins.h))];
+        for (let y = y0; y < y1; y++)
+          for (let x = x0; x < x1; x++) mask[y * frame.w + x] = inside.meta[pics.room.id[y * frame.w + x]]?.part === WALLS ? 1 : 0;
         front.join(mask);
         front.draw(view);
+        front.copyTo(canvases.wall);
       },
-      done: () => drawnFrom({ ...view, meta: inside.meta, solid }, room, pics, { floor, stage, leaves, eye, wallMeta: front.meta }),
+      done: () =>
+        drawnFrom(seen, room, pics, canvases, {
+          floor,
+          stage,
+          leaves,
+          eye,
+          wallBlocks,
+          // Only while the room's targets still hold this drawing: a newer one drawn there is from another place.
+          read: (box: Box) => {
+            if (onTargets === mine) inside.read(box, pics.room);
+          },
+        }),
     };
   };
   const drawNow = (stop: number) => {
     const d = drawing(stop);
-    d.inside.read(d.whole, d.pics.room);
+    for (const box of d.needs) d.inside.read(box, d.pics.room);
     d.walls();
-    d.front.read(d.wall, d.pics.wall);
-    const drawn = d.done();
-    return { ...drawn, url: urlOf(d.pics.room), front: { ...drawn.front, url: urlOf(d.pics.wall) } };
+    d.front.read(d.door, d.pics.wall);
+    return d.done();
   };
   /** As drawNow, the page going on while the graphics card finishes. */
   const drawSoon = async (stop: number) => {
     const d = drawing(stop);
-    await d.inside.readSoon(d.whole, d.pics.room);
-    if (gone) return null;
+    await Promise.all(d.needs.map((box) => d.inside.readSoon(box, d.pics.room)));
+    if (latest.gone()) return null;
     d.walls();
-    await d.front.readSoon(d.wall, d.pics.wall);
-    const drawn = d.done();
-    const [url, wall] = await Promise.all([urlSoon(d.pics.room), urlSoon(d.pics.wall)]);
-    return { ...drawn, url, front: { ...drawn.front, url: wall } };
+    await d.front.readSoon(d.door, d.pics.wall);
+    return d.done();
   };
   const stopOf = (x: number) => clamp(Math.round(x / STOP));
   const start = stopOf(room.entry[0]);
+  const latest = latestOf(clamp, drawNow, drawSoon);
+  const dispose = () => {
+    latest.stop();
+    lives?.room.dispose();
+    lives?.wall.dispose();
+  };
+  return { start, stopOf, shown: latest.shown, go: latest.go, subscribe: latest.subscribe, dispose };
+}
+
+/** The latest drawing of an office, by place: the first drawn at once (`now`), so the office never shows blank, each after it drawn
+ *  without holding up the page (`soon`), one at a time and only the last place asked; those listening hear each. */
+export function latestOf(clamp: (stop: number) => number, now: (stop: number) => Drawn, soon: (stop: number) => Promise<Drawn | null>) {
   let kept: { stop: number; drawn: Drawn } | null = null;
   const heard = new Set<() => void>();
-  let want = start;
-  let busy = false;
-  let gone = false;
-  // The first drawing at once, so the office never shows blank.
-  const shown = (stop: number) => (kept ??= { stop: clamp(stop), drawn: drawNow(clamp(stop)) }).drawn;
+  let [want, busy, gone] = [0, false, false];
   const go = (stop: number) => {
     want = clamp(stop);
     if (busy || gone) return;
@@ -221,13 +217,10 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
       try {
         while (!gone && kept?.stop !== want) {
           const k = want;
-          const drawn = await drawSoon(k);
+          const drawn = await soon(k);
           if (gone || !drawn) break;
-          const was = kept;
           kept = { stop: k, drawn };
           for (const listen of heard) listen();
-          // Once the page has moved on to the new pictures.
-          if (was) setTimeout(() => forget(was.drawn), FORGET_MS);
         }
       } catch (e) {
         // A read lost with the graphics card: this drawing is skipped, and the next place asked draws again.
@@ -237,14 +230,13 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
       }
     })();
   };
-  const subscribe = (listen: () => void) => (heard.add(listen), () => void heard.delete(listen));
-  const dispose = () => {
-    gone = true;
-    if (kept) forget(kept.drawn);
-    lives?.room.dispose();
-    lives?.wall.dispose();
+  return {
+    shown: (stop: number) => (kept ??= { stop: clamp(stop), drawn: now(clamp(stop)) }).drawn,
+    go,
+    subscribe: (listen: () => void) => (heard.add(listen), () => void heard.delete(listen)),
+    stop: () => void (gone = true),
+    gone: () => gone,
   };
-  return { start, stopOf, shown, go, subscribe, dispose };
 }
 
 /** The office drawn from where the camera stands (`seen`): `room` with whoever stands on a square of its own. */
@@ -252,22 +244,31 @@ function drawnFrom(
   seen: Seen,
   room: Room,
   pics: { room: Picture; wall: Picture },
-  kept: { floor: Floor; stage: Stage; leaves: Leaves | null; eye: number; wallMeta: Meta[] },
+  canvases: { room: HTMLCanvasElement; wall: HTMLCanvasElement },
+  kept: { floor: Floor; stage: Stage; leaves: Leaves | null; eye: number; wallBlocks: Room['blocks']; read: (box: Box) => void },
 ): Drawn {
   const { room: pic, wall } = pics;
   const cast = castOf(pic, seen, room);
-  const top = topsOf(wall);
+  paintShadows(canvases.room, cast.shadows);
+  const top = topsOf(kept.wallBlocks, seen.toPixel, pic.w, pic.h);
   const screens = screensOf(pic, seen);
   const walk = groundOf(pic, seen, room, { speed: 1.4, stride: 0.16, tile: SQUARE, floor: kept.floor });
   // The way in is the free square nearest inside the door: the founder comes in on it and pushes the door open walking down from it.
-  const ground = { ...walk, entry: nearestTile(kept.floor, SQUARE, walk.entry) ?? walk.entry, screens };
+  const tags = tagsOf(room.blocks, seen);
+  const ground = {
+    ...walk,
+    entry: nearestTile(kept.floor, SQUARE, walk.entry) ?? walk.entry,
+    screens,
+    read: kept.read,
+    boxOf: (tag: string) => tags.get(tag)?.box ?? null,
+  };
   const front = {
-    url: '',
+    canvas: canvases.wall,
     pic: wall,
-    door: boxOf(wall, { ...seen, meta: kept.wallMeta }, DOOR),
+    door: tagsOf(kept.wallBlocks, seen).get(DOOR)?.box ?? null,
     top,
     people: cast.figures.some((f) => touches(top, f.box)),
   };
   const lean = { eye: kept.eye, w: room.w, side: seen.side };
-  return { url: '', w: pic.w, h: pic.h, cast, ground, front, leaves: kept.leaves, screens, stage: kept.stage, lean };
+  return { room: canvases.room, w: pic.w, h: pic.h, cast, ground, front, leaves: kept.leaves, screens, stage: kept.stage, lean };
 }

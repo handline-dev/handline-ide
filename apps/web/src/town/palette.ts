@@ -19,6 +19,8 @@ export const CONFETTI = [STEP_DONE, css([240, 176, 48]), css([226, 84, 96]), css
 /** The window of an agent stopped on a fault: a dim red glow, not the warm yellow of one at work. */
 export const STOPPED_GLOW: RGB = [208, 72, 64];
 /** The legend's marks: a lit and a dark window, the window of one stopped, and a building nobody works in. */
+/** What a standing person's shadow multiplies the floor by. */
+export const SHADOW = css([209, 204, 214]);
 /** The lawn an office stands on, round its picture. */
 export const LAWN = css([118, 176, 96]);
 export const SWATCH = { lit: css([255, 214, 112]), dark: css([76, 88, 106]), stopped: css(STOPPED_GLOW), empty: css([168, 168, 168]) };

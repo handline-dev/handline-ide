@@ -10,6 +10,7 @@ import type { Sheet, Sitting } from '#src/town/look.ts';
 
 /** The topmost picture row of the object tagged `tag`; null when the picture does not show it. */
 function topOf(ground: Ground, tag: string): number | null {
+  if (ground.boxOf) return ground.boxOf(tag)?.y ?? null;
   const { pic, tags } = ground;
   for (let i = 0; i < pic.id.length; i++) if (tags[pic.id[i]] === tag) return Math.floor(i / pic.w);
   return null;
@@ -63,6 +64,7 @@ export function WalkingFigure({
     if (!c) return;
     const { pic, under } = ground;
     [c.width, c.height] = [bw, bh];
+    ground.read?.({ x: bx, y: by, w: bw, h: bh });
     const depth = depthByRow(ground.toPixel, ground.depthOf, x, z);
     // A moving screen is laid over below as it moves, not copied still.
     const moving = new Set((ground.screens ?? []).map((s) => s.id));

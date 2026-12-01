@@ -46,6 +46,10 @@ export type Ground = Walk & {
   sprite: number;
   /** The screens that move (an office's working ones), laid over a walker they stand in front of as they move. */
   screens?: Screen[];
+  /** Reads `box` of the drawing into `pic`, where only what is needed is read back (an office's). */
+  read?: (box: Box) => void;
+  /** Where the object tagged `tag` is on the picture, without looking at its pixels. */
+  boxOf?: (tag: string) => Box | null;
 };
 /** `seated`: in a desk chair, facing the desk. */
 export type Walker = { at: Spot; facing: Facing; walked: number; moving: boolean; seated?: boolean };
