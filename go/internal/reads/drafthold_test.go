@@ -90,6 +90,66 @@ func TestDraftsUnderOneParentAreOneRowOnIt(t *testing.T) {
 	}
 }
 
+// While an agent owes the founder a reply on a story or its draft (his comment is the newest), its drafts make no run row; the agent's
+// comment brings the row back, and its turn on him is an ask row instead.
+func TestNoRunRowWhileAnAgentOwesTheFounderAReply(t *testing.T) {
+	t.Parallel()
+	setup := func(t *testing.T) *Env {
+		e := testEnv(t)
+		run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, parent_task) VALUES"+
+			"(1, 'story', 'amy', 'amy', 10, 'amy', 20, NULL), (2, 'one', 'bob', 'amy', 30, NULL, NULL, 1), (3, 'two', 'bob', 'amy', 40, NULL, NULL, 1)")
+		run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'amy', 'plan?', 50), (1, 'p1', 'rethink it', 60)")
+		run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(50, 'amy', 'task_turn_push', '{"task_id": 1, "to": "p1"}')`)
+		return e
+	}
+	e := setup(t)
+	if got := runRows(t, e); got != "" {
+		t.Fatalf("his answer is the newest: no run row: %q", got)
+	}
+	if got := statusText(t, e, 2); !strings.Contains(got, "has not queued it") {
+		t.Fatalf("nor does the draft say it waits on him: %s", got)
+	}
+	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'amy', 'redone', 70)")
+	if got := runRows(t, e); got != "1:[]" {
+		t.Fatalf("the agent's comment brings it back: %q", got)
+	}
+
+	e = setup(t)
+	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'sys', 'a notice', 70)")
+	if got := runRows(t, e); got != "" {
+		t.Fatalf("a system comment is no reply: %q", got)
+	}
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(70, 'amy', 'task_turn_push', '{"task_id": 1, "to": "p1"}')`)
+	if got := runRows(t, e); got != "1:[]" {
+		t.Fatalf("a turn push alone is a reply: %q", got)
+	}
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'ok?', 'amy', 70)")
+	rows := pending(t, e)["answer"].([]map[string]any)
+	if len(rows) != 1 || rows[0]["task"] != int64(1) || rows[0]["kind"] == "run" {
+		t.Fatalf("the agent's turn on him is one ask row: %v", rows)
+	}
+
+	e = setup(t)
+	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(3, 'p1', 'drop this one', 80)")
+	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'amy', 'redone', 70)")
+	if got := runRows(t, e); got != "2:[1]" {
+		t.Fatalf("his newest comment on one draft keeps only that one off: %q", got)
+	}
+}
+
+// Other queued work waiting on a draft with no comment of his on it is a run row as before.
+func TestADraftWithNoOwedReplyStaysARunRow(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES"+
+		"(1, 'draft', 'bob', 'bob', 10, NULL, NULL), (2, 'waits', 'amy', 'amy', 20, 'amy', 40)")
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(2, 1, 0, 50)")
+	run(t, e, "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'bob', 'ready', 45), (2, 'p1', 'go', 60)")
+	if got := runRows(t, e); got != "1:[2]" {
+		t.Fatalf("his comment on the waiting task does not hold the draft's row: %q", got)
+	}
+}
+
 // A founder's turn on a task queued work waits on says what waits, and comes before a row that holds nothing up.
 func TestAFounderTurnCarriesWhatWaitsBehindIt(t *testing.T) {
 	t.Parallel()

@@ -19,6 +19,7 @@ type waitGraph struct {
 	waiters map[int64][]waitEdge
 	ends    map[string][]int64
 	held    map[int64]heldResult
+	owed    map[int64]bool
 }
 
 type heldResult struct {
@@ -31,7 +32,7 @@ func (e *Env) graphOf(b *board) (*waitGraph, error) {
 	if b.graph != nil {
 		return b.graph, nil
 	}
-	g := &waitGraph{open: map[int64]row{}, waiters: map[int64][]waitEdge{}, ends: map[string][]int64{}, held: map[int64]heldResult{}}
+	g := &waitGraph{open: map[int64]row{}, waiters: map[int64][]waitEdge{}, ends: map[string][]int64{}, held: map[int64]heldResult{}, owed: map[int64]bool{}}
 	open, err := e.openTasks()
 	if err != nil {
 		return nil, err
@@ -184,8 +185,49 @@ type draftCall struct {
 	opener string
 }
 
-// draftCallOf is draft t's call, ok false when neither holds.
+// owesReply is whether an agent owes the founder a reply on task id: a person's newest comment there is newer than an agent's newest
+// comment or turn push, in whole seconds as a push's time is (a tie is no debt).
+func (e *Env) owesReply(id int64) (bool, error) {
+	rs, err := query(e.DB, "SELECT author AS who, CAST(MAX(created_at) AS INTEGER) AS at FROM task_comments WHERE task_id = ? GROUP BY author "+
+		"UNION ALL SELECT agent, MAX(ts) FROM events WHERE kind = 'task_turn_push' AND "+
+		"CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ? GROUP BY agent", id, id)
+	if err != nil {
+		return false, err
+	}
+	var person, agent int64
+	for _, r := range rs {
+		switch who := r.str("who"); {
+		case actor.IsPerson(who):
+			person = max(person, r.i("at"))
+		case who != actor.Sys && who != actor.Gate:
+			agent = max(agent, r.i("at"))
+		}
+	}
+	return person > agent, nil
+}
+
+// draftCallOf is draft t's call, ok false when neither holds or an agent owes the founder a reply on t or its open parent.
 func (e *Env) draftCallOf(t row, b *board) (draftCall, bool, error) {
+	g, err := e.graphOf(b)
+	if err != nil {
+		return draftCall{}, false, err
+	}
+	near := []int64{t.i("id")}
+	if p := t.i("parent_task"); g.open[p] != nil {
+		near = append(near, p)
+	}
+	for _, id := range near {
+		owed, seen := g.owed[id]
+		if !seen {
+			if owed, err = e.owesReply(id); err != nil {
+				return draftCall{}, false, err
+			}
+			g.owed[id] = owed
+		}
+		if owed {
+			return draftCall{}, false, nil
+		}
+	}
 	held, since, err := e.heldOn(t.i("id"), b)
 	if err != nil {
 		return draftCall{}, false, err
