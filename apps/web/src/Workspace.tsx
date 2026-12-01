@@ -5,7 +5,7 @@ import { useTabKeys } from '#src/layout/tabKeys.ts';
 import { useAgents, useNameOf, useWrite } from '@handline/app-data';
 import { PaneFocused, setShownWorkspace, type How } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
-import { useCallback, useContext, useEffect, useRef, type DragEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
 import { agentKind, choices, iconOf, pages, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
@@ -18,6 +18,7 @@ import { dotOf } from '#src/layout/TabDot.tsx';
 import { isWebTab, useWebTabCloses, WebTabIcon } from '#src/layout/webTabsHere.tsx';
 import { agentOf, carryIn } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
+import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocus.ts';
 import { PANE_BODY, PaneGrip, type GripProps } from '#src/layout/paneGrip.tsx';
 
 export type Dispatch = (a: Action) => void;
@@ -281,7 +282,17 @@ export function Workspace({
   iconFor?: IconFor;
 }) {
   const nameOf = useNamesHere(agent);
-  const gripOf = grip ?? gripIn(dispatch);
+  // A tab moved or opened takes the keys where it lands, as a click there would.
+  const [landed, setLanded] = useState<Landing | null>(null);
+  const act: Dispatch = (a) => {
+    setLanded(landingOf(a));
+    dispatch(a);
+  };
+  useEffect(() => {
+    const id = landed && paneOf(root, landed);
+    if (id) focusPane(id);
+  }, [root, landed]);
+  const gripOf = grip ?? gripIn(act);
   const render = (node: Node, topLeft: boolean): ReactNode =>
     node.kind === 'pane' ? (
       <PaneView
@@ -289,7 +300,7 @@ export function Workspace({
         root={root}
         pane={node}
         agent={agent}
-        dispatch={dispatch}
+        dispatch={act}
         focused={node.id === focus}
         onFocus={onFocus}
         lead={topLeft ? lead : undefined}
