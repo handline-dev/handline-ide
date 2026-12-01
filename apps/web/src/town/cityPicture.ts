@@ -3,7 +3,7 @@
 // (live.ts, CityCanvas.tsx) as the camera follows the founder; only the layout is kept.
 import { useMemo, useState } from 'react';
 import type { City } from '#src/town/city.ts';
-import { leavesOf, type Leaves } from '#src/town/door.tsx';
+import { leavesOf, type Hinged, type Leaves } from '#src/town/swing.ts';
 import type { Ground } from '#src/town/founder.tsx';
 import { groundOf } from '#src/town/ground.ts';
 import type { Box } from '#src/town/people.ts';
@@ -37,6 +37,8 @@ export type Town = {
   pic: Picture;
   /** What of the city hides the founder: its canvases drawn again with each drawing (CityCanvas.tsx). */
   cover: Cover;
+  /** The doors that swing. */
+  doors: Hinged[];
   start: number;
   eyeOf: (x: number) => number;
   at: (eye: number) => Drawn;
@@ -84,7 +86,8 @@ function townOf(city: City, cars: number): Town {
     return drawn;
   };
   const cover = { ...coverCanvases(w, h), ...flagsOf(meta) };
-  return { room, frame: { w, h, lift }, pic, cover, start: eyeOf(room.entry[0]), eyeOf, at };
+  const hinged = doors.flatMap((d) => (d.leaves ? [{ tag: `${DOOR}:${d.key}`, leaves: d.leaves }] : []));
+  return { room, frame: { w, h, lift }, pic, cover, doors: hinged, start: eyeOf(room.entry[0]), eyeOf, at };
 }
 
 /** Each tag's box in the picture: round all its blocks' corners. */

@@ -8,10 +8,10 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
-import { LAWN, SEE_THROUGH, THROUGH } from '#src/town/palette.ts';
+import { LAWN, SEE_THROUGH } from '#src/town/palette.ts';
 import { YARD } from '#src/town/yard.ts';
 import { SLAB } from '#src/town/room.ts';
-import { DoorSwing, type Way } from '#src/town/door.tsx';
+import type { Way } from '#src/town/door.tsx';
 import { useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { useOffice } from '#src/town/office.ts';
@@ -30,7 +30,7 @@ import { squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { FloorCursor, Leaning, Picture, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
+import { FloorCursor, FrontWall, Leaning, Picture, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 
 /** How much closer an example office is shown while something in it is lit. */
@@ -202,26 +202,19 @@ export function Inside({
                     className="pointer-events-none absolute inset-0"
                     style={{ opacity: seeThrough ? SEE_THROUGH : 1, transition: 'opacity 150ms' }}
                   >
-                    <Picture source={drawn.front.canvas} scale={scale} />
-                    <Layer drawn={drawn} scale={scale}>
-                      {drawn.front.door && drawn.leaves && swing && (
-                        <DoorSwing
-                          pic={drawn.front.pic}
-                          door={{ box: drawn.front.door, through: THROUGH, leaves: drawn.leaves }}
-                          toPixel={drawn.ground.toPixel}
-                          way={swing.way}
-                          out={swing.out}
-                          onDone={() => {
-                            if (swing.crowd && swing.way === 'open') return; // held open till they are through
-                            if (swing.way !== 'open') return setSwing(null);
-                            // Sent somewhere else while it opened: it shuts again.
-                            const [me, from] = [founder.get()?.at, swing.from];
-                            if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) onBack();
-                            else setSwing({ way: 'shut', out: true });
-                          }}
-                        />
-                      )}
-                    </Layer>
+                    <FrontWall
+                      front={drawn.front}
+                      scale={scale}
+                      swing={swing}
+                      onDone={() => {
+                        if (!swing || (swing.crowd && swing.way === 'open')) return; // held open till they are through
+                        if (swing.way !== 'open') return setSwing(null);
+                        // Sent somewhere else while it opened: it shuts again.
+                        const [me, from] = [founder.get()?.at, swing.from];
+                        if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) onBack();
+                        else setSwing({ way: 'shut', out: true });
+                      }}
+                    />
                   </div>
                   <Layer drawn={drawn} scale={scale}>
                     <Bubbles drawn={drawn} crowd={crowd} />

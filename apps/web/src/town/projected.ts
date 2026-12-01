@@ -22,6 +22,13 @@ export function boxAround(blocks: readonly Block[], toPixel: ToPixel): Box {
   return { x: x0 - 1, y: y0 - 1, w: x1 - x0 + 2, h: y1 - y0 + 2 };
 }
 
+/** The box of the pixels whose middles `blocks` cover as `toPixel` puts them, as the graphics card fills them. */
+export function pixelsOf(blocks: readonly Block[], toPixel: ToPixel): Box {
+  const { x, y, w, h } = boxAround(blocks, toPixel);
+  const [x0, y0, x1, y1] = [Math.round(x + 1), Math.round(y + 1), Math.round(x + w - 1), Math.round(y + h - 1)];
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 /** Every tagged object's box on the picture and its nearest depth: an object is every block of the parts a tag is on. */
 export function tagsOf(blocks: readonly Block[], frame: Seen): Map<string, { box: Box; near: number }> {
   const parts = new Map<string, Block[]>();
@@ -36,11 +43,7 @@ export function tagsOf(blocks: readonly Block[], frame: Seen): Map<string, { box
   const depthOf = ([x, y, z]: [number, number, number]) => -new Vector3(x, y, z).applyMatrix4(toCamera).z;
   return new Map(
     [...byTag].map(([tag, list]) => {
-      const { x, y, w, h } = boxAround(list, frame.toPixel);
-      // The pixels whose middles it covers, as the graphics card fills them: without the margin.
-      const [x0, y0, x1, y1] = [Math.round(x + 1), Math.round(y + 1), Math.round(x + w - 1), Math.round(y + h - 1)];
-      const box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-      return [tag, { box, near: Math.min(...list.flatMap(cornersOf).map(depthOf)) }];
+      return [tag, { box: pixelsOf(list, frame.toPixel), near: Math.min(...list.flatMap(cornersOf).map(depthOf)) }];
     }),
   );
 }

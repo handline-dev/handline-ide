@@ -12,6 +12,8 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { notMine, type Ground } from '#src/town/founder.tsx';
 import type { Box } from '#src/town/people.ts';
 import { freeAt, tileMiddle, type Spot } from '#src/town/walk.ts';
+import { DoorSwing, type Way } from '#src/town/door.tsx';
+import type { Front } from '#src/town/office.ts';
 
 /** How far out and in the office zooms, as a share of its picture's own size. */
 export const ZOOM = { min: 0.5, max: 3 } as const;
@@ -127,11 +129,14 @@ export function Picture({
   source,
   scale,
   shadows,
+  drawnAt,
   onPoint,
 }: {
   source: HTMLCanvasElement;
   scale: number;
   shadows?: readonly Shadow[];
+  /** Changes when `source` is drawn again in place. */
+  drawnAt?: number;
   /** The pointer moving over it, leaving it or clicking, at that pixel of the picture. */
   onPoint?: (what: 'move' | 'leave' | 'click', at: [number, number]) => void;
 }) {
@@ -143,8 +148,8 @@ export function Picture({
     return () => made?.dispose();
   }, []);
   const { lean, pad, ratio, style } = useLeant(source.width * scale, source.height * scale);
-  useLayoutEffect(() => view?.show(source, shadows, SHADOW), [view, source, shadows]);
-  useLayoutEffect(() => view?.draw(scale, ratio, lean, pad), [view, source, shadows, scale, ratio, lean, pad]);
+  useLayoutEffect(() => view?.show(source, shadows, SHADOW), [view, source, shadows, drawnAt]);
+  useLayoutEffect(() => view?.draw(scale, ratio, lean, pad), [view, source, shadows, drawnAt, scale, ratio, lean, pad]);
   // Where the pointer is on the canvas, unleant, then back through the lean drawn into it to the picture's pixel.
   const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {
     const [x, y] = [e.nativeEvent.offsetX - pad, e.nativeEvent.offsetY];
@@ -159,5 +164,36 @@ export function Picture({
       onPointerLeave={onPoint && ((e) => onPoint('leave', at(e)))}
       onClick={onPoint && ((e) => onPoint('click', at(e)))}
     />
+  );
+}
+
+/** The office's front wall, its door swinging `swing`: drawn again onto its canvas at each step of the swing and shown at once. */
+export function FrontWall({
+  front,
+  scale,
+  swing,
+  onDone,
+}: {
+  front: Front;
+  scale: number;
+  swing: { way: Way; out?: boolean } | null;
+  onDone: () => void;
+}) {
+  const [drawnAt, setDrawnAt] = useState(0);
+  return (
+    <>
+      <Picture source={front.canvas} scale={scale} drawnAt={drawnAt} />
+      {front.door && swing && (
+        <DoorSwing
+          way={swing.way}
+          on={front}
+          onAngle={(angle) => {
+            front.swing(angle === null ? null : { angle, out: !!swing.out });
+            setDrawnAt((n) => n + 1);
+          }}
+          onDone={onDone}
+        />
+      )}
+    </>
   );
 }

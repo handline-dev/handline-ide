@@ -18,8 +18,7 @@ import type { Found } from '#src/town/find.ts';
 import { FounderName, useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import { FounderFigure } from '#src/town/figures.tsx';
 import type { House } from '#src/town/model.ts';
-import { THROUGH } from '#src/town/palette.ts';
-import { DoorSwing, type Way } from '#src/town/door.tsx';
+import type { Way } from '#src/town/door.tsx';
 import { DOOR } from '#src/town/room.ts';
 import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
 import type { Door } from '#src/town/street.ts';
@@ -150,11 +149,32 @@ export function CityView({
     const d = places.find((d) => d.key === found.house);
     if (d) rush(d, found.person);
   };
-  const doorway = swung && drawn.boxes.get(`${DOOR}:${swung.key}`);
   return (
     <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden">
       <Placed camera={camera}>
-        <CityCanvas town={town} drawn={drawn} door={way && doorway ? doorway : null} scale={scale} />
+        <CityCanvas
+          town={town}
+          drawn={drawn}
+          swing={
+            swung?.leaves && way
+              ? {
+                  tag: `${DOOR}:${swung.key}`,
+                  way,
+                  onDone: () => {
+                    if (way === 'shut') return swingTo(null);
+                    if (way !== 'open') return;
+                    swingTo({ key: swung.key, way: 'held' });
+                    // Sent somewhere else while it opened: the door shuts as it walks away, and nobody is looked for any more.
+                    const me = founder.get();
+                    const from = swing?.from;
+                    if (me && from && Math.hypot(me.at[0] - from[0], me.at[1] - from[1]) < 0.05) walkIn(founder, swung);
+                    else sought.current = null;
+                  },
+                }
+              : null
+          }
+          scale={scale}
+        />
         <svg
           width={drawn.w * scale}
           height={drawn.h * scale}
@@ -173,25 +193,6 @@ export function CityView({
               founder.go(walk.toFloor((e.clientX - r.left) / scale, (e.clientY - r.top) / scale));
             }}
           />
-          {swung?.leaves && doorway && way && (
-            <DoorSwing
-              key={swung.key}
-              pic={drawn.ground.pic}
-              door={{ box: doorway, through: THROUGH, leaves: swung.leaves }}
-              toPixel={drawn.ground.toPixel}
-              way={way}
-              onDone={() => {
-                if (way === 'shut') return swingTo(null);
-                if (way !== 'open') return;
-                swingTo({ key: swung.key, way: 'held' });
-                // Sent somewhere else while it opened: the door shuts as it walks away, and nobody is looked for any more.
-                const me = founder.get();
-                const from = swing?.from;
-                if (me && from && Math.hypot(me.at[0] - from[0], me.at[1] - from[1]) < 0.05) walkIn(founder, swung);
-                else sought.current = null;
-              }}
-            />
-          )}
           <Signs doors={places} signs={{ ...signs, [SITE]: SITE_SIGN }} boxes={drawn.boxes} scale={scale} onPick={pick} />
           {scale < 1 ? (
             <YouTag founder={founder} ground={walk} scale={scale} />

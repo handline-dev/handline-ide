@@ -8,6 +8,7 @@ import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Rect } from '#src/town/walk.ts';
 import { KIND_COLOUR, LIT_KINDS, WALL_TOP } from '#src/town/palette.ts';
 import { MODELS } from '#src/town/models.gen.ts';
+import { DIM, hingesOf, SHUT_DEPTH_GLSL, SWING_GLSL, SWUNG_GLSL, type Hinged } from '#src/town/swing.ts';
 
 const SUN = new THREE.Vector3(0.45, -1, -0.3).normalize(); // from the windows, back and upper left
 
@@ -20,6 +21,7 @@ export type Seen = View & { meta: Meta[]; solid: Rect[] };
 /** Every block is one geometry, its own colour, top, glow, pattern and object id carried by its vertices. */
 const VERTEX = /* glsl */ `
   uniform float uLift;
+  ${SWING_GLSL}
   attribute vec3 aColour;
   attribute vec3 aTop;
   attribute float aGlow;
@@ -33,12 +35,17 @@ const VERTEX = /* glsl */ `
   varying float vGlow;
   varying float vPattern;
   varying float vId;
+  varying float vShade;
   void main() {
-    vec3 transformed = position;
+    float tSwing = swingOf();
+    vec3 transformed = swung(position, tSwing, 1.0);
     ${PROJECT_GLSL}
-    vWorld = tWorld.xyz;
+    ${SHUT_DEPTH_GLSL}
+    // A leaf's colours and patterns turn with it: they are worked out where it stands shut (the light pass turns its normal).
+    vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
     vNormal = normalize(mat3(modelMatrix) * normal);
-    vDepth = -tTrue.z;
+    vDepth = tSwing != 0.0 ? -tShut.z : -tTrue.z;
+    vShade = 1.0 - ${DIM.toFixed(2)} * abs(sin(tSwing));
     vColour = aColour;
     vTop = aTop;
     vGlow = aGlow;
@@ -55,7 +62,10 @@ const BASE_FRAGMENT = /* glsl */ `
   varying float vPattern;
   varying vec3 vWorld;
   varying vec3 vNormal;
+  varying float vShade;
+  ${SWUNG_GLSL}
   void main() {
+    swungOut();
     int uPattern = int(vPattern + 0.5);
     vec3 c = vTop.r >= 0.0 && vNormal.y > 0.5 ? vTop : vColour;
     vec3 w = vWorld;
@@ -97,7 +107,7 @@ const BASE_FRAGMENT = /* glsl */ `
       if (fract(u / 0.6) < 0.09 || fract(w.y / 1.1) < 0.07) c = vec3(118.0, 128.0, 146.0) / 255.0;
       else c *= 0.97 + 0.06 * step(0.5, fract((u + w.y) / 0.9));
     }
-    gl_FragColor = vec4(c, vGlow);
+    gl_FragColor = vec4(c * vShade, vGlow);
   }`;
 
 /** Object id, true depth, and the facing normal packed into one float, 8 bits a component. */
@@ -106,7 +116,9 @@ const INFO_FRAGMENT = /* glsl */ `
   varying float vId;
   varying vec3 vNormal;
   varying float vDepth;
+  ${SWUNG_GLSL}
   void main() {
+    swungOut();
     vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 q = floor((n * 0.5 + 0.5) * 255.0 + 0.5);
     gl_FragColor = vec4(floor(vId + 0.5), vDepth, q.x * 65536.0 + q.y * 256.0 + q.z, 1.0);
@@ -161,15 +173,26 @@ function modelOf([name, piece]: [string, number], size: [number, number, number]
   return g;
 }
 
-export function sceneOf(room: Room, lift: number) {
+export function sceneOf(room: Room, lift: number, doors: Hinged[] = []) {
   const uLift = { value: lift };
+  const uSwing = { value: new THREE.Vector3() };
+  const uDoorway = { value: new THREE.Vector4() };
   const scene = new THREE.Scene();
   const light = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   light.onBeforeCompile = (shader) => {
     shader.uniforms.uLift = uLift;
-    shader.vertexShader = `uniform float uLift;\n${shader.vertexShader.replace('#include <project_vertex>', PROJECT_GLSL)}`;
+    shader.uniforms.uSwing = uSwing;
+    const turned = shader.vertexShader
+      .replace(
+        '#include <beginnormal_vertex>',
+        '#include <beginnormal_vertex>\nfloat tSwing = swingOf();\nobjectNormal = swung(objectNormal, tSwing, 0.0);',
+      )
+      .replace('#include <project_vertex>', `transformed = swung(transformed, tSwing, 1.0);\n${PROJECT_GLSL}\n${SHUT_DEPTH_GLSL}`);
+    shader.vertexShader = `uniform float uLift;\n${SWING_GLSL}\n${turned}`;
+    shader.uniforms.uDoorway = uDoorway;
+    shader.fragmentShader = `${SWUNG_GLSL}\n${shader.fragmentShader.replace('void main() {', 'void main() {\nswungOut();')}`;
   };
-  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift } };
+  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uDoorway } };
   const mats: Record<Pass, THREE.Material> = {
     base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
     light,
@@ -177,6 +200,7 @@ export function sceneOf(room: Room, lift: number) {
   };
 
   const { meta, ids } = metaOf(room.blocks);
+  const hinges = hingesOf(room.blocks, doors);
   const parts = room.blocks.map((b, k) => {
     const size = b.to.map((v, i) => v - b.from[i]) as [number, number, number];
     // Faces no bigger than 30 cm: the camera's sum is not a straight projection, and depth drawn straight across one big face strays by
@@ -204,6 +228,8 @@ export function sceneOf(room: Room, lift: number) {
     g.setAttribute('aGlow', each([LIT_KINDS.includes(b.kind) ? 1 : 0]));
     g.setAttribute('aPattern', each([pattern]));
     g.setAttribute('aId', each([ids[k]]));
+    g.setAttribute('aDoor', each([hinges[k].door]));
+    g.setAttribute('aHinge', each(hinges[k].hinge));
     // Only what every part has: the cylinders carry no uv.
     g.deleteAttribute('uv');
     return g;
@@ -234,12 +260,18 @@ export function sceneOf(room: Room, lift: number) {
   const use = (pass: Pass) => {
     mesh.material = mats[pass];
   };
+  /** Door number `door` (from 1, its place in `doors`; 0 none) turned `angle` radians open, toward the viewer when `out`, drawn only in
+   *  `doorway` (GL pixels: x0, y0, x1, y1). */
+  const swing = (door: number, angle: number, out: boolean, doorway: [number, number, number, number]) => {
+    uSwing.value.set(door, angle, out ? 1 : -1);
+    uDoorway.value.set(...doorway);
+  };
   const dispose = () => {
     for (const m of Object.values(mats)) m.dispose();
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, solid: footprints(room.blocks), use, dispose };
+  return { scene, meta, solid: footprints(room.blocks), use, swing, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot

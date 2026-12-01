@@ -6,9 +6,13 @@ import { sceneOf, targetOf, type Meta, type Pass } from '#src/town/scene3d.ts';
 import { FLAT_KINDS, type Picture } from '#src/town/shade.ts';
 import type { Box } from '#src/town/people.ts';
 import type { View } from '#src/town/view.ts';
+import { THROUGH } from '#src/town/palette.ts';
+import { pixelsOf } from '#src/town/projected.ts';
+import type { Hinged } from '#src/town/swing.ts';
 
 /** Pixel art on the graphics card: light in three steps, a dark line on the near side of every edge between objects, a light rim where
- *  a face turns up from the one below it. `tFlags` holds, per object id, whether it is floor-like (no line) and whether it is floor. */
+ *  a face turns up from the one below it. `tFlags` holds, per object id, whether it is floor-like (no line), whether it is floor and its door's
+ *  number. While door `uDoor` swings, what is not that door in its doorway `uDoorway` (GL pixels, x0 y0 x1 y1) is the dark beyond it. */
 const SHADE = /* glsl */ `
   uniform sampler2D tBase;
   uniform sampler2D tLight;
@@ -16,6 +20,9 @@ const SHADE = /* glsl */ `
   uniform sampler2D tFlags;
   uniform sampler2D tJoined;
   uniform ivec2 uSize;
+  uniform float uDoor;
+  uniform ivec4 uDoorway;
+  const vec3 THROUGH = vec3(${THROUGH.map((c) => (c / 255).toFixed(4)).join(', ')});
   const vec3 TINT = vec3(0.93, 0.95, 1.05);
   const vec3 INK = vec3(0.04, 0.03, 0.06);
   vec3 normalOf(float p) {
@@ -26,6 +33,8 @@ const SHADE = /* glsl */ `
     ivec2 p = ivec2(gl_FragCoord.xy);
     vec4 me = texelFetch(tInfo, p, 0);
     float id = floor(me.r + 0.5);
+    bool doorway = uDoor > 0.0 && p.x >= uDoorway.x && p.y >= uDoorway.y && p.x < uDoorway.z && p.y < uDoorway.w;
+    if (doorway && (id == 0.0 || abs(flagsOf(id).b * 255.0 - uDoor) > 0.5)) { gl_FragColor = vec4(THROUGH, 1.0); return; }
     if (id == 0.0) { gl_FragColor = vec4(0.0); return; }
     vec4 b = texelFetch(tBase, p, 0);
     float lam = texelFetch(tLight, p, 0).r;
@@ -85,6 +94,8 @@ export type Live = {
   packTo: (id: HTMLCanvasElement, depth: HTMLCanvasElement) => void;
   /** The pixels, picture rows top-down, of a picture drawn under this one that its objects join, taking no line against them. */
   join: (mask: Uint8Array) => void;
+  /** The door tagged `tag` turned `angle` radians open (toward the viewer when `out`) from the next drawing on; null shuts every door. */
+  swing: (to: Swing | null) => void;
   dispose: () => void;
 };
 
@@ -131,23 +142,76 @@ function fill({ x0, y0, aw, ah, colour, info }: ReturnType<typeof spanOf>, pic: 
   }
 }
 
+type Swing = { tag: string; angle: number; out: boolean };
+
+/** How `room`'s doors (numbered by tag in `doorOf`) swing: `swing` says which and how far, `doorway` turns it in the scene (`turn`) and
+ *  sets the shading's uniforms for where it stands in a view, on a picture `h` pixels high. */
+function swingerOf(
+  room: Room,
+  h: number,
+  doorOf: Map<string, number>,
+  turn: (door: number, angle: number, out: boolean, doorway: [number, number, number, number]) => void,
+  uniforms: { [name: string]: THREE.IUniform },
+) {
+  let swung: Swing | null = null;
+  const swing = (to: Swing | null) => {
+    swung = to && doorOf.has(to.tag) ? to : null;
+  };
+  const doorway = (view: View) => {
+    const door = swung ? doorOf.get(swung.tag)! : 0;
+    uniforms.uDoor.value = door;
+    if (!swung) return turn(0, 0, false, [0, 0, 0, 0]);
+    const tag = swung.tag;
+    const box = pixelsOf(
+      room.blocks.filter((b) => b.tag === tag),
+      view.toPixel,
+    );
+    const [x0, y0, x1, y1] = [box.x, h - box.y - box.h, box.x + box.w, h - box.y];
+    (uniforms.uDoorway.value as THREE.Vector4).set(x0, y0, x1, y1);
+    // A leaf swung toward the viewer reaches down past its doorway.
+    turn(door, swung.angle, swung.out, [x0, swung.out ? 0 : y0, x1, y1]);
+  };
+  return { swing, doorway };
+}
+
+/** `from` onto `canvas` in place of what it held: a canvas drawn again (a door swinging) keeps nothing of before where `from` is clear. */
+function paste(from: HTMLCanvasElement, canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d');
+  ctx?.clearRect(0, 0, canvas.width, canvas.height);
+  ctx?.drawImage(from, 0, 0);
+}
+
+/** Per object id, for the shading: floor-like (no line), floor, and its door's number. */
+function flagsOf(meta: Meta[], doorOf: Map<string, number>) {
+  const flags = new Uint8Array(meta.length * 4);
+  meta.forEach((m, k) => {
+    flags[k * 4] = k === 0 || FLAT_KINDS.has(m.kind) ? 255 : 0;
+    flags[k * 4 + 1] = m.kind === 'floor' ? 255 : 0;
+    flags[k * 4 + 2] = (m.tag && doorOf.get(m.tag)) || 0;
+  });
+  const texture = new THREE.DataTexture(flags, meta.length, 1);
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** `room` drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift` (view.ts), shown on the renderer's canvas
- *  when `show`. */
-export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }: Pick<View, 'w' | 'h' | 'lift'>, show: boolean): Live {
-  const built = sceneOf(room, lift);
+ *  when `show`; `doors` can swing. */
+export function liveOf(
+  renderer: THREE.WebGLRenderer,
+  room: Room,
+  { w, h, lift }: Pick<View, 'w' | 'h' | 'lift'>,
+  show: boolean,
+  doors: Hinged[] = [],
+): Live {
+  const built = sceneOf(room, lift, doors);
+  const doorOf = new Map(doors.map((d, i) => [d.tag, i + 1]));
   const targets: Record<Pass | 'shaded', THREE.WebGLRenderTarget> = {
     base: targetOf(w, h, THREE.UnsignedByteType),
     light: targetOf(w, h, THREE.UnsignedByteType),
     info: targetOf(w, h, THREE.FloatType),
     shaded: targetOf(w, h, THREE.UnsignedByteType),
   };
-  const flags = new Uint8Array(built.meta.length * 4);
-  built.meta.forEach((m, k) => {
-    flags[k * 4] = k === 0 || FLAT_KINDS.has(m.kind) ? 255 : 0;
-    flags[k * 4 + 1] = m.kind === 'floor' ? 255 : 0;
-  });
-  const tFlags = new THREE.DataTexture(flags, built.meta.length, 1);
-  tFlags.needsUpdate = true;
+  const tFlags = flagsOf(built.meta, doorOf);
   const joined = new Uint8Array(w * h * 4);
   const tJoined = new THREE.DataTexture(joined, w, h);
   tJoined.needsUpdate = true;
@@ -158,6 +222,8 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     tFlags: { value: tFlags },
     tJoined: { value: tJoined },
     uSize: { value: new THREE.Vector2(w, h) },
+    uDoor: { value: 0 },
+    uDoorway: { value: new THREE.Vector4() },
   });
   const copy = flatOf(COPY, { tShaded: { value: targets.shaded.texture } });
   const pack = flatOf(PACK, { tInfo: { value: targets.info.texture }, uWhich: { value: 0 } });
@@ -199,8 +265,10 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     renderer.clear();
     renderer.render(scene, camera);
   };
+  const { swing, doorway } = swingerOf(room, h, doorOf, built.swing, shading.uniforms);
   let first = true;
   const draw = (view: View) => {
+    doorway(view);
     renderer.shadowMap.needsUpdate = first;
     first = false;
     for (const p of ['base', 'light', 'info'] as const) {
@@ -221,7 +289,7 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     quad.material = copy;
     pass(null, flat, still);
     // Straight after the drawing, before the page shows it, the renderer's canvas still holds it.
-    canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0);
+    paste(renderer.domElement, canvas);
   };
 
   const packTo = (id: HTMLCanvasElement, depth: HTMLCanvasElement) => {
@@ -251,5 +319,5 @@ export function liveOf(renderer: THREE.WebGLRenderer, room: Room, { w, h, lift }
     pack.dispose();
     quad.geometry.dispose();
   };
-  return { meta: built.meta, draw, read, readSoon, copyTo, packTo, join, dispose };
+  return { meta: built.meta, draw, read, readSoon, copyTo, packTo, join, swing, dispose };
 }

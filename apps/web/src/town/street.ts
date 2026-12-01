@@ -19,6 +19,8 @@ const STONE: RGB = [226, 218, 200];
 const FRAME: RGB = [240, 238, 232];
 const DARK: RGB = [58, 62, 72];
 const METAL: RGB = [76, 82, 94];
+/** A glass door's own frame, light against the dark of its doorway as it swings. */
+const RAIL: RGB = [172, 178, 188];
 /** Brick and roof colours by a building's look; even looks are brick, odd ones painted render. */
 const LOOKS: { wall: RGB; roof: RGB; brick: boolean }[] = [
   { wall: [176, 86, 70], roof: [104, 64, 58], brick: true },
@@ -66,6 +68,12 @@ function building(put: Put, lot: Lot, front: number) {
     put([mid - 0.6, 0, front], [mid + 0.6, 0.95, front + 0.04], 'frame', { colour: METAL });
     put([mid - 0.55, 0, front + 0.01], [mid - 0.02, 0.9, front + 0.05], 'glass', { colour: [150, 190, 220], pattern: 0, tag });
     put([mid + 0.02, 0, front + 0.01], [mid + 0.55, 0.9, front + 0.05], 'glass', { colour: [150, 190, 220], pattern: 0, tag });
+    // Each leaf's frame along its free edge and its foot, turning with it.
+    const rail = { colour: RAIL, tag };
+    put([mid - 0.055, 0.03, front + 0.01], [mid - 0.02, 0.9, front + 0.055], 'frame', rail);
+    put([mid + 0.02, 0.03, front + 0.01], [mid + 0.055, 0.9, front + 0.055], 'frame', rail);
+    put([mid - 0.55, 0, front + 0.01], [mid - 0.02, 0.03, front + 0.055], 'frame', rail);
+    put([mid + 0.02, 0, front + 0.01], [mid + 0.55, 0.03, front + 0.055], 'frame', rail);
     put([mid - 0.7, 1.12, front], [mid + 0.7, 1.36, front + 0.06], 'side', { colour: DARK, tag: `sign:${lot.key}` });
     return;
   }

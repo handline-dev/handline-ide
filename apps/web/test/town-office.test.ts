@@ -6,6 +6,7 @@ import { PerspectiveCamera } from 'three';
 import { onSquares } from '#src/town/ground.ts';
 import type { Room } from '#src/town/room.ts';
 import { floorOf, freeAt } from '#src/town/walk.ts';
+import { hingesOf, leavesOf } from '#src/town/swing.ts';
 
 /** A flat stand-in camera: x to the right, y up the picture, z down it, ten pixels a metre. */
 const toPixel = (x: number, y: number, z: number): [number, number] => [10 * x, 10 * z - 10 * y];
@@ -52,6 +53,36 @@ describe('the front wall layer', () => {
     expect(tags.get('chair:a')?.box).toEqual({ x: 0, y: 0, w: 10, h: 20 });
     expect(tags.get('chair:a')?.near).toBeCloseTo(8);
     expect(tags.get('desk:b')?.box).toEqual({ x: 50, y: -10, w: 10, h: 20 });
+  });
+});
+
+describe('a swinging door', () => {
+  it('turns each block with its leaf, about the leaf hinge: one at its hinged end, a pair at their outer ends', () => {
+    const one = [
+      block([1, 0, 0.9], [2, 2, 1], { tag: 'door' }),
+      block([1.1, 1, 0.89], [1.9, 1.5, 1.01], { tag: 'door' }),
+      block([0, 0, 0], [1, 1, 1]),
+    ];
+    const right = leavesOf(one, 'door', 'right')!;
+    expect(hingesOf(one, [{ tag: 'door', leaves: right }])).toEqual([
+      { door: 1, hinge: [2, 1, -1] },
+      { door: 1, hinge: [2, 1, -1] },
+      { door: 0, hinge: [0, 0, 0] },
+    ]);
+    const pair = [
+      block([0, 0, 0.9], [1, 2, 1], { tag: 'a' }),
+      block([1, 0, 0.9], [2, 2, 1], { tag: 'a' }),
+      block([5, 0, 0], [6, 1, 1], { tag: 'b' }),
+    ];
+    const doors = [
+      { tag: 'b', leaves: leavesOf(pair, 'b', 'left')! },
+      { tag: 'a', leaves: leavesOf(pair, 'a', 'left')! },
+    ];
+    expect(hingesOf(pair, doors).map((h) => [h.door, ...h.hinge])).toEqual([
+      [2, 0, 1, 1],
+      [2, 2, 1, -1],
+      [1, 5, 1, 1],
+    ]);
   });
 });
 
