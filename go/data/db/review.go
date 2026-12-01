@@ -171,7 +171,7 @@ func ReadyWorks(q Q, tid int64) ([]string, error) {
 const requestWordsMax = 8000
 
 // RequestWords are the founder's own words of the request task tid serves, oldest first: the request's brief when the founder wrote it,
-// the message it began from, and the founder's comments on every task of it; "" for a task that serves none.
+// the message it began from, and the founder's comments on every task of it, each text once; "" for a task that serves none.
 func RequestWords(q Q, tid int64) (string, error) {
 	var req sql.NullInt64
 	if err := q.QueryRow("SELECT request FROM tasks WHERE id = ?", tid).Scan(&req); err != nil || !req.Valid {
@@ -191,12 +191,16 @@ func RequestWords(q Q, tid int64) (string, error) {
 	}
 	defer rows.Close()
 	var parts []string
+	seen := map[string]bool{}
 	for rows.Next() {
 		var b string
 		if err := rows.Scan(&b); err != nil {
 			return "", err
 		}
-		parts = append(parts, strings.TrimSpace(b))
+		if b = strings.TrimSpace(b); !seen[b] {
+			seen[b] = true
+			parts = append(parts, b)
+		}
 	}
 	words := strings.Join(parts, "\n\n")
 	if len(words) > requestWordsMax {

@@ -1,6 +1,9 @@
 package db
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A task serves the founder when it or a task above it serves a founder's request, or is the founder's own. A tree of agents' own tasks does not, and only with the review flow on does serving them make
 // a finish Ready; a story's sub-task is Ready either way.
@@ -102,6 +105,41 @@ func TestRequestWordsAreTheFoundersOwnOnTheRequestTree(t *testing.T) {
 	}
 	if got, err := RequestWords(q, 3); err != nil || got != "" {
 		t.Fatalf("a task of no request: %q %v", got, err)
+	}
+}
+
+// A text the founder's words already hold (the brief copied as his comment, the same OK on two tasks) is taken once, the first kept.
+func TestRequestWordsTakeEachTextOnce(t *testing.T) {
+	q := open(t)
+	if _, err := q.Exec("INSERT INTO tasks(id, title, owner, opened_by, created_at, request, parent_task) VALUES(1, 't', 'a1', 'p1', 1, 1, NULL), " +
+		"(2, 't', 'a2', 'a1', 1, 1, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	brief, err := AddRequest(q, NewRequest{Requester: "p1", Target: "a1", Body: "make the badge red", Kind: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec("INSERT INTO task_requests(task_id, request_id) VALUES(1, ?)", brief); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		task int64
+		body string
+	}{{1, "make the badge red\n"}, {1, "OK"}, {2, "make it darker"}, {2, " OK"}} {
+		if _, err := AddComment(q, c.task, "p1", c.body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := RequestWords(q, 2); err != nil || got != "make the badge red\n\nOK\n\nmake it darker" {
+		t.Fatalf("%q %v", got, err)
+	}
+	long := strings.Repeat("x", requestWordsMax)
+	if _, err := AddComment(q, 2, "p1", long); err != nil {
+		t.Fatal(err)
+	}
+	want := "make the badge red\n\nOK\n\nmake it darker\n\n" + long
+	if got, err := RequestWords(q, 2); err != nil || got != want[:requestWordsMax]+"…" {
+		t.Fatalf("the cut moved: len %d %v", len(got), err)
 	}
 }
 
