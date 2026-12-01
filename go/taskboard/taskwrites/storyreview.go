@@ -18,18 +18,64 @@ import (
 
 // readyFor is the land_by agent an agent's handoff of task tid to `to` is held back from, as a Ready for the founder; "" for a handoff
 // that goes as asked. The land_by is the one of the task's owner's workspace, whoever hands it on, and only the agent working the task
-// finishes it so. An agent's handoff of a task that is Ready now is refused: only the founder's verdict moves it on; so is its handoff to
-// the land_by agent while the founder has a turn open on it. s is the task's change as read before (readScreen).
-func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool, s screenRead) (string, error) {
+// finishes it so. An agent's handoff of a task that is Ready now is refused: only the founder's verdict moves it on, save the Ready's
+// maker finishing it again to the land_by agent with another change, which replaces the Ready (replace); so is its handoff to the
+// land_by agent while the founder has a turn open on it. s is the task's change as read before (readScreen).
+func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool, s screenRead) (landBy string, replace bool, err error) {
 	t, err := getTask(tx, tid)
 	if err != nil || t == nil || actor.IsPerson(by) {
-		return "", err // no task: handOff refuses it
+		return "", false, err // no task: handOff refuses it
 	}
 	if r, err := db.TaskReview(tx, tid); err != nil {
-		return "", err
+		return "", false, err
 	} else if r != nil && r.Ready {
-		return "", refusal(fmt.Sprintf("T%d is Ready for the founder: it waits for their Approve or Send back", tid))
+		return replaceReady(tx, t, r, by, to, s)
 	}
+	landBy, err = readyForNew(tx, t, by, to, reviewFlow, s)
+	return landBy, false, err
+}
+
+// replaceReady is the land_by agent a newer finish of task t, Ready now as r, replaces the Ready for: only by the agent that made it,
+// still working it under the founder's turn, to the land_by agent, with a change other than the one Ready. The founder's turn is the
+// Ready's own; any other person's turn open on it refuses.
+func replaceReady(tx *sql.Tx, t *task, r *db.Review, by, to string, s screenRead) (string, bool, error) {
+	tid := t.ID
+	waits := refusal(fmt.Sprintf("T%d is Ready for the founder: it waits for their Approve or Send back", tid))
+	if actor.IsPerson(to) || !goesToLandBy(tx, tid, to) || r.By != by {
+		return "", false, waits
+	}
+	turns, err := db.Turns(tx, tid)
+	if err != nil {
+		return "", false, err
+	}
+	base, err := stackBase(tx, t)
+	if err != nil {
+		return "", false, err
+	}
+	if Below(turns, base) != by {
+		return "", false, waits
+	}
+	for _, u := range turns[:len(turns)-1] {
+		if actor.IsPerson(u.Agent) {
+			return "", false, refusal(fmt.Sprintf("T%d has a person's turn open: it goes to %s once they answer it", tid, addr.Ref(to)))
+		}
+	}
+	if s.unread {
+		return "", false, refusal(fmt.Sprintf("T%d is Ready for the founder, and this change could not be read to replace it: %s", tid, s.why))
+	}
+	if s.change.ID == "" {
+		return "", false, refusal(fmt.Sprintf("T%d is Ready for the founder and no commit naming it was read: only a newer change replaces the Ready", tid))
+	}
+	if s.change.ID == r.Content {
+		return "", false, refusal(fmt.Sprintf("T%d: this result is already the one Ready", tid))
+	}
+	landBy, err := landByOf(tx, tid)
+	return landBy, true, err
+}
+
+// readyForNew is readyFor of a task not Ready now.
+func readyForNew(tx *sql.Tx, t *task, by, to string, reviewFlow bool, s screenRead) (string, error) {
+	tid := t.ID
 	if actor.IsPerson(to) {
 		return "", nil
 	}
@@ -111,6 +157,10 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 		if err != nil {
 			return nil, err
 		}
+		shown, err := readyShown(p)
+		if err != nil {
+			return nil, err
+		}
 		var (
 			h     Handover
 			asked *Asked
@@ -121,6 +171,9 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 				r, err = readyTask(tx, tid, me)
 			} else {
 				r, err = readyFromComment(tx, tid, me, evidence)
+			}
+			if err == nil {
+				err = staleReady(r, shown)
 			}
 			if err != nil {
 				return nil, err
@@ -166,6 +219,10 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if note == "" {
 			return nil, badParam("a redo says what to change in note", "note")
 		}
+		shown, err := readyShown(p)
+		if err != nil {
+			return nil, err
+		}
 		me := c.Caller.Actor()
 		var (
 			popped  Popped
@@ -185,6 +242,9 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				if r, err = readyTask(tx, tid, me); err != nil {
 					return nil, err
 				}
+			}
+			if err := staleReady(r, shown); err != nil {
+				return nil, err
 			}
 			if err := claimImages(tx, home, me, note, "", "note"); err != nil {
 				return nil, err
@@ -357,4 +417,24 @@ func skipsFounder(tx *sql.Tx, tid int64, agent string, rep checkReport, works []
 	}
 	done, err := db.MaySkipCount(tx, agent, l.Work, model, l.After)
 	return true, done%n != 0, l.Level, l.Work, err
+}
+
+// readyShown is the optional ready of task.ok and task.redo: the comment of the Ready the page showed; 0 when not given.
+func readyShown(p map[string]any) (int64, error) {
+	if p["ready"] == nil {
+		return 0, nil
+	}
+	n, ok := rpc.AsInt(p["ready"])
+	if !ok || n <= 0 {
+		return 0, badParam("ready must be the Ready's comment number", "ready")
+	}
+	return n, nil
+}
+
+// staleReady refuses an answer given on a Ready the page showed when a newer one has replaced it.
+func staleReady(r *db.Review, shown int64) error {
+	if shown != 0 && r.Comment != shown {
+		return refusal("a newer result came: look again")
+	}
+	return nil
 }

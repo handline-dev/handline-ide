@@ -138,6 +138,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			model   string
 			judged  string // the kind of work whose level judged the finish
 			hold    *laterHold
+			replace bool // a newer finish of a task Ready now: the Ready moves to it, and only the founder answers it
 		)
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			hold = nil
@@ -145,7 +146,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			}
 			var err error
-			if landBy, err = readyFor(tx, tid, me, to, reviewFlow, screen); err != nil {
+			if landBy, replace, err = readyFor(tx, tid, me, to, reviewFlow, screen); err != nil {
 				return nil, err
 			}
 			if landBy != "" && said == "" {
@@ -159,9 +160,14 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					return nil, err
 				}
 				more = changeFields(screen.change.ID, screen.change.Tip)
+				if replace {
+					more = append(more, db.KV{K: db.ReadyReplaces, V: true})
+				}
 				if screen.screen { // review levels do not judge screen work: only a fix with its record goes on without the founder
 					judged = db.WorkScreen
-					if auto, notAuto, err = screenAuto(tx, tid, screen, freshEyes, files); err != nil {
+					if replace {
+						notAuto = "it replaces the result they are looking at"
+					} else if auto, notAuto, err = screenAuto(tx, tid, screen, freshEyes, files); err != nil {
 						return nil, err
 					}
 					sf, err := screenFields(tx, tid, screen, freshEyes)
@@ -169,8 +175,10 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 						return nil, err
 					}
 					more = append(more, sf...)
-				} else if maySkip, skip, level, judged, err = skipsFounder(tx, tid, me, rep, works, model); err != nil {
-					return nil, err
+				} else if !replace {
+					if maySkip, skip, level, judged, err = skipsFounder(tx, tid, me, rep, works, model); err != nil {
+						return nil, err
+					}
 				}
 			}
 			if len(files) > 0 && !toFounder && landBy == "" {
@@ -202,7 +210,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 						h, asked, err = handOff(tx, tell, tid, me, landBy, fmt.Sprintf("Approved without the founder (%s). %s", why, said), agents, false)
 					}
 				default:
-					if h, asked, err = pushTurn(tx, tell, tid, me, actor.OwnerKey, said, comment, "", ""); err == nil && landBy != "" && asked.OK && !asked.Reask {
+					if h, asked, err = pushTurn(tx, tell, tid, me, actor.OwnerKey, said, comment, "", ""); err == nil && landBy != "" && asked.OK && (!asked.Reask || replace) {
 						err = db.AddReady(tx, tid, me, landBy, comment, append(rep.fields(maySkip, works, model, judged), more...)...)
 					}
 				}
@@ -227,7 +235,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, &rpc.CommitThen{Err: refusal(asked.Msg)}
 			}
 			msg = asked.Msg
-			if asked.Reask { // already on the founder's turn: it moved to this note, nothing is handed over
+			if asked.Reask && !replace { // already on the founder's turn: it moved to this note, nothing is handed over
 				return accepted(fmt.Sprintf("T%d: %s", tid, msg), nil), nil
 			}
 			if skip {

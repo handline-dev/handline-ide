@@ -36,12 +36,16 @@ func TestTheReviewRecordCountsFirstLooksAtTheLevelNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	verdict(old, "p1", VerdictOK) // its first look was before the level
-	one, two, three := task(), task(), task()
+	one, two, three, replaced := task(), task(), task(), task()
+	if err := AddReady(q, replaced, "a1", "a9", 0, KV{"works", []string{WorkScreen}}, KV{"model", "m1"}, KV{ReadyReplaces, true}); err != nil {
+		t.Fatal(err)
+	}
 	docs, otherModel, other := readyAs(t, q, "a1", "m1", WorkDocs), readyAs(t, q, "a1", "m2", WorkScreen), readyAs(t, q, "a2", "m1", WorkScreen)
 	verdict(one, "p1", VerdictOK)
 	verdict(two, "p1", VerdictRedo)
 	verdict(two, "p1", VerdictOK)
 	verdict(three, AutoVerdictBy, VerdictOK)
+	verdict(replaced, "p1", VerdictOK) // the founder asked for a change before it: no first-look OK
 	for _, tid := range []int64{docs, otherModel, other} {
 		verdict(tid, "p1", VerdictOK)
 	}
@@ -53,7 +57,7 @@ func TestTheReviewRecordCountsFirstLooksAtTheLevelNow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(rec); got != fmt.Sprint([]Look{{one, true, 1000}, {two, false, 1000}}) {
+	if got := fmt.Sprint(rec); got != fmt.Sprint([]Look{{one, true, 1000}, {two, false, 1000}, {replaced, false, 1000}}) {
 		t.Fatalf("record %s", got)
 	}
 	if err := SetReviewLevel(q, "a1", WorkScreen, "m1", LevelEvery, "a1", "redo", two); err != nil {

@@ -17,6 +17,8 @@ const (
 	VerdictKind = "task_verdict"
 	VerdictOK   = "ok"
 	VerdictRedo = "redo"
+	// ReadyReplaces marks a Ready its maker made over one still waiting, with a newer change.
+	ReadyReplaces = "replaces"
 )
 
 // ReviewEventsSQL is each task's count and newest id of the events above: what a watcher compares to see a task become Ready or answered.
@@ -88,12 +90,23 @@ func ServesFounder(q Q, tid int64) (bool, error) {
 	return yes, err
 }
 
-// ReadyDue is whether a finish of the task goes to the founder first: its change has screen work, it was opened as a draft (a story's
-// sub-task), or, with the review flow on, it serves the founder; and no OK holds for it. An OK holds until the task is sent back, and
-// only for the change it was given for: content, the change read now, is another ("" when none was read, which the OK still covers).
+// ReadyDue is whether a finish of the task goes to the founder first: the founder's newest verdict on it is a Redo (they asked to see it
+// again), or its change has screen work, it was opened as a draft (a story's sub-task), or, with the review flow on, it serves the founder;
+// and no OK holds for it. An OK holds until the task is sent back, and only for the change it was given for: content, the change read now,
+// is another ("" when none was read, which the OK still covers).
 func ReadyDue(q Q, tid int64, reviewFlow, screen bool, content string) (bool, error) {
+	var verdict, judged string
+	err := q.QueryRow("SELECT COALESCE(json_extract(payload, '$.verdict'), ''), COALESCE(json_extract(payload, '$.content'), '') FROM events "+
+		"WHERE kind = ? AND "+eventTask+" = ? ORDER BY id DESC LIMIT 1", VerdictKind, tid).Scan(&verdict, &judged)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	} else if err != nil {
+		return false, err
+	}
+	if verdict == VerdictRedo {
+		return true, nil
+	}
 	due := screen
-	var err error
 	if !due {
 		due, err = OpenedAsDraft(q, tid)
 	}
@@ -103,13 +116,7 @@ func ReadyDue(q Q, tid int64, reviewFlow, screen bool, content string) (bool, er
 	if err != nil || !due {
 		return false, err
 	}
-	var verdict, judged string
-	err = q.QueryRow("SELECT COALESCE(json_extract(payload, '$.verdict'), ''), COALESCE(json_extract(payload, '$.content'), '') FROM events "+
-		"WHERE kind = ? AND "+eventTask+" = ? ORDER BY id DESC LIMIT 1", VerdictKind, tid).Scan(&verdict, &judged)
-	if errors.Is(err, sql.ErrNoRows) {
-		return true, nil
-	}
-	return verdict != VerdictOK || content != "" && judged != content, err
+	return verdict != VerdictOK || content != "" && judged != content, nil
 }
 
 // AddReady records that the task is Ready for the founder, by its assignee, waiting to go to landBy, its result in comment `comment`; more

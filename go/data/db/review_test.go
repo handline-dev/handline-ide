@@ -63,6 +63,19 @@ func TestATaskServesTheFounderThroughItsRequestOrAParent(t *testing.T) {
 	if due, _ := ReadyDue(q, 3, true, true, "c1"); !due {
 		t.Error("an OK given for no change read covers a change read later")
 	}
+	// The founder's Send back makes the next finish his whatever its work; after his OK the normal rule is back.
+	if err := AddVerdict(q, 5, "p1", VerdictRedo, 0); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := ReadyDue(q, 5, false, false, "c3"); err != nil || !due {
+		t.Errorf("a non-screen finish after a Send back: due %v (%v)", due, err)
+	}
+	if err := AddVerdict(q, 5, "p1", VerdictOK, 0, KV{"content", "c3"}); err != nil {
+		t.Fatal(err)
+	}
+	if due, _ := ReadyDue(q, 5, false, false, "c4"); due {
+		t.Error("after his OK, a non-screen change of an agent's own task is due")
+	}
 }
 
 // A Ready carries the founder's own words of the request its task serves: the brief he wrote and his comments on its tasks, nobody else's.

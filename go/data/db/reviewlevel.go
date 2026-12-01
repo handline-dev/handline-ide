@@ -157,7 +157,8 @@ const readyOf = "r.agent = ? AND json_extract(r.payload, '$.model') = ? AND EXIS
 func ReviewRecord(q Q, agent, model string, l LevelAt) ([]Look, error) {
 	// Only tasks with a verdict after the level can hold a look, so the first verdicts are found among those. Whose look it is: who made the
 	// Ready the verdict answered, since an OK hands the task on to its land_by agent.
-	rows, err := q.Query("SELECT f.task, json_extract(e.payload, '$.verdict'), e.ts FROM events e JOIN ("+
+	// A Ready that replaced another (ReadyReplaces) answers a result the founder already asked to change: its OK is no first-look OK.
+	rows, err := q.Query("SELECT f.task, json_extract(e.payload, '$.verdict'), e.ts, COALESCE(json_extract(r.payload, '$."+ReadyReplaces+"'), 0) FROM events e JOIN ("+
 		"SELECT "+eventTask+" AS task, MIN(id) AS first FROM events WHERE kind = ? AND agent != ? AND "+eventTask+" IN ("+
 		"SELECT "+eventTask+" FROM events WHERE kind = ? AND id > ?) GROUP BY 1) f ON e.id = f.first "+
 		"JOIN events r ON r.id = (SELECT id FROM events WHERE kind = ? AND "+eventTask+" = f.task AND id < f.first ORDER BY id DESC LIMIT 1) "+
@@ -171,10 +172,11 @@ func ReviewRecord(q Q, agent, model string, l LevelAt) ([]Look, error) {
 	for rows.Next() {
 		var k Look
 		var verdict string
-		if err := rows.Scan(&k.Task, &verdict, &k.At); err != nil {
+		var replaces bool
+		if err := rows.Scan(&k.Task, &verdict, &k.At, &replaces); err != nil {
 			return nil, err
 		}
-		k.OKFirst = verdict == VerdictOK
+		k.OKFirst = verdict == VerdictOK && !replaces
 		out = append(out, k)
 	}
 	return out, rows.Err()
