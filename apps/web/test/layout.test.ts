@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closedBy, findPane, initial, panes, reduce, reopen, type Action, type Node, type Pane } from '#src/layout/tree.ts';
+import { closedBy, findPane, initial, neighbourOf, panes, reduce, reopen, type Action, type Node, type Pane } from '#src/layout/tree.ts';
 
 /** A layout on a Chat tab, as a sidebar pick leaves it. */
 const initialChat = () => initial('chat', 'Chat');
@@ -45,16 +45,28 @@ describe('layout tree', () => {
     expect(root.kind).toBe('pane');
   });
 
-  it('a tab moved out gives its pane back to the tab shown before it, not its neighbour', () => {
+  it('a closed tab returns to the tab it was opened from until another is shown, else to its neighbour', () => {
     const p = only(initialChat());
     const chat = p.tabs[0].id;
-    let root = run(p, open(p.id, 'Task1'), { type: 'select', pane: p.id, tab: chat }, open(p.id, 'Task2'));
-    const task2 = only(root).tabs[2].id;
-    root = run(root, { type: 'move', from: p.id, tab: task2, to: { pane: p.id, edge: 'right' } });
-    expect(findPane(root, p.id)?.active).toBe(chat);
-    root = run(root, open(p.id, 'Task3'));
-    root = run(root, { type: 'closeTab', pane: p.id, tab: findPane(root, p.id)!.tabs[2].id });
-    expect(findPane(root, p.id)?.active).toBe(chat);
+    let root = run(p, open(p.id, 'A'), open(p.id, 'B'), { type: 'select', pane: p.id, tab: chat }, open(p.id, 'C'));
+    root = run(root, { type: 'closeTab', pane: p.id, tab: only(root).active });
+    expect(only(root).active).toBe(chat);
+    const [, a, b] = only(root).tabs;
+    root = run(root, { type: 'select', pane: p.id, tab: b.id }, { type: 'select', pane: p.id, tab: a.id });
+    root = run(root, { type: 'closeTab', pane: p.id, tab: a.id });
+    expect(only(root).active).toBe(b.id);
+    root = run(root, { type: 'closeTab', pane: p.id, tab: b.id });
+    expect(only(root).active).toBe(chat);
+  });
+
+  it('a closed pane hands the focus to the one beside it', () => {
+    const p = only(initialChat());
+    const root = run(p, { type: 'split', pane: p.id, edge: 'right' });
+    const right = panes(root)[1];
+    const three = run(root, { type: 'split', pane: right.id, edge: 'down' });
+    const [, top, bottom] = panes(three);
+    expect(neighbourOf(three, bottom.id)?.id).toBe(top.id);
+    expect(neighbourOf(three, p.id)?.id).toBe(top.id);
   });
 
   it('opens at an index, and reorders within a bar', () => {

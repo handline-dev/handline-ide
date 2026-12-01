@@ -11,8 +11,8 @@ export type Tab = {
   /** false pins the tab: it cannot be closed or dragged. */
   closable?: boolean;
 };
-/** `seen`: tabs shown before `active`, newest last; a tab that leaves gives way to the last of them. */
-export type Pane = { kind: 'pane'; id: string; tabs: Tab[]; active: string; seen?: string[] };
+/** `back`: the tab `active` was opened from; closing `active` before another tab is shown returns there, else to its neighbour. */
+export type Pane = { kind: 'pane'; id: string; tabs: Tab[]; active: string; back?: string };
 export type Split = { kind: 'split'; id: string; axis: 'x' | 'y'; ratio: number; a: Node; b: Node };
 export type Node = Pane | Split;
 
@@ -94,22 +94,31 @@ function withoutTab(p: Pane, tab: string): Pane | null {
   const rest = p.tabs.filter((t) => t.id !== tab);
   if (!rest.length) return null;
   if (p.active !== tab) return { ...p, tabs: rest };
-  const back = [...(p.seen ?? [])].reverse().find((id) => rest.some((t) => t.id === id));
+  const back = rest.some((t) => t.id === p.back) ? p.back : undefined;
   return { ...p, tabs: rest, active: back ?? (rest[i] ?? rest[i - 1]).id };
 }
 
-/** Each pane of `after` whose active tab changed from `before` keeps the one it left in `seen`. */
+/** A pane keeps `back` only while the tab opened from it stays shown and `back` is still there; `seen` is an older layout's field. */
 function remember(before: Node, after: Node): Node {
-  const was = new Map(panes(before).map((p) => [p.id, p.active]));
+  const was = new Map(panes(before).map((p) => [p.id, p]));
   const walk = (n: Node): Node => {
     if (n.kind === 'split') return { ...n, a: walk(n.a), b: walk(n.b) };
     const prev = was.get(n.id);
-    const ids = new Set(n.tabs.map((t) => t.id));
-    const seen = [...(n.seen ?? []), ...(prev && prev !== n.active ? [prev] : [])];
-    const kept = seen.filter((id, k) => ids.has(id) && id !== n.active && seen.lastIndexOf(id) === k);
-    return kept.length === (n.seen?.length ?? 0) && kept.every((id, k) => n.seen?.[k] === id) ? n : { ...n, seen: kept };
+    const opened = prev?.active !== n.active && prev?.back !== n.back;
+    const keep = n.back && (prev?.active === n.active || opened) && n.tabs.some((t) => t.id === n.back);
+    if ((keep || !n.back) && !('seen' in n)) return n;
+    const { back: _back, seen: _seen, ...rest } = n as Pane & { seen?: unknown };
+    return keep ? { ...rest, back: n.back } : rest;
   };
   return after === before ? after : walk(after);
+}
+
+/** The pane that takes the focus when pane `id` goes: the nearest one on the side it shared with its sibling. */
+export function neighbourOf(root: Node, id: string): Pane | undefined {
+  if (root.kind === 'pane') return undefined;
+  if (root.a.id === id) return panes(root.b)[0];
+  if (root.b.id === id) return panes(root.a).at(-1);
+  return holds(root.a, id) ? neighbourOf(root.a, id) : neighbourOf(root.b, id);
 }
 
 /** An Empty tab only waits for a choice: anything opened or moved into its pane replaces it. */
@@ -145,7 +154,7 @@ function change(root: Node, action: Action): Node {
     case 'open': {
       const tab = { id: newId(), title: action.title, opens: action.opens };
       const to = action.to;
-      return onPane(root, to.pane, (p) => (to.edge ? attach(p, to.edge, pane([tab])) : insert(p, tab, to.index)));
+      return onPane(root, to.pane, (p) => (to.edge ? attach(p, to.edge, pane([tab])) : { ...insert(p, tab, to.index), back: p.active }));
     }
     case 'show': {
       const at = panes(root).find((p) => p.tabs.some((t) => t.opens === action.opens));
