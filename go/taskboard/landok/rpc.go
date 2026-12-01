@@ -33,6 +33,9 @@ func Register(s *rpc.Server, d *sql.DB, home string) {
 	}})
 }
 
+// Next is the refusal's last line: an OK is only ever given on a Ready, so the task goes back to the agent that made it.
+const Next = "an OK is pressed on a Ready: hand the task back to the agent who made it, to hand off again"
+
 // Check is why agent may not push tip to the default branch, "" when it may: each stretch of tip over the default branch's Ref that lands
 // screen work with no OK, one per line. What cannot be read is a refusal too.
 func Check(d *sql.DB, home, agent, tip string) (string, error) {
@@ -53,9 +56,12 @@ func Check(d *sql.DB, home, agent, tip string) (string, error) {
 	if err != nil {
 		return "its commits could not be read: " + err.Error(), nil
 	}
+	if len(found) == 0 {
+		return "", nil
+	}
 	lines := make([]string, len(found))
 	for i, u := range found {
 		lines[i] = u.Line()
 	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(append(lines, Next), "\n"), nil
 }

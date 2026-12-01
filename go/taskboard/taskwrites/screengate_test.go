@@ -273,3 +273,45 @@ func TestAHandoffToTheLanderWaitsForAnOpenFounderTurn(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// Under the land check, a finish whose worktree holds screen work while no commit names the task is refused with what to do: no Ready
+// could carry an OK for it. A commit naming it, no work on the desk, or work with no screen in it each pass.
+func TestScreenWorkNoCommitNamesIsRefusedUnderTheLandCheck(t *testing.T) {
+	e := newScreenEnv(t)
+	gp, _, _ := team.WorkspaceID(e.d, "gp")
+	exec(t, e.d, fmt.Sprintf("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(%q, 'IDLE', 1, %q)", e.worker, "r1::"+e.repo))
+
+	e.task(5)
+	e.edit("apps/web/src/a.tsx", 20, 22, "other")
+	e.git("commit", "-q", "-m", "part (T1)")
+	if got := e.finish(5, false); !strings.HasPrefix(got, "T5 handed to") {
+		t.Fatalf("no land check in the workspace: %q", got)
+	}
+	if err := team.SetRule(e.d, gp, team.RuleLandCheck, "hl land check", "p1", 1); err != nil {
+		t.Fatal(err)
+	}
+
+	e.task(2)
+	e.edit("apps/web/src/a.tsx", 0, 2, "badge")
+	e.git("commit", "-q", "-m", "part (T1)")
+	if got := e.finish(2, false); !strings.Contains(got, "no commit on your branch names T2") || !strings.Contains(got, "git switch --detach origin/main") {
+		t.Fatalf("screen work no commit names: %q", got)
+	}
+	e.git("commit", "-q", "--amend", "-m", "part (T1, T2)")
+	if got := e.finish(2, false); !strings.Contains(got, "is Ready for the founder") {
+		t.Fatalf("a commit naming it among others: %q", got)
+	}
+
+	e.task(3)
+	e.git("checkout", "-q", "main")
+	if got := e.finish(3, false); !strings.HasPrefix(got, "T3 handed to") {
+		t.Fatalf("nothing on the desk: %q", got)
+	}
+
+	e.task(4)
+	e.edit("go/a.go", 0, 1, "daemon")
+	e.git("commit", "-q", "-m", "daemon part (T1)")
+	if got := e.finish(4, false); !strings.HasPrefix(got, "T4 handed to") {
+		t.Fatalf("no screen work: %q", got)
+	}
+}

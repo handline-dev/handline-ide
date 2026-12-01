@@ -176,7 +176,7 @@ func TestCheckRefusesAPushOfScreenWorkWithNoOKAndLetsARebasedOKdOneThrough(t *te
 	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
 	tip := e.commit("the badge (T8)")
 	why, err := Check(d, home, lander, tip)
-	if err != nil || !strings.Contains(why, "T8") || !strings.Contains(why, "no OK") {
+	if err != nil || !strings.Contains(why, "T8") || !strings.Contains(why, "no OK") || !strings.HasSuffix(why, "\n"+Next) {
 		t.Fatalf("Check = %q, %v; want a refusal naming T8", why, err)
 	}
 	e.ok(8, base, tip)

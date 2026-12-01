@@ -133,7 +133,8 @@ agent from the daemon's database; this file does not repeat them.
 - Landing: no pull requests. Keep your meaningful commits (no squash); fold review fixups into the commit they fix. Just
   before pushing, `git fetch` and `git rebase origin/main` (no merge commits), get `tools/check.sh` green, have a review
   subagent read the diff, then `git push origin HEAD:main` (fast-forward only, never force). If the push is refused,
-  fetch, rebase and check again. Whoever turns main red fixes it first. Where the workspace's land_check runs `hl land check`,
+  fetch, rebase and check again. Whoever turns main red fixes it first. Land a task by handing off the task its commits name; do not
+  open a second task to land it. Where the workspace's land_check runs `hl land check`,
   a push with screen work is refused unless an OK was given for exactly that change (a rebase that moves no line of it keeps
   the OK); screen work that reaches main without one is told to the founder and its task reopened.
 - A new limit, hold or refusal merges off by default, behind a setting the app can change; its default becomes on only when the founder asks for that change.

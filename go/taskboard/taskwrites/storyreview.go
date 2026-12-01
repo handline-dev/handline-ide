@@ -36,6 +36,10 @@ func readyFor(tx *sql.Tx, tid int64, by, to string, reviewFlow bool, s screenRea
 	if !goesToLandBy(tx, tid, to) {
 		return "", nil
 	}
+	if s.unnamed {
+		return "", refusal(fmt.Sprintf("no commit on your branch names T%[1]d, so no OK can be bound to this screen work: amend the newest "+
+			"commit's subject to end with (T%[1]d) and hand it off again, or leave the branch (git switch --detach origin/main)", tid))
+	}
 	landBy, err := landByOf(tx, tid)
 	if err != nil {
 		return "", err

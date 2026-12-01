@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/attachments"
+	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/landok"
 )
 
@@ -29,6 +30,8 @@ type screenRead struct {
 	why    string
 	okTip  string
 	unread bool // the change could not be read: due, and no fix
+	// unnamed: no commit names the task, yet the agent's own worktree holds screen work not landed, which no OK could be bound to
+	unnamed bool
 }
 
 // goesToLandBy is whether a handoff of task tid to `to` reaches the task's land_by agent, a seat of it included (paths.TakesTask).
@@ -43,6 +46,11 @@ func goesToLandBy(q db.Q, tid int64, to string) bool {
 
 // landByOf is the land_by agent of the workspace task tid's owner is in, "" for none.
 func landByOf(q db.Q, tid int64) (string, error) {
+	return ruleOf(q, tid, team.RuleLandBy)
+}
+
+// ruleOf is the kept rule key of the workspace task tid's owner is in, "" for none.
+func ruleOf(q db.Q, tid int64, key string) (string, error) {
 	var owner string
 	if err := q.QueryRow("SELECT owner FROM tasks WHERE id = ?", tid).Scan(&owner); err != nil {
 		if err == sql.ErrNoRows {
@@ -55,12 +63,35 @@ func landByOf(q db.Q, tid int64) (string, error) {
 		return "", err
 	}
 	for _, r := range rules {
-		if r.Key == team.RuleLandBy {
+		if r.Key == key {
 			s, _ := r.Value.(string)
 			return s, nil
 		}
 	}
 	return "", nil
+}
+
+// unnamedScreenWork is whether agent's own worktree has screen work not landed while no commit names task tid, in a workspace whose
+// land_check is landok.Command: the land check would refuse that push, and no Ready can carry an OK for it. A worktree of another repo
+// than repo is not read. What cannot be read passes: the land check still refuses the push.
+func unnamedScreenWork(q db.Q, repo, agent string, tid int64) bool {
+	if check, err := ruleOf(q, tid, team.RuleLandCheck); err != nil || !strings.Contains(check, landok.Command) {
+		return false
+	}
+	var recorded sql.NullString
+	if err := q.QueryRow("SELECT worktree FROM agent_state WHERE agent = ?", agent).Scan(&recorded); err != nil {
+		return false
+	}
+	wt := handoff.WorktreePath(recorded.String)
+	if wt == "" || commonDir(wt) != commonDir(repo) {
+		return false
+	}
+	own, err := gitrun.ChangeAt(wt, "HEAD")
+	return err == nil && own.ID != "" && landok.Screen(own)
+}
+
+func commonDir(dir string) string {
+	return strings.TrimSpace(gitrun.Run(dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Stdout)
 }
 
 // readScreen reads task tid's change from agent's repo when `to` is the task's land_by agent; the zero screenRead otherwise, or when
@@ -80,7 +111,7 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 		return screenRead{screen: true, unread: true, why: "its change could not be read: " + err.Error()}
 	}
 	if ch.ID == "" {
-		return screenRead{}
+		return screenRead{unnamed: unnamedScreenWork(q, repo, agent, tid)}
 	}
 	s := screenRead{change: ch, screen: landok.Screen(ch), limit: team.ScreenFixLinesOf(home, cfg)}
 	if !s.screen {
