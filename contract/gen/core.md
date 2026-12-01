@@ -144,7 +144,7 @@ Dismiss one of the daemon's warnings to the founder (a requests.pending row whos
 
 ### `screen.list`
 
-The on-screen windows, front to back: app, title and id. Refused while Block screen capture is on for the agent or for all.
+The on-screen windows, front to back: app, title and id. Refused while Block screen capture is on for the agent or for all, and when macOS denies screen recording to Handline, saying where to turn it on.
 
 ### `screen.shot`
 

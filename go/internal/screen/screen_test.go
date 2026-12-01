@@ -3,6 +3,7 @@ package screen
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -118,6 +119,62 @@ func TestDeniedSaysWhereToAllowIt(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 	if ev := events(t, e.DB); len(ev) != 1 || !strings.Contains(ev[0], `"ok": false`) {
+		t.Fatalf("events %v", ev)
+	}
+}
+
+func TestDeniedListSaysWhereToAllowItAndThatAnUpdateDropsTheGrant(t *testing.T) {
+	e, _ := env(t, false, "")
+	_, err := e.list(&rpc.Conn{}, map[string]any{"agent": "a1"})
+	if err == nil || !strings.Contains(err.Error(), "turn Handline on") || !strings.Contains(err.Error(), "add /Applications/Handline.app again") {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestUnknownAccessListsAndJudgesTheShotByTheCapture(t *testing.T) {
+	e, _ := env(t, true, "")
+	run := e.Run
+	e.Run = func(name string, args ...string) ([]byte, error) {
+		if name == "osascript" {
+			return []byte(strings.Replace(listed, "true", "null", 1)), nil
+		}
+		return run(name, args...)
+	}
+	got, err := e.list(&rpc.Conn{}, map[string]any{"agent": "a1"})
+	if err != nil || len(got.(map[string]any)["windows"].([]Window)) != 2 {
+		t.Fatalf("list %v %v", got, err)
+	}
+	if _, err := shot(e, map[string]any{"agent": "a1", "app": "Finder"}); err != nil {
+		t.Fatalf("shot %v", err)
+	}
+	e.Run = func(name string, args ...string) ([]byte, error) {
+		if name == "screencapture" {
+			return []byte("could not create image from window"), fmt.Errorf("exit status 1")
+		}
+		return []byte(strings.Replace(listed, "true", "null", 1)), nil
+	}
+	if _, err := shot(e, map[string]any{"agent": "a1", "app": "Finder"}); err == nil || !strings.Contains(err.Error(), "could not create image") {
+		t.Fatalf("failed capture with unknown access: %v", err)
+	}
+}
+
+func TestAFailedWindowListReachesTheAgentInWords(t *testing.T) {
+	e, ran := env(t, true, "")
+	e.Run = func(name string, args ...string) ([]byte, error) {
+		*ran = append(*ran, name)
+		return []byte("execution error: TypeError: x is not a function (-2700)\n"), fmt.Errorf("exit status 1")
+	}
+	for _, call := range []func() (any, error){
+		func() (any, error) { return e.list(&rpc.Conn{}, map[string]any{"agent": "a1"}) },
+		func() (any, error) { return shot(e, map[string]any{"agent": "a1", "app": "Finder"}) },
+	} {
+		_, err := call()
+		var re *rpc.Error
+		if !errors.As(err, &re) || re.Code == "internal" || re.Message != "could not list the windows: execution error: TypeError: x is not a function (-2700)" {
+			t.Fatalf("err %#v", err)
+		}
+	}
+	if ev := events(t, e.DB); len(ev) != 1 || !strings.Contains(ev[0], "could not list the windows") {
 		t.Fatalf("events %v", ev)
 	}
 }

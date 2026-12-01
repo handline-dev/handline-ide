@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -31,8 +32,9 @@ const (
 	Event = "screen.capture"
 )
 
-// Denied is what an agent reads when macOS refuses the capture to Handline.
-const Denied = "macOS denied screen recording for Handline: System Settings > Privacy & Security > Screen & System Audio Recording, turn Handline on"
+// Denied is what an agent reads when macOS refuses the capture to Handline. An ad hoc signed app gets a new signature with each update,
+// so a grant made for an older build no longer matches while System Settings still shows it on.
+const Denied = "macOS denied screen recording for Handline: in System Settings > Privacy & Security > Screen & System Audio Recording, turn Handline on; if it is on already, remove it with - and add /Applications/Handline.app again, since an update changes the app's signature"
 
 // Window is one on-screen window.
 type Window struct {
@@ -50,10 +52,12 @@ type Env struct {
 }
 
 // listScript lists the on-screen windows front to back (CoreGraphics through JXA, which every Mac has) and says whether screen recording
-// is granted, in one JSON object.
+// is granted, in one JSON object. JXA does not bind CGPreflightScreenCaptureAccess on its own (macOS 27); access is null when the bind fails.
 const listScript = `ObjC.import('CoreGraphics');
+var access = null;
+try { ObjC.bindFunction('CGPreflightScreenCaptureAccess', ['bool', []]); access = $.CGPreflightScreenCaptureAccess(); } catch (e) {}
 var l = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1|16, 0)));
-JSON.stringify({access: $.CGPreflightScreenCaptureAccess(), windows: l.filter(function(w){return w.kCGWindowLayer===0}).map(function(w){
+JSON.stringify({access: access, windows: l.filter(function(w){return w.kCGWindowLayer===0}).map(function(w){
 return {id: w.kCGWindowNumber, app: w.kCGWindowOwnerName, title: w.kCGWindowName||''}})})`
 
 func (e *Env) run(name string, args ...string) ([]byte, error) {
@@ -77,21 +81,24 @@ func (e *Env) now() time.Time {
 	return time.Now()
 }
 
-// Windows is the on-screen windows, front to back, and whether macOS lets Handline record the screen.
-func (e *Env) Windows() ([]Window, bool, error) {
+// Windows is the on-screen windows, front to back, and whether macOS lets Handline record the screen (nil: not known). Its error is
+// worded for the agent.
+func (e *Env) Windows() ([]Window, *bool, error) {
 	out, err := e.run("osascript", "-l", "JavaScript", "-e", listScript)
 	if err != nil {
-		return nil, false, fmt.Errorf("could not list the windows: %v", err)
+		return nil, nil, rpc.Refused("could not list the windows: "+cmp.Or(strings.TrimSpace(string(out)), err.Error()), "", "")
 	}
 	var got struct {
-		Access  bool     `json:"access"`
+		Access  *bool    `json:"access"`
 		Windows []Window `json:"windows"`
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(out))), &got); err != nil {
-		return nil, false, fmt.Errorf("could not read the window list: %v", err)
+		return nil, nil, rpc.Refused("could not read the window list: "+err.Error(), "", "")
 	}
 	return got.Windows, got.Access, nil
 }
+
+func denied(access *bool) bool { return access != nil && !*access }
 
 // Blocked is why agent may not capture: the setting that says so, or "".
 func (e *Env) Blocked(agent string) string {
@@ -138,9 +145,12 @@ func (e *Env) list(c *rpc.Conn, p map[string]any) (any, error) {
 	if why := e.Blocked(agent); why != "" {
 		return nil, rpc.Refused("hl screen is refused: "+why, "", "")
 	}
-	ws, _, err := e.Windows()
+	ws, access, err := e.Windows()
 	if err != nil {
 		return nil, err
+	}
+	if denied(access) {
+		return nil, rpc.Refused(Denied, "", "")
 	}
 	return map[string]any{"windows": ws}, nil
 }
@@ -172,6 +182,12 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	ws, _, err := e.Windows()
 	if err != nil {
+		why := err.Error()
+		var re *rpc.Error
+		if errors.As(err, &re) {
+			why = re.Message
+		}
+		note(Window{App: app}, "", "failed", why)
 		return nil, err
 	}
 	var w *Window
@@ -191,7 +207,8 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	dir := filepath.Join(e.Home, "shots", agent)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
+		note(*w, "", "failed", err.Error())
+		return nil, rpc.Refused("could not make the shots folder: "+err.Error(), "", "")
 	}
 	stem := filepath.Join(dir, fmt.Sprintf("%s-%s", e.now().Format("20060102-150405"), strings.Trim(unsafeName.ReplaceAllString(w.App, "-"), "-")))
 	path := stem + ".png"
@@ -203,14 +220,11 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	out, runErr := e.run("screencapture", "-l", fmt.Sprint(w.ID), "-x", path)
 	_, statErr := os.Stat(path)
-	_, access, accErr := e.Windows()
-	if accErr != nil { // access could not be read: judge by the capture itself
-		access = runErr == nil && statErr == nil
-	}
-	if !access || runErr != nil || statErr != nil {
+	_, access, _ := e.Windows() // unknown access: judged by the capture itself
+	if denied(access) || runErr != nil || statErr != nil {
 		os.Remove(path)
 		why := strings.TrimSpace(string(out))
-		if !access {
+		if denied(access) {
 			why = Denied
 		}
 		if why == "" {
