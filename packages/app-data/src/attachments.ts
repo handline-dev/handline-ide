@@ -145,12 +145,19 @@ export function useUploadImage() {
     uploadImage((_m, p) => put.mutateAsync(p as never), file, name, mime, onProgress, signal);
 }
 
+/** A file inside a folder attachment, as one id every read here takes: the folder's id, a slash, the file's path in it. */
+export const folderFileId = (folder: string, path: string) => `${folder}/${path}`;
+const splitId = (id: string) => {
+  const at = id.indexOf('/');
+  return at < 0 ? { id } : { id: id.slice(0, at), path: id.slice(at + 1) };
+};
+
 /** The bytes of an image: its small copy in one reply, or the original read to its end. */
 export async function readImage(call: Call, id: string, thumb: boolean): Promise<{ mime: ReadMime; bytes: Uint8Array; size: number }> {
   const parts: Uint8Array[] = [];
   let offset = 0;
   for (;;) {
-    const r = (await call('attachment.get', { id, ...(thumb ? { thumb: true } : { offset }) })) as {
+    const r = (await call('attachment.get', { ...splitId(id), ...(thumb ? { thumb: true } : { offset }) })) as {
       mime: ReadMime;
       bytes: number;
       offset: number;
@@ -263,4 +270,22 @@ export function useReadAttachment(): (id: string) => Promise<Blob> {
     },
     [store],
   );
+}
+
+/** A file of a folder attachment, as attachment.files lists it. */
+export type FolderFile = { path: string; name: string; mime: string; size: number };
+
+/** A folder's files, read once while it shows; null until then, empty when the read fails. */
+export function useFolderFiles(id: string): FolderFile[] | null {
+  const { client } = useStore();
+  const [files, setFiles] = useState<FolderFile[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    (client.call('attachment.files', { id }) as Promise<{ files: FolderFile[] }>).then(
+      (r) => live && setFiles(r.files),
+      () => live && setFiles([]),
+    );
+    return () => void (live = false);
+  }, [client, id]);
+  return files;
 }

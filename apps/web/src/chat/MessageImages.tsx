@@ -1,6 +1,8 @@
-import { useAttachmentUrl, useReadAttachment } from '@handline/app-data';
-import { File as FileIcon, FileArchive, FileAudio, FileCode, FileSpreadsheet, FileText, FileVideo, Play } from 'lucide-react';
+import { folderFileId, useAttachmentUrl, useFolderFiles, useReadAttachment } from '@handline/app-data';
+import { File as FileIcon, FileArchive, FileAudio, FileCode, FileSpreadsheet, FileText, FileVideo, Folder, Play } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
+import { InCluster, useCluster } from '#src/connection/clusters.tsx';
+import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import type { Marked } from '#src/chat/marked.tsx';
 import { docOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -51,6 +53,7 @@ export function FileKindIcon({ name, mime, size = 20 }: { name: string; mime?: s
   return <Icon size={size} className="shrink-0 text-muted" />;
 }
 
+const FOLDER = 'inode/directory';
 const isPicture = (mime: string | null | undefined) => !mime || mime.startsWith('image/');
 
 /** Every place's attachments: a picture as a thumbnail (opens the viewer), a video as its poster, any other file as a chip that saves it; `small` halves thumbnails. */
@@ -67,9 +70,13 @@ export function MessageImages({ images, small = false }: { images: Shown[]; smal
       <div className="flex max-w-150 min-w-0 flex-col gap-2">
         {files.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {files.map((a) => (
-              <FileChip key={a.id} id={a.id} name={a.name} mime={a.mime} bytes={a.size} />
-            ))}
+            {files.map((a) =>
+              a.mime === FOLDER ? (
+                <FolderChip key={a.id} id={a.id} name={a.name} bytes={a.size} />
+              ) : (
+                <FileChip key={a.id} id={a.id} name={a.name} mime={a.mime} bytes={a.size} />
+              ),
+            )}
           </div>
         )}
         {shown.length > 0 && (
@@ -139,6 +146,40 @@ function FileChip({ id, name, mime, bytes }: { id: string; name: string; mime?: 
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm text-fg">{name}</span>
         <span className="text-xs text-muted">{[ext, bytes != null ? formatSize(bytes) : ''].filter(Boolean).join(' · ')}</span>
+      </span>
+    </button>
+  );
+}
+
+/** A folder: its icon, name, how many files and their size. A click opens its files in a modal, as this message shows its own. */
+function FolderChip({ id, name, bytes }: { id: string; name: string; bytes?: number }) {
+  const files = useFolderFiles(id);
+  const cluster = useCluster();
+  const reply = useContext(MarkReply);
+  const count = files ? `${files.length} ${files.length === 1 ? 'file' : 'files'}` : '';
+  const shown: Shown[] = (files ?? []).map((f) => ({ id: folderFileId(id, f.path), name: f.path, mime: f.mime, size: f.size }));
+  const open = () =>
+    void openModal((close) => (
+      <InCluster id={cluster}>
+        <MarkReply.Provider value={reply}>
+          <ModalFrame title={name} description={count} size="wide" onClose={() => close()}>
+            <MessageImages images={shown} />
+          </ModalFrame>
+        </MarkReply.Provider>
+      </InCluster>
+    ));
+  return (
+    <button
+      type="button"
+      onClick={open}
+      disabled={!files?.length}
+      title={`Open ${name}`}
+      className="flex h-16 max-w-60 items-center gap-2 overflow-hidden rounded-md border border-border px-3 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <Folder size={20} className="shrink-0 text-muted" />
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-sm text-fg">{name}</span>
+        <span className="text-xs text-muted">{[count, bytes ? formatSize(bytes) : ''].filter(Boolean).join(' · ')}</span>
       </span>
     </button>
   );

@@ -41,6 +41,8 @@ interface Stored extends Attachment {
 export class FakeAttachments {
   private uploads = new Map<string, Upload>();
   private files = new Map<string, Stored>();
+  /** A folder's files by their path in it (mime inode/directory). */
+  private folders = new Map<string, Map<string, { name: string; mime: string; data: Buffer }>>();
   /** Ids the founder removed (attachment.remove): reads say gone and removed. */
   private removed = new Set<string>();
   /** Ids a test or the daemon's clock has let go of: attachment.get answers not_found. */
@@ -135,9 +137,33 @@ export class FakeAttachments {
     return attachment;
   }
 
+  /** A folder of files the daemon already holds, as a seed needs one without an upload. */
+  addFolder(name: string, files: { path: string; data: Buffer; mime: string }[]): Attachment {
+    const bytes = files.reduce((n, x) => n + x.data.length, 0);
+    const attachment: Attachment = { id: newId(), name, mime: 'inode/directory', bytes, files: files.length } as Attachment;
+    this.files.set(attachment.id, { ...attachment, data: Buffer.alloc(0), sent: true });
+    this.folders.set(attachment.id, new Map(files.map((x) => [x.path, { name: x.path.split('/').pop()!, mime: x.mime, data: x.data }])));
+    return attachment;
+  }
+
+  /** attachment.files: a folder's files, sorted by path. */
+  private list(p: Record<string, unknown>) {
+    const files = this.folders.get(String(p.id));
+    if (!files) throw invalidParams('id is a folder', 'id');
+    return {
+      files: [...files]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([path, x]) => ({ path, name: x.name, mime: x.mime, size: x.data.length })),
+    };
+  }
+
   /** The thumbnail is the original here (no image library): tests use images small enough for one reply. */
   get(p: Record<string, unknown>) {
-    const f = this.files.get(String(p.id));
+    const folder = this.folders.get(String(p.id));
+    if (folder && typeof p.path !== 'string') throw invalidParams('a folder has no bytes: name one of its files as path', 'id');
+    const inner = folder?.get(String(p.path));
+    if (folder && !inner) throw invalidParams('path is not a file of the folder', 'path');
+    const f = inner ?? this.files.get(String(p.id));
     if (!f) throw new Failure('not_found', 'That image is gone.', { what: 'attachment', name: String(p.id) });
     const thumb = p.thumb === true;
     const offset = thumb ? 0 : typeof p.offset === 'number' ? p.offset : 0;
@@ -227,7 +253,7 @@ export class FakeAttachments {
 
   /** The attachment.* methods. */
   call(method: string, p: Record<string, unknown>, ok: (said: string, extra?: object) => object) {
-    return method === 'attachment.put' ? ok('Received.', this.put(p)) : this.get(p);
+    return method === 'attachment.put' ? ok('Received.', this.put(p)) : method === 'attachment.files' ? this.list(p) : this.get(p);
   }
 
   private unsent() {

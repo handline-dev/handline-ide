@@ -1,5 +1,6 @@
 // Seeds for the chat screen.
 import { crc32, deflateSync } from 'node:zlib';
+import { AFTER_JPG, BEFORE_JPG } from '#src/seedpictures.ts';
 import type { TranscriptItem } from '@handline/client';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { task } from '#src/seedkit.ts';
@@ -349,6 +350,19 @@ export const CHAT_SEEDS: Record<string, Seed> = {
       body: 'The classification is attached.',
       attachments: [{ id: doc.id, name: doc.name, mime: 'text/markdown', bytes: md.length }],
     });
+  },
+  /** The person dropped a folder of screenshots and a note into a chat: it opens as its files. */
+  'folder-attachment': (d) => {
+    const shots = [1, 2, 3, 4, 5, 6, 7].map((i) => ({
+      path: `Screenshot ${i}.jpg`,
+      data: i % 2 ? BEFORE_JPG : AFTER_JPG,
+      mime: 'image/jpeg',
+    }));
+    const folder = d.uploads.addFolder('screenshot', [
+      ...shots,
+      { path: 'notes.md', data: Buffer.from('# Notes\n'), mime: 'text/markdown' },
+    ]);
+    d.chat.seed(ARCH, { from: ME, to: ARCH, body: 'These are the screens.', attachments: [folder] });
   },
   /** Command fences to run in the terminal (T8770): a reply with one never run and one that failed, and the person's own console lines. */
   commands: (d) => {

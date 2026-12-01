@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { RpcError } from '@handline/client';
 import {
   CHUNK,
+  folderFileId,
   forgetAttachment,
+  readImage,
   holdOriginal,
   knownAttachments,
   rememberAttachment,
@@ -188,5 +190,21 @@ describe('holdOriginal', () => {
     await urlOf(call, 'o1', false);
     expect(reads).toBe(2);
     revoke.mockRestore();
+  });
+});
+
+describe('readImage', () => {
+  it('reads a file of a folder by its path, and a plain attachment with no path', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const call = async (_m: string, p: Record<string, unknown>) => (
+      calls.push(p),
+      { mime: 'image/png', bytes: 1, offset: 0, data: btoa('x'), done: true }
+    );
+    await readImage(call, folderFileId('0123456789abcdef', 'shots/a b.png'), true);
+    await readImage(call, '0123456789abcdef', true);
+    expect(calls).toEqual([
+      { id: '0123456789abcdef', path: 'shots/a b.png', thumb: true },
+      { id: '0123456789abcdef', thumb: true },
+    ]);
   });
 });
