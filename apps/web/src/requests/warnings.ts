@@ -20,3 +20,6 @@ export const WARN_WORD: Record<NonNullable<PendingRequest['warning']>['kind'], s
   notice: 'Notice',
   review: 'Review',
 };
+
+/** A daemon warning about the machine, not a question to the founder: it shows under the bar's Alerts, not in Requests. */
+export const isAlert = (p: PendingRequest) => !!p.warning && p.warning.kind !== 'review';

@@ -17,7 +17,7 @@ const useDecidedLimit = () =>
   );
 
 /** The founder's requests as the daemon lays them out, in one read: their turn, rows put off, and what they decided. `count` is the
- * one number the bell shows. */
+ * daemon's count, alerts included (the Requests row leaves them out). */
 export function useRequests() {
   // The daemon's notices and the founder's turns arrive as for_you events, which keep this read current.
   useFeed('for_you', true);
@@ -32,7 +32,7 @@ export function useRequests() {
     decided: v?.decided ?? [],
     decidedMore: v?.decided_more ?? false,
     count: v?.counts.turn ?? 0,
-    /** Finished requests the founder has not opened since they ended: the bell's dot. */
+    /** Finished requests the founder has not opened since they ended: the Requests row's dot. */
     unseen: v?.counts.unseen_results ?? 0,
   };
 }

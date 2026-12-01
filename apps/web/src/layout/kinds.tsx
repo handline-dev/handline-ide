@@ -167,6 +167,8 @@ export const iconOf = (kind?: string): ReactNode => {
   return kinds[kind]?.icon ?? (chatName(kind) ? kinds.chat.icon : (onThing(kind)?.icon ?? null));
 };
 
+/** The app's pages, which a tab can be. */
+export const pages = ['tasks', 'requests', 'usage', 'town'].map((kind) => ({ kind, ...kinds[kind] }));
 /** The sidebar's pages: above the agents, and at the bottom (the app's settings and help). */
-export const pages = ['tasks', 'usage', 'town'].map((kind) => ({ kind, ...kinds[kind] }));
+export const sidebarPages = ['tasks', 'requests'].map((kind) => ({ kind, ...kinds[kind] }));
 export const footerPages = ['preferences', 'help'].map((kind) => ({ kind, ...kinds[kind] }));

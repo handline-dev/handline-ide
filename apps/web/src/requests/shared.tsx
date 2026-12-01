@@ -1,13 +1,12 @@
-// The founder's requests across every cluster, read once at the app's top, outside any pane's cluster: the Requests mark and the
+// The founder's requests across every cluster, read once at the app's top, outside any pane's cluster: the Requests row, the Alerts bell and the
 // Requests tab both read this one copy, so their numbers cannot drift apart.
 import { useStore } from '@handline/app-react';
 import { toast } from '#src/ui/toast.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
-import { turnCount } from '@handline/app-core';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Across, type Of } from '#src/connection/clusters.tsx';
 import { useRequests } from '#src/requests/data.ts';
-import { useServiceDown } from '#src/requests/ServiceRow.tsx';
+import { isAlert } from '#src/requests/warnings.ts';
 
 export type AllRequests = Of<ReturnType<typeof useRequests>>[];
 
@@ -53,11 +52,11 @@ function Put({ all, set }: { all: AllRequests; set: (a: AllRequests) => void }) 
 /** Every cluster's requests, this Mac's first; null until this Mac's have been read once. */
 export const useAllRequests = () => useContext(Ctx);
 
-/** The one number of what waits on the founder: every cluster's Your turn rows, and this Mac's stopped service. */
+/** The one number of what waits on the founder: every cluster's Your turn rows that ask him something (alerts are the bar's bell). */
 export function useTurnCount(): number {
   const all = useAllRequests() ?? [];
-  return turnCount(
-    all.map((a) => a.data.turn.length),
-    useServiceDown(),
-  );
+  return all.reduce((n, a) => n + a.data.turn.filter((p) => !isAlert(p)).length, 0);
 }
+
+/** A finished request the founder has not opened yet, in any cluster: the Requests row's dot. */
+export const useRequestsUnseen = () => (useAllRequests() ?? []).some((a) => a.data.unseen > 0);

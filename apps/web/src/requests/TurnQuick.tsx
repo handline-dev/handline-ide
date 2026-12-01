@@ -2,7 +2,8 @@
 import { classify, sentence, useProposals, useUnstall, useWrite, why } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core';
-import { Check, Play, RotateCw, X } from 'lucide-react';
+import { Check, Play, RotateCw, Settings, X } from 'lucide-react';
+import { openSettings } from '#src/settings/open.ts';
 import { useState } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { RunButton } from '#src/requests/RunRow.tsx';
@@ -20,9 +21,17 @@ export function TurnQuick({ p, noRun }: { p: PendingRequest; noRun?: boolean }) 
   if (p.warning?.kind === 'review' && p.id) return <ReviewOffer id={p.id} warning={p.warning} />;
   if (p.source === 'machine' && p.id) {
     const id = p.id;
+    const w = p.warning;
+    // A stall's answer is Try again, a login's is Settings > Accounts; the other warnings are dismissed.
+    if (w?.stall && w.agent) return <TryAgain agent={w.agent} />;
+    if (w?.kind === 'login')
+      return (
+        <IconButton label="Open Settings" onClick={() => openSettings({ section: 'accounts', account: w.account ?? undefined })}>
+          <Settings size={14} />
+        </IconButton>
+      );
     return (
       <>
-        {p.warning?.stall && p.warning.agent && <TryAgain agent={p.warning.agent} />}
         <IconButton
           label="Dismiss"
           disabled={dismiss.isPending}
@@ -86,10 +95,13 @@ function TryAgain({ agent }: { agent: string }) {
   const unstall = useUnstall(agent);
   const run = useAction();
   return (
-    <Button busy={run.busy} onClick={() => void run.go(() => unstall().catch((e: unknown) => toast(why(e), { tone: 'warning' })))}>
+    <IconButton
+      label="Try again"
+      disabled={run.busy}
+      onClick={() => void run.go(() => unstall().catch((e: unknown) => toast(why(e), { tone: 'warning' })))}
+    >
       <RotateCw size={14} />
-      Try again
-    </Button>
+    </IconButton>
   );
 }
 

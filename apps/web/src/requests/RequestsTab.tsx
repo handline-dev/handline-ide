@@ -23,7 +23,7 @@ import {
   type RowAim,
 } from '@handline/app-core';
 import { goToTurnOf, showComment } from '#src/tools/TaskTurn.ts';
-import { ServiceRow, useServiceDown } from '#src/requests/ServiceRow.tsx';
+import { isAlert } from '#src/requests/warnings.ts';
 import { showMoreDecided, type useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/shared.tsx';
@@ -131,7 +131,6 @@ const fitList = (px: number, size: number) => Math.max(320, Math.min(px, size - 
 
 /** Every cluster's requests in one list: with several, newest first, each joined one's row with its name; only this Mac's are picked. */
 function Requests({ all }: { all: AllRequests }) {
-  const down = useServiceDown();
   const turnCount = useTurnCount();
   const own = all.find((a) => a.cluster === '')?.data;
   const several = all.length > 1;
@@ -142,7 +141,7 @@ function Requests({ all }: { all: AllRequests }) {
   const r = {
     loaded: !!own?.loaded,
     failed: !!own?.failed,
-    turn: merged((d) => d.turn),
+    turn: merged((d) => d.turn.filter((p) => !isAlert(p))),
     later: all.flatMap((a) => a.data.later.map((x) => ({ x: { p: x.p, cluster: a.cluster }, at: x.at }))),
   };
   // The task view shows beside the list only from 48rem (@3xl); narrower, a row opens its task the standard way.
@@ -249,11 +248,10 @@ function Requests({ all }: { all: AllRequests }) {
       >
         <ScrollFade keep="requests" fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
           <div className="flex flex-col gap-6 pb-4 text-sm">
-            {r.failed && !down && <p className="px-2 text-danger">Requests did not load.</p>}
-            {!r.loaded && !r.failed && !down && <ListLoading label="Loading requests" />}
-            {(r.loaded || down) && (
+            {r.failed && <p className="px-2 text-danger">Requests did not load.</p>}
+            {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}
+            {r.loaded && (
               <Section title="Your turn" rows={rows.turn} count={turnCount} empty="Nothing waits on you.">
-                {down && <ServiceRow key="service" />}
                 {r.turn.map((p) => line(p))}
               </Section>
             )}

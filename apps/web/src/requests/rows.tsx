@@ -78,7 +78,7 @@ const ASK: Record<PendingRequest['kind'], string> = {
 const BOX = 'absolute top-2 left-2 z-10';
 const BOX_HIDDEN = 'opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100';
 
-/** One row. In Requests (not the bell) it can be picked: Shift+click, or its check box, over the icon on hover and left of it while
+/** One row. In Requests (not the Alerts popover) it can be picked: Shift+click, or its check box, over the icon on hover and left of it while
  * any row is picked, when a click picks more. A right-click opens its menu. A row dims while a write on it is on its way. */
 function Line({
   title,
@@ -224,7 +224,9 @@ function Line({
         {below}
       </div>
       {answers && <span className="absolute right-2 bottom-2 flex items-center gap-2">{answers}</span>}
-      {(trailing || (opens && !picking && !peek)) && (
+      {/* In a popover there is no hover to find them by: the answers stay in view, beside the text. */}
+      {peek && trailing && <span className="flex shrink-0 items-center pr-1.5">{trailing}</span>}
+      {((trailing && !peek) || (opens && !picking && !peek)) && (
         <span className="absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-md bg-surface group-hover/line:flex group-focus-within/line:flex">
           {trailing}
           {opens && !picking && !peek && (

@@ -23,7 +23,9 @@ import { CircleHelp } from 'lucide-react';
 import { spring } from '#src/motion.ts';
 import { activityOf, holdLine, ordered, splitPinned, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
-import { chatOf, footerPages, pages, workspaceOf } from '#src/layout/kinds.tsx';
+import { chatOf, footerPages, sidebarPages, workspaceOf } from '#src/layout/kinds.tsx';
+import { useRequestsUnseen, useTurnCount } from '#src/requests/shared.tsx';
+import { UnreadDot } from '#src/ui/Dot.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { SearchRow } from '#src/palette/SearchRow.tsx';
@@ -337,7 +339,7 @@ function JoinedAgents({ joined, pick }: { joined: Joined; pick: Pick }) {
   );
 }
 
-/** The pages (Tasks, Usage, Town), then the agents by workspace. Picking a page or an agent brings up its own
+/** The pages (Tasks, Requests), then the agents by workspace. Picking a page or an agent brings up its own
  * workspace; dragging one opens its chat as a tab in the current one. Width is set by the splitter (see App). */
 export function Sidebar({
   width,
@@ -367,12 +369,13 @@ export function Sidebar({
     <aside style={{ width }} className="flex min-h-0 flex-1 flex-col gap-4 bg-surface px-2 pb-2">
       <nav className="flex flex-col gap-0.5">
         <SearchRow />
-        {pages.map((p) => (
+        {sidebarPages.map((p) => (
           <Row
             key={p.kind}
             opens={p.kind}
             title={p.label}
             icon={p.icon}
+            trail={p.kind === 'requests' ? <RequestsMark /> : undefined}
             selected={markOf(onScreen, here, p.kind)}
             onShow={() => onSelectPage(p.kind, p.label)}
           />
@@ -415,5 +418,17 @@ export function Sidebar({
         ))}
       </nav>
     </aside>
+  );
+}
+
+/** Beside Requests: how many wait on the founder, and a dot for a finished one not yet opened. */
+function RequestsMark() {
+  const count = useTurnCount();
+  const fresh = useRequestsUnseen();
+  return (
+    <span className="flex items-center gap-1.5 tabular-nums">
+      {fresh && <UnreadDot label="new" />}
+      {count > 0 && count}
+    </span>
   );
 }

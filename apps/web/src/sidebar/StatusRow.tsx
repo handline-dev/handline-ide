@@ -1,8 +1,8 @@
-// The app's bottom bar: the status dot and this device (ClusterButton), the week's Usage %, keep-awake, Run · Pause · Off, the bell.
+// The app's bottom bar: the status dot and this device (ClusterButton), Usage, keep-awake, Run · Pause · Off, the alerts' bell.
 import { ArchiveX, Check, Coffee, Gauge, Pause, Unplug } from 'lucide-react';
 import { MODE_WORD, OFF_TEXT, StateWord, refused } from '#src/settings/DeviceControls.tsx';
 import { confirm } from '#src/ui/modal.tsx';
-import { BellButton } from '#src/requests/BellButton.tsx';
+import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
 import type { KeepAwake } from '#src/settings/data/machine.ts';
@@ -53,12 +53,11 @@ export function StatusRow() {
         lead={<span aria-label={s.level} className={`size-2 shrink-0 rounded-full ${s.paused ? 'bg-warning' : DOT[s.level]}`} />}
       />
       <span className="min-w-0 flex-1 truncate">
-        {s.usagePct !== null && (
-          <button type="button" {...usage} className="flex items-center gap-1 tabular-nums hover:text-fg hover:underline">
-            <Gauge size={14} />
-            Week {100 - s.usagePct}% left
-          </button>
-        )}
+        {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
+        <button type="button" {...usage} className="flex items-center gap-1 tabular-nums hover:text-fg hover:underline">
+          <Gauge size={14} />
+          {s.usagePct === null ? 'Usage' : `Week ${100 - s.usagePct}% left`}
+        </button>
       </span>
       <MasterGone />
       <SetAside />
@@ -66,7 +65,7 @@ export function StatusRow() {
       <KeepAwakeButton s={s} busy={busy} bar={bar} />
       <ModeButton busy={busy} bar={bar} />
       <UpdateButton bar={bar} />
-      <BellButton bar={bar} />
+      <AlertsButton bar={bar} />
     </div>
   );
 }
