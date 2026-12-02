@@ -32,15 +32,15 @@ The desktop app says this connection opens and closes web tabs for agents (webta
 
 ### `webtab.open`
 
-An agent asks for a web tab of its own: the tab it uses, else a new one the app opens beside its chat. The caller is the agent itself, on the app's own machine. One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they Continue.
+An agent asks for a web tab of its own: the tab it uses, else a new one the app opens beside its chat. The caller is the agent itself, on the app's own machine. One final answer: once the app told the new tab (webtab.set with the notice's open), within 20 s, and then served its page under a new token (webtab_user), within 20 s more; else refused, gate state, and a tab that came is closed. Refused, gate state, when no app serves web tabs (webtab.serve), the agent runs on another machine, or an open of its own already waits. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app.
 
 ### `webtab.use`
 
-An agent takes a web tab to drive: one it opened, or one the person opened. The caller is the agent itself. One agent at a time on a tab: one another agent uses is refused, gate state, with `<agent> is using this tab`. Taking another tab lets go of the one it used. The answer waits up to 20 s for the page served under a new token, else refused, gate state, and the tab is not the agent's. The password fields a person typed into on the page and did not submit are emptied before the answer; one that cannot be emptied is refused, gate state. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they Continue.
+An agent takes a web tab to drive: one it opened, or one the person opened. The caller is the agent itself. One agent at a time on a tab: one another agent uses is refused, gate state, with `<agent> is using this tab`. Taking another tab lets go of the one it used. The answer waits up to 20 s for the page served under a new token, else refused, gate state, and the tab is not the agent's. The password fields a person typed into on the page and did not submit are emptied before the answer; one that cannot be emptied is refused, gate state. The endpoint is in no log, event or kept reply. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app.
 
 ### `webtab.mine`
 
-An agent's own read of the web tab it uses. The caller is the agent itself. tab and endpoint are null when it uses none. A tab still being given to it (webtab.use or webtab.open not answered yet) is refused, gate input_holder. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they Continue.
+An agent's own read of the web tab it uses. The caller is the agent itself. tab and endpoint are null when it uses none. A tab still being given to it (webtab.use or webtab.open not answered yet) is refused, gate input_holder. While a person holds the agent's page it is refused, gate input_holder: no endpoint reaches the agent until they go back to anything else in the app.
 
 ### `webtab.list`
 
@@ -64,5 +64,5 @@ The desktop app says the person used a web tab's page (a click or key of theirs)
 
 ### `webtab.continue`
 
-The person gives a web tab back to the agent using it (Continue). Local socket only. The password fields the person typed into and did not submit are emptied first, then the agent may act again and, if it was refused meanwhile, is told so in one line, as with screen.give_back. Refused, gate state, when the fields could not be emptied: the page stays the person's. A tab no agent uses is accepted. The hold also ends with the agent's session, or when the tab or its app goes: the fields are then emptied before an agent is next given the page (webtab.use).
+The person gives a web tab back to the agent using it (they go back to anything else in the app). Local socket only. The password fields the person typed into and did not submit are emptied first, then the agent may act again and, if it was refused meanwhile, is told so in one line, as with screen.give_back. Refused, gate state, when the fields could not be emptied: the page stays the person's. A tab no agent uses is accepted. The hold also ends with the agent's session, or when the tab or its app goes: the fields are then emptied before an agent is next given the page (webtab.use).
 

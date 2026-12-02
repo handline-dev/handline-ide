@@ -1,7 +1,8 @@
-// The person's own click or key in a web tab's page an agent drives: it pauses the agent (webtab.held) until they press Continue. The
-// agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), set only around the page's own input calls.
+// The person's own click or key in a web tab's page an agent drives pauses the agent (webtab.held); their next press or key anywhere
+// else in the app gives the page back. The agent's input is told apart by the endpoint's mark (web-endpoint.ts acting), set only
+// around the page's own input calls.
 
-/** Puts the focused field in the page's record of password fields a person typed into, which Continue empties (the daemon's
+/** Puts the focused field in the page's record of password fields a person typed into, which the hold's end empties (the daemon's
  * emptyTyped, go/internal/browser/cast.go, reads the same record). */
 export const MARK_TYPED = `(() => {
 	const el = document.activeElement;
@@ -27,8 +28,10 @@ export interface HoldDeps {
   /** Whether an agent drives the tab now (webtab_user), and whether the person holds it already. */
   driven(tab: string): boolean;
   isHeld(tab: string): boolean;
-  /** The person took the tab: told once, until Continue or the agent leaving it. */
+  /** The person took the tab: told once, until they go elsewhere in the app or the agent leaves it. */
   held(tab: string): void;
+  /** The person's press or key on this page: their holds on every other page end. */
+  pressed(page: { id: number }): void;
 }
 
 /** Follows the person's presses and keys on tab's page; answers what stops following. A key of theirs marks the password field it
@@ -36,6 +39,7 @@ export interface HoldDeps {
 export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => void {
   const person = (key: boolean) => {
     if (d.acting(page)) return;
+    d.pressed(page);
     if (key) void page.executeJavaScript(MARK_TYPED).catch(() => undefined);
     if (d.driven(tab) && !d.isHeld(tab) && !d.remote(page)) d.held(tab);
   };
@@ -47,5 +51,25 @@ export function followPerson(tab: string, page: HoldPage, d: HoldDeps): () => vo
     if (page.isDestroyed()) return;
     page.removeListener('before-input-event', onKey);
     page.removeListener('before-mouse-event', onMouse);
+  };
+}
+
+type InputListener = (e: unknown, input: { type: string }) => void;
+/** The app window's own contents (the chat, the sidebar, a page's toolbar). */
+export interface HostPage {
+  on(event: 'before-input-event' | 'before-mouse-event', listener: InputListener): unknown;
+  removeListener(event: 'before-input-event' | 'before-mouse-event', listener: InputListener): unknown;
+}
+
+/** Calls outside on the person's press or key in the app window itself. Only input: the window losing focus (another app, a password
+ * manager) ends nothing, so a hold lasts until they come back and use something else. */
+export function followHost(host: HostPage, outside: () => void): () => void {
+  const onKey: InputListener = (_e, input) => input.type === 'keyDown' && outside();
+  const onMouse: InputListener = (_e, input) => input.type === 'mouseDown' && outside();
+  host.on('before-input-event', onKey);
+  host.on('before-mouse-event', onMouse);
+  return () => {
+    host.removeListener('before-input-event', onKey);
+    host.removeListener('before-mouse-event', onMouse);
   };
 }

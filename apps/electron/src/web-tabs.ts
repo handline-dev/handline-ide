@@ -46,8 +46,11 @@ export class WebTabs {
   private words = 0;
   /** The agent driving each tab, as the daemon said (webtab_user). */
   private users = new Map<string, string>();
-  /** The tabs the person holds: told to the daemon once, until Continue or the agent leaving the tab. */
+  /** The tabs the person holds: told to the daemon once, until they go elsewhere in the app or the agent leaves the tab. */
   private holds = new Set<string>();
+  /** Of those, the ones held by a press here, not a watch's take. */
+  private mine = new Set<string>();
+  private ending = new Set<string>();
   private serving = false;
   private origin: string;
   private d: WebTabsDeps;
@@ -81,28 +84,35 @@ export class WebTabs {
     const driven = [...this.users.keys()];
     this.users.clear();
     this.holds.clear();
+    this.mine.clear();
     this.watches.clear();
     for (const tab of driven) void this.rotate(tab); // the agent's endpoint ends with the daemon's word that it has the tab
   }
 
-  /** The window's Continue on a tab the person paused: the agent may act again. */
-  async resume(e: Caller, arg: unknown): Promise<{ ok: true } | Fail<'bad_request'>> {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    const tab = (arg as { tab?: unknown } | null)?.tab;
-    if (typeof tab !== 'string' || !tab) return bad('tab is a name');
+  /** The person pressed or typed somewhere in the app other than `page` (null: the app window itself): every tab their own press
+   * holds elsewhere goes back to its agent, its typed password fields emptied by the daemon. A refusal is told to the window, and the
+   * hold stays until the next press outside. A watch's hold is the watch's to end. */
+  outside(page: { id: number } | null): void {
+    for (const tab of this.mine) if (this.tabs.get(tab)?.page.id !== page?.id) void this.giveBack(tab);
+  }
+
+  private async giveBack(tab: string): Promise<void> {
+    if (this.ending.has(tab)) return;
+    this.ending.add(tab);
     try {
       await this.d.call('webtab.continue', { tab, request_id: rid() });
-      this.holds.delete(tab);
-      return { ok: true };
+      this.unhold(tab);
     } catch (err) {
-      return bad(err instanceof Error ? err.message : String(err));
+      this.d.forward({ kind: 'webtab_resume_failed', tab, message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      this.ending.delete(tab);
     }
   }
 
   /** A daemon notice: the driving agent is kept (a change serves the page anew), and every notice goes on to the window. */
   notice(n: WebTabNotice): void {
     if (n.kind === 'webtab_watch' || n.kind === 'webtab_input') return void this.watches.ask(n, this.tabs.get(n.tab)?.page);
-    if (n.kind === 'webtab_holder' && !n.name) this.holds.delete(n.tab);
+    if (n.kind === 'webtab_holder' && !n.name) this.unhold(n.tab);
     if (n.kind === 'webtab_holder' && n.name && this.users.has(n.tab) && !this.holds.has(n.tab)) {
       this.holds.add(n.tab); // taken in a watch: paused here as by the person's own click
       void this.rotate(n.tab);
@@ -112,7 +122,7 @@ export class WebTabs {
       if (n.agent) this.users.set(n.tab, n.agent);
       else this.users.delete(n.tab);
       if (was !== n.agent) {
-        this.holds.delete(n.tab);
+        this.unhold(n.tab);
         void this.rotate(n.tab);
       }
     }
@@ -171,11 +181,13 @@ export class WebTabs {
       remote: (p) => this.watches.remote(p),
       driven: (t) => this.users.has(t),
       isHeld: (t) => this.holds.has(t),
+      pressed: (p) => this.outside(p),
       held: (t) => {
         this.holds.add(t);
+        this.mine.add(t);
         this.d.forward({ kind: 'webtab_held', tab: t });
         // not told: the person's next press or key tells it
-        void this.d.call('webtab.held', { tab: t, request_id: rid() }).catch(() => this.holds.delete(t));
+        void this.d.call('webtab.held', { tab: t, request_id: rid() }).catch(() => this.unhold(t));
         void this.rotate(t); // the agent's connection to the page ends: nothing of it runs while the person has it
       },
     });
@@ -217,12 +229,18 @@ export class WebTabs {
     void this.d.call('webtab.set', params).catch(() => undefined);
   }
 
+  /** The hold ends, by any road: the window stops treating the tab as held. */
+  private unhold(tab: string): void {
+    this.mine.delete(tab);
+    if (this.holds.delete(tab)) this.d.forward({ kind: 'webtab_resumed', tab });
+  }
+
   private drop(tab: string): void {
     const h = this.tabs.get(tab);
     if (!h) return;
     this.tabs.delete(tab);
     this.users.delete(tab);
-    this.holds.delete(tab);
+    this.unhold(tab);
     this.watches.shows(tab, undefined);
     h.off();
     this.d.shown?.(tab, null);

@@ -47,7 +47,6 @@ export const CHANNELS = {
   webTab: 'handline:webTab',
   webTabsReady: 'handline:webTabsReady',
   webTabNotice: 'handline:webTabNotice',
-  webTabContinue: 'handline:webTabContinue',
   webTabSize: 'handline:webTabSize',
   webTabDevTools: 'handline:webTabDevTools',
   deviceShot: 'handline:deviceShot',

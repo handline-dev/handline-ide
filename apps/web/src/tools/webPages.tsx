@@ -246,7 +246,7 @@ function tellShell(tab: string) {
 // Under the menus, dialogs and Settings (z-40, z-50); hidden until the loop lays it over its slot.
 // White under the page, as a browser draws one that sets no background; the page's own background still covers it.
 const STYLE = { position: 'fixed', zIndex: 1, visibility: 'hidden', border: 0, background: 'white' } as const;
-// Over the page, taking no click (its Continue takes its own); shown only with the page.
+// Over the page, taking no click; shown only with the page.
 const MARKS = { position: 'fixed', zIndex: 2, display: 'none', pointerEvents: 'none' } as const;
 
 function Laid({ page: { tab, url, reload } }: { page: Page }) {
@@ -312,6 +312,7 @@ function serveAgents() {
     if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
     else if (n.kind === 'webtab_download')
       toast(n.ok ? `Downloaded ${n.name}` : `Download failed: ${n.name}`, n.ok ? {} : { tone: 'warning' });
+    else if (n.kind === 'webtab_resume_failed') toast(n.message || 'Could not give the page back', { tone: 'warning' });
     else webAgents.apply(n);
   });
   void sh.webTabsReady().catch(() => undefined);

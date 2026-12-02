@@ -35,12 +35,14 @@ export function onNotice(s: WebAgents, n: ShellWebTabNotice, now: number): WebAg
     case 'webtab_close':
       return { ...tab(n.tab, () => NONE), closing: [...s.closing.filter((t) => t !== n.tab), n.tab] };
     case 'webtab_user':
-      // A new user ends the pause: the person's Continue or the daemon gave the tab on.
+      // A new user ends the pause: the daemon gave the tab on.
       return tab(n.tab, (d) => (d.agent === (n.agent ?? null) ? d : { agent: n.agent ?? null, look: null, held: false }));
     case 'webtab_look':
       return tab(n.tab, (d) => (d.agent ? { ...d, look: { act: n.act, box: n.box ?? null, at: now } } : d));
     case 'webtab_held':
       return tab(n.tab, (d) => ({ ...d, look: null, held: true }));
+    case 'webtab_resumed':
+      return tab(n.tab, (d) => ({ ...d, held: false }));
   }
   return s;
 }
@@ -107,13 +109,6 @@ export const webAgents = {
   },
   unkeep(tab: string) {
     state = unkeep(state, tab);
-    emit();
-  },
-  /** The person's Continue was taken. */
-  resumed(tab: string) {
-    const d = state.tabs[tab];
-    if (!d) return;
-    state = { ...state, tabs: { ...state.tabs, [tab]: { ...d, held: false } } };
     emit();
   },
   closed(tab: string) {

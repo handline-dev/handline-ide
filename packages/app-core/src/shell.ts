@@ -4,12 +4,14 @@
 import type { Methods, SettingsChanges, WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
 
-/** A daemon notice to the app that serves web tabs, or the shell's own word that the person took a tab an agent drives (its
- * paused bar shows until webTabContinue), that a tab's size changed (an agent's hl browser viewport), or how a person's download in
+/** A daemon notice to the app that serves web tabs, or the shell's own word that the person took a tab an agent drives, gave it
+ * back by using something else in the app, or could not give it back (a toast), that a tab's size changed (an agent's hl browser viewport), or how a person's download in
  * one ended (saved to Downloads, or not). */
 export type ShellWebTabNotice =
   | WebTabNotice
   | { kind: 'webtab_held'; tab: string }
+  | { kind: 'webtab_resumed'; tab: string }
+  | { kind: 'webtab_resume_failed'; tab: string; message: string }
   | { kind: 'webtab_size'; tab: string; size: WebSize | null }
   | { kind: 'webtab_download'; name: string; ok: boolean };
 /** The size a web tab's page is laid out at, in CSS pixels. */
@@ -155,8 +157,6 @@ export interface ShellApi {
   webTabsReady?(): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The daemon's notices to the app that serves web tabs: open one for an agent, close one, the agent driving one, where it looks. */
   onWebTabNotice?(cb: (n: ShellWebTabNotice) => void): () => void;
-  /** The person's Continue on a web tab their click or key paused: its agent may act again. */
-  webTabContinue?(a: { tab: string }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** A web tab's size (null for the pane's own) and the pane it is drawn in; one value with an agent's hl browser viewport. */
   webTabSize?(a: { tab: string; size: WebSize | null; pane?: WebSize }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Opens the developer tools of a web tab's page, by its getWebContentsId(); agents are refused that page while they are open. */

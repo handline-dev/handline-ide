@@ -20,6 +20,7 @@ import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';
 import { attachable, showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
+import { followHost } from '#src/web-hold.ts';
 import { WebTabs } from '#src/web-tabs.ts';
 import { saveInto } from '#src/web-download.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
@@ -154,6 +155,7 @@ export function handlePreview(origin: string, client: DaemonClient): void {
     if (said.ok && window !== e.sender) {
       window = e.sender;
       const w = e.sender;
+      followHost(w, () => tabs.outside(null));
       w.once('destroyed', () => {
         if (window !== w) return;
         window = null;
@@ -162,7 +164,6 @@ export function handlePreview(origin: string, client: DaemonClient): void {
     }
     return said;
   });
-  ipcMain.handle(CHANNELS.webTabContinue, (e, arg) => tabs.resume(e, arg));
   client.webTab.add((n) => tabs.notice(n));
   client.onState((st) => (st === 'open' ? tabs.tellAll() : tabs.forget()));
 }

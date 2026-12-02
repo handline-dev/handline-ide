@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { followHost } from '#src/web-hold.ts';
 import { WebTabs, type TabPage } from '#src/web-tabs.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
@@ -140,7 +141,7 @@ test('the page is served anew when the agent driving it changes, and a tab opene
   assert.deepEqual(t.forwarded, ['webtab_user', 'webtab_user']);
 });
 
-test("the person's press or key on a driven page holds the agent once until Continue and cuts its connection; the agent's own input holds nothing", async () => {
+test("the person's press or key on a driven page holds the agent once until they use the app elsewhere, and cuts its connection; the agent's own input holds nothing", async () => {
   const t = setup();
   await t.tabs.show(caller, { tab: 'w1', id: 3 });
   const held = () => t.calls.filter(([m]) => m === 'webtab.held').length;
@@ -162,23 +163,70 @@ test("the person's press or key on a driven page holds the agent once until Cont
   t.emit('before-mouse-event', { type: 'mouseDown' });
   await tick();
   assert.equal(held(), 1, 'told once while held');
-  assert.ok(t.forwarded.includes('webtab_held'), 'the window is told, for its paused bar');
+  assert.ok(t.forwarded.includes('webtab_held'), 'the window is told');
   assert.deepEqual(t.served.slice(servedBefore), ['drop', 'serve'], 'the page is served anew: the agent connection ends');
-  await t.tabs.resume(caller, { tab: 'w1' });
+  const given = () => t.calls.filter(([m]) => m === 'webtab.continue').length;
+  t.tabs.outside({ id: 3 });
+  assert.equal(given(), 0, "the held page's own input keeps the hold");
+  t.tabs.outside(null);
+  await tick();
+  assert.equal(given(), 1, 'a press in the app window gives the page back');
+  assert.deepEqual(t.forwarded.slice(-1), ['webtab_resumed']);
+  t.tabs.outside(null);
+  await tick();
+  assert.equal(given(), 1, 'nothing is held now');
   t.emit('before-mouse-event', { type: 'mouseDown' });
-  assert.equal(held(), 2, 'after Continue the next press holds again');
+  assert.equal(held(), 2, 'the next press holds again');
 });
 
-test('Continue goes to the daemon only from the app window', async () => {
+test('a refused give-back is told to the window and the hold stays until the next press outside', async () => {
   const t = setup();
-  assert.deepEqual(await t.tabs.resume(caller, { tab: 'w1' }), { ok: true });
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  await new Promise((r) => setImmediate(r));
+  t.emit('before-mouse-event', { type: 'mouseDown' });
+  const tabs = t.tabs as unknown as { d: { call: (m: string, p: unknown) => Promise<unknown> } };
+  const ok = tabs.d.call;
+  tabs.d.call = async (m, p) => (m === 'webtab.continue' ? Promise.reject(new Error('a field could not be emptied')) : ok(m, p));
+  t.tabs.outside(null);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(t.forwarded.slice(-1), ['webtab_resume_failed']);
+  tabs.d.call = ok;
+  t.tabs.outside(null);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(t.forwarded.slice(-1), ['webtab_resumed']);
+});
+
+test("a watch's hold is not ended by the app window's own input", async () => {
+  const t = setup();
+  await t.tabs.show(caller, { tab: 'w1', id: 3 });
+  t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
+  t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ann' });
+  t.tabs.outside(null);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(t.calls.filter(([m]) => m === 'webtab.continue').length, 0);
+});
+
+test("only the app window's press or key counts as going elsewhere; its losing focus does not", () => {
+  const on = new Map<string, (e: unknown, i: { type: string }) => void>();
+  const host = { on: (ev: string, f: never) => void on.set(ev, f), removeListener: (ev: string) => void on.delete(ev) };
+  let n = 0;
+  const off = followHost(host, () => n++);
+  assert.deepEqual([...on.keys()].sort(), ['before-input-event', 'before-mouse-event'], 'no blur or focus listener');
+  on.get('before-mouse-event')!({}, { type: 'mouseMove' });
+  on.get('before-mouse-event')!({}, { type: 'mouseDown' });
+  on.get('before-input-event')!({}, { type: 'keyUp' });
+  on.get('before-input-event')!({}, { type: 'keyDown' });
+  assert.equal(n, 2);
+  off();
+  assert.equal(on.size, 0);
+});
+
+test('the app window is heard only from itself', () => {
+  const t = setup();
   const other = { senderFrame: { url: 'https://evil.example/', parent: null }, sender: host };
-  assert.equal((await t.tabs.resume(other, { tab: 'w1' })).ok, false);
   assert.equal(t.tabs.ready(other).ok, false);
-  assert.deepEqual(
-    t.calls.map(([m]) => m),
-    ['webtab.continue'],
-  );
+  assert.deepEqual(t.calls, []);
 });
 
 test('a window that goes tells the daemon the app no longer serves web tabs', () => {

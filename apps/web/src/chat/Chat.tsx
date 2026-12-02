@@ -19,7 +19,7 @@ import { StatusLine } from '#src/chat/agent/StatusLine.tsx';
 import { FootRow, HoldCard, useHoldLine } from '#src/chat/agent/HoldBar.tsx';
 import { HeldCard } from '#src/chat/agent/HeldCard.tsx';
 import { PauseCard } from '#src/chat/PauseCard.tsx';
-import { useWebTabBeside, WebPausedLine } from '#src/chat/WebBeside.tsx';
+import { useWebTabBeside } from '#src/chat/WebBeside.tsx';
 import { PromptCard } from '#src/chat/PromptCard.tsx';
 import { ProposalCards } from '#src/chat/ProposalCard.tsx';
 import { takeToChat } from '#src/chat/toChat.ts';
@@ -284,7 +284,6 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               />
             )}
             <PauseCard agent={agent} />
-            <WebPausedLine agent={agent} />
           </Page>
         </div>
       </div>

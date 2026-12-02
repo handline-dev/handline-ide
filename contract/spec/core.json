@@ -985,7 +985,7 @@
      "name"
     ]
    },
-   "note": "To the connection that serves web tabs: who holds the page of the agent using the tab now (the person's click there, or a Take over in a watch), null once it is given back (Continue, or Give back in a watch). The agent is paused while it is held."
+   "note": "To the connection that serves web tabs: who holds the page of the agent using the tab now (the person's click there, or a Take over in a watch), null once it is given back (the person goes back to anything else in the app, or Give back in a watch). The agent is paused while it is held."
   }
  },
  "x-terminal": "Format `text` sends plain text rows (frame notices). Format `styled` sends the same rows and frames with each row's style runs (Row.spans), for a host that has no byte stream or a client that cannot run a terminal emulator (below). Format `bytes` (below) sends the pane's own escape-coded output, which carries the colour. One poller per terminal, at most ~5 reads a second however many clients; it stops when the last client leaves. The input holders are a list (TerminalSnapshot.holders, AgentView.input_holders) with a `holder` notice on change; a holder that has not typed for the input_hold_idle_s setting loses the hold.",
