@@ -69,10 +69,9 @@ export function ChangeSize({ task }: { task: number }) {
 
 /** The Code tab of its own, "T<n> Code". */
 export function CodeTab({ id }: { id: number }) {
-  // The bar of waiting comments stays at the top of the scroll area: no fade over it.
-  const waiting = useLineDrafts(taskPlace(id)).list.length > 0;
+  // No top fade: the file index and the file headers stick there.
   return (
-    <ScrollFade keep={`code:${id}`} fadeTop={!waiting} className="min-h-0 flex-1">
+    <ScrollFade keep={`code:${id}`} fadeTop={false} className="min-h-0 flex-1">
       <TaskCode task={id} />
     </ScrollFade>
   );

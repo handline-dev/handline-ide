@@ -1,6 +1,6 @@
 // A diff as one long view: every file open one after another, only those near the screen drawn (virtualized), and a file index
 // beside it to find and jump to a file. Narrower than the index and a readable diff, the index opens over the diff from a bar.
-import { fileAt, fileEstimate } from '@handline/app-core';
+import { fileEstimate, fileMostShown } from '@handline/app-core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { List, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -70,13 +70,18 @@ export function DiffView({
     // A jump in the narrow form lands below the bar, not under it.
     scrollPaddingStart: narrow ? BAR : 0,
   });
-  const top = (v.scrollOffset ?? 0) - v.options.scrollMargin + (narrow ? BAR : 0) + 1;
-  const current = fileAt(
-    v.measurementsCache.map((m) => m.start - v.options.scrollMargin),
+  const top = (v.scrollOffset ?? 0) - v.options.scrollMargin + (narrow ? BAR : 0);
+  // The file the index marks is the one that shows most in the pane, whatever was clicked.
+  const current = fileMostShown(
+    v.measurementsCache.map((m) => ({ start: m.start - v.options.scrollMargin, end: m.end - v.options.scrollMargin })),
     top,
+    top + height - (narrow ? BAR : 0),
   );
+  // A file picked in the index lights up and fades, so it is plain which one it is; n restarts the fade on a second pick.
+  const [flash, setFlash] = useState<{ i: number; n: number } | null>(null);
   const go = (i: number) => {
     v.scrollToIndex(i, { align: 'start' });
+    setFlash((f) => ({ i, n: (f?.n ?? 0) + 1 }));
     setIndex(false);
   };
   useEffect(() => {
@@ -148,6 +153,9 @@ export function DiffView({
               style={{ top: item.start - v.options.scrollMargin }}
             >
               {render(item.index)}
+              {flash?.i === item.index && (
+                <div key={flash.n} aria-hidden className="just-changed pointer-events-none absolute inset-0 z-10 rounded-md" />
+              )}
             </div>
           ))}
         </div>

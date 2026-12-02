@@ -20,19 +20,18 @@ export function fileGroups(paths: string[], filter = ''): IndexGroup[] {
   return groups;
 }
 
-/** The index of the file at `top`: the last whose start is at or above it; 0 above the first. `starts` rise. */
-export function fileAt(starts: number[], top: number): number {
-  let lo = 0;
-  let hi = starts.length - 1;
-  let found = 0;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (starts[mid]! <= top) {
-      found = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
-  return found;
+/** The file that shows most between `top` and `bottom`: the most of its height in view; the first of a tie; 0 for none. */
+export function fileMostShown(spans: { start: number; end: number }[], top: number, bottom: number): number {
+  let best = 0;
+  let most = 0;
+  spans.forEach(({ start, end }, i) => {
+    const shown = Math.min(end, bottom) - Math.max(start, top);
+    if (shown > most) {
+      most = shown;
+      best = i;
+    }
+  });
+  return best;
 }
 
 /** A file's height before it is drawn: its header and a line per changed line, so the scrollbar is near true before it loads. */

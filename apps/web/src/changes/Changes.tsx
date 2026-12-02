@@ -50,7 +50,8 @@ export function Changes({ agent }: { agent: string }) {
   if (!detail.worktree) return <p className="p-4 text-sm text-muted">This agent has no worktree.</p>;
   const counts = new Map(worktreeChanged.map((f) => [f.path, f]));
   return (
-    <ScrollFade keep={`changes:${agent}`} fadeTop={!drafts.list.length} className="min-h-0 flex-1">
+    // No top fade: the file index and the file headers stick there.
+    <ScrollFade keep={`changes:${agent}`} fadeTop={false} className="min-h-0 flex-1">
       <div ref={box} className="flex flex-col gap-3 p-4">
         <ChatCommentBar agent={agent} />
         {diff.data && <Elsewhere commenting={commenting} paths={files.map((f) => f.path)} />}
