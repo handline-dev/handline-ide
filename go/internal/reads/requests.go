@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
 )
 
 // The founder's requests: the tasks they opened (a message made a request, or a task of their own for a lead). A message that is not a task
@@ -46,23 +47,45 @@ func (e *Env) resultMarks() (resultMarks, error) {
 	return out, nil
 }
 
+// endedAt reads a task's end, done or discarded, as ended; endedSQL is whether it ended at or after since (one arg, twice).
+const (
+	endedAt  = "CASE WHEN discarded_by IS NOT NULL THEN discarded_at ELSE done_at END AS ended"
+	endedSQL = "(discarded_by IS NOT NULL AND discarded_at >= ? OR discarded_by IS NULL AND done_evidence IS NOT NULL AND done_at >= ?)"
+)
+
 // unseenResults counts the requests ended in the window that the founder has not seen: ended after the floor and after their mark.
 func (e *Env) unseenResults(clock int64) (int, error) {
 	since := clock - requestWindowS
+	rows, err := query(e.DB, "SELECT id, "+endedAt+" FROM tasks WHERE "+requestRootSQL+" AND "+endedSQL, e.person(), e.person(), since, since)
+	if err != nil {
+		return 0, err
+	}
+	unseen, err := e.unseen(rows)
+	return len(unseen), err
+}
+
+// decidedNew is the tasks the founder decided on that ended in the window and that they have not seen since.
+func (e *Env) decidedNew(clock int64) (map[int64]bool, error) {
+	since := clock - requestWindowS
+	rows, err := query(e.DB, "SELECT id, "+endedAt+" FROM tasks WHERE id IN (SELECT "+eventTask+" FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND "+
+		decisionSQL+") AND "+endedSQL, actor.OwnerKey, since, since)
+	if err != nil {
+		return nil, err
+	}
+	return e.unseen(rows)
+}
+
+// unseen is the ids of the ended rows (id, ended) the founder has not seen: ended after the floor and after their mark.
+func (e *Env) unseen(rows []row) (map[int64]bool, error) {
 	seen, err := e.resultMarks()
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	rows, err := query(e.DB, "SELECT id, CASE WHEN discarded_by IS NOT NULL THEN discarded_at ELSE done_at END AS ended FROM tasks WHERE "+requestRootSQL+
-		" AND (discarded_by IS NOT NULL AND discarded_at >= ? OR discarded_by IS NULL AND done_evidence IS NOT NULL AND done_at >= ?)", e.person(), e.person(), since, since)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
+	out := map[int64]bool{}
 	for _, r := range rows {
 		if at := r.i("ended"); at > seen.floor && at > seen.at[r.i("id")] {
-			n++
+			out[r.i("id")] = true
 		}
 	}
-	return n, nil
+	return out, nil
 }

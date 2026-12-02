@@ -53,12 +53,16 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       state: t?.state ?? null,
       my_turn: !!t && open(t.id) && top?.agent === 'p1',
       proposal: (r.source === 'proposal' && proposals.find((x) => String(x.id) === r.id)) || null,
+      new: r.task !== null && r.unread > 0,
       ...(back && { later: back }),
     };
   };
   const pending = split(d);
   const turn = pending.answer.filter((r) => r.kind !== 'note').map((r) => row(r));
   const put = pending.later.map((r) => row(r, r.later));
+  // a decided task is new when its result is unseen: the fake keeps that per request
+  const fresh = new Set(d.requests.unseen().map((r) => r.task));
+  const freshDecided = tasks.filter((t) => t.decided && fresh.has(t.id)).length;
   const page = d.tasks.list({ decided_since: new Date(0).toISOString(), order: 'decided', limit }) as { items: Task[]; more?: boolean };
   const decided = page.items.flatMap((t) =>
     t.decided
@@ -68,13 +72,14 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
             at: t.decided.at,
             task: { id: t.id, title: t.title, to: t.to, state: t.state, decided: t.decided },
             proposal: null,
+            new: fresh.has(t.id),
           },
         ]
       : [],
   );
   const settled = proposals
     .filter((x: Proposal) => SETTLED.has(x.state) && x.settled)
-    .map((x: Proposal) => ({ kind: 'proposal', at: x.settled!, task: null, proposal: x }));
+    .map((x: Proposal) => ({ kind: 'proposal', at: x.settled!, task: null, proposal: x, new: false }));
   const all = [...decided, ...settled].sort((a, b) => b.at.localeCompare(a.at));
   return {
     turn,
@@ -82,6 +87,6 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
     // the newest limit of both, as the daemon has it
     decided: all.slice(0, limit as number),
     decided_more: !!page.more || all.length > (limit as number),
-    counts: { turn: turn.length, unseen_results: d.requests.unseen().length },
+    counts: { turn: turn.length, new: [...turn, ...put].filter((r) => r.new).length + freshDecided },
   };
 }

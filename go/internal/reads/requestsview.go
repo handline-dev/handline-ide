@@ -56,28 +56,34 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			turn = append(turn, r)
 		}
 	}
+	fresh, err := e.decidedNew(time.Now().Unix())
+	if err != nil {
+		return nil, err
+	}
+	news := len(fresh)
 	for _, rows := range [][]map[string]any{turn, p.later} {
 		for _, r := range rows {
 			if err := e.viewRow(r, b, proposals); err != nil {
 				return nil, err
 			}
+			if r["new"] == true {
+				news++
+			}
 		}
 	}
-	decided, more, err := e.decided(c, limit, all, light)
-	if err != nil {
-		return nil, err
-	}
-	results, err := e.unseenResults(time.Now().Unix())
+	decided, more, err := e.decided(c, limit, all, light, fresh)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"turn": turn, "later": p.later, "decided": decided, "decided_more": more,
-		"counts": map[string]any{"turn": len(turn), "unseen_results": results}}, nil
+		"counts": map[string]any{"turn": len(turn), "new": news}}, nil
 }
 
-// viewRow adds what a row draws beyond requests.pending: its task's state and whether the founder holds its top turn, and the proposal it is.
+// viewRow adds what a row draws beyond requests.pending: its task's state and whether the founder holds its top turn, the proposal it is,
+// and whether it is new: its task has comments the founder has not read.
 func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[string]any) error {
-	r["state"], r["my_turn"], r["proposal"] = nil, false, nil
+	_, onTask := r["task"].(int64)
+	r["state"], r["my_turn"], r["proposal"], r["new"] = nil, false, nil, onTask && num(r["unread"]) > 0
 	if r["source"] == "proposal" {
 		if x := proposals[fmt.Sprint(r["id"])]; x != nil {
 			r["proposal"] = x
@@ -102,8 +108,8 @@ func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[strin
 }
 
 // decided is the founder's newest limit decisions, newest first, of the tasks they answered and the proposals they settled, and whether
-// older ones are left.
-func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool) ([]map[string]any, bool, error) {
+// older ones are left. A task's is new when it is in fresh; a proposal's never is.
+func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fresh map[int64]bool) ([]map[string]any, bool, error) {
 	// The newest decisions by their events, once over task_turn_pop: tasks.list's decided order works it out per task.
 	newest, err := query(e.DB, "SELECT "+eventTask+" AS task, MAX(id) AS at FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND "+decisionSQL+
 		" GROUP BY 1 HAVING task IS NOT NULL ORDER BY at DESC LIMIT ?", actor.OwnerKey, limit+1)
@@ -149,7 +155,7 @@ func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool) ([]m
 		for _, k := range []string{"id", "title", "to", "state"} {
 			shown[k] = t[k]
 		}
-		out = append(out, map[string]any{"kind": "task", "at": at, "task": shown, "proposal": nil})
+		out = append(out, map[string]any{"kind": "task", "at": at, "task": shown, "proposal": nil, "new": fresh[num(t["id"])]})
 	}
 	return e.settledDecisions(out, more, limit, all)
 }
@@ -165,7 +171,7 @@ func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all
 		if at == "" {
 			continue
 		}
-		out = append(out, map[string]any{"kind": "proposal", "at": at, "task": nil, "proposal": v})
+		out = append(out, map[string]any{"kind": "proposal", "at": at, "task": nil, "proposal": v, "new": false})
 	}
 	// the newest limit of both: none left out is newer than a task the page did not read, as the page holds limit tasks newer than those
 	sort.SliceStable(out, func(i, j int) bool { return out[i]["at"].(string) > out[j]["at"].(string) })

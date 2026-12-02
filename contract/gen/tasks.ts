@@ -628,6 +628,8 @@ export type RequestsViewRow = PendingRequest & {
   my_turn: boolean;
   /** The proposal a proposal row is, as proposal.list shows it; null for any other row. */
   proposal: Proposal | null;
+  /** The row's task has comments the founder has not read (unread above 0); never for a row with no task. Opening the task (task.seen) clears it. */
+  new: boolean;
   /** Only in later: when the row comes back. */
   later?: Later;
 };
@@ -655,6 +657,8 @@ export type RequestsDecision = {
   } | null;
   /** The proposal approved, rejected or failed to apply, for kind proposal; else null. */
   proposal: Proposal | null;
+  /** The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal. */
+  new: boolean;
 };
 
 export interface TasksMethods {
@@ -951,8 +955,8 @@ export interface TasksMethods {
     counts: {
       /** The length of turn: the bell and the sidebar Requests badge, as requests.pending counts.answer. */
       turn: number;
-      /** Finished requests the founder has not seen: the bell's dot. */
-      unseen_results: number;
+      /** How many rows are new in turn, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
+      new: number;
     };
   } };
   "task.comment.add": { params: {

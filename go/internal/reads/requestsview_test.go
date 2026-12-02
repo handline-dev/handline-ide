@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/handline/handline/go/data/db"
 )
 
 func requestsViewOf(t *testing.T, e *Env, params map[string]any) map[string]any {
@@ -75,7 +77,7 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 	if got := decidedOf(v); got != "[P11:approved T5]" || v["decided_more"] != false || len(v["later"].([]map[string]any)) != 0 {
 		t.Fatalf("decided newest first: %s, more %v, later %v", got, v["decided_more"], v["later"])
 	}
-	if c := v["counts"].(map[string]any); c["turn"] != 4 || c["unseen_results"] == nil {
+	if c := v["counts"].(map[string]any); c["turn"] != 4 || c["new"] == nil {
 		t.Fatalf("counts %v", c)
 	}
 	if p := pending(t, e)["counts"].(map[string]any); p["answer"] != v["counts"].(map[string]any)["turn"] {
@@ -113,5 +115,52 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 		if _, err := e.requestsView(asFounderConn, map[string]any{"decided_limit": bad}); err == nil {
 			t.Errorf("decided_limit %v is refused", bad)
 		}
+	}
+}
+
+// A row is new when its task has comments the founder has not read, or, decided, when its task ended since they last opened it; counts.new
+// counts every new row, decisions past the page too, and opening the task clears it.
+func TestRequestsViewSaysWhichRowsAreNew(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	now := time.Now().Unix()
+	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, done_evidence, done_at) VALUES"+
+		"(1, 'asks', 'bob', 'bob', 10, 'bob', 10, NULL, NULL), (2, 'read', 'bob', 'bob', 10, 'bob', 10, NULL, NULL), "+
+		"(3, 'ended', 'bob', 'bob', 10, 'bob', 10, 'x', %[1]d), (4, 'older, ended', 'bob', 'bob', 10, 'bob', 10, 'x', %[1]d), "+
+		"(5, 'open', 'bob', 'bob', 10, 'bob', 10, NULL, NULL)", now-50))
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'pick', 'bob', 30), (2, 1, 'p1', 'look', 'bob', 30)")
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(10, 1, 'bob', 'A or B?', 40), "+
+		"(20, 3, 'p1', 'A', 50), (21, 4, 'p1', 'B', 50), (22, 5, 'p1', 'C', 50)")
+	if err := db.SetCursor(e.DB, db.SeenKey("p1", 2), 99); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []struct{ task, comment, ts int64 }{{4, 21, 60}, {5, 22, 70}, {3, 20, 80}} {
+		run(t, e, fmt.Sprintf(`INSERT INTO events(ts, agent, kind, payload) VALUES(%d, 'p1', 'task_turn_pop', '{"task_id": %d, "agent": "p1", "to": "bob", "comment": %d}')`,
+			x.ts, x.task, x.comment))
+	}
+	newOf := func(v map[string]any) string {
+		var out []string
+		for _, r := range v["turn"].([]map[string]any) {
+			out = append(out, fmt.Sprintf("T%v:%v", r["task"], r["new"]))
+		}
+		for _, d := range v["decided"].([]map[string]any) {
+			out = append(out, fmt.Sprintf("D%v:%v", d["task"].(map[string]any)["id"], d["new"]))
+		}
+		return fmt.Sprintf("%v %v", out, v["counts"].(map[string]any)["new"])
+	}
+	if got := newOf(requestsViewOf(t, e, nil)); got != "[T1:true T2:false D3:true D5:false D4:true] 3" {
+		t.Fatalf("an unread comment, an ended decision: %s", got)
+	}
+	if got := newOf(requestsViewOf(t, e, map[string]any{"decided_limit": json.Number("1")})); got != "[T1:true T2:false D3:true] 3" {
+		t.Fatalf("counts.new counts decisions past the page: %s", got)
+	}
+	if err := db.SetCursor(e.DB, db.ResultSeenKey("p1", 4), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetCursor(e.DB, db.SeenKey("p1", 1), 10); err != nil {
+		t.Fatal(err)
+	}
+	if got := newOf(requestsViewOf(t, e, nil)); got != "[T1:false T2:false D3:true D5:false D4:false] 1" {
+		t.Fatalf("opened since: %s", got)
 	}
 }

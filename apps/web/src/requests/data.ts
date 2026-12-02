@@ -32,8 +32,8 @@ export function useRequests() {
     decided: v?.decided ?? [],
     decidedMore: v?.decided_more ?? false,
     count: v?.counts.turn ?? 0,
-    /** Finished requests the founder has not opened since they ended: the Requests row's dot. */
-    unseen: v?.counts.unseen_results ?? 0,
+    /** Rows with something the founder has not opened: the Requests row's dot. */
+    unseen: v?.counts.new ?? 0,
   };
 }
 
