@@ -51,14 +51,23 @@ export function stepped(level: number, dir: 1 | -1): number {
 /** The level `k` of the way (0 to 1) through an eased step from `from` to `to`: fast at first, slowing into where it is going. */
 export const eased = (from: number, to: number, k: number) => from + (to - from) * (1 - (1 - clamp(k, 0, 1)) ** 3);
 
-/** One axis of the picture in the pane: in the middle when it fits, else never showing past either edge. */
-const held = (size: number, pane: number, o: number) => (size <= pane ? (pane - size) / 2 : clamp(o, pane - size, 0));
+/** What of the picture is drawn on, in its pixels: from the `top` of its back edge to the `bottom` of its front edge, and the `side`s
+ *  at a height, which seen in perspective come closer together toward the back. */
+export type Shape = { top: number; bottom: number; side: (y: number) => Pair };
 
-/** The picture's top left in the pane, moved the least so the picture fills the pane, or sits in its middle where it is smaller. */
-export const inPane = (o: Pair, [w, h]: Pair, [pw, ph]: Pair, scale: number): Pair => [
-  held(w * scale, pw, o[0]),
-  held(h * scale, ph, o[1]),
-];
+/** One axis of the picture in the pane, what is drawn on it running from `a` to `b` (picture pixels): in the middle when that fits, else
+ *  never showing past either of its ends. */
+const held = ([a, b]: Pair, pane: number, o: number, scale: number) =>
+  (b - a) * scale <= pane ? (pane - (a + b) * scale) / 2 : clamp(o, pane - b * scale, 0 - a * scale);
+
+/** The picture's top left in the pane, moved the least so what is drawn on it (`shape`, else the whole picture) fills the pane, or sits
+ *  in its middle where it is smaller. Across, the sides are taken where they are nearest, at the top of what shows. */
+export const inPane = (o: Pair, [w, h]: Pair, [pw, ph]: Pair, scale: number, shape?: Shape): Pair => {
+  if (!shape) return [held([0, w], pw, o[0], scale), held([0, h], ph, o[1], scale)];
+  const y = held([shape.top, shape.bottom], ph, o[1], scale);
+  const whole = (shape.bottom - shape.top) * scale <= ph;
+  return [held(shape.side(whole ? shape.bottom : clamp(-y / scale, shape.top, shape.bottom)), pw, o[0], scale), y];
+};
 
 /** The top left that keeps the picture's point under pane point `p` still as the scale goes from `from` to `to`. */
 export const keepPoint = (o: Pair, p: Pair, from: number, to: number): Pair => [
@@ -78,8 +87,8 @@ function near(o: number, at: number, pane: number, reach: number) {
 
 /** Where the picture rests at `level`, starting from top left `o`: the founder's `spot` (in picture pixels, if it is there) brought within
  *  reach of the middle, and the picture kept in the pane. */
-export function settle(o: Pair, spot: Pair | null, level: number, size: Pair, pane: Pair): Pair {
+export function settle(o: Pair, spot: Pair | null, level: number, size: Pair, pane: Pair, shape?: Shape): Pair {
   const scale = scaleAt(level, rangeOf(size, pane));
   const axis = (i: 0 | 1) => (spot ? near(o[i], spot[i] * scale, pane[i], reachOf(level, pane[i])) : o[i]);
-  return inPane([axis(0), axis(1)], size, pane, scale);
+  return inPane([axis(0), axis(1)], size, pane, scale, shape);
 }

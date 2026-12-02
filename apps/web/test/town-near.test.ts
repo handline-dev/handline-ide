@@ -64,3 +64,12 @@ describe('on squares', () => {
     expect(nearOf(still(1.25, 1.25), [thing], null)?.key).toBe('spot:a');
   });
 });
+
+describe("a team's board", () => {
+  it("is a thing to stand beside, opening the team's page, only when the team is given", () => {
+    const cast = { desks: [], spots: [], papers: [], board: { at: [2, 3] as [number, number] } };
+    expect(thingsOf(cast, [], DESKLIKE).map((t) => t.key)).toEqual([]);
+    const [board] = thingsOf(cast, [], DESKLIKE, undefined, { opens: 'ws:w1', title: 'core' });
+    expect([board.key, board.opens, board.at]).toEqual(['board', 'ws:w1', [2, 3]]);
+  });
+});

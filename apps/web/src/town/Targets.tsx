@@ -1,7 +1,7 @@
 // What takes a click or a hover in an office's picture (Inside.tsx), laid over it as page elements at the same boxes, in picture pixels
 // times the picture's scale: the founder's desk (the decisions), each person and its desk (a card on hover, its chat on a click, the
 // app's own agent menu on a right-click), the papers on a desk (its tasks), the empty desk and the HQ's dotted person (each hires an
-// agent), the door (out) and the founder itself (its look). Page elements, not shapes in the picture, so a card and the app's menu can hang on them. A click
+// agent), the team's board (its page), the door (out) and the founder itself (its look). Page elements, not shapes in the picture, so a card and the app's menu can hang on them. A click
 // walks the founder there, and the nearby window opens on arrival (NearWindow.tsx); Cmd-click opens it in a tab bar at once. What a tab
 // bar shows stays outlined. Clicks between the targets fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
@@ -11,7 +11,7 @@ import { Plus } from 'lucide-react';
 import { useState, type CSSProperties, type MouseEvent } from 'react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
-import { chatOf, withAgent } from '#src/layout/kinds.tsx';
+import { chatOf, withAgent, workspaceOf } from '#src/layout/kinds.tsx';
 import { SetGoingButton, useSetGoing } from '#src/chat/agent/SetGoing.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { floatingSurface } from '#src/ui/Popover.tsx';
@@ -152,7 +152,7 @@ export function Targets({
   };
   const nameOf = (key: string) => unpinned.find((a) => a.key === key)?.name ?? key;
   const rows = figuresOf(drawn.stage.people);
-  const { mine, hire, join, desks, papers, spots } = drawn.cast;
+  const { mine, hire, join, desks, papers, spots, board } = drawn.cast;
   const door = drawn.front.door;
   const decisions = house.decisions.length;
   /** A box of the picture on the page, a picture pixel wider all round. */
@@ -222,6 +222,19 @@ export function Targets({
         />
       ))}
       {spots.map((s) => personAt(s, `at-${s.person.key}`, 'spot'))}
+      {board && workspace && (
+        <button
+          type="button"
+          title={workspace.name}
+          style={at(board)}
+          className={look(shows(workspaceOf(workspace.key)))}
+          onClick={(e) => {
+            onSeek('board');
+            founder.go(board.at, () => founder.turn('down'));
+            if (pinChord(e)) keep(workspaceOf(workspace.key), workspace.name);
+          }}
+        />
+      )}
       {hire && workspace && (
         <button
           type="button"

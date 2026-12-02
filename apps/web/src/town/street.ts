@@ -1,7 +1,8 @@
 // The city in metres, built from boxes and cylinders as the office is (scene3d.ts draws it): city.ts's layout, a tile to U metres, with
 // each workspace a building as wide as its team, a window per seat lit while that agent works and red while it is stopped on a fault, the
-// building site where a new team is added (site.ts), and the street things between them.
-import { CITY_PITCH, HQ, ROAD, SITE, type City, type Lot } from '#src/town/city.ts';
+// town's own places (landmarks.ts), the building site where a new team is added (site.ts), and the street things between them.
+import { BOARD, CITY_PITCH, HALL, HELP, HQ, MAIL, POWER, QUEUE, ROAD, SITE, type City, type Lot } from '#src/town/city.ts';
+import { helpPost, mailbox, noticeBoard, powerStation, queueRope, townHall } from '#src/town/landmarks.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { buildSite } from '#src/town/site.ts';
@@ -29,9 +30,14 @@ const LOOKS: { wall: RGB; roof: RGB; brick: boolean }[] = [
   { wall: [186, 204, 196], roof: [110, 120, 124], brick: false },
 ];
 
+/** What the city shows that changes as the founder works: the week's use left, in percent (null while not known), and whether any agent
+ *  wrote to the founder unread. */
+export type Live = { left: number | null; mail: boolean };
+
 /** A building on a lot, its front at z = `front`, named `name` on the sign over its door; `lit[k]` lights window k. */
-function building(put: Put, lot: Lot, front: number) {
+function building(put: Put, lot: Lot, front: number, live: Live) {
   const hq = lot.key === HQ;
+  const place = lot.key === HALL || lot.key === POWER;
   const look = LOOKS[lot.look % LOOKS.length];
   const [x0, x1] = [lot.x * U + 0.06, (lot.x + lot.w) * U - 0.06];
   const z0 = front - DEPTH;
@@ -39,14 +45,22 @@ function building(put: Put, lot: Lot, front: number) {
   const top = floors * FH;
   const part = `b:${lot.key}`;
   const tag = `house:${lot.key}`;
-  const wall = hq ? ([196, 220, 236] as RGB) : lot.empty ? ([168, 168, 168] as RGB) : look.wall;
+  const wall = hq
+    ? ([196, 220, 236] as RGB)
+    : lot.key === HALL
+      ? ([238, 234, 224] as RGB)
+      : lot.key === POWER
+        ? ([160, 166, 176] as RGB)
+        : lot.empty
+          ? ([168, 168, 168] as RGB)
+          : look.wall;
   put([x0, 0, z0], [x1, top, front], 'wall', {
     solid: true,
     part,
     tag,
     colour: wall,
     top: look.roof,
-    pattern: hq ? 7 : look.brick ? 4 : 0,
+    pattern: hq ? 7 : !place && look.brick ? 4 : 0,
   });
   // The parapet round the roof, and a cornice over the front.
   const p = 0.12;
@@ -62,6 +76,9 @@ function building(put: Put, lot: Lot, front: number) {
   put([x1 - 0.6, top, z0 + 0.6], [x1 - 0.45, top + 0.5, z0 + 0.75], 'side', { colour: METAL, round: 'y' });
 
   const mid = (x0 + x1) / 2;
+  const f = { key: lot.key, x0, x1, front, top, storey: FH };
+  if (lot.key === HALL) return townHall(put, f);
+  if (lot.key === POWER) return powerStation(put, f, live.left);
   if (hq) {
     // Glass doors, and the name over them.
     const tag = `${DOOR}:${lot.key}`;
@@ -216,9 +233,48 @@ export type Door = {
   x0: number;
   x1: number;
   front: number;
+  /** The row of buildings its sign stands in, when not the one its front is: a thing on a building's pavement is named in that
+   *  building's row, so their names make room for each other. */
+  row?: number;
 };
-/** `site`: where the founder stands before the building site's board, as before a door; it has no doorway to go through. */
-export type CityRoom = Room & { doors: Door[]; site: Door | null };
+/** `stops`: where the founder stands before what has no doorway to go through (the building site's board, the HQ's mailbox, queue,
+ *  notice board and help post), as before a door. */
+export type CityRoom = Room & { doors: Door[]; stops: Door[] };
+
+/** Where those waiting for the founder stand in line at the HQ's door: how far right of its middle the first stands, how far apart, and
+ *  how many at most. */
+export const QUEUE_FROM = 0.8;
+export const QUEUE_STEP = 0.32;
+export const QUEUE_MOST = 4;
+/** Where the `k`th in the queue stands before the HQ whose door spot is `door`. */
+export const inQueue = (door: Door, k: number): [number, number] => [door.at[0] + QUEUE_FROM + k * QUEUE_STEP, door.front + 0.4];
+
+/** The spot before a thing standing at x whose front is at z: where the founder stands to use it. */
+const stopAt = (key: string, x: number, z: number, half: number, row?: number): Door => {
+  const at: [number, number] = [x, z + 0.45];
+  return { key, at, in: at, out: at, x0: x - half, x1: x + half, front: z, row };
+};
+
+/** On the HQ's pavement, its front at z = `front`, from x0 to x1: the help post and the mailbox left of its door, the queue's rope right
+ *  of it; and the notice board on the town hall's, past the HQ's right end. */
+function hqPavement(put: Put, [x0, x1]: [number, number], front: number, live: Live): Door[] {
+  const mid = (x0 + x1) / 2;
+  const z = front + 0.85;
+  // The board stands before the town hall's right end, clear of its door.
+  const [help, mail, board] = [mid - 1.7, mid - 0.95, x1 + 3.05];
+  helpPost(put, HELP, [help, z], CURB);
+  mailbox(put, MAIL, [mail, z], CURB, live.mail);
+  noticeBoard(put, BOARD, [board, z], CURB);
+  const rope: [number, number] = [mid + QUEUE_FROM - 0.15, mid + QUEUE_FROM + (QUEUE_MOST - 1) * QUEUE_STEP + 0.15];
+  queueRope(put, QUEUE, rope, front + 0.75, CURB);
+  return [
+    stopAt(HELP, help, z + 0.09, 0.3, front),
+    stopAt(MAIL, mail, z + 0.13, 0.2, front),
+    // The queue's sign stands high over it, clear of the HQ's: named in a row of its own.
+    stopAt(QUEUE, (rope[0] + rope[1]) / 2, front + 0.77, (rope[1] - rope[0]) / 2),
+    stopAt(BOARD, board, z + 0.06, 0.6, front),
+  ];
+}
 
 const CAR_COLOURS: RGB[] = [
   [70, 120, 200],
@@ -230,7 +286,7 @@ const CAR_COLOURS: RGB[] = [
 
 /** The whole city: asphalt under everything, each block's pavement, buildings, parks and street things, lane marks and a crossing at every
  *  corner, lights where streets meet, and `cars` cars on the roads. */
-export function cityRoom(city: City, cars: number): CityRoom {
+export function cityRoom(city: City, cars: number, live: Live = { left: null, mail: false }): CityRoom {
   const { blocks, put } = pen();
   const [W, D] = [city.w * U, city.h * U];
   const road = ROAD * U;
@@ -250,7 +306,7 @@ export function cityRoom(city: City, cars: number): CityRoom {
     for (let z = 0.3; z < D - 0.6; z += 1.2) if (!onRoad(z) && !onRoad(z + 0.6)) put([x - 0.04, 0, z], [x + 0.04, 0.004, z + 0.6], 'lane');
   }
   const doors: Door[] = [];
-  let site: Door | null = null;
+  const stops: Door[] = [];
   for (const b of city.blocks) {
     const [bx0, bz0, bx1, bz1] = [b.x * U, b.y * U, (b.x + b.w) * U, (b.y + b.h) * U];
     put([bx0, 0, bz0], [bx1, CURB, bz1], 'walk', { pattern: 5 });
@@ -259,7 +315,7 @@ export function cityRoom(city: City, cars: number): CityRoom {
     const lots = city.lots.filter((l) => inside(l.x, l.y));
     const front = (b.y + b.h - 2) * U;
     for (const l of lots) {
-      building(put, l, front);
+      building(put, l, front, live);
       const mid = (l.x + l.w / 2) * U;
       doors.push({
         key: l.key,
@@ -276,7 +332,7 @@ export function cityRoom(city: City, cars: number): CityRoom {
       buildSite(put, [sx0, sx1], [front - DEPTH, front], CURB);
       const mid = (sx0 + sx1) / 2;
       const at: [number, number] = [mid, front + 0.5];
-      site = { key: SITE, at, in: at, out: at, x0: mid - 0.4, x1: mid + 0.4, front };
+      stops.push({ key: SITE, at, in: at, out: at, x0: mid - 0.4, x1: mid + 0.4, front });
     }
     // A park where the buildings leave room: grass, rows of trees, a bench facing the street.
     for (const p of city.parks.filter((p) => inside(p.x, p.y))) {
@@ -288,18 +344,15 @@ export function cityRoom(city: City, cars: number): CityRoom {
       }
       if (px1 - px0 > 2) bench(put, (px0 + px1) / 2, front + 0.5);
     }
-    // Along the curb: lamps at the ends, bins between the buildings, a bench and a bin by the HQ, lights at the corner; no tree, which
-    // seen from high would hide a front.
+    // Along the curb: lamps at the ends, bins between the buildings, lights at the corner; no tree, which seen from high would hide a
+    // front. Before the HQ, its own things (hqPavement).
     const curbZ = bz1 - 0.35;
     lamp(put, bx0 + 0.9, curbZ);
     lamp(put, bx1 - 0.35, curbZ);
     lights(put, bx0 + 0.25, bz1 - 0.2);
     lots.forEach((l, i) => {
-      const mid = (l.x + l.w / 2) * U;
-      if (l.key === HQ) {
-        bench(put, mid + 1.4, front + 0.55);
-        bin(put, mid + 2.35, front + 0.45);
-      } else if (i % 2 === 0) bin(put, (l.x + l.w) * U - 0.5, curbZ);
+      if (l.key === HQ) stops.push(...hqPavement(put, [l.x * U, (l.x + l.w) * U], front, live));
+      else if (l.key !== HALL && i % 2 === 0) bin(put, (l.x + l.w) * U - 0.5, curbZ);
     });
   }
   // Cars, a road each in turn, spread along it, the near lane driving right and the far one left.
@@ -326,6 +379,6 @@ export function cityRoom(city: City, cars: number): CityRoom {
     places: [],
     entry: hq?.at ?? [W / 2, D / 2],
     doors,
-    site,
+    stops,
   };
 }

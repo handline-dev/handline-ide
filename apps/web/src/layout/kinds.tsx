@@ -11,6 +11,7 @@ import {
   ListTodo,
   Workflow,
   MessageSquare,
+  MessageSquareDot,
   Monitor,
   Plus,
   SquareTerminal,
@@ -37,6 +38,7 @@ const kinds: Record<string, { label: string; icon: ReactNode }> = {
   settings: tab('Settings', Settings),
   preferences: tab('Settings', SlidersHorizontal),
   help: tab('Help', CircleHelp),
+  unread: tab('Unread', MessageSquareDot),
 };
 
 /** An agent's chat: `chat:<name>`. */

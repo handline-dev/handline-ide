@@ -96,6 +96,24 @@ describe('where the picture sits', () => {
     expect(y).toBeCloseTo(50); // 1500 / 3 = 500 tall in a pane 600 tall
   });
 
+  it('keeps what is drawn on filling the pane in the close-up, its sides taken where they are nearest', () => {
+    // The ground from y 300 to 1400, narrowing from 100..2900 at the front to 500..2500 at the back, as seen in perspective.
+    const side = (y: number): Pair => {
+      const k = (1400 - y) / 1100;
+      return [100 + 400 * k, 2900 - 400 * k];
+    };
+    const shape = { top: 300, bottom: 1400, side };
+    expect(inPane([0, 0], size, pane, 1, shape)).toEqual([-500, -300]);
+    // Scrolled to the front, the sides are taken at the top of what shows, nearer together than at the front.
+    const [fx, fy] = inPane([-9000, -9000], size, pane, 1, shape);
+    expect(fy).toBe(-800);
+    expect(fx).toBeCloseTo(pane[0] - side(800)[1]);
+    // Small enough to show whole, it sits in the middle by its widest.
+    const [x, y] = inPane([0, 0], size, pane, range.min, shape);
+    expect(x).toBeCloseTo((pane[0] - 3000 * range.min) / 2);
+    expect(y).toBeCloseTo((pane[1] - 1700 * range.min) / 2);
+  });
+
   it('stays on the founder in the close-up, as far as the edges allow', () => {
     expect(reachOf(1, 1000)).toBe(0);
     expect(settle([0, 0], [1500, 750], 1, size, pane)).toEqual([-1000, -450]);

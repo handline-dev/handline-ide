@@ -4,10 +4,11 @@
 // inside a building: only what draws by it follows it.
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
-import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair } from '#src/town/zoom.ts';
+import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
 
-/** What the view is of: the picture's size, the pane's, and the founder's spot in the picture, if it is there. */
-type Scene = { size: Pair; pane: Pair; spot: () => Pair | null };
+/** What the view is of: the picture's size, the pane's, the founder's spot in the picture, if it is there, and what of the picture is
+ *  drawn on. */
+type Scene = { size: Pair; pane: Pair; spot: () => Pair | null; shape?: Shape };
 
 let kept: { level: number; o: Pair } = { level: 1, o: [0, 0] };
 /** How long a step by a button or a key takes to ease to its level. */
@@ -20,7 +21,7 @@ function cameraOf() {
   const rest = (changed = false) => {
     const v = s.scene;
     if (!v) return;
-    s.o = settle(s.o, v.spot(), s.level, v.size, v.pane);
+    s.o = settle(s.o, v.spot(), s.level, v.size, v.pane, v.shape);
     kept = { level: s.level, o: s.o };
     const at = `${Math.round(s.o[0])},${Math.round(s.o[1])}`;
     if (at === s.at && !changed) return;
@@ -91,9 +92,9 @@ function cameraOf() {
 
 export type Camera = ReturnType<typeof cameraOf>;
 
-/** The view of a picture of `size` in `pane` with the founder on `ground`: the camera, its level (0 the whole town, 1 the close-up), the
- *  scale to draw at, and whether there is anything to zoom. */
-export function useCamera(founder: Founder, ground: Ground, [w, h]: Pair, [pw, ph]: Pair) {
+/** The view of a picture of `size` in `pane` with the founder on `ground`, what is drawn on it filling the pane (`shape`): the camera, its
+ *  level (0 the whole town, 1 the close-up), the scale to draw at, and whether there is anything to zoom. */
+export function useCamera(founder: Founder, ground: Ground, [w, h]: Pair, [pw, ph]: Pair, shape?: Shape) {
   const [camera] = useState(cameraOf);
   useLayoutEffect(() => {
     // A pane not yet measured has no middle to keep the founder near.
@@ -105,9 +106,10 @@ export function useCamera(founder: Founder, ground: Ground, [w, h]: Pair, [pw, p
         const me = founder.get();
         return me ? ground.toPixel(me.at[0], 0, me.at[1]) : null;
       },
+      shape,
     });
     return founder.subscribe(camera.moved);
-  }, [camera, founder, ground, w, h, pw, ph]);
+  }, [camera, founder, ground, w, h, pw, ph, shape]);
   useEffect(() => camera.leave, [camera]);
   const level = useSyncExternalStore(camera.subscribe, camera.level);
   const range = rangeOf([w, h], [pw, ph]);

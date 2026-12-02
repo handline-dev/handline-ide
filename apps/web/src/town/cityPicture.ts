@@ -1,5 +1,5 @@
-// The city (street.ts builds it) with what CityView.tsx needs to walk and click on it: the ground, each building's door, the building
-// site, and where every tagged thing is in the picture, from wherever the camera stands across it. The picture itself is drawn live
+// The city (street.ts builds it) with what CityView.tsx needs to walk and click on it: the ground, each building's door, the stops
+// before what has no door (the building site, the HQ's pavement things), and where every tagged thing is in the picture, from wherever the camera stands across it. The picture itself is drawn live
 // (live.ts, CityCanvas.tsx) as the camera follows the founder; only the layout is kept.
 import { useMemo, useState } from 'react';
 import type { City } from '#src/town/city.ts';
@@ -9,9 +9,10 @@ import { groundOf } from '#src/town/ground.ts';
 import type { Box } from '#src/town/people.ts';
 import { DOOR, type Block } from '#src/town/room.ts';
 import { footprints, metaOf } from '#src/town/scene3d.ts';
-import { cityRoom, type CityRoom, type Door } from '#src/town/street.ts';
+import { cityRoom, type CityRoom, type Door, type Live } from '#src/town/street.ts';
 import { floorOf, nearestFree } from '#src/town/walk.ts';
 import { viewOf, type View } from '#src/town/view.ts';
+import type { Pair, Shape } from '#src/town/zoom.ts';
 import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
 
 const WALK = { speed: 2.4, stride: 0.2, grid: { cell: 0.1, body: 0.15, top: 0 } };
@@ -23,9 +24,11 @@ export type Drawn = {
   view: View;
   ground: Ground;
   doors: (Door & { leaves: Leaves | null })[];
-  /** Where the founder stands before the building site's board. */
-  site: Door | null;
+  /** Where the founder stands before what has no door. */
+  stops: Door[];
   boxes: Map<string, Box>;
+  /** The city's ground in the picture, which the close-up keeps filling the pane. */
+  shape: Shape;
 };
 
 /** The city laid out: `at` the camera standing across from x (clamped to the city). */
@@ -42,18 +45,20 @@ export type Town = {
   at: (eye: number) => Drawn;
 };
 
-/** The city laid out again only when its layout, its windows or its cars change. */
-export function useCity(city: City, cars: number): Town {
+/** The city laid out again only when its layout, its windows, its cars, its meter or its mailbox's flag change. */
+export function useCity(city: City, cars: number, live: Live): Town {
   const lots = city.lots.map((l) => `${l.key}:${l.x}:${l.y}:${l.w}:${l.h}:${l.empty}:${l.seats.join(',')}`).join(' ');
-  const sig = `${city.w}x${city.h} ${cars} ${city.site.x}:${city.site.y} ${lots}`;
-  const lay = () => ({ sig, city, cars });
+  // The meter shows tenths.
+  const meter = live.left === null ? 'none' : Math.round(live.left / 10);
+  const sig = `${city.w}x${city.h} ${cars} ${city.site.x}:${city.site.y} ${lots} ${meter} ${live.mail}`;
+  const lay = () => ({ sig, city, cars, live });
   const [laid, setLaid] = useState(lay);
   if (laid.sig !== sig) setLaid(lay());
-  return useMemo(() => townOf(laid.city, laid.cars), [laid]);
+  return useMemo(() => townOf(laid.city, laid.cars, laid.live), [laid]);
 }
 
-function townOf(city: City, cars: number): Town {
-  const built = cityRoom(city, cars);
+function townOf(city: City, cars: number, live: Live): Town {
+  const built = cityRoom(city, cars, live);
   const room: CityRoom = { ...built, eyes: [0, built.w] };
   const { meta } = metaOf(room.blocks);
   const solid = footprints(room.blocks);
@@ -68,17 +73,45 @@ function townOf(city: City, cars: number): Town {
   const tagged = room.blocks.filter((b) => b.tag);
   const eyeOf = (x: number) => Math.max(0, Math.min(room.w, x));
   let last: { eye: number; drawn: Drawn } | null = null;
+  // The camera moves only across, so how high the city reaches in the picture is worked out once.
+  const highest = highestOf(viewOf({ ...room, eye: eyeOf(room.entry[0]) }).toPixel, room.blocks);
   const at = (eye: number): Drawn => {
     if (last?.eye === eye) return last.drawn;
     const view = viewOf({ ...room, eye });
     const ground = groundOf({ ...view, meta, solid }, room, { ...WALK, floor });
-    const drawn = { w, h, view, ground, doors, site: room.site, boxes: boxesOf(tagged, view.toPixel) };
+    const drawn = {
+      w,
+      h,
+      view,
+      ground,
+      doors,
+      stops: room.stops,
+      boxes: boxesOf(tagged, view.toPixel),
+      shape: shapeOf(view.toPixel, room.w, room.d, highest),
+    };
     last = { eye, drawn };
     return drawn;
   };
   const cover = { ...coverCanvases(w, h), ...flagsOf(meta) };
   const hinged = doors.flatMap((d) => (d.leaves ? [{ tag: `${DOOR}:${d.key}`, leaves: d.leaves }] : []));
   return { room, frame: { w, h, lift }, cover, doors: hinged, start: eyeOf(room.entry[0]), eyeOf, at };
+}
+
+/** The top of whatever of `blocks` stands highest in the picture: the same from anywhere the camera stands across it. */
+export const highestOf = (toPixel: View['toPixel'], blocks: readonly Block[]) =>
+  blocks.reduce((top, b) => Math.min(top, toPixel(b.from[0], b.to[1], b.from[2])[1]), Infinity);
+
+/** What a city `w` by `d` metres takes of the picture: from its back edge, or the `highest` top of what stands higher than that, to its
+ *  front edge; and its left and right edges at a height, each a line from its back corner to its front one. */
+export function shapeOf(toPixel: View['toPixel'], w: number, d: number, highest: number): Shape {
+  const [bl, br, fl, fr] = [toPixel(0, 0, 0), toPixel(w, 0, 0), toPixel(0, 0, d), toPixel(w, 0, d)];
+  const along = (back: Pair, front: Pair, y: number) =>
+    front[1] === back[1] ? back[0] : back[0] + ((front[0] - back[0]) * (y - back[1])) / (front[1] - back[1]);
+  return {
+    top: Math.min(Math.max(bl[1], br[1]), highest),
+    bottom: Math.min(fl[1], fr[1]),
+    side: (y) => [along(bl, fl, y), along(br, fr, y)],
+  };
 }
 
 /** Each tag's box in the picture: round all its blocks' corners. */
