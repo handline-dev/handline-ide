@@ -32,6 +32,11 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
   return (
     <form
       className="flex flex-col gap-3 border-t border-border pt-3 pb-1 pl-6"
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        if (changed && !save.isPending) e.currentTarget.requestSubmit();
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const paths = copy

@@ -62,6 +62,7 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
               title: redoLabel(n),
               hint: 'Anything to add (optional)',
               go: 'Send back',
+              icon: <Undo2 />,
               required: false,
               initial: notes.get(key),
             }).then((lead) => {
@@ -87,9 +88,14 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
       <Button
         icon={<Undo2 />}
         onClick={() =>
-          void note({ title: 'Send back', hint: 'What to change', go: 'Send back', required: true, initial: notes.get(key) }).then(
-            (words) => words && sendBack(words),
-          )
+          void note({
+            title: 'Send back',
+            hint: 'What to change',
+            go: 'Send back',
+            icon: <Undo2 />,
+            required: true,
+            initial: notes.get(key),
+          }).then((words) => words && sendBack(words))
         }
       >
         Send back

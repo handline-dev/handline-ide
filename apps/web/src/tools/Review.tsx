@@ -2,7 +2,7 @@
 import type { CommentFile, TaskDetail } from '@handline/client';
 import { useAttachmentUrl } from '@handline/app-data';
 import { Check, Play } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MessageImages, missingWord, PicturesViewer } from '#src/chat/MessageImages.tsx';
 import { ChangeSize, TaskCode } from '#src/tools/TaskCode.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -102,27 +102,18 @@ function Poster({ id }: { id: string }) {
   return url ? <img src={url} alt="" className="h-37 w-full object-cover object-top opacity-80" /> : <div className="h-37 bg-hover/30" />;
 }
 
+type NoteOpts = { title: string; hint: string; go: string; required: boolean; initial?: string; icon?: ReactNode };
+
 /** A note for an ask: resolves the text (maybe empty when not required), or undefined when cancelled. */
-export function note({ initial, ...o }: { title: string; hint: string; go: string; required: boolean; initial?: string }) {
-  return openModal<string>((close) => <NoteWindow {...o} initial={initial} close={close} />);
+export function note(o: NoteOpts) {
+  return openModal<string>((close) => <NoteWindow {...o} close={close} />);
 }
 
-function NoteWindow({
-  title,
-  hint,
-  go,
-  required,
-  initial = '',
-  close,
-}: {
-  title: string;
-  hint: string;
-  go: string;
-  required: boolean;
-  initial?: string;
-  close: (v?: string) => void;
-}) {
+/** Cmd-Enter (Ctrl-Enter) in the box sends, as the button does. */
+function NoteWindow({ title, hint, go, required, initial = '', icon = <Check />, close }: NoteOpts & { close: (v?: string) => void }) {
   const [text, setText] = useState(initial);
+  const blocked = required && !text.trim();
+  const send = () => !blocked && close(text.trim());
   return (
     <ModalFrame
       title={title}
@@ -130,7 +121,7 @@ function NoteWindow({
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="primary" icon={<Check />} disabled={required && !text.trim()} onClick={() => close(text.trim())}>
+          <Button variant="primary" icon={icon} disabled={blocked} onClick={send}>
             {go}
           </Button>
         </>
@@ -142,6 +133,11 @@ function NoteWindow({
         value={text}
         placeholder={hint}
         onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          send();
+        }}
         className="w-full rounded-md border border-border bg-bg p-2 text-sm text-fg outline-none placeholder:text-muted focus:border-accent"
       />
     </ModalFrame>

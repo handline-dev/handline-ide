@@ -4,7 +4,7 @@ import { Ago } from '#src/ui/Ago.tsx';
 import type { Task, TaskDetail } from '@handline/client';
 import { useNameOf, useRead, useTasks, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
-import { Check, ChevronLeft, ChevronRight, ListTodo, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ListTodo, SendHorizontal, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { TaskCode } from '#src/tools/TaskCode.tsx';
 import { taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
@@ -151,9 +151,13 @@ export function DraftButtons({ t, children }: { t: TaskDetail; children?: ReactN
         <Button
           disabled={core.isPending || (!!t.core_ask && !t.core_ask.sent_at)}
           onClick={() =>
-            void note({ title: 'Ask for core logic', hint: 'Which part, if any (optional)', go: 'Ask', required: false }).then(
-              (n) => n !== undefined && core.mutate({ task: t.id, ...(n ? { note: n } : {}) }, { onError: sayRefusal }),
-            )
+            void note({
+              title: 'Ask for core logic',
+              hint: 'Which part, if any (optional)',
+              go: 'Ask',
+              icon: <SendHorizontal />,
+              required: false,
+            }).then((n) => n !== undefined && core.mutate({ task: t.id, ...(n ? { note: n } : {}) }, { onError: sayRefusal }))
           }
         >
           Ask for core logic
