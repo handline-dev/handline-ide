@@ -1,6 +1,8 @@
 // How an agent's finished work is reviewed, per kind of work: the words for its levels and kinds, and its record of first looks.
 import type { Methods } from '@handline/client';
-import { AppWindow, Database, FileText, Server, X } from 'lucide-react';
+import { useRead } from '@handline/app-data';
+import { AppWindow, ArrowRight, Database, FileText, Server, X } from 'lucide-react';
+import { day } from '#src/format/time.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
@@ -12,7 +14,7 @@ export const LEVEL_WORD: Record<Level, string> = {
   one_in_two: '1 in 2',
   one_in_three: '1 in 3',
   one_in_five: '1 in 5',
-  never: 'Never',
+  never: 'None',
 };
 export const LEVELS: Level[] = ['every', 'one_in_two', 'one_in_three', 'one_in_five', 'never'];
 export const WORK_WORD: Record<Work, string> = {
@@ -27,40 +29,74 @@ export const RUN = 10;
 
 type Look = Rung['record'][number];
 
-/** The last ten first looks, oldest first: a filled dot an approval, a cross a send back, a ring a look not had yet.
- *  `linked`: each look also names its task and opens it. */
-export function Dots({ record, linked }: { record: Rung['record']; linked?: boolean }) {
+/** The last ten first looks, oldest first: a filled dot an approval, a cross a send back, a ring a look not had yet. */
+export function Dots({ record }: { record: Rung['record'] }) {
   const last = record.slice(-RUN);
   return (
     <span
-      className={`flex items-center ${linked ? 'flex-wrap gap-x-3 gap-y-1.5' : 'gap-1'}`}
-      role={linked ? undefined : 'img'}
-      aria-label={linked ? undefined : `${last.filter((x) => x.ok_first).length} of the last ${last.length} OK at first look`}
+      className="flex items-center gap-1"
+      role="img"
+      aria-label={`${last.filter((x) => x.ok_first).length} of the last ${last.length} OK at first look`}
     >
-      {Array.from({ length: RUN }, (_, i) => {
-        const x = last[i - (RUN - last.length)];
-        if (linked) return x ? <LookLink key={i} look={x} /> : null;
-        return <Mark key={i} look={x} />;
-      })}
+      {Array.from({ length: RUN }, (_, i) => (
+        <Mark key={i} look={last[i - (RUN - last.length)]} />
+      ))}
     </span>
   );
 }
 
 function Mark({ look }: { look: Look | undefined }) {
   if (!look) return <span className="size-2 rounded-full border border-border" />;
-  if (!look.ok_first) return <X size={10} strokeWidth={3} className="text-warning" />;
-  return <span className="size-2 rounded-full bg-success" />;
+  if (!look.ok_first) return <X size={12} strokeWidth={3} className="text-warning" aria-label="Sent back" />;
+  return <span className="size-2 rounded-full bg-success" aria-label="OK" />;
 }
 
-function LookLink({ look }: { look: Look }) {
+/** The last ten first looks, newest first: each its mark, task, title and day, a link to the task. */
+export function Looks({ record }: { record: Rung['record'] }) {
   return (
-    <button
-      type="button"
-      {...useOpenable(taskOf(look.task))}
-      title={look.ok_first ? 'OK at first look' : 'Sent back at first look'}
-      className="flex items-center gap-1.5 rounded-sm text-sm text-accent tabular-nums hover:underline"
-    >
-      <Mark look={look} />T{look.task}
-    </button>
+    <ul className="flex flex-col">
+      {record
+        .slice(-RUN)
+        .reverse()
+        .map((x) => (
+          <LookRow key={x.task} look={x} />
+        ))}
+    </ul>
+  );
+}
+
+function LookRow({ look }: { look: Look }) {
+  const title = useRead('task.get', { task: look.task }).data?.title;
+  return (
+    <li className="border-t border-border first:border-t-0">
+      <button
+        type="button"
+        {...useOpenable(taskOf(look.task))}
+        className="flex w-full items-center gap-3 py-1.5 text-left text-sm hover:bg-hover/30"
+      >
+        <Mark look={look} />
+        <span className="shrink-0 text-muted tabular-nums">T{look.task}</span>
+        <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
+        <span className="shrink-0 text-xs text-muted tabular-nums">{day(look.at)}</span>
+      </button>
+    </li>
+  );
+}
+
+/** The levels left to right: the one now filled, `to` ringed with an arrow from now. */
+export function Ladder({ now, to }: { now: Level; to: Level }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 text-sm">
+      {LEVELS.map((l, i) => (
+        <span key={l} className="flex items-center gap-1.5">
+          {i > 0 && (l === to ? <ArrowRight size={14} className="text-accent" /> : <span className="text-muted">·</span>)}
+          <span
+            className={`rounded-full px-2.5 py-0.5 ${l === now ? 'bg-selected font-medium text-fg' : l === to ? 'font-medium text-accent ring-2 ring-accent' : 'text-muted'}`}
+          >
+            {LEVEL_WORD[l]}
+          </span>
+        </span>
+      ))}
+    </span>
   );
 }

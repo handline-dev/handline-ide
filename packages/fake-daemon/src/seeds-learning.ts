@@ -60,7 +60,7 @@ export const LEARNING_SEEDS: Record<string, Seed> = {
     );
     d.tasks.warnings.push({
       task: null,
-      title: "Look at 1 in 2 of architect's screen results?",
+      title: "Look at 1 in 2 of architect's screen changes?",
       kind: 'warning',
       source: 'machine',
       id: `review:${ARCH}:screen`,
@@ -70,7 +70,7 @@ export const LEARNING_SEEDS: Record<string, Seed> = {
         kind: 'review',
         agent: ARCH,
         work: 'screen',
-        line: 'Its last 10 screen results were OK at first look.',
+        line: 'Its last 10 screen changes were OK at first look.',
         level: 'one_in_two',
       },
       items: [],
