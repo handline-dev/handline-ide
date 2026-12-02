@@ -2,7 +2,7 @@ import type { Methods } from '@handline/client';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { count } from '#src/format/count.ts';
 // A task's code: its commits with All changes first, and the files of what is picked, each opening its diff in the look of the agent's
-// Changes. In a tab of its own (code:<id>, CodeTab) and in a story sub-task's Code tab; the task's change size opens the tab (ChangeSize).
+// Changes. The diff is read apart, of the files listed. In a tab of its own (code:<id>, CodeTab) and in a story sub-task's Code tab; the task's change size opens the tab (ChangeSize).
 // A line or a file takes a comment; the comments wait as drafts of the task, on every view of its code, and go out once (CommentBar).
 import { useRead } from '@handline/app-data';
 import { useEffect, useState } from 'react';
@@ -137,10 +137,18 @@ function Files({ task, changes }: { task: number; changes: Changes }) {
   const drafts = useLineDrafts(taskPlace(task));
   // The commit the diff says it is of, not the one picked: while a pick loads, the diff before it is still the one on screen.
   const commenting = { drafts, view: changes.commit ?? 'all', commit: changes.commit ?? undefined };
-  const diffs = new Map(diffFiles(changes.diff).map((f) => [f.path, f]));
-  // All of a task's changes grow with each commit: a draft whose line is not there as written any more is marked, and sent on its file.
-  useMovedMarked(drafts, commenting.view, [...diffs.values()]);
   const files = every ? changes.files : changes.files.slice(0, FIRST);
+  // The diff of the files listed and of those a draft is on, which the check for moved drafts reads.
+  const drafted = new Set(drafts.list.filter((c) => c.view === commenting.view).map((c) => c.path));
+  const asked = changes.files.filter((f) => files.includes(f) || drafted.has(f.path)).map(({ repo, path }) => ({ repo, path }));
+  const read = useRead('task.changes', { task, commit: changes.commit ?? undefined, files: asked });
+  // A diff kept from before the files asked for changed lacks the new ones: it is no proof a draft's line is gone.
+  const diff = read.isPlaceholderData ? undefined : read.data?.diff;
+  const diffs = diff === undefined ? null : new Map(diffFiles(diff).map((f) => [f.path, f]));
+  // All of a task's changes grow with each commit: a draft whose line is not there as written any more is marked, and sent on its file.
+  useMovedMarked(drafts, commenting.view, diffs && [...diffs.values()]);
+  if (read.isError) return <p className="p-4 text-sm text-danger">Not loaded</p>;
+  if (!diffs) return <LinesLoading label="Loading the changes" />;
   return (
     <section className="flex flex-col gap-2">
       <h3 className="px-2 text-xs font-medium text-muted">Files</h3>

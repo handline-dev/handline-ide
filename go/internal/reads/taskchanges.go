@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -46,8 +45,11 @@ type taskCommit struct {
 	added, deleted int
 }
 
-// taskChanges is task.changes: the task's commits found by their subject, landed or on any local branch, and the files and diff of
-// the one asked for or of them all.
+// fileKey names a file across the task's repos: a path alone is not unique.
+type fileKey struct{ repo, path string }
+
+// taskChanges is task.changes: the task's commits found by their subject, landed or on any local branch, and the files of the one
+// asked for or of them all, with the diff of the files asked for.
 func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	tid, err := optInt(params, "task")
 	if err != nil || tid == nil {
@@ -56,6 +58,10 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	want, err := optStr(params, "commit")
 	if err != nil || (want != nil && !hexSHA.MatchString(*want)) {
 		return nil, badParam("commit is a commit's hex id", "commit")
+	}
+	asks, err := optFileKeys(params, "files")
+	if err != nil {
+		return nil, err
 	}
 	t, err := queryOne(e.DB, "SELECT owner FROM tasks WHERE id = ?", *tid)
 	if err != nil {
@@ -94,7 +100,7 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 		}
 		asked = shown[0].sha
 	}
-	files, err := filesOf(shown)
+	files, err := filesOf(shown, asks)
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +118,9 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	outFiles, leftOut := []any{}, []any{}
 	for _, f := range files {
 		outFiles = append(outFiles, map[string]any{"path": f.path, "repo": f.repo, "added": f.added, "deleted": f.deleted, "binary": f.binary})
+		if !asks[fileKey{f.repo, f.path}] {
+			continue
+		}
 		if diff.Len()+len(f.section) > maxChangesBytes {
 			leftOut = append(leftOut, f.path)
 			continue
@@ -120,6 +129,33 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	}
 	return map[string]any{"task": *tid, "commits": outCommits, "commit": asked, "files": outFiles, "diff": diff.String(),
 		"truncated": len(leftOut) > 0, "left_out": leftOut}, nil
+}
+
+// optFileKeys is a list of {repo, path} under key; nil when absent.
+func optFileKeys(params map[string]any, key string) (map[fileKey]bool, error) {
+	v, has := params[key]
+	if !has || v == nil {
+		return nil, nil
+	}
+	bad := badParam(key+" is a list of {repo, path}", key)
+	items, ok := v.([]any)
+	if !ok {
+		return nil, bad
+	}
+	out := make(map[fileKey]bool, len(items))
+	for _, it := range items {
+		m, ok := it.(map[string]any)
+		if !ok {
+			return nil, bad
+		}
+		repo, ok1 := m["repo"].(string)
+		path, ok2 := m["path"].(string)
+		if !ok1 || !ok2 {
+			return nil, bad
+		}
+		out[fileKey{repo, path}] = true
+	}
+	return out, nil
 }
 
 // taskRepos are the repos a task's commits are looked for in: its owner's workspace folder, or every agent's when the owner is no agent.
@@ -226,7 +262,7 @@ func patchIDs(root string, cs []*taskCommit) (map[string]string, error) {
 
 // numstats fills each commit's files and line counts, without their patches.
 func numstats(root string, cs []*taskCommit) error {
-	args := []string{"-c", "core.quotePath=false", "show", "--numstat", "--no-renames", "--format=%x01%H"}
+	args := []string{"-c", "core.quotePath=false", "show", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "--format=%x01%H"}
 	byID := map[string]*taskCommit{}
 	for _, c := range cs {
 		args, byID[c.sha] = append(args, c.sha), c
@@ -264,10 +300,21 @@ func numstatFiles(root, stat string) []changedFile {
 	return files
 }
 
-// diffFiles runs a git diff or show with its numstat and patch and splits the patch per file, in numstat's order.
-func diffFiles(root string, args ...string) ([]changedFile, error) {
-	full := []string{"-c", "core.quotePath=false", args[0], "--numstat", "-p", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv"}
-	ok, out := git(root, append(full, args[1:]...)...)
+// diffFiles runs a git diff or show with its numstat, in numstat's order; with paths, also the patch of those paths, split per file.
+func diffFiles(root string, paths []string, args ...string) ([]changedFile, error) {
+	// precomposeunicode off: a path is given back as git printed it, which may not be in the form macOS turns arguments into
+	full := []string{"-c", "core.quotePath=false", "-c", "core.precomposeunicode=false", args[0], "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv"}
+	if len(paths) > 0 {
+		full = append(full, "-p", "--no-color")
+	}
+	full = append(full, args[1:]...)
+	if len(paths) > 0 {
+		full = append(full, "--")
+		for _, p := range paths {
+			full = append(full, ":(literal)"+p)
+		}
+	}
+	ok, out := git(root, full...)
 	if !ok {
 		return nil, fmt.Errorf("git %s in %s failed", strings.Join(args, " "), root)
 	}
@@ -276,6 +323,9 @@ func diffFiles(root string, args ...string) ([]changedFile, error) {
 		stat, patch = out[:i], out[i:]
 	}
 	files := numstatFiles(root, stat)
+	if len(paths) == 0 {
+		return files, nil
+	}
 	var sections []string
 	for patch != "" {
 		next := strings.Index(patch[1:], "\ndiff --git ")
@@ -294,9 +344,41 @@ func diffFiles(root string, args ...string) ([]changedFile, error) {
 	return files, nil
 }
 
-// filesOf is the files of the commits shown and their diff: one range for a run of commits that follow each other in one repo, else
-// each file's sections from each commit in commit order, the files in path order.
-func filesOf(cs []*taskCommit) ([]changedFile, error) {
+// asked are the paths of files that asks names.
+func asked(files []changedFile, asks map[fileKey]bool) []string {
+	var paths []string
+	for _, f := range files {
+		if asks[fileKey{f.repo, f.path}] {
+			paths = append(paths, pathspec(f.path))
+		}
+	}
+	return paths
+}
+
+// pathspec is the file's name as git keeps it: a path git printed C-quoted (a quote, backslash or control letter in it) unquoted.
+func pathspec(path string) string {
+	if strings.HasPrefix(path, `"`) {
+		if p, err := strconv.Unquote(path); err == nil {
+			return p
+		}
+	}
+	return path
+}
+
+// withSections gives each file of files its section from patched, by path.
+func withSections(files, patched []changedFile) {
+	byPath := make(map[string]string, len(patched))
+	for _, p := range patched {
+		byPath[p.path] += p.section
+	}
+	for i := range files {
+		files[i].section += byPath[files[i].path]
+	}
+}
+
+// filesOf is the files of the commits shown, with the diff of those asks names: one range for a run of commits that follow each
+// other in one repo, else each file's sections from each commit in commit order, the files in path order.
+func filesOf(cs []*taskCommit, asks map[fileKey]bool) ([]changedFile, error) {
 	if len(cs) == 0 {
 		return nil, nil
 	}
@@ -307,17 +389,33 @@ func filesOf(cs []*taskCommit) ([]changedFile, error) {
 		} else if ok, out := git(cs[0].root, "hash-object", "-t", "tree", "/dev/null"); ok { // a root commit: against the empty tree
 			from = strings.TrimSpace(out)
 		}
-		return diffFiles(cs[0].root, "diff", from, cs[len(cs)-1].sha)
-	}
-	byKey := map[string]*changedFile{}
-	var keys []string
-	for _, c := range cs {
-		files, err := diffFiles(c.root, "show", "--format=", c.sha)
+		root, to := cs[0].root, cs[len(cs)-1].sha
+		files, err := diffFiles(root, nil, "diff", from, to)
 		if err != nil {
 			return nil, err
 		}
+		if paths := asked(files, asks); len(paths) > 0 {
+			patched, err := diffFiles(root, paths, "diff", from, to)
+			if err != nil {
+				return nil, err
+			}
+			withSections(files, patched)
+		}
+		return files, nil
+	}
+	byKey := map[fileKey]*changedFile{}
+	var keys []fileKey
+	for _, c := range cs {
+		files := slices.Clone(c.files)
+		if paths := asked(files, asks); len(paths) > 0 {
+			patched, err := diffFiles(c.root, paths, "show", "--format=", c.sha)
+			if err != nil {
+				return nil, err
+			}
+			withSections(files, patched)
+		}
 		for _, f := range files {
-			k := f.repo + "\x00" + f.path
+			k := fileKey{f.repo, f.path}
 			if have := byKey[k]; have != nil {
 				have.added += f.added
 				have.deleted += f.deleted
@@ -330,7 +428,7 @@ func filesOf(cs []*taskCommit) ([]changedFile, error) {
 			keys = append(keys, k)
 		}
 	}
-	sort.Strings(keys)
+	slices.SortFunc(keys, func(a, b fileKey) int { return cmp.Or(cmp.Compare(a.repo, b.repo), cmp.Compare(a.path, b.path)) })
 	out := make([]changedFile, len(keys))
 	for i, k := range keys {
 		out[i] = *byKey[k]

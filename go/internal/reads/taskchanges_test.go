@@ -119,7 +119,7 @@ func TestATasksCommitsAreFoundByTheirSubjectOnMainAndOnAnyBranch(t *testing.T) {
 	r.gitEnv(later, r.repo, "cherry-pick", both)
 	copyOfBoth := r.git(r.repo, "rev-parse", "HEAD")
 
-	got := changesOf(t, e, `{"task": 7}`)
+	got := changesOf(t, e, `{"task": 7, "files": [{"repo": "proj", "path": "a.txt"}, {"repo": "proj", "path": "b.txt"}]}`)
 	if s := subjects(got); len(s) != 2 || s[0] != "Landed part (T7)" || s[1] != "Shared work (T5, T7)" {
 		t.Fatalf("the task's commits, once each, oldest first: %q", s)
 	}
@@ -144,7 +144,7 @@ func TestATasksCommitsAreFoundByTheirSubjectOnMainAndOnAnyBranch(t *testing.T) {
 		t.Fatalf("files in path order: %v", f)
 	}
 
-	one := changesOf(t, e, `{"task": 7, "commit": "`+landed[:10]+`"}`)
+	one := changesOf(t, e, `{"task": 7, "commit": "`+landed[:10]+`", "files": [{"repo": "proj", "path": "b.txt"}]}`)
 	if one["commit"] != landed || len(one["files"].([]any)) != 1 || strings.Contains(one["diff"].(string), "b.txt") || len(one["commits"].([]any)) != 2 {
 		t.Fatalf("one commit's files, with every commit still listed: %v", one)
 	}
@@ -154,6 +154,7 @@ func TestATasksCommitsAreFoundByTheirSubjectOnMainAndOnAnyBranch(t *testing.T) {
 	}
 
 	for p, code := range map[string]string{`{"task": "T7"}`: "bad_request", `{"task": 7, "commit": "zz"}`: "bad_request",
+		`{"task": 7, "files": ["a.txt"]}`: "bad_request", `{"task": 7, "files": [{"path": "a.txt"}]}`: "bad_request",
 		`{"task": 999}`: "not_found", `{"task": 8, "commit": "` + landed + `"}`: "not_found"} {
 		var params map[string]any
 		d := json.NewDecoder(strings.NewReader(p))
@@ -177,7 +178,7 @@ func TestARunOfCommitsIsOneRangeAndTheDiffIsCappedByWholeFiles(t *testing.T) {
 	r.commit(r.wt, "First (T9)", "f.txt", "one\n")
 	r.commit(r.wt, "Second (T9)", "f.txt", "two\n", "big.txt", strings.Repeat("0123456789abcdef\n", maxChangesBytes/16), "z.txt", "z\n")
 
-	got := changesOf(t, e, `{"task": 9}`)
+	got := changesOf(t, e, `{"task": 9, "files": [{"repo": "proj", "path": "f.txt"}, {"repo": "proj", "path": "big.txt"}, {"repo": "proj", "path": "z.txt"}]}`)
 	files := got["files"].([]any)
 	if len(files) != 3 {
 		t.Fatalf("three files: %v", files)
@@ -198,7 +199,7 @@ func TestARunOfCommitsIsOneRangeAndTheDiffIsCappedByWholeFiles(t *testing.T) {
 	r.git(r.wt, "checkout", "-q", "--orphan", "fresh")
 	r.git(r.wt, "rm", "-rqf", ".")
 	r.commit(r.wt, "Root (T10)", "r.txt", "r\n")
-	if root := changesOf(t, e, `{"task": 10}`); !strings.Contains(root["diff"].(string), "+++ b/r.txt") {
+	if root := changesOf(t, e, `{"task": 10, "files": [{"repo": "proj", "path": "r.txt"}]}`); !strings.Contains(root["diff"].(string), "+++ b/r.txt") {
 		t.Fatalf("a root commit's diff: %v", root)
 	}
 }
@@ -210,7 +211,8 @@ func TestATasksDiffWritesANonASCIIPathAsItIs(t *testing.T) {
 	r := newChangesRepo(t, e)
 	addTask(t, e, "9", teamtest.Key(t, e.Home, "wb"))
 	sha := r.commit(r.wt, "Menu (T9)", "café.txt", "one\n")
-	for _, params := range []string{`{"task": 9}`, `{"task": 9, "commit": "` + sha + `"}`} {
+	ask := `"files": [{"repo": "proj", "path": "café.txt"}]`
+	for _, params := range []string{`{"task": 9, ` + ask + `}`, `{"task": 9, "commit": "` + sha + `", ` + ask + `}`} {
 		got := changesOf(t, e, params)
 		files := got["files"].([]any)
 		if len(files) != 1 || files[0].(map[string]any)["path"] != "café.txt" {
@@ -219,6 +221,62 @@ func TestATasksDiffWritesANonASCIIPathAsItIs(t *testing.T) {
 		if diff := got["diff"].(string); !strings.Contains(diff, "diff --git a/café.txt b/café.txt\n") || !strings.Contains(diff, "+++ b/café.txt\n") {
 			t.Fatalf("%s: the diff names it without quotes:\n%s", params, diff)
 		}
+	}
+}
+
+// The diff holds only the files asked for, by the same rules as the whole task's, and none without files; files and commits stay whole.
+func TestTheDiffHoldsOnlyTheFilesAskedFor(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	r := newChangesRepo(t, e)
+	wb := teamtest.Key(t, e.Home, "wb")
+	diffOf := func(params string) (string, []any) {
+		got := changesOf(t, e, params)
+		return got["diff"].(string), got["files"].([]any)
+	}
+
+	addTask(t, e, "11", wb) // one range
+	r.commit(r.wt, "One (T11)", "a.txt", "a1\n", "b.txt", "b1\n", "c.txt", "c1\n")
+	r.commit(r.wt, "Two (T11)", "a.txt", "a2\n", "c.txt", "c2\n")
+	if diff, files := diffOf(`{"task": 11}`); diff != "" || len(files) != 3 {
+		t.Fatalf("no files asked: no diff, every file: %q %v", diff, files)
+	}
+	diff, files := diffOf(`{"task": 11, "files": [{"repo": "proj", "path": "c.txt"}, {"repo": "proj", "path": "a.txt"}, {"repo": "other", "path": "b.txt"}]}`)
+	if len(files) != 3 || !strings.Contains(diff, "+a2") || strings.Contains(diff, "+a1") || !strings.Contains(diff, "+c2") || strings.Contains(diff, "b.txt") ||
+		strings.Index(diff, "a.txt") > strings.Index(diff, "c.txt") {
+		t.Fatalf("a.txt and c.txt of the range, in the files' order, not proj's b.txt:\n%s", diff)
+	}
+
+	addTask(t, e, "15", wb) // a name git prints quoted
+	r.commit(r.wt, "Quoted (T15)", "q\"t.txt", "quoted\n", "plain.txt", "p\n")
+	if diff, _ := diffOf(`{"task": 15, "files": [{"repo": "proj", "path": "\"q\\\"t.txt\""}]}`); !strings.Contains(diff, "+quoted") || strings.Contains(diff, "plain.txt") {
+		t.Fatalf("the quoted name's diff alone:\n%s", diff)
+	}
+
+	addTask(t, e, "12", wb) // sections: another task's commit between
+	r.commit(r.wt, "First (T12)", "p.txt", "p1\n", "q.txt", "q1\n")
+	r.commit(r.wt, "Between (T13)", "p.txt", "between\n")
+	r.commit(r.wt, "Last (T12)", "p.txt", "p2\n", "q.txt", "q2\n")
+	diff, files = diffOf(`{"task": 12, "files": [{"repo": "proj", "path": "p.txt"}]}`)
+	if len(files) != 2 || strings.Count(diff, "diff --git a/p.txt") != 2 || !strings.Contains(diff, "+p1") || !strings.Contains(diff, "+p2") || strings.Contains(diff, "q.txt") {
+		t.Fatalf("p.txt's two sections, not q.txt:\n%s", diff)
+	}
+	if f := files[0].(map[string]any); f["path"] != "p.txt" || f["added"] != float64(2) || f["deleted"] != float64(1) {
+		t.Fatalf("p.txt's counts are both commits': %v", f)
+	}
+
+	// two repos: the same path in each is two files, asked for by repo
+	other := filepath.Join(t.TempDir(), "other")
+	r.git(filepath.Dir(other), "init", "-q", "-b", "main", other)
+	r.commit(other, "Base", "keep.txt", "k\n")
+	r.git(other, "update-ref", "refs/remotes/origin/main", "HEAD")
+	addTask(t, e, "14", "nobody")
+	teamtest.Set(t, e.Home, "wc", "repo", other)
+	r.commit(r.wt, "Here (T14)", "same.txt", "proj side\n")
+	r.commit(other, "There (T14)", "same.txt", "other side\n")
+	diff, files = diffOf(`{"task": 14, "files": [{"repo": "other", "path": "same.txt"}]}`)
+	if len(files) != 2 || !strings.Contains(diff, "+other side") || strings.Contains(diff, "+proj side") {
+		t.Fatalf("other's same.txt alone of %v:\n%s", files, diff)
 	}
 }
 

@@ -1,4 +1,5 @@
-// task.changes: a task's commits as its seed gives them, and the files and diff of the one asked for or of them all.
+// task.changes: a task's commits as its seed gives them, and the files of the one asked for or of them all, with the diff of the
+// files asked for.
 import type { Methods } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
 
@@ -18,6 +19,7 @@ export function changesOf(p: Record<string, unknown>, tasks: Tasks): Changes {
   if (!Number.isInteger(p.task)) throw invalidParams('task is a task number', 'task');
   if (p.commit !== undefined && (typeof p.commit !== 'string' || !/^[0-9a-f]{4,64}$/.test(p.commit)))
     throw invalidParams("commit is a commit's hex id", 'commit');
+  const asks = fileKeys(p.files);
   const t = tasks.find(p.task);
   const all = t.commits ?? [];
   const want = p.commit as string | undefined;
@@ -43,8 +45,22 @@ export function changesOf(p: Record<string, unknown>, tasks: Tasks): Changes {
     })),
     commit: want === undefined ? null : shown[0].sha,
     files: files.map(({ diff: _, ...f }) => f),
-    diff: files.map((f) => f.diff).join(''),
+    diff: files
+      .filter((f) => asks.has(`${f.repo}\0${f.path}`))
+      .map((f) => f.diff)
+      .join(''),
     truncated: false,
     left_out: [],
   };
+}
+
+function fileKeys(files: unknown): Set<string> {
+  if (files === undefined || files === null) return new Set();
+  const ok = (f: unknown): f is { repo: string; path: string } =>
+    typeof f === 'object' &&
+    f !== null &&
+    typeof (f as { repo?: unknown }).repo === 'string' &&
+    typeof (f as { path?: unknown }).path === 'string';
+  if (!Array.isArray(files) || !files.every(ok)) throw invalidParams('files is a list of {repo, path}', 'files');
+  return new Set(files.map((f) => `${f.repo}\0${f.path}`));
 }
