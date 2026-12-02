@@ -82,25 +82,23 @@ export function UnreadRows({ selected, onSelect }: { selected?: (key: string) =>
 
 const noteOf = (a: AgentView) => a.last_to_founder?.text.replace(/\s+/g, ' ').trim();
 
-const WORD: Record<'you' | 'error' | 'working', string> = { you: 'needs you', error: 'failed', working: 'working' };
-
-/** A workspace's marks at the right of its header, in words: "4 working · 1 needs you", then unread; none at zero. */
+/** A workspace's marks at the right of its header: each state's agent-row icon with its count, then unread; none at zero. */
 export function FoldMarks({ agents }: { agents: AgentView[] }) {
   const marks = foldMarks(agents.map((a) => activityOf(a) as Activity));
   const unread = unreadCount(agents);
   if (!marks.length && !unread) return null;
   return (
-    <span className="ml-auto min-w-0 truncate text-xs whitespace-nowrap text-muted tabular-nums">
-      {marks.map((m, i) => (
-        <span key={m.act} className={m.act === 'working' ? '' : m.act === 'error' ? 'text-danger' : 'text-warning'}>
-          {i > 0 && ' · '}
-          {m.n} {WORD[m.act]}
+    <span className="ml-auto flex min-w-0 items-center gap-2.5 text-xs whitespace-nowrap text-muted tabular-nums">
+      {marks.map((m) => (
+        <span key={m.act} className="flex items-center gap-1">
+          <ActivityIcon act={m.act} />
+          {m.n}
         </span>
       ))}
       {unread > 0 && (
-        <span className="text-fg">
-          {marks.length > 0 && ' · '}
-          {unread} unread
+        <span title="Unread" className="flex items-center gap-1 text-accent">
+          <MessageSquareDot size={14} />
+          {unread}
         </span>
       )}
     </span>
