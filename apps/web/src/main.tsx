@@ -1,6 +1,6 @@
 import { letterOf } from '@handline/app-core';
 import { primaryMod } from '#src/ui/keys.ts';
-import { setAgentGo, setPageGo } from '#src/layout/openTab.tsx';
+import { setAgentGo, setAgentsGo, setPageGo } from '#src/layout/openTab.tsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -13,7 +13,7 @@ import { InstallPoll } from '#src/install/install.tsx';
 import { instant, spring } from '#src/motion.ts';
 import { Sidebar, SidebarControls, sidebarWidth } from '#src/Sidebar.tsx';
 import { ModalHost } from '#src/ui/modal.tsx';
-import { JoinLinks } from '#src/connection/join.tsx';
+import { Navigations, useNavigationsUp } from '#src/layout/Navigations.tsx';
 import { ZoneHighlight } from '#src/ui/dnd.tsx';
 import { OpenMenuHost } from '#src/layout/openable.tsx';
 import { ToastHost } from '#src/ui/toast.tsx';
@@ -62,6 +62,9 @@ function App() {
   const goPage = (kind: string, title: string) => (kind === 'preferences' ? openSettings() : selectPage(kind, title));
   setPageGo(goPage);
   setAgentGo(select);
+  // The menu, the tray and a clicked notice open what they name once the app (and the town, a child of it) is up.
+  useNavigationsUp();
+  setAgentsGo(() => setOpen(true));
   const toggle = () => setOpen((o) => !o);
   // Cmd+B (Ctrl+B off a Mac) toggles the sidebar; captured so a terminal does not take it, but left to the editor's bold. The town has
   // no sidebar.
@@ -178,7 +181,7 @@ createRoot(document.getElementById('root')!).render(
       </Boundary>
       <OpenMenuHost />
       <ZoneHighlight />
-      <JoinLinks />
+      <Navigations />
       <ModalHost />
       <ToastHost />
     </Connect>

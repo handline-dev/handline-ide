@@ -55,14 +55,42 @@ let toPage: (kind: string, label: string) => void = () => {};
 export const setPageGo = (go: (kind: string, label: string) => void) => {
   toPage = go;
 };
-export const goPage = (kind: string, label: string) => toPage(kind, label);
+export const goPage = (kind: string, label: string) => (goesOver.at(-1)?.page ?? toPage)(kind, label);
 
 /** Brings up an agent's workspace, as its sidebar row does; set once by the app. */
 let toAgent: (key: string) => void = () => {};
 export const setAgentGo = (go: (key: string) => void) => {
   toAgent = go;
 };
-export const goAgent = (key: string) => toAgent(key);
+export const goAgent = (key: string) => (goesOver.at(-1)?.agent ?? toAgent)(key);
+
+/** Brings up where all the agents are (the sidebar); set once by the app. */
+let toAgents: () => void = () => {};
+export const setAgentsGo = (go: () => void) => {
+  toAgents = go;
+};
+export const goAgents = () => (goesOver.at(-1)?.agents ?? toAgents)();
+
+type Goes = { agent: (key: string) => void; page: (kind: string, label: string) => void; agents: () => void };
+let goesOver: Goes[] = [];
+/** While mounted, goAgent, goPage and goAgents go through `goes` (the latest given), not to the workspace under it. */
+export function useGoesOver(goes: Goes) {
+  const latest = useRef(goes);
+  useEffect(() => {
+    latest.current = goes;
+  });
+  useEffect(() => {
+    const mine: Goes = {
+      agent: (key) => latest.current.agent(key),
+      page: (kind, label) => latest.current.page(kind, label),
+      agents: () => latest.current.agents(),
+    };
+    goesOver = [...goesOver, mine];
+    return () => {
+      goesOver = goesOver.filter((g) => g !== mine);
+    };
+  }, []);
+}
 
 /** Opens a tab: from the caller's own pane when it sits in one, else in the workspace on screen. */
 export function useOpenTab(): Open {

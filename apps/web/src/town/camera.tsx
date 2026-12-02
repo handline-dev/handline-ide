@@ -132,7 +132,7 @@ export function useWheelZoom(pane: HTMLElement | null, camera: Camera) {
   }, [pane, camera]);
 }
 
-/** The city's own keys, while it is shown: / calls `find` (the keys go to the Find field), M calls `toggle` (the whole town, or back). */
+/** The city's own keys, while it is shown: / calls `find` (search), M calls `toggle` (the whole town, or back). */
 export function useCityKeys(on: { find: () => void; toggle: () => void }) {
   const key = useEffectEvent((e: KeyboardEvent) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || notMine(e.target)) return;

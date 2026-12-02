@@ -1,0 +1,42 @@
+// What the shell's navigate means on the page: the app menu (Go, Settings), the tray and a clicked notice each name a screen and maybe an
+// id (the daemon's notice targets). Kept as data, so where each lands is tested apart from how the page opens it.
+import type { NavigateTo } from '@handline/app-core';
+import { labelOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
+
+export type Route =
+  | { to: 'settings' }
+  | { to: 'page'; opens: string; label: string }
+  | { to: 'agent'; key: string }
+  | { to: 'agents' }
+  | { to: 'join'; link: string };
+
+const page = (opens: string): Route => ({ to: 'page', opens, label: labelOf(opens) });
+const num = (id: string) => (/^\d+$/.test(id) ? Number(id) : null);
+
+/** Where a navigate goes; null for a screen the page does not know or one missing the id it needs. */
+export function routeOf({ screen, id }: NavigateTo): Route | null {
+  const n = num(id);
+  switch (screen) {
+    case 'join':
+      return id ? { to: 'join', link: id } : null;
+    case 'settings':
+      return { to: 'settings' };
+    case 'team':
+      return { to: 'agents' };
+    case 'agent':
+      return id ? { to: 'agent', key: id } : null;
+    case 'task':
+    case 'tasks':
+      return n !== null ? page(taskOf(n)) : page('tasks');
+    case 'proposals':
+      return n !== null ? page(proposalOf(n)) : page('requests');
+    case 'requests':
+    case 'inbox':
+      return page('requests');
+    case 'stats':
+    case 'account':
+      return page('usage');
+    default:
+      return null;
+  }
+}

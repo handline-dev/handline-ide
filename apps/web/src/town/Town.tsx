@@ -10,6 +10,9 @@ import { useRequests } from '#src/requests/data.ts';
 import { townOf, type House } from '#src/town/model.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
 import { setTownGo, townGo } from '#src/town/goto.ts';
+import { chatOf, labelOf, opened } from '#src/layout/kinds.tsx';
+import { useGoesOver } from '#src/layout/openTab.tsx';
+import { openSettings } from '#src/settings/open.ts';
 import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
 import { kept, NONE, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
@@ -82,12 +85,6 @@ export function TownTab() {
     setLeft(key);
     setPicked(key);
   };
-  /** Into a house from the city; one found by a person's name brings up that person's chat there too. */
-  const enterFor = (key: string, person?: string) => {
-    const who = houseOf(key)?.people.find((p) => p.key === person);
-    if (who) townGo(key, who);
-    else enter(key);
-  };
   // A team just made from here: once it and its lead are listed, the founder goes into its office once, with the lead's chat up.
   const [made, setMade] = useState<{ name: string } | null>(null);
   // The first run's tour, once; the team it makes is landed in with its lead lit until the founder does anything.
@@ -129,7 +126,14 @@ export function TownTab() {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TownBar>
         <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
-          <GoTo enter={enter} />
+          <GoTo
+            houses={workspaces && agents ? town.houses : null}
+            enter={enter}
+            out={() => {
+              stepTown();
+              setPicked(null);
+            }}
+          />
           <ListOr houses={town.houses}>
             {!toured ? (
               <Tour
@@ -163,9 +167,8 @@ export function TownTab() {
                     city={city}
                     cars={Math.min(working, MAX_CARS)}
                     signs={signs}
-                    houses={town.houses}
                     left={left}
-                    onEnter={enterFor}
+                    onEnter={enter}
                     onMade={(name) => setMade({ name })}
                   />
                 </div>
@@ -185,12 +188,40 @@ function ListOr({ houses, children }: { houses: readonly House[]; children: Reac
   return narrow && !picture ? <TownList houses={houses} /> : children;
 }
 
-/** Takes the top strip's picks (goto.ts): into the house, and the person's chat in the town's windows. */
-function GoTo({ enter }: { enter: (key: string) => void }) {
+/** Takes every going while the town is up: goto.ts's, and goAgent's and goPage's from anywhere (a face, a task's agent, the palette, the
+ *  menu, a notice). An agent is gone to in its office with its chat up, a team into its office, all the agents out to the city, Settings
+ *  over the town, anything else in the town's windows. */
+function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: (key: string) => void; out: () => void }) {
   const { show } = useTownShown();
-  setTownGo((house, person) => {
+  // An agent gone to before the teams are read (a notice clicked as the app opens) is gone to once they are.
+  const waiting = useRef<string | null>(null);
+  const to = (house: string, person?: { key: string; name: string }) => {
     enter(house);
-    if (person) show(`chat:${person.key}`, person.name);
+    if (person) show(chatOf(person.key), person.name);
+  };
+  setTownGo(to);
+  const toAgent = (key: string) => {
+    if (!houses) return void (waiting.current = key);
+    const people = houses.flatMap((h) => h.people.map((p) => ({ house: h.key, p })));
+    const found = people.find(({ p }) => p.key === key) ?? people.find(({ p }) => p.name === key);
+    if (found) to(found.house, found.p);
+    else show(chatOf(key), labelOf(chatOf(key)));
+  };
+  useEffect(() => {
+    const key = waiting.current;
+    if (!houses || key === null) return;
+    waiting.current = null;
+    toAgent(key);
+  });
+  useGoesOver({
+    agent: toAgent,
+    page: (kind, label) => {
+      const team = opened(kind, 'ws');
+      if (kind === 'preferences') openSettings();
+      else if (team && houses?.some((h) => h.key === team)) enter(team);
+      else show(kind, label);
+    },
+    agents: out,
   });
   return null;
 }

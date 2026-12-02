@@ -3,7 +3,7 @@
 // with (the link page's Open in the Handline app) starts at the second step.
 import { why } from '@handline/app-data';
 import { CircleCheck, Cpu, Monitor, TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { shell } from '#src/shell.ts';
 import { useAction } from '#src/ui/Button.tsx';
 import { ChoiceCards } from '#src/ui/ChoiceCards.tsx';
@@ -80,10 +80,4 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
       ]}
     />
   );
-}
-
-/** A link the app was opened with comes as a navigate to `join`. */
-export function JoinLinks() {
-  useEffect(() => shell()?.onNavigate?.((to) => void (to.screen === 'join' && to.id && joinWithLink(to.id))), []);
-  return null;
 }
