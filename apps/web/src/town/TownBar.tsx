@@ -1,10 +1,12 @@
 // The town's one bar over its picture, the window's own strip: Back and Forward, where the founder is (the city, or an office with its
 // menu), and what that place puts on the right. The place fills the bar's two slots from where it is drawn (InBar), so what it shows
 // there keeps its own state.
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CONTROLS_STRIP } from '#src/layout/windowLayer.tsx';
+import { PALETTE_KEYS } from '#src/palette/Palette.tsx';
+import { openPalette } from '#src/palette/store.ts';
 import { useCanGoBack } from '#src/town/history.ts';
 import { ShapeButton } from '#src/town/List.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -46,6 +48,9 @@ export function TownBar({ children }: { children: ReactNode }) {
         <span ref={setLeft} className="app-no-drag flex min-w-0 items-center gap-1" />
         <span className="flex-1" />
         <span ref={setRight} className="app-no-drag flex items-center gap-1" />
+        <IconButton label={PALETTE_KEYS ? `Search ${PALETTE_KEYS}` : 'Search'} className="app-no-drag" onClick={openPalette}>
+          <Search size={16} />
+        </IconButton>
         <ShapeButton />
       </div>
       <BarSlots.Provider value={{ left, right }}>{children}</BarSlots.Provider>

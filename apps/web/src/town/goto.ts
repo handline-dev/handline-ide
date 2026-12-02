@@ -1,5 +1,5 @@
-// Going straight to a house of the town, and to one of its people, from outside the picture (the top strip's lists): the town on screen
-// says how (Town.tsx), as the app says how a page is brought up (layout/openTab.tsx).
+// Going straight to a house of the town, and to one of its people: the town on screen says how (Town.tsx), as the app says how a page is
+// brought up (layout/openTab.tsx).
 type Go = (house: string, person?: { key: string; name: string }) => void;
 
 let go: Go = () => {};

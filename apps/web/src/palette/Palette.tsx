@@ -1,6 +1,7 @@
 // The command palette: one box that goes to a place or finds what was agreed. Cmd-K on a Mac opens and closes it (elsewhere Ctrl-K is the
-// terminal's kill-line, so it opens from the sidebar's Search row only). Arrows move, Enter opens the row the app's one way: here,
-// Cmd-Enter in a new tab, Option-Enter beside (layout/openTab howOf). It is a dialog, so the tab keys behind it rest.
+// terminal's kill-line, so it opens from the sidebar's Search row and the town's Search button only). Arrows move, Enter opens the row
+// the app's one way: here, Cmd-Enter in a new tab, Option-Enter beside (layout/openTab howOf). It is a dialog, so the tab keys behind it
+// rest.
 import { isPaletteChord, stepRow } from '@handline/app-core';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowLeft, Search } from 'lucide-react';
@@ -33,10 +34,8 @@ function Layer() {
 export function PaletteHost() {
   const open = usePaletteOpen();
   const narrow = useNarrow();
-  // Settings and the town cover the workspace the palette goes about in (and its Search row): the key rests under them.
-  const town = useInTown();
-  const settings = useSettingsOpen();
-  const covered = town || settings;
+  // Settings covers what the palette goes about in: the key rests under it. In Town mode what it opens lands in the town.
+  const covered = useSettingsOpen();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isPaletteChord(e, MAC) || covered) return;
@@ -72,6 +71,8 @@ export function PaletteHost() {
 }
 
 function Panel({ narrow }: { narrow: boolean }) {
+  // In the town everything opens as a town window: no tab or beside to choose.
+  const town = useInTown();
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const { sections, searching } = useSections(query);
@@ -145,8 +146,8 @@ function Panel({ narrow }: { narrow: boolean }) {
       {!narrow && (
         <div className="flex shrink-0 gap-4 border-t border-border px-4 py-2 text-xs text-muted">
           <span>↵ Open</span>
-          <span>{MAC ? '⌘' : 'Ctrl'} ↵ New tab</span>
-          <span>{MAC ? '⌥' : 'Alt'} ↵ Beside</span>
+          {!town && <span>{MAC ? '⌘' : 'Ctrl'} ↵ New tab</span>}
+          {!town && <span>{MAC ? '⌥' : 'Alt'} ↵ Beside</span>}
           <span className="ml-auto">Esc Close</span>
         </div>
       )}
