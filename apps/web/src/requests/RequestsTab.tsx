@@ -22,7 +22,7 @@ import {
   type Picked,
   type RowAim,
 } from '@handline/app-core';
-import { goToTurnOf, showComment } from '#src/tools/TaskTurn.ts';
+import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
 import { isAlert } from '#src/requests/warnings.ts';
 import { showMoreDecided, type useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
@@ -177,9 +177,10 @@ function Requests({ all }: { all: AllRequests }) {
   // A click: a row of the task already beside the list brings its own content into view there, not the task again (requestClick).
   const click = (aim: RowAim, pick: () => void) => {
     const { scroll } = requestClick(shown, aim);
+    if (scroll === null && aim.task !== null) openAtAsk(aim.task, aim.comment);
     pick();
-    if (scroll === 'turn') goToTurnOf(aim.task!);
-    else if (scroll) showComment(scroll.comment);
+    if (scroll === 'turn') goToTurn(aim.task!, 'instant');
+    else if (scroll) showComment(scroll.comment, 'instant');
   };
   const found = showable.findIndex((x) => keyOf(x) === chosenKey);
   // A shown row that left the list (answered, put off) stays shown; until one is chosen, the first.

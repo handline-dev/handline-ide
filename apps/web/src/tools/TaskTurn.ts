@@ -16,6 +16,19 @@ export function goToTurnOf(task: number, type = false) {
   setTimeout(() => window.dispatchEvent(new CustomEvent(GO_TURN, { detail: task })));
 }
 
+/** A request row's mark for the task it opens: the tab opens already at the asking comment, or at the turn when none. */
+export function openAtAsk(task: number, comment?: number) {
+  keptScroll.set(`ask:${task}`, comment ?? 'end');
+}
+
+/** The open tab of `task` taken to a request row's mark at once, with no scroll animation. */
+export function goToAsk(task: number, at: number | 'end') {
+  const box = document.querySelector(`[data-task-scroll="${task}"]`);
+  if (at === 'end' && box?.querySelector('[data-turn-open]')) goToTurn(task, 'instant');
+  else if (at === 'end') box?.scrollTo({ top: box.scrollHeight, behavior: 'instant' });
+  else showComment(at, 'instant');
+}
+
 /** Whether the comment box of `task` was asked to take the keys; asked once. */
 export const takeTyping = (task: number) => typing.delete(task);
 
@@ -43,15 +56,15 @@ export function openTurnRow(t: TaskDetail, me: string): OpenTurn | undefined {
 }
 
 /** The task's open turn row brought into view, in the task's own tab. */
-export function goToTurn(task: number) {
-  document.querySelector(`[data-task-scroll="${task}"] [data-turn-open]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+export function goToTurn(task: number, behavior: ScrollBehavior = 'smooth') {
+  document.querySelector(`[data-task-scroll="${task}"] [data-turn-open]`)?.scrollIntoView({ block: 'center', behavior });
 }
 
 /** Brings a comment into view and marks it for a moment. */
-export function showComment(id: number) {
+export function showComment(id: number, behavior: ScrollBehavior = 'smooth') {
   const el = document.querySelector(`[data-comment="${id}"]`);
   if (!el) return;
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.scrollIntoView({ block: 'center', behavior });
   el.classList.add('ring-2', 'ring-warning');
   setTimeout(() => el.classList.remove('ring-2', 'ring-warning'), 1500);
 }

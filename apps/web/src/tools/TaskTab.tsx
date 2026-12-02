@@ -10,7 +10,7 @@ import { useMe } from '@handline/app-react';
 import { Hourglass, Play } from 'lucide-react';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
 import { look, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
 import { ago } from '#src/format/time.ts';
 import { TaskAlongside } from '#src/tools/TaskAlongside.tsx';
@@ -21,7 +21,8 @@ import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { useDraft } from '#src/chat/drafts.ts';
 import { Fields } from '#src/tools/TaskFields.tsx';
 import { TaskPull } from '#src/tools/TaskPull.tsx';
-import { GO_TURN, goToTurn, openTurnRow, takeTyping, toBottom, type OpenTurn } from '#src/tools/TaskTurn.ts';
+import { openTurnRow, toBottom, type OpenTurn } from '#src/tools/TaskTurn.ts';
+import { useTurnJumps } from '#src/tools/turnJumps.ts';
 import { showHistory } from '#src/tools/TaskDiff.tsx';
 import { CommentBox, type Reply } from '#src/tools/TaskComment.tsx';
 import { ChangeSize } from '#src/tools/TaskCode.tsx';
@@ -37,7 +38,6 @@ import { Page } from '#src/ui/Page.tsx';
 import { Clamped } from '#src/ui/Clamped.tsx';
 import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
-import { keptScroll } from '#src/ui/keptScroll.ts';
 import { useTabState } from '#src/persist/tabState.ts';
 
 const CLOSED = ['done', 'discarded'];
@@ -58,25 +58,7 @@ export function TaskTab({ id }: { id: number }) {
   const [draft, setDraft] = useDraft(`task:${id}`);
   // Opens at the top; only a reference that names the turn (a request-list click's mark) goes there, and a GO_TURN to an open tab again.
   const loaded = !!q.data;
-  // Bumped when Answer in task asks the comment box to take the keys: as the tab opens, or later through GO_TURN.
-  const [typing, setTyping] = useState(() => (takeTyping(id) ? 1 : 0));
-  useEffect(() => {
-    if (!loaded) return;
-    const marked = keptScroll.take(`turn:${id}`);
-    if (!marked) return;
-    const at = setTimeout(() => goToTurn(id), 100);
-    return () => clearTimeout(at);
-  }, [loaded, id]);
-  useEffect(() => {
-    const on = (e: Event) => {
-      if ((e as CustomEvent<number>).detail !== id) return;
-      keptScroll.take(`turn:${id}`);
-      if (takeTyping(id)) setTyping((n) => n + 1);
-      goToTurn(id);
-    };
-    window.addEventListener(GO_TURN, on);
-    return () => window.removeEventListener(GO_TURN, on);
-  }, [id]);
+  const typing = useTurnJumps(loaded, id);
   const t = q.data;
   if (q.isError) return <p className="m-auto text-sm text-danger">T{id} did not load.</p>;
   if (!t) return <TaskLoading id={id} />;
