@@ -769,6 +769,11 @@ export interface TasksMethods {
   task: number;
   /** One of the task's commits by its hex id or a prefix of it (at least 4); not one of them, or more than one: not_found, what commit. */
   commit?: string;
+  /** The files whose diff to send, each by its repo and path as files names them; without it, diff is empty. */
+  files?: {
+    repo: string;
+    path: string;
+  }[];
 }; result: {
     task: number;
     /** Oldest first. */
@@ -800,7 +805,7 @@ export interface TasksMethods {
       /** A binary file counts no lines. */
       binary: boolean;
     }[];
-    /** Unified diff, at most 2 MB: a file that would go past it is left out whole. */
+    /** Unified diff of the files asked for, at most 2 MB: a file that would go past it is left out whole. */
     diff: string;
     truncated: boolean;
     /** The paths of the files left out of diff; they stay in files. */

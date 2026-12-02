@@ -3290,7 +3290,7 @@
   },
   {
    "name": "task.changes",
-   "summary": "What a task changed in code: its commits, found by the task named in their subject's last parenthesis (\"(T9201)\" or \"(T9139, T9140)\", T<n> as a whole token) in the repo of its owner's workspace (every agent's repo when the owner is no agent): on origin/<default branch> (landed) and on any local branch not on it, so every agent's worktree branch is seen. A change that is on two branches (a rebased copy) shows once: the landed copy, else the newest. With `commit`, the files and diff are that commit's; without, the whole task's: one range when the commits follow each other in one repo, else each file's changes from each commit in turn.",
+   "summary": "What a task changed in code: its commits, found by the task named in their subject's last parenthesis (\"(T9201)\" or \"(T9139, T9140)\", T<n> as a whole token) in the repo of its owner's workspace (every agent's repo when the owner is no agent): on origin/<default branch> (landed) and on any local branch not on it, so every agent's worktree branch is seen. A change that is on two branches (a rebased copy) shows once: the landed copy, else the newest. With `commit`, the files and diff are that commit's; without, the whole task's: one range when the commits follow each other in one repo, else each file's changes from each commit in turn. The diff holds only the files asked for in `files`, so a view loads each file's diff when it needs it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -3306,6 +3306,29 @@
      "schema": {
       "type": "string",
       "description": "One of the task's commits by its hex id or a prefix of it (at least 4); not one of them, or more than one: not_found, what commit."
+     }
+    },
+    {
+     "name": "files",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "repo": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "repo",
+        "path"
+       ]
+      },
+      "description": "The files whose diff to send, each by its repo and path as files names them; without it, diff is empty."
      }
     }
    ],
@@ -3425,7 +3448,7 @@
       },
       "diff": {
        "type": "string",
-       "description": "Unified diff, at most 2 MB: a file that would go past it is left out whole."
+       "description": "Unified diff of the files asked for, at most 2 MB: a file that would go past it is left out whole."
       },
       "truncated": {
        "type": "boolean"
