@@ -52,11 +52,12 @@ function Mark({ look }: { look: Look | undefined }) {
 }
 
 /** The last ten first looks, newest first: each its mark, task, title and day, a link to the task. */
-export function Looks({ record }: { record: Rung['record'] }) {
+export function Looks({ record, ok }: { record: Rung['record']; ok?: boolean }) {
   return (
     <ul className="flex flex-col">
       {record
         .slice(-RUN)
+        .filter((x) => ok === undefined || x.ok_first === ok)
         .reverse()
         .map((x) => (
           <LookRow key={x.task} look={x} />
