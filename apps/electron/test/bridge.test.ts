@@ -364,7 +364,7 @@ test('the page asks for the app build and restarts the daemon only from the wind
 
 test('the update notice reads its state and presses its buttons only from the window, with one of the four words', () => {
   const pressed: string[] = [];
-  const view = { phase: 'ready' as const, step: '', fraction: 0, reason: '', version: '', notes: [], downloaded: false };
+  const view = { phase: 'ready' as const, step: '', fraction: 0, reason: '', version: '', notes: [], page: '', downloaded: false };
   const u = new Update(ORIGIN, { view: () => view, act: (w) => void pressed.push(w), details: () => void pressed.push('details') });
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
   assert.deepEqual(u.view(top), { ok: true, ...view });

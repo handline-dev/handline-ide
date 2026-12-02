@@ -66,6 +66,8 @@ export interface ShellUpdate {
   fix?: 'move';
   version: string;
   notes: string[];
+  /** The offered update's release page; absent or '' when the source has none. */
+  page?: string;
   /** The offered update is downloaded: its restart installs it at once. */
   downloaded: boolean;
 }

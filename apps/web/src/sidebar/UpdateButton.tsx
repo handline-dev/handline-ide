@@ -1,7 +1,7 @@
 // The desktop shell's update, its own place in the status bar: a click opens a popover with the version, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core';
-import { ChevronDown, CircleCheck, CircleFadingArrowUp, LoaderCircle, RefreshCw, RotateCw } from 'lucide-react';
+import { ExternalLink, ChevronDown, CircleCheck, CircleFadingArrowUp, LoaderCircle, RefreshCw, RotateCw } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -44,11 +44,24 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
         <CircleCheck size={13} className="shrink-0" />
         Agents keep running through the update
       </p>
-      {u.notes.length > 0 && (
-        <button type="button" onClick={() => setNotes((n) => !n)} className="flex items-center gap-1 self-start text-xs text-accent">
-          {notes ? 'Hide release notes' : 'View release notes'}
-          <ChevronDown size={12} className={notes ? 'rotate-180' : ''} />
-        </button>
+      {/* The release's own page when the source has one; else its notes open here. */}
+      {u.page ? (
+        <a
+          href={u.page}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-1 self-start text-xs text-accent hover:underline"
+        >
+          View release notes
+          <ExternalLink size={12} />
+        </a>
+      ) : (
+        u.notes.length > 0 && (
+          <button type="button" onClick={() => setNotes((n) => !n)} className="flex items-center gap-1 self-start text-xs text-accent">
+            {notes ? 'Hide release notes' : 'View release notes'}
+            <ChevronDown size={12} className={notes ? 'rotate-180' : ''} />
+          </button>
+        )
       )}
       {notes && (
         <ul className="max-h-48 list-disc overflow-y-auto pl-4 text-xs text-muted">

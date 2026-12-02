@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isNewer, misplaced, moveAtStart, notesBetween, parseLatest, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
+import { isNewer, misplaced, moveAtStart, notesBetween, parseLatest, releasePage, SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { leftovers, STAGING, swapBundle } from '#src/swap.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
 
@@ -408,4 +408,10 @@ test('a built app outside Applications moves at start; one in Applications or un
   assert.equal(moveAtStart(true, true, '/private/var/folders/x/AppTranslocation/y/d/Handline.app/Contents/Resources/app.asar'), true);
   assert.equal(moveAtStart(true, true, '/Applications/Handline.app/Contents/Resources/app.asar'), false);
   assert.equal(moveAtStart(false, false, '/Users/x/src/apps/electron'), false);
+});
+
+test('a GitHub release download address gives its release page; any other source gives none', () => {
+  assert.equal(releasePage('https://github.com/o/r/releases/download/mac-nightly'), 'https://github.com/o/r/releases/tag/mac-nightly');
+  assert.equal(releasePage('https://example.org/dl'), '');
+  assert.equal(releasePage('https://github.com/o/r/releases/download/mac-nightly/latest-mac.yml'), '');
 });

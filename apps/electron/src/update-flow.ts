@@ -16,6 +16,8 @@ export interface UpdateView {
   version: string;
   /** What the offered update changes, newest first; empty when the source does not say. */
   notes: string[];
+  /** The offered update's release page, '' when the source has none. */
+  page: string;
   /** The offered update is downloaded: its restart installs it at once. */
   downloaded: boolean;
 }
@@ -38,7 +40,7 @@ export const RETRY_MS = 10 * 60_000;
 export const RETRY_MAX_MS = 60 * 60_000;
 
 export class UpdateFlow {
-  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', notes: [], downloaded: false };
+  view: UpdateView = { phase: 'idle', step: '', fraction: 0, reason: '', version: '', notes: [], page: '', downloaded: false };
   /** The version a ready (or put-off) update installs, '' when none is or the updater does not say. */
   readyVersion = '';
   private gotVersion = '';
@@ -71,10 +73,13 @@ export class UpdateFlow {
     this.listeners.push(f);
   }
   /** The offer stays on the view while it is being installed or failed, so what it changes can still be read. */
-  private set(view: Omit<UpdateView, 'version' | 'notes' | 'downloaded'>): void {
+  private set(view: Omit<UpdateView, 'version' | 'notes' | 'page' | 'downloaded'>): void {
     this.cancelRetry();
     if (view.phase !== 'ready' && view.phase !== 'later') this.readyVersion = '';
-    const offer = view.phase === 'idle' ? { version: '', notes: [] } : { version: this.view.version, notes: this.view.notes };
+    const offer =
+      view.phase === 'idle'
+        ? { version: '', notes: [], page: '' }
+        : { version: this.view.version, notes: this.view.notes, page: this.view.page };
     const next = { ...offer, ...view };
     this.view = { ...next, downloaded: this.got(next.version) };
     for (const f of this.listeners) f();
@@ -104,12 +109,12 @@ export class UpdateFlow {
     this.set({ phase: 'preparing', step, fraction, reason: '' });
   }
   /** The update can be installed: the restart button runs `restart`, which installs `version`; `notes` say what it changes. */
-  ready(restart: () => void, version = '', notes: string[] = []): void {
+  ready(restart: () => void, version = '', notes: string[] = [], page = ''): void {
     if (version && version === this.skipped) return this.idle();
     this.failures = 0;
     this.restartFn = restart;
     this.readyVersion = version;
-    this.view = { ...this.view, version, notes };
+    this.view = { ...this.view, version, notes, page };
     this.set({ phase: 'ready', step: '', fraction: 0, reason: '' });
   }
   /** Try again runs `retry`. The timer runs `again`, `retry` by default: a source whose Try again restarts the app gives one that only checks again. */

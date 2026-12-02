@@ -182,7 +182,7 @@ export class SelfUpdater implements PkgUpdater {
       /* a release from before the notes, or offline between the two reads */
     }
     if (this.going) return; // pressed while the notes were read: the install's own view stands
-    this.flow.ready(() => void this.install(latest), latest.version, notes);
+    this.flow.ready(() => void this.install(latest), latest.version, notes, releasePage(this.base()));
   }
 
   private move(): void {
@@ -262,3 +262,7 @@ export class SelfUpdater implements PkgUpdater {
     }
   }
 }
+
+/** A GitHub release's page from its download address (…/releases/download/<tag> → …/releases/tag/<tag>); '' for any other source. */
+export const releasePage = (base: string): string =>
+  /\/releases\/download\/[^/]+$/.test(base) ? base.replace('/releases/download/', '/releases/tag/') : '';
