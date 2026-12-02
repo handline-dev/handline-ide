@@ -1,15 +1,18 @@
-// The city drawn as the offices are (street.ts builds it, live.ts draws it), smaller than an office. The wheel, the corner
-// buttons and M zoom it between the whole town in the pane and the close-up, where the view follows the founder (camera.tsx). Each
-// building has its name on its sign and its counts beside it (Signs.tsx); a click on one walks the founder to its door, which opens, and
-// in, as walking up into a door does; a click on the street walks there. A double click, and any click with the whole town in view, stand
-// the founder at that door at once. Coming back out of a building, the founder steps out of its open
-// door, which shuts behind it. The building site is gone to as a building is; arriving there opens the form that adds a workspace.
+// The city drawn as the offices are (street.ts builds it, live.ts draws it). The wheel, the corner buttons and M zoom between the whole
+// town and the close-up, which follows the founder (camera.tsx). A click on a building walks the founder to its door and in, as walking
+// up into it does; a click on the street walks there; a double click, or any click with the whole town in view, stands it at the door
+// at once. The founder steps back out of the door it went in by. The building site opens the form that adds a workspace; the town's own
+// places (places.ts) open Settings, Usage, the mail, the queue, the notice board or Help, and one waiting in the queue what it waits for.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { afterModals } from '#src/ui/backCloses.ts';
 import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.tsx';
-import { SITE, type City } from '#src/town/city.ts';
+import { HQ, SITE, type City } from '#src/town/city.ts';
+import { labelOf } from '#src/layout/kinds.tsx';
+import { isPlace, usePlaces } from '#src/town/places.ts';
+import { Queue } from '#src/town/Queue.tsx';
+import { useTownShown } from '#src/town/Windows.tsx';
 import { CityControls } from '#src/town/CityControls.tsx';
 import { useCity } from '#src/town/cityPicture.ts';
 import { CityCanvas } from '#src/town/CityCanvas.tsx';
@@ -57,7 +60,9 @@ export function CityView({
   /** A new team was made at the building site: its name. */
   onMade: (name: string) => void;
 }) {
-  const town = useCity(city, cars);
+  const townPlaces = usePlaces();
+  const { show } = useTownShown();
+  const town = useCity(city, cars, townPlaces.live);
   // The camera stands across from the founder: drawn from where it stands now, from by the door before the founder is out.
   const [eye, setEye] = useState<number | null>(null);
   const drawn = town.at(eye ?? town.start);
@@ -77,12 +82,25 @@ export function CityView({
     live.current = next;
     setSwing(next);
   };
-  const goIn = (key: string) => onEnter(key);
+  // The place last used by walking up into it: it opens once, until the founder has stepped away from it.
+  const used = useRef<string | null>(null);
+  /** What a place opens, once while the founder stays at it. */
+  const openOnce = (key: string) => {
+    if (used.current === key) return;
+    used.current = key;
+    townPlaces.open(key, show);
+  };
+  /** In through a door: into its office; at a place, what it opens, and back out of its door. */
+  const goIn = (f: Founder, d: Door) => {
+    if (!isPlace(d.key)) return onEnter(d.key);
+    openOnce(d.key);
+    f.go(d.out);
+  };
   /** Through an open door: in at once from its doorstep, else walking into the doorway first. */
   const walkIn = (f: Founder, d: Door) => {
     const me = f.get();
-    if (!me || me.at[1] - d.front < DOORSTEP) goIn(d.key);
-    else f.go(d.in, () => goIn(d.key));
+    if (!me || me.at[1] - d.front < DOORSTEP) goIn(f, d);
+    else f.go(d.in, () => goIn(f, d));
   };
   /** At a door: it opens, and the founder goes in once it is open. Another door swinging snaps shut. */
   const enter = (f: Founder, d: Door) => {
@@ -91,12 +109,25 @@ export function CityView({
     else if (s?.key !== d.key || s.way === 'shut') swingTo({ key: d.key, way: 'open', from: f.get()?.at });
   };
   const founder = useWalker(walk, 'city', (at, [, dz], f) => {
-    const door = dz < 0 && drawn.doors.find((d) => atDoor(d, at));
-    if (door) enter(f, door);
+    if (dz >= 0) return;
+    const door = drawn.doors.find((d) => atDoor(d, at));
+    if (door && !(isPlace(door.key) && used.current === door.key)) enter(f, door);
+    const stop = drawn.stops.find((d) => d.key !== SITE && atDoor(d, at));
+    if (stop) openOnce(stop.key);
   });
+  // Away from the place it used, the founder may use it again.
+  useEffect(
+    () =>
+      founder.subscribe(() => {
+        const me = founder.get();
+        const at = [...drawn.doors, ...drawn.stops].find((d) => d.key === used.current);
+        if (!me || !at || !atDoor(at, me.at)) used.current = null;
+      }),
+    [founder, drawn],
+  );
   const now = useFounder(founder, (me) => (me ? town.eyeOf(me.at[0]) : town.start));
   if (now !== eye) setEye(now);
-  const { camera, level, scale, can, whole } = useCamera(founder, walk, [drawn.w, drawn.h], [pw, ph]);
+  const { camera, level, scale, can, whole } = useCamera(founder, walk, [drawn.w, drawn.h], [pw, ph], drawn.shape);
   useWheelZoom(pane, camera);
   useCityKeys({ find: openPalette, toggle: () => can && camera.toggle() });
   const swung = drawn.doors.find((d) => d.key === swing?.key);
@@ -122,7 +153,11 @@ export function CityView({
   };
   if (pw === 0) return <div ref={setPane} className="min-h-0 flex-1" />;
   /** What arriving before a building does: its door opens and the founder goes in; at the building site, the form that adds a team. */
-  const arrive = (d: Door) => (d.key === SITE ? addTeam() : enter(founder, d));
+  const arrive = (d: Door) => {
+    if (d.key === SITE) addTeam();
+    else if (drawn.stops.some((s) => s.key === d.key)) townPlaces.open(d.key, show);
+    else enter(founder, d);
+  };
   /** To a building with no walk: the founder stands at its door. */
   const rush = (d: Door) => {
     founder.put(d.at);
@@ -132,7 +167,8 @@ export function CityView({
     if (twice || whole) return rush(d);
     founder.go(d.at, () => arrive(d));
   };
-  const places = drawn.site ? [...drawn.doors, drawn.site] : drawn.doors;
+  const places = [...drawn.doors, ...drawn.stops];
+  const hq = drawn.doors.find((d) => d.key === HQ);
   return (
     <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden">
       <Placed camera={camera}>
@@ -175,13 +211,32 @@ export function CityView({
               founder.go(walk.toFloor((e.clientX - r.left) / scale, (e.clientY - r.top) / scale));
             }}
           />
-          <Signs doors={places} signs={{ ...signs, [SITE]: SITE_SIGN }} boxes={drawn.boxes} scale={scale} onPick={pick} />
+          <Signs
+            doors={places}
+            signs={{ ...signs, ...townPlaces.signs, [SITE]: SITE_SIGN }}
+            boxes={drawn.boxes}
+            scale={scale}
+            onPick={pick}
+          />
           {scale < 1 ? (
             <YouTag founder={founder} ground={walk} scale={scale} />
           ) : (
             <FounderName founder={founder} ground={walk} text="You" />
           )}
         </svg>
+        {hq && (
+          <Queue
+            hq={hq}
+            queue={townPlaces.queue}
+            ground={walk}
+            cover={town.cover}
+            fresh={drawn}
+            w={drawn.w}
+            h={drawn.h}
+            scale={scale}
+            onOpen={(opens) => show(opens, labelOf(opens))}
+          />
+        )}
         <FounderFigure founder={founder} ground={walk} cover={town.cover} fresh={drawn} w={drawn.w} h={drawn.h} scale={scale} />
         <MyLook founder={founder} ground={walk} scale={scale} />
       </Placed>

@@ -138,6 +138,8 @@ export const HIRE_DESK = 'desk:hire';
 export const papersOf = (desk: string) => `papers:${desk.slice('desk:'.length)}`;
 /** The tag of a working agent's screen, whose picture moves (monitors.tsx). */
 export const screenOf = (key: string) => `screen:${key}`;
+/** The tag of the board inside a team's door: a click there shows the team's page. */
+export const TEAM_BOARD = 'board:team';
 /** The tag of the door the founder comes in and goes out by; a building's in the city is `door:<its key>`. */
 export const DOOR = 'door';
 export const FRONT_PART = 'wall:front';
@@ -154,6 +156,24 @@ export function paperDesk(put: Put, x: number, z: number, tag: string, n: number
     const y = F.DESK_TOP + k * SHEET_T;
     put([x + 0.57 + dx, y, z - 0.37 + dz], [x + 0.7 + dx, y + SHEET_T, z - 0.2 + dz], 'paper', { tag: papersOf(tag) });
   }
+}
+
+/** A team's board just inside its `door`, right of it, before the front wall's `floor`, facing out: two posts and a cork panel with papers
+ *  pinned on it, on short legs. Who reads it stands behind it (people.ts). */
+export function teamBoard(put: Put, door: number, floor: number) {
+  const [x0, x1, z] = [door + DOOR_W + 0.08, door + DOOR_W + 0.58, floor - 0.3];
+  const post = { colour: [92, 84, 76] as [number, number, number], tag: TEAM_BOARD, part: TEAM_BOARD };
+  for (const x of [x0, x1 - 0.04]) put([x, 0, z - 0.03], [x + 0.04, 0.95, z + 0.03], 'thing', { ...post, solid: true });
+  put([x0, 0.4, z], [x1, 0.9, z + 0.04], 'thing', { colour: [176, 132, 88], tag: TEAM_BOARD, part: TEAM_BOARD });
+  const papers: [number, number, [number, number, number]][] = [
+    [0.05, 0.68, [250, 250, 244]],
+    [0.2, 0.72, [252, 236, 140]],
+    [0.34, 0.65, [190, 220, 250]],
+    [0.1, 0.48, [252, 236, 140]],
+    [0.27, 0.46, [250, 250, 244]],
+  ];
+  for (const [dx, y, colour] of papers)
+    put([x0 + dx, y, z + 0.04], [x0 + dx + 0.12, y + 0.15, z + 0.05], 'paper', { colour, tag: TEAM_BOARD });
 }
 
 /** Whose screens are lit: working, or waiting for the founder. */
@@ -220,6 +240,7 @@ export function roomOf(house: House, cols: number, fit = { w: 0, d: 0 }, dark: R
   F.screen(put, mine.x + 0.17, mine.z - 0.2, F.DESK_TOP, false);
   F.keyboard(put, mine.x + 0.22, mine.z - 0.08, F.DESK_TOP);
   F.chair(put, mine.x + 0.225, mine.z + 0.3, MY_CHAIR);
+  if (!hq) teamBoard(put, door, d - FRONT);
 
   // The rest room: rows of pairs of sofas, a rug and a coffee table before each pair, SEATS to a pair; a coffee corner on its back wall.
   for (let r = 0; r < sofaRows; r++)

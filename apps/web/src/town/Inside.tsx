@@ -5,6 +5,7 @@
 // layout.ts). Targets.tsx lays these over the picture; Marks.tsx. The working agents' screens move (monitors.tsx). The door opens when walked
 // into or clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { workspaceOf } from '#src/layout/kinds.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
@@ -32,6 +33,9 @@ import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
 import { FloorCursor, FrontWall, Leaning, Picture, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
+
+/** What a team's board opens: its page. The HQ has none. */
+const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
 
 /** How much closer an example office is shown while something in it is lit. */
 const FOCUS = 2.2;
@@ -231,7 +235,7 @@ export function Inside({
         {!demo && (
           <NearWindow
             founder={founder}
-            things={thingsOf(drawn.cast, house.people, DESK, squareOf(drawn.ground))}
+            things={thingsOf(drawn.cast, house.people, DESK, squareOf(drawn.ground), teamOf(house))}
             rows={figuresOf(drawn.stage.people)}
             sought={sought}
           />

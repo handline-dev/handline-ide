@@ -27,6 +27,7 @@ import {
   SOFA_ROW,
   SQUARE,
   sq,
+  teamBoard,
   toEdge,
   WALL_H,
   WALL_T as T,
@@ -211,14 +212,15 @@ export function desks(
   F.chair(put, hire.x + 0.225, hire.z + 0.3, HIRE_DESK);
 }
 
-/** The founder's desk ahead of the `door`, its left square the door's, three squares before the front wall's `floor`; whoever is starting
- *  stands beside it, one on each side, a row further back for every two more. */
+/** The founder's desk ahead of the `door`, its left square the door's, three squares before the front wall's `floor`, and the team's board
+ *  inside the door; whoever is starting stands beside the desk, one on each side, a row further back for every two more. */
 export function founderDesk(put: Put, places: Place[], people: Person[], at: { door: number; floor: number; decisions: number }) {
   const mine = { x: at.door + DOOR_W / 2 - CHAIR_MID / 2, z: at.floor - sq(3) };
   paperDesk(put, mine.x, mine.z, MY_DESK, at.decisions);
   F.screen(put, mine.x + 0.17, mine.z - 0.2, F.DESK_TOP, false);
   F.keyboard(put, mine.x + 0.22, mine.z - 0.08, F.DESK_TOP);
   F.chair(put, mine.x + 0.225, mine.z + 0.3, MY_CHAIR);
+  teamBoard(put, at.door, at.floor);
   const stand = [mine.x - sq(0.5), mine.x + sq(2.5)];
   people
     .filter((p) => placeOf(p) === 'door')

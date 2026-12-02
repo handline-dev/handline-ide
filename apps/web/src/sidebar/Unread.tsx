@@ -35,16 +35,7 @@ export function UnreadButton() {
 /** The unread view: the agents that wrote to the founder, newest first, as workspace/agent; one read here stays until the view is
  * left. Esc, like a second click, goes back. */
 export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: string; onSelect: (name: string) => void }) {
-  const agents = useAgents().data?.agents ?? [];
   const { change } = useNav();
-  const nameOf = useNameOf();
-  const names = new Map(byWorkspace(useDirectory(), agents).flatMap((g) => g.agents.map((a) => [a.key, g.workspace?.name] as const)));
-  // Every agent shown since the view opened, so reading one does not take its row away.
-  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
-  const list = unreadAgents(agents, kept);
-  // Set while rendering (it adjusts state, no effect): a row once listed is kept.
-  const fresh = list.filter((a) => !kept.has(a.key));
-  if (fresh.length) setKept(new Set([...kept, ...fresh.map((a) => a.key)]));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -55,6 +46,21 @@ export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [change]);
+  return <UnreadRows selected={(key) => markOf(shown, here, key)} onSelect={onSelect} />;
+}
+
+/** The agents that wrote to the founder unread, newest first, as workspace/agent: the unread view's rows, and the Unread tab's (the town's
+ *  mailbox). One read here stays until the list is left. */
+export function UnreadRows({ selected, onSelect }: { selected?: (key: string) => boolean | 'other'; onSelect: (name: string) => void }) {
+  const agents = useAgents().data?.agents ?? [];
+  const nameOf = useNameOf();
+  const names = new Map(byWorkspace(useDirectory(), agents).flatMap((g) => g.agents.map((a) => [a.key, g.workspace?.name] as const)));
+  // Every agent shown since the list opened, so reading one does not take its row away.
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
+  const list = unreadAgents(agents, kept);
+  // Set while rendering (it adjusts state, no effect): a row once listed is kept.
+  const fresh = list.filter((a) => !kept.has(a.key));
+  if (fresh.length) setKept(new Set([...kept, ...fresh.map((a) => a.key)]));
   if (!list.length) return <p className="px-2 py-1 text-sm text-muted">No unread messages</p>;
   return (
     <div className="flex flex-col gap-0.5">
@@ -64,7 +70,7 @@ export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: 
           opens={chatOf(a.key)}
           title={names.get(a.key) ? `${names.get(a.key)}/${nameOf(a.key)}` : nameOf(a.key)}
           icon={<ActivityIcon act={activityOf(a)} />}
-          selected={markOf(shown, here, a.key)}
+          selected={selected?.(a.key) ?? false}
           onShow={() => onSelect(a.key)}
           note={holdLine(a) ? <Linked text={holdLine(a)!} /> : noteOf(a)}
           unread={a.founder_unread ?? 0}

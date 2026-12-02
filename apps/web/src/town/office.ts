@@ -53,15 +53,15 @@ export type Drawn = {
   cover: Cover;
 };
 
-/** What a drawing shows: its decisions, each person's name and state, and whose screen stays dark, so a poll that changes nothing draws
- *  nothing. */
+/** What a drawing shows: its decisions, each person's name and state and whether it has mail for the founder, and whose screen stays
+ *  dark, so a poll that changes nothing draws nothing. */
 const sigOf = (house: House, dark: string, density: Density, layout: number) =>
   [
     house.key,
     density,
     layout,
     house.decisions.length,
-    ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}`),
+    ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}`),
     dark,
   ].join(' ');
 

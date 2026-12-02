@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentView, PendingRequest, Workspace } from '@handline/client';
 import { townOf } from '#src/town/model.ts';
+import { queueOf } from '#src/town/places.ts';
 
 const agent = (key: string, name: string, workspace: string, state = 'idle') =>
   ({ key, name, workspace, state, status: null, task: null, doing: null }) as unknown as AgentView;
@@ -91,5 +92,18 @@ describe('townOf', () => {
       ['c', 'resting'],
       ['d', 'resting'],
     ]);
+  });
+});
+
+describe('queueOf', () => {
+  it('lines up each agent asking the founder once, in the order of its first request, opening that request', () => {
+    const agents = [agent('a1', 'lead', 'w1'), agent('a2', 'ui', 'w1')];
+    const q = queueOf([ask(5, 'ui'), ask(6, 'a1'), ask(7, 'a2'), ask(8, null), ask(9, 'gone')], agents);
+    expect(q.map((w) => [w.name, w.opens])).toEqual([
+      ['ui', 'task:5'],
+      ['lead', 'task:6'],
+    ]);
+    // Teammates are drawn as different people.
+    expect(q[0].row).not.toBe(q[1].row);
   });
 });

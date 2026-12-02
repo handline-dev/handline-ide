@@ -9,7 +9,7 @@ import type { Door } from '#src/town/moves.ts';
 import { lineUp } from '#src/town/names.ts';
 import { touches, type Drawn } from '#src/town/office.ts';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
-import { BUBBLE, walkColumn, type Cast, type Figure } from '#src/town/people.ts';
+import { BUBBLE, MAIL_BUBBLE, walkColumn, type Cast, type Figure } from '#src/town/people.ts';
 import { PEOPLE_SHEET, SHEET } from '#src/town/sheet.ts';
 import { outlineDots } from '#src/town/outline.ts';
 import { boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
@@ -107,12 +107,23 @@ function figureSprite({ person, box, col, row, cut, rule }: Figure, cheer?: numb
   };
 }
 
-/** The bubbles over those waiting for the founder, once they sit. */
+/** The bubbles over those waiting for the founder and those with mail for them, once they sit. */
 export function Bubbles({ drawn, crowd }: { drawn: Drawn; crowd: Crowd }) {
   const movers = useMovers(crowd);
   return drawn.cast.bubbles
     .filter((b) => !movers.has(b.key))
-    .map((b) => <image key={b.key} href={BUBBLE} x={b.x} y={b.y} width={b.w} height={b.h} style={PIXEL} className="pointer-events-none" />);
+    .map((b) => (
+      <image
+        key={b.key}
+        href={b.mail ? MAIL_BUBBLE : BUBBLE}
+        x={b.x}
+        y={b.y}
+        width={b.w}
+        height={b.h}
+        style={PIXEL}
+        className="pointer-events-none"
+      />
+    ));
 }
 
 /** Whether anyone, the founder or a person walking, reaches into the front wall, which then goes see-through. */

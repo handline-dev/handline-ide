@@ -63,7 +63,7 @@ export function Signs({
     const [s, house, box] = [signs[d.key], boxes.get(`house:${d.key}`), boxes.get(`sign:${d.key}`)];
     if (!s || !house || !box) return [];
     const [roof, marks] = [boxes.get(`eave:${d.key}`)?.y, marksOf(s).map((m) => m.text)];
-    return [{ key: d.key, box, room: house.w, row: d.front, roof, name: s.name, short: s.short, sub: s.sub, marks }];
+    return [{ key: d.key, box, room: house.w, row: d.row ?? d.front, roof, name: s.name, short: s.short, sub: s.sub, marks }];
   });
   const plates = new Map(platesOf(posts, scale, measure).map((p) => [p.key, p]));
   return doors.map((d) => {

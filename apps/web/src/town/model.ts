@@ -36,6 +36,8 @@ export type Person = {
   effort?: string | null;
   ctx?: number | null;
   motion?: Motion | null;
+  /** How many of its messages to the founder are unread. */
+  unread?: number;
 };
 export type Decision = { id: string; task: number | null; title: string; agent: string | null; house: string | null };
 /** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */
@@ -75,6 +77,7 @@ const personOf = (a: AgentView, now: number, team: string): Person => ({
   effort: a.effort ?? null,
   ctx: a.ctx_pct ?? null,
   motion: motionOf(townActivity(a), a.doing?.text, backgroundWork(a)),
+  unread: a.founder_unread ?? 0,
 });
 
 /** The town from workspaces.list, agents.list and the founder's turn, at `now`. A request whose agent is in no house is only in the

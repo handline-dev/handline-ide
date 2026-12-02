@@ -1,5 +1,5 @@
 // What the nearby window shows (NearWindow.tsx): the thing the founder has stopped beside in an office, a person (its chat), the papers
-// on a desk (its tasks) or the founder's own desk (the decisions). Never chosen while walking; kept while the founder is still close to
+// on a desk (its tasks), the founder's own desk (the decisions) or the team's board inside the door (its page). Never chosen while walking; kept while the founder is still close to
 // it, so the window does not blink while it turns or takes a step; gone once it walks off.
 import type { Person } from '#src/town/model.ts';
 import { freeAt, nearestTile, type Floor, type Spot } from '#src/town/walk.ts';
@@ -46,12 +46,14 @@ export const squareOf =
 type Placed = { person: Person; at: Spot; right?: Spot };
 
 /** The things of an office drawn as `cast` to stand beside: each person at its desk and where it sits elsewhere (its chat), the papers on
- *  each desk (its tasks) and the founder's desk (`desk`); `people` the newest of them. `onto`: the square a walk to a spot stops on. */
+ *  each desk (its tasks), the founder's desk (`desk`) and the team's board (`team`, its page); `people` the newest of them. `onto`: the
+ *  square a walk to a spot stops on. */
 export function thingsOf(
-  cast: { desks: Placed[]; spots: Placed[]; papers: Placed[]; mine?: { seat: Spot } },
+  cast: { desks: Placed[]; spots: Placed[]; papers: Placed[]; mine?: { seat: Spot }; board?: { at: Spot } },
   people: Person[],
   desk: { opens: string; title: string },
   onto: (at: Spot) => Spot = (at) => at,
+  team?: { opens: string; title: string },
 ): Near[] {
   const chat =
     (where: string) =>
@@ -70,5 +72,6 @@ export function thingsOf(
       title: `Tasks · ${s.person.name}`,
     })),
     ...(cast.mine ? [{ key: 'mine', at: cast.mine.seat, ...desk }] : []),
+    ...(cast.board && team ? [{ key: 'board', at: onto(cast.board.at), ...team }] : []),
   ];
 }

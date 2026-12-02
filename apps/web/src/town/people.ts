@@ -4,7 +4,7 @@
 // prompt cache still live turns its chair to us with a mug, and once the cache runs out sits on a sofa; one starting walks in at the door on a small shadow. Whatever of the room stands nearer than a person (its chair,
 // a sofa's arm) hides it (cover.ts). Each person is one of the sheet's people, teammates different ones while there are enough.
 import type { Person } from '#src/town/model.ts';
-import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, SEAT_Z, SQUARE, type Room } from '#src/town/room.ts';
+import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, SEAT_Z, SQUARE, TEAM_BOARD, type Room } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { Vector3 } from 'three';
 import { PERSON_PX } from '#src/town/view.ts';
@@ -14,6 +14,8 @@ import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/pixelView.ts';
 
 export const BUBBLE = `${import.meta.env.BASE_URL}town/bubble.png`;
+/** The same bubble in blue with three dots: one with messages to the founder unread. */
+export const MAIL_BUBBLE = `${import.meta.env.BASE_URL}town/mail.png`;
 export const BUBBLE_PX = 19;
 /** The walking sheet, public/town/people-walk.png: a row per person, in the order of the sitting sheet, and nine columns: down, up and
  *  left, each standing, left foot, right foot (right is left mirrored). Every cell keeps one empty row under the feet. */
@@ -70,7 +72,8 @@ export type Head = { key: string; x: number; y: number };
 export type Cast = {
   figures: Figure[];
   heads: Head[];
-  bubbles: (Box & { key: string })[];
+  /** Over one waiting for the founder at its desk, or, `mail`, one that wrote to the founder unread. */
+  bubbles: (Box & { key: string; mail?: boolean })[];
   spots: Spot[];
   desks: Spot[];
   /** The stacks of papers on agents' desks: their queued tasks. */
@@ -82,6 +85,8 @@ export type Cast = {
   mine?: Box & { name: [number, number]; at: [number, number]; seat: [number, number] };
   /** The empty desk where the founder hires the next agent, with where its label goes. */
   hire?: Box & { name: [number, number]; at: [number, number] };
+  /** In a team's office, its board inside the door (its page), with where the founder stands to read it. */
+  board?: Box & { at: [number, number] };
   /** In the HQ, the dotted figure where the next agent hired would stand: its sheet cell in `cell`, its figure in the box. */
   join?: Box & { cell: Box; row: number; at: [number, number] };
 };
@@ -129,6 +134,12 @@ export function castOf(frame: Seen, room: Room): Cast {
     return top && paper && paper.from[0] + paper.to[0] < top.from[0] + top.to[0] ? 'left' : 'right';
   };
 
+  /** The bubble over the head seen at `seen`: of one waiting for the founder (at its desk, `waits`), else of one with mail for them. */
+  const bubble = (p: Person, seen: Box, waits = false) => {
+    const mail = !(waits && p.activity === 'you') && !!p.unread;
+    if ((waits && p.activity === 'you') || mail)
+      cast.bubbles.push({ key: p.key, x: seen.x + seen.w - 8, y: seen.y - 6, w: BUBBLE_PX, h: BUBBLE_PX, mail });
+  };
   for (const place of [...room.places].sort((a, b) => a.z - b.z)) {
     const p = place.person;
     const row = rows.get(p.key) ?? 0;
@@ -145,6 +156,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       const [fx, fy] = frame.toPixel(place.x, CHAIR_SEAT, place.z + 0.1);
       const seen = draw('sit_mug', fx, fy, byRow(frame.toPixel, depthOf, [place.x, place.z + 0.1], 0.05));
       cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') });
+      bubble(p, seen);
       // Behind its desk, facing us: the name over its head, clear of the desk.
       const x = seen.x + seen.w / 2;
       cast.names.push(place.down ? { person: p, x, y: seen.y - NAME_OVER, up: true } : { person: p, x, y: seen.y + seen.h + 1 });
@@ -163,7 +175,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       // Seen from behind, its legs are under the desk: nothing of it shows below its seat, between the chair's legs.
       const figure = cast.figures.at(-1);
       if (figure) figure.cut = frame.toPixel(place.x, CHAIR_SEAT_UNDER, place.z + 0.08)[1];
-      if (p.activity === 'you') cast.bubbles.push({ key: p.key, x: seen.x + seen.w - 8, y: seen.y - 6, w: BUBBLE_PX, h: BUBBLE_PX });
+      bubble(p, seen, true);
       cast.names.push({ person: p, x: chair.x + chair.w / 2, y: chair.y + chair.h + 1 });
       continue;
     }
@@ -182,6 +194,7 @@ export function castOf(frame: Seen, room: Room): Cast {
         ? { at: [place.x, place.z + 0.55], face: 'up' }
         : { at: [place.x - CHAIR_MID, place.z], right: [place.x + CHAIR_MID, place.z] }),
     });
+    bubble(p, seen);
     cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
   }
   for (const person of room.people) {
@@ -200,6 +213,13 @@ export function castOf(frame: Seen, room: Room): Cast {
     const tall = TALL.walk_down[JOIN_ROW] * SCALE;
     const [left, right] = JOIN_SPAN.map((c) => cell.x + c * SCALE);
     cast.join = { x: left, y: fy - tall, w: right - left, h: tall, cell, row: JOIN_ROW, at: [x - CHAIR_MID, z] };
+  }
+  // The team's board is read from just behind it, in the room.
+  const board = boxAt(TEAM_BOARD);
+  const posts = room.blocks.filter((b) => b.tag === TEAM_BOARD);
+  if (board && posts.length) {
+    const [x0, x1] = [Math.min(...posts.map((b) => b.from[0])), Math.max(...posts.map((b) => b.to[0]))];
+    cast.board = { ...board, at: [(x0 + x1) / 2, Math.min(...posts.map((b) => b.from[2])) - SQUARE] };
   }
   // The founder's desk opens their decisions whether its papers or the desk itself is clicked.
   const mine = union(union(boxAt(MY_DESK), boxAt(MY_CHAIR)), boxAt(papersOf(MY_DESK)));

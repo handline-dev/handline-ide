@@ -245,7 +245,7 @@ function Line({
 
 /** Where a row opens: its task; for a daemon warning, the account, the chat or the settings it is about; else the asking agent's
  * chat, or Requests; a step-down offer, its agent's settings. Null for the disk warning, which opens Settings. */
-function turnOpens(p: PendingRequest, asker?: string | null): string | null {
+export function turnOpens(p: PendingRequest, asker?: string | null): string | null {
   const w = p.warning;
   if (p.task !== null) return taskOf(p.task);
   // A proposal is answered in the chat of the agent that asked, where its card waits; one the daemon made opens on its own.
