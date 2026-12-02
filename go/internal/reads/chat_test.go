@@ -821,7 +821,15 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	ins(10, "sys", bob, "say")     // the board's own: never
 	ins(11, bob, temp, "say")      // to its own temp: not in bob's chat
 	ins(12, temp, bob, "task")     // a task its temp hands back: not in bob's chat
-	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 3), (1, 7), (1, 12)")
+	ins(13, bob, amy, "task")      // the brief of a task bob opened, unsent: listed
+	ins(14, amy, bob, "task")      // the brief of a task amy opened, unsent: not in bob's chat
+	ins(15, "p1", bob, "say")      // the person's word taken back: not listed
+	ins(16, bob, amy, "say")       // bob's word taken back: not listed
+	ins(17, bob, amy, "task")      // the brief of a task bob opened, moved before delivery: not listed
+	ins(18, bob, "a9", "task")     // its resend to the new owner: listed
+	run(t, e, "UPDATE requests SET state = 'withdrawn' WHERE id IN (13, 14, 15, 16, 17)")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 't', ?, ?, 1), (3, 't', ?, ?, 1), (4, 't', 'a9', ?, 1)", amy, bob, bob, amy, bob)
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 3), (1, 7), (1, 12), (2, 13), (3, 14), (4, 17), (4, 18)")
 	run(t, e, `INSERT INTO events(ts, agent, kind, payload, dedup_key) VALUES(4, 'p1', 'proposal_outcome', '{"proposal": 1, "request": 4}', 'proposal_outcome:4')`)
 	got, err := e.chatMessages(nil, map[string]any{"agent": bob})
 	if err != nil {
@@ -831,10 +839,10 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	for _, m := range got.(map[string]any)["messages"].([]any) {
 		ids = append(ids, m.(map[string]any)["id"].(int64))
 	}
-	if fmt.Sprint(ids) != "[9 7 5 2 1]" {
+	if fmt.Sprint(ids) != "[18 13 9 7 5 2 1]" {
 		t.Fatalf("bob's chat lists %v", ids)
 	}
-	for id := int64(1); id <= 12; id++ {
+	for id := int64(1); id <= 18; id++ {
 		listed, err := e.ChatLists(id, bob)
 		if err != nil || listed != slices.Contains(ids, id) {
 			t.Errorf("ChatLists(%d) = %v (%v), the page says %v", id, listed, err, slices.Contains(ids, id))
@@ -842,6 +850,12 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	}
 	if found, err := e.locateMessage(6, bob); err != nil || found.kind != "chat" || found.agent != amy {
 		t.Fatalf("amy's word to bob is found in amy's chat: %+v %v", found, err)
+	}
+	if found, err := e.locateMessage(14, bob); err != nil || found.kind != "chat" || found.agent != amy {
+		t.Fatalf("the unsent brief amy wrote is found in amy's chat: %+v %v", found, err)
+	}
+	if found, err := e.locateMessage(15, bob); err != nil || found.kind != "alone" {
+		t.Fatalf("a word taken back is in no chat: %+v %v", found, err)
 	}
 	if found, err := e.locateMessage(10, bob); err != nil || found.kind != "alone" {
 		t.Fatalf("the board's word is in no chat: %+v %v", found, err)
@@ -858,7 +872,7 @@ func TestAnAgentsChatListsByOneRule(t *testing.T) {
 	for _, m := range got.(map[string]any)["messages"].([]any) {
 		where[m.(map[string]any)["id"].(int64)] = m.(map[string]any)["agent"].(string)
 	}
-	if fmt.Sprint(len(where)) != "8" || where[6] != amy || where[8] != temp || where[12] != temp || where[1] != bob || where[4] != "" || where[10] != "" {
+	if fmt.Sprint(len(where)) != "10" || where[13] != bob || where[18] != bob || where[6] != amy || where[8] != temp || where[12] != temp || where[1] != bob || where[4] != "" || where[10] != "" {
 		t.Fatalf("bob's search: %v", where)
 	}
 }

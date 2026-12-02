@@ -123,10 +123,7 @@ function chatOf(msgs: Paged<MsgPage>, tr: Paged<TrPage>, served: boolean, holdPl
   return {
     status: !served ? 'off' : msgs.isError || tr.isError ? 'error' : msgs.isPending || tr.isPending ? 'loading' : 'ready',
     error: msgs.error ?? tr.error,
-    // A withdrawn message of a structured agent was never written: it is not drawn.
-    messages: byId((msgs.data?.pages ?? []).map((p) => p.messages))
-      .filter((m) => !(m.receipt && m.landing === 'withdrawn'))
-      .sort((a, b) => a.id - b.id),
+    messages: byId((msgs.data?.pages ?? []).map((p) => p.messages)).sort((a, b) => a.id - b.id),
     items: byId([...(tr.data?.pages ?? [])].reverse().map((p) => p.items)).sort((a, b) => a.id - b.id),
     working: tr.data?.pages[0]?.working ?? NOT_WORKING,
     hasOlder: !!msgs.hasNextPage || !!tr.hasNextPage,

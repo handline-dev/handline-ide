@@ -20,7 +20,6 @@ export function searchHits(messages: Held[], p: Record<string, unknown>, listed:
         (typeof p.agent !== 'string' || m.agent === p.agent) &&
         (typeof p.with !== 'string' || (m.from === p.with) !== (m.to === p.with)) &&
         Date.parse(m.at) >= since &&
-        !(m.receipt && m.landing === 'withdrawn') &&
         m.body.toLowerCase().includes(query) &&
         listed(m),
     )

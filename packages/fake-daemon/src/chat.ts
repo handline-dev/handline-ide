@@ -129,7 +129,8 @@ export class FakeChat extends ChatStore {
     const written = m.receipt ? m.receipt.state !== 'queued' : m.landing === 'delivered';
     if (written && p.confirm !== true)
       throw new ChatFailure('refused', 'the agent already has this message; cancelling tells it to stop', 'confirm');
-    this.change(m, { landing: 'withdrawn', state: 'withdrawn' });
+    // A written one is closed and stays; one never written is withdrawn and leaves the chat.
+    this.change(m, written ? { state: 'landed' } : { landing: 'withdrawn', state: 'withdrawn' });
   }
   /** A queued message of a structured agent goes to the CLI: receipt sent, then the CLI's echo on the next step. */
   private write(id: number) {

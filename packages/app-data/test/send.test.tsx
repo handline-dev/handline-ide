@@ -161,6 +161,15 @@ describe('send as one operation with a receipt', () => {
     await until(() => rows('oops').length === 0, 'withdrawn');
   });
 
+  it('a message the daemon takes back leaves the conversation by its removal event', async () => {
+    const { daemon, v, rows } = await connected();
+    act(() => v.get().act.send('taken back'));
+    await until(() => (rows('taken back')[0]?.id ?? 0) > 0, 'the numbered row');
+    const m = daemon.chat.find(rows('taken back')[0]!.id);
+    act(() => daemon.chat.change(m, { landing: 'withdrawn', state: 'withdrawn' }));
+    await until(() => rows('taken back').length === 0, 'removed');
+  });
+
   it('send now writes a queued message: its receipt goes to sent', async () => {
     const { daemon, v, rows } = await connected();
     act(() => daemon.chat.setTurn(AUD, true));
