@@ -105,7 +105,6 @@ export function seedChat(chat: FakeChat, at: string): void {
   const ago = (min: number) => new Date(Date.parse(at) - min * 60_000).toISOString();
   chat.seed(A, { from: me, to: A, body: 'Draft the web chat tab plan.', at: ago(50), landing: 'delivered' });
   chat.seed(A, { from: me, to: A, body: 'Use the contract fixtures.', at: ago(30), landing: 'delivered' });
-  chat.seed(A, { from: me, to: A, body: 'Hold that, scope changed.', at: ago(20), landing: 'withdrawn' });
   // A picture the founder deleted (attachment.remove): the row draws "Photo deleted" without a call.
   const deleted = 'd0d0d0d0d0d0d0d0';
   chat.seed(A, {

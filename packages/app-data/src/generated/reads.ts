@@ -200,6 +200,9 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
     "kind",
     "tasks"
   ],
+  "chat.message_removed": [
+    "id"
+  ],
   "chat.transcript": [
     "id",
     "at",

@@ -32,8 +32,24 @@ const (
 	itemTask      = 2
 )
 
-// neverReached are the states of a request that no chat draws: withdrawn, replaced, denied.
+// neverReached are the states of a request that was never delivered: withdrawn, replaced, denied.
 const neverReached = "('denied', 'withdrawn', 'replaced')"
+
+const reachedSQL = "state NOT IN " + neverReached
+
+// NeverReached is whether a request in state was never delivered (neverReached).
+func NeverReached(state any) bool {
+	return state == "denied" || state == "withdrawn" || state == "replaced"
+}
+
+const carriesTask = "(kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = requests.id))"
+
+// openedTask is whether a request is the brief its task's opener wrote (briefSQL), with no later delivery of that task from the opener
+// (a move sends the brief again) that reached its target.
+const openedTask = "(kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id = requests.id " +
+	"AND t.opened_by = requests.requester AND l.rowid = (SELECT MIN(f.rowid) FROM task_requests f WHERE f.task_id = l.task_id) " +
+	"AND NOT EXISTS (SELECT 1 FROM task_requests n JOIN requests r2 ON r2.id = n.request_id WHERE n.task_id = l.task_id " +
+	"AND r2.id > requests.id AND r2.requester = requests.requester AND r2.kind = 'task' AND r2." + reachedSQL + ")))"
 
 const requestSelect = "SELECT id, ref, ts, state_at, requester, target, state, body, " +
 	"delivered_at, typed_at, landed_at, parent_id, quote, kind, " +
@@ -69,14 +85,11 @@ func (c *chat) taskState(taskID int64) (any, error) {
 // personKeys is every person's key, removed ones too: their words stay in the thread.
 const personKeys = "(SELECT 'p' || id FROM people)"
 
-// chatLists is the one rule for the requests agent's chat lists; its page, its live events, chat.locate and chat.search all follow it, and
-// the client only decides how a listed line looks. Listed: a person's words with it, either way, but not a person's task delivery (drawn
-// as its task card from the transcript); what it says to another agent; what another agent sends it only when it carries a task; what it
-// was sent on a schedule. Never the task board's own words (a proposal's outcome among them). Left out too: a notice the digest has listed
-// (the digest line carries it), a request that forwards a comment or a turn's return (db.ForwardedSQL), which the task's page draws, and
-// anything between it and its own temps, either way.
+// chatLists is the one rule for the requests agent's chat lists, which its page, live events, chat.locate and chat.search follow. Listed: a
+// person's words with it, either way, save a person's task delivery (its task card); what it says to another agent; what another agent
+// sends it with a task; what it was sent on a schedule. Never the board's own words, a notice a digest listed, a forward
+// (db.ForwardedSQL), or talk with its own temps. Never one not delivered (reachedSQL), save the brief of a task it opened (openedTask).
 func chatLists(agent string) (string, []any) {
-	carriesTask := "(kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = requests.id))"
 	other := "requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" + actor.Schedule + "')"
 	return "((" +
 			"(requester IN " + personKeys + " AND target = ? AND NOT " + carriesTask + ")" +
@@ -84,8 +97,9 @@ func chatLists(agent string) (string, []any) {
 			" OR (requester = ? AND target NOT IN " + personKeys + ")" +
 			" OR (target = ? AND " + other + " AND " + carriesTask + ")" +
 			" OR (requester = '" + actor.Schedule + "' AND target = ?)" +
-			") AND NOT " + tempTalkSQL + " AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + "))",
-		[]any{agent, agent, agent, agent, agent, agent, agent, agent, agent}
+			") AND (" + reachedSQL + " OR (requester = ? AND " + openedTask + "))" +
+			" AND NOT " + tempTalkSQL + " AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + "))",
+		[]any{agent, agent, agent, agent, agent, agent, agent, agent, agent, agent}
 }
 
 // HasChat is whether n has a chat of its own: an agent, not a person and not the task board, the scheduler or the gate, which only send.
@@ -93,8 +107,7 @@ func HasChat(n string) bool {
 	return n != "" && !actor.IsPerson(n) && n != actor.Sys && n != actor.Schedule && n != actor.Gate
 }
 
-// ChatLists is whether agent's chat lists request id, whatever its state: a live event goes to the chats that list it, and a client
-// changes a copy it holds even after the page has stopped drawing it (a message taken back).
+// ChatLists is whether agent's chat lists request id: a live event goes to the chats that list it.
 func (e *Env) ChatLists(id int64, agent string) (bool, error) {
 	where, args := chatLists(agent)
 	var n int
@@ -129,7 +142,7 @@ func (c *chat) requestRow(id int64) (row, error) {
 // page is a chat's requests, oldest first, and whether older ones remain; since reads from that id on.
 func (c *chat) page(agent string, before, since *int64, limit int) ([]row, bool, error) {
 	where, args := chatLists(agent)
-	q := requestSelect + " WHERE state NOT IN " + neverReached + " AND " + where
+	q := requestSelect + " WHERE " + where
 	if since != nil {
 		rs, err := query(c.e.DB, q+" AND id >= ? ORDER BY id", append(args, *since)...)
 		if err != nil {
@@ -160,7 +173,7 @@ func (c *chat) page(agent string, before, since *int64, limit int) ([]row, bool,
 // after is the limit requests just newer than id, oldest first, and whether newer ones remain.
 func (c *chat) after(agent string, id int64, limit int) ([]row, bool, error) {
 	where, args := chatLists(agent)
-	rs, err := query(c.e.DB, requestSelect+" WHERE state NOT IN "+neverReached+" AND "+where+
+	rs, err := query(c.e.DB, requestSelect+" WHERE "+where+
 		" AND id > ? ORDER BY id LIMIT ?", append(args, id, limit+1)...)
 	if err != nil {
 		return nil, false, err
@@ -174,8 +187,7 @@ func (c *chat) after(agent string, id int64, limit int) ([]row, bool, error) {
 }
 
 func landingOf(r row) string {
-	switch r.str("state") {
-	case "denied", "withdrawn", "replaced":
+	if NeverReached(r.str("state")) {
 		return "withdrawn"
 	}
 	state := "queued"
@@ -582,15 +594,11 @@ type located struct {
 // locateMessage is the chat the request numbered mid is drawn in: agent's own when it lists it, else that of the request's other agent
 // end that does.
 func (e *Env) locateMessage(mid int64, agent string) (located, error) {
-	r, err := queryOne(e.DB, "SELECT id, requester, target, state FROM requests WHERE id = ?", mid)
+	r, err := queryOne(e.DB, "SELECT id, requester, target FROM requests WHERE id = ?", mid)
 	if err != nil || r == nil {
 		return located{kind: "alone"}, err
 	}
 	req := r.i("id")
-	switch r.str("state") {
-	case "denied", "withdrawn", "replaced":
-		return located{kind: "alone", request: req}, nil
-	}
 	seen := map[string]bool{}
 	for _, n := range []string{agent, r.str("target"), r.str("requester")} {
 		if !HasChat(n) || seen[n] {
@@ -769,12 +777,12 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 	case own: // what its chat lists, and another agent's word to it, which the sender's chat lists
 		where, scopeArgs = chatLists(agent)
 		where = "(" + where + " OR (target = ? AND requester NOT IN " + personKeys + " AND requester NOT IN ('" + actor.Sys + "', '" +
-			actor.Schedule + "') AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + ")))"
+			actor.Schedule + "') AND " + reachedSQL + " AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + ")))"
 		scopeArgs = append(scopeArgs, agent)
 	case agent != "":
 		where, scopeArgs = chatLists(agent)
 	default: // the board's own words are in no chat
-		where = "requester NOT IN ('" + actor.Sys + "', '" + actor.Gate + "')"
+		where = "requester NOT IN ('" + actor.Sys + "', '" + actor.Gate + "') AND (" + reachedSQL + " OR " + openedTask + ")"
 	}
 	switch {
 	case with != nil && agent != "":
@@ -788,7 +796,7 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 		where += " AND ts >= ?"
 		scopeArgs = append(scopeArgs, *since)
 	}
-	hits, err := query(e.DB, "SELECT id FROM requests WHERE state NOT IN "+neverReached+" AND "+where+
+	hits, err := query(e.DB, "SELECT id FROM requests WHERE "+where+
 		` AND body LIKE ? ESCAPE '\' `+
 		"ORDER BY id DESC LIMIT ?", append(scopeArgs, like, limit)...)
 	if err != nil {

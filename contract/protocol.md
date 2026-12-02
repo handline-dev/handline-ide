@@ -179,7 +179,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 | `inbox` | `inbox.added` (InboxItem), `inbox.changed` (InboxItem) | `inbox.list` |
 | `tasks` | `task.changed` (Task), `attachment.removed` (AttachmentRemoved) | `tasks.list` |
 | `notifications` | `task_done` ({task, task_title?, result?, reporter?, from_founder?}), `prompt_asked` (Prompt), `stall` ({agent, title?, text?}), `account_out` ({account}), `disk_low` ({free_bytes, total_bytes}) | `events.feed` |
-| `chat` | `chat.message` (ChatMessage), `chat.transcript` (TranscriptItem), `chat.working` (Working), `attachment.removed` (AttachmentRemoved) | `chat.transcript` |
+| `chat` | `chat.message` (ChatMessage), `chat.message_removed` ({id}), `chat.transcript` (TranscriptItem), `chat.working` (Working), `attachment.removed` (AttachmentRemoved) | `chat.transcript` |
 | `operations` | `operation.progress` (Operation) | `operation.get` |
 | `devices` | `device.paired` (Device), `device.changed` (Device), `device.revoked` ({device}) | `devices.list` |
 | `proposals` | `proposal.raised` ({proposal}), `proposal.settled` ({proposal}) | `proposal.list` |

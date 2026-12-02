@@ -1,5 +1,5 @@
 // The `chat` topic as cache edits: a transcript item or the working line is added as sent; a message replaces its own row,
-// or the optimistic row this person's send made, or is added when it is new.
+// or the optimistic row this person's send made, or is added when it is new; a removed message leaves.
 import type { ChatMessage, Event as WireEvent, TranscriptItem, Working } from '@handline/client';
 import { edit, mapPages, type Ctx, type Pages } from '#src/cache.ts';
 import { qk } from '#src/reads.ts';
@@ -26,7 +26,7 @@ function takeMessage(pages: Pages<MsgPage>, m: ChatMessage, me: string): Pages<M
   const known = pages.pages.some((p) => p.messages.some((x) => x.id === m.id));
   const mine = (x: ChatMessage) => isProvisional(x) && x.state !== 'failed' && x.from === me && x.body === m.body;
   const waiting = pages.pages.some((p) => p.messages.some(mine));
-  if (known) return patchMessage(pages, m.id, m);
+  if (known) return mapPages(pages, (p) => ({ ...p, messages: p.messages.map((x) => (x.id === m.id ? m : x)) }));
   if (waiting) {
     let swapped = false;
     return mapPages(pages, (p) => ({
@@ -61,5 +61,17 @@ export function chatEvent({ qc, d, me }: Ctx, e: WireEvent): void {
     // The daemon sends a message only to the chats that list it.
     const m = e.data as unknown as ChatMessage;
     edit<Pages<MsgPage>>(qc, qk.chatMessages(d, agent), (data) => takeMessage(data, m, me), e.cursor);
+  } else if (e.type === 'chat.message_removed') {
+    // A message this chat was sent that it lists no more (taken back).
+    const { id } = e.data as { id: number };
+    edit<Pages<MsgPage>>(
+      qc,
+      qk.chatMessages(d, agent),
+      (data) =>
+        data.pages.some((p) => p.messages.some((m) => m.id === id))
+          ? mapPages(data, (p) => ({ ...p, messages: p.messages.filter((m) => m.id !== id) }))
+          : data,
+      e.cursor,
+    );
   }
 }

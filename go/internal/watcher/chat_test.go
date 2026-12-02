@@ -94,6 +94,32 @@ func TestAChangedRequestIsOneChatMessageToEachAgentOfItAndNotToTheFounder(t *tes
 	wantTypes(t, r.types(), "chat.message:amy", "chat.message:bob", "chat.message:amy", "chat.message:bob", "chat.message:amy")
 }
 
+// A task's brief born unsent (a draft, or one a temp will take) is said to its opener's chat only; a message taken back is a removal in
+// the chats that listed it.
+func TestAnUnsentBriefIsSaidToItsOpenerOnlyAndATakenBackMessageIsRemoved(t *testing.T) {
+	r := newChatRig(t)
+	c := r.chat()
+	r.scan(c)
+	exec(t, r.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'bob', 'amy', 1)")
+	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'amy', 'bob', 'the brief', 'withdrawn', 'task')")
+	exec(t, r.d, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)")
+	r.scan(c)
+	wantTypes(t, r.types(), "chat.message:amy")
+	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 200, 'p1', 'bob', 'oops', 'queued', 'say')")
+	r.scan(c)
+	exec(t, r.d, "UPDATE requests SET state = 'withdrawn', state_at = 300 WHERE id = 2")
+	r.scan(c)
+	r.scan(c)
+	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(3, 300, 'amy', 'bob', 'not in bob''s chat', 'queued', 'say')")
+	r.scan(c)
+	exec(t, r.d, "UPDATE requests SET state = 'landed', state_at = 400 WHERE id = 3")
+	r.scan(c)
+	wantTypes(t, r.types(), "chat.message:amy", "chat.message:bob", "chat.message_removed:bob", "chat.message:amy", "chat.message:amy")
+	if got := string(r.rows()[2].Data); got != `{"id":2}` {
+		t.Fatalf("the removal says %s", got)
+	}
+}
+
 func TestAReplyToTheFoundersMessageIsAMessageOfItsOwn(t *testing.T) {
 	r := newChatRig(t)
 	c := r.chat()

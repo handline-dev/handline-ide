@@ -11,9 +11,9 @@ import { hiredFrom } from '#src/tempview.ts';
 const isPerson = (k: string) => k === FOUNDER || PEOPLE.some((p) => p.key === k);
 
 export type Emit = (
-  type: 'chat.message' | 'chat.transcript' | 'chat.working',
+  type: 'chat.message' | 'chat.message_removed' | 'chat.transcript' | 'chat.working',
   agent: string,
-  data: ChatMessage | TranscriptItem | Working,
+  data: ChatMessage | TranscriptItem | Working | { id: number },
 ) => void;
 
 export class ChatFailure extends Error {
@@ -90,8 +90,10 @@ export class ChatStore {
     this.emit('chat.transcript', agent, item);
   }
   change(m: ChatMessage & { agent: string }, patch: Partial<ChatMessage>) {
+    const was = this.listed(m);
     Object.assign(m, patch, { state_at: this.now() });
-    this.tell(m);
+    if (was && !this.listed(m)) this.emit('chat.message_removed', m.agent, { id: m.id });
+    else this.tell(m);
   }
   /** How many messages name image id or were sent with it: attachment.remove's count. */
   naming(id: string): number {
@@ -164,7 +166,7 @@ export class ChatStore {
   messagesOf(p: Record<string, unknown>) {
     const agent = String(p.agent);
     const limit = typeof p.limit === 'number' ? p.limit : 50;
-    let list = this.messages.filter((m) => m.agent === agent && !(m.receipt && m.landing === 'withdrawn') && this.listed(m));
+    let list = this.messages.filter((m) => m.agent === agent && this.listed(m));
     if (typeof p.before === 'number') list = list.filter((m) => m.id < (p.before as number));
     if (typeof p.since === 'number') list = list.filter((m) => m.id > (p.since as number));
     // since pages forward from the id (the oldest after it first), before pages back from the newest.
@@ -238,16 +240,15 @@ export class ChatStore {
   }
   /** Every message a chat draws, with the chat that shows it, for a read across chats (search). */
   drawn() {
-    return this.messages
-      .filter((m) => !(m.receipt && m.landing === 'withdrawn') && this.listed(m))
-      .map((m) => ({ ...m, task: m.tasks?.[0]?.id }));
+    return this.messages.filter((m) => this.listed(m)).map((m) => ({ ...m, task: m.tasks?.[0]?.id }));
   }
   /** The daemon's rule for what an agent's chat lists, for the chat a message was seeded in: a person's words with it (not a person's
    * task delivery), what it says to another agent, a task another agent gives it, a scheduled message; never the board's, and nothing
-   * between it and its own temps, either way. */
+   * between it and its own temps, either way. A message never delivered is left out, save a task the chat's agent opened. */
   protected listed(m: ChatMessage & { agent: string }): boolean {
     const carriesTask = m.kind === 'task' && !!m.tasks?.length;
     if (m.from === 'sys') return false;
+    if (m.landing === 'withdrawn' && !(m.from === m.agent && carriesTask)) return false;
     if (m.from === 'schedule') return true;
     if (isPerson(m.from)) return !carriesTask;
     if (m.from === m.agent) return hiredFrom(this.sessions, m.to) !== m.agent;

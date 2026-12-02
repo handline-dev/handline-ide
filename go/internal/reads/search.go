@@ -88,7 +88,7 @@ const searchCommentsSQL = "SELECT m.id, m.task_id, m.author, m.body, m.created_a
 var searchMessagesSQL = "SELECT id, ts, requester, target, " +
 	"(SELECT MIN(task_id) FROM task_requests WHERE request_id = requests.id) AS task_id, " +
 	"(SELECT t.title FROM tasks t JOIN task_requests q ON q.task_id = t.id WHERE q.request_id = requests.id ORDER BY t.id LIMIT 1) AS task_title, " +
-	"body FROM requests WHERE state NOT IN " + neverReached + ` AND body LIKE ? ESCAPE '\'` +
+	"body FROM requests WHERE " + reachedSQL + ` AND body LIKE ? ESCAPE '\'` +
 	" AND requester != '" + actor.Sys + "' AND NOT (requester IN " + personKeys + " AND target IN " + personKeys + ")" +
 	" AND NOT (requester IN " + personKeys + " AND kind = 'task' AND EXISTS (SELECT 1 FROM task_requests l WHERE l.request_id = requests.id))" +
 	" AND NOT " + db.Digested("") + " AND id NOT IN (" + db.ForwardedSQL + ")" +
