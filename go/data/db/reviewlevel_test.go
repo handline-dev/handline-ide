@@ -18,9 +18,10 @@ func readyAs(t *testing.T, q Q, agent, model string, works ...string) int64 {
 	return tid
 }
 
-// The record is the first verdict by a person on each task the agent made Ready of that kind of work under its model now, after its level
-// there was set: an automatic OK is no look, a later verdict on the same task is no second look, another kind or model is not counted, and a
-// level change starts it again.
+// The record is the first verdict by a person on each task the agent or its temp made Ready of that kind of work under its model now, after
+// its level there was set, and why it was no OK at first: a Send back, a comment of the founder's before his OK (not the one an OK was
+// recorded from), or a task opened after it to serve his comment. An automatic OK is no look, a later verdict on the same task is no second
+// look, another kind or model is not counted, and a level change starts it again.
 func TestTheReviewRecordCountsFirstLooksAtTheLevelNow(t *testing.T) {
 	q := open(t)
 	verdict := func(tid int64, by, v string) {
@@ -30,22 +31,55 @@ func TestTheReviewRecordCountsFirstLooksAtTheLevelNow(t *testing.T) {
 		}
 	}
 	task := func() int64 { return readyAs(t, q, "a1", "m1", WorkScreen, WorkDaemon) }
+	if _, err := q.Exec("INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '', 0); " +
+		"INSERT INTO agents(id, workspace, name, owner, created_at, hired_from) VALUES(7, 1, 'a1-2', 'p1', 0, 'a1')"); err != nil {
+		t.Fatal(err)
+	}
+	comment := func(tid int64, by string) int64 {
+		t.Helper()
+		id, err := AddComment(q, tid, by, "change this")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
 	old := task()
 	verdict(old, "p1", VerdictRedo)
 	if err := SetReviewLevel(q, "a1", WorkScreen, "m1", LevelOneInThree, "p1", "set", 0); err != nil {
 		t.Fatal(err)
 	}
 	verdict(old, "p1", VerdictOK) // its first look was before the level
-	one, two, three, replaced := task(), task(), task(), task()
+	early := seedTask(t, q, "a1", "p1")
+	comment(early, "p1") // before its Ready: no ask about it
+	if err := AddReady(q, early, "a1", "a9", 0, KV{"works", []string{WorkScreen}}, KV{"model", "m1"}); err != nil {
+		t.Fatal(err)
+	}
+	one, two, three, asked, fixed, replaced := task(), task(), task(), task(), task(), task()
+	byTemp := readyAs(t, q, "a7", "m1", WorkScreen)
 	if err := AddReady(q, replaced, "a1", "a9", 0, KV{"works", []string{WorkScreen}}, KV{"model", "m1"}, KV{ReadyReplaces, true}); err != nil {
 		t.Fatal(err)
 	}
+	comment(asked, "p1")
+	comment(one, "a1")                                                                                       // an agent's comment is not the founder asking
+	if err := AddVerdict(q, byTemp, "p1", VerdictOK, 0, KV{"evidence", comment(byTemp, "p1")}); err != nil { // the OK, recorded from his comment
+		t.Fatal(err)
+	}
 	docs, otherModel, other := readyAs(t, q, "a1", "m1", WorkDocs), readyAs(t, q, "a1", "m2", WorkScreen), readyAs(t, q, "a2", "m1", WorkScreen)
+	if _, err := AddEvent(q, "a1", "task_new", KV{"task_id", 998}, KV{TaskServes, one}); err != nil { // before its OK: no fix of it
+		t.Fatal(err)
+	}
 	verdict(one, "p1", VerdictOK)
 	verdict(two, "p1", VerdictRedo)
 	verdict(two, "p1", VerdictOK)
 	verdict(three, AutoVerdictBy, VerdictOK)
-	verdict(replaced, "p1", VerdictOK) // the founder asked for a change before it: no first-look OK
+	verdict(early, "p1", VerdictOK)
+	verdict(asked, "p1", VerdictOK)
+	verdict(fixed, "p1", VerdictOK)
+	verdict(replaced, "p1", VerdictOK)
+	comment(early, "p1") // after his OK: the fix rule's to judge, not this one
+	if _, err := AddEvent(q, "a1", "task_new", KV{"task_id", 999}, KV{TaskServes, fixed}); err != nil {
+		t.Fatal(err)
+	}
 	for _, tid := range []int64{docs, otherModel, other} {
 		verdict(tid, "p1", VerdictOK)
 	}
@@ -53,11 +87,14 @@ func TestTheReviewRecordCountsFirstLooksAtTheLevelNow(t *testing.T) {
 	if l.Level != LevelOneInThree {
 		t.Fatalf("level %+v", l)
 	}
+	if lt, _ := ReviewLevel(q, "a7", WorkScreen, "m1"); lt != l { // a temp is judged at its agent's level
+		t.Fatalf("the temp's level %+v, want its agent's %+v", lt, l)
+	}
 	rec, err := ReviewRecord(q, "a1", "m1", l)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(rec); got != fmt.Sprint([]Look{{one, true, 1000}, {two, false, 1000}, {replaced, false, 1000}}) {
+	if got := fmt.Sprint(rec); got != fmt.Sprint([]Look{{byTemp, "", 1000}, {one, "", 1000}, {two, MissSendBack, 1000}, {early, "", 1000}, {asked, MissComment, 1000}, {fixed, MissFix, 1000}, {replaced, MissReplaced, 1000}}) {
 		t.Fatalf("record %s", got)
 	}
 	if err := SetReviewLevel(q, "a1", WorkScreen, "m1", LevelEvery, "a1", "redo", two); err != nil {
@@ -70,7 +107,8 @@ func TestTheReviewRecordCountsFirstLooksAtTheLevelNow(t *testing.T) {
 	if l, _ := ReviewLevel(q, "a2", WorkScreen, "m1"); l.Level != LevelEvery || l.Row != 0 {
 		t.Fatalf("an agent no row set: %+v", l)
 	}
-	if w, _ := AgentWorks(q, "a1"); !slices.Equal(w, []string{WorkScreen, WorkDaemon, WorkDocs}) {
+	readyAs(t, q, "a7", "m1", WorkContract) // work only its temp has done
+	if w, _ := AgentWorks(q, "a1"); !slices.Equal(w, []string{WorkContract, WorkScreen, WorkDaemon, WorkDocs}) {
 		t.Fatalf("a1 has done %v", w)
 	}
 }
@@ -112,6 +150,16 @@ func TestMaySkipCountIsPerKindAndModel(t *testing.T) {
 	if n, err := MaySkipCount(q, "a1", WorkScreen, "m1", l.After); err != nil || n != 1 {
 		t.Fatalf("count %d %v, want 1", n, err)
 	}
+	if _, err := q.Exec("INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'w', '', 0); " +
+		"INSERT INTO agents(id, workspace, name, owner, created_at, hired_from) VALUES(7, 1, 'a1-2', 'p1', 0, 'a1')"); err != nil {
+		t.Fatal(err)
+	}
+	readyAs(t, q, "a7", "m1", WorkScreen) // a temp's finish counts as its agent's
+	for _, who := range []string{"a1", "a7"} {
+		if n, err := MaySkipCount(q, who, WorkScreen, "m1", l.After); err != nil || n != 2 {
+			t.Fatalf("%s: count %d %v, want 2", who, n, err)
+		}
+	}
 }
 
 // Learned enough is the last 10 all OK at first, never at never nor for contract and data.
@@ -119,7 +167,7 @@ func TestLearnedEnoughIsTenInARow(t *testing.T) {
 	looks := func(oks ...bool) []Look {
 		var out []Look
 		for _, ok := range oks {
-			out = append(out, Look{OKFirst: ok})
+			out = append(out, Look{Miss: map[bool]string{false: MissSendBack}[ok]})
 		}
 		return out
 	}

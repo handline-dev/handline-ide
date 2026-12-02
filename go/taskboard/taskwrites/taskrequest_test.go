@@ -79,6 +79,11 @@ func TestEachTaskIsTaggedWithTheFounderRequestItServes(t *testing.T) {
 	if relayedParent != nil || relayedOrigin != nil {
 		t.Errorf("relayed hangs under the held request or claims the turn's message: parent %v turn_origin %v", relayedParent, relayedOrigin)
 	}
+	var serves int64 // the review record reads it: a task opened to serve the founder's comment on a task after his OK
+	db.QueryRow("SELECT json_extract(payload, '$.serves') FROM events WHERE kind = 'task_new' AND json_extract(payload, '$.task_id') = ?", idOf("relayed")).Scan(&serves)
+	if serves != idOf("serves 3") {
+		t.Errorf("relayed's task_new serves %d, want %d", serves, idOf("serves 3"))
+	}
 	for extra, want := range map[string]string{
 		`,"request":` + fmt.Sprint(idOf("own work")): "serves no founder request",
 		`,"request":3,"parent":3`:                    "request and parent together",

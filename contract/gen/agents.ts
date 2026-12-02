@@ -706,8 +706,10 @@ export interface AgentsMethods {
       level: "every" | "one_in_two" | "one_in_three" | "one_in_five" | "never";
       record: {
         task: number;
-        /** The founder's first verdict on it was OK. */
+        /** The founder approved it at once, asking for nothing: his first verdict was OK, with no comment of his on the task between its first Ready and the OK, the result he approved not one that replaced what he was looking at, and no task opened after it to serve his comment on it. */
         ok_first: boolean;
+        /** Why it was no OK at first: send_back (his first verdict), comment (he wrote on the task before his OK) fix (a task was opened after his OK to serve his comment on it) or replaced (the result he approved replaced one he was looking at); null when it was. */
+        miss: "send_back" | "comment" | "fix" | "replaced" | null;
         at: Timestamp;
       }[];
       /** Every look at this level; record holds the last ten. */

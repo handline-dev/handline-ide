@@ -580,6 +580,10 @@ func setText(v any) string {
 // leastLooked is agent's least looked-at review level among its kinds of work (db.AgentWorks): every when it has none.
 func (e *Env) leastLooked(roster *team.Roster, agent string) (db.LevelAt, error) {
 	least := db.LevelAt{Level: db.LevelEvery}
+	agent, err := db.LevelAgent(e.DB, agent)
+	if err != nil {
+		return least, err
+	}
 	model, err := roster.Model(agent)
 	if err != nil {
 		return least, err

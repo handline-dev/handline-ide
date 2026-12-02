@@ -4187,7 +4187,21 @@
             },
             "ok_first": {
              "type": "boolean",
-             "description": "The founder's first verdict on it was OK."
+             "description": "The founder approved it at once, asking for nothing: his first verdict was OK, with no comment of his on the task between its first Ready and the OK, the result he approved not one that replaced what he was looking at, and no task opened after it to serve his comment on it."
+            },
+            "miss": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "enum": [
+              "send_back",
+              "comment",
+              "fix",
+              "replaced",
+              null
+             ],
+             "description": "Why it was no OK at first: send_back (his first verdict), comment (he wrote on the task before his OK) fix (a task was opened after his OK to serve his comment on it) or replaced (the result he approved replaced one he was looking at); null when it was."
             },
             "at": {
              "$ref": "#/components/schemas/Timestamp"
@@ -4196,6 +4210,7 @@
            "required": [
             "task",
             "ok_first",
+            "miss",
             "at"
            ]
           }

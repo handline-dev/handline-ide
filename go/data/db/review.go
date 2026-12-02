@@ -126,13 +126,17 @@ func AddReady(q Q, tid int64, by, landBy string, comment int64, more ...KV) erro
 	return err
 }
 
-// MaySkipCount is how many of agent's finishes judged at its level at work under model (the Ready's judged_by), since that level was set
+// MaySkipCount is how many of agent's and its temps' finishes judged at its level at work under model (the Ready's judged_by), since that level was set
 // (after event `after`), could have gone on without the founder: at 1 in n, the first of them and every n-th after go to the founder.
 func MaySkipCount(q Q, agent, work, model string, after int64) (int, error) {
+	agent, err := LevelAgent(q, agent)
+	if err != nil {
+		return 0, err
+	}
 	var n int
-	err := q.QueryRow("SELECT COUNT(*) FROM events r WHERE r.kind = ? AND r.id > ? AND json_extract(r.payload, '$.may_skip') = 1 AND "+
-		"r.agent = ? AND json_extract(r.payload, '$.model') = ? AND json_extract(r.payload, '$.judged_by') = ?",
-		ReadyKind, after, agent, model, work).Scan(&n)
+	err = q.QueryRow("SELECT COUNT(*) FROM events r WHERE r.kind = ? AND r.id > ? AND json_extract(r.payload, '$.may_skip') = 1 AND "+
+		madeBy+" AND json_extract(r.payload, '$.model') = ? AND json_extract(r.payload, '$.judged_by') = ?",
+		ReadyKind, after, agent, agent, model, work).Scan(&n)
 	return n, err
 }
 
