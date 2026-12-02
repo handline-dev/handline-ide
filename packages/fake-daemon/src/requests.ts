@@ -47,7 +47,7 @@ export class FakeRequests {
     return accepted('Request made.', { task: row.task });
   }
 
-  /** requests.pending's unseen_results: the ended requests the founder has not seen. */
+  /** The ended requests the founder has not seen: requests.view's new decided rows. */
   unseen = (): FakeRequest[] => this.rows.filter((r) => r.seen === false);
 
   /** task.seen: the result of an ended task is seen. */

@@ -120,7 +120,7 @@ export class TaskComments extends TaskStore {
   pending(): {
     answer: Pending[];
     comments: Pending[];
-    counts: { answer: number; notes: number; comments: number; needs_you: number; drafts: number; unseen_results: number };
+    counts: { answer: number; notes: number; comments: number; needs_you: number; drafts: number };
   } {
     const strength = { note: 0, comment: 0, run: 0, warning: 1, ask: 2, decide: 3, allow: 4 };
     const answer = new Map<string, Pending>();
@@ -227,7 +227,6 @@ export class TaskComments extends TaskStore {
         comments: comments.length,
         needs_you: open.filter((r) => r.state !== 'draft' && this.waiting(r)?.on === 'founder').length,
         drafts: open.filter((r) => r.state === 'draft').length,
-        unseen_results: this.host.requests.unseen().length,
       },
     };
   }

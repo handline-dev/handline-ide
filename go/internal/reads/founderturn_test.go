@@ -295,65 +295,47 @@ func TestATaskHoldingSeveralItemsIsOneRowTheStrongestNames(t *testing.T) {
 	}
 }
 
-// The bell's dot counts only results ended within the window.
-func TestTheDotCountsTheWindowOnly(t *testing.T) {
+// A decided task is new when it ended in the window, done or discarded, after the floor and after the founder's mark on it; a mark from
+// before it ended does not cover it, and an open task or one he never decided on is not new.
+func TestADecidedTaskIsNewUntilSeenSinceItEnded(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	now := time.Now().Unix()
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, done_evidence, done_at) VALUES"+
-		"(1, 'old', 'bob', 'p1', 1, 'p1', 'x', %d), (2, 'new', 'bob', 'p1', 1, 'p1', 'x', %d)", now-requestWindowS-5, now-5))
-	if n, err := e.unseenResults(now); err != nil || n != 1 {
-		t.Fatalf("%d %v", n, err)
+	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_evidence, done_at, discarded_by, discarded_at) VALUES"+
+		"(1, 'open', 'bob', 'p1', 1, NULL, NULL, NULL, NULL), "+
+		"(2, 'before the floor', 'bob', 'p1', 1, 'x', %[1]d, NULL, NULL), "+
+		"(3, 'done', 'bob', 'p1', 1, 'x', %[2]d, NULL, NULL), "+
+		"(4, 'thrown', 'bob', 'p1', 1, NULL, NULL, 'amy', %[2]d), "+
+		"(5, 'too old', 'bob', 'p1', 1, NULL, NULL, 'amy', %[3]d), "+
+		"(6, 'not decided', 'bob', 'p1', 1, 'x', %[2]d, NULL, NULL)", now-500, now-100, now-requestWindowS-5))
+	for tid := 1; tid <= 5; tid++ {
+		run(t, e, fmt.Sprintf(`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'p1', 'task_turn_pop', '{"task_id": %d, "agent": "p1", "to": "bob", "comment": 9}')`, tid))
 	}
-}
-
-// A request's result is unseen from when it ends: before the floor it counts as seen, a mark before it ended does not cover it, a mark after
-// does; an open request and a discard outside the window are not counted.
-func TestAFinishedRequestIsSeenByTheFloorOrAMarkSinceItEnded(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	now := time.Now().Unix()
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, done_evidence, done_at, discarded_by, discarded_at) VALUES"+
-		"(1, 'open', 'bob', 'p1', 1, 'p1', NULL, NULL, NULL, NULL), "+
-		"(2, 'old', 'bob', 'p1', 1, 'p1', 'x', %[1]d, NULL, NULL), "+
-		"(3, 'done', 'bob', 'p1', 1, 'p1', 'x', %[2]d, NULL, NULL), "+
-		"(4, 'thrown', 'bob', 'p1', 1, 'p1', NULL, NULL, 'amy', %[2]d), "+
-		"(5, 'too old', 'bob', 'p1', 1, 'p1', NULL, NULL, 'amy', %[3]d)", now-500, now-100, now-requestWindowS-5))
 	if err := db.SetMeta(e.DB, db.ResultSeenFloorMeta, fmt.Sprint(now-200)); err != nil {
 		t.Fatal(err)
 	}
-	count := func() any { return pending(t, e)["counts"].(map[string]any)["unseen_results"] }
-	if count() != 2 {
-		t.Fatalf("the done and the discard since the floor: %v", count())
+	fresh := func() string {
+		t.Helper()
+		got, err := e.decidedNew(now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(got)
+	}
+	if got := fresh(); got != "map[3:true 4:true]" {
+		t.Fatalf("the done and the discard since the floor: %s", got)
 	}
 	if err := db.SetCursor(e.DB, db.ResultSeenKey("p1", 3), now-101); err != nil {
 		t.Fatal(err)
 	}
-	if count() != 2 {
-		t.Fatal("a mark from before it ended covers it")
+	if got := fresh(); got != "map[3:true 4:true]" {
+		t.Fatalf("a mark from before it ended covers it: %s", got)
 	}
 	if err := db.SetCursor(e.DB, db.ResultSeenKey("p1", 3), now-99); err != nil {
 		t.Fatal(err)
 	}
-	if count() != 1 {
-		t.Fatalf("a mark after it ended: %v", count())
-	}
-}
-
-// A result counts only for a request: a task with no parent the founder opened or reports on, or one whose request is itself; not an
-// agent's reporter, a child, or the founder's own todo.
-func TestOnlyARequestsResultIsCounted(t *testing.T) {
-	t.Parallel()
-	e := testEnv(t)
-	now := time.Now().Unix()
-	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, reporter, parent_task, request, created_at, done_evidence, done_at) VALUES"+
-		"(1, 'reported to the founder', 'dev', 'lead', 'p1', NULL, NULL, 1, 'x', %[1]d), "+
-		"(2, 'its own request', 'dev', 'lead', NULL, NULL, 2, 1, 'x', %[1]d), "+
-		"(3, 'reported to an agent', 'dev', 'lead', 'boss', NULL, NULL, 1, 'x', %[1]d), "+
-		"(4, 'a child', 'dev', 'p1', NULL, 1, NULL, 1, 'x', %[1]d), "+
-		"(5, 'the founder''s todo', 'p1', 'p1', NULL, NULL, NULL, 1, 'x', %[1]d)", now-5))
-	if n, err := e.unseenResults(now); err != nil || n != 2 {
-		t.Fatalf("%d %v", n, err)
+	if got := fresh(); got != "map[4:true]" {
+		t.Fatalf("a mark after it ended: %s", got)
 	}
 }
 

@@ -12,13 +12,9 @@ import (
 // is the chat's, not a request.
 
 const (
-	// requestWindowS is how far back an ended request's result is counted.
+	// requestWindowS is how far back an ended task's result is new.
 	requestWindowS = 30 * 24 * 3600
 )
-
-// requestRootSQL is a request's own task: one with no parent that answers to the founder (its reporter, else its opener), or one whose
-// request is itself. Two args: human, human.
-const requestRootSQL = "((COALESCE(reporter, opened_by) = ? AND parent_task IS NULL) OR request = id) AND owner != ?"
 
 // requestTreeSQL is the ids of request N's tree: its own task, the tasks that serve it, and every task below
 // those. Two args: N, N.
@@ -53,18 +49,8 @@ const (
 	endedSQL = "(discarded_by IS NOT NULL AND discarded_at >= ? OR discarded_by IS NULL AND done_evidence IS NOT NULL AND done_at >= ?)"
 )
 
-// unseenResults counts the requests ended in the window that the founder has not seen: ended after the floor and after their mark.
-func (e *Env) unseenResults(clock int64) (int, error) {
-	since := clock - requestWindowS
-	rows, err := query(e.DB, "SELECT id, "+endedAt+" FROM tasks WHERE "+requestRootSQL+" AND "+endedSQL, e.person(), e.person(), since, since)
-	if err != nil {
-		return 0, err
-	}
-	unseen, err := e.unseen(rows)
-	return len(unseen), err
-}
-
-// decidedNew is the tasks the founder decided on that ended in the window and that they have not seen since.
+// decidedNew is the tasks the founder decided on that ended in the window and that they have not seen since: ended after the floor and
+// after their mark.
 func (e *Env) decidedNew(clock int64) (map[int64]bool, error) {
 	since := clock - requestWindowS
 	rows, err := query(e.DB, "SELECT id, "+endedAt+" FROM tasks WHERE id IN (SELECT "+eventTask+" FROM events WHERE kind = 'task_turn_pop' AND agent = ? AND "+
@@ -72,11 +58,6 @@ func (e *Env) decidedNew(clock int64) (map[int64]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return e.unseen(rows)
-}
-
-// unseen is the ids of the ended rows (id, ended) the founder has not seen: ended after the floor and after their mark.
-func (e *Env) unseen(rows []row) (map[int64]bool, error) {
 	seen, err := e.resultMarks()
 	if err != nil {
 		return nil, err

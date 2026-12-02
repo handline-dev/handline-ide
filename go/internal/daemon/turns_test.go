@@ -254,41 +254,6 @@ func TestHumanOnATaskIsItsPersonAndAHandleIsItsOwner(t *testing.T) {
 	}
 }
 
-// A result is unseen for the person whose request it was, and seen once they read it: Kim's mark is hers, not the founder's.
-func TestEachPersonSeesTheirOwnResults(t *testing.T) {
-	d, _ := tellDaemon(t, true)
-	if _, err := d.db.Exec("INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)"); err != nil {
-		t.Fatal(err)
-	}
-	bob := key(t, d, "bob")
-	hers, err := db.NewTask(d.db, "Kim's request", bob, "p2", 0, db.DefaultPriority, "", 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.db.Exec("UPDATE tasks SET done_evidence = 'shipped', done_at = ? WHERE id = ?", time.Now().Unix(), hers); err != nil {
-		t.Fatal(err)
-	}
-	kim := rpc.Caller{Kind: "device", Key: "p2", Person: "p2", Role: "member", Info: map[string]any{"device": "kim-phone"}}
-	founder := rpc.Caller{Kind: "person", Key: "p1", Role: "owner"}
-	unseen := func(as rpc.Caller) any {
-		t.Helper()
-		got, err := d.local.Dispatch(as, "t", "", "requests.pending", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got.(map[string]any)["counts"].(map[string]any)["unseen_results"]
-	}
-	if k, f := unseen(kim), unseen(founder); k != 1 || f != 0 {
-		t.Fatalf("unseen results: Kim %v, the founder %v", k, f)
-	}
-	if _, err := d.local.Dispatch(kim, "t", "", "task.seen", map[string]any{"task": json.Number(strconv.FormatInt(hers, 10)), "request_id": "seen"}); err != nil {
-		t.Fatal(err)
-	}
-	if k := unseen(kim); k != 0 {
-		t.Fatalf("Kim read her result and it is still unseen: %v", k)
-	}
-}
-
 // A tasks event reaches each person with their own unread count: Kim, who has read the task, gets 0 where the founder gets 1.
 func TestATasksEventCarriesEachPersonsOwnUnreadCount(t *testing.T) {
 	d := startNet(t)

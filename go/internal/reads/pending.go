@@ -3,7 +3,6 @@ package reads
 import (
 	"sort"
 	"strconv"
-	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
@@ -29,12 +28,8 @@ func (e *Env) requestsPending(_ *rpc.Conn, _ map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	results, err := e.unseenResults(time.Now().Unix())
-	if err != nil {
-		return nil, err
-	}
 	return map[string]any{"answer": p.answer, "comments": p.comments,
-		"counts": map[string]any{"answer": len(p.answer) - p.noted, "notes": p.noted, "comments": len(p.comments), "needs_you": needs, "drafts": drafts, "unseen_results": results}}, nil
+		"counts": map[string]any{"answer": len(p.answer) - p.noted, "notes": p.noted, "comments": len(p.comments), "needs_you": needs, "drafts": drafts}}, nil
 }
 
 // pending builds the rows from the for_you items (nil: read them); withComments builds the comments section too.

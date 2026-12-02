@@ -71,18 +71,6 @@ test('tasks.list serves open and draft whole, and closed by cursor with done and
   s.client.close();
 });
 
-test('a finished request stays unseen until task.seen in the count', async () => {
-  const s = setup({ client: 'boss' });
-  s.daemon.tasks.verbs = true;
-  await s.client.start();
-  const task = (await s.client.call('task.new', { owner: ARCH, title: 'built', body: 'b', request_id: 'r1' })).task;
-  s.daemon.requests.add({ task, seen: false });
-  s.daemon.requests.add({ task: 78 });
-  assert.equal((await s.client.call('requests.pending', {})).counts.unseen_results, 1);
-  await s.client.call('task.seen', { task, request_id: 'r2' });
-  assert.equal((await s.client.call('requests.pending', {})).counts.unseen_results, 0);
-});
-
 test('requests.pending puts the rows that hold work up first and lists no draft, not even one queued work waits on', async () => {
   const s = setup({ client: 'boss' });
   REQUEST_SEEDS['held-turn']!(s.daemon);
