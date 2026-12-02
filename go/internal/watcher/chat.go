@@ -247,8 +247,8 @@ func (c *Chat) requests(q *sql.DB, emit Emit) error {
 	return nil
 }
 
-// tell says a message to the chats of its agents that list it, and its removal to one that does not once it is taken back. A task's brief
-// born unsent was never listed, so it is no removal.
+// tell says a message to the chats of its agents that list it, and its removal to one that does not once it is taken back. A chat that
+// never held it drops the removal, so none is held back on a guess that it was never listed.
 func (c *Chat) tell(emit Emit, req *reads.ChatRequest) error {
 	var told []string
 	for _, agent := range []string{req.Target, req.Requester} {
@@ -263,7 +263,7 @@ func (c *Chat) tell(emit Emit, req *reads.ChatRequest) error {
 		switch {
 		case listed:
 			err = c.say(emit, "chat.message", agent, req.Message)
-		case reads.NeverReached(req.Message["state"]) && (req.Message["kind"] != "task" || req.Message["state_at"] != req.Message["at"]):
+		case reads.NeverReached(req.Message["state"]):
 			err = c.say(emit, "chat.message_removed", agent, map[string]any{"id": req.ID})
 		}
 		if err != nil {
