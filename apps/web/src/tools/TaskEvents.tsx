@@ -76,7 +76,7 @@ export const ReadyTurn = createContext(false);
 
 /** A change in words, and the text behind it. The founder's open turn (`turn`) sits on the warm ground marked Waiting for you, as an open comment does, and reads the question
  * as it now is, with its older texts behind "edited"; answered, it stays as a plain row. */
-export function EventRow({ i, fresh, turn }: { i: ActivityItem; fresh: string; turn?: Turn }) {
+export function EventRow({ i, fresh, turn, verdict }: { i: ActivityItem; fresh: string; turn?: Turn; verdict?: ReactNode }) {
   const ready = useContext(ReadyTurn);
   const word = ready ? 'Ready for you' : 'Waiting for you';
   const note = turn?.ask || i.note;
@@ -101,6 +101,7 @@ export function EventRow({ i, fresh, turn }: { i: ActivityItem; fresh: string; t
               <Markdown text={note} />
             </div>
           )}
+          {verdict && <div className="mt-2 text-sm text-fg">{verdict}</div>}
         </div>
         <HoverRow
           at={i.at}

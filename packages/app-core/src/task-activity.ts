@@ -158,3 +158,13 @@ export function activityOf(comments: TaskDetail['comments'], timeline: readonly 
   });
   return [...said, ...events].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
+
+/** The row that draws the ask of comment `id`: its comment when shown, else the newest event that carries it (a hidden writer's turn). */
+export function askRowOf(items: readonly ActivityItem[], id: number | null | undefined): ActivityItem | null {
+  if (id == null) return null;
+  return (
+    items.find((i) => i.kind === 'comment' && i.comment === id) ??
+    [...items].reverse().find((i) => i.kind === 'event' && i.comment === id) ??
+    null
+  );
+}

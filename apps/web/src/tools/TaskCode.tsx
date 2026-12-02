@@ -1,5 +1,6 @@
 import type { Methods } from '@handline/client';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
+import { FileDiff } from 'lucide-react';
 import { count } from '#src/format/count.ts';
 // A task's code: All changes or one commit, picked above the file index, and every file of it open in one view (DiffView), each
 // file's diff read as it nears the screen. In a tab of its own (code:<id>, CodeTab) and in a story sub-task's Code tab; the task's
@@ -20,6 +21,22 @@ import { codeOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
+
+/** The task's changes as a merge request shows them, "2 files +2 −1", a button that opens its Code tab. */
+export function ChangesButton({ task }: { task: number }) {
+  const all = useRead('task.changes', { task }).data;
+  const open = useOpenable(codeOf(task));
+  if (!all?.commits.length) return null;
+  const { added, deleted } = sum(all.files);
+  return (
+    <button type="button" {...open} className="inline-flex h-8 items-center gap-1.5 rounded-md px-1 text-sm text-fg hover:bg-hover/30">
+      <FileDiff size={14} className="text-muted" />
+      {count(all.files.length, 'file')}
+      <span className="font-medium text-success tabular-nums">+{added}</span>
+      <span className="font-medium text-danger tabular-nums">−{deleted}</span>
+    </button>
+  );
+}
 
 type Changes = Methods['task.changes']['result'];
 

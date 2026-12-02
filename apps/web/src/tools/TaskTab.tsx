@@ -3,7 +3,7 @@ import { ResultCommit } from '#src/tools/ResultCommit.tsx';
 import { outsideBlockers } from '#src/tools/subtasks.ts';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
-import { activityOf, foundersTurn, isPerson, taskOutcome, turnChain, type ActivityItem } from '@handline/app-core';
+import { activityOf, askRowOf, foundersTurn, isPerson, taskOutcome, turnChain, type ActivityItem } from '@handline/app-core';
 import { useNameOf, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
 import { CommentRow, EventRow, ReadyTurn, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
@@ -30,6 +30,7 @@ import { storyChat } from '#src/tools/Story.tsx';
 import { DraftRun } from '#src/tools/RunPlan.tsx';
 import { Verdict } from '#src/tools/Verdict.tsx';
 import { Result } from '#src/tools/Review.tsx';
+import { ReadyCard } from '#src/tools/ReadyCard.tsx';
 import { useAttachments } from '#src/chat/attachments.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { Page } from '#src/ui/Page.tsx';
@@ -89,6 +90,8 @@ export function TaskTab({ id }: { id: number }) {
   const mine = open && foundersTurn(t, me);
   const chain = turnChain(t, me, nameOf);
   const turn = t.turns?.at(-1);
+  const items = activityOf(t.comments, t.timeline, me, nameOf);
+  const askRow = askRowOf(items, t.review?.comment);
   const activity = (bare = false) => (
     <Activity
       bare={bare}
@@ -96,9 +99,16 @@ export function TaskTab({ id }: { id: number }) {
       open={mine ? openTurnRow(t, me) : undefined}
       turn={turn}
       onReply={(id) => setReplyTo(t.comments.find((m) => m.id === id) ?? null)}
-      items={activityOf(t.comments, t.timeline, me, nameOf)}
+      items={items}
       okFrom={t.review?.ok_from}
-      verdict={t.review ? { comment: t.review.comment, node: <Verdict t={t} /> } : undefined}
+      verdict={
+        askRow && t.review
+          ? {
+              row: askRow,
+              node: <ReadyCard t={t} review={t.review} pictures={askRow.kind !== 'comment'} />,
+            }
+          : undefined
+      }
     />
   );
   const box = (
@@ -199,24 +209,23 @@ export function TaskTab({ id }: { id: number }) {
                 </Section>
               )}
               {t.subtasks.length > 0 && <PlanStrip t={t} />}
-              {t.review ? (
-                <Section title="Result">
-                  <Result t={t} review={t.review} />
-                  {/* Its comment can be one this person is not shown; the answer is never without a place. */}
-                  {!t.comments.some((m) => m.id === t.review?.comment) && <Verdict t={t} />}
-                </Section>
-              ) : (
-                t.evidence && (
-                  <Section title="Result">
-                    <ResultCommit task={t.id} evidence={t.evidence} title={t.title} />
-                    {taskOutcome(t.evidence, t.title).sha !== t.evidence.trim() && (
-                      <Flash text={t.evidence}>
-                        <Markdown text={t.evidence} />
-                      </Flash>
-                    )}
-                  </Section>
-                )
-              )}
+              {t.review
+                ? !askRow && (
+                    <Section title="Result">
+                      <Result t={t} review={t.review} />
+                      <Verdict t={t} />
+                    </Section>
+                  )
+                : t.evidence && (
+                    <Section title="Result">
+                      <ResultCommit task={t.id} evidence={t.evidence} title={t.title} />
+                      {taskOutcome(t.evidence, t.title).sha !== t.evidence.trim() && (
+                        <Flash text={t.evidence}>
+                          <Markdown text={t.evidence} />
+                        </Flash>
+                      )}
+                    </Section>
+                  )}
               {activity()}
             </Page>
           </ScrollFade>
@@ -318,8 +327,8 @@ function Activity({
   okFrom,
   verdict,
 }: {
-  /** The comment that asks to finish the task, and what stands under it. */
-  verdict?: { comment: number; node: ReactNode };
+  /** The row that asks to finish the task, and what stands under it. */
+  verdict?: { row: ActivityItem; node: ReactNode };
   /** No Activity heading: the story's chat is only this. */
   bare?: boolean;
   task: number;
@@ -357,7 +366,7 @@ function Activity({
               onReply={onReply}
               task={task}
               okTaken={okFrom != null && i.comment === okFrom}
-              verdict={verdict && i.comment === verdict.comment ? verdict.node : undefined}
+              verdict={verdict?.row === i ? verdict.node : undefined}
               onEdited={
                 i.comment != null && earlierOf(i.comment).length
                   ? () =>
@@ -369,7 +378,13 @@ function Activity({
               }
             />
           ) : (
-            <EventRow key={keyOf(i)} i={i} fresh={fresh(i)} turn={isOpen(i) ? turn : undefined} />
+            <EventRow
+              key={keyOf(i)}
+              i={i}
+              fresh={fresh(i)}
+              turn={isOpen(i) ? turn : undefined}
+              verdict={verdict?.row === i ? verdict.node : undefined}
+            />
           ),
         )}
       </div>

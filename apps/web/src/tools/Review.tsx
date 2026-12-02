@@ -24,16 +24,18 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
   return (
     <div className="flex flex-col gap-5 text-sm">
       <AskedWords review={review} />
-      <div className="grid grid-cols-3 gap-3">
-        {pictures.map((f) => (
-          <PictureThumb key={f.id} f={f} onOpen={() => setOpen(f.id)} />
-        ))}
-        {videos.map((f) => (
-          <Video key={f.id} f={f} />
-        ))}
-      </div>
+      {pictures.length + videos.length > 0 && (
+        <div className="grid grid-cols-3 gap-3">
+          {pictures.map((f) => (
+            <PictureThumb key={f.id} f={f} onOpen={() => setOpen(f.id)} />
+          ))}
+          {videos.map((f) => (
+            <Video key={f.id} f={f} />
+          ))}
+        </div>
+      )}
       <PicturesViewer pictures={pictures.map((f) => ({ id: f.id, name: f.name }))} open={open} onClose={() => setOpen(null)} />
-      <MessageImages images={others.map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.bytes }))} />
+      {others.length > 0 && <MessageImages images={others.map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.bytes }))} />}
       <FreshEyes review={review} />
       <details className="rounded-md border border-border">
         <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs text-muted">
@@ -60,7 +62,7 @@ function verdictLine(review: NonNullable<TaskDetail['review']>) {
 }
 
 /** A picture of the result, cut to one height; a click opens it whole. */
-function PictureThumb({ f, onOpen }: { f: CommentFile; onOpen: () => void }) {
+export function PictureThumb({ f, onOpen }: { f: CommentFile; onOpen: () => void }) {
   const { url, failed, removed, gone } = useAttachmentUrl(f.id, false);
   return (
     <figure className="flex min-w-0 flex-col gap-1">

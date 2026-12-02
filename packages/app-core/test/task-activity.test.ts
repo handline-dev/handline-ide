@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activityOf, addressText, toldOf } from '#src/task-activity.ts';
+import { activityOf, addressText, askRowOf, toldOf } from '#src/task-activity.ts';
 
 const e = (kind: string, who: string, text: string, at: string, comment: number | null = null) =>
   ({ at, who, kind, text, comment, edited_at: null }) as Parameters<typeof activityOf>[1][number];
@@ -130,4 +130,21 @@ test('a later comment is marked while open and reads as plain once answered', ()
   const [open, answered] = activityOf([m(1, true), m(2, false)], []);
   assert.equal(open!.later, true);
   assert.equal(answered!.later, undefined);
+});
+
+test('the ask row is the shown comment, else the turn event carrying the hidden comment, else none', () => {
+  const shown = activityOf(
+    [{ id: 9, task: 1, author: 'ui', at: '2026-01-01T00:00:02Z', text: 'Ready' }],
+    [e('turn', 'ui', 'Ready', '2026-01-01T00:00:02Z', 9)],
+  );
+  assert.equal(askRowOf(shown, 9)?.kind, 'comment');
+  const hidden = activityOf(
+    [],
+    [e('state', 'ui', 'new -> opened', '2026-01-01T00:00:01Z'), e('turn', 'ui', 'Ready', '2026-01-01T00:00:02Z', 9)],
+  );
+  const row = askRowOf(hidden, 9);
+  assert.equal(row?.kind, 'event');
+  assert.equal(row?.comment, 9);
+  assert.equal(askRowOf(hidden, 10), null);
+  assert.equal(askRowOf(hidden, undefined), null);
 });

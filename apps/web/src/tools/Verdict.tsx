@@ -17,7 +17,7 @@ const notes = new Map<string, string>();
 
 /** A Ready task's buttons, or the answer given. While line comments on its code wait as drafts, a second Send back takes them as its note
  * (the whole text, typed to the agent), after asking for any words to add: sending comments alone never sends a task back. */
-export function Verdict({ t }: { t: TaskDetail }) {
+export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?": the card it ends asks it. */ bare?: boolean }) {
   const me = useMe();
   const v = useVerdict(t.id);
   const drafts = useLineDrafts(taskPlace(t.id));
@@ -53,7 +53,7 @@ export function Verdict({ t }: { t: TaskDetail }) {
   };
   return (
     <span className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted">
-      <span className="mr-1">Finish this task?</span>
+      {!bare && <span className="mr-1">Finish this task?</span>}
       {n > 0 && (
         <Button
           icon={<Undo2 />}
