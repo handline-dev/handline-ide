@@ -3,8 +3,8 @@ import { count } from '#src/format/count.ts';
 // Settings › Agents › one agent: what it learned (its lessons, each removable), the messages it is sent on a schedule, what its sandbox allows
 // (SandboxBlock), and how its finished work is reviewed, per kind of work.
 import { useAgentReview, useLessons, useWrite, why } from '@handline/app-data';
-import type { Methods } from '@handline/client';
-import { AppWindow, ChevronDown, Database, FileText, Lock, Server, Trash2, X } from 'lucide-react';
+import { ChevronDown, Lock, Trash2 } from 'lucide-react';
+import { Dots, LEVEL_WORD, LEVELS, RUN, WORK_ICON, WORK_WORD, type Level, type Rung } from '#src/settings/reviewRecord.tsx';
 import { useState } from 'react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
@@ -23,27 +23,6 @@ import { ScreenCaptureAgent } from '#src/settings/ScreenCapture.tsx';
 import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';
 import { useAccountPin } from '#src/chat/agent/accountPin.ts';
-
-type Rung = Methods['agent.review']['result']['ladder'][number];
-export type Level = Rung['level'];
-export type Work = Rung['work'];
-export const LEVEL_WORD: Record<Level, string> = {
-  every: 'Every',
-  one_in_two: '1 in 2',
-  one_in_three: '1 in 3',
-  one_in_five: '1 in 5',
-  never: 'Never',
-};
-const LEVELS: Level[] = ['every', 'one_in_two', 'one_in_three', 'one_in_five', 'never'];
-export const WORK_WORD: Record<Work, string> = {
-  contract: 'Contract and data',
-  screen: 'Screen',
-  daemon: 'Daemon',
-  docs: 'Docs and cleanup',
-};
-const WORK_ICON: Record<Work, typeof Database> = { contract: Database, screen: AppWindow, daemon: Server, docs: FileText };
-/** First-look OKs in a row that offer one step less. */
-const RUN = 10;
 
 /** Lessons shown before the rest fold into "N more". */
 const SHOWN = 8;
@@ -200,25 +179,6 @@ function ReviewRow({ agent, rung: r }: { agent: string; rung: Rung }) {
         <LevelMenu agent={agent} rung={r} />
       )}
     </li>
-  );
-}
-
-/** The last ten first looks, oldest first: a filled dot an approval, a cross a send back, a ring a look not had yet. */
-function Dots({ record }: { record: Rung['record'] }) {
-  const last = record.slice(-RUN);
-  return (
-    <span
-      className="flex items-center gap-1"
-      role="img"
-      aria-label={`${last.filter((x) => x.ok_first).length} of the last ${last.length} OK at first look`}
-    >
-      {Array.from({ length: RUN }, (_, i) => {
-        const x = last[i - (RUN - last.length)];
-        if (!x) return <span key={i} className="size-2 rounded-full border border-border" />;
-        if (!x.ok_first) return <X key={i} size={10} strokeWidth={3} className="text-warning" />;
-        return <span key={i} className="size-2 rounded-full bg-success" />;
-      })}
-    </span>
   );
 }
 

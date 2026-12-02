@@ -8,6 +8,7 @@ import { Children, isValidElement, useContext, useEffect, useRef, type ReactNode
 import { spring } from '#src/motion.ts';
 import type { PendingRequest, RequestsDecision } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
+import { ReviewOfferView } from '#src/requests/ReviewOfferView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { useNameOf } from '@handline/app-data';
@@ -114,6 +115,11 @@ function Section({
 
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
+/** A step-down offer: the split view shows it as it shows a proposal. */
+const offerAt = (p: PendingRequest) => {
+  const w = p.warning;
+  return w?.kind === 'review' && w.agent && w.work ? { agent: w.agent, work: w.work } : undefined;
+};
 
 export function RequestsTab() {
   return (
@@ -162,18 +168,34 @@ function Requests({ all }: { all: AllRequests }) {
   useEffect(() => pick?.keep(new Set(listed.split('|'))), [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
-  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p));
-  type Chosen = { key: string | null; at: number; task: number | null; proposal?: number; cluster: string };
+  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p) || !!offerAt(x.p));
+  type Chosen = {
+    key: string | null;
+    at: number;
+    task: number | null;
+    proposal?: number;
+    offer?: { agent: string; work: string };
+    cluster: string;
+  };
   // Kept with the tab, so leaving Requests and coming back shows the same row.
-  const [{ key: chosenKey, at: lastAt, task: chosenTask, proposal: chosenProposal, cluster: chosenCluster }, setChosen] =
-    useTabState<Chosen>('chosen', {
-      key: null,
-      at: 0,
-      task: null,
-      cluster: '',
-    });
+  const [
+    { key: chosenKey, at: lastAt, task: chosenTask, proposal: chosenProposal, offer: chosenOffer, cluster: chosenCluster },
+    setChosen,
+  ] = useTabState<Chosen>('chosen', {
+    key: null,
+    at: 0,
+    task: null,
+    cluster: '',
+  });
   const choose = (x: At, i: number) =>
-    setChosen({ key: keyOf(x), at: i, task: x.p.task, proposal: isProposal(x.p) ? Number(x.p.id) : undefined, cluster: x.cluster });
+    setChosen({
+      key: keyOf(x),
+      at: i,
+      task: x.p.task,
+      proposal: isProposal(x.p) ? Number(x.p.id) : undefined,
+      offer: offerAt(x.p),
+      cluster: x.cluster,
+    });
   // A click: a row of the task already beside the list brings its own content into view there, not the task again (requestClick).
   const click = (aim: RowAim, pick: () => void) => {
     const { scroll } = requestClick(shown, aim);
@@ -183,9 +205,9 @@ function Requests({ all }: { all: AllRequests }) {
   };
   const found = showable.findIndex((x) => keyOf(x) === chosenKey);
   // A shown row that left the list (answered, put off) stays shown; until one is chosen, the first.
-  const left = found < 0 && (chosenTask !== null || chosenProposal !== undefined);
+  const left = found < 0 && (chosenTask !== null || chosenProposal !== undefined || chosenOffer !== undefined);
   const at = found >= 0 ? found : Math.min(lastAt, Math.max(0, showable.length - 1));
-  const shown = left ? (chosenProposal !== undefined ? null : chosenTask) : (showable[at]?.p.task ?? null);
+  const shown = left ? (chosenProposal !== undefined || chosenOffer ? null : chosenTask) : (showable[at]?.p.task ?? null);
   const chosen: At | undefined = left ? undefined : showable[at];
   const shownIn = left ? chosenCluster : (chosen?.cluster ?? '');
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
@@ -232,7 +254,7 @@ function Requests({ all }: { all: AllRequests }) {
                     click({ key: keyOf(x), task: x.p.task, comment: x.p.source === 'comment' && x.p.id ? Number(x.p.id) : undefined }, () =>
                       choose(x, showable.indexOf(x)),
                     )
-                : isProposal(x.p)
+                : isProposal(x.p) || offerAt(x.p)
                   ? () => choose(x, showable.indexOf(x))
                   : undefined
           }
@@ -310,6 +332,10 @@ function Requests({ all }: { all: AllRequests }) {
         <InCluster id={shownIn}>
           {left && chosenProposal !== undefined ? (
             <ProposalView key={chosenProposal} id={chosenProposal} />
+          ) : left && chosenOffer ? (
+            <ReviewOfferView key={`${chosenOffer.agent}/${chosenOffer.work}`} {...chosenOffer} />
+          ) : chosen && offerAt(chosen.p) ? (
+            <ReviewOfferView key={keyOf(chosen)} {...offerAt(chosen.p)!} />
           ) : chosen && isProposal(chosen.p) ? (
             <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />
           ) : shown !== null ? (

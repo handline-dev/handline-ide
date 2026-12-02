@@ -3,11 +3,12 @@ import { Chat } from '#src/chat/Chat.tsx';
 import { LocatedTab } from '#src/chat/Located.tsx';
 import { Changes } from '#src/changes/Changes.tsx';
 import { TabScope } from '#src/connection/clusters.tsx';
-import { labelOf, mountKey, opened, ownedBy, planRoute, shellHandle } from '#src/layout/kinds.tsx';
+import { labelOf, mountKey, offerRoute, opened, ownedBy, planRoute, shellHandle } from '#src/layout/kinds.tsx';
 import { PaneOpen, TabRoute, type How } from '#src/layout/openTab.tsx';
 import { PageTab } from '#src/layout/pageTab.tsx';
 import type { Tab } from '#src/layout/tree.ts';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
+import { ReviewOfferView } from '#src/requests/ReviewOfferView.tsx';
 import { AgentPage } from '#src/settings/AgentPage.tsx';
 import { DocTab } from '#src/tools/DocTab.tsx';
 import { MarkdownTab } from '#src/tools/MarkdownTab.tsx';
@@ -62,6 +63,7 @@ export function TabBody({
           {shown?.startsWith('file:') && who && <MarkdownTab key={current!.id} agent={who} tab={current!.id} start={shown.slice(5)} />}
           {current?.opens?.startsWith('text:') && <TextTab key={current.opens} id={current.opens.slice(5)} />}
           {current?.opens?.startsWith('proposal:') && <ProposalView key={current.opens} id={Number(current.opens.slice(9))} />}
+          {current?.opens?.startsWith('offer:') && <ReviewOfferView key={current.opens} {...offerRoute(current.opens)} />}
           {current?.opens?.startsWith('doc:') && <DocTab key={current.opens} at={current.opens.slice(4)} />}
           <PageTab opens={current?.opens} />
           {opened(current?.opens ?? '', 'agent') && <AgentPage key={current!.opens} agent={opened(current!.opens!, 'agent')!} />}

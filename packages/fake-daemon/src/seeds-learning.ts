@@ -60,7 +60,7 @@ export const LEARNING_SEEDS: Record<string, Seed> = {
     );
     d.tasks.warnings.push({
       task: null,
-      title: "architect's screen results: look at 1 in 2?",
+      title: "Look at 1 in 2 of architect's screen results?",
       kind: 'warning',
       source: 'machine',
       id: `review:${ARCH}:screen`,

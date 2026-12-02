@@ -155,7 +155,7 @@ func (e *Env) reviewNotices() ([]founderWarning, error) {
 			}
 			next := db.LevelDown(l.Level)
 			line := fmt.Sprintf("Its last %d %s results were OK at first look.", db.StepAfter, w)
-			out = append(out, founderWarning{id: "review:" + a + ":" + w, title: fmt.Sprintf("%s's %s results: look at %s?", addr.Ref(a), w, levelWords[next]),
+			out = append(out, founderWarning{id: "review:" + a + ":" + w, title: fmt.Sprintf("Look at %s of %s's %s results?", levelWords[next], addr.Ref(a), w),
 				since: ts(rec[len(rec)-1].At), review: true, level: l.Row, model: model, looks: len(rec),
 				view: map[string]any{"kind": "review", "agent": a, "work": w, "line": line, "level": next}})
 		}
