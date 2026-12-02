@@ -40,8 +40,12 @@ function useAspect(): [(el: HTMLDivElement | null) => void, number] {
 }
 
 export function TownTab() {
-  const workspaces = useRead('workspaces.list', {}).data?.workspaces;
-  const agents = useAgents().data?.agents;
+  const teams = useRead('workspaces.list', {});
+  const all = useAgents();
+  const workspaces = teams.data?.workspaces;
+  const agents = all.data?.agents;
+  // A city laid out before the teams are read is only the HQ, drawn up close, which the real city then replaces: nothing until then.
+  const read = (!!workspaces || teams.isError) && (!!agents || all.isError);
   const { turn } = useRequests();
   // A prompt cache runs out with no event, so the town looks again each minute.
   const now = useNow(60_000);
@@ -144,6 +148,8 @@ export function TownTab() {
                   setLanding(name);
                 }}
               />
+            ) : !read ? (
+              <div className="min-h-0 flex-1" />
             ) : house ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col" onPointerDownCapture={() => setLanding(null)}>
                 <Inside

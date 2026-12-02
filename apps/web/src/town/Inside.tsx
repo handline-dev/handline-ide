@@ -324,7 +324,8 @@ function Followed(props: {
         e.currentTarget.scrollTop = 0;
       }}
     >
-      {room && (
+      {/* Placed only once the pane is measured, so an example office's glide starts from where it belongs. */}
+      {room && size[0] > 0 && (
         <div
           className="absolute top-0 left-0 origin-top-left"
           style={{
