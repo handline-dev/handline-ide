@@ -60,6 +60,31 @@ export function panes(node: Node): Pane[] {
   return node.kind === 'pane' ? [node] : [...panes(node.a), ...panes(node.b)];
 }
 export const findPane = (root: Node, id: string) => panes(root).find((p) => p.id === id);
+
+/** Where a sidebar pick of `opens` goes from pane `from`: its shown tab follows the link, unless that tab is `kept` (a Web tab),
+ *  which a pick never replaces: then the nearest pane showing a chat follows it, else a new tab opens in `from`. */
+export function pickInto(
+  root: Node,
+  from: string,
+  opens: string,
+  title: string,
+  kind: (opens?: string) => 'kept' | 'chat' | 'other',
+): { pane: string; action: Action } {
+  const all = panes(root);
+  const i = Math.max(
+    0,
+    all.findIndex((p) => p.id === from),
+  );
+  const shown = (p: Pane) => p.tabs.find((t) => t.id === p.active)?.opens;
+  const at = all[i];
+  if (kind(shown(at)) !== 'kept') return { pane: at.id, action: { type: 'navigate', pane: at.id, opens, title } };
+  const chat = all
+    .map((p, j) => ({ p, d: Math.abs(j - i) }))
+    .filter(({ p }) => kind(shown(p)) === 'chat')
+    .sort((a, b) => a.d - b.d)[0]?.p;
+  if (chat) return { pane: chat.id, action: { type: 'navigate', pane: chat.id, opens, title } };
+  return { pane: at.id, action: { type: 'open', opens, title, to: { pane: at.id } } };
+}
 /** Whether a tab already shows `opens` (a workspace holds one tab per thing it opens). */
 export const isOpen = (root: Node, opens: string) => panes(root).some((p) => p.tabs.some((t) => t.opens === opens));
 

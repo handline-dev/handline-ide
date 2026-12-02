@@ -5,7 +5,8 @@ export type Landing = { tab: string } | { opens: string };
 
 export function landingOf(a: Action): Landing | null {
   if (a.type === 'move') return { tab: a.tab };
-  if (a.type === 'open') return { opens: a.opens };
+  // A tab made already (an agent's Web tab) is not the person's: it takes no focus.
+  if (a.type === 'open') return a.id ? null : { opens: a.opens };
   return null;
 }
 

@@ -3,6 +3,7 @@ import { read, write } from '#src/persist/kv.ts';
 import { sweepTabState, tabIds } from '#src/persist/tabState.ts';
 import { carry, chatOf, ownedBy, pages } from '#src/layout/kinds.tsx';
 import { spaceOf, splitSpace } from '#src/connection/clusters.tsx';
+import { isWebTab } from '#src/layout/webTabsHere.tsx';
 import {
   CLOSED_KEPT,
   closedBy,
@@ -11,6 +12,7 @@ import {
   initial,
   neighbourOf,
   panes,
+  pickInto,
   reduce,
   reopen,
   type Action,
@@ -72,6 +74,7 @@ export function carryIn(opens: string, space: string | null): string {
   return named === asked.agent ? opens : spaceOf(cluster, named);
 }
 const PAGES = new Set(pages.map((p) => p.kind));
+const pickKind = (opens?: string) => (isWebTab(opens) ? 'kept' : splitSpace(opens ?? '').agent.startsWith('chat:') ? 'chat' : 'other');
 
 /** Layout changes that move the person somewhere: each is a step that Back and Forward walk. Closing, splitting, moving and resizing are not. */
 export const MOVES = new Set<Action['type']>(['select', 'open', 'show', 'choose', 'navigate']);
@@ -134,7 +137,10 @@ export function useScreenLayout() {
       const all = panes(s.layout);
       const at =
         all.find((p) => p.tabs.find((t) => t.id === p.active)?.opens === opens) ?? all.find((p) => p.tabs.some((t) => t.opens === opens));
-      if (!at) return { ...s, layout: reduce(s.layout, { type: 'navigate', pane: focused(s).id, opens, title }) };
+      if (!at) {
+        const pick = pickInto(s.layout, focused(s).id, opens, title, pickKind);
+        return { ...s, focus: pick.pane, layout: reduce(s.layout, pick.action) };
+      }
       const tab = at.tabs.find((t) => t.opens === opens)!;
       return { ...s, focus: at.id, layout: reduce(s.layout, { type: 'select', pane: at.id, tab: tab.id }) };
     });

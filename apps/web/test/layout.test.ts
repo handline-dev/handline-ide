@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { closedBy, findPane, initial, neighbourOf, panes, reduce, reopen, type Action, type Node, type Pane } from '#src/layout/tree.ts';
+import {
+  closedBy,
+  findPane,
+  initial,
+  neighbourOf,
+  pane,
+  panes,
+  pickInto,
+  reduce,
+  reopen,
+  type Action,
+  type Node,
+  type Pane,
+} from '#src/layout/tree.ts';
 
 /** A layout on a Chat tab, as a sidebar pick leaves it. */
 const initialChat = () => initial('chat', 'Chat');
@@ -407,4 +420,42 @@ it('dropTabs leaves out closed tabs, so Back does not bring them back; a pane le
   const root = { kind: 'split' as const, id: 's', axis: 'x' as const, ratio: 0.5, a: pane([a, b]), b: pane([c]) };
   const after = dropTabs(root, new Set(['b', 'c']));
   expect(panes(after).flatMap((p) => p.tabs.map((t) => t.id))).toEqual(['a']);
+});
+
+describe('a sidebar pick', () => {
+  const kind = (o?: string) => (o?.startsWith('web') ? 'kept' : o?.startsWith('chat:') ? 'chat' : 'other');
+  const tab = (opens: string) => ({ id: opens, title: opens, opens });
+  const two = (a: string, b: string) => ({
+    kind: 'split' as const,
+    id: 's',
+    axis: 'x' as const,
+    ratio: 0.5,
+    a: pane([tab(a)]),
+    b: pane([tab(b)]),
+  });
+  const pick = (root: Node, from: string) => pickInto(root, from, 'chat:b', 'Chat', kind);
+
+  it('from a focused chat pane, replaces its shown tab', () => {
+    const root = two('chat:a', 'web:x');
+    const p = panes(root)[0];
+    expect(pick(root, p.id)).toEqual({ pane: p.id, action: { type: 'navigate', pane: p.id, opens: 'chat:b', title: 'Chat' } });
+  });
+
+  it('from a focused Web tab, goes to the chat pane beside and leaves the Web tab', () => {
+    const root = two('chat:a', 'web:x');
+    const [chat, web] = panes(root);
+    const r = pick(root, web.id);
+    expect(r.pane).toBe(chat.id);
+    const after = reduce(root, r.action);
+    expect(panes(after)[1].tabs.map((t) => t.opens)).toEqual(['web:x']);
+    expect(panes(after)[0].tabs.map((t) => t.opens)).toEqual(['chat:b']);
+  });
+
+  it('from a focused Web tab with no chat pane, opens a new tab beside it in its pane', () => {
+    const root = two('tasks', 'web:x');
+    const web = panes(root)[1];
+    const after = reduce(root, pick(root, web.id).action);
+    expect(panes(after)[1].tabs.map((t) => t.opens)).toEqual(['web:x', 'chat:b']);
+    expect(panes(after)[0].tabs.map((t) => t.opens)).toEqual(['tasks']);
+  });
 });
