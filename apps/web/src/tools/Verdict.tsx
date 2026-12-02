@@ -9,7 +9,7 @@ import { clock } from '#src/format/time.ts';
 import { note } from '#src/tools/Review.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { hold, useHeld } from '#src/ui/held.ts';
+import { hold, useHeld, verdictKey } from '#src/ui/held.ts';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 /** A Send back's words by what they answer, until it is sent. */
@@ -21,7 +21,7 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
   const me = useMe();
   const v = useVerdict(t.id);
   const drafts = useLineDrafts(taskPlace(t.id));
-  const key = `verdict:${v.daemon}:${t.id}`;
+  const key = verdictKey(v.daemon, t.id);
   const waiting = useHeld(key);
   const n = drafts.list.length;
   const given = waiting ? { ok: waiting.value === 'ok', at: waiting.at } : verdictOf(t, me);

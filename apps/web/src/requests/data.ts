@@ -1,6 +1,7 @@
 import type { LaterAt } from '@handline/app-core';
-import { useFeed, useRead } from '@handline/app-data';
-import type { RequestsViewRow } from '@handline/client';
+import { useData, useFeed, useRead } from '@handline/app-data';
+import type { RequestsDecision, RequestsViewRow } from '@handline/client';
+import { useAllHeld, verdictKey, type Held } from '#src/ui/held.ts';
 import { useSyncExternalStore } from 'react';
 
 /** How many decisions the Decided section reads; Show more asks for ten more, for every cluster at once. */
@@ -23,18 +24,42 @@ export function useRequests() {
   useFeed('for_you', true);
   const view = useRead('requests.view', { decided_limit: useDecidedLimit() });
   const v = view.data;
+  // A verdict held for Undo is not sent yet; its row shows as decided now, as the task's card does.
+  const { daemon } = useData();
+  const allHeld = useAllHeld();
+  const heldOf = (p: RequestsViewRow) => (p.task == null ? undefined : allHeld.get(verdictKey(daemon, p.task)));
+  const rows = v?.turn ?? [];
+  const turn = rows.filter((p) => !heldOf(p));
+  const given = rows.flatMap((p) => {
+    const h = heldOf(p);
+    return h ? [decision(p, h)] : [];
+  });
   return {
     loaded: !!v,
     failed: view.isError,
-    turn: v?.turn ?? [],
+    turn,
     /** Rows put off for later, each with when it comes back. */
     later: (v?.later ?? []).map((p) => ({ p, at: p.later as LaterAt })),
-    decided: v?.decided ?? [],
+    decided: [...given, ...(v?.decided ?? [])],
     decidedMore: v?.decided_more ?? false,
-    count: v?.counts.turn ?? 0,
+    count: (v?.counts.turn ?? 0) - given.length,
     /** Rows with something the founder has not opened: the Requests row's dot. */
     unseen: v?.counts.new ?? 0,
   };
 }
+
+const decision = (p: RequestsViewRow, h: Held): RequestsDecision => ({
+  kind: 'task',
+  at: h.at,
+  task: {
+    id: p.task ?? 0,
+    title: p.title,
+    to: p.agent ?? '',
+    state: p.state ?? 'doing',
+    decided: { at: h.at, ask: p.ask ?? '', answer: h.value === 'ok' ? 'Approved' : 'Sent back' },
+  },
+  proposal: null,
+  new: false,
+});
 
 export type ViewRow = RequestsViewRow;

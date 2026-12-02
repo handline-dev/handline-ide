@@ -42,6 +42,10 @@ const put = (key: string, e?: Entry) => {
 
 /** What is held under `key`, or undefined. */
 export const useHeld = (key: string): Held | undefined => held.useValue().get(key);
+/** Everything held now, by key. */
+export const useAllHeld = (): ReadonlyMap<string, Held> => held.useValue();
+/** The key a verdict on a task is held under. */
+export const verdictKey = (daemon: string, task: number) => `verdict:${daemon}:${task}`;
 
 export function hold(press: Press) {
   if (held.get().has(press.key)) return;
