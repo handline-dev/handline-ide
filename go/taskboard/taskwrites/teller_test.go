@@ -56,6 +56,9 @@ func (f *fakeTeller) CommentRecipients(int64, string, string, bool) ([]Recipient
 func (f *fakeTeller) CommentChanged(tid, mid int64, by, what, text string, now bool, skip []string) {
 	f.comments = append(f.comments, fmt.Sprintf("T%d %s %s %q%s", tid, f.n(by), what, text, map[bool]string{true: " now"}[now]))
 }
+func (f *fakeTeller) SayOnTask(*sql.Tx, int64, string, string) (bool, string, func(), error) {
+	return true, "said", func() {}, nil
+}
 func (f *fakeTeller) Background(_ string, fn func()) { go fn() }
 func (f *fakeTeller) PassedPause(agent string)       { f.passed = append(f.passed, f.n(agent)) }
 func (f *fakeTeller) QueueDelivered(tid int64, by string, queued bool) string {

@@ -200,7 +200,7 @@ The caller's progress note: the one on its request in progress, else on the task
 
 ### `say`
 
-A message typed at once; needs no answer, starts no work, and carries no task: what is written on a task is a comment (task.comment.add).
+A message typed at once; needs no answer, starts no work, and carries no task: what is written on a task is a comment (task.comment.add). An agent's say that names a task (T<n>) that does not exist is refused, the refusal giving the newest task number.
 
 ### `access.grant`
 

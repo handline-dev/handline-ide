@@ -61,6 +61,14 @@ func (w *writes) say(c *rpc.Conn, p map[string]any) (any, error) {
 		if _, err := w.images.CheckMessage(tx, body, "body", nil, c.Caller.Role == "agent"); err != nil {
 			return nil, err
 		}
+		if c.Caller.Role == "agent" {
+			if why, err := db.MissingTaskRef(tx, body); err != nil || why != "" {
+				if err != nil {
+					return nil, err
+				}
+				return nil, rpc.Refused(why, "", "")
+			}
+		}
 		var parent int64
 		if p["parent"] != nil {
 			var err error

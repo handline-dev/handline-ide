@@ -63,6 +63,9 @@ type Teller interface {
 	// Edited is what a committed task.edit leaves: a changed body told to the holder of a doing task, a task that changed hands sent on to its new
 	// owner, an owner whose last blocker cleared or whose current task got one moved on.
 	Edited(ed Edited)
+	// SayOnTask writes by's say of text to the founder, linked to task tid, in the transaction that opened it: ok false with why when it is
+	// refused. after types it once the write commits.
+	SayOnTask(tx *sql.Tx, tid int64, by, text string) (ok bool, why string, after func(), err error)
 	// Notified delivers the notices a write left for the people a task's change concerns (tellTask).
 	Notified(told []db.Notice)
 	// ForTemps is whether a task by opens for agent now waits, queued and unsent, for a temp of it (agent mid-turn, or a temp of it at work),
@@ -253,6 +256,14 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			}
 			if err := claimImages(tx, home, c.Caller.Actor(), body, "", "text"); err != nil {
 				return nil, err
+			}
+			if c.Caller.Role == "agent" {
+				if why, err := db.MissingTaskRef(tx, body); err != nil || why != "" {
+					if err != nil {
+						return nil, err
+					}
+					return nil, refusal(why)
+				}
 			}
 			if hasReply {
 				if _, _, err := commentOf(tx, tid, reply); err != nil {

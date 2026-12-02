@@ -217,6 +217,21 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			return nil, err
 		}
 		me := c.Caller.Actor()
+		say, err := optText(p, "say")
+		if err != nil {
+			return nil, err
+		}
+		if say = strings.TrimSpace(textsafe.Text(say)); say != "" {
+			if c.Caller.Role != "agent" || tell == nil {
+				return nil, badParam("say is an agent's word to the founder about the task it opens", "say")
+			}
+			if strings.Contains(say, "\n") {
+				return nil, badParam("say is one line: the line of the task's card", "say")
+			}
+			if say, err = c.Mentions(say); err != nil {
+				return nil, err
+			}
+		}
 		expects := "report"
 		if actor.IsPerson(owner) && me != actor.OwnerKey { // a task given to the founder is a decision
 			expects = "decision"
@@ -226,9 +241,10 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			tid   int64
 			asked *Asked
 			freed []string
+			said  func() // the say's typing, after the commit
 		)
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-			freed = nil
+			freed, said = nil, nil
 			if err := claimImages(tx, home, me, body, "", "body"); err != nil {
 				return nil, err
 			}
@@ -258,6 +274,22 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			}
 			if !asked.OK {
 				return nil, &rpc.CommitThen{Err: refusal(asked.Msg)}
+			}
+			if say != "" {
+				if why, err := db.MissingTaskRef(tx, say); err != nil || why != "" {
+					if err != nil {
+						return nil, err
+					}
+					return nil, refusal("task not opened, its say " + why)
+				}
+				ok, why, after, err := tell.SayOnTask(tx, tid, me, say)
+				if err != nil {
+					return nil, err
+				}
+				if !ok { // the task and its say are one write: neither stands
+					return nil, refusal("task not opened, its say " + why)
+				}
+				said = after
 			}
 			// The new task blocks its parent, and its own blocker may block it.
 			for _, blocked := range []int64{parent, tid} {
@@ -290,6 +322,10 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			// The telling can start a closed session and wait on it: the task is open, so it runs off the call, one the daemon waits on.
 			after := asked.After
 			tell.Background("task.new", func() { after() })
+		}
+		if said != nil {
+			said()
+			msg += "\nyour say is in the founder's chat, on this task's card"
 		}
 		out["said"] = fmt.Sprintf("task T%d opened for %s (P%d%s): %s", tid, addr.Ref(owner), prio, limit, msg)
 		return out, nil

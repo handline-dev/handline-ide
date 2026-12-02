@@ -235,6 +235,33 @@ export const CHAT_SEEDS: Record<string, Seed> = {
     d.chat.seed(ARCH, { from: ARCH, to: ME, body: 'Made it T1690; on it now.', at: iso(4), landing: 'delivered' });
   },
 
+  /** A task the agent opened for another, and its say to the founder about it (task.new say): one line of that task's card. */
+  'task-say': (d) => {
+    const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const title = 'Requests: mark the rows with something new';
+    d.tasks.seed({ id: 1720, from: ARCH, to: 'handline.ui', title, state: 'doing' });
+    d.chat.seed(ARCH, { from: ME, to: ARCH, body: 'Mark the new rows in Requests.', at: iso(8), landing: 'delivered' });
+    const tasks = [{ id: 1720, title }];
+    d.chat.seed(ARCH, {
+      from: ARCH,
+      to: 'handline.ui',
+      kind: 'task',
+      tasks,
+      body: `T1720 opened for ui: ${title}`,
+      at: iso(6),
+      landing: 'delivered',
+    });
+    d.chat.seed(ARCH, {
+      from: ARCH,
+      to: ME,
+      kind: 'say',
+      tasks,
+      body: 'ui marks them blue, as the sidebar dot does.',
+      at: iso(6),
+      landing: 'delivered',
+    });
+  },
+
   /** Chat messages with one-tap actions: OK / No on an open task the founder owns. */
   'chat-actions': (d) => {
     const at = Date.now();

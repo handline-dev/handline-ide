@@ -144,7 +144,7 @@ func oneTask(args []string) (int, bool) {
 }
 
 func taskNew(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--assign", "--owner", "--parent", "--request", "--blocked-by", "--priority", "--estimate", "--expects", "--timeout", "--tag"},
+	p, ok := parse(args, []string{"--file", "--assign", "--owner", "--parent", "--request", "--blocked-by", "--priority", "--estimate", "--expects", "--timeout", "--tag", "--say"},
 		[]string{"--duplicate-ok", "--no-parent", "--draft"}, map[string]string{"-t": "--timeout"})
 	if !ok {
 		return 0, false
@@ -274,6 +274,14 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if tags := p.tags("--tag"); len(tags) > 0 {
 		params["tags"] = tags
+	}
+	if say, given := p.opt("--say"); given {
+		if wantsAnswer(say) {
+			fmt.Println("refused: --say is news for the founder, read once and gone, and this reads as a question. To ask, put the founder on the task: " +
+				"hl task comment T<n> add '<the question>' --turn human")
+			return 1, true
+		}
+		params["say"] = say
 	}
 	done, msg, got := c.Written("task.new", params)
 	fmt.Println(msg)

@@ -3688,7 +3688,7 @@
   },
   {
    "name": "say",
-   "summary": "A message typed at once; needs no answer, starts no work, and carries no task: what is written on a task is a comment (task.comment.add).",
+   "summary": "A message typed at once; needs no answer, starts no work, and carries no task: what is written on a task is a comment (task.comment.add). An agent's say that names a task (T<n>) that does not exist is refused, the refusal giving the newest task number.",
    "paramStructure": "by-name",
    "params": [
     {

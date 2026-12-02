@@ -19,6 +19,8 @@ export type TaskEvent = {
   at?: string;
   /** Who the task was given or handed to, for a made or handed task: matches a live change with its notice. */
   to?: string;
+  /** The agent's own words to the person about the task (task.new say), drawn apart from the card's change line. */
+  said?: string;
 };
 
 /** A run of task rows as one card. `id`, its React key, names the line before it, so the card changes in place as rows join or give way to
@@ -58,6 +60,16 @@ const taskNotice = (e: TimelineEntry | TurnRecord, agent: string, me: string) =>
   e.message.kind === 'task' &&
   e.message.tasks.length > 0 &&
   (e.message.from === agent ? !isPerson(e.message.to, me) : e.message.to === agent && !isPerson(e.message.from, me));
+
+/** This agent's say to the person about a task it opened (task.new say): one line of that task's card, not talk. A reply carries its task too,
+ * so it has a parent and stays talk. */
+const cardSay = (e: TimelineEntry | TurnRecord, agent: string, me: string) =>
+  e.kind === 'message' &&
+  e.message.kind === 'say' &&
+  e.message.from === agent &&
+  isPerson(e.message.to, me) &&
+  e.message.parent === null &&
+  e.message.tasks.length === 1;
 
 /** Whether a notice says a task was handed on, or made and given. */
 const noticeKind = (body: string) => (/^T\d+\s+handed\b/i.test(body) ? 'handoff' : 'add');
@@ -130,6 +142,25 @@ export function taskRuns(
       );
       continue;
     }
+    if (e.kind === 'message' && cardSay(e, agent, me)) {
+      const m = e.message;
+      const t = m.tasks[0]!;
+      add(
+        [
+          {
+            key: `${m.id}:${t.id}`,
+            kind: 'comment',
+            id: `T${t.id}`,
+            title: t.title,
+            detail: '',
+            said: m.body,
+            at: m.at,
+          },
+        ],
+        `tasks:${m.id}`,
+      );
+      continue;
+    }
     if (!taskNotice(e, agent, me) || e.kind !== 'message') {
       // A line that draws nothing is kept out of the way: it goes before the card, so the run goes on.
       const last = out.at(-1);
@@ -179,9 +210,9 @@ export function onePerTask<R extends object>(rows: R[]): R[] {
   });
 }
 
-/** A task card folds into a turn's steps unless it holds a task given to the agent (a start): that one stays a row and splits the run.
- * Ask it of onePerTask's output, so an earlier card a later start moved into is lifted out too. */
-export const foldsInRun = (r: object): boolean => 'events' in r && !(r as TaskCard).events.some((e) => e.kind === 'start');
+/** A task card folds into a turn's steps unless it holds a task given to the agent (a start) or the agent's words to the person (a say):
+ * that one stays a row and splits the run. Ask it of onePerTask's output, so an earlier card a later start moved into is lifted out too. */
+export const foldsInRun = (r: object): boolean => 'events' in r && !(r as TaskCard).events.some((e) => e.kind === 'start' || e.said);
 
 /** The lines each row draws, by key (`message:<id>`, `item:<id>`): what the reader has already seen is found by them. */
 const linesOf = (r: ChatRow): string[] =>

@@ -42,6 +42,21 @@ func (e *Env) CommentRecipients(tid int64, by, text string, now bool) (out []tas
 	return e.commentRecipients(e.DB, row, by, text, "", now), true
 }
 
+// SayOnTask is task.new's say: by's message to the founder, linked to the task it opened, so the chat draws it in that task's card.
+func (e *Env) SayOnTask(tx *sql.Tx, tid int64, by, text string) (bool, string, func(), error) {
+	out, err := e.SayVerb(tx, SayVerbIn{Requester: by, Speaker: &by, Target: actor.OwnerKey, Body: text,
+		Effect: func(q db.Q, _ string, rid int64) error {
+			if rid == 0 {
+				return nil
+			}
+			return db.LinkRequest(q, tid, rid)
+		}})
+	if err != nil {
+		return false, "", nil, err
+	}
+	return out.OK, out.Msg, out.After, nil
+}
+
 // PassedPause is task.send_now's telling: the agent takes the task it let through the pause now (ActNow).
 func (e *Env) PassedPause(agent string) {
 	if e.ActNow != nil {

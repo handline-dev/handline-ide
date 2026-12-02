@@ -300,3 +300,36 @@ func TestTheFoundersTaskDoneOnTheirOwnTodoWorksBeforeThePortsAreWired(t *testing
 		t.Fatalf("not done: %+v %v", task, err)
 	}
 }
+
+// An agent's task.new with say writes one message to the founder linked to the new task, so the chat draws it on that task's card; a say or a
+// comment naming a task that does not exist is refused with the newest number, and one naming a task that exists goes.
+func TestTaskNewSayLandsOnTheNewTaskAndAMissingTaskNumberIsRefused(t *testing.T) {
+	d, _ := tellDaemon(t, true)
+	f := pipeTo(t, d, "")
+	got := result(t, f.ask(`{"jsonrpc":"2.0","id":2,"method":"task.new","params":{"owner":"`+key(t, d, "bob")+`","title":"fix it","body":"b","say":"bob takes the fix","request_id":"n1"}}`))
+	tid := got["task"]
+	var body, target string
+	var linked int64
+	if err := d.db.QueryRow("SELECT r.body, r.target, tr.task_id FROM requests r JOIN task_requests tr ON tr.request_id = r.id WHERE r.kind = 'say'").
+		Scan(&body, &target, &linked); err != nil {
+		t.Fatal(err)
+	}
+	if body != "bob takes the fix" || target != actor.OwnerKey || fmt.Sprint(linked) != fmt.Sprint(tid) {
+		t.Fatalf("the say: %q to %s on T%d, the task T%v", body, target, linked, tid)
+	}
+	for _, c := range []struct{ method, params, want string }{
+		{"say", `"target":"` + key(t, d, "bob") + `","body":"see T99"`, "there is no task T99 (the newest is T" + fmt.Sprint(tid) + ")"},
+		{"task.comment.add", `"task":` + fmt.Sprint(tid) + `,"text":"like T98"`, "there is no task T98"},
+		{"task.new", `"owner":"` + key(t, d, "bob") + `","title":"x","say":"after T97"`, "there is no task T97"},
+	} {
+		r := f.ask(`{"jsonrpc":"2.0","id":3,"method":"` + c.method + `","params":{` + c.params + `,"request_id":"` + c.method + `-x"}}`)
+		if e, _ := r["error"].(map[string]any); e == nil || !strings.Contains(fmt.Sprint(e["message"]), c.want) {
+			t.Fatalf("%s: %v", c.method, r)
+		}
+	}
+	var n int
+	if err := d.db.QueryRow("SELECT COUNT(*) FROM tasks").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("a refused say opens no task: %d tasks %v", n, err)
+	}
+	result(t, f.ask(`{"jsonrpc":"2.0","id":4,"method":"task.comment.add","params":{"task":`+fmt.Sprint(tid)+`,"text":"as T`+fmt.Sprint(tid)+` says","request_id":"c-ok"}}`))
+}

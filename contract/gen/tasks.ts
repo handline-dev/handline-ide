@@ -839,6 +839,8 @@ export interface TasksMethods {
   estimate?: 1 | 2 | 3 | 5 | 8 | 13;
   /** Its tags; each is kept as a history row of the task. */
   tags?: Tag[];
+  /** An agent's word to the founder about the task it opens: once the task exists, one say from the opener to the founder, linked to the task (ChatMessage.tasks), which the opener's chat draws as a line of that task's card; the text need not name the task. Written with the task, so a refused say opens no task. Not from a person: bad_request. */
+  say?: string;
   expects?: Expects;
   /** The task shows something on a screen. A label only: task.done takes a screenshot (shots) but never requires one. */
   ui?: boolean;

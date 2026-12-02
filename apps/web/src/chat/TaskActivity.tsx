@@ -1,3 +1,4 @@
+import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
@@ -54,11 +55,19 @@ export function TaskActivity({ events }: { events: TaskEvent[] }) {
 function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
   const s = task ? look(task) : null;
   const last = t.events.at(-1)!;
-  // What was done to it here, in order ("Opened and assigned to lander · Done"); the same words twice in a row say it once.
-  const line = t.events
-    .map((e) => (e.kind === 'comment' ? plainLine(e.detail) : e.detail))
-    .filter((d, i, all) => d && d !== all[i - 1])
-    .join(' · ');
+  // Where it stands now: its last change ("Opened and assigned to lander", then the agent's word on it, then "Done"), each replacing the one
+  // before in place. The agent's own words read in the chat's text color with a speech mark, not the change line's gray.
+  const now = t.events.filter((e) => e.said || e.detail).at(-1);
+  const said = now?.said;
+  const line = said ?? (now?.kind === 'comment' ? plainLine(now.detail) : (now?.detail ?? ''));
+  const shown = said ? (
+    <span className="flex min-w-0 gap-1.5 text-sm text-fg">
+      <MessageSquare size={13} className="mt-1 shrink-0 text-muted" aria-hidden />
+      <span className="line-clamp-3 break-words">{said}</span>
+    </span>
+  ) : (
+    <span className="truncate">{line}</span>
+  );
   // On hover, when: the last change's time, each change's clock in its title.
   const ats = t.events.flatMap((e) => (e.at ? [e.at] : []));
   return (
@@ -94,13 +103,7 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
           </div>
           <div className="grid text-xs text-muted">
             {/* Words change in place once the task is read; the first reading just shows. */}
-            {task ? (
-              <Swap k={line}>
-                <span className="truncate">{line}</span>
-              </Swap>
-            ) : (
-              <span className="truncate">{line}</span>
-            )}
+            {task ? <Swap k={line}>{shown}</Swap> : shown}
           </div>
         </div>
         {ats.length > 0 && (

@@ -157,6 +157,8 @@ test('a task given to the agent mid-turn splits the steps; its own comment stays
   assert.deepEqual(kinds(joinRuns(given, quiet, foldsInRun)), ['record', 'card', 'record']);
   const own = onePerTask<object>([rec(1), { id: 'a', events: [ev('T1', '1', 'comment')] }, rec(2)]);
   assert.deepEqual(kinds(joinRuns(own, quiet, foldsInRun)), ['record']);
+  const said = onePerTask<object>([rec(1), { id: 'a', events: [{ ...ev('T1', '1', 'comment'), said: 'hi' }] }, rec(2)]);
+  assert.deepEqual(kinds(joinRuns(said, quiet, foldsInRun)), ['record', 'card', 'record']);
   const later = onePerTask<object>([
     rec(1),
     { id: 'a', events: [ev('T1', '1', 'comment')] },
@@ -165,4 +167,29 @@ test('a task given to the agent mid-turn splits the steps; its own comment stays
     rec(3),
   ]);
   assert.deepEqual(kinds(joinRuns(later, quiet, foldsInRun)), ['record', 'card', 'record']);
+});
+
+test("the agent's say about a task it opened is a line of that task's card; a reply on a task stays talk", () => {
+  const say = (id: number, parent: number | null) =>
+    msg(id, {
+      from: A,
+      to: 'human',
+      kind: 'say',
+      body: 'bob takes it\nmore',
+      parent,
+      tasks: [{ id: 10, title: 't10' }] as ChatMessage['tasks'],
+    });
+  const rows = taskRuns([notice(1, 10), say(2, null), say(3, 1)], A, 'human', nameOf);
+  assert.deepEqual(
+    cards(rows).map((c) => c.events.map((e) => [e.id, e.kind])),
+    [
+      [
+        ['T10', 'handoff'],
+        ['T10', 'comment'],
+      ],
+    ],
+  );
+  assert.equal(cards(rows)[0]!.events[1]!.said, 'bob takes it\nmore');
+  const last = rows.at(-1)!;
+  assert.ok('kind' in last && last.kind === 'message');
 });
