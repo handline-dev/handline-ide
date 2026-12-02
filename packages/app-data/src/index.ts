@@ -22,6 +22,7 @@ export * from '#src/kept.ts';
 export * from '#src/doc-calls.ts';
 export * from '#src/task-changes.ts';
 export * from '#src/chat-read.ts';
+export { useReading } from '#src/reading.ts';
 export * from '#src/task-actions.ts';
 export * from '#src/verdict.ts';
 export * from '#src/prompt-answer.ts';

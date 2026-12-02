@@ -6,12 +6,12 @@ import { restartingLine, VERBS } from '@handline/app-core';
 import { useNearEnd } from '@handline/app-react';
 import { LAST_CHAT } from '#src/chat/toChat.ts';
 import { write } from '#src/persist/kv.ts';
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ContextRing } from '#src/chat/agent/ContextRing.tsx';
 import { COMPACTING_WORDS, useCompacting, useCompactNow } from '#src/chat/agent/compaction.ts';
 import { MoveSteps, PendingMove, SwitchWait, useSwitchLock } from '#src/chat/agent/AccountSwitch.tsx';
 import type { Command } from '#src/chat/Suggest.tsx';
-import { useOpenTab } from '#src/layout/openTab.tsx';
+import { PaneFocused, useOpenTab } from '#src/layout/openTab.tsx';
 import { restarting } from '#src/layout/agentList.ts';
 import { ModelChip } from '#src/chat/agent/ModelChip.tsx';
 import { AgentSettingsButton } from '#src/chat/agent/AgentSettingsButton.tsx';
@@ -189,7 +189,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   // The lines the daemon lists for this agent's chat.
   const chat = useChatSuspense(agent);
   // Opening the chat reads what the agent said: its newest message, and what it sent the Inbox about itself.
-  useChatReadMarks(agent, chat);
+  useChatReadMarks(agent, chat, { focused: useContext(PaneFocused) });
   // Each task once, as a row where it first came up, changed in place by what comes later.
   const lines = useChatRows(chat, agent, useTaskActivity(agent));
   const { entries, rows } = lines;

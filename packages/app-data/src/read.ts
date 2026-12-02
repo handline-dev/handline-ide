@@ -6,6 +6,7 @@ import { useMe, useStore } from '@handline/app-react';
 import type { CallParams, InboxItem, Methods, WorkspaceRule } from '@handline/client';
 import { useData, useFeed, useServes } from '#src/provider.ts';
 import { keyOf, qk, reads, type ReadMethod, type ReadSpec } from '#src/reads.ts';
+import { useReading } from '#src/reading.ts';
 
 export const SNAPSHOT_STALE_MS = 30_000;
 
@@ -41,7 +42,18 @@ export function useRead<M extends ReadMethod>(
 export function useAgents(): ReadResult<'agents.list'> {
   const q = useRead('agents.list', {});
   const all = q.data;
-  const data = useMemo(() => all && { ...all, agents: all.agents.filter((a) => !a.hired_from) }, [all]);
+  const reading = useReading();
+  // The chat being read shows no unread: its messages are read as they land.
+  const data = useMemo(
+    () =>
+      all && {
+        ...all,
+        agents: all.agents
+          .filter((a) => !a.hired_from)
+          .map((a) => (a.key === reading && a.founder_unread ? { ...a, founder_unread: 0 } : a)),
+      },
+    [all, reading],
+  );
   return { ...q, data } as ReadResult<'agents.list'>;
 }
 
