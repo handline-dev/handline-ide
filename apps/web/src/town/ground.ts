@@ -3,7 +3,6 @@ import { Vector3 } from 'three';
 import type { Ground } from '#src/town/founder.tsx';
 import type { Room } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
-import type { Picture } from '#src/town/shade.ts';
 import { middleOf, squareAt, squaresFrom, stepsInto } from '#src/town/squares.ts';
 import { floorOf, squaresOf, type Floor, type Grid, type Rect, type Spot } from '#src/town/walk.ts';
 import { SCALE } from '#src/town/people.ts';
@@ -12,7 +11,6 @@ import { PERSON_PX } from '#src/town/view.ts';
 /** `speed` in metres a second and `stride` between the two feet frames; `grid` the walk grid's step and margins (an office's when left out);
  *  `floor`, when already made, the walk grid itself. */
 export function groundOf(
-  pic: Picture,
   frame: Seen,
   room: Room,
   walk: { speed: number; stride: number; grid?: Grid; tile?: number; floor?: Floor },
@@ -26,7 +24,6 @@ export function groundOf(
     return [camera.position.x + t * p.x, camera.position.z + t * p.z];
   };
   return {
-    pic,
     floor: walk.floor ?? floorOf(room.w, room.d, frame.solid, walk.grid),
     entry: room.entry,
     speed: walk.speed,

@@ -9,15 +9,14 @@ import { yardOf } from '#src/town/yard.ts';
 import type { House } from '#src/town/model.ts';
 import { castOf, type Box, type Cast } from '#src/town/people.ts';
 import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
-import { boxAround, tagsOf, topsOf } from '#src/town/projected.ts';
-import { DOOR, inFront, SQUARE, WALLS, type Room } from '#src/town/room.ts';
+import { tagsOf, topsOf } from '#src/town/projected.ts';
+import { DOOR, inFront, SQUARE, type Room } from '#src/town/room.ts';
 import { nearestTile, squaresOf, type Floor } from '#src/town/walk.ts';
 import { fittedRoom } from '#src/town/fit.ts';
 import type { Density } from '#src/town/fit.ts';
 import { footprints, type Seen } from '#src/town/scene3d.ts';
 import { liveOf, rendererOf, type Live } from '#src/town/live.ts';
 import { viewOf } from '#src/town/view.ts';
-import type { Picture } from '#src/town/shade.ts';
 import { leavesOf } from '#src/town/swing.ts';
 import type { Stage } from '#src/town/crowd.ts';
 import { doorOf, seatsOf } from '#src/town/moves.ts';
@@ -77,8 +76,7 @@ export type Office = {
   stopOf: (x: number) => number;
   /** The drawing shown: the first, from `stop`, drawn at once; after that the latest drawn (`go`). */
   shown: (stop: number) => Drawn;
-  /** Draws the office from `stop` without holding up the page; those listening (`subscribe`) hear when it is done. Asked again before
-   *  then, it draws only the last place asked. */
+  /** Draws the office from `stop` when it is not drawn from there; those listening (`subscribe`) hear it. */
   go: (stop: number) => void;
   subscribe: (listen: () => void) => () => void;
   dispose: () => void;
@@ -117,92 +115,45 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
   const frame = viewOf(range);
   const wallBlocks = range.blocks.filter(inFront);
   let lives: { room: Live; wall: Live; flags: ReturnType<typeof flagsOf> } | null = null;
-  /** The joins the front wall was last drawn with. */
-  let joined: Uint8Array | null = null;
-  const blank = (): Picture => ({
-    w: frame.w,
-    h: frame.h,
-    rgba: new Uint8ClampedArray(frame.w * frame.h * 4),
-    id: new Int32Array(frame.w * frame.h),
-    depth: new Float32Array(frame.w * frame.h),
-  });
   const canvas = () => Object.assign(document.createElement('canvas'), { width: frame.w, height: frame.h });
-  /** The drawing from `stop`, in its steps: the room drawn and copied onto its canvas with its ids and depths onto two more (what hides the
-   *  people and find the moving screens), and of its pixels only what the front wall's joins need read back; the front wall drawn joining
-   *  it and copied onto its own. */
-  const drawing = (stop: number) => {
+  /** The drawing from `stop`: the room drawn and copied onto its canvas with its ids and depths onto two more (what hides the people and
+   *  finds the moving screens); the front wall drawn joining the room's side walls under it with no line, and copied onto its own. */
+  const draw = (stop: number): Drawn => {
     renderer ??= rendererOf(frame.w, frame.h);
     if (!lives) {
       const room = liveOf(renderer, { ...range, blocks: range.blocks.filter((b) => !inFront(b)) }, frame, false);
       const wall = liveOf(renderer, { ...range, blocks: wallBlocks }, frame, false, leaves ? [{ tag: DOOR, leaves }] : []);
+      wall.join(room.under);
       lives = { room, wall, flags: flagsOf(room.meta) };
     }
     const { room: inside, wall: front } = lives;
     const eye = Math.min(room.w, stop * STOP);
     const view = viewOf({ ...range, eye });
     const seen: Seen = { ...view, meta: inside.meta, solid };
-    // Each drawing gets pictures of its own, holding only what is read back.
-    const pics = { room: blank() };
     const canvases = { room: canvas(), wall: canvas() };
     const cover = { ...coverCanvases(frame.w, frame.h), ...lives.flags };
     inside.draw(view);
     inside.copyTo(canvases.room);
     inside.packTo(cover.id, cover.depth);
-    const joins = boxAround(wallBlocks, view.toPixel);
-    const needs: Box[] = [joins];
-    let mask: Uint8Array | null = null;
-    /** The front wall drawn onto its canvas as it stands now, joining the room's side walls under it with no line. */
     const wall = () => {
-      if (mask && joined !== mask) {
-        front.join(mask);
-        joined = mask;
-      }
       front.draw(view);
       front.copyTo(canvases.wall);
     };
-    return {
-      inside,
-      pics,
-      needs,
-      /** The front wall drawn, once the room's pixels are read. */
-      walls: () => {
-        mask = new Uint8Array(pics.room.id.length);
-        const [x0, y0] = [Math.max(0, Math.floor(joins.x)), Math.max(0, Math.floor(joins.y))];
-        const [x1, y1] = [Math.min(frame.w, Math.ceil(joins.x + joins.w)), Math.min(frame.h, Math.ceil(joins.y + joins.h))];
-        for (let y = y0; y < y1; y++)
-          for (let x = x0; x < x1; x++) mask[y * frame.w + x] = inside.meta[pics.room.id[y * frame.w + x]]?.part === WALLS ? 1 : 0;
+    wall();
+    return drawnFrom(seen, room, canvases, cover, {
+      floor,
+      stage,
+      eye,
+      wallBlocks,
+      swing: (to) => {
+        front.swing(to && { tag: DOOR, ...to });
         wall();
       },
-      done: () =>
-        drawnFrom(seen, room, pics, canvases, cover, {
-          floor,
-          stage,
-          eye,
-          wallBlocks,
-          swing: (to) => {
-            front.swing(to && { tag: DOOR, ...to });
-            wall();
-          },
-        }),
-    };
-  };
-  const drawNow = (stop: number) => {
-    const d = drawing(stop);
-    for (const box of d.needs) d.inside.read(box, d.pics.room);
-    d.walls();
-    return d.done();
-  };
-  /** As drawNow, the page going on while the graphics card finishes. */
-  const drawSoon = async (stop: number) => {
-    const d = drawing(stop);
-    await Promise.all(d.needs.map((box) => d.inside.readSoon(box, d.pics.room)));
-    if (latest.gone()) return null;
-    d.walls();
-    return d.done();
+    });
   };
   const stopOf = (x: number) => clamp(Math.round(x / STOP));
   const start = stopOf(room.entry[0]);
-  const latest = latestOf(clamp, drawNow, drawSoon);
+  const latest = latestOf(clamp, draw);
   const dispose = () => {
     latest.stop();
     lives?.room.dispose();
@@ -211,39 +162,23 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
   return { start, stopOf, shown: latest.shown, go: latest.go, subscribe: latest.subscribe, dispose };
 }
 
-/** The latest drawing of an office, by place: the first drawn at once (`now`), so the office never shows blank, each after it drawn
- *  without holding up the page (`soon`), one at a time and only the last place asked; those listening hear each. */
-export function latestOf(clamp: (stop: number) => number, now: (stop: number) => Drawn, soon: (stop: number) => Promise<Drawn | null>) {
+/** The latest drawing of an office, by place: the first drawn at once, so the office never shows blank, and each after it drawn when a
+ *  new place is asked; those listening hear each. */
+export function latestOf(clamp: (stop: number) => number, draw: (stop: number) => Drawn) {
   let kept: { stop: number; drawn: Drawn } | null = null;
   const heard = new Set<() => void>();
-  let [want, busy, gone] = [0, false, false];
+  let gone = false;
   const go = (stop: number) => {
-    want = clamp(stop);
-    if (busy || gone) return;
-    busy = true;
-    void (async () => {
-      try {
-        while (!gone && kept?.stop !== want) {
-          const k = want;
-          const drawn = await soon(k);
-          if (gone || !drawn) break;
-          kept = { stop: k, drawn };
-          for (const listen of heard) listen();
-        }
-      } catch (e) {
-        // A read lost with the graphics card: this drawing is skipped, and the next place asked draws again.
-        console.warn('town: office drawing failed', e);
-      } finally {
-        busy = false;
-      }
-    })();
+    const want = clamp(stop);
+    if (gone || kept?.stop === want) return;
+    kept = { stop: want, drawn: draw(want) };
+    for (const listen of heard) listen();
   };
   return {
-    shown: (stop: number) => (kept ??= { stop: clamp(stop), drawn: now(clamp(stop)) }).drawn,
+    shown: (stop: number) => (kept ??= { stop: clamp(stop), drawn: draw(clamp(stop)) }).drawn,
     go,
     subscribe: (listen: () => void) => (heard.add(listen), () => void heard.delete(listen)),
     stop: () => void (gone = true),
-    gone: () => gone,
   };
 }
 
@@ -251,15 +186,14 @@ export function latestOf(clamp: (stop: number) => number, now: (stop: number) =>
 function drawnFrom(
   seen: Seen,
   room: Room,
-  pics: { room: Picture },
   canvases: { room: HTMLCanvasElement; wall: HTMLCanvasElement },
   cover: Cover,
   kept: { floor: Floor; stage: Stage; eye: number; wallBlocks: Room['blocks']; swing: Front['swing'] },
 ): Drawn {
-  const { room: pic } = pics;
+  const { w, h } = seen;
   const cast = castOf(seen, room);
-  const top = topsOf(kept.wallBlocks, seen.toPixel, pic.w, pic.h);
-  const walk = groundOf(pic, seen, room, { speed: 1.4, stride: 0.16, tile: SQUARE, floor: kept.floor });
+  const top = topsOf(kept.wallBlocks, seen.toPixel, w, h);
+  const walk = groundOf(seen, room, { speed: 1.4, stride: 0.16, tile: SQUARE, floor: kept.floor });
   // The way in is the free square nearest inside the door: the founder comes in on it and pushes the door open walking down from it.
   const tags = tagsOf(room.blocks, seen);
   const lit = litOf(tags, cover, SCREEN_LIT);
@@ -276,5 +210,5 @@ function drawnFrom(
     people: cast.figures.some((f) => touches(top, f.box)),
   };
   const lean = { eye: kept.eye, w: room.w, side: seen.side };
-  return { room: canvases.room, w: pic.w, h: pic.h, cast, ground, front, lit, stage: kept.stage, lean, cover };
+  return { room: canvases.room, w, h, cast, ground, front, lit, stage: kept.stage, lean, cover };
 }

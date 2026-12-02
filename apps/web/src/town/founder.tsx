@@ -4,7 +4,6 @@
 // by it, follows it.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Box } from '#src/town/people.ts';
-import type { Picture } from '#src/town/shade.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import { boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
 import { LOOKS, lookNow, useLook, type Look } from '#src/town/look.ts';
@@ -31,9 +30,8 @@ const KEYS: Record<string, Spot> = {
 /** Where the founder walks: the grid, where it comes in, how fast it walks and how far between its two feet frames, in the ground's own
  *  unit a second; with `tile`, it walks square by square, up, down, left or right, on squares that wide. */
 export type Walk = { floor: Floor; entry: Spot; speed: number; stride: number; tile?: number };
-/** An office's ground: its walk, its pixels, and where a floor spot or a point lands in the picture. */
+/** An office's ground: its walk, and where a floor spot or a point lands in the picture. */
 export type Ground = Walk & {
-  pic: Picture;
   toPixel: (x: number, y: number, z: number) => [number, number];
   /** The floor spot drawn at picture pixel (px, py). */
   toFloor: (px: number, py: number) => Spot;

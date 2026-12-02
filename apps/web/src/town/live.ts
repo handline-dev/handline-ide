@@ -1,24 +1,26 @@
 // A room drawn live: its scene built once, then drawn again by the graphics card wherever the camera stands and shaded into pixel art
-// there, onto a canvas or for reading back. Nothing is kept per camera place.
+// there, onto a canvas. Nothing is kept per camera place, and nothing is read back.
 import * as THREE from 'three';
-import type { Room } from '#src/town/room.ts';
+import { WALLS, type Room } from '#src/town/room.ts';
 import { sceneOf, targetOf, type Meta, type Pass } from '#src/town/scene3d.ts';
-import { FLAT_KINDS, type Picture } from '#src/town/shade.ts';
-import type { Box } from '#src/town/people.ts';
+import { FLAT_KINDS } from '#src/town/shade.ts';
 import type { View } from '#src/town/view.ts';
 import { THROUGH } from '#src/town/palette.ts';
-import { pixelsOf } from '#src/town/projected.ts';
+import { boxAround, pixelsOf } from '#src/town/projected.ts';
 import type { Hinged } from '#src/town/swing.ts';
 
 /** Pixel art on the graphics card: light in three steps, a dark line on the near side of every edge between objects, a light rim where
- *  a face turns up from the one below it. `tFlags` holds, per object id, whether it is floor-like (no line), whether it is floor and its door's
- *  number. While door `uDoor` swings, what is not that door in its doorway `uDoorway` (GL pixels, x0 y0 x1 y1) is the dark beyond it. */
+ *  a face turns up from the one below it. `tFlags` holds, per object id, whether it is floor-like (no line), whether it is floor, its door's
+ *  number and whether it is a wall. Where nothing is drawn, a wall of the picture under this one (`tUnder`) takes no line within `uJoin`, the
+ *  box round this picture's blocks shut (GL pixels, x0 y0 x1 y1; empty when nothing is joined). While door `uDoor` swings, what is not that door in its doorway `uDoorway` (GL pixels, x0 y0 x1 y1) is the dark beyond it. */
 const SHADE = /* glsl */ `
   uniform sampler2D tBase;
   uniform sampler2D tLight;
   uniform sampler2D tInfo;
   uniform sampler2D tFlags;
-  uniform sampler2D tJoined;
+  uniform sampler2D tUnder;
+  uniform sampler2D tUnderFlags;
+  uniform ivec4 uJoin;
   uniform ivec2 uSize;
   uniform float uDoor;
   uniform ivec4 uDoorway;
@@ -49,7 +51,10 @@ const SHADE = /* glsl */ `
       bool inside = q.x >= 0 && q.y >= 0 && q.x < uSize.x && q.y < uSize.y;
       vec4 o = inside ? texelFetch(tInfo, q, 0) : vec4(0.0);
       float o2 = floor(o.r + 0.5);
-      if (o2 == 0.0 && inside && texelFetch(tJoined, q, 0).r > 0.5) continue;
+      if (o2 == 0.0 && inside && q.x >= uJoin.x && q.y >= uJoin.y && q.x < uJoin.z && q.y < uJoin.w) {
+        float u = floor(texelFetch(tUnder, q, 0).r + 0.5);
+        if (texelFetch(tUnderFlags, ivec2(int(u), 0), 0).a > 0.5) continue;
+      }
       bool farther = o2 == 0.0 || o.g >= me.g;
       if (o2 != id && outlined && (!inside || flagsOf(o2).r > 0.5 || farther)) {
         gl_FragColor = vec4(col * 0.42 + INK, 1.0);
@@ -84,20 +89,21 @@ export type Live = {
   meta: Meta[];
   /** Draws the room through `view`, onto the renderer's canvas when it shows it. */
   draw: (view: View) => void;
-  /** Reads an area of the last drawing, in picture pixels, into `pic`: its colours, object ids and depths. */
-  read: (area: Box, pic: Picture) => void;
-  /** As read, without waiting for the graphics card: the page goes on while it finishes and hands the pixels back. */
-  readSoon: (area: Box, pic: Picture) => Promise<void>;
   /** The last drawing onto `canvas`, `w` by `h` pixels: copied by the graphics card, nothing read back. */
   copyTo: (canvas: HTMLCanvasElement) => void;
   /** The last drawing's object ids and depths onto `id` and `depth`, packed in their colours (PACK): copied, nothing read back. */
   packTo: (id: HTMLCanvasElement, depth: HTMLCanvasElement) => void;
-  /** The pixels, picture rows top-down, of a picture drawn under this one that its objects join, taking no line against them. */
-  join: (mask: Uint8Array) => void;
+  /** This drawing's object ids and which are walls, for a picture drawn over it to join. */
+  under: Under;
+  /** Joins the walls of `under`, a picture of the same size drawn under this one, taking no line against them: its latest drawing, so
+   *  draw it first from the same place. */
+  join: (under: Under) => void;
   /** The door tagged `tag` turned `angle` radians open (toward the viewer when `out`) from the next drawing on; null shuts every door. */
   swing: (to: Swing | null) => void;
   dispose: () => void;
 };
+
+export type Under = { info: THREE.Texture; flags: THREE.Texture };
 
 /** A renderer drawing pictures of up to `w` by `h` pixels, onto `canvas` when given. */
 export function rendererOf(w: number, h: number, canvas?: HTMLCanvasElement): THREE.WebGLRenderer {
@@ -116,31 +122,6 @@ const QUAD = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** A pass over the whole picture by `fragment`. */
 const flatOf = (fragment: string, uniforms: Record<string, THREE.IUniform>) =>
   new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader: fragment, uniforms, depthTest: false, depthWrite: false });
-
-/** The pixels `area` takes in of a picture `w` by `h`, clipped to it: its corner, size, GL row (rows run bottom-up there) and buffers for
- *  its colours and info. */
-function spanOf(area: Box, w: number, h: number) {
-  const [x0, y0] = [Math.max(0, Math.floor(area.x)), Math.max(0, Math.floor(area.y))];
-  const [x1, y1] = [Math.min(w, Math.ceil(area.x + area.w)), Math.min(h, Math.ceil(area.y + area.h))];
-  const [aw, ah] = [Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
-  return { x0, y0, aw, ah, gy: h - y1, colour: new Uint8Array(aw * ah * 4), info: new Float32Array(aw * ah * 4) };
-}
-
-/** Lays an area read back into `pic`. */
-function fill({ x0, y0, aw, ah, colour, info }: ReturnType<typeof spanOf>, pic: Picture) {
-  for (let r = 0; r < ah; r++) {
-    const row = (ah - 1 - r) * aw * 4;
-    const at = (y0 + r) * pic.w + x0;
-    // A row's colours in one copy: one per pixel is most of a drawing's time.
-    pic.rgba.set(colour.subarray(row, row + aw * 4), at * 4);
-    for (let c = 0; c < aw; c++) {
-      const g = row + c * 4;
-      const id = Math.round(info[g]);
-      pic.id[at + c] = id;
-      pic.depth[at + c] = id ? info[g + 1] : 1e9;
-    }
-  }
-}
 
 type Swing = { tag: string; angle: number; out: boolean };
 
@@ -181,13 +162,14 @@ function paste(from: HTMLCanvasElement, canvas: HTMLCanvasElement) {
   ctx?.drawImage(from, 0, 0);
 }
 
-/** Per object id, for the shading: floor-like (no line), floor, and its door's number. */
+/** Per object id, for the shading: floor-like (no line), floor, its door's number and whether it is a wall. */
 function flagsOf(meta: Meta[], doorOf: Map<string, number>) {
   const flags = new Uint8Array(meta.length * 4);
   meta.forEach((m, k) => {
     flags[k * 4] = k === 0 || FLAT_KINDS.has(m.kind) ? 255 : 0;
     flags[k * 4 + 1] = m.kind === 'floor' ? 255 : 0;
     flags[k * 4 + 2] = (m.tag && doorOf.get(m.tag)) || 0;
+    flags[k * 4 + 3] = m.part === WALLS ? 255 : 0;
   });
   const texture = new THREE.DataTexture(flags, meta.length, 1);
   texture.needsUpdate = true;
@@ -212,15 +194,14 @@ export function liveOf(
     shaded: targetOf(w, h, THREE.UnsignedByteType),
   };
   const tFlags = flagsOf(built.meta, doorOf);
-  const joined = new Uint8Array(w * h * 4);
-  const tJoined = new THREE.DataTexture(joined, w, h);
-  tJoined.needsUpdate = true;
   const shading = flatOf(SHADE, {
     tBase: { value: targets.base.texture },
     tLight: { value: targets.light.texture },
     tInfo: { value: targets.info.texture },
     tFlags: { value: tFlags },
-    tJoined: { value: tJoined },
+    tUnder: { value: targets.info.texture },
+    tUnderFlags: { value: tFlags },
+    uJoin: { value: new THREE.Vector4() },
     uSize: { value: new THREE.Vector2(w, h) },
     uDoor: { value: 0 },
     uDoorway: { value: new THREE.Vector4() },
@@ -233,30 +214,17 @@ export function liveOf(
   flat.add(quad);
   const still = new THREE.OrthographicCamera();
 
-  /** Reads one area of the last drawing into `pic`. */
-  const read = (area: Box, pic: Picture) => {
-    const a = spanOf(area, w, h);
-    if (!a.aw || !a.ah) return;
-    renderer.readRenderTargetPixels(targets.shaded, a.x0, a.gy, a.aw, a.ah, a.colour);
-    renderer.readRenderTargetPixels(targets.info, a.x0, a.gy, a.aw, a.ah, a.info);
-    fill(a, pic);
+  let joined = false;
+  const join = (under: Under) => {
+    shading.uniforms.tUnder.value = under.info;
+    shading.uniforms.tUnderFlags.value = under.flags;
+    joined = true;
   };
-  const readSoon = async (area: Box, pic: Picture) => {
-    const a = spanOf(area, w, h);
-    if (!a.aw || !a.ah) return;
-    const reads = [
-      renderer.readRenderTargetPixelsAsync(targets.shaded, a.x0, a.gy, a.aw, a.ah, a.colour),
-      renderer.readRenderTargetPixelsAsync(targets.info, a.x0, a.gy, a.aw, a.ah, a.info),
-    ];
-    // three leaves its pixel buffer bound while it waits, and a read at once (another office's first drawing) would read nothing.
-    const gl = renderer.getContext() as WebGL2RenderingContext;
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    await Promise.all(reads);
-    fill(a, pic);
-  };
-  const join = (mask: Uint8Array) => {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) joined[((h - 1 - y) * w + x) * 4] = mask[y * w + x] ? 255 : 0;
-    tJoined.needsUpdate = true;
+  /** Where the picture under joins: round the blocks as `view` shows them, the door shut. */
+  const joinArea = (view: View) => {
+    const box = boxAround(room.blocks, view.toPixel);
+    const [x0, y0, x1, y1] = [Math.floor(box.x), Math.floor(box.y), Math.ceil(box.x + box.w), Math.ceil(box.y + box.h)];
+    (shading.uniforms.uJoin.value as THREE.Vector4).set(x0, h - y1, x1, h - y0);
   };
 
   const pass = (target: THREE.WebGLRenderTarget | null, scene: THREE.Scene, camera: THREE.Camera) => {
@@ -269,6 +237,7 @@ export function liveOf(
   let first = true;
   const draw = (view: View) => {
     doorway(view);
+    if (joined) joinArea(view);
     renderer.shadowMap.needsUpdate = first;
     first = false;
     for (const p of ['base', 'light', 'info'] as const) {
@@ -313,11 +282,11 @@ export function liveOf(
       t.dispose();
     }
     tFlags.dispose();
-    tJoined.dispose();
     shading.dispose();
     copy.dispose();
     pack.dispose();
     quad.geometry.dispose();
   };
-  return { meta: built.meta, draw, read, readSoon, copyTo, packTo, join, swing, dispose };
+  const under = { info: targets.info.texture, flags: tFlags };
+  return { meta: built.meta, draw, copyTo, packTo, under, join, swing, dispose };
 }

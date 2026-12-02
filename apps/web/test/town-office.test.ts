@@ -31,7 +31,7 @@ describe('the front wall layer', () => {
     expect(touches(top, { x: 4.5, y: 0, w: 9, h: 8 })).toBe(false);
   });
 
-  it('reads back only the box round the wall: every corner of its blocks as projected, a pixel more each way', () => {
+  it('boxes blocks round every corner as projected, a pixel more each way', () => {
     const blocks = [block([0, 0, 5], [2, 1, 5.1]), block([3, 0, 5], [4, 1, 5.1])];
     expect(boxAround(blocks, toPixel)).toEqual({ x: -1, y: 39, w: 42, h: 13 });
   });
@@ -115,31 +115,24 @@ describe('whoever stands', () => {
 });
 
 describe('the latest drawing', () => {
-  it('draws the first at once, then only the last place asked, one at a time, and tells those listening', async () => {
-    const as = (stop: number) => ({ stop }) as unknown as Drawn;
+  it('draws the first at once, then each new place asked, and tells those listening', () => {
     const drawn: number[] = [];
-    const waits: (() => void)[] = [];
     const latest = latestOf(
-      (s) => s,
-      as,
-      (s) => new Promise((done) => waits.push(() => (drawn.push(s), done(as(s))))),
+      (s) => Math.min(s, 5),
+      (s) => (drawn.push(s), { stop: s }) as unknown as Drawn,
     );
     expect(latest.shown(2)).toEqual({ stop: 2 });
     let heard = 0;
     latest.subscribe(() => heard++);
+    latest.go(2);
     latest.go(3);
-    latest.go(4);
+    latest.go(9);
     latest.go(5);
-    waits.shift()?.();
-    await new Promise((r) => setTimeout(r));
-    // The one under way finishes, then only the last asked is drawn.
-    waits.shift()?.();
-    await new Promise((r) => setTimeout(r));
-    expect(drawn).toEqual([3, 5]);
+    expect(drawn).toEqual([2, 3, 5]);
     expect(latest.shown(0)).toEqual({ stop: 5 });
     expect(heard).toBe(2);
     latest.stop();
-    latest.go(6);
-    expect(waits).toHaveLength(0);
+    latest.go(1);
+    expect(drawn).toHaveLength(3);
   });
 });

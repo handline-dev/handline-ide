@@ -9,7 +9,6 @@ import { groundOf } from '#src/town/ground.ts';
 import type { Box } from '#src/town/people.ts';
 import { DOOR, type Block } from '#src/town/room.ts';
 import { footprints, metaOf } from '#src/town/scene3d.ts';
-import type { Picture } from '#src/town/shade.ts';
 import { cityRoom, type CityRoom, type Door } from '#src/town/street.ts';
 import { floorOf, nearestFree } from '#src/town/walk.ts';
 import { viewOf, type View } from '#src/town/view.ts';
@@ -29,12 +28,11 @@ export type Drawn = {
   boxes: Map<string, Box>;
 };
 
-/** The city laid out: `at` the camera standing across from x (clamped to the city), `pic` what the live drawing reads back. */
+/** The city laid out: `at` the camera standing across from x (clamped to the city). */
 export type Town = {
   room: CityRoom;
   /** The picture's size and its shaders' lift, the same from anywhere (view.ts). */
   frame: Pick<View, 'w' | 'h' | 'lift'>;
-  pic: Picture;
   /** What of the city hides the founder: its canvases drawn again with each drawing (CityCanvas.tsx). */
   cover: Cover;
   /** The doors that swing. */
@@ -61,13 +59,6 @@ function townOf(city: City, cars: number): Town {
   const solid = footprints(room.blocks);
   const floor = floorOf(room.w, room.d, solid, WALK.grid);
   const { w, h, lift } = viewOf(room);
-  const pic: Picture = {
-    w,
-    h,
-    rgba: new Uint8ClampedArray(w * h * 4),
-    id: new Int32Array(w * h),
-    depth: new Float32Array(w * h).fill(1e9),
-  };
   // A doorway's spot is in the building's front, so the founder walks to the nearest it can stand on.
   const doors = room.doors.map((d) => ({
     ...d,
@@ -80,14 +71,14 @@ function townOf(city: City, cars: number): Town {
   const at = (eye: number): Drawn => {
     if (last?.eye === eye) return last.drawn;
     const view = viewOf({ ...room, eye });
-    const ground = groundOf(pic, { ...view, meta, solid }, room, { ...WALK, floor });
+    const ground = groundOf({ ...view, meta, solid }, room, { ...WALK, floor });
     const drawn = { w, h, view, ground, doors, site: room.site, boxes: boxesOf(tagged, view.toPixel) };
     last = { eye, drawn };
     return drawn;
   };
   const cover = { ...coverCanvases(w, h), ...flagsOf(meta) };
   const hinged = doors.flatMap((d) => (d.leaves ? [{ tag: `${DOOR}:${d.key}`, leaves: d.leaves }] : []));
-  return { room, frame: { w, h, lift }, pic, cover, doors: hinged, start: eyeOf(room.entry[0]), eyeOf, at };
+  return { room, frame: { w, h, lift }, cover, doors: hinged, start: eyeOf(room.entry[0]), eyeOf, at };
 }
 
 /** Each tag's box in the picture: round all its blocks' corners. */
