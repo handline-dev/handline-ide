@@ -192,7 +192,12 @@ function Line({
                 {lead && <span className="shrink-0 text-muted tabular-nums">{lead}</span>}
                 <span className="truncate font-medium text-fg">{title}</span>
                 {who && <span className="shrink-0 text-muted">{who}</span>}
-                {wait && <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">{wait}</span>}
+                {wait && (
+                  <span className="ml-auto flex shrink-0 items-center gap-1.5 self-center pl-3 text-xs text-muted tabular-nums">
+                    {mark && <UnreadDot label="New" />}
+                    {wait}
+                  </span>
+                )}
                 {word && <span className={`flex shrink-0 items-center ${wait ? '' : 'ml-auto pl-3'}`}>{word}</span>}
               </span>
               {/* The answers sit over the row's bottom-right: the text keeps their room. */}
@@ -299,7 +304,7 @@ export function TurnLine({
   const notice = p.warning?.kind === 'notice' && !p.warning.stall && p.id ? p.id : null;
   return (
     <Line
-      mark
+      mark={!full || (p as RequestsViewRow).new === true}
       peek={peek}
       row={turnRow(p)}
       word={word}

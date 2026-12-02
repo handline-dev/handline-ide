@@ -359,6 +359,7 @@ function Decided({
               t={d.task}
               who={nameOf(d.task.to)}
               chosen={painted(d.task.id)}
+              fresh={d.new}
               onPick={onPick && (() => onPick(d.task!.id))}
             />
           ) : d.proposal ? (

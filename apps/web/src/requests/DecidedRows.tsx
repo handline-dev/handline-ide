@@ -1,3 +1,4 @@
+import { UnreadDot } from '#src/ui/Dot.tsx';
 // Requests' Decided rows: a task the founder answered, and a proposal they settled.
 import type { MouseEvent } from 'react';
 import { Lightbulb, ListChecks } from 'lucide-react';
@@ -47,7 +48,20 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
 }
 
 /** A decision: a click shows its task beside the list as a Your turn row does (onPick), else opens it the standard way. */
-export function DecidedLine({ t, who, chosen, onPick }: { t: DecidedTask; who: string; chosen: boolean; onPick?: () => void }) {
+export function DecidedLine({
+  t,
+  who,
+  chosen,
+  fresh,
+  onPick,
+}: {
+  t: DecidedTask;
+  who: string;
+  chosen: boolean;
+  /** Ended after the founder last opened it: the same dot as a new Your turn row. */
+  fresh?: boolean;
+  onPick?: () => void;
+}) {
   const open = useOpenable(taskOf(t.id));
   const after = t.state === 'done' ? 'done' : t.state === 'discarded' ? 'discarded' : `${who} is on it`;
   return (
@@ -65,7 +79,8 @@ export function DecidedLine({ t, who, chosen, onPick }: { t: DecidedTask; who: s
           <span className="shrink-0 text-muted tabular-nums">T{t.id}</span>
           <span className="truncate font-medium text-fg">{t.title}</span>
           <span className="shrink-0 text-muted">{who}</span>
-          <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 self-center pl-3 text-xs text-muted tabular-nums">
+            {fresh && <UnreadDot label="New" />}
             <Ago at={t.decided.at} />
           </span>
         </span>

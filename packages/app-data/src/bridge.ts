@@ -70,7 +70,8 @@ const rules: Record<string, Rule> = {
     });
     patchTaskLists(qc, d, t, e.cursor);
     reread(qc, { queryKey: qk.resource(d, 'task.board') });
-    reread(qc, { queryKey: qk.resource(d, 'requests.pending') });
+    // A task read (task.seen) or a new comment changes which Requests rows are new, and the sidebar dot with them.
+    for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
     // A message's one-tap actions follow its task's state, so the chat is read again.
     reread(qc, { queryKey: qk.resource(d, 'chat.messages') });
   },

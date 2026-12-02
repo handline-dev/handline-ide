@@ -179,6 +179,11 @@ describe('tasks and inbox', () => {
     expect(stale(qk.agents(D))).toBe(false);
     expect(stale(qk.resource(D, 'requests.pending'))).toBe(true);
   });
+  it('task.changed reads Requests again, since a task read or commented changes which rows are new', () => {
+    qc.setQueryData(qk.resource(D, 'requests.view'), { turn: [] });
+    applyEvent(c, ev('task.changed', task(7, 'doing'), { topic: 'tasks' }));
+    expect(stale(qk.resource(D, 'requests.view'))).toBe(true);
+  });
   it('inbox.changed replaces the item in place', () => {
     qc.setQueryData(qk.inbox(D), { items: [item(1), item(2)], more: false });
     applyEvent(c, ev('inbox.changed', item(1, true), { topic: 'inbox' }));
