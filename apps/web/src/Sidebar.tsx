@@ -222,7 +222,7 @@ export function Section({
   });
   return (
     <section
-      className={`-mx-2 flex flex-col gap-1 border-t border-border px-2 pt-3 transition-colors ${take.over ? 'bg-selected' : ''}`}
+      className={`-mx-2 flex flex-col gap-1 border-t border-border px-2 pt-1 ${folded ? 'pb-1' : 'pb-2'} transition-colors ${take.over ? 'bg-selected' : ''}`}
       {...take.handlers}
     >
       {/* Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves. */}
