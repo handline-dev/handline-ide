@@ -577,7 +577,7 @@ func (e *Env) TellCommentSkipping(q db.Q, tid, mid int64, by, what, text, to str
 	}
 	ready := what == "added" && must(readyBelow(q, row, by)) // the founder's question on a task Ready for them: told to the agent below their turn
 	along := e.alongside(q, row, by)
-	for _, r := range e.commentRecipients(q, row, by, text, to, now, ready) {
+	for _, r := range e.commentRecipients(q, row, by, text, to, now) {
 		if slices.Contains(skip, r.Agent) {
 			continue
 		}
@@ -623,9 +623,8 @@ func toldBelow(q db.Q, row *db.Task, by string) error {
 // told to those only: each is asked. One that names no one is told to the task's holder (its assignee); who the task answers to (owner) is
 // told only when it is sent now, or when the founder wrote it on a task no agent holds (the founder does, or the holder has retired):
 // otherwise answering is the holder's. The founder's comment that names no one on a task they hold is told to the last agent that commented
-// there (last_writer): the one who spoke to them. back is the founder's comment that answers their turn (passes it back, or asks on a
-// task Ready for them): the agent below it is told whomever it names.
-func (e *Env) commentRecipients(q db.Q, row *db.Task, by, text, to string, now, back bool) []taskwrites.Recipient {
+// there (last_writer): the one who spoke to them.
+func (e *Env) commentRecipients(q db.Q, row *db.Task, by, text, to string, now bool) []taskwrites.Recipient {
 	seat := e.seatFor(q, row, by)
 	named := mapOnce(e.mentioned(by, text), seat)
 	if to != "" {
@@ -633,7 +632,7 @@ func (e *Env) commentRecipients(q db.Q, row *db.Task, by, text, to string, now, 
 	}
 	named = slices.DeleteFunc(named, func(a string) bool { return must(paths.Reaches(e.DB, a)) == by }) // naming only oneself names no one
 	unheld := actor.IsPerson(by) && !e.registered(row.Acting)
-	raw := e.commentReaders(row, by, named, back)
+	raw := e.commentReaders(row, by, named)
 	if len(named) == 0 && actor.IsPerson(by) && row.Acting == row.Owner && !actor.IsPerson(row.Owner) && !row.QueuedBy.Valid && !row.SentAt.Valid && isDraft(q, row) {
 		return draftReaders(raw, must(paths.Reaches(e.DB, row.AnswersTo())))
 	}
@@ -722,18 +721,13 @@ func (e *Env) linkCommentTell(q db.Q, mid int64, reader string, rid int64) {
 	}
 }
 
-// commentReaders is whom a comment on row concerns, each once: the agents it names (named), with the task's assignee when it gives a turn back
-// (back); naming no one, who the task answers to (its reporter) and its assignee whatever the task's state. Never the writer, or the
+// commentReaders is whom a comment on row concerns, each once: the agents it names (named), and only them; naming no one, who the task answers to (its reporter) and its assignee whatever the task's state. Never the writer, or the
 // founder, who reads the board.
-func (e *Env) commentReaders(row *db.Task, by string, named []string, back bool) []string {
-	list := []string{row.AnswersTo(), row.Acting}
-	if len(named) > 0 {
-		list = nil
-		if back {
-			list = []string{row.Acting}
-		}
+func (e *Env) commentReaders(row *db.Task, by string, named []string) []string {
+	list := named
+	if len(named) == 0 {
+		list = []string{row.AnswersTo(), row.Acting}
 	}
-	list = append(list, named...)
 	skip := map[string]bool{"": true, by: true, actor.OwnerKey: true}
 	var out []string
 	for _, a := range list {

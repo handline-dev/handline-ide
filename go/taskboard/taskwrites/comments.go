@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/handline/handline/go/kit/addr"
@@ -308,7 +309,8 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 					return nil, err
 				}
 				// while the founder's turn is on top, their comment passes it, the comment its note; on a task Ready for them it is a
-				// question to its assignee, and the turn stays for their verdict
+				// question to its assignee, and the turn stays for their verdict. One that names only other agents asks them, and the
+				// turn stays.
 				acting, err := db.Acting(tx, tid)
 				if err != nil {
 					return nil, err
@@ -327,7 +329,7 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 						return nil, refusal(readyRefusal(tid))
 					case to != "":
 						return nil, refusal(fmt.Sprintf("T%d waits on you: answer with a comment and no turn, and it goes back to the agent that asked", tid))
-					case !ready:
+					case !ready && !asksOthers(tx, home, tid, me, body, turns):
 						outcome := db.TurnPass // a turn holding a done or handoff goes on by a pass; a comment sends it back
 						if top := turns[len(turns)-1]; top.OnPass == db.TurnOnPassFinish || top.OnPass == db.TurnOnPassHandoff {
 							outcome = db.TurnSendBack
@@ -576,4 +578,33 @@ func commentDelete(tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 		}
 		return out, err
 	}
+}
+
+// asksOthers is whether by's comment on task tid names agents, none of them the one below the top of turns: it asks them, not the holder.
+func asksOthers(tx *sql.Tx, home string, tid int64, by, text string, turns []db.Turn) bool {
+	t, err := getTask(tx, tid)
+	if err != nil || t == nil {
+		return false
+	}
+	if w, err := addr.Of(tx, by, ""); err == nil {
+		if m, err := addr.Mentions(tx, w, text); err == nil {
+			text = m
+		}
+	}
+	below, err := paths.Reaches(tx, Below(turns, t.Owner))
+	if err != nil {
+		return false
+	}
+	agents := paths.ListAgents(home)
+	named := false
+	for _, k := range addr.Refs(text) {
+		if !slices.Contains(agents, k) {
+			continue
+		}
+		if r, err := paths.Reaches(tx, k); err != nil || k == below || r == below {
+			return false
+		}
+		named = true
+	}
+	return named
 }

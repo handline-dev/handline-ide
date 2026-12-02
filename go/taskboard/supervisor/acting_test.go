@@ -200,22 +200,28 @@ func TestACommentThatNamesSomeoneSkipsTheHolder(t *testing.T) {
 	}
 }
 
-// The founder's comment that gives their turn back reaches the holder it goes back to, whomever else it names.
-func TestATurnGivenBackReachesItsHolderWhomeverItNames(t *testing.T) {
+// The founder's comment on their turn that names another agent asks only that agent: the holder below is not told and the turn stays theirs.
+func TestTheFoundersCommentNamingAnotherAgentLeavesTheHolderOut(t *testing.T) {
 	r, tid := turnRig(t)
 	r.must(db.PushTurn(r.DB, tid, db.Turn{Agent: actor.OwnerKey, By: r.k("alice"), Since: r.clock}))
-	got, ok := r.CommentRecipients(tid, actor.OwnerKey, "yes, and <@"+r.k("carol")+"> see this", false)
-	if !ok || fmt.Sprint(got) != fmt.Sprint([]taskwrites.Recipient{{Agent: r.k("alice"), Why: "assignee"}, {Agent: r.k("carol"), Why: "asked"}}) {
+	text := "<@" + r.k("carol") + "> see this"
+	got, ok := r.CommentRecipients(tid, actor.OwnerKey, text, false)
+	if !ok || fmt.Sprint(got) != fmt.Sprint([]taskwrites.Recipient{{Agent: r.k("carol"), Why: "asked"}}) {
 		t.Fatalf("%+v", got)
 	}
-	r.turnCall("human", "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"yes, and <@%s> see this","request_id":"c1"}`, tid, r.k("carol")))
-	var back string // the task's return to alice carries the comment
-	r.must(r.DB.QueryRow(r.sql("SELECT body FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = ? ORDER BY r.id DESC LIMIT 1"), tid, r.k("alice")).Scan(&back))
-	if !strings.Contains(back, "see this") {
-		t.Fatalf("alice is not told: %q", back)
+	r.turnCall("human", "task.comment.add", fmt.Sprintf(`{"task":%d,"text":%q,"request_id":"c1"}`, tid, text))
+	if acting := must(db.Acting(r.DB, tid)); acting != actor.OwnerKey {
+		t.Fatalf("the turn went to %s", acting)
+	}
+	if says := fmt.Sprint(r.saysTo("alice")); strings.Contains(says, "see this") {
+		t.Fatalf("alice is told: %s", says)
 	}
 	if says := fmt.Sprint(r.saysTo("carol")); !strings.Contains(says, "see this") {
 		t.Fatalf("carol is not told: %s", says)
+	}
+	r.turnCall("human", "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"yes, and <@%s> too","request_id":"c2"}`, tid, r.k("alice")))
+	if acting := must(db.Acting(r.DB, tid)); acting != r.k("alice") {
+		t.Fatalf("naming the holder did not pass the turn: %s", acting)
 	}
 }
 
@@ -229,8 +235,8 @@ func TestTheFoundersQuestionOnAReadyTaskIsToldToItsAssignee(t *testing.T) {
 	if got, ok := r.CommentRecipients(tid, actor.OwnerKey, "why the yellow?", false); !ok || len(got) != 1 || got[0].Agent != r.k("alice") {
 		t.Fatalf("%+v", got)
 	}
-	if got, ok := r.CommentRecipients(tid, actor.OwnerKey, "<@"+r.k("carol")+"> why?", false); !ok || len(got) != 2 || got[0].Agent != r.k("alice") {
-		t.Fatalf("a question naming someone else must still reach the holder: %+v", got)
+	if got, ok := r.CommentRecipients(tid, actor.OwnerKey, "<@"+r.k("carol")+"> why?", false); !ok || len(got) != 1 || got[0].Agent != r.k("carol") {
+		t.Fatalf("a question naming someone else reaches only them: %+v", got)
 	}
 	r.turnCall("human", "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"why the yellow?","request_id":"c1"}`, tid))
 	says := fmt.Sprint(r.saysTo("alice"))

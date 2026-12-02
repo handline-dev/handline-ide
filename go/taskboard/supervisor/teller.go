@@ -38,10 +38,8 @@ func (e *Env) CommentRecipients(tid int64, by, text string, now bool) (out []tas
 	if row == nil {
 		return nil, false
 	}
-	top := row.Acting
 	check(toldBelow(e.DB, row, by)) // the founder's comment passes their turn before it is told, so it goes to the holder below
-	back := row.Acting != top
-	return e.commentRecipients(e.DB, row, by, text, "", now, back), true
+	return e.commentRecipients(e.DB, row, by, text, "", now), true
 }
 
 // PassedPause is task.send_now's telling: the agent takes the task it let through the pause now (ActNow).
