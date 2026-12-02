@@ -9,8 +9,8 @@ import { ago, useNow } from '#src/format/time.ts';
 import { goAgent } from '#src/layout/openTab.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { Step } from '#src/chat/TurnRecord.tsx';
-import { StepAgent } from '#src/chat/StepBody.tsx';
+import { running, stepLine } from '#src/chat/StepGroup.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 
@@ -96,13 +96,14 @@ function Alongside({
               <StepRows agent={seat} items={items} />
             </div>
           )}
-          {/* While it runs, what it does now: one line, no time (the row has the total). */}
+          {/* While it runs, what it does now in the agent's own words: one line that never wraps, so the page keeps its place. */}
           {open && !unfolded && last && last.kind !== 'reply' && (
-            <div className="pl-5">
-              <StepAgent value={seat}>
-                <Step key={last.id} i={last} />
-              </StepAgent>
-            </div>
+            <p className="flex h-5 min-w-0 items-center gap-2 pl-5">
+              <Spinner />
+              <span className="min-w-0 truncate">
+                {last.kind === 'thinking' ? 'Thinking' : last.description || running(stepLine(last))}
+              </span>
+            </p>
           )}
         </div>
       )}

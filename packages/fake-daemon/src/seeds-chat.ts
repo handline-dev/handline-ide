@@ -87,6 +87,13 @@ function alongside(d: FakeDaemon, waiting: boolean): void {
   d.chat.seedItem('a7', { kind: 'tool', tool: 'Read', text: 'src/Workspace.tsx', at: ago(3) });
   d.chat.seedItem('a7', { kind: 'reply', text: 'The dimmed tab bar uses opacity; switching it to the unfocused colours.', at: ago(2) });
   d.chat.seedItem('a7', { kind: 'tool', tool: 'Edit', text: 'src/styles.css', at: ago(2) });
+  d.chat.seedItem('a7', {
+    kind: 'tool',
+    tool: 'Bash',
+    text: 'pnpm --dir apps/web exec tsc --noEmit -p . 2>&1 | tail -3; pnpm --dir apps/web exec eslint src/Workspace.tsx src/styles.css 2>&1 | tail -3',
+    description: 'Typecheck and lint the web app',
+    at: ago(1),
+  });
 }
 
 export const CHAT_SEEDS: Record<string, Seed> = {
