@@ -244,7 +244,7 @@ export class TaskComments extends TaskStore {
             x.author !== 'human' &&
             x.id > (this.seenUpto.get(t.id) ?? 0) &&
             TO_FOUNDER.test(x.text) &&
-            !tempComment(this.host.sessions, x.author, x.text),
+            !tempComment(this.host.sessions, t, x),
         )
         .at(-1);
       const seen = m && this.host.chat.seenAt(m.author);

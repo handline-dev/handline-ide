@@ -25,7 +25,7 @@ export class TaskVerbs extends TaskComments {
         edited: this.now(),
         earlier: [...(top.earlier ?? []), { ask: top.ask, at: top.edited ?? top.since }],
       };
-      this.change(t, { turns: [...t.turns!.slice(0, -1), turn] });
+      this.change(t, { turns: [...t.turns!.slice(0, -1), turn], asked: [...(t.asked ?? []), comment] });
       return;
     }
     const turn = {
@@ -40,7 +40,7 @@ export class TaskVerbs extends TaskComments {
       comment,
     };
     const log = [...(t.turnLog ?? []), { at: turn.since, who: `${turn.by} → human`, text: '', turn: 'push' as const, comment }];
-    this.change(t, { turns: [...(t.turns ?? []), turn], acting: FOUNDER, turnLog: log });
+    this.change(t, { turns: [...(t.turns ?? []), turn], acting: FOUNDER, turnLog: log, asked: [...(t.asked ?? []), comment] });
   }
   /** The founder's comment while their turn is on top passes it (docs/design/turns.md), unless the task is Ready for them: then it is a
    * question to its assignee and the turn stays for Approve or Send back. A comment with turn human puts the founder on top. */
