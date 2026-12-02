@@ -5,7 +5,7 @@ import type { AgentView } from '@handline/client';
 import { Globe, Layers, Monitor } from 'lucide-react';
 import { useMemo, useSyncExternalStore } from 'react';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
-import { AlongsideStrip, type Running } from '#src/chat/agent/AlongsideStrip.tsx';
+import { AlongsideStrip, ownRunning, type Running } from '#src/chat/agent/AlongsideStrip.tsx';
 
 export type Merged = AgentView & { beside?: AgentView[] };
 
@@ -64,10 +64,7 @@ export function ScreenMark({ agent }: { agent: AgentView }) {
 /** The hover card's list of the agent's own task and its sub-agents', a sub-agent's marked Sub, as the chat's Working alongside strip draws them. */
 export function BesideList({ agent }: { agent: Merged }) {
   const seats = agent.beside ?? [];
-  const running: Running[] = [
-    ...(agent.task ? [{ task: agent.task.id, at: agent.state_since, who: 'main' as const }] : []),
-    ...seats.flatMap((s) => (s.task ? [{ task: s.task.id, at: s.state_since, who: 'sub' as const }] : [])),
-  ];
+  const running: Running[] = [...ownRunning(agent, 'main'), ...seats.flatMap((s) => ownRunning(s, 'sub'))];
   return (
     <div className="w-75">
       <AlongsideStrip running={running} ruled={false} />

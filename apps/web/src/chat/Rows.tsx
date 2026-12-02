@@ -8,6 +8,7 @@ import {
   joinRuns,
   mergeRestarts,
   foldTurns,
+  foldsInRun,
   onePerTask,
   taskRuns,
   type ChatSource,
@@ -44,7 +45,7 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const tasked = onePerTask(taskRuns(foldTurns(entries.map(askAsStep)), agent, me, nameOf, live));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
   const inside = (r: (typeof tasked)[number]) =>
-    'events' in r || (r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move');
+    foldsInRun(r) || (!('events' in r) && r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move');
   const joined = joinRuns(tasked, quiet, inside, mergeRestarts);
   const isRecord = (r: (typeof joined)[number]) => !('events' in r) && r.kind === 'record';
   const hold = holdTopRecord(joined, view.older, isRecord, (r) => !quiet(r) && !inside(r) && !isRecord(r));

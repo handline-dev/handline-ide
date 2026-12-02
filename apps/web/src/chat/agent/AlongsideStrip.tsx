@@ -2,7 +2,8 @@
 // task's page. It leaves when the work ends; the chat keeps the task's card as the record.
 import { ChevronRight } from 'lucide-react';
 import { runningAlongside } from '@handline/app-core';
-import { useChat, useTask } from '@handline/app-data';
+import { useAgents, useChat, useTask } from '@handline/app-data';
+import type { AgentView } from '@handline/client';
 import { ago, useNow } from '#src/format/time.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -40,8 +41,16 @@ function Row({ task, at, who, now }: Running & { now: number }) {
   );
 }
 
-/** The tasks the agent runs beside its own now, oldest first. */
-export const useAlongside = (agent: string) => runningAlongside(useChat(agent).items);
+/** The task an agent holds now, as a row: the chat box's strip and the sidebar hover card both draw it first. */
+export const ownRunning = (a: AgentView | undefined, who?: Running['who']): Running[] =>
+  a?.task ? [{ task: a.task.id, at: a.state_since, ...(who ? { who } : {}) }] : [];
+
+/** The task the agent holds, then the ones it runs beside it, oldest first. */
+export function useAlongside(agent: string): Running[] {
+  const own = ownRunning(useAgents().data?.agents.find((a) => a.key === agent));
+  const beside = runningAlongside(useChat(agent).items).filter((r) => r.task !== own[0]?.task);
+  return [...own, ...beside];
+}
 
 /** `who` marks whether the agent itself or one of its sub-agents works it, where both show. */
 export type Running = { task: number; at: string; who?: 'main' | 'sub' };

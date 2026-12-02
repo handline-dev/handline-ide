@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
 import {
   drawsNothing,
+  foldsInRun,
+  joinRuns,
   knownUpTo,
   onePerTask,
   scheduledText,
@@ -144,4 +146,23 @@ test('the rows known before a render are those up to the last line drawn; a line
   assert.equal(knownUpTo(rows, entries, 'message:3'), 2);
   assert.equal(knownUpTo(rows, entries, 'message:4'), 1); // the second notice joined the first card
   assert.equal(knownUpTo(rows, entries, 'message:99'), Infinity);
+});
+
+test('a task given to the agent mid-turn splits the steps; its own comment stays folded; an earlier card a later start moves into is lifted out', () => {
+  const ev = (id: string, key: string, kind: TaskEvent['kind']): TaskEvent => ({ key, kind, id, title: id, detail: '' });
+  const rec = (id: number) => ({ kind: 'record' as const, id, at: at(id), until: at(id), items: [], steps: 1 });
+  const kinds = (rows: object[]) => rows.map((r) => ('events' in r ? 'card' : 'record'));
+  const quiet = () => false;
+  const given = onePerTask<object>([rec(1), { id: 'a', events: [ev('T1', '1', 'start')] }, rec(2)]);
+  assert.deepEqual(kinds(joinRuns(given, quiet, foldsInRun)), ['record', 'card', 'record']);
+  const own = onePerTask<object>([rec(1), { id: 'a', events: [ev('T1', '1', 'comment')] }, rec(2)]);
+  assert.deepEqual(kinds(joinRuns(own, quiet, foldsInRun)), ['record']);
+  const later = onePerTask<object>([
+    rec(1),
+    { id: 'a', events: [ev('T1', '1', 'comment')] },
+    rec(2),
+    { id: 'b', events: [ev('T1', '2', 'start')] },
+    rec(3),
+  ]);
+  assert.deepEqual(kinds(joinRuns(later, quiet, foldsInRun)), ['record', 'card', 'record']);
 });
