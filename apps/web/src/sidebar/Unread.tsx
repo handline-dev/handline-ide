@@ -12,6 +12,7 @@ import { inTown } from '#src/layout/appMode.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { Empty } from '#src/ui/Empty.tsx';
 
 /** At the right of the agents' heading: pressed while the unread view is on; a click turns it on or off. */
 export function UnreadButton() {
@@ -46,12 +47,20 @@ export function UnreadList({ shown, here, onSelect }: { shown: string[]; here?: 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [change]);
-  return <UnreadRows selected={(key) => markOf(shown, here, key)} onSelect={onSelect} />;
+  return <UnreadRows selected={(key) => markOf(shown, here, key)} onSelect={onSelect} onClear={() => change({ unread_only: false })} />;
 }
 
 /** The agents that wrote to the founder unread, newest first, as workspace/agent: the unread view's rows, and the Unread tab's (the town's
  *  mailbox). One read here stays until the list is left. */
-export function UnreadRows({ selected, onSelect }: { selected?: (key: string) => boolean | 'other'; onSelect: (name: string) => void }) {
+export function UnreadRows({
+  selected,
+  onSelect,
+  onClear,
+}: {
+  selected?: (key: string) => boolean | 'other';
+  onSelect: (name: string) => void;
+  onClear?: () => void;
+}) {
   const agents = useAgents().data?.agents ?? [];
   const nameOf = useNameOf();
   const names = new Map(byWorkspace(useDirectory(), agents).flatMap((g) => g.agents.map((a) => [a.key, g.workspace?.name] as const)));
@@ -61,7 +70,7 @@ export function UnreadRows({ selected, onSelect }: { selected?: (key: string) =>
   // Set while rendering (it adjusts state, no effect): a row once listed is kept.
   const fresh = list.filter((a) => !kept.has(a.key));
   if (fresh.length) setKept(new Set([...kept, ...fresh.map((a) => a.key)]));
-  if (!list.length) return <p className="px-2 py-1 text-sm text-muted">No unread messages</p>;
+  if (!list.length) return <Empty text="No unread messages" onClear={onClear} />;
   return (
     <div className="flex flex-col gap-0.5">
       {list.map((a) => (

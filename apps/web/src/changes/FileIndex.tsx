@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { useTabState } from '#src/persist/tabState.ts';
 import type { ViewFile } from '#src/changes/DiffView.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
+import { Empty } from '#src/ui/Empty.tsx';
 
 export function FileIndex({
   picker,
@@ -67,7 +68,7 @@ export function FileIndex({
             })}
           </div>
         ))}
-        {!groups.length && <span className="px-2 py-1 text-xs text-muted">No file matches</span>}
+        {!groups.length && <Empty text="No file matches" onClear={() => setFilter('')} />}
       </div>
     </nav>
   );

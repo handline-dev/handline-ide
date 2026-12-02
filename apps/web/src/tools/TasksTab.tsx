@@ -17,6 +17,7 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { useRefs } from '#src/ui/refs.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
+import { Empty } from '#src/ui/Empty.tsx';
 import { failedLine, look } from '#src/ui/taskLook.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
@@ -143,7 +144,7 @@ function Tasks({
           </div>
           {(!q || q.isPending) && <ListLoading label="Loading tasks" />}
           {q?.isError && <p className="text-sm text-danger">Tasks did not load.</p>}
-          {q?.data && !items.length && <p className="text-sm text-muted">No tasks here.</p>}
+          {q?.data && !items.length && <Empty text="No tasks here" onClear={owner ? () => setOnly(false) : undefined} />}
           {groups
             .filter((g) => g.items.length)
             .map((g) => (
