@@ -35,6 +35,7 @@ export type Row = Task &
     comments?: Comment[];
     notes?: { at: string; who: string; text: string }[]; // the notes it was sent back with
     turnLog?: { at: string; who: string; text: string; turn: 'push' | 'pop'; comment?: number }[]; // turns pushed (`by → to`, the ask) and given back (`from → to`)
+    asked?: number[]; // the comments each turn to the founder was given or moved to, kept after the turn is gone (the daemon's turn events)
     handoffLog?: { at: string; who: string; text: string }[]; // handoffs (`from → to`, the note)
     blockers: { task: number; reason: string; at?: string }[];
     /** A todo the founder opened for themselves: it asks them nothing, so it does not wait on them. */
@@ -192,7 +193,7 @@ export class TaskStore {
     } = row;
     const ended = t.state === 'done' || t.state === 'discarded';
     const fresh = (row.comments ?? []).filter(
-      (m) => m.author !== 'human' && m.id > (this.seenUpto.get(row.id) ?? 0) && !tempComment(this.host.sessions, m.author, m.text),
+      (m) => m.author !== 'human' && m.id > (this.seenUpto.get(row.id) ?? 0) && !tempComment(this.host.sessions, row, m),
     );
     const opener = this.draftOpener(row);
     return {
@@ -317,7 +318,7 @@ export class TaskStore {
     const lead = (text: string) => /^\s*<@(human|p\d+)>/.exec(text)?.[1];
     // A person's view leaves out the talk between an agent and its own temps: their comments, handoffs and turns.
     const seats = this.host.sessions;
-    const shown = (m: { author: string; text: string }) => agent || !tempComment(seats, m.author, m.text);
+    const shown = (m: { id: number; author: string; text: string }) => agent || !tempComment(seats, t, m);
     const passes = (n: { who: string }) => {
       const [from = '', to = ''] = n.who.split(' → ');
       return agent || !between(seats, from, to);

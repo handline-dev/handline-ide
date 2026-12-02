@@ -61,3 +61,35 @@ test("an agent's chat and a person's view of a task leave out the talk between t
   assert.equal(got.unread, 2);
   assert.equal(daemon.tasks.get({ task: 7 }, true).comments.length, 4); // an agent still reads them all
 });
+
+test("a person's view keeps a temp's comment put before them: its Ready, with its files, and one that gives them the turn", async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const agent = 'handline.ui';
+  const fx = daemon.sessions.get('handline.architect')!.fx;
+  daemon.sessions.set('a7', newSession({ ...fx, name: 'a7', view: { hired_from: agent } }, new Date().toISOString()));
+  daemon.tasks.seed({ id: 8, from: 'human', to: agent, title: 't', state: 'doing' } as never);
+  daemon.tasks.comment({ task: 8, text: 'for ui' }, 'add', 'a7', true);
+  const pic = { id: 'f1', kind: 'image' as const, name: 'after.png', mime: 'image/png' as const, bytes: 3 };
+  const ready = daemon.tasks.commentWithFiles(8, 'a7', 'Ready: pictures', [pic]);
+  daemon.tasks.find(8).review = {
+    ready: true,
+    land_by: 'handline.lander',
+    comment: ready,
+    at: new Date().toISOString(),
+    redo: 0,
+    ok: false,
+  };
+  daemon.tasks.comment({ task: 8, text: 'which one?', turn: 'human' }, 'add', 'a7', true);
+  daemon.tasks.comment({ task: 8, text: 'or this one?', turn: 'human' }, 'add', 'a7', true); // moves the turn to it
+  const t = daemon.tasks.find(8);
+  t.turns = []; // the turn is gone; what it was given with stays
+  t.turnLog = [];
+  const got = await client.call('task.get', { task: 8 });
+  assert.deepEqual(
+    got.comments.map((m) => m.text),
+    ['Ready: pictures', 'which one?', 'or this one?'],
+  );
+  assert.equal(got.comments[0]!.files?.[0]?.name, 'after.png');
+  assert.equal(got.unread, 3);
+});
