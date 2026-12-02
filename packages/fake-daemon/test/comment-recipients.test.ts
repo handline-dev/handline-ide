@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { second, setup } from '#src/helpers.ts';
 import { SEAT_SEEDS } from '#src/seeds-seats.ts';
+import { FOUNDER } from '#src/founder.ts';
 
 const ARCH = 'handline.architect';
 
 // The same cases as contract/fixtures/task_comments.json (task.comment.recipients), for the fake's own rule.
-test('a comment that names agents is told to them only, one that names no one to the holder; the founder’s answer to a turn tells the holder below too', async () => {
+test('a comment that names agents is told to them only, one that names no one to the holder; the founder’s answer naming only others keeps the turn', async () => {
   const s = setup({ client: 'boss' });
   s.daemon.tasks.verbs = true; // task.comment.add is a verb of the daemon's plan
   await s.client.start();
@@ -42,9 +43,14 @@ test('a comment that names agents is told to them only, one that names no one to
   // a comment that names agents reaches only them: not the holder, nor, sent now, who the task answers to
   assert.deepEqual(await named(third, '@handline.architect please look', true), [`${ARCH}:asked`]);
   assert.deepEqual(await named(owner, `@${ARCH} and @handline.term-build`), ['handline.term-build:asked']); // never the writer
-  // the holder asks the founder; the founder's answer that names someone passes the turn back, so the holder hears it too
+  // the holder asks the founder; the founder's answer naming only others reaches them and keeps the turn; naming the holder passes it
   await s.daemon.tasks.comment({ task: held, text: 'which one?', turn: 'human' }, 'add', 'handline.auditor', true);
-  assert.deepEqual(await named(s.client, '@handline.term-build see this'), ['handline.auditor:assignee', 'handline.term-build:asked']);
+  assert.deepEqual(await named(s.client, '@handline.term-build see this'), ['handline.term-build:asked']);
+  const top = async () => ((await s.client.call('task.get', { task: held })).turns ?? []).at(-1)?.agent;
+  s.daemon.tasks.comment({ task: held, text: '@handline.term-build see this' }, 'add', 'boss');
+  assert.equal(await top(), FOUNDER);
+  s.daemon.tasks.comment({ task: held, text: '@handline.auditor and @handline.term-build' }, 'add', 'boss');
+  assert.equal((await s.client.call('task.get', { task: held })).acting, 'handline.auditor');
   third.close();
   await s.client.call('task.comment.add', { task, text: `@${ARCH} look`, request_id: 'r2' });
   assert.equal((await s.client.call('task.get', { task })).comments.length, 1);

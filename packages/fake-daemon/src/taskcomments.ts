@@ -50,8 +50,7 @@ export class TaskComments extends TaskStore {
   /**
    * task.comment.recipients, by the daemon's one rule: a comment naming agents with `@` is told to them only (asked). One naming no one goes
    * to the holder (assignee), and to who the task answers to (owner) when sent now or written by the founder on a task no agent holds; the
-   * founder's on a task they hold goes to the last agent that commented. The founder's answer to their turn also reaches the holder below
-   * it, whomever it names. The founder's naming no one on an agent's draft with no turn goes to the agent that opened it only. Never the writer.
+   * founder's on a task they hold goes to the last agent that commented. The founder's naming no one on an agent's draft with no turn goes to the agent that opened it only. Never the writer.
    */
   recipients(p: Record<string, unknown>, person: string): { recipients: { agent: string; why: Why }[] } {
     const t = this.find(p.task);
@@ -62,9 +61,7 @@ export class TaskComments extends TaskStore {
     // a seat at work holds it: the founder's words are for the seat to answer, and the agent it stands in for is told them too
     const along = founder ? this.standsInFor(acting) : '';
     const seat = (n: string) => (along && n === along ? acting : n);
-    const named = [...new Set([...String(p.text).matchAll(NAMED)].map((m) => seat(m[1]!.replace(/[.-]+$/, ''))))].filter(
-      (n) => this.isAgent(n) && n !== person,
-    );
+    const named = this.named(p.text, person, seat);
     if (named.length === 0 && founder && !back && this.unsentDraft(t)) {
       const opener = this.draftOpener(t);
       return { recipients: opener ? [{ agent: opener, why: 'owner' }] : [] };
@@ -73,7 +70,7 @@ export class TaskComments extends TaskStore {
       named.length === 0 && founder && acting === person
         ? ([...(t.comments ?? [])].reverse().find((m) => m.author !== person && this.isAgent(m.author))?.author ?? '')
         : '';
-    const listed = (named.length === 0 ? [t.from, acting] : back ? [acting] : []).map(seat);
+    const listed = (named.length === 0 ? [t.from, acting] : []).map(seat);
     const unheld = founder && !this.isAgent(acting);
     const seen = new Set<string>(['', person, 'human', FOUNDER]);
     const recipients: { agent: string; why: Why }[] = [];
@@ -93,6 +90,13 @@ export class TaskComments extends TaskStore {
   private standsInFor(name: string): string {
     const s = this.host.sessions.get(name) as { fx?: { task?: unknown; view?: { hired_from?: string } } } | undefined;
     return s?.fx?.task ? (s.fx.view?.hired_from ?? '') : ''; // at work: a seat with no task stands in for no one
+  }
+
+  /** The agents a comment names with `@`, as `seat` maps them, never its writer. */
+  named(text: unknown, person: string, seat = (n: string) => n): string[] {
+    return [...new Set([...String(text).matchAll(NAMED)].map((m) => seat(m[1]!.replace(/[.-]+$/, ''))))].filter(
+      (n) => this.isAgent(n) && n !== person,
+    );
   }
 
   /** task.seen: the marker moves forward to `upto`, by default the task's newest comment, and never back; a task with no comments is marked too. */
