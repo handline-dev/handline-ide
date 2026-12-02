@@ -12,7 +12,10 @@ export type ReviewLevel = 'every' | 'one_in_two' | 'one_in_three' | 'one_in_five
 export type ReviewWork = 'contract' | 'screen' | 'daemon' | 'docs';
 export const REVIEW_LEVELS: ReviewLevel[] = ['every', 'one_in_two', 'one_in_three', 'one_in_five', 'never'];
 export const REVIEW_WORKS: ReviewWork[] = ['contract', 'screen', 'daemon', 'docs'];
-type Rung = { level: ReviewLevel; record: { task: number; ok_first: boolean; at: string }[] };
+type Rung = {
+  level: ReviewLevel;
+  record: { task: number; ok_first: boolean; miss: 'send_back' | 'comment' | 'fix' | 'replaced' | null; at: string }[];
+};
 
 /** The headings the daemon's launch prompt puts over an agent's lessons and a person's (db.Section), counted in their bytes. */
 const LESSONS_HEADING =

@@ -49,7 +49,8 @@ export const LEARNING_SEEDS: Record<string, Seed> = {
         return { id: 101 + i, agent: FOUNDER, text, count, quote, created_at: at(5 - i), created_by: 'rules_fold' };
       }),
     );
-    const record = (from: number, oks: boolean[]) => oks.map((ok_first, i) => ({ task: from + i, ok_first, at: at(10 - i) }));
+    const record = (from: number, oks: boolean[]) =>
+      oks.map((ok_first, i) => ({ task: from + i, ok_first, miss: ok_first ? null : ('comment' as const), at: at(10 - i) }));
     d.tasks.reviews.set(
       ARCH,
       new Map([

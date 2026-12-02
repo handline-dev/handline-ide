@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 // The review levels: how many of an agent's finished tasks of one kind of work the founder looks at.
@@ -95,14 +96,25 @@ type LevelAt struct {
 	After int64
 }
 
-// ReviewLevel is agent's level at work under model: every for contract, for no row, or for a row set under another model.
+// LevelAgent is the agent whose levels and record agent's work counts in: for a temp, the agent it was hired from; else agent.
+func LevelAgent(q Q, agent string) (string, error) { return paths.KnowsAs(q, agent) }
+
+// madeBy is the SQL condition that event r was made by an agent (?1 of the two ?) or one of its temps (the second ?).
+const madeBy = "(r.agent = ? OR r.agent IN (SELECT 'a' || id FROM agents WHERE hired_from = ?))"
+
+// ReviewLevel is agent's level at work under model (a temp's is its agent's, LevelAgent): every for contract, for no row, or for a row set
+// under another model.
 func ReviewLevel(q Q, agent, work, model string) (LevelAt, error) {
 	l := LevelAt{Work: work, Level: LevelEvery}
 	if work == WorkContract {
 		return l, nil
 	}
+	agent, err := LevelAgent(q, agent)
+	if err != nil {
+		return l, err
+	}
 	var rowModel string
-	err := q.QueryRow("SELECT level, id, after_event, model FROM review_levels WHERE agent = ? AND work = ? ORDER BY id DESC LIMIT 1",
+	err = q.QueryRow("SELECT level, id, after_event, model FROM review_levels WHERE agent = ? AND work = ? ORDER BY id DESC LIMIT 1",
 		agent, work).Scan(&l.Level, &l.Row, &l.After, &rowModel)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -121,13 +133,18 @@ func Strictest(levels []LevelAt) LevelAt {
 	return slices.MinFunc(levels, func(a, b LevelAt) int { return slices.Index(Levels, a.Level) - slices.Index(Levels, b.Level) })
 }
 
-// SetReviewLevel records agent's level at work while it runs model, by `by`, why (set or redo), on task when a Redo moved it (0 for none).
+// SetReviewLevel records agent's level (its agent's for a temp) at work while it runs model, by `by`, why (set or redo), on task when a
+// Redo moved it (0 for none).
 func SetReviewLevel(q Q, agent, work, model, level, by, why string, task int64) error {
+	agent, err := LevelAgent(q, agent)
+	if err != nil {
+		return err
+	}
 	var t any
 	if task != 0 {
 		t = task
 	}
-	_, err := q.Exec("INSERT INTO review_levels(agent, work, model, level, at, by, why, task, after_event) "+
+	_, err = q.Exec("INSERT INTO review_levels(agent, work, model, level, at, by, why, task, after_event) "+
 		"VALUES(?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(id), 0) FROM events))", agent, work, model, level, Now(), by, why, t)
 	return err
 }
@@ -142,44 +159,102 @@ func LevelDown(level string) string {
 	return ""
 }
 
-// Look is one of an agent's tasks the founder gave a verdict on: whether the first was OK, and when.
+// Why a look is no first-look OK.
+const (
+	MissSendBack = "send_back" // the founder's first verdict was Send back
+	MissComment  = "comment"   // the founder wrote on the task between its first Ready and his OK
+	MissFix      = "fix"       // after his OK, a task was opened to serve his comment on it (task.new request)
+	MissReplaced = "replaced"  // the Ready he approved replaced one he was looking at (ReadyReplaces)
+)
+
+// Look is one of an agent's tasks the founder gave a verdict on: why it was no OK at first ("" when it was), and when.
 type Look struct {
-	Task    int64
-	OKFirst bool
-	At      int64
+	Task int64
+	Miss string
+	At   int64
 }
 
-// readyOf is the SQL condition that a Ready event r was made by agent (?), running model (?), of work (?).
-const readyOf = "r.agent = ? AND json_extract(r.payload, '$.model') = ? AND EXISTS (SELECT 1 FROM json_each(r.payload, '$.works') WHERE value = ?)"
+// OKFirst is whether the founder approved it at once, asking for nothing.
+func (k Look) OKFirst() bool { return k.Miss == "" }
 
-// ReviewRecord is agent's looks at level l (ReviewLevel) while it runs model, oldest first: each task it made Ready of l's work whose first
-// verdict by a person came after the level was set, and whether that verdict was OK. Automatic OKs are no look.
+// readyOf is the SQL condition that a Ready event r was made by agent or its temps (madeBy, two ?), running model (?), of work (?).
+const readyOf = madeBy + " AND json_extract(r.payload, '$.model') = ? AND EXISTS (SELECT 1 FROM json_each(r.payload, '$.works') WHERE value = ?)"
+
+// founderSpoke is whether a person commented on task ?1 between its first Ready and the verdict (event ?2), leaving out the comment the
+// verdict was recorded from; read from the comments' comment_add events, so it is ordered with the Ready and the verdict.
+const founderSpoke = "SELECT EXISTS (SELECT 1 FROM events WHERE kind = 'comment_add' AND " + eventTask + " = ?1 AND agent GLOB 'p[0-9]*' AND id < ?2 " +
+	"AND id > (SELECT MIN(id) FROM events WHERE kind = ?3 AND " + eventTask + " = ?1) AND json_extract(payload, '$.comment') NOT IN (" +
+	"SELECT COALESCE(json_extract(payload, '$.evidence'), 0) FROM events WHERE id = ?2 UNION SELECT COALESCE(json_extract(payload, '$.comment'), 0) FROM events WHERE id = ?2))"
+
+// fixedLater is whether a task serving the founder's comment on task ?1 (task.new request) was opened after event ?2.
+const fixedLater = "SELECT EXISTS (SELECT 1 FROM events WHERE kind = 'task_new' AND id > ?2 AND json_extract(payload, '$." + TaskServes + "') = ?1)"
+
+// TaskServes is the task_new field naming the task whose founder comment the new task serves (task.new request).
+const TaskServes = "serves"
+
+// ReviewRecord is agent's looks at level l (ReviewLevel) while it or its temps run model, oldest first: each task made Ready of l's work
+// whose first verdict by a person came after the level was set, and why it was no OK at first (Miss). Automatic OKs are no look.
 func ReviewRecord(q Q, agent, model string, l LevelAt) ([]Look, error) {
+	agent, err := LevelAgent(q, agent)
+	if err != nil {
+		return nil, err
+	}
 	// Only tasks with a verdict after the level can hold a look, so the first verdicts are found among those. Whose look it is: who made the
 	// Ready the verdict answered, since an OK hands the task on to its land_by agent.
-	// A Ready that replaced another (ReadyReplaces) answers a result the founder already asked to change: its OK is no first-look OK.
-	rows, err := q.Query("SELECT f.task, json_extract(e.payload, '$.verdict'), e.ts, COALESCE(json_extract(r.payload, '$."+ReadyReplaces+"'), 0) FROM events e JOIN ("+
+	rows, err := q.Query("SELECT f.task, json_extract(e.payload, '$.verdict'), e.ts, e.id, COALESCE(json_extract(r.payload, '$."+ReadyReplaces+"'), 0) FROM events e JOIN ("+
 		"SELECT "+eventTask+" AS task, MIN(id) AS first FROM events WHERE kind = ? AND agent != ? AND "+eventTask+" IN ("+
 		"SELECT "+eventTask+" FROM events WHERE kind = ? AND id > ?) GROUP BY 1) f ON e.id = f.first "+
 		"JOIN events r ON r.id = (SELECT id FROM events WHERE kind = ? AND "+eventTask+" = f.task AND id < f.first ORDER BY id DESC LIMIT 1) "+
 		"WHERE f.first > ? AND "+readyOf+" ORDER BY e.id",
-		VerdictKind, AutoVerdictBy, VerdictKind, l.After, ReadyKind, l.After, agent, model, l.Work)
+		VerdictKind, AutoVerdictBy, VerdictKind, l.After, ReadyKind, l.After, agent, agent, model, l.Work)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []Look
+	var verdicts []int64 // each look's verdict event
+	var replaced []bool  // whether the Ready it answered replaced another
 	for rows.Next() {
 		var k Look
 		var verdict string
+		var id int64
 		var replaces bool
-		if err := rows.Scan(&k.Task, &verdict, &k.At, &replaces); err != nil {
+		if err := rows.Scan(&k.Task, &verdict, &k.At, &id, &replaces); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		k.OKFirst = verdict == VerdictOK && !replaces
-		out = append(out, k)
+		if verdict != VerdictOK {
+			k.Miss = MissSendBack
+		}
+		out, verdicts, replaced = append(out, k), append(verdicts, id), append(replaced, replaces)
 	}
-	return out, rows.Err()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		k := &out[i]
+		if k.Miss != "" {
+			continue
+		}
+		var spoke, fixed bool
+		if err := q.QueryRow(founderSpoke, k.Task, verdicts[i], ReadyKind).Scan(&spoke); err != nil {
+			return nil, err
+		}
+		if spoke {
+			k.Miss = MissComment
+			continue
+		}
+		if replaced[i] {
+			k.Miss = MissReplaced
+			continue
+		}
+		if err := q.QueryRow(fixedLater, k.Task, verdicts[i]).Scan(&fixed); err != nil {
+			return nil, err
+		}
+		if fixed {
+			k.Miss = MissFix
+		}
+	}
+	return out, nil
 }
 
 // StepAfter is how many first-look OKs in a row at a level offer the founder the next level down.
@@ -189,17 +264,21 @@ const StepAfter = 10
 // last StepAfter looks all OK at first. ok is how many of its last StepAfter were.
 func LearnedEnough(l LevelAt, record []Look) (yes bool, ok int) {
 	for _, k := range record[max(0, len(record)-StepAfter):] {
-		if k.OKFirst {
+		if k.OKFirst() {
 			ok++
 		}
 	}
 	return l.Level != LevelNever && l.Work != WorkContract && ok == StepAfter, ok
 }
 
-// AgentWorks are the kinds of work agent has finished a task of or has a level at, in Works order.
+// AgentWorks are the kinds of work agent (its agent, for a temp) or its temps have finished a task of or it has a level at, in Works order.
 func AgentWorks(q Q, agent string) ([]string, error) {
-	rows, err := q.Query("SELECT j.value FROM events r, json_each(r.payload, '$.works') j WHERE r.kind = ? AND r.agent = ? "+
-		"UNION SELECT work FROM review_levels WHERE agent = ?", ReadyKind, agent, agent)
+	agent, err := LevelAgent(q, agent)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.Query("SELECT j.value FROM events r, json_each(r.payload, '$.works') j WHERE r.kind = ? AND "+madeBy+
+		" UNION SELECT work FROM review_levels WHERE agent = ?", ReadyKind, agent, agent, agent)
 	if err != nil {
 		return nil, err
 	}

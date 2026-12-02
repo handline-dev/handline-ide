@@ -252,7 +252,7 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			}
 			tid, asked, err = OpenTask(tx, tell, me, NewIn{Owner: owner, Title: clean, Body: body, Secs: secs, Prio: prio, Estimate: points, Expects: expects,
 				Parent: parent, HasParent: hasParent, Blockers: blockers, Reporter: reporter, UI: ui, DuplicateOK: duplicateOK, Tags: tags,
-				Watch: watched, Request: req, Draft: draft, ForTemps: true})
+				Watch: watched, Request: req, Serves: serves, Draft: draft, ForTemps: true})
 			if err != nil {
 				return nil, err
 			}
@@ -328,6 +328,7 @@ type NewIn struct {
 	UI                 bool          // the task shows something on a screen (a label; done never requires a screenshot)
 	DuplicateOK        bool          // open it even when an open task under the parent has nearly its title
 	Request            sql.NullInt64 // the founder request it serves, given (task.new request); else SetTaskRequest finds it
+	Serves             int64         // the task whose founder comment it serves (task.new request), 0 for none
 	Watch              *db.Watch     // what a gate (Owner db.Gate) watches; nil for any other owner
 	Draft              bool          // opened as a draft: its brief is kept and nobody is asked until it is queued
 	ForTemps           bool          // task.new: held for a temp while the owner is busy (Teller.ForTemps); a message's task is asked at once
@@ -462,6 +463,9 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		payload := []kv{{"task_id", tid}, {"request_id", rid}, {"owner", owner}, {"expects", expects}}
 		if in.Draft {
 			payload = append(payload, kv{"draft", true})
+		}
+		if in.Serves != 0 {
+			payload = append(payload, kv{db.TaskServes, in.Serves})
 		}
 		if len(in.Tags) > 0 {
 			payload = append(payload, kv{"tags", in.Tags})

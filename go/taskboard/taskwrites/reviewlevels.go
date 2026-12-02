@@ -46,6 +46,10 @@ func reviewSet(home string) func(*rpc.Conn, map[string]any) (any, error) {
 		}
 		me := c.Caller.Actor()
 		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+			agent, err := db.LevelAgent(tx, agent) // a temp's level is its agent's
+			if err != nil {
+				return nil, err
+			}
 			model, err := team.NewRosterOn(tx, home).Model(agent)
 			if err != nil {
 				return nil, err
@@ -72,6 +76,9 @@ func reviewGet(home string) func(*rpc.Conn, map[string]any) (any, error) {
 			return nil, err
 		}
 		q := c.Server().DB
+		if agent, err = db.LevelAgent(q, agent); err != nil { // a temp's ladder is its agent's
+			return nil, err
+		}
 		model, err := team.NewRosterOn(q, home).Model(agent)
 		if err != nil {
 			return nil, err
@@ -93,7 +100,11 @@ func reviewGet(home string) func(*rpc.Conn, map[string]any) (any, error) {
 			last := rec[max(0, len(rec)-db.StepAfter):]
 			looks := make([]any, 0, len(last))
 			for _, k := range last {
-				looks = append(looks, map[string]any{"task": k.Task, "ok_first": k.OKFirst, "at": time.Unix(k.At, 0).UTC().Format(time.RFC3339)})
+				var miss any
+				if k.Miss != "" {
+					miss = k.Miss
+				}
+				looks = append(looks, map[string]any{"task": k.Task, "ok_first": k.OKFirst(), "miss": miss, "at": time.Unix(k.At, 0).UTC().Format(time.RFC3339)})
 			}
 			var next any
 			if yes, _ := db.LearnedEnough(l, rec); yes {

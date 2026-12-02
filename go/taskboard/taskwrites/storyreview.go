@@ -333,6 +333,10 @@ func TaskWorks(home, agent string, tid int64) []string {
 
 // redoToEvery puts the agent that finished the task back to every at each kind of work the task is, at once, with the task on the row.
 func redoToEvery(tx *sql.Tx, home, agent string, tid int64, by string) error {
+	agent, err := db.LevelAgent(tx, agent) // a temp's level is its agent's
+	if err != nil {
+		return err
+	}
 	model, err := team.NewRosterOn(tx, home).Model(agent)
 	if err != nil {
 		return err
