@@ -45,8 +45,8 @@ func TestTenFirstLookOKsInARowOfferAStepDownAndNotNowWaitsTenLooks(t *testing.T)
 		t.Fatal("no offer at ten in a row")
 	}
 	w, _ := r["warning"].(map[string]any)
-	if r["title"] != "<@a1>'s screen results: look at 1 in 2?" || w["work"] != db.WorkScreen || w["level"] != db.LevelOneInTwo ||
-		w["line"] != "Its last 10 screen results were OK at first look." {
+	if r["title"] != "Look at 1 in 2 of <@a1>'s screen changes?" || w["work"] != db.WorkScreen || w["level"] != db.LevelOneInTwo ||
+		w["line"] != "Its last 10 screen changes were OK at first look." {
 		t.Fatalf("%v", r)
 	}
 	if answerRow(t, e, "machine", "review:a1:docs") != nil {

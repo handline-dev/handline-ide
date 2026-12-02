@@ -30,6 +30,18 @@ const RULES: [string, number, string, string | null][] = [
   ['Write to the reviewer only in Korean; use English for everything else.', 1, '', null],
 ];
 const RULES_TASK = 9204;
+const SCREEN_WORK = [
+  'Settings: tighter input padding',
+  'Toast: one line, no footer text',
+  'Sidebar: unread dot beside the count',
+  'Task view: sticky header',
+  'Usage: week bar colours',
+  'Chat: keep at bottom on resize',
+  'Requests: Later section',
+  'Modal: Esc and a bare close',
+  'Tabs: middle-click opens beside',
+  'Dark mode: Settings page',
+];
 
 export const LEARNING_SEEDS: Record<string, Seed> = {
   learning: (d) => {
@@ -49,8 +61,11 @@ export const LEARNING_SEEDS: Record<string, Seed> = {
         return { id: 101 + i, agent: FOUNDER, text, count, quote, created_at: at(5 - i), created_by: 'rules_fold' };
       }),
     );
+    // The screen work the offer rests on, so its list reads with titles.
+    SCREEN_WORK.forEach((title, i) => d.tasks.seed({ id: 9150 + i, from: ME, to: ARCH, title, state: 'done' }));
+    const MISSES = ['comment', 'fix', 'send_back'] as const;
     const record = (from: number, oks: boolean[]) =>
-      oks.map((ok_first, i) => ({ task: from + i, ok_first, miss: ok_first ? null : ('comment' as const), at: at(10 - i) }));
+      oks.map((ok_first, i) => ({ task: from + i, ok_first, miss: ok_first ? null : MISSES[i % MISSES.length], at: at(10 - i) }));
     d.tasks.reviews.set(
       ARCH,
       new Map([
@@ -61,7 +76,7 @@ export const LEARNING_SEEDS: Record<string, Seed> = {
     );
     d.tasks.warnings.push({
       task: null,
-      title: "architect's screen results: look at 1 in 2?",
+      title: "Look at 1 in 2 of architect's screen changes?",
       kind: 'warning',
       source: 'machine',
       id: `review:${ARCH}:screen`,
@@ -71,7 +86,7 @@ export const LEARNING_SEEDS: Record<string, Seed> = {
         kind: 'review',
         agent: ARCH,
         work: 'screen',
-        line: 'Its last 10 screen results were OK at first look.',
+        line: 'Its last 10 screen changes were OK at first look.',
         level: 'one_in_two',
       },
       items: [],

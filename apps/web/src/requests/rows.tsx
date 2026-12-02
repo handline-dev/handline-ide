@@ -22,11 +22,10 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { ago } from '#src/format/time.ts';
 import { focusIn } from '#src/layout/focus.ts';
-import { chatOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
+import { chatOf, offerOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 import { useNewTab, useOpenable } from '#src/layout/openable.tsx';
 import type { Gesture } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
-import { agentSettingsOf } from '#src/layout/kinds.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goToTurnOf } from '#src/tools/TaskTurn.ts';
 import { WARN, WARN_WORD } from '#src/requests/warnings.ts';
@@ -249,15 +248,15 @@ function Line({
 }
 
 /** Where a row opens: its task; for a daemon warning, the account, the chat or the settings it is about; else the asking agent's
- * chat, or Requests; a step-down offer, its agent's settings. Null for the disk warning, which opens Settings. */
+ * chat, or Requests; a step-down offer, its own page. Null for the disk warning, which opens Settings. */
 export function turnOpens(p: PendingRequest, asker?: string | null): string | null {
   const w = p.warning;
   if (p.task !== null) return taskOf(p.task);
   // A proposal is answered in the chat of the agent that asked, where its card waits; one the daemon made opens on its own.
   if (p.source === 'proposal' && p.id) return asker ? chatOf(asker) : proposalOf(Number(p.id));
   if (w?.account && w.kind === 'login') return 'usage';
-  if (w?.kind === 'review' && w.agent) return agentSettingsOf(w.agent);
-  if (w?.kind === 'disk' || w?.kind === 'review') return null;
+  if (w?.kind === 'review') return w.agent && w.work ? offerOf(w.agent, w.work) : 'requests';
+  if (w?.kind === 'disk') return null;
   if (w?.agent) return chatOf(w.agent);
   // A permission or a question without a task is asked in the agent's chat.
   return p.agent ? chatOf(p.agent) : 'requests';
