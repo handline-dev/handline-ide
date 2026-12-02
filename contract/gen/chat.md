@@ -30,7 +30,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `chat.messages`
 
-The lines of an agent's chat, newest first: a person's words with it either way (not a person's task delivery or a proposal's outcome, drawn as their cards), what it says to another agent, what another agent sends it with a task or as a temp of it, and what it was sent on a schedule; never the task board's own. A message never delivered (taken back, refused) is not listed, save the task an agent opened, in its own chat. The chat.message event follows the same rule, and chat.message_removed {id} tells a chat that was sent a message that it lists it no more. Page with before (older) or since (newer).
+The lines of an agent's chat, newest first: a person's words with it either way (not a person's task delivery or a proposal's outcome, drawn as their cards), what it says to another agent, what another agent sends it with a task or as a temp of it, and what it was sent on a schedule; never the task board's own. A message never delivered (taken back, refused) is not listed, save the task an agent opened, in its own chat. The chat.message event follows the same rule, and chat.message_removed {id} tells a chat that it does not list a message taken back; a chat that never held it ignores it. Page with before (older) or since (newer).
 
 ### `chat.transcript`
 

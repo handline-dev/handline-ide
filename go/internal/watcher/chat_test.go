@@ -104,7 +104,7 @@ func TestAnUnsentBriefIsSaidToItsOpenerOnlyAndATakenBackMessageIsRemoved(t *test
 	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'amy', 'bob', 'the brief', 'withdrawn', 'task')")
 	exec(t, r.d, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)")
 	r.scan(c)
-	wantTypes(t, r.types(), "chat.message:amy")
+	wantTypes(t, r.types(), "chat.message_removed:bob", "chat.message:amy")
 	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(2, 200, 'p1', 'bob', 'oops', 'queued', 'say')")
 	r.scan(c)
 	exec(t, r.d, "UPDATE requests SET state = 'withdrawn', state_at = 300 WHERE id = 2")
@@ -114,10 +114,23 @@ func TestAnUnsentBriefIsSaidToItsOpenerOnlyAndATakenBackMessageIsRemoved(t *test
 	r.scan(c)
 	exec(t, r.d, "UPDATE requests SET state = 'landed', state_at = 400 WHERE id = 3")
 	r.scan(c)
-	wantTypes(t, r.types(), "chat.message:amy", "chat.message:bob", "chat.message_removed:bob", "chat.message:amy", "chat.message:amy")
-	if got := string(r.rows()[2].Data); got != `{"id":2}` {
+	wantTypes(t, r.types(), "chat.message_removed:bob", "chat.message:amy", "chat.message:bob", "chat.message_removed:bob", "chat.message:amy", "chat.message:amy")
+	if got := string(r.rows()[3].Data); got != `{"id":2}` {
 		t.Fatalf("the removal says %s", got)
 	}
+}
+
+func TestABriefTakenBackInTheSecondItWasMadeIsRemovedFromTheOwnersChat(t *testing.T) {
+	r := newChatRig(t)
+	c := r.chat()
+	r.scan(c)
+	exec(t, r.d, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 't', 'bob', 'amy', 1)")
+	exec(t, r.d, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(1, 100, 'amy', 'bob', 'the brief', 'queued', 'task')")
+	exec(t, r.d, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)")
+	r.scan(c)
+	exec(t, r.d, "UPDATE requests SET state = 'withdrawn', state_at = 100 WHERE id = 1")
+	r.scan(c)
+	wantTypes(t, r.types(), "chat.message:bob", "chat.message:amy", "chat.message_removed:bob", "chat.message:amy")
 }
 
 func TestAReplyToTheFoundersMessageIsAMessageOfItsOwn(t *testing.T) {
