@@ -47,10 +47,17 @@ export function BesideCount({ n }: { n: number }) {
 /** While the agent has a screen open (its browser, its simulator): a mark; a globe when its only screen is a Web tab here. */
 export function ScreenMark({ agent }: { agent: AgentView }) {
   const web = useSyncExternalStore(webAgents.subscribe, () => hasWebTab(webAgents.get(), agent.key));
+  const held = useSyncExternalStore(webAgents.subscribe, () =>
+    Object.values(webAgents.get().tabs).some((d) => d.held && d.agent === agent.key),
+  );
   const screens = agent.screens ?? [];
   if (!screens.length) return null;
   if (screens.every((s) => s.web_tab || (web && s.source === 'browser')))
-    return <Globe size={12} className="text-accent" aria-label="using a web page" />;
+    return (
+      <span className="inline-flex" title={held ? `You are using ${agent.name}'s page · it waits` : `${agent.name} is using a web page`}>
+        <Globe size={12} className="text-accent" aria-label="using a web page" />
+      </span>
+    );
   return <Monitor size={12} className="text-accent" aria-label="using its screen" />;
 }
 
