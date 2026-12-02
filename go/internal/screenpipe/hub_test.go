@@ -833,3 +833,64 @@ func TestATakenTabLetGoOfIsGivenBackAndAWatchFollowsTheAgentsBrowser(t *testing.
 		t.Fatalf("the tab taken in the watch that ended is still held by %q", who)
 	}
 }
+
+// A watch of the agent's web tab marks no own browser open, and its end closes none: the browser is in the screens while the tab is the
+// agent's or its own browser was opened.
+func TestAWebTabWatchLeavesTheOwnBrowserAsItWas(t *testing.T) {
+	for _, ownRuns := range []bool{false, true} {
+		w := newWorld(t)
+		var mu sync.Mutex
+		tab := "t1"
+		w.hub.WebTab = func(agent string) string { mu.Lock(); defer mu.Unlock(); return map[string]string{"a1": tab}[agent] }
+		w.openTab()
+		a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
+		if ownRuns {
+			mu.Lock()
+			tab = ""
+			mu.Unlock()
+			result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+			mu.Lock()
+			tab = "t1"
+			mu.Unlock()
+		}
+		result(t, p.call("screen.attach", page))
+		mu.Lock()
+		tab = ""
+		mu.Unlock()
+		w.hub.Follow("a1")
+		p.notice("screen_ended", 0)
+		if got, want := len(w.hub.Sources("a1")), map[bool]int{false: 0, true: 1}[ownRuns]; got != want {
+			t.Fatalf("own browser running %v: %d screens after the tab watch ended, want %d", ownRuns, got, want)
+		}
+	}
+}
+
+// failedTab is a web tab whose watch cannot start: the app serves none now.
+type failedTab struct{ *fake }
+
+func (failedTab) WebTab()                         {}
+func (failedTab) Start(func(Frame), func()) error { return ErrNotOpen }
+
+// The agent's own browser stays in its screens when its watch moves to a web tab the agent took, or a watch of that tab cannot start.
+func TestTheOwnBrowserStaysOpenAcrossItsWebTab(t *testing.T) {
+	w := newWorld(t)
+	var mu sync.Mutex
+	tab := ""
+	w.hub.WebTab = func(agent string) string { mu.Lock(); defer mu.Unlock(); return map[string]string{"a1": tab}[agent] }
+	setTab := func(s string) { mu.Lock(); tab = s; mu.Unlock() }
+	w.openTab()
+	a, p := dial(t, w.agent, ""), dial(t, w.founder, "founder")
+	result(t, a.call("screen.act", `"source":"browser","kind":"read"`))
+	result(t, p.call("screen.attach", page))
+	setTab("t1")
+	w.hub.Follow("a1")
+	p.notice("screen_ended", 0)
+	w.hub.Open = func(string, string) (Source, error) { return failedTab{w.src}, nil }
+	if m := p.call("screen.attach", page); m["error"] == nil {
+		t.Fatalf("a tab watch that cannot start: %v", m)
+	}
+	setTab("")
+	if got := w.hub.Sources("a1"); len(got) != 1 {
+		t.Fatalf("own browser's screens after the tab: %v", got)
+	}
+}

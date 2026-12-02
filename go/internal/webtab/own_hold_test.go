@@ -1,6 +1,7 @@
 package webtab
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -22,6 +23,14 @@ func (page) Stop()                        {}
 func (page) Input(screenpipe.Input) error { return nil }
 func (page) Release() error               { return nil }
 
+// hubServer is a server for agent ("" the founder) with the screen hub's methods.
+func hubServer(d *sql.DB, hub *screenpipe.Hub, agent string) *rpc.Server {
+	s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
+	s.DB = d
+	hub.Register(s)
+	return s
+}
+
 // A person who takes the agent's own browser while a web tab is being given to it keeps that hold, though the tab is let go of: it ends
 // only when they give it back, and the agent may then use the tab.
 func TestAHoldOfTheOwnBrowserOutlivesATabLetGoOf(t *testing.T) {
@@ -32,12 +41,7 @@ func TestAHoldOfTheOwnBrowserOutlivesATabLetGoOf(t *testing.T) {
 	tabs.Hooks = Hooks{Hold: hub.HoldTab, Held: hub.HeldTab,
 		Continue: func(agent, _ string) error { return hub.GiveBackTab(agent, page{}.Release) },
 		Unhold:   func(agent string) { _ = hub.GiveBackTab(agent, nil) }}
-	server := func(agent string) *rpc.Server {
-		s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
-		s.DB = d
-		hub.Register(s)
-		return s
-	}
+	server := func(agent string) *rpc.Server { return hubServer(d, hub, agent) }
 	a, w, p := dialPeer(t, tabs, server(ann), "agent"), dialPeer(t, tabs, server(""), "founder"), dialPeer(t, tabs, server(""), "founder")
 	set := func(n int) {
 		result(t, w.call("webtab.set", fmt.Sprintf(`"tab":"t1","url":"u","title":"","endpoint":"http://127.0.0.1:%d/%s","request_id":"s%d"`, 4100+n, token, n)))

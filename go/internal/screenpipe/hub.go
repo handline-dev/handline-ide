@@ -47,7 +47,7 @@ type Hub struct {
 	chans  map[key]*channel
 	holds  map[key]*hold
 	used   map[key]time.Time
-	open   map[key]bool
+	open   map[key]bool // a source of the agent's own that runs; the app's web tab it drives is WebTab's, never here
 	timers map[key]func()
 	conns  map[*rpc.Conn]map[key]bool
 
@@ -307,12 +307,14 @@ func (h *Hub) Sources(agent string) []any {
 	h.init()
 	for _, s := range Sources {
 		k := key{agent, s}
-		if h.open[k] {
+		tab := ""
+		if s == "browser" && h.WebTab != nil {
+			tab = h.WebTab(agent)
+		}
+		if h.open[k] || tab != "" { // a browser has a page while its own runs or it drives a web tab
 			row := map[string]any{"source": s, "in_use": h.inUseLocked(k)}
-			if s == "browser" && h.WebTab != nil {
-				if tab := h.WebTab(agent); tab != "" {
-					row["web_tab"] = tab
-				}
+			if tab != "" {
+				row["web_tab"] = tab
 			}
 			out = append(out, row)
 		}

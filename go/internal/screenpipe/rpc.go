@@ -276,9 +276,12 @@ func (h *Hub) act(c *rpc.Conn, params map[string]any) (any, error) {
 	if len(held) > 0 {
 		return nil, rpc.Refused(held[0].name+" has the "+pageWord(k.source), "input_holder", "")
 	}
-	if kind == "close" {
+	switch {
+	case kind == "close":
 		h.closed(k)
-	} else {
+	case h.tabOf(k) != "" || kind == "tab": // the web tab is no own page, and a tab list opens none
+		h.use(k)
+	default:
 		h.opened(k)
 		h.use(k)
 	}

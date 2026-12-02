@@ -87,7 +87,7 @@ func (h *Hub) start(k key, ch *channel) {
 		ch.mu.Lock()
 		ch.src, ch.tab = src, tab
 		ch.mu.Unlock()
-		err = src.Start(func(f Frame) { h.frame(ch, f) }, func() { h.ended(k, ch) })
+		err = src.Start(func(f Frame) { h.frame(ch, f) }, func() { h.ended(k, ch, true) })
 	}
 	ch.mu.Lock()
 	ch.err = err
@@ -98,13 +98,15 @@ func (h *Hub) start(k key, ch *channel) {
 	case err != nil:
 		h.drop(k, ch)
 		ch.stop()
-		if errors.Is(err, ErrNotOpen) {
+		if errors.Is(err, ErrNotOpen) && !ch.tab {
 			h.closed(k)
 		}
 	case stopped:
 		src.Stop()
 	default:
-		h.opened(k)
+		if !ch.tab {
+			h.opened(k)
+		}
 		go h.Follow(k.agent) // the agent took or let go of a tab while it started
 	}
 	close(ch.ready)
@@ -242,21 +244,27 @@ func (h *Hub) drop(k key, ch *channel) []*rpc.Conn {
 	return to
 }
 
-// ended is a source that went away while watched: its watchers are told, and it is no longer open. A relayed one can say so twice.
-func (h *Hub) ended(k key, ch *channel) {
+// ended is a watch that ended, gone when its source went away: its watchers are told, and a gone own source is no longer open. A
+// relayed one can say so twice.
+func (h *Hub) ended(k key, ch *channel, gone bool) {
 	to := h.drop(k, ch)
 	ch.stop()
+	ch.mu.Lock()
+	own := gone && !ch.tab // a web tab's end leaves the agent's own browser as it was
+	ch.mu.Unlock()
 	if to == nil {
 		h.mu.Lock()
 		none := h.chans[k] == nil
 		h.mu.Unlock()
-		if none { // it died as its last watcher left
+		if none && own { // it died as its last watcher left
 			h.closed(k)
 		}
 		return
 	}
 	notify(to, "screen_ended", map[string]any{"agent": k.agent, "source": k.source})
-	h.closed(k)
+	if own {
+		h.closed(k)
+	}
 	if err := h.giveBack(k); err != nil {
 		h.logf("screen: %s's %s ended while held, and what the holder typed could not be cleared: %v", k.agent, k.source, err)
 	}
@@ -445,6 +453,6 @@ func (h *Hub) Follow(agent string) {
 	was, started := ch.tab, ch.started
 	ch.mu.Unlock()
 	if started && was != (h.tabOf(k) != "") {
-		h.ended(k, ch)
+		h.ended(k, ch, false) // the agent's own browser still runs, or was never watched
 	}
 }
