@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
-import { plainLine, type TaskEvent } from '@handline/app-core';
+import { plainLine, type TaskEvent, withoutMarks } from '@handline/app-core';
 import { useFeed, useNameOf, useTaskChanges, useTasks } from '@handline/app-data';
 import { look } from '#src/ui/taskLook.tsx';
 import { spring } from '#src/motion.ts';
@@ -172,7 +172,7 @@ function fromRow(task: number, title: string, rows: HistoryRow[], nameOf: (key: 
   const r = rows[0];
   if (r.field === 'blocked_by')
     return { key, at, kind: 'edit', id, title, detail: r.now ? `Waits on ${r.now}` : `No longer waits on ${r.was}` };
-  if (r.field === 'comment') return { key, at, kind: 'edit', id, title, detail: `Commented: ${r.now.replace(/\s+/g, ' ')}` };
+  if (r.field === 'comment') return { key, at, kind: 'edit', id, title, detail: `Commented: ${withoutMarks(r.now).replace(/\s+/g, ' ')}` };
   if (r.field === 'body') return { key, at, kind: 'edit', id, title, detail: 'Brief edited' };
   if (r.field === 'state') return { key, at, kind: 'edit', id, title, detail: `Moved to ${r.now}` };
   return {

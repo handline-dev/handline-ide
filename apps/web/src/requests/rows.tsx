@@ -1,7 +1,7 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
-import { pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core';
+import { pickGroup, proposalTitle, turnRow, type Picked, withoutMarks } from '@handline/app-core';
 import type { HardDrive } from 'lucide-react';
 import {
   ListChecks,
@@ -323,7 +323,7 @@ export function TurnLine({
           ? proposal?.reason
             ? proposal.reason
             : p.ask
-              ? refs(p.ask)
+              ? refs(withoutMarks(p.ask))
               : p.warning
                 ? (p.warning.line ?? '') // the icon and its word already say what it is; a step-down offer adds its record
                 : ASK[p.kind]

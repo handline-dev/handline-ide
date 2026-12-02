@@ -1,6 +1,6 @@
 // What the palette lists for the text typed: with none, what was on screen lately; a task number, that task first; then the places
 // that answer it, then what search finds, grouped by kind with the words found.
-import { goMatches, hitGroups, SCHEDULE_SENDER, scheduledText, snippetParts, taskNumberOf } from '@handline/app-core';
+import { goMatches, hitGroups, SCHEDULE_SENDER, scheduledText, snippetParts, taskNumberOf, withoutMarks } from '@handline/app-core';
 import { useNameOf, useRead, useServes, useTask } from '@handline/app-data';
 import type { SearchHit } from '@handline/client';
 import { MessageSquareText } from 'lucide-react';
@@ -85,7 +85,7 @@ function useHitEntry(query: string): (hit: SearchHit, i: number) => Entry {
   return (hit, i) => {
     // A message typed on a schedule reads as the chat draws it: under the word Scheduled, without the cron it was typed with.
     const scheduled = hit.from === SCHEDULE_SENDER;
-    const note: ReactNode = <Snippet text={refs(scheduled ? scheduledText(hit.snippet) : hit.snippet)} query={query} />;
+    const note: ReactNode = <Snippet text={refs(scheduled ? scheduledText(hit.snippet) : withoutMarks(hit.snippet))} query={query} />;
     const by = scheduled ? 'Scheduled' : hit.from ? nameOf(hit.from) : '';
     const who = by ? `${by} · ${day(hit.at)}` : day(hit.at);
     if (hit.kind === 'task')

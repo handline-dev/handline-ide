@@ -3,7 +3,7 @@ import { UnreadDot } from '#src/ui/Dot.tsx';
 import type { MouseEvent } from 'react';
 import { Lightbulb, ListChecks } from 'lucide-react';
 import type { Proposal, RequestsDecision } from '@handline/client';
-import { decidedTitle, plainRefs } from '@handline/app-core';
+import { decidedTitle, plainLine, plainRefs } from '@handline/app-core';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import { chatOf, taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -40,7 +40,7 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
         </span>
         <span className="truncate text-muted">
           You {ANSWER[x.state] ?? x.state}
-          {x.note ? ` “${x.note.replace(/\s+/g, ' ')}”` : ''}
+          {x.note ? ` “${plainLine(x.note)}”` : ''}
         </span>
       </span>
     </button>
@@ -85,7 +85,7 @@ export function DecidedLine({
           </span>
         </span>
         <span className="truncate text-muted">
-          You “{t.decided.answer.replace(/\s+/g, ' ')}” → {after}
+          You “{plainLine(t.decided.answer)}” → {after}
         </span>
       </span>
     </button>

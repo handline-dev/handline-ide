@@ -1,5 +1,6 @@
 // What a screen change's Ready keeps beside its pictures: the founder's own words of the request, and the fresh-eyes answer on them.
 import type { TaskDetail } from '@handline/client';
+import { withoutMarks } from '@handline/app-core';
 import { useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
@@ -12,7 +13,7 @@ export function AskedWords({ review }: { review: Review }) {
   if (!review.request) return null;
   return (
     <blockquote className="border-l-2 border-accent pl-3 text-fg">
-      <Markdown text={review.request} />
+      <Markdown text={withoutMarks(review.request)} />
     </blockquote>
   );
 }

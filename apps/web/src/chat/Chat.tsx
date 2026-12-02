@@ -1,6 +1,6 @@
 import { LinesLoading, Spinner } from '#src/ui/Loading.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
-import { agentTerminal, knownUpTo, screenToOpen, turnMinutes } from '@handline/app-core';
+import { agentTerminal, knownUpTo, screenToOpen, turnMinutes, withoutMarks } from '@handline/app-core';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
 import { restartingLine, VERBS } from '@handline/app-core';
 import { useNearEnd } from '@handline/app-react';
@@ -148,7 +148,9 @@ export function Chat({ agent }: { agent: string }) {
                 {reply && (
                   <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                     <CornerDownRight size={14} className="ml-1 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">Replying to: {(reply.quote ?? reply.text).replace(/\s+/g, ' ')}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      Replying to: {withoutMarks(reply.quote ?? reply.text).replace(/\s+/g, ' ')}
+                    </span>
                     <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
                       <X size={14} />
                     </IconButton>

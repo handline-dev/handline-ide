@@ -1,5 +1,5 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
-import { byWorkspace, dotOf, queuedBehind } from '@handline/app-core';
+import { byWorkspace, dotOf, queuedBehind, withoutMarks } from '@handline/app-core';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
@@ -58,7 +58,7 @@ export const sidebarWidth = { min: 180, max: 480, initial: 240 };
 /** The newest message to the founder they have not read: one line of it, or nothing when all is read. */
 function unreadNote(a: AgentView): string | undefined {
   if (!a.founder_unread || !a.last_to_founder) return undefined;
-  return a.last_to_founder.text.replace(/\s+/g, ' ').trim();
+  return withoutMarks(a.last_to_founder.text).replace(/\s+/g, ' ').trim();
 }
 
 /** Resting on an agent's row shows its device (when there are several) and what runs behind its prompt; with neither, no card. */

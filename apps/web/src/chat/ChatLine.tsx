@@ -1,5 +1,14 @@
 import { Ago } from '#src/ui/Ago.tsx';
-import { BASH_WATCH_MS, drawsNothing, isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core';
+import {
+  BASH_WATCH_MS,
+  drawsNothing,
+  isPerson,
+  maybeRanNote,
+  sideOf,
+  tickLevel,
+  type TimelineEntry,
+  withoutMarks,
+} from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
 import { CornerDownRight, Monitor } from 'lucide-react';
@@ -218,7 +227,7 @@ export function Reference({ text, onClick }: { text?: string; onClick?: () => vo
       className="mb-1 flex max-w-80 min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs text-muted enabled:hover:bg-hover/30"
     >
       <CornerDownRight size={12} className="shrink-0" />
-      <span className="min-w-0 truncate">{text ? text.replace(/\s+/g, ' ') : 'An earlier message'}</span>
+      <span className="min-w-0 truncate">{text ? withoutMarks(text).replace(/\s+/g, ' ') : 'An earlier message'}</span>
     </button>
   );
 }

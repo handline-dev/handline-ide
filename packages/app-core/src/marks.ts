@@ -220,3 +220,6 @@ export function marksToShapes(marks: readonly Mark[], width: number, all = false
     ];
   });
 }
+
+/** Text without its `marks` blocks (markLines), fenced or flattened onto one line: their rects are for the agent, the numbered lines say them to a person. */
+export const withoutMarks = (text: string): string => text.replace(/[ \t]*`{3}marks\s*\[[\s\S]*?\]\s*`{3}/g, '').trimEnd();

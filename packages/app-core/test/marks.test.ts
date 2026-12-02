@@ -11,6 +11,7 @@ import {
   marksToShapes,
   seedMarks,
   type MarksAction,
+  withoutMarks,
 } from '#src/marks.ts';
 import { exportAnnotated } from '#src/annotation-raster.ts';
 
@@ -199,4 +200,11 @@ test('a seeded picture keeps its marks and numbers on; shift moves a mark and Un
   s = marksReducer(s, { type: 'shift', id: 1, dx: 5, dy: -3 });
   assert.deepEqual(s.marks[0]!.rect, { ...before[0]!.rect, x: before[0]!.rect.x + 5, y: before[0]!.rect.y - 3 });
   assert.deepEqual(marksReducer(s, { type: 'undo' }).marks, before);
+});
+
+test('withoutMarks drops a marks block, fenced or flattened, and keeps the numbered lines', () => {
+  const block = '```marks\n[{"n":1,"text":"a ] b"}]\n```';
+  assert.equal(withoutMarks(`Fix it\n\n1. a ] b\n${block}`), 'Fix it\n\n1. a ] b');
+  assert.equal(withoutMarks(`1. a ] b ${block.replace(/\n/g, ' ')} after`), '1. a ] b after');
+  assert.equal(withoutMarks('```ts\nx\n```'), '```ts\nx\n```');
 });

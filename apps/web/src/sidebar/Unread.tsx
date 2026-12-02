@@ -2,7 +2,7 @@
 // sections for a flat list of those agents (NavPrefs.unread_only, kept by the daemon across the founder's devices); and a folded
 // workspace's marks, so what waits inside shows without unfolding it.
 import { Linked } from '#src/ui/Markdown.tsx';
-import { byWorkspace, foldMarks, unreadAgents, unreadCount } from '@handline/app-core';
+import { byWorkspace, foldMarks, unreadAgents, unreadCount, withoutMarks } from '@handline/app-core';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { MessageSquareDot } from 'lucide-react';
@@ -89,7 +89,7 @@ export function UnreadRows({
   );
 }
 
-const noteOf = (a: AgentView) => a.last_to_founder?.text.replace(/\s+/g, ' ').trim();
+const noteOf = (a: AgentView) => a.last_to_founder && withoutMarks(a.last_to_founder.text).replace(/\s+/g, ' ').trim();
 
 /** What a workspace's list is narrowed to: an activity's agents, or those with unread messages. */
 export type GroupFilter = Activity | 'unread';

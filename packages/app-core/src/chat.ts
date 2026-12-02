@@ -1,6 +1,7 @@
 // The pure side of chat: how messages and transcript items are ordered, who a message is from, and what can still be done to it.
 // Fetching and keeping the conversation current is the apps' shared query layer (@handline/app-data).
 import type { ChatMessage, Proposal, TranscriptItem } from '@handline/client';
+import { withoutMarks } from '#src/marks.ts';
 
 export type TimelineEntry =
   | { kind: 'message'; at: string; id: number; message: ChatMessage }
@@ -206,7 +207,7 @@ export const isPerson = (name: string, me: string) => name === 'human' || (!!me 
 export const isPersonKey = (key: string | null | undefined): boolean => key === 'human' || (!!key && /^p\d+$/.test(key));
 /** One line of Markdown as plain words, for a one-line preview: emphasis, code ticks, heading and quote marks and link targets dropped. */
 export const plainLine = (text: string): string =>
-  text
+  withoutMarks(text)
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/`([^`\n]+)`/g, '$1')
     .replace(/(?<!\w)(\*\*|__|\*|_|~~)(?=\S)([^\n]*?\S)\1(?!\w)/g, '$2')

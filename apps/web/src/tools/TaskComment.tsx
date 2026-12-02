@@ -1,5 +1,5 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
-import { foundersTurn, ownerOf, refsIn, renderRefs, toRefs, withImages } from '@handline/app-core';
+import { foundersTurn, ownerOf, refsIn, renderRefs, toRefs, withImages, withoutMarks } from '@handline/app-core';
 import type { TaskDetail } from '@handline/client';
 import { knownAttachments, useAgents, useDirectory, useGiveBack, useNameOf, useRead, useServes, useWrite, why } from '@handline/app-data';
 import { Who } from '#src/ui/Who.tsx';
@@ -225,7 +225,7 @@ export function CommentBox({
             <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
               <CornerDownRight size={14} className="ml-1 shrink-0" />
               <span className="min-w-0 flex-1 truncate">
-                {`Replying to ${nameOf(picked.author)}: ${renderRefs(dir, picked.text.replaceAll(`<@${me}>`, ''))
+                {`Replying to ${nameOf(picked.author)}: ${renderRefs(dir, withoutMarks(picked.text).replaceAll(`<@${me}>`, ''))
                   .replace(/\s+/g, ' ')
                   .trim()}`}
               </span>
