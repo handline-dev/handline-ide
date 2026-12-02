@@ -260,6 +260,47 @@ func TestAPersonsTaskViewLeavesOutTheTalkBetweenAnAgentAndItsTemps(t *testing.T)
 	}
 }
 
+// A temp's comment put before the founder (its Ready, or one it passes the turn to the founder with) is in a person's view of the task,
+// with its files, and counts as unread; its comments to its own agent, even one a turn to that agent carries, stay out.
+func TestAPersonsTaskViewKeepsATempsCommentPutBeforeThem(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "ui", "")
+	addAgent(t, e, "temp", "")
+	ui, temp := teamtest.Key(t, e.Home, "ui"), teamtest.Key(t, e.Home, "temp")
+	run(t, e, "UPDATE agents SET hired_from = ? WHERE 'a' || id = ?", ui, temp)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', ?, 'p1', 10)", ui)
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, ?, 'for ui', 21), (2, 1, ?, 'Ready: pictures', 22), "+
+		"(3, 1, ?, 'which one?', 23), (4, 1, ?, 'ui, look', 24), (5, 1, ?, 'now this one?', 25), (6, 1, ?, 'ui, again', 26)", temp, temp, temp, temp, temp, temp)
+	if err := attachments.LinkComment(e.DB, 2, []attachments.Info{{ID: "f1", Name: "after.png", Mime: "image/png", Bytes: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(22, ?, ?, ?), (23, ?, 'task_turn_push', ?), (24, ?, 'task_turn_push', ?), "+
+		"(25, ?, 'task_turn_ask', ?), (26, ?, 'task_turn_ask', ?)",
+		temp, db.ReadyKind, `{"task_id": 1, "land_by": "lander", "comment": 2}`,
+		temp, `{"task_id": 1, "to": "p1", "ask": "", "comment": 3}`, temp, fmt.Sprintf(`{"task_id": 1, "to": %q, "ask": "", "comment": 4}`, ui),
+		temp, `{"task_id": 1, "agent": "p1", "ask": "", "comment": 5}`, temp, fmt.Sprintf(`{"task_id": 1, "agent": %q, "ask": "", "comment": 6}`, ui))
+	got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []any
+	var files any
+	for _, c := range got.(map[string]any)["comments"].([]any) {
+		m := c.(map[string]any)
+		ids = append(ids, m["id"])
+		if m["id"] == int64(2) {
+			files = m["files"]
+		}
+	}
+	if fmt.Sprint(ids) != "[2 3 5]" || files == nil {
+		t.Fatalf("the founder sees comments %v, the Ready's files %v; want [2 3 5] with its files", ids, files)
+	}
+	if u, err := e.unreadOf(1); err != nil || u.n != 3 || u.first != 2 {
+		t.Fatalf("the founder's unread count: %+v %v, want the 3 comments it shows from comment 2", u, err)
+	}
+}
+
 // A task made from the founder's message has that message as its brief, once: its words, the path refs it was sent with, and the images
 // it was sent with; the timeline has no row for it, and the task's other requests stay.
 func TestATaskMadeFromAMessageShowsItOnceAsItsBrief(t *testing.T) {

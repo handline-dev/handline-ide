@@ -46,7 +46,7 @@ func (e *Env) unreadBy(where string, args ...any) (map[int64]unread, error) {
 	}
 	out := map[int64]unread{}
 	for _, r := range rows {
-		if hide.comment(r.str("author"), r.str("body")) {
+		if hide.comment(r.i("id"), r.str("author"), r.str("body")) {
 			continue
 		}
 		u := out[r.i("task_id")]

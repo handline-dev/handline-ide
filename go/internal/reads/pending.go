@@ -82,7 +82,7 @@ func (e *Env) pending(withComments bool, forYou []map[string]any) (*pendingRows,
 	}
 	for _, m := range notes {
 		tid := m.i("task_id")
-		if byTask[tid] != nil || !db.ToPerson(m.str("body")) || hide.comment(m.str("author"), m.str("body")) {
+		if byTask[tid] != nil || !db.ToPerson(m.str("body")) || hide.comment(m.i("id"), m.str("author"), m.str("body")) {
 			continue
 		}
 		if addr.Lead(m.str("body")) != e.person() { // the person the comment opens with
