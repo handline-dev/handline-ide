@@ -1,0 +1,86 @@
+// A sidebar section: a heading under a full-width line (fold, title, marks, action), its rows, and a drop target for an agent row.
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useOpenable } from '#src/layout/openable.tsx';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
+import { useDropTarget } from '#src/ui/dropTarget.tsx';
+
+/** The agent row being dragged and the section it came from; a drop reorders only within that section. */
+export const drag: { current: { name: string; group: string } | null } = { current: null };
+
+function TitleLink({ opens, title }: { opens: string; title: string }) {
+  const open = useOpenable(opens);
+  return (
+    <button type="button" {...open} className="rounded-sm outline-none hover:text-fg focus-visible:text-fg">
+      {title}
+    </button>
+  );
+}
+
+/** A sidebar section under a full-width line: a heading (with an optional action), then its rows. */
+export function Section({
+  title,
+  icon,
+  action,
+  accepts,
+  onAgentDrop,
+  folded,
+  onFold,
+  opens,
+  word,
+  marks,
+  children,
+}: {
+  /** Drawn at the header's right: what waits inside. */
+  marks?: ReactNode;
+  title: string;
+  /** Whose it is, after the title: another cluster's name. */
+  word?: ReactNode;
+  /** What the title opens as a tab: a workspace's page. */
+  opens?: string;
+  /** Folded: header only. onFold adds the chevron. */
+  folded?: boolean;
+  onFold?: () => void;
+  icon?: ReactNode;
+  action?: ReactNode;
+  /** Whether an agent dragged from another section may land here, and what landing does. */
+  accepts?: (name: string) => boolean;
+  onAgentDrop?: (name: string) => void;
+  children: ReactNode;
+}) {
+  const keep = useKeepPlace(folded);
+  const take = useDropTarget({
+    accepts: () => !!drag.current && !!accepts?.(drag.current.name),
+    onDrop: () => onAgentDrop?.(drag.current!.name),
+  });
+  return (
+    <section
+      className={`-mx-2 flex flex-col gap-1 border-t border-border px-2 pt-1 ${folded ? 'pb-1' : 'pb-2'} transition-colors ${take.over ? 'bg-selected' : ''}`}
+      {...take.handlers}
+    >
+      {/* Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves. */}
+      <div className="group @container flex h-7 items-center justify-between gap-2 pl-2">
+        <h2 className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted">
+          {onFold && (
+            <button
+              type="button"
+              aria-label={folded ? `Unfold ${title}` : `Fold ${title}`}
+              {...keep}
+              aria-expanded={!folded}
+              onClick={onFold}
+              className="-ml-1 rounded text-muted outline-none hover:text-fg focus-visible:text-fg"
+            >
+              {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+            </button>
+          )}
+          {icon}
+          {opens ? <TitleLink opens={opens} title={title} /> : title}
+        </h2>
+        {word}
+        {marks}
+        <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">{action}</span>
+      </div>
+      {!folded && children}
+    </section>
+  );
+}

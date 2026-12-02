@@ -91,25 +91,62 @@ export function UnreadRows({
 
 const noteOf = (a: AgentView) => a.last_to_founder?.text.replace(/\s+/g, ' ').trim();
 
-/** A workspace's marks at the right of its header: each state's agent-row icon with its count, then unread; none at zero. */
-export function FoldMarks({ agents }: { agents: AgentView[] }) {
+/** What a workspace's list is narrowed to: an activity's agents, or those with unread messages. */
+export type GroupFilter = Activity | 'unread';
+
+/** Each workspace's filter, kept only while the window is open; Esc lets go of all. */
+export function useGroupFilters() {
+  const [filters, setFilters] = useState<Readonly<Record<string, GroupFilter>>>({});
+  const any = Object.keys(filters).length > 0;
+  useEffect(() => {
+    if (!any) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.defaultPrevented || e.key !== 'Escape' || inTown() || t?.closest('input, textarea, [contenteditable], [role=dialog]')) return;
+      setFilters({});
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [any]);
+  const set = (ws: string, f: GroupFilter | undefined) => setFilters(({ [ws]: _, ...rest }) => (f ? { ...rest, [ws]: f } : rest));
+  return { filters, set };
+}
+
+export const matchesFilter = (a: AgentView, f: GroupFilter) => (f === 'unread' ? (a.founder_unread ?? 0) > 0 : activityOf(a) === f);
+
+/** A workspace's marks at the right of its header: each state's agent-row icon with its count, then unread; none at zero. Pressing
+ *  one narrows the workspace's list to those agents; pressing it again lets go. */
+export function FoldMarks({
+  agents,
+  filter,
+  onFilter,
+}: {
+  agents: AgentView[];
+  filter?: GroupFilter;
+  onFilter: (f: GroupFilter | undefined) => void;
+}) {
   const marks = foldMarks(agents.map((a) => activityOf(a) as Activity));
   const unread = unreadCount(agents);
-  if (!marks.length && !unread) return null;
+  if (!marks.length && !unread && !filter) return null;
+  const mark = (f: GroupFilter, n: number, icon: React.ReactNode, title: string, tone = '') => (
+    <button
+      key={f}
+      type="button"
+      title={title}
+      aria-pressed={filter === f}
+      onClick={() => onFilter(filter === f ? undefined : f)}
+      className={`flex h-5 items-center gap-1 rounded-md px-1.5 outline-none hover:text-fg focus-visible:text-fg ${filter === f ? 'bg-selected text-fg' : tone}`}
+    >
+      {icon}
+      {n}
+    </button>
+  );
   return (
-    <span className="ml-auto flex min-w-0 items-center gap-2.5 text-xs whitespace-nowrap text-muted tabular-nums">
-      {marks.map((m) => (
-        <span key={m.act} className="flex items-center gap-1">
-          <ActivityIcon act={m.act} />
-          {m.n}
-        </span>
-      ))}
-      {unread > 0 && (
-        <span title="Unread" className="flex items-center gap-1 text-accent">
-          <MessageSquareDot size={14} />
-          {unread}
-        </span>
-      )}
+    <span className="ml-auto flex min-w-0 items-center text-xs whitespace-nowrap text-muted tabular-nums">
+      {marks.map((m) => mark(m.act, m.n, <ActivityIcon act={m.act} />, labels[m.act]))}
+      {unread > 0 && mark('unread', unread, <MessageSquareDot size={14} />, 'Unread', 'text-accent')}
     </span>
   );
 }
+
+const labels: Record<string, string> = { you: 'Needs you', error: 'Error', working: 'Working' };

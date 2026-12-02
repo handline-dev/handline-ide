@@ -1,6 +1,5 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { byWorkspace, dotOf, queuedBehind } from '@handline/app-core';
-import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
@@ -14,7 +13,7 @@ import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { ago, useNow } from '#src/format/time.ts';
-import { ChevronDown, ChevronLeft, ChevronRight, ListChecks, Pin, Plus, PanelLeft } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ListChecks, Pin, Plus, PanelLeft } from 'lucide-react';
 import { InCluster, spaceOf, splitSpace, useJoined, type Joined } from '#src/connection/clusters.tsx';
 import { ClusterWord } from '#src/connection/ClusterWord.tsx';
 import { useRef, useState, type ReactNode } from 'react';
@@ -26,15 +25,15 @@ import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
 import { chatOf, footerPages, sidebarPages, workspaceOf } from '#src/layout/kinds.tsx';
 import { useRequestsUnseen, useTurnCount } from '#src/requests/shared.tsx';
 import { UnreadDot } from '#src/ui/Dot.tsx';
-import { useOpenable } from '#src/layout/openable.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { SearchRow } from '#src/palette/SearchRow.tsx';
-import { FoldMarks, UnreadList } from '#src/sidebar/Unread.tsx';
+import { FoldMarks, matchesFilter, UnreadList, useGroupFilters } from '#src/sidebar/Unread.tsx';
 import { AgentsHeading } from '#src/sidebar/AgentsHeading.tsx';
+import { drag, Section } from '#src/sidebar/Section.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
-import { DropArea, useDropTarget } from '#src/ui/dropTarget.tsx';
+import { DropArea } from '#src/ui/dropTarget.tsx';
 import { useKeptScroll } from '#src/ui/keptScroll.ts';
 
 /** Top-left controls: collapse the sidebar, back, forward. They stay put when the sidebar is collapsed. */
@@ -84,9 +83,6 @@ type Pick = {
   onSelect: (name: string) => void;
 };
 
-/** The agent row being dragged and the section it came from; a drop reorders only within that section. */
-let dragged: { name: string; group: string } | null = null;
-
 /** The rows of one section. `onMove(names)` hears the section's new order after a drag within it. */
 function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pick; onMove: (names: string[]) => void; here?: string }) {
   const now = useNow();
@@ -96,10 +92,10 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
   const group = names.join('|');
   const [line, setLine] = useState<{ at: string; after: boolean } | null>(null);
   const drop = (target: string, after: boolean) => {
-    if (!dragged || dragged.group !== group || dragged.name === target) return;
-    const rest = names.filter((n) => n !== dragged!.name);
+    if (!drag.current || drag.current.group !== group || drag.current.name === target) return;
+    const rest = names.filter((n) => n !== drag.current!.name);
     const i = rest.indexOf(target) + (after ? 1 : 0);
-    onMove([...rest.slice(0, i), dragged.name, ...rest.slice(i)]);
+    onMove([...rest.slice(0, i), drag.current.name, ...rest.slice(i)]);
   };
   return agents.map((agent) => {
     const opens = chatOf(agent.key);
@@ -109,13 +105,13 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
           className="relative flex flex-col"
           onDragStart={(e) => {
             e.stopPropagation();
-            dragged = { name: agent.key, group };
+            drag.current = { name: agent.key, group };
           }}
           onDragEnd={() => {
-            dragged = null;
+            drag.current = null;
             setLine(null);
           }}
-          accepts={() => dragged?.group === group}
+          accepts={() => drag.current?.group === group}
           onOver={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();
@@ -175,83 +171,6 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
   });
 }
 
-function TitleLink({ opens, title }: { opens: string; title: string }) {
-  const open = useOpenable(opens);
-  return (
-    <button type="button" {...open} className="rounded-sm outline-none hover:text-fg focus-visible:text-fg">
-      {title}
-    </button>
-  );
-}
-
-/** A sidebar section under a full-width line: a heading (with an optional action), then its rows. */
-export function Section({
-  title,
-  icon,
-  action,
-  accepts,
-  onAgentDrop,
-  folded,
-  onFold,
-  opens,
-  word,
-  marks,
-  children,
-}: {
-  /** Drawn at the header's right: what waits inside. */
-  marks?: ReactNode;
-  title: string;
-  /** Whose it is, after the title: another cluster's name. */
-  word?: ReactNode;
-  /** What the title opens as a tab: a workspace's page. */
-  opens?: string;
-  /** Folded: header only. onFold adds the chevron. */
-  folded?: boolean;
-  onFold?: () => void;
-  icon?: ReactNode;
-  action?: ReactNode;
-  /** Whether an agent dragged from another section may land here, and what landing does. */
-  accepts?: (name: string) => boolean;
-  onAgentDrop?: (name: string) => void;
-  children: ReactNode;
-}) {
-  const keep = useKeepPlace(folded);
-  const take = useDropTarget({
-    accepts: () => !!dragged && !!accepts?.(dragged.name),
-    onDrop: () => onAgentDrop?.(dragged!.name),
-  });
-  return (
-    <section
-      className={`-mx-2 flex flex-col gap-1 border-t border-border px-2 pt-1 ${folded ? 'pb-1' : 'pb-2'} transition-colors ${take.over ? 'bg-selected' : ''}`}
-      {...take.handlers}
-    >
-      {/* Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves. */}
-      <div className="group @container flex h-7 items-center justify-between gap-2 pl-2">
-        <h2 className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted">
-          {onFold && (
-            <button
-              type="button"
-              aria-label={folded ? `Unfold ${title}` : `Fold ${title}`}
-              {...keep}
-              aria-expanded={!folded}
-              onClick={onFold}
-              className="-ml-1 rounded text-muted outline-none hover:text-fg focus-visible:text-fg"
-            >
-              {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-            </button>
-          )}
-          {icon}
-          {opens ? <TitleLink opens={opens} title={title} /> : title}
-        </h2>
-        {word}
-        {marks}
-        <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">{action}</span>
-      </div>
-      {!folded && children}
-    </section>
-  );
-}
-
 /** The agents in sections: Pinned (when any are), then a flat list per workspace. */
 function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) => void; joined?: Joined }) {
   const list = useAgents();
@@ -268,8 +187,10 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
   // A section per workspace. With none, one Agents section still holds New agent, the loading rows and a dropped pin.
   const groups = byWorkspace(useDirectory(), rest);
   const sections = groups.length || joined ? groups : [{ workspace: null, agents: [] }];
+  const { filters, set } = useGroupFilters();
   return (
-    <LayoutGroup>
+    // A filter shows its rows at once: a new group id and key draw them in place, with no slide from where they were.
+    <LayoutGroup key={JSON.stringify(filters)} id={JSON.stringify(filters)}>
       {needs.length > 0 && (
         <Section title="Needs you" icon={<CircleHelp size={12} />}>
           <AgentRows agents={needs} pick={pick} onMove={() => {}} />
@@ -284,43 +205,61 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
           />
         </Section>
       )}
-      {sections.map(({ workspace, agents }, i) => (
-        <Section
-          key={workspace?.key ?? ''}
-          title={workspace?.name ?? 'Agents'}
-          // Dragging a pinned agent down here unpins it.
-          accepts={(name) => nav.pins.includes(name)}
-          onAgentDrop={togglePin}
-          word={word}
-          folded={!!workspace && nav.folded.includes(workspace.key)}
-          marks={<FoldMarks agents={agents} />}
-          onFold={workspace ? () => toggleFold(workspace.key) : undefined}
-          opens={workspace ? workspaceOf(workspace.key) : undefined}
-          action={
-            workspace && (
-              <IconButton label="New agent" onClick={() => onNew(workspace)}>
-                <Plus size={14} />
-              </IconButton>
-            )
-          }
-        >
-          {i === 0 && list.isPending && (
-            // Shaped like the rows to come: status dot, name, time.
-            <div aria-busy className="flex animate-pulse flex-col gap-1">
-              {[55, 45, 60, 50, 40].map((w, j) => (
-                <div key={j} className="flex h-7 items-center gap-1.5 px-2">
-                  <span className="size-3 shrink-0 rounded-full bg-border" />
-                  <span style={{ width: `${w}%` }} className="h-3 rounded bg-border" />
-                  <span className="flex-1" />
-                  <span className="h-2.5 w-6 rounded bg-border" />
-                </div>
-              ))}
-            </div>
-          )}
-          {i === 0 && list.isError && <p className="px-2 text-sm text-danger">Agents did not load.</p>}
-          <AgentRows agents={agents} pick={pick} onMove={reorder} here={workspace?.key} />
-        </Section>
-      ))}
+      {sections.map(({ workspace, agents }, i) => {
+        const key = workspace?.key ?? '';
+        const filter = filters[key];
+        return (
+          <Section
+            key={workspace?.key ?? ''}
+            title={workspace?.name ?? 'Agents'}
+            // Dragging a pinned agent down here unpins it.
+            accepts={(name) => nav.pins.includes(name)}
+            onAgentDrop={togglePin}
+            word={word}
+            folded={!!workspace && nav.folded.includes(workspace.key)}
+            marks={
+              <FoldMarks
+                agents={agents}
+                filter={filter}
+                onFilter={(f) => {
+                  set(key, f);
+                  if (f && workspace && nav.folded.includes(key)) toggleFold(key);
+                }}
+              />
+            }
+            onFold={workspace ? () => toggleFold(workspace.key) : undefined}
+            opens={workspace ? workspaceOf(workspace.key) : undefined}
+            action={
+              workspace && (
+                <IconButton label="New agent" onClick={() => onNew(workspace)}>
+                  <Plus size={14} />
+                </IconButton>
+              )
+            }
+          >
+            {i === 0 && list.isPending && (
+              // Shaped like the rows to come: status dot, name, time.
+              <div aria-busy className="flex animate-pulse flex-col gap-1">
+                {[55, 45, 60, 50, 40].map((w, j) => (
+                  <div key={j} className="flex h-7 items-center gap-1.5 px-2">
+                    <span className="size-3 shrink-0 rounded-full bg-border" />
+                    <span style={{ width: `${w}%` }} className="h-3 rounded bg-border" />
+                    <span className="flex-1" />
+                    <span className="h-2.5 w-6 rounded bg-border" />
+                  </div>
+                ))}
+              </div>
+            )}
+            {i === 0 && list.isError && <p className="px-2 text-sm text-danger">Agents did not load.</p>}
+            <AgentRows
+              agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
+              pick={pick}
+              onMove={reorder}
+              here={workspace?.key}
+            />
+          </Section>
+        );
+      })}
     </LayoutGroup>
   );
 }

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { Section } from '#src/Sidebar.tsx';
+import { Section } from '#src/sidebar/Section.tsx';
 
 const draw = (folded: boolean, onFold: () => void) => {
   const el = document.createElement('div');
