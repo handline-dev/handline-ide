@@ -1,24 +1,25 @@
 import type { Methods } from '@handline/client';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { count } from '#src/format/count.ts';
-// A task's code: its commits with All changes first, and the files of what is picked, each opening its diff in the look of the agent's
-// Changes. The diff is read apart, of the files listed. In a tab of its own (code:<id>, CodeTab) and in a story sub-task's Code tab; the task's change size opens the tab (ChangeSize).
+// A task's code: All changes or one commit, picked above the file index, and every file of it open in one view (DiffView), each
+// file's diff read as it nears the screen. In a tab of its own (code:<id>, CodeTab) and in a story sub-task's Code tab; the task's
+// change size opens the tab (ChangeSize).
 // A line or a file takes a comment; the comments wait as drafts of the task, on every view of its code, and go out once (CommentBar).
 import { useRead } from '@handline/app-data';
-import { useEffect, useState } from 'react';
-import { diffFiles } from '@handline/app-core';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { DiffView, type ViewFile } from '#src/changes/DiffView.tsx';
+import type { Commenting } from '#src/changes/DiffRows.tsx';
+import { useTabState } from '#src/persist/tabState.ts';
+import { Menu, MenuItem } from '#src/ui/Menu.tsx';
+import { diffFiles, fileEstimate } from '@handline/app-core';
 import { TaskCommentBar } from '#src/changes/CommentBar.tsx';
 import { Elsewhere, File, noted } from '#src/changes/DiffFile.tsx';
 import { taskPlace, useLineDrafts, useMovedMarked } from '#src/changes/lineDrafts.ts';
 import { codeOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { Ago } from '#src/ui/Ago.tsx';
-import { Name } from '#src/ui/Face.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
-
-/** Files listed before the rest fold into "Show N more files". */
-const FIRST = 20;
 
 type Changes = Methods['task.changes']['result'];
 
@@ -68,7 +69,7 @@ export function pickCommit(task: number, sha: string) {
   setTimeout(() => window.dispatchEvent(new CustomEvent(PICK, { detail: task })));
 }
 
-/** Commits on top, the picked one's files under them. */
+/** The picked commit's files, or all of the task's, as one view with the index beside it (DiffView). */
 export function TaskCode({ task }: { task: number }) {
   const [commit, pick] = useState<string | null>(null);
   useEffect(() => {
@@ -86,89 +87,139 @@ export function TaskCode({ task }: { task: number }) {
   const one = useRead('task.changes', { task, commit: commit ?? undefined }, { enabled: !!commit });
   if (all.isPending) return <LinesLoading label="Loading the changes" />;
   if (all.isError || !all.data) return <p className="p-4 text-sm text-danger">The changes did not load.</p>;
-  const commits = all.data.commits;
-  if (!commits.length) return <p className="p-4 text-sm text-muted">No commits on this task yet.</p>;
+  if (!all.data.commits.length) return <p className="p-4 text-sm text-muted">No commits on this task yet.</p>;
   const shown = commit ? one.data : all.data;
-  const whole = sum(all.data.files);
-  const row = (on: boolean) => `flex w-full items-center gap-3 px-2 py-1.5 text-left text-sm ${on ? 'bg-selected' : 'hover:bg-hover/30'}`;
   return (
-    <div className="flex flex-col gap-4 p-4">
+    <div className="flex flex-col gap-3 p-4">
       <TaskCommentBar task={task} />
-      <section className="flex flex-col">
-        <h3 className="px-2 pb-1 text-xs font-medium text-muted">Commits</h3>
-        <button type="button" aria-pressed={!commit} onClick={() => pick(null)} className={`${row(!commit)} rounded-md`}>
-          <span className="font-medium text-fg">All changes</span>
-          <span className="min-w-0 flex-1 truncate text-muted">
-            {count(commits.length, 'commit')} · {count(all.data.files.length, 'file')}
-          </span>
-          <Lines {...whole} />
-        </button>
-        {commits.map((c) => (
-          <button
-            key={c.sha}
-            type="button"
-            aria-pressed={commit === c.sha}
-            onClick={() => pick(c.sha)}
-            className={`${row(commit === c.sha)} border-t border-border`}
-          >
-            <span className="shrink-0 font-mono text-xs text-muted">{c.sha.slice(0, 7)}</span>
-            <span className="min-w-0 flex-1 truncate text-fg">{c.subject}</span>
-            {c.agent && <Name who={c.agent} className="shrink-0 text-muted" />}
-            <span className={`shrink-0 text-xs ${c.landed ? 'text-muted' : 'text-warning'}`}>
-              {c.landed ? `on ${c.branch}` : `not on ${c.branch} yet`}
-            </span>
-            <Lines added={c.added} deleted={c.deleted} />
-            <span className="w-14 shrink-0 text-right text-xs text-muted">
-              <Ago at={c.at} />
-            </span>
-          </button>
-        ))}
-      </section>
-      {shown ? <Files key={commit ?? 'all'} task={task} changes={shown} /> : <LinesLoading label="Loading the commit" />}
+      {shown ? (
+        <Files key={commit ?? 'all'} task={task} changes={shown} picker={<CommitPicker all={all.data} commit={commit} pick={pick} />} />
+      ) : (
+        <LinesLoading label="Loading the commit" />
+      )}
     </div>
   );
 }
 
-/** The files of what is picked, each folded until clicked; past the first ones, "Show N more files". A path the diff has several
+/** All changes or one commit, as a menu above the file index. */
+function CommitPicker({ all, commit, pick }: { all: Changes; commit: string | null; pick: (sha: string | null) => void }) {
+  const c = all.commits.find((x) => x.sha === commit);
+  return (
+    <Menu
+      trigger={
+        <button
+          type="button"
+          className="flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-left text-sm hover:bg-hover/30"
+        >
+          <span className="min-w-0 flex-1 truncate">
+            {c ? (
+              <>
+                <span className="font-mono text-xs text-muted">{c.sha.slice(0, 7)}</span> {c.subject}
+              </>
+            ) : (
+              <>
+                <span className="font-medium text-fg">All changes</span>{' '}
+                <span className="text-muted">· {count(all.commits.length, 'commit')}</span>
+              </>
+            )}
+          </span>
+          <ChevronDown size={14} className="shrink-0 text-muted" />
+        </button>
+      }
+    >
+      <MenuItem checked={!commit} onClick={() => pick(null)}>
+        All changes <Lines {...sum(all.files)} />
+      </MenuItem>
+      {all.commits.map((x) => (
+        <MenuItem key={x.sha} checked={commit === x.sha} onClick={() => pick(x.sha)}>
+          <span className="font-mono text-xs text-muted">{x.sha.slice(0, 7)}</span> {x.subject.slice(0, 60)}{' '}
+          {!x.landed && <span className="text-xs text-warning">not on {x.branch} yet</span>}
+        </MenuItem>
+      ))}
+    </Menu>
+  );
+}
+
+/** Every file of what is picked, open until folded; each file's diff is read as it nears the screen. A path the diff has several
  * sections of (commits that do not follow each other) is one file with every section, its lines not numbered. */
-function Files({ task, changes }: { task: number; changes: Changes }) {
-  const [opened, setOpened] = useState<string[]>([]);
-  const [every, setEvery] = useState(false);
+function Files({ task, changes, picker }: { task: number; changes: Changes; picker: ReactNode }) {
   const drafts = useLineDrafts(taskPlace(task));
   // The commit the diff says it is of, not the one picked: while a pick loads, the diff before it is still the one on screen.
   const commenting = { drafts, view: changes.commit ?? 'all', commit: changes.commit ?? undefined };
-  const files = every ? changes.files : changes.files.slice(0, FIRST);
-  // The diff of the files listed and of those a draft is on, which the check for moved drafts reads.
+  const [shut, setShut] = useTabState<string[]>(`shut:${task}:${commenting.view}`, []);
+  // The diff of the files a draft is on, which the check for moved drafts reads.
   const drafted = new Set(drafts.list.filter((c) => c.view === commenting.view).map((c) => c.path));
-  const asked = changes.files.filter((f) => files.includes(f) || drafted.has(f.path)).map(({ repo, path }) => ({ repo, path }));
-  const read = useRead('task.changes', { task, commit: changes.commit ?? undefined, files: asked });
-  // A diff kept from before the files asked for changed lacks the new ones: it is no proof a draft's line is gone.
+  const asked = changes.files.filter((f) => drafted.has(f.path)).map(({ repo, path }) => ({ repo, path }));
+  const read = useRead('task.changes', { task, commit: changes.commit ?? undefined, files: asked }, { enabled: asked.length > 0 });
   const diff = read.isPlaceholderData ? undefined : read.data?.diff;
-  const diffs = diff === undefined ? null : new Map(diffFiles(diff).map((f) => [f.path, f]));
   // All of a task's changes grow with each commit: a draft whose line is not there as written any more is marked, and sent on its file.
-  useMovedMarked(drafts, commenting.view, diffs && [...diffs.values()]);
-  if (read.isError) return <p className="p-4 text-sm text-danger">Not loaded</p>;
-  if (!diffs) return <LinesLoading label="Loading the changes" />;
+  useMovedMarked(drafts, commenting.view, diff === undefined ? null : diffFiles(diff));
+  const files: ViewFile[] = changes.files.map((f) => ({
+    key: `${f.repo}/${f.path}`,
+    path: f.path,
+    added: f.added,
+    deleted: f.deleted,
+    comments: drafts.list.filter((c) => c.path === f.path && c.view === commenting.view).length,
+  }));
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="px-2 text-xs font-medium text-muted">Files</h3>
-      <Elsewhere commenting={commenting} paths={files.map((f) => f.path)} />
-      {files.map((f) => (
-        <File
-          key={`${f.repo}/${f.path}`}
-          file={diffs.get(f.path) ?? noted(f.path, f.binary ? 'A binary file.' : 'Left out: the diff is too long to show.')}
-          commenting={commenting}
-          added={f.added}
-          deleted={f.deleted}
-          open={opened.includes(f.path)}
-          setOpen={(o) => setOpened((s) => (o ? [...s, f.path] : s.filter((p) => p !== f.path)))}
-        />
-      ))}
-      {changes.files.length > FIRST && !every && (
-        <button type="button" onClick={() => setEvery(true)} className="self-start px-2 text-xs text-muted hover:text-fg">
-          Show {count(changes.files.length - FIRST, 'more file')}
-        </button>
-      )}
-    </section>
+    <>
+      <Elsewhere commenting={commenting} paths={changes.files.map((f) => f.path)} />
+      <DiffView
+        files={files}
+        picker={picker}
+        render={(i) => {
+          const f = changes.files[i]!;
+          return (
+            <LazyFile
+              task={task}
+              f={f}
+              commenting={commenting}
+              open={!shut.includes(f.path)}
+              setOpen={(o) => setShut((s) => [...s.filter((p) => p !== f.path), ...(o ? [] : [f.path])])}
+            />
+          );
+        }}
+      />
+    </>
+  );
+}
+
+/** One file, its diff read when it is drawn: until it comes, a box of about its height. */
+function LazyFile({
+  task,
+  f,
+  commenting,
+  open,
+  setOpen,
+}: {
+  task: number;
+  f: Changes['files'][number];
+  commenting: Commenting;
+  open: boolean;
+  setOpen: (o: boolean) => void;
+}) {
+  const read = useRead(
+    'task.changes',
+    { task, commit: commenting.commit, files: [{ repo: f.repo, path: f.path }] },
+    { enabled: open && !f.binary },
+  );
+  const loaded = !read.isPlaceholderData && read.data;
+  const file = f.binary
+    ? noted(f.path, 'A binary file.')
+    : loaded
+      ? (diffFiles(loaded.diff).find((d) => d.path === f.path) ?? noted(f.path, 'Left out: the diff is too long to show.'))
+      : null;
+  if (open && !file)
+    return (
+      <section className="rounded-md border border-border" style={{ height: fileEstimate(f.added + f.deleted) }}>
+        <div className="flex h-9 items-center gap-2 rounded-t-md bg-surface px-3 text-sm">
+          <span className="min-w-0 flex-1 truncate font-mono text-fg">{f.path}</span>
+          <DiffCount added={f.added} deleted={f.deleted} />
+        </div>
+        <p className="px-3 py-2 text-xs text-muted">{read.isError ? 'Did not load' : 'Loading…'}</p>
+      </section>
+    );
+  return (
+    <File file={file ?? noted(f.path, '')} commenting={commenting} added={f.added} deleted={f.deleted} open={open} setOpen={setOpen} />
   );
 }

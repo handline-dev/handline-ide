@@ -182,3 +182,34 @@ export const fixtureCommits = (ago: (min: number) => string): SeedCommit[] => [
     ],
   },
 ];
+
+/** A commit of many files across folders, so the Code view's index, virtualizing and lazy reads have a task of real size. */
+export const manyFilesCommit = (ago: (min: number) => string, n = 120, lines = 40): SeedCommit => ({
+  sha: 'c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00',
+  repo: 'handline',
+  subject: 'Terminal themes for every pane (T1688)', // local-ref-ok
+  agent: 'handline.term-build',
+  at: ago(10),
+  branch: 'main',
+  landed: false,
+  files: Array.from({ length: n }, (_, i) => {
+    const path = `apps/web/src/term/${['themes', 'panes', 'keys', 'fonts'][i % 4]}/part${String(i).padStart(3, '0')}.ts`;
+    const body = Array.from({ length: lines }, (_, k) => `+export const v${k} = ${i * lines + k};`);
+    return {
+      path,
+      repo: 'handline',
+      added: lines,
+      deleted: 0,
+      binary: false,
+      diff: [
+        `diff --git a/${path} b/${path}`,
+        'new file mode 100644',
+        '--- /dev/null',
+        `+++ b/${path}`,
+        `@@ -0,0 +1,${lines} @@`,
+        ...body,
+        '',
+      ].join('\n'),
+    };
+  }),
+});

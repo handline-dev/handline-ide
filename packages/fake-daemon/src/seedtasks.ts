@@ -1,6 +1,6 @@
 // The task rows a fresh fake daemon starts with.
 import type { TaskStore } from '#src/taskstore.ts';
-import { fixtureCommits, termBuildCommits } from '#src/seedcommits.ts';
+import { fixtureCommits, manyFilesCommit, termBuildCommits } from '#src/seedcommits.ts';
 
 /** A small tree of tasks: a parent with two children, one running, one blocked, and a done one. */
 export function seedTasks(tasks: TaskStore, at: string): void {
@@ -82,6 +82,7 @@ export function seedTasks(tasks: TaskStore, at: string): void {
     body: 'Build the pane.',
     commits: termBuildCommits(ago),
   });
+  seedManyFiles(tasks, ago);
   tasks.seed({
     id: 1690,
     from: 'handline.architect',
@@ -117,5 +118,21 @@ export function seedTasks(tasks: TaskStore, at: string): void {
     // A closed task keeps what it cost.
     spend: { usd: 1.12, minutes: 41, by_agent: { 'handline.architect': 1.12 }, by_model: { 'claude-opus-4-5': 1.12 } }, // local-ref-ok
     commits: fixtureCommits(ago),
+  });
+}
+
+/** A task of many files, for the Code view's index, virtualizing and lazy reads. */
+function seedManyFiles(tasks: Parameters<typeof seedTasks>[0], ago: (min: number) => string) {
+  tasks.seed({
+    id: 1691,
+    from: 'handline.architect',
+    to: 'handline.term-build',
+    title: 'Terminal themes',
+    state: 'doing',
+    parent: 1684,
+    created: ago(40),
+    time_box: '4h',
+    body: 'Theme every pane.',
+    commits: [manyFilesCommit(ago)],
   });
 }

@@ -79,17 +79,12 @@ export function File({
   };
   const box = picked && <Box text={text} setText={setText} hint={boxHint(file, picked)} onKeep={keep} onDrop={drop} />;
   return (
-    <section
-      data-file={file.path}
-      ref={(el) => {
-        // A reveal (the file asked for from elsewhere) opens it if it was folded.
-        const reveal = () => setOpen(true);
-        el?.addEventListener('reveal', reveal);
-        return () => el?.removeEventListener('reveal', reveal);
-      }}
-      className="scroll-mt-4 overflow-hidden rounded-md border border-border"
-    >
-      <div className="flex items-center bg-surface pr-1">
+    <section className="rounded-md border border-border">
+      {/* Stays at the top while the file's lines scroll under it. */}
+      <div
+        className={`sticky z-10 flex items-center bg-surface pr-1 ${open ? 'rounded-t-md border-b border-border' : 'rounded-md'}`}
+        style={{ top: 'var(--diff-sticky, 0px)' }}
+      >
         <button
           type="button"
           onClick={() => setOpen(!open)}
@@ -113,7 +108,7 @@ export function File({
         )}
       </div>
       {open && (
-        <pre className="scrollbar-auto overflow-x-auto font-mono text-xs leading-5">
+        <pre className="scrollbar-auto overflow-x-auto rounded-b-md font-mono text-xs leading-5">
           {commenting && !lines && <p className="px-3 py-1 font-sans text-xs whitespace-normal text-muted">{unnumbered(file)}</p>}
           {loose.map((c) => (
             <Draft key={c.id} c={c} drafts={commenting!.drafts} />

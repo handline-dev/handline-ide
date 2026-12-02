@@ -9,6 +9,7 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { ChatCommentBar } from '#src/changes/CommentBar.tsx';
 import { Elsewhere, File } from '#src/changes/DiffFile.tsx';
+import { DiffView, REVEAL } from '#src/changes/DiffView.tsx';
 import { agentPlace, useLineDrafts, useMovedMarked } from '#src/changes/lineDrafts.ts';
 import { PullChip, PullsUnavailable } from '#src/ui/PullChip.tsx';
 
@@ -32,11 +33,13 @@ export function Changes({ agent }: { agent: string }) {
   const drafts = useLineDrafts(agentPlace(agent));
   const box = useRef<HTMLDivElement>(null);
   // A file asked for from the branch card comes to the top of the view, opened.
-  const show = useCallback((file: string) => {
-    const el = [...(box.current?.querySelectorAll('[data-file]') ?? [])].find((n) => n.getAttribute('data-file') === file);
-    el?.dispatchEvent(new CustomEvent('reveal'));
-    el?.scrollIntoView({ block: 'start' });
-  }, []);
+  const show = useCallback(
+    (file: string) => {
+      setShut((s) => s.filter((p) => p !== file));
+      box.current?.querySelector('[data-diff-view]')?.dispatchEvent(new CustomEvent(REVEAL, { detail: file }));
+    },
+    [setShut],
+  );
   useFocused('diff', agent, !!diff.data, show);
   const files = diff.data ? diffFiles(diff.data.diff, diff.data.truncated) : [];
   // The diff served says what it was taken against: with no base to measure from it is the uncommitted work.
@@ -70,19 +73,32 @@ export function Changes({ agent }: { agent: string }) {
         {diff.isPending && <LinesLoading label="Loading the diff" />}
         {diff.isError && <p className="text-sm text-danger">The diff did not load.</p>}
         {diff.data && !files.length && <p className="text-sm text-muted">No changes.</p>}
-        {files.map((f) => (
-          <File
-            key={f.path}
-            file={f}
-            added={counts.get(f.path)?.added}
-            deleted={counts.get(f.path)?.deleted}
-            commenting={commenting}
-            open={!shut.includes(f.path)}
-            setOpen={(open) =>
-              setShut((s) => [...s.filter((p) => p !== f.path && files.some((x) => x.path === p)), ...(open ? [] : [f.path])])
-            }
+        {files.length > 0 && (
+          <DiffView
+            files={files.map((f) => ({
+              key: f.path,
+              path: f.path,
+              added: counts.get(f.path)?.added,
+              deleted: counts.get(f.path)?.deleted,
+              comments: drafts.list.filter((c) => c.path === f.path && c.view === commenting.view).length,
+            }))}
+            render={(i) => {
+              const f = files[i]!;
+              return (
+                <File
+                  file={f}
+                  added={counts.get(f.path)?.added}
+                  deleted={counts.get(f.path)?.deleted}
+                  commenting={commenting}
+                  open={!shut.includes(f.path)}
+                  setOpen={(open) =>
+                    setShut((s) => [...s.filter((p) => p !== f.path && files.some((x) => x.path === p)), ...(open ? [] : [f.path])])
+                  }
+                />
+              );
+            }}
           />
-        ))}
+        )}
         {diff.data?.truncated && <p className="text-xs text-warning">The diff is longer than this; the rest is cut off.</p>}
       </div>
     </ScrollFade>
