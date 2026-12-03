@@ -1,15 +1,12 @@
-// A workspace at a glance: what needs you, five numbers, and who waits on whom; its folders and rules under Settings.
-import { type RuleRow, useAgents, useNameOf, useRead, useTasks, useWorkspaceRules } from '@handline/app-data';
+// A workspace at a glance: what needs you, five numbers, and who waits on whom; its folders and rules are in Settings > Workspaces.
+import { useAgents, useRead, useTasks } from '@handline/app-data';
 import type { AgentView as Agent, PendingRequest, Stats, Task } from '@handline/client';
 import type { ReactNode } from 'react';
-import { RULE_NAMES } from '@handline/app-core';
-import { useTabState } from '#src/persist/tabState.ts';
 import { activityOf } from '#src/layout/agentList.ts';
 import { useNow } from '#src/format/time.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { PickProvider } from '#src/requests/RowMenu.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
-import { Folders } from '#src/WorkspaceFolders.tsx';
 import { WorkspaceGraph } from '#src/workspace/WorkspaceGraph.tsx';
 
 const WEEK = 7 * 86_400_000;
@@ -132,70 +129,15 @@ function Overview({ ws }: { ws: string }) {
   );
 }
 
-const valueOf = (r: RuleRow, nameOf: (key: string) => string) =>
-  !r.on
-    ? 'None'
-    : r.key === 'land_by'
-      ? nameOf(String(r.value))
-      : Array.isArray(r.value)
-        ? r.value.join(', ')
-        : r.value === true
-          ? 'Yes'
-          : r.value === false
-            ? 'No'
-            : String(r.value);
-
-function Settings({ ws }: { ws: string }) {
-  const rules = useWorkspaceRules(ws).data?.rules ?? [];
-  const nameOf = useNameOf(ws);
-  return (
-    <div className="flex flex-col gap-6">
-      <section>
-        <Heading>Folders</Heading>
-        <Folders wsKey={ws} />
-      </section>
-      <section>
-        <Heading>Rules</Heading>
-        <div className="flex flex-col border-t border-border text-sm">
-          {rules.map((r) => (
-            <div key={r.key} className="flex min-h-10 items-center justify-between gap-3 border-b border-border py-2">
-              <span className="text-fg">{RULE_NAMES[r.key]}</span>
-              <span className="truncate text-muted">
-                {valueOf(r, nameOf)}
-                {r.on && r.source === 'machine' && ' · machine default'}
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
-}
-
 export function WorkspacePage({ ws }: { ws: string }) {
   const list = useRead('workspaces.list', {}).data;
   const name = list?.workspaces.find((w) => w.key === ws)?.name;
-  const [tab, setTab] = useTabState<'overview' | 'settings'>('view', 'overview');
   if (!list) return null;
   if (!name) return <p className="p-6 text-sm text-muted">This workspace is gone.</p>;
   return (
     <div className="h-full w-full overflow-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 pb-8">
-        <div role="tablist" className="sticky top-0 z-20 flex items-center justify-end gap-4 border-b border-border bg-bg pt-3 text-sm">
-          {(['overview', 'settings'] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={tab === k}
-              onClick={() => setTab(k)}
-              className={`-mb-px border-b-2 py-2 capitalize ${tab === k ? 'border-accent font-medium text-fg' : 'border-transparent text-muted hover:text-fg'}`}
-            >
-              {k}
-            </button>
-          ))}
-        </div>
-        {tab === 'overview' ? <Overview ws={ws} /> : <Settings ws={ws} />}
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 pt-3 pb-8">
+        <Overview ws={ws} />
       </div>
     </div>
   );

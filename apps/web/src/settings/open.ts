@@ -12,11 +12,20 @@ export const SECTIONS = [
   'notifications',
   'projects',
   'devices',
+  'workspace',
 ] as const;
 export type Section = (typeof SECTIONS)[number];
 export const isSection = (s: unknown): s is Section => SECTIONS.some((x) => x === s);
 /** `cluster`: whose settings, '' (this Mac's) when left out. */
-export type SettingsTarget = { section?: Section; account?: string; device?: string; cluster?: string };
+/** `workspace`: the workspace a 'workspace' section shows; `setting`: a registry key to scroll to and light. */
+export type SettingsTarget = {
+  section?: Section;
+  account?: string;
+  device?: string;
+  cluster?: string;
+  workspace?: string;
+  setting?: string;
+};
 
 /** Whether Settings covers the app: opened from the sidebar or a link, closed by its X or Escape. */
 const open = createStore(false);

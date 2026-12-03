@@ -1,13 +1,15 @@
-// The places the palette goes to, from what the app's navigation already knows: the pages, the settings' sections, the agents and the
-// workspaces of this Mac.
+// The places the palette goes to, from what the app's navigation already knows: the pages, the settings' sections and rows, the agents
+// and the workspaces of this Mac.
 import { byWorkspace } from '@handline/app-core';
-import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf, useNav, useRead } from '@handline/app-data';
 import { Settings2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { activityOf, ordered } from '#src/layout/agentList.ts';
 import { chatOf, iconOf, labelOf, workspaceOf } from '#src/layout/kinds.tsx';
 import { goAgent, goPage } from '#src/layout/openTab.tsx';
 import { openSettings, SECTIONS } from '#src/settings/open.ts';
+import { isAgentDefault } from '#src/settings/AgentDefaults.tsx';
+import { sectionWord } from '#src/settings/SettingsMenu.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 
 /** One row of the palette that opens something. `opens`: the tab it is, for a new tab or one beside (null: it opens no tab);
@@ -41,7 +43,6 @@ const PAGES: { kind: string; tab: boolean }[] = [
   { kind: 'usage', tab: true },
   { kind: 'preferences', tab: false },
 ];
-const word = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function usePages(): Place[] {
   return PAGES.map(({ kind, tab }) => {
@@ -69,14 +70,25 @@ export function usePlaces(): Place[] {
     })),
   );
   const workspaces: Place[] = dir.workspaces.map((w) => ({ ...tabEntry(workspaceOf(w.key), nameOf), hint: 'Workspace' }));
-  const settings: Place[] = SECTIONS.map((section) => ({
+  const settings: Place[] = SECTIONS.filter((section) => section !== 'workspace').map((section) => ({
     key: `settings:${section}`,
     icon: <Settings2 size={14} />,
-    label: word(section),
+    label: sectionWord(section),
     hint: 'Settings',
     words: 'settings',
     opens: null,
     here: () => openSettings({ section }),
   }));
-  return [...pages, ...agents, ...workspaces, ...settings];
+  // Each setting a Settings page shows, opening it there scrolled to its row.
+  const registry = useRead('settings.list', {}).data?.settings ?? [];
+  const rows: Place[] = registry.filter(isAgentDefault).map((r) => ({
+    key: `setting:${r.key}`,
+    icon: <Settings2 size={14} />,
+    label: r.label,
+    hint: `Settings · ${r.group}`,
+    words: `settings ${r.group}`,
+    opens: null,
+    here: () => openSettings({ section: 'agents', setting: r.key }),
+  }));
+  return [...pages, ...agents, ...workspaces, ...settings, ...rows];
 }

@@ -15,7 +15,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|set|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.(get|set)$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|set|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
 
 /** What a seeded lent machine's node row says beyond the defaults. */
 export type Lent = Partial<{

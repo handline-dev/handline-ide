@@ -1,46 +1,12 @@
-// Screen capture: Block screen capture for every agent and Send screenshot commands through Handline (Settings > Agents), and the
-// same block for one agent (its settings page), which is on while the shared one is.
+// Screen capture for one agent (its settings page): its own block, which is on while the shared one (Agent defaults) is.
 import { useSettings, useWrite, why } from '@handline/app-data';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
 const BLOCK = 'Block screen capture';
-const VIA = 'Send screenshot commands through Handline';
 const NAMES = 'The refusal names this setting.';
 
 type Values = { block_screen_capture?: boolean; screencapture_via_handline?: boolean };
-
-/** Settings > Agents: both switches, for every agent. */
-export function ScreenCaptureAll() {
-  const values = useSettings().data?.values;
-  const save = useWrite('settings.set');
-  if (!values) return null;
-  return (
-    <Block title="Screen capture">
-      <Setting title={BLOCK} note={`Every agent's window capture is refused. ${NAMES}`}>
-        <Toggle
-          label={BLOCK}
-          on={values.block_screen_capture === true}
-          disabled={save.isPending}
-          onChange={(on) => save.mutate({ changes: { block_screen_capture: on } })}
-        />
-      </Setting>
-      <Setting title={VIA} note={`A screenshot command in an agent's shell is refused and points to Handline's own capture. ${NAMES}`}>
-        <Toggle
-          label={VIA}
-          on={values.screencapture_via_handline === true}
-          disabled={save.isPending}
-          onChange={(on) => save.mutate({ changes: { screencapture_via_handline: on } })}
-        />
-      </Setting>
-      {!!save.error && (
-        <p className="text-xs text-danger" role="alert">
-          {why(save.error)}
-        </p>
-      )}
-    </Block>
-  );
-}
 
 /** One agent's settings: its own block; while every agent's is on, it shows on and says so. Off writes null, back to the shared one. */
 export function ScreenCaptureAgent({ agent }: { agent: string }) {

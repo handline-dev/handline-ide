@@ -15,6 +15,7 @@ import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
 import { restartHere } from '#src/heldon.ts';
 import { screenCall } from '#src/screen.ts';
+import { settingsRegCall } from '#src/settingsreg.ts';
 import type { FakeScreens } from '#src/screens.ts';
 import type { FakeWebTabs } from '#src/webtabs.ts';
 import type { Script } from '#src/script.ts';
@@ -94,6 +95,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) => (d.screens.owns(method) ? { value: d.screens.call({ method, p, c, who: c.caller.name, ok }) } : null),
   ({ d, c, method, p }) => (d.webTabs.owns(method) ? { value: d.webTabs.call(method, p, c) } : null),
   ({ d, method }) => screenCall(method, d.iso()),
+  ({ d, method, p }) => settingsRegCall(d, method, p),
   ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
   ({ d, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p) } : null),
   ({ d, method }) => (method === 'requests.pending' ? { value: pendingNow(d) } : null),
