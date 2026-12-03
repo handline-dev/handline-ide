@@ -56,7 +56,7 @@ func (e *Env) workspaceRuleSet(c *rpc.Conn, params map[string]any) (any, error) 
 		if ws != team.MachineRules {
 			scope, target = settingsreg.Workspace, strconv.FormatInt(ws, 10)
 		}
-		if err := settingsreg.Record(tx, scope, target, key, nil, by, time.Now().Unix()); err != nil {
+		if err := settingsreg.Record(tx, scope, target, key, by, time.Now().Unix()); err != nil {
 			return nil, err
 		}
 		done := "set"

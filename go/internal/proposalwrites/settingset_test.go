@@ -71,28 +71,20 @@ func TestAnAgentChangesAValueDirectlyRecordedWithItsNameAndResetUndoesIt(t *test
 	if it := r.item("agent_cap", settingsreg.Cluster, ""); it.Value != nil || it.Differs {
 		t.Fatalf("a rule's reset: %+v", it)
 	}
-	accepted(t, r.settingSet("alice", `"key":"undo_s","device":"","value":12`, "s8"))
-	if it := r.item("undo_s", settingsreg.Device, ""); !settingsreg.Same(it.Value, 12) || !it.Differs || it.ChangedBy != r.who("alice") {
-		t.Fatalf("a device's: %+v", it)
-	}
-	accepted(t, r.settingSet("alice", `"key":"undo_s","device":"","reset":true`, "s9"))
-	if it := r.item("undo_s", settingsreg.Device, ""); !settingsreg.Same(it.Value, 5) || it.Differs {
-		t.Fatalf("a device's reset: %+v", it)
-	}
 }
 
 func TestSettingSetRefusesWhatTheSettingDoesNotTake(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	for i, p := range []string{`"key":"nope","value":1`, `"key":"push_sound","agent":"bob","value":true`, `"key":"push_sound"`,
-		`"key":"push_sound","value":"loud"`, `"key":"update_channel","device":"","value":"beta"`, `"key":"repo","agent":"bob","reset":true`,
+		`"key":"push_sound","value":"loud"`, `"key":"repo","agent":"bob","reset":true`,
 		`"key":"push_sound","value":true,"reset":true`, `"key":"sandbox","agent":"bob","value":"on"`} {
 		if d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("b%d", i))); d["code"] != "bad_request" {
 			t.Errorf("%s: %v", p, d)
 		}
 	}
-	if d := errOf(t, r.settingSet("alice", `"key":"undo_s","device":"gone","value":3`, "b9")); d["code"] != "not_found" {
-		t.Errorf("a device that is not there: %v", d)
+	if d := errOf(t, r.settingSet("alice", `"key":"effort","agent":"gone","value":"high"`, "b9")); d["code"] != "not_found" {
+		t.Errorf("an agent that is not there: %v", d)
 	}
 }
 

@@ -3,7 +3,6 @@ package proposalwrites
 import (
 	"database/sql"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -123,17 +122,6 @@ func whatWidens(d settingsreg.Def) string {
 // settingWrite writes value (nil: back to the default) where d is kept, through the write that keeps it.
 func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, name, target string, cur settingsreg.Item, value any) (any, error) {
 	switch {
-	case scope == settingsreg.Device:
-		next, err := deviceValue(d, value)
-		if err != nil {
-			return nil, err
-		}
-		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-			if err := settingsreg.Record(tx, scope, target, d.Key, next, c.Caller.Actor(), time.Now().Unix()); err != nil {
-				return nil, err
-			}
-			return map[string]any{"accepted": true, "said": said(d, value, "on "+target)}, nil
-		})
 	case d.Store() == "rule":
 		params := map[string]any{"key": d.Key, "value": value, "request_id": rid}
 		if scope == settingsreg.Workspace {
@@ -160,33 +148,6 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 	return e.ClusterSet(c, params)
 }
 
-// deviceValue is v if d takes it on a device: one of its choices, or a whole number in its range; nil stays nil.
-func deviceValue(d settingsreg.Def, v any) (any, error) {
-	if v == nil {
-		return nil, nil
-	}
-	switch d.Kind {
-	case settingsreg.Choice:
-		if s, ok := v.(string); ok && slices.Contains(d.Choices, s) {
-			return s, nil
-		}
-		return nil, rpc.BadRequestError(fmt.Sprintf("%s is one of %s", d.Key, strings.Join(d.Choices, ", ")), "value", rpc.InvalidParams)
-	case settingsreg.Int:
-		if n, ok := rpc.AsInt(v); ok && n >= d.Min && (d.Max == 0 || n <= d.Max) {
-			return n, nil
-		}
-		return nil, rpc.BadRequestError(fmt.Sprintf("%s is a whole number from %d to %d", d.Key, d.Min, d.Max), "value", rpc.InvalidParams)
-	}
-	return nil, rpc.BadRequestError(d.Key+" is not a device setting", "key", rpc.InvalidParams)
-}
-
-func said(d settingsreg.Def, value any, where string) string {
-	if value == nil {
-		return fmt.Sprintf("%s back to its default %s", d.Key, where)
-	}
-	return fmt.Sprintf("%s set %s", d.Key, where)
-}
-
 // agentWrite writes an agent's own fields as agent.set does, and keeps who asked for the restart that applies them.
 func (e *Env) agentWrite(c *rpc.Conn, agent string, values map[string]string) (any, error) {
 	r := e.roster()
@@ -201,7 +162,7 @@ func (e *Env) agentWrite(c *rpc.Conn, agent string, values map[string]string) (a
 		}
 		now := time.Now().Unix()
 		for k := range values {
-			if err := settingsreg.Record(tx, settingsreg.Agent, agent, k, nil, by, now); err != nil {
+			if err := settingsreg.Record(tx, settingsreg.Agent, agent, k, by, now); err != nil {
 				return nil, err
 			}
 		}

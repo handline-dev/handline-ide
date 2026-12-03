@@ -37,14 +37,7 @@ func TestEverySettingShownIsInTheRegistryAndListedWithItsDefault(t *testing.T) {
 	if m := byKey["bg_grace_s"]; m["differs"] != false || m["min"] != int64(1) {
 		t.Fatalf("one set to its default: %v", m)
 	}
-	if _, ok := byKey["undo_s"]; ok {
-		t.Fatal("a device's setting listed for the cluster")
-	}
-	if _, err := e.settingsList(nil, map[string]any{"agent": "x", "device": ""}); err == nil {
+	if _, err := e.settingsList(nil, map[string]any{"agent": "x", "workspace": "y"}); err == nil {
 		t.Fatal("two scopes")
-	}
-	dev, err := e.settingsList(nil, map[string]any{"device": ""})
-	if err != nil || len(dev.(map[string]any)["settings"].([]any)) != 2 {
-		t.Fatalf("this machine: %v %v", dev, err)
 	}
 }

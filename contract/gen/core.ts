@@ -889,7 +889,7 @@ export type SettingItem = {
   group: string;
   kind: "bool" | "int" | "choice" | "text" | "list";
   /** Every scope the setting is kept at. */
-  scopes: ("cluster" | "workspace" | "agent" | "device")[];
+  scopes: ("cluster" | "workspace" | "agent")[];
   /** Kind choice: the values it takes, weakest first where widens is raise. */
   choices?: string[];
   /** Kind int: the least value. */
@@ -900,7 +900,7 @@ export type SettingItem = {
   widens?: "off" | "raise" | "add" | "remove" | "any";
   /** The value in force at this scope: its own, or what it follows. */
   value: unknown;
-  /** What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster or a device the built-in; null for none (a value that follows another setting). */
+  /** What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in; null for none (a value that follows another setting). */
   default: unknown;
   /** It has a value of its own here that is not the default: Changed, which Reset undoes. */
   differs: boolean;
@@ -914,8 +914,8 @@ export type SettingItem = {
 
 /** Every setting kept at one scope, in the order screens list them. */
 export type SettingsList = {
-  scope: "cluster" | "workspace" | "agent" | "device";
-  /** The agent's key, the workspace's id, the device's node id; empty for the cluster. */
+  scope: "cluster" | "workspace" | "agent";
+  /** The agent's key or the workspace's id; empty for the cluster. */
   target: string;
   settings: SettingItem[];
 };
@@ -1349,8 +1349,6 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules. */
   workspace?: string;
-  /** A device's own values, by its node id; empty is this machine. */
-  device?: string;
 }; result: SettingsList };
   "setting.set": { params: {
   key: string;
@@ -1358,8 +1356,6 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules. */
   workspace?: string;
-  /** A device's own values, by its node id; empty is this machine. */
-  device?: string;
   /** The new value, of the setting's kind. Required unless reset. */
   value?: unknown;
   /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request). */

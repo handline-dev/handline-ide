@@ -4266,8 +4266,7 @@
        "enum": [
         "cluster",
         "workspace",
-        "agent",
-        "device"
+        "agent"
        ]
       },
       "description": "Every scope the setting is kept at."
@@ -4302,7 +4301,7 @@
       "description": "The value in force at this scope: its own, or what it follows."
      },
      "default": {
-      "description": "What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster or a device the built-in; null for none (a value that follows another setting)."
+      "description": "What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in; null for none (a value that follows another setting)."
      },
      "differs": {
       "type": "boolean",
@@ -4353,13 +4352,12 @@
       "enum": [
        "cluster",
        "workspace",
-       "agent",
-       "device"
+       "agent"
       ]
      },
      "target": {
       "type": "string",
-      "description": "The agent's key, the workspace's id, the device's node id; empty for the cluster."
+      "description": "The agent's key or the workspace's id; empty for the cluster."
      },
      "settings": {
       "type": "array",
@@ -6626,7 +6624,7 @@
   },
   {
    "name": "settings.list",
-   "summary": "Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. Name at most one of agent, workspace and device; two is bad_request.",
+   "summary": "Every setting at one scope (the cluster with no scope named, or one agent or workspace): the registry the screens, hl and search read. Name at most one of agent and workspace; two is bad_request.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6643,14 +6641,6 @@
      "schema": {
       "type": "string",
       "description": "A workspace's own values, by its name: its kept rules."
-     }
-    },
-    {
-     "name": "device",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "description": "A device's own values, by its node id; empty is this machine."
      }
     }
    ],
@@ -6706,14 +6696,6 @@
      "schema": {
       "type": "string",
       "description": "A workspace's own values, by its name: its kept rules."
-     }
-    },
-    {
-     "name": "device",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "description": "A device's own values, by its node id; empty is this machine."
      }
     },
     {

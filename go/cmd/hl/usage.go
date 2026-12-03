@@ -11,7 +11,7 @@ var usages = map[string][2]string{
 	"desk":     {`hl desk list [<repo>]   |   hl desk pin <desk> <agent|founder>   |   hl desk unpin <desk>`, `hl desk pin lead-3f9a2c founder`},
 	"lesson":   {`hl lesson add "<what to do differently>" --task T<n> [--about founder --said <comment|msg>]   |   hl lesson merge <id> <id>... "<one lesson for them>" [--about founder --said <comment|msg>]   |   hl lesson list [<agent>|founder]`, `hl lesson add "show the screen in both themes" --task T12`}, // local-ref-ok: the usage example
 	"prefs":    {`hl prefs [agent]`, `hl prefs ui`},
-	"settings": {`hl settings [list] [--changed]   |   hl settings set <key> <value> [--comment <id>]   |   hl settings reset <key>; each with at most one of --agent <name>, --workspace <name>, --device <node id> (none: the cluster)`, `hl settings set effort high --agent ui`},
+	"settings": {`hl settings [list] [--changed]   |   hl settings set <key> <value> [--comment <id>]   |   hl settings reset <key>; each with at most one of --agent <name>, --workspace <name> (none: the cluster)`, `hl settings set effort high --agent ui`},
 	"team":     {`hl team [--agent <name>]`, `hl team`},
 	"agent":    {`hl agent <name|workspace/name>`, `hl agent ui-2`},
 	"browser": {`hl browser <verb>, a target being a ref from read --tree (e12) or a CSS selector:

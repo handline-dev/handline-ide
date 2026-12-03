@@ -377,7 +377,7 @@ func (e *Env) doSettings(p step) (bool, string, error) {
 		}
 		for _, c := range changes {
 			if err == nil && key != "" {
-				err = settingsreg.Record(p.tx, settingsreg.Agent, key, c.Field, nil, p.str("requested_by"), time.Now().Unix())
+				err = settingsreg.Record(p.tx, settingsreg.Agent, key, c.Field, p.str("requested_by"), time.Now().Unix())
 			}
 		}
 		if err != nil {
