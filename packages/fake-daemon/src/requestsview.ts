@@ -72,6 +72,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
             at: t.decided.at,
             task: { id: t.id, title: t.title, to: t.to, state: t.state, decided: t.decided },
             proposal: null,
+            warning: null,
             new: fresh.has(t.id),
           },
         ]
@@ -79,7 +80,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   );
   const settled = proposals
     .filter((x: Proposal) => SETTLED.has(x.state) && x.settled)
-    .map((x: Proposal) => ({ kind: 'proposal', at: x.settled!, task: null, proposal: x, new: false }));
+    .map((x: Proposal) => ({ kind: 'proposal', at: x.settled!, task: null, proposal: x, warning: null, new: false }));
   const all = [...decided, ...settled].sort((a, b) => b.at.localeCompare(a.at));
   return {
     turn,

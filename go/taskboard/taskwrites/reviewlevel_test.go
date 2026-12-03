@@ -158,7 +158,7 @@ func TestOnlyTheFounderSetsAReviewLevel(t *testing.T) {
 	server := func(as string) *rpc.Server {
 		s := rpc.NewServer(auth{as}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = d
-		RegisterReviewLevels(s, home)
+		RegisterReviewLevels(s, home, func(string) (map[string]any, error) { return nil, nil })
 		return s
 	}
 	set := func(as, params string) map[string]any {
@@ -189,6 +189,39 @@ func TestOnlyTheFounderSetsAReviewLevel(t *testing.T) {
 	got := call(t, server(""), fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"agent.review","params":{"agent":%q}}`, worker))[0]
 	if got := fmt.Sprint(got["result"]); got != "map[agent:"+worker+" ladder:[map[level:one_in_five looks:0 record:[] suggested:<nil> work:screen]] lessons:0]" {
 		t.Fatalf("agent.review %s", got)
+	}
+}
+
+// Setting the level a step-down offer stands at answers it Yes, kept with what it asked; another level answers nothing.
+func TestSettingTheOfferedLevelAnswersTheOfferYes(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/worker")
+	worker := teamtest.Key(t, home, "gp/worker")
+	s := rpc.NewServer(auth{""}, "x", store.LatestVersion(), "local", func(string, ...any) {})
+	s.DB = d
+	RegisterReviewLevels(s, home, func(id string) (map[string]any, error) {
+		if id != "review:"+worker+":screen" {
+			return nil, nil
+		}
+		return map[string]any{"id": id, "title": "Look at 1 in 2?", "review": map[string]any{"offered": db.LevelOneInTwo}}, nil
+	})
+	set := func(work, level string) {
+		t.Helper()
+		r := call(t, s, fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"agent.review_set","params":{"agent":%q,"work":%q,"level":%q,"request_id":"r-%s-%s"}}`,
+			worker, work, level, work, level))[0]
+		if got := errText(r); got != "" {
+			t.Fatal(got)
+		}
+	}
+	set(db.WorkDaemon, db.LevelOneInTwo)
+	set(db.WorkScreen, db.LevelOneInFive)
+	if n := count(t, d, "SELECT COUNT(*) FROM events WHERE kind = 'warning_answer'"); n != 0 {
+		t.Fatalf("%d answers to no offer", n)
+	}
+	set(db.WorkScreen, db.LevelOneInTwo)
+	if n := count(t, d, "SELECT COUNT(*) FROM events WHERE kind = 'warning_answer' AND json_extract(payload, '$.answer') = 'yes' "+
+		"AND json_extract(payload, '$.warning') = 'review:"+worker+":screen' AND json_extract(payload, '$.review.offered') = 'one_in_two'"); n != 1 {
+		t.Fatalf("%d Yes answers", n)
 	}
 }
 

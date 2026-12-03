@@ -25,6 +25,8 @@ type founderWarning struct {
 	level  int64
 	model  string
 	looks  int
+	from   string    // the level it stands at
+	record []db.Look // the looks the offer rests on
 	// dismissKey, when set, is what a dismissal keeps in place of the since (see sinceKey)
 	dismissKey string
 }
@@ -39,18 +41,21 @@ func (e *Env) founderWarnings() ([]founderWarning, error) {
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(all, func(w founderWarning) bool {
-		kept, ok := dismissed[w.id]
-		if !ok || !w.review {
-			return ok && kept == sinceKey(w)
-		}
-		at := strings.SplitN(kept, " ", 4) // review <level row> <looks> <model>
-		if len(at) != 4 || at[0] != "review" || at[1] != strconv.FormatInt(w.level, 10) || at[3] != w.model {
-			return false
-		}
-		looks, err := strconv.Atoi(at[2])
-		return err == nil && w.looks < looks+db.StepAfter
-	}), nil
+	return slices.DeleteFunc(all, func(w founderWarning) bool { return hidden(dismissed, w) }), nil
+}
+
+// hidden is whether the founder's dismissal of w, kept in dismissed by id, hides it now.
+func hidden(dismissed map[string]string, w founderWarning) bool {
+	kept, ok := dismissed[w.id]
+	if !ok || !w.review {
+		return ok && kept == sinceKey(w)
+	}
+	at := strings.SplitN(kept, " ", 4) // review <level row> <looks> <model>
+	if len(at) != 4 || at[0] != "review" || at[1] != strconv.FormatInt(w.level, 10) || at[3] != w.model {
+		return false
+	}
+	looks, err := strconv.Atoi(at[2])
+	return err == nil && w.looks < looks+db.StepAfter
 }
 
 // dismissed is the since of each dismissed warning, by its id.
@@ -144,25 +149,85 @@ func (e *Env) reviewNotices() ([]founderWarning, error) {
 			return nil, err
 		}
 		for _, w := range works {
-			l, err := db.ReviewLevel(e.DB, a, w, model)
+			o, err := e.reviewOffer(a, w, model)
 			if err != nil {
 				return nil, err
 			}
-			rec, err := db.ReviewRecord(e.DB, a, model, l)
-			if err != nil {
-				return nil, err
+			if o != nil {
+				out = append(out, *o)
 			}
-			if yes, _ := db.LearnedEnough(l, rec); !yes {
-				continue
-			}
-			next := db.LevelDown(l.Level)
-			line := fmt.Sprintf("Its last %d %s changes were OK at first look.", db.StepAfter, w)
-			out = append(out, founderWarning{id: "review:" + a + ":" + w, title: fmt.Sprintf("Look at %s of %s's %s changes?", levelWords[next], addr.Ref(a), w),
-				since: ts(rec[len(rec)-1].At), review: true, level: l.Row, model: model, looks: len(rec),
-				view: map[string]any{"kind": "review", "agent": a, "work": w, "line": line, "level": next}})
 		}
 	}
 	return out, nil
+}
+
+// reviewOffer is the step-down offer for agent's work under model, nil when its record does not say it has learned enough.
+func (e *Env) reviewOffer(a, w, model string) (*founderWarning, error) {
+	l, err := db.ReviewLevel(e.DB, a, w, model)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := db.ReviewRecord(e.DB, a, model, l)
+	if err != nil {
+		return nil, err
+	}
+	if yes, _ := db.LearnedEnough(l, rec); !yes {
+		return nil, nil
+	}
+	next := db.LevelDown(l.Level)
+	line := fmt.Sprintf("Its last %d %s changes were OK at first look.", db.StepAfter, w)
+	return &founderWarning{id: db.ReviewOfferPrefix + a + ":" + w, title: fmt.Sprintf("Look at %s of %s's %s changes?", levelWords[next], addr.Ref(a), w),
+		since: ts(rec[len(rec)-1].At), review: true, level: l.Row, model: model, looks: len(rec), from: l.Level, record: rec[len(rec)-db.StepAfter:],
+		view: map[string]any{"kind": "review", "agent": a, "work": w, "line": line, "level": next}}, nil
+}
+
+// WarningAbout is what the founder answers when they answer warning id now, for the record of it (db.WarningAnswerKind): its title and,
+// for a step-down offer, what it asked and the looks it rested on; nil when no such warning is on their turn, dismissed ones left out.
+func (e *Env) WarningAbout(id string) (map[string]any, error) {
+	if rest, ok := strings.CutPrefix(id, db.ReviewOfferPrefix); ok {
+		i := strings.LastIndex(rest, ":")
+		if i < 0 {
+			return nil, nil
+		}
+		model, err := team.NewRoster(e.Home).Model(rest[:i])
+		if err != nil {
+			return nil, err
+		}
+		o, err := e.reviewOffer(rest[:i], rest[i+1:], model)
+		if err != nil || o == nil {
+			return nil, err
+		}
+		dismissed, err := e.dismissed()
+		if err != nil || hidden(dismissed, *o) {
+			return nil, err
+		}
+		return o.about(), nil
+	}
+	on, err := e.founderWarnings()
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range on {
+		if w.id == id {
+			return w.about(), nil
+		}
+	}
+	return nil, nil
+}
+
+// about is a warning as its answer's record keeps it.
+func (w founderWarning) about() map[string]any {
+	out := map[string]any{"id": w.id, "title": w.title, "review": nil}
+	if !w.review {
+		return out
+	}
+	looks := make([]any, 0, len(w.record))
+	for _, k := range w.record {
+		looks = append(looks, map[string]any{"task": k.Task, "ok_first": k.OKFirst(), "at": ts(k.At)})
+	}
+	out["review"] = map[string]any{"agent": w.view["agent"], "work": w.view["work"], "from": w.from, "offered": w.view["level"],
+		"line": w.view["line"], "looks": looks}
+	return out
 }
 
 // levelWords are the levels as the founder reads them.

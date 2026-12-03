@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -135,6 +136,13 @@ func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fres
 		for _, x := range all {
 			out = append(out, map[string]any{"proposal": x.wireID, "state": x.state, "settled": x.settled})
 		}
+		answers, err := query(e.DB, "SELECT id FROM events WHERE kind = ? ORDER BY ts DESC, id DESC LIMIT ?", db.WarningAnswerKind, limit)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, r := range answers {
+			out = append(out, map[string]any{"warning_answer": r.i("id")})
+		}
 		return out, more, nil
 	}
 	if len(ids) == 0 {
@@ -155,12 +163,13 @@ func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fres
 		for _, k := range []string{"id", "title", "to", "state"} {
 			shown[k] = t[k]
 		}
-		out = append(out, map[string]any{"kind": "task", "at": at, "task": shown, "proposal": nil, "new": fresh[num(t["id"])]})
+		out = append(out, map[string]any{"kind": "task", "at": at, "task": shown, "proposal": nil, "warning": nil, "new": fresh[num(t["id"])]})
 	}
 	return e.settledDecisions(out, more, limit, all)
 }
 
-// settledDecisions adds the proposals the founder settled to the task decisions in out and keeps the newest limit of both.
+// settledDecisions adds the proposals the founder settled and the warnings they answered to the task decisions in out and keeps the
+// newest limit of all.
 func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all []proposal) ([]map[string]any, bool, error) {
 	for _, x := range all {
 		if x.state != "approved" && x.state != "rejected" && x.state != "apply_failed" {
@@ -171,9 +180,14 @@ func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all
 		if at == "" {
 			continue
 		}
-		out = append(out, map[string]any{"kind": "proposal", "at": at, "task": nil, "proposal": v, "new": false})
+		out = append(out, map[string]any{"kind": "proposal", "at": at, "task": nil, "proposal": v, "warning": nil, "new": false})
 	}
-	// the newest limit of both: none left out is newer than a task the page did not read, as the page holds limit tasks newer than those
+	answers, err := e.warningAnswers(limit + 1)
+	if err != nil {
+		return nil, false, err
+	}
+	out = append(out, answers...)
+	// the newest limit of all: none left out is newer than a task the page did not read, as the page holds limit tasks newer than those
 	sort.SliceStable(out, func(i, j int) bool { return out[i]["at"].(string) > out[j]["at"].(string) })
 	if int64(len(out)) > limit {
 		out, more = out[:limit], true
@@ -194,4 +208,24 @@ func (e *Env) RequestsViewKey(forYou []map[string]any) (string, error) {
 	}
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// warningAnswers is the founder's newest limit answers to warnings on their turn (db.WarningAnswerKind), as decisions.
+func (e *Env) warningAnswers(limit int64) ([]map[string]any, error) {
+	rows, err := query(e.DB, "SELECT ts, payload FROM events WHERE kind = ? AND json_valid(payload) ORDER BY ts DESC, id DESC LIMIT ?", db.WarningAnswerKind, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(rows))
+	for _, r := range rows {
+		var w map[string]any
+		if err := json.Unmarshal([]byte(r.str("payload")), &w); err != nil {
+			continue
+		}
+		at := ts(r.i("ts"))
+		w["id"], w["at"] = w["warning"], at
+		delete(w, "warning")
+		out = append(out, map[string]any{"kind": "warning", "at": at, "task": nil, "proposal": nil, "warning": w, "new": false})
+	}
+	return out, nil
 }

@@ -13,12 +13,16 @@ func dismiss(t *testing.T, e *Env, id string) error {
 	if err != nil {
 		t.Fatal(err)
 	}
+	was, err := e.WarningAbout(id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tx, err := e.DB.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if err := prefs.Dismiss(tx, id, now); err != nil {
+	if err := prefs.Dismiss(tx, "p1", id, now, was); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -41,6 +45,15 @@ func TestADismissedWarningStaysGoneUntilItsCauseBeginsAgain(t *testing.T) {
 	needLogin(t, e, 100)
 	if err := dismiss(t, e, "login:alpha"); err != nil {
 		t.Fatal(err)
+	}
+	if d := requestsViewOf(t, e, nil)["decided"].([]map[string]any); len(d) != 1 || d[0]["warning"].(map[string]any)["answer"] != db.AnswerDismissed {
+		t.Fatalf("a dismissal left no decision: %v", d)
+	}
+	if err := dismiss(t, e, "login:alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if d := requestsViewOf(t, e, nil)["decided"].([]map[string]any); len(d) != 1 {
+		t.Fatalf("a second dismissal is a second decision: %v", d)
 	}
 	gone := func(why string) {
 		t.Helper()

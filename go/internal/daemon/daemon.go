@@ -850,7 +850,8 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { prompts.Register(s, d.prompts) },
 		func(s *rpc.Server) {
 			prefs.Register(s, d.cfg.Home)
-			prefs.RegisterDismiss(s, (&reads.Env{DB: d.db, Home: d.cfg.Home}).WarningSinces)
+			warnings := &reads.Env{DB: d.db, Home: d.cfg.Home}
+			prefs.RegisterDismiss(s, warnings.WarningSinces, warnings.WarningAbout)
 		},
 		func(s *rpc.Server) {
 			if d.cfg.Session != nil {
@@ -870,7 +871,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) {
 			taskwrites.Register(s, d.cfg.Home, d.teller(), chatwrites.DecideCard(d.env(), d.teller()))
 			taskwrites.RegisterLessons(s)
-			taskwrites.RegisterReviewLevels(s, d.cfg.Home)
+			taskwrites.RegisterReviewLevels(s, d.cfg.Home, (&reads.Env{DB: d.db, Home: d.cfg.Home}).WarningAbout)
 			taskwrites.RegisterAgentContext(s, d.cfg.Home)
 			deskrpc.Register(s)
 		},

@@ -2580,12 +2580,13 @@
       "type": "string",
       "enum": [
        "task",
-       "proposal"
+       "proposal",
+       "warning"
       ]
      },
      "at": {
       "$ref": "#/components/schemas/Timestamp",
-      "description": "When it was decided: Task.decided.at, or the proposal's settled."
+      "description": "When it was decided: Task.decided.at, the proposal's settled, or the warning's answer at."
      },
      "task": {
       "oneOf": [
@@ -2653,9 +2654,20 @@
       ],
       "description": "The proposal approved, rejected or failed to apply, for kind proposal; else null."
      },
+     "warning": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/WarningAnswer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The warning on the founder's turn they answered, for kind warning; else null."
+     },
      "new": {
       "type": "boolean",
-      "description": "The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal."
+      "description": "The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal or a warning."
      }
     },
     "required": [
@@ -2663,9 +2675,108 @@
      "at",
      "task",
      "proposal",
+     "warning",
      "new"
     ],
     "description": "One decision of the founder's, in requests.view decided."
+   },
+   "WarningAnswer": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "The warning's id as requests.pending gave it (review:<agent>:<work> for a step-down offer)."
+     },
+     "title": {
+      "type": "string",
+      "description": "The warning's title as the founder read it: for an offer, its question."
+     },
+     "answer": {
+      "type": "string",
+      "enum": [
+       "dismissed",
+       "yes",
+       "not_now"
+      ],
+      "description": "dismissed (warning.dismiss); for a step-down offer yes (agent.review_set with the offered level) or not_now."
+     },
+     "at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "review": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "agent": {
+          "type": "string",
+          "description": "The agent key whose work it is."
+         },
+         "work": {
+          "type": "string",
+          "description": "The kind of work: contract, screen, daemon or docs."
+         },
+         "from": {
+          "type": "string",
+          "description": "The level it stood at when asked."
+         },
+         "offered": {
+          "type": "string",
+          "description": "The level offered, one step less looked at."
+         },
+         "line": {
+          "type": "string",
+          "description": "The line the offer showed under its title."
+         },
+         "looks": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "task": {
+             "type": "integer"
+            },
+            "ok_first": {
+             "type": "boolean",
+             "description": "The founder approved it at first look."
+            },
+            "at": {
+             "$ref": "#/components/schemas/Timestamp"
+            }
+           },
+           "required": [
+            "task",
+            "ok_first",
+            "at"
+           ]
+          },
+          "description": "The looks the offer rested on, oldest first."
+         }
+        },
+        "required": [
+         "agent",
+         "work",
+         "from",
+         "offered",
+         "line",
+         "looks"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For a step-down offer, what it asked and the looks it rested on; else null."
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "answer",
+     "at",
+     "review"
+    ],
+    "description": "The founder's answer to a warning on their turn, kept with what it was when they answered."
    }
   }
  },
@@ -4425,7 +4536,7 @@
        "items": {
         "$ref": "#/components/schemas/RequestsDecision"
        },
-       "description": "The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of and the proposals they settled (approved, rejected or failed to apply)."
+       "description": "The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they answered (a dismissal, or Yes or Not now to a step-down offer)."
       },
       "decided_more": {
        "type": "boolean",

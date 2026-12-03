@@ -637,8 +637,8 @@ export type RequestsViewRow = PendingRequest & {
 
 /** One decision of the founder's, in requests.view decided. */
 export type RequestsDecision = {
-  kind: "task" | "proposal";
-  /** When it was decided: Task.decided.at, or the proposal's settled. */
+  kind: "task" | "proposal" | "warning";
+  /** When it was decided: Task.decided.at, the proposal's settled, or the warning's answer at. */
   at: Timestamp;
   /** The task the founder answered a turn of, for kind task, with the Task fields its line draws; else null. */
   task: {
@@ -658,8 +658,41 @@ export type RequestsDecision = {
   } | null;
   /** The proposal approved, rejected or failed to apply, for kind proposal; else null. */
   proposal: Proposal | null;
-  /** The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal. */
+  /** The warning on the founder's turn they answered, for kind warning; else null. */
+  warning: WarningAnswer | null;
+  /** The task ended within 30 days and after the founder last opened it (task.seen marks its result seen); never for a proposal or a warning. */
   new: boolean;
+};
+
+/** The founder's answer to a warning on their turn, kept with what it was when they answered. */
+export type WarningAnswer = {
+  /** The warning's id as requests.pending gave it (review:<agent>:<work> for a step-down offer). */
+  id: string;
+  /** The warning's title as the founder read it: for an offer, its question. */
+  title: string;
+  /** dismissed (warning.dismiss); for a step-down offer yes (agent.review_set with the offered level) or not_now. */
+  answer: "dismissed" | "yes" | "not_now";
+  at: Timestamp;
+  /** For a step-down offer, what it asked and the looks it rested on; else null. */
+  review: {
+    /** The agent key whose work it is. */
+    agent: string;
+    /** The kind of work: contract, screen, daemon or docs. */
+    work: string;
+    /** The level it stood at when asked. */
+    from: string;
+    /** The level offered, one step less looked at. */
+    offered: string;
+    /** The line the offer showed under its title. */
+    line: string;
+    /** The looks the offer rested on, oldest first. */
+    looks: {
+      task: number;
+      /** The founder approved it at first look. */
+      ok_first: boolean;
+      at: Timestamp;
+    }[];
+  } | null;
 };
 
 export interface TasksMethods {
@@ -954,7 +987,7 @@ export interface TasksMethods {
     turn: RequestsViewRow[];
     /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
     later: RequestsViewRow[];
-    /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of and the proposals they settled (approved, rejected or failed to apply). */
+    /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they answered (a dismissal, or Yes or Not now to a step-down offer). */
     decided: RequestsDecision[];
     /** Older decisions are left: a larger decided_limit reads them. */
     decided_more: boolean;
