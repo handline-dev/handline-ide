@@ -6,7 +6,7 @@ import { ruleText } from '#src/settings/AllowRules.tsx';
 import type { Prompt } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, MessageCircleQuestion, SendHorizontal, ShieldAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import { spring } from '#src/motion.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
@@ -44,13 +44,12 @@ const questionText = (p: Prompt) => {
 function Card({ agent, p }: { agent: string; p: Prompt }) {
   const a = usePromptAnswer(agent, p, undefined);
   const permission = p.kind === 'permission';
-  const title = permission
-    ? p.tool === 'Bash'
-      ? 'Bash command'
-      : (p.tool ?? 'Permission')
-    : a.question
-      ? (questionText(p) ?? 'Question')
-      : 'The agent asks';
+  let title: string;
+  if (permission) {
+    if (p.tool === 'Bash') title = 'Bash command';
+    else title = p.tool ?? 'Permission';
+  } else if (a.question) title = questionText(p) ?? 'Question';
+  else title = 'The agent asks';
   const nameOf = useNameOf();
   const [whole, setWhole] = useState(false);
   const keep = useKeepPlace(whole);
@@ -76,6 +75,74 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
     if (o.answer === 'yes') return 'Yes';
     if (o.answer === 'no') return 'No';
     return o.label;
+  };
+  const shown =
+    a.opts.length === 0 ? (
+      <div className="ml-6">
+        <CommandText text={p.lines.join('\n')} />
+      </div>
+    ) : a.multi ? (
+      <div className="flex flex-col gap-1.5 pl-6">
+        {a.opts.map((o) => (
+          <label key={o.key} className="flex items-center gap-2">
+            <input type="checkbox" checked={a.picked.includes(o.key)} onChange={() => a.toggle(o.key)} />
+            {o.label}
+          </label>
+        ))}
+        <div className="flex gap-2 pt-1">
+          <Button
+            variant="primary"
+            icon={<Check />}
+            disabled={!a.picked.length || locked}
+            busy={busy('submit')}
+            onClick={() => send(checkedKeys(a.opts, a.picked), 'submit')}
+          >
+            Submit
+          </Button>
+          {a.cancel && (
+            <Button disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key, a.cancel!.key)}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      </div>
+    ) : permission ? (
+      <PermissionChoices
+        choices={a.opts.map((o) => ({ key: o.key, label: label(o) }))}
+        busy={busy}
+        locked={locked}
+        pick={(k) => send(k, k)}
+      />
+    ) : (
+      <div className="flex flex-wrap gap-2 pl-6">
+        {a.opts.map((o) => (
+          <Button
+            key={o.key}
+            {...((o.answer === 'yes' && !o.rule) || (!permission && o.highlighted)
+              ? { variant: 'primary' as const, icon: <Check /> }
+              : { variant: 'secondary' as const })}
+            busy={busy(o.key)}
+            disabled={locked}
+            onClick={() => send(o.key, o.key)}
+          >
+            {label(o)}
+          </Button>
+        ))}
+        {a.question && !a.typing && (
+          <Button variant="ghost" onClick={() => a.setTyping(true)}>
+            Other…
+          </Button>
+        )}
+        {a.cancel && (
+          <Button variant="ghost" disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key, a.cancel!.key)}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    );
+  const submitText = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (a.text.trim()) send({ text: a.text.trim() }, 'text');
   };
   return (
     <div className="mt-2 flex flex-col gap-3 rounded-lg border border-border p-3 text-sm">
@@ -116,78 +183,9 @@ function Card({ agent, p }: { agent: string; p: Prompt }) {
           {a.changed && <p className="text-xs text-danger">The prompt changed, so nothing was sent.</p>}
         </div>
       </div>
-      {a.opts.length === 0 ? (
-        // A prompt read from the screen before its choices are parsed: its panel, to answer in the terminal.
-        <div className="ml-6">
-          <CommandText text={p.lines.join('\n')} />
-        </div>
-      ) : a.multi ? (
-        <div className="flex flex-col gap-1.5 pl-6">
-          {a.opts.map((o) => (
-            <label key={o.key} className="flex items-center gap-2">
-              <input type="checkbox" checked={a.picked.includes(o.key)} onChange={() => a.toggle(o.key)} />
-              {o.label}
-            </label>
-          ))}
-          <div className="flex gap-2 pt-1">
-            <Button
-              variant="primary"
-              icon={<Check />}
-              disabled={!a.picked.length || locked}
-              busy={busy('submit')}
-              onClick={() => send(checkedKeys(a.opts, a.picked), 'submit')}
-            >
-              Submit
-            </Button>
-            {a.cancel && (
-              <Button disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key, a.cancel!.key)}>
-                Cancel
-              </Button>
-            )}
-          </div>
-        </div>
-      ) : permission ? (
-        <PermissionChoices
-          choices={a.opts.map((o) => ({ key: o.key, label: label(o) }))}
-          busy={busy}
-          locked={locked}
-          pick={(k) => send(k, k)}
-        />
-      ) : (
-        <div className="flex flex-wrap gap-2 pl-6">
-          {a.opts.map((o) => (
-            <Button
-              key={o.key}
-              {...((o.answer === 'yes' && !o.rule) || (!permission && o.highlighted)
-                ? { variant: 'primary' as const, icon: <Check /> }
-                : { variant: 'secondary' as const })}
-              busy={busy(o.key)}
-              disabled={locked}
-              onClick={() => send(o.key, o.key)}
-            >
-              {label(o)}
-            </Button>
-          ))}
-          {a.question && !a.typing && (
-            <Button variant="ghost" onClick={() => a.setTyping(true)}>
-              Other…
-            </Button>
-          )}
-          {a.cancel && (
-            <Button variant="ghost" disabled={locked} busy={busy(a.cancel.key)} onClick={() => send(a.cancel!.key, a.cancel!.key)}>
-              Cancel
-            </Button>
-          )}
-        </div>
-      )}
+      {shown}
       {a.typing && (
-        <form
-          className="flex gap-2 pl-6"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (a.text.trim()) send({ text: a.text.trim() }, 'text');
-          }}
-        >
+        <form className="flex gap-2 pl-6" onSubmit={submitText}>
           <Input autoFocus value={a.text} onChange={(e) => a.setText(e.target.value)} placeholder="Your answer" />
           <Button type="submit" variant="primary" icon={<SendHorizontal />} disabled={!a.text.trim() || locked} busy={busy('text')}>
             Send

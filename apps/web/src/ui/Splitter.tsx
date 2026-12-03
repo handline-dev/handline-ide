@@ -1,5 +1,7 @@
 import { useState, type RefObject } from 'react';
 
+const RESIZE = { x: 'col-resize', y: 'row-resize' } as const;
+
 /** A drag handle between two areas. Dragging reports the pointer's offset into `container` along `axis`
  * and the container's size, both in px; arrow keys call onStep(-1 | 1). `percent` is for assistive tech.
  * The hit area is 8px around a 1px line, which thickens on hover and while dragging; during a drag the
@@ -26,7 +28,7 @@ export function Splitter({
   const drag = (on: boolean) => {
     setDragging(on);
     document.body.style.userSelect = on ? 'none' : '';
-    document.body.style.cursor = on ? (axis === 'x' ? 'col-resize' : 'row-resize') : '';
+    document.body.style.cursor = on ? RESIZE[axis] : '';
     onDragging?.(on);
   };
   const fromPointer = (e: React.PointerEvent) => {

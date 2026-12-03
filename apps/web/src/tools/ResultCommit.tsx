@@ -38,7 +38,7 @@ export function ResultCommit({ task, evidence, title }: { task: number; evidence
         className="flex min-w-0 flex-1 items-center gap-2 text-left"
       >
         <GitCommitHorizontal size={14} className="shrink-0 text-muted" />
-        <span className="shrink-0 font-mono text-xs text-accent">{o.sha.slice(0, 7)}</span>
+        <span className="shrink-0 font-mono text-xs text-accent">{sha.slice(0, 7)}</span>
         {c && <span className="min-w-0 flex-1 truncate">{c.subject.replace(/\s*\([^()]*\)\s*$/, '')}</span>}
         {c && <DiffCount added={c.added} deleted={c.deleted} />}
         {c && (
@@ -48,7 +48,7 @@ export function ResultCommit({ task, evidence, title }: { task: number; evidence
         )}
       </button>
       <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-        <CopyButton text={o.sha} />
+        <CopyButton text={sha} />
       </span>
     </div>
   );

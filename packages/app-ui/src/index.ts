@@ -62,6 +62,8 @@ export function placePopover({
   const wantEnd = prefer.align === 'end';
   const fitsStart = anchor.left + panel.w <= view.w - pad;
   const fitsEnd = anchor.right - panel.w >= pad;
-  const align = wantEnd ? (fitsEnd || !fitsStart ? 'end' : 'start') : fitsStart || !fitsEnd ? 'start' : 'end';
+  const endFits = fitsEnd || !fitsStart;
+  const startFits = fitsStart || !fitsEnd;
+  const align = wantEnd && endFits ? 'end' : wantEnd ? 'start' : startFits ? 'start' : 'end';
   return { side, align, maxHeight: Math.max(0, room[side]) };
 }

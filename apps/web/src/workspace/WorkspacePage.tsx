@@ -139,11 +139,11 @@ const valueOf = (r: RuleRow, nameOf: (key: string) => string) =>
       ? nameOf(String(r.value))
       : Array.isArray(r.value)
         ? r.value.join(', ')
-        : typeof r.value === 'boolean'
-          ? r.value
-            ? 'Yes'
-            : 'No'
-          : String(r.value);
+        : r.value === true
+          ? 'Yes'
+          : r.value === false
+            ? 'No'
+            : String(r.value);
 
 function Settings({ ws }: { ws: string }) {
   const rules = useWorkspaceRules(ws).data?.rules ?? [];

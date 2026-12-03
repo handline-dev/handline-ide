@@ -62,7 +62,8 @@ export type ChangeRow = { what: string; from?: string; to: string } | { text: st
 const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 /** A rule is named as the workspace page names it, and a yes or no rule reads Yes or No. */
 const word = (key: string, rules: boolean) => (rules && RULE_NAMES[key]) || cap(key.replace(/_/g, ' '));
-const yes = (v: string, rules: boolean) => (rules && (v === 'true' || v === 'false') ? (v === 'true' ? 'Yes' : 'No') : v);
+const YES_NO: Record<string, string> = { true: 'Yes', false: 'No' };
+const yes = (v: string, rules: boolean) => (rules && Object.hasOwn(YES_NO, v) ? (YES_NO[v] ?? v) : v);
 /** A proposal's change lines as rows: `model: sonnet -> opus` is Model from sonnet to opus, `effort: high` is Effort to high,
  *  `set model of x to opus` is Model to opus; a line in no such form is kept as it is. */
 export function changeRows(diff: string, kind?: string): ChangeRow[] {

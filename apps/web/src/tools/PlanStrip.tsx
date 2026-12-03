@@ -9,7 +9,7 @@ import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
-import { planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
+import { countIn, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
 import { useRun } from '#src/tools/RunPlan.tsx';
 import { PlanGraph } from '#src/tools/PlanGraph.tsx';
 import { wordOf, type Word } from '#src/tools/storyWords.ts';
@@ -48,7 +48,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   if (!live.length) return null;
   const isOpen = shown ?? head.total <= OPEN_UP_TO;
   const drafts = live.filter((x) => x.state === 'draft');
-  const count = (g: string) => rows.reduce((n, r) => n + (r.kind === 'merged' ? (g === 'merged' ? r.n : 0) : r.group === g ? 1 : 0), 0);
+  const count = (g: string) => rows.reduce((n, r) => n + countIn(r, g), 0);
   return (
     <section className="flex flex-col border-t border-border">
       <div className="flex h-11 items-center gap-2 text-sm">

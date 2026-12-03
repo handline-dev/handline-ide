@@ -89,7 +89,7 @@ function Readout({ o, name }: { o: Data; name?: string }) {
   // The week left weighted by each account's budget, and that in plan money; one account's own when focused.
   const mine = name !== undefined ? o.budget?.accounts.find((b) => o.by_account?.[0]?.account === b.account) : undefined;
   const recorded = o.past.filter((p) => p.left_pct !== null).at(-1)?.left_pct ?? null;
-  const left = mine ? (mine.used_pct === null ? null : 100 - mine.used_pct) : (o.budget?.left_pct ?? recorded);
+  const left = !mine ? (o.budget?.left_pct ?? recorded) : mine.used_pct === null ? null : 100 - mine.used_pct;
   const money = budgetLeftWords(mine ?? o.budget);
   const credits = name === undefined ? creditsMonthWords(o.budget?.extra_spent) : null;
   return (

@@ -1,7 +1,7 @@
 import { useEscape } from '#src/ui/useEscape.ts';
 import { howOf, inPane, type How } from '#src/layout/openTab.tsx';
 import { Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { clickPick, dragged, noPick, type Pick } from '#src/ui/tabPick.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useSpringOpen } from '#src/ui/springOpen.ts';
@@ -48,6 +48,15 @@ export function Tab({
   useEffect(() => {
     if (active) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [active]);
+  const look = picked
+    ? 'bg-accent/12 text-fg ring-1 ring-accent/45 ring-inset'
+    : active
+      ? 'bg-hover text-fg'
+      : 'text-muted hover:bg-hover hover:text-fg';
+  const closeTab = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    onClose();
+  };
   return (
     <div
       ref={el}
@@ -60,27 +69,14 @@ export function Tab({
       onClick={onPress ?? onSelect}
       className={`group flex h-7 select-none max-w-48 min-w-20 shrink-0 cursor-default items-center gap-1 rounded-md text-sm ${
         closable ? 'pr-1.5 pl-3' : 'px-2.5'
-      } ${
-        picked
-          ? 'bg-accent/12 text-fg ring-1 ring-accent/45 ring-inset'
-          : active
-            ? 'bg-hover text-fg'
-            : 'text-muted hover:bg-hover hover:text-fg'
-      } ${faded ? 'opacity-35' : ''}`}
+      } ${look} ${faded ? 'opacity-35' : ''}`}
     >
       {tab.icon && <span className="grid shrink-0 place-items-center text-muted">{tab.icon}</span>}
       <span className="flex-1 truncate">{tab.label ?? tab.title}</span>
       {tab.dot}
       {closable && (
         <span className={active ? '' : 'invisible group-hover:visible'}>
-          <IconButton
-            size="sm"
-            label={`Close ${tab.title}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onClose();
-            }}
-          >
+          <IconButton size="sm" label={`Close ${tab.title}`} onClick={closeTab}>
             <X size={12} />
           </IconButton>
         </span>
@@ -146,6 +142,10 @@ export function TabBar({
         className="flex min-w-0 items-center gap-1 overflow-x-auto"
       >
         {tabs.map((t, i) => {
+          const endTabDrag = () => {
+            if (dragging) setPick(noPick);
+            setDragging(false);
+          };
           const tab = (
             <Tab
               key={t.id}
@@ -167,10 +167,7 @@ export function TabBar({
                   onTabDragStart(t.id, carried, e);
                 })
               }
-              onDragEnd={() => {
-                if (dragging) setPick(noPick);
-                setDragging(false);
-              }}
+              onDragEnd={endTabDrag}
             />
           );
           if (!onCloseTabs) return tab;
@@ -178,20 +175,17 @@ export function TabBar({
           const others = closable(tabs.filter((x) => x.id !== t.id));
           const right = closable(tabs.slice(i + 1));
           const picked = shown.has(t.id) ? closable(tabs.filter((x) => shown.has(x.id))) : [];
+          const closePicked = () => {
+            setPick(noPick);
+            onCloseTabs(picked);
+          };
           return (
             <ContextMenu
               key={t.id}
               items={
                 <>
                   {picked.length > 1 ? (
-                    <MenuItem
-                      onClick={() => {
-                        setPick(noPick);
-                        onCloseTabs(picked);
-                      }}
-                    >
-                      Close {picked.length} picked tabs
-                    </MenuItem>
+                    <MenuItem onClick={closePicked}>Close {picked.length} picked tabs</MenuItem>
                   ) : (
                     <MenuItem disabled={t.closable === false} onClick={() => onClose(t.id)}>
                       Close

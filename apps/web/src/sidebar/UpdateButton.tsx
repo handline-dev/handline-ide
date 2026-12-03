@@ -28,15 +28,16 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
   if (!u.version) return <BuildRow u={u} act={act} ready={ready} />;
   const busy = u.phase === 'preparing';
   const failed = u.phase === 'failed';
-  const label = busy
-    ? u.step === 'Downloading'
+  const label =
+    busy && u.step === 'Downloading'
       ? `Downloading ${Math.round(u.fraction * 100)}%`
-      : u.step || 'Updating'
-    : failed
-      ? 'Try again'
-      : u.downloaded
-        ? 'Restart to update'
-        : 'Update';
+      : busy
+        ? u.step || 'Updating'
+        : failed
+          ? 'Try again'
+          : u.downloaded
+            ? 'Restart to update'
+            : 'Update';
   return (
     <div className="flex w-72 flex-col gap-2.5 p-1">
       <h2 className="text-base font-semibold">Update to {u.version}</h2>
@@ -99,11 +100,11 @@ export function UpdateRow({ u }: { u: ShellUpdate }) {
 function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | 'retry' | 'skip' | 'details') => void; ready: boolean }) {
   const line = ready
     ? 'A Handline update is ready.'
-    : u.phase === 'failed'
-      ? u.fix
-        ? u.reason
-        : `The update did not finish. ${u.reason}`
-      : u.step || 'Preparing an update…';
+    : u.phase === 'failed' && u.fix
+      ? u.reason
+      : u.phase === 'failed'
+        ? `The update did not finish. ${u.reason}`
+        : u.step || 'Preparing an update…';
   return (
     <div className="flex items-center gap-2 px-2">
       <RotateCw size={14} className={ready ? 'shrink-0 text-accent' : 'shrink-0 text-muted'} />

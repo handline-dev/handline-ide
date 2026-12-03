@@ -47,7 +47,7 @@ export function noticeFor(e: Event): Notice | null {
       const result = text(e.data.result);
       return {
         title: text(e.data.task_title) || `Task ${text(e.data.task)} done`,
-        body: result ? (who ? `${who}: ${result}` : result) : who,
+        body: result && who ? `${who}: ${result}` : result || who,
         agent: e.agent,
         target: e.target,
         event: e.type,

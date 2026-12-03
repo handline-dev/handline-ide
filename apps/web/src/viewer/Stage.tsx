@@ -258,7 +258,8 @@ export function Stage({ url, name, marking, marks, from = 0, dispatch, image, on
     Math.min(room.w - NOTE_W - 8, corner.left + NOTE_W + 16 > room.w ? corner.left - NOTE_W - 8 : corner.left + 8),
   );
   const noteTop = Math.max(8, Math.min(room.h - 120, corner.top + 8));
-  const cursor = space || !marking ? (zoomed ? 'cursor-grab active:cursor-grabbing' : '') : 'cursor-crosshair';
+  const grabbing = space || !marking;
+  const cursor = !grabbing ? 'cursor-crosshair' : zoomed ? 'cursor-grab active:cursor-grabbing' : '';
 
   return (
     <div

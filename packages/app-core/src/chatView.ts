@@ -18,7 +18,8 @@ const readFrom = (lines: readonly { at: string }[], more: boolean): string | nul
 /** The coverage watermark: the oldest time both sources have read, or null when both reached the start of the chat. */
 export function coverage(s: ChatSource): string | null {
   const [a, b] = [readFrom(s.messages, s.moreMessages), readFrom(s.items, s.moreItems)];
-  return a !== null && b !== null ? (a > b ? a : b) : (a ?? b);
+  if (a === null || b === null) return a ?? b;
+  return a > b ? a : b;
 }
 
 /** The entries to draw, oldest first, and whether older ones are still to be read above them. */

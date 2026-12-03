@@ -34,7 +34,7 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
     ai: ready.length
       ? ready.map((r) => `${r.vendor === 'codex' ? 'Codex' : 'Claude Code'}${r.email ? ` · ${r.email}` : ''}`).join(', ')
       : 'No AI tool is logged in yet.',
-    notify: o.done.notify ? (o.notify === 'granted' ? 'On' : 'Skipped') : 'Not set',
+    notify: !o.done.notify ? 'Not set' : o.notify === 'granted' ? 'On' : 'Skipped',
     project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on this Mac` : ''}`,
     agent: agents ? `${count(agents, 'agent')}` : 'Not started',
   };

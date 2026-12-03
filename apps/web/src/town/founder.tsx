@@ -58,8 +58,10 @@ export type Founder = {
   subscribe: (l: () => void) => () => void;
 };
 
-const facingOf = ([dx, dz]: Spot, was: Facing): Facing =>
-  Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'left' : 'right') : dz < 0 ? 'up' : dz > 0 ? 'down' : was;
+const facingOf = ([dx, dz]: Spot, was: Facing): Facing => {
+  if (Math.abs(dx) > Math.abs(dz)) return dx < 0 ? 'left' : 'right';
+  return dz < 0 ? 'up' : dz > 0 ? 'down' : was;
+};
 /** Keys typed into a field, anywhere in a floating window or in a menu, are theirs, not the founder's; and while a form or a panel is
  *  open over the town (a modal, a popover, Settings over the town's own layer), every key is that one's. */
 export const notMine = (t: EventTarget | null) =>

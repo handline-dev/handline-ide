@@ -40,11 +40,11 @@ export function RoleEditor({
           value={value}
           onChange={(ev) => setValue(ev.target.value)}
           onKeyDown={(ev) => {
-            const go =
-              ev.key === 'Escape' ? close : ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) ? () => !busy && save(value) : undefined;
-            if (!go) return;
+            const send = ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey);
+            if (ev.key !== 'Escape' && !send) return;
             ev.preventDefault();
-            go();
+            if (ev.key === 'Escape') close();
+            else if (!busy) save(value);
           }}
           className={BOX}
         />

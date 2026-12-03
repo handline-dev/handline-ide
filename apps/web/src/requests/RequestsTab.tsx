@@ -208,7 +208,8 @@ function Requests({ all }: { all: AllRequests }) {
   // A shown row that left the list (answered, put off) stays shown; until one is chosen, the first.
   const left = found < 0 && (chosenTask !== null || chosenProposal !== undefined || chosenOffer !== undefined);
   const at = found >= 0 ? found : Math.min(lastAt, Math.max(0, showable.length - 1));
-  const shown = left ? (chosenProposal !== undefined || chosenOffer ? null : chosenTask) : (showable[at]?.p.task ?? null);
+  const otherChosen = chosenProposal !== undefined || !!chosenOffer;
+  const shown = !left ? (showable[at]?.p.task ?? null) : otherChosen ? null : chosenTask;
   const chosen: At | undefined = left ? undefined : showable[at];
   const shownIn = left ? chosenCluster : (chosen?.cluster ?? '');
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).

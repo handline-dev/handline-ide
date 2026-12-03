@@ -134,7 +134,7 @@ export const chatWrites: Record<string, Patch> = {
         return mapPages(d, (page) => ({
           ...page,
           messages: page.messages.flatMap((m) =>
-            m.id < 0 && m.to === agent && m.body === body && m.state !== 'failed' ? (has || task ? [] : [{ ...m, id: request }]) : [m],
+            m.id >= 0 || m.to !== agent || m.body !== body || m.state === 'failed' ? [m] : has || task ? [] : [{ ...m, id: request }],
           ),
         }));
       });

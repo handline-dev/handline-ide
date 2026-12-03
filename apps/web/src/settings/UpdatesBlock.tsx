@@ -67,6 +67,8 @@ export function UpdatesBlock() {
   const channel = app?.channel ?? null;
   const ready = u?.phase === 'ready' || u?.phase === 'later';
   const failed = u?.phase === 'failed';
+  const restartLabel = offered(u) ? 'Update' : 'Restart to update';
+  const actLabel = ready ? restartLabel : u?.fix === 'move' ? 'Move' : 'Try again';
   return (
     <Block title="Updates" icon={<Download size={16} />}>
       <Setting
@@ -86,7 +88,7 @@ export function UpdatesBlock() {
           <Setting title={line(u)}>
             {(ready || failed) && (
               <Button variant="primary" icon={<RefreshCw />} onClick={() => void shell()?.updateAct?.(ready ? 'restart' : 'retry')}>
-                {ready ? (offered(u) ? 'Update' : 'Restart to update') : u?.fix === 'move' ? 'Move' : 'Try again'}
+                {actLabel}
               </Button>
             )}
             {failed && !u?.fix && <Button onClick={() => void shell()?.updateAct?.('details')}>Details</Button>}

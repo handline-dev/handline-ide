@@ -14,6 +14,8 @@ import { toast } from '#src/ui/toast.tsx';
 
 type Run = NonNullable<TranscriptItem['runs']>[number];
 
+const RUN_TONE: Record<string, string> = { failed: 'text-danger', done: 'text-success' };
+
 /** Whose command fences a Markdown draws: the agent, the message (`<id>`) or reply item (`r<id>`) they are in, and their runs.
  * None outside a chat line: a fence there is plain code. */
 export type CommandsOfValue = { agent: string; owner: string; runs?: Run[] } | null;
@@ -58,7 +60,7 @@ export function CommandRunBar({
   return (
     <Wrap className={`${inline ? 'ml-1 inline-flex align-middle' : 'flex px-2 pt-1 pb-0.5'} items-center gap-2 text-xs text-muted`}>
       {run && (
-        <span role="status" className={run.state === 'failed' ? 'text-danger' : run.state === 'done' ? 'text-success' : ''}>
+        <span role="status" className={RUN_TONE[run.state] ?? ''}>
           {runLine(run, now)}
         </span>
       )}

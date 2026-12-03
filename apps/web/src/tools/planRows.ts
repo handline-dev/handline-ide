@@ -31,10 +31,16 @@ export function planRows(kids: Task[], word: (t: Task) => Word): PlanRow[] {
   return merged.length > FOLD_MERGED ? [{ kind: 'merged', n: merged.length }, ...rest] : steps;
 }
 
+/** How many steps of group `g` a row stands for: a merged run counts its steps. */
+export function countIn(r: PlanRow, g: string): number {
+  if (r.kind === 'merged') return g === 'merged' ? r.n : 0;
+  return r.group === g ? 1 : 0;
+}
+
 /** The closed line: how many merged of how many, and the step that matters now (the first not merged). */
 export function planHead(rows: PlanRow[]) {
   const steps = rows.filter((r) => r.kind === 'step');
-  const merged = rows.reduce((n, r) => n + (r.kind === 'merged' ? r.n : r.group === 'merged' ? 1 : 0), 0);
+  const merged = rows.reduce((n, r) => n + countIn(r, 'merged'), 0);
   const total = steps.length + rows.reduce((n, r) => n + (r.kind === 'merged' ? r.n : 0), 0);
   const left = steps.filter((r) => r.group !== 'merged');
   return { merged, total, now: left[0] ?? null, more: Math.max(0, left.length - 1) };

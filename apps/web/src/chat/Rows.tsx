@@ -118,18 +118,16 @@ export function ChatRows({
           </motion.div>
         ) : r.kind === 'proposal' ? (
           <RunAsk key={`proposal:${r.id}`} p={r.proposal} who={agent} at={r.at} />
+        ) : r.kind === 'record' && steps ? (
+          <StepRows
+            key={`record:${r.id}`}
+            agent={agent}
+            items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))}
+            extra={insideOf(r)}
+            live={i === all.length - 1 ? live : undefined}
+          />
         ) : r.kind === 'record' ? (
-          steps ? (
-            <StepRows
-              key={`record:${r.id}`}
-              agent={agent}
-              items={r.items.filter((x) => !(x.kind === 'prompt' && x.open))}
-              extra={insideOf(r)}
-              live={i === all.length - 1 ? live : undefined}
-            />
-          ) : (
-            <TurnRecord key={`record:${r.id}`} agent={agent} r={r} fade={i > known} live={i === all.length - 1 ? live : undefined} />
-          )
+          <TurnRecord key={`record:${r.id}`} agent={agent} r={r} fade={i > known} live={i === all.length - 1 ? live : undefined} />
         ) : (
           <ChatLine
             key={`${r.kind}:${r.id}`}

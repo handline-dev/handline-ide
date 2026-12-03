@@ -191,7 +191,7 @@ function List({ list }: { list: Tokens.List }) {
         return (
           <div key={i} className="flex gap-2">
             <span className={`shrink-0 text-right tabular-nums ${bullet ? 'w-3 text-muted' : 'min-w-5 text-muted'}`}>
-              {item.task ? (item.checked ? '☑' : '☐') : bullet ? '•' : marker}
+              {item.task && item.checked ? '☑' : item.task ? '☐' : bullet ? '•' : marker}
             </span>
             <div className="flex min-w-0 flex-col gap-1">
               {item.tokens.map((c, j) => (

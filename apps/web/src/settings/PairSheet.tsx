@@ -199,18 +199,13 @@ function Sheet({ close }: { close: () => void }) {
   const revoke = useWrite('device.revoke');
 
   const expired = invite !== null && left === 0;
+  const backToAddress = () => {
+    setStep('address');
+    setInvite(null);
+  };
   const footer = (
     <div className="flex w-full justify-end gap-2">
-      {step === 'code' && (
-        <Button
-          onClick={() => {
-            setStep('address');
-            setInvite(null);
-          }}
-        >
-          Back
-        </Button>
-      )}
+      {step === 'code' && <Button onClick={backToAddress}>Back</Button>}
       {step === 'address' ? (
         <Button onClick={close}>Cancel</Button>
       ) : joined || invite || !pair.error ? (
@@ -224,38 +219,38 @@ function Sheet({ close }: { close: () => void }) {
       )}
     </div>
   );
+  const shown =
+    step === 'address' ? (
+      <Hosts value={host} onPick={pick} />
+    ) : joined ? (
+      <div role="status" className="flex min-h-40 items-center gap-3 text-sm">
+        <span className="font-medium">{joined.name} joined</span>
+        <Button
+          busy={revoke.isPending}
+          onClick={() => revoke.mutate({ device: joined.id }, { onSuccess: close, onError: (e) => toast(String(e), { tone: 'warning' }) })}
+        >
+          Remove
+        </Button>
+      </div>
+    ) : invite && !pair.error ? (
+      <div className="flex flex-col gap-3">
+        <span className="text-xs text-muted">{host}</span>
+        <Invite invite={invite} left={left} renew={expired && !pair.pending ? () => make(host) : null} />
+      </div>
+    ) : (
+      <div className="flex min-h-40 flex-col justify-center gap-2 text-sm">
+        {pair.error ? (
+          <p className="text-danger" role="alert">
+            {pair.error}
+          </p>
+        ) : (
+          <p className="text-muted">Making a code…</p>
+        )}
+      </div>
+    );
   return (
     <ModalFrame title="Connect a device" size="lg" onClose={close} footer={footer}>
-      {step === 'address' ? (
-        <Hosts value={host} onPick={pick} />
-      ) : joined ? (
-        <div role="status" className="flex min-h-40 items-center gap-3 text-sm">
-          <span className="font-medium">{joined.name} joined</span>
-          <Button
-            busy={revoke.isPending}
-            onClick={() =>
-              revoke.mutate({ device: joined.id }, { onSuccess: close, onError: (e) => toast(String(e), { tone: 'warning' }) })
-            }
-          >
-            Remove
-          </Button>
-        </div>
-      ) : invite && !pair.error ? (
-        <div className="flex flex-col gap-3">
-          <span className="text-xs text-muted">{host}</span>
-          <Invite invite={invite} left={left} renew={expired && !pair.pending ? () => make(host) : null} />
-        </div>
-      ) : (
-        <div className="flex min-h-40 flex-col justify-center gap-2 text-sm">
-          {pair.error ? (
-            <p className="text-danger" role="alert">
-              {pair.error}
-            </p>
-          ) : (
-            <p className="text-muted">Making a code…</p>
-          )}
-        </div>
-      )}
+      {shown}
     </ModalFrame>
   );
 }

@@ -23,4 +23,9 @@ export const READABILITY = [
     selector: 'LogicalExpression > LogicalExpression.left > LogicalExpression.left > LogicalExpression.left',
     message: 'Five or more conditions in one chain: name the parts as booleans or move them into a helper.',
   },
+  // An else-chain `a ? x : b ? y : z` reads as a ladder; a ternary in the test or the then-branch does not.
+  {
+    selector: 'ConditionalExpression > ConditionalExpression.test, ConditionalExpression > ConditionalExpression.consequent',
+    message: 'A ternary inside the test or the then-branch of another: use an else-chain, a named value or a helper.',
+  },
 ];

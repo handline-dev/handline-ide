@@ -145,7 +145,8 @@ export function useThroughDoor(crowd: Crowd, door: Door | undefined): 'in' | 'ou
   return useSyncExternalStore(crowd.subscribe, () => {
     const near = (at: [number, number]) => !!door && Math.abs(at[0] - door.inside[0]) < NEAR && at[1] > door.inside[1] - NEAR;
     const m = [...crowd.get().values()].find((m) => near(m.at));
-    return m ? (m.leaving ? 'out' : 'in') : null;
+    if (!m) return null;
+    return m.leaving ? 'out' : 'in';
   });
 }
 

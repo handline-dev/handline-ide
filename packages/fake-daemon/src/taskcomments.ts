@@ -149,7 +149,7 @@ export class TaskComments extends TaskStore {
         task: i.task,
         title: t?.title ?? i.title,
         kind,
-        source: i.task === null ? (i.kind === 'prompt' ? 'prompt' : 'comment') : 'task',
+        source: i.task !== null ? 'task' : i.kind === 'prompt' ? 'prompt' : 'comment',
         id: String(i.task ?? i.id),
         agent: i.agent,
         ask: null,

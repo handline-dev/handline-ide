@@ -146,11 +146,23 @@ function Line({
     return () => void listed.delete(row.key);
   }, [listed, row]);
   const newTab = useNewTab(opens, { onOpen, focus, here });
+  const look = busy ? 'pointer-events-none opacity-50' : apart ? 'opacity-40' : '';
+  const togglePick = (e: MouseEvent<HTMLInputElement>) => {
+    if (!pick) return;
+    if (apart) return toast(APART, { tone: 'warning' });
+    if (e.shiftKey) return pick.range(row);
+    return pick.toggle(row);
+  };
+  const openRow = (e: MouseEvent<HTMLButtonElement>) => {
+    if (pick && apart) return void toast(APART, { tone: 'warning' });
+    if (onPick && !e.metaKey && !e.ctrlKey && !e.altKey) return onPick();
+    open.onClick(e);
+  };
   const line = (
     // The check box sits beside the row's button, not inside it: a box in a button is no box to the keyboard.
     <div
       data-pick-key={pick ? row.key : undefined}
-      className={`group/line relative flex ${lead !== undefined ? 'border-b border-border' : 'rounded-md'} ${chosen ? 'bg-selected' : 'hover:bg-hover/30'} ${hinted} ${busy ? 'pointer-events-none opacity-50' : apart ? 'opacity-40' : ''}`}
+      className={`group/line relative flex ${lead !== undefined ? 'border-b border-border' : 'rounded-md'} ${chosen ? 'bg-selected' : 'hover:bg-hover/30'} ${hinted} ${look}`}
     >
       {pick && (
         <input
@@ -159,7 +171,7 @@ function Line({
           checked={picked}
           onChange={() => undefined}
           // A Shift-click picks every row from the last one toggled to this one.
-          onClick={(e) => (apart ? toast(APART, { tone: 'warning' }) : e.shiftKey ? pick.range(row) : pick.toggle(row))}
+          onClick={togglePick}
           className={`size-4 shrink-0 accent-accent ${BOX} ${picking ? '' : BOX_HIDDEN}`}
         />
       )}
@@ -169,11 +181,7 @@ function Line({
           type="button"
           {...open}
           // A click opens the row, picked or not: only its box picks.
-          onClick={(e: MouseEvent<HTMLButtonElement>) => {
-            if (pick && apart) return void toast(APART, { tone: 'warning' });
-            if (onPick && !e.metaKey && !e.ctrlKey && !e.altKey) return onPick();
-            open.onClick(e);
-          }}
+          onClick={openRow}
           onAuxClick={open.onAuxClick}
           onKeyDown={open.onKeyDown}
           title={hint}
@@ -249,6 +257,13 @@ function Line({
 
 /** Where a row opens: its task; for a daemon warning, the account, the chat or the settings it is about; else the asking agent's
  * chat, or Requests; a step-down offer, its own page. Null for the disk warning, which opens Settings. */
+/** A full row's lead: its task, else its warning's word; a proposal has none. */
+function leadOf(p: PendingRequest): string {
+  if (p.source === 'proposal') return '';
+  if (p.task !== null) return `T${p.task}`;
+  return p.warning ? WARN_WORD[p.warning.kind] : '';
+}
+
 export function turnOpens(p: PendingRequest, asker?: string | null): string | null {
   const w = p.warning;
   if (p.task !== null) return taskOf(p.task);
@@ -301,6 +316,22 @@ export function TurnLine({
   const dismiss = useWrite('warning.dismiss');
   // A stall is not read away: it waits for Try again, or its X.
   const notice = p.warning?.kind === 'notice' && !p.warning.stall && p.id ? p.id : null;
+  const whoOf = () => {
+    if (proposal) return proposal.requested_by ? nameOf(proposal.requested_by) : 'daemon';
+    return daemon ? 'daemon' : nameOf(p.agent!);
+  };
+  const fullMeta = () => {
+    if (proposal?.reason) return proposal.reason;
+    if (p.ask) return refs(withoutMarks(p.ask));
+    // the icon and its word already say what it is; a step-down offer adds its record
+    return p.warning ? (p.warning.line ?? '') : ASK[p.kind];
+  };
+  const openLine = () => {
+    if (notice) dismiss.mutate({ id: notice });
+    // The task opens at what it asks of the founder, as the Your turn click does; a note opens it where it was read last.
+    if (p.task !== null && p.kind !== 'warning' && p.kind !== 'note') goToTurnOf(p.task);
+    onOpened?.();
+  };
   return (
     <Line
       mark={!full || (p as RequestsViewRow).new === true}
@@ -312,21 +343,15 @@ export function TurnLine({
       title={proposal ? proposalTitle(proposal, nameOf) : refs(p.title)}
       icon={full ? subjectIcon(p) : turnIcon(p)}
       {...(full && {
-        lead: p.source === 'proposal' ? '' : p.task !== null ? `T${p.task}` : p.warning ? WARN_WORD[p.warning.kind] : '',
-        who: proposal ? (proposal.requested_by ? nameOf(proposal.requested_by) : 'daemon') : daemon ? 'daemon' : nameOf(p.agent!),
+        lead: leadOf(p),
+        who: whoOf(),
         wait: until ? `back ${until}` : ago(p.last_at),
         answers: answersShown(p) ? <TurnQuick p={p} /> : undefined,
         below: <Holds p={p} />,
       })}
       meta={
         full
-          ? proposal?.reason
-            ? proposal.reason
-            : p.ask
-              ? refs(withoutMarks(p.ask))
-              : p.warning
-                ? (p.warning.line ?? '') // the icon and its word already say what it is; a step-down offer adds its record
-                : ASK[p.kind]
+          ? fullMeta()
           : [
               until ? `back ${until}` : ASK[p.kind],
               daemon ? 'daemon' : nameOf(p.agent!),
@@ -346,12 +371,7 @@ export function TurnLine({
           : undefined
       }
       focus={login ? () => focusIn('usage', '', login) : undefined}
-      onOpen={() => {
-        if (notice) dismiss.mutate({ id: notice });
-        // The task opens at what it asks of the founder, as the Your turn click does; a note opens it where it was read last.
-        if (p.task !== null && p.kind !== 'warning' && p.kind !== 'note') goToTurnOf(p.task);
-        onOpened?.();
-      }}
+      onOpen={openLine}
     />
   );
 }

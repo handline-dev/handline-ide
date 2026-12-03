@@ -212,17 +212,17 @@ function placementAgents({ d, nodes, ownId, manual }: { d: CoreHost; nodes: Reco
     const kept = nodes.some((n) => !n.self && lackOn(n, key) && !lackOn(n, key)!.startsWith('it runs Handline'));
     const pinned = manual && pin ? nodes.find((n) => n.id === pin) : undefined;
     const pinLack = pinned && lackOn(pinned, key);
-    const [device, why] = pinned
-      ? pinned.self
-        ? [ownId, '']
-        : pinLack
-          ? [ownId, `pinned to ${nameOf(pin)}, which cannot take it now (${pinLack}), so it starts here`]
-          : [pin, `pinned to ${nameOf(pin)}`]
-      : placed
-        ? [placed, HEAVY]
-        : kept
-          ? [ownId, `${HEAVY}; no lent device can take it, so it stays here`]
-          : [ownId, ''];
+    const [device, why] = pinned?.self
+      ? [ownId, '']
+      : pinned && pinLack
+        ? [ownId, `pinned to ${nameOf(pin)}, which cannot take it now (${pinLack}), so it starts here`]
+        : pinned
+          ? [pin, `pinned to ${nameOf(pin)}`]
+          : placed
+            ? [placed, HEAVY]
+            : kept
+              ? [ownId, `${HEAVY}; no lent device can take it, so it stays here`]
+              : [ownId, ''];
     return {
       agent: key,
       device,

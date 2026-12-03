@@ -61,6 +61,14 @@ function unreadNote(a: AgentView): string | undefined {
   return withoutMarks(a.last_to_founder.text).replace(/\s+/g, ' ').trim();
 }
 
+/** A row's second line: what it waits on, else why it is held, else the unread message. */
+function noteOf(agent: AgentView): ReactNode {
+  const waits = waitsOf(agent);
+  if (waits) return <WaitsLine w={waits} short />;
+  const hold = holdLine(agent);
+  return hold ? <Linked text={hold} /> : unreadNote(agent);
+}
+
 /** Resting on an agent's row shows its device (when there are several) and what runs behind its prompt; with neither, no card. */
 function AgentRowCard({ agent, children }: { agent: Merged; children: ReactNode }) {
   const device = useAgentDevice(agent.key);
@@ -152,15 +160,7 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
                   </span>
                 }
                 // A mark that is not plain says why first; else the unread message.
-                note={
-                  waitsOf(agent) ? (
-                    <WaitsLine w={waitsOf(agent)!} short />
-                  ) : holdLine(agent) ? (
-                    <Linked text={holdLine(agent)!} />
-                  ) : (
-                    unreadNote(agent)
-                  )
-                }
+                note={noteOf(agent)}
                 unread={agent.founder_unread ?? 0}
               />
             </AgentRowCard>
@@ -323,11 +323,9 @@ export function Sidebar({
       </nav>
       <div ref={scroller} style={fade} className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
         <AgentsHeading />
-        {!ready ? (
-          <SidebarSkeleton />
-        ) : unreadOnly ? (
-          <UnreadList shown={onScreen} here={here} onSelect={onSelectAgent} />
-        ) : (
+        {!ready && <SidebarSkeleton />}
+        {ready && unreadOnly && <UnreadList shown={onScreen} here={here} onSelect={onSelectAgent} />}
+        {ready && !unreadOnly && (
           <>
             <Agents
               pick={{ shown: onScreen, here, onSelect: onSelectAgent }}

@@ -46,6 +46,12 @@ import { useScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useNow } from '#src/format/time.ts';
 import { useTabState } from '#src/persist/tabState.ts';
 
+/** The send fields that put a message under the one it answers: a message, or an item of the agent's. */
+function replyTo(to: { kind: string; id: number; quote?: string } | null) {
+  if (!to) return {};
+  return to.kind === 'message' ? { parent: to.id, quote: to.quote } : { parent_item: to.id };
+}
+
 /** An agent's chat: its lines, and the box to write in. The box is there from the first moment; the lines wait, as a skeleton,
  * until the messages and the transcript are both read (a suspense boundary), so the chat appears whole. */
 export function Chat({ agent }: { agent: string }) {
@@ -165,7 +171,7 @@ export function Chat({ agent }: { agent: string }) {
             send(body, {
               attachments,
               ...(task ? { task } : {}),
-              ...(to?.kind === 'message' ? { parent: to.id, quote: to.quote } : to ? { parent_item: to.id } : {}),
+              ...replyTo(to),
             });
             setReply(null);
             stream.current?.sent();
@@ -277,11 +283,9 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
             <ProposalCards agent={agent} />
             {/* The dots' row is always there, so turning them on or off does not move the chat. */}
             {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
-            {view?.pending_move ? (
-              <PendingMove agent={agent} />
-            ) : heldOff ? (
-              <HeldCard agent={agent} />
-            ) : (
+            {!!view?.pending_move && <PendingMove agent={agent} />}
+            {!view?.pending_move && heldOff && <HeldCard agent={agent} />}
+            {!view?.pending_move && !heldOff && (
               <FootRow
                 busy={busy && !liveInRow}
                 hold={hold}

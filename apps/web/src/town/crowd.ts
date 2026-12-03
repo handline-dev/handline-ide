@@ -39,8 +39,10 @@ export type Crowd = {
 /** Metres a second; a little slower than the founder. */
 const SPEED = 1.1;
 
-const facingOf = ([dx, dz]: Spot, was: Facing): Facing =>
-  Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 'left' : 'right') : dz < 0 ? 'up' : dz > 0 ? 'down' : was;
+const facingOf = ([dx, dz]: Spot, was: Facing): Facing => {
+  if (Math.abs(dx) > Math.abs(dz)) return dx < 0 ? 'left' : 'right';
+  return dz < 0 ? 'up' : dz > 0 ? 'down' : was;
+};
 
 /** A mover `dt` seconds on: along its turns, dropping each it reaches. */
 export function stepped(m: Mover, dt: number): Mover {

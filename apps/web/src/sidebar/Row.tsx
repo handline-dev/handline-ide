@@ -70,4 +70,4 @@ export function Row({
 
 /** How a row is marked: lit when the focused pane shows it, lit quietly when another pane does. */
 export const markOf = (shown: string[], here: string | undefined, key: string): boolean | 'other' =>
-  shown.includes(key) ? (key === here ? true : 'other') : false;
+  !shown.includes(key) ? false : key === here ? true : 'other';

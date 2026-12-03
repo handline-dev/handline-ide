@@ -161,7 +161,7 @@ export async function sendScreenInput(page: KeyPage, ev: ScreenInput, held?: str
       return true;
     case 'key': {
       const down = ev.action === 'down';
-      const type = down ? (ev.text ? 'keyDown' : 'rawKeyDown') : 'keyUp';
+      const type = !down ? 'keyUp' : ev.text ? 'keyDown' : 'rawKeyDown';
       // a paste comes as its text (the watcher's clipboard), never as Cmd or Ctrl+V, which pastes this machine's
       if ((ev.modifiers ?? 0) & 6 && ev.key?.toLowerCase() === 'v') return true;
       const command = shortcut(ev.key ?? '', ev.modifiers ?? 0);

@@ -1,7 +1,5 @@
-// The town, over the whole app in Town mode (town/mode.tsx): the team as a small city drawn as the offices are (CityView.tsx; city.ts lays it out).
-// Every workspace is a building with a window per agent, lit while it works; a building nobody works in goes grey, and a car drives for
-// each agent at work, up to a few. The founder's glass HQ holds every decision and the pinned agents. Walking into a building goes inside
-// its office (Inside.tsx).
+// The town over the whole app in Town mode (town/mode.tsx): a small city (CityView.tsx, city.ts). A workspace is a building, a window
+// per agent lit while it works, grey when idle, with a car per working agent; the founder's glass HQ holds decisions and pinned agents.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAgents, useNav, useRead } from '@handline/app-data';
 import { useNow } from '#src/format/time.ts';
@@ -129,6 +127,15 @@ export function TownTab() {
     return out;
   }, [town, city]);
 
+  const finishTour = (name: string) => {
+    setToured(true);
+    setMade({ name });
+    setLanding(name);
+  };
+  const backToTown = () => {
+    stepTown();
+    setPicked(null);
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TownBar>
@@ -143,14 +150,7 @@ export function TownTab() {
           />
           <ListOr houses={town.houses}>
             {!toured ? (
-              <Tour
-                onDone={() => setToured(true)}
-                onMade={(name) => {
-                  setToured(true);
-                  setMade({ name });
-                  setLanding(name);
-                }}
-              />
+              <Tour onDone={() => setToured(true)} onMade={finishTour} />
             ) : !read ? (
               <div className="min-h-0 flex-1" />
             ) : house ? (
@@ -160,10 +160,7 @@ export function TownTab() {
                   house={house}
                   cameIn={left === house.key}
                   spot={landing === house.name ? house.lead?.key : null}
-                  onBack={() => {
-                    stepTown();
-                    setPicked(null);
-                  }}
+                  onBack={backToTown}
                 />
               </div>
             ) : (

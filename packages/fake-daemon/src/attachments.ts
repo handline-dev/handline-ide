@@ -24,7 +24,8 @@ const MIME = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*\/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]
 const newId = () => randomBytes(8).toString('hex');
 
 /** The ids a text names, in order: `![caption](attachment:ID)` and nothing else (x-attachments, texts). */
-export const refs = (text: string): string[] => [...text.matchAll(/!\[[^\]]*\]\(attachment:([^)]*)\)/g)].map((m) => m[1]!);
+export const refs = (text: string): string[] =>
+  [...text.matchAll(/!\[[^\]]*\]\(attachment:(?<id>[^)]*)\)/g)].map((m) => m.groups?.id ?? '');
 
 interface Upload {
   name: string;
@@ -50,10 +51,8 @@ export class FakeAttachments {
     this.files.delete(id);
   }
 
-  /**
-   * attachment.remove's check and, unless dry, the removal: false when id was removed already. A malformed id is bad_request, one never
-   * put not_found.
-   */
+  /** attachment.remove's check and, unless dry, the removal: false when already removed; a malformed id is bad_request, an unknown one
+   *  not_found. */
   remove(id: unknown, dry: boolean): boolean {
     if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) throw invalidParams('id is an attachment id', 'id');
     if (this.removed.has(id)) return false;
@@ -69,15 +68,13 @@ export class FakeAttachments {
   marked<T extends ImagePart | CommentFile | TextPart>(x: T): T {
     const id = 'image' in x ? x.image.id : 'id' in x ? x.id : undefined;
     if (id === undefined || !this.removed.has(id)) return x;
-    return 'image' in x
-      ? ({ image: { id }, caption: x.caption, gone: true, removed: true } as T)
-      : ({ ...x, gone: true, removed: true } as T);
+    return 'image' in x ? ({ image: { id }, caption: x.caption, gone: true, removed: true } as T) : { ...x, gone: true, removed: true };
   }
 
   /** A file a comment carries (an image or Markdown), kept as the daemon keeps one; a test passes the returned id as task.comment.add `files`. */
   addCommentFile(name: string, mime: CommentFile['mime'], data: Buffer): CommentFile {
     const file: CommentFile = { id: newId(), kind: mime === 'text/markdown' ? 'markdown' : 'image', name, mime, bytes: data.length };
-    this.files.set(file.id, { ...file, mime: mime as Mime, data, sent: true });
+    this.files.set(file.id, { ...file, mime: mime, data, sent: true });
     return file;
   }
 
@@ -140,7 +137,7 @@ export class FakeAttachments {
   /** A folder of files the daemon already holds, as a seed needs one without an upload. */
   addFolder(name: string, files: { path: string; data: Buffer; mime: string }[]): Attachment {
     const bytes = files.reduce((n, x) => n + x.data.length, 0);
-    const attachment: Attachment = { id: newId(), name, mime: 'inode/directory', bytes, files: files.length } as Attachment;
+    const attachment: Attachment = { id: newId(), name, mime: 'inode/directory', bytes, files: files.length };
     this.files.set(attachment.id, { ...attachment, data: Buffer.alloc(0), sent: true });
     this.folders.set(attachment.id, new Map(files.map((x) => [x.path, { name: x.path.split('/').pop()!, mime: x.mime, data: x.data }])));
     return attachment;
@@ -177,10 +174,8 @@ export class FakeAttachments {
     };
   }
 
-  /**
-   * What a message carries (x-attachments, flow): the images its body names, then the listed ids (chat.send attachments) it does not name,
-   * each once and at most 6 in all, checked as a task's text is and claimed. Not listed with a task. An id may be sent again.
-   */
+  /** What a message carries (x-attachments, flow): the images its body names, then the listed ids (chat.send attachments) it does not name,
+   * each once and at most 6 in all, checked as a task's text is and claimed. Not listed with a task. An id may be sent again. */
   message = (body: string, ids: unknown, task: unknown): { attachments: Attachment[]; parts?: (TextPart | ImagePart)[] } => {
     if (ids !== undefined && (!Array.isArray(ids) || !ids.length || ids.length > MAX_PER_MESSAGE || task !== undefined))
       throw invalidParams('attachments is 1 to 6 attachment ids, and not with a task.', 'attachments');
@@ -204,10 +199,8 @@ export class FakeAttachments {
     return { attachments, ...(parts ? { parts } : {}) };
   };
 
-  /**
-   * What a task write may name in `field` (x-attachments, texts): at most 6 images, each finished and kept, and for an agent only one a task
-   * already shows. An image the replaced text (`was`) names is not checked again. The new ones are claimed, as a message's are.
-   */
+  /** What a task write may name in `field` (x-attachments, texts): at most 6 images, each finished and kept, and for an agent only one a
+   * task already shows. An image the replaced text (`was`) names is not checked again. The new ones are claimed, as a message's are. */
   check(text: string, { was, field, agent, shown }: { was: string; field: string; agent: boolean; shown: () => Set<string> }): void {
     const ids = refs(text);
     if (ids.length > MAX_PER_MESSAGE) throw invalidParams(`${field} names more than 6 images`, field);
@@ -232,16 +225,16 @@ export class FakeAttachments {
   parts(text: string, { agent }: { agent: boolean }): (TextPart | ImagePart)[] | undefined {
     const out: (TextPart | ImagePart)[] = [];
     let at = 0;
-    for (const m of text.matchAll(/!\[([^\]]*)\]\(attachment:([^)]*)\)/g)) {
+    for (const m of text.matchAll(/!\[(?<caption>[^\]]*)\]\(attachment:(?<id>[^)]*)\)/g)) {
       if (m.index > at) out.push({ text: text.slice(at, m.index) });
       at = m.index + m[0].length;
-      const f = this.files.get(m[2]!);
-      if (!f) out.push(this.marked({ image: { id: m[2]! }, caption: m[1]!, gone: true }));
+      const f = this.files.get(m.groups?.id ?? '');
+      if (!f) out.push(this.marked({ image: { id: m.groups?.id ?? '' }, caption: m.groups?.caption ?? '', gone: true }));
       else {
         const { data: _d, sent: _s, ...image } = f;
         out.push({
           image,
-          caption: m[1]!,
+          caption: m.groups?.caption ?? '',
           ...(agent ? { path: `/fake-daemon/attachments/${f.id}.${f.mime.startsWith('image/') ? f.mime.slice(6) : 'bin'}` } : {}),
         });
       }

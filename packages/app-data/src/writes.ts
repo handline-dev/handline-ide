@@ -40,7 +40,7 @@ const verb = (name: TaskVerb): Patch => ({
 /** A provisional row's own id is replaced by the daemon's number, or the row goes if the daemon's own event already added the real one. */
 function renumber<T extends { id: number }>(rows: T[], provisional: (r: T) => boolean, id: number): T[] {
   const real = rows.some((r) => r.id === id);
-  return rows.flatMap((r) => (provisional(r) ? (real ? [] : [{ ...r, id }]) : [r]));
+  return rows.flatMap((r) => (!provisional(r) ? [r] : real ? [] : [{ ...r, id }]));
 }
 
 const newTask = (c: Ctx, p: never): Task => {

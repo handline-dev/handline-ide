@@ -190,11 +190,11 @@ export function useDevices() {
   /** The master's own Mac pauses and resumes the daemon; any other runner is device.set. */
   const setMode = (row: DeviceRow, mode: Mode) =>
     run(`mode:${row.id}`, () =>
-      row.master
-        ? mode === 'off'
-          ? Promise.reject(new Error('The master always runs.'))
-          : pauseMaster(mode === 'pause')
-        : set.mutateAsync({ device: row.id, lending: mode }),
+      row.master && mode === 'off'
+        ? Promise.reject(new Error('The master always runs.'))
+        : row.master
+          ? pauseMaster(mode === 'pause')
+          : set.mutateAsync({ device: row.id, lending: mode }),
     ).then(() => {});
   return {
     loading: list.isPending || nodes.isPending || status.isPending,
