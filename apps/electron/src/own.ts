@@ -238,7 +238,10 @@ export function engineDaemon(o: EngineOpts & { loginPath: () => Promise<LoginPat
   return {
     start: () => owner.start(),
     stop: () => owner.stop(),
-    close: () => (owner.close(), fs.closeSync(log)),
+    close: () => {
+      owner.close();
+      return fs.closeSync(log);
+    },
     get state() {
       return owner.state;
     },
@@ -267,7 +270,7 @@ async function stopOwn(owner: Owner, mine: boolean): Promise<void> {
   if (owner.state !== 'stopped') throw new Error(owner.reason);
 }
 
-export function ownDaemon(o: {
+type OwnOptions = {
   env: (k: string) => string | undefined;
   home: string;
   root: string;
@@ -296,7 +299,9 @@ export function ownDaemon(o: {
    * daemon starts it again; an installed app has no build step, so its daemon is started again from the bundle it carries. */
   build: string | null;
   buildDaemon?: () => Promise<void>;
-}): Own {
+};
+
+export function ownDaemon(o: OwnOptions): Own {
   const log = fs.openSync(daemonLogPath(), 'a');
   // HANDLINE_ATTACH=1: a dev run on a home whose daemon is not this app's to start or stop (hl dev beside the installed app).
   const attachOnly = o.env('ATTACH') === '1';
@@ -361,7 +366,10 @@ export function ownDaemon(o: {
       return { token, failure };
     },
     redraw: draw,
-    setUnread: (n) => ((counts.unread = n), draw()),
+    setUnread: (n) => {
+      counts.unread = n;
+      draw();
+    },
     setWorking: (n) => (counts.working = n),
     working: () => counts.working,
     link,

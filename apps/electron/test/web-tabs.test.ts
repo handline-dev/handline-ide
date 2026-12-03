@@ -48,7 +48,10 @@ function setup() {
   const tabs = new WebTabs(ORIGIN, {
     page: (id) => (id === 3 ? page : null),
     endpoints: {
-      serve: async () => (served.push('serve'), 'http://127.0.0.1:4100/tok'),
+      serve: async () => {
+        served.push('serve');
+        return 'http://127.0.0.1:4100/tok';
+      },
       drop: () => void served.push('drop'),
       acting: () => agentActs.on,
     },

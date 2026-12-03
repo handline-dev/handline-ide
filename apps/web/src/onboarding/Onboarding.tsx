@@ -50,7 +50,12 @@ function Body({ ob }: { ob: ReturnType<typeof useOnboarding> }) {
   const nav: Nav = {
     index,
     back: index > 0 ? () => ob.goTo(index - 1) : null,
-    skip: last ? null : () => (id === 'notify' && ob.skipNotify(), ob.goTo(index + 1)),
+    skip: last
+      ? null
+      : () => {
+          if (id === 'notify') ob.skipNotify();
+          ob.goTo(index + 1);
+        },
     next: () => (last ? closeOnboarding() : ob.goTo(index + 1)),
   };
   return (

@@ -173,7 +173,10 @@ export async function readImage(
     offset += chunk.length;
     if (r.done || thumb || !chunk.length) {
       const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-      parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
+      parts.reduce((at, p) => {
+        all.set(p, at);
+        return at + p.length;
+      }, 0);
       return { mime: r.mime, bytes: all, size: r.bytes };
     }
   }
@@ -242,7 +245,11 @@ export function useAttachmentUrl(
   });
   const [removed, setRemoved] = useState(removedIds.has(id));
   useEffect(() => {
-    const f = (gone: string) => gone === id && (setRemoved(true), setState({ read: null, gone: true, failed: false }));
+    const f = (gone: string) => {
+      if (gone !== id) return;
+      setRemoved(true);
+      setState({ read: null, gone: true, failed: false });
+    };
     onRemoved.add(f);
     return () => void onRemoved.delete(f);
   }, [id]);

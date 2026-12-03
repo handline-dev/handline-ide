@@ -5,7 +5,10 @@ import { askQuit, guardQuit, quitDetail, quitQuietly, type Ask } from '#src/ask.
 /** An Ask that records what it showed and answers with the button given (and the checkbox). */
 const answer = (response: number, { checkboxChecked = false } = {}) => {
   const shown: Parameters<Ask>[0][] = [];
-  const ask: Ask = async (o) => (shown.push(o), { response, checkboxChecked });
+  const ask: Ask = async (o) => {
+    shown.push(o);
+    return { response, checkboxChecked };
+  };
   return { ask, shown };
 };
 
@@ -45,11 +48,17 @@ test('every quit the person starts asks first; Cancel keeps the app; a quit the 
   const quits: string[] = [];
   const app = {
     on: (_: 'before-quit', f: typeof handler) => void (handler = f),
-    quit: () => (quits.push('quit'), handler!({ preventDefault: () => quits.push('prevented') })),
+    quit: () => {
+      quits.push('quit');
+      return handler!({ preventDefault: () => quits.push('prevented') });
+    },
   };
   let reply = false;
   let asked = 0;
-  guardQuit(app, async () => (asked++, reply));
+  guardQuit(app, async () => {
+    asked++;
+    return reply;
+  });
   app.quit(); // Cmd-Q: asked, Cancel
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(quits.splice(0), ['quit', 'prevented']);

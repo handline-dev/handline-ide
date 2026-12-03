@@ -23,14 +23,24 @@ const script = (name: string, edit: Edit) => {
   editors.set(p, edit);
   return p;
 };
-const appendLine = (line: string) => async (f: string) => (fs.appendFileSync(f, `${line}\n`), 0);
+const appendLine = (line: string) => async (f: string) => {
+  fs.appendFileSync(f, `${line}\n`);
+  return 0;
+};
 const appends = script('appends', appendLine('added'));
 const quick = script('quick', async () => 0);
 const fails = script('fails', async () => 1);
 const slow = path.join(bin, 'slow');
 fs.writeFileSync(slow, '#!/bin/sh\nsleep 30\n', { mode: 0o755 });
-const symlinks = script('symlinks', async (f) => (fs.rmSync(f), fs.symlinkSync('/etc/hosts', f), 0));
-const big = script('big', async (f) => (fs.appendFileSync(f, 'a'.repeat(300000)), 0));
+const symlinks = script('symlinks', async (f) => {
+  fs.rmSync(f);
+  fs.symlinkSync('/etc/hosts', f);
+  return 0;
+});
+const big = script('big', async (f) => {
+  fs.appendFileSync(f, 'a'.repeat(300000));
+  return 0;
+});
 const spaced = script('my editor', appendLine('spaced'));
 let pids = 1000;
 const fakeSpawn = ((file: string, args: string[]) => {
@@ -155,9 +165,15 @@ test('a cancel with no editor open does nothing, so the next compose is not canc
 
 test('a cancel while the compose is still being set up stops the editor from starting', async () => {
   let started = false;
-  const touch = script('touch-marker', async () => ((started = true), 0));
+  const touch = script('touch-marker', async () => {
+    started = true;
+    return 0;
+  });
   const c = new Composer(ORIGIN, {
-    env: async () => (await new Promise((r) => setTimeout(r, 150)), { VISUAL: touch, PATH: '' }),
+    env: async () => {
+      await new Promise((r) => setTimeout(r, 150));
+      return { VISUAL: touch, PATH: '' };
+    },
     tmp,
     spawn: fakeSpawn,
   });

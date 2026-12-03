@@ -5,7 +5,10 @@ import { applyOpenAtLogin, openedAtLogin, workingOf, type LoginItems } from '#sr
 const items = (got: { openAtLogin: boolean; wasOpenedAtLogin?: boolean }) => {
   const set: boolean[] = [];
   const app: LoginItems = {
-    setLoginItemSettings: (s) => (set.push(s.openAtLogin), (got.openAtLogin = s.openAtLogin)),
+    setLoginItemSettings: (s) => {
+      set.push(s.openAtLogin);
+      return (got.openAtLogin = s.openAtLogin);
+    },
     getLoginItemSettings: () => got,
   };
   return { app, set };

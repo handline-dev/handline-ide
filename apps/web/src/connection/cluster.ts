@@ -108,7 +108,10 @@ export class Machines {
     this.k = keptFor(store, url);
   }
   get = (): Kept => this.k;
-  subscribe = (f: () => void): (() => void) => (this.listeners.add(f), () => void this.listeners.delete(f));
+  subscribe = (f: () => void): (() => void) => {
+    this.listeners.add(f);
+    return () => void this.listeners.delete(f);
+  };
   private set(k: Kept): void {
     this.k = k;
     keep(this.store, this.url, k);

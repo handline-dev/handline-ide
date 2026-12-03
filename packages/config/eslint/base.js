@@ -29,6 +29,7 @@ export const base = (dir) => [
       'max-lines-per-function': ['error', { max: limits.functionLines, IIFEs: true, ...skip }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true }],
       'max-depth': ['error', limits.depth],
+      'no-sequences': ['error', { allowInParentheses: false }],
       '@typescript-eslint/no-floating-promises': [
         'error',
         { allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['test', 'describe', 'it'] }] },

@@ -77,7 +77,11 @@ test('a dropped connection says hello with the key again before anything else is
   await client.start();
   drop();
   await new Promise<void>((ok) => {
-    const t = setInterval(() => roles.length >= 2 && client.state === 'open' && (clearInterval(t), ok()), 5);
+    const t = setInterval(() => {
+      if (roles.length < 2 || client.state !== 'open') return;
+      clearInterval(t);
+      ok();
+    }, 5);
   });
   client.close();
   assert.deepEqual(roles, ['owner', 'owner']);

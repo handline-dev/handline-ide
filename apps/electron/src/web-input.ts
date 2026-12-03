@@ -157,7 +157,8 @@ export async function sendScreenInput(page: KeyPage, ev: ScreenInput, held?: str
         modifiers: ev.modifiers,
       });
     case 'wheel': // DevTools' wheel delta is how far the page scrolls; Electron's is the wheel's turn, the other way
-      return (page.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -(ev.dx ?? 0), deltaY: -(ev.dy ?? 0), modifiers }), true);
+      page.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -(ev.dx ?? 0), deltaY: -(ev.dy ?? 0), modifiers });
+      return true;
     case 'key': {
       const down = ev.action === 'down';
       const type = down ? (ev.text ? 'keyDown' : 'rawKeyDown') : 'keyUp';

@@ -134,7 +134,10 @@ export class FakeDaemon {
     };
     this.conns.add(conn);
     transport.onmessage = (m) => this.onMessage(conn, m);
-    transport.onclose = () => void (this.conns.delete(conn), this.script.gone(conn.attached));
+    transport.onclose = () => {
+      this.conns.delete(conn);
+      this.script.gone(conn.attached);
+    };
   }
 
   /** A connection through the network listener's door on that IP (the pick's, Tailscale, by default): anonymous until hello carries a

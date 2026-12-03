@@ -82,7 +82,10 @@ test("the shell's own connection is this Mac's daemon with the founder's key, an
       local: async () => local,
       key: () => 'founder-key',
       founder: true,
-      remote: (j) => async () => (asked.push(j.master.host), remote),
+      remote: (j) => async () => {
+        asked.push(j.master.host);
+        return remote;
+      },
     });
   const master = runnerHome(null);
   const c = own(master);

@@ -159,25 +159,30 @@ export class FakeAccounts {
       case 'accounts.list':
         return this.list();
       case 'account.set':
-        return (this.set(p), accepted('Saved.'));
+        this.set(p);
+        return accepted('Saved.');
       case 'account.add':
         return this.register(p, accepted);
       case 'account.login':
         return this.startLogin(p, accepted);
       case 'account.login_code':
-        return (this.giveCode(p), accepted('Code sent.'));
+        this.giveCode(p);
+        return accepted('Code sent.');
       case 'accounts.discover':
         return { found: this.found.map((f) => ({ ...f })) };
       case 'account.adopt':
         return this.adopt(p, accepted);
       case 'account.login_cancel':
-        return (this.cancelLogin(p), accepted('Cancelled.'));
+        this.cancelLogin(p);
+        return accepted('Cancelled.');
       case 'account.remove':
         return this.remove(p, accepted);
       case 'account.wake':
-        return (this.wake(p), accepted('Woke.'));
+        this.wake(p);
+        return accepted('Woke.');
       case 'account.read_usage':
-        return (this.readUsage(p), accepted('Usage is read at the next tick.'));
+        this.readUsage(p);
+        return accepted('Usage is read at the next tick.');
       default:
         throw new Failure('refused', `the fake daemon does not serve ${method}`, { reason: 'unsupported', gate: 'unsupported' });
     }

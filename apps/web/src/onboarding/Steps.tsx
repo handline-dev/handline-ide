@@ -165,7 +165,13 @@ export function NotifyStep() {
   const primary = on
     ? { label: 'Continue', onClick: nav.next }
     : ob.notify === 'denied'
-      ? { label: 'Continue', onClick: () => (ob.skipNotify(), nav.next()) }
+      ? {
+          label: 'Continue',
+          onClick: () => {
+            ob.skipNotify();
+            nav.next();
+          },
+        }
       : {
           label: (
             <>
@@ -232,7 +238,10 @@ export function ProjectStep() {
       primary={{
         label: sel ? `Add ${sel.name}` : 'Pick a folder',
         disabled: !sel,
-        onClick: () => (setPicked(sel), nav.next()),
+        onClick: () => {
+          setPicked(sel);
+          nav.next();
+        },
       }}
     >
       {recent.isPending && <Spinner size={16} className="text-muted" />}

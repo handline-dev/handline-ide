@@ -53,7 +53,11 @@ export function useImageDrafts({
     const { src } = l;
     patch(key, { progress: 0, error: undefined });
     upload(src.blob, src.name, src.mime, (sent, total) => patch(key, { progress: sent / total }), l).then(
-      (attachment) => !l.aborted && (rememberAttachment(attachment), patch(key, { attachment, progress: 1 })),
+      (attachment) => {
+        if (l.aborted) return;
+        rememberAttachment(attachment);
+        patch(key, { attachment, progress: 1 });
+      },
       (e) => !l.aborted && patch(key, { error: why(e) }),
     );
   };
@@ -64,8 +68,14 @@ export function useImageDrafts({
     const keys: number[] = [];
     for (const src of sources) {
       const why = (anyFile ? whyNotFile : whyNotImage)({ type: src.mime, size: src.blob.size, name: src.name });
-      if (why) return (held.set({ problem: why }), keys);
-      if (live.size >= max) return (held.set({ problem: `At most ${max} ${anyFile ? 'files' : 'images'} to a message` }), keys);
+      if (why) {
+        held.set({ problem: why });
+        return keys;
+      }
+      if (live.size >= max) {
+        held.set({ problem: `At most ${max} ${anyFile ? 'files' : 'images'} to a message` });
+        return keys;
+      }
       const key = nextKey++;
       keys.push(key);
       live.set(key, { aborted: false, src });

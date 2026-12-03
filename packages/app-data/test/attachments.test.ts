@@ -196,10 +196,10 @@ describe('holdOriginal', () => {
 describe('readImage', () => {
   it('reads a file of a folder by its path, and a plain attachment with no path', async () => {
     const calls: Record<string, unknown>[] = [];
-    const call = async (_m: string, p: Record<string, unknown>) => (
-      calls.push(p),
-      { mime: 'image/png', bytes: 1, offset: 0, data: btoa('x'), done: true }
-    );
+    const call = async (_m: string, p: Record<string, unknown>) => {
+      calls.push(p);
+      return { mime: 'image/png', bytes: 1, offset: 0, data: btoa('x'), done: true };
+    };
     await readImage(call, folderFileId('0123456789abcdef', 'shots/a b.png'), { thumb: true });
     await readImage(call, '0123456789abcdef', { thumb: true });
     expect(calls).toEqual([

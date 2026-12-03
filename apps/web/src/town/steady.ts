@@ -76,7 +76,15 @@ export function steadyOf() {
     all.forEach((l) => l());
   };
   const stop = () => clearTimeout(timer);
-  return { get: () => held, subscribe: (l: () => void) => (all.add(l), () => void all.delete(l)), see, stop };
+  return {
+    get: () => held,
+    subscribe: (l: () => void) => {
+      all.add(l);
+      return () => void all.delete(l);
+    },
+    see,
+    stop,
+  };
 }
 
 /** `house` with each person shown as held: a move waits SETTLE_MS, so a moment's state moves nobody. */

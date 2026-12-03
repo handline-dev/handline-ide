@@ -56,7 +56,10 @@ export function AgentStep() {
                 key={c.title}
                 type="button"
                 aria-pressed={!own.trim() && card === i}
-                onClick={() => (setCard(i), setOwn(''))}
+                onClick={() => {
+                  setCard(i);
+                  setOwn('');
+                }}
                 className={`flex items-start gap-2.5 rounded-md border p-3 text-left ${!own.trim() && card === i ? 'border-accent' : 'border-border hover:bg-hover/30'}`}
               >
                 <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
@@ -96,7 +99,16 @@ export function AgentStep() {
       )}
       {!!create.error && <p className="text-xs text-danger">{why(create.error)}</p>}
       {startFailed && !operation && <p className="text-xs text-danger">The agent did not start. Try again.</p>}
-      {operation && <Starting operation={operation} task={task} onFailed={() => (setOperation(null), setStartFailed(true))} />}
+      {operation && (
+        <Starting
+          operation={operation}
+          task={task}
+          onFailed={() => {
+            setOperation(null);
+            setStartFailed(true);
+          }}
+        />
+      )}
     </StepView>
   );
 }

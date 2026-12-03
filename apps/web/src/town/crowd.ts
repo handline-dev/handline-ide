@@ -114,7 +114,15 @@ export function crowdOf(): Crowd {
     last = performance.now();
     frame = requestAnimationFrame(tick);
   };
-  return { get: () => movers, subscribe: (l) => (all.add(l), () => void all.delete(l)), place, stage: () => stage };
+  return {
+    get: () => movers,
+    subscribe: (l) => {
+      all.add(l);
+      return () => void all.delete(l);
+    },
+    place,
+    stage: () => stage,
+  };
 }
 
 /** An office's crowd, kept while the office is shown. */

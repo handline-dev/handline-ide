@@ -66,7 +66,11 @@ export function useSuggest(draft: string, setDraft: (v: string) => void, command
               hint: c.hint,
               icon: c.icon ?? <ChevronRight size={14} />,
               // One that takes something waits for it in the box; one that does not runs now.
-              pick: () => (c.takes ? setDraft(`/${c.name} `) : (setDraft(''), c.run(''))),
+              pick: () => {
+                if (c.takes) return setDraft(`/${c.name} `);
+                setDraft('');
+                c.run('');
+              },
             }))
         : [];
   // Escape closes it for this text only: any change to the text (erasing included) opens it again.

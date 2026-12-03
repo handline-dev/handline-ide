@@ -47,7 +47,10 @@ export function ClusterButton({
       <div className="flex w-72 flex-col gap-0.5">
         <button
           type="button"
-          onClick={() => (setOpen(false), openSettings({ section: 'devices', device: MASTER }))}
+          onClick={() => {
+            setOpen(false);
+            openSettings({ section: 'devices', device: MASTER });
+          }}
           className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-hover/30"
         >
           <OwnName />

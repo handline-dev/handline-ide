@@ -275,9 +275,19 @@ export class Clusters {
 /** The link to the master opens, or its next connect fails. */
 function opened(l: Live): Promise<void> {
   return new Promise((ok, fail) => {
-    const done = () => (off(), l.failed.delete(no));
-    const off = l.link.onState((s) => void (s === 'open' && (done(), ok())));
-    const no = (e: unknown) => (done(), fail(new Error(`the master did not answer: ${e instanceof Error ? e.message : String(e)}`)));
+    const done = () => {
+      off();
+      l.failed.delete(no);
+    };
+    const off = l.link.onState((s) => {
+      if (s !== 'open') return;
+      done();
+      ok();
+    });
+    const no = (e: unknown) => {
+      done();
+      return fail(new Error(`the master did not answer: ${e instanceof Error ? e.message : String(e)}`));
+    };
     l.failed.add(no);
   });
 }

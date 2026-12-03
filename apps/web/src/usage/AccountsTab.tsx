@@ -192,7 +192,10 @@ function Card({
             {...keep}
             aria-expanded={open}
             aria-label={`${open ? 'Close' : 'Open'} ${a.label}`}
-            onClick={(e) => (e.stopPropagation(), toggle())}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggle();
+            }}
             className="shrink-0 text-muted"
           >
             <ChevronRight size={16} className={`transition-transform ${open ? 'rotate-90' : ''}`} />

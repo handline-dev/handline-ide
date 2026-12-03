@@ -34,7 +34,11 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
       setDone(r.ok ? { name: r.name } : { name: '', warning: r.message });
       setStep(2);
     });
-  const next = () => void (link.trim() && (call.reset(), setStep(1)));
+  const next = () => {
+    if (!link.trim()) return;
+    call.reset();
+    setStep(1);
+  };
   return (
     <StepModal
       title="Join with a link"
@@ -45,7 +49,13 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
       steps={[
         {
           body: (
-            <form onSubmit={(e) => (e.preventDefault(), next())} className="pb-1">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                next();
+              }}
+              className="pb-1"
+            >
               <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} aria-label="Link" placeholder="Link" />
             </form>
           ),
@@ -70,7 +80,14 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
               )}
             </div>
           ),
-          back: { label: 'Back', onClick: () => (call.reset(), setStep(0)), disabled: call.busy },
+          back: {
+            label: 'Back',
+            onClick: () => {
+              call.reset();
+              setStep(0);
+            },
+            disabled: call.busy,
+          },
           next: { label: 'Join', onClick: join, disabled: !how, busy: call.busy },
         },
         {

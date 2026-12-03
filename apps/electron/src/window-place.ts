@@ -30,6 +30,9 @@ export function keepPlace(w: BrowserWindow): void {
   };
   for (const e of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'] as const)
     (w as NodeJS.EventEmitter).on(e, later);
-  w.on('close', () => (clearTimeout(timer), save()));
+  w.on('close', () => {
+    clearTimeout(timer);
+    save();
+  });
   w.webContents.on('did-navigate-in-page', (_e, url) => writeRoute(file('route.txt'), new URL(url).hash));
 }

@@ -276,8 +276,14 @@ test('update channel: read and picked only from the window, one of the three, an
 test('settings: only get and set with checked arguments reach the daemon, and only from the window', async () => {
   const calls: unknown[][] = [];
   const s = new Settings(ORIGIN, {
-    get: async (agent) => (calls.push(['get', agent]), { values: {} } as never),
-    set: async (changes, agent) => (calls.push(['set', changes, agent]), { accepted: true } as never),
+    get: async (agent) => {
+      calls.push(['get', agent]);
+      return { values: {} } as never;
+    },
+    set: async (changes, agent) => {
+      calls.push(['set', changes, agent]);
+      return { accepted: true } as never;
+    },
   });
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
   assert.equal((await s.get(evil, {})).ok, false);
@@ -337,7 +343,13 @@ test('the page sees and links the carried hl only from the window, and a refusal
 
 test('settings: the status bar resource area keys reach the daemon', async () => {
   const sent: unknown[] = [];
-  const s = new Settings(ORIGIN, { get: async () => ({}) as never, set: async (c) => (sent.push(c), { accepted: true } as never) });
+  const s = new Settings(ORIGIN, {
+    get: async () => ({}) as never,
+    set: async (c) => {
+      sent.push(c);
+      return { accepted: true } as never;
+    },
+  });
   const changes = { keep_awake: 'on', load_per_core_pct: 200, ram_free_min_pct: 5 };
   for (const [k, v] of Object.entries(changes)) assert.equal((await s.set(top, { changes: { [k]: v } })).ok, true, k);
   assert.deepEqual(

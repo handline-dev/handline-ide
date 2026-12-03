@@ -69,7 +69,14 @@ export function popsOf(clock: () => number = Date.now): Pops {
     state = people ? popped(state, people, clock()) : { people: null, pops: [] };
     look();
   };
-  return { get: () => shown, subscribe: (l) => (all.add(l), () => void all.delete(l)), see };
+  return {
+    get: () => shown,
+    subscribe: (l) => {
+      all.add(l);
+      return () => void all.delete(l);
+    },
+    see,
+  };
 }
 
 /** The bubbles to draw over `people` now, as their work changes while this is on screen. */

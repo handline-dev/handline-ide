@@ -9,7 +9,10 @@ export type LaterAt = { until: string } | { after_task: number };
 export const laterKey = (p: PendingRequest): string | null =>
   p.source && p.id && p.source !== 'prompt' && p.source !== 'proposal' ? `${p.source}:${p.id}` : null;
 
-const at = (d: Date, hour: number): Date => (d.setHours(hour, 0, 0, 0), d);
+const at = (d: Date, hour: number): Date => {
+  d.setHours(hour, 0, 0, 0);
+  return d;
+};
 
 /** Tomorrow 09:00 from `now`, as an ISO time. */
 export function tomorrowAt9(now: number): string {

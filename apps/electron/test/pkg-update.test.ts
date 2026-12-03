@@ -36,15 +36,28 @@ function rigPorts(o: Rig = {}, calls: string[] = []): PkgPorts {
   return {
     current: () => o.current ?? '0.1.41',
     arch: () => o.arch ?? 'arm64',
-    text: async (url) => (calls.push(`text ${url}`), YML),
-    download: async (url, progress) => (calls.push(`download ${url}`), progress(0.5), '/tmp/x.zip'),
+    text: async (url) => {
+      calls.push(`text ${url}`);
+      return YML;
+    },
+    download: async (url, progress) => {
+      calls.push(`download ${url}`);
+      progress(0.5);
+      return '/tmp/x.zip';
+    },
     discard: (zip) => void calls.push(`discard ${zip}`),
     sha512: async () => o.sum ?? 'ZZZ==',
-    stage: async () => (calls.push('stage'), '/stage/Handline.app'),
+    stage: async () => {
+      calls.push('stage');
+      return '/stage/Handline.app';
+    },
     idle: async () => o.idle ?? true,
     swapAndRestart: async (s) => void calls.push(`swap ${s}`),
     misplaced: () => o.misplaced ?? false,
-    move: () => (calls.push('move'), o.moves ?? true),
+    move: () => {
+      calls.push('move');
+      return o.moves ?? true;
+    },
   };
 }
 
@@ -163,12 +176,21 @@ test('the button pressed twice installs once; after a failure Try again installs
   let release: () => void = () => undefined;
   let fail = true;
   const timers: (() => void)[] = [];
-  const flow = new UpdateFlow(Date.now, (fn) => (timers.push(fn), () => undefined));
+  const flow = new UpdateFlow(Date.now, (fn) => {
+    timers.push(fn);
+    return () => undefined;
+  });
   const downloads: string[] = [];
   const ports = {
     ...rigPorts(),
-    download: async (url: string) => (downloads.push(url), '/tmp/x.zip'),
-    swapAndRestart: (s: string) => (swaps.push(s), new Promise<void>((res, rej) => (release = fail ? () => rej(new Error('no')) : res))),
+    download: async (url: string) => {
+      downloads.push(url);
+      return '/tmp/x.zip';
+    },
+    swapAndRestart: (s: string) => {
+      swaps.push(s);
+      return new Promise<void>((res, rej) => (release = fail ? () => rej(new Error('no')) : res));
+    },
   };
   const u = new SelfUpdater(ports, flow, () => ({ base: 'https://example.org/dl', switched: false }));
   await u.check();
@@ -203,8 +225,14 @@ test('a press while a check reads the release is not covered by that check’s o
   const ports: PkgPorts = {
     ...rigPorts(),
     text: async () => `version: ${version}\npath: Handline-${version}-mac.zip\nsha512: ZZZ==\n`,
-    idle: async () => (await gate, true),
-    swapAndRestart: () => (swaps.push('swap'), new Promise<void>(() => undefined)),
+    idle: async () => {
+      await gate;
+      return true;
+    },
+    swapAndRestart: () => {
+      swaps.push('swap');
+      return new Promise<void>(() => undefined);
+    },
   };
   const flow = new UpdateFlow();
   const u = new SelfUpdater(ports, flow, () => ({ base: 'https://e.org', switched: false }));
@@ -277,7 +305,11 @@ test(
     const zip = path.join(dir, 'Handline-0.1.1-universal-mac.zip');
     execFileSync('ditto', ['-ck', '--keepParent', path.join(dir, 'src', 'Handline.app'), zip]);
     const server = http.createServer((req, res) => {
-      if (req.url === '/stall') return void (res.writeHead(200, { 'content-length': 100 }), res.write('x'));
+      if (req.url === '/stall') {
+        res.writeHead(200, { 'content-length': 100 });
+        res.write('x');
+        return;
+      }
       if (req.url !== '/z.zip') return void res.writeHead(404).end();
       res.writeHead(200, { 'content-length': fs.statSync(zip).size });
       fs.createReadStream(zip).pipe(res);

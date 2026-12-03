@@ -125,7 +125,10 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
 const clone = <T,>(x: T): T => structuredClone(x);
 function deferred() {
   let reject!: (e: unknown) => void, resolve!: (v: unknown) => void;
-  const promise = new Promise((res, rej) => ((resolve = res), (reject = rej)));
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    return (reject = rej);
+  });
   return { promise, resolve, reject };
 }
 
@@ -215,7 +218,10 @@ describe('writes', () => {
     let answered = false;
     const obs = new QueryObserver(qc, {
       queryKey: qk.agent(D, 'a'),
-      queryFn: () => (reads.push(answered), new Promise(() => {})),
+      queryFn: () => {
+        reads.push(answered);
+        return new Promise(() => {});
+      },
       initialData: { name: 'a', settings: { model: 'sonnet' } },
       staleTime: Infinity,
     });

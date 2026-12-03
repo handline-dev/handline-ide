@@ -82,7 +82,10 @@ function Frame() {
   const kept = picked ?? saved;
   const section = isSection(kept) ? kept : 'onboarding';
   const onboarding = useOnboarding();
-  const setSection = (s: Section) => (pick(s), save(s));
+  const setSection = (s: Section) => {
+    pick(s);
+    save(s);
+  };
   // With several clusters, whose settings show; a cluster left meanwhile goes back to this Mac's.
   const joined = useJoined();
   const [chosen, setCluster] = useState(to.cluster ?? '');

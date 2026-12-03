@@ -197,7 +197,8 @@ export class FakeAdmin {
         return this.overrides.read(this.settings(), p.agent);
       case 'settings.set':
         // With `agent`, that agent's own value.
-        return (this.overrides.set(p.agent, p.changes) || this.set((p.changes ?? {}) as SettingsChanges), accepted('Saved.'));
+        if (!this.overrides.set(p.agent, p.changes)) this.set((p.changes ?? {}) as SettingsChanges);
+        return accepted('Saved.');
       case 'lease.get':
         return this.leases();
       case 'run.list':
@@ -255,7 +256,8 @@ export class FakeAdmin {
       case 'devices.list':
         return { devices: this.devices.map((d) => ({ ...d })) };
       case 'answer.add':
-        return (this.add(p), accepted('Added.'));
+        this.add(p);
+        return accepted('Added.');
       case 'daemon.pause':
         this.paused = { since: this.now(), until: null, machine: { id: 'm-fake', name: 'mac' } };
         return accepted('Paused.');
@@ -309,7 +311,8 @@ export class FakeAdmin {
       case 'device.revoke':
         if (!this.devices.some((d) => d.id === p.device)) throw badRequest('no such device', 'device');
         this.pairing.forget(p.device);
-        return ((this.devices = this.devices.filter((d) => d.id !== p.device)), accepted('Revoked.'));
+        this.devices = this.devices.filter((d) => d.id !== p.device);
+        return accepted('Revoked.');
       default:
         throw new Failure('refused', `the fake daemon does not serve ${method}`, { reason: 'unsupported', gate: 'unsupported' });
     }

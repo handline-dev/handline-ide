@@ -8,7 +8,13 @@ const window: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
 
 test('the idle close and machine limit changes the Settings page writes pass the shell bridge', async () => {
   const sent: unknown[] = [];
-  const s = new Settings(ORIGIN, { get: async () => ({}) as never, set: async (c) => (sent.push(c), { accepted: true } as never) });
+  const s = new Settings(ORIGIN, {
+    get: async () => ({}) as never,
+    set: async (c) => {
+      sent.push(c);
+      return { accepted: true } as never;
+    },
+  });
   const changes: PageSettings[] = [
     { park_timeout_s: 0 },
     ...(['host_active_cap', 'load_per_core_pct', 'ram_free_min_pct'] as const).map((k) => ({ [k]: null }) as PageSettings),

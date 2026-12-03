@@ -86,7 +86,10 @@ function world() {
         },
         close: () => void (l.state = 'closed'),
         call: (async (method: string, params: unknown) => void l.calls.push([method, params])) as MasterLink['call'],
-        onState: (f: (s: ConnectionState) => void) => (fns.push(f), () => undefined),
+        onState: (f: (s: ConnectionState) => void) => {
+          fns.push(f);
+          return () => undefined;
+        },
         set: (s: ConnectionState) => {
           l.state = s;
           if (s === 'open') l.hello = { capabilities: { cluster_name: 'Blue Harbor' } } as unknown as MasterLink['hello'];
@@ -221,7 +224,10 @@ test('a revoke that ends the connection before it answers does not hold Leave up
   const l = w.links[0]!;
   let fail: (e: Error) => void = () => undefined;
   const close = l.close;
-  l.close = () => (close(), fail(new Error('client closed')));
+  l.close = () => {
+    close();
+    return fail(new Error('client closed'));
+  };
   l.call = (async (method: string) => {
     if (method !== 'device.revoke') return;
     // The master drops this device's connection with the revoke; the client keeps the call for a reconnect.

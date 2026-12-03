@@ -180,7 +180,10 @@ export function latestOf(clamp: (stop: number) => number, draw: (stop: number) =
   return {
     shown: (stop: number) => (kept ??= { stop: clamp(stop), drawn: draw(clamp(stop)) }).drawn,
     go,
-    subscribe: (listen: () => void) => (heard.add(listen), () => void heard.delete(listen)),
+    subscribe: (listen: () => void) => {
+      heard.add(listen);
+      return () => void heard.delete(listen);
+    },
     stop: () => void (gone = true),
   };
 }

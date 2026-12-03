@@ -38,7 +38,10 @@ const mount = async () => {
   const r = (root = createRoot(el));
   await act(async () => r.render(<AgentsTab />));
 };
-afterEach(() => (mutate.mockClear(), act(() => root?.unmount())));
+afterEach(() => {
+  mutate.mockClear();
+  return act(() => root?.unmount());
+});
 const pick = (label: string) => el.querySelector(`[aria-label="${label}"]`) as HTMLSelectElement & HTMLInputElement;
 const change = async (t: HTMLSelectElement | HTMLInputElement, v: string, proto: object) =>
   act(async () => {

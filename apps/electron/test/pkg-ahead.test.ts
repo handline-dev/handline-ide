@@ -33,10 +33,16 @@ function rig(o: { on?: boolean; idle?: boolean; held?: boolean; misplaced?: bool
     },
     sha512: async () => (s.badSum ? 'other' : 'sum'),
     discard: (zip) => void calls.push(`discard ${zip}`),
-    stage: async (zip) => (calls.push(`stage ${zip}`), `staged ${zip}`),
+    stage: async (zip) => {
+      calls.push(`stage ${zip}`);
+      return `staged ${zip}`;
+    },
     idle: async () => s.idle,
     misplaced: () => s.misplaced,
-    move: () => (calls.push('move'), true),
+    move: () => {
+      calls.push('move');
+      return true;
+    },
     swapAndRestart: async (staged) => {
       calls.push(`swap ${staged}`);
       if (s.swapFails) throw new Error('no');

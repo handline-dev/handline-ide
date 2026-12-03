@@ -40,7 +40,8 @@ export class FakeInbox {
       case 'inbox.get':
         return this.get(p.id);
       case 'inbox.mark_read':
-        return (this.markRead(p), accepted('Marked read.'));
+        this.markRead(p);
+        return accepted('Marked read.');
       default:
         throw refused('unsupported', `the fake daemon does not serve ${method}`);
     }

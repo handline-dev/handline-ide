@@ -314,10 +314,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
     setAnchor(id);
     setPicked((s) => {
       const n = new Set(s);
-      for (const k of span.keys) {
-        if (span.on) n.add(k);
-        else n.delete(k);
-      }
+      for (const k of span.keys) n[span.on ? 'add' : 'delete'](k);
       return n;
     });
   };
@@ -330,7 +327,10 @@ export function DevicesTab({ open: start }: { open?: string }) {
           q={q}
           picked={picked.has(r.id)}
           pick={(on, shift) => pick(r.id, on, shift)}
-          open={() => (setPicked(new Set()), setOpen(r.id))}
+          open={() => {
+            setPicked(new Set());
+            setOpen(r.id);
+          }}
         />
       ))}
     </div>

@@ -167,7 +167,10 @@ for (const step of ['swap', 'relaunch'] as const) {
       calls.push(name);
     };
     const f = new Follower({
-      run: async (file, args) => (ran.push(`${file} ${args[0]}`), args[0] === 'diff' ? 'go/x.go' : 'aaa1111'),
+      run: async (file, args) => {
+        ran.push(`${file} ${args[0]}`);
+        return args[0] === 'diff' ? 'go/x.go' : 'aaa1111';
+      },
       peek: async () => ({ sha: 'bbb2222', title: 't' }),
       clearNext: () => calls.push('clear'),
       swapNext: at('swap'),
@@ -270,7 +273,10 @@ async function watchDelivers(dir: string): Promise<boolean> {
 test('watchMain calls back once per pause for main, main.lock, packed-refs or an unnamed event, and never for another branch', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const listeners = new Map<string, (event: string, name: string | null) => void>();
-  const watch: Watch = (dir, f) => (listeners.set(dir, f), { on: () => undefined, close: () => undefined });
+  const watch: Watch = (dir, f) => {
+    listeners.set(dir, f);
+    return { on: () => undefined, close: () => undefined };
+  };
   const refs = path.join('/git', 'refs', 'remotes', 'origin');
   let n = 0;
   const stop = watchMain('/git', () => n++, assert.fail, { pause: 50, watch });

@@ -31,7 +31,11 @@ function takeMessage(pages: Pages<MsgPage>, m: ChatMessage, me: string): Pages<M
     let swapped = false;
     return mapPages(pages, (p) => ({
       ...p,
-      messages: p.messages.flatMap((x) => (!swapped && mine(x) ? ((swapped = true), [m]) : [x])),
+      messages: p.messages.flatMap((x) => {
+        if (swapped || !mine(x)) return [x];
+        swapped = true;
+        return [m];
+      }),
     }));
   }
   return mapPages(pages, (p, i) => (i === 0 ? { ...p, messages: [m, ...p.messages] } : p));

@@ -330,7 +330,10 @@ if (!app.requestSingleInstanceLock({ background })) {
   app.on('second-instance', (_e, _argv, _cwd, data) => (data as { background?: boolean } | undefined)?.background || show());
   // A pairing link the app is opened with (the link page's Open in the Handline app); only the built app claims handline://.
   const links = new OpenLinks();
-  app.on('open-url', (e, url) => (e.preventDefault(), links.add(url)));
+  app.on('open-url', (e, url) => {
+    e.preventDefault();
+    links.add(url);
+  });
   if (app.isPackaged) app.setAsDefaultProtocolClient('handline');
   if (background) app.setActivationPolicy('accessory'); // no dock icon, and the app never becomes the active one
   void app.whenReady().then(async () => {

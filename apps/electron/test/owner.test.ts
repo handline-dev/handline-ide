@@ -56,9 +56,15 @@ function rig(
     }
   };
   const owner = new Owner({
-    socketUp: async () => (settle(), w.pid !== null && w.answers),
+    socketUp: async () => {
+      settle();
+      return w.pid !== null && w.answers;
+    },
     daemonBuild: async () => (w.answers ? w.build : null),
-    holder: async () => (settle(), w.pid),
+    holder: async () => {
+      settle();
+      return w.pid;
+    },
     stopPid: (pid) => {
       stopped.push(pid);
       w.stoppedAt = clock.now;

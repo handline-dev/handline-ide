@@ -53,7 +53,10 @@ export function AccountFacts({
               label={`Rename ${a.label}`}
               size="sm"
               className="opacity-0 group-hover/account:opacity-100 focus-visible:opacity-100"
-              onClick={(e) => (e.stopPropagation(), onRename())}
+              onClick={(e) => {
+                e.stopPropagation();
+                onRename();
+              }}
             >
               <Pencil size={12} />
             </IconButton>

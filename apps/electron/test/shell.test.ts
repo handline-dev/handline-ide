@@ -384,7 +384,10 @@ test('a burst of agents and tasks events refreshes the badge once, after the bur
     onGap: () => () => {},
     onState: () => () => {},
     subscribe: async () => undefined,
-    call: async (m: string) => (m === 'inbox.list' && calls++, lists(1, m)),
+    call: async (m: string) => {
+      if (m === 'inbox.list') calls++;
+      return lists(1, m);
+    },
   } as unknown as Feed;
   const { log, p } = ports();
   const desk = new Desk(feed, p);

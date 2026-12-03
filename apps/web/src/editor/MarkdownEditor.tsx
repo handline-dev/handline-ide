@@ -224,7 +224,10 @@ export function MarkdownEditor({
             r.text,
             0,
             ME,
-            () => (say('editing'), schedule()),
+            () => {
+              say('editing');
+              schedule();
+            },
             () => void send(),
             !!r.readOnly,
           );
@@ -270,10 +273,29 @@ function editorExtensions(hint: string, version: number, me: string, onEdit: () 
     placeholder(hint),
     EditorView.lineWrapping,
     keymap.of([
-      { key: 'Mod-b', run: (v) => (toggleWrap(v, '**'), true) },
-      { key: 'Mod-i', run: (v) => (toggleWrap(v, '*'), true) },
+      {
+        key: 'Mod-b',
+        run: (v) => {
+          toggleWrap(v, '**');
+          return true;
+        },
+      },
+      {
+        key: 'Mod-i',
+        run: (v) => {
+          toggleWrap(v, '*');
+          return true;
+        },
+      },
       // Saving is automatic; ⌘S sends at once instead of waiting.
-      { key: 'Mod-s', run: () => (onSave(), true), preventDefault: true },
+      {
+        key: 'Mod-s',
+        run: () => {
+          onSave();
+          return true;
+        },
+        preventDefault: true,
+      },
       ...historyKeymap,
       ...defaultKeymap,
       indentWithTab,
@@ -369,7 +391,10 @@ function shared(
         r.text,
         r.version,
         uuid(),
-        () => (say('editing'), schedule()),
+        () => {
+          say('editing');
+          schedule();
+        },
         () => void send(),
       );
       say('saved');

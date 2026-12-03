@@ -34,7 +34,11 @@ function fakeShell() {
   (window as { handline?: unknown }).handline = {
     api: 1,
     updateAct,
-    onUpdate: (cb: (v: ShellUpdate) => void) => (cb(view('idle')), (push = cb), () => {}),
+    onUpdate: (cb: (v: ShellUpdate) => void) => {
+      cb(view('idle'));
+      push = cb;
+      return () => {};
+    },
   };
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);

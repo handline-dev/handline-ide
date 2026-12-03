@@ -119,7 +119,10 @@ describe('the latest drawing', () => {
     const drawn: number[] = [];
     const latest = latestOf(
       (s) => Math.min(s, 5),
-      (s) => (drawn.push(s), { stop: s }) as unknown as Drawn,
+      (s) => {
+        drawn.push(s);
+        return { stop: s } as unknown as Drawn;
+      },
     );
     expect(latest.shown(2)).toEqual({ stop: 2 });
     let heard = 0;

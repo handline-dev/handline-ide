@@ -37,10 +37,22 @@ export function stubClient(reply: Reply = () => ({})) {
       return stub.reply(method, params);
     },
     async subscribe() {},
-    onEvent: (f: (e: WireEvent) => void) => (events.add(f), () => events.delete(f)),
-    onGap: (f: () => void) => (gaps.add(f), () => gaps.delete(f)),
-    onResume: (f: (r: { from: number | undefined }) => void) => (resumes.add(f), () => resumes.delete(f)),
-    onState: (f: (s: string) => void) => (states.add(f), () => states.delete(f)),
+    onEvent: (f: (e: WireEvent) => void) => {
+      events.add(f);
+      return () => events.delete(f);
+    },
+    onGap: (f: () => void) => {
+      gaps.add(f);
+      return () => gaps.delete(f);
+    },
+    onResume: (f: (r: { from: number | undefined }) => void) => {
+      resumes.add(f);
+      return () => resumes.delete(f);
+    },
+    onState: (f: (s: string) => void) => {
+      states.add(f);
+      return () => states.delete(f);
+    },
     close() {},
     emit: (e: Partial<WireEvent> & { type: string; topic: WireEvent['topic'] }) =>
       events.forEach((f) =>

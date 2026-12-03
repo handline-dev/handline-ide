@@ -6,7 +6,10 @@ function image(px: { width: number; height: number }, bytes: string, resized: nu
   return {
     isEmpty: () => bytes === '',
     getSize: () => px,
-    resize: (o) => (resized.push(o.width), image({ width: o.width, height: px.height }, bytes, resized)),
+    resize: (o) => {
+      resized.push(o.width);
+      return image({ width: o.width, height: px.height }, bytes, resized);
+    },
     toJPEG: () => Buffer.from(bytes),
   };
 }
@@ -20,7 +23,10 @@ function setup() {
   const cast = new PageCast(
     {
       isDestroyed: () => false,
-      capturePage: async () => (page.captures++, image({ width: 2000, height: 1000 }, page.picture, resized)),
+      capturePage: async () => {
+        page.captures++;
+        return image({ width: 2000, height: 1000 }, page.picture, resized);
+      },
       beginFrameSubscription: (_dirty, cb) => void (page.painted = cb),
       endFrameSubscription: () => void page.ended++,
     },

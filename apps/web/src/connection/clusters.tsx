@@ -44,7 +44,10 @@ function setHomeAlias(id: string) {
   homeAlias = id;
   for (const f of aliasSubs) f();
 }
-const onAlias = (f: () => void) => (aliasSubs.add(f), () => void aliasSubs.delete(f));
+const onAlias = (f: () => void) => {
+  aliasSubs.add(f);
+  return () => void aliasSubs.delete(f);
+};
 
 /** Keeps a store connected for each joined cluster (its DataProvider keeps its cache current) and gives the list to the tree. */
 export function JoinedClusters({ children }: { children: ReactNode }) {

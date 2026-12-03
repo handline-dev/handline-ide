@@ -32,7 +32,10 @@ export function DaemonProvider(props: {
     const since = Date.now();
     const boot = () =>
       store.start().then(
-        () => (store.setUnreachable(false), store.dismissError()),
+        () => {
+          store.setUnreachable(false);
+          store.dismissError();
+        },
         (e) => {
           if (done) return;
           const fatal = e instanceof RpcError && e.code === 'protocol';
@@ -124,7 +127,10 @@ export function useNearEnd<R extends HTMLElement, S extends HTMLElement>(
         { root: box, rootMargin: `${margin}px` },
       );
       io.observe(el);
-      return () => (clearTimeout(wait), io.disconnect());
+      return () => {
+        clearTimeout(wait);
+        io.disconnect();
+      };
     }
     const target: HTMLElement | Window = box ?? window;
     const onScroll = () => {

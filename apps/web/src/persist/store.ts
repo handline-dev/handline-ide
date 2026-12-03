@@ -5,7 +5,10 @@ export function listeners() {
   const all = new Set<() => void>();
   return {
     emit: () => all.forEach((l) => l()),
-    subscribe: (l: () => void) => (all.add(l), () => void all.delete(l)),
+    subscribe: (l: () => void) => {
+      all.add(l);
+      return () => void all.delete(l);
+    },
     count: () => all.size,
   };
 }

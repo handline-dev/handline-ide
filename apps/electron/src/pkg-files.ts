@@ -12,7 +12,10 @@ export const STALL_MS = 60_000;
 export async function downloadTo(dir: string, url: string, progress: (fraction: number) => void, stallMs = STALL_MS): Promise<string> {
   const abort = new AbortController();
   let timer = setTimeout(() => abort.abort(), stallMs);
-  const alive = () => (clearTimeout(timer), (timer = setTimeout(() => abort.abort(), stallMs)));
+  const alive = () => {
+    clearTimeout(timer);
+    return (timer = setTimeout(() => abort.abort(), stallMs));
+  };
   const file = path.join(dir, `handline-update-${randomUUID()}.zip`);
   try {
     const r = await fetch(url, { signal: abort.signal });

@@ -70,7 +70,10 @@ describe('modal', () => {
           title: 'Rename',
           initial: 'lead',
           submitText: 'Rename',
-          run: (v) => (sent.push(v), new Promise((_, j) => (fail = j))),
+          run: (v) => {
+            sent.push(v);
+            return new Promise((_, j) => (fail = j));
+          },
         })),
     );
     await flush();
@@ -107,7 +110,16 @@ describe('modal', () => {
     const guard = vi.fn(() => new Promise<boolean>((r) => setTimeout(() => r(true), 30)));
     let close!: Modal.Close<string>;
     let p!: Promise<string | undefined>;
-    await act(async () => void (p = m.openModal<string>((c) => ((close = c), (<m.ModalFrame title="T" />)), { canClose: guard })));
+    await act(
+      async () =>
+        void (p = m.openModal<string>(
+          (c) => {
+            close = c;
+            return <m.ModalFrame title="T" />;
+          },
+          { canClose: guard },
+        )),
+    );
     await flush();
     await act(async () => {
       close();

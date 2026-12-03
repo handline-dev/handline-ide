@@ -8,8 +8,18 @@ describe('Esc layers', () => {
     const closed: string[] = [];
     let popViewer = () => {};
     let popNote = () => {};
-    popViewer = pushEscapeLayer({ take: () => (closed.push('viewer'), popViewer()) });
-    popNote = pushEscapeLayer({ take: () => (closed.push('note'), popNote()) });
+    popViewer = pushEscapeLayer({
+      take: () => {
+        closed.push('viewer');
+        return popViewer();
+      },
+    });
+    popNote = pushEscapeLayer({
+      take: () => {
+        closed.push('note');
+        return popNote();
+      },
+    });
     esc();
     expect(closed).toEqual(['note']);
     esc();

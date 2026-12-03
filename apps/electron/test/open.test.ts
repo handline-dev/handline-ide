@@ -32,7 +32,10 @@ function make() {
   const o = new Opener(ORIGIN, {
     home,
     worktreeOf: async (a) => (a === 'handline.x' ? wt : null),
-    open: async (p) => (log.push(`open ${p}`), p.endsWith('refused.md') ? 'no opener' : ''),
+    open: async (p) => {
+      log.push(`open ${p}`);
+      return p.endsWith('refused.md') ? 'no opener' : '';
+    },
     reveal: (p) => void log.push(`reveal ${p}`),
   });
   return { o, log };
@@ -141,7 +144,10 @@ function withGit(
   const o = new Opener(ORIGIN, {
     home,
     worktreeOf: async (a) => (a === 'handline.x' ? wt : null),
-    open: async (p) => (log.push(`open ${p}`), ''),
+    open: async (p) => {
+      log.push(`open ${p}`);
+      return '';
+    },
     reveal: (p) => void log.push(`reveal ${p}`),
     git: {
       hasBranch: async (_c, n) => branches.includes(n),
@@ -150,7 +156,10 @@ function withGit(
       defaultBranch: async () => def,
     },
     openExternal: async (u) => void log.push(`web ${u}`),
-    scratch: async (name, bytes) => (log.push(`copy ${name} ${bytes}`), path.join(root, 'view', name)),
+    scratch: async (name, bytes) => {
+      log.push(`copy ${name} ${bytes}`);
+      return path.join(root, 'view', name);
+    },
   });
   return { o, log };
 }

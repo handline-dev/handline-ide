@@ -52,14 +52,26 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
         info="One path per line, from the project's folder into each new worktree: a file, a folder or a glob, e.g. .env. A file already there is kept."
         error={field === 'copy' && fail ? sentence(fail) : undefined}
       >
-        <textarea rows={3} value={copy} placeholder=".env" onChange={(e) => (setCopy(e.target.value), save.reset())} className={area} />
+        <textarea
+          rows={3}
+          value={copy}
+          placeholder=".env"
+          onChange={(e) => {
+            setCopy(e.target.value);
+            save.reset();
+          }}
+          className={area}
+        />
       </Field>
       <Field label="Setup script" info="Runs in each new worktree." error={field === 'script' && fail ? sentence(fail) : undefined}>
         <textarea
           rows={3}
           value={script}
           placeholder="pnpm install"
-          onChange={(e) => (setScript(e.target.value), save.reset())}
+          onChange={(e) => {
+            setScript(e.target.value);
+            save.reset();
+          }}
           className={area}
         />
       </Field>

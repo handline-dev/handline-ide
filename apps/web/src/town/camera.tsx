@@ -69,7 +69,10 @@ function cameraOf() {
   };
   const aim = () => glide.goal ?? s.level;
   return {
-    subscribe: (l: () => void) => (all.add(l), () => void all.delete(l)),
+    subscribe: (l: () => void) => {
+      all.add(l);
+      return () => void all.delete(l);
+    },
     level: () => s.level,
     /** The picture's top left in the pane, in whole pixels, as "x,y". */
     at: () => s.at,

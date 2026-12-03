@@ -201,7 +201,10 @@ test('a mouse press is the page’s own input, marked as the agent’s while it 
   t.after(() => endpoints.stop());
   const marks: boolean[] = [];
   const send = f.page.sendInputEvent;
-  f.page.sendInputEvent = (e) => (marks.push(endpoints.acting(f.page)), send(e));
+  f.page.sendInputEvent = (e) => {
+    marks.push(endpoints.acting(f.page));
+    return send(e);
+  };
   const c = await connect(ws);
   await c.call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 10.4, y: 20, button: 'left', clickCount: 1, modifiers: 4 });
   await c.call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 10.4, y: 20, button: 'left', clickCount: 1 });

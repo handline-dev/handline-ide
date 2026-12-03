@@ -215,7 +215,10 @@ function walkerOf() {
       });
     },
     get: () => s.me,
-    subscribe: (l) => (all.add(l), () => void all.delete(l)),
+    subscribe: (l) => {
+      all.add(l);
+      return () => void all.delete(l);
+    },
   };
   /** Puts the founder on `ground` in `where`: it stays where it stood when the place is only laid out again or the entry is the same, else
    *  starts at the entry; a click's walk goes on only over the same floor. Returns what keeps its place when it leaves. */

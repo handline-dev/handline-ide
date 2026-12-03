@@ -8,7 +8,12 @@ const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
 const frame: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: {} } };
 const pick = (r: { canceled: boolean; filePaths: string[] }) => {
   let asked = 0;
-  const p = new FolderPick(ORIGIN, { choose: async () => (asked++, r) });
+  const p = new FolderPick(ORIGIN, {
+    choose: async () => {
+      asked++;
+      return r;
+    },
+  });
   return { p, asked: () => asked };
 };
 

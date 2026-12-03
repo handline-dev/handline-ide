@@ -89,15 +89,14 @@ export class FakeTasks extends TaskReviews {
   removeLesson(id: number): boolean {
     for (const [agent, items] of this.lessons) {
       const gone = items.find((l) => l.id === id);
-      if (gone)
-        return (
-          this.lessons.set(
-            agent,
-            items.filter((l) => l !== gone),
-          ),
-          this.removedLessons.push(gone),
-          true
+      if (gone) {
+        this.lessons.set(
+          agent,
+          items.filter((l) => l !== gone),
         );
+        this.removedLessons.push(gone);
+        return true;
+      }
     }
     return false;
   }

@@ -324,7 +324,11 @@ function PromptBody({
           value={value}
           placeholder={placeholder}
           onChange={(ev) => setValue(ev.target.value)}
-          onKeyDown={(ev) => ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && (ev.preventDefault(), submit())}
+          onKeyDown={(ev) => {
+            if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey)) return;
+            ev.preventDefault();
+            submit();
+          }}
           className={`h-80 resize-none py-1.5 font-mono ${box}`}
         />
       ) : (

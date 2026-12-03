@@ -143,7 +143,10 @@ export function keySender(send: (data: Uint8Array) => Promise<unknown>, refused:
     busy = true;
     while (queue.length) {
       const data = new Uint8Array(queue.reduce((n, q) => n + q.length, 0));
-      queue.reduce((at, q) => (data.set(q, at), at + q.length), 0);
+      queue.reduce((at, q) => {
+        data.set(q, at);
+        return at + q.length;
+      }, 0);
       queue = [];
       for (let i = 0; ; i++) {
         try {

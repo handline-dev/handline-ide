@@ -42,11 +42,20 @@ export function chatMethod(
     case 'chat.send_now':
       return chatCall(() => ok('Typed.', chat.sendNow(p)));
     case 'chat.cancel':
-      return chatCall(() => (chat.cancel(p), ok('Taken back.')));
+      return chatCall(() => {
+        chat.cancel(p);
+        return ok('Taken back.');
+      });
     case 'chat.seen':
-      return chatCall(() => (chat.seen(p), ok('Seen.')));
+      return chatCall(() => {
+        chat.seen(p);
+        return ok('Seen.');
+      });
     case 'chat.seen_all':
-      return chatCall(() => (chat.seenAll(), ok("every agent's messages are marked seen")));
+      return chatCall(() => {
+        chat.seenAll();
+        return ok("every agent's messages are marked seen");
+      });
     case 'chat.locate':
       return chatCall(() => chat.locate(p));
     case 'chat.step':

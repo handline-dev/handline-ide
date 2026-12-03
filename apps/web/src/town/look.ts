@@ -43,7 +43,10 @@ export function pickLook(n: number) {
   all.forEach((l) => l());
 }
 
-const subscribe = (l: () => void) => (all.add(l), () => void all.delete(l));
+const subscribe = (l: () => void) => {
+  all.add(l);
+  return () => void all.delete(l);
+};
 
 /** The founder's look, drawn again when another is picked. */
 export const useLook = (): Look => LOOKS[useSyncExternalStore(subscribe, lookNow)];

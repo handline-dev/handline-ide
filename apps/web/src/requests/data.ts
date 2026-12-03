@@ -13,7 +13,10 @@ export const showMoreDecided = () => {
 };
 const useDecidedLimit = () =>
   useSyncExternalStore(
-    (f) => (subs.add(f), () => subs.delete(f)),
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
     () => decidedLimit,
   );
 

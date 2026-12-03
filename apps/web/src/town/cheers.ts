@@ -43,7 +43,10 @@ export function cheersOf(clock: () => number = Date.now): Cheers {
   };
   return {
     get: () => now,
-    subscribe: (l) => (all.add(l), () => void all.delete(l)),
+    subscribe: (l) => {
+      all.add(l);
+      return () => void all.delete(l);
+    },
     cheer: (key) => {
       clearTimeout(timers.get(key));
       timers.set(

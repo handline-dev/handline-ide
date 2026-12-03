@@ -130,8 +130,11 @@ function AccountRows({
               'aria-label': `${focus === a.name ? 'Show all accounts in the graph' : `Show ${a.label} in the graph`}`,
               // A button inside the row (rename, read again, settings, an agent) keeps its own click.
               onClick: (e: MouseEvent) => !(e.target as Element).closest('button,a') && onFocus(a.name),
-              onKeyDown: (e: KeyboardEvent) =>
-                e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onFocus(a.name)),
+              onKeyDown: (e: KeyboardEvent) => {
+                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                onFocus(a.name);
+              },
             })}
             className={`relative flex scroll-mt-4 flex-col gap-2 @md:flex-row @md:items-center @md:gap-x-6 py-3 transition-colors ${onFocus ? 'cursor-pointer' : ''} ${marked === a.name || focus === a.name ? 'bg-selected' : ''}`}
           >

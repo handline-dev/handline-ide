@@ -82,7 +82,10 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
           variant="ghost"
           aria-pressed={graph}
           className="aria-pressed:bg-hover aria-pressed:text-fg"
-          onClick={() => (setGraph(!graph), setShown(true))}
+          onClick={() => {
+            setGraph(!graph);
+            setShown(true);
+          }}
         >
           <Network size={12} />
           Graph

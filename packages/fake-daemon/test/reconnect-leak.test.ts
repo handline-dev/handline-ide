@@ -90,7 +90,10 @@ test('closing the client while it connects closes the connection that arrives', 
   const { net, connect } = flaky(daemon);
   const client = new DaemonClient({
     client: 'electron',
-    connect: async () => (await new Promise((r) => setTimeout(r, 20)), connect()),
+    connect: async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      return connect();
+    },
     reconnect: { minMs: 1, maxMs: 2 },
   });
   const started = client.start().catch(() => {});
