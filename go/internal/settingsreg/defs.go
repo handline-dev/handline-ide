@@ -243,14 +243,14 @@ const UpdateChannelKey = "update_channel"
 // UpdateChannels are the Mac app's release channels.
 var UpdateChannels = []string{"stable", "nightly", "canary"}
 
-// Lookup is the setting key names.
+// Lookup is the setting key names: one of Defs, or an environment variable (env.<NAME>).
 func Lookup(key string) (Def, bool) {
 	for _, d := range Defs {
 		if d.Key == key {
 			return d, true
 		}
 	}
-	return Def{}, false
+	return envDef(key)
 }
 
 // AgentConfigKeys are the config settings an agent's row may override, by key.

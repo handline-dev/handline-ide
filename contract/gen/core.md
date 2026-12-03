@@ -142,7 +142,7 @@ Change settings: any keys of SettingsValues, globally or as one agent's override
 
 ### `settings.list`
 
-Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. Name at most one of agent, workspace and device; two is bad_request.
+Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. The environment variables in force there follow, group Environment, key env.<NAME>, by name: each session of an agent is given them at launch, the narrowest of the cluster, its workspace and the agent winning, unless Handline sets that variable itself. Name at most one of agent, workspace and device; two is bad_request.
 
 ### `setting.set`
 

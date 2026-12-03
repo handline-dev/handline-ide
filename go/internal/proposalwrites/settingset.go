@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -43,6 +44,9 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if !reset && !d.KindOK(value) {
 		return nil, bad(fmt.Sprintf("%s takes a %s value", key, d.Kind), "value")
+	}
+	if v, _ := value.(string); d.Store() == "env" && strings.ContainsRune(v, 0) {
+		return nil, bad("a variable's value holds no NUL", "value") // exec refuses it, and every launch in its scope with it
 	}
 	src := e.Settings
 	target, err := src.Target(scope, name)
@@ -111,7 +115,7 @@ func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, next
 	switch {
 	case d.Store() == "rule":
 		ask = "hl propose rules"
-	case cur.Scope != settingsreg.Agent:
+	case cur.Scope != settingsreg.Agent || d.Store() == "env":
 		ask = "the founder in Settings"
 	}
 	return rpc.Refused(fmt.Sprintf("%s %s widens what an agent may do, which takes the founder's OK: ask with `%s --why \"...\"`, or name the founder's comment that orders it (--comment <id>)",
@@ -128,6 +132,29 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 	switch {
 	case scope == settingsreg.Device:
 		return e.appWrite(c, d, target, value)
+	case d.Store() == "env":
+		var text *string
+		if value != nil {
+			v := value.(string)
+			text = &v
+		}
+		where := "for the " + scope
+		if target != "" {
+			where += " " + name
+		}
+		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+			if err := team.SetEnv(tx, scope, target, team.EnvName(d.Key), text); err != nil {
+				return nil, err
+			}
+			if err := settingsreg.Record(tx, scope, target, d.Key, c.Caller.Actor(), time.Now().Unix()); err != nil {
+				return nil, err
+			}
+			msg := fmt.Sprintf("%s set %s", d.Key, where)
+			if value == nil {
+				msg = fmt.Sprintf("%s's own value taken away %s", d.Key, where)
+			}
+			return map[string]any{"accepted": true, "said": msg}, nil
+		})
 	case d.Store() == "rule":
 		params := map[string]any{"key": d.Key, "value": value, "request_id": rid}
 		if scope == settingsreg.Workspace {

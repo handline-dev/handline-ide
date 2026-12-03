@@ -129,6 +129,19 @@ func (s Source) Items(scope, target string) ([]Item, error) {
 		}
 		out = append(out, it)
 	}
+	if slices.Contains(envScopes, scope) {
+		env, err := a.envDefs(scope, target)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range env {
+			it, err := a.item(d, scope, target)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, it)
+		}
+	}
 	if scope == Cluster {
 		if err := a.differs(out); err != nil {
 			return nil, err
@@ -164,14 +177,16 @@ func (s Source) Item(d Def, scope, target string) (Item, error) {
 func (a *at) item(d Def, scope, target string) (Item, error) {
 	it := Item{Def: d, Scope: scope, Target: target}
 	var err error
-	switch scope {
-	case Cluster:
+	switch {
+	case d.store == storeEnv:
+		err = a.envValue(&it)
+	case scope == Cluster:
 		err = a.clusterValue(&it)
-	case Agent:
+	case scope == Agent:
 		err = a.agentValue(&it)
-	case Workspace:
+	case scope == Workspace:
 		err = a.ruleValue(&it)
-	case Device:
+	case scope == Device:
 		a.appValue(&it)
 	}
 	if c, ok := a.changes[[3]string{scope, target, d.Key}]; ok {
