@@ -14,7 +14,7 @@ let pen: CanvasRenderingContext2D | null | undefined;
 let family = '';
 /** How wide `text` is drawn `size` picture pixels tall at `weight`, in the page's own font; a guess where nothing can measure. Measured
  *  at that very size: a font spaces its letters wider the smaller it is set, and the picture's text is set small and drawn enlarged. */
-function widthOf(text: string, size: number, weight: number): number {
+export function widthOf(text: string, size: number, weight: number): number {
   if (pen === undefined) pen = document.createElement('canvas').getContext('2d');
   if (!pen) return text.length * size * 0.62;
   family ||= getComputedStyle(document.body).fontFamily;

@@ -54,7 +54,8 @@ export function usePlaces() {
     [HALL]: { ...blank, name: 'Settings' },
     [POWER]: { ...blank, name: 'Usage', sub: left === null ? '' : `Week ${left}% left` },
     [MAIL]: { ...blank, name: 'Mail', decisions: unread, action: true },
-    [QUEUE]: { ...blank, name: 'Requests', decisions: turn.length, action: true },
+    // Its count is on the HQ's screen (WaitsBoard.tsx), not beside its sign too.
+    [QUEUE]: { ...blank, name: 'Requests', action: true },
     [BOARD]: { ...blank, name: 'Tasks', action: true },
     [HELP]: { ...blank, name: 'Help', action: true },
   };

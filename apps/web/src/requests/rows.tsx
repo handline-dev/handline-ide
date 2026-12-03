@@ -258,7 +258,7 @@ function Line({
 /** Where a row opens: its task; for a daemon warning, the account, the chat or the settings it is about; else the asking agent's
  * chat, or Requests; a step-down offer, its own page. Null for the disk warning, which opens Settings. */
 /** A full row's lead: its task, else its warning's word; a proposal has none. */
-function leadOf(p: PendingRequest): string {
+export function leadOf(p: PendingRequest): string {
   if (p.source === 'proposal') return '';
   if (p.task !== null) return `T${p.task}`;
   return p.warning ? WARN_WORD[p.warning.kind] : '';

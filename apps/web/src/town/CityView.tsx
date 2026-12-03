@@ -6,7 +6,7 @@ import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { afterModals } from '#src/ui/backCloses.ts';
 import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.tsx';
-import { HQ, SITE, type City } from '#src/town/city.ts';
+import { HQ, QUEUE, SITE, type City } from '#src/town/city.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { isPlace, usePlaces } from '#src/town/places.ts';
 import { Queue } from '#src/town/Queue.tsx';
@@ -20,7 +20,8 @@ import { FounderFigure } from '#src/town/figures.tsx';
 import type { Way } from '#src/town/door.tsx';
 import { DOOR } from '#src/town/room.ts';
 import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
-import { CITY_PERSON_PX, type Door } from '#src/town/street.ts';
+import { CITY_PERSON_PX, HQ_SCREEN, type Door } from '#src/town/street.ts';
+import { WaitsBoard, WaitsPlate } from '#src/town/WaitsBoard.tsx';
 import { NEAR_PX } from '#src/town/view.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import type { Spot } from '#src/town/walk.ts';
@@ -175,6 +176,8 @@ export function CityView({
   };
   const places = [...drawn.doors, ...drawn.stops];
   const hq = drawn.doors.find((d) => d.key === HQ);
+  const waitsBox = drawn.boxes.get(HQ_SCREEN);
+  const openRequests = () => townPlaces.open(QUEUE, show);
   const walkToFloor = (e: MouseEvent<SVGRectElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     founder.go(walk.toFloor((e.clientX - r.left) / scale, (e.clientY - r.top) / scale));
@@ -220,6 +223,7 @@ export function CityView({
             scale={scale}
             onPick={pick}
           />
+          {waitsBox && scale >= 1 && <WaitsBoard box={waitsBox} scale={scale} onOpen={openRequests} />}
           {scale < 1 ? (
             <YouTag founder={founder} ground={walk} scale={scale} />
           ) : (
@@ -241,6 +245,16 @@ export function CityView({
         )}
         <FounderFigure founder={founder} ground={walk} cover={town.cover} fresh={drawn} w={drawn.w} h={drawn.h} scale={scale} />
         <MyLook founder={founder} ground={walk} scale={scale} />
+        {waitsBox && scale < 1 && (
+          <svg
+            width={drawn.w * scale}
+            height={drawn.h * scale}
+            viewBox={`0 0 ${drawn.w} ${drawn.h}`}
+            className="pointer-events-none absolute top-0 left-0"
+          >
+            <WaitsPlate box={waitsBox} w={drawn.w} h={drawn.h} scale={scale} onOpen={openRequests} />
+          </svg>
+        )}
       </Placed>
       {can && <CityControls level={level} onStep={camera.step} onToggle={camera.toggle} />}
     </div>

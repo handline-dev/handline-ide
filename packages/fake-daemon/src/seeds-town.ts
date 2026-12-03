@@ -73,6 +73,9 @@ function crowd(): typeof PEOPLE {
   );
 }
 
+/** Context use in percent, given in turn: a fresh session and each size of bag. */
+const CTX = [52, 18, 84, 4, 33, 67, 91, 24, 45, 7, 76, 60];
+
 /** The workspace whose office shows everything an office can; an agent's name there is this, a dot and its own word. */
 const OFFICE = 'handline';
 const inOffice = (word: string) => `${OFFICE}.${word}`;
@@ -136,7 +139,7 @@ export const TOWN_SEEDS: Record<string, Seed> = {
       const done = new Date(Date.now() - ago * 60_000).toISOString();
       d.tasks.seed({ ...t, from: 'human', state: 'done', done, evidence: 'Done.' });
     }
-    for (const [name, state, doing] of PEOPLE) {
+    PEOPLE.forEach(([name, state, doing], i) => {
       const status = {
         state: state === 'closed' ? 'off' : state,
         reason: state === 'waiting' ? 'you' : '',
@@ -145,11 +148,13 @@ export const TOWN_SEEDS: Record<string, Seed> = {
         since: at,
         tasks: [],
       };
-      const view = { status, ...(doing ? { doing: { text: doing, at } } : {}) };
+      // How full each context is, spread so every size of bag shows; none for one asleep.
+      const ctx_pct = state === 'closed' ? null : CTX[i % CTX.length];
+      const view = { status, ctx_pct, ...(doing ? { doing: { text: doing, at } } : {}) };
       const task = name === OFFICE ? LEAD_TASK : null;
       d.sessions.set(name, newSession({ ...base, name, state, wall: false, task, view }, at));
       d.structure(name);
       if (state === 'running') d.chat.setTurn(name, { running: true });
-    }
+    });
   },
 };

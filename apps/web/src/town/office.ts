@@ -7,6 +7,7 @@ import type { Ground } from '#src/town/founder.tsx';
 import { groundOf, onSquares, PACE } from '#src/town/ground.ts';
 import { yardOf } from '#src/town/yard.ts';
 import type { House } from '#src/town/model.ts';
+import { loadOf } from '#src/town/marks.ts';
 import { castOf, type Box, type Cast } from '#src/town/people.ts';
 import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
 import { tagsOf, topsOf } from '#src/town/projected.ts';
@@ -53,7 +54,7 @@ export type Drawn = {
   cover: Cover;
 };
 
-/** What a drawing shows: its decisions, each person's name and state and whether it has mail for the founder, and whose screen stays
+/** What a drawing shows: its decisions, each person's name, state, bag and whether it has mail for the founder, and whose screen stays
  *  dark, so a poll that changes nothing draws nothing. */
 const sigOf = ({ house, dark, density, layout }: { house: House; dark: string; density: Density; layout: number }) =>
   [
@@ -61,7 +62,7 @@ const sigOf = ({ house, dark, density, layout }: { house: House; dark: string; d
     density,
     layout,
     house.decisions.length,
-    ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}`),
+    ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}`),
     dark,
   ].join(' ');
 

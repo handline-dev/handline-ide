@@ -3,7 +3,7 @@
 // town's own places (landmarks.ts), the building site where a new team is added (site.ts), and the street things between them.
 import { BOARD, CITY_PITCH, HALL, HELP, HQ, MAIL, POWER, QUEUE, ROAD, SITE, type City, type Lot } from '#src/town/city.ts';
 import { helpPost, mailbox, noticeBoard, powerStation, queueRope, townHall } from '#src/town/landmarks.ts';
-import { STOPPED_GLOW } from '#src/town/palette.ts';
+import { SCREEN_DARK, STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { buildSite } from '#src/town/site.ts';
 
@@ -22,6 +22,8 @@ const DARK: RGB = [58, 62, 72];
 const METAL: RGB = [76, 82, 94];
 /** A glass door's own frame, light against the dark of its doorway as it swings. */
 const RAIL: RGB = [172, 178, 188];
+/** The HQ's screen's tag: what waits for the founder is written over it. */
+export const HQ_SCREEN = 'waits:hq';
 /** Brick and roof colours by a building's look; even looks are brick, odd ones painted render. */
 const LOOKS: { wall: RGB; roof: RGB; brick: boolean }[] = [
   { wall: [176, 86, 70], roof: [104, 64, 58], brick: true },
@@ -109,6 +111,9 @@ function building({ put, lot, front, live }: { put: Put; lot: Lot; front: number
     put({ from: [mid - 0.55, 0, front + 0.01], to: [mid - 0.02, 0.03, front + 0.055], kind: 'frame', ...rail });
     put({ from: [mid + 0.02, 0, front + 0.01], to: [mid + 0.55, 0.03, front + 0.055], kind: 'frame', ...rail });
     put({ from: [mid - 0.7, 1.12, front], to: [mid + 0.7, 1.36, front + 0.06], kind: 'side', colour: DARK, tag: `sign:${lot.key}` });
+    // The screen over them, across the storeys above, where what waits for the founder shows (WaitsBoard.tsx).
+    put({ from: [x0 + 0.22, 1.52, front], to: [x1 - 0.22, top - 0.22, front + 0.06], kind: 'frame', colour: METAL });
+    put({ from: [x0 + 0.27, 1.57, front], to: [x1 - 0.27, top - 0.27, front + 0.08], kind: 'side', colour: SCREEN_DARK, tag: HQ_SCREEN });
     return;
   }
   // Floor bands between the storeys.

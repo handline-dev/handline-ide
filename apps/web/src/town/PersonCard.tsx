@@ -1,5 +1,7 @@
 // The card that opens while the pointer rests on a person or its desk in an office (Targets.tsx): who it is and in which team, its role,
-// its state in words with the app's own mark, what it does now and how far along, what waits behind that, and what it runs on.
+// its state in words with the app's own mark, what it does now and how far along, what waits behind that, and what it runs on and
+// how full its context is (the bag by its desk).
+import { useAgentStrip } from '@handline/app-data';
 import type { ReactNode } from 'react';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
@@ -21,7 +23,7 @@ export function PersonCard({ person: p, row, action }: { person: Person; row: nu
   // The reason only for one on hold or stopped, and only when it says more than the state's own word.
   const stuck = p.activity === 'held' || p.activity === 'error';
   const why = stuck && p.why?.trim() !== WORDS[p.activity] ? p.why?.trim() : null;
-  const kind = kindOf(p);
+  const kind = kindOf(p, useAgentStrip(p.key).data?.ctx_used);
   return (
     <div className="flex w-64 flex-col gap-2 p-2 text-sm">
       <div className="flex items-center gap-2.5">

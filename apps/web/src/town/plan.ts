@@ -201,6 +201,7 @@ export function desks({
       F.screenBack({ put, x: x + 0.17, z: z - 0.02, y: F.DESK_TOP });
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
       F.chair({ put, x: x + 0.225, z: far, tag: chair, turned: true });
+      G.packed({ put, p, x, z, across: true });
       if (placeOf(p) === 'desk' || turned(p))
         places.push({ person: p, x: x + CHAIR_MID, z: far - 0.16, how: 'desk', chair, turned: true, down: true });
       return;
@@ -212,6 +213,7 @@ export function desks({
     if (i % 3 === 0) F.plant({ put, x: x + 0.07, z: z - 0.3, y: F.DESK_TOP, size: 0.24 });
     else G.mug({ put, x: x + 0.06 + (i % 2) * 0.03, z: z - 0.14, y: F.DESK_TOP, n: i });
     F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned: turned(p) });
+    G.packed({ put, p, x, z, across: false });
     if (placeOf(p) === 'desk' || turned(p))
       places.push({ person: p, x: x + CHAIR_MID, z: z + SEAT_Z, how: 'desk', chair, turned: turned(p) });
   });
