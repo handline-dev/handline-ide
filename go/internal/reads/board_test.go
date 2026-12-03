@@ -25,8 +25,9 @@ func TestTheBoardSaysWhoHoldsEachTask(t *testing.T) {
 		"(10, 'elsewhere', '"+carol+"', '"+carol+"', 1, NULL)")
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES"+
 		"(1, 1, '"+amy+"', '"+bob+"', 'b', 'queued', 'task', 1), (2, 2, '"+amy+"', '"+bob+"', 'b', 'queued', 'task', 1),"+
-		"(3, 3, '"+amy+"', '"+carol+"', 'b', 'landed', 'say', 1), (4, 4, '"+amy+"', '"+carol+"', 'b', 'landed', 'say', 1)")
-	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(2, 1), (4, 2), (7, 3), (8, 3), (9, 4)")
+		"(3, 3, '"+amy+"', '"+carol+"', 'b', 'landed', 'say', 1), (4, 4, '"+amy+"', '"+carol+"', 'b', 'landed', 'say', 1),"+
+		"(5, 5, '"+amy+"', 'p1', 'news', 'landed', 'say', 1)") // amy's later say to the founder about T9 leaves its result in
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(2, 1), (4, 2), (7, 3), (8, 3), (9, 4), (9, 5)")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(5, 6, 0, 1)")
 	now := func(kind string, agents []any, tasks []any) map[string]any {
 		return map[string]any{"kind": kind, "agents": agents, "tasks": tasks}

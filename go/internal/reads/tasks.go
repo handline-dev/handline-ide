@@ -708,8 +708,8 @@ func (e *Env) waitingOf(t row, state string, waits []row, rec map[string]any) (m
 func (e *Env) founderAsked(tid int64) (int64, bool, error) { return e.personAsked(tid, actor.OwnerKey) }
 
 // personAsked is whether a question is open to person on task tid, and since when: their turn is on top (a --turn human comment, a Look
-// or Ready finish, an agent's handoff to them), or a request to them linked to the task is still open (a decision raised for them). A
-// task they only hold (a todo of their own, its brief kept settled, or one opened before it was) asks them nothing.
+// or Ready finish, an agent's handoff to them), or a request to them linked to the task is still open (a decision raised for them; a say
+// to them is news, not an ask). A task they only hold (a todo of their own, its brief kept settled, or one opened before it was) asks them nothing.
 func (e *Env) personAsked(tid int64, person string) (int64, bool, error) {
 	top, err := queryOne(e.DB, "SELECT agent, since FROM task_turns WHERE task_id = ? ORDER BY pos DESC LIMIT 1", tid)
 	if err != nil {
@@ -720,7 +720,7 @@ func (e *Env) personAsked(tid int64, person string) (int64, bool, error) {
 	}
 	// CROSS JOIN reads the task's few links first; left to plan, sqlite walks every request to the founder for each task.
 	asked, err := queryOne(e.DB, "SELECT MIN(r.ts) AS since FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id "+
-		"WHERE l.task_id = ? AND r.target = ? AND "+founderOpen+" AND NOT "+selfTodoSQL, tid, person)
+		"WHERE l.task_id = ? AND r.target = ? AND "+founderOpen+" AND NOT "+selfTodoSQL+" AND COALESCE(r.kind, '') != 'say'", tid, person)
 	if err != nil || !asked.set("since") {
 		return 0, false, err
 	}

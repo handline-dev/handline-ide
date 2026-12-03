@@ -317,6 +317,10 @@ func TestTaskNewSayLandsOnTheNewTaskAndAMissingTaskNumberIsRefused(t *testing.T)
 	if body != "bob takes the fix" || target != actor.OwnerKey || fmt.Sprint(linked) != fmt.Sprint(tid) {
 		t.Fatalf("the say: %q to %s on T%d, the task T%v", body, target, linked, tid)
 	}
+	// The say tells the founder; it does not ask them, so the task is bob's, not waiting on the founder.
+	if st := fmt.Sprint(result(t, f.ask(`{"jsonrpc":"2.0","id":5,"method":"task.get","params":{"task":`+fmt.Sprint(tid)+`}}`))["status"]); strings.Contains(st, "needs you") {
+		t.Fatalf("a task.new say reads as asking the founder: %s", st)
+	}
 	for _, c := range []struct{ method, params, want string }{
 		{"say", `"target":"` + key(t, d, "bob") + `","body":"see T99"`, "there is no task T99 (the newest is T" + fmt.Sprint(tid) + ")"},
 		{"task.comment.add", `"task":` + fmt.Sprint(tid) + `,"text":"like T98"`, "there is no task T98"},

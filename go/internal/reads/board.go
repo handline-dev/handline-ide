@@ -122,12 +122,22 @@ func (e *Env) heldBy(tid int64, me string, blocked bool) (map[string]any, error)
 	} else if own != nil && actor.IsPerson(own.str("owner")) && actingOf(own) == own.str("owner") { // a person's todo nobody else acts on
 		return now("held", []string{own.str("owner")}, nil), nil
 	}
-	last, err := query(e.DB, "SELECT r.state, r.target FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id DESC LIMIT 1", tid)
+	linked, err := query(e.DB, "SELECT r.state, r.target, r.kind FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id DESC", tid)
 	if err != nil {
 		return nil, err
 	}
-	if len(last) == 1 && last[0].str("state") == "landed" && last[0].str("target") != me && !actor.IsPerson(last[0].str("target")) {
-		return now("result_in", nil, nil), nil
+	for _, r := range linked {
+		if newsToPerson(r) { // a say to a person about the task delivers nothing
+			continue
+		}
+		if r.str("state") == "landed" && r.str("target") != me && !actor.IsPerson(r.str("target")) {
+			return now("result_in", nil, nil), nil
+		}
+		break
 	}
 	return now("nobody", nil, nil), nil
 }
+
+// newsToPerson is a linked request that is a say to a person (task.new's say, an answer on a task): it tells them, it asks or delivers
+// nothing.
+func newsToPerson(r row) bool { return r.str("kind") == "say" && actor.IsPerson(r.str("target")) }
