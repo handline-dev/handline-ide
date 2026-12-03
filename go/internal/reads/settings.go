@@ -123,6 +123,7 @@ func (e *Env) settingsValues() map[string]any {
 		"bg_check_s": s.ConfigSeconds("bg_check_s", settings.BgCheckS), "notice_digest_s": s.ConfigSeconds("notice_digest_s", settings.NoticeDigestS),
 		"token_prices":                 prices,
 		settings.MoveBackgroundWaitKey: s.MoveBackgroundWaitS(""),
+		settings.CostAskTimesKey:       s.CostAskTimes(""),
 		"input_hold_idle_s":            s.ConfigSeconds("input_hold_idle_s", defaultHoldIdleS),
 		settings.BlockerAlarmKey:       s.Flag(settings.BlockerAlarmKey, false),
 		settings.BlockerAlarmHoldKey:   s.ConfigSeconds(settings.BlockerAlarmHoldKey, settings.BlockerAlarmHoldS),

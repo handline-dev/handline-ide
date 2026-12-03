@@ -47,7 +47,7 @@ var usages = map[string][2]string{
 	"land":       {`hl land check [<commit>]   (a workspace's land_check: refuses a push whose screen work no OK was given for; the commit is HEAD by default)`, `hl land check`},
 	"handoff":    {`hl handoff slow [--since <span>] [--agent <name>]`, `hl handoff slow --since 7d`},
 	"chat":       {`hl chat search "<text>" [--with <name>] [--since <span>] [--limit N]`, `hl chat search "nav order" --with handline --since 2d`},
-	"task":       {`hl task <new|show|list|board|done|handoff|pass|back|edit|comment|begin|start|reopen|release|discard|accept|reject|queue|draft|plan|ok|merge|request> ...`, `hl task show T12`}, // local-ref-ok: the usage example
+	"task":       {`hl task <new|show|list|board|done|handoff|pass|back|edit|comment|begin|start|reopen|release|discard|accept|reject|queue|draft|plan|ok|merge|request|reason> ...`, `hl task show T12`}, // local-ref-ok: the usage example
 	"task new": {`hl task new --assign <agent> -t <span> "<title>" "<body>" [--owner <agent>] [--parent T<n> | --no-parent (while your task is a request, a new task hangs under it unless you say this)] [--request T<n> (serve T<n>'s founder request)] [--blocked-by T<n>] [--priority 1-5] [--estimate N] [--expects report|decision] [--tag T] [--file PATH] [--draft (kept for its assignee's plan; nobody is asked until it is queued)] [--say "<text>" (tell the founder of it, on its card in your chat)]`,
 		`hl task new --assign pc -t 2h "Fix the sidebar" "The badge overlaps the name"`},
 	"task show":  {`hl task show T<n>`, `hl task show T12`},
@@ -73,6 +73,7 @@ var usages = map[string][2]string{
 	"task wait":        {`hl task wait T<n> (--on <vendor>:<target> | --pr <n> [--repo owner/name]) [--until ci|closed|landed|done] [--then done] [-t <span>] (--until landed --then done: the merge closes the task with its commit)`, `hl task wait T12 --pr 412 --until landed --then done`}, // local-ref-ok
 	"task discard":     {`hl task discard T<n> "<why>"   |   hl task discard T<n> T<m> --why "<why>" [--why-each T<m>="<why>"]`, `hl task discard T12 "duplicate of T9"`},
 	"task request":     {`hl task request <msg> ["<title>"] [--owner <agent>]`, `hl task request msg_1a2b3c4 "Rework the sidebar"`},
+	"task reason":      {`hl task reason T<n> "<one line>"`, `hl task reason T12 "every screen was rebuilt for the new tokens"`}, // local-ref-ok: the usage example
 	"task note":        {`hl task note T<n> "<text>"`, `hl task note T12 "the phone needs it too"`},
 	"task queue":       {`hl task queue T<n> [T<m> ...]`, `hl task queue T12`},
 	"task draft":       {`hl task draft T<n> [T<m> ...]`, `hl task draft T12`},

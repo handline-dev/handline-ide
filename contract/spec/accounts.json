@@ -1473,6 +1473,82 @@
     ],
     "description": "An account's extra usage as its last reading named it: money paid on top of the plan in its billing month. It never enters the plan money."
    },
+   "DayReport": {
+    "type": "object",
+    "description": "One day's report, the day in the daemon's zone: tasks finished, spend at list price, the costliest task, and what waits for the founder now.",
+    "properties": {
+     "day": {
+      "type": "string",
+      "description": "The day, YYYY-MM-DD."
+     },
+     "finished": {
+      "type": "integer",
+      "description": "Tasks finished that day, discarded ones left out."
+     },
+     "usd": {
+      "type": "number",
+      "description": "Every call made that day."
+     },
+     "costliest": {
+      "oneOf": [
+       {
+        "type": "object",
+        "properties": {
+         "task": {
+          "type": "integer"
+         },
+         "title": {
+          "type": "string"
+         },
+         "usd": {
+          "type": "number",
+          "description": "Its own calls that day."
+         }
+        },
+        "required": [
+         "task",
+         "title",
+         "usd"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The task whose own calls cost the most that day; null when no call named a task."
+     },
+     "waits": {
+      "type": "object",
+      "description": "What waits for the founder now, as the Requests tab's turn counts it: Readies to approve, and the rest (questions, decisions, allows).",
+      "properties": {
+       "total": {
+        "type": "integer"
+       },
+       "approve": {
+        "type": "integer"
+       },
+       "questions": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "total",
+       "approve",
+       "questions"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "day",
+     "finished",
+     "usd",
+     "costliest",
+     "waits"
+    ],
+    "additionalProperties": false
+   },
    "SpendWeek": {
     "type": "object",
     "description": "This week's spend at list price (API-equivalent dollars, not a bill), from Monday 00:00 in the daemon's zone.",
@@ -2366,6 +2442,43 @@
    },
    "x-since": 1,
    "errors": [],
+   "x-callers": [
+    "agent",
+    "owner"
+   ]
+  },
+  {
+   "name": "report.day",
+   "summary": "A day's report: tasks finished, spend, the costliest task and what waits for the founder now.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "day",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "YYYY-MM-DD in the daemon's zone; today when absent. Another shape is bad_request."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/DayReport"
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "report_day",
+    "feed": null
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
    "x-callers": [
     "agent",
     "owner"

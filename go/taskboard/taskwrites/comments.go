@@ -88,6 +88,7 @@ func Register(s *rpc.Server, home string, tell Teller, decide CardDecider) {
 	s.Register("task.queue", rpc.Method{Handler: queueMethod(home, tell, true)})
 	s.Register("task.draft", rpc.Method{Handler: queueMethod(home, tell, false)})
 	s.Register("task.progress", rpc.Method{Handler: progress})
+	s.Register("task.reason", rpc.Method{Handler: reasonMethod})
 	s.Register("progress.get", rpc.Method{Handler: progressGet})
 	s.Register("task.begin", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) { return begin(c, p) }})
 	s.Register("task.handoff", rpc.Method{Handler: handoffMethod(home, tell)})

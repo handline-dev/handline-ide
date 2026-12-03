@@ -79,40 +79,13 @@ func (e *Env) Week(q db.Q, since int64) (*WeekSpend, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	done := map[string][]int64{}
-	var ids []int64
-	rows, err = q.Query("SELECT id, owner FROM tasks WHERE done_at > ? AND discarded_at IS NULL", since)
+	done, err := e.DoneMedians(q, since)
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var id int64
-		var owner string
-		if err := rows.Scan(&id, &owner); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		done[owner] = append(done[owner], id)
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	spend, err := e.TaskSpend(q, ids)
-	if err != nil {
-		return nil, err
-	}
-	for owner, tids := range done {
+	for owner, d := range done {
 		a := at(owner)
-		a.Tasks = len(tids)
-		costs := make([]float64, len(tids))
-		for i, id := range tids {
-			if s := spend[id]; s != nil {
-				costs[i] = s.USD
-			}
-		}
-		a.Median = median(costs)
+		a.Tasks, a.Median = d.Tasks, d.Median
 	}
 	for _, a := range per {
 		out.Agents = append(out.Agents, *a)
@@ -124,4 +97,108 @@ func (e *Env) Week(q db.Q, since int64) (*WeekSpend, error) {
 		return out.Agents[i].Agent < out.Agents[j].Agent
 	})
 	return out, nil
+}
+
+// UsualWindowS is how far back a task's usual cost looks: the tasks its holder finished in the last week.
+const UsualWindowS = 7 * 24 * 3600
+
+// Done is an agent's tasks finished in a time and the median of what they cost (TaskSpend: children included).
+type Done struct {
+	Tasks  int
+	Median float64
+}
+
+// DoneMedians is each owner's tasks finished after since, not discarded, and their median cost.
+func (e *Env) DoneMedians(q db.Q, since int64) (map[string]Done, error) {
+	return e.doneMedians(q, since, false)
+}
+
+// doneMedians is DoneMedians; paid leaves out a task no call was charged to.
+func (e *Env) doneMedians(q db.Q, since int64, paid bool) (map[string]Done, error) {
+	byOwner := map[string][]int64{}
+	var ids []int64
+	rows, err := q.Query("SELECT id, owner FROM tasks WHERE done_at > ? AND discarded_at IS NULL", since)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var owner string
+		if err := rows.Scan(&id, &owner); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		byOwner[owner] = append(byOwner[owner], id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	spend, err := e.TaskSpend(q, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]Done, len(byOwner))
+	for owner, tids := range byOwner {
+		costs := make([]float64, 0, len(tids))
+		for _, id := range tids {
+			if s := spend[id]; s != nil {
+				costs = append(costs, s.USD)
+			} else if !paid {
+				costs = append(costs, 0)
+			}
+		}
+		if len(costs) > 0 {
+			out[owner] = Done{Tasks: len(tids), Median: median(costs)}
+		}
+	}
+	return out, nil
+}
+
+// Usual is each agent's usual task cost at now: the median of its tasks finished in the last UsualWindowS that any call was charged to, so
+// a task done with no work does not pull it to nothing; an agent with none has no entry.
+func (e *Env) Usual(q db.Q, now int64) (map[string]float64, error) {
+	done, err := e.doneMedians(q, now-UsualWindowS, true)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]float64, len(done))
+	for a, d := range done {
+		out[a] = d.Median
+	}
+	return out, nil
+}
+
+// Day is what the calls in [from, to) cost at list price: the total, and each task's own calls (not its subtasks'); a call with no task
+// counts in the total only.
+type Day struct {
+	USD    float64
+	ByTask map[int64]float64
+}
+
+// Between is the spend of the calls made in [from, to).
+func (e *Env) Between(q db.Q, from, to int64) (*Day, error) {
+	table := e.prices()
+	out := &Day{ByTask: map[int64]float64{}}
+	rows, err := q.Query("SELECT COALESCE(task_id, 0), "+pricedCols+" FROM token_calls WHERE ts >= ? AND ts < ?", from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid int64
+		var agent string
+		var c PricedCall
+		var t Tokens
+		if err := rows.Scan(&tid, &agent, &c.TS, &c.Side, &c.Model, &c.Account, &t.Inp, &t.CC, &t.CR, &t.Out, &t.Thinking, &t.CC1h); err != nil {
+			return nil, err
+		}
+		usd := Cost(c.Model, t, table)
+		out.USD += usd
+		if tid != 0 {
+			out.ByTask[tid] += usd
+		}
+	}
+	return out, rows.Err()
 }

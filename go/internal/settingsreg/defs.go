@@ -214,6 +214,7 @@ var Defs = []Def{
 	cfg(settings.BlockerAlarmKey, "Blocker alarm", "Tasks", only, Bool, false),
 	num(settings.BlockerAlarmHoldKey, "Tell the holder after", "Tasks", only, 1, int64(settings.BlockerAlarmHoldS)),
 	num(settings.BlockerAlarmOpenerKey, "Tell the opener after", "Tasks", only, 1, int64(settings.BlockerAlarmOpenerS)),
+	num(settings.CostAskTimesKey, "Ask why past times usual cost", "Tasks", both, 0, int64(0)),
 	// Chat
 	cfg(settings.TranscriptRowsKey, "Keep transcript rows", "Chat", only, Bool, false),
 	widens(cfg(settings.RefsNeedGrantKey, "Refs need access", "Chat", only, Bool, false), Off),

@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/schedules"
 	"github.com/handline/handline/go/scheduler/tick"
+	"github.com/handline/handline/go/taskboard/costask"
 	"github.com/handline/handline/go/taskboard/supervisor"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -64,6 +65,12 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 	}
 	lc.Env.Temps = hired
 	desks := &deskSweep{lc: lc, home: cfg.Home, log: cfg.Log}
+	costs := &usage.Env{Home: cfg.Home}
+	asker := &costask.Asker{Ports: costask.Ports{Times: lc.Manager.Settings.CostAskTimes, Usual: costs.Usual, Spend: costs.TaskSpend,
+		Ask: func(q db.Q, agent, text string) error {
+			_, err := lc.Env.AskNotice(q, agent, text, "cost ask")
+			return err
+		}, Log: cfg.Log}}
 	return []tick.NamedSweep{
 		{Name: "keep-awake", Run: func(q db.Q, now int64) error {
 			p.awake.Sync(keepawake.ModeOf(usage.LoadConfig(cfg.Home)), lc.Gate.Active() > 0)
@@ -75,6 +82,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		{Name: "task-queue", Run: func(q db.Q, now int64) error { return lc.Env.SweepTaskQueue(now) }},
 		{Name: "task-holds", Run: func(q db.Q, now int64) error { return lc.Env.SweepHolds(now) }},
 		{Name: "task-asks", Run: func(db.Q, int64) error { return lc.Env.SweepTaskAsks() }},
+		{Name: "cost-ask", Run: asker.Sweep},
 		{Name: "said-and-stopped", Run: func(db.Q, int64) error { return lc.Env.SweepSaidAndStopped() }},
 		{Name: "subscriptions", Run: func(q db.Q, now int64) error { return subs.Sweep() }},
 		{Name: "wait-for", Run: func(q db.Q, now int64) error { return wait.Sweep(q, now) }},

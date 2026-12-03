@@ -31,6 +31,19 @@ func (s *Settings) MoveBackgroundWaitS(agent string) int64 {
 	return n
 }
 
+// CostAskTimesKey: when a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on
+// why. Global and per agent; 0, the default, asks nothing.
+const CostAskTimesKey = "cost_ask_times"
+
+// CostAskTimes is CostAskTimesKey: the agent's own, 0 included, then config.yaml's; 0 is off.
+func (s *Settings) CostAskTimes(agent string) int64 {
+	if n, ok := nonNegative(s.agentConfig(agent)[CostAskTimesKey]); ok {
+		return n
+	}
+	n, _ := nonNegative(s.config()[CostAskTimesKey])
+	return n
+}
+
 // CompactAtTaskEndKey: once the context passes the compact line, nothing more is typed into a running turn (it goes to the fresh
 // session), and a task in progress closes before the compact runs. Global and per agent; off by default.
 const CompactAtTaskEndKey = "compact_at_task_end"

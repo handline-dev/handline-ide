@@ -88,6 +88,7 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 		{"", []string{"task", "edit", "T3", "--estimate", "5"}, []string{`task.edit {"estimate":5,"task":3}`}},
 		{"", []string{"task", "edit", "T3", "--parent", "T5"}, []string{`task.edit {"parent":5,"task":3}`}},
 		{"", []string{"task", "edit", "T3", "--no-parent"}, []string{`task.edit {"no_parent":true,"task":3}`}},
+		{"", []string{"task", "reason", "T3", "every screen rebuilt"}, []string{`task.reason {"reason":"every screen rebuilt","task":3}`}},
 		{"", []string{"task", "edit", "T3", "--request", "T2"}, []string{`task.edit {"request":2,"task":3}`}},
 		{"", []string{"task", "edit", "T3", "--request", "none"}, []string{`task.edit {"no_request":true,"task":3}`}},
 		{"", []string{"task", "edit", "T3", "--estimate", "none"}, []string{`task.edit {"estimate":null,"task":3}`}},

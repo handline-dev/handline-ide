@@ -338,5 +338,10 @@
   "version": 167,
   "name": "task_blocks_no_dormant",
   "additive": false
+ },
+ {
+  "version": 168,
+  "name": "task_cost_ask",
+  "additive": true
  }
 ]

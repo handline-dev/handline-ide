@@ -107,6 +107,12 @@ export type Task = {
   first_unread?: number | null;
   /** API-equivalent dollars charged to the task and its subtasks at any depth (calls priced at list price); null when none was. tasks.list and task.get fill it; a task change notice carries null, as the calls change every tick. */
   spent_usd?: number | null;
+  /** Its assignee's usual task cost: the median spent_usd of the tasks it finished in the last 7 days; null when it finished none. tasks.list and task.get fill it. */
+  usual_usd?: number | null;
+  /** Whether spent_usd is over cost_ask_times times usual_usd (the assignee's setting); false while that setting is 0, its default. tasks.list and task.get fill it. */
+  above?: boolean;
+  /** Its holder's one line on why it costs what it does (task.reason); null when none was given. */
+  cost_reason?: string | null;
 };
 
 /** Why a task waits (Task.waiting). */
@@ -938,6 +944,12 @@ export interface TasksMethods {
   total?: number;
   request_id: RequestId;
 }; result: Accepted };
+  "task.reason": { params: {
+  task: number;
+  /** One line, at most 200 characters; empty clears it. */
+  reason: string;
+  request_id: RequestId;
+}; result: Accepted };
   "task.begin": { params: {
   title: string;
   body?: string;
@@ -1242,6 +1254,7 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.done": { role: "agent", callers: null, write: true, since: 1 },
   "task.reopen": { role: "agent", callers: null, write: true, since: 1 },
   "task.progress": { role: "agent", callers: ["agent"], write: true, since: 1 },
+  "task.reason": { role: "agent", callers: ["agent"], write: true, since: 1 },
   "task.begin": { role: "agent", callers: null, write: true, since: 1 },
   "task.start": { role: "agent", callers: null, write: true, since: 1 },
   "task.seen": { role: "member", callers: null, write: true, since: 1 },
@@ -1290,13 +1303,14 @@ export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history"
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.withdraw" | "task.edit" | "task.plan" | "task.plan_ok" | "task.ok" | "task.redo" | "task.plan_ask" | "task.core_ask" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
+export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.reason" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.withdraw" | "task.edit" | "task.plan" | "task.plan_ok" | "task.ok" | "task.redo" | "task.plan_ask" | "task.core_ask" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
   "task.new": {"kind": "authored", "label": "new task"},
   "task.handoff": false,
   "task.turn.pop": {"kind": "decided", "label": "give back"},
   "task.done": {"kind": "authored", "label": "done"},
   "task.reopen": {"kind": "authored", "label": "reopen"},
   "task.progress": false,
+  "task.reason": false,
   "task.begin": false,
   "task.start": false,
   "task.seen": {"kind": "decided", "label": "mark seen"},

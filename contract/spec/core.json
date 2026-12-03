@@ -2364,6 +2364,12 @@
       "default": 0,
       "description": "How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent."
      },
+     "cost_ask_times": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why (task.reason). 0 asks nothing. Per agent."
+     },
      "notice_digest_s": {
       "type": "integer",
       "minimum": 1,
@@ -2809,6 +2815,18 @@
        }
       ],
       "description": "How long a usage move waits on the agent's background work before it goes past it, which ends the work. 0 waits as long as the work runs. Per agent. null removes the key (back to the default)."
+     },
+     "cost_ask_times": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When a task's spend first passes this many times its holder's usual task cost, the holder is asked once for one line on why. 0 asks nothing. Per agent. null removes the key (back to the default)."
      },
      "notice_digest_s": {
       "oneOf": [
@@ -6622,7 +6640,7 @@
      "required": false,
      "schema": {
       "$ref": "#/components/schemas/Who",
-      "description": "Write the per-agent override of: park_timeout_s, ignore_cache_expiry, bg_notice_s, bg_grace_s, bg_check_s, notice_digest_s, handoff_prompt, account_split, block_screen_capture, move_background_wait_s, compact_at_task_end, compact_now_stops_turn, no_silence_reminder, restart_reclaimed, fresh_after_task, lean_prompt, screen_fix_lines. Any other key with `agent` is bad_request."
+      "description": "Write the per-agent override of: park_timeout_s, ignore_cache_expiry, bg_notice_s, bg_grace_s, bg_check_s, notice_digest_s, handoff_prompt, account_split, block_screen_capture, move_background_wait_s, compact_at_task_end, compact_now_stops_turn, no_silence_reminder, restart_reclaimed, fresh_after_task, lean_prompt, screen_fix_lines, cost_ask_times. Any other key with `agent` is bad_request."
      }
     },
     {

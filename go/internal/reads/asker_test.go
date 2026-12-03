@@ -3,12 +3,16 @@ package reads
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/paths"
 
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskresult"
@@ -209,5 +213,47 @@ func TestATaskGetAndTheTaskListSayWhatTheTaskSpent(t *testing.T) {
 	}
 	if spent[int64(1)] != 3.0 || spent[int64(2)] != nil {
 		t.Fatalf("%v", spent)
+	}
+}
+
+// A task carries its assignee's usual cost, the median of the tasks it finished this week, and whether it runs past cost_ask_times times
+// that (never while the setting is 0), with the holder's reason.
+func TestATaskSaysItsUsualCostAndWhetherItRunsAbove(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	now := time.Now().Unix()
+	run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at, done_at, done_evidence, cost_reason) VALUES"+
+		"(1, 'a', 'bob', 'p1', 1, NULL, NULL, 'rebuilt every screen'), (3, 'c', 'bob', 'p1', 1, %d, 'x', NULL), (4, 'd', 'bob', 'p1', 1, %d, 'x', NULL)", now-60, now-60))
+	run(t, e, "INSERT INTO token_calls(account, session, req, ts, model, cwd, inp, cc, cr, out, thinking, agent, task_id) VALUES"+
+		"('g', 's', 'r1', 100, 'claude-haiku-5-5', '/w', 3000000, 0, 0, 0, 0, 'bob', 1), ('g', 's', 'r3', 110, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', 3), "+
+		"('g', 's', 'r4', 120, 'claude-haiku-5-5', '/w', 1000000, 0, 0, 0, 0, 'bob', 4)")
+	get := func() map[string]any {
+		got, err := e.taskGet(nil, map[string]any{"task": json.Number("1")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	if one := get(); one["usual_usd"] != 1.0 || one["above"] != false || one["cost_reason"] != "rebuilt every screen" {
+		t.Fatalf("off: %v %v %v", one["usual_usd"], one["above"], one["cost_reason"])
+	}
+	if err := os.WriteFile(paths.ConfigFile(e.Home), []byte("cost_ask_times: 2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if one := get(); one["above"] != true {
+		t.Fatalf("3 over 2 times 1: %v", one["above"])
+	}
+	list, err := e.tasksList(&rpc.Conn{Caller: rpc.Caller{Role: "owner"}}, map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range list.(map[string]any)["items"].([]any) {
+		if m := it.(map[string]any); m["id"] == int64(1) && (m["above"] != true || m["usual_usd"] != 1.0) {
+			t.Fatalf("list: %v", m)
+		}
+	}
+	if Above(nil, 1, 2) || Above(&usage.Spend{USD: 5}, 0, 2) || Above(&usage.Spend{USD: 5}, 1, 0) || Above(&usage.Spend{USD: 2}, 1, 2) {
+		t.Fatal("above")
 	}
 }

@@ -3,5 +3,6 @@ task.begin
 task.board
 task.handoff
 task.progress
+task.reason
 task.start
 task.wait

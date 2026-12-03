@@ -124,7 +124,7 @@ func sameRow(t *testing.T, i int, want map[string]any, e *stream.Event) {
 // sinceRecorded are the Task fields Go added after the rows were recorded.
 var sinceRecorded = func() map[string]bool {
 	added := map[string]bool{}
-	for _, field := range strings.Fields("waits waiting tags pr pr_repo status watch unread first_unread spent_usd request role acting turns my_request decided") {
+	for _, field := range strings.Fields("waits waiting tags pr pr_repo status watch unread first_unread spent_usd usual_usd above cost_reason request role acting turns my_request decided") {
 		added[field] = true
 	}
 	return added

@@ -337,6 +337,10 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	cost, err := e.costFields()
+	if err != nil {
+		return nil, err
+	}
 	items := []any{}
 	var last row
 	for i, r := range rows {
@@ -350,6 +354,7 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 		if s := spent[r.t.i("id")]; s != nil {
 			task["spent_usd"] = s.USD
 		}
+		cost.fill(task, r.t, spent[r.t.i("id")])
 		if c.Caller.Role == "agent" {
 			noUnread(task)
 		}
@@ -533,6 +538,7 @@ func (e *Env) taskOf(t row, state string, b *board) (map[string]any, error) {
 		"asker": asker, "id": t.i("id"), "from": t.str("opened_by"), "to": t.str("owner"), "acting": e.shownActing(t, state), "title": t.str("title"), "state": state, "time_box": nil,
 		"parent": t.intOrNil("parent_task"), "request": t.intOrNil("request"), "role": b.teamOf(e.Home).TaskRole(t.str("owner")), "created": ts(t["created_at"]), "delivered": ts(t["delivered_at"]),
 		"turns": turns, "done": ts(t["done_at"]), "priority": t.i("priority"), "hold_reason": hold, "block_reason": blockReason(blockedBy), "evidence": t.strOrNil("done_evidence"), "spent_usd": nil,
+		"usual_usd": nil, "above": false, "cost_reason": t.strOrNil("cost_reason"),
 	}
 	active := max(t.i("created_at"), t.i("edited_at"), t.i("done_at"), t.i("discarded_at"))
 	linked := make([]map[string]any, len(reqs))
@@ -816,7 +822,7 @@ func span(secs int64) string { return fmt.Sprintf("%dd%dh", secs/86400, secs%864
 
 // Tasks is the spec's Task of each of the tasks by id, as the board shows them now, without their bodies (the shape of tasks.list and
 // task.get); a task that is gone is left out. The board is read once for all of them, which is what a change event carries. Its
-// spent_usd is null: the calls it sums change every tick, and that is no change to the task.
+// spent_usd and usual_usd are null and above false: the calls they sum change every tick, and that is no change to the task.
 func (e *Env) Tasks(ids []int64) (map[int64]map[string]any, error) {
 	out := map[int64]map[string]any{}
 	if len(ids) == 0 {
@@ -909,6 +915,11 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		task["spent_usd"] = s.USD
 		task["spend"] = map[string]any{"usd": s.USD, "minutes": s.Minutes, "by_agent": s.ByAgent, "by_model": s.ByModel}
 	}
+	cost, err := e.costFields()
+	if err != nil {
+		return nil, err
+	}
+	cost.fill(task, t, spent[*tid])
 	reqs, err := query(e.DB, "SELECT r.* FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id", *tid)
 	if err != nil {
 		return nil, err

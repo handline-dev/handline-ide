@@ -89,6 +89,7 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `notice_digest_s` | 300 | Per agent. Notices to an agent are held this long after the first, then typed once as a digest; an agent idle since they landed gets them with its next delivery instead, unless one asks it to act. |
 | `input_hold_idle_s` | 600 | A person who holds an agent's terminal loses the hold after this long without typing. |
 | `blocker_alarm` | off | A queued task other open tasks wait on tells its holder after `blocker_alarm_s` (3600) and its opener after `blocker_alarm_opener_s` (14400), once each. |
+| `cost_ask_times` | 0 | Per agent. When a doing task's spend first passes this many times its assignee's usual task cost (the median of the tasks it finished in the last 7 days), its holder is asked once for one line on why (`hl task reason`), shown beside the cost. Nothing is held. 0 asks nothing. |
 | `usage_move_before_pct` | 90 | Share of the five-hour window at which an idle agent with work waiting moves to an account with room. 0 moves only at the wall. |
 | `account_split` | auto | `manual`: the daemon never places or moves an agent; it waits at its account's wall. |
 | `block_screen_capture` | off | On: `hl screen` refuses every agent. Per agent too, on over a global off. |

@@ -18,6 +18,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `account.remove` | owner | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` |  | decided: remove |
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
 | `spend.week` | agent (only agent, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
+| `report.day` | agent (only agent, owner) |  | `day?` | `DayReport` | `bad_request` |  | `report_day`, snapshot |
 | `stats.outlook` | member |  | `range`, `agent?` | `Outlook` | `bad_request` |  | `outlook`, snapshot |
 | `stats.retro` | member |  | `task` | `Retro` | `not_found`, `bad_request` |  | `retro`, snapshot |
 
@@ -72,6 +73,10 @@ Counts over a window, and each agent's use of each account's weekly limit.
 ### `spend.week`
 
 This week's list-price spend for the Agent defaults screen: the total since Monday, its share by model, and per agent its spend, finished tasks and median cost per task.
+
+### `report.day`
+
+A day's report: tasks finished, spend, the costliest task and what waits for the founder now.
 
 ### `stats.outlook`
 

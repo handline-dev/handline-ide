@@ -23,7 +23,7 @@ var taskCmds = map[string]taskCmd{
 	"edit": taskEdit, "merge": taskMerge, "done": taskDone, "reopen": taskReopen, "release": taskRelease,
 	"discard": taskDiscard, "board": taskBoard, "wait": taskWait, "request": taskRequest,
 	"turn": taskTurnGone, "pass": taskPop("pass"), "back": taskPop("send_back"), "plan": taskPlan,
-	"ok": taskOK,
+	"ok": taskOK, "reason": taskReason,
 }
 
 // taskReads are the subcommands that change nothing, so no verb_chain is recorded for them.
@@ -850,6 +850,11 @@ func taskWithReason(c *hlclient.Client, args []string, sub, verb, method, key st
 		params[key] = p.pos[1]
 	}
 	return said(c.Write(method, params)), true
+}
+
+// taskReason is `hl task reason T<n> "<line>"`: why the task costs far above its usual, kept beside its spend.
+func taskReason(c *hlclient.Client, args []string) (int, bool) {
+	return taskWithReason(c, args, "reason", "say why a task costs what it does", "task.reason", "reason", false)
 }
 
 func taskRelease(c *hlclient.Client, args []string) (int, bool) {
