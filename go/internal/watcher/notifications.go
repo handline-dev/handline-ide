@@ -92,7 +92,7 @@ func taskDone(q *sql.DB, task any) (map[string]any, error) {
 		return nil, err
 	}
 	if title.String != "" {
-		data["task_title"] = title.String
+		data["task_title"] = named(q, title.String)
 	}
 	asker := reporter.String
 	if asker == "" {
@@ -102,7 +102,7 @@ func taskDone(q *sql.DB, task any) (map[string]any, error) {
 		data["reporter"] = asker
 		data["from_founder"] = actor.IsPerson(asker) || actor.IsPerson(opener.String)
 	}
-	first, _, _ := strings.Cut(strings.TrimSpace(evidence.String), "\n")
+	first, _, _ := strings.Cut(named(q, strings.TrimSpace(evidence.String)), "\n")
 	if r := []rune(strings.TrimSpace(first)); len(r) > 0 {
 		if len(r) > resultCap {
 			r = r[:resultCap]
@@ -153,7 +153,7 @@ func (n *Notifications) Scan(q *sql.DB, emit Emit) error {
 				if r, _ := data["reporter"].(string); !actor.IsPerson(r) {
 					continue // the founder hears of the tasks they answer for, and no others
 				}
-				if _, err := emit(stream.Entry{Topic: "notifications", Type: "task_done", Data: data, Agent: e.agent,
+				if _, err := emit(stream.Entry{Topic: "notifications", Type: "task_done", Data: withName(q, data, e.agent), Agent: e.agent,
 					Title: "task " + id + " done", Target: map[string]any{"screen": "task", "id": id}}); err != nil {
 					return err
 				}
@@ -176,7 +176,7 @@ func (n *Notifications) Scan(q *sql.DB, emit Emit) error {
 			if why, _ := payload["error"].(string); why != "" && why != "authentication_failed" {
 				title = label + " stalled: " + team.StallWord(why)
 			}
-			if _, err := emit(stream.Entry{Topic: "notifications", Type: "account_out", Data: map[string]any{"account": acct, "label": label}, Agent: e.agent,
+			if _, err := emit(stream.Entry{Topic: "notifications", Type: "account_out", Data: withName(q, map[string]any{"account": acct, "label": label}, e.agent), Agent: e.agent,
 				Title: title, Target: map[string]any{"screen": "account", "id": acct}}); err != nil {
 				return err
 			}
@@ -213,8 +213,8 @@ func (n *Notifications) Scan(q *sql.DB, emit Emit) error {
 	prows.Close()
 	for _, p := range prompts {
 		if data, _, ok := n.Reads.PromptOf(p.agent, p.id); ok {
-			if _, err := emit(stream.Entry{Topic: "notifications", Type: "prompt_asked", Data: data, Agent: p.agent,
-				Title: p.agent + " asks: " + p.title, Target: map[string]any{"screen": "agent", "id": p.agent}}); err != nil {
+			if _, err := emit(stream.Entry{Topic: "notifications", Type: "prompt_asked", Data: withName(q, data, p.agent), Agent: p.agent,
+				Title: nameOf(q, p.agent) + " asks: " + named(q, p.title), Target: map[string]any{"screen": "agent", "id": p.agent}}); err != nil {
 				return err
 			}
 		}

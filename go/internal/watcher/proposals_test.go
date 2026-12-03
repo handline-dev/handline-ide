@@ -147,3 +147,23 @@ func TestProposalEventsMatchTheRecordedRows(t *testing.T) {
 		}
 	}
 }
+
+func TestAProposalsTitleNamesItsAgent(t *testing.T) {
+	d, l := rig(t)
+	hire(t, d, "bob")
+	home := t.TempDir()
+	h := &Proposals{Reads: &reads.Env{DB: d, Home: home}}
+	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
+	h.Scan(d, emit)
+	if err := os.MkdirAll(filepath.Join(home, "proposals"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "id: \"0000000c\"\nkind: retire\nagent: a1\nrequested_by: boss\nwhy: \"idle\"\ncreated: 100\nstate: proposed\n"
+	if err := os.WriteFile(filepath.Join(home, "proposals", "0000000c.yaml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.Scan(d, emit)
+	if got := proposalRows(t, l); len(got) != 1 || *got[0].Title != "retire @bob" {
+		t.Fatalf("%+v", got)
+	}
+}

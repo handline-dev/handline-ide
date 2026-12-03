@@ -117,11 +117,13 @@ func (a *Agents) Scan(q *sql.DB, emit Emit) error {
 			return err
 		}
 		if old, had := before[name]; stuck(view) && (!had || !stuck(old)) {
-			title, data := name+" stalled", map[string]any{"agent": name}
+			who := nameOf(q, name)
+			title, data := who+" stalled", withName(q, map[string]any{"agent": name}, name)
 			if n := needsOf(view); n.Title != "" {
-				title, data["title"] = name+": "+n.Title, n.Title
+				said := named(q, n.Title)
+				title, data["title"] = who+": "+said, said
 				if n.Text != "" {
-					data["text"] = n.Text
+					data["text"] = named(q, n.Text)
 				}
 			}
 			if _, err := emit(stream.Entry{Topic: "notifications", Type: "stall", Data: data, Agent: name, Title: title, Target: target}); err != nil {

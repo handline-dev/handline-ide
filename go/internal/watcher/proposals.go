@@ -34,7 +34,7 @@ func key(w map[string]any) string {
 	return fmt.Sprint(w["state"], "|", w["settled"], "|", w["error"], "|", run["state"], "|", run["terminal"])
 }
 
-func (h *Proposals) Scan(_ *sql.DB, emit Emit) error {
+func (h *Proposals) Scan(q *sql.DB, emit Emit) error {
 	now := map[int64]map[string]any{}
 	ids := []int64{}
 	for _, w := range h.Reads.ProposalList() {
@@ -71,6 +71,7 @@ func (h *Proposals) Scan(_ *sql.DB, emit Emit) error {
 			agent, _ = w["agent"].(string)
 		}
 		title, _ := w["title"].(string)
+		title = named(q, title)
 		// An event carries the proposal without its changes: those, whole file texts, are proposal.list's alone.
 		w = maps.Clone(w)
 		delete(w, "changes")
