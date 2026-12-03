@@ -1373,6 +1373,41 @@ export interface CoreMethods {
   comment?: number;
   request_id: RequestId;
 }; result: Accepted };
+  "secrets.list": { params: {
+  /** An agent's own. */
+  agent?: Who;
+  /** A workspace's own, by its name. */
+  workspace?: string;
+}; result: {
+    secrets: {
+      /** The environment variable a session gets it as. */
+      name: string;
+      scope: "cluster" | "workspace" | "agent";
+      /** The agent's key or the workspace's name; empty for the cluster. */
+      target: string;
+      set_at: Timestamp;
+    }[];
+  } };
+  "secret.set": { params: {
+  /** The environment variable: letters, digits and _, not starting with a digit; HANDLINE_* is Handline's own. */
+  name: string;
+  /** Not empty. Kept only in the protected store's secrets folder, which no session may read; never in a reply, log, event or database row. */
+  value: string;
+  /** An agent's own. */
+  agent?: Who;
+  /** A workspace's own, by its name. */
+  workspace?: string;
+  request_id: RequestId;
+}; result: Accepted };
+  "secret.remove": { params: {
+  /** The environment variable: letters, digits and _, not starting with a digit; HANDLINE_* is Handline's own. */
+  name: string;
+  /** An agent's own. */
+  agent?: Who;
+  /** A workspace's own, by its name. */
+  workspace?: string;
+  request_id: RequestId;
+}; result: Accepted };
   "warning.dismiss": { params: {
   /** The warning's id: PendingRequest.id of a row whose source is machine. */
   id: string;
@@ -1468,6 +1503,9 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "settings.set": { role: "owner", callers: null, write: true, since: 1 },
   "settings.list": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "setting.set": { role: "agent", callers: ["agent", "owner"], write: true, since: 1 },
+  "secrets.list": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
+  "secret.set": { role: "owner", callers: ["owner"], write: true, since: 1 },
+  "secret.remove": { role: "owner", callers: ["owner"], write: true, since: 1 },
   "warning.dismiss": { role: "owner", callers: null, write: true, since: 1 },
   "screen.list": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.shot": { role: "agent", callers: ["agent"], write: false, since: 1 },
@@ -1478,7 +1516,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "events.feed" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "events.feed" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "secrets.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1497,6 +1535,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "connection.addresses": {"resource": "addresses", "feed": null},
   "settings.get": {"resource": "settings", "feed": null},
   "settings.list": {"resource": "settings_list", "feed": null},
+  "secrets.list": {"resource": "secrets_list", "feed": null},
   "screen.list": false,
   "screen.shot": false,
   "screen.history": {"resource": "screen-history", "feed": null},
@@ -1506,7 +1545,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "settings.set" | "setting.set" | "warning.dismiss"]: { kind: WriteKind; label: string } | false } = {
+export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "settings.set" | "setting.set" | "secret.set" | "secret.remove" | "warning.dismiss"]: { kind: WriteKind; label: string } | false } = {
   "daemon.pause": {"kind": "decided", "label": "pause new work"},
   "daemon.resume": {"kind": "decided", "label": "resume new work"},
   "run.set": {"kind": "decided", "label": "keep a shared run"},
@@ -1516,6 +1555,8 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
   "subagent.start": false,
   "settings.set": {"kind": "authored", "label": "save settings"},
   "setting.set": {"kind": "authored", "label": "save setting"},
+  "secret.set": {"kind": "decided", "label": "save secret"},
+  "secret.remove": {"kind": "decided", "label": "remove secret"},
   "warning.dismiss": {"kind": "decided", "label": "dismiss a warning"},
 };
 

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -149,8 +150,13 @@ type fakeAccounts struct{ loggedIn bool }
 
 func (a fakeAccounts) MayStart(string) bool                   { return a.loggedIn }
 func (fakeAccounts) LoginCommand(acct string) (string, error) { return "login " + acct, nil }
-func (fakeAccounts) EnvFrom(_ map[string]string, acct, agent string) map[string]string {
-	return map[string]string{"HANDLINE_ACCOUNT": acct, "HANDLINE_AGENT": agent}
+func (fakeAccounts) EnvFrom(base map[string]string, acct, agent string) map[string]string {
+	env := maps.Clone(base)
+	if env == nil {
+		env = map[string]string{}
+	}
+	env["HANDLINE_ACCOUNT"], env["HANDLINE_AGENT"] = acct, agent
+	return env
 }
 
 type launchRig struct {

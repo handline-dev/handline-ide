@@ -262,15 +262,16 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	}
 	argv = append(argv, extra...)
 
-	env = p.Accounts.EnvFrom(site.Env, acct, agent)
+	from, err := l.personEnv(agent, site.Env)
+	if err != nil {
+		return nil, nil, err
+	}
+	env = p.Accounts.EnvFrom(from, acct, agent)
 	if env == nil {
 		env = map[string]string{}
 	}
 	if site.Node != "" {
 		env[team.ConfigDirEnv(drv.Name())] = m.dirs[acct] // the runner's own folder for the account (checked above)
-	}
-	if err := l.personEnv(agent, site.Env, env); err != nil {
-		return nil, nil, err
 	}
 	quiet := (&settings.Settings{Home: l.Home, Roster: l.Roster}).AgentFlag(agent, settings.NoSilenceReminderKey, false)
 	for k, v := range drv.LaunchEnv(cli.LaunchEnvArgs{NoSilenceReminder: quiet}) {

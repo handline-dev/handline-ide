@@ -32,6 +32,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `settings.set` | owner | yes | `changes`, `agent?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | authored: save settings |
 | `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?`, `device?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
 | `setting.set` | agent (only agent, owner) | yes | `key`, `agent?`, `workspace?`, `device?`, `value?`, `reset?`, `comment?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | founder, app | authored: save setting |
+| `secrets.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
+| `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
+| `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |
 | `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
@@ -147,6 +150,18 @@ Every setting at one scope (the cluster with no scope named, or one agent, works
 ### `setting.set`
 
 Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with hl propose settings (an agent's field) or hl propose rules (a rule). The founder changes any. Each value is checked as the write that keeps it checks it (settings.set, agent.set, workspace.rule.set); a refusal there is passed on. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s.
+
+### `secrets.list`
+
+The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the cluster, its workspace and the agent for each name); with workspace, the workspace's and the cluster's; with neither, every one kept. A secret is put in only through the app (secret.set): an agent lists the names, and asks the founder for one it lacks.
+
+### `secret.set`
+
+Keep a secret the founder put in: the cluster's with no scope named, a workspace's or an agent's. One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start. The write keeps no reply for a retry: a retry sets it again.
+
+### `secret.remove`
+
+Delete a secret at its scope; none there is no error. A session launched after it no longer gets it (or gets a wider scope's of the same name).
 
 ### `warning.dismiss`
 

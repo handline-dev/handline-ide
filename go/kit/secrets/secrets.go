@@ -1,0 +1,176 @@
+// Package secrets keeps the values the founder puts in through the app for agents' sessions: an API key a tool reads from the
+// environment. Each is a file in the protected store's secrets folder, private to the user, which every session is kept from reading
+// (lifecycle's Confinement); the daemon reads a value only to give it to a session's environment at launch. Nothing here returns a
+// value but Values.
+package secrets
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/handline/handline/go/kit/protected"
+)
+
+// NS is the protected store's folder of secrets.
+const NS = "secrets"
+
+// The scopes a secret is kept at, as the settings name them; the narrowest wins.
+const (
+	Cluster   = "cluster"
+	Workspace = "workspace"
+	Agent     = "agent"
+)
+
+// ErrBadName is a name or scope no secret can have.
+var ErrBadName = errors.New("not a secret's name")
+
+// Entry is a secret without its value: its name, where it is kept and when it was set (unix seconds).
+type Entry struct {
+	Name, Scope, Target string
+	SetAt               int64
+}
+
+// Store is the secrets kept for one home.
+type Store struct{ P *protected.Store }
+
+// New is the store for home.
+func New(home string) Store { return Store{P: protected.New(home)} }
+
+// Folder is the folder a session must not read.
+func (s Store) Folder() string { return filepath.Join(s.P.Root, NS) }
+
+// file is the entry's file name: <scope>.<target>.<NAME>, the cluster's without a target.
+func file(scope, target, name string) (string, error) {
+	if !nameOK(name) {
+		return "", fmt.Errorf("%w: %q is a variable name: letters, digits and _, not starting with a digit, and not HANDLINE_*", ErrBadName, name)
+	}
+	switch scope {
+	case Cluster:
+		return Cluster + "." + name, nil
+	case Workspace, Agent:
+		if target == "" || strings.Contains(target, ".") {
+			return "", fmt.Errorf("%w: a %s secret names its %s", ErrBadName, scope, scope)
+		}
+		return scope + "." + target + "." + name, nil
+	}
+	return "", fmt.Errorf("%w: %s is not a scope (cluster, workspace or agent)", ErrBadName, scope)
+}
+
+func nameOK(name string) bool {
+	if name == "" || name[0] >= '0' && name[0] <= '9' || strings.HasPrefix(strings.ToUpper(name), "HANDLINE_") {
+		return false
+	}
+	for _, r := range name {
+		if !(r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// Set keeps value, replacing one there. Only the founder's process writes: one in an agent's session is refused.
+func (s Store) Set(scope, target, name, value string) error {
+	f, err := file(scope, target, name)
+	if err != nil {
+		return err
+	}
+	if value == "" || strings.ContainsRune(value, 0) {
+		return errors.New("a secret has a value, with no NUL in it")
+	}
+	return s.P.Put(NS, f, value)
+}
+
+// Remove deletes it; none is no error.
+func (s Store) Remove(scope, target, name string) error {
+	f, err := file(scope, target, name)
+	if err != nil {
+		return err
+	}
+	return s.P.Delete(NS, f)
+}
+
+// List is every secret kept, without values, by scope, target and name (the file names' order).
+func (s Store) List() ([]Entry, error) {
+	des, err := os.ReadDir(s.Folder())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, de := range des {
+		e, ok := parse(de.Name())
+		if !ok || !de.Type().IsRegular() {
+			continue
+		}
+		if info, err := de.Info(); err == nil {
+			e.SetAt = info.ModTime().Unix()
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+func parse(f string) (Entry, bool) {
+	parts := strings.Split(f, ".")
+	switch {
+	case len(parts) == 2 && parts[0] == Cluster && nameOK(parts[1]):
+		return Entry{Scope: Cluster, Name: parts[1]}, true
+	case len(parts) == 3 && (parts[0] == Workspace || parts[0] == Agent) && parts[1] != "" && nameOK(parts[2]):
+		return Entry{Scope: parts[0], Target: parts[1], Name: parts[2]}, true
+	}
+	return Entry{}, false
+}
+
+// For is the secrets in force for an agent (its key) in workspace ws ("" for none), each at the narrowest scope that keeps it.
+func (s Store) For(agent, ws string) ([]Entry, error) {
+	all, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	rank := func(e Entry) int {
+		switch {
+		case e.Scope == Agent && e.Target == agent:
+			return 3
+		case e.Scope == Workspace && ws != "" && e.Target == ws:
+			return 2
+		case e.Scope == Cluster:
+			return 1
+		}
+		return 0
+	}
+	best := map[string]Entry{}
+	for _, e := range all {
+		if r := rank(e); r > 0 && r > rank(best[e.Name]) {
+			best[e.Name] = e
+		}
+	}
+	out := make([]Entry, 0, len(best))
+	for _, e := range best {
+		out = append(out, e)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// Values is the secrets in force for an agent as its session's environment: the one read of a value, at launch.
+func (s Store) Values(agent, ws string) (map[string]string, error) {
+	es, err := s.For(agent, ws)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(es))
+	for _, e := range es {
+		f, _ := file(e.Scope, e.Target, e.Name)
+		if v, ok := s.P.Get(NS, f); ok {
+			out[e.Name] = v
+		}
+	}
+	return out, nil
+}

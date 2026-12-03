@@ -11,8 +11,11 @@ import (
 )
 
 // dialAs is a connection of process pid on transport.
-func (r *rig) dialAs(transport string, pid int) *conn {
-	srv := rpc.NewServer(auth{}, "sha", 1, transport, func(string, ...any) {})
+func (r *rig) dialAs(transport string, pid int) *conn { return r.dialFrom(transport, pid, "") }
+
+// dialFrom is dialAs from inside agent's session ("" for none).
+func (r *rig) dialFrom(transport string, pid int, agent string) *conn {
+	srv := rpc.NewServer(auth{agent}, "sha", 1, transport, func(string, ...any) {})
 	srv.DB, srv.Names = r.e.DB, teamtest.DB(r.t, r.e.Home)
 	Register(srv, r.e)
 	cl, sv := net.Pipe()
@@ -47,6 +50,9 @@ func TestALaunchIsNotPreparedOffTheLocalSocketForAStrangerOrWithBadInput(t *test
 	ok := map[string]any{"agent": "ann", "cwd": "/w"}
 	if g := refused(r.dialAs("network", 4242).call("session.launch_prepare", ok)); g != "role" {
 		t.Errorf("network: gate %q", g)
+	}
+	if g := refused(r.dialFrom("local", 4242, teamtest.Key(t, r.e.Home, "ann")).call("session.launch_prepare", ok)); g != "role" {
+		t.Errorf("from an agent's session: gate %q", g)
 	}
 	c := r.dialAs("local", 4242)
 	if c.call("session.launch_prepare", map[string]any{"agent": "nobody", "cwd": "/w"})["error"] == nil {

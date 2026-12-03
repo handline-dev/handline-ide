@@ -65,6 +65,8 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
    `hasCompletedOnboarding` and `hasSeenAutoModeOutsideReadPrompt` are set true so a launch or a read outside
    the working folders does not stop on a screen nobody answers. One more, temporary, by the founder's word: a claude
    account's coding-plan key goes into the env of the agent launched on it, nowhere else.
+   A secret the founder puts in through the app (secret.set) is kept in the protected store's secrets folder, which no session
+   may read, and reaches only the env of the sessions of the agents it is kept for: never a reply, log, event, db row or prompt.
 2. Do not code on an assumption nobody verified. Probe it first.
 3. No logic in `SKILL.md`: it is a stub of at most 20 lines, and detail loads on
    demand from the docs.
