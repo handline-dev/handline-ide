@@ -6,7 +6,7 @@ type TaskFacts struct {
 	Begun           bool // begun by task_begin or task_self_start, not released since
 	Sent            bool // its request was sent to its owner
 	Held            bool // it is the task its owner holds now (the founder and the gates hold all of theirs)
-	Blocked         bool // an open, not dormant, blocker
+	Blocked         bool // an open blocker
 	Queued          bool // someone queued it
 	PauseHolds      bool // new work is paused and its delivery has not reached the agent that acts on it
 }

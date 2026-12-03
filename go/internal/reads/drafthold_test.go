@@ -44,7 +44,7 @@ func TestNoDraftIsARequestRow(t *testing.T) {
 	}{
 		"held by queued work": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'draft', 'bob', 'p1', 10, NULL, NULL), (2, 'waits', 'amy', 'amy', 20, 'amy', 40)",
-			"INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(2, 1, 0, 50)",
+			"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 50)",
 		}, ""},
 		"a story's drafts": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, parent_task) VALUES" +
@@ -76,7 +76,7 @@ func TestADraftsStatusSaysWhatWaitsOnIt(t *testing.T) {
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES"+
 		"(1, 'draft', 'bob', 'p1', 10, NULL, NULL), (2, 'waits', 'amy', 'amy', 20, 'amy', 40), (3, 'waits too', 'amy', 'amy', 20, 'amy', 30), "+
 		"(4, 'alone', 'bob', 'amy', 10, NULL, NULL)")
-	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(2, 1, 0, 50), (3, 2, 0, 60)")
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 50), (3, 2, 60)")
 	got, err := e.Tasks([]int64{1, 4})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestAFounderTurnCarriesWhatWaitsBehindIt(t *testing.T) {
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES"+
 		"(1, 'decide', 'bob', 'bob', 10, 'bob', 10), (2, 'waits', 'amy', 'amy', 20, 'amy', 20), (3, 'newer', 'bob', 'bob', 10, 'bob', 10)")
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'pick one', 'bob', 30), (3, 1, 'p1', 'look', 'bob', 90)")
-	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(2, 1, 0, 25)")
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 25)")
 	rows := pending(t, e)["answer"].([]map[string]any)
 	if len(rows) != 2 || rows[0]["task"] != int64(1) || fmt.Sprint(rows[0]["holds"]) != "[2]" || fmt.Sprint(rows[1]["holds"]) != "[]" {
 		t.Fatalf("the turn that holds T2 up comes first and says so: %v", rows)
@@ -109,7 +109,7 @@ func TestAWaitCycleEnds(t *testing.T) {
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, parent_task) VALUES"+
 		"(1, 'draft', 'bob', 'p1', 10, NULL, NULL, 3), (2, 'a', 'amy', 'amy', 10, 'amy', 20, NULL), (3, 'b', 'amy', 'amy', 10, 'amy', 30, NULL)")
-	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(2, 1, 0, 25), (3, 2, 0, 35), (2, 3, 0, 40)")
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 25), (3, 2, 35), (2, 3, 40)")
 	b, err := e.loadBoard()
 	if err != nil {
 		t.Fatal(err)

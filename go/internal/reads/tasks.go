@@ -96,7 +96,7 @@ func (e *Env) loadBoard() (*board, error) {
 	for _, r := range rows {
 		b.sent[r.i("id")] = true
 	}
-	if rows, err = query(e.DB, "SELECT DISTINCT b.task_id FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.dormant = 0 AND "+
+	if rows, err = query(e.DB, "SELECT DISTINCT b.task_id FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE "+
 		"t.discarded_by IS NULL AND t.done_evidence IS NULL"); err != nil {
 		return nil, err
 	}
@@ -485,7 +485,7 @@ func (e *Env) askerOf(t row) (string, error) {
 
 func (e *Env) blockers(tid int64) ([]row, error) {
 	return query(e.DB, "SELECT t.*, "+taskActingT+" FROM tasks t JOIN task_blocks b ON b.blocks_on = t.id "+
-		"WHERE b.task_id = ? AND b.dormant = 0 AND t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY t.id", tid)
+		"WHERE b.task_id = ? AND t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY t.id", tid)
 }
 
 // taskOf is the spec's Task: the row as the board shows it, without its body.
@@ -624,7 +624,7 @@ func mapOrNil(m map[string]any) any {
 // waitsOf is the tasks tid waits on through a live block, open or not.
 func (e *Env) waitsOf(tid int64) ([]row, error) {
 	return query(e.DB, "SELECT b.blocks_on AS task, b.created_at, t.discarded_by IS NULL AND t.done_evidence IS NULL AS open "+
-		"FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.task_id = ? AND b.dormant = 0 ORDER BY b.created_at, b.blocks_on", tid)
+		"FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.task_id = ? ORDER BY b.created_at, b.blocks_on", tid)
 }
 
 // openWaits is the open tasks of waits, in number order.

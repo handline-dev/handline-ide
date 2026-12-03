@@ -337,13 +337,6 @@ func moveTask(tx *sql.Tx, tell Teller, h *Handover, note string) error {
 			if err := db.EditTask(tx, h.Task, h.By, db.TaskEdit{Owner: &h.To}); err != nil {
 				return err
 			}
-			went, err := db.SyncSelfBlocks(tx, h.Task, h.From)
-			if err != nil {
-				return err
-			}
-			if err := reportDormant(tx, h.By, h.To, went); err != nil {
-				return err
-			}
 		}
 		at := float64(time.Now().UnixNano()) / 1e9
 		return addEvent(tx, h.By, "task_handoff", kv{"task_id", h.Task}, kv{"from", h.From}, kv{"to", h.To}, kv{"note", note},

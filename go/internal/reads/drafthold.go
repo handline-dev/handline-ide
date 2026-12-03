@@ -39,7 +39,7 @@ func (e *Env) graphOf(b *board) (*waitGraph, error) {
 			g.waiters[t.i("id")] = append(g.waiters[t.i("id")], waitEdge{p, t.i("created_at")})
 		}
 	}
-	blocks, err := query(e.DB, "SELECT task_id, blocks_on, created_at FROM task_blocks WHERE dormant = 0")
+	blocks, err := query(e.DB, "SELECT task_id, blocks_on, created_at FROM task_blocks")
 	if err != nil {
 		return nil, err
 	}

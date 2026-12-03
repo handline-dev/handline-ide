@@ -56,7 +56,7 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 		"(4, 'newest', 'bob', 'bob', 10, 'bob', 10), (5, 'answered', 'bob', 'bob', 10, 'bob', 10)")
 	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'pick one', 'bob', 30), "+
 		"(3, 1, 'p1', 'look', 'bob', 90), (4, 1, 'p1', 'and this', 'bob', 95)")
-	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(2, 1, 0, 25)")
+	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(2, 1, 25)")
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(10, 5, 'bob', 'A or B?', 40), (11, 5, 'p1', 'A', 50)")
 	ev := func(ts int64, kind, agent, payload string) {
 		run(t, e, fmt.Sprintf("INSERT INTO events(ts, agent, kind, payload) VALUES(%d, '%s', '%s', '%s')", ts, agent, kind, payload))

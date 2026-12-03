@@ -69,7 +69,7 @@ type blocker struct {
 
 func taskBlockers(tx *sql.Tx, tid int64) ([]blocker, error) {
 	rows, err := tx.Query("SELECT t.id, t.parent_task FROM tasks t JOIN task_blocks b ON b.blocks_on = t.id "+
-		"WHERE b.task_id = ? AND b.dormant = 0 AND t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY t.id", tid)
+		"WHERE b.task_id = ? AND t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY t.id", tid)
 	if err != nil {
 		return nil, err
 	}

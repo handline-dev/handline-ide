@@ -333,5 +333,10 @@
   "version": 166,
   "name": "setting_changes_no_value",
   "additive": false
+ },
+ {
+  "version": 167,
+  "name": "task_blocks_no_dormant",
+  "additive": false
  }
 ]

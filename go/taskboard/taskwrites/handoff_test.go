@@ -50,8 +50,7 @@ func TestHandoffMovesTheTaskToItsNewOwnerWithOneRequestAndRetiresTheOldOnes(t *t
 		"SELECT COUNT(*) FROM requests WHERE id = 11 AND send_now IS NOT NULL":                                           1,
 		"SELECT COUNT(*) FROM agent_state WHERE agent = 'worker' AND current_task IS NULL":                               1,
 		"SELECT COUNT(*) FROM agent_state WHERE agent = 'other' AND current_task = 1":                                    1,
-		"SELECT COUNT(*) FROM task_blocks WHERE task_id = 2 AND blocks_on = 1 AND dormant = 1":                           1,
-		"SELECT COUNT(*) FROM events WHERE kind = 'dormant_block'":                                                       1,
+		"SELECT COUNT(*) FROM task_blocks WHERE task_id = 2 AND blocks_on = 1":                                           1,
 		"SELECT COUNT(*) FROM events WHERE kind = 'task_handoff' AND json_extract(payload, '$.note') = 'built; test it'": 1,
 	} {
 		if got := count(t, db, q); got != want {
@@ -69,13 +68,6 @@ func TestHandoffMovesTheTaskToItsNewOwnerWithOneRequestAndRetiresTheOldOnes(t *t
 	r = call(t, mk("other", f), line(2, 1, "worker", "", "e1"))
 	if _, ok := r[0]["result"]; !ok || len(f.handed) != 1 || count(t, db, "SELECT COUNT(*) FROM events WHERE kind = 'task_handoff' AND json_extract(payload, '$.note') = ''") != 1 {
 		t.Fatalf("a handoff needs no note: %v", r[0])
-	}
-
-	// T1 goes back to other, which holds T2: the pair is dormant again, but it was reported already.
-	r = call(t, mk("worker", f), line(2, 1, "other", "again", "g1"))
-	if _, ok := r[0]["result"]; !ok || count(t, db, "SELECT COUNT(*) FROM task_blocks WHERE task_id = 2 AND blocks_on = 1 AND dormant = 1") != 1 ||
-		count(t, db, "SELECT COUNT(*) FROM events WHERE kind = 'dormant_block' AND json_extract(payload, '$.task_id') = 2 AND json_extract(payload, '$.blocks_on') = 1") != 1 {
-		t.Fatalf("a pair going dormant again under the same holder on the same day is reported once: %v", r[0])
 	}
 }
 

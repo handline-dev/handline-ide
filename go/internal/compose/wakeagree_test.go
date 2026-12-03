@@ -62,7 +62,7 @@ func TestWhatWakesAClosedAgentIsWhatItsWakePromptCarries(t *testing.T) {
 		"an unblocked task": func(t *testing.T, d q) {
 			tid, _ := task(t, d, "was blocked")
 			blockOn(t, d, tid)
-			_, err := d.Exec("UPDATE task_blocks SET dormant = 1 WHERE task_id = ?", tid)
+			_, err := d.Exec("DELETE FROM task_blocks WHERE task_id = ?", tid)
 			must(t, err)
 		},
 		// T9080: the founder answered alice's question on a task that waits on another

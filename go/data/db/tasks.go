@@ -123,9 +123,9 @@ func LiveDelivery(q Q, tid int64, owner string) (*Request, error) {
 	return last, nil
 }
 
-// TaskBlockers is the open tasks still blocking tid through a block that is not dormant.
+// TaskBlockers is the open tasks still blocking tid.
 func TaskBlockers(q Q, tid int64) ([]*Task, error) {
-	return taskRows(q, "SELECT "+taskCols+" FROM tasks WHERE id IN (SELECT blocks_on FROM task_blocks WHERE task_id = ? AND dormant = 0) "+
+	return taskRows(q, "SELECT "+taskCols+" FROM tasks WHERE id IN (SELECT blocks_on FROM task_blocks WHERE task_id = ?) "+
 		"AND discarded_by IS NULL AND done_evidence IS NULL ORDER BY id", tid)
 }
 
@@ -397,59 +397,6 @@ func EditTask(q Q, tid int64, by string, ed TaskEdit) error {
 	return err
 }
 
-// DormantBlockers are the open tasks tid waits on through a dormant block (one agent holds both ends).
-func DormantBlockers(q Q, tid int64) ([]int64, error) {
-	return IDs(q, "SELECT b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.task_id = ? AND b.dormant = 1 "+
-		"AND t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY b.blocks_on", tid)
-}
-
-// SyncSelfBlocks runs after tid changed owner from oldOwner: a wait that one agent now holds both ends of goes dormant
-// (nobody else could finish it), and a dormant one whose ends differ again counts again. A same-owner wait added on purpose is left as it was.
-// It answers the (blocked, blocker) pairs that went dormant.
-func SyncSelfBlocks(q Q, tid int64, oldOwner string) ([][2]int64, error) {
-	rows, err := q.Query("SELECT b.task_id, b.blocks_on, b.dormant, a.owner, c.owner FROM task_blocks b JOIN tasks a ON a.id = b.task_id "+
-		"JOIN tasks c ON c.id = b.blocks_on WHERE b.task_id = ?1 OR b.blocks_on = ?1", tid)
-	if err != nil {
-		return nil, err
-	}
-	type wait struct {
-		blocked, blocker int64
-		dormant          bool
-		ao, co           string
-	}
-	var waits []wait
-	for rows.Next() {
-		var w wait
-		var d int64
-		if err := rows.Scan(&w.blocked, &w.blocker, &d, &w.ao, &w.co); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		w.dormant = d != 0
-		waits = append(waits, w)
-	}
-	rows.Close()
-	var went [][2]int64
-	for _, w := range waits {
-		other := w.ao
-		if w.blocked == tid {
-			other = w.co
-		}
-		switch {
-		case w.ao == w.co && other != oldOwner:
-			if _, err := q.Exec("UPDATE task_blocks SET dormant = 1 WHERE task_id = ? AND blocks_on = ?", w.blocked, w.blocker); err != nil {
-				return nil, err
-			}
-			went = append(went, [2]int64{w.blocked, w.blocker})
-		case w.ao != w.co && w.dormant:
-			if _, err := q.Exec("UPDATE task_blocks SET dormant = 0 WHERE task_id = ? AND blocks_on = ?", w.blocked, w.blocker); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return went, nil
-}
-
 // TasksToClock is every open task, since whether it is doing is not a column.
 func TasksToClock(q Q) ([]*Task, error) {
 	return taskRows(q, "SELECT "+taskCols+" FROM tasks WHERE done_evidence IS NULL AND discarded_by IS NULL ORDER BY id")
@@ -512,9 +459,9 @@ func FounderAsked(q Q, tid int64) (bool, error) {
 // Waiter is an open task that waits on another, and since when: its block's creation, or its child's.
 type Waiter struct{ ID, Since int64 }
 
-// WaitersOn is the open tasks that wait on task tid, by id: those it blocks (not dormantly) and its parent.
+// WaitersOn is the open tasks that wait on task tid, by id: those it blocks and its parent.
 func WaitersOn(q Q, tid int64) ([]Waiter, error) {
-	rows, err := q.Query("SELECT x.id, MIN(x.since) FROM (SELECT task_id AS id, created_at AS since FROM task_blocks WHERE blocks_on = ?1 AND task_id != ?1 AND dormant = 0 "+
+	rows, err := q.Query("SELECT x.id, MIN(x.since) FROM (SELECT task_id AS id, created_at AS since FROM task_blocks WHERE blocks_on = ?1 AND task_id != ?1 "+
 		"UNION ALL SELECT parent_task, created_at FROM tasks WHERE id = ?1 AND parent_task IS NOT NULL) x JOIN tasks w ON w.id = x.id "+
 		"WHERE w.done_evidence IS NULL AND w.discarded_by IS NULL GROUP BY x.id ORDER BY x.id", tid)
 	if err != nil {

@@ -190,31 +190,6 @@ func movedOff(q db.Q, agent string, tid, rid int64) bool {
 	return true
 }
 
-// AdvanceToDormantBlocker delivers, while the agent's current task is still asking, a task that current task waits on through a dormant
-// self-block (one agent holds both, so the wait does not count) and that waits behind it: otherwise the held task waits on its own blocker
-// and the blocker on the held task, and everything else of the agent's waits behind both. True when one was delivered.
-func (e *Env) AdvanceToDormantBlocker(q db.Q, agent string) (changed bool, err error) {
-	defer Catch(&err)
-	cur, ok := ok2(db.CurrentTask(q, agent))
-	if !ok {
-		return false, nil
-	}
-	dormant := map[int64]bool{}
-	for _, b := range must(db.DormantBlockers(q, cur)) {
-		dormant[b] = true
-	}
-	if len(dormant) == 0 {
-		return false, nil
-	}
-	refused := map[int64]string{}
-	for _, w := range must(db.WaitingTasks(q, agent)) {
-		if dormant[w.Task.ID] && e.makeCurrent(q, agent, w, refused) {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 // QueueDeliver is what queuing does after its write commits: the task goes out now if its owner is free. row is the task as it was before.
 func (e *Env) QueueDeliver(q db.Q, tid int64, by string, queued bool, row *db.Task) (msg string, err error) {
 	defer Catch(&err)

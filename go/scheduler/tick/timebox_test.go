@@ -966,7 +966,6 @@ func TestOnlyAQueuedAgentTaskThatSomethingWaitsOnAlarms(t *testing.T) {
 		{"its waiter discarded", func(tk *Tick, _ *tbPorts, _, waiter int64) {
 			tk.Q.Exec("UPDATE tasks SET discarded_by = 'x' WHERE id = ?", waiter)
 		}},
-		{"a dormant block", func(tk *Tick, _ *tbPorts, _, _ int64) { tk.Q.Exec("UPDATE task_blocks SET dormant = 1") }},
 	} {
 		tk, _, b, p := timebox(t)
 		p.alarmOn = true

@@ -130,7 +130,7 @@ func (e *Env) taskPR(_ *rpc.Conn, params map[string]any) (any, error) {
 		repo = originOf(e.repoOf(t.str("acting")))
 	}
 	// an open gate the task still waits on, asked to close it when the pull request merges (task.wait then done)
-	closes, err := queryOne(e.DB, "SELECT g.id FROM tasks g JOIN task_blocks b ON b.blocks_on = g.id AND b.task_id = g.watch_closes AND b.dormant = 0 "+
+	closes, err := queryOne(e.DB, "SELECT g.id FROM tasks g JOIN task_blocks b ON b.blocks_on = g.id AND b.task_id = g.watch_closes "+
 		"WHERE g.watch_closes = ? AND g.owner = ? AND g.done_evidence IS NULL AND g.discarded_by IS NULL LIMIT 1", *tid, db.Gate)
 	if err != nil {
 		return nil, err

@@ -35,7 +35,7 @@ func (e *Env) agentWaits(open []row, b *board) (map[string]*waitsOn, error) {
 		byID[t.i("id")] = t
 	}
 	on := map[int64][]int64{}
-	blocks, err := query(e.DB, "SELECT b.task_id, b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.dormant = 0 AND "+
+	blocks, err := query(e.DB, "SELECT b.task_id, b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE "+
 		"t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY b.task_id, b.blocks_on")
 	if err != nil {
 		return nil, err

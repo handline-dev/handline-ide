@@ -2,7 +2,6 @@ package taskwrites
 
 import (
 	"database/sql"
-	"fmt"
 	"strings"
 	"time"
 
@@ -97,19 +96,6 @@ func newestRequest(tx *sql.Tx) (int64, error) {
 type kv struct {
 	K string
 	V any
-}
-
-// reportDormant logs each wait that went dormant under holder, which now holds both ends, once per pair, holder and day: a blocker handed
-// back and forth makes the same pair dormant on every return, and the repeats say nothing new.
-func reportDormant(tx *sql.Tx, by, holder string, went [][2]int64) error {
-	day := time.Unix(db.Now(), 0).Format("2006-01-02")
-	for _, w := range went {
-		key := fmt.Sprintf("dormant_block:%d:%d:%s:%s", w[0], w[1], holder, day)
-		if _, err := db.AddEventDeduped(tx, by, "dormant_block", key, db.KV{K: "task_id", V: w[0]}, db.KV{K: "blocks_on", V: w[1]}, db.KV{K: "why", V: "one agent holds both"}); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // addEvent appends an event as db.AddEvent does, its payload written in the order of `payload`.

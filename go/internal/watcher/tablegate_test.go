@@ -187,7 +187,7 @@ func TestEveryCountedTableMovesItsOwnCountOnInsertUpdateAndDelete(t *testing.T) 
 		{"requests", "INSERT INTO requests(id, ts, requester, target, body) VALUES(2, 1, 'bob', 'p1', 'y')", "UPDATE requests SET body = 'z' WHERE id = 2", "DELETE FROM requests WHERE id = 2"},
 		{"session_starts", "INSERT INTO session_starts(agent, ts, session_id, cause, resumed, text, prompt) VALUES('a', 1, 's', 'c', 0, 't', 'p')",
 			"UPDATE session_starts SET ts = 2", "DELETE FROM session_starts"},
-		{"task_blocks", "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)", "UPDATE task_blocks SET dormant = 1", "DELETE FROM task_blocks"},
+		{"task_blocks", "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)", "UPDATE task_blocks SET created_at = 2", "DELETE FROM task_blocks"},
 		{"task_comments", "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(1, 'a', 'n', 1)", "UPDATE task_comments SET body = 'o'", "DELETE FROM task_comments"},
 		{"task_requests", "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1)", "UPDATE task_requests SET request_id = 2", "DELETE FROM task_requests"},
 		{"task_tags", "INSERT INTO task_tags(task_id, tag) VALUES(1, 'a')", "UPDATE task_tags SET tag = 'b'", "DELETE FROM task_tags"},

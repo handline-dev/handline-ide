@@ -64,10 +64,6 @@ func TestAgentViewSaysWhatItsHeldTasksWaitOn(t *testing.T) {
 	}
 
 	e, bob, amy = setup(t)
-	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(1, 2, 1, 1)")
-	if got := waits(t, e, bob); got != "<nil>" {
-		t.Fatalf("a dormant block holds nothing: %s", got)
-	}
 	// bob's child 7 is amy's draft: it waits for the founder to run it.
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, parent_task) VALUES(7, 'g', ?, ?, 1, 1)", amy, bob)
 	if got := waits(t, e, bob); got != "map[holder:p1 more:0 task:7]" {

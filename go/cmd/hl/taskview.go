@@ -338,7 +338,12 @@ func waitsOn(t obj) string {
 		return "human"
 	}
 	var on []string
+	seen := map[int64]bool{}
 	name := func(id int64, owner string) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
 		if owner == "human" {
 			on = append(on, fmt.Sprintf("T%d (human)", id))
 		} else {

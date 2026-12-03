@@ -237,29 +237,6 @@ func TestAWaitOnACurrentTaskLetsItsOwnerGoInTheSameWrite(t *testing.T) {
 	}
 }
 
-func TestAnOwnerEditThatMakesAPairDormantAgainOnTheSameDayLogsItOnce(t *testing.T) {
-	t.Parallel()
-	db, mk := discardEnv(t)
-	exec(t, db,
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'blocked', 'worker', 'manager', 1), (2, 'blocker', 'other', 'manager', 1)",
-		"INSERT INTO requests(id, requester, target, body, state, kind, queue_order, ts) VALUES(10, 'manager', 'worker', 'the brief', 'queued', 'task', 10, 1)",
-		"INSERT INTO task_requests(task_id, request_id) VALUES(1, 10)",
-		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1)")
-	line := func(id int, owner, rid string) string {
-		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"task.edit","params":{"task":1,"owner":%q,"request_id":%q}}`, id, owner, rid)
-	}
-	r := call(t, mk("manager", &fakeTeller{}), line(2, "other", "o1"), line(3, "worker", "o2"), line(4, "other", "o3"))
-	for _, x := range r {
-		if x["result"] == nil {
-			t.Fatalf("%v", r)
-		}
-	}
-	if count(t, db, "SELECT COUNT(*) FROM task_blocks WHERE task_id = 1 AND blocks_on = 2 AND dormant = 1") != 1 ||
-		count(t, db, "SELECT COUNT(*) FROM events WHERE kind = 'dormant_block' AND json_extract(payload, '$.task_id') = 1 AND json_extract(payload, '$.blocks_on') = 2") != 1 {
-		t.Fatalf("dormant again, logged once: %v", r)
-	}
-}
-
 func TestSeveralBlockersAreRecordedTogetherOrNotAtAll(t *testing.T) {
 	t.Parallel()
 	db, mk := discardEnv(t)

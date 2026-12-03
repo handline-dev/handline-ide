@@ -72,7 +72,7 @@ func (e *Env) buildViewFields() (*viewFields, error) {
 	}
 	blocked := map[int64]bool{}
 	rows, err := query(e.DB, "SELECT DISTINCT b.task_id FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on "+
-		"WHERE b.dormant = 0 AND t.discarded_by IS NULL AND t.done_evidence IS NULL")
+		"WHERE t.discarded_by IS NULL AND t.done_evidence IS NULL")
 	if err != nil {
 		return nil, err
 	}

@@ -415,9 +415,9 @@ func TestSweepTaskQueueDeliversAWaitingTaskToAFreeOwnerAndBacksOffWhenNothingLan
 	}
 }
 
-// The deadlock that held an agent's whole queue for a day: its current task, begun, waits on a task of its own through a block that went
-// dormant (one agent holds both), and that task waits behind it.
-func TestSweepDeliversTheDormantBlockerOfABegunTaskBeforeTheRestOfTheQueue(t *testing.T) {
+// An agent's current task, begun, waits on a task of its own behind it: the wait counts, so the agent moves on through its queue, and the
+// waiting task comes back once the blocker is done.
+func TestABegunTaskWaitingOnATaskOfItsOwnStepsAsideUntilTheBlockerIsDone(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
 	held := r.newTask(r.k("bob"), r.k(("alice")), "the graph")
@@ -425,25 +425,28 @@ func TestSweepDeliversTheDormantBlockerOfABegunTaskBeforeTheRestOfTheQueue(t *te
 	r.must(err)
 	_, err = db.AddEvent(r.DB, r.k(("bob")), "task_begin", db.KV{K: "task_id", V: held})
 	r.must(err)
-	blocker := r.newTask(r.k("bob"), r.k(("alice")), "the frame the graph follows")
 	other := r.newTask(r.k("bob"), r.k(("alice")), "something else")
-	_, err = r.DB.Exec(r.sql("INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(?, ?, 1, 1)"), held, blocker)
+	blocker := r.newTask(r.k("bob"), r.k(("alice")), "the frame the graph follows")
+	_, err = r.DB.Exec(r.sql("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)"), held, blocker)
 	r.must(err)
+	next := func(want int64, why string) {
+		t.Helper()
+		if cur, _, _ := db.CurrentTask(r.DB, r.k(("bob"))); cur != want {
+			t.Fatalf("current is T%d, want T%d: %s", cur, want, why)
+		}
+	}
 	r.must(r.SweepTaskQueue(r.clock))
-	if cur, _, _ := db.CurrentTask(r.DB, r.k(("bob"))); cur != blocker {
-		t.Fatalf("current is T%d, want its dormant blocker T%d (not T%d)", cur, blocker, other)
-	}
-	if !r.logged("bob: its current task waits on a task of its own behind it - delivered that one first") {
-		t.Fatal(r.logs)
-	}
-	// the blocker done, the task that waited on it is current again, ahead of the rest of the queue
+	next(other, "the waiting task steps aside for the next in the queue")
+	_, err = db.MarkTaskDone(r.DB, other, "done", "test")
+	r.must(err)
+	_, _, err = r.AdvanceCurrentTask(r.DB, r.k(("bob")))
+	r.must(err)
+	next(blocker, "the waiting task is skipped while its blocker is open")
 	_, err = db.MarkTaskDone(r.DB, blocker, "framed", "test")
 	r.must(err)
 	_, _, err = r.AdvanceCurrentTask(r.DB, r.k(("bob")))
 	r.must(err)
-	if cur, _, _ := db.CurrentTask(r.DB, r.k(("bob"))); cur != held {
-		t.Fatalf("current is T%d, want T%d back once its blocker is done (not T%d)", cur, held, other)
-	}
+	next(held, "back once its blocker is done")
 }
 
 // register gives each name an agent row, so the daemon knows it.
@@ -536,7 +539,7 @@ func TestSweepGivesAnAgentItsNextTaskWhileItsBegunTaskWaits(t *testing.T) {
 	r.agentUp(r.k("bob"))
 	held := r.beginCurrent(r.k("bob"), r.k(("alice")), "the review")
 	blocker := r.newTask(r.k("carol"), r.k(("bob")), "the list to review")
-	_, err := r.DB.Exec(r.sql("INSERT INTO task_blocks(task_id, blocks_on, dormant, created_at) VALUES(?, ?, 0, 1)"), held, blocker)
+	_, err := r.DB.Exec(r.sql("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)"), held, blocker)
 	r.must(err)
 	next := r.newTask(r.k("bob"), r.k(("alice")), "the next one")
 	r.newTask(r.k("bob"), r.k(("alice")), "the one after")

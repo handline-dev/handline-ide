@@ -321,13 +321,13 @@ func TestTheBoardAgreesWithTheOneRule(t *testing.T) {
 		"UPDATE tasks SET parent_task = 5 WHERE id = 6",
 		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(1, 2, 1), (5, 6, 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('w', 'IDLE', 1, 1), ('z', 'IDLE', 1, 6)",
-		// begun for the founder, begun then released, done, discarded, and held behind a dormant block only
+		// begun for the founder, begun then released, done, discarded, and blocked by a task held by another agent
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at, done_evidence, discarded_by) VALUES" +
 			"(7, 'founder', 'p1', 'm', 1, NULL, NULL, NULL, NULL), (8, 'released', 'v', 'm', 1, NULL, NULL, NULL, NULL), " +
-			"(9, 'done', 'w', 'm', 1, 'm', 2, 'ok', NULL), (10, 'gone', 'w', 'm', 1, 'm', 2, NULL, 'm'), (11, 'dormant', 'u', 'm', 1, 'm', 2, NULL, NULL)",
+			"(9, 'done', 'w', 'm', 1, 'm', 2, 'ok', NULL), (10, 'gone', 'w', 'm', 1, 'm', 2, NULL, 'm'), (11, 'blocked', 'u', 'm', 1, 'm', 2, NULL, NULL)",
 		`INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'p1', 'task_begin', '{"task_id": 7}'), (1, 'v', 'task_begin', '{"task_id": 8}'), ` +
 			`(2, 'm', 'release_task', '{"task_id": 8, "retired": []}')`,
-		"INSERT INTO task_blocks(task_id, blocks_on, created_at, dormant) VALUES(11, 2, 1, 1)",
+		"INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(11, 2, 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('u', 'IDLE', 1, 11), ('v', 'IDLE', 1, 8)",
 	} {
 		run(t, e, q)
@@ -351,8 +351,8 @@ func TestTheBoardAgreesWithTheOneRule(t *testing.T) {
 			doing++
 		}
 	}
-	if doing != 3 {
-		t.Fatalf("%d doing, want T6, T7 and T11", doing)
+	if doing != 2 {
+		t.Fatalf("%d doing, want T6 and T7", doing)
 	}
 }
 

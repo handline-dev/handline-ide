@@ -30,7 +30,7 @@ var taskExtras = []struct {
 	{"SELECT task_id, COUNT(*), MAX(id), MAX(edited_at) FROM task_comments GROUP BY task_id", false},
 	{"SELECT l.task_id, COUNT(*), MAX(r.state_at) FROM tasks t JOIN task_requests l ON l.task_id = t.id JOIN requests r ON r.id = l.request_id " +
 		"WHERE " + taskLooked + " GROUP BY l.task_id", true},
-	{"SELECT task_id, COUNT(*) FROM task_blocks WHERE dormant = 0 GROUP BY task_id", false},
+	{"SELECT task_id, COUNT(*) FROM task_blocks GROUP BY task_id", false},
 	{"SELECT task_id, COUNT(*), group_concat(agent), MAX(since) FROM task_turns GROUP BY task_id", false},
 	{db.PlanEventsSQL, false},   // a plan written or marked OK, an ask for one made or sent
 	{db.ReviewEventsSQL, false}, // a story's sub-task Ready for the founder, or their OK or Redo
