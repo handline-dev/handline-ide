@@ -1,27 +1,25 @@
 package adminwrites
 
 import (
+	"database/sql"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/internal/housekeeping"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/placement"
-	"github.com/handline/handline/go/internal/screen"
-	"github.com/handline/handline/go/internal/temps"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
-	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/leases"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/settings"
-	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
 
@@ -29,18 +27,8 @@ import (
 // A key set to null is removed (back to the default).
 
 const (
-	int1   = "int>=1"
-	int0   = "int>=0"
-	pct    = "int 0-100"
-	tgt    = "int 50-100"
-	burst  = "int 0-50"
-	flag_  = "bool"
 	cname  = "cluster name"
 	line   = "line"
-	awake  = "off, on or working"
-	reaper = "dry, on or off"
-	split  = "auto or manual"
-	place  = "placement"
 	hosts  = "hosts"
 	ports  = "lo-hi"
 	model  = "model"
@@ -56,30 +44,18 @@ const LineMax = 4000
 // PromptMin is the shortest handoff prompt kept, in characters; a blank one means the built-in.
 const PromptMin = 20
 
-var settingKinds = map[string]string{"park_timeout_s": int0, "handoff_note": flag_,
-	"ignore_cache_expiry": flag_, "dev_mode": flag_, "bg_notice_s": int1, "bg_grace_s": int1, "bg_check_s": int1, "notice_digest_s": int1,
-	"input_hold_idle_s": int1, handoff.PromptKey: line, settings.MoveBackgroundWaitKey: int0,
-	settings.BlockerAlarmKey: flag_, settings.BlockerAlarmHoldKey: int1, settings.BlockerAlarmOpenerKey: int1, settings.ReviewFlowKey: flag_,
-	team.LandedDeadlineKey: int1, team.ScreenFixLinesKey: int0,
-	"push_prompt_asked":    flag_, "push_task_done": flag_, "push_stall": flag_, "push_account_out": flag_,
-	"push_only_away": flag_, "push_sound": flag_,
-	keepawake.Key: awake, housekeeping.OrphansKey: reaper,
-	loadgate.AgentCapKey: int0, loadgate.LoadPctKey: int0, loadgate.RAMFreePctKey: pct, loadgate.DiskFreeGBKey: int0,
-	usage.PaceTargetKey: tgt, usage.PaceBurstKey: burst, usage.SubagentGuardKey: flag_, usage.MoveBeforeKey: pct, usage.SplitKey: split, placement.Key: place, temps.Key: split,
-	settings.ClearPastBackgroundKey: flag_, settings.TranscriptRowsKey: flag_, settings.RefsNeedGrantKey: flag_, screen.BlockKey: flag_, screen.ViaKey: flag_,
-	settings.CompactAtTaskEndKey: flag_, settings.CompactNowStopsKey: flag_, settings.NoSilenceReminderKey: flag_, settings.RestartReclaimedKey: flag_, settings.FreshAfterTaskKey: flag_,
-	settings.LeanPromptKey:          flag_,
-	worktreepool.AgentsMemoryMaxKey: int0, worktreepool.RemoveOnSleepKey: flag_,
-	nodes.BatteryKey: flag_, nodes.ReclaimKey: int1, nodes.BuildAutoKey: flag_, settings.ClusterNameKey: cname,
-	leases.PortRangeKey:            ports,
-	usage.NetworkAddressesKey:      hosts,
-	team.DefaultModelKey("claude"): model, team.DefaultEffortKey("claude"): effort,
-	team.DefaultModelKey("codex"): model, team.DefaultEffortKey("codex"): effort}
+// settingOf is the setting config.yaml keeps globally under key, as the registry lists it.
+func settingOf(key string) (settingsreg.Def, bool) {
+	for _, d := range settingsreg.ConfigKeys() {
+		if d.ClusterKey() == key {
+			return d, true
+		}
+	}
+	return settingsreg.Def{}, false
+}
 
-var perAgent = map[string]bool{"park_timeout_s": true, "ignore_cache_expiry": true, "bg_notice_s": true, "bg_grace_s": true, "bg_check_s": true,
-	"notice_digest_s": true, handoff.PromptKey: true, usage.SplitKey: true, screen.BlockKey: true, settings.MoveBackgroundWaitKey: true,
-	settings.CompactAtTaskEndKey: true, settings.CompactNowStopsKey: true, settings.NoSilenceReminderKey: true, settings.RestartReclaimedKey: true,
-	settings.FreshAfterTaskKey: true, settings.LeanPromptKey: true, team.ScreenFixLinesKey: true}
+// perAgent is whether key has a per-agent value settings.set writes to the agent's row.
+func perAgent(key string) bool { return slices.Contains(settingsreg.AgentConfigKeys(), key) }
 
 // joinLines is a handoff prompt as one line: the line breaks typed in the box become one space, and the ends are trimmed.
 func joinLines(s string) string {
@@ -120,26 +96,18 @@ func settingValue(key string, v any) (any, error) {
 		}
 		v = s
 	}
-	kind := settingKinds[key]
+	d, _ := settingOf(key)
+	kind := d.Check
+	if kind == "" {
+		kind = d.Kind
+	}
 	switch kind {
-	case flag_:
+	case settingsreg.Bool:
 		if b, ok := v.(bool); ok {
 			return b, nil
 		}
-	case awake:
-		if m, ok := v.(string); ok && (m == keepawake.Off || m == keepawake.On || m == keepawake.Working) {
-			return m, nil
-		}
-	case split:
-		if m, ok := v.(string); ok && (m == usage.SplitAuto || m == usage.SplitManual) {
-			return m, nil
-		}
-	case place:
-		if m, ok := v.(string); ok && (m == placement.Auto || m == placement.Manual) {
-			return m, nil
-		}
-	case reaper:
-		if m, ok := v.(string); ok && (m == housekeeping.OrphansDry || m == housekeeping.OrphansOn || m == housekeeping.OrphansOff) {
+	case settingsreg.Choice:
+		if m, ok := v.(string); ok && slices.Contains(d.Choices, m) {
 			return m, nil
 		}
 	case hosts:
@@ -169,24 +137,36 @@ func settingValue(key string, v any) (any, error) {
 		if s, ok := v.(string); ok && !textsafe.HasUnsafe(s) && utf8.RuneCountInString(s) <= LineMax {
 			return s, nil
 		}
-	default:
-		lo, hi := map[string]int64{int1: 1, tgt: 50}[kind], map[string]int64{pct: 100, tgt: 100, burst: 50}[kind]
-		if n, ok := rpc.AsInt(v); ok && n >= lo && (hi == 0 || n <= hi) {
+	case settingsreg.Int:
+		if n, ok := rpc.AsInt(v); ok && n >= d.Min && (d.Max == 0 || n <= d.Max) {
 			return n, nil
 		}
 	}
-	what := map[string]string{int1: "a whole number, at least 1", int0: "a whole number, at least 0", pct: "a whole number from 0 to 100",
-		tgt: "a whole number from 50 to 100", burst: "a whole number from 0 to 50",
-		flag_: "true or false", awake: "off, on or working", reaper: "dry, on or off", place: "auto or manual",
-		line:  fmt.Sprintf("one line of text, at most %d characters", LineMax),
+	what := map[string]string{settingsreg.Bool: "true or false", line: fmt.Sprintf("one line of text, at most %d characters", LineMax),
 		cname: fmt.Sprintf("a name of 1 to %d characters on one line", ClusterNameMax),
 		hosts: fmt.Sprintf("a list of at most %d different hosts from connection.addresses", HostsMax),
 		ports: "a range of ports like 4000-4999, from 1 to 65535",
-		model: fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", team.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", ")}[kind]
+		model: fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", team.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", "),
+		settingsreg.Choice: orList(d.Choices), settingsreg.Int: wholeNumber(d.Min, d.Max)}[kind]
 	if kind == cname { // a cluster always has a name
 		return nil, badParam(fmt.Sprintf("%s is %s", key, what), key)
 	}
 	return nil, badParam(fmt.Sprintf("%s is %s, or null", key, what), key)
+}
+
+// orList is choices as words: "a, b or c".
+func orList(choices []string) string {
+	if len(choices) < 2 {
+		return strings.Join(choices, "")
+	}
+	return strings.Join(choices[:len(choices)-1], ", ") + " or " + choices[len(choices)-1]
+}
+
+func wholeNumber(lo, hi int64) string {
+	if hi == 0 {
+		return fmt.Sprintf("a whole number, at least %d", lo)
+	}
+	return fmt.Sprintf("a whole number from %d to %d", lo, hi)
 }
 
 func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
@@ -206,7 +186,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 		if key == "token_prices" && v != nil {
 			return nil, badParam("token_prices is not served yet: config.yaml holds no nested value", key)
 		}
-		if _, known := settingKinds[key]; !known && key != "token_prices" {
+		if _, known := settingOf(key); !known && key != "token_prices" {
 			return nil, badParam(key+" is not a setting", "changes")
 		}
 		if v != nil || key == settings.ClusterNameKey {
@@ -216,7 +196,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 			}
 			values[key] = w
 		}
-		if p["agent"] != nil && !perAgent[key] {
+		if p["agent"] != nil && !perAgent(key) {
 			return nil, badParam(key+" has no per-agent value", "changes")
 		}
 	}
@@ -286,5 +266,24 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	if _, moved := changes[usage.NetworkAddressesKey]; moved && e.Network != nil {
 		more = map[string]any{"unreachable_devices": e.Network.Relisten()}
 	}
-	return wrote(c, out, more)
+	scope, target := settingsreg.Cluster, ""
+	if hasAgent {
+		scope, target = settingsreg.Agent, agent
+	}
+	by, now := c.Caller.Actor(), time.Now().Unix()
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		for _, k := range keys {
+			if d, ok := settingOf(k); ok {
+				if err := settingsreg.Record(tx, scope, target, d.Key, nil, by, now); err != nil {
+					return nil, err
+				}
+			}
+		}
+		res := map[string]any{"accepted": true, "said": out}
+		maps.Copy(res, more)
+		return res, nil
+	})
 }
+
+// SettingsSet is settings.set, for setting.set to write a config.yaml value or an agent's override through.
+func (e *Env) SettingsSet(c *rpc.Conn, p map[string]any) (any, error) { return e.settingsSet(c, p) }

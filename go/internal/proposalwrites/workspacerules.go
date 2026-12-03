@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
@@ -48,6 +50,13 @@ func (e *Env) workspaceRuleSet(c *rpc.Conn, params map[string]any) (any, error) 
 			}
 		}
 		if err := putRule(tx, ws, key, value, by); err != nil {
+			return nil, err
+		}
+		scope, target := settingsreg.Cluster, ""
+		if ws != team.MachineRules {
+			scope, target = settingsreg.Workspace, strconv.FormatInt(ws, 10)
+		}
+		if err := settingsreg.Record(tx, scope, target, key, nil, by, time.Now().Unix()); err != nil {
 			return nil, err
 		}
 		done := "set"

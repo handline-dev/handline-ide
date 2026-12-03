@@ -264,9 +264,6 @@ func TestSettingsProblemAndChanges(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v %v", got, err)
 	}
-	if !Privileged("repo") || Privileged("model") || Privileged("handoff_note") || !Privileged("anything_new") {
-		t.Fatal("privileged")
-	}
 }
 
 type fakeIdle struct{ set string }
@@ -293,12 +290,6 @@ func TestSaveSettingsWritesThroughRegisterAndTheRest(t *testing.T) {
 		t.Fatalf("%v", cfg)
 	}
 	if ok, said := r.SaveSettings("worker", []Change{{"effort", "medium", "huge"}}, idle); ok || !strings.HasPrefix(said, "not saved: effort must be one of") {
-		t.Fatalf("%v %s", ok, said)
-	}
-	if ok, said := r.SetByAgent(nil, "worker", map[string]string{"repo": "/x"}, "worker", "", nil, idle); ok || !strings.Contains(said, "repo needs the founder's approval: ask with `hl propose settings worker repo=<value>") {
-		t.Fatalf("%v %s", ok, said)
-	}
-	if ok, said := r.SetByAgent(nil, "worker", map[string]string{"model": "x"}, "other", "", nil, idle); ok || !strings.Contains(said, "other may not change worker's settings") || !strings.Contains(said, "`hl propose settings ") {
 		t.Fatalf("%v %s", ok, said)
 	}
 }

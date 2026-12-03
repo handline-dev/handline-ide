@@ -1,0 +1,210 @@
+package proposalwrites
+
+import (
+	"database/sql"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/settingsreg"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// setting.set is the one write of a setting at any scope, by the registry: an agent changes any value, except one change that widens an
+// agent's power, which takes the founder's OK (a proposal, or a comment of theirs that orders it). reset puts the value back to its
+// default at that scope.
+
+func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
+	bad := func(message, field string) error { return rpc.BadRequestError(message, field, rpc.InvalidParams) }
+	key, _ := p["key"].(string)
+	d, ok := settingsreg.Lookup(key)
+	if !ok {
+		return nil, bad(fmt.Sprintf("%q is not a setting: settings.list names them", key), "key")
+	}
+	scope, name, err := settingsreg.ScopeParam(p)
+	if err != nil {
+		return nil, settingsreg.CallError(err)
+	}
+	if !d.Has(scope) {
+		return nil, bad(fmt.Sprintf("%s is kept at %s, not at %s", key, strings.Join(d.Scopes, " and "), scope), scope)
+	}
+	reset := p["reset"] == true
+	value, given := p["value"]
+	switch {
+	case reset && given:
+		return nil, bad("give value or reset, not both", "value")
+	case !reset && (!given || value == nil):
+		return nil, bad("value is the setting's new value; reset puts back its default", "value")
+	case reset && (d.Key == "cluster_name" || d.Key == "repo"):
+		return nil, bad(key+" has no default to go back to", "reset")
+	}
+	if !reset && !d.KindOK(value) {
+		return nil, bad(fmt.Sprintf("%s takes a %s value", key, d.Kind), "value")
+	}
+	src := e.Settings
+	target, err := src.Target(scope, name)
+	if err != nil {
+		return nil, settingsreg.CallError(err)
+	}
+	cur, err := src.Current(d, scope, target)
+	if err != nil {
+		return nil, err
+	}
+	next := value
+	if reset {
+		next = cur.Default
+	}
+	if err := e.widenOK(c, d, cur, next, p["comment"]); err != nil {
+		return nil, err
+	}
+	if reset {
+		value = nil
+		if !cur.Differs {
+			return c.Effect(func(*sql.Tx) (map[string]any, error) {
+				return map[string]any{"accepted": true, "said": key + " is at its default already"}, nil
+			})
+		}
+	}
+	rid, _ := p["request_id"].(string)
+	return e.settingWrite(c, rid, d, scope, name, target, cur, value)
+}
+
+// widenOK refuses an agent's change that widens an agent's power, unless comment is the founder's on a task the agent holds.
+func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, next, comment any) error {
+	if c.Caller.Role == "owner" || !d.WidensFrom(cur.Value, next) {
+		return nil
+	}
+	if comment != nil {
+		mid, ok := rpc.AsInt(comment)
+		if !ok || mid <= 0 {
+			return rpc.BadRequestError("comment is a comment's number", "comment", rpc.InvalidParams)
+		}
+		m, err := db.GetComment(e.DB, mid)
+		if err != nil {
+			return err
+		}
+		var holder string
+		var open bool
+		if m != nil {
+			err := e.DB.QueryRow("SELECT owner, done_at IS NULL AND discarded_at IS NULL FROM tasks WHERE id = ?", m.TaskID).Scan(&holder, &open)
+			if err != nil && err != sql.ErrNoRows {
+				return err
+			}
+		}
+		switch {
+		case m == nil:
+			return rpc.NotFoundError(fmt.Sprintf("no comment %d", mid))
+		case m.Author != actor.OwnerKey:
+			return rpc.Refused(fmt.Sprintf("comment %d is not the founder's: only their own comment is their OK", mid), "founder", "")
+		case holder != c.Caller.Key || !open:
+			return rpc.Refused(fmt.Sprintf("comment %d is not on an open task you hold: name the founder's comment on your task", mid), "founder", "")
+		}
+		return nil
+	}
+	ask := "hl propose settings " + cur.Target + " " + d.Key + "=<value>"
+	switch {
+	case d.Store() == "rule":
+		ask = "hl propose rules"
+	case cur.Scope != settingsreg.Agent:
+		ask = "the founder in Settings"
+	}
+	return rpc.Refused(fmt.Sprintf("%s %s widens what an agent may do, which takes the founder's OK: ask with `%s --why \"...\"`, or name the founder's comment that orders it (--comment <id>)",
+		d.Key, whatWidens(d), ask), "founder", "")
+}
+
+func whatWidens(d settingsreg.Def) string {
+	return map[string]string{settingsreg.Off: "turned off", settingsreg.Raise: "raised", settingsreg.Add: "with an entry added",
+		settingsreg.Remove: "with an entry taken out", settingsreg.Any: "changed"}[d.Widens]
+}
+
+// settingWrite writes value (nil: back to the default) where d is kept, through the write that keeps it.
+func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, name, target string, cur settingsreg.Item, value any) (any, error) {
+	switch {
+	case scope == settingsreg.Device:
+		next, err := deviceValue(d, value)
+		if err != nil {
+			return nil, err
+		}
+		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+			if err := settingsreg.Record(tx, scope, target, d.Key, next, c.Caller.Actor(), time.Now().Unix()); err != nil {
+				return nil, err
+			}
+			return map[string]any{"accepted": true, "said": said(d, value, "on "+target)}, nil
+		})
+	case d.Store() == "rule":
+		params := map[string]any{"key": d.Key, "value": value, "request_id": rid}
+		if scope == settingsreg.Workspace {
+			params["workspace"] = name
+		}
+		return e.workspaceRuleSet(c, params)
+	case d.Store() == "field" && scope == settingsreg.Agent:
+		text := settingsreg.FieldText(d, value)
+		if value == nil {
+			text = settingsreg.FieldText(d, cur.Default)
+			if d.Key == "handoff_note" {
+				text = "default"
+			}
+		}
+		return e.agentWrite(c, target, map[string]string{d.Key: text})
+	}
+	if e.ClusterSet == nil {
+		return nil, rpc.Refused("this daemon writes no cluster settings", "state", "")
+	}
+	params := map[string]any{"changes": map[string]any{d.ClusterKey(): value}, "request_id": rid}
+	if scope == settingsreg.Agent {
+		params["agent"] = target
+	}
+	return e.ClusterSet(c, params)
+}
+
+// deviceValue is v if d takes it on a device: one of its choices, or a whole number in its range; nil stays nil.
+func deviceValue(d settingsreg.Def, v any) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	switch d.Kind {
+	case settingsreg.Choice:
+		if s, ok := v.(string); ok && slices.Contains(d.Choices, s) {
+			return s, nil
+		}
+		return nil, rpc.BadRequestError(fmt.Sprintf("%s is one of %s", d.Key, strings.Join(d.Choices, ", ")), "value", rpc.InvalidParams)
+	case settingsreg.Int:
+		if n, ok := rpc.AsInt(v); ok && n >= d.Min && (d.Max == 0 || n <= d.Max) {
+			return n, nil
+		}
+		return nil, rpc.BadRequestError(fmt.Sprintf("%s is a whole number from %d to %d", d.Key, d.Min, d.Max), "value", rpc.InvalidParams)
+	}
+	return nil, rpc.BadRequestError(d.Key+" is not a device setting", "key", rpc.InvalidParams)
+}
+
+func said(d settingsreg.Def, value any, where string) string {
+	if value == nil {
+		return fmt.Sprintf("%s back to its default %s", d.Key, where)
+	}
+	return fmt.Sprintf("%s set %s", d.Key, where)
+}
+
+// agentWrite writes an agent's own fields as agent.set does, and keeps who asked for the restart that applies them.
+func (e *Env) agentWrite(c *rpc.Conn, agent string, values map[string]string) (any, error) {
+	r := e.roster()
+	ok, said := r.SetValues(e.DB, agent, values, "", idleMinutes, idleClose{e, r})
+	if !ok {
+		return nil, rpc.Refused(said, "", "")
+	}
+	by := c.Caller.Actor()
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		if err := db.SetMeta(tx, db.SettingsByMeta(agent), by); err != nil {
+			return nil, err
+		}
+		now := time.Now().Unix()
+		for k := range values {
+			if err := settingsreg.Record(tx, settingsreg.Agent, agent, k, nil, by, now); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]any{"accepted": true, "said": said}, nil
+	})
+}

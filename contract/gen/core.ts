@@ -879,6 +879,47 @@ export type SearchHit = {
   from?: Who;
 };
 
+/** One setting at one scope, as the registry lists it: what it is, its value in force, its default there, and its last change. */
+export type SettingItem = {
+  /** The setting's name, as setting.set takes it. */
+  key: string;
+  /** The setting's name for a person. */
+  label: string;
+  /** The heading it is listed under. */
+  group: string;
+  kind: "bool" | "int" | "choice" | "text" | "list";
+  /** Every scope the setting is kept at. */
+  scopes: ("cluster" | "workspace" | "agent" | "device")[];
+  /** Kind choice: the values it takes, weakest first where widens is raise. */
+  choices?: string[];
+  /** Kind int: the least value. */
+  min?: number;
+  /** Kind int: the greatest value; absent for no bound. */
+  max?: number;
+  /** The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), raise (up choices, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make. */
+  widens?: "off" | "raise" | "add" | "remove" | "any";
+  /** The value in force at this scope: its own, or what it follows. */
+  value: unknown;
+  /** What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster or a device the built-in; null for none (a value that follows another setting). */
+  default: unknown;
+  /** It has a value of its own here that is not the default: Changed, which Reset undoes. */
+  differs: boolean;
+  /** Who changed it last at this scope (an agent's or person's key); null when no change is recorded. */
+  changed_by: unknown;
+  /** When, unix seconds; null with changed_by. */
+  changed_at: unknown;
+  /** For a cluster value of a setting an agent or a workspace also keeps: the agents' keys (a rule: the workspaces' names) whose own value differs. Absent otherwise. */
+  differ?: string[];
+};
+
+/** Every setting kept at one scope, in the order screens list them. */
+export type SettingsList = {
+  scope: "cluster" | "workspace" | "agent" | "device";
+  /** The agent's key, the workspace's id, the device's node id; empty for the cluster. */
+  target: string;
+  settings: SettingItem[];
+};
+
 export interface CoreMethods {
   "hello": { params: {
   /** name/version of the caller. */
@@ -1303,6 +1344,30 @@ export interface CoreMethods {
   agent?: Who;
   request_id: RequestId;
 }; result: Accepted };
+  "settings.list": { params: {
+  /** An agent's own values. */
+  agent?: Who;
+  /** A workspace's own values, by its name: its kept rules. */
+  workspace?: string;
+  /** A device's own values, by its node id; empty is this machine. */
+  device?: string;
+}; result: SettingsList };
+  "setting.set": { params: {
+  key: string;
+  /** An agent's own values. */
+  agent?: Who;
+  /** A workspace's own values, by its name: its kept rules. */
+  workspace?: string;
+  /** A device's own values, by its node id; empty is this machine. */
+  device?: string;
+  /** The new value, of the setting's kind. Required unless reset. */
+  value?: unknown;
+  /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request). */
+  reset?: boolean;
+  /** The founder's comment that orders this change, on a task the caller holds: their OK for a widening change. */
+  comment?: number;
+  request_id: RequestId;
+}; result: Accepted };
   "warning.dismiss": { params: {
   /** The warning's id: PendingRequest.id of a row whose source is machine. */
   id: string;
@@ -1396,6 +1461,8 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "connection.addresses": { role: "owner", callers: null, write: false, since: 1 },
   "settings.get": { role: "owner", callers: null, write: false, since: 1 },
   "settings.set": { role: "owner", callers: null, write: true, since: 1 },
+  "settings.list": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
+  "setting.set": { role: "agent", callers: ["agent", "owner"], write: true, since: 1 },
   "warning.dismiss": { role: "owner", callers: null, write: true, since: 1 },
   "screen.list": { role: "agent", callers: ["agent"], write: false, since: 1 },
   "screen.shot": { role: "agent", callers: ["agent"], write: false, since: 1 },
@@ -1406,7 +1473,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "events.feed" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubscribe" | "daemon.status" | "lease.take" | "lease.release" | "lease.extend" | "lease.get" | "run.list" | "load.get" | "events.feed" | "search" | "operation.get" | "prefs.get" | "connection.addresses" | "settings.get" | "settings.list" | "screen.list" | "screen.shot" | "screen.history" | "screen.picture" | "land.check" | "screen.policy"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "hello": false,
   "whoami": false,
   "subscribe": false,
@@ -1424,6 +1491,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
   "prefs.get": {"resource": "prefs", "feed": "prefs"},
   "connection.addresses": {"resource": "addresses", "feed": null},
   "settings.get": {"resource": "settings", "feed": null},
+  "settings.list": {"resource": "settings_list", "feed": null},
   "screen.list": false,
   "screen.shot": false,
   "screen.history": {"resource": "screen-history", "feed": null},
@@ -1433,7 +1501,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "settings.set" | "warning.dismiss"]: { kind: WriteKind; label: string } | false } = {
+export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "settings.set" | "setting.set" | "warning.dismiss"]: { kind: WriteKind; label: string } | false } = {
   "daemon.pause": {"kind": "decided", "label": "pause new work"},
   "daemon.resume": {"kind": "decided", "label": "resume new work"},
   "run.set": {"kind": "decided", "label": "keep a shared run"},
@@ -1442,6 +1510,7 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
   "hook.record": false,
   "subagent.start": false,
   "settings.set": {"kind": "authored", "label": "save settings"},
+  "setting.set": {"kind": "authored", "label": "save setting"},
   "warning.dismiss": {"kind": "decided", "label": "dismiss a warning"},
 };
 

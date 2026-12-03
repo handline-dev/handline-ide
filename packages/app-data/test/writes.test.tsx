@@ -103,6 +103,17 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['inbox.mark_read', { ids: [1] }, inboxSeed, true],
   ['agent.set', { agent: 'a', values: { model: 'opus' } }, [[qk.agent(D, 'a'), { name: 'a', settings: { model: 'sonnet' } }]], true],
   ['settings.set', { changes: { idle_close: '9' } }, settingsSeed, true],
+  [
+    'setting.set',
+    { key: 'effort', agent: 'a', value: 'high' },
+    [
+      [
+        ['d', D, 'settings_list', { agent: 'a' }],
+        { scope: 'agent', target: 'a', settings: [{ key: 'effort', value: 'low', differs: false }] },
+      ],
+    ],
+    true,
+  ],
   ['prefs.set', { changes: { nav: { pins: ['a'] } } }, [[qk.prefs(D), { nav: DEFAULT_NAV }]], true],
   ['account.set', { account: 'x', label: 'Main', cap: 2 }, [[qk.accounts(D), { accounts: [account] }]], true],
   [

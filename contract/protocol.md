@@ -71,6 +71,7 @@ Every error is a JSON-RPC error whose `data.code` is the stable string. A refusa
 | `lease_order` | lease.take: no lease is free, and the agent holds a hold, or the calling process runs under a lease of a kind after the asked one in the order port, then the shared runs by name; nothing waits and nothing ran. |
 | `lease_wait` | lease.take: no lease is free, so the agent's current task now waits on a gate task for one and comes back by itself when a lease is reserved for it; hl use exits 75 and nothing ran. |
 | `not_git` | The folder is in no git checkout: a workspace's folder is one. The owner makes it one (folder.init) or chooses another folder. |
+| `founder` | A change that widens an agent's power (a setting's `widens` direction), asked by an agent with no comment of the founder's that orders it. |
 
 ## App cache and writes
 
@@ -86,8 +87,8 @@ Every read has x-app-cache and every write x-app-write; false: the app does not 
 
 One file per group, generated from `spec/<group>.json`; field types are in `protocol.ts`.
 
-- [core](gen/core.md): 32 methods
-- [accounts](gen/accounts.md): 14 methods
+- [core](gen/core.md): 34 methods
+- [accounts](gen/accounts.md): 15 methods
 - [agents](gen/agents.md): 48 methods
 - [chat](gen/chat.md): 22 methods
 - [devices](gen/devices.md): 21 methods
@@ -135,6 +136,9 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl say` | `say` |
 | `hl hook` | `hook.record` |
 | `hl agent set` | `agent.set` |
+| `hl settings` | `settings.list` |
+| `hl settings set` | `setting.set` |
+| `hl settings reset` | `setting.set` |
 | `hl agent move` | `agent.move` |
 | `hl close` | `session.stop` |
 | `hl restart` | `session.restart` |

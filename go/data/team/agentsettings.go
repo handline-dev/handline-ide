@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
 )
@@ -22,23 +21,17 @@ var (
 	Editable = []string{"model", "effort", "weight", "repo", "browser",
 		"context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow", "mode", "device", "session_mode"}
 	// Optional fields are not on every form: the settings tab does not draw them yet, so a form without them leaves them be.
-	Optional      = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "device": true, "session_mode": true}
+	Optional = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "device": true, "session_mode": true}
 	// SessionModes are how an agent's sessions run: in a terminal, or headless with the chat as their only view.
-	SessionModes = []string{"terminal", "chat"}
+	SessionModes  = []string{"terminal", "chat"}
 	BrowserModes  = []string{"off", "chrome"}
 	BrowserCustom = "custom"
 	Weights       = []string{"light", "heavy"}
 	HandoffNotes  = []string{"default", "on", "off"}
-	// Ordinary is the one split between what an agent may set on its own and what raises what it may do: only these apply when
-	// an agent asks; every other field, and any added later, waits for the founder as a proposal.
-	Ordinary = map[string]bool{"model": true, "effort": true, "context_k": true, "handoff_note": true}
 )
 
 // Nothing is said when a change is already so.
 const Nothing = "nothing to change"
-
-// Privileged is whether a field raises what the agent may do.
-func Privileged(field string) bool { return !Ordinary[field] }
 
 // Settings is one agent's configuration as the settings tab shows it.
 type Settings map[string]string
@@ -339,33 +332,6 @@ func (r *Roster) SetValues(db *sql.DB, agent string, values map[string]string, m
 		return false, "not saved: " + problem
 	}
 	return r.SaveSettings(agent, changes, idle)
-}
-
-// SetByAgent is an agent's own change, applied for it by the daemon: only its own, and only what Ordinary names. speaker is the
-// caller's own word, as for ask and say: this guards against mistakes, not a hostile local process.
-func (r *Roster) SetByAgent(db *sql.DB, agent string, values map[string]string, speaker string, modelID string, idleMinutes func(int64) string, idle IdleClose) (bool, string) {
-	if speaker != agent {
-		who := speaker
-		if who == "" {
-			who = "someone"
-		}
-		return false, fmt.Sprintf("%s may not change %s's settings; an agent changes its own. For another's, ask the founder: `hl propose settings %s <setting>=<value> --why \"...\"`", addr.Ref(who), addr.Ref(agent), addr.Address(db, speaker, agent))
-	}
-	var held []string
-	for k := range values {
-		if Privileged(k) {
-			held = append(held, k)
-		}
-	}
-	if len(held) > 0 {
-		sortStrings(held)
-		asks := make([]string, len(held))
-		for i, k := range held {
-			asks[i] = k + "=<value>"
-		}
-		return false, fmt.Sprintf("%s needs the founder's approval: ask with `hl propose settings %s %s --why \"...\"`", strings.Join(held, ", "), addr.Address(db, speaker, agent), strings.Join(asks, " "))
-	}
-	return r.SetValues(db, agent, values, modelID, idleMinutes, idle)
 }
 
 // SessionMode is how the agent says its sessions run, "" when it follows its workspace.

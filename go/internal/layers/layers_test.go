@@ -116,6 +116,7 @@ var layer = map[string]int{
 	"pausewrites":          4,
 	"proposalwrites":       4,
 	"reads":                4,
+	"settingsreg":          4,
 	"taskboard/supervisor": 4,
 	"taskboard/taskwrites": 4,
 	// L6 runners

@@ -1,7 +1,7 @@
 // Every write method of the contract, once, with its kind and what it does to the cache.
 // A method in none of the four lists fails the guard test, so a new write is decided by a person before it ships.
 import { navOf, taskAfter, type PageSettings, type TaskEdit, type TaskVerb } from '@handline/app-core';
-import type { Account, InboxItem, Comment, NavPrefsChanges, Prefs, Proposal, Settings, Task } from '@handline/client';
+import type { Account, InboxItem, Comment, NavPrefsChanges, Prefs, Proposal, Settings, SettingsList, Task } from '@handline/client';
 import { edit, provisionalId, upsert, type Ctx } from '#src/cache.ts';
 import { accountAfter, type AccountChange } from '#src/account-after.ts';
 import { accountRemove } from '#src/account-remove.ts';
@@ -168,6 +168,19 @@ const settings: Record<string, Patch> = {
       const set = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== null));
       if (!agent)
         edit<Settings>({ qc: c.qc, key: qk.resource(c.d, 'settings.get'), fn: (s) => ({ ...s, values: { ...s.values, ...set } }) });
+    },
+  },
+  // One setting at one scope: its own list shows the new value at once; a reset's default, and who differs, only the daemon knows.
+  'setting.set': {
+    touches: (d) => [qk.resource(d, 'settings.list'), qk.resource(d, 'settings.get')],
+    patch: (c, p) => {
+      const { key, value, reset, comment: _c, request_id: _r, ...scope } = as<Record<string, unknown>>(p);
+      if (reset) return;
+      edit<SettingsList>({
+        qc: c.qc,
+        key: keyOf(c.d, 'settings.list', scope),
+        fn: (l) => ({ ...l, settings: l.settings.map((i) => (i.key === key ? { ...i, value, differs: true } : i)) }),
+      });
     },
   },
   'prefs.set': {
