@@ -202,6 +202,22 @@ export type AgentDetail = AgentView & {
   settings?: AgentSettingValues;
   /** The directory a shell command for this agent runs in: its worktree when that is on disk, else the daemon's home directory. worktree.path is what the agent's record holds and may name a directory that is gone; cwd is always usable. */
   cwd: string;
+  /** The agent's own MCP servers, from its row (mcp_config), in its order; empty for none or a value that is not a valid config. */
+  mcp_servers?: {
+    name: string;
+    /** stdio, http, sse or what the row says; an open set. */
+    transport: string;
+    /** The command without its arguments, or the address's scheme and host. Arguments, env, headers and an address's path may hold a key and are never sent. */
+    target: string;
+  }[];
+  /** The project rules files the agent's CLI reads from cwd, each with its line count; one that links to another is listed once. The role is agent.context's. */
+  project_rules?: {
+    /** AGENTS.md or CLAUDE.md. */
+    name: string;
+    /** Absolute, in cwd: file.read shows it. */
+    path: string;
+    lines: number;
+  }[];
 };
 
 export type TimelineEntry = {

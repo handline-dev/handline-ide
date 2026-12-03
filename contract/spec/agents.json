@@ -825,6 +825,56 @@
        "cwd": {
         "type": "string",
         "description": "The directory a shell command for this agent runs in: its worktree when that is on disk, else the daemon's home directory. worktree.path is what the agent's record holds and may name a directory that is gone; cwd is always usable."
+       },
+       "mcp_servers": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "transport": {
+           "type": "string",
+           "description": "stdio, http, sse or what the row says; an open set."
+          },
+          "target": {
+           "type": "string",
+           "description": "The command without its arguments, or the address's scheme and host. Arguments, env, headers and an address's path may hold a key and are never sent."
+          }
+         },
+         "required": [
+          "name",
+          "transport",
+          "target"
+         ]
+        },
+        "description": "The agent's own MCP servers, from its row (mcp_config), in its order; empty for none or a value that is not a valid config."
+       },
+       "project_rules": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "AGENTS.md or CLAUDE.md."
+          },
+          "path": {
+           "type": "string",
+           "description": "Absolute, in cwd: file.read shows it."
+          },
+          "lines": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "name",
+          "path",
+          "lines"
+         ]
+        },
+        "description": "The project rules files the agent's CLI reads from cwd, each with its line count; one that links to another is listed once. The role is agent.context's."
        }
       },
       "required": [
@@ -3196,7 +3246,7 @@
     "role",
     "state"
    ],
-   "description": "For the process that runs hl launch, before it is any agent's session: no agent identity is needed, but only the local socket serves it (gate role elsewhere), the agent must be one the daemon knows (not_found otherwise), and the pid recorded for the session's proof is the peer's own, never the request's. A launch that must not go ahead (no room, an account not logged in, at its usage limit, a pane opened for another agent, nothing to resume) is refused with gate state and the reason in words for the person at the terminal. On success the daemon has recorded how the session starts (its start row, the terminal, the account, the launch fingerprint) and taken the handoff, so the caller must exec."
+   "description": "For the process that runs hl launch, before it is any agent's session: no agent identity is needed, but only the local socket serves it (gate role elsewhere), the agent must be one the daemon knows (not_found otherwise), and the pid recorded for the session's proof is the peer's own, never the request's. A launch that must not go ahead (no room, an account not logged in, at its usage limit, a pane opened for another agent, nothing to resume) is refused with gate state and the reason in words for the person at the terminal. On success the daemon has recorded how the session starts (its start row, the terminal, the account, the launch fingerprint) and taken the handoff, so the caller must exec. Refused (gate role) from inside an agent's session: the env it answers carries the named agent's secrets."
   },
   {
    "name": "prompt.list",

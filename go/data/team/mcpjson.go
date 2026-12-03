@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -235,3 +237,55 @@ func writeIndented(b *strings.Builder, v any, depth int) {
 }
 
 func jsonInt(n int64) json.Number { return json.Number(strconv.FormatInt(n, 10)) }
+
+// MCPServer is one of an agent's own MCP servers as a read shows it: its name, its transport (stdio, http, sse, ...) and what it runs
+// or reaches, the command without its arguments or the address's scheme and host. Its arguments, env and headers may hold a key
+// and are never shown.
+type MCPServer struct {
+	Name, Transport, Target string
+}
+
+// MCPServers is the agent's own MCP servers from its row (mcp_config), in the order the row names them; none for a value that is not
+// a valid config.
+func MCPServers(cfg Config) []MCPServer {
+	text, _ := cfg["mcp_config"].(string)
+	v, err := decodeOrdered(text)
+	if err != nil {
+		return nil
+	}
+	o, _ := v.(*jobj)
+	if o == nil {
+		return nil
+	}
+	servers, _ := o.vals["mcpServers"].(*jobj)
+	if servers == nil {
+		return nil
+	}
+	var out []MCPServer
+	for _, name := range servers.keys {
+		s, _ := servers.vals[name].(*jobj)
+		if s == nil {
+			continue
+		}
+		cmd, _ := s.vals["command"].(string)
+		addr, _ := s.vals["url"].(string)
+		kind, _ := s.vals["type"].(string)
+		m := MCPServer{Name: name, Transport: kind}
+		switch {
+		case addr != "":
+			if u, err := url.Parse(addr); err == nil { // some put a key in the path too
+				m.Target = (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+			}
+			if m.Transport == "" {
+				m.Transport = "http"
+			}
+		case strings.TrimSpace(cmd) != "":
+			m.Target = filepath.Base(strings.Fields(cmd)[0])
+			if m.Transport == "" {
+				m.Transport = "stdio"
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
