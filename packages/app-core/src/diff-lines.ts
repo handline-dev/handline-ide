@@ -82,8 +82,8 @@ function twoNames(rest: string): [string, string] | null {
   const half = (rest.length - 1) / 2;
   if (Number.isInteger(half) && rest[half] === ' ' && rest.slice(2, half) === rest.slice(half + 3))
     return [rest.slice(0, half), rest.slice(half + 1)];
-  const m = /^(.+?) (b\/.+)$/.exec(rest);
-  return m ? [m[1], m[2]] : null;
+  const m = /^(?<a>.+?) (?<b>b\/.+)$/.exec(rest)?.groups;
+  return m?.a && m.b ? [m.a, m.b] : null;
 }
 
 /** The name on a `---` or `+++` line, without its a/ or b/; null for /dev/null. A name with a space is followed by a tab. */
@@ -104,8 +104,8 @@ const blank = (path: string, { combined }: { combined: boolean }): DiffFile => (
 
 /** The file a `diff` line starts; undefined for any other line. */
 function opened(line: string): DiffFile | undefined {
-  const merge = /^diff --(?:cc|combined) (.+)$/.exec(line);
-  if (merge) return blank(unquotePath(merge[1]), { combined: true });
+  const merge = /^diff --(?:cc|combined) (?<path>.+)$/.exec(line)?.groups?.path;
+  if (merge) return blank(unquotePath(merge), { combined: true });
   if (!line.startsWith('diff --git ')) return undefined;
   const names = twoNames(line.slice('diff --git '.length));
   const file = blank(names ? names[1].replace(/^b\//, '') : '', { combined: false });

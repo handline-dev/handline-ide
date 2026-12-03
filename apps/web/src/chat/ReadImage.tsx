@@ -7,8 +7,8 @@ import { ImageViewer } from '#src/viewer/ImageViewer.tsx';
 
 /** The attachment a read path names (`…/.handline/attachments/<id>.png`), null for any other file: only attachments can be shown here. */
 export function readAttachment(path: string): { id: string; name: string } | null {
-  const m = /\/\.handline\/attachments\/([0-9a-f]{16})\.(png|jpe?g|gif|webp)$/i.exec(path);
-  return m ? { id: m[1]!, name: path.split('/').at(-1)! } : null;
+  const m = /\/\.handline\/attachments\/(?<id>[0-9a-f]{16})\.(?:png|jpe?g|gif|webp)$/i.exec(path)?.groups?.id;
+  return m ? { id: m, name: path.split('/').at(-1)! } : null;
 }
 
 export function ReadImageRow({ label, pic }: { label: string; pic: { id: string; name: string } }) {

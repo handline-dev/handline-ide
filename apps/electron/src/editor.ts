@@ -237,8 +237,8 @@ export async function sweepTemp(tmp = os.tmpdir(), now = Date.now()): Promise<vo
 
 /** VISUAL, EDITOR and PATH from the login shell, printed between markers (the rc files may print too). Asked once; null on any failure. */
 export function parseLoginEnv(out: string): EditorEnv {
-  const m = out.match(/__HL_BEGIN__\n([\s\S]*?)\n__HL_END__/);
-  const lines = (m?.[1] ?? '').split('\n');
+  const m = out.match(/__HL_BEGIN__\n(?<env>[\s\S]*?)\n__HL_END__/);
+  const lines = (m?.groups?.env ?? '').split('\n');
   const get = (k: string) => lines.find((l) => l.startsWith(`${k}=`))?.slice(k.length + 1) || undefined;
   return { VISUAL: get('VISUAL'), EDITOR: get('EDITOR'), PATH: get('PATH') };
 }

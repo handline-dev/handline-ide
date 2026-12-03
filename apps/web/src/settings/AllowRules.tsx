@@ -8,7 +8,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 
 /** A rule as the founder reads it: Claude Code's Bash(npm test) is the command, npm test. */
-export const ruleText = (rule: string) => /^Bash\((.*)\)$/s.exec(rule)?.[1] ?? rule;
+export const ruleText = (rule: string) => /^Bash\((?<cmd>.*)\)$/s.exec(rule)?.groups?.cmd ?? rule;
 
 /** Nothing until the agent has one; then the list, each row's x removing it. */
 export function AllowRules({ agent }: { agent: string }) {

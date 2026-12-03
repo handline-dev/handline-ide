@@ -186,7 +186,7 @@ function List({ list }: { list: Tokens.List }) {
   return (
     <div className="flex flex-col gap-0.5">
       {list.items.map((item, i) => {
-        const marker = /^\s*(\d+[.)]|[-*+])\s/.exec(item.raw)?.[1] ?? (list.ordered ? `${i + 1}.` : '-');
+        const marker = /^\s*(?<marker>\d+[.)]|[-*+])\s/.exec(item.raw)?.groups?.marker ?? (list.ordered ? `${i + 1}.` : '-');
         const bullet = /^[-*+]$/.test(marker);
         return (
           <div key={i} className="flex gap-2">

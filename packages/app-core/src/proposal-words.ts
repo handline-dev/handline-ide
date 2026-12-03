@@ -73,12 +73,12 @@ export function changeRows(diff: string, kind?: string): ChangeRow[] {
     .map((l) => l.trim())
     .filter(Boolean)
     .map((l): ChangeRow => {
-      let m = /^([a-z_ ]+):\s*(.+?)\s*->\s*(.+)$/i.exec(l);
-      if (m) return { what: word(m[1], rules), from: yes(m[2], rules), to: yes(m[3], rules) };
-      m = /^set ([a-z_ ]+?) of \S+ to (.+)$/i.exec(l);
-      if (m) return { what: cap(m[1].replace(/_/g, ' ')), to: m[2] };
-      m = /^([a-z_]+):\s*(.+)$/i.exec(l);
-      if (m && m[1] !== 'run' && m[1] !== 'cwd') return { what: word(m[1], rules), to: yes(m[2], rules) };
+      const change = /^(?<what>[a-z_ ]+):\s*(?<from>.+?)\s*->\s*(?<to>.+)$/i.exec(l)?.groups;
+      if (change) return { what: word(change.what ?? '', rules), from: yes(change.from ?? '', rules), to: yes(change.to ?? '', rules) };
+      const set = /^set (?<what>[a-z_ ]+?) of \S+ to (?<to>.+)$/i.exec(l)?.groups;
+      if (set) return { what: cap((set.what ?? '').replace(/_/g, ' ')), to: set.to ?? '' };
+      const key = /^(?<what>[a-z_]+):\s*(?<to>.+)$/i.exec(l)?.groups;
+      if (key && key.what !== 'run' && key.what !== 'cwd') return { what: word(key.what ?? '', rules), to: yes(key.to ?? '', rules) };
       return { text: l };
     });
 }

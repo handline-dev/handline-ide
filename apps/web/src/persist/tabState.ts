@@ -31,7 +31,7 @@ export function useTabState<T>(name: string, fallback: T) {
 /** The names that belong to a tab not among `tabs`. */
 export function strayTabNames(kept: string[], tabs: ReadonlySet<string>): string[] {
   return kept.filter((n) => {
-    const id = /^tab\/([^/]+)\//.exec(n)?.[1];
+    const id = /^tab\/(?<id>[^/]+)\//.exec(n)?.groups?.id;
     return id !== undefined && !tabs.has(id);
   });
 }

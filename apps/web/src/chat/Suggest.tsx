@@ -9,15 +9,15 @@ export type Command = { name: string; hint: string; takes?: string; icon?: React
 
 type Entry = { key: string; label: string; hint: string; icon: ReactNode; pick: () => void };
 
-const AT = /(?:^|\s)@([\w.-]*)$/;
+const AT = /(?:^|\s)@(?<q>[\w.-]*)$/;
 /** Whether a name starts with the typed letters, as a whole or at one of its parts (web-settings at settings). */
 const starts = (word: string, q: string) =>
   word
     .toLowerCase()
     .split(/[-._]/)
     .some((part) => part.startsWith(q));
-const SLASH = /^\/(\w*)$/;
-const LINE = /^\/(\w+)(?:\s+(.*))?$/;
+const SLASH = /^\/(?<q>\w*)$/;
+const LINE = /^\/(?<name>\w+)(?:\s+(?<arg>.*))?$/;
 
 /** `first`: agents offered before the rest, in this order (a task's parties in its comment box). */
 /** `home`: the agent whose box this is; an agent of another workspace is offered with that workspace's name. */
@@ -43,8 +43,8 @@ export function useSuggest({
   const dir = useDirectory();
   const homeSpace = agents.find((a) => a.key === home)?.workspace;
 
-  const mention = AT.exec(draft)?.[1];
-  const slash = SLASH.exec(draft)?.[1];
+  const mention = AT.exec(draft)?.groups?.q;
+  const slash = SLASH.exec(draft)?.groups?.q;
   const q = (mention ?? slash ?? '').toLowerCase();
   const rank = (key: string) => {
     const i = first.indexOf(key);
@@ -105,20 +105,20 @@ export function useSuggest({
 
   /** A `/` line in place of a send: runs its command and clears the box, or says there is none. True when it was one. */
   const command = (text: string) => {
-    const m = LINE.exec(text.trim());
+    const m = LINE.exec(text.trim())?.groups;
     if (!m) return false;
-    const c = commands.find((x) => x.name === m[1]);
+    const c = commands.find((x) => x.name === m.name);
     if (!c) {
-      setRefused({ text, why: `No command /${m[1]}. Type / to see them.` });
+      setRefused({ text, why: `No command /${m.name}. Type / to see them.` });
       return true;
     }
-    if (c.takes && !m[2]?.trim()) {
+    if (c.takes && !m.arg?.trim()) {
       setRefused({ text, why: `/${c.name} needs ${c.takes}.` });
       return true;
     }
     setRefused(null);
     setDraft('');
-    c.run(m[2]?.trim() ?? '');
+    c.run(m.arg?.trim() ?? '');
     return true;
   };
 

@@ -182,10 +182,10 @@ export class PageEndpoints {
 
   /** The served page whose token starts the path, and the rest of the path. */
   private find(url: string | undefined): { s: Served; rest: string } | null {
-    const m = /^\/([0-9a-f]{64})(\/[^?]*)?/.exec(url ?? '');
+    const m = /^\/(?<token>[0-9a-f]{64})(?<rest>\/[^?]*)?/.exec(url ?? '')?.groups;
     if (!m) return null;
-    const given = Buffer.from(m[1], 'hex');
-    for (const s of this.served.values()) if (timingSafeEqual(s.token, given)) return { s, rest: m[2] ?? '' };
+    const given = Buffer.from(m.token ?? '', 'hex');
+    for (const s of this.served.values()) if (timingSafeEqual(s.token, given)) return { s, rest: m.rest ?? '' };
     return null;
   }
 

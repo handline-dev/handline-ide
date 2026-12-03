@@ -10,7 +10,7 @@ import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
 type Desk = Methods['desks.list']['result']['desks'][number];
-const num = (d: Desk) => Number(/(\d+)$/.exec(d.name)?.[1] ?? Number.MAX_SAFE_INTEGER);
+const num = (d: Desk) => Number(/(?<n>\d+)$/.exec(d.name)?.groups?.n ?? Number.MAX_SAFE_INTEGER);
 
 export function ProjectWorktrees({ repo }: { repo: Repo }) {
   const read = useDesks(repo.path);

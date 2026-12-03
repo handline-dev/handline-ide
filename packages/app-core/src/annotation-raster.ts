@@ -66,8 +66,8 @@ const GLYPH_W = 5;
 const GLYPH_H = 7;
 
 export function parseColor(hex: string): [number, number, number] {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  const n = m ? parseInt(m[1], 16) : 0;
+  const m = /^#?(?<rgb>[0-9a-f]{6})$/i.exec(hex);
+  const n = parseInt(m?.groups?.rgb ?? '0', 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 

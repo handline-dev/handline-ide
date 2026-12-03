@@ -93,9 +93,9 @@ export interface Invite {
 /** What an invite link carries: the page opened as `/#pair=<code>`, `&fp=<fingerprint>` after it for a self-made certificate. Null for
  * any other hash. */
 export function invite(hash: string): Invite | null {
-  const m = /^#pair=([^&]+)(?:&fp=([0-9a-fA-F]{64}))?/.exec(hash);
+  const m = /^#pair=(?<code>[^&]+)(?:&fp=(?<fp>[0-9a-fA-F]{64}))?/.exec(hash)?.groups;
   try {
-    return m ? { code: decodeURIComponent(m[1]!), fp: m[2]?.toLowerCase() ?? null } : null;
+    return m ? { code: decodeURIComponent(m.code!), fp: m.fp?.toLowerCase() ?? null } : null;
   } catch {
     return null;
   }

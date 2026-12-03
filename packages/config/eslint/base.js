@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import { boundaries } from '#eslint/boundaries.js';
 import { limits } from '#eslint/limits.js';
+import { readable } from '#eslint/readable.js';
 
 const skip = { skipBlankLines: true, skipComments: true };
 export const ignores = {
@@ -24,7 +25,9 @@ export const base = (dir) => [
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     languageOptions: { parserOptions: { projectService: true } },
+    plugins: { readable },
     rules: {
+      'readable/group-index': 'error',
       'max-lines': ['error', { max: limits.fileLines, ...skip }],
       'max-lines-per-function': ['error', { max: limits.functionLines, IIFEs: true, ...skip }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true }],

@@ -6,12 +6,12 @@ export type { UpdateChannel };
 
 export const isChannel = (v: unknown): v is UpdateChannel => UPDATE_CHANNELS.includes(v as UpdateChannel);
 
-const TAG = new RegExp(`mac-(${UPDATE_CHANNELS.join('|')})/*$`);
+const TAG = new RegExp(`mac-(?<channel>${UPDATE_CHANNELS.join('|')})/*$`);
 
 /** The channel a build's update address names, null for an address that is none of the three. */
 export function channelOf(base: string): UpdateChannel | null {
   const m = TAG.exec(base);
-  return m ? (m[1] as UpdateChannel) : null;
+  return (m?.groups?.channel as UpdateChannel | undefined) ?? null;
 }
 
 /** The same address on another channel's release; an address that names no channel stays as it is. */

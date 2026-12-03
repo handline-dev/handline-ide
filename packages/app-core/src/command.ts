@@ -6,8 +6,8 @@ export const isCommandLang = (lang: string): boolean => COMMAND_LANGS.has(lang.t
 
 /** The command after `! `, Claude Code's way for an agent to ask the person to run one (a login, a password prompt), or null. */
 export function bangOf(text: string): string | null {
-  const m = /^! +(\S.*)$/.exec(text.trim());
-  return m ? m[1].trim() : null;
+  const m = /^! +(?<cmd>\S.*)$/.exec(text.trim());
+  return m?.groups?.cmd?.trim() ?? null;
 }
 
 /** Inline `! <command>` spans are numbered from this, apart from the fences, so a span never takes or moves a fence's run. */

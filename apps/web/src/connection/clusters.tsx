@@ -162,8 +162,10 @@ export function useOnline(j: Joined): boolean {
 export const spaceOf = (cluster: string, agent: string) => (cluster ? `@${cluster}/${agent}` : agent);
 /** The cluster and the agent a workspace key names. */
 export function splitSpace(space: string): { cluster: string; agent: string } {
-  const m = /^@([^/]+)\/(.*)$/.exec(space);
-  return m && m[1] !== homeAlias ? { cluster: m[1]!, agent: m[2]! } : { cluster: '', agent: m ? m[2]! : space };
+  const m = /^@(?<cluster>[^/]+)\/(?<agent>.*)$/.exec(space)?.groups;
+  const cluster = m?.cluster ?? '';
+  const agent = m?.agent ?? space;
+  return cluster !== homeAlias ? { cluster, agent } : { cluster: '', agent };
 }
 
 export type Of<T> = { cluster: string; data: T };

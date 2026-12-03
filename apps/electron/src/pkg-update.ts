@@ -19,7 +19,7 @@ export interface Latest {
 
 /** The three top-level keys of latest-mac.yml that matter (the file is flat enough that a YAML parser would only be weight). Null when one is missing. */
 export function parseLatest(yml: string): Latest | null {
-  const top = (key: string) => new RegExp(`^${key}:\\s*(.+?)\\s*$`, 'm').exec(yml)?.[1]?.replace(/^['"]|['"]$/g, '');
+  const top = (key: string) => new RegExp(`^${key}:\\s*(?<value>.+?)\\s*$`, 'm').exec(yml)?.groups?.value?.replace(/^['"]|['"]$/g, '');
   const version = top('version');
   const path = top('path');
   const sha512 = top('sha512');

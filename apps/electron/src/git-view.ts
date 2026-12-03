@@ -28,8 +28,8 @@ export const gitView: NonNullable<OpenDeps['git']> = {
   },
   async repoOf(cwd) {
     const out = await run(cwd, ['remote', 'get-url', 'origin']);
-    const m = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\s*$/.exec(out?.toString() ?? '');
-    return m ? m[1]! : null;
+    const m = /github\.com[:/](?<repo>[\w.-]+\/[\w.-]+?)(?:\.git)?\s*$/.exec(out?.toString() ?? '');
+    return m?.groups?.repo ?? null;
   },
   async defaultBranch(cwd) {
     // As the daemon reads it: origin's HEAD when it names a branch origin has, else main or master when the repo has one.

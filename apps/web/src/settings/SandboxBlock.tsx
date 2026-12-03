@@ -22,8 +22,8 @@ const KIND: Record<Kind, { icon: LucideIcon; word: string }> = {
 /** The list's entries in order; a line that does not read as one is left out, as the daemon leaves it out. */
 export function allowancesOf(text: string): Allowance[] {
   return text.split('\n').flatMap((l) => {
-    const m = /^(\d{4}-\d{2}-\d{2}) (host|command|write|cert)(?: (.+))?$/.exec(l.trim());
-    return m ? [{ line: l.trim(), day: m[1]!, kind: m[2] as Kind, value: m[3] ?? '' }] : [];
+    const m = /^(?<day>\d{4}-\d{2}-\d{2}) (?<kind>host|command|write|cert)(?: (?<value>.+))?$/.exec(l.trim())?.groups;
+    return m ? [{ line: l.trim(), day: m.day!, kind: m.kind as Kind, value: m.value ?? '' }] : [];
   });
 }
 

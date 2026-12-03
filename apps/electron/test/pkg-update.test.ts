@@ -375,7 +375,7 @@ function moving(first: string) {
       if ([...s.gone].some((z) => url.endsWith(z))) throw new Error(`HTTP 404 for ${url}`);
       return url.slice(url.lastIndexOf('/') + 1);
     },
-    sha512: async (zip) => `S${/Handline-(.+)-mac\.zip/.exec(zip)?.[1]}`,
+    sha512: async (zip) => `S${/Handline-(?<v>.+)-mac\.zip/.exec(zip)?.groups?.v}`,
   };
   return { s, ports };
 }
@@ -391,7 +391,7 @@ test('a zip gone at Try again: the retry reads the release again and installs th
   flow.act('restart');
   await tick();
   assert.equal(flow.view.phase, 'failed');
-  ports.sha512 = async (zip) => `S${/Handline-(.+)-mac\.zip/.exec(zip)?.[1]}`;
+  ports.sha512 = async (zip) => `S${/Handline-(?<v>.+)-mac\.zip/.exec(zip)?.groups?.v}`;
   s.v = '0.1.43';
   s.gone.add('Handline-0.1.42-mac.zip');
   flow.act('retry');

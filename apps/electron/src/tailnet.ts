@@ -5,8 +5,8 @@ import type os from 'node:os';
 type Ifaces = ReturnType<typeof os.networkInterfaces>;
 
 const inTailnet = (a: string): boolean => {
-  const m = /^100\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(a);
-  return !!m && Number(m[1]) >= 64 && Number(m[1]) <= 127;
+  const m = /^100\.(?<b>\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(a)?.groups?.b;
+  return m !== undefined && Number(m) >= 64 && Number(m) <= 127;
 };
 
 /** The machine's Tailscale IPv4 address: an address in 100.64.0.0/10 on a `utun*` (macOS) or `tailscale*` interface, as the daemon counts it. */

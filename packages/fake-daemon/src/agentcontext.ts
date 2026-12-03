@@ -99,7 +99,7 @@ export class FakeAgentContext {
     folder.notes = folder.notes.filter((n) => n !== note);
     // A line's first link names its note, ./ or not; a link out of the folder is never one.
     const link = (line: string) => {
-      const f = /\]\(([^)]*)\)/.exec(line)?.[1]?.replace(/^\.\//, '');
+      const f = /\]\((?<href>[^)]*)\)/.exec(line)?.groups?.href?.replace(/^\.\//, '');
       return f?.endsWith('.md') && !/[/\\]/.test(f) ? f : undefined;
     };
     folder.index = folder.index

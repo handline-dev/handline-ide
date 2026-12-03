@@ -20,13 +20,13 @@ export interface ImageSpan {
 const ID = '[A-Za-z0-9_-]+';
 
 /** An image link's attachment id (`attachment:ID`), or null for any other link. */
-export const attachmentOf = (href: string): string | null => new RegExp(`^attachment:(${ID})$`).exec(href)?.[1] ?? null;
+export const attachmentOf = (href: string): string | null => new RegExp(`^attachment:(?<id>${ID})$`).exec(href)?.groups?.id ?? null;
 
 /** The `![caption](attachment:ID)` references in a text, in order. */
 export function findImageRefs(text: string): ImageSpan[] {
   const out: ImageSpan[] = [];
-  for (const m of text.matchAll(new RegExp(`!\\[([^\\]\\n]*)\\]\\(attachment:(${ID})\\)`, 'g'))) {
-    out.push({ start: m.index, end: m.index + m[0].length, caption: m[1], id: m[2] });
+  for (const m of text.matchAll(new RegExp(`!\\[(?<caption>[^\\]\\n]*)\\]\\(attachment:(?<id>${ID})\\)`, 'g'))) {
+    out.push({ start: m.index, end: m.index + m[0].length, caption: m.groups?.caption ?? '', id: m.groups?.id ?? '' });
   }
   return out;
 }

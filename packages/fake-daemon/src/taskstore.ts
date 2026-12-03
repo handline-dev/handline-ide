@@ -312,7 +312,7 @@ export class TaskStore {
       return cut ? { ...o, parts: cut } : o;
     };
     // Whom a comment is written to, as the daemon reads it (addr.Lead): the person its leading mention names.
-    const lead = (text: string) => /^\s*<@(human|p\d+)>/.exec(text)?.[1];
+    const lead = (text: string) => /^\s*<@(?<who>human|p\d+)>/.exec(text)?.groups?.who;
     // A person's view leaves out the talk between an agent and its own temps: their comments, handoffs and turns.
     const seats = this.host.sessions;
     const shown = (m: { id: number; author: string; text: string }) => agent || !tempComment(seats, t, m);

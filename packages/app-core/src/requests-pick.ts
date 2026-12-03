@@ -69,10 +69,10 @@ export function pickAllState(shown: Picked[], picked: ReadonlyMap<string, Picked
 
 /** A close refusal as one plain line plus the task to open; other messages pass through. */
 export function refusalLine(message: string): { text: string; open: number | null } {
-  const kids = /task T(\d+) still has open child tasks \(([^)]*)\)/.exec(message);
+  const kids = /task T(?<task>\d+) still has open child tasks \((?<list>[^)]*)\)/.exec(message)?.groups;
   if (kids) {
-    const first = /T(\d+)/.exec(kids[2]);
-    return { text: `T${kids[1]} has sub-tasks still open (${kids[2]})`, open: first ? Number(first[1]) : null };
+    const first = /T(?<n>\d+)/.exec(kids.list ?? '')?.groups?.n;
+    return { text: `T${kids.task} has sub-tasks still open (${kids.list})`, open: first ? Number(first) : null };
   }
   return { text: message, open: null };
 }

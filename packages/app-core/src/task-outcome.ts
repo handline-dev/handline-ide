@@ -10,10 +10,10 @@ export interface TaskOutcome {
   rest: string;
 }
 
-const SHA = '@([0-9a-f]{7,40})\\b';
+const SHA = '@(?<sha>[0-9a-f]{7,40})\\b';
 const prNumber = (s: string | null | undefined) => {
-  const m = /(?:PR\s*#?|#)(\d+)/i.exec(s ?? '');
-  return m ? Number(m[1]) : null;
+  const m = /(?:PR\s*#?|#)(?<n>\d+)/i.exec(s ?? '')?.groups?.n;
+  return m ? Number(m) : null;
 };
 
 /** The verdict word first and the head right after, or PR and head first and the verdict after; anything else standing before it is no verdict. */
@@ -37,7 +37,7 @@ export function taskOutcome(evidence: string | null | undefined, title: string |
     rest: v ? v.rest : e,
     pr: prNumber(e) ?? prNumber(t),
     // "@<sha>" in a verdict line, or a done whose whole evidence is the commit (the land_by agent's done).
-    sha: new RegExp(SHA).exec(e)?.[1] ?? /^((?=[0-9]*[a-f])[0-9a-f]{7,40})$/.exec(e)?.[1] ?? null,
+    sha: new RegExp(SHA).exec(e)?.groups?.sha ?? /^(?<sha>(?=[0-9]*[a-f])[0-9a-f]{7,40})$/.exec(e)?.groups?.sha ?? null,
     live: /^(?:UX live|Web half)\b/.test(e) || /^(?:live[- ]check|re-?check)\b/i.test(t),
   };
 }

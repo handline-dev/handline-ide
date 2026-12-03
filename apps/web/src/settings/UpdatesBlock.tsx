@@ -15,8 +15,8 @@ type Installed = { channel: Channel | null; version: string | null; source: stri
 
 /** A GitHub release address as its repository and tag; any other address without its scheme. */
 function shortSource(url: string): string {
-  const m = /github\.com\/([^/]+\/[^/]+)\/releases\/download\/([^/?#]+)/.exec(url);
-  return m ? `${m[1]} · ${m[2]}` : url.replace(/^https?:\/\//, '');
+  const m = /github\.com\/(?<repo>[^/]+\/[^/]+)\/releases\/download\/(?<tag>[^/?#]+)/.exec(url)?.groups;
+  return m ? `${m.repo} · ${m.tag}` : url.replace(/^https?:\/\//, '');
 }
 
 /** The installed app's version (null for a checkout), channel and update address; null in a browser. */

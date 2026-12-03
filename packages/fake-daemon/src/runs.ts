@@ -26,8 +26,8 @@ function exitOf(command: string): number | undefined {
   const c = command.trim();
   if (c === 'true') return 0;
   if (c === 'false') return 1;
-  const m = /^exit\s+(\d+)$/.exec(c);
-  return m ? Number(m[1]) : undefined;
+  const m = /^exit\s+(?<code>\d+)$/.exec(c)?.groups?.code;
+  return m ? Number(m) : undefined;
 }
 
 /** The reply item a "r<id>:<n>" block names; not_found when it is not one of agent's replies. undefined for a message's block. */

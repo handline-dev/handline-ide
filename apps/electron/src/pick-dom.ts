@@ -142,7 +142,7 @@ export function textOfHtml(html: string, max: number): string {
       i = close < 0 ? stop : close + 3;
       continue;
     }
-    const name = /^<([A-Za-z][^\s/>]*)/.exec(html.slice(lt, lt + 40))?.[1]?.toLowerCase();
+    const name = /^<(?<tag>[A-Za-z][^\s/>]*)/.exec(html.slice(lt, lt + 40))?.groups?.tag?.toLowerCase();
     i = tagEnd(html, lt, stop);
     if (!name || !SKIP_TEXT.has(name)) continue;
     // What such an element holds is not text to read: on to where it closes.

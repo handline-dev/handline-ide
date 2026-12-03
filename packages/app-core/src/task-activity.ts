@@ -83,8 +83,8 @@ function requestLine(e: Entry, nameOf: NameOf): string {
 /** A comment's words without a leading @mention of any of `to` (id or name), which the app draws as a chip. */
 export const addressText = (text: string, to: readonly string[]): string => {
   // A picked mention is stored as <@key>, a typed one as @name.
-  const m = /^\s*(?:<@([\w.-]+)>|@([\w.-]+))[:,]?\s*/.exec(text);
-  const who = m?.[1] ?? m?.[2];
+  const m = /^\s*(?:<@(?<key>[\w.-]+)>|@(?<name>[\w.-]+))[:,]?\s*/.exec(text);
+  const who = m?.groups?.key ?? m?.groups?.name;
   return m && who && to.some((n) => n.toLowerCase() === who.toLowerCase()) ? text.slice(m[0].length) : text;
 };
 /** Whom the founder's own comment went to: the agents the daemon told it to (its readers), never the founder. */

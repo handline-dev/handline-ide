@@ -352,8 +352,8 @@ export function oldGatewayPid(protectedDir: string): number | null {
 
 /** The process listening on a port, from `lsof -nP -iTCP:<port> -sTCP:LISTEN -Fpc` output (lines p<pid>, c<command>), or null. */
 export function portHolder(lsof: string): { pid: number; command: string } | null {
-  const pid = parseInt(/^p(\d+)$/m.exec(lsof)?.[1] ?? '', 10);
-  return pid > 0 ? { pid, command: /^c(.*)$/m.exec(lsof)?.[1] ?? '?' } : null;
+  const pid = parseInt(/^p(?<pid>\d+)$/m.exec(lsof)?.groups?.pid ?? '', 10);
+  return pid > 0 ? { pid, command: /^c(?<cmd>.*)$/m.exec(lsof)?.groups?.cmd ?? '?' } : null;
 }
 
 /** The daemon's environment: the app's, with PATH when the login shell gave one, less the variables that make a process an agent's

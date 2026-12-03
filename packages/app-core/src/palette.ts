@@ -9,8 +9,8 @@ export const isPaletteChord = (e: Chord, { mac }: { mac: boolean }): boolean => 
 
 /** The task a typed number names: the number alone, or after a `T` or a `#`; null for anything else. */
 export function taskNumberOf(text: string): number | null {
-  const m = /^(?:t|#)?(\d{1,9})$/i.exec(text.trim());
-  const n = m ? Number(m[1]) : 0;
+  const m = /^(?:t|#)?(?<n>\d{1,9})$/i.exec(text.trim());
+  const n = Number(m?.groups?.n ?? 0);
   return n > 0 ? n : null;
 }
 
