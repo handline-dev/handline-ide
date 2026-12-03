@@ -10,7 +10,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `replaces?`, `request_id` | `Accepted & {token, device}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: revoke |
 | `device.set` | member | yes | `device`, `lending?`, `memory_max_gb?`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind | decided: set |
-| `device.update` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build | decided: update |
+| `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
+| `devices.update_all` | agent | yes | `request_id` | `{updated, refused}` | `refused` | build | decided: update all |
+| `app.state` | owner |  | `version`, `ready?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
 | `node.status` | agent |  | none | `{master, nodes, cluster, placement}` |  |  | `nodes`, fed by nodes |
@@ -29,7 +31,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 
 ### `devices.list`
 
-Paired devices with last seen and whether each is connected. The owner sees every person's devices, a member only their own.
+Paired devices with last seen and whether each is connected, and each machine's agents, load and version. The owner sees every person's devices, a member only their own. The master's own machine is listed too, marked master.
 
 ### `device.pair`
 
@@ -49,7 +51,15 @@ Set a lent machine's Run · Pause · Off and its own memory cap. Only the device
 
 ### `device.update`
 
-Have a lent machine take the master's own build, and its Mac app install the version it has ready. The row's Update, for another person's machine or with node_build_auto off: the machine's next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as node_build_auto on does by itself. A Mac app with a newer version ready (node.status app.ready) installs it too (node.heartbeat's app_update). Only the device's own person updates it, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when it is offline, already runs the master's build with no app version ready, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none).
+Update a machine of the cluster, the master's own included: a lent machine takes the master's build, a Mac app installs the version it has ready. The row's Update. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as node_build_auto on does by itself, and a Mac app with a newer version ready (node.status app.ready) installs it too (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. A person updates their own devices, the owner and an agent the owner's, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build with no app version ready, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls.
+
+### `devices.update_all`
+
+Update every machine of the cluster that has an update: the page's Update all. device.update for each machine the caller may update (as device.update's gate `person`) whose row has an update_to: the lent ones at once, the master's own last, since its Mac app starts again on the new version. One answer, once each was handed over or refused; none to update is an empty answer. Gate `build` when this daemon hands no build to its machines.
+
+### `app.state`
+
+The Mac app tells its own daemon the version it runs and the one it has ready. Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: the master's own row's update_to is ready, and its device.update calls app.update {version} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or refuses when it has another one ready or its update is not ready to install.
 
 ### `device.make_master`
 

@@ -257,6 +257,8 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		check = r.Check()
 	}
 	reply := map[string]any{"stop": stop, "check": check}
+	r.updMu.Lock() // an Update's timeout sees this answer's hand-over whole, or none of it
+	defer r.updMu.Unlock()
 	if b.Version == r.Version {
 		r.mu.Lock()
 		delete(r.updates, node)
@@ -273,6 +275,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 		if reply["doors"], err = Doors(r.DB); err != nil {
 			return nil, err
 		}
+	}
+	if reply["build"] != nil || reply["app_update"] != nil {
+		r.handOver(node)
 	}
 	return reply, nil
 }

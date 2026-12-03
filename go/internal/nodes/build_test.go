@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // buildOf is a Build of two small files standing in for handlined and hl.
@@ -125,5 +126,84 @@ func TestTheAppsReadyVersionIsInstalledOnAutoOrUpdate(t *testing.T) {
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.1.17"}}}
 	if err := r.AskUpdate("n1"); err == nil || !strings.Contains(err.Error(), "runs the master's build already") {
 		t.Fatalf("nothing to update: %v", err)
+	}
+}
+
+// An Update answers once a heartbeat answer to the runner hands it over; with none in UpdateWait it is refused and the ask dropped, so
+// the machine does not update after the refusal.
+func TestAnUpdateAnswersOnceAHeartbeatHandsItOver(t *testing.T) {
+	r := registry(t)
+	r.Build = buildOf(t)
+	r.BuildAuto = func() bool { return false }
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	r.Hear("n1", runner.Beat{Version: "v0", Platform: runner.Platform()}, time.Now())
+	done := make(chan error, 1)
+	go func() { done <- r.UpdateNode("n1") }()
+	waitHanded(t, r, 1)
+	select {
+	case err := <-done:
+		t.Fatalf("answered before a heartbeat handed it over: %v", err)
+	default:
+	}
+	reply, err := r.heartbeat(link, map[string]any{"version": "v0", "platform": runner.Platform()})
+	if err != nil || reply.(map[string]any)["build"] == nil {
+		t.Fatalf("the heartbeat's answer: %v %v", reply, err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("handed over, yet: %v", err)
+	}
+
+	r2 := registry(t)
+	r2.Build, r2.UpdateWait = buildOf(t), 20*time.Millisecond
+	r2.Hear("n1", runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1", Ready: "0.2"}}, time.Now())
+	if err := r2.UpdateNode("n1"); err == nil || !strings.Contains(err.Error(), "no heartbeat from it took the update") {
+		t.Fatalf("no heartbeat: %v", err)
+	}
+	if r2.updates["n1"] || r2.appAsks["n1"] != "" || len(r2.handed["n1"]) != 0 {
+		t.Fatalf("the ask was kept after the refusal: %v %q %d", r2.updates["n1"], r2.appAsks["n1"], len(r2.handed["n1"]))
+	}
+	r2.UpdateWait = 2 * time.Second // two Updates at once: the first to time out keeps the ask for the other
+	first := make(chan error, 1)
+	go func() { first <- r2.UpdateNode("n1") }()
+	waitHanded(t, r2, 1)
+	time.Sleep(time.Second)
+	second := make(chan error, 1)
+	go func() { second <- r2.UpdateNode("n1") }()
+	waitHanded(t, r2, 2)
+	if err := <-first; err == nil {
+		t.Fatal("the first Update was not refused")
+	}
+	r2.mu.Lock()
+	kept := r2.appAsks["n1"]
+	r2.mu.Unlock()
+	if kept != "0.2" {
+		t.Fatalf("the first Update's timeout dropped the ask the second waits on: %q", kept)
+	}
+	r2.handOver("n1")
+	if err := <-second; err != nil {
+		t.Fatalf("the second Update: %v", err)
+	}
+	if got := r2.UpdateTo(runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Ready: "0.2"}}); got != "0.2" {
+		t.Fatalf("another platform with an app version ready: %q", got)
+	}
+	if got := r2.UpdateTo(runner.Beat{Version: "v0", Platform: runner.Platform()}); got != "v1" {
+		t.Fatalf("the master's platform on another build: %q", got)
+	}
+}
+
+// waitHanded waits until n Updates of n1 wait for a hand-over.
+func waitHanded(t *testing.T, r *Registry, n int) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		r.mu.Lock()
+		got := len(r.handed["n1"])
+		r.mu.Unlock()
+		if got == n {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d Updates wait, not %d", got, n)
+		}
 	}
 }

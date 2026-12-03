@@ -56,6 +56,11 @@ describe('deviceRows', () => {
     });
   });
 
+  it("lists the master's own device once, as its node row", () => {
+    const own = dev('d-own', { kind: 'mac', master: true });
+    expect(deviceRows({ devices: [own], nodes: [master], agents: [], opts }).map((r) => r.id)).toEqual(['n-master']);
+  });
+
   it("joins a Mac's device to its node: its mode, online, agents and what it lacks", () => {
     const studio = dev('d-studio', { kind: 'mac', lending: 'run' });
     const lacks = [{ agent: 'ui', why: 'its project is not there' }];

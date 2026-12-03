@@ -28,6 +28,8 @@ export const NOT_QUERIES = [
   'node.turn',
   'node.transcript',
   'node.tokens',
+  // The Mac app's report of its own version and ready update, from its main process.
+  'app.state',
   'node.heartbeat',
   'node.handover',
   'node.outranked',

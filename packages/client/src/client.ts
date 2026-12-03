@@ -14,7 +14,7 @@ import { RpcError } from '#src/errors.ts';
 import { BytesChannel } from '#src/bytes-channel.ts';
 import { toBase64 } from '#src/byte-terminal-view.ts';
 import { applyNotice, TerminalView } from '#src/terminal-view.ts';
-import { Listeners } from '#src/listeners.ts';
+import { Listeners, Served } from '#src/listeners.ts';
 import { emitKinded } from '#src/kinded.ts';
 import { attachLater, prependRows, snapshotOf } from '#src/text-attach.ts';
 import { belowFloor } from '#src/master.ts';
@@ -45,6 +45,8 @@ export class DaemonClient {
   readonly screen = new Listeners<ScreenNotice>();
   /** Notices to the app that serves web tabs (webtab.serve on this connection). */
   readonly webTab = new Listeners<WebTabNotice>();
+  /** The calls the daemon makes to this client (Served.set). */
+  readonly served = new Served();
   private gapHandlers = new Listeners<Notifications['gap']>();
   private resumeHandlers = new Listeners<Resumed>();
   private wasOpen = false; // the next connection is a reconnect
@@ -286,6 +288,7 @@ export class DaemonClient {
       this.notice(msg.method, msg.params);
       return;
     }
+    if (msg.method) return void this.served.answer({ id: msg.id, method: msg.method, params: msg.params }, (l) => t.send(l));
     if (typeof msg.id !== 'number') return;
     const p = this.pending.get(msg.id);
     if (!p) return; // a reply to a resent call that already finished

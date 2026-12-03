@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
+	"time"
 
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -122,9 +124,53 @@ func (r *Registry) appUpdate(node string, b runner.Beat) *runner.AppUpdate {
 // AskUpdate has node's next heartbeat answer name the master's build, as Auto would (the Manual row's Update), and the app version its
 // Mac app has ready; refused when node can take neither.
 func (r *Registry) AskUpdate(node string) error {
+	_, err := r.ask(node, false)
+	return err
+}
+
+// DefaultUpdateWait is how long an Update waits for its hand-over: a runner beats every 15 s after an answer (runner.BeatEvery).
+const DefaultUpdateWait = 45 * time.Second
+
+// UpdateNode is a row's Update with its final result: it asks as AskUpdate does and returns once a heartbeat answer to node handed the
+// update over. With none in UpdateWait it is refused and, when no other Update of it waits, the ask dropped, so the machine does not
+// update after the refusal.
+func (r *Registry) UpdateNode(node string) error {
+	handed, err := r.ask(node, true)
+	if err != nil {
+		return err
+	}
+	wait := r.UpdateWait
+	if wait <= 0 {
+		wait = DefaultUpdateWait
+	}
+	select {
+	case <-handed:
+		return nil
+	case <-time.After(wait):
+	}
+	r.updMu.Lock()
+	defer r.updMu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	select {
+	case <-handed: // handed over just now
+		return nil
+	default:
+	}
+	r.handed[node] = slices.DeleteFunc(r.handed[node], func(c chan struct{}) bool { return c == handed })
+	if len(r.handed[node]) == 0 { // no other Update of it waits for the ask
+		delete(r.handed, node)
+		delete(r.updates, node)
+		delete(r.appAsks, node)
+	}
+	return rpc.Refused(fmt.Sprintf("no heartbeat from it took the update in %s", wait), "build", "")
+}
+
+// ask records node's Update; with wait, it returns a channel closed when a heartbeat answer hands it over.
+func (r *Registry) ask(node string, wait bool) (chan struct{}, error) {
 	b, _, ok := r.Heard(node)
 	if !ok || !r.Online(node) {
-		return rpc.Refused("it is offline", "build", "")
+		return nil, rpc.Refused("it is offline", "build", "")
 	}
 	build := r.buildRefused(b)
 	ready := ""
@@ -132,17 +178,44 @@ func (r *Registry) AskUpdate(node string) error {
 		ready = b.App.Ready
 	}
 	if build != nil && ready == "" {
-		return build
+		return nil, build
 	}
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if build == nil {
 		r.updates[node] = true
 	}
 	if ready != "" {
 		r.appAsks[node] = ready
 	}
-	r.mu.Unlock()
-	return nil
+	if !wait {
+		return nil, nil
+	}
+	c := make(chan struct{})
+	r.handed[node] = append(r.handed[node], c)
+	return c, nil
+}
+
+// handOver ends the Updates of node waiting for a heartbeat answer: this one names what they asked.
+func (r *Registry) handOver(node string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, c := range r.handed[node] {
+		close(c)
+	}
+	delete(r.handed, node)
+}
+
+// UpdateTo is the version an Update installs on a runner last heard as b: the master's build when it can take it, else the version its
+// Mac app has ready; "" for none.
+func (r *Registry) UpdateTo(b runner.Beat) string {
+	if r.buildRefused(b) == nil {
+		return r.Version
+	}
+	if b.App != nil {
+		return b.App.Ready
+	}
+	return ""
 }
 
 // buildRefused is why node, last heard as b, cannot take the master's build, nil when it can.

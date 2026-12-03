@@ -203,6 +203,7 @@ type Daemon struct {
 	local     *rpc.Server
 	net       *netDoors
 	dev       *devices.Manager // nil unless the network listener is on
+	app       appShell         // the Mac app around this daemon, as its shell tells it
 	nodes     *nodes.Registry  // the runners linked to this master
 	master    *mastership      // whether this master holds its writes, and must start again
 	projects  *projects.Syncer // the workspaces' repos on those runners
@@ -502,15 +503,7 @@ func Start(cfg Config) (*Daemon, error) {
 				}
 			}
 		}
-		d.dev.Update = func(device string) error {
-			var node string
-			if err := db.QueryRow("SELECT id FROM nodes WHERE device = ?", device).Scan(&node); errors.Is(err, sql.ErrNoRows) {
-				return rpc.Refused("only a Mac or a server that joined takes the master's build", "kind", "")
-			} else if err != nil {
-				return err
-			}
-			return d.nodes.AskUpdate(node)
-		}
+		d.dev.Update, d.dev.Machine = d.updateDevice, d.machineView
 		d.dev.MakeMaster = func(device string) error {
 			var node string
 			if err := db.QueryRow("SELECT id FROM nodes WHERE device = ?", device).Scan(&node); errors.Is(err, sql.ErrNoRows) {
@@ -990,6 +983,7 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	})
 	nodes.Register(s, func() *rpc.Server { return d.local }, d.nodes)
 	devices.Register(s, d.dev, d.hub.Emit)
+	d.app.register(s)
 	devices.RegisterPeople(s, d.dev)
 	stream.Register(s, d.hub)
 	if d.cfg.Transcripts {
