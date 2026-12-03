@@ -87,7 +87,7 @@ Every read has x-app-cache and every write x-app-write; false: the app does not 
 
 One file per group, generated from `spec/<group>.json`; field types are in `protocol.ts`.
 
-- [core](gen/core.md): 34 methods
+- [core](gen/core.md): 37 methods
 - [accounts](gen/accounts.md): 16 methods
 - [agents](gen/agents.md): 48 methods
 - [chat](gen/chat.md): 22 methods
@@ -139,6 +139,7 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl settings` | `settings.list` |
 | `hl settings set` | `setting.set` |
 | `hl settings reset` | `setting.set` |
+| `hl secrets` | `secrets.list` |
 | `hl agent move` | `agent.move` |
 | `hl close` | `session.stop` |
 | `hl restart` | `session.restart` |

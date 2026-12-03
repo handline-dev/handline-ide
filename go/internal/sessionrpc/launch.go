@@ -39,6 +39,9 @@ func (e *Env) launchPrepare(c *rpc.Conn, params map[string]any) (any, error) {
 	if c.Server().Transport != "local" || c.Pid <= 0 {
 		return nil, rpc.Refused("a launch is prepared on the local socket only", "role", "")
 	}
+	if c.Caller.Kind == "agent" { // its env carries the agent's secrets: no other session reads them this way
+		return nil, rpc.Refused("a launch is prepared outside any agent's session", "role", "")
+	}
 	req, err := ParseLaunch(params)
 	if err != nil {
 		return nil, err
