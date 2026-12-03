@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foldMarks, unreadAgents, unreadCount } from '#src/unread.ts';
+import { foldMarks, pressChevron, pressMark, unreadAgents, unreadCount } from '#src/unread.ts';
 
 const a = (key: string, n: number, at = '') => ({ key, founder_unread: n, last_to_founder: at ? { at } : null });
 
@@ -29,4 +29,13 @@ test('a folded workspace shows needs-you, error and working counts above zero, i
     { act: 'working', n: 2 },
   ]);
   assert.deepEqual(foldMarks(['resting', 'asleep']), []);
+});
+
+test('the chevron and a mark are one choice', () => {
+  assert.deepEqual(pressMark({ folded: false }, 'working'), { folded: true, filter: 'working' });
+  assert.deepEqual(pressMark({ folded: true, filter: 'working' }, 'working'), { folded: true });
+  assert.deepEqual(pressMark({ folded: true, filter: 'you' }, 'working'), { folded: true, filter: 'working' });
+  assert.deepEqual(pressChevron({ folded: true, filter: 'working' }), { folded: false });
+  assert.deepEqual(pressChevron({ folded: true }), { folded: false });
+  assert.deepEqual(pressChevron({ folded: false }), { folded: true });
 });

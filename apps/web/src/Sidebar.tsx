@@ -1,5 +1,5 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
-import { byWorkspace, dotOf, queuedBehind, withoutMarks } from '@handline/app-core';
+import { byWorkspace, dotOf, pressChevron, pressMark, queuedBehind, withoutMarks, type GroupView } from '@handline/app-core';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
@@ -213,9 +213,11 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
       {sections.map(({ workspace, agents }, i) => {
         const key = workspace?.key ?? '';
         const filter = filters[key];
-        const filterGroup = (f: GroupFilter | undefined) => {
-          set(key, f);
-          if (f && workspace && nav.folded.includes(key)) toggleFold(key);
+        const folded = !!workspace && nav.folded.includes(key);
+        // The chevron and the marks are one choice: a mark folds the full list away and shows only its agents.
+        const apply = (next: GroupView<GroupFilter>) => {
+          set(key, next.filter);
+          if (workspace && next.folded !== folded) toggleFold(key);
         };
         return (
           <Section
@@ -225,9 +227,10 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
             accepts={(name) => nav.pins.includes(name)}
             onAgentDrop={togglePin}
             word={word}
-            folded={!!workspace && nav.folded.includes(workspace.key)}
-            marks={<FoldMarks agents={agents} filter={filter} onFilter={filterGroup} />}
-            onFold={workspace ? () => toggleFold(workspace.key) : undefined}
+            folded={folded}
+            shows={!!filter}
+            marks={<FoldMarks agents={agents} filter={filter} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />}
+            onFold={workspace ? () => apply(pressChevron({ folded, filter })) : undefined}
             opens={workspace ? workspaceOf(workspace.key) : undefined}
             action={
               workspace && (

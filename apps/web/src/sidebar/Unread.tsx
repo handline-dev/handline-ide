@@ -116,16 +116,8 @@ export function useGroupFilters() {
 export const matchesFilter = (a: AgentView, f: GroupFilter) => (f === 'unread' ? (a.founder_unread ?? 0) > 0 : activityOf(a) === f);
 
 /** A workspace's marks at the right of its header: each state's agent-row icon with its count, then unread; none at zero. Pressing
- *  one narrows the workspace's list to those agents; pressing it again lets go. */
-export function FoldMarks({
-  agents,
-  filter,
-  onFilter,
-}: {
-  agents: AgentView[];
-  filter?: GroupFilter;
-  onFilter: (f: GroupFilter | undefined) => void;
-}) {
+ *  one narrows the workspace's list to those agents. */
+export function FoldMarks({ agents, filter, onFilter }: { agents: AgentView[]; filter?: GroupFilter; onFilter: (f: GroupFilter) => void }) {
   const marks = foldMarks(agents.map((a) => activityOf(a)));
   const unread = unreadCount(agents);
   if (!marks.length && !unread && !filter) return null;
@@ -147,7 +139,7 @@ export function FoldMarks({
       type="button"
       title={title}
       aria-pressed={filter === f}
-      onClick={() => onFilter(filter === f ? undefined : f)}
+      onClick={() => onFilter(f)}
       className={`flex h-5 items-center gap-1 rounded-md px-1.5 outline-none hover:text-fg focus-visible:text-fg ${filter === f ? 'bg-selected text-fg' : tone}`}
     >
       {icon}

@@ -17,3 +17,12 @@ export const unreadCount = (agents: readonly Unreadish[]) => agents.filter((a) =
 export function foldMarks(acts: readonly string[]): { act: 'you' | 'error' | 'working'; n: number }[] {
   return (['you', 'error', 'working'] as const).map((act) => ({ act, n: acts.filter((x) => x === act).length })).filter((m) => m.n > 0);
 }
+
+/** A workspace row's view: folded, all its agents, or only those a mark picked. The chevron and the marks are one choice. */
+export type GroupView<F> = { folded: boolean; filter?: F };
+
+/** The chevron: a filtered list goes back to all; otherwise it folds or unfolds. */
+export const pressChevron = <F>(v: GroupView<F>): GroupView<F> => (v.filter !== undefined ? { folded: false } : { folded: !v.folded });
+
+/** A mark: shows only its agents with the full list folded away; pressed again it folds the row. */
+export const pressMark = <F>(v: GroupView<F>, f: F): GroupView<F> => (v.filter === f ? { folded: true } : { folded: true, filter: f });
