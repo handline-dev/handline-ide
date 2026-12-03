@@ -145,3 +145,29 @@ describe('pairingFrom', () => {
     expect(pairingFrom(r, now)).toEqual({ code: 'C', expiresAt: now + 120_000, link: r.web_link, fingerprint: '' });
   });
 });
+
+describe('deviceRows load', () => {
+  it("gives the master's row the master device's load, and a lent row its own", () => {
+    const rows = deviceRows({
+      devices: [
+        dev('dm', {
+          master: true,
+          online: true,
+          agents: { working: 5, total: 12 },
+          cpu_pct: 44,
+          mem_pct: 58,
+          version: '0.43.0',
+          update_to: null,
+        }),
+        dev('d1', { kind: 'mac', online: false, version: '0.42.1', update_to: '0.43.0' }),
+        dev('phone', { kind: 'ios' }),
+      ],
+      nodes: [node('m', { self: true, master: true })],
+      agents: [],
+      opts: { me: 'p1', here: null, paused: false },
+    });
+    expect(rows[0].load).toMatchObject({ device: 'dm', cpu: 44, mem: 58, agents: { working: 5, total: 12 }, version: '0.43.0' });
+    expect(rows.find((r) => r.id === 'd1')?.load).toMatchObject({ device: 'd1', online: false, updateTo: '0.43.0' });
+    expect(rows.find((r) => r.id === 'phone')?.load).toMatchObject({ version: null, cpu: null });
+  });
+});

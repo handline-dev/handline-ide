@@ -49,7 +49,34 @@ export type DeviceRow = {
   updating: boolean;
   /** The newer version its Mac app has downloaded, '' for none: its Update installs it (on Auto, also once no window is open there). */
   appReady: string;
+  /** Its load and version from devices.list; null when the daemon does not list it. */
+  load: Load | null;
 };
+
+/** A machine's agents, CPU and memory, and its version with the one its Update installs (devices.list). */
+export type Load = {
+  /** The id device.update takes. */
+  device: string;
+  online: boolean;
+  agents: { working: number; total: number } | null;
+  cpu: number | null;
+  mem: number | null;
+  version: string | null;
+  updateTo: string | null;
+};
+
+const loadOf = (d: Device | undefined): Load | null =>
+  d
+    ? {
+        device: d.id,
+        online: d.online ?? d.connected,
+        agents: d.agents ?? null,
+        cpu: d.cpu_pct ?? null,
+        mem: d.mem_pct ?? null,
+        version: d.version ?? null,
+        updateTo: d.update_to ?? null,
+      }
+    : null;
 
 /** Its own person updates a Mac on another build that does not take the master's by itself, or whose app has a newer version ready. */
 export const canUpdate = (r: DeviceRow): boolean => r.mine && ((r.behind && !r.updating) || !!r.appReady);
@@ -96,6 +123,7 @@ export function deviceRows({
       behind: false,
       updating: false,
       appReady: '',
+      load: loadOf(devices.find((d) => d.master)),
     });
   }
   // The master's own device is the node row above, and no row before node.status has it.
@@ -132,6 +160,7 @@ export function deviceRows({
       behind,
       updating: behind && opts.buildAuto !== false && !!node?.person && node.person === self?.person,
       appReady: (node?.online && node.app?.ready) || '',
+      load: loadOf(d),
     });
   }
   return rows;
@@ -220,7 +249,7 @@ export function useDevices() {
     /** Auto: a lent Mac of the owner's on another build takes the master's by itself; Manual leaves it to the row's Update. */
     buildAuto: values?.node_build_auto ?? true,
     setBuildAuto: (on: boolean) => run('build', () => setSettings.setAsync('node_build_auto', on)).then(() => {}),
-    update: (row: DeviceRow) => run(`update:${row.id}`, () => update.mutateAsync({ device: row.id })).then(() => {}),
+    update: (row: DeviceRow) => run(`update:${row.id}`, () => update.mutateAsync({ device: row.load?.device ?? row.id })).then(() => {}),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
     makeMaster: (row: DeviceRow) =>

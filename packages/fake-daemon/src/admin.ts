@@ -1,5 +1,6 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
+import { listed } from '#src/deviceload.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import type { ConnectionAddresses, Device, Outlook, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
@@ -254,7 +255,7 @@ export class FakeAdmin {
           gap: false,
         };
       case 'devices.list':
-        return { devices: this.devices.map((d) => ({ ...d })) };
+        return { devices: listed(this.devices) };
       case 'answer.add':
         this.add(p);
         return accepted('Added.');
