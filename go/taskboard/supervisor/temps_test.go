@@ -321,3 +321,61 @@ func (r *rig) owner(tid int64) string {
 	r.must(r.DB.QueryRow("SELECT owner FROM tasks WHERE id = ?", tid).Scan(&o))
 	return o
 }
+
+// Landing is serial: a task for its workspace's land_by agent mid-turn waits for it, and no seat of it is hired; land_by naming another
+// agent leaves the hire as it was.
+func TestTheLandByAgentGetsNoTemp(t *testing.T) {
+	for _, landBy := range []string{"alice", "bob"} {
+		r, temps, first, second := tempRig(t, false)
+		ws, ok, err := team.WorkspaceID(r.DB, "alice")
+		r.must(err)
+		if !ok {
+			t.Fatal("no workspace alice")
+		}
+		r.must(team.SetRule(r.DB, ws, team.RuleLandBy, r.k(landBy), "p1", 1))
+		hold, _ := r.ForTemps(r.DB, r.k("carol"), r.k("alice"))
+		r.must(r.SweepTaskQueue(r.clock))
+		if landBy == "bob" {
+			if !hold || len(temps.hired) != 1 {
+				t.Fatalf("land_by %s: hired %v", landBy, temps.hired)
+			}
+			continue
+		}
+		if len(temps.hired) != 0 {
+			t.Fatalf("hired %v for the land_by agent", temps.hired)
+		}
+		if hold {
+			t.Fatal("a new task for the land_by agent is held for a temp")
+		}
+		if got := r.acting(second); got != r.k("alice") {
+			t.Fatalf("T%d went to %s", second, got)
+		}
+		if cur, _, _ := db.CurrentTask(r.DB, r.k("alice")); cur != first {
+			t.Fatalf("alice holds %d", cur)
+		}
+	}
+}
+
+// A seat of an agent hired before it became land_by does not keep the tasks waiting for it from it once it is free.
+func TestALandByAgentWithASeatAtWorkTakesItsTasks(t *testing.T) {
+	r, temps, first, _ := tempRig(t, false)
+	alice := r.k("alice")
+	r.must(r.SweepTaskQueue(r.clock))
+	if len(temps.hired) != 1 {
+		t.Fatalf("hired %v", temps.hired)
+	}
+	ws, _, err := team.WorkspaceID(r.DB, "alice")
+	r.must(err)
+	r.must(team.SetRule(r.DB, ws, team.RuleLandBy, alice, "p1", 1))
+	third := r.newTask("alice", "carol", "the footer")
+	r.turnCall("alice", "task.done", fmt.Sprintf(`{"task":%d,"evidence":"shipped","request_id":"d1"}`, first))
+	r.must(db.SetAgentState(r.DB, alice, states.Idle, 0, ""))
+	r.clock += HireRetryS
+	r.must(r.SweepTaskQueue(r.clock))
+	if len(temps.hired) != 1 {
+		t.Fatalf("hired %v for the land_by agent", temps.hired)
+	}
+	if cur, _, _ := db.CurrentTask(r.DB, alice); cur != third {
+		t.Fatalf("alice holds %d, want T%d", cur, third)
+	}
+}

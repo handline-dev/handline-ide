@@ -125,7 +125,7 @@ func (e *Env) AdvanceCurrentTask(q db.Q, agent string) (changed bool, refused ma
 		return false, refused, nil
 	}
 	_, hadBefore := ok2(db.CurrentTask(q, agent))
-	busy := e.seatsBusy(agent) // a seat of it works: what a seat would take waits for one (hireTemps)
+	busy := e.seatsBusy(q, agent) // a seat of it works: what a seat would take waits for one (hireTemps)
 	for _, w := range must(db.WaitingTasks(q, agent)) {
 		if busy && !ownTask(w.Task, agent) {
 			continue
