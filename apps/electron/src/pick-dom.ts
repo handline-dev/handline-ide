@@ -76,7 +76,7 @@ export class Tree {
 const isElement = (n: DomNode): boolean => n.nodeType === 1 && !n.pseudoType;
 const attr = (n: DomNode, name: string): string => {
   const a = n.attributes ?? [];
-  for (let i = 0; i + 1 < a.length; i += 2) if (a[i] === name) return a[i + 1]!;
+  for (let i = 0; i + 1 < a.length; i += 2) if (a[i] === name) return a[i + 1];
   return '';
 };
 const tagOf = (n: DomNode): string => (n.localName ?? '').toLowerCase();
@@ -96,7 +96,7 @@ function step(n: DomNode, parent: DomNode | undefined): { text: string; anchored
 function pathIn(chain: DomNode[]): string {
   const steps: string[] = [];
   for (let i = chain.length - 1; i >= 1; i--) {
-    const s = step(chain[i]!, chain[i - 1]);
+    const s = step(chain[i], chain[i - 1]);
     steps.unshift(s.text);
     if (s.anchored) break;
   }
@@ -113,7 +113,7 @@ const TEXT_SCAN = 1_000_000;
 function tagEnd(html: string, from: number, stop: number): number {
   let quote = '';
   for (let i = from + 1; i < stop; i++) {
-    const c = html[i]!;
+    const c = html[i];
     if (quote) quote = c === quote ? '' : quote;
     else if (c === '"' || c === "'") quote = c;
     else if (c === '>') return i + 1;
@@ -175,9 +175,9 @@ export interface Located {
  * when the chain holds no element. */
 export function locate(chain: DomNode[]): Located | null {
   let end = chain.length - 1;
-  while (end >= 0 && !isElement(chain[end]!)) end--;
+  while (end >= 0 && !isElement(chain[end])) end--;
   if (end < 0) return null;
-  const node = chain[end]!;
+  const node = chain[end];
   // One part per document or shadow root on the way down, each starting at its root.
   const parts: DomNode[][] = [];
   for (const n of chain.slice(0, end + 1)) {
@@ -192,7 +192,7 @@ export function locate(chain: DomNode[]): Located | null {
     classes: attr(node, 'class').split(/\s+/).filter(Boolean),
     path: pathIn(own),
     // Each part above ends in the frame or the shadow host the next one is inside.
-    within: parts.map((p, i) => `${pathIn(p)}${(parts[i + 1] ?? own)[0]!.nodeType === 11 ? ' (shadow)' : ''}`),
+    within: parts.map((p, i) => `${pathIn(p)}${(parts[i + 1] ?? own)[0].nodeType === 11 ? ' (shadow)' : ''}`),
   };
 }
 
@@ -211,8 +211,8 @@ export function scaleOf(metrics: { layoutViewport?: Viewport; cssLayoutViewport?
  * picture. Null when nothing of it is in the picture. */
 export function boxIn(quad: readonly number[] | undefined, scale: number, picture: { width: number; height: number }): MarkRect | null {
   if (!quad || quad.length !== 8 || !quad.every(Number.isFinite) || !(scale > 0)) return null;
-  const xs = [quad[0]!, quad[2]!, quad[4]!, quad[6]!].map((v) => v * scale);
-  const ys = [quad[1]!, quad[3]!, quad[5]!, quad[7]!].map((v) => v * scale);
+  const xs = [quad[0], quad[2], quad[4], quad[6]].map((v) => v * scale);
+  const ys = [quad[1], quad[3], quad[5], quad[7]].map((v) => v * scale);
   const left = Math.max(0, Math.min(...xs));
   const top = Math.max(0, Math.min(...ys));
   const right = Math.min(picture.width, Math.max(...xs));
@@ -236,7 +236,7 @@ export function stylesOf(computed: readonly { name: string; value: string }[]): 
     const sides = SIDES.map((s) => all.get(`${name}-${s}`));
     if (sides.some((s) => !s)) continue;
     const [t, r, b, l] = sides as string[];
-    out[name] = r !== l ? `${t} ${r} ${b} ${l}` : t !== b ? `${t} ${r} ${b}` : t !== r ? `${t} ${r}` : t!;
+    out[name] = r !== l ? `${t} ${r} ${b} ${l}` : t !== b ? `${t} ${r} ${b}` : t !== r ? `${t} ${r}` : t;
   }
   return out;
 }

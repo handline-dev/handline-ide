@@ -17,7 +17,7 @@ export const CLUSTER_SEEDS: Record<string, Seed> = {
       d.sessions.set(
         name,
         newSession(
-          { ...AGENTS[1]!, name, task: null, session: null, worktree: `/work/${name}`, branch: `yourname/${name}`, repo: 'acme/shop' },
+          { ...AGENTS[1], name, task: null, session: null, worktree: `/work/${name}`, branch: `yourname/${name}`, repo: 'acme/shop' },
           d.iso(),
         ),
       );

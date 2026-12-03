@@ -91,7 +91,7 @@ function History({
         <p className="flex h-20 items-center text-sm text-muted">This account has no 5-hour limit.</p>
       </figure>
     );
-  const from = Date.parse(mine.past[0]!.at);
+  const from = Date.parse(mine.past[0].at);
   const to = Date.parse(mine.past.at(-1)!.at);
   const five = field === 'five_left';
   return (

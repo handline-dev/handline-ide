@@ -65,13 +65,13 @@ test('a failed update is tried again by itself after RETRY_MS; anything newer ca
   });
   let tries = 0;
   f.failed({ reason: 'x', retry: () => tries++ });
-  assert.equal(timers[0]!.ms, RETRY_MS);
-  timers[0]!.fn();
+  assert.equal(timers[0].ms, RETRY_MS);
+  timers[0].fn();
   assert.equal(tries, 1);
   f.failed({ reason: 'x', retry: () => tries++ }); // the retry failed too
-  assert.equal(timers[1]!.ms, 2 * RETRY_MS); // a second failure in a row waits twice as long
+  assert.equal(timers[1].ms, 2 * RETRY_MS); // a second failure in a row waits twice as long
   f.preparing('Building (1 of 3)', 0);
-  assert.equal(timers[1]!.live, false);
+  assert.equal(timers[1].live, false);
   for (let i = 0; i < 5; i++) f.failed({ reason: 'x', retry: () => tries++ });
   assert.equal(timers.at(-1)!.ms, RETRY_MAX_MS);
   f.idle();

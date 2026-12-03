@@ -63,7 +63,7 @@ test('a permission item offers Allow then Deny; read items are not cards', () =>
   });
   assert.equal(cards.length, 1);
   assert.deepEqual(
-    cards[0]!.actions.slice(0, 2).map((a) => a.type),
+    cards[0].actions.slice(0, 2).map((a) => a.type),
     ['allow', 'deny'],
   );
 });
@@ -135,9 +135,9 @@ test('a stall the daemon raised has one button: Try again for a start that faile
 
 test('has_dialog without needs_you is a dialog card with only Open terminal', () => {
   const cards = myTurn({ items: [], agents: [agent({ has_dialog: true, state_detail: 'Trust this folder?' })], tasks: [] });
-  assert.equal(cards[0]!.kind, 'dialog');
+  assert.equal(cards[0].kind, 'dialog');
   assert.deepEqual(
-    cards[0]!.actions.map((a) => a.type),
+    cards[0].actions.map((a) => a.type),
     ['terminal'],
   );
 });
@@ -155,13 +155,13 @@ test('a card about a task is titled with the task and says who asks; a decision 
       }),
     ],
     agents: [],
-    tasks: [task({ id: 9, title: 'Pick login timeout fix', from: 'handline.pc' } as Partial<Task>)],
+    tasks: [task({ id: 9, title: 'Pick login timeout fix', from: 'handline.pc' })],
   });
-  assert.equal(cards[0]!.title, 'Pick login timeout fix');
-  assert.match(cards[0]!.detail, /Pick A or B/);
-  assert.equal(cards[0]!.from, 'handline.pc');
+  assert.equal(cards[0].title, 'Pick login timeout fix');
+  assert.match(cards[0].detail, /Pick A or B/);
+  assert.equal(cards[0].from, 'handline.pc');
   assert.deepEqual(
-    cards[0]!.actions.slice(0, cards[0]!.primary).map((a) => a.type),
+    cards[0].actions.slice(0, cards[0].primary).map((a) => a.type),
     ['answer', 'done'],
   );
 });
@@ -169,14 +169,14 @@ test('a card about a task is titled with the task and says who asks; a decision 
 test('an item with fix open_terminal has Open terminal as its first button, before the reply', () => {
   const [c] = myTurn({ items: [item({ id: 9, kind: 'decision', fix: 'open_terminal' })], agents: [], tasks: [] });
   assert.deepEqual(
-    c!.actions.slice(0, 2).map((a) => a.type),
+    c.actions.slice(0, 2).map((a) => a.type),
     ['terminal', 'answer'],
   );
-  assert.equal(c!.actions[0]!.type === 'terminal' && c!.actions[0]!.agent, 'a');
-  assert.equal(c!.primary, 2);
+  assert.equal(c.actions[0].type === 'terminal' && c.actions[0].agent, 'a');
+  assert.equal(c.primary, 2);
   const [plain] = myTurn({ items: [item({ id: 9, kind: 'decision' })], agents: [], tasks: [] });
   assert.equal(
-    plain!.actions.some((a) => a.type === 'terminal'),
+    plain.actions.some((a) => a.type === 'terminal'),
     false,
   );
 });
@@ -226,26 +226,26 @@ test('a permission card is titled by what is asked, not the raw command line, wh
     agents: [],
     tasks: [],
   });
-  assert.equal(c!.title, 'Asks to use Bash');
-  assert.equal(c!.detail, 'cd /Users/user/x && ./check.sh');
+  assert.equal(c.title, 'Asks to use Bash');
+  assert.equal(c.detail, 'cd /Users/user/x && ./check.sh');
   const [bare] = myTurn({ items: [item({ id: 5, title: raw, prompt: { ...perm, tool: '' } as never })], agents: [], tasks: [] });
-  assert.equal(bare!.title, 'Asks for a yes');
+  assert.equal(bare.title, 'Asks for a yes');
 });
 
 test('an ask from a task comment is answered by a reply, OK or Approve, and never closes the task', () => {
   const ask = item({ id: 9, kind: 'ask', task: 5, comment: 77, agent: 'a', body: 'Ship it?' });
   const [plain] = myTurn({ items: [ask], agents: [], tasks: [task({ id: 5 })] });
-  assert.equal(plain!.comment, 77);
-  assert.deepEqual(plain!.actions.slice(0, plain!.primary), [
+  assert.equal(plain.comment, 77);
+  assert.deepEqual(plain.actions.slice(0, plain.primary), [
     { type: 'reply', id: 9, text: 'OK', label: 'Go ahead' },
     { type: 'answer', id: 9 },
   ]);
   const [review] = myTurn({ items: [ask], agents: [], tasks: [task({ id: 5, tags: ['review'] })] });
-  assert.deepEqual(review!.actions.slice(0, review!.primary), [
+  assert.deepEqual(review.actions.slice(0, review.primary), [
     { type: 'reply', id: 9, text: 'Approved', label: 'Approve' },
     { type: 'change', id: 9 },
   ]);
-  assert.ok(![...plain!.actions, ...review!.actions].some((a) => a.type === 'done' || a.type === 'approve' || a.type === 'ask_change'));
+  assert.ok(![...plain.actions, ...review.actions].some((a) => a.type === 'done' || a.type === 'approve' || a.type === 'ask_change'));
 });
 
 test('a task with an open `@human` ask is shown once, by the ask, and its text drops the mention', () => {
@@ -256,7 +256,7 @@ test('a task with an open `@human` ask is shown once, by the ask, and its text d
     cards.map((c) => c.key),
     ['item:9'],
   );
-  assert.equal(cards[0]!.detail, 'is 16 px fine?');
+  assert.equal(cards[0].detail, 'is 16 px fine?');
   assert.deepEqual(
     myTurn({ items: [ask], agents: [], tasks: [task({ id: 5, to: 'human' })], me: 'human' }).map((c) => c.key),
     ['item:9'],
@@ -273,8 +273,8 @@ test('an ask on a task outside the list is titled with the task read by its id, 
     body: '@human should the tab strip wrap or scroll?',
   }); // local-ref-ok
   const [c] = myTurn({ items: [ask], agents: [], tasks: [], titles: new Map([[1684, 'Tab strip']]), me: 'human' }); // local-ref-ok
-  assert.equal(c!.title, 'Tab strip');
-  assert.equal(c!.detail, 'should the tab strip wrap or scroll?');
+  assert.equal(c.title, 'Tab strip');
+  assert.equal(c.detail, 'should the tab strip wrap or scroll?');
 });
 
 test('an ask whose task is not known yet drops the mention from its title and keeps the comment as the text', () => {
@@ -287,12 +287,12 @@ test('an ask whose task is not known yet drops the mention from its title and ke
     body: '@human should the tab strip wrap?',
   }); // local-ref-ok
   const [c] = myTurn({ items: [ask], agents: [], tasks: [], me: 'human' });
-  assert.equal(c!.title, 'should the tab strip wrap?');
-  assert.equal(c!.detail, 'should the tab strip wrap?');
+  assert.equal(c.title, 'should the tab strip wrap?');
+  assert.equal(c.detail, 'should the tab strip wrap?');
 });
 
 test('a mention in the middle of a sentence leaves the sentence its colon', () => {
   const ask = item({ id: 9, kind: 'ask', task: 5, comment: 77, body: 'Second look please @human: the margin is now 24 px.' });
   const [c] = myTurn({ items: [ask], agents: [], tasks: [task({ id: 5, to: 'human' })], me: 'human' });
-  assert.equal(c!.detail, 'Second look please: the margin is now 24 px.');
+  assert.equal(c.detail, 'Second look please: the margin is now 24 px.');
 });

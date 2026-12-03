@@ -31,7 +31,7 @@ export function useRead<M extends ReadMethod>(
     queryFn: () => store.client.call(method, params),
     enabled: served && open && (opts.enabled ?? true),
     staleTime: spec.feed ? Infinity : SNAPSHOT_STALE_MS,
-    refetchInterval: typeof again === 'function' ? (q) => again(q.state.data as Methods[M]['result'] | undefined) : again,
+    refetchInterval: typeof again === 'function' ? (q) => again(q.state.data) : again,
     placeholderData: spec.id ? undefined : keepPreviousData,
   });
 }

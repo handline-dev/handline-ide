@@ -26,7 +26,7 @@ const ev = (type: string, data: object, over: Partial<WireEvent> = {}): WireEven
     target: null,
     data: filled,
     ...over,
-  } as WireEvent;
+  };
 };
 const apply = (type: string, data: object, over: Partial<WireEvent> = {}) => applyEvent(c, ev(type, data, over));
 const agent = (name: string, state = 'idle') => ({
@@ -67,7 +67,7 @@ describe('agents', () => {
     expect(qc.getQueryData(qk.agent(D, 'c'))).toBeUndefined();
   });
   it('an event without a field the contract requires reads everything again instead of editing', () => {
-    applyEvent(c, { ...ev('agent.changed', agent('a', 'working')), data: { key: 'a', name: 'a' } } as WireEvent);
+    applyEvent(c, { ...ev('agent.changed', agent('a', 'working')), data: { key: 'a', name: 'a' } });
     expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents.map((x) => x.state)).toEqual(['idle', 'idle']);
     expect(stale(qk.agents(D))).toBe(true);
   });
@@ -96,7 +96,7 @@ describe('tasks and inbox', () => {
     apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
     expect(qc.getQueryData(qk.task(D, 7))).toMatchObject({ state: 'doing', body: 'b' });
     expect(ids(doing)).toEqual([7]);
-    expect(qc.getQueryData<{ items: { state: string }[] }>(open)!.items[1]!.state).toBe('doing');
+    expect(qc.getQueryData<{ items: { state: string }[] }>(open)!.items[1].state).toBe('doing');
     apply('task.changed', task(7, 'done'), { topic: 'tasks' });
     expect(ids(open)).toEqual([9]); // closed: out of the open list
     expect(ids(doing)).toEqual([]);
@@ -143,7 +143,7 @@ describe('tasks and inbox', () => {
     expect([all, one, other].map(stale)).toEqual([true, true, false]);
   });
   it("a task or comment write reads the task's history again once it settles", () => {
-    const touched = (method: string, p: object) => writes[method]!.touches!(D, p as never).map((k) => JSON.stringify(k));
+    const touched = (method: string, p: object) => writes[method].touches!(D, p as never).map((k) => JSON.stringify(k));
     const history = JSON.stringify(qk.taskHistory(D, 7));
     for (const [method, p] of [
       ['task.edit', { task: 7, title: 'x' }],
@@ -252,9 +252,9 @@ describe('an event the read already holds', () => {
   it('is left out of an entry read at or past its cursor, and applied to one read before it', () => {
     qc.setQueryData(qk.agents(D), { agents: [agent('a')], cursor: 10 });
     apply('agent.changed', agent('a', 'working'), { cursor: 10 });
-    expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0]!.state).toBe('idle');
+    expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0].state).toBe('idle');
     apply('agent.changed', agent('a', 'working'), { cursor: 11 });
-    expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0]!.state).toBe('working');
+    expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0].state).toBe('working');
   });
   it('leaves a status the read already answered', () => {
     qc.setQueryData(qk.status(D), { alive: true, cursor: 20 });
@@ -288,8 +288,8 @@ describe('the bridge', () => {
     const two = agent('a', 'two');
     bridge.push(ev('agent.changed', one));
     bridge.push(ev('agent.changed', two));
-    expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0]!.state).toBe('idle');
+    expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0].state).toBe('idle');
     await Promise.resolve();
-    expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0]!.state).toBe('two');
+    expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0].state).toBe('two');
   });
 });

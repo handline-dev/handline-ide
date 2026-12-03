@@ -81,13 +81,13 @@ test('session started, text streamed, input sent, Esc sent, prompt answered', as
   daemon.settle();
   await until(() => events.some((e) => e.type === 'prompt_asked'), 'prompt event');
   const [prompt] = await client.openPrompts(A);
-  assert.equal(prompt!.tool, 'Bash');
-  assert.match(prompt!.command!, /git push/);
+  assert.equal(prompt.tool, 'Bash');
+  assert.match(prompt.command!, /git push/);
   assert.ok(view.text().includes('Do you want to proceed?'));
 
   // typing while the dialog is open is refused; answering is not
   await assert.rejects(client.sendInput(A, 'yes'), (e: RpcError) => e.code === 'refused' && e.gate === 'screen_blocker');
-  await client.answerPrompt(A, prompt!.id, '1');
+  await client.answerPrompt(A, prompt.id, '1');
   daemon.settle();
   await until(() => view.text().includes('● Pushed. Done.'), 'finish');
   assert.equal((await client.call('agent.get', { agent: A })).state, 'idle');
@@ -172,8 +172,8 @@ test('a stale prompt answer sends nothing and names the open prompt', async () =
   const [p2] = await client.openPrompts(A);
   const before = daemon.sessions.get(A)!.received.length;
   await assert.rejects(
-    client.answerPrompt(A, p1!.id, '1'),
-    (e: RpcError) => e.code === 'stale_prompt' && (e.data!.current as { id: string }).id === p2!.id,
+    client.answerPrompt(A, p1.id, '1'),
+    (e: RpcError) => e.code === 'stale_prompt' && (e.data!.current as { id: string }).id === p2.id,
   );
   assert.equal(daemon.sessions.get(A)!.received.length, before);
   client.close();
@@ -253,8 +253,8 @@ test('the daemon typing is marked in the stream', async () => {
   const view = await client.attachTerminal(A);
   daemon.daemonTypes(A, 'T1 deliver');
   await until(() => view.markers.length === 1, 'marker');
-  assert.equal(view.markers[0]!.kind, 'daemon_typed');
-  assert.equal(view.markers[0]!.actor?.kind, 'daemon');
+  assert.equal(view.markers[0].kind, 'daemon_typed');
+  assert.equal(view.markers[0].actor?.kind, 'daemon');
   assert.ok(view.text().includes('> T1 deliver'));
   client.close();
 });

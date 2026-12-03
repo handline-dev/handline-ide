@@ -44,7 +44,7 @@ test("an agent's chat and a person's view of a task leave out the talk between t
     { at, who: `${agent} → a7`, text: 'take it' },
     { at, who: 'a7 → handline.auditor', text: 'land it' },
   ];
-  daemon.tasks.seed({ id: 7, from: 'human', to: 'a7', title: 't', state: 'doing', handoffLog } as never);
+  daemon.tasks.seed({ id: 7, from: 'human', to: 'a7', title: 't', state: 'doing', handoffLog });
   daemon.tasks.comment({ p: { task: 7, text: 'a question' }, op: 'add', person: 'a7', agent: true });
   daemon.tasks.comment({ p: { task: 7, text: 'an answer <@a7>' }, op: 'add', person: agent, agent: true });
   daemon.tasks.comment({ p: { task: 7, text: '<@a7> <@handline.auditor> look' }, op: 'add', person: agent, agent: true });
@@ -68,7 +68,7 @@ test("a person's view keeps a temp's comment put before them: its Ready, with it
   const agent = 'handline.ui';
   const fx = daemon.sessions.get('handline.architect')!.fx;
   daemon.sessions.set('a7', newSession({ ...fx, name: 'a7', view: { hired_from: agent } }, new Date().toISOString()));
-  daemon.tasks.seed({ id: 8, from: 'human', to: agent, title: 't', state: 'doing' } as never);
+  daemon.tasks.seed({ id: 8, from: 'human', to: agent, title: 't', state: 'doing' });
   daemon.tasks.comment({ p: { task: 8, text: 'for ui' }, op: 'add', person: 'a7', agent: true });
   const pic = { id: 'f1', kind: 'image' as const, name: 'after.png', mime: 'image/png' as const, bytes: 3 };
   const ready = daemon.tasks.commentWithFiles({ task: 8, author: 'a7', text: 'Ready: pictures', files: [pic] });
@@ -90,6 +90,6 @@ test("a person's view keeps a temp's comment put before them: its Ready, with it
     got.comments.map((m) => m.text),
     ['Ready: pictures', 'which one?', 'or this one?'],
   );
-  assert.equal(got.comments[0]!.files?.[0]?.name, 'after.png');
+  assert.equal(got.comments[0].files?.[0]?.name, 'after.png');
   assert.equal(got.unread, 3);
 });

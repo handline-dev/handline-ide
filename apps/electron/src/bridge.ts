@@ -182,10 +182,10 @@ export class ClusterCalls {
     this.d = d;
   }
   list(e: Sender): { ok: true; clusters: ShellCluster[] } | Fail<'bad_request'> {
-    return fromWindow(e, this.origin) ? { ok: true, clusters: this.d.list() } : (bad('not from the app window') as Fail<'bad_request'>);
+    return fromWindow(e, this.origin) ? { ok: true, clusters: this.d.list() } : bad('not from the app window');
   }
   async join(e: Sender, arg: unknown): Promise<({ ok: true } & ShellCluster) | Fail<'bad_request' | 'cannot_join' | 'cannot_run'>> {
-    if (!fromWindow(e, this.origin)) return bad('not from the app window') as Fail<'bad_request'>;
+    if (!fromWindow(e, this.origin)) return bad('not from the app window');
     const o = arg as Record<string, unknown> | null;
     const okShape =
       typeof o === 'object' &&
@@ -194,7 +194,7 @@ export class ClusterCalls {
       Object.entries(o).every(([k, v]) =>
         k === 'lending' ? v === 'run' : OFFER_KEYS.includes(k) && typeof v === 'string' && v.length <= MAX_OFFER,
       );
-    if (!okShape) return bad("joinCluster takes { link } or { address, code }, and lending: 'run'") as Fail<'bad_request'>;
+    if (!okShape) return bad("joinCluster takes { link } or { address, code }, and lending: 'run'");
     const { lending, ...offer } = o as OfferInput & { lending?: 'run' };
     try {
       const cluster = await this.d.join(offer);

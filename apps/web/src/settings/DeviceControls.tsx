@@ -122,7 +122,7 @@ export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise
 }
 
 export function confirmRevoke(rows: DeviceRow[], revoke: (id: string) => Promise<unknown>, done?: () => void) {
-  const one = rows.length === 1 ? rows[0]! : null;
+  const one = rows.length === 1 ? rows[0] : null;
   const here = rows.some((r) => r.here);
   // This device goes last, so the others are revoked before it loses its access.
   const order = [...rows.filter((r) => !r.here), ...rows.filter((r) => r.here)];

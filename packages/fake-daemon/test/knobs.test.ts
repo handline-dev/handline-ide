@@ -60,7 +60,7 @@ test('chat: messages come back newest first with a flag for more, and the transc
   const m = await client.call('chat.messages', { agent: ARCH, limit: 2 });
   assert.equal(m.messages.length, 2);
   assert.equal(m.more, true);
-  assert.ok(m.messages[0]!.id > m.messages[1]!.id);
+  assert.ok(m.messages[0].id > m.messages[1].id);
   const t = await client.call('chat.transcript', { agent: ARCH });
   assert.ok(t.items.length >= 3);
   assert.equal(t.working.turn_running, false);

@@ -27,7 +27,7 @@ test('the store knows who the caller is and which methods the daemon lets it cal
 
 test("a failure the person asked about reads as the gate's sentence, and a lost connection says nothing", async () => {
   const { store, client } = await open();
-  store.reportError('start', new RpcError('refused', 'its account is at the wall', { hint: 'try later' } as never));
+  store.reportError('start', new RpcError('refused', 'its account is at the wall', { hint: 'try later' }));
   assert.match(store.error!, /^Couldn't start: /);
   store.dismissError();
   assert.equal(store.error, null);
@@ -174,10 +174,10 @@ test('a failure shows the first sentence of the reason, drops a hint that is a c
   const { store, client } = await open();
   store.reportError(
     'Start',
-    new RpcError('refused', 'account alpha is at 96% of its limit. It would not start.', { hint: 'use --force to override' } as never),
+    new RpcError('refused', 'account alpha is at 96% of its limit. It would not start.', { hint: 'use --force to override' }),
   );
   const [n] = store.notices.list();
-  assert.equal(n!.text, "Couldn't start: account alpha is at 96% of its limit.");
-  assert.equal(n!.details, 'account alpha is at 96% of its limit. It would not start. (use --force to override)');
+  assert.equal(n.text, "Couldn't start: account alpha is at 96% of its limit.");
+  assert.equal(n.details, 'account alpha is at 96% of its limit. It would not start. (use --force to override)');
   client.close();
 });

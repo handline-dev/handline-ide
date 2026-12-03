@@ -55,17 +55,17 @@ function Folded({
   const parts: TranscriptItem[][] = [];
   for (const i of items) {
     const prev = parts.at(-1);
-    if (folds(i) && prev && folds(prev[0]!)) prev.push(i);
+    if (folds(i) && prev && folds(prev[0])) prev.push(i);
     else parts.push([i]);
   }
   const last = parts.at(-1);
-  const liveGroup = !!live && !!last && folds(last[0]!) && !last.every((i) => i.kind === 'reply');
+  const liveGroup = !!live && !!last && folds(last[0]) && !last.every((i) => i.kind === 'reply');
   return [
     ...parts.map((p) =>
-      p.every((i) => i.kind === 'reply') ? null : folds(p[0]!) ? (
-        <StepGroup key={p[0]!.id} items={p} rows={<Rows items={p} under={under} extra={extra} />} live={p === last ? live : undefined} />
+      p.every((i) => i.kind === 'reply') ? null : folds(p[0]) ? (
+        <StepGroup key={p[0].id} items={p} rows={<Rows items={p} under={under} extra={extra} />} live={p === last ? live : undefined} />
       ) : (
-        <Rows key={p[0]!.id} items={p} under={under} extra={extra} />
+        <Rows key={p[0].id} items={p} under={under} extra={extra} />
       ),
     ),
     live && !liveGroup && <LiveLine key="live" words="Working" minutes={live} />,

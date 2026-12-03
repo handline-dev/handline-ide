@@ -10,8 +10,16 @@ import { hingesOf, leavesOf } from '#src/town/swing.ts';
 
 /** A flat stand-in camera: x to the right, y up the picture, z down it, ten pixels a metre. */
 const toPixel = (x: number, y: number, z: number): [number, number] => [10 * x, 10 * z - 10 * y];
-const block = (from: [number, number, number], to: [number, number, number], more: Partial<Room['blocks'][number]> = {}) =>
-  ({ from, to, kind: 'wall', ...more }) as Room['blocks'][number];
+const block = (
+  from: [number, number, number],
+  to: [number, number, number],
+  more: Partial<Room['blocks'][number]> = {},
+): Room['blocks'][number] => ({
+  from,
+  to,
+  kind: 'wall',
+  ...more,
+});
 
 describe('the front wall layer', () => {
   it('finds the topmost row the projected blocks cover in each column, the height where none do', () => {

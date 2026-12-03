@@ -190,7 +190,7 @@ export function Across<T>({
   const put = useCallback((cluster: string, data: T) => setGot((g) => ({ ...g, [cluster]: data })), []);
   // Kept while nothing it is made of changed: a child that hands it up into state must not see a new array every render.
   const ids = ['', ...joined.map((j) => j.id)].join('\n');
-  const all = useMemo(() => ids.split('\n').flatMap((c) => (c in got ? [{ cluster: c, data: got[c]! }] : [])), [ids, got]);
+  const all = useMemo(() => ids.split('\n').flatMap((c) => (c in got ? [{ cluster: c, data: got[c] }] : [])), [ids, got]);
   return (
     <>
       {alone ? (

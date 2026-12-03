@@ -58,7 +58,7 @@ it('a run is named by its fence among all the code fences, nested ones too, in a
 
 it('Run sends the command and its block, then opens its terminal beside the chat', async () => {
   const el = await render();
-  const run = [...el.querySelectorAll('button')].filter((b) => b.textContent === 'Run in terminal')[1]!;
+  const run = [...el.querySelectorAll('button')].filter((b) => b.textContent === 'Run in terminal')[1];
   await act(async () => run.click());
   expect(mutateAsync).toHaveBeenCalledWith({ agent: 'a', command: 'git push', block: 'r7:2' });
   expect(openTab).toHaveBeenCalledWith('shell:%7', 'side');
@@ -108,6 +108,6 @@ it('a `! ` span inside link text is plain words and takes no number', async () =
   );
   const runs = [...el.querySelectorAll('button')].filter((b) => b.textContent === 'Run in terminal');
   expect(runs).toHaveLength(1);
-  await act(async () => runs[0]!.click());
+  await act(async () => runs[0].click());
   expect(mutateAsync).toHaveBeenLastCalledWith({ agent: 'a', command: 'b', block: '5:1000' });
 });

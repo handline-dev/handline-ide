@@ -137,7 +137,7 @@ test('a click picks: a fixed run of commands, the highlight off before the pictu
   const going = picker(f).pick(f.caller, 2);
   await armed(f);
   assert.deepEqual(f.log, ['attach', 'DOM.enable', 'Overlay.enable', 'Target.setAutoAttach', 'Overlay.setInspectMode']);
-  const inspect = f.sent[3]!.params as { mode: string; highlightConfig: object };
+  const inspect = f.sent[3].params as { mode: string; highlightConfig: object };
   assert.deepEqual([inspect.mode, typeof inspect.highlightConfig], ['searchForNode', 'object']);
   click(f);
   const r = await going;
@@ -155,7 +155,7 @@ test('a click picks: a fixed run of commands, the highlight off before the pictu
     'capturePage',
     'detach',
   ]);
-  assert.deepEqual(f.sent[4]!.params, { mode: 'none', highlightConfig: {} });
+  assert.deepEqual(f.sent[4].params, { mode: 'none', highlightConfig: {} });
   // Of the page's tree, the document alone is asked for, then the way to the clicked node: never the page whole.
   assert.deepEqual(f.sent.find((c) => c.method === 'DOM.getDocument')!.params, { depth: 0 });
   assert.deepEqual(f.sent.find((c) => c.method === 'DOM.pushNodesByBackendIdsToFrontend')!.params, { backendNodeIds: [17] });
@@ -202,7 +202,7 @@ test('what the page wrote comes back cut to size, with only the listed styles', 
   assert.deepEqual([r.id.length, r.text.length, r.html.length, r.classes.length], [L.id, L.text, L.html, L.classes]);
   assert.ok(r.classes.every((c) => c.length <= L.className));
   assert.deepEqual(Object.keys(r.styles), ['font-family']);
-  assert.equal(r.styles['font-family']!.length, L.style);
+  assert.equal(r.styles['font-family'].length, L.style);
   assert.ok(Object.keys(r.styles).every((k) => (PICK_STYLES as readonly string[]).includes(k)));
   assert.deepEqual(Object.keys(r).sort(), ['box', 'classes', 'html', 'id', 'ok', 'page', 'path', 'png', 'styles', 'tag', 'text', 'within']);
   released(f);

@@ -70,7 +70,7 @@ function byAccount({
     }));
   const reset = now + ALPHA_RESET; // the same reset alpha's account row carries
   const week = (pts: ReturnType<typeof points>) => pts.map((p) => ({ at: p.at, left: p.week_left }));
-  const from = past.length ? Date.parse(past[0]!.at) : now;
+  const from = past.length ? Date.parse(past[0].at) : now;
   const byTime = (a: { at: Timestamp }, b: { at: Timestamp }) => Date.parse(a.at) - Date.parse(b.at);
   return [
     {
@@ -114,13 +114,13 @@ function byAccount({
 }
 /** [agent, machine, account, tokens, list-price cost]: the architect and auditor share alpha with the founder's own sessions (agent ''), the auditor also used beta, which the architect moved to, from the runner as well as here. */
 const CALLS: [string, string, string, number, number][] = [
-  [AGENTS[0]!, SELF_NODE, 'alpha', 9_200_000, 18],
-  [AGENTS[1]!, SELF_NODE, 'alpha', 3_100_000, 6],
+  [AGENTS[0], SELF_NODE, 'alpha', 9_200_000, 18],
+  [AGENTS[1], SELF_NODE, 'alpha', 3_100_000, 6],
   ['', SELF_NODE, 'alpha', 3_000_000, 6],
-  [AGENTS[0]!, SELF_NODE, 'beta', 1_000_000, 2],
-  [AGENTS[1]!, SELF_NODE, 'beta', 900_000, 1.8],
-  [AGENTS[1]!, RUNNER_NODE, 'beta', 600_000, 1.2],
-  [AGENTS[2]!, SELF_NODE, 'gamma', 400_000, 1],
+  [AGENTS[0], SELF_NODE, 'beta', 1_000_000, 2],
+  [AGENTS[1], SELF_NODE, 'beta', 900_000, 1.8],
+  [AGENTS[1], RUNNER_NODE, 'beta', 600_000, 1.2],
+  [AGENTS[2], SELF_NODE, 'gamma', 400_000, 1],
 ];
 /** Points each account's week rose in the window; gamma has no reading. */
 const RISE: Record<string, { '24h': number; '7d': number }> = { alpha: { '24h': 8, '7d': 30 }, beta: { '24h': 3, '7d': 10 } };
@@ -175,7 +175,7 @@ function costPerDay(nowIso: Timestamp, range: Outlook['range']): Outlook['cost_p
   const days = Math.max(1, Math.min(30, Math.round(span / DAY)));
   return Array.from({ length: days }, (_, i) => ({
     day: new Date(now - (days - 1 - i) * DAY).toISOString().slice(0, 10),
-    agents: { [AGENTS[0]!]: 4 + (i % 3), [AGENTS[1]!]: 1 + (i % 2), [AGENTS[2]!]: i % 4 === 0 ? 0 : 2 },
+    agents: { [AGENTS[0]]: 4 + (i % 3), [AGENTS[1]]: 1 + (i % 2), [AGENTS[2]]: i % 4 === 0 ? 0 : 2 },
   }));
 }
 
@@ -231,7 +231,7 @@ export function outlookOf(nowIso: Timestamp, range: Outlook['range'], pick?: unk
       head,
     }),
     ...(pick !== undefined && {
-      overlay: (Object.hasOwn(OVERLAYS, pick) ? OVERLAYS[pick]! : []).map((v, i) => (i < past.length ? v : 0)).slice(0, past.length),
+      overlay: (Object.hasOwn(OVERLAYS, pick) ? OVERLAYS[pick] : []).map((v, i) => (i < past.length ? v : 0)).slice(0, past.length),
     }),
   };
 }

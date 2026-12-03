@@ -75,7 +75,7 @@ describe('deviceRows', () => {
         nodes: n ? [node('n', { device: 'd', ...n })] : [],
         agents: [],
         opts,
-      })[0]!.state;
+      })[0].state;
     expect(at('pause', { lending: 'pause' })).toBe('paused');
     expect(at('off', null)).toBe('off');
     expect(at('off', null, { connected: false })).toBe('offline');

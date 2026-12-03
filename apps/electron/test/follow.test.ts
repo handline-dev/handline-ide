@@ -307,7 +307,7 @@ test('on the real file system, replacing the main ref calls back within 3 s', as
   const stop = watchMain({ gitDir: git, onMove: () => n++, onError: (e) => errors.push(e), pause: 50 });
   t.after(stop);
   t.after(() => fs.rmSync(git, { recursive: true, force: true }));
-  if (errors.length) return t.skip(`fs.watch is not available here: ${errors[0]!.message}`);
+  if (errors.length) return t.skip(`fs.watch is not available here: ${errors[0].message}`);
   if (!(await watchDelivers(git))) return t.skip('fs.watch delivers no events on this host');
   fs.writeFileSync(path.join(refs, 'main.lock'), 'x');
   fs.renameSync(path.join(refs, 'main.lock'), path.join(refs, 'main'));

@@ -25,7 +25,7 @@ const HOME = '/Users/me';
 /** Folders that are there but in no git checkout: taken as plain folders (git false). Any other unknown folder is not_found. */
 const PLAIN_FOLDERS = [`${HOME}/Documents/recipe-site`];
 /** The seeded handline workspace holds a second repo and a plain folder beside its own. */
-const SEEDED_ADDED: [string, string[]][] = [['handline', ['/work/docs-site', PLAIN_FOLDERS[0]!]]];
+const SEEDED_ADDED: [string, string[]][] = [['handline', ['/work/docs-site', PLAIN_FOLDERS[0]]]];
 
 /** The names a new agent gets when none is typed, as the daemon's names.Plain. */
 export const PLAIN_NAMES = [
@@ -238,7 +238,7 @@ export class FakeWorkspaces {
     if (!other) this.folders.set(name, repo.path);
     if (!other) this.host.context.keep(name, texts, actor.name);
     const fx = {
-      ...AGENTS[0]!,
+      ...AGENTS[0],
       name,
       role: 'lead',
       state: 'parked' as const,

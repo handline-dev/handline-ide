@@ -36,7 +36,7 @@ test('lessons.list shows an agent its live lessons, and lesson.remove takes one 
 test("task.get's timeline has a row for each lesson added on the task, removed later or not", async () => {
   const { daemon, client } = setup();
   await client.start();
-  const task = (await client.call('tasks.list', {})).items[0]!.id;
+  const task = (await client.call('tasks.list', {})).items[0].id;
   daemon.tasks.lessons.set('a3', [
     { id: 1, agent: 'a3', text: 'show the screen in both themes', task, created_at: '2026-11-18T00:00:00Z', count: 1, created_by: 'a3' },
     { id: 2, agent: 'a3', text: 'on no task', created_at: '2026-11-18T00:01:00Z', count: 1, created_by: 'a3' },
@@ -72,7 +72,7 @@ test("lessons.list of human is the founder's preferences, measured under their o
 test("the learning seed's founder rules carry their count and a quote that opens its comment", async () => {
   const { daemon, client } = setup();
   await client.start();
-  LEARNING_SEEDS.learning!(daemon);
+  LEARNING_SEEDS.learning(daemon);
   const items = (await client.call('lessons.list', { agent: 'human' })).items;
   const quoted = items.find((l) => l.quote?.comment != null)!;
   assert.ok(quoted.count > 1);

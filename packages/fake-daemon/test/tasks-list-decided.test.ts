@@ -11,9 +11,9 @@ test('tasks.list order decided pages the decisions newest first, cursor to curso
   // An old task decided last comes first; two decided at the same time go by id.
   const at = ['2026-11-01T00:00:03Z', '2026-11-01T00:00:01Z', '2026-11-01T00:00:02Z', '2026-11-01T00:00:02Z', '2026-11-01T00:00:05Z'];
   const picked = rows.slice(0, at.length);
-  picked.forEach((r, i) => (r.decided = { at: at[i]!, ask: 'q', answer: 'a' }));
+  picked.forEach((r, i) => (r.decided = { at: at[i], ask: 'q', answer: 'a' }));
   const want = picked
-    .map((r, i) => ({ id: r.id, at: at[i]! }))
+    .map((r, i) => ({ id: r.id, at: at[i] }))
     .sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id)
     .map((r) => r.id);
   const got: number[] = [];
@@ -36,7 +36,7 @@ test('tasks.list order decided pages the decisions newest first, cursor to curso
 test('tasks.list order decided needs decided_since and pages by cursor only', async () => {
   const { client } = setup();
   await client.start();
-  const list = (p: Record<string, unknown>) => client.call('tasks.list', p as never);
+  const list = (p: Record<string, unknown>) => client.call('tasks.list', p);
   for (const [p, field] of [
     [{ order: 'decided' }, 'order'],
     [{ decided_since: '1970-01-01T00:00:00Z', order: 'decided', before: 5 }, 'before'],

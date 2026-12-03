@@ -1,5 +1,5 @@
 // The fake daemon's chat messages and transcripts: what chat.messages, chat.transcript and the finders answer, and the one place a message changes.
-import type { ChatMessage, ImagePart, Landing, TextPart, TranscriptItem, Working } from '@handline/contract';
+import type { ChatMessage, ImagePart, TextPart, TranscriptItem, Working } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { searchHits } from '#src/chat-search.ts';
 import { lean, whole } from '#src/lean.ts';
@@ -117,7 +117,7 @@ export class ChatStore {
       at,
       state_at: at,
       state: m.landing ?? 'delivered',
-      landing: 'delivered' as Landing,
+      landing: 'delivered',
       sending_reason: null,
       delivered_at: at,
       typed_at: at,

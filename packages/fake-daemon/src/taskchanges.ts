@@ -22,7 +22,7 @@ export function changesOf(p: Record<string, unknown>, tasks: Tasks): Changes {
   const asks = fileKeys(p.files);
   const t = tasks.find(p.task);
   const all = t.commits ?? [];
-  const want = p.commit as string | undefined;
+  const want = p.commit;
   const shown = want === undefined ? all : all.filter((c) => c.sha.startsWith(want));
   if (want !== undefined && shown.length !== 1)
     throw new Failure('not_found', `no commit ${want} of T${t.id}`, { what: 'commit', commit: want });

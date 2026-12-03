@@ -14,12 +14,12 @@ describe("the + menu's Terminal", () => {
   it('names the agent on screen, whose worktree the shell opens in, and asks nothing', () => {
     const m = newTabKinds({ kinds, who: 'a2', nameOf, agents });
     expect(m[0]).toEqual({ kind: 'newshell', label: 'Terminal', hint: 'architect' });
-    expect(m[1]!.agents).toBeUndefined();
+    expect(m[1].agents).toBeUndefined();
   });
   it('with no agent on screen opens a plain shell: no name, no agent list; Changes still asks which agent', () => {
     const m = newTabKinds({ kinds, who: null, nameOf, agents });
     expect(m[0]).toEqual({ kind: 'newshell', label: 'Terminal', hint: undefined });
-    expect(m[1]!.agents).toEqual(agents);
+    expect(m[1].agents).toEqual(agents);
     expect(m[2]).toEqual({ kind: 'tasks', label: 'Tasks' });
   });
 });

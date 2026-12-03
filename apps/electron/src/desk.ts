@@ -109,7 +109,7 @@ export class Desk {
   /** Read at each notice, so a switch turned off in the page holds back the next one; a daemon that does not answer or has no key raises it as before. */
   private async values(): Promise<Record<string, unknown>> {
     try {
-      return ((await this.client.call('settings.get', {})).values as Record<string, unknown> | undefined) ?? {};
+      return (await this.client.call('settings.get', {})).values ?? {};
     } catch {
       return {};
     }

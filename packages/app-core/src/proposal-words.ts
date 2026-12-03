@@ -35,7 +35,7 @@ export function proposalTitle(p: P, nameOf: (key: string) => string): string {
     const byKind = new Map<string, string[]>();
     for (const c of steps) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), nameOf(c.agent)]);
     const parts = [...byKind].map(([kind, who]) => (who.length === 1 ? PHRASE[kind]?.(who[0]) : MANY[kind]?.(who.length)));
-    if (parts.length && parts.every(Boolean)) return parts.map((x, i) => (i ? x!.charAt(0).toLowerCase() + x!.slice(1) : x)).join(', ');
+    if (parts.length && parts.every(Boolean)) return parts.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ');
     const n = p.diff.split('\n').filter((l) => l.trim()).length;
     return `${n} ${n === 1 ? 'change' : 'changes'}`;
   }

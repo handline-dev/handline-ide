@@ -119,7 +119,7 @@ export class FakeAdmin {
           ? []
           : [
               {
-                agent: AGENTS[0]!,
+                agent: AGENTS[0],
                 why:
                   this.values.node_build_auto === false
                     ? `${behind}: update to take work`
@@ -197,7 +197,7 @@ export class FakeAdmin {
         return this.overrides.read(this.settings(), p.agent);
       case 'settings.set':
         // With `agent`, that agent's own value.
-        if (!this.overrides.set(p.agent, p.changes)) this.set((p.changes ?? {}) as SettingsChanges);
+        if (!this.overrides.set(p.agent, p.changes)) this.set(p.changes ?? {});
         return accepted('Saved.');
       case 'lease.get':
         return this.leases();
@@ -359,8 +359,8 @@ export class FakeAdmin {
   ];
   /** ios-build: the architect holds it, and the second agent waits, its ask blocking `task`. */
   waitForRun(task: number): void {
-    this.runs[0]!.held = [{ agent: AGENTS[0], since: this.now(), hold: false }];
-    this.runs[0]!.waiting = [{ agent: AGENTS[1], since: this.now(), position: 1, task }];
+    this.runs[0].held = [{ agent: AGENTS[0], since: this.now(), hold: false }];
+    this.runs[0].waiting = [{ agent: AGENTS[1], since: this.now(), position: 1, task }];
   }
 
   /** The shared runs as lease pools: who holds a turn and who waits. */
@@ -435,7 +435,7 @@ export class FakeAdmin {
 
   /** answer.add: a folder, or a dialog rule's vendor, title and label; the fake keeps none. */
   private add(p: Record<string, unknown>): void {
-    const given = (k: string) => typeof p[k] === 'string' && (p[k] as string).trim() !== '';
+    const given = (k: string) => typeof p[k] === 'string' && p[k].trim() !== '';
     if (!given('folder') && !['vendor', 'title', 'label'].every(given))
       throw badRequest('give a folder, or vendor, title and label', 'folder');
   }

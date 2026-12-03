@@ -42,6 +42,7 @@ export const base = (dir) => [
       '@typescript-eslint/no-misused-promises': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/max-params': ['error', { max: 3 }],
+      '@typescript-eslint/no-unnecessary-type-assertion': 'error',
     },
   },
   {

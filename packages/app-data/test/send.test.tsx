@@ -30,8 +30,8 @@ describe('send as one operation with a receipt', () => {
     act(() => v.get().act.send('again'));
     await until(() => rows('again')[0]?.state === 'failed', 'the failed row');
     daemon.knobs.clear();
-    act(() => v.get().act.retry(rows('again')[0]!.id));
-    await until(() => rows('again').length === 1 && rows('again')[0]!.id > 0, 'the numbered row');
+    act(() => v.get().act.retry(rows('again')[0].id));
+    await until(() => rows('again').length === 1 && rows('again')[0].id > 0, 'the numbered row');
     act(() => v.get().act.send('another'));
     await until(() => (rows('another')[0]?.id ?? 0) > 0, 'the second message');
     const [first, retry, other] = sends(spy);
@@ -61,12 +61,12 @@ describe('send as one operation with a receipt', () => {
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('why', { parent_item: item.id }));
     await until(() => rows('why')[0]?.state === 'failed', 'the failed row');
-    expect(rows('why')[0]!.parent_item).toEqual({ id: item.id, text: item.text });
-    act(() => v.get().act.retry(rows('why')[0]!.id));
+    expect(rows('why')[0].parent_item).toEqual({ id: item.id, text: item.text });
+    act(() => v.get().act.retry(rows('why')[0].id));
     await until(() => (rows('why')[0]?.id ?? 0) > 0, 'sent');
     const calls = spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { parent_item?: number });
     expect(calls.map((c) => c.parent_item)).toEqual([item.id, item.id]);
-    expect(rows('why')[0]!.parent_item?.text).toBe(item.text);
+    expect(rows('why')[0].parent_item?.text).toBe(item.text);
   });
 
   it('delivery goes into chat.send, and a retry repeats it under the same id', async () => {
@@ -75,11 +75,11 @@ describe('send as one operation with a receipt', () => {
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('now please', { delivery: 'now' }));
     await until(() => rows('now please')[0]?.state === 'failed', 'the failed row');
-    act(() => v.get().act.retry(rows('now please')[0]!.id));
+    act(() => v.get().act.retry(rows('now please')[0].id));
     await until(() => (rows('now please')[0]?.id ?? 0) > 0, 'sent');
     const calls = spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { delivery?: string; request_id: string });
     expect(calls.map((c) => c.delivery)).toEqual(['now', 'now']);
-    expect(calls[1]!.request_id).toBe(calls[0]!.request_id);
+    expect(calls[1].request_id).toBe(calls[0].request_id);
   });
 
   it('a task goes into chat.send, a retry repeats it under the same id, and the sent task leaves the chat for its card', async () => {
@@ -88,14 +88,14 @@ describe('send as one operation with a receipt', () => {
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('Fix the gap\nthe brief', { task: { title: 'Fix the gap' } }));
     await until(() => rows('Fix the gap\nthe brief')[0]?.state === 'failed', 'the failed row');
-    act(() => v.get().act.retry(rows('Fix the gap\nthe brief')[0]!.id));
+    act(() => v.get().act.retry(rows('Fix the gap\nthe brief')[0].id));
     await until(
       () => spy.mock.calls.filter((c) => c[0] === 'chat.send').length === 2 && rows('Fix the gap\nthe brief').length === 0,
       'sent',
     );
     const calls = spy.mock.calls.filter((c) => c[0] === 'chat.send').map((c) => c[1] as { task?: { title: string }; request_id: string });
     expect(calls.map((c) => c.task)).toEqual([{ title: 'Fix the gap' }, { title: 'Fix the gap' }]);
-    expect(calls[1]!.request_id).toBe(calls[0]!.request_id);
+    expect(calls[1].request_id).toBe(calls[0].request_id);
   });
 
   it('the row is queued at once and follows the receipt to sent, then confirmed', async () => {
@@ -105,11 +105,11 @@ describe('send as one operation with a receipt', () => {
     await until(() => rows('hello').length === 1, 'the row at once');
     expect(rows('hello')[0]).toMatchObject({ landing: 'queued' });
     await until(() => rows('hello')[0]?.receipt?.state === 'sent', 'sent');
-    expect(rows('hello')[0]!.id).toBeGreaterThan(0);
+    expect(rows('hello')[0].id).toBeGreaterThan(0);
     daemon.knobs.latency(0);
     act(() => void daemon.chat.tick());
     await until(() => rows('hello')[0]?.receipt?.state === 'confirmed', 'confirmed');
-    expect(rows('hello')[0]!.landing).toBe('delivered');
+    expect(rows('hello')[0].landing).toBe('delivered');
     expect(rows('hello')).toHaveLength(1);
   });
 
@@ -129,7 +129,7 @@ describe('send as one operation with a receipt', () => {
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('nope'));
     await until(() => rows('nope')[0]?.state === 'failed', 'the failed row');
-    act(() => v.get().act.discard(rows('nope')[0]!.id));
+    act(() => v.get().act.discard(rows('nope')[0].id));
     act(() => v.get().act.send('nope'));
     await until(() => (rows('nope')[0]?.id ?? 0) > 0, 'sent');
     const [first, second] = sends(spy);
@@ -157,7 +157,7 @@ describe('send as one operation with a receipt', () => {
     act(() => daemon.chat.setTurn(AUD, { running: true }));
     act(() => v.get().act.send('oops'));
     await until(() => rows('oops')[0]?.receipt?.state === 'queued', 'queued');
-    await act(() => v.get().act.cancel(rows('oops')[0]!.id));
+    await act(() => v.get().act.cancel(rows('oops')[0].id));
     await until(() => rows('oops').length === 0, 'withdrawn');
   });
 
@@ -165,7 +165,7 @@ describe('send as one operation with a receipt', () => {
     const { daemon, v, rows } = await connected();
     act(() => v.get().act.send('taken back'));
     await until(() => (rows('taken back')[0]?.id ?? 0) > 0, 'the numbered row');
-    const m = daemon.chat.find(rows('taken back')[0]!.id);
+    const m = daemon.chat.find(rows('taken back')[0].id);
     act(() => daemon.chat.change(m, { landing: 'withdrawn', state: 'withdrawn' }));
     await until(() => rows('taken back').length === 0, 'removed');
   });
@@ -175,8 +175,8 @@ describe('send as one operation with a receipt', () => {
     act(() => daemon.chat.setTurn(AUD, { running: true }));
     act(() => v.get().act.send('hurry'));
     await until(() => rows('hurry')[0]?.receipt?.state === 'queued', 'queued');
-    act(() => v.get().act.sendNow(rows('hurry')[0]!.id));
+    act(() => v.get().act.sendNow(rows('hurry')[0].id));
     await until(() => rows('hurry')[0]?.receipt?.state === 'sent', 'sent');
-    expect(rows('hurry')[0]!.landing).toBe('typed');
+    expect(rows('hurry')[0].landing).toBe('typed');
   });
 });

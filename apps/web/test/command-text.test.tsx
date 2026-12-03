@@ -20,7 +20,7 @@ describe('a command before a decision', () => {
   it('folds a command of many lines and opens it in place', async () => {
     const text = Array.from({ length: 20 }, (_, i) => `step ${i}`).join('\n');
     const el = await draw(text);
-    expect(el.querySelector('pre')!.textContent!.split('\n')).toHaveLength(12);
+    expect(el.querySelector('pre')!.textContent.split('\n')).toHaveLength(12);
     await act(async () => el.querySelector('button')!.click());
     expect(el.querySelector('pre')!.textContent).toBe(text);
     expect(el.querySelector('button')).toBeNull();

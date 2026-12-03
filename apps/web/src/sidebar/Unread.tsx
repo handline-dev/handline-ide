@@ -126,7 +126,7 @@ export function FoldMarks({
   filter?: GroupFilter;
   onFilter: (f: GroupFilter | undefined) => void;
 }) {
-  const marks = foldMarks(agents.map((a) => activityOf(a) as Activity));
+  const marks = foldMarks(agents.map((a) => activityOf(a)));
   const unread = unreadCount(agents);
   if (!marks.length && !unread && !filter) return null;
   const mark = ({

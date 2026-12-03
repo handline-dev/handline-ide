@@ -29,5 +29,5 @@ test('an open or running request stays a request', () => {
 test('answered requests fold into one record', () => {
   const rows = foldTurns([askAsStep(ask(1, 'approved', { state: 'done' })), askAsStep(ask(2, 'withdrawn'))]);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.kind, 'record');
+  assert.equal(rows[0].kind, 'record');
 });

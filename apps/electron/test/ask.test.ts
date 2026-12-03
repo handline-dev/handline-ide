@@ -15,7 +15,7 @@ const answer = (response: number, { checkboxChecked = false } = {}) => {
 test('Quit asks while the daemon runs, says it and the working agents keep running, Quit the default', async () => {
   const a = answer(0);
   assert.deepEqual(await askQuit({ running: true, working: 3, skip: false, ask: a.ask }), { quit: true, dontAsk: false });
-  const o = a.shown[0]!;
+  const o = a.shown[0];
   assert.equal(
     o.detail,
     'Handline closes. The daemon and 3 working agents keep running in the background. Open Handline again to see them.',

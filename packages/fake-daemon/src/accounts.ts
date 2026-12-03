@@ -325,7 +325,7 @@ export class FakeAccounts {
       ? [`refused: ${on.join(', ')} still on ${r.name}`]
       : [`log ${r.name} out`, `move its directory aside`, `take ${r.name} off the roster`];
     if (p.dry_run) return accepted('Dry run.', { would_remove: !on.length, plan });
-    if (on.length) throw new Failure('refused', plan[0]!, { reason: 'agents_on_account', gate: 'state' });
+    if (on.length) throw new Failure('refused', plan[0], { reason: 'agents_on_account', gate: 'state' });
     if (p.confirm !== r.name) throw new Failure('bad_request', `confirm must be the account's name, ${r.name}`);
     this.rows = this.rows.filter((x) => x !== r);
     return accepted('Removed.');

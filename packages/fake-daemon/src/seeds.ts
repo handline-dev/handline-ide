@@ -223,7 +223,7 @@ export const SEEDS: Record<string, Seed> = {
         from: ARCH,
         to: i % 2 ? AUD : 'handline.term-build',
         title: `Seeded task ${i + 1}`,
-        state: states[i % states.length]!,
+        state: states[i % states.length],
         priority: ((i % 3) + 1) as 1 | 2 | 3,
       });
     }

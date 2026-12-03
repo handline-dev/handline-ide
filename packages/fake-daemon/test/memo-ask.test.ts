@@ -10,7 +10,7 @@ test('a comment asks nothing; the founder is asked by a comment with a turn, and
   await s.client.start();
   const worker = second(s.daemon, s.net, { client: AGENT });
   await worker.start();
-  const task = (await s.client.call('task.new', { owner: AGENT, title: 'a task', body: 'build it', request_id: 'a1' })).task as number;
+  const task = (await s.client.call('task.new', { owner: AGENT, title: 'a task', body: 'build it', request_id: 'a1' })).task;
   const asks = async () =>
     ((await s.client.call('inbox.list', { unread: true })).items as { kind: string; comment?: number }[]).filter(
       (i) => i.comment !== undefined,

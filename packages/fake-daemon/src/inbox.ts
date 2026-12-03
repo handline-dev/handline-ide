@@ -29,7 +29,7 @@ export class FakeInbox {
   lists = (name: string): boolean => this.on || !name.startsWith('inbox.');
 
   private emit(type: 'inbox.added' | 'inbox.changed', item: InboxItem) {
-    this.host.emit('inbox', type, { agent: item.agent ?? undefined, title: item.title, data: item as unknown as Record<string, unknown> });
+    this.host.emit('inbox', type, { agent: item.agent ?? undefined, title: item.title, data: item });
   }
 
   /** One inbox method; `accepted` makes the reply of a write. */

@@ -16,8 +16,7 @@ const row = (over: Partial<PendingRequest>): PendingRequest =>
     last_at: '',
     ...over,
   }) as PendingRequest;
-const warn = (w: Partial<NonNullable<PendingRequest['warning']>>) =>
-  row({ warning: { kind: 'notice', ...w } as PendingRequest['warning'] });
+const warn = (w: Partial<NonNullable<PendingRequest['warning']>>) => row({ warning: { kind: 'notice', ...w } });
 
 describe('where a request row opens', () => {
   it('opens a step-down offer as its own page, not Settings', () => {

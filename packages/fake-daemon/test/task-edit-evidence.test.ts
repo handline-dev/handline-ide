@@ -9,8 +9,7 @@ test('a done task keeps its brief and result editable, and an open one has no re
   const s = setup({ client: 'boss' });
   s.daemon.tasks.verbs = true;
   await s.client.start();
-  const task = (await s.client.call('task.new', { owner: 'handline.architect', title: 'a task', body: 'build it', request_id: 'e1' }))
-    .task as number;
+  const task = (await s.client.call('task.new', { owner: 'handline.architect', title: 'a task', body: 'build it', request_id: 'e1' })).task;
   assert.equal(code(await s.client.call('task.edit', { task, evidence: 'early', request_id: 'e2' }).catch((e) => e)), 'refused');
   await s.client.call('task.done', { task, evidence: 'built', request_id: 'e3' });
   await s.client.call('task.edit', { task, body: 'new brief', evidence: 'rebuilt', request_id: 'e4' });

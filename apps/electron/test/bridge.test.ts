@@ -162,7 +162,7 @@ test('a finished task shows its title and result, else Task N done over the agen
   } as Event;
   const full = noticeFor(e)!;
   assert.deepEqual([full.title, full.body], ['Audit PR #536', 'handline.pc.auditor: PASS']);
-  const bare = noticeFor({ ...e, data: { task: 5720 } } as Event)!;
+  const bare = noticeFor({ ...e, data: { task: 5720 } })!;
   assert.deepEqual([bare.title, bare.body], ['Task 5720 done', 'handline.pc.auditor']);
   for (const n of [full, bare]) assert.equal(`${n.title} ${n.body}`.split('5720').length - 1, n === full ? 0 : 1);
 });

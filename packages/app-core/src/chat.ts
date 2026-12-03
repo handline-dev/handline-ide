@@ -133,8 +133,8 @@ export function joinRuns<R extends object>({
   const merged = (r: R) => {
     const list = held.length ? held : out;
     let i = list.length - 1;
-    while (i >= 0 && quiet(list[i]!)) i--;
-    const m = i >= 0 ? merge(list[i]!, r) : null;
+    while (i >= 0 && quiet(list[i])) i--;
+    const m = i >= 0 ? merge(list[i], r) : null;
     if (m) list[i] = m;
     return !!m;
   };

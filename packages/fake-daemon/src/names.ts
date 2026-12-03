@@ -7,7 +7,7 @@ import type { Person, Workspace } from '@handline/contract';
 export const OWNER = 'human';
 export const PEOPLE: Person[] = [{ key: OWNER, display_name: 'Founder', handle: null, role: 'owner', removed: false }];
 
-export const segment = (key: string) => key.split('.')[0]!;
+export const segment = (key: string) => key.split('.')[0];
 
 /** Workspace keys by segment, given out in the order the segments are first seen, so a key never changes within a run. */
 const workspaceKeys = new Map<string, string>();

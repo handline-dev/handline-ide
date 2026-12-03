@@ -15,10 +15,10 @@ test('load.get gives each agent its processes, Handline’s own and the rest apa
   assert.equal(got.handline.top[0]?.agent, null);
   assert.equal(got.other.top[0]?.agent, null);
   assert.equal(got.agents[0]?.top[0]?.found_by, 'env');
-  const one = await client.call('load.get', { agent: got.agents[0]!.agent, minutes: 60 });
+  const one = await client.call('load.get', { agent: got.agents[0].agent, minutes: 60 });
   assert.deepEqual(
     one?.agents.map((a) => a.agent),
-    [got.agents[0]!.agent],
+    [got.agents[0].agent],
   );
   assert.ok(one?.series);
   client.close();

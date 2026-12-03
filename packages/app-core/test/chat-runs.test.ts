@@ -37,13 +37,13 @@ const msg = (id: number, over: Partial<ChatMessage>): TimelineEntry => ({
     kind: 'message',
     tasks: [],
     ...over,
-  } as ChatMessage,
+  },
 });
 const item = (id: number, over: Partial<TranscriptItem>): TimelineEntry => ({
   kind: 'item',
   id,
   at: at(id),
-  item: { id, at: at(id), kind: 'reply', text: 'ok', ...over } as TranscriptItem,
+  item: { id, at: at(id), kind: 'reply', text: 'ok', ...over },
 });
 const notice = (id: number, task: number, to = 'handline.lander') =>
   msg(id, {
@@ -72,7 +72,7 @@ test('a line that draws something ends the card; a task comment is its task row'
   const comment = item(3, {
     text: '',
     task_comment: { task: 10, comment: 1, who: 'human', kind: 'note', text: '\nlooks good\nmore' },
-  } as Partial<TranscriptItem>);
+  });
   const rows = taskRuns({ entries: [notice(1, 10), msg(2, { body: 'next' }), comment], agent: A, me: 'human', nameOf });
   assert.equal(rows.length, 3);
   assert.equal(cards(rows)[1].events[0].detail, 'You: looks good');
@@ -96,8 +96,8 @@ test('a session a move started draws nothing: its move line says it', () => {
 });
 
 test('a thought draws though a page carries its line count, not its text', () => {
-  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined, lines: 2 } as Partial<TranscriptItem>)), false);
-  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined } as Partial<TranscriptItem>)), true);
+  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined, lines: 2 })), false);
+  assert.equal(drawsNothing(item(1, { kind: 'thinking', text: undefined })), true);
 });
 
 test('a message typed on a schedule is drawn, by its own words', () => {
@@ -189,7 +189,7 @@ test("the agent's say about a task it opened is a line of that task's card; a re
       ],
     ],
   );
-  assert.equal(cards(rows)[0]!.events[1]!.said, 'bob takes it\nmore');
+  assert.equal(cards(rows)[0].events[1].said, 'bob takes it\nmore');
   const last = rows.at(-1)!;
   assert.ok('kind' in last && last.kind === 'message');
 });

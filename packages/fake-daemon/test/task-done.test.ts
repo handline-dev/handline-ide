@@ -12,7 +12,7 @@ test('a done by the owner closes the task with its evidence, and a second done i
   await s.client.start();
   const owner = second(s.daemon, s.net, { client: ARCH });
   await owner.start();
-  const task = (await s.client.call('task.new', { owner: ARCH, title: 'a task', body: 'build it', request_id: 'a1' })).task as number;
+  const task = (await s.client.call('task.new', { owner: ARCH, title: 'a task', body: 'build it', request_id: 'a1' })).task;
   await owner.call('task.done', { task, evidence: 'built and tested', request_id: 'a2' });
   const t = await s.client.call('task.get', { task });
   assert.deepEqual([t.state, t.evidence], ['done', 'built and tested']);

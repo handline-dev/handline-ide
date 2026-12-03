@@ -7,7 +7,7 @@ test('tasks.list ids returns only those tasks, newest id first, leaving out an i
   const { client } = setup();
   await client.start();
   const all = (await client.call('tasks.list', { all: true, limit: 200 })).items;
-  const [a, b] = [all[0]!, all[all.length - 1]!];
+  const [a, b] = [all[0], all[all.length - 1]];
   const page = await client.call('tasks.list', { ids: [b.id, 999999999, a.id] });
   assert.deepEqual(
     page.items.map((t) => t.id),
@@ -19,7 +19,7 @@ test('tasks.list ids returns only those tasks, newest id first, leaving out an i
 test('tasks.list ids refuses what goes with it', async () => {
   const { client } = setup();
   await client.start();
-  const list = (p: Record<string, unknown>) => client.call('tasks.list', p as never);
+  const list = (p: Record<string, unknown>) => client.call('tasks.list', p);
   for (const [p, field] of [
     [{ ids: [1], before: 5 }, 'before'],
     [{ ids: [1], cursor: 'x' }, 'cursor'],
@@ -38,7 +38,7 @@ test('tasks.list ids with no limit returns all of them, up to 200', async () => 
   const ids: number[] = [];
   for (let n = 0; n < 60; n++) {
     const made = await client.call('task.new', { owner: 'handline.architect', title: `t${n}`, body: 'b', request_id: `n${n}` });
-    ids.push(made.task as number);
+    ids.push(made.task);
   }
   const page = await client.call('tasks.list', { ids });
   assert.equal(page.items.length, 60);

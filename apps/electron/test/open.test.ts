@@ -156,7 +156,7 @@ function withGit({
     reveal: (p) => void log.push(`reveal ${p}`),
     git: {
       hasBranch: async (_c, n) => branches.includes(n),
-      show: async (_c, ref, file) => (files[ref]?.[file] !== undefined ? Buffer.from(files[ref]![file]!) : null),
+      show: async (_c, ref, file) => (files[ref]?.[file] !== undefined ? Buffer.from(files[ref][file]) : null),
       repoOf: async () => repo,
       defaultBranch: async () => def,
     },
@@ -180,7 +180,7 @@ test('a branch that does not exist, or lacks the file, falls to the worktree fil
   const { o, log } = withGit({ files: { 'feat-x': {} }, branches: ['feat-x'] });
   assert.equal((await callB(o, 'docs/a.md', ['nope', 'feat-x'])).ok, true);
   assert.equal(log.length, 1);
-  assert.match(log[0]!, new RegExp(`open ${path.join(wt, 'docs', 'a.md')}`));
+  assert.match(log[0], new RegExp(`open ${path.join(wt, 'docs', 'a.md')}`));
 });
 
 test("a file the worktree lacks opens main's version, else the file on GitHub on the named branch", async () => {

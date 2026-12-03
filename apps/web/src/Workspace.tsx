@@ -141,7 +141,7 @@ function PaneView({
   const titles = sameNames(
     pane.tabs.map((t) => t.opens ?? ''),
     nameOf,
-  ).map((title, i) => (isWebTab(pane.tabs[i]!.opens) ? webLabel(live[pane.tabs[i]!.id], pane.tabs[i]!.opens) : title));
+  ).map((title, i) => (isWebTab(pane.tabs[i].opens) ? webLabel(live[pane.tabs[i].id], pane.tabs[i].opens) : title));
   const closeShells = useCloseShells(who);
   const close = (ids: string[]) => {
     closeShells(pane.tabs.filter((t) => ids.includes(t.id)));
@@ -215,7 +215,7 @@ function PaneView({
           <TabBar
             tabs={pane.tabs.map((t, i) => ({
               ...t,
-              title: t.opens ? titles[i]! : t.title,
+              title: t.opens ? titles[i] : t.title,
               ...joinedLabel(t.opens),
               icon: iconFor?.(t.opens) ?? (isWebTab(t.opens) ? <WebTabIcon tab={t.id} base={iconOf(t.opens)} /> : iconOf(t.opens)),
               dot: t.id === pane.active ? null : dotOf(t.opens, who),

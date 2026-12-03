@@ -70,7 +70,7 @@ function setAll({ rows, mode, q, done }: { rows: DeviceRow[]; mode: Mode; q: Dev
   };
   if (mode !== 'off') return void go().catch(refused);
   void confirm({
-    title: rows.length === 1 ? `Turn ${rows[0]!.name} off?` : `Turn ${rows.length} devices off?`,
+    title: rows.length === 1 ? `Turn ${rows[0].name} off?` : `Turn ${rows.length} devices off?`,
     message: OFF_TEXT,
     confirmText: 'Turn off',
     run: go,

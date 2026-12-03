@@ -17,7 +17,7 @@ const MAX = 10_000;
 /** A size from the window or an agent: whole pixels from 1 to 10000, null for the pane's own; undefined when it is neither. */
 export function sizeOf(v: unknown): Size | null | undefined {
   if (v === null) return null;
-  const s = v as { width?: unknown; height?: unknown } | undefined;
+  const s: { width?: unknown; height?: unknown } | undefined = typeof v === 'object' ? v : undefined;
   const ok = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= MAX;
   return s && ok(s.width) && ok(s.height) ? { width: s.width, height: s.height } : undefined;
 }

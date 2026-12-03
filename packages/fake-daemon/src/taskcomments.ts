@@ -96,7 +96,7 @@ export class TaskComments extends TaskStore {
 
   /** The agents a comment names with `@`, as `seat` maps them, never its writer. */
   named(text: unknown, person: string, seat = (n: string) => n): string[] {
-    return [...new Set([...String(text).matchAll(NAMED)].map((m) => seat(m[1]!.replace(/[.-]+$/, ''))))].filter(
+    return [...new Set([...String(text).matchAll(NAMED)].map((m) => seat(m[1].replace(/[.-]+$/, ''))))].filter(
       (n) => this.isAgent(n) && n !== person,
     );
   }
@@ -262,7 +262,7 @@ export class TaskComments extends TaskStore {
         source: 'comment',
         id: String(m.id),
         agent: m.author,
-        ask: m.text.replace(TO_FOUNDER, '').trim().split('\n')[0]!,
+        ask: m.text.replace(TO_FOUNDER, '').trim().split('\n')[0],
         warning: null,
         items: [],
         unread: v.unread ?? 0,
@@ -296,26 +296,26 @@ export class TaskComments extends TaskStore {
         ...(files.length ? { files } : {}),
       });
       (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: '', now: String(p.text), comment: id });
-      this.askFor(t, comments[comments.length - 1]!, { adding: true });
+      this.askFor(t, comments[comments.length - 1], { adding: true });
       return id;
     }
     const i = comments.findIndex((m) => m.id === p.comment);
     if (i < 0) throw new TaskFailure('refused', `comment ${String(p.comment)} does not exist`);
     if (op === 'edit') {
-      this.images({ text: String(p.text), was: comments[i]!.text, field: 'text', agent });
+      this.images({ text: String(p.text), was: comments[i].text, field: 'text', agent });
       (t.history ??= []).push({
         at: this.now(),
         by: person,
         field: 'comment',
-        was: comments[i]!.text,
+        was: comments[i].text,
         now: String(p.text),
-        comment: comments[i]!.id,
+        comment: comments[i].id,
       });
-      comments[i] = { ...comments[i]!, text: String(p.text) };
-      this.askFor(t, comments[i]!, { adding: false });
+      comments[i] = { ...comments[i], text: String(p.text) };
+      this.askFor(t, comments[i], { adding: false });
     } else {
-      (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: comments[i]!.text, now: '', comment: comments[i]!.id });
-      this.askFor(t, comments[i]!, { adding: false, gone: true });
+      (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: comments[i].text, now: '', comment: comments[i].id });
+      this.askFor(t, comments[i], { adding: false, gone: true });
       comments.splice(i, 1);
     }
     return comments[i]?.id ?? 0;

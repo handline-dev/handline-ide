@@ -10,7 +10,7 @@ import { REMIND_MS, UpdateFlow } from '#src/update-flow.ts';
 const page = (over: { fields?: string[]; matches?: Record<string, number> } = {}) => ({
   querySelectorAll: (s: string) => {
     if (s.includes('textarea')) return (over.fields ?? []).map((value) => ({ value }));
-    return { length: over.matches?.[s.split(',')[0]!] ?? 0 } as ArrayLike<{ value?: string }>;
+    return { length: over.matches?.[s.split(',')[0]] ?? 0 } as ArrayLike<{ value?: string }>;
   },
 });
 

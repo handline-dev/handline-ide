@@ -60,7 +60,7 @@ test('a master below the one seen is refused, and the next connect is tried', as
   const client = new DaemonClient({
     client: 'web-pc',
     connect: () => {
-      const url = order[tried.length % order.length]!;
+      const url = order[tried.length % order.length];
       tried.push(url);
       return open(url);
     },

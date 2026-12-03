@@ -18,7 +18,7 @@ async function creating() {
     role: 'reviewer',
     folder: '/work/docs-site',
     base: 'master',
-  } as never)) as { operation: string };
+  })) as { operation: string };
   const watch = async () => {
     const v = probe(() => useCreateProgress(operation, { task: 'Read the docs', box: '3h' }, undefined));
     await mount(store, v.node);

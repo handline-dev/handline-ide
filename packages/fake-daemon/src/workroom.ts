@@ -107,7 +107,7 @@ export class FakeWork {
     const { name, repo: found } = placed;
     if (this.host.sessions.has(name)) throw refused({ gate: 'state', reason: `${name} is already an agent` });
     const fx: AgentFixture = {
-      ...AGENTS[0]!,
+      ...AGENTS[0],
       name,
       role,
       state: 'parked',
@@ -164,7 +164,7 @@ export class FakeWork {
     if (fails) return report({ state: 'failed', message: fails, result: { agent: fx.name, registered: false } });
     const s = newSession(fx, this.now());
     this.host.sessions.set(fx.name, s);
-    this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(s, this.host.tasks) as unknown as Record<string, unknown> });
+    this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(s, this.host.tasks) });
     report({ steps_done: 1, step: STEPS[1] });
     await this.wait();
     if (base !== repo.default_branch)
@@ -174,7 +174,7 @@ export class FakeWork {
     await this.wait();
     const up = newSession({ ...fx, state: 'idle', session: `s-${fx.name}` }, this.now());
     this.host.sessions.set(fx.name, up);
-    this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(up, this.host.tasks) as unknown as Record<string, unknown> });
+    this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(up, this.host.tasks) });
     report({ state: 'done', steps_done: 3, step: null, message: null, result: { agent: fx.name, registered: true } });
   }
 

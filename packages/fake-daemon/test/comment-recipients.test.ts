@@ -13,7 +13,7 @@ test('a comment that names agents is told to them only, one that names no one to
   await s.client.start();
   const owner = second(s.daemon, s.net, { client: ARCH });
   await owner.start();
-  const task = (await s.client.call('task.new', { owner: ARCH, title: 'a task', body: 'build it', request_id: 'r1' })).task as number;
+  const task = (await s.client.call('task.new', { owner: ARCH, title: 'a task', body: 'build it', request_id: 'r1' })).task;
   const who = async (c: typeof owner, text: string) =>
     ((await c.call('task.comment.recipients', { task, text })).recipients as { agent: string; why: string }[]).map(
       (r) => `${r.agent}:${r.why}`,
@@ -25,14 +25,13 @@ test('a comment that names agents is told to them only, one that names no one to
   await other.start();
   assert.deepEqual(await who(other, 'no one named'), [`${ARCH}:assignee`]); // another agent's comment still reaches the holder
   other.close();
-  const held = (await owner.call('task.new', { owner: 'handline.auditor', title: 'held', body: 'build it', request_id: 'r3' }))
-    .task as number;
+  const held = (await owner.call('task.new', { owner: 'handline.auditor', title: 'held', body: 'build it', request_id: 'r3' })).task;
   const founders = async (id: number) =>
     (
       (await s.client.call('task.comment.recipients', { task: id, text: 'no one named' })).recipients as { agent: string; why: string }[]
     ).map((r) => `${r.agent}:${r.why}`);
   assert.deepEqual(await founders(held), ['handline.auditor:assignee']); // the holder answers; the agent it reports to is not told
-  const theirs = (await owner.call('task.new', { owner: 'human', title: 'theirs', body: 'decide', request_id: 'r4' })).task as number;
+  const theirs = (await owner.call('task.new', { owner: 'human', title: 'theirs', body: 'decide', request_id: 'r4' })).task;
   assert.deepEqual(await founders(theirs), [`${ARCH}:owner`]); // no agent holds it: the agent it reports to is
   const third = second(s.daemon, s.net, { client: 'handline.ui' });
   await third.start();
@@ -72,7 +71,7 @@ test('the founder’s comment naming no one on an agent’s draft is told to its
   await holder.start();
   const draft = (
     await owner.call('task.new', { owner: 'handline.auditor', title: 'later', body: 'build it', draft: true, request_id: 'r1' })
-  ).task as number;
+  ).task;
   const who = async (text: string, { now = false } = {}) =>
     ((await s.client.call('task.comment.recipients', { task: draft, text, now })).recipients as { agent: string; why: string }[]).map(
       (r) => `${r.agent}:${r.why}`,
@@ -83,7 +82,7 @@ test('the founder’s comment naming no one on an agent’s draft is told to its
   assert.equal((await s.client.call('task.get', { task: draft })).acting, ARCH);
   const mine = (
     await s.client.call('task.new', { owner: 'handline.auditor', title: 'mine', body: 'build it', draft: true, request_id: 'r2' })
-  ).task as number;
+  ).task;
   assert.deepEqual((await s.client.call('task.comment.recipients', { task: mine, text: 'no one named' })).recipients, []); // a person's own draft: no one
   s.daemon.tasks.move({ tasks: [draft] }, ['draft'], 'queued');
   assert.deepEqual(await who('no one named'), ['handline.auditor:assignee']); // queued: the holder again
@@ -103,7 +102,7 @@ test('a draft’s opener asks the founder on it and it stays a draft: a decide r
   await holder.start();
   const task = (
     await owner.call('task.new', { owner: 'handline.auditor', title: 'later', body: 'build it', draft: true, request_id: 'r1' })
-  ).task as number;
+  ).task;
   const ask = () => s.daemon.tasks.comment({ p: { task, text: 'Run it now?', turn: 'human' }, op: 'add', person: ARCH, agent: true });
   const row = async () =>
     ((await s.client.call('requests.pending', {})).answer as { task: number | null; kind: string; ask: string; agent: string }[]).find(
@@ -139,7 +138,7 @@ test('a draft’s opener asks the founder on it and it stays a draft: a decide r
 test('the founder’s comment on a task a seat holds reaches the seat and the agent it stands in for, once', async () => {
   const s = setup({ client: 'boss' });
   s.daemon.tasks.verbs = true;
-  SEAT_SEEDS['seats-busy']!(s.daemon);
+  SEAT_SEEDS['seats-busy'](s.daemon);
   await s.client.start();
   const who = async (text: string) =>
     ((await s.client.call('task.comment.recipients', { task: 9470, text })).recipients as { agent: string; why: string }[]).map(

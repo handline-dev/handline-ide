@@ -144,8 +144,8 @@ describe('uploadFolder', () => {
       call,
       name: 'notes',
       files: [
-        { path: 'notes/a.md', file: file(CHUNK + 1), mime: 'text/plain' as never },
-        { path: 'notes/sub/b.md', file: file(3), mime: 'text/plain' as never },
+        { path: 'notes/a.md', file: file(CHUNK + 1), mime: 'text/plain' },
+        { path: 'notes/sub/b.md', file: file(3), mime: 'text/plain' },
       ],
       onProgress: (s) => seen.push(s),
     });
@@ -167,9 +167,9 @@ describe('uploadFolder', () => {
       if (m === 'attachment.put') throw new RpcError('bad_request', 'a.key holds a key');
       return { removed_from: 0 };
     };
-    await expect(
-      uploadFolder({ call, name: 'n', files: [{ path: 'n/a.key', file: file(3), mime: 'text/plain' as never }] }),
-    ).rejects.toThrow('a.key holds a key');
+    await expect(uploadFolder({ call, name: 'n', files: [{ path: 'n/a.key', file: file(3), mime: 'text/plain' }] })).rejects.toThrow(
+      'a.key holds a key',
+    );
     expect(calls.at(-1)).toMatchObject(['attachment.remove', { id: 'd1' }]);
   });
 });

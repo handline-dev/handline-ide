@@ -39,13 +39,13 @@ test('a move in an account usage is an account.changed with the usage fields and
   client.onEvent((e) => e.topic === 'accounts' && seen.push(e));
   await client.subscribe(['accounts']);
   daemon.accounts.usageMoved('alpha', {
-    five_hour: { used_pct: 93, resets_at: daemon.accounts.list().accounts[0]!.five_hour!.resets_at, source: 'measured' },
+    five_hour: { used_pct: 93, resets_at: daemon.accounts.list().accounts[0].five_hour!.resets_at, source: 'measured' },
     assignable: false,
     assign_reason: '5h 93% at last reading',
   });
   await client.call('accounts.list', {}); // the event goes out before this reply
   assert.equal(seen.length, 1);
-  const a = seen[0]!.data as Record<string, unknown>;
+  const a = seen[0].data as Record<string, unknown>;
   assert.equal(a.name, 'alpha');
   assert.equal((a.five_hour as { used_pct: number }).used_pct, 93);
   assert.equal(a.assignable, false);

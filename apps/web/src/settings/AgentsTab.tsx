@@ -2,7 +2,6 @@
 // the founder's preferences (removable), and each agent with its review level, opening its page (AgentPage).
 import { AI_VENDORS } from '#src/onboarding/data/steps.ts';
 import { useAgents, useNameOf, useRead, useSettings, useWrite, why } from '@handline/app-data';
-import type { SettingsChanges } from '@handline/client';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useMe } from '@handline/app-react';
@@ -27,7 +26,7 @@ export function AgentsTab() {
   const settings = useSettings();
   const options = useRead('agent.options', {});
   const save = useWrite('settings.set');
-  const put = (key: Key, value: string | null) => save.mutate({ changes: { [key]: value } as SettingsChanges });
+  const put = (key: Key, value: string | null) => save.mutate({ changes: { [key]: value } });
   const values = settings.data?.values;
   const opts = options.data;
   const busy = save.isPending;

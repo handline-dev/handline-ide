@@ -57,7 +57,7 @@ export class PageCast {
   private d: Required<CastDeps>;
   constructor(page: CastPage, d: CastDeps) {
     this.page = page;
-    this.d = { now: () => performance.now(), setTimeout, clearTimeout: (t) => clearTimeout(t as never), ...d } as Required<CastDeps>;
+    this.d = { now: () => performance.now(), setTimeout, clearTimeout: (t) => clearTimeout(t as never), ...d };
   }
 
   /** The first picture at once (a still page paints nothing), then one after each paint. */

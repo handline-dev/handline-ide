@@ -13,7 +13,7 @@ import { look, STATE, type Lookable } from '#src/ui/taskLook.tsx';
 /** A row's mark by the one rule every task card uses (look): the turning mark and its clock only while the task is doing; a task
  *  that waits on the founder shows the hand, and no clock. */
 export const alongsideMark = (t: Lookable | undefined) => {
-  const s = t ? look(t) : STATE.doing!;
+  const s = t ? look(t) : STATE.doing;
   return { working: s === STATE.doing, s };
 };
 

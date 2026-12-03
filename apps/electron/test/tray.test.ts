@@ -37,7 +37,7 @@ const follow = (over: Partial<TrayFollow> = {}): TrayFollow => ({
 test('the menu, top to bottom: status, Open, Open at login, Quit; no daemon controls', () => {
   assert.deepEqual(labels('running'), ['Handline · 3 agents working', '-', 'Open Handline', '-', 'Open at login', '-', 'Quit Handline']);
   const items = trayMenu('running', actions, view());
-  assert.equal(items[0]!.enabled, false);
+  assert.equal(items[0].enabled, false);
   for (const l of ['Open Handline', 'Quit Handline']) items.find((i) => i.label === l)!.click!();
   assert.deepEqual(calls.splice(0), ['open', 'quit']);
 });
@@ -66,8 +66,8 @@ test('trouble names itself first, with the yellow icon: a down daemon opens the 
     ['running', view({ update: upd('failed') }), 'Update failed · Try again', 'update-retry'],
   ] as const) {
     const items = trayMenu(s, actions, v);
-    assert.equal(items[0]!.label, label);
-    items[0]!.click!();
+    assert.equal(items[0].label, label);
+    items[0].click!();
     assert.equal(calls.pop(), call);
     assert.equal(trayIcon(s, { ...v, unread: 5 }), 'trouble'); // trouble outranks the rest
   }

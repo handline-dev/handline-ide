@@ -134,13 +134,13 @@ test('a join keeps the cluster, starts its engine on a home of its own and names
     { id: got.id, name: 'Blue Harbor', daemon: `wss://mac.local:7443/rpc`, token: 'tok', reachable: true, master: false },
   ]);
   assert.deepEqual(w.kept().clusters, [{ id: got.id, name: 'Blue Harbor', port: 50100 }]);
-  assert.equal(w.engines[0]!.port, 50100);
+  assert.equal(w.engines[0].port, 50100);
   assert.deepEqual(c.doors(), [
     { addr: 'mac.local:7443', fp: FP },
     { addr: '10.0.0.2:7443', fp: FP },
   ]);
-  w.links[0]!.set('reconnecting');
-  assert.equal(c.list()[0]!.reachable, false);
+  w.links[0].set('reconnecting');
+  assert.equal(c.list()[0].reachable, false);
 });
 
 test("Let it run agents on this Mac sets this Mac to Run there, through the shell's link to the master", async () => {
@@ -148,7 +148,7 @@ test("Let it run agents on this Mac sets this Mac to Run there, through the shel
   const c = new Clusters(w.d);
   const got = await c.join({ link: LINK });
   await c.lend(got.id);
-  assert.deepEqual(w.links[0]!.calls, [['device.set', { device: 'dev1', lending: 'run', request_id: `join-run-${got.id}` }]]);
+  assert.deepEqual(w.links[0].calls, [['device.set', { device: 'dev1', lending: 'run', request_id: `join-run-${got.id}` }]]);
   await assert.rejects(c.lend('ffff0000'), /not joined/);
 });
 
@@ -158,12 +158,12 @@ test('a Run asked before the link to the master opens waits for it, and is refus
   const c = new Clusters(w.d);
   const got = await c.join({ link: LINK });
   await assert.rejects(c.lend(got.id), /the master did not answer: connect ECONNREFUSED/);
-  assert.deepEqual(w.links[0]!.calls, []);
-  w.links[0]!.set('reconnecting');
+  assert.deepEqual(w.links[0].calls, []);
+  w.links[0].set('reconnecting');
   const asked = c.lend(got.id);
-  w.links[0]!.set('open');
+  w.links[0].set('open');
   await asked;
-  assert.equal(w.links[0]!.calls.length, 1);
+  assert.equal(w.links[0].calls.length, 1);
   await c.leave(got.id); // its retries end once it is gone
 });
 
@@ -185,12 +185,12 @@ test('leave sets this Mac Off there, revokes its device, stops the engine and re
   await settle();
   const home = engineHome(w.d.home, id);
   await c.leave(id);
-  assert.deepEqual(w.links[0]!.calls, [
+  assert.deepEqual(w.links[0].calls, [
     ['device.set', { device: 'dev1', lending: 'off', request_id: `leave-off-${id}` }],
     ['device.revoke', { device: 'dev1', request_id: `leave-revoke-${id}` }],
   ]);
-  assert.equal(w.engines[0]!.state, 'stopped');
-  assert.equal(w.engines[0]!.closed, true);
+  assert.equal(w.engines[0].state, 'stopped');
+  assert.equal(w.engines[0].closed, true);
   assert.equal(fs.existsSync(home), false);
   assert.equal(fs.existsSync(w.d.store(home)), false);
   assert.deepEqual(w.kept().clusters, []);
@@ -204,15 +204,15 @@ test('a Leave while the engine still starts waits for it, then stops it; a maste
   const c = new Clusters(w.d);
   const { id } = await c.join({ link: LINK });
   await settle();
-  w.links[0]!.call = (async () => {
+  w.links[0].call = async () => {
     throw new Error('refused');
-  }) as MasterLink['call'];
+  };
   const leaving = c.leave(id);
   assert.deepEqual(c.list(), []); // gone at once: a second Leave finds nothing
   await assert.rejects(c.leave(id), /not joined/);
-  w.engines[0]!.finishStart();
+  w.engines[0].finishStart();
   await leaving;
-  assert.equal(w.engines[0]!.state, 'stopped');
+  assert.equal(w.engines[0].state, 'stopped');
   assert.deepEqual(w.kept().clusters, []);
 });
 
@@ -221,7 +221,7 @@ test('a revoke that ends the connection before it answers does not hold Leave up
   const c = new Clusters(w.d);
   const { id } = await c.join({ link: LINK });
   await settle();
-  const l = w.links[0]!;
+  const l = w.links[0];
   let fail: (e: Error) => void = () => undefined;
   const close = l.close;
   l.close = () => {
@@ -235,7 +235,7 @@ test('a revoke that ends the connection before it answers does not hold Leave up
     return new Promise((_, no) => (fail = no));
   }) as MasterLink['call'];
   await c.leave(id);
-  assert.equal(w.engines[0]!.state, 'stopped');
+  assert.equal(w.engines[0].state, 'stopped');
   assert.deepEqual(w.kept().clusters, []);
 });
 
@@ -244,9 +244,9 @@ test('a master that does not answer does not keep this Mac in its cluster', asyn
   const c = new Clusters(w.d);
   const { id } = await c.join({ link: LINK });
   await settle();
-  w.links[0]!.set('reconnecting');
+  w.links[0].set('reconnecting');
   await c.leave(id);
-  assert.deepEqual(w.links[0]!.calls, []);
+  assert.deepEqual(w.links[0].calls, []);
   assert.deepEqual(c.list(), []);
 });
 
@@ -275,7 +275,7 @@ test('after a restart each kept cluster comes back with its engine; one whose ho
   );
   // Kept without a port (joined before engines listened): it gets one, and its engine listens there.
   assert.deepEqual(w.kept().clusters, [{ id, name: 'Blue Harbor', port: 50101 }]);
-  assert.equal(w.engines[1]!.port, 50101);
+  assert.equal(w.engines[1].port, 50101);
 });
 
 test("Make this Mac the master makes the cluster's engine its master: reached at its own door, kept as it, and not left", async () => {
@@ -285,18 +285,18 @@ test("Make this Mac the master makes the cluster's engine its master: reached at
   await settle();
   assert.deepEqual(await c.promote(id), { number: 2, handed_over: false });
   const [got] = c.list();
-  assert.equal(got!.master, true);
-  assert.equal(got!.daemon, 'ws://127.0.0.1:50100/rpc');
-  assert.equal(got!.token, 'tok');
-  assert.equal(w.links[0]!.current().master.host, '127.0.0.1:50100'); // the next connect goes to it
+  assert.equal(got.master, true);
+  assert.equal(got.daemon, 'ws://127.0.0.1:50100/rpc');
+  assert.equal(got.token, 'tok');
+  assert.equal(w.links[0].current().master.host, '127.0.0.1:50100'); // the next connect goes to it
   assert.deepEqual(c.doors()[0], { addr: '127.0.0.1:50100', fp: '' });
   await assert.rejects(c.promote(id), /master already/);
   await assert.rejects(c.leave(id), /make another of its machines the master first/);
-  assert.equal(w.engines[0]!.state, 'running');
+  assert.equal(w.engines[0].state, 'running');
   const again = new Clusters(w.d); // after a restart it is still this cluster's master
   await again.start();
   await settle();
-  assert.equal(again.list()[0]!.master, true);
+  assert.equal(again.list()[0].master, true);
   await assert.rejects(c.promote('0000ffff'), /not joined/);
 });
 
@@ -311,7 +311,7 @@ test('while this Mac is being made the master, Leave and a second promote are re
   await assert.rejects(c.promote(id), /being made/);
   finish();
   await promoting;
-  assert.equal(c.list()[0]!.master, true);
+  assert.equal(c.list()[0].master, true);
 });
 
 test("an engine listens where this Mac's daemon does, on its own port, and serves the addresses chosen in this Mac's own home", () => {

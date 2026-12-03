@@ -41,7 +41,7 @@ test('workspace.create with no folder makes ~/Handline/<name>; with no name it t
   client.onEvent((e) => e.topic === 'operations' && seen.push(e));
   await client.subscribe(['operations']);
   const made = async (p: Record<string, unknown>, n: number) => {
-    await client.call('workspace.create', p as never);
+    await client.call('workspace.create', p);
     await until(() => seen.filter((e) => (e.data as { state: string }).state === 'done').length === n, 'done');
   };
   await made({ request_id: 'wc-blank' }, 1);
@@ -67,7 +67,7 @@ test('workspace.create keeps a role and base as the lead’s first versions, and
   const { client, daemon } = setup();
   await client.start();
   const make = (p: Record<string, unknown>, id: string) =>
-    client.call('workspace.create', { name: 'garden', folder: '/Users/me/code/garden', request_id: id, ...p } as never);
+    client.call('workspace.create', { name: 'garden', folder: '/Users/me/code/garden', request_id: id, ...p });
   for (const [p, field] of [
     [{ role: ' ' }, 'role'],
     [{ base: 'a\u0007b' }, 'base'],

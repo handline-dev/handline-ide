@@ -38,6 +38,6 @@ export function tempComment(sessions: Map<string, unknown>, t: PutBefore, m: { i
   if (putBefore(t).has(m.id)) return false;
   const { author, text: body } = m;
   if (hiredFrom(sessions, author)) return true;
-  const named = [...body.matchAll(/<@([a-z][a-z0-9.-]*)>/g)].map((m) => m[1]!); // the fake's keys: a7, human, handline.ui
+  const named = [...body.matchAll(/<@([a-z][a-z0-9.-]*)>/g)].map((m) => m[1]); // the fake's keys: a7, human, handline.ui
   return named.length > 0 && named.every((k) => hiredFrom(sessions, k) === author);
 }

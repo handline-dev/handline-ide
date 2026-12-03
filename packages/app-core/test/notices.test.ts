@@ -38,7 +38,7 @@ test('the same notice within a minute is one line counted x2, and after a minute
   c.tick(30_000);
   n.push({ level: 'fail', text: 'start: busy' });
   assert.equal(n.list().length, 1);
-  assert.equal(n.list()[0]!.count, 2);
+  assert.equal(n.list()[0].count, 2);
   c.tick(61_000);
   n.push({ level: 'fail', text: 'start: busy' });
   assert.equal(n.list().length, 2);
@@ -234,11 +234,11 @@ test('a kept notice changes in place: one row, its toast back on screen when sho
     show: true,
   });
   assert.equal(n.list().length, 1);
-  assert.equal(n.list()[0]!.live?.step, 'Building (2 of 3)');
-  const before = n.list()[0]!;
+  assert.equal(n.list()[0].live?.step, 'Building (2 of 3)');
+  const before = n.list()[0];
   n.keep({ key: 'update', level: 'info', text: 'Updating Handline…', live: { busy: true, step: 'Building (3 of 3)' }, show: true });
   assert.notEqual(n.list()[0], before); // a new object, so a toast on screen is drawn again
-  assert.equal(n.list()[0]!.id, before.id);
+  assert.equal(n.list()[0].id, before.id);
   const ready = n.keep({
     key: 'update',
     level: 'need',

@@ -18,7 +18,7 @@ async function lint(file: string, code: string): Promise<string[]> {
     ],
   });
   const [result] = await eslint.lintText(code, { filePath: path.join(repo, file) });
-  return result!.messages.map((m) => m.ruleId ?? m.message.slice(0, 200));
+  return result.messages.map((m) => m.ruleId ?? m.message.slice(0, 200));
 }
 
 const restricted = 'no-restricted-imports';

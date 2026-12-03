@@ -26,7 +26,7 @@ describe('townOf', () => {
 
   it('knows the task each one holds, and why one on hold or stopped waits', () => {
     const status = (state: string, reason: string, text: string) => ({ state, reason, text, until: null, since: '', tasks: [] });
-    const on = (key: string, more: object) => ({ ...agent({ key, name: key, workspace: 'w' }), ...more }) as unknown as AgentView;
+    const on = (key: string, more: object) => ({ ...agent({ key, name: key, workspace: 'w' }), ...more });
     const t = townOf({
       workspaces: [ws('w', 'core', null)],
       agents: [
@@ -56,10 +56,7 @@ describe('townOf', () => {
     const more = { role: ' Reviews every change before it lands ', model: 'sonnet', effort: 'high', ctx_pct: 25 };
     const t = townOf({
       workspaces: [ws('w', 'core', null)],
-      agents: [
-        { ...agent({ key: 'a', name: 'reviewer', workspace: 'w' }), ...more } as unknown as AgentView,
-        agent({ key: 'b', name: 'ui', workspace: 'w' }),
-      ],
+      agents: [{ ...agent({ key: 'a', name: 'reviewer', workspace: 'w' }), ...more }, agent({ key: 'b', name: 'ui', workspace: 'w' })],
       turn: [],
     });
     const [a, b] = t.houses[0].people;
@@ -70,8 +67,7 @@ describe('townOf', () => {
 
   it('knows whose prompt cache still holds its conversation, at the time it is asked', () => {
     const now = Date.parse('2026-01-01T12:00:00Z');
-    const until = (key: string, at: string | null) =>
-      ({ ...agent({ key, name: key, workspace: 'w' }), cache_until: at }) as unknown as AgentView;
+    const until = (key: string, at: string | null) => ({ ...agent({ key, name: key, workspace: 'w' }), cache_until: at });
     const t = townOf({
       workspaces: [ws('w', 'core', null)],
       agents: [until('a', '2026-01-01T12:04:00Z'), until('b', '2026-01-01T11:59:00Z'), until('c', null)],

@@ -288,7 +288,7 @@ test('records with nothing drawn between them join; a quiet line goes before the
     (joined[0] as { inside?: { before: number }[] }).inside?.map((x) => x.before),
     [1],
   );
-  assert.equal(joined[1]!.id, 4);
+  assert.equal(joined[1].id, 4);
 });
 
 test('two restarts with only quiet lines between them are one row naming both causes, inside a run or outside', () => {

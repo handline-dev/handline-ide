@@ -111,7 +111,7 @@ test('the desk subscribes to proposals and raises a notice for proposal.raised o
   handlers.event!(proposal({ cursor: 2 })); // a replayed cursor is not raised twice
   await flush();
   assert.deepEqual(log.notices, ['Proposal']);
-  log.clicks[0]!();
+  log.clicks[0]();
   assert.deepEqual(
     log.opened.map((n) => n.target),
     [{ screen: 'proposals', id: '5' }],
@@ -180,7 +180,7 @@ test('the desk raises one notice per event, none on screen, and a click opens th
   daemon.emit('notifications', 'task_done', { agent: 'handline.pc-build', data: { task: 7 } });
   await until(() => log.notices.length === 2, 'the second notice');
   assert.deepEqual(log.notices, ['handline.architect is stalled', 'Task 7 done']);
-  log.clicks[0]!();
+  log.clicks[0]();
   assert.deepEqual(
     log.opened.map((n) => [n.agent, n.target, n.event]),
     [['handline.architect', { screen: 'agent', id: 'handline.architect' }, 'stall']],

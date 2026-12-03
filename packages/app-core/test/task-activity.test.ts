@@ -26,8 +26,8 @@ test('entries become comments and events in words, a handoff one line with its n
       ['event', 'handline.pc sent it back'],
     ],
   );
-  assert.equal(a[1]!.note, 'Over to you');
-  assert.equal(a[2]!.comment, 7);
+  assert.equal(a[1].note, 'Over to you');
+  assert.equal(a[2].comment, 7);
 });
 
 test('a comment lists the files its text does not name, a text file too; one it names is drawn in place, not again', () => {
@@ -42,7 +42,7 @@ test('a comment lists the files its text does not name, a text file too; one it 
       { id: 'ccc', name: 'notes.md', kind: 'markdown', mime: 'text/markdown', bytes: 30, gone: false },
     ],
   } as unknown as Parameters<typeof activityOf>[0]['comments'][number];
-  assert.deepEqual(activityOf({ comments: [comment], timeline: [] })[0]!.images, [
+  assert.deepEqual(activityOf({ comments: [comment], timeline: [] })[0].images, [
     { id: 'bbb', name: 'other.png', mime: 'image/png', size: 20 },
     { id: 'ccc', name: 'notes.md', mime: 'text/markdown', size: 30 },
   ]);
@@ -85,7 +85,7 @@ test("the person's comment that gives the turn back is headed with whom it went 
     timeline: [{ ...e({ kind: 'turn', who: 'human → handline.ui', text: '', at: '2026-01-01T00:00:02Z' }), comment: 7, turn: 'pop' }],
     me: 'human',
   });
-  assert.deepEqual([c!.turn, c!.turnTo, rest.length], ['pop', 'handline.ui', 0]);
+  assert.deepEqual([c.turn, c.turnTo, rest.length], ['pop', 'handline.ui', 0]);
 });
 
 test('addressText drops a leading mention of whom the comment went to, by id or name, and keeps others', () => {
@@ -110,8 +110,8 @@ test('whom a comment is written to comes from the daemon (Comment.to), never fro
   const to = { id: 1, author: 'a2', at: '2026-01-01T00:00:00Z', text: '<@p1> OK?', to: 'p1' } as unknown as M;
   const plain = { id: 2, author: 'a2', at: '2026-01-01T00:00:01Z', text: '<@p1> OK?' } as unknown as M;
   const [a, b] = activityOf({ comments: [to, plain], timeline: [], me: 'p1' });
-  assert.equal(a!.to, 'p1');
-  assert.equal(b!.to, undefined);
+  assert.equal(a.to, 'p1');
+  assert.equal(b.to, undefined);
 });
 
 test('a run row becomes a run item carrying its proposal; one without a proposal draws nothing', () => {
@@ -121,8 +121,8 @@ test('a run row becomes a run item carrying its proposal; one without a proposal
   >[0]['timeline'][number];
   const a = activityOf({ comments: [], timeline: [run, e({ kind: 'run', who: 'a1', text: 'ls', at: '2026-01-01T00:00:02Z' })] });
   assert.equal(a.length, 1);
-  assert.equal(a[0]!.kind, 'run');
-  assert.equal(a[0]!.proposal?.id, 910);
+  assert.equal(a[0].kind, 'run');
+  assert.equal(a[0].proposal?.id, 910);
 });
 
 test('a later comment is marked while open and reads as plain once answered', () => {
@@ -130,8 +130,8 @@ test('a later comment is marked while open and reads as plain once answered', ()
   const m = (id: number, { later_open }: { later_open: boolean }) =>
     ({ id, task: 1, author: 'a1', at: '2026-01-01T00:00:01Z', text: 'x', later: 'human', later_open }) as M;
   const [open, answered] = activityOf({ comments: [m(1, { later_open: true }), m(2, { later_open: false })], timeline: [] });
-  assert.equal(open!.later, true);
-  assert.equal(answered!.later, undefined);
+  assert.equal(open.later, true);
+  assert.equal(answered.later, undefined);
 });
 
 test('the ask row is the shown comment, else the turn event carrying the hidden comment, else none', () => {

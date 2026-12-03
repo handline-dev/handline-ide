@@ -51,7 +51,7 @@ export function bootedSims(json: string): DeviceInfo[] {
 
 /** Attached Android devices out of `adb devices`. */
 export const adbDevices = (text: string): DeviceInfo[] =>
-  [...text.matchAll(/^(\S+)\t(device)$/gm)].map((m) => ({ kind: 'android' as const, id: m[1]!, name: m[1]! }));
+  [...text.matchAll(/^(\S+)\t(device)$/gm)].map((m) => ({ kind: 'android' as const, id: m[1], name: m[1] }));
 
 /** What `adb shell input text` takes: spaces are %s, and the whole is one quoted word for the device's shell. */
 export const androidText = (text: string): string => `'${text.replace(/ /g, '%s').replace(/'/g, `'\\''`)}'`;

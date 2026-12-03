@@ -166,7 +166,7 @@ export const labelOf = (kind: string, nameOf: (key: string) => string = (k) => k
 export const sameNames = (opens: string[], nameOf: (key: string) => string) => {
   const titles = opens.map((o) => labelOf(o, nameOf));
   return titles.map((t, i) => {
-    const own = ownedBy(opens[i]!);
+    const own = ownedBy(opens[i]);
     return own && titles.indexOf(t) !== titles.lastIndexOf(t) ? `${t} · ${nameOf(own.agent)}` : t;
   });
 };

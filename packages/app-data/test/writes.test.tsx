@@ -163,7 +163,7 @@ describe('every authored write: the change is on screen before the daemon answer
       const after = seed.map(([key]) => qc.getQueryData(key));
       if (method === 'chat.send') expect(JSON.stringify(after)).toContain('"state":"failed"');
       else expect(after, 'the snapshot is back, deep equal').toEqual(before);
-      expect(store.error).toMatch(new RegExp(`${writes[method]!.label}: the daemon said no \\(try later\\)`));
+      expect(store.error).toMatch(new RegExp(`${writes[method].label}: the daemon said no \\(try later\\)`));
     });
   }
 });
@@ -186,7 +186,7 @@ describe('writes', () => {
     const w = probe(() => useWrite('agent.set'));
     const { qc } = await mount(store, w.node);
     qc.setQueryData(qk.agent(D, 'a'), { name: 'a', settings: { model: 'sonnet' } });
-    act(() => w.get().mutate({ agent: 'a', values: { model: 'opus' } } as never));
+    act(() => w.get().mutate({ agent: 'a', values: { model: 'opus' } }));
     await until(() => w.get().isSuccess, 'success');
     expect(qc.getQueryData<{ settings: { model: string } }>(qk.agent(D, 'a'))!.settings.model).toBe('opus');
     expect(store.error).toBeNull();
@@ -198,7 +198,7 @@ describe('writes', () => {
     const store = openStore(stub);
     const w = probe(() => ({ write: useWrite('proposal.withdraw', 'proposal'), pending: usePending('proposal.withdraw') }));
     await mount(store, w.node);
-    expect(writes['proposal.withdraw']!.kind).toBe('decided');
+    expect(writes['proposal.withdraw'].kind).toBe('decided');
     act(() => w.get().write.mutate({ proposal: 4 }));
     await until(() => stub.count('proposal.withdraw') === 1, 'the call');
     expect(stub.calls.find((c) => c.method === 'proposal.withdraw')!.params).toEqual({ proposal: 4 });
@@ -228,7 +228,7 @@ describe('writes', () => {
     const off = obs.subscribe(() => {});
     void obs.refetch();
     expect(reads).toEqual([false]);
-    act(() => w.get().mutate({ agent: 'a', values: { model: 'opus' } } as never));
+    act(() => w.get().mutate({ agent: 'a', values: { model: 'opus' } }));
     await until(() => stub.count('agent.set') === 1, 'the call');
     await sleep(10);
     expect(reads, 'no read while the write is out').toHaveLength(1);
@@ -315,11 +315,11 @@ describe('writes', () => {
     }));
     await mount(openStore(stub), w.node, qc);
     act(() => {
-      w.get().input.mutate({ agent: 's.one', text: 'x' } as never);
-      w.get().keys.mutate({ agent: 's.one', keys: ['Esc'] } as never);
-      w.get().take.mutate({ agent: 's.one' } as never);
-      w.get().release.mutate({ agent: 's.one' } as never);
-      w.get().mine.mutate({ agent: 't.one' } as never);
+      w.get().input.mutate({ agent: 's.one', text: 'x' });
+      w.get().keys.mutate({ agent: 's.one', keys: ['Esc'] });
+      w.get().take.mutate({ agent: 's.one' });
+      w.get().release.mutate({ agent: 's.one' });
+      w.get().mine.mutate({ agent: 't.one' });
     });
     await until(() => w.get().release.isError && w.get().mine.isSuccess, 'the guard');
     for (const m of four) expect(stub.count(m)).toBe(m === 'input.take' ? 1 : 0); // the one take is the terminal agent's
@@ -424,8 +424,8 @@ describe('chat send, against the fake daemon', () => {
     daemon.knobs.latency(400);
     act(() => v.get().act.send('hello there'));
     await until(() => mine(v.get().chat, 'hello there').length === 1, 'the row before the daemon answers');
-    expect(mine(v.get().chat, 'hello there')[0]!.id).toBeLessThan(0);
-    await until(() => mine(v.get().chat, 'hello there')[0]!.id > 0, "the daemon's number");
+    expect(mine(v.get().chat, 'hello there')[0].id).toBeLessThan(0);
+    await until(() => mine(v.get().chat, 'hello there')[0].id > 0, "the daemon's number");
     await sleep(30);
     expect(mine(v.get().chat, 'hello there')).toHaveLength(1);
   });
@@ -438,16 +438,16 @@ describe('chat send, against the fake daemon', () => {
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'the agent is parked', hint: 'hl wake' });
     act(() => v.get().act.send('keep me'));
     await until(() => mine(v.get().chat, 'keep me')[0]?.state === 'failed', 'the failed row');
-    const row = mine(v.get().chat, 'keep me')[0]!;
+    const row = mine(v.get().chat, 'keep me')[0];
     expect(row.sending_reason).toBe('the agent is parked (hl wake)');
     expect(store.error).toBe("Couldn't send: the agent is parked");
     daemon.knobs.clear();
     act(() => v.get().act.retry(row.id));
-    await until(() => mine(v.get().chat, 'keep me').length === 1 && mine(v.get().chat, 'keep me')[0]!.id > 0, 'the retried row, numbered');
+    await until(() => mine(v.get().chat, 'keep me').length === 1 && mine(v.get().chat, 'keep me')[0].id > 0, 'the retried row, numbered');
     daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('drop me'));
     await until(() => mine(v.get().chat, 'drop me')[0]?.state === 'failed', 'the second failure');
-    act(() => v.get().act.discard(mine(v.get().chat, 'drop me')[0]!.id));
+    act(() => v.get().act.discard(mine(v.get().chat, 'drop me')[0].id));
     await until(() => mine(v.get().chat, 'drop me').length === 0, 'the discard');
   });
 
@@ -457,9 +457,9 @@ describe('chat send, against the fake daemon', () => {
     await mount(store, v.node);
     await until(() => v.get().chat.status === 'ready', 'the conversation');
     act(() => v.get().act.send('race'));
-    await until(() => mine(v.get().chat, 'race').length === 1 && mine(v.get().chat, 'race')[0]!.id > 0, 'one real row');
+    await until(() => mine(v.get().chat, 'race').length === 1 && mine(v.get().chat, 'race')[0].id > 0, 'one real row');
     daemon.settle();
-    await until(() => mine(v.get().chat, 'race')[0]!.state === 'delivered', 'the later events');
+    await until(() => mine(v.get().chat, 'race')[0].state === 'delivered', 'the later events');
     expect(mine(v.get().chat, 'race')).toHaveLength(1);
   });
 });

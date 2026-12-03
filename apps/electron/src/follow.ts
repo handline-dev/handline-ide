@@ -216,7 +216,7 @@ export class Follower {
   }
 
   private fail(e: unknown): void {
-    this.reason = e instanceof Error ? e.message.split('\n')[0]! : String(e);
+    this.reason = e instanceof Error ? e.message.split('\n')[0] : String(e);
     this.set('failed');
   }
 }
@@ -234,7 +234,7 @@ export function watchMain({
   onError,
   pause = 400,
   refs = path.join('refs', 'remotes', 'origin'),
-  watch = fs.watch as Watch,
+  watch = fs.watch,
 }: { gitDir: string; onMove: () => void; onError: (e: Error) => void } & {
   pause?: number | undefined;
   refs?: string | undefined;

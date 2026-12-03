@@ -28,7 +28,7 @@ test('a holder sits above the task that waits on it, and the edge says why', () 
     g.edges.map((e) => [e.from, e.to, e.label]),
     [[1, 2, 'blocked by T1']],
   );
-  assert.ok(g.edges[0]!.points.length >= 2);
+  assert.ok(g.edges[0].points.length >= 2);
   assert.equal(at(g, 2).reason, 'blocked by T1');
   assert.equal(at(g, 1).reason, null);
 });

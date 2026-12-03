@@ -12,7 +12,7 @@ type Values = { block_screen_capture?: boolean; screencapture_via_handline?: boo
 
 /** Settings > Agents: both switches, for every agent. */
 export function ScreenCaptureAll() {
-  const values = useSettings().data?.values as Values | undefined;
+  const values = useSettings().data?.values;
   const save = useWrite('settings.set');
   if (!values) return null;
   return (

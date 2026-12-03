@@ -44,5 +44,5 @@ export function waitsOn({
       if (holder !== agent) add(id, holder);
     }
   }
-  return found.length ? { ...found[0]!, more: found.length - 1 } : null;
+  return found.length ? { ...found[0], more: found.length - 1 } : null;
 }

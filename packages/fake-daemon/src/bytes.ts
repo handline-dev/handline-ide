@@ -18,7 +18,7 @@ function cursorOf(s: Session): { x: number; y: number } {
   const rows = visible(s);
   let y = rows.length - 1;
   while (y > 0 && rows[y] === '') y--;
-  return { x: Math.min(s.cols - 1, [...rows[y]!].length), y };
+  return { x: Math.min(s.cols - 1, [...rows[y]].length), y };
 }
 const place = (c: { x: number; y: number }) => `\x1b[${c.y + 1};${c.x + 1}H\x1b[?25h`;
 
@@ -40,7 +40,7 @@ export function snapshotOf(s: Session, history: number, holders: TerminalBytesSn
     cursor,
     cursor_visible: true,
     history: { first, lines: s.lines.slice(first, off).map((l) => coded(l, s.cols)), more: first > 0 },
-    holder: holders[0]!,
+    holder: holders[0],
     holders,
   };
 }
@@ -48,7 +48,7 @@ export function snapshotOf(s: Session, history: number, holders: TerminalBytesSn
 /** The output that turns the old screen into the new one: each changed row rewritten in place. */
 export function outputFor(s: Session, changed: number[]): string {
   const rows = visible(s);
-  return b64(changed.map((y) => `\x1b[${y + 1};1H\x1b[2K${coded(rows[y]!, s.cols)}`).join('') + place(cursorOf(s)));
+  return b64(changed.map((y) => `\x1b[${y + 1};1H\x1b[2K${coded(rows[y], s.cols)}`).join('') + place(cursorOf(s)));
 }
 
 /** What the fake makes of raw input: printable runs are typed, CR is Enter, 0x03 and a lone ESC are keys; other escape sequences are dropped. */
@@ -60,7 +60,7 @@ export function typedParts(input: string): ({ text: string } | { key: string })[
     run = '';
   };
   for (let i = 0; i < input.length; i++) {
-    const ch = input[i]!;
+    const ch = input[i];
     const key = ch === '\r' ? 'enter' : ch === '\x03' ? 'ctrl-c' : ch === '\x1b' ? 'esc' : null;
     if (key === 'esc' && (input[i + 1] === '[' || input[i + 1] === 'O')) {
       i += 2; // a cursor key or similar: one final byte follows

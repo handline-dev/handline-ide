@@ -5,11 +5,11 @@ import { laterChoices, laterWords } from '#src/later.ts';
 test('the menu offers the afternoon only before 15:00, then tomorrow and next Monday at 09:00', () => {
   const morning = new Date(2026, 9, 30, 10).getTime(); // a Friday
   const [a, t, m] = laterChoices(morning);
-  assert.equal(a!.label, 'This afternoon 15:00');
-  assert.equal(new Date(a!.until).getHours(), 15);
-  assert.equal(new Date(t!.until).getDate(), 31);
-  assert.equal(new Date(m!.until).getDay(), 1);
-  assert.equal(new Date(m!.until).getDate(), 2);
+  assert.equal(a.label, 'This afternoon 15:00');
+  assert.equal(new Date(a.until).getHours(), 15);
+  assert.equal(new Date(t.until).getDate(), 31);
+  assert.equal(new Date(m.until).getDay(), 1);
+  assert.equal(new Date(m.until).getDate(), 2);
   const evening = new Date(2026, 9, 30, 18).getTime();
   assert.deepEqual(
     laterChoices(evening).map((c) => c.label),

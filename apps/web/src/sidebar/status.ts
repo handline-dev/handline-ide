@@ -3,6 +3,8 @@ import { useAccounts, useRead } from '@handline/app-data';
 import { useMachine } from '#src/settings/data/machine.ts';
 
 export type Level = 'ok' | 'near' | 'held' | 'down';
+const LEVELS: readonly Level[] = ['ok', 'near', 'held', 'down'];
+const levelOf = (v: string | undefined): Level => LEVELS.find((l) => l === v) ?? 'ok';
 
 /** Mean weekly use over the accounts that report one, or null when none does. */
 export const weekUsagePct = (accounts: { weekly: { used_pct: number } | null }[]): number | null => {
@@ -19,7 +21,7 @@ export function useStatusRow() {
   const s = status.data;
   const paused = s?.paused ?? null;
   return {
-    level: (status.isError ? 'down' : (s?.health?.level ?? 'ok')) as Level,
+    level: status.isError ? 'down' : levelOf(s?.health?.level),
     text: s?.health?.text ?? '',
     host: mdns?.replace(/\.local$/, '') ?? '',
     usagePct: weekUsagePct(accounts.data?.accounts ?? []),

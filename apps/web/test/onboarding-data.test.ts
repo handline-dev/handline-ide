@@ -93,7 +93,7 @@ describe('aiRows', () => {
       accounts: [acct({ name: 'codex', vendor: 'codex', login_state: 'needs_login' })],
       shown: BOTH,
     });
-    expect([codex!.state, codex!.account, codex!.email, codex!.source]).toEqual(['none', 'codex', null, null]);
+    expect([codex.state, codex.account, codex.email, codex.source]).toEqual(['none', 'codex', null, null]);
   });
   it('leaves out a vendor the daemon cannot run', () => {
     expect(aiRows({ vendors: vendors.slice(0, 1), found: [], accounts: [] }).map((r) => r.vendor)).toEqual(['claude']);

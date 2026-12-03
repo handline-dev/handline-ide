@@ -38,14 +38,14 @@ export function FileIndex({
       </div>
       <div className="flex flex-col">
         {groups.map((g) => (
-          <div key={`${g.dir}:${g.files[0]!.at}`} className="flex flex-col">
+          <div key={`${g.dir}:${g.files[0].at}`} className="flex flex-col">
             {g.dir && (
               <span className="truncate px-2 pt-1.5 text-xs text-muted" title={g.dir}>
                 {g.dir}
               </span>
             )}
             {g.files.map((f) => {
-              const file = files[f.at]!;
+              const file = files[f.at];
               return (
                 <button
                   key={file.key}

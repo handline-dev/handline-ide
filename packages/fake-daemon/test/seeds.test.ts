@@ -19,8 +19,8 @@ test('inbox-terminal and proposals come through the ordinary methods', async () 
     proposals.map((p) => p.kind),
     ['add', 'settings', 'retire', 'run', 'run', 'run', 'run', 'sandbox', 'rules'],
   );
-  assert.equal(proposals[0]!.asked?.team, 'handline');
-  assert.equal(proposals[1]!.asked?.sets?.model, 'opus');
+  assert.equal(proposals[0].asked?.team, 'handline');
+  assert.equal(proposals[1].asked?.sets?.model, 'opus');
   client.close();
 });
 
@@ -50,7 +50,7 @@ test('review: a task tagged review whose first comment names two pictures the da
   const daemon = new FakeDaemon();
   applySeeds(daemon, 'review');
   const { comments } = daemon.tasks.get({ task: 9301 });
-  const images = comments[0]!.parts!.flatMap((p) => ('image' in p ? [p.image.id] : []));
+  const images = comments[0].parts!.flatMap((p) => ('image' in p ? [p.image.id] : []));
   assert.equal(images.length, 2);
   assert.equal(daemon.uploads.get({ id: images[0] }).mime, 'image/png');
 });
@@ -117,7 +117,7 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   const listed = await client.call('task.changes', { task: 9411 });
   const code = await client.call('task.changes', { task: 9411, files: listed.files.map(({ repo, path }) => ({ repo, path })) });
   assert.ok(code.diff.includes('unread.ts') && !code.diff.includes('Worktrees.tsx') && code.commits.length === 1, code.diff); // its commit, not what is checked out
-  const got = await client.call('attachment.get', { id: video!.id });
+  const got = await client.call('attachment.get', { id: video.id });
   assert.equal(Buffer.from(got.data, 'base64').subarray(4, 8).toString(), 'ftyp');
 
   await assert.rejects(client.call('task.ok', { task: 9412, request_id: 'ok-9412' }), /not Ready/);

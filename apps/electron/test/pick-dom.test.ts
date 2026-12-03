@@ -95,20 +95,20 @@ const bare = (n: DomNode): DomNode => ({ ...n, children: undefined });
 test('the tree is built from the document and the children the page sends for each node on the way down, and no more', () => {
   const p = page();
   const [, html] = p.root.children!;
-  const body = html!.children![1]!;
+  const body = html.children![1];
   const tree = new Tree(10_000);
-  tree.children(html!.nodeId, [bare(body)]); // before any document: nothing to hang it on
+  tree.children(html.nodeId, [bare(body)]); // before any document: nothing to hang it on
   tree.document(bare(p.root));
-  assert.equal(tree.chainTo(html!.nodeId), null);
+  assert.equal(tree.chainTo(html.nodeId), null);
   tree.children(p.root.nodeId, p.root.children!.map(bare));
-  tree.children(html!.nodeId, html!.children!.map(bare));
+  tree.children(html.nodeId, html.children!.map(bare));
   tree.children(body.nodeId, body.children!.map(bare));
   tree.children(p.card.nodeId, p.card.children!.map(bare));
   const names = (id: number) => tree.chainTo(id)?.map((c) => c.localName ?? `#${c.nodeType}`);
   assert.deepEqual(names(p.pay.nodeId), ['#9', 'html', 'body', 'div', 'button']);
   // What was not sent is not held: the list's items, and nodes under the picked one.
   assert.equal(tree.chainTo(p.third.nodeId), null);
-  assert.equal(tree.chainTo(p.pay.children![0]!.nodeId), null);
+  assert.equal(tree.chainTo(p.pay.children![0].nodeId), null);
   assert.equal(tree.chainTo(99_999), null);
   // The path is counted among the siblings that came with it.
   assert.equal(locate(tree.chainTo(p.keep.nodeId)!)!.path, 'div#cart > button:nth-of-type(2)');
@@ -137,20 +137,20 @@ test('the tree holds no more nodes than its budget, says when it is full, and a 
   tree.children(root.nodeId, many);
   assert.equal(tree.full, true);
   // The document and nine of them make ten: the tenth child is the first not held.
-  assert.equal(tree.chainTo(many[8]!.nodeId)!.length, 2);
-  assert.equal(tree.chainTo(many[9]!.nodeId), null);
+  assert.equal(tree.chainTo(many[8].nodeId)!.length, 2);
+  assert.equal(tree.chainTo(many[9].nodeId), null);
   // Full: what comes after is not taken, nor kept hold of.
   const late = el({ tag: 'b' });
-  tree.children(many[0]!.nodeId, [late]);
+  tree.children(many[0].nodeId, [late]);
   assert.equal(tree.chainTo(late.nodeId), null);
-  assert.deepEqual(many[0]!.children, []);
+  assert.deepEqual(many[0].children, []);
   tree.document(bare(root));
   assert.equal(tree.full, false);
   // Exactly its budget is not too many.
   const exact = new Tree(3);
   exact.document(bare(root));
   exact.children(root.nodeId, many.slice(0, 2));
-  assert.deepEqual([exact.full, exact.chainTo(many[1]!.nodeId)?.length], [false, 2]);
+  assert.deepEqual([exact.full, exact.chainTo(many[1].nodeId)?.length], [false, 2]);
 
   // A page nested a hundred thousand deep is walked without a deeper stack.
   const top = doc();
@@ -181,7 +181,7 @@ test('a path starts at the nearest plain id, and counts an element among its sib
   assert.equal(at(p.keep).path, 'div#cart > button:nth-of-type(2)');
   assert.equal(at(p.third).path, 'html > body > ul > li:nth-of-type(3) > span');
   // An id that is not a plain name is not used: the element is counted like any other.
-  assert.equal(at(p.odd.children![0]!).path, 'html > body > div:nth-of-type(2) > em');
+  assert.equal(at(p.odd.children![0]).path, 'html > body > div:nth-of-type(2) > em');
   assert.deepEqual([at(p.keep).tag, at(p.keep).id, at(p.keep).classes], ['button', '', ['btn', 'ghost']]);
 });
 

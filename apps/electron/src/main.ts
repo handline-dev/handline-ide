@@ -312,7 +312,7 @@ function handleFounderCalls(origin: string, client: DaemonClient, tmp: string): 
 }
 
 // A port for DevTools protocol checks of a run (HANDLINE_DEBUG_PORT=9333).
-if (env('DEBUG_PORT')) app.commandLine.appendSwitch('remote-debugging-port', env('DEBUG_PORT')!);
+if (env('DEBUG_PORT')) app.commandLine.appendSwitch('remote-debugging-port', env('DEBUG_PORT'));
 
 // HANDLINE_DATA: a data folder of one's own - a dev instance then keeps its settings, its device
 // token and its single-instance lock apart from the everyday app and runs next to it (a dev aid).

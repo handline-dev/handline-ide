@@ -9,6 +9,7 @@ interface Emits {
 export function emitKinded(method: string, params: unknown, by: Record<string, Emits>): boolean {
   const prefix = Object.keys(by).find((p) => method.startsWith(p));
   if (!prefix) return false;
-  (by[prefix] as { emit(value: object): void }).emit({ kind: method, ...(params as object) });
+  const to: { emit(value: object): void } = by[prefix];
+  to.emit({ kind: method, ...(params as object) });
   return true;
 }

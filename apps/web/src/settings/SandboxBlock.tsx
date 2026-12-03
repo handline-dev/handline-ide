@@ -23,7 +23,7 @@ const KIND: Record<Kind, { icon: LucideIcon; word: string }> = {
 export function allowancesOf(text: string): Allowance[] {
   return text.split('\n').flatMap((l) => {
     const m = /^(?<day>\d{4}-\d{2}-\d{2}) (?<kind>host|command|write|cert)(?: (?<value>.+))?$/.exec(l.trim())?.groups;
-    return m ? [{ line: l.trim(), day: m.day!, kind: m.kind as Kind, value: m.value ?? '' }] : [];
+    return m ? [{ line: l.trim(), day: m.day, kind: m.kind as Kind, value: m.value ?? '' }] : [];
   });
 }
 

@@ -8,7 +8,7 @@ const run = (result: object) => {
   const qc = new QueryClient();
   const c = { qc, d: D, me: 'me', author: 'me', now: 't' };
   qc.setQueryData(qk.task(D, 7), { id: 7, comments: [{ id: 1, task: 7, author: 'me', at: 't', text: 'old' }] });
-  const w = writes['task.comment.add']!;
+  const w = writes['task.comment.add'];
   w.patch?.(c, { task: 7, text: 'new' } as never);
   w.reconcile?.(c, { task: 7, text: 'new' } as never, result as never);
   return (qc.getQueryData(qk.task(D, 7)) as { comments: { id: number }[] }).comments.map((m) => m.id);

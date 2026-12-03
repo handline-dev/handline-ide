@@ -118,7 +118,7 @@ export interface OfferInput {
 export function offerFrom(i: OfferInput): PairingOffer {
   const link = i.link?.trim();
   const web = link && /^https?:\/\/([^/#?]+)\/?#pair=([^&]+)(?:&fp=([0-9a-fA-F]{64}))?$/.exec(link); // Copy link's invite
-  if (web) return offerOf(`handline://pair?host=${encodeURIComponent(web[1]!)}&code=${web[2]}${web[3] ? `&fp=${web[3]}` : ''}`);
+  if (web) return offerOf(`handline://pair?host=${encodeURIComponent(web[1])}&code=${web[2]}${web[3] ? `&fp=${web[3]}` : ''}`);
   if (link) return offerOf(link);
   const address = i.address
     ?.trim()

@@ -407,7 +407,7 @@ export function ownDaemon(o: OwnOptions): Own {
   async function bringUp() {
     if (!o.listen) return undefined;
     await owner.start();
-    ownHost = onTailnet(o.listen) ? o.listen.split(':')[0]! : null; // named even when nothing started: the page shows the reason (grant)
+    ownHost = onTailnet(o.listen) ? o.listen.split(':')[0] : null; // named even when nothing started: the page shows the reason (grant)
     if (owner.state !== 'running') return o.listen;
     await pair(false);
     link.set('connected', { address: o.listen });

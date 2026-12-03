@@ -12,8 +12,12 @@ vi.mock('@handline/app-data', () => ({
 }));
 import { ProjectSetup, setupSummary } from '#src/settings/ProjectSetup.tsx';
 
-const repo = (setup: Partial<Repo['setup']> = {}): Repo =>
-  ({ name: 'app', path: '/work/app', default_branch: 'main', setup: { script: '', copy: [], last: null, ...setup } }) as Repo;
+const repo = (setup: Partial<Repo['setup']> = {}): Repo => ({
+  name: 'app',
+  path: '/work/app',
+  default_branch: 'main',
+  setup: { script: '', copy: [], last: null, ...setup },
+});
 
 let root: Root | undefined;
 let el: HTMLElement;
@@ -39,10 +43,10 @@ describe('Settings > Projects setup', () => {
   it('saves the files one per line, blank lines dropped, and the script', async () => {
     await mount(<ProjectSetup repo={repo()} close={() => {}} />);
     const [copy, script] = [...el.querySelectorAll('textarea')];
-    await type(copy!, '.env\n\n config/local.json \n');
-    await type(script!, 'pnpm install\n');
+    await type(copy, '.env\n\n config/local.json \n');
+    await type(script, 'pnpm install\n');
     await act(async () => (el.querySelector('button[type=submit]') as HTMLElement).click());
-    expect(mutate.mock.calls[0]![0]).toEqual({ path: '/work/app', copy: ['.env', 'config/local.json'], script: 'pnpm install' });
+    expect(mutate.mock.calls[0][0]).toEqual({ path: '/work/app', copy: ['.env', 'config/local.json'], script: 'pnpm install' });
   });
   it('shows a refusal under the field it names', async () => {
     write.error = new RpcError('bad_request', 'copy path "/etc" is not a path inside the repo', { field: 'copy' });

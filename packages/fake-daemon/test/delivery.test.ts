@@ -14,9 +14,9 @@ test('a message to an idle structured agent is sent, then confirmed by the CLI e
   await client.start();
   const r = await client.call('chat.send', { agent: AUD, body: 'hello', request_id: 'op-1' });
   assert.equal(r.receipt?.state, 'sent');
-  assert.match(r.receipt!.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-/);
+  assert.match(r.receipt.uuid, /^[0-9a-f]{8}-[0-9a-f]{4}-/);
   assert.deepEqual(await states(client), ['hello:sent']);
-  const m = (await client.call('chat.messages', { agent: AUD })).messages[0]!;
+  const m = (await client.call('chat.messages', { agent: AUD })).messages[0];
   assert.equal(m.landing, 'typed');
   daemon.chat.tick();
   assert.deepEqual(await states(client), ['hello:confirmed']);
@@ -89,7 +89,7 @@ test('a message lost after it was written is unknown, stays unknown on a repeat,
   daemon.chat.lose(AUD);
   daemon.chat.tick();
   assert.deepEqual(await states(client), ['in flight:unknown']);
-  assert.equal((await client.call('chat.messages', { agent: AUD })).messages[0]!.landing, 'typed');
+  assert.equal((await client.call('chat.messages', { agent: AUD })).messages[0].landing, 'typed');
   const again = await client.call('chat.send', { agent: AUD, body: 'in flight', request_id: 'op-10' });
   assert.equal(again.receipt?.state, 'unknown');
   assert.equal(again.receipt?.uuid, r.receipt?.uuid);
@@ -101,7 +101,7 @@ test('a terminal agent accepts delivery and has no receipt', async () => {
   await client.start();
   const r = await client.call('chat.send', { agent: TERM, body: 'hi', request_id: 'op-11', delivery: 'now' });
   assert.equal(r.receipt, undefined);
-  assert.equal((await client.call('chat.messages', { agent: TERM })).messages[0]!.receipt, undefined);
+  assert.equal((await client.call('chat.messages', { agent: TERM })).messages[0].receipt, undefined);
   client.close();
 });
 

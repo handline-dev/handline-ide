@@ -143,14 +143,14 @@ test('Claude Code writes a 0700 launcher in a folder of its own, quotes each wor
   const { o, calls, timers } = make();
   const r = await o.open(top, { app: 'claude', agent: 'handline.x' });
   assert.deepEqual(r, { ok: true });
-  const dir = launchers()[0]!;
+  const dir = launchers()[0];
   const launcher = path.join(root, dir, 'handline-claude.command');
   assert.equal(fs.readFileSync(launcher, 'utf8'), "#!/bin/sh\nexec 'tmux' '-L' 'handline' 'attach-session' '-t' 'handline'\n");
   assert.equal(fs.statSync(launcher).mode & 0o777, 0o700);
   assert.equal(fs.statSync(path.join(root, dir)).mode & 0o777, 0o700);
   assert.deepEqual(calls, [{ file: '/usr/bin/open', args: ['-a', 'Terminal', launcher] }]);
   assert.equal(timers.length, 1);
-  await timers[0]!();
+  await timers[0]();
   assert.deepEqual(launchers(), []);
 });
 
@@ -208,7 +208,7 @@ test('with tools the app carries, the Claude Code launcher puts their folder las
   const { o, calls } = make({ toolsDir: '/Applications/Handline.app/Contents/Resources/bin' });
   assert.deepEqual(await o.open(top, { app: 'claude', agent: 'handline.x' }), { ok: true });
   assert.equal(
-    fs.readFileSync(calls[0]!.args[2]!, 'utf8'),
+    fs.readFileSync(calls[0].args[2], 'utf8'),
     "#!/bin/sh\nPATH=\"$PATH\":'/Applications/Handline.app/Contents/Resources/bin'; export PATH\nexec 'tmux' '-L' 'handline' 'attach-session' '-t' 'handline'\n",
   );
 });

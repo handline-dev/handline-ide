@@ -84,7 +84,7 @@ export function Changes({ agent }: { agent: string }) {
               comments: drafts.list.filter((c) => c.path === f.path && c.view === commenting.view).length,
             }))}
             render={(i) => {
-              const f = files[i]!;
+              const f = files[i];
               return (
                 <File
                   file={f}

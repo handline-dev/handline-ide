@@ -146,7 +146,7 @@ export function taskRuns({
     }
     if (e.kind === 'message' && cardSay(e, agent, me)) {
       const m = e.message;
-      const t = m.tasks[0]!;
+      const t = m.tasks[0];
       add(
         [
           {

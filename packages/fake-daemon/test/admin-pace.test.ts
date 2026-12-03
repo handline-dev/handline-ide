@@ -12,9 +12,9 @@ test('accounts.list gives alpha ahead of its pace line, beta behind it and gamma
   assert.equal(by.beta?.state, 'behind');
   assert.equal(by.gamma?.state, 'over');
   assert.equal(by.alpha?.used_pct, 62);
-  assert.ok(by.alpha!.used_pct > by.alpha!.line_pct && by.alpha!.used_pct - by.alpha!.line_pct <= 10);
-  assert.ok(by.beta!.used_pct <= by.beta!.line_pct);
-  assert.ok(by.gamma!.used_pct - by.gamma!.line_pct > 10);
+  assert.ok(by.alpha.used_pct > by.alpha.line_pct && by.alpha.used_pct - by.alpha.line_pct <= 10);
+  assert.ok(by.beta.used_pct <= by.beta.line_pct);
+  assert.ok(by.gamma.used_pct - by.gamma.line_pct > 10);
   client.close();
 });
 

@@ -135,7 +135,7 @@ export function handlePreview(origin: string, client: DaemonClient): void {
   const tabs = new WebTabs(origin, {
     page: (id) => webContents.fromId(id),
     endpoints: new PageEndpoints({ sized: (page, size) => sized(page as WebContents, size) }),
-    call: (method, params) => client.call(method, params as never),
+    call: (method, params) => client.call(method, params),
     forward,
     shown: (tab, page) => void sizes.show(tab, page as WebContents | null),
     scale: (page) => {

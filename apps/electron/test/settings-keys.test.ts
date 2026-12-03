@@ -17,8 +17,8 @@ test('the idle close and machine limit changes the Settings page writes pass the
   });
   const changes: PageSettings[] = [
     { park_timeout_s: 0 },
-    ...(['host_active_cap', 'load_per_core_pct', 'ram_free_min_pct'] as const).map((k) => ({ [k]: null }) as PageSettings),
-    ...Object.keys(DEFAULT_LIMITS).map((k) => ({ [k]: 1 }) as PageSettings),
+    ...(['host_active_cap', 'load_per_core_pct', 'ram_free_min_pct'] as const).map((k) => ({ [k]: null })),
+    ...Object.keys(DEFAULT_LIMITS).map((k) => ({ [k]: 1 })),
     { keep_awake: 'on' } as unknown as PageSettings,
   ];
   for (const c of changes)

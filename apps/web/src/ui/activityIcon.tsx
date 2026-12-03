@@ -53,7 +53,7 @@ function useOnScreen(el: React.RefObject<HTMLElement | null>, watch: boolean) {
   useEffect(() => {
     const node = el.current;
     if (!watch || !node) return;
-    const io = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting));
+    const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting));
     io.observe(node);
     return () => io.disconnect();
   }, [el, watch]);

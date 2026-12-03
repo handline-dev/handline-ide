@@ -28,9 +28,9 @@ test("the picker lists who acted most recent first, then the holder's and opener
     g.map((x) => x.key),
     ['acted', 'near', 'rest'],
   );
-  assert.deepEqual(g[0]!.names, ['rev', 'mobile', 'boss']);
-  assert.deepEqual(g[1]!.names, ['pc-sub', 'pc-sub2', 'pc-sub3']);
-  assert.deepEqual(g[2]!.names, ['far']);
+  assert.deepEqual(g[0].names, ['rev', 'mobile', 'boss']);
+  assert.deepEqual(g[1].names, ['pc-sub', 'pc-sub2', 'pc-sub3']);
+  assert.deepEqual(g[2].names, ['far']);
 });
 
 test('the holder, the viewer and the system never appear, and an empty group is left out', () => {

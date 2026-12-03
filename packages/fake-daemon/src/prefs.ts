@@ -72,6 +72,6 @@ export class FakePrefs {
       if (v === null) delete merged[k];
       else merged[k] = v;
     this.nav = { ...this.nav, ...rest, ...(later && { later: merged }) };
-    this.host.emit('prefs', 'prefs.changed', { data: this.get() as unknown as Record<string, unknown> });
+    this.host.emit('prefs', 'prefs.changed', { data: this.get() });
   }
 }

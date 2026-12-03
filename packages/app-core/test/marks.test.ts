@@ -17,7 +17,7 @@ import { exportAnnotated } from '#src/annotation-raster.ts';
 
 const run = (...actions: MarksAction[]) => actions.reduce(marksReducer, initialMarks());
 const gesture = (...ps: [number, number][]): MarksAction[] => [
-  { type: 'down', x: ps[0]![0], y: ps[0]![1] },
+  { type: 'down', x: ps[0][0], y: ps[0][1] },
   ...ps.slice(1, -1).map(([x, y]): MarksAction => ({ type: 'move', x, y })),
   { type: 'up', x: ps.at(-1)![0], y: ps.at(-1)![1] },
 ];
@@ -134,7 +134,7 @@ test('a cancelled gesture leaves nothing, and the sizes follow the picture', () 
   const s = run({ type: 'scale', slop: 20, radius: 40 }, { type: 'down', x: 5, y: 5 }, { type: 'move', x: 90, y: 90 }, { type: 'cancel' });
   assert.deepEqual([s.draft, s.marks.length], [null, 0]);
   const pin = run({ type: 'scale', slop: 20, radius: 40 }, ...gesture([100, 100], [110, 105]));
-  assert.deepEqual([pin.marks[0]!.kind, pin.marks[0]!.rect.w], ['pin', 80]);
+  assert.deepEqual([pin.marks[0].kind, pin.marks[0].rect.w], ['pin', 80]);
 });
 
 test('the marked picture draws only the kept marks, in red, and a ring leaves its inside alone', () => {
@@ -150,7 +150,7 @@ test('the marked picture draws only the kept marks, in red, and a ring leaves it
 
 test('the numbers of a second picture continue from the marks kept on the first', () => {
   const one = (text: string, at: number) => run(...gesture([at, at], [at, at]), { type: 'memo', id: 1, text }).marks;
-  const first = [...one('a', 10), { ...one('b', 40)[0]!, id: 2 }];
+  const first = [...one('a', 10), { ...one('b', 40)[0], id: 2 }];
   const second = one('c', 70);
   assert.deepEqual(
     markData(second, keptMarks(first).length).map((d) => d.n),
@@ -198,7 +198,7 @@ test('a seeded picture keeps its marks and numbers on; shift moves a mark and Un
   let s = seedMarks(before);
   assert.deepEqual([s.marks, s.past.length, s.next], [before, 0, 2]);
   s = marksReducer(s, { type: 'shift', id: 1, dx: 5, dy: -3 });
-  assert.deepEqual(s.marks[0]!.rect, { ...before[0]!.rect, x: before[0]!.rect.x + 5, y: before[0]!.rect.y - 3 });
+  assert.deepEqual(s.marks[0].rect, { ...before[0].rect, x: before[0].rect.x + 5, y: before[0].rect.y - 3 });
   assert.deepEqual(marksReducer(s, { type: 'undo' }).marks, before);
 });
 

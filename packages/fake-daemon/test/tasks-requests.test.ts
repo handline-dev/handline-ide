@@ -11,7 +11,7 @@ test('a read marker counts the comments above it, never moves back, and drops a 
   await s.client.start();
   const agent = second(s.daemon, s.net, { role: 'agent', client: ARCH });
   await agent.start();
-  const task = (await s.client.call('task.new', { owner: 'human', title: 'decide this', body: 'b', request_id: 'r1' })).task as number;
+  const task = (await s.client.call('task.new', { owner: 'human', title: 'decide this', body: 'b', request_id: 'r1' })).task;
   await agent.call('task.comment.add', { task, text: 'first', request_id: 'r2' });
   await agent.call('task.comment.add', { task, text: 'second', request_id: 'r3' });
   const t = await s.client.call('task.get', { task });
@@ -43,7 +43,7 @@ test('requests.pending holds an answer-needed item until it is answered, and cou
   assert.ok(pending.answer.length > 0, 'the fixtures hold a permission ask and a decision');
   assert.ok(pending.answer.every((r) => ['allow', 'decide', 'ask'].includes(r.kind)));
   assert.equal(pending.counts.answer, pending.answer.length);
-  const draft = (await s.client.call('task.new', { owner: ARCH, title: 'a draft', body: 'b', request_id: 'd1' })).task as number;
+  const draft = (await s.client.call('task.new', { owner: ARCH, title: 'a draft', body: 'b', request_id: 'd1' })).task;
   await s.client.call('task.draft', { tasks: [draft], request_id: 'd2' });
   const counts = (await s.client.call('requests.pending', {})).counts;
   assert.equal((await s.client.call('task.get', { task: draft })).state, 'draft');
@@ -58,8 +58,8 @@ test('tasks.list serves open and draft whole, and closed by cursor with done and
   const open = await s.client.call('tasks.list', { state: 'open', limit: 1 });
   assert.ok(open.items.length > 1 && !open.more, 'every open row, whatever the limit');
   assert.ok(open.items.every((t) => t.state === 'queued' || t.state === 'doing'));
-  const a = (await s.client.call('task.new', { owner: ARCH, title: 'a', body: 'b', request_id: 'c1' })).task as number;
-  const b = (await s.client.call('task.new', { owner: ARCH, title: 'b', body: 'b', request_id: 'c2' })).task as number;
+  const a = (await s.client.call('task.new', { owner: ARCH, title: 'a', body: 'b', request_id: 'c1' })).task;
+  const b = (await s.client.call('task.new', { owner: ARCH, title: 'b', body: 'b', request_id: 'c2' })).task;
   await s.client.call('task.done', { task: a, evidence: 'x', request_id: 'c3' });
   await s.client.call('task.discard', { task: b, reason: 'no', request_id: 'c4' });
   const page = await s.client.call('tasks.list', { state: 'closed', order: 'closed', limit: 1 });
@@ -73,7 +73,7 @@ test('tasks.list serves open and draft whole, and closed by cursor with done and
 
 test('requests.pending puts the rows that hold work up first and lists no draft, not even one queued work waits on', async () => {
   const s = setup({ client: 'boss' });
-  REQUEST_SEEDS['held-turn']!(s.daemon);
+  REQUEST_SEEDS['held-turn'](s.daemon);
   await s.client.start();
   const pending = await s.client.call('requests.pending', {});
   assert.deepEqual(
@@ -123,7 +123,7 @@ test('a note is news, never put off: it stays in requests.pending while a later 
   await s.client.start();
   const agent = second(s.daemon, s.net, { role: 'agent', client: ARCH });
   await agent.start();
-  const task = (await s.client.call('task.new', { owner: ARCH, title: 'work', body: 'b', request_id: 'n1' })).task as number;
+  const task = (await s.client.call('task.new', { owner: ARCH, title: 'work', body: 'b', request_id: 'n1' })).task;
   await agent.call('task.comment.add', { task, text: '<@human> heads up', request_id: 'n2' });
   const note = (await s.client.call('requests.pending', {})).answer.find((r) => r.kind === 'note' && r.task === task);
   assert.ok(note?.source && note.id, 'the comment is a note');

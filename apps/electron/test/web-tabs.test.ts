@@ -140,7 +140,7 @@ test('the page is served anew when the agent driving it changes, and a tab opene
   assert.deepEqual(t.served, ['serve', 'drop', 'serve']);
   const sets = t.calls.filter(([m]) => m === 'webtab.set').map(([, p]) => p.open ?? null);
   assert.deepEqual(sets, ['o1', null]);
-  assert.equal(t.calls[0]![0], 'webtab.serve');
+  assert.equal(t.calls[0][0], 'webtab.serve');
   assert.deepEqual(t.forwarded, ['webtab_user', 'webtab_user']);
 });
 

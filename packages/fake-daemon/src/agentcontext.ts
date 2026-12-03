@@ -81,7 +81,7 @@ export class FakeAgentContext {
   /** Keeps texts as agent's versions in force, by by; the parts that changed. */
   keep(agent: string, texts: Partial<Record<Part, string>>, by: string): Part[] {
     const t = this.texts.get(agent) ?? {};
-    const changed = PARTS.filter((k) => texts[k] !== undefined && t[k]?.text !== texts[k]!.trim());
+    const changed = PARTS.filter((k) => texts[k] !== undefined && t[k]?.text !== texts[k].trim());
     for (const k of changed) t[k] = { text: texts[k]!.trim(), by, at: this.now().toISOString().slice(0, 19) + 'Z' };
     this.texts.set(agent, t);
     return changed;
@@ -95,7 +95,7 @@ export class FakeAgentContext {
     const named = hit.length;
     if (named > 1) hit = hit.filter((n) => n.file === p.name);
     if (hit.length !== 1) throw invalidParams(`${named} notes are named "${p.name}": name one by its file`, 'name');
-    const note = hit[0]!;
+    const note = hit[0];
     folder.notes = folder.notes.filter((n) => n !== note);
     // A line's first link names its note, ./ or not; a link out of the folder is never one.
     const link = (line: string) => {

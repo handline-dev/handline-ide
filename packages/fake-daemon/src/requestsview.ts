@@ -19,7 +19,7 @@ const openOf = (tasks: Task[]) => (id: number) => tasks.some((t) => t.id === id 
  * `later`; a note is news and is never put off. */
 function split(d: ModuleHost) {
   const later = ((d.admin.prefs.call('prefs.get', {}, () => ({})) as Prefs).nav.later ?? {}) as unknown as Record<string, Later>;
-  const open = openOf(d.tasks.list({ all: true, limit: 500 }).items as Task[]);
+  const open = openOf(d.tasks.list({ all: true, limit: 500 }).items);
   const now = d.iso();
   const p = d.tasks.pending();
   const answer: Pending[] = [];
@@ -42,7 +42,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   const limit = p.decided_limit ?? 10;
   if (!Number.isInteger(limit) || (limit as number) < 1 || (limit as number) > 200)
     throw invalidParams('decided_limit is a number from 1 to 200', 'decided_limit');
-  const tasks = d.tasks.list({ all: true, limit: 500 }).items as Task[];
+  const tasks = d.tasks.list({ all: true, limit: 500 }).items;
   const open = openOf(tasks);
   const proposals = d.script.proposals.proposals;
   const row = (r: Pending, back?: Later) => {

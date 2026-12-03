@@ -19,7 +19,7 @@ function maskedFrame(op: number, payload: Buffer): Buffer {
   if (n >= 65536) head.writeBigUInt64BE(BigInt(n), 2);
   const mask = crypto.randomBytes(4);
   const body = Buffer.from(payload);
-  for (let i = 0; i < body.length; i++) body[i] ^= mask[i & 3]!;
+  for (let i = 0; i < body.length; i++) body[i] ^= mask[i & 3];
   return Buffer.concat([head, mask, body]);
 }
 

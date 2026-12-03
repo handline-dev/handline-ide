@@ -139,7 +139,7 @@ test('restart_reclaimed is off until set, globally and for one agent over it', a
   assert.equal((await client.call('settings.get', {})).values.restart_reclaimed, false);
   await client.call('settings.set', { changes: { restart_reclaimed: true }, request_id: 'r1-a' });
   assert.equal((await client.call('settings.get', {})).values.restart_reclaimed, true);
-  const agent = (await client.call('agents.list', {})).agents[0]!.key;
+  const agent = (await client.call('agents.list', {})).agents[0].key;
   await client.call('settings.set', { agent, changes: { restart_reclaimed: false }, request_id: 'r1-b' });
   assert.deepEqual((await client.call('settings.get', { agent })).overrides, { restart_reclaimed: false });
   client.close();

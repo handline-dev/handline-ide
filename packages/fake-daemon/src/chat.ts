@@ -2,7 +2,7 @@
 // A sent message lands one tick at a time (typed, delivered, then the agent's turn and its reply) so a UI sees every state; `tick` is driven by the daemon's own.
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Attachment, ImagePart, TextPart, TranscriptItem } from '@handline/contract';
-import { deliveryOf, receiptPatch, uuidFor, type Msg } from '#src/delivery.ts';
+import { deliveryOf, receiptPatch, uuidFor } from '#src/delivery.ts';
 import { ChatFailure, ChatStore, IDLE } from '#src/chatstore.ts';
 
 export { ChatFailure };
@@ -135,13 +135,13 @@ export class FakeChat extends ChatStore {
   /** A queued message of a structured agent goes to the CLI: receipt sent, then the CLI's echo on the next step. */
   private write(id: number) {
     const m = this.find(id);
-    this.change(m, receiptPatch(m as Msg, 'sent', this.now()));
+    this.change(m, receiptPatch(m, 'sent', this.now()));
     this.steps.push(() => this.settle(id, 'confirmed'));
     return { receipt: m.receipt };
   }
   private settle(id: number, state: 'confirmed' | 'unknown') {
     const m = this.live(id);
-    if (m?.receipt?.state === 'sent') this.change(m, receiptPatch(m as Msg, state, this.now()));
+    if (m?.receipt?.state === 'sent') this.change(m, receiptPatch(m, state, this.now()));
   }
   /** A structured session's state moved: its turn starts or ends (one signal for the working line and for what queues), and a session that closed loses what was not echoed. */
   stateMoved(agent: string, from: string, to: string): void {

@@ -271,7 +271,7 @@ export class FakeWorktrees {
           throw invalidParams('script is text, or null', 'script');
         if (p.copy !== undefined && p.copy !== null && !(Array.isArray(p.copy) && p.copy.every((c) => typeof c === 'string')))
           throw invalidParams('copy is a list of paths, or null', 'copy');
-        const copy = p.copy === undefined ? repo.setup.copy : ((p.copy as string[] | null) ?? []).map((c) => c.trim());
+        const copy = p.copy === undefined ? repo.setup.copy : (p.copy ?? []).map((c) => c.trim());
         const bad = copy.find((c) => {
           const clean = posix.normalize(c);
           const outside = clean === '.' || clean === '..' || clean.startsWith('../');
@@ -283,7 +283,7 @@ export class FakeWorktrees {
         repo.setup = {
           ...repo.setup,
           copy,
-          script: p.script === undefined ? repo.setup.script : ((p.script as string | null) ?? '').trim(),
+          script: p.script === undefined ? repo.setup.script : (p.script ?? '').trim(),
         };
         return { accepted: true, said: `setup set for ${repo.path}` };
       }
@@ -308,7 +308,7 @@ export class FakeWorktrees {
           .split(/[/:]/)
           .pop()!
           .replace(/\.git$/, '');
-        const path = (p.path as string | undefined) ?? `/Users/founder/Handline/${name}`;
+        const path = p.path ?? `/Users/founder/Handline/${name}`;
         if (path === '/' || [...this.repos, ...this.recent].some((r) => r.path === path))
           throw refused({ gate: 'state', reason: `${path} already exists and is not empty: choose another folder` });
         return { accepted: true, said: `${url.replace(/\/\/[^@/]*@/, '//')} is cloned into ${path}`, path };
@@ -316,7 +316,7 @@ export class FakeWorktrees {
       case 'worktrees.list': {
         if (p.repo !== undefined && typeof p.repo !== 'string') throw invalidParams('repo must be a string', 'repo');
         if (p.owner !== undefined && typeof p.owner !== 'string') throw invalidParams('owner must be a string', 'owner');
-        const repo = p.repo as string | undefined;
+        const repo = p.repo;
         const rows = this.rows.filter((w) => (!repo || w.repo === repo) && (p.owner === undefined || w.owner === p.owner));
         return { worktrees: structuredClone(rows), prs_unavailable: this.prsUnavailable };
       }

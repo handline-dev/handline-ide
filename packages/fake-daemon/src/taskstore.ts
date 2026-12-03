@@ -114,7 +114,7 @@ export class TaskStore {
     this.host.uploads.check(text, { was, field, agent, shown });
   }
   protected emit(t: Task): void {
-    this.host.emit('tasks', 'task.changed', { data: t as unknown as Record<string, unknown> });
+    this.host.emit('tasks', 'task.changed', { data: t });
   }
 
   seed(t: Partial<Row> & Pick<Row, 'id' | 'from' | 'to' | 'title' | 'state'>): void {
@@ -131,7 +131,7 @@ export class TaskStore {
       blockers: [],
       ...t,
     });
-    const row = this.rows[this.rows.length - 1]!;
+    const row = this.rows[this.rows.length - 1];
     row.history ??= [
       { at: row.created, by: row.from, field: 'state', was: '', now: 'queued' },
       { at: row.created, by: row.from, field: 'assignee', was: '', now: row.to },
@@ -172,7 +172,7 @@ export class TaskStore {
     const on = t.blockers.filter((b) => this.open(b.task));
     if (on.length) {
       const tasks = on.map((b) => b.task).sort((a, b) => a - b);
-      return { on: 'task', text: `blocked by ${tasks.map((id) => `T${id}`).join(', ')}`, tasks, since: on[0]!.at ?? t.created };
+      return { on: 'task', text: `blocked by ${tasks.map((id) => `T${id}`).join(', ')}`, tasks, since: on[0].at ?? t.created };
     }
     // a question open to the founder: theirs to answer, not a todo of their own, which asks them nothing
     return t.to === 'human' && !t.own ? { on: 'founder', text: 'needs you', tasks: [], since: t.created } : null;
@@ -293,7 +293,7 @@ export class TaskStore {
 
   /** Whether r is the task top or below it at any depth. */
   protected below(top: number, r: Row): boolean {
-    for (let at: Row | undefined = r; at; at = at.parent === null ? undefined : this.rows.find((x) => x.id === at!.parent))
+    for (let at: Row | undefined = r; at; at = at.parent === null ? undefined : this.rows.find((x) => x.id === at.parent))
       if (at.id === top) return true;
     return false;
   }

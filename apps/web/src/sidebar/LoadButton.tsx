@@ -76,7 +76,7 @@ function LoadList() {
         ))}
       </div>
       {groups.map(({ key, g }) => (
-        <GroupRow key={key} name={key} cores={cores} group={g!} />
+        <GroupRow key={key} name={key} cores={cores} group={g} />
       ))}
     </div>
   );

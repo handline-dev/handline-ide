@@ -5,7 +5,7 @@ import { useSettings, useWrite } from '@handline/app-data';
 export function useAccountPin(agent: string) {
   const settings = useSettings(agent);
   const save = useWrite('settings.set');
-  const own = (settings.data?.overrides as Record<string, unknown> | undefined)?.account_split;
+  const own = settings.data?.overrides?.account_split;
   const shared = (settings.data?.values as Record<string, unknown> | undefined)?.account_split ?? 'auto';
   const pinned = (own ?? shared) === 'manual';
   return {

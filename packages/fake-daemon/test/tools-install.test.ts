@@ -36,6 +36,6 @@ test('the installing-git seed has git missing and its install running, which she
   applySeeds(daemon, 'installing-git');
   const [git] = (await client.call('daemon.status', {})).missing_tools ?? [];
   assert.equal(git?.install?.ended, false);
-  await client.call('shell.close', { terminal: git!.install!.terminal, request_id: 'c1' });
+  await client.call('shell.close', { terminal: git.install.terminal, request_id: 'c1' });
   assert.equal((await client.call('daemon.status', {})).missing_tools?.[0]?.install, undefined);
 });

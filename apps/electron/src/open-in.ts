@@ -42,7 +42,7 @@ export interface OpenInDeps {
 export function isAttach(argv: string[]): boolean {
   const [tmux, l, server, attach, t, session] = argv;
   if (argv.length !== 6 || tmux !== 'tmux' || l !== '-L') return false;
-  return attach === 'attach-session' && t === '-t' && NAME.test(server!) && NAME.test(session!);
+  return attach === 'attach-session' && t === '-t' && NAME.test(server) && NAME.test(session);
 }
 
 /** One word for sh: in single quotes, a quote inside it closed, escaped and reopened. */

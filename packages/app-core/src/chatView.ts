@@ -49,6 +49,6 @@ export function holdTopRecord<R>(
 ): { rows: R[]; held: boolean } {
   if (!older) return { rows, held: false };
   const top = rows.findIndex((r) => isRecord(r) || bound(r));
-  if (top < 0 || !isRecord(rows[top]!)) return { rows, held: false };
+  if (top < 0 || !isRecord(rows[top])) return { rows, held: false };
   return { rows: rows.slice(top + 1), held: true };
 }

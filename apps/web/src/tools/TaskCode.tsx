@@ -182,7 +182,7 @@ function Files({ task, changes, picker }: { task: number; changes: Changes; pick
         files={files}
         picker={picker}
         render={(i) => {
-          const f = changes.files[i]!;
+          const f = changes.files[i];
           return (
             <LazyFile
               task={task}

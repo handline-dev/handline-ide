@@ -41,7 +41,7 @@ export function splitWords(s: string): string[] | null {
   let has = false;
   let quote: '"' | "'" | null = null;
   for (let i = 0; i < s.length; i++) {
-    const c = s[i]!;
+    const c = s[i];
     if (quote) {
       if (c === quote) quote = null;
       else if (c === '\\' && quote === '"' && i + 1 < s.length) cur += s[++i];
@@ -144,13 +144,13 @@ export class Composer {
     if (!editor) return fail('no_editor', 'No editor is set: set VISUAL (for example `code --wait`) and start Handline again.');
     const words = splitWords(editor);
     if (!words?.length) return fail('bad_editor', 'The editor setting has an operator or an open quote; it is not run through a shell.');
-    const base = path.basename(words[0]!);
+    const base = path.basename(words[0]);
     if (TERMINAL.has(base))
       return fail(
         'terminal_editor',
         `${base} needs a terminal. Set VISUAL to an editor that opens a window and waits, such as ${WAIT_FLAGS}.`,
       );
-    const file = await lookup(words[0]!, env.PATH ?? process.env.PATH ?? '');
+    const file = await lookup(words[0], env.PATH ?? process.env.PATH ?? '');
     if (!file) return fail('bad_editor', `${words[0]} was not found on the PATH or is not executable.`);
     let dir: string;
     let target: string;

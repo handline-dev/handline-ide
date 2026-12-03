@@ -7,7 +7,7 @@ test('task.time covers a new task from its opening, and names a bad or unknown t
   const s = setup({ client: 'boss' });
   await s.client.start();
   const made = await s.client.call('task.new', { owner: 'handline.architect', title: 'a timed task', body: 'time it', request_id: 't1' });
-  const got = await s.client.call('task.time', { task: made.task as number });
+  const got = await s.client.call('task.time', { task: made.task });
   assert.equal(got.end, null);
   for (const seg of got.segments) assert.equal(seg.seconds, Math.round((Date.parse(seg.to) - Date.parse(seg.from)) / 1000));
   const bad = (await s.client.call('task.time', { task: 'T1' as never }).catch((e) => e)) as RpcError;
@@ -21,7 +21,7 @@ test('task.time carries the estimate task.new and task.edit set, and an open tas
   const s = setup({ client: 'boss' });
   await s.client.start();
   const made = await s.client.call('task.new', { owner: 'handline.architect', title: 'sized', estimate: 3, request_id: 'e1' });
-  const task = made.task as number;
+  const task = made.task;
   let got = await s.client.call('task.time', { task });
   assert.equal(got.estimate, 3);
   assert.ok(got.expected?.start);
@@ -35,7 +35,7 @@ test("task.time splits an open task's box so it adds up to its length", async ()
   const s = setup({ client: 'boss' });
   await s.client.start();
   const made = await s.client.call('task.new', { owner: 'handline.architect', title: 'boxed', request_id: 'b1' });
-  const got = await s.client.call('task.time', { task: made.task as number });
+  const got = await s.client.call('task.time', { task: made.task });
   assert.ok(got.box);
   const used = got.box.worked.reduce((n, w) => n + w.seconds, 0) + got.box.waking_s;
   assert.equal(used + got.box.left_s, got.box.length_s);

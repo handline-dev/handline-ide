@@ -90,7 +90,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       asked: { sets: { kind: 'host', value: 'pypi.org' } },
       reason: 'The audit tests install their Python linters from PyPI.',
     });
-    const ws = d.spaces.list()[0]!.key;
+    const ws = d.spaces.list()[0].key;
     book.raise({
       id: 913,
       kind: 'rules',

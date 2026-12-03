@@ -11,18 +11,18 @@ test('proposal.decide refuses an approve without the subject proposal.list showe
   const { proposals } = await client.call('proposal.list', {});
   const [a, b] = proposals;
   await assert.rejects(
-    client.call('proposal.decide', { proposal: a!.id, decision: 'approve' }),
+    client.call('proposal.decide', { proposal: a.id, decision: 'approve' }),
     (e: RpcError) => e.code === 'bad_request' && /names the subject/.test(e.message),
   );
   await assert.rejects(
-    client.call('proposal.decide', { proposal: a!.id, decision: 'approve', subject: 'stale' }),
+    client.call('proposal.decide', { proposal: a.id, decision: 'approve', subject: 'stale' }),
     (e: RpcError) => e.gate === 'proposal_changed',
   );
-  await client.call('proposal.decide', { proposal: a!.id, decision: 'approve', subject: a!.subject });
-  await client.call('proposal.decide', { proposal: b!.id, decision: 'reject' });
+  await client.call('proposal.decide', { proposal: a.id, decision: 'approve', subject: a.subject });
+  await client.call('proposal.decide', { proposal: b.id, decision: 'reject' });
   const now = (await client.call('proposal.list', {})).proposals;
-  assert.equal(now.find((p) => p.id === a!.id)?.state, 'approved');
-  assert.equal(now.find((p) => p.id === b!.id)?.state, 'rejected');
+  assert.equal(now.find((p) => p.id === a.id)?.state, 'approved');
+  assert.equal(now.find((p) => p.id === b.id)?.state, 'rejected');
   client.close();
 });
 
@@ -32,11 +32,11 @@ test('the proposal-context seed lists a context change with its file before and 
   await client.start();
   const { proposals } = await client.call('proposal.list', {});
   const [ctx, bundle] = proposals;
-  const role = ctx!.changes![0]!;
+  const role = ctx.changes![0];
   assert.equal(role.file, 'role');
   assert.ok(role.before && role.after && role.before !== role.after);
   assert.deepEqual(
-    bundle!.changes!.map((c) => c.kind),
+    bundle.changes!.map((c) => c.kind),
     ['settings', 'context'],
   );
   client.close();

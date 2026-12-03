@@ -72,7 +72,7 @@ export class Opener {
     if (!raw || raw.length >= 4096 || CONTROL.test(raw)) return fail('bad_request', 'that is not a path');
     if (/^[A-Za-z]{2,}:/.test(raw)) return fail('bad_request', 'only a path opens, not a link');
     if (/^(\\\\|\/\/)/.test(raw)) return fail('bad_request', 'a network path is not opened');
-    const agent = a.agent as string | undefined;
+    const agent = a.agent;
     const rel = /^(~|\/)/.test(raw) ? null : path.posix.normalize(raw.replace(/\\/g, '/'));
     const relOk = rel !== null && rel !== '.' && !rel.startsWith('../') && rel !== '..';
     const wt = relOk && agent ? await this.deps.worktreeOf(agent).catch(() => null) : null;

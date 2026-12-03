@@ -148,11 +148,11 @@ describe('spring-open', () => {
 describe('whereTo', () => {
   it('below opens a new split under the pane; beside, the next pane or a split to the right', () => {
     const one = initial();
-    const p = panes(one)[0]!.id;
+    const p = panes(one)[0].id;
     expect(whereTo(one, p, 'below')).toEqual({ pane: p, edge: 'down' });
     expect(whereTo(one, p, 'side')).toEqual({ pane: p, edge: 'right' });
     const two = reduce(one, { type: 'split', pane: p, edge: 'right' });
-    expect(whereTo(two, p, 'side')).toEqual({ pane: panes(two)[1]!.id });
+    expect(whereTo(two, p, 'side')).toEqual({ pane: panes(two)[1].id });
     const below = reduce(one, { type: 'open', opens: 'diff', title: 'Changes', to: whereTo(one, p, 'below') });
     expect(below.kind === 'split' && below.axis).toBe('y');
   });

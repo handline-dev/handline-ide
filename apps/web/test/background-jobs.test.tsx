@@ -19,7 +19,7 @@ it('lists each job with its kind, label and how long it has run', async () => {
   const el = await render(<JobList jobs={jobs} />);
   const rows = [...el.querySelectorAll('li')];
   expect(rows.map((r) => r.textContent)).toEqual(['tools/check.sh5m', 'Review the diff5m']);
-  expect(rows[1]!.querySelector('[aria-label="subagent"]')).not.toBeNull();
+  expect(rows[1].querySelector('[aria-label="subagent"]')).not.toBeNull();
 });
 
 it('the status line counts the jobs, and says nothing when none run', async () => {

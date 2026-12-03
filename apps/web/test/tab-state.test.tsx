@@ -42,10 +42,10 @@ async function draw(id: string, { click = false } = {}) {
 function workspace() {
   const first = initial() as Pane;
   let root = run(first, { type: 'split', pane: first.id, edge: 'right' });
-  const right = panes(root)[1]!;
+  const right = panes(root)[1];
   root = run(
     root,
-    { type: 'choose', pane: right.id, tab: right.tabs[0]!.id, opens: 'tasks', title: 'Tasks' },
+    { type: 'choose', pane: right.id, tab: right.tabs[0].id, opens: 'tasks', title: 'Tasks' },
     { type: 'open', opens: 'diff', title: 'Changes', to: { pane: right.id } },
   );
   return root;
@@ -78,7 +78,7 @@ describe('tab state', () => {
     for (const r of [root, other]) for (const o of ['tasks', 'diff']) await (await draw(tabOf(r, o).t.id, { click: true })).gone();
     expect(heldCount()).toBe(4);
     const tasks = tabOf(root, 'tasks');
-    root = run(root, { type: 'move', from: tasks.p.id, tab: tasks.t.id, to: { pane: panes(root)[0]!.id } });
+    root = run(root, { type: 'move', from: tasks.p.id, tab: tasks.t.id, to: { pane: panes(root)[0].id } });
     const changes = tabOf(root, 'diff');
     root = run(root, { type: 'closeTab', pane: changes.p.id, tab: changes.t.id });
     sweep(root, other);
