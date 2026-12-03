@@ -1,5 +1,8 @@
 // The one place a time, an age or a length of time becomes text.
 
+/** The app's text is English, so its dates are too, whatever the Mac's language. */
+export const APP_LOCALE = 'en-US';
+
 /** One unit, the biggest: "45s", "12m", "3h", "2d". */
 export function shortSpan(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
@@ -30,10 +33,10 @@ const valid = (iso: string): Date | null => {
 
 /** The time of day, "21:42" (24 hours); empty for a string that is not a date. */
 export function clockTime(iso: string): string {
-  return valid(iso)?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? '';
+  return valid(iso)?.toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? '';
 }
 
 /** Month, day and time, "Oct 15, 21:42"; empty for a string that is not a date. */
 export function dateTime(iso: string): string {
-  return valid(iso)?.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? '';
+  return valid(iso)?.toLocaleString(APP_LOCALE, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? '';
 }

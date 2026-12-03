@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { ago, clockTime, dateTime, shortSpan, span } from '#src/index.ts';
 
@@ -23,5 +24,12 @@ test('a time that is not a date is empty, not "Invalid Date"', () => {
   assert.equal(clockTime('nope'), '');
   assert.equal(dateTime('nope'), '');
   assert.match(clockTime('2026-10-15T21:42:00Z'), /\d/);
-  assert.match(dateTime('2026-10-15T21:42:00Z'), /Oct|10/);
+  assert.match(dateTime('2026-10-15T12:42:00Z'), /^Oct 1[56], \d\d:42$/);
+});
+
+test('a date reads in English on a Mac set to Korean', () => {
+  const code = "import('#src/time.ts').then((t) => console.log(t.dateTime('2026-12-03T12:00:00Z')))";
+  const env = { ...process.env, LANG: 'ko_KR.UTF-8', LC_ALL: 'ko_KR.UTF-8' };
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { env, encoding: 'utf8' });
+  assert.match(out, /^Dec [34], \d\d:00\n$/);
 });

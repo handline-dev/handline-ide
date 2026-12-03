@@ -1,3 +1,4 @@
+import { APP_LOCALE } from '@handline/app-core';
 import { Segmented } from '#src/ui/Segmented.tsx';
 // The head of Usage, as the legacy page had it: "Week 43% left" and the accounts' week left together, recorded to now and guessed after
 // it (dashed), each account's weekly reset under the axis, and the part lost at the last reset as a bar. Moving over the plot reads a point.
@@ -29,7 +30,7 @@ const H = 160;
 type Labels = Record<string, string>;
 const named = (l: Labels, a: string) => l[a] ?? a;
 /** "Fri 09:00". */
-const resetAt = (at: string) => new Date(at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const resetAt = (at: string) => new Date(at).toLocaleString(APP_LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 type Lost = { account: string; at: string; pct: number; usd?: number | null } | null;
 type Mine = NonNullable<Data['by_account']>[number];

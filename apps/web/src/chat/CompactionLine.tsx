@@ -1,3 +1,4 @@
+import { APP_LOCALE } from '@handline/app-core';
 import { Ago } from '#src/ui/Ago.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
@@ -222,7 +223,7 @@ function Restart({
       <div className="flex items-center gap-2 text-sm text-muted">
         <Clock size={14} className="shrink-0" />
         <span>When</span>
-        <span className="text-fg">{new Date(at).toLocaleString()}</span>
+        <span className="text-fg">{new Date(at).toLocaleString(APP_LOCALE)}</span>
       </div>
       {changes.length > 0 && (
         <section className="flex flex-col gap-2">
@@ -322,7 +323,7 @@ function Compaction({ at, why, handoff }: { at: string; why: string | null; hand
         <Facts
           rows={[
             ['Why', why ?? 'Not recorded'],
-            ['When', new Date(at).toLocaleString()],
+            ['When', new Date(at).toLocaleString(APP_LOCALE)],
           ]}
         />
       </section>

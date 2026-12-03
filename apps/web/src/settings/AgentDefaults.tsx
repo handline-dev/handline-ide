@@ -1,4 +1,5 @@
 // Settings > Agent defaults: this week's spend, then the registry's agent settings by group, as flat rows, then compaction and lessons.
+import { APP_LOCALE } from '@handline/app-core';
 import { useRead } from '@handline/app-data';
 import { CircleDollarSign } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -57,8 +58,8 @@ function useLit(key: string | undefined) {
   return on;
 }
 
-const money = (usd: number) => `$${Math.round(usd).toLocaleString('en-US')}`;
-const day = (s: number) => new Date(s * 1000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const money = (usd: number) => `$${Math.round(usd).toLocaleString(APP_LOCALE)}`;
+const day = (s: number) => new Date(s * 1000).toLocaleDateString(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
 
 function ThisWeek() {
   const w = useRead('spend.week', {}).data;

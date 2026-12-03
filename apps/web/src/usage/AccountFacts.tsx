@@ -1,5 +1,5 @@
 import { Mark } from '#src/ui/Face.tsx';
-import { creditsLine, foldSeats, unusedLine, type FoldedAgent } from '@handline/app-core';
+import { APP_LOCALE, creditsLine, foldSeats, unusedLine, type FoldedAgent } from '@handline/app-core';
 import { useNameOf, useOutlook, useRead } from '@handline/app-data';
 import { activityOf } from '#src/layout/agentList.ts';
 import type { Account } from '@handline/client';
@@ -16,7 +16,7 @@ import { FIVE_HOURS, UsageBar, WEEK } from '#src/usage/UsageBar.tsx';
 /** The day a subscription ends, as "Nov 30"; null when it does not end. */
 function endsOn(a: Account): string | null {
   if (!a.cycle.on || !a.cycle.end) return null;
-  return new Date(`${a.cycle.end}T00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  return new Date(`${a.cycle.end}T00:00`).toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' });
 }
 
 /** The row both Usage and Settings draw for an account; `bars` off leaves its name alone, for a row whose Log in button names the email. */

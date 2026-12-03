@@ -1,4 +1,5 @@
 // What the list of schedules says about time: a schedule's own times are the daemon machine's, and Next and Last the reader's.
+import { APP_LOCALE } from '@handline/app-core';
 import type { Methods } from '@handline/client';
 
 type Zone = Methods['schedules.list']['result']['zone'];
@@ -27,5 +28,5 @@ export function nextWord(iso: string, now: number = Date.now()): string {
   const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
   if (days === 0) return `Today ${hm}`;
   if (days === 1) return `Tomorrow ${hm}`;
-  return `${at.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${hm}`;
+  return `${at.toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' })} ${hm}`;
 }

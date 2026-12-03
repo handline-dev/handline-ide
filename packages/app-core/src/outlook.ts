@@ -1,6 +1,6 @@
 // What the Outlook page says in words and sums, the same on every app. Pure.
 import type { Outlook } from '@handline/client';
-import { span } from '#src/time.ts';
+import { APP_LOCALE, span } from '#src/time.ts';
 
 /** How long an account's week lasts at the pace so far. */
 export const runwayWords = (r: Outlook['runway'][number]): string =>
@@ -107,8 +107,8 @@ export function axisTicks(t0: number, t1: number): { at: number; label: string }
     ticks.push({
       at: d.getTime(),
       label: short
-        ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-        : d.toLocaleDateString([], { weekday: 'short' }),
+        ? d.toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        : d.toLocaleDateString(APP_LOCALE, { weekday: 'short' }),
     });
   }
   const every = Math.ceil(ticks.length / 8);

@@ -1,3 +1,4 @@
+import { APP_LOCALE } from '@handline/app-core';
 import { useEffect, useState } from 'react';
 
 /** A short time since `iso`, for tight spots like a sidebar row: now, 5m, 3h, 2d, then the date (11/2,
@@ -26,8 +27,8 @@ export function useNow(ms: number | null = 60_000): number {
   return now;
 }
 
-/** The time of day, as hours and minutes in the reader's locale. */
-export const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** The time of day, 21:42. */
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 /** How long ago `iso` was, in words: just now, 5m ago, 3h ago, 2d ago, then the date (ago). */
 export function since(iso: string, now: number = Date.now()): string {
@@ -37,7 +38,7 @@ export function since(iso: string, now: number = Date.now()): string {
 }
 
 /** A date as month and day: Nov 2. */
-export const day = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+export const day = (iso: string) => new Date(iso).toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' });
 
 /** A time today as its clock (14:02), an older one with its day first (Nov 2 14:02). */
 export function clockOrDay(iso: string): string {

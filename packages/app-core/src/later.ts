@@ -1,6 +1,7 @@
 // Later: the person puts an item of Requests off until a time or until a task is done (NavPrefs.later, by the `source:id` of its requests.pending row). Pure.
 import type { PendingRequest } from '@handline/client';
 import { taskRef } from '#src/tasks.ts';
+import { APP_LOCALE } from '#src/time.ts';
 
 /** Why an item is out of its group and when it returns: at `until` (ISO time), or when the task `after_task` ends. */
 export type LaterAt = { until: string } | { after_task: number };
@@ -38,5 +39,5 @@ export function laterChoices(now: number): { label: string; until: string }[] {
 /** When the item returns, in words: "Fri 09:00" or "when T9 is done". */
 export const laterWords = (l: LaterAt): string =>
   'until' in l
-    ? new Date(l.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    ? new Date(l.until).toLocaleString(APP_LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     : `when ${taskRef(l.after_task)} is done`;

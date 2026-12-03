@@ -8,6 +8,7 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
+import { APP_LOCALE } from '@handline/app-core';
 import { ArchiveX, BatteryCharging, ChevronRight, Download, Link2, Plus, RefreshCw, Timer, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AgentPlacement } from '#src/settings/AgentPlacement.tsx';
@@ -225,7 +226,7 @@ function SetAsideNote() {
     if (key) markSetAsideSeen(key);
   }, [key]);
   if (!a) return null;
-  const until = new Date(a.since).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  const until = new Date(a.since).toLocaleString(APP_LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <p role="note" className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm text-fg">
       <ArchiveX size={16} className="mt-0.5 shrink-0 text-warning" />
