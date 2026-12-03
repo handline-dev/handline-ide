@@ -31,6 +31,30 @@ class EndRemovesItsDirectory(unittest.TestCase):
             leakcheck.end(run)
             self.assertFalse(run.exists())
 
+    def test_a_fixed_directory_is_reused_only_when_free(self):
+        with tempfile.TemporaryDirectory() as base:
+            at = Path(base) / "hlc"
+            first = leakcheck.new_run(at, owner=os.getpid())
+            self.assertEqual(first, at)
+            other = leakcheck.new_run(at, owner=os.getpid())  # its owner lives
+            self.assertNotEqual(other, first)
+            leakcheck.remove(other)
+            (first / "owner").write_text("999999999")
+            ro = first / "tmp" / "ro"
+            ro.mkdir()
+            ro.chmod(0o555)
+            self.assertEqual(leakcheck.new_run(at, owner=os.getpid()), first)
+            (first / "owner").write_text("999999999")
+            p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", str(first)])  # a past run's leftover
+            try:
+                kept = leakcheck.new_run(at, owner=os.getpid())
+                self.assertNotEqual(kept, first)
+                self.assertTrue(first.exists())
+                leakcheck.remove(kept)
+            finally:
+                p.kill()
+                p.wait()
+
     def test_a_run_with_a_live_process_is_kept(self):
         with tempfile.TemporaryDirectory() as base:
             run = leakcheck.new_run(Path(base) / "hlc")
