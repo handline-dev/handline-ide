@@ -1364,6 +1364,7 @@ export interface CoreMethods {
   device?: string;
 }; result: SettingsList };
   "setting.set": { params: {
+  /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. Any change of a variable widens (it steers the CLI outside the sandbox), so an agent's takes the founder's OK. */
   key: string;
   /** An agent's own values. */
   agent?: Who;

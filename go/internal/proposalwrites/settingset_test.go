@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -227,5 +228,68 @@ func TestTheFoundersCommentThatOrdersTheChangeIsItsOK(t *testing.T) {
 	accepted(t, r.settingSet("alice", fmt.Sprintf(`%s,"comment":%d`, off, theirs), "c3"))
 	if it := r.item("sandbox", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != r.who("alice") {
 		t.Fatalf("not written: %+v", it)
+	}
+}
+
+func TestAnEnvironmentVariableTakesItsNarrowestValueAndResetFallsBackToTheWiderOne(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bob := r.who("bob")
+	ws, ok, err := team.AgentWorkspace(r.db, bob)
+	if err != nil || !ok {
+		t.Fatalf("bob's workspace: %v %v", ok, err)
+	}
+	var wsName string
+	if err := r.db.QueryRow("SELECT name FROM workspaces WHERE id = ?", ws).Scan(&wsName); err != nil {
+		t.Fatal(err)
+	}
+	if m := r.settingSet("alice", `"key":"env.PORT","value":"1"`, "e0"); m["error"] == nil {
+		t.Fatalf("an agent set a variable without the founder's OK: %v", m)
+	}
+	accepted(t, r.settingSet("", `"key":"env.PORT","value":"1"`, "e1"))
+	accepted(t, r.settingSet("", `"key":"env.NODE_ENV","value":"production"`, "e2"))
+	accepted(t, r.settingSet("", fmt.Sprintf(`"key":"env.PORT","workspace":%q,"value":"2"`, wsName), "e3"))
+	accepted(t, r.settingSet("", `"key":"env.PORT","agent":"bob","value":"3"`, "e4"))
+	env := func(agent string) map[string]string {
+		t.Helper()
+		m, err := team.AgentEnv(r.db, agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if m := env(bob); m["PORT"] != "3" || m["NODE_ENV"] != "production" {
+		t.Fatalf("the agent's own value wins: %v", m)
+	}
+	if it := r.item("env.PORT", settingsreg.Agent, "bob"); it.Value != "3" || it.Default != "2" || !it.Differs || it.Group != settingsreg.EnvGroup {
+		t.Fatalf("bob's item: %+v", it)
+	}
+	accepted(t, r.settingSet("", `"key":"env.PORT","agent":"bob","reset":true`, "e5"))
+	if m := env(bob); m["PORT"] != "2" {
+		t.Fatalf("reset falls back to the workspace's: %v", m)
+	}
+	accepted(t, r.settingSet("", fmt.Sprintf(`"key":"env.PORT","workspace":%q,"reset":true`, wsName), "e6"))
+	if m := env(bob); m["PORT"] != "1" {
+		t.Fatalf("then the cluster's: %v", m)
+	}
+	accepted(t, r.settingSet("", `"key":"env.PORT","reset":true`, "e7"))
+	if _, has := env(bob)["PORT"]; has {
+		t.Fatalf("a cluster reset removes it")
+	}
+	items, err := r.e.Settings.Items(settingsreg.Agent, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, it := range items {
+		if it.Group == settingsreg.EnvGroup {
+			listed = append(listed, it.Key)
+		}
+	}
+	if fmt.Sprint(listed) != "[env.NODE_ENV]" {
+		t.Fatalf("the agent's list: %v", listed)
+	}
+	if m := r.settingSet("", `"key":"env.HANDLINE_AGENT","value":"x"`, "e8"); m["error"] == nil {
+		t.Fatalf("Handline's own variables are not settings: %v", m)
 	}
 }
