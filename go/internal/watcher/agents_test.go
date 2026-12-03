@@ -62,7 +62,7 @@ func TestAnAgentViewThatChangesTurnsStalledOrGoesIsToldOnceEach(t *testing.T) {
 	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", view("stalled"))
 	a.Scan(d, emit)
 	got := all()
-	if len(got) != 3 || got[1].Type != "agent.changed" || got[2].Type != "stall" || got[2].Topic != "notifications" || *got[2].Title != "a1 stalled" || string(got[2].Data) != `{"agent":"a1"}` {
+	if len(got) != 3 || got[1].Type != "agent.changed" || got[2].Type != "stall" || got[2].Topic != "notifications" || *got[2].Title != "bob stalled" || string(got[2].Data) != `{"agent":"a1","agent_name":"bob"}` {
 		t.Fatalf("%+v", got)
 	}
 	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", `{"name":"bob","state":"stalled","detail":"more"}`)
@@ -185,7 +185,7 @@ func TestAStallNoticeIsTitledByTheDaemonsCard(t *testing.T) {
 	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", card("daemon"))
 	a.Scan(d, emit)
 	got := stalls()
-	if len(got) != 1 || *got[0].Title != "a1: Stuck at a dialog" || string(got[0].Data) != `{"agent":"a1","text":"it came back","title":"Stuck at a dialog"}` {
+	if len(got) != 1 || *got[0].Title != "bob: Stuck at a dialog" || string(got[0].Data) != `{"agent":"a1","agent_name":"bob","text":"it came back","title":"Stuck at a dialog"}` {
 		t.Fatalf("%+v", got)
 	}
 	exec(t, d, "UPDATE agent_view SET view = ? WHERE agent = 'a1'", strings.Replace(card("daemon"), "it came back", "again", 1))

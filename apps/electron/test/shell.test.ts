@@ -58,6 +58,20 @@ test('the four notifications events raise a notice naming what happened; other e
   assert.equal(noticeFor(ev({ type: 'something_new' })), null);
 });
 
+test('a notice names its agent by the name the daemon sends, in plain words', () => {
+  const named = { agent: 'a7', data: { agent_name: 'architect' } };
+  assert.equal(noticeFor(ev({ type: 'stall', ...named }))?.title, 'architect is stalled');
+  const done = noticeFor(
+    ev({
+      type: 'task_done',
+      agent: 'a7',
+      data: { agent_name: 'architect', task: 3, task_title: '**Fix** `x`', result: 'see [PR](http://p) by <@a2>' },
+    }),
+  )!;
+  assert.deepEqual([done.title, done.body, done.agent], ['Fix x', 'architect: see PR by @a2', 'a7']);
+  assert.equal(noticeFor(ev({ type: 'prompt_asked', title: '## Allow `ls`?', ...named }))?.body, 'Allow ls?');
+});
+
 test('a notice is held back only while the window is focused on that agent', () => {
   const n = noticeFor(ev({ type: 'stall' }))!;
   assert.equal(suppressed(n, { focused: true, agent: 'handline.architect' }), true);
