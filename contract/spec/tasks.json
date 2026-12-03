@@ -5363,7 +5363,7 @@
   },
   {
    "name": "task.edit",
-   "summary": "Change a task: owner (an agent giving it to `human` is refused, as task.handoff does), reporter, title, priority, body, result and time box, by anyone (the body at any state, a closed task included; the time box until it is delivered), except the result, which only the founder changes. Waiting on other tasks is added (blocked_by) or removed (unblock) with it. It moves under another task (parent) or to the top (no_parent). Never silent: the opener and assignee are told (a move tells the old and new parent's owners one line each), and the edit is kept with who made it.",
+   "summary": "Change a task: owner (an agent giving it to `human` is refused, as task.handoff does), reporter, title, priority, body, result and time box, by anyone (the body at any state, a closed task included; the time box until it is delivered), except the result, which only the founder changes. Waiting on other tasks is added (blocked_by) or removed (unblock) with it. It moves under another task (parent) or to the top (no_parent). Its opener or the founder sets or clears the founder request it serves (request, no_request). Never silent: the opener and assignee are told (a move tells the old and new parent's owners one line each), and the edit is kept with who made it.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -5494,6 +5494,22 @@
      "schema": {
       "type": "boolean",
       "description": "Move the task to the top: its parent stops waiting on it, and that parent's owner is told. A task already at the top is refused (`refused`). With parent it is `bad_request` on field no_parent."
+     }
+    },
+    {
+     "name": "request",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "A task whose founder request this one serves from now on (Task.request), set by the task's opener or the founder on a task with no parent. Refused (`refused`, nothing changed): a task that serves none, a sub-task, a task other tasks serve as their request."
+     }
+    },
+    {
+     "name": "no_request",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "The task serves no founder request from now on, by the same rules as request. With request it is `bad_request` on field no_request."
      }
     },
     {

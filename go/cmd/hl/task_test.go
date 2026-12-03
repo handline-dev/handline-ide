@@ -88,6 +88,8 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 		{"", []string{"task", "edit", "T3", "--estimate", "5"}, []string{`task.edit {"estimate":5,"task":3}`}},
 		{"", []string{"task", "edit", "T3", "--parent", "T5"}, []string{`task.edit {"parent":5,"task":3}`}},
 		{"", []string{"task", "edit", "T3", "--no-parent"}, []string{`task.edit {"no_parent":true,"task":3}`}},
+		{"", []string{"task", "edit", "T3", "--request", "T2"}, []string{`task.edit {"request":2,"task":3}`}},
+		{"", []string{"task", "edit", "T3", "--request", "none"}, []string{`task.edit {"no_request":true,"task":3}`}},
 		{"", []string{"task", "edit", "T3", "--estimate", "none"}, []string{`task.edit {"estimate":null,"task":3}`}},
 		{"", []string{"task", "new", "--assign", "b.two", "--estimate", "3", "x"}, []string{`task.new {"estimate":3,"owner":"b.two","title":"x"}`}},
 		{"", []string{"task", "merge", "T1", "T2", "T3"}, []string{`task.merge {"into":1,"tasks":[2,3]}`}},
@@ -165,7 +167,7 @@ func TestTaskRefusalsBeforeAnyCall(t *testing.T) {
 		{asAgent, []string{"task", "handoff", "T3", "b.two", "n", "--file", "f"}, "give note inline or with --file, not both\n"},
 		{asAgent, []string{"task", "edit", "T3", "--owner", "b.two"}, "--owner is who answers for a task, not who works it, so it needs --assign too. To move the work:\n" +
 			"  hl task edit T3 --assign b.two\nTo change only who answers for it, name the assignee it keeps:\n  hl task edit T3 --owner b.two --assign <its assignee>\n"},
-		{asAgent, []string{"task", "edit", "T3"}, "edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent or --no-parent\n"},
+		{asAgent, []string{"task", "edit", "T3"}, "edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent or --request\n"},
 		{asAgent, []string{"task", "comment", "T3", "add"}, "add takes the comment text\n"},
 		{asAgent, []string{"task", "plan", "T3"}, "give the plan with --file PATH, or mark it with --ok or --not-ok:\n  hl task plan T3 --file plan.md\n"},
 		{asAgent, []string{"task", "plan", "T3", "--ok", "--file", "p"}, "give the plan with --file PATH, or mark it with --ok or --not-ok:\n  hl task plan T3 --file plan.md\n"},
@@ -196,6 +198,7 @@ func TestWhatTheTaskPortDoesNotParseIsRefused(t *testing.T) {
 		{"task", "edit", "T1", "--title"}, {"task", "queue"}, {"task", "merge", "T1"},
 		{"task", "edit", "T1", "--estimate", "big"}, {"task", "new", "--assign", "b", "--estimate", "none", "x"},
 		{"task", "edit", "T1", "--parent", "T2", "--no-parent"},
+		{"task", "edit", "T1", "--request", "2"},
 	} {
 		out, errs, code := r.run(asAgent, args...)
 		if code != 2 || out != "" || !strings.Contains(errs, "arguments not understood") {
