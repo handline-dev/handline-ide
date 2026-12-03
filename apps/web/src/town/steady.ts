@@ -24,6 +24,7 @@ export const SETTLE_MS = 3000;
 
 /** What a person is shown as; `since`, when a state with another place was first seen, and `to` that place. */
 export type Held = Pick<Person, 'activity' | 'cached'> & { since?: number; to?: Placing };
+const SAME = ['activity', 'cached', 'since', 'to'] as const;
 
 /** The people held at `now`, and when the next held move is due (null for none). The same map comes back when nothing changed. */
 export function steadied(
@@ -52,7 +53,7 @@ export function steadied(
     held.size === was.size &&
     [...held].every(([k, h]) => {
       const w = was.get(k);
-      return w && w.activity === h.activity && w.cached === h.cached && w.since === h.since && w.to === h.to;
+      return w && SAME.every((k) => w[k] === h[k]);
     });
   return { held: same ? was : held, next };
 }

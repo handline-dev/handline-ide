@@ -16,8 +16,10 @@ const recent = createStore<string[]>(Array.isArray(stored) ? stored.filter((o): 
 
 /** Whether a tab is worth finding again: not an Empty tab, a plain shell (gone once closed), a text kept only in this browser's tab,
  * nor another cluster's (the palette reads this Mac's). */
-const kept = (opens: string) =>
-  !opens.startsWith('@') && !shellHandle(opens) && !opens.startsWith('newshell') && !opened(opens, 'text') && !opened(opens, 'msg');
+const kept = (opens: string) => {
+  const shell = shellHandle(opens) || opens.startsWith('newshell');
+  return !opens.startsWith('@') && !shell && !opened(opens, 'text') && !opened(opens, 'msg');
+};
 
 /** What the focused tab shows now: the one recent thing there is no going back to. */
 const current = createStore<string | undefined>(undefined);

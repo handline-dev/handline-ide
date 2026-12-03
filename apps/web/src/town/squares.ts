@@ -1,5 +1,5 @@
 // On a floor of squares (walk.ts squaresOf): which squares one gets to from where, never across a wall on an edge.
-import type { Floor, Spot } from '#src/town/walk.ts';
+import { onFloor, type Floor, type Spot } from '#src/town/walk.ts';
 
 const SIDES = [
   [1, 0],
@@ -11,7 +11,7 @@ const SIDES = [
 /** Whether one on square (c, r), free or not, can step onto its neighbour (dc, dr): free floor with no wall on the edge between. */
 function opens(f: Floor, c: number, r: number, dc: number, dr: number): boolean {
   const [c2, r2] = [c + dc, r + dr];
-  if (c2 < 0 || r2 < 0 || c2 >= f.cols || r2 >= f.rows || !f.free[r2 * f.cols + c2]) return false;
+  if (!onFloor(f, c2, r2) || !f.free[r2 * f.cols + c2]) return false;
   const edge = dc ? (r * f.cols + Math.min(c, c2)) * 2 : (Math.min(r, r2) * f.cols + c) * 2 + 1;
   return !f.shut?.[edge];
 }

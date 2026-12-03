@@ -247,31 +247,28 @@ export class TaskStore {
     if (!keyed && p.cursor !== undefined) throw invalidParams('cursor goes with order closed or decided', 'cursor');
     const key = (r: Row) => (byDecided ? (r.decided?.at ?? '') : (r.done ?? ''));
     const from = keyed && p.cursor !== undefined ? this.keyFrom(String(p.cursor)) : null;
-    let rows = this.rows.filter(
-      (r) =>
-        (p.all === true ||
-          ids !== null ||
-          since !== null ||
-          p.under !== undefined ||
-          p.state === 'done' ||
-          p.state === 'discarded' ||
-          p.state === 'closed' ||
-          (r.state !== 'done' && r.state !== 'discarded')) &&
-        (p.my_turn === true ? r.to === 'human' && ['queued', 'doing'].includes(r.state) : p.owner === undefined || r.to === p.owner) &&
-        (p.from === undefined || r.from === p.from) &&
-        (p.state === undefined ||
-          (p.state === 'open'
-            ? r.state === 'queued' || r.state === 'doing'
-            : p.state === 'closed'
-              ? r.state === 'done' || r.state === 'discarded'
-              : r.state === p.state)) &&
-        (p.parent === undefined || r.parent === p.parent) &&
-        (p.under === undefined || this.below(Number(p.under), r)) &&
-        (!ids || ids.has(r.id)) &&
-        (since === null || (r.decided !== undefined && r.decided !== null && r.decided.at >= since)) &&
-        (p.before === undefined || r.id < Number(p.before)) &&
-        (!from || key(r) < from.at || (key(r) === from.at && r.id < from.id)),
-    );
+    const asksClosed = ['done', 'discarded', 'closed'].includes(p.state as string);
+    const narrowed = ids !== null || since !== null || p.under !== undefined;
+    const withClosed = p.all === true || narrowed || asksClosed;
+    let rows = this.rows.filter((r) => {
+      const open = r.state !== 'done' && r.state !== 'discarded';
+      const owned =
+        p.my_turn === true ? r.to === 'human' && ['queued', 'doing'].includes(r.state) : p.owner === undefined || r.to === p.owner;
+      const inState =
+        p.state === undefined ||
+        (p.state === 'open'
+          ? r.state === 'queued' || r.state === 'doing'
+          : p.state === 'closed'
+            ? r.state === 'done' || r.state === 'discarded'
+            : r.state === p.state);
+      const placed = (p.parent === undefined || r.parent === p.parent) && (p.under === undefined || this.below(Number(p.under), r));
+      const picked = (!ids || ids.has(r.id)) && (p.from === undefined || r.from === p.from) && placed;
+      const decided = since === null || (!!r.decided && r.decided.at >= since);
+      const paged =
+        (p.before === undefined || r.id < Number(p.before)) && (!from || key(r) < from.at || (key(r) === from.at && r.id < from.id));
+      const kept = (withClosed || open) && owned && inState;
+      return kept && picked && decided && paged;
+    });
     rows = rows.sort((a, b) => (keyed ? key(b).localeCompare(key(a)) : 0) || b.id - a.id);
     const page = whole ? rows : rows.slice(0, limit);
     const last = page[page.length - 1];

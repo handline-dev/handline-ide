@@ -1,3 +1,4 @@
+import { chorded } from '@handline/app-core';
 // A permission ask's answers as the terminal lists them: one full-width row each, numbered, the number key choosing it while no field
 // has the keys.
 import { Loader2 } from 'lucide-react';
@@ -23,7 +24,7 @@ export function PermissionChoices({
     if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (locked || e.metaKey || e.ctrlKey || e.altKey || t?.closest('input,textarea,[contenteditable="true"]')) return;
+      if (locked || chorded(e) || t?.closest('input,textarea,[contenteditable="true"]')) return;
       const c = choices[Number(e.key) - 1];
       if (c) {
         e.preventDefault();

@@ -1,3 +1,4 @@
+import { chorded } from '@handline/app-core';
 // The city's view: how far in it is zoomed and where its picture sits in the pane (zoom.ts does the sums). In the close-up it stays on
 // the founder; farther out it moves only to keep the founder in view, so a zoom keeps what is under the pointer still. The wheel zooms at
 // once; a step by a button or a key eases there. Like the founder's place it lives outside React, and is kept while the founder is
@@ -13,6 +14,7 @@ type Scene = { size: Pair; pane: Pair; spot: () => Pair | null; shape?: Shape };
 let kept: { level: number; o: Pair } = { level: 1, o: [0, 0] };
 /** How long a step by a button or a key takes to ease to its level. */
 const EASE_MS = 150;
+const within = (p: Pair, box: Pair) => p[0] >= 0 && p[1] >= 0 && p[0] <= box[0] && p[1] <= box[1];
 
 function cameraOf() {
   const all = new Set<() => void>();
@@ -37,7 +39,7 @@ function cameraOf() {
     const from = scaleAt(s.level, range);
     const me = v.spot();
     const mine: Pair | null = me && [s.o[0] + me[0] * from, s.o[1] + me[1] * from];
-    const seen = mine && mine[0] >= 0 && mine[1] >= 0 && mine[0] <= v.pane[0] && mine[1] <= v.pane[1];
+    const seen = mine && within(mine, v.pane);
     s.o = keepPoint(s.o, about ?? (seen ? mine : [v.pane[0] / 2, v.pane[1] / 2]), from, scaleAt(level, range));
     s.level = level;
     rest(true);
@@ -137,7 +139,7 @@ export function useWheelZoom(pane: HTMLElement | null, camera: Camera) {
 /** The city's own keys, while it is shown: / calls `find` (search), M calls `toggle` (the whole town, or back). */
 export function useCityKeys(on: { find: () => void; toggle: () => void }) {
   const key = useEffectEvent((e: KeyboardEvent) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || notMine(e.target)) return;
+    if (e.repeat || chorded(e) || notMine(e.target)) return;
     if (e.key === '/') on.find();
     else if (e.code === 'KeyM') on.toggle();
     else return;

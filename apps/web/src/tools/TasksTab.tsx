@@ -41,9 +41,10 @@ const onHold = (t: Task, now: number) => t.state !== 'doing' && !t.turns?.length
 const personsTurn = (t: Task) => !!t.turns?.length && isPersonKey(t.acting);
 
 /** Open work first by what it is doing: doing, then held, then queued; each group newest first. */
+const waits = (t: Task) => !!(t.waiting || t.block_reason || t.hold_reason) || personsTurn(t);
 const GROUPS: { title: string; has: (t: Task) => boolean }[] = [
-  { title: 'Doing', has: (t) => t.state === 'doing' && !t.waiting && !t.block_reason && !t.hold_reason && !personsTurn(t) },
-  { title: 'Waiting', has: (t) => !!(t.waiting || t.block_reason || t.hold_reason) || personsTurn(t) },
+  { title: 'Doing', has: (t) => t.state === 'doing' && !waits(t) },
+  { title: 'Waiting', has: waits },
   { title: 'Up next', has: () => true },
 ];
 

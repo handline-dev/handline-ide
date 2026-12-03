@@ -24,14 +24,16 @@ function take(e: KeyboardEvent, top: Layer) {
 function onCapture(e: KeyboardEvent) {
   const top = layers.at(-1);
   const root = top?.root?.current;
-  if (e.key !== 'Escape' || e.isComposing || !top || !root || !(e.target instanceof Node) || !root.contains(e.target)) return;
+  const inRoot = root && e.target instanceof Node && root.contains(e.target);
+  if (e.key !== 'Escape' || e.isComposing || !top || !inRoot) return;
   if (!heldElsewhere(top, e.target)) take(e, top);
 }
 
 /** Anywhere else, Esc reaches the top layer last, after the focused field or popup had its turn. */
 function onBubble(e: KeyboardEvent) {
   const top = layers.at(-1);
-  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !top || heldElsewhere(top, e.target)) return;
+  const escape = e.key === 'Escape' && !e.defaultPrevented && !e.isComposing;
+  if (!escape || !top || heldElsewhere(top, e.target)) return;
   take(e, top);
 }
 

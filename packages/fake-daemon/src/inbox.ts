@@ -75,13 +75,10 @@ export class FakeInbox {
 
   list(p: Record<string, unknown>): { items: InboxItem[]; more: boolean } {
     const limit = typeof p.limit === 'number' ? p.limit : 50;
-    const rows = this.items.filter(
-      (i) =>
-        (p.unread !== true || !i.read) &&
-        (typeof p.kind !== 'string' || i.kind === p.kind) &&
-        (typeof p.agent !== 'string' || i.agent === p.agent) &&
-        (typeof p.before !== 'number' || i.id < p.before),
-    );
+    const rows = this.items.filter((i) => {
+      const kind = (typeof p.kind !== 'string' || i.kind === p.kind) && (typeof p.agent !== 'string' || i.agent === p.agent);
+      return (p.unread !== true || !i.read) && kind && (typeof p.before !== 'number' || i.id < p.before);
+    });
     return { items: rows.slice(0, limit).map((i) => ({ ...i })), more: rows.length > limit };
   }
 

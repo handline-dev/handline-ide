@@ -52,6 +52,7 @@ const POLL_MS = 2000;
 
 // What came in from elsewhere is lit for a moment where it landed.
 const flash = StateEffect.define<{ from: number; to: number }[]>();
+const TYPED = ['input', 'delete', 'undo', 'redo', 'move'];
 const unflash = StateEffect.define<null>();
 const lit = Decoration.mark({ class: 'cm-md-incoming' });
 const flashes = StateField.define<DecorationSet>({
@@ -278,14 +279,7 @@ function editorExtensions(hint: string, version: number, me: string, onEdit: () 
       indentWithTab,
     ]),
     EditorView.updateListener.of((u) => {
-      if (
-        u.docChanged &&
-        u.transactions.some(
-          (t) =>
-            t.isUserEvent('input') || t.isUserEvent('delete') || t.isUserEvent('undo') || t.isUserEvent('redo') || t.isUserEvent('move'),
-        )
-      )
-        onEdit();
+      if (u.docChanged && u.transactions.some((t) => TYPED.some((kind) => t.isUserEvent(kind)))) onEdit();
     }),
   ];
 }

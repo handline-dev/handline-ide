@@ -44,13 +44,8 @@ function readAll(store: KV | null): Kept[] {
 
 const isKept = (v: unknown): v is Kept => {
   const k = v as Partial<Kept> | null;
-  return (
-    !!k &&
-    Array.isArray(k.urls) &&
-    k.urls.every((u) => typeof u === 'string') &&
-    (k.last === null || typeof k.last === 'string') &&
-    (k.machines === undefined || typeof k.machines === 'number')
-  );
+  if (!k || !Array.isArray(k.urls) || !k.urls.every((u) => typeof u === 'string')) return false;
+  return (k.last === null || typeof k.last === 'string') && (k.machines === undefined || typeof k.machines === 'number');
 };
 
 /** A door's url: wss with a certificate, plain ws only where the link is already private (loopback, Tailscale); null otherwise. */

@@ -40,15 +40,9 @@ export interface OpenInDeps {
 
 /** The tmux attach command the daemon serves: `tmux -L <server name> attach-session -t <session>`; anything else is not run. */
 export function isAttach(argv: string[]): boolean {
-  return (
-    argv.length === 6 &&
-    argv[0] === 'tmux' &&
-    argv[1] === '-L' &&
-    NAME.test(argv[2]!) &&
-    argv[3] === 'attach-session' &&
-    argv[4] === '-t' &&
-    NAME.test(argv[5]!)
-  );
+  const [tmux, l, server, attach, t, session] = argv;
+  if (argv.length !== 6 || tmux !== 'tmux' || l !== '-L') return false;
+  return attach === 'attach-session' && t === '-t' && NAME.test(server!) && NAME.test(session!);
 }
 
 /** One word for sh: in single quotes, a quote inside it closed, escaped and reopened. */

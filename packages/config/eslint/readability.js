@@ -19,4 +19,8 @@ export const READABILITY = [
     selector: `${NEST_OUTER} > CallExpression.arguments > CallExpression.arguments[arguments.length>0]`,
     message: 'Calls nest at most two deep: name the middle value.',
   },
+  {
+    selector: 'LogicalExpression > LogicalExpression.left > LogicalExpression.left > LogicalExpression.left',
+    message: 'Five or more conditions in one chain: name the parts as booleans or move them into a helper.',
+  },
 ];

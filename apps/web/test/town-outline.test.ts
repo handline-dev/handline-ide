@@ -12,7 +12,8 @@ describe('outlineDots', () => {
     expect(dots).toHaveLength(6);
     for (const [x, y] of dots) {
       expect((x + y) % 2).toBe(0);
-      expect(x >= 1 && x <= 4 && y >= 1 && y <= 4 && !(x >= 2 && x <= 3 && y >= 2 && y <= 3)).toBe(true);
+      const between = (v: number, lo: number, hi: number) => v >= lo && v <= hi;
+      expect(between(x, 1, 4) && between(y, 1, 4) && !(between(x, 2, 3) && between(y, 2, 3))).toBe(true);
     }
   });
 

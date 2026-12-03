@@ -30,7 +30,8 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 export function readFrame(file: string): Frame | null {
   try {
     const f = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Frame>;
-    if (!num(f.x) || !num(f.y) || !num(f.width) || !num(f.height) || f.width < 200 || f.height < 200) return null;
+    if (!num(f.x) || !num(f.y) || !num(f.width) || !num(f.height)) return null;
+    if (f.width < 200 || f.height < 200) return null;
     return { x: f.x, y: f.y, width: f.width, height: f.height, maximized: f.maximized === true, fullScreen: f.fullScreen === true };
   } catch {
     return null;

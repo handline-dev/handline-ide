@@ -70,7 +70,8 @@ function App() {
   // no sidebar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (letterOf(e) !== 'b' || e.altKey || e.shiftKey || !primaryMod(e) || inTown()) return;
+      const chord = letterOf(e) === 'b' && primaryMod(e) && !e.altKey && !e.shiftKey;
+      if (!chord || inTown()) return;
       if (e.target instanceof Element && e.target.closest('.cm-editor')) return;
       e.preventDefault();
       setOpen((o) => !o);

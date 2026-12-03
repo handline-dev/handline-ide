@@ -122,18 +122,20 @@ export function ImageViewer({
     const key = (e: KeyboardEvent) => {
       const { step, dispatch, canMark, url, done, canSend } = live.current;
       // Cmd+Enter, in a note too: the marks go into the message, and it is sent where the caller can.
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && canMark && !e.isComposing) {
+      const send = (e.metaKey || e.ctrlKey) && e.key === 'Enter';
+      if (send && canMark && !e.isComposing) {
         e.preventDefault();
         return void done(canSend);
       }
       if (e.target instanceof Element && e.target.closest('input, textarea')) return;
       // Letters by the key pressed (letterOf): with a Korean input on, M types another letter.
+      const plainM = letterOf(e) === 'm' && !e.metaKey && !e.ctrlKey;
       if ((e.metaKey || e.ctrlKey) && letterOf(e) === 'z') {
         e.preventDefault();
         dispatch({ type: 'undo' });
       } else if (e.key === 'ArrowLeft') step(-1);
       else if (e.key === 'ArrowRight') step(1);
-      else if (letterOf(e) === 'm' && !e.metaKey && !e.ctrlKey && canMark && url) setMarking((v) => !v);
+      else if (plainM && canMark && url) setMarking((v) => !v);
       else if (!url) return;
       else if (e.key === '0') controls.current?.fit();
       else if (e.key === '=' || e.key === '+') controls.current?.zoomBy(1.25);

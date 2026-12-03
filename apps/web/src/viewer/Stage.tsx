@@ -205,7 +205,8 @@ export function Stage({ url, name, marking, marks, from = 0, dispatch, image, on
           if (drawing.current) begin(cx, cy);
         }
         // A tap comes only as its end, never as `first`: on the picture it pins a mark.
-        if (tap && marking && !space && e.button === 0 && onPhoto(e.target)) {
+        const pin = tap && marking && !space;
+        if (pin && e.button === 0 && onPhoto(e.target)) {
           begin(cx, cy);
           drawing.current = true;
         }

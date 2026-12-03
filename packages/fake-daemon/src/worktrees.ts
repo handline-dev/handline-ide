@@ -266,7 +266,8 @@ export class FakeWorktrees {
         const copy = p.copy === undefined ? repo.setup.copy : ((p.copy as string[] | null) ?? []).map((c) => c.trim());
         const bad = copy.find((c) => {
           const clean = posix.normalize(c);
-          return !c || c.startsWith('/') || clean === '.' || clean === '..' || clean.startsWith('../') || clean.split('/')[0] === '.git';
+          const outside = clean === '.' || clean === '..' || clean.startsWith('../');
+          return !c || c.startsWith('/') || outside || clean.split('/')[0] === '.git';
         });
         if (bad !== undefined) throw invalidParams(`copy path "${bad}" is not a path inside the repo`, 'copy');
         if (typeof p.script === 'string' && p.script.length > 4000)

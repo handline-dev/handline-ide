@@ -28,9 +28,9 @@ export function useHoldLine(agent: string) {
   const asked = !!useAgentDetail(agent).data?.prompt; // the prompt card says it
   const line = a && !restarting(a) && (act === 'waking' ? wakingLine(a) : (holdLine(a) ?? jobsLine(a, act))); // a restart shows in the turn's row already
   const waits = a ? waitsOf(a) : null;
-  if (a && waits && !asked && !login && a.needs_you?.source !== 'daemon')
-    return { act: act!, line: (<WaitsLine w={waits} />) as ReactNode, waits: true };
-  if (!a || !act || !line || login || asked || a.needs_you?.source === 'daemon') return null;
+  const shownElsewhere = asked || login || a?.needs_you?.source === 'daemon';
+  if (a && waits && !shownElsewhere) return { act: act!, line: (<WaitsLine w={waits} />) as ReactNode, waits: true };
+  if (!a || !act || !line || shownElsewhere) return null;
   return { act, line: (<Linked text={line} />) as ReactNode, waits: false };
 }
 

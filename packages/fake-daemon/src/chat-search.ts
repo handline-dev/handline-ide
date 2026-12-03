@@ -15,14 +15,11 @@ export function searchHits(messages: Held[], p: Record<string, unknown>, listed:
   if (Number.isNaN(since) || (p.since !== undefined && typeof p.since !== 'string'))
     throw invalidParams('since is an RFC 3339 timestamp', 'since');
   return messages
-    .filter(
-      (m) =>
-        (typeof p.agent !== 'string' || m.agent === p.agent) &&
-        (typeof p.with !== 'string' || (m.from === p.with) !== (m.to === p.with)) &&
-        Date.parse(m.at) >= since &&
-        m.body.toLowerCase().includes(query) &&
-        listed(m),
-    )
+    .filter((m) => {
+      const party =
+        (typeof p.agent !== 'string' || m.agent === p.agent) && (typeof p.with !== 'string' || (m.from === p.with) !== (m.to === p.with));
+      return party && Date.parse(m.at) >= since && m.body.toLowerCase().includes(query) && listed(m);
+    })
     .sort((a, b) => b.id - a.id)
     .slice(0, limit);
 }

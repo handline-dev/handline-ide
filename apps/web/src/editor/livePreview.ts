@@ -93,8 +93,9 @@ const plugin = ViewPlugin.fromClass(
     }
     update(u: ViewUpdate) {
       const switched = u.transactions.some((t) => t.effects.some((e) => e.is(setRich)));
-      if (u.docChanged || u.viewportChanged || u.selectionSet || switched || syntaxTree(u.startState) !== syntaxTree(u.state))
-        this.decorations = build(u.view);
+      const parsed = syntaxTree(u.startState) !== syntaxTree(u.state);
+      const moved = u.viewportChanged || u.selectionSet;
+      if (u.docChanged || moved || switched || parsed) this.decorations = build(u.view);
     }
   },
   { decorations: (p) => p.decorations },

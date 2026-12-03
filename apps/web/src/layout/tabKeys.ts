@@ -1,3 +1,4 @@
+import { onlyMods } from '@handline/app-core';
 import { MAC, primaryMod } from '#src/ui/keys.ts';
 // The keys that move between a pane's tabs, as browsers and editors have them. Pure: the key and the pane give the tab to show.
 import { useEffect } from 'react';
@@ -19,9 +20,10 @@ function tabIndex(e: Key, count: number, at: number, mac: boolean): number | nul
   if (count < 1 || e.altKey) return null;
   const step = (by: number) => (at + by + count) % count;
   if (e.key === 'Tab' && e.ctrlKey && !e.metaKey) return step(e.shiftKey ? -1 : 1);
-  if ((e.key === 'PageDown' || e.key === 'PageUp') && e.ctrlKey && !e.metaKey && !e.shiftKey) return step(e.key === 'PageDown' ? 1 : -1);
-  if (mac && e.metaKey && e.shiftKey && !e.ctrlKey && (e.code === 'BracketRight' || e.code === 'BracketLeft'))
-    return step(e.code === 'BracketRight' ? 1 : -1);
+  const page = e.key === 'PageDown' || e.key === 'PageUp';
+  if (page && onlyMods(e, { ctrl: true })) return step(e.key === 'PageDown' ? 1 : -1);
+  const bracket = e.code === 'BracketRight' || e.code === 'BracketLeft';
+  if (mac && bracket && onlyMods(e, { meta: true, shift: true })) return step(e.code === 'BracketRight' ? 1 : -1);
   const mod = primaryMod(e, mac);
   if (mod && !e.shiftKey && /^[1-9]$/.test(e.key)) {
     const n = Number(e.key);

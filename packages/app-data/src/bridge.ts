@@ -142,13 +142,10 @@ const isPage = (x: unknown): x is TaskPage => typeof x === 'object' && x !== nul
 function listHolds(f: TaskFilter, t: Task): boolean {
   if (f.ids) return f.ids.includes(t.id);
   const closed = t.state === 'done' || t.state === 'discarded';
-  return (
-    (f.all || f.state !== undefined || !closed) &&
-    (f.owner === undefined || f.owner === t.to) &&
-    (f.from === undefined || f.from === t.from) &&
-    (f.state === undefined || f.state === t.state) &&
-    (f.parent === undefined || f.parent === t.parent)
-  );
+  const people = (f.owner === undefined || f.owner === t.to) && (f.from === undefined || f.from === t.from);
+  const place = (f.state === undefined || f.state === t.state) && (f.parent === undefined || f.parent === t.parent);
+  const shown = f.all || f.state !== undefined || !closed;
+  return shown && people && place;
 }
 
 /** Lists are newest first by number. A task that now belongs past the end of a full page is left to the next page. */

@@ -414,9 +414,9 @@ export class FakeAdmin {
       }
       if (key === 'park_timeout_s' && value !== null && (!Number.isInteger(value) || (value as number) < 0))
         throw badRequest('park_timeout_s is a whole number of seconds, 0 for never', 'park_timeout_s');
-      if (key === 'keep_awake' && value !== null && value !== 'off' && value !== 'on' && value !== 'working')
+      if (key === 'keep_awake' && value !== null && !['off', 'on', 'working'].includes(value as string))
         throw badRequest('keep_awake is off, on or working', 'keep_awake');
-      if (key === 'reap_orphans' && value !== null && value !== 'dry' && value !== 'on' && value !== 'off')
+      if (key === 'reap_orphans' && value !== null && !['dry', 'on', 'off'].includes(value as string))
         throw badRequest('reap_orphans is dry, on or off', 'reap_orphans');
       if (key.startsWith('default_effort_') && value !== null && !EFFORTS.includes(value as string))
         throw badRequest(`${key} is one of ${EFFORTS.join(', ')}`, key);

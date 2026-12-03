@@ -1,3 +1,4 @@
+import { chorded } from '@handline/app-core';
 // How near the office is shown and where a click on its floor would walk to: a smooth zoom kept in this browser, the wheel or a pinch over
 // the office and the + and − buttons at its bottom right; the square under the pointer that a click walks to.
 import { Minus, Plus } from 'lucide-react';
@@ -40,7 +41,7 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>) {
     // The + and − keys too, as the buttons.
     const key = (e: KeyboardEvent) => {
       const dir = e.key === '+' || e.key === '=' ? PRESS : e.key === '-' ? 1 / PRESS : 0;
-      if (!dir || e.metaKey || e.ctrlKey || e.altKey || notMine(e.target)) return;
+      if (!dir || chorded(e) || notMine(e.target)) return;
       e.preventDefault();
       setZoom((z) => zoomBy(z, dir));
     };
@@ -76,7 +77,8 @@ export function useFloorCursor(ground: Pick<Ground, 'floor' | 'toFloor' | 'toPix
     const mid = g && tileMiddle(g.tile!, g.toFloor(x, y));
     const on = (v: number, n: number) => v >= 0 && v < n * g!.floor.cell;
     // Off the floor or over a taken square (a desk, a wall), none.
-    if (!g || !mid || !on(mid[0], g.floor.cols) || !on(mid[1], g.floor.rows) || !freeAt(g.floor, mid)) return setAt(null);
+    const onFloor = g && mid && on(mid[0], g.floor.cols) && on(mid[1], g.floor.rows);
+    if (!onFloor || !freeAt(g.floor, mid)) return setAt(null);
     const h = g.tile! / 2;
     const corners: Spot[] = [
       [-h, -h],

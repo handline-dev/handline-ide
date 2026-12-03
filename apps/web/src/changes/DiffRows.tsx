@@ -143,8 +143,10 @@ type Down = (i: number, e: ReactPointerEvent) => void;
 
 /** The row a draft is drawn under in the diff shown; -1 when it is not on a line of this one (a comment on the file, one written on
  *  another of the place's diffs, one whose line moved or reads otherwise now), and it is listed above the rows. */
-export const rowUnder = (file: DiffFile, lines: boolean, view: string, c: LineComment): number =>
-  lines && !c.moved && c.path === file.path && c.view === view && c.at ? placedRow(file.rows, c.at) : -1;
+export const rowUnder = (file: DiffFile, lines: boolean, view: string, c: LineComment): number => {
+  const here = c.path === file.path && c.view === view;
+  return lines && !c.moved && here && c.at ? placedRow(file.rows, c.at) : -1;
+};
 
 /** The rows `a` to `b` are taken while the mouse, pressed on row `from`'s number, moves over other rows of `box`. `during` is told
  *  while it lasts: the box that opens under the last row waits for the release, or it would push the rows from under the mouse. */

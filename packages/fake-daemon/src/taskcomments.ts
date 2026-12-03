@@ -78,7 +78,8 @@ export class TaskComments extends TaskStore {
       if (seen.has(agent)) continue;
       seen.add(agent);
       const asked = named.includes(agent);
-      if (!(p.now === true || asked || agent === acting || agent === last || unheld)) continue;
+      const involved = agent === acting || agent === last;
+      if (!(p.now === true || asked || involved || unheld)) continue;
       recipients.push({ agent, why: asked ? 'asked' : agent === last ? 'last_writer' : agent === acting ? 'assignee' : 'owner' });
     }
     if (along && recipients.some((r) => r.agent === acting) && !recipients.some((r) => r.agent === along))

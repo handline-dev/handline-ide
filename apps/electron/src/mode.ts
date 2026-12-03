@@ -30,7 +30,8 @@ export const doorsOf = (v: unknown): Door[] | null =>
 
 /** A plain door (no fingerprint) only where the link is already private: loopback or Tailscale. */
 const isDoor = (d: Partial<Door> | null): d is Door => {
-  if (!d || typeof d.addr !== 'string' || d.addr.length > 256 || !/:\d+$/.test(d.addr) || typeof d.fp !== 'string') return false;
+  if (!d || typeof d.addr !== 'string' || typeof d.fp !== 'string') return false;
+  if (d.addr.length > 256 || !/:\d+$/.test(d.addr)) return false;
   const host = d.addr.replace(/:\d+$/, '');
   return HEX64.test(d.fp) || (d.fp === '' && (LOOPBACK.includes(host) || isTailscaleHost(host)));
 };

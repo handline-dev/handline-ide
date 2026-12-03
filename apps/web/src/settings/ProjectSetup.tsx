@@ -27,6 +27,7 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
   const save = useWrite('repo.set');
   const fail = save.error ? classify(save.error) : null;
   const field = save.error instanceof RpcError ? save.error.data?.field : undefined;
+  const onField = field === 'copy' || field === 'script';
   const changed = copy !== repo.setup.copy.join('\n') || script !== repo.setup.script;
   const last = repo.setup.last;
   return (
@@ -68,7 +69,7 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
           {save.isPending ? 'Saving…' : 'Save'}
         </Button>
         <Button onClick={close}>Cancel</Button>
-        {fail && field !== 'copy' && field !== 'script' && sentence(fail) && (
+        {fail && !onField && sentence(fail) && (
           <span className="text-xs text-danger" role="alert">
             {sentence(fail)}
           </span>

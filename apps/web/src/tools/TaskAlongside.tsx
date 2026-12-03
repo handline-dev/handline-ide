@@ -57,6 +57,7 @@ function Alongside({
   const steps = items.filter((i) => i.kind !== 'reply');
   const first = items[0]?.at;
   const last = items.at(-1);
+  const step = last?.kind === 'reply' ? undefined : last;
   const took = first && (open ? ago(first, now) : last && ago(first, Date.parse(last.at)));
   const who = (
     <button type="button" onClick={() => goAgent(agent)} className="font-medium text-fg hover:underline">
@@ -97,11 +98,11 @@ function Alongside({
             </div>
           )}
           {/* While it runs, what it does now in the agent's own words: one line that never wraps, so the page keeps its place. */}
-          {open && !unfolded && last && last.kind !== 'reply' && (
+          {open && !unfolded && step && (
             <p className="flex h-5 min-w-0 items-center gap-2 pl-5">
               <Spinner />
               <span className="min-w-0 truncate">
-                {last.kind === 'thinking' ? 'Thinking' : last.description || running(stepLine(last))}
+                {step.kind === 'thinking' ? 'Thinking' : step.description || running(stepLine(step))}
               </span>
             </p>
           )}

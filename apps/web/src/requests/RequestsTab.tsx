@@ -1,4 +1,4 @@
-import { letterOf } from '@handline/app-core';
+import { chorded, letterOf } from '@handline/app-core';
 import { useSize } from '#src/ui/useSize.ts';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
 // finished are in Tasks (My requests). The bell's popover previews the turn and the finished.
@@ -230,7 +230,8 @@ function Requests({ all }: { all: AllRequests }) {
     if (!keys) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t?.closest('input, textarea, select') || t?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const typing = t?.closest('input, textarea, select') || t?.isContentEditable;
+      if (typing || chorded(e) || e.shiftKey) return;
       if (letterOf(e) === 'j') stepRef.current(1);
       else if (letterOf(e) === 'k') stepRef.current(-1);
     };

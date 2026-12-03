@@ -170,7 +170,8 @@ function BytesTab({
       });
       const grab = () => {
         const v = live.current?.view;
-        if (shell || !v || holding || v.state !== 'live' || v.holders.some((h) => h.kind !== 'daemon')) return;
+        const taken = holding || v?.holders.some((h) => h.kind !== 'daemon');
+        if (shell || v?.state !== 'live' || taken) return;
         take({ agent }); // a refusal is reported by the write
       };
       /** The one key the app keeps: the terminal lets go of the keyboard and the hold is released. */

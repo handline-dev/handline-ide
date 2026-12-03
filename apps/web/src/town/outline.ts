@@ -14,7 +14,8 @@ export function outlineDots(alpha: ArrayLike<number>, w: number, h: number, step
     return n * 2 >= all;
   };
   const inside = Uint8Array.from({ length: gw * gh }, (_, i) => (half(i % gw, Math.floor(i / gw)) ? 1 : 0));
-  const isIn = (x: number, y: number) => x >= 0 && y >= 0 && x < gw && y < gh && inside[y * gw + x] === 1;
+  const onGrid = (x: number, y: number) => x >= 0 && y >= 0 && x < gw && y < gh;
+  const isIn = (x: number, y: number) => onGrid(x, y) && inside[y * gw + x] === 1;
   const dots: [number, number][] = [];
   for (let gy = 0; gy < gh; gy++) {
     for (let gx = 0; gx < gw; gx++) {

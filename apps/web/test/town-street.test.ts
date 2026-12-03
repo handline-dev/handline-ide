@@ -11,6 +11,8 @@ const house = (key: string, acts: Activity[]): House => {
   return { key, name: key, lead: people[0], people, working: acts.filter((a) => a === 'working').length, decisions: [] };
 };
 
+const covers = (b: { from: number[]; to: number[] }, x: number, z: number) => b.from[0] < x && b.to[0] > x && b.from[2] < z && b.to[2] > z;
+
 describe('cityRoom', () => {
   const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])], 1.6);
   const room = cityRoom(city, 3);
@@ -92,7 +94,7 @@ describe('the building site for a new team', () => {
     expect(x).toBeLessThan((city.site.x + city.site.w) * U);
     expect(z).toBeGreaterThan(site?.front ?? Infinity);
     // Nothing solid stands where the founder is put.
-    const solid = room.blocks.filter((b) => b.solid && b.from[0] < x && b.to[0] > x && b.from[2] < z && b.to[2] > z);
+    const solid = room.blocks.filter((b) => b.solid && covers(b, x, z));
     expect(solid).toHaveLength(0);
   });
 });
@@ -137,7 +139,7 @@ describe("the town's own places", () => {
       ).toBe(true);
       const [x, z] = stop!.at;
       expect(z, key).toBeGreaterThan(hq.front);
-      const solid = room.blocks.filter((b) => b.solid && b.from[0] < x && b.to[0] > x && b.from[2] < z && b.to[2] > z);
+      const solid = room.blocks.filter((b) => b.solid && covers(b, x, z));
       expect(solid, key).toHaveLength(0);
     }
   });

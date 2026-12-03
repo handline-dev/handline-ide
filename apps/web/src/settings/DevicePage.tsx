@@ -125,7 +125,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                     </IconButton>
                   }
                 >
-                  {(owner || (row.here && cluster)) && row.runner && row.mine && (
+                  {row.runner && row.mine && (owner || (row.here && cluster)) && (
                     <MenuItem
                       disabled={q.pending !== null || row.state === 'offline' || row.mode === 'off'}
                       onClick={() => confirmMakeMaster(row.name, () => q.makeMaster(row))}

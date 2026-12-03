@@ -1,3 +1,4 @@
+import { chorded } from '@handline/app-core';
 // A task's sub-tasks: the graph with the open one beside it in a tab of its own (PlanTab).
 import { useSize } from '#src/ui/useSize.ts';
 import { useRead } from '@handline/app-data';
@@ -75,7 +76,8 @@ function useArrows(on: boolean, step: (d: number) => void, box: RefObject<HTMLEl
       if (layersOpen() > under) return;
       const el = e.target as HTMLElement | null;
       if (el && el !== document.body && !box.current?.contains(el)) return;
-      if (el?.closest('input, textarea, select, [role=separator]') || el?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+      const typing = el?.closest('input, textarea, select, [role=separator]') || el?.isContentEditable;
+      if (typing || chorded(e)) return;
       if (e.key === 'ArrowLeft') latest.current(-1);
       else if (e.key === 'ArrowRight') latest.current(1);
     };

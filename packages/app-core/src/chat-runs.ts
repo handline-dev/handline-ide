@@ -35,17 +35,16 @@ export const scheduledText = (body: string): string => body.replace(/^\[schedule
 
 /** Whether a line draws nothing (a session a move started, an empty item or message): the chat line's own rules, so a run of task cards
  * is not cut by a line nobody sees. Which messages are in the chat at all is the daemon's (chat.messages). */
+const moved = (i: { account_moved?: unknown; move_failed?: unknown; machine_moved?: unknown }) =>
+  !!(i.account_moved || i.move_failed || i.machine_moved);
+const said = (i: { kind: string; account_moved?: unknown; move_failed?: unknown; machine_moved?: unknown }) =>
+  i.kind === 'bash' || moved(i);
+
 export function drawsNothing(e: TimelineEntry): boolean {
   if (e.kind === 'item')
     return (
       e.item.session?.cause === 'move' || // the move's own line says it
-      (!e.item.session &&
-        !e.item.text &&
-        !e.item.lines &&
-        e.item.kind !== 'bash' &&
-        !e.item.account_moved &&
-        !e.item.move_failed &&
-        !e.item.machine_moved)
+      (!e.item.session && !e.item.text && !e.item.lines && !said(e.item))
     );
   if (e.kind === 'proposal') return false;
   // A message typed on a schedule is a quiet line: it is why the agent took a turn nobody asked for, and the list of schedules opens on it.
@@ -55,21 +54,18 @@ export function drawsNothing(e: TimelineEntry): boolean {
 }
 
 /** A task this agent gave or handed another agent, or one another agent gave or handed it, said as a message (kind task): drawn as the task, not as talk. */
-const taskNotice = (e: TimelineEntry | TurnRecord, agent: string, me: string) =>
-  e.kind === 'message' &&
-  e.message.kind === 'task' &&
-  e.message.tasks.length > 0 &&
-  (e.message.from === agent ? !isPerson(e.message.to, me) : e.message.to === agent && !isPerson(e.message.from, me));
+const taskNotice = (e: TimelineEntry | TurnRecord, agent: string, me: string) => {
+  if (e.kind !== 'message' || e.message.kind !== 'task' || !e.message.tasks.length) return false;
+  return e.message.from === agent ? !isPerson(e.message.to, me) : e.message.to === agent && !isPerson(e.message.from, me);
+};
 
 /** This agent's say to the person about a task it opened (task.new say): one line of that task's card, not talk. A reply carries its task too,
  * so it has a parent and stays talk. */
-const cardSay = (e: TimelineEntry | TurnRecord, agent: string, me: string) =>
-  e.kind === 'message' &&
-  e.message.kind === 'say' &&
-  e.message.from === agent &&
-  isPerson(e.message.to, me) &&
-  e.message.parent === null &&
-  e.message.tasks.length === 1;
+const cardSay = (e: TimelineEntry | TurnRecord, agent: string, me: string) => {
+  if (e.kind !== 'message' || e.message.kind !== 'say') return false;
+  const m = e.message;
+  return m.from === agent && isPerson(m.to, me) && m.parent === null && m.tasks.length === 1;
+};
 
 /** Whether a notice says a task was handed on, or made and given. */
 const noticeKind = (body: string) => (/^T\d+\s+handed\b/i.test(body) ? 'handoff' : 'add');

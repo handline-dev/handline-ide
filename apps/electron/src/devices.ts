@@ -36,6 +36,7 @@ export interface DeviceInfo {
   name: string;
 }
 type Failure = Fail<'bad_request' | 'unavailable'>;
+const unit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 const ID = /^[A-Za-z0-9][\w.:-]{0,79}$/; // a serial or a UDID: never starts with a dash, which a command would read as an option
 const IDB_HOW = 'Taps and typing on an iOS simulator need idb: brew install facebook/fb/idb-companion && pip3 install fb-idb';
 
@@ -174,7 +175,7 @@ export class Devices {
     const a = arg as Record<string, unknown> | null;
     const x = a?.[kx];
     const y = a?.[ky];
-    return typeof x === 'number' && typeof y === 'number' && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+    return unit(x) && unit(y) ? { x, y } : null;
   }
 
   /** Runs an action on the picked device: Android through adb in pixels of the last picture, iOS through idb in the simulator's points. */

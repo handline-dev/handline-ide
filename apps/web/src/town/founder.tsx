@@ -1,3 +1,4 @@
+import { chorded } from '@handline/app-core';
 // The founder, in the look picked for it (look.ts): standing, left foot and right foot, facing down, up and left (right is left mirrored). In the city and in
 // an office it walks where a click sends it, or where the arrow keys (or WASD) push it, running while Shift is held; whatever of the
 // room stands nearer hides it, as it hides the seated people. Its place lives outside React: only what draws it, or picks something
@@ -249,7 +250,7 @@ function walkerOf() {
   const listen = () => {
     const down = (e: KeyboardEvent) => {
       s.running = e.shiftKey;
-      if (!KEYS[e.code] || !s.ground || notMine(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!KEYS[e.code] || !s.ground || notMine(e.target) || chorded(e)) return;
       // A repeat walks nobody on, but it must not scroll the page either.
       e.preventDefault();
       if (e.repeat) return;

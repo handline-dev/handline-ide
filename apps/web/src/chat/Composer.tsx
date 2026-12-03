@@ -92,7 +92,8 @@ export function Composer({
   const body = draft.trim();
   // A message goes once every image in it is up and nothing is held back; one with images may go without text. A command needs one.
   const ready = !locked && !baking && (bash ? body.slice(1).trim() : body || attach.ids.length > 0 || marked.length > 0) && attach.sendable;
-  const empty = !bash && !locked && !body && !attach.ids.length && !marked.length && attach.sendable ? onEmpty : undefined;
+  const nothing = !body && !attach.ids.length && !marked.length;
+  const empty = !bash && !locked && nothing && attach.sendable ? onEmpty : undefined;
   const label = bash ? undefined : (empty?.label ?? sendLabel);
   const submit = () => {
     if (suggest.command(draft)) return;

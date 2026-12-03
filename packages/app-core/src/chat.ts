@@ -14,6 +14,10 @@ const isToolStep = (i: TranscriptItem) =>
   i.kind === 'tool' || i.kind === 'thinking' || (i.kind === 'prompt' && i.prompt?.kind === 'permission');
 
 /** Everything on screen for one agent, oldest first: the messages its chat lists (the daemon decides which) and the agent's transcript by time. No tool line is shown unless `steps`: it stays on the Activity tab. */
+/** A task event of another agent's, not an unblock: the task's own card says it. */
+const othersTaskEvent = (ev: NonNullable<TranscriptItem['task_event']>, agent: string) =>
+  ev.event !== 'unblocked' && ev.who !== agent && ev.who !== 'human';
+
 export function timeline(
   messages: ChatMessage[],
   items: TranscriptItem[],
@@ -26,13 +30,7 @@ export function timeline(
     // A task card sits in the chat of the agent that made the change, or of the founder acting for it (`human`).
     // An unblocked card is the exception: its `who` closed the blocker, and it belongs to the agent the task starts for.
     ...items
-      .filter(
-        (i) =>
-          !(
-            (!steps && isToolStep(i)) ||
-            (agent && i.task_event && i.task_event.event !== 'unblocked' && i.task_event.who !== agent && i.task_event.who !== 'human')
-          ),
-      )
+      .filter((i) => !((!steps && isToolStep(i)) || (agent && i.task_event && othersTaskEvent(i.task_event, agent))))
       .map((i): TimelineEntry => ({ kind: 'item', at: i.at, id: i.id, item: i })),
     ...asked.map((p): TimelineEntry => ({ kind: 'proposal', at: p.created, id: p.id, proposal: p })),
   ];
@@ -54,8 +52,8 @@ export function timeline(
     const prev = all.at(-1);
     // A restart after a new conversation is its own event; a resume that failed into a fresh start is one.
     const restartAfterNew = prev?.kind === 'item' && e.kind === 'item' && !prev.item.session?.resumed && e.item.session?.resumed;
-    if (prev?.kind === 'item' && e.kind === 'item' && prev.item.kind === 'session' && e.item.kind === 'session' && !restartAfterNew)
-      all[all.length - 1] = mergeSessions(prev, e);
+    const sessions = prev?.kind === 'item' && e.kind === 'item' && prev.item.kind === 'session' && e.item.kind === 'session';
+    if (sessions && !restartAfterNew) all[all.length - 1] = mergeSessions(prev, e);
     else all.push(e);
     return all;
   }, []);

@@ -1,6 +1,6 @@
 // What the pane does with xterm that does not need a DOM: the stream events, the safety handlers for foreign bytes, the size rules.
 // It works on the small surface `Terminal` and `@xterm/headless` share, so the same code runs in the browser and in Node tests.
-import { letterOf } from '@handline/app-core';
+import { letterOf, onlyMods } from '@handline/app-core';
 import type { ByteEvent, ByteTerminalView, Notifications } from '@handline/client';
 
 export interface Disposable {
@@ -114,15 +114,16 @@ export function gridToSend(
   now: { cols: number; rows: number },
   min?: { cols: number; rows: number },
 ) {
-  if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows) || proposed.cols < 1 || proposed.rows < 1)
-    return null;
+  if (!proposed || !countable(proposed.cols) || !countable(proposed.rows)) return null;
   const g = clampGrid(proposed.cols, proposed.rows, min);
   return g.cols === now.cols && g.rows === now.rows ? null : g;
 }
 
+const countable = (n: number) => Number.isFinite(n) && n >= 1;
+
 /** The one key the app keeps while a terminal has focus: it hands the keyboard back to the app (Ctrl+Shift+E). */
 export const isEscapeChord = (e: Pick<KeyboardEvent, 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey' | 'key'> & { code?: string }): boolean =>
-  e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && letterOf(e) === 'e';
+  onlyMods(e, { ctrl: true, shift: true }) && letterOf(e) === 'e';
 
 /** The tooltip of a marker: what the daemon typed, or who did what to the input. */
 export function markerLabel(m: Notifications['marker']): string {

@@ -6,6 +6,8 @@ export type Rect = { x0: number; z0: number; x1: number; z1: number };
 /** `shut`, on a floor of squares: for each square, whether a wall runs along its right edge and along its bottom edge (two flags a
  *  square), which nobody walks across. */
 export type Floor = { cols: number; rows: number; cell: number; free: Uint8Array; shut?: Uint8Array };
+/** Whether a square is on the floor's grid. */
+export const onFloor = (f: Floor, c: number, r: number) => c >= 0 && r >= 0 && c < f.cols && r < f.rows;
 export type Spot = [number, number];
 
 /** `cell`: the grid's step; `body`: how far the body keeps from anything; `top`: what is blocked along the top edge (an office's
@@ -86,7 +88,7 @@ export function nearestFree(f: Floor, at: Spot): Spot | null {
     let best: [number, number, number] | null = null;
     for (let r = r0 - k; r <= r0 + k; r++) {
       for (let c = c0 - k; c <= c0 + k; c++) {
-        if (Math.max(Math.abs(r - r0), Math.abs(c - c0)) !== k || c < 0 || r < 0 || c >= f.cols || r >= f.rows) continue;
+        if (Math.max(Math.abs(r - r0), Math.abs(c - c0)) !== k || !onFloor(f, c, r)) continue;
         if (!f.free[r * f.cols + c]) continue;
         const d = (c - c0) ** 2 + (r - r0) ** 2;
         if (!best || d < best[2]) best = [c, r, d];
@@ -229,12 +231,11 @@ export function step(f: Floor, at: Spot, [dx, dz]: Spot, dist: number): Spot {
 /** The middle of the `tile`-wide square (on a grid from the floor's corner) that `at` is in. */
 export const tileMiddle = (tile: number, [x, z]: Spot): Spot => [(Math.floor(x / tile) + 0.5) * tile, (Math.floor(z / tile) + 0.5) * tile];
 /** Whether a square's middle is free floor. */
-const tileFree = (f: Floor, tile: number, [c, r]: [number, number]) =>
-  c >= 0 &&
-  r >= 0 &&
-  (c + 0.5) * tile < f.cols * f.cell &&
-  (r + 0.5) * tile < f.rows * f.cell &&
-  freeAt(f, [(c + 0.5) * tile, (r + 0.5) * tile]);
+const tileFree = (f: Floor, tile: number, [c, r]: [number, number]) => {
+  const [x, z] = [(c + 0.5) * tile, (r + 0.5) * tile];
+  const inside = x < f.cols * f.cell && z < f.rows * f.cell;
+  return c >= 0 && r >= 0 && inside && freeAt(f, [x, z]);
+};
 
 /** The free square nearest to `at`, its middle; null when there is none. */
 export function nearestTile(f: Floor, tile: number, at: Spot): Spot | null {
