@@ -258,6 +258,9 @@ export const patches: Record<string, Patch> = {
   ...settings,
   // A machine default changes every workspace's rules in force, so every workspace's entry is read again.
   'workspace.rule.set': { touches: (d) => [qk.allRules(d)] },
+  // A secret's value is never cached or shown: its list is read again for the name and the time.
+  'secret.set': { touches: (d) => [qk.resource(d, 'secrets.list')] },
+  'secret.remove': { touches: (d) => [qk.resource(d, 'secrets.list')] },
   // Lessons and review records have no feed: the agent page reads them again; a level shows in agents.list too.
   'agent.context.set': { touches: (d) => [qk.allContexts(d)] },
   'agent.memory.remove': { touches: (d) => [qk.allMemory(d)] },

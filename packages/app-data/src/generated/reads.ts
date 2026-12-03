@@ -13,6 +13,7 @@ export const reads = {
   "connection.addresses": { resource: "addresses" },
   "settings.get": { resource: "settings" },
   "settings.list": { resource: "settings_list" },
+  "secrets.list": { resource: "secrets_list" },
   "screen.history": { resource: "screen-history" },
   "accounts.list": { resource: "accounts", feed: "accounts" },
   "stats.get": { resource: "stats" },

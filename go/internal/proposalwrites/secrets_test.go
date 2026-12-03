@@ -1,0 +1,90 @@
+package proposalwrites
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/handline/handline/go/kit/secrets"
+)
+
+func TestASecretIsTheFoundersToSetAndItsValueIsInNoReplyEventOrRow(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	r := newRig(t)
+	const value = "sk-value-never-shown"
+	if m := r.callAs("alice", "secret.set", fmt.Sprintf(`{"name":"TOKEN","value":%q,"request_id":"x0"}`, value)); m["error"] == nil {
+		t.Fatalf("an agent set a secret: %v", m)
+	}
+	var replies []string
+	for i, p := range []string{`"name":"TOKEN"`, `"name":"TOKEN","agent":"bob"`} {
+		m := r.call("secret.set", fmt.Sprintf(`{%s,"value":%q,"request_id":"s%d"}`, p, value, i))
+		accepted(t, m)
+		b, _ := json.Marshal(m)
+		replies = append(replies, string(b))
+	}
+	if m := r.call("secret.set", `{"name":"HANDLINE_AGENT","value":"x","request_id":"s9"}`); m["error"] == nil {
+		t.Fatalf("Handline's own name kept: %v", m)
+	}
+	for _, as := range []string{"alice", "bob"} {
+		m := r.callAs(as, "secrets.list", fmt.Sprintf(`{"agent":%q}`, as))
+		b, _ := json.Marshal(m)
+		replies = append(replies, string(b))
+		list, _ := m["result"].(map[string]any)["secrets"].([]any)
+		if len(list) != 1 {
+			t.Fatalf("%s's list: %v", as, m)
+		}
+		want := map[string]string{"alice": "cluster", "bob": "agent"}[as]
+		if e := list[0].(map[string]any); e["name"] != "TOKEN" || e["scope"] != want || e["set_at"] == "" {
+			t.Fatalf("%s's entry: %v", as, e)
+		}
+	}
+	for _, rep := range replies {
+		if strings.Contains(rep, value) {
+			t.Fatalf("a reply shows the value: %s", rep)
+		}
+	}
+	rows, err := r.db.Query("SELECT name FROM sqlite_master WHERE type = 'table'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tables []string
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		tables = append(tables, n)
+	}
+	rows.Close()
+	for _, tb := range tables {
+		cols, err := r.db.Query(fmt.Sprintf("SELECT * FROM %q", tb))
+		if err != nil {
+			continue
+		}
+		names, _ := cols.Columns()
+		for cols.Next() {
+			vals := make([]any, len(names))
+			ptrs := make([]any, len(names))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			cols.Scan(ptrs...)
+			var text strings.Builder
+			for _, v := range vals {
+				if b, ok := v.([]byte); ok {
+					v = string(b)
+				}
+				fmt.Fprint(&text, v, " ")
+			}
+			if strings.Contains(text.String(), value) {
+				cols.Close()
+				t.Fatalf("table %s keeps the value", tb)
+			}
+		}
+		cols.Close()
+	}
+	accepted(t, r.call("secret.remove", `{"name":"TOKEN","agent":"bob","request_id":"r1"}`))
+	if v, _ := secrets.New(r.home).Values(r.who("bob"), ""); v["TOKEN"] != value {
+		t.Fatalf("after the agent's goes, the cluster's: %v", v)
+	}
+}

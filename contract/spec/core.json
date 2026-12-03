@@ -109,6 +109,7 @@
   "hl settings": "settings.list",
   "hl settings set": "setting.set",
   "hl settings reset": "setting.set",
+  "hl secrets": "secrets.list",
   "hl agent move": "agent.move",
   "hl close": "session.stop",
   "hl restart": "session.restart",
@@ -6827,6 +6828,238 @@
    ],
    "x-callers": [
     "agent",
+    "owner"
+   ]
+  },
+  {
+   "name": "secrets.list",
+   "summary": "The founder's secrets by name, never a value: with agent, those its sessions are given (the narrowest of the cluster, its workspace and the agent for each name); with workspace, the workspace's and the cluster's; with neither, every one kept.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who",
+      "description": "An agent's own."
+     }
+    },
+    {
+     "name": "workspace",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A workspace's own, by its name."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "secrets": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "description": "The environment variable a session gets it as."
+         },
+         "scope": {
+          "type": "string",
+          "enum": [
+           "cluster",
+           "workspace",
+           "agent"
+          ]
+         },
+         "target": {
+          "type": "string",
+          "description": "The agent's key or the workspace's name; empty for the cluster."
+         },
+         "set_at": {
+          "$ref": "#/components/schemas/Timestamp"
+         }
+        },
+        "required": [
+         "name",
+         "scope",
+         "target",
+         "set_at"
+        ]
+       }
+      }
+     },
+     "required": [
+      "secrets"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "secrets_list",
+    "feed": null
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-callers": [
+    "agent",
+    "owner"
+   ],
+   "description": "A secret is put in only through the app (secret.set): an agent lists the names, and asks the founder for one it lacks."
+  },
+  {
+   "name": "secret.set",
+   "summary": "Keep a secret the founder put in: the cluster's with no scope named, a workspace's or an agent's. One of the same name and scope is replaced. Each session launched after it gets it in its environment, unless Handline sets that variable itself; one running gets it at its next start.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "name",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The environment variable: letters, digits and _, not starting with a digit; HANDLINE_* is Handline's own."
+     }
+    },
+    {
+     "name": "value",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "Not empty. Kept only in the protected store's secrets folder, which no session may read; never in a reply, log, event or database row."
+     }
+    },
+    {
+     "name": "agent",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who",
+      "description": "An agent's own."
+     }
+    },
+    {
+     "name": "workspace",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A workspace's own, by its name."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "save secret"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "x-callers": [
+    "owner"
+   ],
+   "description": "The write keeps no reply for a retry: a retry sets it again."
+  },
+  {
+   "name": "secret.remove",
+   "summary": "Delete a secret at its scope; none there is no error. A session launched after it no longer gets it (or gets a wider scope's of the same name).",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "name",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The environment variable: letters, digits and _, not starting with a digit; HANDLINE_* is Handline's own."
+     }
+    },
+    {
+     "name": "agent",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who",
+      "description": "An agent's own."
+     }
+    },
+    {
+     "name": "workspace",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A workspace's own, by its name."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "remove secret"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "role"
+   ],
+   "x-callers": [
     "owner"
    ]
   },

@@ -1,25 +1,41 @@
 package lifecycle
 
 import (
+	"maps"
+	"strconv"
+
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/secrets"
 )
 
-// personEnv adds the variables a person set for agent (team.AgentEnv) to env, the session's. A variable Handline set itself (it differs
-// from the caller's, from) stays Handline's.
-func (l *Launcher) personEnv(agent string, from, env map[string]string) error {
+// personEnv is the caller's environment, from, with the variables a person set for agent (team.AgentEnv) and then the founder's secrets
+// in force for it over it: what the session's environment is built from, so every variable Handline sets after stays Handline's.
+func (l *Launcher) personEnv(agent string, from map[string]string) (map[string]string, error) {
 	key, err := paths.AgentKeyIn(l.Q, agent)
 	if err != nil || key == "" {
-		return err
+		return from, err
 	}
-	vars, err := team.AgentEnv(l.Q, key)
+	layers, err := team.EnvLayers(l.Q, key)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for k, v := range vars {
-		if env[k] == from[k] {
-			env[k] = v
-		}
+	ws := ""
+	if id, ok, err := team.AgentWorkspace(l.Q, key); err != nil {
+		return nil, err
+	} else if ok {
+		ws = strconv.FormatInt(id, 10)
 	}
-	return nil
+	kept, err := secrets.New(l.Home).Values(key, ws)
+	if err != nil {
+		return nil, err
+	}
+	out := maps.Clone(from)
+	if out == nil {
+		out = map[string]string{}
+	}
+	for _, m := range append(layers, kept) {
+		maps.Copy(out, m)
+	}
+	return out, nil
 }
