@@ -11,6 +11,7 @@ var usages = map[string][2]string{
 	"desk":     {`hl desk list [<repo>]   |   hl desk pin <desk> <agent|founder>   |   hl desk unpin <desk>`, `hl desk pin lead-3f9a2c founder`},
 	"lesson":   {`hl lesson add "<what to do differently>" --task T<n> [--about founder --said <comment|msg>]   |   hl lesson merge <id> <id>... "<one lesson for them>" [--about founder --said <comment|msg>]   |   hl lesson list [<agent>|founder]`, `hl lesson add "show the screen in both themes" --task T12`}, // local-ref-ok: the usage example
 	"prefs":    {`hl prefs [agent]`, `hl prefs ui`},
+	"settings": {`hl settings [list] [--changed]   |   hl settings set <key> <value> [--comment <id>]   |   hl settings reset <key>; each with at most one of --agent <name>, --workspace <name>, --device <node id> (none: the cluster)`, `hl settings set effort high --agent ui`},
 	"team":     {`hl team [--agent <name>]`, `hl team`},
 	"agent":    {`hl agent <name|workspace/name>`, `hl agent ui-2`},
 	"browser": {`hl browser <verb>, a target being a ref from read --tree (e12) or a CSS selector:
@@ -75,7 +76,7 @@ var usages = map[string][2]string{
 	"task note":        {`hl task note T<n> "<text>"`, `hl task note T12 "the phone needs it too"`},
 	"task queue":       {`hl task queue T<n> [T<m> ...]`, `hl task queue T12`},
 	"task draft":       {`hl task draft T<n> [T<m> ...]`, `hl task draft T12`},
-	"task plan":        {`hl task plan T<n> (--file PATH | --ok | --not-ok)`, `hl task plan T12 --file plan.md`},                                                                               // local-ref-ok: the usage example
+	"task plan":        {`hl task plan T<n> (--file PATH | --ok | --not-ok)`, `hl task plan T12 --file plan.md`},                                                             // local-ref-ok: the usage example
 	"task ok":          {`hl task ok T<n> --comment <id> (on a Ready task you finished: records the founder's approval from their comment)`, `hl task ok T12 --comment 345`}, // local-ref-ok: the usage example
 	"task merge":       {`hl task merge T<n> T<m> [...]`, `hl task merge T12 T13`},
 	"hook":             {`hl hook <event>`, `hl hook Stop`},

@@ -240,7 +240,7 @@ export type OperationStarted = Accepted & {
   operation: string;
 };
 
-/** An agent's settings, every value a string, as `hl propose settings <agent> key=value` writes it. Keys an agent may change on itself: model, effort, context_k, handoff_note. Every other key is the founder's: an agent asks for it with `hl propose settings` (proposal.propose kind settings). */
+/** An agent's settings, every value a string, as `hl propose settings <agent> key=value` writes it. An agent changes any of them except a change that widens an agent's power (settings.list's widens), which is the founder's: an agent asks for it with `hl propose settings` (proposal.propose kind settings). */
 export type AgentSettingValues = {
   model?: string;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
@@ -411,6 +411,8 @@ export interface AgentsMethods {
   agent: Who;
   values: AgentSettingValues;
   speaker?: string;
+  /** The founder's comment that orders a widening change, on a task the caller holds (setting.set's comment). */
+  comment?: number;
   request_id: RequestId;
 }; result: Accepted };
   "agent.move": { params: {

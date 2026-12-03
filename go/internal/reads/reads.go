@@ -154,6 +154,8 @@ func Register(s *rpc.Server, env Env) {
 	s.Register("events.feed", rpc.Method{Handler: e.eventsFeed, Read: true})
 	s.Register("prompt.list", rpc.Method{Handler: e.promptList, Read: true})
 	s.Register("settings.get", rpc.Method{Verbatim: true, Handler: e.settingsGet, Read: true})
+	s.Register("settings.list", rpc.Method{Handler: e.settingsList, Read: true})
+	s.Register("spend.week", rpc.Method{Handler: e.spendWeek, Read: true})
 	s.Register("inbox.get", rpc.Method{Handler: e.inboxGet, Waits: true})
 	s.Register("request.read", rpc.Method{Handler: e.requestRead, Waits: true})
 	s.Register("chat.messages", rpc.Method{Handler: e.chatMessages, Read: true})

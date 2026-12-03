@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
@@ -39,6 +40,10 @@ type Env struct {
 	Wait time.Duration
 	// Runs opens a run proposal's window; nil refuses its apply.
 	Runs Runs
+	// Settings reads settings by the registry, for setting.set and agent.set.
+	Settings settingsreg.Source
+	// ClusterSet is settings.set, which setting.set writes a config.yaml value or an agent's override through; nil refuses those.
+	ClusterSet func(c *rpc.Conn, params map[string]any) (any, error)
 }
 
 func (e *Env) logf(format string, args ...any) {
@@ -47,10 +52,11 @@ func (e *Env) logf(format string, args ...any) {
 	}
 }
 
-// Register adds proposal.decide, agent.set, proposal.withdraw, agent.retire, agent.rename, workspace.set, workspace.delete and workspace.rule.set to the server's table.
+// Register adds proposal.decide, agent.set, setting.set, proposal.withdraw, agent.retire, agent.rename, workspace.set, workspace.delete and workspace.rule.set to the server's table.
 func Register(s *rpc.Server, e *Env) {
 	s.Register("proposal.decide", rpc.Method{Waits: true, Handler: e.decideMethod})
 	s.Register("agent.set", rpc.Method{Handler: e.agentSetMethod})
+	s.Register("setting.set", rpc.Method{Handler: e.settingSetMethod})
 	s.Register("proposal.propose", rpc.Method{Handler: e.proposeMethod})
 	s.Register("proposal.apply_now", rpc.Method{Waits: true, Handler: e.applyNowMethod})
 	s.Register("proposal.withdraw", rpc.Method{Handler: e.withdrawMethod})

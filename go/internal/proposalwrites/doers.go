@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/prefs"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
@@ -374,6 +375,11 @@ func (e *Env) doSettings(p step) (bool, string, error) {
 		if err == nil && key != "" {
 			err = db.SetMeta(p.tx, db.SettingsByMeta(key), p.str("requested_by"))
 		}
+		for _, c := range changes {
+			if err == nil && key != "" {
+				err = settingsreg.Record(p.tx, settingsreg.Agent, key, c.Field, nil, p.str("requested_by"), time.Now().Unix())
+			}
+		}
 		if err != nil {
 			return false, "", err
 		}
@@ -391,12 +397,6 @@ func (p step) notAsShown(changes []team.Change) string {
 		}
 	}
 	return ""
-}
-
-// SetByAgent is an agent's own change of its settings (the legacy agent_set): only its own, only the ordinary ones.
-func (e *Env) SetByAgent(agent string, values map[string]string, speaker string) (bool, string) {
-	r := e.roster()
-	return r.SetByAgent(e.DB, agent, values, speaker, "", idleMinutes, idleClose{e, r})
 }
 
 func contextProblem(texts [][2]string) string {

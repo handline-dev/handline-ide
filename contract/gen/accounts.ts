@@ -350,6 +350,32 @@ export type ExtraUsage = {
   currency: string | null;
 };
 
+/** This week's spend at list price (API-equivalent dollars, not a bill), from Monday 00:00 in the daemon's zone. */
+export type SpendWeek = {
+  /** The week's start, unix seconds. */
+  since: number;
+  /** Every call since then. */
+  usd: number;
+  /** Each model family's part (opus, sonnet, haiku, ...), largest first. */
+  by_model: {
+    model: string;
+    usd: number;
+    /** Of usd, 0 to 1. */
+    share: number;
+  }[];
+  /** Each agent that spent or finished a task this week, largest spend first. */
+  agents: {
+    /** The agent's key. */
+    agent: string;
+    /** Its calls this week. */
+    usd: number;
+    /** Tasks it finished this week. */
+    tasks_done: number;
+    /** The median cost of those tasks, each with its children (the task's whole spend, any week); null with none done. */
+    median_task_usd: unknown;
+  }[];
+};
+
 export interface AccountsMethods {
   "accounts.list": { params: {
   /** Add each account's agents_assigned, agents_running, agents_background and agents_unplaced. Default false. */
@@ -454,6 +480,7 @@ export interface AccountsMethods {
   "stats.get": { params: {
   window: "24h" | "7d";
 }; result: Stats };
+  "spend.week": { params: { [key: string]: unknown }; result: SpendWeek };
   "stats.outlook": { params: {
   /** Headroom: that long back and as long ahead. Cost per day: the last that many days (under 1 day counts as 1). */
   range: "12h" | "24h" | "3d" | "7d" | "14d" | "30d";
@@ -478,15 +505,17 @@ export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; cal
   "account.adopt": { role: "owner", callers: null, write: true, since: 1 },
   "account.remove": { role: "owner", callers: null, write: true, since: 1 },
   "stats.get": { role: "member", callers: null, write: false, since: 1 },
+  "spend.week": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "stats.outlook": { role: "member", callers: null, write: false, since: 1 },
   "stats.retro": { role: "member", callers: null, write: false, since: 1 },
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" | "stats.get" | "stats.outlook" | "stats.retro"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" | "stats.get" | "spend.week" | "stats.outlook" | "stats.retro"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "accounts.list": {"resource": "accounts", "feed": "accounts"},
   "accounts.discover": false,
   "stats.get": {"resource": "stats", "feed": null},
+  "spend.week": {"resource": "spend_week", "feed": null},
   "stats.outlook": {"resource": "outlook", "feed": null},
   "stats.retro": {"resource": "retro", "feed": null},
 };

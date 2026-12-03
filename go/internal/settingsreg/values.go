@@ -1,0 +1,498 @@
+package settingsreg
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strconv"
+
+	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/paths"
+)
+
+// Source reads values: the database, the home, and the cluster's values as settings.get shows them, by config.yaml key.
+type Source struct {
+	DB        *sql.DB
+	Home      string
+	Effective func() map[string]any
+}
+
+// Item is one setting at one scope: the value in force, what it stands at without a value of its own there, who changed it last, and
+// for a cluster value, the agents (a rule: the workspaces) whose own value differs from it.
+type Item struct {
+	Def
+	Scope, Target  string
+	Value, Default any
+	Differs        bool
+	ChangedBy      string
+	ChangedAt      int64
+	Differ         []string
+}
+
+// at is what a read of one scope needs once.
+type at struct {
+	s       Source
+	raw     usage.Config
+	cluster map[string]any
+	roster  *team.Roster
+	changes map[[3]string]change
+	cfgs    map[string]team.Config
+	forms   map[string]team.Settings
+}
+
+type change struct {
+	by string
+	at int64
+}
+
+func (s Source) open() (*at, error) {
+	ch, err := changes(s.DB)
+	if err != nil {
+		return nil, err
+	}
+	return &at{s: s, raw: usage.LoadConfig(s.Home), cluster: s.Effective(), roster: team.NewRoster(s.Home), changes: ch,
+		cfgs: map[string]team.Config{}, forms: map[string]team.Settings{}}, nil
+}
+
+// Target is scope's target named as the reads and writes keep it: an agent's key, a workspace's id as text, a device's node id (this
+// machine's when none is named); "" for the cluster. err is a *NotFound for one that is not there.
+func (s Source) Target(scope, name string) (string, error) {
+	switch scope {
+	case Cluster:
+		return "", nil
+	case Agent:
+		k, err := paths.AgentKeyIn(s.DB, name)
+		if err != nil {
+			return "", err
+		}
+		if k == "" {
+			return "", &NotFound{What: "agent", Name: name}
+		}
+		return k, nil
+	case Workspace:
+		id, ok, err := team.WorkspaceID(s.DB, name)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", &NotFound{What: "workspace", Name: name}
+		}
+		return strconv.FormatInt(id, 10), nil
+	case Device:
+		self := joined.NodeIDOf(s.Home)
+		if name == "" || name == self {
+			return self, nil
+		}
+		var there bool
+		if err := s.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM nodes WHERE id = ?)", name).Scan(&there); err != nil {
+			return "", err
+		}
+		if !there {
+			return "", &NotFound{What: "device", Name: name}
+		}
+		return name, nil
+	}
+	return "", fmt.Errorf("%s is not a scope (cluster, workspace, agent or device)", scope)
+}
+
+// NotFound is a target that is not there.
+type NotFound struct{ What, Name string }
+
+func (e *NotFound) Error() string { return fmt.Sprintf("no such %s: %s", e.What, e.Name) }
+
+// Items is every setting kept at scope for target (from Target), in Defs order.
+func (s Source) Items(scope, target string) ([]Item, error) {
+	a, err := s.open()
+	if err != nil {
+		return nil, err
+	}
+	var out []Item
+	for _, d := range Defs {
+		if !d.Has(scope) {
+			continue
+		}
+		it, err := a.item(d, scope, target)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	if scope == Cluster {
+		if err := a.differs(out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Current is one setting at scope for target, without Differ: what a write judges its change by.
+func (s Source) Current(d Def, scope, target string) (Item, error) {
+	a, err := s.open()
+	if err != nil {
+		return Item{}, err
+	}
+	return a.item(d, scope, target)
+}
+
+// Item is one setting at scope for target, with Differ for the cluster.
+func (s Source) Item(d Def, scope, target string) (Item, error) {
+	a, err := s.open()
+	if err != nil {
+		return Item{}, err
+	}
+	it, err := a.item(d, scope, target)
+	if err != nil || scope != Cluster {
+		return it, err
+	}
+	one := []Item{it}
+	err = a.differs(one)
+	return one[0], err
+}
+
+func (a *at) item(d Def, scope, target string) (Item, error) {
+	it := Item{Def: d, Scope: scope, Target: target}
+	var err error
+	switch scope {
+	case Cluster:
+		err = a.clusterValue(&it)
+	case Agent:
+		err = a.agentValue(&it)
+	case Workspace:
+		err = a.ruleValue(&it)
+	case Device:
+		err = a.deviceValue(&it)
+	}
+	if c, ok := a.changes[[3]string{scope, target, d.Key}]; ok {
+		it.ChangedBy, it.ChangedAt = c.by, c.at
+	}
+	return it, err
+}
+
+func (a *at) clusterValue(it *Item) error {
+	d := it.Def
+	it.Default = d.Default
+	switch d.store {
+	case storeRule:
+		r, own, err := a.rule(team.MachineRules, d.Key)
+		if err != nil {
+			return err
+		}
+		it.Value, it.Differs = r.Value, own
+		if own && it.ChangedBy == "" {
+			it.ChangedBy, it.ChangedAt = r.SetBy, r.SetAt
+		}
+		return nil
+	case storeMeta:
+		it.Value = a.cluster[d.Key]
+		return nil
+	}
+	it.Value = a.cluster[d.ClusterKey()]
+	raw, set := a.raw[d.ClusterKey()]
+	it.Differs = set && (d.Default == nil || !Same(raw, d.Default))
+	return nil
+}
+
+// agentValue is the agent's own value over the cluster's: a config key its row overrides, or a field of its own.
+func (a *at) agentValue(it *Item) error {
+	d := it.Def
+	cfg, err := a.config(it.Target)
+	if err != nil {
+		return err
+	}
+	if d.store == storeConfig {
+		it.Default = a.cluster[d.Key]
+		own, set := cfg[d.Key]
+		it.Value = it.Default
+		if set && own != nil {
+			it.Value, it.Differs = own, !Same(own, it.Default)
+		}
+		return nil
+	}
+	form, err := a.form(it.Target)
+	if err != nil {
+		return err
+	}
+	it.Value = FieldValue(d, form[d.Key])
+	it.Default = d.Default
+	switch d.Key {
+	case "model", "effort":
+		vendor, _, _ := team.Parts(cfg)
+		key := team.DefaultModelKey(vendor)
+		if d.Key == "effort" {
+			key = team.DefaultEffortKey(vendor)
+		}
+		it.Default = a.cluster[key]
+	case "handoff_note":
+		it.Default = a.cluster["handoff_note"]
+		if form[d.Key] == "default" {
+			it.Value = it.Default
+		}
+	case "sandbox":
+		it.Default = a.roster.SandboxOn("", team.Config{})
+	}
+	it.Differs = it.Default != nil && !Same(it.Value, it.Default)
+	return nil
+}
+
+// config is the agent's row, read once per read.
+func (a *at) config(agent string) (team.Config, error) {
+	if c, ok := a.cfgs[agent]; ok {
+		return c, nil
+	}
+	c, err := a.roster.Read(agent)
+	if err == nil {
+		a.cfgs[agent] = c
+	}
+	return c, err
+}
+
+// form is the agent's fields as text, read once per read.
+func (a *at) form(agent string) (team.Settings, error) {
+	if f, ok := a.forms[agent]; ok {
+		return f, nil
+	}
+	f, err := a.roster.SettingsOf(a.s.DB, agent, "", func(int64) string { return "" })
+	if err == nil {
+		a.forms[agent] = f
+	}
+	return f, err
+}
+
+// FieldValue is an agent field's text (team.Settings, agent.set's values) as d's kind.
+func FieldValue(d Def, text string) any {
+	switch d.Kind {
+	case Bool:
+		return text == "on"
+	case Int:
+		n, _ := strconv.ParseInt(text, 10, 64)
+		return n
+	}
+	return text
+}
+
+// FieldText is v, of d's kind, as the agent field's text (agent.set's values).
+func FieldText(d Def, v any) string {
+	switch x := v.(type) {
+	case bool:
+		if x {
+			return "on"
+		}
+		return "off"
+	case string:
+		return x
+	case nil:
+		return ""
+	}
+	if n, ok := asInt(v); ok {
+		return strconv.FormatInt(n, 10)
+	}
+	return fmt.Sprint(v)
+}
+
+func (a *at) rule(ws int64, key string) (team.KeptRule, bool, error) {
+	rules, err := team.KeptRules(a.s.DB, ws)
+	if err != nil {
+		return team.KeptRule{}, false, err
+	}
+	for _, r := range rules {
+		if r.Key == key {
+			return r, ws == team.MachineRules || r.Source == "workspace", nil
+		}
+	}
+	return team.KeptRule{Key: key}, false, nil
+}
+
+func (a *at) ruleValue(it *Item) error {
+	ws, err := strconv.ParseInt(it.Target, 10, 64)
+	if err != nil {
+		return err
+	}
+	machine, _, err := a.rule(team.MachineRules, it.Key)
+	if err != nil {
+		return err
+	}
+	r, own, err := a.rule(ws, it.Key)
+	if err != nil {
+		return err
+	}
+	it.Default, it.Value, it.Differs = machine.Value, r.Value, own
+	if own {
+		it.ChangedBy, it.ChangedAt = r.SetBy, r.SetAt
+	}
+	return nil
+}
+
+func (a *at) deviceValue(it *Item) error {
+	it.Default, it.Value = it.Def.Default, it.Def.Default
+	v, err := DeviceValue(a.s.DB, it.Target, it.Key)
+	if err != nil || v == nil {
+		return err
+	}
+	it.Value, it.Differs = v, !Same(v, it.Default)
+	return nil
+}
+
+// differs fills each cluster item's Differ: the agents whose own value differs, or for a rule the workspaces with their own.
+func (a *at) differs(items []Item) error {
+	agents := paths.ListAgents(a.s.Home)
+	for i := range items {
+		d := items[i].Def
+		switch {
+		case d.store == storeRule:
+			rows, err := a.s.DB.Query("SELECT w.name FROM workspace_settings s JOIN workspaces w ON w.id = s.workspace WHERE s.key = ? ORDER BY w.name", d.Key)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var n string
+				if err := rows.Scan(&n); err != nil {
+					rows.Close()
+					return err
+				}
+				items[i].Differ = append(items[i].Differ, n)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+		case d.Has(Agent):
+			for _, ag := range agents {
+				it, err := a.item(d, Agent, ag)
+				var gone *team.NotRegistered
+				if errors.As(err, &gone) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				if it.Differs {
+					items[i].Differ = append(items[i].Differ, ag)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// Same is whether two values are the same setting value: numbers by value, lists as sets.
+func Same(x, y any) bool {
+	if n, ok := asInt(x); ok {
+		m, ok := asInt(y)
+		return ok && n == m
+	}
+	if l, ok := asList(x); ok {
+		m, ok := asList(y)
+		if !ok {
+			return false
+		}
+		for _, s := range l {
+			if !slices.Contains(m, s) {
+				return false
+			}
+		}
+		for _, s := range m {
+			if !slices.Contains(l, s) {
+				return false
+			}
+		}
+		return true
+	}
+	return reflect.DeepEqual(x, y)
+}
+
+func asInt(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case float64:
+		if n == float64(int64(n)) {
+			return int64(n), true
+		}
+	case json.Number:
+		i, err := n.Int64()
+		return i, err == nil
+	}
+	return 0, false
+}
+
+func asList(v any) ([]string, bool) {
+	switch l := v.(type) {
+	case []string:
+		return l, true
+	case []any:
+		out := make([]string, 0, len(l))
+		for _, x := range l {
+			s, ok := x.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, s)
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// changes is every recorded last change, by scope, target and key.
+func changes(q db.Q) (map[[3]string]change, error) {
+	rows, err := q.Query("SELECT scope, target, key, changed_by, changed_at FROM setting_changes")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[[3]string]change{}
+	for rows.Next() {
+		var k [3]string
+		var c change
+		if err := rows.Scan(&k[0], &k[1], &k[2], &c.by, &c.at); err != nil {
+			return nil, err
+		}
+		out[k] = c
+	}
+	return out, rows.Err()
+}
+
+// Record keeps who changed key at scope and target, and when; value is the device value it sets (nil back to the default), kept only
+// for a device setting, the one scope whose value lives here.
+func Record(q db.Q, scope, target, key string, value any, by string, now int64) error {
+	var raw sql.NullString
+	if scope == Device && value != nil {
+		b, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		raw = sql.NullString{String: string(b), Valid: true}
+	}
+	_, err := q.Exec("INSERT INTO setting_changes(scope, target, key, value, changed_by, changed_at) VALUES(?, ?, ?, ?, ?, ?) "+
+		"ON CONFLICT(scope, target, key) DO UPDATE SET value = excluded.value, changed_by = excluded.changed_by, changed_at = excluded.changed_at",
+		scope, target, key, raw, by, now)
+	return err
+}
+
+// DeviceValue is a device's own value of key, nil when it has none.
+func DeviceValue(q db.Q, device, key string) (any, error) {
+	var raw sql.NullString
+	err := q.QueryRow("SELECT value FROM setting_changes WHERE scope = ? AND target = ? AND key = ?", Device, device, key).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !raw.Valid {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var v any
+	if err := json.Unmarshal([]byte(raw.String), &v); err != nil {
+		return nil, nil
+	}
+	if n, ok := asInt(v); ok {
+		return n, nil
+	}
+	return v, nil
+}

@@ -739,10 +739,18 @@ func (d *Daemon) teller() taskwrites.Teller {
 	return nil
 }
 
+// adminEnv is what the founder's configuration writes run on.
+func (d *Daemon) adminEnv() *adminwrites.Env {
+	return &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, Changed: d.accountAdded,
+		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
+}
+
 // proposalEnv is what proposal.decide runs on: the telling layer for the proposer, and the process table when the Env has an observer.
 func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	env := d.env()
-	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: (&reads.Env{DB: d.db, Home: d.cfg.Home}).ProposalView}
+	rd := &reads.Env{DB: d.db, Home: d.cfg.Home}
+	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: rd.ProposalView,
+		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}
@@ -816,8 +824,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			}, typing.AddDir)
 		},
 		func(s *rpc.Server) {
-			adminwrites.Register(s, &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, Changed: d.accountAdded,
-				NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()})
+			adminwrites.Register(s, d.adminEnv())
 		},
 		func(s *rpc.Server) {
 			store := attachments.New(d.cfg.Home)

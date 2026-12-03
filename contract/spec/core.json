@@ -62,7 +62,8 @@
   "lease_ceiling": "lease.take: no lease came free in 30 minutes for a call held open (a shell with no current task); nothing ran.",
   "lease_order": "lease.take: no lease is free, and the agent holds a hold, or the calling process runs under a lease of a kind after the asked one in the order port, then the shared runs by name; nothing waits and nothing ran.",
   "lease_wait": "lease.take: no lease is free, so the agent's current task now waits on a gate task for one and comes back by itself when a lease is reserved for it; hl use exits 75 and nothing ran.",
-  "not_git": "The folder is in no git checkout: a workspace's folder is one. The owner makes it one (folder.init) or chooses another folder."
+  "not_git": "The folder is in no git checkout: a workspace's folder is one. The owner makes it one (folder.init) or chooses another folder.",
+  "founder": "A change that widens an agent's power (a setting's `widens` direction), asked by an agent with no comment of the founder's that orders it."
  },
  "x-app": {
   "rule": "Every read has x-app-cache and every write x-app-write; false: the app does not cache that read or make that write. contract/generate.py fails a method with neither.",
@@ -105,6 +106,9 @@
   "hl say": "say",
   "hl hook": "hook.record",
   "hl agent set": "agent.set",
+  "hl settings": "settings.list",
+  "hl settings set": "setting.set",
+  "hl settings reset": "setting.set",
   "hl agent move": "agent.move",
   "hl close": "session.stop",
   "hl restart": "session.restart",
@@ -4228,6 +4232,148 @@
       "description": "A comment: its author. A message: who sent it."
      }
     }
+   },
+   "SettingItem": {
+    "type": "object",
+    "description": "One setting at one scope, as the registry lists it: what it is, its value in force, its default there, and its last change.",
+    "properties": {
+     "key": {
+      "type": "string",
+      "description": "The setting's name, as setting.set takes it."
+     },
+     "label": {
+      "type": "string",
+      "description": "The setting's name for a person."
+     },
+     "group": {
+      "type": "string",
+      "description": "The heading it is listed under."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "bool",
+       "int",
+       "choice",
+       "text",
+       "list"
+      ]
+     },
+     "scopes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "cluster",
+        "workspace",
+        "agent",
+        "device"
+       ]
+      },
+      "description": "Every scope the setting is kept at."
+     },
+     "choices": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Kind choice: the values it takes, weakest first where widens is raise."
+     },
+     "min": {
+      "type": "integer",
+      "description": "Kind int: the least value."
+     },
+     "max": {
+      "type": "integer",
+      "description": "Kind int: the greatest value; absent for no bound."
+     },
+     "widens": {
+      "type": "string",
+      "enum": [
+       "off",
+       "raise",
+       "add",
+       "remove",
+       "any"
+      ],
+      "description": "The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), raise (up choices, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make."
+     },
+     "value": {
+      "description": "The value in force at this scope: its own, or what it follows."
+     },
+     "default": {
+      "description": "What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster or a device the built-in; null for none (a value that follows another setting)."
+     },
+     "differs": {
+      "type": "boolean",
+      "description": "It has a value of its own here that is not the default: Changed, which Reset undoes."
+     },
+     "changed_by": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Who changed it last at this scope (an agent's or person's key); null when no change is recorded."
+     },
+     "changed_at": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "When, unix seconds; null with changed_by."
+     },
+     "differ": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "For a cluster value of a setting an agent or a workspace also keeps: the agents' keys (a rule: the workspaces' names) whose own value differs. Absent otherwise."
+     }
+    },
+    "required": [
+     "key",
+     "label",
+     "group",
+     "kind",
+     "scopes",
+     "value",
+     "default",
+     "differs",
+     "changed_by",
+     "changed_at"
+    ],
+    "additionalProperties": false
+   },
+   "SettingsList": {
+    "type": "object",
+    "description": "Every setting kept at one scope, in the order screens list them.",
+    "properties": {
+     "scope": {
+      "type": "string",
+      "enum": [
+       "cluster",
+       "workspace",
+       "agent",
+       "device"
+      ]
+     },
+     "target": {
+      "type": "string",
+      "description": "The agent's key, the workspace's id, the device's node id; empty for the cluster."
+     },
+     "settings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/SettingItem"
+      }
+     }
+    },
+    "required": [
+     "scope",
+     "target",
+     "settings"
+    ],
+    "additionalProperties": false
    }
   },
   "errors": {
@@ -6476,6 +6622,161 @@
     {
      "$ref": "#/components/errors/bad_request"
     }
+   ]
+  },
+  {
+   "name": "settings.list",
+   "summary": "Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. Name at most one of agent, workspace and device; two is bad_request.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "agent",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who",
+      "description": "An agent's own values."
+     }
+    },
+    {
+     "name": "workspace",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A workspace's own values, by its name: its kept rules."
+     }
+    },
+    {
+     "name": "device",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A device's own values, by its node id; empty is this machine."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/SettingsList"
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "settings_list",
+    "feed": null
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-callers": [
+    "agent",
+    "owner"
+   ]
+  },
+  {
+   "name": "setting.set",
+   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with hl propose settings (an agent's field) or hl propose rules (a rule). The founder changes any. Each value is checked as the write that keeps it checks it (settings.set, agent.set, workspace.rule.set); a refusal there is passed on.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "key",
+     "required": true,
+     "schema": {
+      "type": "string"
+     }
+    },
+    {
+     "name": "agent",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who",
+      "description": "An agent's own values."
+     }
+    },
+    {
+     "name": "workspace",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A workspace's own values, by its name: its kept rules."
+     }
+    },
+    {
+     "name": "device",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A device's own values, by its node id; empty is this machine."
+     }
+    },
+    {
+     "name": "value",
+     "required": false,
+     "schema": {
+      "description": "The new value, of the setting's kind. Required unless reset."
+     }
+    },
+    {
+     "name": "reset",
+     "required": false,
+     "schema": {
+      "type": "boolean",
+      "description": "Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request)."
+     }
+    },
+    {
+     "name": "comment",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The founder's comment that orders this change, on a task the caller holds: their OK for a widening change."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "authored",
+    "label": "save setting"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    }
+   ],
+   "x-gates": [
+    "founder"
+   ],
+   "x-callers": [
+    "agent",
+    "owner"
    ]
   },
   {
