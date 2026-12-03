@@ -37,6 +37,11 @@ export function MoveSteps({ agent }: { agent: string }) {
   if (!s || !m) return null;
   const took = <span className="shrink-0 tabular-nums">· {stepWaited(s.since, tick)}</span>;
   const now = m.steps[m.at];
+  const moveAgentNow = () =>
+    moveNow.mutate(
+      { agent, request_id: uuid() },
+      { onError: (e) => toast(`Did not move now: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' }) },
+    );
   return (
     <span role="status" className="@container flex min-w-0 flex-1 items-center gap-2 text-xs text-muted">
       <span className="shrink-0 font-medium text-fg">{m.title}</span>
@@ -67,12 +72,7 @@ export function MoveSteps({ agent }: { agent: string }) {
           type="button"
           className="shrink-0 rounded px-1 font-medium text-accent hover:bg-hover disabled:opacity-50"
           disabled={moveNow.isPending}
-          onClick={() =>
-            moveNow.mutate(
-              { agent, request_id: uuid() },
-              { onError: (e) => toast(`Did not move now: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' }) },
-            )
-          }
+          onClick={moveAgentNow}
         >
           Move now
         </button>

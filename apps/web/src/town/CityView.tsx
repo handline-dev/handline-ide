@@ -3,7 +3,7 @@
 // up into it does; a click on the street walks there; a double click, or any click with the whole town in view, stands it at the door
 // at once. The founder steps back out of the door it went in by. The building site opens the form that adds a workspace; the town's own
 // places (places.ts) open Settings, Usage, the mail, the queue, the notice board or Help, and one waiting in the queue what it waits for.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { afterModals } from '#src/ui/backCloses.ts';
@@ -175,6 +175,10 @@ export function CityView({
   };
   const places = [...drawn.doors, ...drawn.stops];
   const hq = drawn.doors.find((d) => d.key === HQ);
+  const walkToFloor = (e: MouseEvent<SVGRectElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    founder.go(walk.toFloor((e.clientX - r.left) / scale, (e.clientY - r.top) / scale));
+  };
   return (
     <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden">
       <Placed camera={camera}>
@@ -208,15 +212,7 @@ export function CityView({
           role="img"
           aria-label="Your team as a city"
         >
-          <rect
-            width={drawn.w}
-            height={drawn.h}
-            fill="transparent"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              founder.go(walk.toFloor((e.clientX - r.left) / scale, (e.clientY - r.top) / scale));
-            }}
-          />
+          <rect width={drawn.w} height={drawn.h} fill="transparent" onClick={walkToFloor} />
           <Signs
             doors={places}
             signs={{ ...signs, ...townPlaces.signs, [SITE]: SITE_SIGN }}

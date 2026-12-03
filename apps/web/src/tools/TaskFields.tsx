@@ -4,7 +4,7 @@ import type { TaskDetail } from '@handline/client';
 import { useAgents, useNameOf, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { ChevronDown, Flag, Timer, User } from 'lucide-react';
-import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactElement, type ReactNode, type SubmitEvent } from 'react';
 import { Input } from '#src/ui/Field.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { ClockBar, LeftWords, WholeTime, useLeft } from '#src/tools/TaskClock.tsx';
@@ -120,6 +120,15 @@ function TimeBox({ t, open }: { t: TaskDetail; open: boolean }) {
       { onError: (e) => toast(`Time box did not change: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' }) },
     );
   };
+  const toggleEditor = (o: boolean) => {
+    setShown(o);
+    if (o) setTyped(value ?? '');
+    if (!o) setCustom(false);
+  };
+  const saveValue = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (ok) save(typed.trim());
+  };
   return (
     <>
       <Label icon={<Timer size={14} />}>Time box</Label>
@@ -127,22 +136,8 @@ function TimeBox({ t, open }: { t: TaskDetail; open: boolean }) {
         <span className="flex items-center gap-1 whitespace-nowrap">
           {clockNow && <LeftWords left={clockNow.left} />}
           {open ? (
-            <Popover
-              open={shown}
-              onOpenChange={(o) => {
-                setShown(o);
-                if (o) setTyped(value ?? '');
-                if (!o) setCustom(false);
-              }}
-              trigger={<ValueButton>{value ?? 'None'}</ValueButton>}
-            >
-              <form
-                className="flex w-52 flex-col gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (ok) save(typed.trim());
-                }}
-              >
+            <Popover open={shown} onOpenChange={toggleEditor} trigger={<ValueButton>{value ?? 'None'}</ValueButton>}>
+              <form className="flex w-52 flex-col gap-2" onSubmit={saveValue}>
                 <div className="flex flex-wrap gap-1">
                   {TIME_BOXES.map((b) => (
                     <button

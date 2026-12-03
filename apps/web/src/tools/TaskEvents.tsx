@@ -10,7 +10,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { Check, CircleDot, Clock, Hand, Pencil, Send, Trash2, Undo2, UserRound } from 'lucide-react';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode, type KeyboardEvent } from 'react';
 import { Reference } from '#src/chat/ChatLine.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
@@ -285,6 +285,13 @@ function EditBox({ text, onSave, onCancel }: { text: string; onSave: (text: stri
   const [draft, setDraft] = useState(text);
   // The buttons keep the textarea's focus on press, so its blur does not cancel first.
   const keep = (e: React.MouseEvent) => e.preventDefault();
+  const saveOrCancelOnKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') onCancel();
+    else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      onSave(draft);
+    }
+  };
   return (
     <div className="relative mt-1">
       <textarea
@@ -294,13 +301,7 @@ function EditBox({ text, onSave, onCancel }: { text: string; onSave: (text: stri
         rows={Math.min(8, draft.split('\n').length + 1)}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={onCancel}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onCancel();
-          else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            onSave(draft);
-          }
-        }}
+        onKeyDown={saveOrCancelOnKey}
         className="w-full resize-none rounded-md border border-border bg-bg px-2 pt-1 pb-10 text-sm outline-none focus:border-accent"
       />
       <div className="absolute right-2 bottom-2.5 flex gap-2">

@@ -2,7 +2,7 @@
 // remove on hover; Add folder at the end.
 import { useAgents, useNameOf, useRead, useWrite, why } from '@handline/app-data';
 import { Folder, FolderPlus, GitBranch, Plus, X } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { shell } from '#src/shell.ts';
@@ -30,6 +30,12 @@ export function AddFolder({ wsKey, onAdded }: { wsKey: string; onAdded?: (path: 
     if (r?.ok && r.path) send(r.path);
     else if (!r?.ok) setTyping('');
   };
+  const addFolderOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (typing?.trim()) send(typing.trim());
+    }
+  };
   return (
     <>
       {typing === null ? (
@@ -48,12 +54,7 @@ export function AddFolder({ wsKey, onAdded }: { wsKey: string; onAdded?: (path: 
             autoFocus
             value={typing}
             onChange={(e) => setTyping(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (typing.trim()) send(typing.trim());
-              }
-            }}
+            onKeyDown={addFolderOnEnter}
             placeholder="/path/to/folder"
             className="flex-1"
           />

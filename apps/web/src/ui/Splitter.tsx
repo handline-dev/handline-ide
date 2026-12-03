@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react';
+import { useState, type RefObject, type PointerEvent, type KeyboardEvent } from 'react';
 
 const RESIZE = { x: 'col-resize', y: 'row-resize' } as const;
 
@@ -39,6 +39,15 @@ export function Splitter({
   };
   const back = axis === 'x' ? 'ArrowLeft' : 'ArrowUp';
   const fwd = axis === 'x' ? 'ArrowRight' : 'ArrowDown';
+  const startDrag = (e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag(true);
+  };
+  const stepOnKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === back) onStep(-1);
+    if (e.key === fwd) onStep(1);
+  };
   return (
     <div
       role="separator"
@@ -46,17 +55,10 @@ export function Splitter({
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
       aria-valuenow={Math.round(percent)}
       tabIndex={0}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        drag(true);
-      }}
+      onPointerDown={startDrag}
       onLostPointerCapture={() => drag(false)}
       onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && fromPointer(e)}
-      onKeyDown={(e) => {
-        if (e.key === back) onStep(-1);
-        if (e.key === fwd) onStep(1);
-      }}
+      onKeyDown={stepOnKey}
       data-dragging={dragging || undefined}
       className={`group relative z-20 shrink-0 bg-border outline-none ${
         axis === 'x' ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize'

@@ -14,6 +14,7 @@ import {
   type DragEvent,
   type ReactNode,
   type RefObject,
+  type PointerEvent,
 } from 'react';
 import { Workspace, type Grip, type IconFor } from '#src/Workspace.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
@@ -291,6 +292,11 @@ export function TownWindows({
     if (!w.docks[side] || (narrow && side === 'left')) return null;
     const other = narrow || !w.docks[opposite(side)] ? 0 : shareOf(opposite(side));
     const toward = side === 'left' ? 1 : -1;
+    const dropSplitter = (on: boolean) => {
+      if (on || drag?.side !== side) return;
+      act(drag.share < CLOSES ? { type: 'closeDock', side } : { type: 'stop', side, stop: drag.share });
+      setDrag(null);
+    };
     return (
       <Splitter
         axis={narrow ? 'y' : 'x'}
@@ -298,11 +304,7 @@ export function TownWindows({
         percent={shareOf(side) * 100}
         onMove={(o, all) => setDrag({ side, share: Math.min(DOCKS_MOST - other, Math.max(0.05, side === 'left' ? o / all : 1 - o / all)) })}
         onStep={(d) => act({ type: 'stop', side, stop: Math.min(DOCKS_MOST - other, stepRatio(w.stops[side], (d * toward) as -1 | 1)) })}
-        onDragging={(on) => {
-          if (on || drag?.side !== side) return;
-          act(drag.share < CLOSES ? { type: 'closeDock', side } : { type: 'stop', side, stop: drag.share });
-          setDrag(null);
-        }}
+        onDragging={dropSplitter}
         label="Resize the windows"
       />
     );
@@ -331,15 +333,16 @@ export function TownWindows({
       return pane?.tabs.find((t) => t.id === pane.active)?.opens ?? null;
     })(),
   };
+  const notePress = (e: PointerEvent<HTMLDivElement>) => {
+    const r = rect();
+    pressed.current = (e.clientX - r.left) / r.width;
+  };
   return (
     <TownShown.Provider value={shown}>
       <div
         ref={area}
         {...{ [DROP_AREA]: '' }}
-        onPointerDownCapture={(e) => {
-          const r = rect();
-          pressed.current = (e.clientX - r.left) / r.width;
-        }}
+        onPointerDownCapture={notePress}
         className={`relative flex min-h-0 min-w-0 flex-1 ${narrow ? 'flex-col' : ''}`}
       >
         <AnimatePresence initial={false}>{dock('left')}</AnimatePresence>
@@ -350,28 +353,32 @@ export function TownWindows({
         {divider('right')}
         <AnimatePresence initial={false}>{dock('right')}</AnimatePresence>
         <AnimatePresence>
-          {w.floats.map((f) => (
-            <FloatWindow
-              key={f.id}
-              float={f}
-              area={rect}
-              bounds={() => boundsOf(f.id)}
-              docks={docks}
-              focus={focus}
-              onFocus={(pane) => {
-                setFocus(pane);
-                act({ type: 'raise', float: f.id });
-              }}
-              dispatch={tree}
-              iconFor={iconFor}
-              grip={(pane, moved) => gripOf(pane, 'float', moved)}
-              onPlaced={(x, wide) => {
-                const { lo, hi, taken } = boundsOf(f.id);
-                const full = rect().width;
-                act({ type: 'placeFloat', float: f.id, x: clearLeft({ want: x * full, width: wide, taken, lo, hi }) / full, w: wide });
-              }}
-            />
-          ))}
+          {w.floats.map((f) => {
+            const focusFloat = (pane: string) => {
+              setFocus(pane);
+              act({ type: 'raise', float: f.id });
+            };
+            const placeFloat = (x: number, wide: number) => {
+              const { lo, hi, taken } = boundsOf(f.id);
+              const full = rect().width;
+              act({ type: 'placeFloat', float: f.id, x: clearLeft({ want: x * full, width: wide, taken, lo, hi }) / full, w: wide });
+            };
+            return (
+              <FloatWindow
+                key={f.id}
+                float={f}
+                area={rect}
+                bounds={() => boundsOf(f.id)}
+                docks={docks}
+                focus={focus}
+                onFocus={focusFloat}
+                dispatch={tree}
+                iconFor={iconFor}
+                grip={(pane, moved) => gripOf(pane, 'float', moved)}
+                onPlaced={placeFloat}
+              />
+            );
+          })}
         </AnimatePresence>
       </div>
     </TownShown.Provider>

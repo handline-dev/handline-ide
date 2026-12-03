@@ -38,6 +38,12 @@ export function CityCanvas({
     live.current?.draw(drawn.view);
     live.current?.packTo(town.cover.id, town.cover.depth);
   }, [town, drawn]);
+  const swingDoor = (angle: number | null) => {
+    swung.current = angle === null || !swing ? null : { tag: swing.tag, angle, out: false };
+    live.current?.swing(swung.current);
+    live.current?.draw(drawn.view);
+    live.current?.packTo(town.cover.id, town.cover.depth);
+  };
   return (
     <>
       <canvas
@@ -45,19 +51,7 @@ export function CityCanvas({
         className="absolute top-0 left-0"
         style={{ width: town.frame.w * scale, height: town.frame.h * scale, imageRendering: 'pixelated' }}
       />
-      {swing && (
-        <DoorSwing
-          key={swing.tag}
-          way={swing.way}
-          onAngle={(angle) => {
-            swung.current = angle === null ? null : { tag: swing.tag, angle, out: false };
-            live.current?.swing(swung.current);
-            live.current?.draw(drawn.view);
-            live.current?.packTo(town.cover.id, town.cover.depth);
-          }}
-          onDone={swing.onDone}
-        />
-      )}
+      {swing && <DoorSwing key={swing.tag} way={swing.way} onAngle={swingDoor} onDone={swing.onDone} />}
     </>
   );
 }

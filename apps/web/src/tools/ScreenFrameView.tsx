@@ -1,7 +1,7 @@
 // The frame, fitted whole to the pane, with the agent's marks over it; while the person holds it, their pointer, wheel and keys go in.
 import { useScreenInput, type Watched } from '@handline/app-data';
 import type { ScreenSource } from '@handline/client';
-import { useRef, type PointerEvent, type WheelEvent } from 'react';
+import { useRef, type PointerEvent, type WheelEvent, type KeyboardEvent, type ClipboardEvent } from 'react';
 import { useSize } from '#src/ui/useSize.ts';
 import { fitOf, keyOf, mouseOf, toFrame } from '#src/tools/screenInput.ts';
 import { ScreenMarks } from '#src/tools/ScreenMarks.tsx';
@@ -45,6 +45,20 @@ export function ScreenFrameView({
     send(mouseOf(action, p, e)); // a touch's down and up are a click
   }
   const fit = frame && size ? fitOf({ w: frame.width, h: frame.height, bw: size.width, bh: size.height }) : { scale: 1, left: 0, top: 0 };
+  const sendWheel = (e: WheelEvent<HTMLDivElement>) => {
+    const p = holds && at(e);
+    if (p) send({ kind: 'wheel', ...p, dx: Math.round(e.deltaX), dy: Math.round(e.deltaY) });
+  };
+  const sendKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!holds || e.nativeEvent.isComposing) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'v') return; // the paste below sends the text
+    e.preventDefault();
+    send(keyOf('down', e));
+  };
+  const sendPaste = (e: ClipboardEvent<HTMLDivElement>) => {
+    const text = e.clipboardData.getData('text');
+    if (holds && text) send({ kind: 'text', text });
+  };
   return (
     <div
       ref={box}
@@ -55,21 +69,10 @@ export function ScreenFrameView({
       onPointerDown={(e) => pointer('down', e)}
       onPointerUp={(e) => pointer('up', e)}
       onContextMenu={(e) => holds && e.preventDefault()}
-      onWheel={(e) => {
-        const p = holds && at(e);
-        if (p) send({ kind: 'wheel', ...p, dx: Math.round(e.deltaX), dy: Math.round(e.deltaY) });
-      }}
-      onKeyDown={(e) => {
-        if (!holds || e.nativeEvent.isComposing) return;
-        if ((e.metaKey || e.ctrlKey) && e.key === 'v') return; // the paste below sends the text
-        e.preventDefault();
-        send(keyOf('down', e));
-      }}
+      onWheel={sendWheel}
+      onKeyDown={sendKey}
       onKeyUp={(e) => holds && send(keyOf('up', e))}
-      onPaste={(e) => {
-        const text = e.clipboardData.getData('text');
-        if (holds && text) send({ kind: 'text', text });
-      }}
+      onPaste={sendPaste}
     >
       {frame && (
         <img

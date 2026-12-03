@@ -68,6 +68,11 @@ function PersonTarget({
   // A card with a button or a task to open takes the pointer, so the pointer can cross to it.
   const takes = !!going || /\bT\d{2,}\b/.test(`${person.why ?? ''} ${person.doing ?? ''}`);
   const open = resting && !quiet && !used;
+  const endRest = () => {
+    // A card that shows with a button is closed by its own leave, so the pointer can cross to it; any other rest ends here.
+    if (!takes || !open) setResting(false);
+    setUsed(false);
+  };
   const target = (
     <button
       type="button"
@@ -76,11 +81,7 @@ function PersonTarget({
       className={look(shown)}
       onClick={(e) => onShow(pinChord(e))}
       onContextMenu={() => setUsed(true)}
-      onPointerLeave={() => {
-        // A card that shows with a button is closed by its own leave, so the pointer can cross to it; any other rest ends here.
-        if (!takes || !open) setResting(false);
-        setUsed(false);
-      }}
+      onPointerLeave={endRest}
     />
   );
   // The app's hover card (ui/HoverCard.tsx) on the same parts, but for one thing: its panel takes no pointer unless it has a button or a task link. In a
@@ -170,6 +171,13 @@ export function Targets({
   ) => {
     const person = house.people.find((p) => p.key === s.person.key) ?? s.person;
     const opens = chatOf(person.key);
+    const showPerson = (pin: boolean) => {
+      onSeek(`${kind}:${person.key}`);
+      const right = s.right && sideNearer({ left: s.at, right: s.right, me: founder.get()?.at, floor: drawn.ground.floor });
+      if (right) founder.go(right, () => founder.turn('left'));
+      else founder.go(s.at, () => founder.turn(s.face ?? 'right'));
+      if (pin) keep(opens, person.name);
+    };
     return (
       <PersonTarget
         key={id}
@@ -179,16 +187,27 @@ export function Targets({
         style={at(s)}
         shown={shows(opens)}
         quiet={walking}
-        onShow={(pin) => {
-          onSeek(`${kind}:${person.key}`);
-          const right = s.right && sideNearer({ left: s.at, right: s.right, me: founder.get()?.at, floor: drawn.ground.floor });
-          if (right) founder.go(right, () => founder.turn('left'));
-          else founder.go(s.at, () => founder.turn(s.face ?? 'right'));
-          if (pin) keep(opens, person.name);
-        }}
+        onShow={showPerson}
         onTerminal={() => show(withAgent('shell', person.key), `Terminal · ${person.name}`)}
       />
     );
+  };
+  const sitAtDesk = (e: MouseEvent<HTMLButtonElement>) => {
+    if (!mine) return;
+    onSeek('mine');
+    founder.sit(mine.seat, mine.at);
+    if (pinChord(e)) keep(DESK.opens, DESK.title);
+  };
+  const goToBoard = (e: MouseEvent<HTMLButtonElement>) => {
+    if (!board || !workspace) return;
+    onSeek('board');
+    founder.go(board.at, () => founder.turn('down'));
+    if (pinChord(e)) keep(workspaceOf(workspace.key), workspace.name);
+  };
+  const hireAgent = () => {
+    if (!hire || !workspace) return;
+    founder.go(hire.at, () => founder.turn('right'));
+    void newAgent(workspace);
   };
   return (
     <div className="pointer-events-none absolute inset-0">
@@ -200,53 +219,33 @@ export function Targets({
           title={`Your desk · ${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`}
           style={at(mine)}
           className={look(shows(DESK.opens))}
-          onClick={(e) => {
-            onSeek('mine');
-            founder.sit(mine.seat, mine.at);
-            if (pinChord(e)) keep(DESK.opens, DESK.title);
-          }}
+          onClick={sitAtDesk}
         />
       )}
       {desks.map((d) => personAt(d, `desk-${d.person.key}`, 'desk'))}
-      {papers.map((p) => (
-        <button
-          key={`papers-${p.person.key}`}
-          type="button"
-          title={papersTip(p.person)}
-          style={at(p)}
-          className={look(shows(`tasks|${p.person.key}`))}
-          onClick={(e) => {
-            onSeek(`papers:${p.person.key}`);
-            founder.go(p.at, () => founder.turn('up'));
-            if (pinChord(e)) keep(`tasks|${p.person.key}`, `Tasks · ${p.person.name}`);
-          }}
-        />
-      ))}
+      {papers.map((p) => {
+        const goToPapers = (e: MouseEvent<HTMLButtonElement>) => {
+          onSeek(`papers:${p.person.key}`);
+          founder.go(p.at, () => founder.turn('up'));
+          if (pinChord(e)) keep(`tasks|${p.person.key}`, `Tasks · ${p.person.name}`);
+        };
+        return (
+          <button
+            key={`papers-${p.person.key}`}
+            type="button"
+            title={papersTip(p.person)}
+            style={at(p)}
+            className={look(shows(`tasks|${p.person.key}`))}
+            onClick={goToPapers}
+          />
+        );
+      })}
       {spots.map((s) => personAt(s, `at-${s.person.key}`, 'spot'))}
       {board && workspace && (
-        <button
-          type="button"
-          title={workspace.name}
-          style={at(board)}
-          className={lookOf(workspaceOf(workspace.key))}
-          onClick={(e) => {
-            onSeek('board');
-            founder.go(board.at, () => founder.turn('down'));
-            if (pinChord(e)) keep(workspaceOf(workspace.key), workspace.name);
-          }}
-        />
+        <button type="button" title={workspace.name} style={at(board)} className={lookOf(workspaceOf(workspace.key))} onClick={goToBoard} />
       )}
       {hire && workspace && (
-        <button
-          type="button"
-          title={`Hire an agent for ${workspace.name}`}
-          style={at(hire)}
-          className={look(false)}
-          onClick={() => {
-            founder.go(hire.at, () => founder.turn('right'));
-            void newAgent(workspace);
-          }}
-        />
+        <button type="button" title={`Hire an agent for ${workspace.name}`} style={at(hire)} className={look(false)} onClick={hireAgent} />
       )}
       {/* The HQ's dotted person: an agent picked here is pinned, so it stands in the HQ. */}
       {join && unpinned.length > 0 && (

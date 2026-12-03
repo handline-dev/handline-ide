@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { listeners } from '#src/persist/store.ts';
 import { ArrowLeft, Check, X } from 'lucide-react';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode, type SubmitEvent, type KeyboardEvent } from 'react';
 import { useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { why } from '@handline/app-data';
 import { Button, useAction } from '#src/ui/Button.tsx';
@@ -99,29 +99,32 @@ export function ModalHost() {
   const list = useSyncExternalStore(subscribe, () => entries);
   const narrow = useNarrow();
   const top = [...list].reverse().find((e) => e.open)?.id;
-  return list.map((e) => (
-    <Dialog.Root
-      key={e.id}
-      open={e.open}
-      disablePointerDismissal={e.options.dismissible === false}
-      onOpenChange={(open) => {
-        // Only the top modal takes Esc and outside clicks; one under it would see the top's backdrop as outside.
-        if (!open && e.id === top && e.options.dismissible !== false) void close(e.id, undefined);
-      }}
-      onOpenChangeComplete={(open) => {
-        if (!open) set(entries.filter((x) => x.id !== e.id));
-      }}
-    >
-      <Dialog.Portal>
-        {/* Back closes it as Esc would; one that must be answered stays. */}
-        <Layer open={e.open} onBack={() => (e.options.dismissible === false ? undefined : void close(e.id, undefined))} />
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <Dialog.Viewport className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>
-          {wrap(e.scope, e.node)}
-        </Dialog.Viewport>
-      </Dialog.Portal>
-    </Dialog.Root>
-  ));
+  return list.map((e) => {
+    const dismissTop = (open: boolean) => {
+      // Only the top modal takes Esc and outside clicks; one under it would see the top's backdrop as outside.
+      if (!open && e.id === top && e.options.dismissible !== false) void close(e.id, undefined);
+    };
+    return (
+      <Dialog.Root
+        key={e.id}
+        open={e.open}
+        disablePointerDismissal={e.options.dismissible === false}
+        onOpenChange={dismissTop}
+        onOpenChangeComplete={(open) => {
+          if (!open) set(entries.filter((x) => x.id !== e.id));
+        }}
+      >
+        <Dialog.Portal>
+          {/* Back closes it as Esc would; one that must be answered stays. */}
+          <Layer open={e.open} onBack={() => (e.options.dismissible === false ? undefined : void close(e.id, undefined))} />
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+          <Dialog.Viewport className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>
+            {wrap(e.scope, e.node)}
+          </Dialog.Viewport>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  });
 }
 
 const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', wide: 'max-w-5xl' };
@@ -310,25 +313,24 @@ function PromptBody({
     void call.go(() => run(value)).then((ok) => ok && close(value));
   };
   const box = 'rounded-md border border-border bg-bg px-2 text-sm text-fg outline-none placeholder:text-muted focus:border-accent';
+  const submitNote = (ev: SubmitEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    submit();
+  };
+  const submitOnCmdEnter = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey)) return;
+    ev.preventDefault();
+    submit();
+  };
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(ev) => {
-        ev.preventDefault();
-        submit();
-      }}
-    >
+    <form className="flex flex-col gap-4" onSubmit={submitNote}>
       {long ? (
         <textarea
           autoFocus
           value={value}
           placeholder={placeholder}
           onChange={(ev) => setValue(ev.target.value)}
-          onKeyDown={(ev) => {
-            if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey)) return;
-            ev.preventDefault();
-            submit();
-          }}
+          onKeyDown={submitOnCmdEnter}
           className={`h-80 resize-none py-1.5 font-mono ${box}`}
         />
       ) : (

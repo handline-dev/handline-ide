@@ -3,7 +3,7 @@ import { baseName } from '#src/format/path.ts';
 import { classify, sentence, useWrite } from '@handline/app-data';
 import { RpcError, type Repo } from '@handline/client';
 import { Check, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type KeyboardEvent, type SubmitEvent, type ChangeEvent } from 'react';
 import { ago } from '#src/format/time.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Field } from '#src/ui/Field.tsx';
@@ -30,50 +30,38 @@ export function ProjectSetup({ repo, close }: { repo: Repo; close: () => void })
   const onField = field === 'copy' || field === 'script';
   const changed = copy !== repo.setup.copy.join('\n') || script !== repo.setup.script;
   const last = repo.setup.last;
+  const saveOnCmdEnter = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    if (changed && !save.isPending) e.currentTarget.requestSubmit();
+  };
+  const saveSetup = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const paths = copy
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    save.mutate({ path: repo.path, copy: paths, script: script.trim() }, { onSuccess: close });
+  };
+  const editCopy = (e: ChangeEvent<HTMLTextAreaElement>) => {
+    setCopy(e.target.value);
+    save.reset();
+  };
+  const editScript = (e: ChangeEvent<HTMLTextAreaElement>) => {
+    setScript(e.target.value);
+    save.reset();
+  };
   return (
-    <form
-      className="flex flex-col gap-3 border-t border-border pt-3 pb-1 pl-6"
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
-        e.preventDefault();
-        if (changed && !save.isPending) e.currentTarget.requestSubmit();
-      }}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const paths = copy
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean);
-        save.mutate({ path: repo.path, copy: paths, script: script.trim() }, { onSuccess: close });
-      }}
-    >
+    <form className="flex flex-col gap-3 border-t border-border pt-3 pb-1 pl-6" onKeyDown={saveOnCmdEnter} onSubmit={saveSetup}>
       <Field
         label="Files to copy"
         info="One path per line, from the project's folder into each new worktree: a file, a folder or a glob, e.g. .env. A file already there is kept."
         error={field === 'copy' && fail ? sentence(fail) : undefined}
       >
-        <textarea
-          rows={3}
-          value={copy}
-          placeholder=".env"
-          onChange={(e) => {
-            setCopy(e.target.value);
-            save.reset();
-          }}
-          className={area}
-        />
+        <textarea rows={3} value={copy} placeholder=".env" onChange={editCopy} className={area} />
       </Field>
       <Field label="Setup script" info="Runs in each new worktree." error={field === 'script' && fail ? sentence(fail) : undefined}>
-        <textarea
-          rows={3}
-          value={script}
-          placeholder="pnpm install"
-          onChange={(e) => {
-            setScript(e.target.value);
-            save.reset();
-          }}
-          className={area}
-        />
+        <textarea rows={3} value={script} placeholder="pnpm install" onChange={editScript} className={area} />
       </Field>
       {last && <LastRun last={last} />}
       <div className="flex items-center gap-2">

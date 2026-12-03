@@ -18,7 +18,7 @@ import {
   Strikethrough,
   Undo2,
 } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode, type SubmitEvent, type ChangeEvent } from 'react';
 import { insertCodeBlock, toggleLinePrefix, toggleWrap } from '#src/editor/commands.ts';
 import {
   MarkdownEditor,
@@ -115,33 +115,38 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
   };
   const isNew = !opened && !named;
 
+  const openTyped = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const p = clean(typed);
+    if (!p) return;
+    // A new file is named in place; an open one makes way for the file typed.
+    if (isNew) {
+      name(p);
+      setTyped(p);
+      editor.current?.view?.focus();
+    } else open(p);
+  };
+  const clearAddress = () => {
+    setTyped('');
+    address.current?.focus();
+  };
+  const typeAddress = (e: ChangeEvent<HTMLInputElement>) => {
+    setTyped(e.target.value);
+    // A pick from the list opens at once.
+    if (md.some((f) => f.path === e.target.value)) open(e.target.value);
+  };
+  const showSyncStatus = (s: SyncStatus) => {
+    if (typeof s === 'object') toast(s.failed, { tone: 'warning' });
+    setStatus(s);
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <form
-        className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const p = clean(typed);
-          if (!p) return;
-          // A new file is named in place; an open one makes way for the file typed.
-          if (isNew) {
-            name(p);
-            setTyped(p);
-            editor.current?.view?.focus();
-          } else open(p);
-        }}
-      >
+      <form className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-2" onSubmit={openTyped}>
         <span className="flex shrink-0 items-center">
           <IconButton label="New file" disabled={isNew} onClick={() => open('')}>
             <FilePlus size={14} />
           </IconButton>
-          <IconButton
-            label="Open a file"
-            onClick={() => {
-              setTyped('');
-              address.current?.focus();
-            }}
-          >
+          <IconButton label="Open a file" onClick={clearAddress}>
             <FolderOpen size={14} />
           </IconButton>
         </span>
@@ -151,11 +156,7 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
           className="h-7 flex-1"
           placeholder={isNew ? 'New file: type its path, or find one' : 'docs/README.md'}
           value={typed}
-          onChange={(e) => {
-            setTyped(e.target.value);
-            // A pick from the list opens at once.
-            if (md.some((f) => f.path === e.target.value)) open(e.target.value);
-          }}
+          onChange={typeAddress}
           onFocus={(e) => e.target.select()}
         />
         <datalist id={list}>
@@ -171,10 +172,7 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
         source={source}
         rich={mode === 'rich'}
         hint={HINT}
-        onStatus={(s) => {
-          if (typeof s === 'object') toast(s.failed, { tone: 'warning' });
-          setStatus(s);
-        }}
+        onStatus={showSyncStatus}
       />
       <div className="flex h-9 shrink-0 items-center gap-0.5 border-t border-border px-2 text-xs text-muted">
         <Tool label="Undo (⌘Z)" icon={<Undo2 size={14} />} onClick={() => act(undo)} />

@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { Hourglass, Play, Plug } from 'lucide-react';
 import { ago, useNow } from '#src/format/time.ts';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
@@ -12,6 +13,12 @@ export function LeaseChip({ wait, task }: { wait: LeaseWait; task: number }) {
         <Plug size={12} className="shrink-0" /> Waiting for a port
       </span>
     );
+  const clickOnKey = (e: KeyboardEvent<HTMLSpanElement>) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.click();
+  };
   const chip = (
     <span
       role="button"
@@ -20,12 +27,7 @@ export function LeaseChip({ wait, task }: { wait: LeaseWait; task: number }) {
       onClick={(e) => e.stopPropagation()}
       onAuxClick={(e) => e.stopPropagation()}
       onDragStart={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        e.stopPropagation();
-        e.currentTarget.click();
-      }}
+      onKeyDown={clickOnKey}
       className="inline-flex items-center gap-1 rounded-sm border border-border px-1.5 align-middle text-fg"
     >
       <Hourglass size={12} className="shrink-0" />

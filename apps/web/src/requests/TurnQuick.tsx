@@ -29,23 +29,19 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
           <Settings size={14} />
         </IconButton>
       );
+    const dismissTurn = () =>
+      dismiss.mutate(
+        { id },
+        {
+          onError: (e) => {
+            const s = why(e);
+            if (s) toast(`Did not dismiss: ${s}`, { tone: 'warning' });
+          },
+        },
+      );
     return (
       <>
-        <IconButton
-          label="Dismiss"
-          disabled={dismiss.isPending}
-          onClick={() =>
-            dismiss.mutate(
-              { id },
-              {
-                onError: (e) => {
-                  const s = why(e);
-                  if (s) toast(`Did not dismiss: ${s}`, { tone: 'warning' });
-                },
-              },
-            )
-          }
-        >
+        <IconButton label="Dismiss" disabled={dismiss.isPending} onClick={dismissTurn}>
           <X size={14} />
         </IconButton>
       </>

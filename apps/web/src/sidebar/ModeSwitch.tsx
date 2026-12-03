@@ -28,23 +28,26 @@ export function ModeSwitch({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
       }
     >
       <div role="menu" className="flex w-56 flex-col gap-0.5">
-        {MODES.map((m) => (
-          <button
-            key={m.mode}
-            type="button"
-            role="menuitemradio"
-            aria-checked={m.mode === now}
-            onClick={() => {
-              setAppMode(m.mode);
-              setOpen(false);
-            }}
-            className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-fg ${m.mode === now ? 'bg-selected' : 'hover:bg-hover/30'}`}
-          >
-            {m.icon}
-            <span className="flex-1">{m.label}</span>
-            {m.mode === now && <Check size={14} />}
-          </button>
-        ))}
+        {MODES.map((m) => {
+          const switchMode = () => {
+            setAppMode(m.mode);
+            setOpen(false);
+          };
+          return (
+            <button
+              key={m.mode}
+              type="button"
+              role="menuitemradio"
+              aria-checked={m.mode === now}
+              onClick={switchMode}
+              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-fg ${m.mode === now ? 'bg-selected' : 'hover:bg-hover/30'}`}
+            >
+              {m.icon}
+              <span className="flex-1">{m.label}</span>
+              {m.mode === now && <Check size={14} />}
+            </button>
+          );
+        })}
       </div>
     </Popover>
   );

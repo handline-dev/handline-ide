@@ -199,23 +199,20 @@ function ReadAgain({ account: a }: { account: Account }) {
     return () => clearTimeout(t);
   }, [asked]);
   const busy = asked != null || read.isPending;
+  const readUsageAgain = () => {
+    setAsked(a.age_s ?? Infinity);
+    read.mutate(
+      { account: a.name, request_id: uuid() },
+      {
+        onError: (e) => {
+          setAsked(null);
+          toast(`Usage was not read again: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+        },
+      },
+    );
+  };
   return (
-    <IconButton
-      label={`Read ${a.label}'s usage again`}
-      disabled={busy || a.login_state === 'needs_login'}
-      onClick={() => {
-        setAsked(a.age_s ?? Infinity);
-        read.mutate(
-          { account: a.name, request_id: uuid() },
-          {
-            onError: (e) => {
-              setAsked(null);
-              toast(`Usage was not read again: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
-            },
-          },
-        );
-      }}
-    >
+    <IconButton label={`Read ${a.label}'s usage again`} disabled={busy || a.login_state === 'needs_login'} onClick={readUsageAgain}>
       <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
     </IconButton>
   );

@@ -28,6 +28,7 @@ export const base = (dir) => [
     plugins: { readable },
     rules: {
       'readable/group-index': 'error',
+      'readable/handler-lines': 'error',
       'max-lines': ['error', { max: limits.fileLines, ...skip }],
       'max-lines-per-function': ['error', { max: limits.functionLines, IIFEs: true, ...skip }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true }],

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, KeyboardEvent } from 'react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
 /** What a list's scroll area keeps free under its last row while the bar floats over it, so no row stays hidden behind it. */
@@ -22,16 +22,13 @@ export function WithSelectionBar({
   style?: CSSProperties;
   children: ReactNode;
 }) {
+  const clearOnEscape = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape' || count === 0 || e.defaultPrevented) return;
+    e.preventDefault();
+    onClear();
+  };
   return (
-    <div
-      style={style}
-      className={`relative flex min-h-0 min-w-0 flex-col ${className}`}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || count === 0 || e.defaultPrevented) return;
-        e.preventDefault();
-        onClear();
-      }}
-    >
+    <div style={style} className={`relative flex min-h-0 min-w-0 flex-col ${className}`} onKeyDown={clearOnEscape}>
       {children}
       {count > 0 && (
         <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-4">

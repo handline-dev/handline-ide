@@ -38,6 +38,10 @@ export function AgentStep() {
       { onSuccess: (r) => setOperation((r as { operation: string }).operation) },
     );
   const line = folder ? 'It works on its own branch, so your checkout stays as you left it.' : 'Pick a project first: go back one step.';
+  const failStart = () => {
+    setOperation(null);
+    setStartFailed(true);
+  };
   return (
     <StepView
       title="Give your first agent a task"
@@ -51,24 +55,27 @@ export function AgentStep() {
       {folder && (
         <>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {cards.map((c, i) => (
-              <button
-                key={c.title}
-                type="button"
-                aria-pressed={!own.trim() && card === i}
-                onClick={() => {
-                  setCard(i);
-                  setOwn('');
-                }}
-                className={`flex items-start gap-2.5 rounded-md border p-3 text-left ${!own.trim() && card === i ? 'border-accent' : 'border-border hover:bg-hover/30'}`}
-              >
-                <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
-                <span className="flex min-w-0 flex-col">
-                  <span className="text-xs font-medium text-fg">{c.title}</span>
-                  <span className="truncate text-xs text-muted">{c.note}</span>
-                </span>
-              </button>
-            ))}
+            {cards.map((c, i) => {
+              const pickCard = () => {
+                setCard(i);
+                setOwn('');
+              };
+              return (
+                <button
+                  key={c.title}
+                  type="button"
+                  aria-pressed={!own.trim() && card === i}
+                  onClick={pickCard}
+                  className={`flex items-start gap-2.5 rounded-md border p-3 text-left ${!own.trim() && card === i ? 'border-accent' : 'border-border hover:bg-hover/30'}`}
+                >
+                  <Sparkles size={14} className="mt-0.5 shrink-0 text-accent" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-xs font-medium text-fg">{c.title}</span>
+                    <span className="truncate text-xs text-muted">{c.note}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
           <input
             value={own}
@@ -99,16 +106,7 @@ export function AgentStep() {
       )}
       {!!create.error && <p className="text-xs text-danger">{why(create.error)}</p>}
       {startFailed && !operation && <p className="text-xs text-danger">The agent did not start. Try again.</p>}
-      {operation && (
-        <Starting
-          operation={operation}
-          task={task}
-          onFailed={() => {
-            setOperation(null);
-            setStartFailed(true);
-          }}
-        />
-      )}
+      {operation && <Starting operation={operation} task={task} onFailed={failStart} />}
     </StepView>
   );
 }

@@ -191,6 +191,10 @@ function Stopped({ text, waiting = false, onRetry }: { text: string; waiting?: b
     if (tried && daemon?.state === 'running') location.reload();
   }, [tried, daemon?.state]);
   const failed = daemon?.state === 'failed';
+  const startDaemon = () => {
+    setTried(true);
+    void shell()?.startDaemon?.();
+  };
   return (
     <div role="alert" className="mx-auto flex max-w-sm flex-col gap-3 rounded-lg border border-border bg-bg px-4 py-3 text-sm shadow-sm">
       {failed && <h1 className="text-lg font-semibold text-fg">Handline could not start</h1>}
@@ -204,15 +208,7 @@ function Stopped({ text, waiting = false, onRetry }: { text: string; waiting?: b
         <p className="text-danger">{failed && daemon.reason ? daemon.reason : text}</p>
       )}
       {failed && daemon.canStart && (
-        <Button
-          variant="primary"
-          icon={<Play />}
-          className="w-fit"
-          onClick={() => {
-            setTried(true);
-            void shell()?.startDaemon?.();
-          }}
-        >
+        <Button variant="primary" icon={<Play />} className="w-fit" onClick={startDaemon}>
           Try again
         </Button>
       )}

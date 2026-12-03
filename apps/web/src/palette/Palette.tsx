@@ -5,7 +5,7 @@
 import { isPaletteChord, stepRow } from '@handline/app-core';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowLeft, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent as InputKey } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as InputKey, type ChangeEvent } from 'react';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useWindowLayer } from '#src/layout/windowLayer.tsx';
 import type { Entry } from '#src/palette/places.tsx';
@@ -101,6 +101,10 @@ function Panel({ narrow }: { narrow: boolean }) {
   };
   // Each section's first row, counted through the sections before it.
   const firstOf = sections.map((_, k) => sections.slice(0, k).reduce((m, s) => m + s.entries.length, 0));
+  const search = (e: ChangeEvent<HTMLInputElement>) => {
+    setQuery(e.target.value);
+    setAt(0);
+  };
   return (
     <>
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
@@ -114,10 +118,7 @@ function Panel({ narrow }: { narrow: boolean }) {
         <input
           ref={box}
           value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setAt(0);
-          }}
+          onChange={search}
           onKeyDown={onKeyDown}
           role="combobox"
           aria-expanded

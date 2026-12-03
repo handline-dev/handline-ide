@@ -195,6 +195,12 @@ function PaneView({
     },
   });
 
+  const addTab = (kind: string, how: How, of: string | undefined) =>
+    pick(
+      kind,
+      (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how }),
+      of ?? who,
+    );
   return (
     <section
       data-pane={pane.id}
@@ -221,13 +227,7 @@ function PaneView({
             onClose={(tab) => close([tab])}
             onCloseTabs={close}
             newTabKinds={menu}
-            onAdd={(kind, how, of) =>
-              pick(
-                kind,
-                (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how }),
-                of ?? who,
-              )
-            }
+            onAdd={addTab}
             onTabDragStart={(tab, tabs, e) => startTabDrag(e, { move: { pane: pane.id, tab, tabs } })}
           />
         </div>

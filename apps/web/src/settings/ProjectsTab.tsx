@@ -3,7 +3,7 @@ import { baseName } from '#src/format/path.ts';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useRead, useRepos, useWrite, why } from '@handline/app-data';
 import { Check, FolderGit2, Link, Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { NeedsGit, useMissing } from '#src/install/install.tsx';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { Block } from '#src/settings/Meter.tsx';
@@ -126,14 +126,12 @@ function Form({
   word: string;
   error: unknown;
 }) {
+  const submitProject = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    onSubmit();
+  };
   return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSubmit();
-      }}
-    >
+    <form className="flex flex-col gap-2" onSubmit={submitProject}>
       {children}
       <div className="flex items-center gap-3">
         <Button type="submit" variant="primary" icon={<Check />} disabled={busy}>
@@ -167,6 +165,11 @@ function FolderForm({ init }: { init?: boolean }) {
     }
     here.start(p);
   };
+  const pickFolder = () =>
+    void pick?.().then(
+      (r) => r.ok && r.path && setPath(r.path),
+      () => {},
+    );
   return (
     <Form
       onSubmit={() => void go()}
@@ -178,18 +181,7 @@ function FolderForm({ init }: { init?: boolean }) {
         <Field label={init ? 'Folder to start from' : 'Folder'}>
           <Input value={path} placeholder="/path/to/project" onChange={(e) => setPath(e.target.value)} />
         </Field>
-        {pick && (
-          <Button
-            onClick={() =>
-              void pick().then(
-                (r) => r.ok && r.path && setPath(r.path),
-                () => {},
-              )
-            }
-          >
-            Choose…
-          </Button>
-        )}
+        {pick && <Button onClick={pickFolder}>Choose…</Button>}
       </div>
     </Form>
   );

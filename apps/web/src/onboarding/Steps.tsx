@@ -231,6 +231,11 @@ export function ProjectStep() {
         <Installing tool="git" />
       </StepView>
     );
+  const pickFolder = () =>
+    void pick?.().then(
+      (r) => (r.ok ? r.path && setPicked({ path: r.path, name: baseName(r.path) }) : setError(r.message)),
+      (e: unknown) => setError(why(e)),
+    );
   return (
     <StepView
       title="What should agents work on?"
@@ -277,12 +282,7 @@ export function ProjectStep() {
       {pick && (
         <button
           type="button"
-          onClick={() =>
-            void pick().then(
-              (r) => (r.ok ? r.path && setPicked({ path: r.path, name: baseName(r.path) }) : setError(r.message)),
-              (e: unknown) => setError(why(e)),
-            )
-          }
+          onClick={pickFolder}
           className="flex w-fit items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs text-fg hover:bg-hover/30"
         >
           <Folder size={12} />

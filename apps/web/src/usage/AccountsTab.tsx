@@ -11,7 +11,7 @@ import type { Account } from '@handline/client';
 import { loginRunning } from '@handline/app-core';
 import { useAccounts, useAccountUsage, useSettings, useWrite, why } from '@handline/app-data';
 import { Check, ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
@@ -92,6 +92,10 @@ export function AccountsTab({ focus }: { focus?: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
   }, [found, focus]);
   const toggle = (name: string) => setOpen((o) => (o.includes(name) ? o.filter((x) => x !== name) : [...o, name]));
+  const openAdded = (n: string) => {
+    setOpen((o) => (o.includes(n) ? o : [...o, n]));
+    setFresh(n);
+  };
   return (
     <ScrollFade keep="accounts" className="min-h-0 flex-1">
       <Page>
@@ -99,13 +103,7 @@ export function AccountsTab({ focus }: { focus?: string }) {
           <div className="flex items-center justify-between gap-4">
             <ClaudeNotice />
             <span className="flex-1" />
-            <AddAccount
-              names={accounts.map((a) => a.name)}
-              onAdded={(n) => {
-                setOpen((o) => (o.includes(n) ? o : [...o, n]));
-                setFresh(n);
-              }}
-            />
+            <AddAccount names={accounts.map((a) => a.name)} onAdded={openAdded} />
           </div>
           <div className="flex flex-col border-t border-border">
             {q.isPending && <RowsLoading rows={6} />}
@@ -139,17 +137,13 @@ function AddAccount({ names, onAdded }: { names: string[]; onAdded: (name: strin
     while (names.includes(`account-${n}`)) n++;
     return `account-${n}`;
   };
+  const addAccount = () => {
+    const name = free();
+    add.mutate({ account: name }, { onSuccess: () => onAdded(name) });
+  };
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button
-        variant="primary"
-        icon={<Plus />}
-        disabled={add.isPending}
-        onClick={() => {
-          const name = free();
-          add.mutate({ account: name }, { onSuccess: () => onAdded(name) });
-        }}
-      >
+      <Button variant="primary" icon={<Plus />} disabled={add.isPending} onClick={addAccount}>
         Add account
       </Button>
       {!!add.error && (
@@ -179,6 +173,10 @@ function Card({
 }) {
   const out = a.login_state === 'needs_login';
   const keep = useKeepPlace(open);
+  const toggleAccount = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    toggle();
+  };
   return (
     <section data-account={a.name} className="border-b border-border">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pr-4 hover:bg-hover/30">
@@ -192,10 +190,7 @@ function Card({
             {...keep}
             aria-expanded={open}
             aria-label={`${open ? 'Close' : 'Open'} ${a.label}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggle();
-            }}
+            onClick={toggleAccount}
             className="shrink-0 text-muted"
           >
             <ChevronRight size={16} className={`transition-transform ${open ? 'rotate-90' : ''}`} />

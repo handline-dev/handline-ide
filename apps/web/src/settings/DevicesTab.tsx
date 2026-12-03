@@ -18,7 +18,7 @@ import {
   TriangleAlert,
   Zap,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type MouseEvent } from 'react';
 import { pickRange } from '@handline/app-core';
 import { AgentPlacement } from '#src/settings/AgentPlacement.tsx';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
@@ -151,16 +151,12 @@ function RowState({ r }: { r: DeviceRow }) {
 
 /** The row's Update: the machine takes the master's build, and its Mac app installs the version it has ready. */
 function UpdateLink({ r, q, children }: { r: DeviceRow; q: Devices; children: ReactNode }) {
+  const updateDevice = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    void q.update(r).catch(refused);
+  };
   return (
-    <button
-      type="button"
-      className="text-fg underline"
-      disabled={q.pending !== null}
-      onClick={(e) => {
-        e.stopPropagation();
-        void q.update(r).catch(refused);
-      }}
-    >
+    <button type="button" className="text-fg underline" disabled={q.pending !== null} onClick={updateDevice}>
       {children}
     </button>
   );
@@ -207,6 +203,10 @@ function Row({
 }) {
   const Icon = KIND_ICON[r.kind ?? 'desktop'];
   const busy = [`mode:${r.id}`, `revoke:${r.id}`, `update:${r.id}`].includes(q.pending ?? '');
+  const toggleDevice = (e: MouseEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    pick(!picked, e.shiftKey);
+  };
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
       <div
@@ -224,10 +224,7 @@ function Row({
           disabled={r.master}
           className={r.master ? 'invisible' : ''}
           onChange={() => undefined}
-          onClick={(e) => {
-            e.stopPropagation();
-            pick(!picked, e.shiftKey);
-          }}
+          onClick={toggleDevice}
         />
         <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'desktop']} className="shrink-0 text-muted" />
         <div className="min-w-0 flex-1">

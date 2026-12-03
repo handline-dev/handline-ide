@@ -49,6 +49,10 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   const isOpen = shown ?? head.total <= OPEN_UP_TO;
   const drafts = live.filter((x) => x.state === 'draft');
   const count = (g: string) => rows.reduce((n, r) => n + countIn(r, g), 0);
+  const toggleGraph = () => {
+    setGraph(!graph);
+    setShown(true);
+  };
   return (
     <section className="flex flex-col border-t border-border">
       <div className="flex h-11 items-center gap-2 text-sm">
@@ -77,16 +81,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
             </span>
           )}
         </button>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-pressed={graph}
-          className="aria-pressed:bg-hover aria-pressed:text-fg"
-          onClick={() => {
-            setGraph(!graph);
-            setShown(true);
-          }}
-        >
+        <Button size="sm" variant="ghost" aria-pressed={graph} className="aria-pressed:bg-hover aria-pressed:text-fg" onClick={toggleGraph}>
           <Network size={12} />
           Graph
         </Button>

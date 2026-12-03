@@ -88,39 +88,40 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
   const served = useServes('agent.move').served;
   const others = accounts.filter((a) => a.name !== account && a.login_state !== 'needs_login');
   if (!served || !others.length) return null;
+  const toggleOpen = () => {
+    setOpen(!open);
+    moving.reset();
+  };
   return (
     <>
-      <CardAction
-        icon={open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        onClick={() => {
-          setOpen(!open);
-          moving.reset();
-        }}
-      >
+      <CardAction icon={open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} onClick={toggleOpen}>
         Move to another account
       </CardAction>
       {open &&
-        others.map((a) => (
-          <button
-            key={a.name}
-            type="button"
-            disabled={moving.busy}
-            aria-busy={moving.busy && to === a.name}
-            onClick={() => {
-              setTo(a.name);
-              void moving.go(() => move.mutateAsync({ agent, account: a.name }));
-            }}
-            className="flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 pl-8 text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover"
-          >
-            {a.label}
-            <span className="grid text-xs text-muted tabular-nums">
-              <span className={`col-start-1 row-start-1 ${moving.busy && to === a.name ? 'invisible' : ''}`}>
-                {a.five_hour ? `${100 - Math.round(a.five_hour.used_pct)}% left` : ''}
+        others.map((a) => {
+          const moveToAccount = () => {
+            setTo(a.name);
+            void moving.go(() => move.mutateAsync({ agent, account: a.name }));
+          };
+          return (
+            <button
+              key={a.name}
+              type="button"
+              disabled={moving.busy}
+              aria-busy={moving.busy && to === a.name}
+              onClick={moveToAccount}
+              className="flex h-7 w-full items-center justify-between gap-6 rounded-sm pr-2 pl-8 text-sm text-fg outline-none hover:bg-hover focus-visible:bg-hover"
+            >
+              {a.label}
+              <span className="grid text-xs text-muted tabular-nums">
+                <span className={`col-start-1 row-start-1 ${moving.busy && to === a.name ? 'invisible' : ''}`}>
+                  {a.five_hour ? `${100 - Math.round(a.five_hour.used_pct)}% left` : ''}
+                </span>
+                {moving.busy && to === a.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
               </span>
-              {moving.busy && to === a.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
-            </span>
-          </button>
-        ))}
+            </button>
+          );
+        })}
       {open && !!moving.error && <p className="pl-8 text-xs text-danger">{why(moving.error)}</p>}
     </>
   );

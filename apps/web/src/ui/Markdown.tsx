@@ -4,7 +4,7 @@ import { attachmentOf, BANG_FROM, bangOf, commandOf, renderRefs } from '@handlin
 import { useDirectory } from '@handline/app-data';
 import { CommandRunBar, CommandsOf, type CommandsOfValue } from '#src/chat/CommandBlock.tsx';
 import { marked, type Token, type Tokens } from 'marked';
-import { createContext, Fragment, useContext, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, type ReactNode, type MouseEvent, type KeyboardEvent, type DragEvent } from 'react';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { fileOf, taskOfId, webOf } from '#src/layout/kinds.tsx';
 import { Mention, useAgentByName } from '#src/ui/Face.tsx';
@@ -305,6 +305,26 @@ export function Linked({ text }: { text: string }) {
 /** Text that opens a tab the app's way (openable.tsx). */
 function Opens({ opens, children }: { opens: string; children: ReactNode }) {
   const open = useOpenable(opens);
+  const openLink = (e: MouseEvent<HTMLAnchorElement>) => {
+    e.stopPropagation();
+    // The href is for the browser's own link look and Copy; the app opens it. A click that ends a selection only selects.
+    e.preventDefault();
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.containsNode(e.currentTarget, PARTLY)) return;
+    open.onClick(e);
+  };
+  const openLinkAux = (e: MouseEvent<HTMLAnchorElement>) => {
+    e.stopPropagation();
+    open.onAuxClick(e);
+  };
+  const openLinkOnKey = (e: KeyboardEvent<HTMLAnchorElement>) => {
+    e.stopPropagation();
+    open.onKeyDown(e);
+  };
+  const dragLink = (e: DragEvent<HTMLAnchorElement>) => {
+    e.stopPropagation();
+    open.onDragStart?.(e);
+  };
   return (
     <a
       href={opens.startsWith('web:') ? opens.slice(4) : undefined}
@@ -312,26 +332,10 @@ function Opens({ opens, children }: { opens: string; children: ReactNode }) {
       tabIndex={0}
       {...open}
       // Inside a row or card that opens on its own, a link's click, key, middle-click and drag are its own.
-      onClick={(e) => {
-        e.stopPropagation();
-        // The href is for the browser's own link look and Copy; the app opens it. A click that ends a selection only selects.
-        e.preventDefault();
-        const sel = window.getSelection();
-        if (sel && !sel.isCollapsed && sel.containsNode(e.currentTarget, PARTLY)) return;
-        open.onClick(e);
-      }}
-      onAuxClick={(e) => {
-        e.stopPropagation();
-        open.onAuxClick(e);
-      }}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        open.onKeyDown(e);
-      }}
-      onDragStart={(e) => {
-        e.stopPropagation();
-        open.onDragStart?.(e);
-      }}
+      onClick={openLink}
+      onAuxClick={openLinkAux}
+      onKeyDown={openLinkOnKey}
+      onDragStart={dragLink}
       className="cursor-pointer text-accent hover:underline"
     >
       {children}

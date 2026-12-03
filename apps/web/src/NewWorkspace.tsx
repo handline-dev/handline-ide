@@ -1,7 +1,7 @@
 import { baseName } from '#src/format/path.ts';
 import { useRead, useWrite, why } from '@handline/app-data';
 import { Code, FolderOpen, GitBranch, Megaphone, MessageCircle, PenLine, Plus, Search } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { OperationProgress } from '#src/ui/OperationProgress.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
@@ -19,14 +19,12 @@ export const nameOf = (folder: string) => workspaceNameOf(baseName(folder));
 function Typed({ go, close }: { go: (folder: string) => void; close: Close<string> }) {
   const [folder, setFolder] = useState('');
   const ready = !!folder.trim();
+  const submitFolder = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (ready) go(folder.trim());
+  };
   return (
-    <form
-      className="flex flex-col gap-3 pb-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) go(folder.trim());
-      }}
-    >
+    <form className="flex flex-col gap-3 pb-4" onSubmit={submitFolder}>
       <Field label="Folder">
         <Input autoFocus value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/path/to/folder" />
       </Field>
@@ -45,14 +43,12 @@ function Clone({ go, close }: { go: (folder: string) => void; close: Close<strin
   const clone = useWrite('folder.clone');
   const [url, setUrl] = useState('');
   const ready = !!url.trim() && !clone.isPending;
+  const submitClone = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (ready) clone.mutate({ url: url.trim() }, { onSuccess: (r) => go((r as { path: string }).path) });
+  };
   return (
-    <form
-      className="flex flex-col gap-3 pb-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) clone.mutate({ url: url.trim() }, { onSuccess: (r) => go((r as { path: string }).path) });
-      }}
-    >
+    <form className="flex flex-col gap-3 pb-4" onSubmit={submitClone}>
       <Field label="Repository address">
         <Input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/you/project.git" />
       </Field>

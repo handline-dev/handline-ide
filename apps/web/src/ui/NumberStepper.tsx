@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 
 /**
  * A whole number from min to max: − and + step it and it can be typed (Enter or leaving the box commits, Escape drops what was typed).
@@ -50,6 +50,10 @@ export function NumberStepper({
     else setTyped(null);
   };
   const word = zeroWord && shown === 0 ? zeroWord : String(shown);
+  const commitOnKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') commit();
+    if (e.key === 'Escape') setTyped(null);
+  };
   return (
     <div className={`flex h-8 items-center rounded-md border border-border bg-bg ${disabled ? 'opacity-50' : ''}`}>
       <button
@@ -69,10 +73,7 @@ export function NumberStepper({
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => setTyped(e.target.value.replace(/\D/g, '').slice(0, width))}
         onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') setTyped(null);
-        }}
+        onKeyDown={commitOnKey}
         className={`h-full border-x border-border bg-transparent text-center tabular-nums outline-none focus:bg-surface ${zeroWord ? 'w-20' : 'w-9'}`}
       />
       <button

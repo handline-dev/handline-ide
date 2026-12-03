@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ChangeEvent, type KeyboardEvent } from 'react';
 import { Input } from '#src/ui/Field.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 
@@ -35,36 +35,29 @@ export function NamePicker({
     setShown(false);
     if (to) onPick(to);
   };
+  const toggleOpen = (o: boolean) => {
+    setShown(o);
+    setFind('');
+    setAt(0);
+    if (o) onOpen?.();
+  };
+  const filterNames = (e: ChangeEvent<HTMLInputElement>) => {
+    setFind(e.target.value);
+    setAt(0);
+  };
+  const chooseOnKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      choose();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : names.length - 1)) % Math.max(names.length, 1));
+    }
+  };
   return (
-    <Popover
-      open={shown}
-      onOpenChange={(o) => {
-        setShown(o);
-        setFind('');
-        setAt(0);
-        if (o) onOpen?.();
-      }}
-      trigger={trigger}
-    >
+    <Popover open={shown} onOpenChange={toggleOpen} trigger={trigger}>
       <div className="flex w-64 flex-col gap-1">
-        <Input
-          autoFocus
-          placeholder={placeholder}
-          value={find}
-          onChange={(e) => {
-            setFind(e.target.value);
-            setAt(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              choose();
-            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault();
-              setAt((i) => (i + (e.key === 'ArrowDown' ? 1 : names.length - 1)) % Math.max(names.length, 1));
-            }
-          }}
-        />
+        <Input autoFocus placeholder={placeholder} value={find} onChange={filterNames} onKeyDown={chooseOnKey} />
         <ul role="listbox" aria-label={q ? 'Matches' : 'Likely'} className="flex flex-col">
           {names.map((n) => (
             <li key={n} role="option" aria-selected={n === pick}>

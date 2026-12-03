@@ -44,21 +44,24 @@ export function MyLook({ founder, ground, scale }: { founder: Founder; ground: G
     <Popover trigger={target} align="center" open={open} onOpenChange={setOpen}>
       <p className="-mt-1 mb-1.5 text-xs font-medium text-muted">Your look</p>
       <div className="-m-1.5 flex flex-wrap gap-1" role="group" aria-label="Your look">
-        {LOOKS.map((look, i) => (
-          <button
-            key={i}
-            type="button"
-            aria-label={`Look ${i + 1}`}
-            aria-pressed={i === picked}
-            className={`flex items-end justify-center rounded-md px-1 pt-1 hover:bg-hover ${i === picked ? 'bg-hover outline outline-accent' : ''}`}
-            onClick={() => {
-              pickLook(i);
-              setOpen(false);
-            }}
-          >
-            <Standing look={look} />
-          </button>
-        ))}
+        {LOOKS.map((look, i) => {
+          const pickMyLook = () => {
+            pickLook(i);
+            setOpen(false);
+          };
+          return (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Look ${i + 1}`}
+              aria-pressed={i === picked}
+              className={`flex items-end justify-center rounded-md px-1 pt-1 hover:bg-hover ${i === picked ? 'bg-hover outline outline-accent' : ''}`}
+              onClick={pickMyLook}
+            >
+              <Standing look={look} />
+            </button>
+          );
+        })}
       </div>
     </Popover>
   );

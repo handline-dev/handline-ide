@@ -2,7 +2,7 @@
 import type { CommentFile, TaskDetail } from '@handline/client';
 import { useAttachmentUrl } from '@handline/app-data';
 import { Check, Play } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactNode, type KeyboardEvent } from 'react';
 import { MessageImages, missingWord, PicturesViewer } from '#src/chat/MessageImages.tsx';
 import { ChangeSize, TaskCode } from '#src/tools/TaskCode.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -114,6 +114,11 @@ function NoteWindow({ title, hint, go, required, initial = '', icon = <Check />,
   const [text, setText] = useState(initial);
   const blocked = required && !text.trim();
   const send = () => !blocked && close(text.trim());
+  const sendOnCmdEnter = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    send();
+  };
   return (
     <ModalFrame
       title={title}
@@ -133,11 +138,7 @@ function NoteWindow({ title, hint, go, required, initial = '', icon = <Check />,
         value={text}
         placeholder={hint}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.nativeEvent.isComposing) return;
-          e.preventDefault();
-          send();
-        }}
+        onKeyDown={sendOnCmdEnter}
         className="w-full rounded-md border border-border bg-bg p-2 text-sm text-fg outline-none placeholder:text-muted focus:border-accent"
       />
     </ModalFrame>

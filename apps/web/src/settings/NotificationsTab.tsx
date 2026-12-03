@@ -25,6 +25,13 @@ export function NotificationsTab() {
   const settings = useSettings();
   const save = useWrite('settings.set');
   const values: Record<string, unknown> = settings.data?.values ?? {};
+  const sendTestNotification = () => {
+    try {
+      new Notification('Handline', { body: 'This is how a notification looks.' });
+    } catch {
+      // Some platforms only show them from a service worker.
+    }
+  };
   return (
     <SettingsPage keep="settings-notifications" title="Notifications" note="What Handline tells you about, and how.">
       <Block
@@ -45,16 +52,7 @@ export function NotificationsTab() {
               Allow notifications
             </Button>
           )}
-          <Button
-            disabled={o.notify !== 'granted'}
-            onClick={() => {
-              try {
-                new Notification('Handline', { body: 'This is how a notification looks.' });
-              } catch {
-                // Some platforms only show them from a service worker.
-              }
-            }}
-          >
+          <Button disabled={o.notify !== 'granted'} onClick={sendTestNotification}>
             Send test notification
           </Button>
         </div>

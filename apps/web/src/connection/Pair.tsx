@@ -2,7 +2,7 @@
 // first offers the Handline app, which opens the same link as handline://, or this browser, which pairs by itself.
 import type { KV } from '@handline/app-core';
 import { webSocketTransport } from '@handline/client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 import { appLink, deviceName, invite as inviteOf, pairWith, type Invite } from '#src/connection/pairing.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { ChoiceCards } from '#src/ui/ChoiceCards.tsx';
@@ -75,14 +75,12 @@ function PairForm({
     if (invite) void pair(invite);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, for the link the page opened with
 
+  const submitCode = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (text.trim() && !busy) submit(text);
+  };
   return (
-    <form
-      className="mx-auto mt-32 flex max-w-sm flex-col gap-3 px-4 text-sm text-fg"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (text.trim() && !busy) submit(text);
-      }}
-    >
+    <form className="mx-auto mt-32 flex max-w-sm flex-col gap-3 px-4 text-sm text-fg" onSubmit={submitCode}>
       <h1 className="text-lg font-semibold">Pair this browser</h1>
       {lost && <p className="text-muted">This browser is no longer paired.</p>}
       <p className="text-muted">

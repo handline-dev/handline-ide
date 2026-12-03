@@ -14,6 +14,8 @@ import {
   type Dispatch,
   type ReactNode,
   type RefObject,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
 } from 'react';
 
 type View = { s: number; x: number; y: number };
@@ -77,6 +79,15 @@ const Badge = ({ n }: { n: number }) => (
 
 /** The open mark's note: its number, the words, and remove. Enter closes it; Esc does through the viewer's layers. */
 function NoteBox({ n, mark, dispatch, style }: { n: number; mark: Mark; dispatch: Dispatch<MarksAction>; style: CSSProperties }) {
+  const sendOnEnter = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    // Cmd+Enter goes on to the viewer, which adds the marks and sends.
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return;
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      dispatch({ type: 'open', id: null });
+    }
+  };
   return (
     <div
       data-note
@@ -92,15 +103,7 @@ function NoteBox({ n, mark, dispatch, style }: { n: number; mark: Mark; dispatch
         className="min-w-0 flex-1 resize-none bg-transparent text-sm text-fg outline-none placeholder:text-muted"
         value={mark.text}
         onChange={(e) => dispatch({ type: 'memo', id: mark.id, text: e.target.value })}
-        onKeyDown={(e) => {
-          // Cmd+Enter goes on to the viewer, which adds the marks and sends.
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return;
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            e.stopPropagation();
-            dispatch({ type: 'open', id: null });
-          }
-        }}
+        onKeyDown={sendOnEnter}
       />
       <button
         type="button"
@@ -261,6 +264,12 @@ export function Stage({ url, name, marking, marks, from = 0, dispatch, image, on
   const grabbing = space || !marking;
   const cursor = !grabbing ? 'cursor-crosshair' : zoomed ? 'cursor-grab active:cursor-grabbing' : '';
 
+  const toggleZoom = (e: MouseEvent<HTMLDivElement>) => {
+    if (marking || !onPhoto(e.target)) return;
+    const p = local(e.clientX, e.clientY);
+    if (zoomed) setView(null);
+    else zoomTo(fit * 2, p.x, p.y);
+  };
   return (
     <div
       ref={stage}
@@ -269,12 +278,7 @@ export function Stage({ url, name, marking, marks, from = 0, dispatch, image, on
         if (!onNote(e.target)) setHover(markAt(natural(e.clientX, e.clientY))?.id ?? null);
       }}
       onPointerLeave={() => setHover(null)}
-      onDoubleClick={(e) => {
-        if (marking || !onPhoto(e.target)) return;
-        const p = local(e.clientX, e.clientY);
-        if (zoomed) setView(null);
-        else zoomTo(fit * 2, p.x, p.y);
-      }}
+      onDoubleClick={toggleZoom}
     >
       <div
         data-photo

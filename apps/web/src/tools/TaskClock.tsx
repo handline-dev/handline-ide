@@ -92,13 +92,14 @@ export function ClockBar({ t, left, total }: { t: TaskDetail; left: number; tota
   const whole = parts.reduce((n, x) => n + x.seconds, 0);
   const all = wholeLine(segments);
   const [hot, setHot] = useState<string | null>(null);
+  const refreshOnOpen = (o: boolean) => {
+    setHot(null);
+    // Read the box again on opening, so it agrees with the ticking row above.
+    if (o) void read.refetch();
+  };
   return (
     <Popover
-      onOpenChange={(o) => {
-        setHot(null);
-        // Read the box again on opening, so it agrees with the ticking row above.
-        if (o) void read.refetch();
-      }}
+      onOpenChange={refreshOnOpen}
       trigger={
         <button type="button" className="-mx-2 flex max-w-72 flex-col gap-1 rounded-md px-2 py-1 text-left hover:bg-hover/30">
           {/* The same gauge as inside, smaller. */}

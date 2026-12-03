@@ -81,6 +81,11 @@ export function ChatCommentBar({ agent }: { agent: string }) {
   const chat = useChatActions(agent);
   const n = drafts.list.length;
   if (!n) return null;
+  const sendComments = () => {
+    const sent = drafts.now();
+    chat.send(lineCommentsText(sent));
+    drafts.drop(sent.map((c) => c.id));
+  };
   return (
     <Bar
       count={n}
@@ -91,11 +96,7 @@ export function ChatCommentBar({ agent }: { agent: string }) {
       }
       label="Send to chat"
       busy={false}
-      onSend={() => {
-        const sent = drafts.now();
-        chat.send(lineCommentsText(sent));
-        drafts.drop(sent.map((c) => c.id));
-      }}
+      onSend={sendComments}
     />
   );
 }

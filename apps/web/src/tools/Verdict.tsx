@@ -53,53 +53,47 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
       { ok: false },
     );
   };
+  const redo = () =>
+    void note({
+      title: redoLabel(n),
+      hint: 'Anything to add (optional)',
+      go: 'Send back',
+      icon: <Undo2 />,
+      required: false,
+      initial: notes.get(key),
+    }).then((lead) => {
+      if (lead === undefined) return;
+      const sent = drafts.now();
+      // As they are when it goes: edited or sent as a comment while it was held.
+      let last = sent;
+      sendBack(
+        lead,
+        () => {
+          const now = drafts.now();
+          last = now.length ? now : sent;
+          return now.length || !lead ? lineCommentsText(last, { lead }) : lead;
+        },
+        () => drafts.drop(last.map((c) => c.id)),
+      );
+    });
+  const sendBackWithNote = () =>
+    void note({
+      title: 'Send back',
+      hint: 'What to change',
+      go: 'Send back',
+      icon: <Undo2 />,
+      required: true,
+      initial: notes.get(key),
+    }).then((words) => words && sendBack(words));
   return (
     <span className="flex flex-wrap items-center justify-end gap-2 text-sm text-muted">
       {!bare && <span className="mr-1">Finish this task?</span>}
       {n > 0 && (
-        <Button
-          icon={<Undo2 />}
-          onClick={() =>
-            void note({
-              title: redoLabel(n),
-              hint: 'Anything to add (optional)',
-              go: 'Send back',
-              icon: <Undo2 />,
-              required: false,
-              initial: notes.get(key),
-            }).then((lead) => {
-              if (lead === undefined) return;
-              const sent = drafts.now();
-              // As they are when it goes: edited or sent as a comment while it was held.
-              let last = sent;
-              sendBack(
-                lead,
-                () => {
-                  const now = drafts.now();
-                  last = now.length ? now : sent;
-                  return now.length || !lead ? lineCommentsText(last, { lead }) : lead;
-                },
-                () => drafts.drop(last.map((c) => c.id)),
-              );
-            })
-          }
-        >
+        <Button icon={<Undo2 />} onClick={redo}>
           {redoLabel(n)}
         </Button>
       )}
-      <Button
-        icon={<Undo2 />}
-        onClick={() =>
-          void note({
-            title: 'Send back',
-            hint: 'What to change',
-            go: 'Send back',
-            icon: <Undo2 />,
-            required: true,
-            initial: notes.get(key),
-          }).then((words) => words && sendBack(words))
-        }
-      >
+      <Button icon={<Undo2 />} onClick={sendBackWithNote}>
         Send back
       </Button>
       <Button variant="primary" icon={<Check />} onClick={() => press(() => v.ok(asked), { ok: true })}>

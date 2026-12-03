@@ -248,6 +248,12 @@ function Quotable({ text, on, onQuote, children }: { text: string; on: boolean; 
     const r = s.getRangeAt(0).getBoundingClientRect();
     setSel({ text: picked, x: r.left + r.width / 2, y: r.top });
   };
+  const quoteSelection = () => {
+    if (!sel) return;
+    onQuote(sel.text);
+    setSel(null);
+    window.getSelection()?.removeAllRanges();
+  };
   return (
     <div className="contents" onMouseDown={() => setSel(null)} onMouseUp={select}>
       {children}
@@ -257,11 +263,7 @@ function Quotable({ text, on, onQuote, children }: { text: string; on: boolean; 
           className="fixed z-30 -translate-x-1/2 -translate-y-full rounded-md bg-fg px-2 py-1 text-xs text-bg"
           style={{ left: sel.x, top: sel.y - 6 }}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            onQuote(sel.text);
-            setSel(null);
-            window.getSelection()?.removeAllRanges();
-          }}
+          onClick={quoteSelection}
         >
           Quote
         </button>

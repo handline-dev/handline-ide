@@ -104,6 +104,17 @@ export function Chat({ agent }: { agent: string }) {
     </Shell>
   );
 
+  const sendMessage = (body: string, attachments: string[], task: { title: string } | undefined) => {
+    // A command goes as typed, so the reply is not put on it.
+    const to = reply && !body.startsWith('!') ? reply : null;
+    send(body, {
+      attachments,
+      ...(task ? { task } : {}),
+      ...replyTo(to),
+    });
+    setReply(null);
+    stream.current?.sent();
+  };
   return (
     // Files dropped anywhere on the chat go with the next message.
     <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -165,17 +176,7 @@ export function Chat({ agent }: { agent: string }) {
               </>
             ) : null
           }
-          onSend={(body, attachments, task) => {
-            // A command goes as typed, so the reply is not put on it.
-            const to = reply && !body.startsWith('!') ? reply : null;
-            send(body, {
-              attachments,
-              ...(task ? { task } : {}),
-              ...replyTo(to),
-            });
-            setReply(null);
-            stream.current?.sent();
-          }}
+          onSend={sendMessage}
         />
         <StatusLine agent={agent} />
       </Page>

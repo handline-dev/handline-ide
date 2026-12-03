@@ -135,6 +135,14 @@ export function DraftButtons({ t, children }: { t: TaskDetail; children?: ReactN
   const ask = useWrite('task.plan_ask');
   const core = useWrite('task.core_ask');
   const plan = t.plan;
+  const askCoreLogic = () =>
+    void note({
+      title: 'Ask for core logic',
+      hint: 'Which part, if any (optional)',
+      go: 'Ask',
+      icon: <SendHorizontal />,
+      required: false,
+    }).then((n) => n !== undefined && core.mutate({ task: t.id, ...(n ? { note: n } : {}) }, { onError: sayRefusal }));
   return (
     <Footer>
       {!plan && t.plan_state === 'none' && (
@@ -148,18 +156,7 @@ export function DraftButtons({ t, children }: { t: TaskDetail; children?: ReactN
         </Button>
       )}
       {plan && (
-        <Button
-          disabled={core.isPending || (!!t.core_ask && !t.core_ask.sent_at)}
-          onClick={() =>
-            void note({
-              title: 'Ask for core logic',
-              hint: 'Which part, if any (optional)',
-              go: 'Ask',
-              icon: <SendHorizontal />,
-              required: false,
-            }).then((n) => n !== undefined && core.mutate({ task: t.id, ...(n ? { note: n } : {}) }, { onError: sayRefusal }))
-          }
-        >
+        <Button disabled={core.isPending || (!!t.core_ask && !t.core_ask.sent_at)} onClick={askCoreLogic}>
           Ask for core logic
         </Button>
       )}

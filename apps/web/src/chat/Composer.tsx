@@ -2,7 +2,18 @@ import { markStarts } from '@handline/app-core';
 import { useSuggest, type Command } from '#src/chat/Suggest.tsx';
 import { DropHint, DropOver } from '#src/ui/fileDrop.tsx';
 import { ArrowUp, CornerDownLeft, Paperclip, Square, SquareTerminal } from 'lucide-react';
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SubmitEvent,
+  type ClipboardEvent,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from 'react';
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
 import { MarkedChip, useBakeMarked, useSendOnAsk } from '#src/chat/marked.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -134,13 +145,47 @@ export function Composer({
     attach.marked.remark(changes, send && !fresh.length);
     if (fresh.length) attach.marked.add(fresh, send);
   };
+  const submitDraft = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    submit();
+  };
+  const pasteFiles = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!e.clipboardData.files.length) return;
+    e.preventDefault();
+    void readDropped(e.clipboardData).then(attach.add);
+  };
+  const writeDraft = (e: ChangeEvent<HTMLTextAreaElement>) => {
+    const v = e.target.value;
+    if (!bash && v.trimStart().startsWith('!'))
+      caret.current = Math.max(0, e.target.selectionStart - 1 - (v.length - v.trimStart().length));
+    write(bash ? `!${v}` : v);
+  };
+  const handleComposerKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!bash && suggest.onKeyDown(e)) return;
+    if (bash && (e.key === 'Escape' || (e.key === 'Backspace' && draft === '!'))) {
+      e.preventDefault();
+      setDraft(draft.slice(1));
+      return;
+    }
+    if (e.key === 'Escape' && running && onStop) {
+      e.preventDefault();
+      onStop();
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      submit();
+    }
+  };
+  const attachPicked = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = '';
+    attach.add(files.map((file) => ({ kind: 'file', name: file.name, files: [{ path: file.name, file }] })));
+  };
   return (
     <form
       className={`relative my-3 flex flex-col gap-2 rounded-xl border bg-bg py-2 pr-2 pl-4 ${bash ? 'border-warning' : 'border-border focus-within:border-accent'} ${dropOver ? 'ring-2 ring-accent' : ''}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
+      onSubmit={submitDraft}
     >
       <DropHint shown={dropOver} />
       {!bash && suggest.menu}
@@ -189,36 +234,11 @@ export function Composer({
         <textarea
           // Held while the marked pictures go up: what is typed then would be cleared with the sent message.
           readOnly={baking}
-          onPaste={(e) => {
-            if (!e.clipboardData.files.length) return;
-            e.preventDefault();
-            void readDropped(e.clipboardData).then(attach.add);
-          }}
+          onPaste={pasteFiles}
           ref={box}
           value={bash ? draft.slice(1) : draft}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (!bash && v.trimStart().startsWith('!'))
-              caret.current = Math.max(0, e.target.selectionStart - 1 - (v.length - v.trimStart().length));
-            write(bash ? `!${v}` : v);
-          }}
-          onKeyDown={(e) => {
-            if (!bash && suggest.onKeyDown(e)) return;
-            if (bash && (e.key === 'Escape' || (e.key === 'Backspace' && draft === '!'))) {
-              e.preventDefault();
-              setDraft(draft.slice(1));
-              return;
-            }
-            if (e.key === 'Escape' && running && onStop) {
-              e.preventDefault();
-              onStop();
-              return;
-            }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              submit();
-            }
-          }}
+          onChange={writeDraft}
+          onKeyDown={handleComposerKey}
           rows={1}
           placeholder={bash ? `A command for ${word}'s terminal` : (placeholder ?? `Message ${word}`)}
           className={`scrollbar-auto max-h-60 min-h-7 flex-1 resize-none bg-transparent py-0.5 pr-2 text-fg outline-none placeholder:text-muted ${bash ? 'font-mono text-sm' : 'text-base'}`}
@@ -234,17 +254,7 @@ export function Composer({
         >
           <Paperclip size={15} />
         </button>
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            const files = [...(e.target.files ?? [])];
-            e.target.value = '';
-            attach.add(files.map((file) => ({ kind: 'file', name: file.name, files: [{ path: file.name, file }] })));
-          }}
-        />
+        <input ref={picker} type="file" multiple hidden onChange={attachPicked} />
         {leading}
         <span className="flex-1 truncate px-1 text-xs text-muted">{bash && 'Esc for a message'}</span>
         {trailing}

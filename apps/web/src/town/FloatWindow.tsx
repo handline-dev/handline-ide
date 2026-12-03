@@ -149,24 +149,26 @@ function Edge({
     wide.set(w);
     if (side === 'left') dx.set(s.w - w);
   };
+  const startResize = (e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const w = wide.get();
+    from.current = { x: e.clientX, w, most: side === 'left' ? w + room() : room() };
+    document.body.style.cursor = 'col-resize';
+  };
+  const endResize = () => {
+    if (!from.current) return;
+    from.current = null;
+    document.body.style.cursor = '';
+    onDone();
+  };
   return (
     <div
       aria-hidden
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        const w = wide.get();
-        from.current = { x: e.clientX, w, most: side === 'left' ? w + room() : room() };
-        document.body.style.cursor = 'col-resize';
-      }}
+      onPointerDown={startResize}
       onPointerMove={drag}
-      onLostPointerCapture={() => {
-        if (!from.current) return;
-        from.current = null;
-        document.body.style.cursor = '';
-        onDone();
-      }}
+      onLostPointerCapture={endResize}
       className={`absolute inset-y-0 z-20 w-1.5 cursor-col-resize hover:bg-accent/40 ${side === 'left' ? 'left-0' : 'right-0'}`}
     />
   );

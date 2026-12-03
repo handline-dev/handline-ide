@@ -1,3 +1,4 @@
+import type { MouseEvent, KeyboardEvent } from 'react';
 import { accountLabel } from '@handline/app-core';
 import { useAccounts } from '@handline/app-data';
 import { openSettings } from '#src/settings/open.ts';
@@ -11,19 +12,21 @@ export function useAccountLabel(): (name: string) => string {
 /** An account as screens show it: its label, and a click opens that account in Settings. */
 export function AccountName({ name, className = '' }: { name: string; className?: string }) {
   const label = useAccountLabel();
+  const openAccount = (e: MouseEvent<HTMLSpanElement>) => {
+    e.stopPropagation();
+    openSettings({ section: 'accounts', account: name });
+  };
+  const openAccountOnKey = (e: KeyboardEvent<HTMLSpanElement>) => {
+    if (e.key !== 'Enter') return;
+    e.stopPropagation();
+    openSettings({ section: 'accounts', account: name });
+  };
   return (
     <span
       role="link"
       tabIndex={0}
-      onClick={(e) => {
-        e.stopPropagation();
-        openSettings({ section: 'accounts', account: name });
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter') return;
-        e.stopPropagation();
-        openSettings({ section: 'accounts', account: name });
-      }}
+      onClick={openAccount}
+      onKeyDown={openAccountOnKey}
       className={`cursor-pointer hover:underline ${className}`}
     >
       {label(name)}

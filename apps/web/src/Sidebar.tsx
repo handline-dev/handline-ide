@@ -16,7 +16,7 @@ import { ago, useNow } from '#src/format/time.ts';
 import { ChevronLeft, ChevronRight, ListChecks, Pin, Plus, PanelLeft } from 'lucide-react';
 import { InCluster, spaceOf, splitSpace, useJoined, type Joined } from '#src/connection/clusters.tsx';
 import { ClusterWord } from '#src/connection/ClusterWord.tsx';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode, type DragEvent } from 'react';
 import { LayoutGroup, motion } from 'framer-motion';
 import { CircleHelp } from 'lucide-react';
 import { spring } from '#src/motion.ts';
@@ -27,7 +27,7 @@ import { useRequestsUnseen, useTurnCount } from '#src/requests/shared.tsx';
 import { UnreadDot } from '#src/ui/Dot.tsx';
 import { markOf, Row } from '#src/sidebar/Row.tsx';
 import { SearchRow } from '#src/palette/SearchRow.tsx';
-import { FoldMarks, matchesFilter, UnreadList, useGroupFilters } from '#src/sidebar/Unread.tsx';
+import { FoldMarks, matchesFilter, UnreadList, useGroupFilters, type GroupFilter } from '#src/sidebar/Unread.tsx';
 import { AgentsHeading } from '#src/sidebar/AgentsHeading.tsx';
 import { drag, Section } from '#src/sidebar/Section.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
@@ -107,29 +107,33 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
   };
   return agents.map((agent) => {
     const opens = chatOf(agent.key);
+    const startDrag = (e: DragEvent<HTMLDivElement>) => {
+      e.stopPropagation();
+      drag.current = { name: agent.key, group };
+    };
+    const endDrag = () => {
+      drag.current = null;
+      setLine(null);
+    };
+    const showDropLine = (e: DragEvent<Element>) => {
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      setLine({ at: agent.key, after: e.clientY > r.top + Math.min(r.height, 32) / 2 });
+    };
+    const dropAgent = (e: DragEvent<HTMLDivElement> | DragEvent<Element>) => {
+      e.stopPropagation();
+      drop(agent.key, line?.after ?? false);
+    };
     return (
       <motion.div key={agent.key} layout="position" layoutId={`agent-row-${agent.key}`} transition={spring}>
         <DropArea
           className="relative flex flex-col"
-          onDragStart={(e) => {
-            e.stopPropagation();
-            drag.current = { name: agent.key, group };
-          }}
-          onDragEnd={() => {
-            drag.current = null;
-            setLine(null);
-          }}
+          onDragStart={startDrag}
+          onDragEnd={endDrag}
           accepts={() => drag.current?.group === group}
-          onOver={(e) => {
-            e.stopPropagation();
-            const r = e.currentTarget.getBoundingClientRect();
-            setLine({ at: agent.key, after: e.clientY > r.top + Math.min(r.height, 32) / 2 });
-          }}
+          onOver={showDropLine}
           onLeave={() => setLine((l) => (l?.at === agent.key ? null : l))}
-          onDrop={(e) => {
-            e.stopPropagation();
-            drop(agent.key, line?.after ?? false);
-          }}
+          onDrop={dropAgent}
         >
           {line?.at === agent.key && (
             <span
@@ -209,6 +213,10 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
       {sections.map(({ workspace, agents }, i) => {
         const key = workspace?.key ?? '';
         const filter = filters[key];
+        const filterGroup = (f: GroupFilter | undefined) => {
+          set(key, f);
+          if (f && workspace && nav.folded.includes(key)) toggleFold(key);
+        };
         return (
           <Section
             key={workspace?.key ?? ''}
@@ -218,16 +226,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
             onAgentDrop={togglePin}
             word={word}
             folded={!!workspace && nav.folded.includes(workspace.key)}
-            marks={
-              <FoldMarks
-                agents={agents}
-                filter={filter}
-                onFilter={(f) => {
-                  set(key, f);
-                  if (f && workspace && nav.folded.includes(key)) toggleFold(key);
-                }}
-              />
-            }
+            marks={<FoldMarks agents={agents} filter={filter} onFilter={filterGroup} />}
             onFold={workspace ? () => toggleFold(workspace.key) : undefined}
             opens={workspace ? workspaceOf(workspace.key) : undefined}
             action={

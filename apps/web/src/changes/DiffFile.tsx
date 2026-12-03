@@ -78,6 +78,10 @@ export function File({
     drop();
   };
   const box = picked && <Box text={text} setText={setText} hint={boxHint(file, picked)} onKeep={keep} onDrop={drop} />;
+  const commentOnFile = () => {
+    setOpen(true);
+    setPicked('file');
+  };
   return (
     <section className="rounded-md border border-border">
       {/* Stays at the top while the file's lines scroll under it. */}
@@ -96,13 +100,7 @@ export function File({
           <DiffCount added={added} deleted={deleted} />
         </button>
         {commenting && (
-          <IconButton
-            label="Comment on this file"
-            onClick={() => {
-              setOpen(true);
-              setPicked('file');
-            }}
-          >
+          <IconButton label="Comment on this file" onClick={commentOnFile}>
             <MessageSquarePlus size={14} />
           </IconButton>
         )}

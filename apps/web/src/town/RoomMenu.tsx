@@ -2,7 +2,7 @@
 // why in a toast), the office's layout, Compact or Roomy, kept per office in this browser, and for a roomy one another arrangement.
 import { useWrite, why } from '@handline/app-data';
 import { ChevronDown, Dices, LayoutGrid } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { usePersisted } from '#src/persist/kv.ts';
 import { DENSITIES, WORD, type Density } from '#src/town/fit.ts';
@@ -51,18 +51,14 @@ function Room({ team, name, density, onPick, onReroll }: Parameters<typeof RoomM
     if (!/[a-z]/i.test(typed) || next === name) return setTyped(name);
     set.mutate({ workspace: team, name: next }, { onError: (e) => toast(why(e), { tone: 'warning' }) });
   };
+  const renameOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) rename();
+  };
   return (
     <div className="flex w-60 flex-col gap-3">
       <Field label="Name">
-        <Input
-          value={typed}
-          onChange={(e) => setTyped(e.target.value)}
-          onBlur={rename}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) rename();
-          }}
-        />
+        <Input value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={rename} onKeyDown={renameOnEnter} />
       </Field>
       <Button variant="soft" onClick={onPick}>
         <LayoutGrid size={14} />

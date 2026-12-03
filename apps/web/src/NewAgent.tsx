@@ -1,7 +1,7 @@
 import { useAgentOptions, useDirectory, useNewAgentForm, useOperation, useRead, why } from '@handline/app-data';
 import type { Workspace } from '@handline/client';
 import { Check, Eye, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
@@ -63,14 +63,12 @@ function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
   const defaultName = useAgentOptions().data?.default_names?.[ws.key] ?? '';
   if (started) return <Progress {...started} workspace={ws.key} close={close} />;
   const error = create.error ? why(create.error) : null;
+  const submitAgent = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    send();
+  };
   return (
-    <form
-      className="flex flex-col gap-3 pb-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        send();
-      }}
-    >
+    <form className="flex flex-col gap-3 pb-4" onSubmit={submitAgent}>
       {/* Each empty field gets the daemon's pick, shown as its placeholder. */}
       <Field label="Name">
         <Input autoFocus value={f.name} onChange={(e) => set('name', e.target.value)} placeholder={defaultName} />

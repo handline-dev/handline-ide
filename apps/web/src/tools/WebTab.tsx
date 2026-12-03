@@ -2,8 +2,8 @@ import { ArrowLeft, ArrowRight, Camera, ExternalLink, RotateCw, SquareDashedMous
 import { LAST_CHAT, toChat } from '#src/chat/toChat.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
-import { ImageViewer } from '#src/viewer/ImageViewer.tsx';
-import { useState } from 'react';
+import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
+import { useState, type SubmitEvent } from 'react';
 import { read, usePersisted } from '#src/persist/kv.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { useNameOf } from '@handline/app-data';
@@ -69,16 +69,27 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     setTyped(a);
   };
   const nav = (go: 'back' | 'forward' | 'reload') => (go === 'reload' ? page.reload() : page.go(go));
+  const openAddress = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const a = addressOf(typed);
+    if (a) open(a);
+  };
+  const openDevTools = () => {
+    const id = page.id();
+    if (id !== null) void shell()?.webTabDevTools?.(id);
+  };
+  const sendMarked = (marked: MarkedPicture[], send: boolean) => {
+    if (!shot || !agent) return;
+    // The chat is brought up first, so a chat it mounts is the one that takes the picture.
+    openTab(chatOf(agent), 'here');
+    if (!shown) toast(`Sent to ${nameOf(agent)}`);
+    // A picked element's details ride on its picture.
+    const out = shot.note ? marked.map((m) => ({ ...m, note: shot.note })) : marked;
+    setTimeout(() => toChat(agent, out, send));
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <form
-        className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const a = addressOf(typed);
-          if (a) open(a);
-        }}
-      >
+      <form className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2" onSubmit={openAddress}>
         <IconButton label="Back" onClick={() => nav('back')} disabled={!url}>
           <ArrowLeft size={14} />
         </IconButton>
@@ -112,16 +123,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
             <SquareDashedMousePointer size={14} />
           </IconButton>
         )}
-        {url && shell()?.webTabSize && (
-          <WebMore
-            size={size}
-            onSize={(s) => webSizes.set(tab, s)}
-            onDevTools={() => {
-              const id = page.id();
-              if (id !== null) void shell()?.webTabDevTools?.(id);
-            }}
-          />
-        )}
+        {url && shell()?.webTabSize && <WebMore size={size} onSize={(s) => webSizes.set(tab, s)} onDevTools={openDevTools} />}
         {url && (
           <a
             href={url}
@@ -145,14 +147,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
           sendBare
           pen
           canSend
-          onMarked={(marked, send) => {
-            // The chat is brought up first, so a chat it mounts is the one that takes the picture.
-            openTab(chatOf(agent), 'here');
-            if (!shown) toast(`Sent to ${nameOf(agent)}`);
-            // A picked element's details ride on its picture.
-            const out = shot.note ? marked.map((m) => ({ ...m, note: shot.note })) : marked;
-            setTimeout(() => toChat(agent, out, send));
-          }}
+          onMarked={sendMarked}
         />
       )}
     </div>

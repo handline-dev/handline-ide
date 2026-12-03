@@ -18,24 +18,22 @@ export function AllowRules({ agent }: { agent: string }) {
   return (
     <Block title="Always allowed" note="Commands it runs without asking. A removal holds from its next fresh session.">
       <ul className="-mx-2 flex flex-col">
-        {rules.map((r) => (
-          <li key={r.rule} className="flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0">
-            <code className="min-w-0 flex-1 truncate font-mono text-sm text-fg">{ruleText(r.rule)}</code>
-            <span className="shrink-0 text-xs text-muted">{day(r.at)}</span>
-            <IconButton
-              label={`Stop always allowing ${ruleText(r.rule)}`}
-              disabled={remove.isPending}
-              onClick={() =>
-                remove.mutate(
-                  { agent, rule: r.rule, request_id: uuid() },
-                  { onError: (e) => toast(`Did not remove: ${why(e) || 'try again'}`, { tone: 'warning' }) },
-                )
-              }
-            >
-              <X size={14} />
-            </IconButton>
-          </li>
-        ))}
+        {rules.map((r) => {
+          const removeRule = () =>
+            remove.mutate(
+              { agent, rule: r.rule, request_id: uuid() },
+              { onError: (e) => toast(`Did not remove: ${why(e) || 'try again'}`, { tone: 'warning' }) },
+            );
+          return (
+            <li key={r.rule} className="flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0">
+              <code className="min-w-0 flex-1 truncate font-mono text-sm text-fg">{ruleText(r.rule)}</code>
+              <span className="shrink-0 text-xs text-muted">{day(r.at)}</span>
+              <IconButton label={`Stop always allowing ${ruleText(r.rule)}`} disabled={remove.isPending} onClick={removeRule}>
+                <X size={14} />
+              </IconButton>
+            </li>
+          );
+        })}
       </ul>
     </Block>
   );

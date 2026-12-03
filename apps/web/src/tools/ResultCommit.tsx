@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 // A finished task's result as code hosts show a commit: the short id, the commit's own line, its lines changed and when, last. A click opens
 // the task's Code tab at that commit; the full id copies from the row.
 import { taskOutcome } from '@handline/app-core';
@@ -23,17 +24,19 @@ export function ResultCommit({ task, evidence, title }: { task: number; evidence
         <span className="font-mono text-xs">PR #{o.pr}</span>
       </span>
     );
-  if (!o.sha) return null;
-  const c = commits?.find((x) => x.sha.startsWith(o.sha!) || o.sha!.startsWith(x.sha));
+  const sha = o.sha;
+  if (!sha) return null;
+  const c = commits?.find((x) => x.sha.startsWith(sha) || sha.startsWith(x.sha));
+  const openCommit = (e: MouseEvent<HTMLButtonElement>) => {
+    if (c) pickCommit(task, c.sha);
+    open.onClick(e);
+  };
   return (
     <div className={`${row} hover:bg-hover/30`}>
       <button
         type="button"
         {...open}
-        onClick={(e) => {
-          if (c) pickCommit(task, c.sha);
-          open.onClick(e);
-        }}
+        onClick={openCommit}
         title="Open its changes"
         className="flex min-w-0 flex-1 items-center gap-2 text-left"
       >

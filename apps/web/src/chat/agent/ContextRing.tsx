@@ -1,7 +1,7 @@
 import { ago } from '@handline/app-core';
 import { useAgentDetail, useAgentStrip, useAgents, useServes, useWrite } from '@handline/app-data';
 import { FoldVertical } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { CardAction, MenuFact } from '#src/chat/agent/menuParts.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useNow } from '#src/format/time.ts';
@@ -123,6 +123,13 @@ function CompactAt({ agent, point }: { agent: string; point: number | null }) {
   };
   const seg =
     'h-6 rounded-sm px-2 text-xs text-muted tabular-nums outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-accent aria-checked:bg-bg aria-checked:text-fg';
+  const takeOnKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') take();
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      setTyped(null);
+    }
+  };
   return (
     // The name above its choices: side by side the last one (another point) was cut off at the card's edge.
     <div className="flex flex-col gap-1.5 px-2 py-1">
@@ -153,13 +160,7 @@ function CompactAt({ agent, point }: { agent: string; point: number | null }) {
               value={typed}
               onFocus={(e) => e.target.select()}
               onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') take();
-                if (e.key === 'Escape') {
-                  e.stopPropagation();
-                  setTyped(null);
-                }
-              }}
+              onKeyDown={takeOnKey}
               onBlur={take}
               className="w-8 bg-transparent text-right outline-none"
             />

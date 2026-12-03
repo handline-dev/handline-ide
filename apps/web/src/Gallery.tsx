@@ -45,6 +45,41 @@ function Sheet() {
   const noop = () => {};
   const [result, setResult] = useState('-');
   const show = (p: Promise<unknown>) => void p.then((v) => setResult(String(v)));
+  const confirmDelete = () =>
+    show(
+      confirm({
+        title: 'Delete this tab?',
+        message: 'It cannot be undone.',
+        confirmText: 'Delete',
+        icon: <Trash2 size={14} />,
+        danger: true,
+      }),
+    );
+  const askName = () =>
+    show(
+      openModal<string>(
+        (close) => (
+          <ModalFrame
+            title="Unsaved changes guard"
+            description="Esc/backdrop ask first (canClose)."
+            onClose={() => close()}
+            footer={
+              <Button variant="primary" icon={<Check />} onClick={() => close('saved')}>
+                Save
+              </Button>
+            }
+          >
+            <Button onClick={() => show(confirm({ title: 'Stacked confirm' }))}>Open a stacked modal</Button>
+          </ModalFrame>
+        ),
+        { canClose: () => confirm({ title: 'Discard changes?', confirmText: 'Discard', danger: true }) },
+      ),
+    );
+  const addTab = (kind: string) => {
+    const id = uuid();
+    setTabs((ts) => [...ts, { id, title: kind }]);
+    setActive(id);
+  };
   return (
     <div className="flex flex-col gap-8 bg-bg p-6 text-fg">
       <Section title="Color roles">
@@ -126,48 +161,10 @@ function Sheet() {
       </Section>
       <Section title="Modal (await → result)">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            onClick={() =>
-              show(
-                confirm({
-                  title: 'Delete this tab?',
-                  message: 'It cannot be undone.',
-                  confirmText: 'Delete',
-                  icon: <Trash2 size={14} />,
-                  danger: true,
-                }),
-              )
-            }
-          >
-            confirm
-          </Button>
+          <Button onClick={confirmDelete}>confirm</Button>
           <Button onClick={() => show(prompt({ title: 'Rename', initial: 'Agent handline' }))}>prompt</Button>
           <Button onClick={() => show(alert({ title: 'Saved' }).then(() => 'alert closed'))}>alert</Button>
-          <Button
-            onClick={() =>
-              show(
-                openModal<string>(
-                  (close) => (
-                    <ModalFrame
-                      title="Unsaved changes guard"
-                      description="Esc/backdrop ask first (canClose)."
-                      onClose={() => close()}
-                      footer={
-                        <Button variant="primary" icon={<Check />} onClick={() => close('saved')}>
-                          Save
-                        </Button>
-                      }
-                    >
-                      <Button onClick={() => show(confirm({ title: 'Stacked confirm' }))}>Open a stacked modal</Button>
-                    </ModalFrame>
-                  ),
-                  { canClose: () => confirm({ title: 'Discard changes?', confirmText: 'Discard', danger: true }) },
-                ),
-              )
-            }
-          >
-            custom + guard + stack
-          </Button>
+          <Button onClick={askName}>custom + guard + stack</Button>
           <span className="text-sm text-muted">result: {result}</span>
         </div>
       </Section>
@@ -187,11 +184,7 @@ function Sheet() {
             { kind: 'agent', label: 'Agent' },
             { kind: 'task', label: 'Task' },
           ]}
-          onAdd={(kind) => {
-            const id = uuid();
-            setTabs((ts) => [...ts, { id, title: kind }]);
-            setActive(id);
-          }}
+          onAdd={addTab}
         />
       </Section>
     </div>
@@ -202,17 +195,14 @@ function Sheet() {
  * floating panels (portaled to <body>) follow too. */
 export function Gallery() {
   const [dark, setDark] = useState(false);
+  const toggleDark = () => {
+    document.documentElement.classList.toggle('dark', !dark);
+    setDark(!dark);
+  };
   return (
     <div className="min-h-full bg-bg">
       <div className="flex justify-end p-2">
-        <button
-          type="button"
-          className="rounded-md px-2 py-1 text-sm text-muted hover:bg-hover hover:text-fg"
-          onClick={() => {
-            document.documentElement.classList.toggle('dark', !dark);
-            setDark(!dark);
-          }}
-        >
+        <button type="button" className="rounded-md px-2 py-1 text-sm text-muted hover:bg-hover hover:text-fg" onClick={toggleDark}>
           {dark ? 'Light' : 'Dark'}
         </button>
       </div>

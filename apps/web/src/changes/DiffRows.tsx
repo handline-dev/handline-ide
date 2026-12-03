@@ -3,7 +3,7 @@
 // keeps the comment as a draft under its line. Nothing is sent from here.
 import { anchorOf, lineLabel, placedRow, rowRef, type DiffFile, type DiffRow, type LineComment } from '@handline/app-core';
 import { Plus, X } from 'lucide-react';
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from 'react';
 import type { LineDrafts } from '#src/changes/lineDrafts.ts';
 
 /** Where a comment is being written: the rows `a` to `b` of the file, or the file as a whole. */
@@ -42,6 +42,12 @@ export function Box({
   onKeep: () => void;
   onDrop: () => void;
 }) {
+  const keepOrDropOnKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) onKeep();
+    else if (e.key === 'Escape') onDrop();
+    else return;
+    e.preventDefault();
+  };
   return (
     <div className={ACROSS}>
       <div className="flex items-center gap-2 px-3 py-1.5">
@@ -51,12 +57,7 @@ export function Box({
           placeholder={hint}
           aria-label={hint}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) onKeep();
-            else if (e.key === 'Escape') onDrop();
-            else return;
-            e.preventDefault();
-          }}
+          onKeyDown={keepOrDropOnKey}
           className="h-7 min-w-0 flex-1 rounded-md border border-border bg-bg px-2 text-fg outline-none placeholder:text-muted focus:border-accent"
         />
         <button type="button" disabled={!text.trim()} onClick={onKeep} className="shrink-0 text-xs text-accent disabled:opacity-40">
@@ -74,19 +75,12 @@ export function Box({
  *  not drawn in one. */
 export function Draft({ c, drafts, path }: { c: LineComment; drafts: LineDrafts; path?: boolean }) {
   const [edit, setEdit] = useState<string | null>(null);
-  if (edit !== null)
-    return (
-      <Box
-        text={edit}
-        setText={setEdit}
-        hint="Comment"
-        onKeep={() => {
-          if (edit.trim()) drafts.edit(c.id, edit.trim());
-          setEdit(null);
-        }}
-        onDrop={() => setEdit(null)}
-      />
-    );
+  const keepEdit = () => {
+    if (edit === null) return;
+    if (edit.trim()) drafts.edit(c.id, edit.trim());
+    setEdit(null);
+  };
+  if (edit !== null) return <Box text={edit} setText={setEdit} hint="Comment" onKeep={keepEdit} onDrop={() => setEdit(null)} />;
   return (
     <div className={ACROSS} data-draft={c.id}>
       <div className="mx-3 my-1 flex items-start gap-2 rounded-md border border-accent/40 bg-bg px-2 py-1">

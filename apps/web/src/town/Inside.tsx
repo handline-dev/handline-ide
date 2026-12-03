@@ -4,7 +4,7 @@
 // the nearby window (NearWindow.tsx); on the empty desk hires. The town's bar names the office, whose menu picks its layout (RoomMenu.tsx,
 // layout.ts). Targets.tsx lays these over the picture; Marks.tsx. The working agents' screens move (monitors.tsx). The door opens when walked
 // into or clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
@@ -137,6 +137,20 @@ export function Inside({
     founder.go(entry, () => setLeaving(founder.get()?.at ?? entry));
   };
 
+  const pointAtRoom = (what: 'move' | 'leave' | 'click', at: [number, number]) => {
+    if (what === 'move') return cursor.over(...at);
+    if (what === 'leave') return cursor.out();
+    setSought(null);
+    founder.go(drawn.ground.toFloor(...at));
+  };
+  const shutDoor = () => {
+    if (!swing || (swing.crowd && swing.way === 'open')) return; // held open till they are through
+    if (swing.way !== 'open') return setSwing(null);
+    // Sent somewhere else while it opened: it shuts again.
+    const [me, from] = [founder.get()?.at, swing.from];
+    if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) onBack();
+    else setSwing({ way: 'shut', out: true });
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <InBar side="left">
@@ -184,18 +198,7 @@ export function Inside({
                       toPixel={drawn.ground.toPixel}
                     />
                   </Layer>
-                  <Picture
-                    source={drawn.room}
-                    scale={scale}
-                    shadows={drawn.cast.shadows}
-                    lit={drawn.lit}
-                    onPoint={(what, at) => {
-                      if (what === 'move') return cursor.over(...at);
-                      if (what === 'leave') return cursor.out();
-                      setSought(null);
-                      founder.go(drawn.ground.toFloor(...at));
-                    }}
-                  />
+                  <Picture source={drawn.room} scale={scale} shadows={drawn.cast.shadows} lit={drawn.lit} onPoint={pointAtRoom} />
                   <Layer drawn={drawn} scale={scale}>
                     <FloorCursor at={cursor.at} />
                     {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
@@ -208,19 +211,7 @@ export function Inside({
                     className="pointer-events-none absolute inset-0"
                     style={{ opacity: seeThrough ? SEE_THROUGH : 1, transition: 'opacity 150ms' }}
                   >
-                    <FrontWall
-                      front={drawn.front}
-                      scale={scale}
-                      swing={swing}
-                      onDone={() => {
-                        if (!swing || (swing.crowd && swing.way === 'open')) return; // held open till they are through
-                        if (swing.way !== 'open') return setSwing(null);
-                        // Sent somewhere else while it opened: it shuts again.
-                        const [me, from] = [founder.get()?.at, swing.from];
-                        if (me && from && Math.hypot(me[0] - from[0], me[1] - from[1]) < 0.05) onBack();
-                        else setSwing({ way: 'shut', out: true });
-                      }}
-                    />
+                    <FrontWall front={drawn.front} scale={scale} swing={swing} onDone={shutDoor} />
                   </div>
                   <Layer drawn={drawn} scale={scale}>
                     <Bubbles drawn={drawn} crowd={crowd} />
@@ -329,15 +320,16 @@ function Followed(props: {
   // The rows lean across as the camera moves on: a + b y pixels per metre (view.ts), here in screen pixels.
   const [a, b] = room?.lean.side ?? [0, 0];
   const lean = useMemo(() => ({ skew: d * b, shift: d * a * scale }), [a, b, d, scale]);
+  const pinScroll = (e: UIEvent<HTMLDivElement>) => {
+    e.currentTarget.scrollLeft = 0;
+    e.currentTarget.scrollTop = 0;
+  };
   return (
     <div
       ref={pane}
       className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
       // Focus going to something out of view scrolls even a pane that hides its overflow; only the walk moves the view.
-      onScroll={(e) => {
-        e.currentTarget.scrollLeft = 0;
-        e.currentTarget.scrollTop = 0;
-      }}
+      onScroll={pinScroll}
     >
       {/* Placed only once the pane is measured, so an example office's glide starts from where it belongs. */}
       {room && size[0] > 0 && (

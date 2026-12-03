@@ -3,7 +3,7 @@
 // with (the link page's Open in the Handline app) starts at the second step.
 import { why } from '@handline/app-data';
 import { CircleCheck, Cpu, Monitor, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type SubmitEvent } from 'react';
 import { shell } from '#src/shell.ts';
 import { useAction } from '#src/ui/Button.tsx';
 import { ChoiceCards } from '#src/ui/ChoiceCards.tsx';
@@ -39,6 +39,10 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
     call.reset();
     setStep(1);
   };
+  const submitStep = (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    next();
+  };
   return (
     <StepModal
       title="Join with a link"
@@ -49,13 +53,7 @@ function JoinFlow({ link: given, close }: { link: string; close: () => void }) {
       steps={[
         {
           body: (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                next();
-              }}
-              className="pb-1"
-            >
+            <form onSubmit={submitStep} className="pb-1">
               <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} aria-label="Link" placeholder="Link" />
             </form>
           ),

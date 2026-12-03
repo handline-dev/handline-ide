@@ -85,27 +85,32 @@ export function Memory({ agent }: { agent: string }) {
       {!notes.length && <p className="text-sm text-muted">Nothing yet.</p>}
       {!!notes.length && (
         <ul className="-mx-2 flex flex-col">
-          {notes.map((n) => (
-            <li key={n.file} className="group flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0 hover:bg-hover/30">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-sm text-fg">{n.name}</span>
-                <span className="line-clamp-2 text-xs text-muted">{n.description || n.body}</span>
-              </span>
-              <IconButton
-                label="Remove this note"
-                className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                disabled={remove.isPending}
-                onClick={() =>
-                  remove.mutate(
-                    { agent, name: n.file },
-                    { onError: (e) => toast(`Did not remove: ${why(e) || 'try again'}`, { tone: 'warning' }) },
-                  )
-                }
+          {notes.map((n) => {
+            const removeFile = () =>
+              remove.mutate(
+                { agent, name: n.file },
+                { onError: (e) => toast(`Did not remove: ${why(e) || 'try again'}`, { tone: 'warning' }) },
+              );
+            return (
+              <li
+                key={n.file}
+                className="group flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0 hover:bg-hover/30"
               >
-                <Trash2 size={14} />
-              </IconButton>
-            </li>
-          ))}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm text-fg">{n.name}</span>
+                  <span className="line-clamp-2 text-xs text-muted">{n.description || n.body}</span>
+                </span>
+                <IconButton
+                  label="Remove this note"
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  disabled={remove.isPending}
+                  onClick={removeFile}
+                >
+                  <Trash2 size={14} />
+                </IconButton>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Block>

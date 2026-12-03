@@ -38,6 +38,10 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
     project: repos ? `${count(repos, 'project')}` : `None yet${found ? ` · ${found} found on this Mac` : ''}`,
     agent: agents ? `${count(agents, 'agent')}` : 'Not started',
   };
+  const resumeOnboarding = () => {
+    closeSettings();
+    openOnboarding(o.resumeStep);
+  };
   return (
     <SettingsPage keep="settings-onboarding" title="Onboarding">
       <Block title={o.allDone ? 'All set' : `${o.doneCount} of ${o.total} done`}>
@@ -77,15 +81,7 @@ export function OnboardingTab({ go }: { go: (s: Section) => void }) {
       </Block>
       {!o.allDone && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="primary"
-            icon={<ArrowRight />}
-            iconEnd
-            onClick={() => {
-              closeSettings();
-              openOnboarding(o.resumeStep);
-            }}
-          >
+          <Button variant="primary" icon={<ArrowRight />} iconEnd onClick={resumeOnboarding}>
             Continue onboarding
           </Button>
           <span className="text-xs text-muted">Opens where you left off: {TITLE[STEPS[o.resumeStep]]}.</span>

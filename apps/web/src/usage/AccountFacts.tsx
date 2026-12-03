@@ -3,7 +3,7 @@ import { creditsLine, foldSeats, unusedLine, type FoldedAgent } from '@handline/
 import { useNameOf, useOutlook, useRead } from '@handline/app-data';
 import { activityOf } from '#src/layout/agentList.ts';
 import type { Account } from '@handline/client';
-import type { ReactNode } from 'react';
+import type { ReactNode, MouseEvent } from 'react';
 import { Pencil } from 'lucide-react';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
@@ -41,6 +41,10 @@ export function AccountFacts({
   const credits = creditsLine(outlook?.budget?.accounts.find((b) => b.account === a.name)?.extra);
   const noFive = mine?.five_hour === false;
   const unused = unusedLine(mine?.forecast);
+  const rename = (e: MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    onRename?.();
+  };
   return (
     <div
       className={`group/account flex min-w-0 flex-1 flex-col gap-3 @md:flex-row @md:items-center @md:gap-6 ${a.paused ? 'opacity-60' : ''}`}
@@ -53,10 +57,7 @@ export function AccountFacts({
               label={`Rename ${a.label}`}
               size="sm"
               className="opacity-0 group-hover/account:opacity-100 focus-visible:opacity-100"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRename();
-              }}
+              onClick={rename}
             >
               <Pencil size={12} />
             </IconButton>

@@ -43,17 +43,12 @@ function AgentLink({ who: key, mine, className, children }: { who: string; mine:
   const agent = useAgents().data?.agents.some((a) => a.key === who) ?? false;
   const open = useOpenable(agent && !mine ? chatOf(who) : null, { here: () => goAgent(who) });
   if (mine || !agent) return <span className={className}>{children}</span>;
+  const openFace = (e: MouseEvent) => {
+    e.stopPropagation();
+    open.onClick(e);
+  };
   return (
-    <span
-      role="link"
-      tabIndex={0}
-      {...open}
-      onClick={(e: MouseEvent) => {
-        e.stopPropagation();
-        open.onClick(e);
-      }}
-      className={`cursor-pointer rounded hover:bg-hover/30 ${className}`}
-    >
+    <span role="link" tabIndex={0} {...open} onClick={openFace} className={`cursor-pointer rounded hover:bg-hover/30 ${className}`}>
       {children}
     </span>
   );

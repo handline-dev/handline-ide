@@ -189,20 +189,14 @@ export function FrontWall({
   onDone: () => void;
 }) {
   const [drawnAt, setDrawnAt] = useState(0);
+  const swingDoor = (angle: number | null) => {
+    front.swing(angle === null ? null : { angle, out: !!swing?.out });
+    setDrawnAt((n) => n + 1);
+  };
   return (
     <>
       <Picture source={front.canvas} scale={scale} drawnAt={drawnAt} />
-      {front.door && swing && (
-        <DoorSwing
-          way={swing.way}
-          on={front}
-          onAngle={(angle) => {
-            front.swing(angle === null ? null : { angle, out: !!swing.out });
-            setDrawnAt((n) => n + 1);
-          }}
-          onDone={onDone}
-        />
-      )}
+      {front.door && swing && <DoorSwing way={swing.way} on={front} onAngle={swingDoor} onDone={onDone} />}
     </>
   );
 }
