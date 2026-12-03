@@ -10,6 +10,7 @@ TMPDIR, so a socket under it still fits in the 104 bytes a socket path holds:
   a test stopped by a signal runs no cleanups, and its files go with the run's directory;
 - an entry in the real ~/.config/handline/protected named after a home under the directory (a test that wrote the
   real store, not its own).
+    run="$(tools/leakcheck.py begin --dir DIR $$)"   the same, in DIR emptied first, unless a live run owns DIR (then a new one)
 tools/leakcheck.py run [--dir DIR] CMD... does both around one command, and exits 1 if it failed, was stopped or left anything. With --dir
 the run's directory is DIR, emptied first, not a new one: CI's Go job keeps the same TMPDIR each run, as go test's cache needs.
 Nothing is killed when something is left, and its directory stays only while a process or tmux server still runs in it; the report names the rest.
@@ -79,22 +80,41 @@ def sweep_kept(root: Path = Path("/tmp")) -> None:
                 pass
 
 
+def in_use(run: Path) -> bool:
+    """Whether run's owner lives, or a process or tmux server a past run left still runs in it."""
+    return run.exists() and (alive(run) or bool(processes(run)) or bool(tmux_servers(run)))
+
+
+def take(at: Path) -> Path | None:
+    """at emptied and made anew for this run, or None when it is in use or cannot be: two runs never share a TMPDIR. Unresolved,
+    so a socket path under it stays short (/tmp, not /private/tmp)."""
+    run = at.absolute()
+    if in_use(run):
+        return None
+    try:
+        if run.exists():
+            remove(run)
+        run.parent.mkdir(parents=True, exist_ok=True)
+        run.mkdir()  # atomic: of two runs starting at once, one gets FileExistsError
+    except OSError:
+        return None
+    return run
+
+
 def new_run(at: Path | None = None, owner: int | None = None) -> Path:
-    """A run's directory, owned by the process owner: the shell begin names, or this one for run."""
-    if at is None:
+    """A run's directory, owned by the process owner: the shell begin names, or this one for run. at when it is free (take), else a
+    new one."""
+    run = take(at) if at is not None else None
+    if run is None:
         sweep_kept()
         run = Path(tempfile.mkdtemp(prefix="hlc.", dir="/tmp"))
-    else:
-        run = at.resolve()
-        shutil.rmtree(run, ignore_errors=True)
-        run.mkdir(parents=True)
     (run / "tmp").mkdir()
     (run / "owner").write_text(str(os.getpid() if owner is None else owner))
     return run
 
 
-def begin(owner: int) -> int:
-    print(new_run(owner=owner))
+def begin(owner: int, at: Path | None = None) -> int:
+    print(new_run(at, owner=owner))
     return 0
 
 
@@ -174,6 +194,8 @@ def run_one(cmd: list[str], at: Path | None = None) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["begin"] and len(argv) == 2 and argv[1].isdigit():
         return begin(int(argv[1]))
+    if argv[:2] == ["begin", "--dir"] and len(argv) == 4 and argv[3].isdigit():
+        return begin(int(argv[3]), Path(argv[2]))
     if argv[:1] == ["end"] and len(argv) == 2:
         return end(Path(argv[1]))
     if argv[:2] == ["end", "--interrupted"] and len(argv) == 3:
