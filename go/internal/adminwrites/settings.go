@@ -274,7 +274,7 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		for _, k := range keys {
 			if d, ok := settingOf(k); ok {
-				if err := settingsreg.Record(tx, scope, target, d.Key, nil, by, now); err != nil {
+				if err := settingsreg.Record(tx, scope, target, d.Key, by, now); err != nil {
 					return nil, err
 				}
 			}

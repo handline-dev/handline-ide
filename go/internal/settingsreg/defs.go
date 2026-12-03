@@ -26,7 +26,6 @@ const (
 	Cluster   = "cluster"
 	Workspace = "workspace"
 	Agent     = "agent"
-	Device    = "device"
 )
 
 // Where a value is kept.
@@ -34,7 +33,6 @@ const (
 	storeConfig = "config" // config.yaml, and the agent's row under the same key
 	storeField  = "field"  // an agent's own field (team.Editable), the cluster's in config.yaml under ClusterKey
 	storeRule   = "rule"   // workspace_settings: a workspace's, or the machine default as the cluster's
-	storeDevice = "device" // setting_values, one row per device
 	storeMeta   = "meta"   // the board's meta (cluster_name)
 )
 
@@ -86,15 +84,14 @@ func (d Def) ClusterKey() string {
 	return d.Key
 }
 
-// Store is where d is kept: config, field, rule, device or meta.
+// Store is where d is kept: config, field, rule or meta.
 func (d Def) Store() string { return d.store }
 
 var (
-	both   = []string{Cluster, Agent}
-	only   = []string{Cluster}
-	own    = []string{Agent}
-	rules  = []string{Cluster, Workspace}
-	device = []string{Device}
+	both  = []string{Cluster, Agent}
+	only  = []string{Cluster}
+	own   = []string{Agent}
+	rules = []string{Cluster, Workspace}
 )
 
 func cfg(key, label, group string, scopes []string, kind string, def any) Def {
@@ -134,15 +131,6 @@ func field(key, label, group string, kind string, def any) Def {
 func rule(key, label, group, kind string) Def {
 	return Def{Key: key, Label: label, Group: group, Scopes: rules, Kind: kind, store: storeRule}
 }
-
-// UndoKey is how long a press can be taken back before it is sent, in seconds, on one device.
-const UndoKey = "undo_s"
-
-// UpdateChannelKey is the release channel a device's app updates from.
-const UpdateChannelKey = "update_channel"
-
-// UpdateChannels are the app's release channels.
-var UpdateChannels = []string{"stable", "nightly", "canary"}
 
 // Defs is every setting, in the order the screens list them.
 var Defs = []Def{
@@ -234,9 +222,6 @@ var Defs = []Def{
 	cfg("push_account_out", "Account out", "Notifications", only, Bool, true),
 	cfg("push_only_away", "Only when away", "Notifications", only, Bool, false),
 	cfg("push_sound", "Sound", "Notifications", only, Bool, true),
-	// General
-	{Key: UndoKey, Label: "Undo", Group: "General", Scopes: device, Kind: Int, Min: 0, Max: 30, Default: int64(5), store: storeDevice},
-	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: device, Kind: Choice, Choices: UpdateChannels, Default: "stable", store: storeDevice},
 }
 
 // Lookup is the setting key names.

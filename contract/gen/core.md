@@ -30,8 +30,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `connection.addresses` | owner |  | none | `ConnectionAddresses` |  |  | `addresses`, snapshot |
 | `settings.get` | owner |  | `agent?` | `Settings` | `bad_request`, `not_found` |  | `settings`, snapshot |
 | `settings.set` | owner | yes | `changes`, `agent?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | authored: save settings |
-| `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?`, `device?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
-| `setting.set` | agent (only agent, owner) | yes | `key`, `agent?`, `workspace?`, `device?`, `value?`, `reset?`, `comment?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | founder | authored: save setting |
+| `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
+| `setting.set` | agent (only agent, owner) | yes | `key`, `agent?`, `workspace?`, `value?`, `reset?`, `comment?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | founder | authored: save setting |
 | `warning.dismiss` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: dismiss a warning |
 | `screen.list` | agent (only agent) |  | `agent` | `{windows}` | `refused`, `bad_request` | not_self | not cached |
 | `screen.shot` | agent (only agent) |  | `agent`, `app?`, `window?` | `{path, app, title, window}` | `refused`, `bad_request` | not_self | not cached |
@@ -142,7 +142,7 @@ Change settings: any keys of SettingsValues, globally or as one agent's override
 
 ### `settings.list`
 
-Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. Name at most one of agent, workspace and device; two is bad_request.
+Every setting at one scope (the cluster with no scope named, or one agent or workspace): the registry the screens, hl and search read. Name at most one of agent and workspace; two is bad_request.
 
 ### `setting.set`
 

@@ -179,7 +179,12 @@ const settings: Record<string, Patch> = {
       edit<SettingsList>({
         qc: c.qc,
         key: keyOf(c.d, 'settings.list', scope),
-        fn: (l) => ({ ...l, settings: l.settings.map((i) => (i.key === key ? { ...i, value, differs: true } : i)) }),
+        fn: (l) => ({
+          ...l,
+          settings: l.settings.map((i) =>
+            i.key === key ? { ...i, value, differs: JSON.stringify(value) !== JSON.stringify(i.default) } : i,
+          ),
+        }),
       });
     },
   },

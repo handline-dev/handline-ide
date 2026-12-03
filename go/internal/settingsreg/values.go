@@ -12,7 +12,6 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
-	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -60,8 +59,7 @@ func (s Source) open() (*at, error) {
 		cfgs: map[string]team.Config{}, forms: map[string]team.Settings{}}, nil
 }
 
-// Target is scope's target named as the reads and writes keep it: an agent's key, a workspace's id as text, a device's node id (this
-// machine's when none is named); "" for the cluster. err is a *NotFound for one that is not there.
+// Target is scope's target named as the reads and writes keep it: an agent's key, a workspace's id as text; "" for the cluster. err is a *NotFound for one that is not there.
 func (s Source) Target(scope, name string) (string, error) {
 	switch scope {
 	case Cluster:
@@ -84,21 +82,8 @@ func (s Source) Target(scope, name string) (string, error) {
 			return "", &NotFound{What: "workspace", Name: name}
 		}
 		return strconv.FormatInt(id, 10), nil
-	case Device:
-		self := joined.NodeIDOf(s.Home)
-		if name == "" || name == self {
-			return self, nil
-		}
-		var there bool
-		if err := s.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM nodes WHERE id = ?)", name).Scan(&there); err != nil {
-			return "", err
-		}
-		if !there {
-			return "", &NotFound{What: "device", Name: name}
-		}
-		return name, nil
 	}
-	return "", fmt.Errorf("%s is not a scope (cluster, workspace, agent or device)", scope)
+	return "", fmt.Errorf("%s is not a scope (cluster, workspace or agent)", scope)
 }
 
 // NotFound is a target that is not there.
@@ -165,8 +150,6 @@ func (a *at) item(d Def, scope, target string) (Item, error) {
 		err = a.agentValue(&it)
 	case Workspace:
 		err = a.ruleValue(&it)
-	case Device:
-		err = a.deviceValue(&it)
 	}
 	if c, ok := a.changes[[3]string{scope, target, d.Key}]; ok {
 		it.ChangedBy, it.ChangedAt = c.by, c.at
@@ -328,16 +311,6 @@ func (a *at) ruleValue(it *Item) error {
 	return nil
 }
 
-func (a *at) deviceValue(it *Item) error {
-	it.Default, it.Value = it.Def.Default, it.Def.Default
-	v, err := DeviceValue(a.s.DB, it.Target, it.Key)
-	if err != nil || v == nil {
-		return err
-	}
-	it.Value, it.Differs = v, !Same(v, it.Default)
-	return nil
-}
-
 // differs fills each cluster item's Differ: the agents whose own value differs, or for a rule the workspaces with their own.
 func (a *at) differs(items []Item) error {
 	agents := paths.ListAgents(a.s.Home)
@@ -460,39 +433,10 @@ func changes(q db.Q) (map[[3]string]change, error) {
 	return out, rows.Err()
 }
 
-// Record keeps who changed key at scope and target, and when; value is the device value it sets (nil back to the default), kept only
-// for a device setting, the one scope whose value lives here.
-func Record(q db.Q, scope, target, key string, value any, by string, now int64) error {
-	var raw sql.NullString
-	if scope == Device && value != nil {
-		b, err := json.Marshal(value)
-		if err != nil {
-			return err
-		}
-		raw = sql.NullString{String: string(b), Valid: true}
-	}
-	_, err := q.Exec("INSERT INTO setting_changes(scope, target, key, value, changed_by, changed_at) VALUES(?, ?, ?, ?, ?, ?) "+
-		"ON CONFLICT(scope, target, key) DO UPDATE SET value = excluded.value, changed_by = excluded.changed_by, changed_at = excluded.changed_at",
-		scope, target, key, raw, by, now)
+// Record keeps who changed key at scope and target, and when.
+func Record(q db.Q, scope, target, key, by string, now int64) error {
+	_, err := q.Exec("INSERT INTO setting_changes(scope, target, key, changed_by, changed_at) VALUES(?, ?, ?, ?, ?) "+
+		"ON CONFLICT(scope, target, key) DO UPDATE SET changed_by = excluded.changed_by, changed_at = excluded.changed_at",
+		scope, target, key, by, now)
 	return err
-}
-
-// DeviceValue is a device's own value of key, nil when it has none.
-func DeviceValue(q db.Q, device, key string) (any, error) {
-	var raw sql.NullString
-	err := q.QueryRow("SELECT value FROM setting_changes WHERE scope = ? AND target = ? AND key = ?", Device, device, key).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && !raw.Valid {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var v any
-	if err := json.Unmarshal([]byte(raw.String), &v); err != nil {
-		return nil, nil
-	}
-	if n, ok := asInt(v); ok {
-		return n, nil
-	}
-	return v, nil
 }
