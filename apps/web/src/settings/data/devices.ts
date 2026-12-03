@@ -97,9 +97,9 @@ export function deviceRows({
       appReady: '',
     });
   }
-  // The master's own device is the node row above, once node.status has it.
+  // The master's own device is the node row above, and no row before node.status has it.
   const sorted = devices
-    .filter((d) => !(self && d.master))
+    .filter((d) => !d.master)
     .sort(
       (a, b) =>
         Number(b.id === opts.here) - Number(a.id === opts.here) ||

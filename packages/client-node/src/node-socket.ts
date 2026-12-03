@@ -10,6 +10,7 @@ export function wrapSocket(sock: net.Socket): Transport {
     send: (m) => {
       sock.write(m + '\n');
     },
+    sent: (m) => new Promise((ok, fail) => sock.write(m + '\n', (e) => (e ? fail(e) : ok()))),
     close: () => {
       sock.destroy();
     },

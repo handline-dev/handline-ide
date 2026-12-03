@@ -56,9 +56,10 @@ describe('deviceRows', () => {
     });
   });
 
-  it("lists the master's own device once, as its node row", () => {
+  it("lists the master's own device once, as its node row, and not at all before node.status has it", () => {
     const own = dev('d-own', { kind: 'mac', master: true });
     expect(deviceRows({ devices: [own], nodes: [master], agents: [], opts }).map((r) => r.id)).toEqual(['n-master']);
+    expect(deviceRows({ devices: [own], nodes: [], agents: [], opts })).toEqual([]);
   });
 
   it("joins a Mac's device to its node: its mode, online, agents and what it lacks", () => {
