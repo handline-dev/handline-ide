@@ -946,7 +946,7 @@ func TokensFile(home string) string { return filepath.Join(home, "token-offsets.
 
 // sendTokens reads, every TokensEvery, the calls this machine's accounts' transcripts gained and sends them to the master
 // (node.tokens), which counts them in its usage. A file's position moves only once the master has taken its calls, so a call is never
-// lost; one sent twice counts once there (token_calls is keyed by account, session and request).
+// lost; one sent twice counts once there (token_calls is keyed by session and request).
 func (r *Runner) sendTokens() {
 	defer r.wg.Done()
 	u := &usage.Env{Home: r.cfg.Home}
