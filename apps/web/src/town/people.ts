@@ -1,5 +1,5 @@
 // The people in the 3D room as pixel-art layers: public/town/people.png, a row per person and a column per pose, drawn at screen
-// resolution over the room. At the desk, back to us; idle with a live cache, a mug; with it gone, on a sofa; starting, walking in.
+// resolution over the room. At the desk, back to us or typing turned to us; idle with a live cache, a mug; with it gone, on a sofa; starting, walking in.
 // Nearer room parts hide them (cover.ts). Teammates are different people while there are enough.
 import type { Person } from '#src/town/model.ts';
 import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, SEAT_Z, SQUARE, TEAM_BOARD, type Room } from '#src/town/room.ts';
@@ -18,18 +18,19 @@ export const BUBBLE_PX = 19;
 /** The walking sheet, public/town/people-walk.png: a row per person, in the order of the sitting sheet, and nine columns: down, up and
  *  left, each standing, left foot, right foot (right is left mirrored). Every cell keeps one empty row under the feet. */
 export const WALK_SHEET = `${import.meta.env.BASE_URL}town/people-walk.png`;
-export const WALK = { cell: [144, 240], size: [1296, 3120] } as const;
+export const WALK = { cell: [144, 240], size: [1296, 6000] } as const;
 export type Facing = 'down' | 'up' | 'left' | 'right';
 const WALK_COL: Record<Facing, number> = { down: 0, up: 3, left: 6, right: 6 };
 const WALK_STEPS = [0, 1, 0, 2] as const;
 /** The column of the walking sheet for a facing and how far the person has walked, in strides: standing, left, standing, right. */
 export const walkColumn = (facing: Facing, strides: number): number => WALK_COL[facing] + WALK_STEPS[((Math.floor(strides) % 4) + 4) % 4];
-const POSES = ['sit_back', 'sit_mug', 'walk_down'] as const;
+const POSES = ['sit_back', 'sit_mug', 'walk_down', 'sit_type'] as const;
 /** Each person's figure height per pose in sheet pixels (from the script that cut the sheet). */
 const TALL: Record<Pose, number[]> = {
-  sit_back: [168, 189, 156, 222, 186, 162, 156, 195, 183, 168, 162, 234, 174],
-  sit_mug: [192, 195, 162, 207, 189, 183, 177, 204, 189, 177, 168, 216, 180],
-  walk_down: [198, 183, 198, 210, 201, 189, 183, 192, 177, 213, 204, 219, 192],
+  sit_back: [168, 222, 186, 189, 156, 189, 168, 180, 150, 183, 174, 177, 159, 192, 165, 153, 159, 177, 171, 183, 189, 174, 159, 189, 234],
+  sit_mug: [192, 207, 189, 195, 162, 186, 171, 174, 171, 177, 171, 177, 171, 192, 171, 165, 162, 174, 171, 189, 183, 168, 180, 195, 216],
+  walk_down: [198, 210, 201, 183, 198, 189, 174, 183, 174, 189, 177, 186, 177, 195, 207, 171, 174, 180, 180, 177, 192, 180, 183, 198, 219],
+  sit_type: [192, 207, 189, 195, 162, 186, 174, 174, 171, 177, 171, 177, 171, 192, 171, 165, 162, 174, 171, 189, 183, 168, 180, 198, 216],
 };
 export const SCALE = PERSON_PX / SHEET.walk; // a walking figure of median height stands PERSON_PX tall in the room
 type Pose = (typeof POSES)[number];
@@ -152,7 +153,8 @@ export function castOf(frame: Seen, room: Room): Cast {
     if (place.how === 'desk' && place.chair && place.turned) {
       // Turned to the camera on its chair: only what is nearer than the sitter, row by row, hides it, never the desk and screen behind.
       const [fx, fy] = frame.toPixel(place.x, CHAIR_SEAT, place.z + 0.1);
-      const seen = draw('sit_mug', [fx, fy], byRow({ toPixel: frame.toPixel, depthOf, at: [place.x, place.z + 0.1], less: 0.05 }));
+      const pose = p.activity === 'working' ? 'sit_type' : 'sit_mug';
+      const seen = draw(pose, [fx, fy], byRow({ toPixel: frame.toPixel, depthOf, at: [place.x, place.z + 0.1], less: 0.05 }));
       cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') });
       bubble(p, seen);
       // Behind its desk, facing us: the name over its head, clear of the desk.

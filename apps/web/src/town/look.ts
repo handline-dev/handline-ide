@@ -15,15 +15,15 @@ export type Sitting = { chair: string; head: number; seat: number };
 /** A look: its sheet and row there, and how it sits. */
 export type Look = { sheet: Sheet; row: number; sit: Sitting };
 
-const OWN: Sheet = { url: FOUNDER_SHEET, cell: [144, 228], size: [1296, 228] };
+const OWN: Sheet = { url: FOUNDER_SHEET, cell: [144, 240], size: [1296, 240] };
 export const WALKERS: Sheet = { url: WALK_SHEET, cell: WALK.cell, size: WALK.size };
 const sitting = (top: number, cell: number): Sitting => ({ chair: MY_CHAIR, head: top / cell, seat: 0.25 });
-/** Where each walking person's head starts facing away, in sheet pixels (from the sheet itself). */
-const WALK_HEADS = [39, 51, 36, 27, 33, 45, 51, 45, 57, 24, 30, 15, 45];
+/** Where each walking person in their own clothes starts its head facing away, in sheet pixels (from the sheet itself). */
+const WALK_HEADS = [39, 27, 33, 51, 36, 45, 60, 51, 60, 45, 57, 48, 57];
 
-/** The looks to pick from: the founder's own first, then each of the agents' people. */
+/** The looks to pick from: the founder's own first, then each of the agents' people in their own clothes. */
 export const LOOKS: Look[] = [
-  { sheet: OWN, row: 0, sit: sitting(24, OWN.cell[1]) },
+  { sheet: OWN, row: 0, sit: sitting(60, OWN.cell[1]) },
   ...WALK_HEADS.map((top, row) => ({ sheet: WALKERS, row, sit: sitting(top, WALKERS.cell[1]) })),
 ];
 
