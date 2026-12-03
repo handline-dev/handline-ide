@@ -51,6 +51,9 @@ func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
 				fmt.Fprintf(os.Stderr, "could not read the settings: %v\n", err)
 				return 1, true
 			}
+			if !found && strings.HasPrefix(p.pos[0], "env.") {
+				kind, found = "text", true // a variable not set yet
+			}
 			if !found {
 				return wrongArgs("%s is not a setting here: hl settings lists them", p.pos[0])
 			}
