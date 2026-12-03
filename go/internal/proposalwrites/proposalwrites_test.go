@@ -21,6 +21,7 @@ import (
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/reads"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
@@ -96,6 +97,8 @@ func newRig(t *testing.T) *rig {
 		defer r.liveMu.Unlock()
 		return maps.Clone(r.live), true
 	}}
+	r.e.Settings = (&reads.Env{DB: d, Home: home}).SettingsSource()
+	r.e.ClusterSet = (&adminwrites.Env{DB: d, Home: home}).SettingsSet
 	for _, a := range []string{"alice", "bob"} {
 		if _, err := team.NewRoster(home).Register(a+"/lead", team.RegisterOpts{Role: "r"}); err != nil {
 			t.Fatal(err)
@@ -685,33 +688,35 @@ func errOf(t *testing.T, res map[string]any) map[string]any {
 	return d
 }
 
-func TestAnAgentSetsTheOrdinaryKeysOfItselfAndNothingElse(t *testing.T) {
+func TestAnAgentSetsAnyAgentsFieldsButOneThatWidensItsPower(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	set := func(agent string, values string, rid string) map[string]any {
 		return r.callAs("alice", "agent.set", fmt.Sprintf(`{"agent":%q,"values":%s,"request_id":%q}`, agent, values, rid))
 	}
 	if res := set("alice", `{"effort":"high","context_k":"120"}`, "ag1"); res["result"] == nil {
-		t.Fatalf("an agent's own ordinary keys: %v", res)
+		t.Fatalf("an agent's own keys: %v", res)
 	}
-	if !strings.Contains(r.settingsText("alice"), "effort: high") {
-		t.Fatalf("not written:\n%s", r.settingsText("alice"))
+	if res := set("bob", `{"effort":"low","mode":"plan"}`, "ag2"); res["result"] == nil {
+		t.Fatalf("another agent's keys that widen nothing: %v", res)
 	}
-	bob := r.settingsText("bob")
-	if d := errOf(t, set("bob", `{"effort":"low"}`, "ag2")); d["code"] != "refused" || d["gate"] != "not_self" {
-		t.Fatalf("another agent's settings: %v", d)
+	if !strings.Contains(r.settingsText("bob"), "effort: low") || !strings.Contains(r.settingsText("bob"), "mode: plan") {
+		t.Fatalf("not written:\n%s", r.settingsText("bob"))
 	}
-	if r.settingsText("bob") != bob {
-		t.Fatal("a refused call changed another agent")
+	if res := r.call("agent.set", `{"agent":"alice","values":{"sandbox":"on","mode":"plan"},"request_id":"ag0"}`); res["result"] == nil {
+		t.Fatalf("the founder: %v", res)
 	}
 	alice := r.settingsText("alice")
-	for i, key := range []string{"sandbox", "mode"} { // the founder's alone
-		if d := errOf(t, set("alice", fmt.Sprintf(`{%q:"on"}`, key), fmt.Sprintf("ag-f%d", i))); d["code"] != "refused" {
-			t.Errorf("%s: an agent set a founder-only key: %v", key, d)
+	for i, v := range []string{`{"sandbox":"off"}`, `{"mode":"auto","effort":"low"}`, `{"browser":"chrome"}`} {
+		if d := errOf(t, set("alice", v, fmt.Sprintf("ag-f%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
+			t.Errorf("%s: an agent widened its power: %v", v, d)
 		}
 	}
+	if d := errOf(t, set("alice", `{"idle_close":"5"}`, "ag-f9")); d["code"] != "refused" {
+		t.Errorf("a field the registry does not list: %v", d)
+	}
 	if r.settingsText("alice") != alice {
-		t.Fatalf("a founder-only key was written:\n%s", r.settingsText("alice"))
+		t.Fatalf("a refused change was written:\n%s", r.settingsText("alice"))
 	}
 }
 

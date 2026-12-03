@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/internal/contracttest"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
 
@@ -80,13 +81,13 @@ func TestSettingsChangesNamesEverySettingSettingsSetTakes(t *testing.T) {
 	}
 	changes := spec.Components.Schemas["SettingsChanges"].Properties
 	values := spec.Components.Schemas["SettingsValues"].Properties
-	for key := range settingKinds {
-		if _, ok := changes[key]; !ok {
+	for _, d := range settingsreg.ConfigKeys() {
+		if key := d.ClusterKey(); changes[key] == nil {
 			t.Errorf("settings.set takes %s, SettingsChanges does not name it", key)
 		}
 	}
 	for key := range changes {
-		if _, ok := settingKinds[key]; !ok && key != "token_prices" { // taken only as null, until config.yaml holds a nested value
+		if _, ok := settingOf(key); !ok && key != "token_prices" { // taken only as null, until config.yaml holds a nested value
 			t.Errorf("SettingsChanges names %s, settings.set refuses it", key)
 		}
 		if _, ok := values[key]; !ok {

@@ -1,0 +1,290 @@
+// Package settingsreg is the one list of every setting: its key, scopes, default, kind, label and group, and which change of it widens
+// what an agent may do. The screens, hl, the search and Changed/Reset all read it (settings.list); setting.set writes by it.
+package settingsreg
+
+import (
+	"slices"
+
+	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/housekeeping"
+	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/placement"
+	"github.com/handline/handline/go/internal/screen"
+	"github.com/handline/handline/go/internal/temps"
+	"github.com/handline/handline/go/scheduler/keepawake"
+	"github.com/handline/handline/go/scheduler/leases"
+	"github.com/handline/handline/go/scheduler/loadgate"
+	"github.com/handline/handline/go/scheduler/settings"
+	"github.com/handline/handline/go/scheduler/worktreepool"
+	"github.com/handline/handline/go/taskboard/handoff"
+)
+
+// The scopes a value is kept at. A cluster value is every agent's default; an agent's or a workspace's own beats it.
+const (
+	Cluster   = "cluster"
+	Workspace = "workspace"
+	Agent     = "agent"
+	Device    = "device"
+)
+
+// Where a value is kept.
+const (
+	storeConfig = "config" // config.yaml, and the agent's row under the same key
+	storeField  = "field"  // an agent's own field (team.Editable), the cluster's in config.yaml under ClusterKey
+	storeRule   = "rule"   // workspace_settings: a workspace's, or the machine default as the cluster's
+	storeDevice = "device" // setting_values, one row per device
+	storeMeta   = "meta"   // the board's meta (cluster_name)
+)
+
+// Kinds of value. Int has Min and Max; Choice has Choices, weakest first where Widens is Raise.
+const (
+	Bool   = "bool"
+	Int    = "int"
+	Choice = "choice"
+	Text   = "text"
+	List   = "list"
+)
+
+// Widening changes: the one direction of a change that widens an agent's own power, which only the founder's OK lets an agent make.
+const (
+	Off    = "off"    // true to false
+	Raise  = "raise"  // up Choices, or to no value (no cap)
+	Add    = "add"    // a list entry that was not there
+	Remove = "remove" // a list entry taken out
+	Any    = "any"    // any change
+)
+
+// Def is one setting.
+type Def struct {
+	Key     string
+	Label   string
+	Group   string
+	Scopes  []string
+	Kind    string
+	Choices []string
+	Min     int64
+	Max     int64 // 0 is no upper bound
+	// Default is the built-in value; nil when it follows another setting or is no value.
+	Default any
+	Widens  string
+	// Check is the value check adminwrites applies to a config value of this kind (adminwrites.settingValue); "" checks by Kind.
+	Check      string
+	store      string
+	clusterKey string
+}
+
+// Has is whether d is kept at scope.
+func (d Def) Has(scope string) bool { return slices.Contains(d.Scopes, scope) }
+
+// ClusterKey is the config.yaml key of d's cluster value.
+func (d Def) ClusterKey() string {
+	if d.clusterKey != "" {
+		return d.clusterKey
+	}
+	return d.Key
+}
+
+// Store is where d is kept: config, field, rule, device or meta.
+func (d Def) Store() string { return d.store }
+
+var (
+	both   = []string{Cluster, Agent}
+	only   = []string{Cluster}
+	own    = []string{Agent}
+	rules  = []string{Cluster, Workspace}
+	device = []string{Device}
+)
+
+func cfg(key, label, group string, scopes []string, kind string, def any) Def {
+	return Def{Key: key, Label: label, Group: group, Scopes: scopes, Kind: kind, Default: def, store: storeConfig}
+}
+
+func num(key, label, group string, scopes []string, min int64, def any) Def {
+	d := cfg(key, label, group, scopes, Int, def)
+	d.Min = min
+	return d
+}
+
+func choice(d Def, choices ...string) Def {
+	d.Kind, d.Choices = Choice, choices
+	return d
+}
+
+func ranged(d Def, min, max int64) Def {
+	d.Min, d.Max = min, max
+	return d
+}
+
+func widens(d Def, how string) Def {
+	d.Widens = how
+	return d
+}
+
+func checked(d Def, check string) Def {
+	d.Check = check
+	return d
+}
+
+func field(key, label, group string, kind string, def any) Def {
+	return Def{Key: key, Label: label, Group: group, Scopes: own, Kind: kind, Default: def, store: storeField}
+}
+
+func rule(key, label, group, kind string) Def {
+	return Def{Key: key, Label: label, Group: group, Scopes: rules, Kind: kind, store: storeRule}
+}
+
+// UndoKey is how long a press can be taken back before it is sent, in seconds, on one device.
+const UndoKey = "undo_s"
+
+// UpdateChannelKey is the release channel a device's app updates from.
+const UpdateChannelKey = "update_channel"
+
+// UpdateChannels are the app's release channels.
+var UpdateChannels = []string{"stable", "nightly", "canary"}
+
+// Defs is every setting, in the order the screens list them.
+var Defs = []Def{
+	// Cost
+	{Key: "model", Label: "Model", Group: "Cost", Scopes: both, Kind: Text, Default: team.DefaultModel, Check: "model", store: storeField, clusterKey: team.DefaultModelKey("claude")},
+	{Key: "effort", Label: "Effort", Group: "Cost", Scopes: both, Kind: Choice, Choices: team.ValidEffort, Default: team.DefaultEffort, Check: "effort", store: storeField, clusterKey: team.DefaultEffortKey("claude")},
+	ranged(field("context_k", "Context limit", "Cost", Int, int64(team.ContextTokens/1000)), 1, 0),
+	checked(cfg(team.DefaultModelKey("codex"), "Codex model", "Cost", only, Text, ""), "model"),
+	checked(choice(cfg(team.DefaultEffortKey("codex"), "Codex effort", "Cost", only, Choice, team.DefaultEffort), team.ValidEffort...), "effort"),
+	// Review
+	widens(cfg(settings.ReviewFlowKey, "Founder reviews finished work", "Review", only, Bool, false), Off),
+	widens(rule(team.RuleReviewRequired, "Review needed", "Review", Bool), Off),
+	num(team.ScreenFixLinesKey, "Lines a screen fix may change", "Review", both, 0, int64(team.ScreenFixLines)),
+	rule(team.RuleLandBy, "Land by", "Review", Text),
+	widens(rule(team.RuleLandCheck, "Land check", "Review", Text), Any),
+	num(team.LandedDeadlineKey, "Watch a pull request for", "Review", only, 1, int64(team.LandedDeadlineS)),
+	// Screen capture
+	widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, false), Off),
+	cfg(screen.ViaKey, "Captures go through Handline", "Screen capture", only, Bool, false),
+	// Claude Code
+	widens(choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...), Raise),
+	widens(choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...), Raise),
+	widens(rule(team.RuleToolsDeny, "Denied tools", "Claude Code", List), Remove),
+	widens(choice(field("browser", "Browser", "Claude Code", Choice, "off"), team.BrowserModes...), Raise),
+	cfg(settings.NoSilenceReminderKey, "No reminder to speak", "Claude Code", both, Bool, false),
+	cfg(settings.LeanPromptKey, "Lean prompt", "Claude Code", both, Bool, false),
+	// Sandbox
+	widens(field("sandbox", "Sandbox", "Sandbox", Bool, nil), Off),
+	widens(field("sandbox_allow", "Sandbox allows", "Sandbox", Text, ""), Add),
+	// Compaction
+	cfg(settings.CompactAtTaskEndKey, "Compact at task end", "Compaction", both, Bool, false),
+	cfg(settings.CompactNowStopsKey, "Compact now stops the turn", "Compaction", both, Bool, false),
+	cfg(settings.FreshAfterTaskKey, "Fresh session after a task", "Compaction", both, Bool, false),
+	cfg(settings.ClearPastBackgroundKey, "Clear past background work", "Compaction", only, Bool, false),
+	{Key: "handoff_note", Label: "Handoff note", Group: "Compaction", Scopes: both, Kind: Bool, Default: true, store: storeField, clusterKey: "handoff_note"},
+	checked(cfg(handoff.PromptKey, "Handoff prompt", "Compaction", both, Text, nil), "line"),
+	// Sessions
+	num("park_timeout_s", "Idle close", "Sessions", both, 0, int64(states.IdleCloseS)),
+	cfg("ignore_cache_expiry", "Resume past cache expiry", "Sessions", both, Bool, false),
+	num("bg_notice_s", "Background work notice", "Sessions", both, 1, nil),
+	num("bg_grace_s", "Background work grace", "Sessions", both, 1, int64(settings.BgGraceS)),
+	num("bg_check_s", "Background work check", "Sessions", both, 1, int64(settings.BgCheckS)),
+	num("notice_digest_s", "Notice digest", "Sessions", both, 1, int64(settings.NoticeDigestS)),
+	num(settings.MoveBackgroundWaitKey, "Move waits on background work", "Sessions", both, 0, int64(0)),
+	choice(field("session_mode", "Session mode", "Sessions", Choice, ""), team.SessionModes...),
+	choice(field("weight", "Weight", "Sessions", Choice, "light"), team.Weights...),
+	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
+	field("device", "Device", "Sessions", Text, ""),
+	cfg(settings.RestartReclaimedKey, "Restart reclaimed agents", "Sessions", both, Bool, false),
+	// Accounts
+	choice(cfg(usage.SplitKey, "Account split", "Accounts", both, Choice, usage.SplitAuto), usage.SplitAuto, usage.SplitManual),
+	ranged(cfg(usage.MoveBeforeKey, "Move before", "Accounts", only, Int, int64(usage.MoveBeforeDefault)), 0, 100),
+	ranged(cfg(usage.PaceTargetKey, "Pace target", "Accounts", only, Int, int64(usage.DefaultPaceTarget)), 50, 100),
+	ranged(cfg(usage.PaceBurstKey, "Pace burst", "Accounts", only, Int, int64(usage.DefaultPaceBurst)), 0, 50),
+	cfg(usage.SubagentGuardKey, "Subagent pace guard", "Accounts", only, Bool, false),
+	widens(rule(team.RuleAccounts, "Accounts", "Accounts", List), Add),
+	// Load
+	num(loadgate.AgentCapKey, "Agents at once", "Load", only, 0, int64(0)),
+	num(loadgate.LoadPctKey, "Load per core", "Load", only, 0, int64(0)),
+	ranged(cfg(loadgate.RAMFreePctKey, "Least free memory", "Load", only, Int, int64(0)), 0, 100),
+	num(loadgate.DiskFreeGBKey, "Least free disk", "Load", only, 0, int64(0)),
+	num(worktreepool.AgentsMemoryMaxKey, "Agents' memory", "Load", only, 0, int64(0)),
+	rule(team.RuleAgentCap, "Agents at once in the workspace", "Load", Int),
+	choice(cfg(temps.Key, "Seats", "Load", only, Choice, temps.Auto), temps.Auto, temps.Manual),
+	// Cluster
+	{Key: settings.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
+	choice(cfg(placement.Key, "Agent placement", "Cluster", only, Choice, placement.Auto), placement.Auto, placement.Manual),
+	cfg(nodes.BuildAutoKey, "Update lent machines", "Cluster", only, Bool, true),
+	cfg(nodes.BatteryKey, "Battery switch", "Cluster", only, Bool, false),
+	num(nodes.ReclaimKey, "Take back sessions after", "Cluster", only, 1, int64(nodes.ReclaimS)),
+	checked(cfg(usage.NetworkAddressesKey, "Network addresses", "Cluster", only, List, nil), "hosts"),
+	checked(cfg(leases.PortRangeKey, "Port range", "Cluster", only, Text, nil), "lo-hi"),
+	choice(cfg(keepawake.Key, "Keep awake", "Cluster", only, Choice, keepawake.Off), keepawake.Off, keepawake.On, keepawake.Working),
+	choice(cfg(housekeeping.OrphansKey, "Reap orphans", "Cluster", only, Choice, housekeeping.OrphansDry), housekeeping.OrphansDry, housekeeping.OrphansOn, housekeeping.OrphansOff),
+	cfg(worktreepool.RemoveOnSleepKey, "Remove worktree on sleep", "Cluster", only, Bool, false),
+	cfg("dev_mode", "Dev mode", "Cluster", only, Bool, false),
+	// Tasks
+	cfg(settings.BlockerAlarmKey, "Blocker alarm", "Tasks", only, Bool, false),
+	num(settings.BlockerAlarmHoldKey, "Tell the holder after", "Tasks", only, 1, int64(settings.BlockerAlarmHoldS)),
+	num(settings.BlockerAlarmOpenerKey, "Tell the opener after", "Tasks", only, 1, int64(settings.BlockerAlarmOpenerS)),
+	// Chat
+	cfg(settings.TranscriptRowsKey, "Keep transcript rows", "Chat", only, Bool, false),
+	widens(cfg(settings.RefsNeedGrantKey, "Refs need access", "Chat", only, Bool, false), Off),
+	num("input_hold_idle_s", "Input hold", "Chat", only, 1, int64(600)),
+	// Notifications
+	cfg("push_prompt_asked", "Agent asks", "Notifications", only, Bool, true),
+	cfg("push_task_done", "Task done", "Notifications", only, Bool, true),
+	cfg("push_stall", "Agent stalls", "Notifications", only, Bool, true),
+	cfg("push_account_out", "Account out", "Notifications", only, Bool, true),
+	cfg("push_only_away", "Only when away", "Notifications", only, Bool, false),
+	cfg("push_sound", "Sound", "Notifications", only, Bool, true),
+	// General
+	{Key: UndoKey, Label: "Undo", Group: "General", Scopes: device, Kind: Int, Min: 0, Max: 30, Default: int64(5), store: storeDevice},
+	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: device, Kind: Choice, Choices: UpdateChannels, Default: "stable", store: storeDevice},
+}
+
+// Lookup is the setting key names.
+func Lookup(key string) (Def, bool) {
+	for _, d := range Defs {
+		if d.Key == key {
+			return d, true
+		}
+	}
+	return Def{}, false
+}
+
+// AgentConfigKeys are the config settings an agent's row may override, by key.
+func AgentConfigKeys() []string {
+	var out []string
+	for _, d := range Defs {
+		if d.store == storeConfig && d.Has(Agent) {
+			out = append(out, d.Key)
+		}
+	}
+	return out
+}
+
+// ConfigKeys are the settings config.yaml keeps globally, by their config.yaml key, the cluster's name with them (settings.set writes
+// it to the board).
+func ConfigKeys() []Def {
+	var out []Def
+	for _, d := range Defs {
+		if d.store == storeConfig || d.store == storeMeta || d.store == storeField && d.clusterKey != "" {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// KindOK is whether v is a value of d's kind as JSON carries it: a bool, a whole number, a string (text or choice) or a list of strings.
+func (d Def) KindOK(v any) bool {
+	switch d.Kind {
+	case Bool:
+		_, ok := v.(bool)
+		return ok
+	case Int:
+		_, ok := asInt(v)
+		return ok
+	case List:
+		_, ok := asList(v)
+		return ok
+	}
+	_, ok := v.(string)
+	return ok
+}

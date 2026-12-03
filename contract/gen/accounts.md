@@ -17,6 +17,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `account.adopt` | owner | yes | `vendor`, `source`, `account?`, `request_id` | `Accepted & {account}` | `refused`, `not_found`, `bad_request` | role, state | decided: use this login |
 | `account.remove` | owner | yes | `account`, `dry_run?`, `confirm?`, `request_id` | `Accepted & {would_remove, plan}` | `refused`, `not_found`, `bad_request` |  | decided: remove |
 | `stats.get` | member |  | `window` | `Stats` | `bad_request` |  | `stats`, snapshot |
+| `spend.week` | agent (only agent, owner) |  | none | `SpendWeek` |  |  | `spend_week`, snapshot |
 | `stats.outlook` | member |  | `range`, `agent?` | `Outlook` | `bad_request` |  | `outlook`, snapshot |
 | `stats.retro` | member |  | `task` | `Retro` | `not_found`, `bad_request` |  | `retro`, snapshot |
 
@@ -67,6 +68,10 @@ Log an account out and take it off the roster; dry_run names what would happen. 
 ### `stats.get`
 
 Counts over a window, and each agent's use of each account's weekly limit.
+
+### `spend.week`
+
+This week's list-price spend for the Agent defaults screen: the total since Monday, its share by model, and per agent its spend, finished tasks and median cost per task.
 
 ### `stats.outlook`
 

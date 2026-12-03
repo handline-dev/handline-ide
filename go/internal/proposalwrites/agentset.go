@@ -1,15 +1,16 @@
 package proposalwrites
 
 import (
-	"database/sql"
+	"fmt"
+	"maps"
 	"slices"
 
-	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// agentSetMethod is agent.set: the founder changes any setting of any agent, an agent only the ordinary ones of itself.
+// agentSetMethod is agent.set: the founder changes any setting of any agent, an agent any that widens no agent's power (setting.set's rule).
 func (e *Env) agentSetMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if r := c.Caller.Role; r != "agent" && r != "owner" { // the gate lets a paired device through at agent; the contract closes this method to it
 		return nil, rpc.Refused("agent.set is for an agent on itself or the founder; this caller is "+r, "role", "")
@@ -36,29 +37,27 @@ func (e *Env) agentSetMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		values[k] = s
 	}
-	var ok bool
-	var said string
-	switch c.Caller.Role {
-	case "agent":
-		if err := c.RequireSelf(agent); err != nil {
-			return nil, err
+	if c.Caller.Role == "agent" {
+		comment := params["comment"]
+		for _, k := range slices.Sorted(maps.Keys(values)) {
+			if err := e.agentFieldOK(c, agent, k, values[k], comment); err != nil {
+				return nil, err
+			}
 		}
-		ok, said = e.SetByAgent(agent, values, agent)
-	default:
-		r := e.roster()
-		ok, said = r.SetValues(e.DB, agent, values, "", idleMinutes, idleClose{e, r})
 	}
-	if !ok {
-		return nil, rpc.Refused(said, "", "")
+	return e.agentWrite(c, agent, values)
+}
+
+// agentFieldOK refuses an agent's change of field k to text that widens an agent's power, as setting.set does; a field the registry
+// does not list is the founder's.
+func (e *Env) agentFieldOK(c *rpc.Conn, agent, k, text string, comment any) error {
+	d, ok := settingsreg.Lookup(k)
+	if !ok || d.Store() != "field" {
+		return rpc.Refused(fmt.Sprintf("%s is not an agent's own setting: settings.list names them, and setting.set writes them", k), "founder", "")
 	}
-	by := agent
-	if c.Caller.Role == "owner" {
-		by = c.Caller.Actor()
+	cur, err := e.Settings.Current(d, settingsreg.Agent, agent)
+	if err != nil {
+		return err
 	}
-	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		if err := db.SetMeta(tx, db.SettingsByMeta(agent), by); err != nil {
-			return nil, err
-		}
-		return map[string]any{"accepted": true, "said": said}, nil
-	})
+	return e.widenOK(c, d, cur, settingsreg.FieldValue(d, text), comment)
 }

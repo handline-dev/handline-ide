@@ -1472,6 +1472,87 @@
      "currency"
     ],
     "description": "An account's extra usage as its last reading named it: money paid on top of the plan in its billing month. It never enters the plan money."
+   },
+   "SpendWeek": {
+    "type": "object",
+    "description": "This week's spend at list price (API-equivalent dollars, not a bill), from Monday 00:00 in the daemon's zone.",
+    "properties": {
+     "since": {
+      "type": "integer",
+      "description": "The week's start, unix seconds."
+     },
+     "usd": {
+      "type": "number",
+      "description": "Every call since then."
+     },
+     "by_model": {
+      "type": "array",
+      "description": "Each model family's part (opus, sonnet, haiku, ...), largest first.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "model": {
+         "type": "string"
+        },
+        "usd": {
+         "type": "number"
+        },
+        "share": {
+         "type": "number",
+         "description": "Of usd, 0 to 1."
+        }
+       },
+       "required": [
+        "model",
+        "usd",
+        "share"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "agents": {
+      "type": "array",
+      "description": "Each agent that spent or finished a task this week, largest spend first.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "agent": {
+         "type": "string",
+         "description": "The agent's key."
+        },
+        "usd": {
+         "type": "number",
+         "description": "Its calls this week."
+        },
+        "tasks_done": {
+         "type": "integer",
+         "description": "Tasks it finished this week."
+        },
+        "median_task_usd": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "The median cost of those tasks, each with its children (the task's whole spend, any week); null with none done."
+        }
+       },
+       "required": [
+        "agent",
+        "usd",
+        "tasks_done",
+        "median_task_usd"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "since",
+     "usd",
+     "by_model",
+     "agents"
+    ],
+    "additionalProperties": false
    }
   }
  },
@@ -2264,6 +2345,30 @@
     {
      "$ref": "#/components/errors/bad_request"
     }
+   ]
+  },
+  {
+   "name": "spend.week",
+   "summary": "This week's list-price spend for the Agent defaults screen: the total since Monday, its share by model, and per agent its spend, finished tasks and median cost per task.",
+   "paramStructure": "by-name",
+   "params": [],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/SpendWeek"
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "spend_week",
+    "feed": null
+   },
+   "x-since": 1,
+   "errors": [],
+   "x-callers": [
+    "agent",
+    "owner"
    ]
   },
   {

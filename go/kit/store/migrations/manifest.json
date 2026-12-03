@@ -323,5 +323,10 @@
   "version": 164,
   "name": "token_calls_one_per_response",
   "additive": false
+ },
+ {
+  "version": 165,
+  "name": "setting_changes",
+  "additive": true
  }
 ]
