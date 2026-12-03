@@ -116,7 +116,7 @@ def body_problems(pr: dict, files: list[str]) -> list[str]:
         out.append("the title or body has Korean: write it in English")
     if HANDLINE_MESSAGE.search(text):
         out.append("the title or body names a message id: say what it asked instead")
-    for found in localrefs.scan_message(text, "", comments=False):
+    for found in localrefs.scan_message(text, "", comments=False, subject_tasks=False):
         line, kind = found.split(":", 3)[1:3]
         what = "write it in backticks or reword" if "mention" in kind else "say it in words or as a placeholder"
         out.append(f"line {line} of the title and body:{found.split(':', 2)[2]}; {what}")

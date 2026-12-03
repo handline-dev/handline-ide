@@ -25,9 +25,12 @@ class Messages(unittest.TestCase):
     def test_our_own_handles_pass(self):
         self.assertEqual(localrefs.scan_message("thanks @handline-dev and @nightee99", "m"), [])
 
-    def test_task_and_message_ids_are_refused(self):
-        got = localrefs.scan_message("My turn: ask cards (T6721)\n\nfrom msg_3e39bfa", "m")
-        self.assertEqual(got, ["m:1: task id: T6721", "m:3: message id: msg_3e39bfa"])
+    def test_task_and_message_ids_are_refused_but_the_subjects_task_suffix(self):
+        got = localrefs.scan_message("My turn: ask cards (T6721)\n\nfrom msg_3e39bfa (T6721)", "m")
+        self.assertEqual(got, ["m:3: task id: T6721", "m:3: message id: msg_3e39bfa"])
+        self.assertEqual(localrefs.scan_message("Two at once (T12, T345)", "m"), [])
+        bad = ["Fix T6721 first (T12)", "x (T12) y", "x (t123)", "x (T12,T345)"]
+        self.assertTrue(all(localrefs.scan_message(b, "m") for b in bad))
 
     def test_the_subject_git_writes_for_a_merge_passes(self):
         self.assertEqual(localrefs.scan_message("Merge branch 'story/t6670-x' into main", "m"), [])
