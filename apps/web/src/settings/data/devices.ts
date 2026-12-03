@@ -1,6 +1,7 @@
 // Settings > Devices: one list of every device, the master's own Mac first. A Mac's or a server's row joins its paired device (devices.list)
 // with its node (node.status: Run or Pause, online, what it lacks; no node is Off) and the agents that stay on it (agents.list node).
 // The master's own Mac has no paired device: its Pause is the daemon's pause, and it is never Off.
+import { useSetOne } from '#src/settings/data/setOne.ts';
 import { read, write } from '#src/persist/kv.ts';
 import { createStore } from '#src/persist/store.ts';
 import type { Device, Node } from '@handline/client';
@@ -176,7 +177,7 @@ export function useDevices() {
   const cluster = useCluster();
   const pauseMaster = useMasterPause();
   const settings = useRead('settings.get', {});
-  const setSettings = useWrite('settings.set');
+  const setSettings = useSetOne();
   const { pending, run } = useKeyed();
   const values = settings.data?.values;
   const rows = deviceRows({
@@ -213,12 +214,12 @@ export function useDevices() {
       run(`memory:${row.id}`, () => set.mutateAsync({ device: row.id, memory_max_gb: gb || null })).then(() => {}),
     /** On, a lent Mac that goes on battery is set to Off, and back to Run when plugged in. */
     battery: values?.node_battery_switch ?? false,
-    setBattery: (on: boolean) => run('battery', () => setSettings.mutateAsync({ changes: { node_battery_switch: on } })).then(() => {}),
+    setBattery: (on: boolean) => run('battery', () => setSettings.setAsync('node_battery_switch', on)).then(() => {}),
     /** How long a device may be offline before its agents' work goes to another device, in seconds. */
     reclaimS: values?.node_reclaim_s ?? 1800,
     /** Auto: a lent Mac of the owner's on another build takes the master's by itself; Manual leaves it to the row's Update. */
     buildAuto: values?.node_build_auto ?? true,
-    setBuildAuto: (on: boolean) => run('build', () => setSettings.mutateAsync({ changes: { node_build_auto: on } })).then(() => {}),
+    setBuildAuto: (on: boolean) => run('build', () => setSettings.setAsync('node_build_auto', on)).then(() => {}),
     update: (row: DeviceRow) => run(`update:${row.id}`, () => update.mutateAsync({ device: row.id })).then(() => {}),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
@@ -226,7 +227,7 @@ export function useDevices() {
       run<unknown>(`master:${row.id}`, () =>
         row.here && cluster ? promoteHere(cluster) : makeMaster.mutateAsync({ device: row.id }),
       ).then(() => {}),
-    setReclaimS: (s: number) => run('reclaim', () => setSettings.mutateAsync({ changes: { node_reclaim_s: s } })).then(() => {}),
+    setReclaimS: (s: number) => run('reclaim', () => setSettings.setAsync('node_reclaim_s', s)).then(() => {}),
     pending,
   };
 }

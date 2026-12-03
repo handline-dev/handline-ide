@@ -213,6 +213,16 @@ describe('writes', () => {
     await until(() => qc.getQueryData<{ settings: { differs: boolean }[] }>(key)!.settings[0].differs === false, 'the edit');
   });
 
+  it('setting.set at the cluster shows the value on settings.get at once', async () => {
+    const store = openStore(stubClient(() => new Promise(() => {})));
+    const w = probe(() => useWrite('setting.set'));
+    const { qc } = await mount(store, w.node);
+    const key = qk.resource(D, 'settings.get');
+    qc.setQueryData(key, { values: { push_sound: true } });
+    act(() => w.get().mutate({ key: 'push_sound', value: false }));
+    await until(() => qc.getQueryData<{ values: { push_sound: boolean } }>(key)!.values.push_sound === false, 'the edit');
+  });
+
   it('proposal.withdraw is a decided write from the UI: it calls the daemon, shows pending, and a refusal says why', async () => {
     const wait = deferred();
     const stub = stubClient(() => wait.promise);

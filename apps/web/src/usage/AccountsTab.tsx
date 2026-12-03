@@ -1,3 +1,4 @@
+import { useSetOne } from '#src/settings/data/setOne.ts';
 import { AccountHistory } from '#src/usage/AccountHistory.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -25,17 +26,9 @@ import { Refs } from '#src/ui/refs.tsx';
  * at a wall for its reset (manual): the daemon's account_split setting. */
 function SplitSetting() {
   const settings = useSettings();
-  const save = useWrite('settings.set');
+  const save = useSetOne();
   const manual = (settings.data?.values as Record<string, unknown> | undefined)?.account_split === 'manual';
-  return (
-    <AutoManual
-      name="Split work"
-      manual={manual}
-      ready={settings.isSuccess}
-      save={save}
-      pick={(v) => save.mutate({ changes: { account_split: v } })}
-    />
-  );
+  return <AutoManual name="Split work" manual={manual} ready={settings.isSuccess} save={save} pick={(v) => save.set('account_split', v)} />;
 }
 
 /** A setting of two choices, Auto and Manual: its name and the two. */

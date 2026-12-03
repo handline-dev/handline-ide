@@ -1,3 +1,4 @@
+import { useSetOne } from '#src/settings/data/setOne.ts';
 import { count } from '#src/format/count.ts';
 // A project's worktree folders: each folder, its agent, its size and its pin; and the switch that deletes an agent's folder when it sleeps.
 import { bytesText } from '@handline/app-core';
@@ -87,7 +88,7 @@ export function ProjectWorktrees({ repo }: { repo: Repo }) {
 /** On, an agent's worktree folder is deleted when its session closes, and made again at its next wake. */
 export function WorktreeSleep() {
   const values = useSettings().data?.values;
-  const save = useWrite('settings.set');
+  const save = useSetOne();
   if (!values) return null;
   return (
     <Block title="Every project">
@@ -99,7 +100,7 @@ export function WorktreeSleep() {
           label="Delete an agent's worktree when it sleeps"
           on={values.worktree_remove_on_sleep === true}
           disabled={save.isPending}
-          onChange={(on) => save.mutate({ changes: { worktree_remove_on_sleep: on } })}
+          onChange={(on) => save.set('worktree_remove_on_sleep', on)}
         />
       </Setting>
       {!!save.error && (

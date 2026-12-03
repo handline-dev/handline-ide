@@ -172,10 +172,25 @@ const settings: Record<string, Patch> = {
   },
   // One setting at one scope: its own list shows the new value at once; a reset's default, and who differs, only the daemon knows.
   'setting.set': {
-    touches: (d) => [qk.resource(d, 'settings.list'), qk.resource(d, 'settings.get')],
+    touches: (d, p) => {
+      const agent = as<{ agent?: string }>(p).agent;
+      return [qk.resource(d, 'settings.list'), qk.resource(d, 'settings.get'), ...(agent ? [qk.agent(d, agent)] : [])];
+    },
+    // An agent's strip numbers come from its settings but ride no event of their own: read them again.
+    reconcile: (c, p) => {
+      const agent = as<{ agent?: string }>(p).agent;
+      if (agent) void c.qc.invalidateQueries({ queryKey: keyOf(c.d, 'agent.strip', { agent }) });
+    },
     patch: (c, p) => {
       const { key, value, reset, comment: _c, request_id: _r, ...scope } = as<Record<string, unknown>>(p);
       if (reset) return;
+      // A cluster value also shows at once where settings.get is read.
+      if (!Object.keys(scope).length)
+        edit<Settings>({
+          qc: c.qc,
+          key: qk.resource(c.d, 'settings.get'),
+          fn: (s) => ({ ...s, values: { ...s.values, [String(key)]: value } }),
+        });
       edit<SettingsList>({
         qc: c.qc,
         key: keyOf(c.d, 'settings.list', scope),

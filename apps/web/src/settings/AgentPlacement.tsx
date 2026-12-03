@@ -1,6 +1,7 @@
 // Settings > Devices, under the device rows: where each agent's next session starts (node.status placement), with Auto or Manual
 // (agent_placement). Manual adds a device menu per agent; a pin is agent.set device, and Auto in the menu clears it.
-import { useNameOf, useRead, useWrite } from '@handline/app-data';
+import { useSetOne } from '#src/settings/data/setOne.ts';
+import { useNameOf, useRead } from '@handline/app-data';
 import { ChevronDown, PinOff, Weight } from 'lucide-react';
 import { KIND_ICON } from '#src/settings/DeviceControls.tsx';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
@@ -14,8 +15,7 @@ const MODES = ['auto', 'manual'] as const;
 export function AgentPlacement({ rows }: { rows: DeviceRow[] }) {
   const status = useRead('node.status', {}).data;
   const nameOf = useNameOf();
-  const settings = useWrite('settings.set');
-  const pin = useWrite('agent.set');
+  const settings = useSetOne();
   const placement = status?.placement;
   const nodes = status?.nodes ?? [];
   if (!placement || nodes.length < 2) return null;
@@ -31,7 +31,7 @@ export function AgentPlacement({ rows }: { rows: DeviceRow[] }) {
       </>
     );
   };
-  const setPin = (agent: string, to: string) => pin.mutate({ agent, values: { device: to } });
+  const setPin = (agent: string, to: string) => settings.set('device', to, { agent });
   return (
     <section className="flex flex-col gap-2" aria-label="Where agents run">
       <div className="flex items-center justify-between gap-3">
@@ -43,7 +43,7 @@ export function AgentPlacement({ rows }: { rows: DeviceRow[] }) {
           word={(m) => (m === 'auto' ? 'Auto' : 'Manual')}
           disabled={settings.isPending}
           onChange={(m) => {
-            if (m !== placement.mode) settings.mutate({ changes: { agent_placement: m } });
+            if (m !== placement.mode) settings.set('agent_placement', m);
           }}
         />
       </div>
@@ -82,7 +82,7 @@ export function AgentPlacement({ rows }: { rows: DeviceRow[] }) {
                     <button
                       type="button"
                       aria-label={`Device for ${nameOf(a.agent)}`}
-                      disabled={pin.isPending}
+                      disabled={settings.isPending}
                       className="flex h-7 w-32 shrink-0 items-center justify-between gap-1.5 rounded-md border border-border px-2 text-xs text-fg disabled:opacity-50"
                     >
                       <span className="truncate">{a.pin ? (names.get(a.pin) ?? a.pin) : 'Auto'}</span>

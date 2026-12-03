@@ -1,7 +1,6 @@
 // A press that can be taken back: the screen shows it at once, a toast offers Undo, and it is sent when the toast's time is over.
 // What is held lives outside the screens, so leaving one neither sends nor drops it; a page that closes or reloads sends it at once.
 import { createStore } from '#src/persist/store.ts';
-import { read, write } from '#src/persist/kv.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 export type Press = {
@@ -22,16 +21,8 @@ export type Press = {
 export type Held = { value: string; at: string };
 type Entry = Held & { press: Press; timer?: ReturnType<typeof setTimeout>; close?: () => void; state: 'held' | 'checking' | 'sent' };
 
-const SECONDS = 'undo-seconds';
-function seconds(v: unknown) {
-  return typeof v === 'number' && Number.isFinite(v) ? Math.min(30, Math.max(0, v)) : 5;
-}
-const savedSeconds = read<unknown>(SECONDS, 5);
-export const undoSeconds = createStore(seconds(savedSeconds));
-export function setUndoSeconds(n: number) {
-  write(SECONDS, n);
-  undoSeconds.set(n);
-}
+/** The undo time, the cluster's setting undo_s (settings.list); 5 until it answers (useUndoSeconds keeps it current). */
+export const undoSeconds = createStore(5);
 
 const held = createStore<ReadonlyMap<string, Entry>>(new Map());
 const put = (key: string, e?: Entry) => {

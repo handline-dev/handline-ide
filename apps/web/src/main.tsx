@@ -1,3 +1,4 @@
+import { useUndoSeconds } from '#src/ui/undoSeconds.ts';
 import { letterOf } from '@handline/app-core';
 import { primaryMod } from '#src/ui/keys.ts';
 import { setAgentGo, setAgentsGo, setPageGo } from '#src/layout/openTab.tsx';
@@ -39,6 +40,7 @@ import { useDirectoryReady } from '@handline/app-data';
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
 
 function App() {
+  useUndoSeconds();
   const [open, setOpen] = useState(true);
   // In Town mode the town covers the app with tab bars of its own, which then take the keys.
   const town = useInTown();

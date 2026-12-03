@@ -1,6 +1,7 @@
 // Agent switches for every agent (Settings > Agents) and for one agent (its settings page), where its own switch is over the shared one:
 // context compaction, and Claude Code's reminder after quiet turns and its lean prompt.
-import { useSettings, useWrite, why } from '@handline/app-data';
+import { useSetOne } from '#src/settings/data/setOne.ts';
+import { useSettings, why } from '@handline/app-data';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
@@ -49,7 +50,7 @@ export function QuietSettings({ agent }: { agent?: string }) {
 function AgentSwitches({ agent, title, switches }: { agent?: string; title: string; switches: Switch[] }) {
   const settings = useSettings(agent).data;
   const shared = useSettings().data?.values as Values | undefined;
-  const save = useWrite('settings.set');
+  const save = useSetOne();
   if (!settings || !shared) return null;
   const own = (agent ? settings.overrides : undefined) as Values | undefined;
   return (
@@ -58,7 +59,8 @@ function AgentSwitches({ agent, title, switches }: { agent?: string; title: stri
         const on = ((own?.[key] ?? shared[key]) === true) !== inverted;
         const set = (shown: boolean) => {
           const v = shown !== inverted;
-          save.mutate(agent ? { agent, changes: { [key]: v === (shared[key] === true) ? null : v } } : { changes: { [key]: v } });
+          if (agent) save.set(key, v === (shared[key] === true) ? null : v, { agent });
+          else save.set(key, v);
         };
         return (
           <Setting key={key} title={title} note={note}>

@@ -7,7 +7,8 @@ vi.mock('#src/ui/toast.tsx', () => ({
     return () => {};
   },
 }));
-const { hold, sendHeld, setUndoSeconds } = await import('#src/ui/held.ts');
+const { hold, sendHeld, undoSeconds } = await import('#src/ui/held.ts');
+const setUndoSeconds = (n: number) => undoSeconds.set(n);
 
 let n = 0;
 const press = (over: Partial<Parameters<typeof hold>[0]> = {}) => ({

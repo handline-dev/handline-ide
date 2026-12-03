@@ -67,15 +67,15 @@ describe('Settings > Notifications', () => {
     const sw = [...el.querySelectorAll('[role=switch]')];
     expect(sw.map((s) => s.getAttribute('aria-checked'))).toEqual(['true', 'true', 'true', 'true', 'false', 'true']);
     await act(async () => (sw[2] as HTMLElement).click());
-    expect(set).toHaveBeenCalledWith({ changes: { push_stall: false } });
+    expect(set).toHaveBeenCalledWith({ key: 'push_stall', value: false });
   });
   it('sets notices to show only when Handline is not in front, and turns the sound off', async () => {
     await mount(<NotificationsTab />);
     const sw = [...el.querySelectorAll('[role=switch]')];
     await act(async () => (sw[4] as HTMLElement).click());
-    expect(set).toHaveBeenCalledWith({ changes: { push_only_away: true } });
+    expect(set).toHaveBeenCalledWith({ key: 'push_only_away', value: true });
     await act(async () => (sw[5] as HTMLElement).click());
-    expect(set).toHaveBeenCalledWith({ changes: { push_sound: false } });
+    expect(set).toHaveBeenCalledWith({ key: 'push_sound', value: false });
   });
   it('offers to allow the browser, and sends no test before it is allowed', async () => {
     await mount(<NotificationsTab />);

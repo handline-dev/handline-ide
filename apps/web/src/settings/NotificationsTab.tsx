@@ -1,5 +1,6 @@
 // Settings > Notifications: whether this browser may show them, which events raise one and how (the daemon's settings, for every device), and a test.
-import { useSettings, useWrite, why } from '@handline/app-data';
+import { useSetOne } from '#src/settings/data/setOne.ts';
+import { useSettings, why } from '@handline/app-data';
 import { AppWindow, Bell, BellRing, CircleCheck, CircleHelp, Gauge, Monitor, TriangleAlert, Volume2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
@@ -23,7 +24,7 @@ const KINDS = [
 export function NotificationsTab() {
   const o = useOnboarding();
   const settings = useSettings();
-  const save = useWrite('settings.set');
+  const save = useSetOne();
   const values: Record<string, unknown> = settings.data?.values ?? {};
   const sendTestNotification = () => {
     try {
@@ -64,7 +65,7 @@ export function NotificationsTab() {
               label={k.title}
               on={values[k.key] !== false}
               disabled={!settings.isSuccess || save.isPending}
-              onChange={(on) => save.mutate({ changes: { [k.key]: on } })}
+              onChange={(on) => save.set(k.key, on)}
             />
           </Setting>
         ))}
@@ -78,7 +79,7 @@ export function NotificationsTab() {
                 label={k.title}
                 on={typeof v === 'boolean' ? v : k.on}
                 disabled={!settings.isSuccess || save.isPending}
-                onChange={(on) => save.mutate({ changes: { [k.key]: on } })}
+                onChange={(on) => save.set(k.key, on)}
               />
             </Setting>
           );

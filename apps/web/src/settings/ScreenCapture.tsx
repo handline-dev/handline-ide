@@ -1,5 +1,6 @@
 // Screen capture for one agent (its settings page): its own block, which is on while the shared one (Agent defaults) is.
-import { useSettings, useWrite, why } from '@handline/app-data';
+import { useSetOne } from '#src/settings/data/setOne.ts';
+import { useSettings, why } from '@handline/app-data';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
@@ -11,7 +12,7 @@ type Values = { block_screen_capture?: boolean; screencapture_via_handline?: boo
 /** One agent's settings: its own block; while every agent's is on, it shows on and says so. Off writes null, back to the shared one. */
 export function ScreenCaptureAgent({ agent }: { agent: string }) {
   const settings = useSettings(agent).data;
-  const save = useWrite('settings.set');
+  const save = useSetOne();
   if (!settings) return null;
   const shared = (settings.values as Values).block_screen_capture === true;
   const own = (settings.overrides as Values | undefined)?.block_screen_capture === true;
@@ -22,7 +23,7 @@ export function ScreenCaptureAgent({ agent }: { agent: string }) {
           label={BLOCK}
           on={shared || own}
           disabled={shared || save.isPending}
-          onChange={(on) => save.mutate({ agent, changes: { block_screen_capture: on ? true : null } })}
+          onChange={(on) => save.set('block_screen_capture', on ? true : null, { agent })}
         />
       </Setting>
       {!!save.error && (
