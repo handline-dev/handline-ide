@@ -329,10 +329,10 @@ export const useFounderSprite = (founder: Founder, ground: Ground) => {
   return { me, sprite: founderSprite(me, ground, look) };
 };
 
-/** `text` under the founder's feet, as each agent's name is. */
-export function FounderName({ founder, ground, text }: { founder: Founder; ground: Ground; text: string }) {
+/** `text` under the founder's feet, as each agent's name is: 11 pixels on screen at `scale`. */
+export function FounderName({ founder, ground, text, scale }: { founder: Founder; ground: Ground; text: string; scale: number }) {
   const at = useFounder(founder, (me) => (me ? me.at.join(',') : null));
   if (!at) return null;
   const [x, z] = at.split(',').map(Number);
-  return <WalkerName ground={ground} at={[x, z]} text={text} size={8} halo={2.5} />;
+  return <WalkerName ground={ground} at={[x, z]} text={text} size={11 / scale} halo={2.5 / scale} />;
 }

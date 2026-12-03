@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import type { City } from '#src/town/city.ts';
 import { leavesOf, type Hinged, type Leaves } from '#src/town/swing.ts';
 import type { Ground } from '#src/town/founder.tsx';
-import { groundOf } from '#src/town/ground.ts';
+import { groundOf, PACE } from '#src/town/ground.ts';
 import type { Box } from '#src/town/people.ts';
 import { DOOR, type Block } from '#src/town/room.ts';
 import { footprints, metaOf } from '#src/town/scene3d.ts';
@@ -15,7 +15,7 @@ import { viewOf, type View } from '#src/town/view.ts';
 import type { Pair, Shape } from '#src/town/zoom.ts';
 import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
 
-const WALK = { speed: 2.4, stride: 0.2, grid: { cell: 0.1, body: 0.15, top: 0 } };
+const WALK = { ...PACE, grid: { cell: 0.1, body: 0.15, top: 0 } };
 
 /** The city seen from one place: the picture's size, its ground, and where each tagged thing is drawn. */
 export type Drawn = {

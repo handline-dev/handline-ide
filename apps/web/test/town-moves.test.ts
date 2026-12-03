@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
-import { crowdOf, stepped, toDesks, type Mover, type Stage } from '#src/town/crowd.ts';
+import { crowdOf, SPEED, stepped, toDesks, type Mover, type Stage } from '#src/town/crowd.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { changesOf, doorOf, routeOf, seatsOf, type Seat } from '#src/town/moves.ts';
 import { planOf } from '#src/town/plan.ts';
@@ -112,7 +112,7 @@ describe('a person whose place changes', () => {
     let m: Mover = { at: route[0], path: route.slice(1), facing: 'down', walked: 0, row: 0, name: 'a', leaving: false };
     for (let i = 0; i < 2000 && m.path.length; i++) {
       const next = stepped(m, 1 / 60);
-      expect(Math.hypot(next.at[0] - m.at[0], next.at[1] - m.at[1])).toBeLessThanOrEqual(1.1 / 60 + 1e-9);
+      expect(Math.hypot(next.at[0] - m.at[0], next.at[1] - m.at[1])).toBeLessThanOrEqual(SPEED / 60 + 1e-9);
       m = next;
     }
     expect(m.path).toEqual([]);

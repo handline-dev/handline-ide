@@ -8,6 +8,9 @@ import { floorOf, squaresOf, type Floor, type Grid, type Rect, type Spot } from 
 import { SCALE } from '#src/town/people.ts';
 import { PERSON_PX } from '#src/town/view.ts';
 
+/** The founder's walk, the same in an office and in the city: metres a second, and metres between the two feet frames. */
+export const PACE = { speed: 2.4, stride: 0.2 } as const;
+
 /** `speed` in metres a second and `stride` between the two feet frames; `grid` the walk grid's step and margins (an office's when left out);
  *  `floor`, when already made, the walk grid itself. */
 export function groundOf(

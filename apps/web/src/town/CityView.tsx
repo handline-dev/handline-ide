@@ -20,7 +20,8 @@ import { FounderFigure } from '#src/town/figures.tsx';
 import type { Way } from '#src/town/door.tsx';
 import { DOOR } from '#src/town/room.ts';
 import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
-import type { Door } from '#src/town/street.ts';
+import { CITY_PERSON_PX, type Door } from '#src/town/street.ts';
+import { NEAR_PX } from '#src/town/view.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import type { Spot } from '#src/town/walk.ts';
 
@@ -131,6 +132,7 @@ export function CityView({
     size: [drawn.w, drawn.h],
     pane: [pw, ph],
     shape: drawn.shape,
+    close: NEAR_PX / CITY_PERSON_PX,
   });
   useWheelZoom(pane, camera);
   useCityKeys({ find: openPalette, toggle: () => can && camera.toggle() });
@@ -221,7 +223,7 @@ export function CityView({
           {scale < 1 ? (
             <YouTag founder={founder} ground={walk} scale={scale} />
           ) : (
-            <FounderName founder={founder} ground={walk} text="You" />
+            <FounderName founder={founder} ground={walk} text="You" scale={scale} />
           )}
         </svg>
         {hq && (

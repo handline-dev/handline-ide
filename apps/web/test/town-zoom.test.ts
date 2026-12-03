@@ -24,6 +24,12 @@ describe('the scales a pane allows', () => {
     expect(levelOf(1, small)).toBe(1);
   });
 
+  it('close up at the given scale, unless the whole town fits larger', () => {
+    expect(rangeOf(size, pane, 2.5)).toEqual({ min: 1 / 3, max: 2.5 });
+    expect(rangeOf([400, 200], pane, 2)).toEqual({ min: 2.5, max: 2.5 });
+    expect(rangeOf(size, [0, 0], 2.5)).toEqual({ min: 2.5, max: 2.5 });
+  });
+
   it('are the close-up alone for a pane not measured yet', () => {
     expect(rangeOf(size, [0, 0])).toEqual({ min: 1, max: 1 });
   });

@@ -57,7 +57,7 @@ export function WalkerName({ ground, at, text, size, halo }: { ground: Ground; a
       y={fy + 1 + size}
       textAnchor="middle"
       fontSize={size}
-      fontWeight={size < 9 ? 700 : 600}
+      fontWeight={600}
       fill={NAME_INK}
       stroke={NAME_HALO}
       strokeWidth={halo}

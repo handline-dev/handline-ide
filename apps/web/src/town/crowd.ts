@@ -37,7 +37,7 @@ export type Crowd = {
 };
 
 /** Metres a second; a little slower than the founder. */
-const SPEED = 1.1;
+export const SPEED = 2;
 
 const facingOf = ([dx, dz]: Spot, was: Facing): Facing => {
   if (Math.abs(dx) > Math.abs(dz)) return dx < 0 ? 'left' : 'right';

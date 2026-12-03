@@ -18,6 +18,7 @@ import type { Cheering } from '#src/town/cheers.ts';
 import { useLookIndex } from '#src/town/look.ts';
 import type { Sprite } from '#src/town/cover.ts';
 import { Figures } from '#src/town/figures.tsx';
+import { NEAR_PX, PERSON_PX } from '#src/town/view.ts';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
 /** Metres between the two feet frames. */
@@ -152,8 +153,8 @@ export function useThroughDoor(crowd: Crowd, door: Door | undefined): 'in' | 'ou
 
 /** A name's size in picture pixels: 11px on screen. */
 export const nameSize = (scale: number) => 11 / scale;
-/** The size an office is drawn at, whatever the pane: a screen pixel to a picture pixel (100%). */
-export const OFFICE_SCALE = 1;
+/** The size an office is drawn at, whatever the pane: a person NEAR_PX tall. */
+export const OFFICE_SCALE = NEAR_PX / PERSON_PX;
 let measurer: { ctx: CanvasRenderingContext2D | null; family: string } | null = null;
 /** How wide a name is drawn at `font` picture pixels. */
 function textWidth(text: string, font: number): number {

@@ -17,8 +17,8 @@ describe('zoomBy', () => {
   it('zooms by any amount between the ends, and starts at 100% from a stored value that is not a size', () => {
     expect(zoomBy(1, 1.5)).toBe(1.5);
     expect(zoomBy(2, 0.5)).toBe(1);
-    expect(zoomBy(2.8, 2)).toBe(3);
-    expect(zoomBy(0.6, 0.5)).toBe(0.5);
+    expect(zoomBy(1.8, 2)).toBe(2);
+    expect(zoomBy(0.4, 0.5)).toBe(0.3);
     expect(zoomBy(Number.NaN, 1)).toBe(1);
   });
 });

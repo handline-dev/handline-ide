@@ -15,12 +15,12 @@ const STEPS = 3;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** The scales for a picture of `size` in `pane`: the close-up is the picture's own pixels, or larger when the whole fits larger (then
- *  there is nothing to zoom). */
-export function rangeOf([w, h]: Pair, [pw, ph]: Pair): Range {
+/** The scales for a picture of `size` in `pane`: the close-up is `close` (the picture's own pixels when left out), or larger when the
+ *  whole fits larger (then there is nothing to zoom). */
+export function rangeOf([w, h]: Pair, [pw, ph]: Pair, close = 1): Range {
   const fit = Math.min(pw / w, ph / h);
-  if (!(fit > 0) || !Number.isFinite(fit)) return { min: 1, max: 1 };
-  return { min: fit, max: Math.max(1, fit) };
+  if (!(fit > 0) || !Number.isFinite(fit)) return { min: close, max: close };
+  return { min: fit, max: Math.max(close, fit) };
 }
 
 export const zooms = ({ min, max }: Range) => max > min;
@@ -106,6 +106,7 @@ export function settle({
   size,
   pane,
   shape,
+  close,
 }: {
   o: Pair;
   spot: Pair | null;
@@ -113,8 +114,9 @@ export function settle({
   size: Pair;
   pane: Pair;
   shape?: Shape;
+  close?: number;
 }): Pair {
-  const scale = scaleAt(level, rangeOf(size, pane));
+  const scale = scaleAt(level, rangeOf(size, pane, close));
   const axis = (i: 0 | 1) => (spot ? near({ o: o[i], at: spot[i] * scale, pane: pane[i], reach: reachOf(level, pane[i]) }) : o[i]);
   return inPane({ o: [axis(0), axis(1)], size, pane, scale, shape });
 }

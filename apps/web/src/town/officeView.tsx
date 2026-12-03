@@ -17,8 +17,8 @@ import { DoorSwing, type Way } from '#src/town/door.tsx';
 import type { Front } from '#src/town/office.ts';
 import { useScreens, type Lit } from '#src/town/monitors.tsx';
 
-/** How far out and in the office zooms, as a share of its picture's own size. */
-export const ZOOM = { min: 0.5, max: 3 } as const;
+/** How far out and in the office zooms, as a share of its default size (Cast.tsx OFFICE_SCALE). */
+export const ZOOM = { min: 0.3, max: 2 } as const;
 const START = 1;
 /** How much a press of + or − zooms by. */
 const PRESS = 1.25;
@@ -29,7 +29,7 @@ export const zoomBy = (z: number, factor: number) => held(held(z) * factor);
 
 /** The office's zoom, smooth: the wheel or a pinch over `pane` zooms it as far as it turns; `step` is a press of + (1) or − (-1). */
 export function useOfficeZoom(pane: RefObject<HTMLElement | null>) {
-  const [zoom, setZoom] = usePersisted<number>('town-office-zoom', START, held);
+  const [zoom, setZoom] = usePersisted<number>('town-office-near', START, held);
   const step = (dir: 1 | -1) => setZoom((z) => zoomBy(z, dir > 0 ? PRESS : 1 / PRESS));
   useEffect(() => {
     const el = pane.current;

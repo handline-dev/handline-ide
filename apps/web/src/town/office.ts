@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { WebGLRenderer } from 'three';
 import type { Ground } from '#src/town/founder.tsx';
-import { groundOf, onSquares } from '#src/town/ground.ts';
+import { groundOf, onSquares, PACE } from '#src/town/ground.ts';
 import { yardOf } from '#src/town/yard.ts';
 import type { House } from '#src/town/model.ts';
 import { castOf, type Box, type Cast } from '#src/town/people.ts';
@@ -224,7 +224,7 @@ function drawnFrom({
   const { w, h } = seen;
   const cast = castOf(seen, room);
   const top = topsOf({ blocks: kept.wallBlocks, toPixel: seen.toPixel, w, h });
-  const walk = groundOf(seen, room, { speed: 1.4, stride: 0.16, tile: SQUARE, floor: kept.floor });
+  const walk = groundOf(seen, room, { ...PACE, tile: SQUARE, floor: kept.floor });
   // The way in is the free square nearest inside the door: the founder comes in on it and pushes the door open walking down from it.
   const tags = tagsOf(room.blocks, seen);
   const lit = litOf(tags, cover, SCREEN_LIT);

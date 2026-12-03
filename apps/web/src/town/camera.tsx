@@ -6,9 +6,9 @@ import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalSt
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
 import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
 
-/** What the view is of: the picture's size, the pane's, the founder's spot in the picture, if it is there, and what of the picture is
- *  drawn on. */
-type Scene = { size: Pair; pane: Pair; spot: () => Pair | null; shape?: Shape };
+/** What the view is of: the picture's size, the pane's, the founder's spot in the picture, if it is there, what of the picture is
+ *  drawn on, and the close-up's scale. */
+type Scene = { size: Pair; pane: Pair; spot: () => Pair | null; shape?: Shape; close: number };
 
 let kept: { level: number; o: Pair } = { level: 1, o: [0, 0] };
 /** How long a step by a button or a key takes to ease to its level. */
@@ -22,7 +22,7 @@ function cameraOf() {
   const rest = (changed = false) => {
     const v = s.scene;
     if (!v) return;
-    s.o = settle({ o: s.o, spot: v.spot(), level: s.level, size: v.size, pane: v.pane, shape: v.shape });
+    s.o = settle({ o: s.o, spot: v.spot(), level: s.level, size: v.size, pane: v.pane, shape: v.shape, close: v.close });
     kept = { level: s.level, o: s.o };
     const at = `${Math.round(s.o[0])},${Math.round(s.o[1])}`;
     if (at === s.at && !changed) return;
@@ -34,7 +34,7 @@ function cameraOf() {
   const to = (level: number, about?: Pair) => {
     const v = s.scene;
     if (!v || level === s.level) return;
-    const range = rangeOf(v.size, v.pane);
+    const range = rangeOf(v.size, v.pane, v.close);
     const from = scaleAt(s.level, range);
     const me = v.spot();
     const mine: Pair | null = me && [s.o[0] + me[0] * from, s.o[1] + me[1] * from];
@@ -43,7 +43,7 @@ function cameraOf() {
     s.level = level;
     rest(true);
   };
-  const range = () => (s.scene ? rangeOf(s.scene.size, s.scene.pane) : { min: 1, max: 1 });
+  const range = () => (s.scene ? rangeOf(s.scene.size, s.scene.pane, s.scene.close) : { min: 1, max: 1 });
   // A step by a button or a key eases to its level over a few frames; `goal` is where it is going, null when it is there.
   const glide = { goal: null as number | null, frame: 0 };
   /** Ends an easing where it is going (`settled`) or where it has got to. */
@@ -104,12 +104,15 @@ export function useCamera({
   size: [w, h],
   pane: [pw, ph],
   shape,
+  close,
 }: {
   founder: Founder;
   ground: Ground;
   size: Pair;
   pane: Pair;
   shape?: Shape;
+  /** The close-up's scale. */
+  close: number;
 }) {
   const [camera] = useState(cameraOf);
   useLayoutEffect(() => {
@@ -123,12 +126,13 @@ export function useCamera({
         return me ? ground.toPixel(me.at[0], 0, me.at[1]) : null;
       },
       shape,
+      close,
     });
     return founder.subscribe(camera.moved);
-  }, [camera, founder, ground, w, h, pw, ph, shape]);
+  }, [camera, founder, ground, w, h, pw, ph, shape, close]);
   useEffect(() => camera.leave, [camera]);
   const level = useSyncExternalStore(camera.subscribe, camera.level);
-  const range = rangeOf([w, h], [pw, ph]);
+  const range = rangeOf([w, h], [pw, ph], close);
   const can = zooms(range);
   return { camera, level: can ? level : 1, scale: scaleAt(level, range), can, whole: can && level === 0 };
 }
