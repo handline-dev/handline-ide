@@ -33,6 +33,7 @@ import '#src/styles.css';
 import '#src/theme.ts';
 import { trackShellInsets } from '#src/shellInsets.ts';
 import { MainSkeleton } from '#src/ui/AppSkeleton.tsx';
+import { installDragSlop } from '#src/ui/dragSlop.ts';
 import { useDirectoryReady } from '@handline/app-data';
 
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
@@ -164,6 +165,7 @@ function App() {
 for (const type of ['dragover', 'drop'] as const)
   window.addEventListener(type, (e) => e.dataTransfer?.types.includes('Files') && e.preventDefault());
 
+installDragSlop();
 trackShellInsets();
 createRoot(document.getElementById('root')!).render(
   location.pathname === '/gallery' ? (

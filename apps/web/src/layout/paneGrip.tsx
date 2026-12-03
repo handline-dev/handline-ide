@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type MouseEvent } from 'react';
 import { MenuAt } from '#src/ui/Menu.tsx';
 import { hideZone, showBox, showZone, sideAt, zoneAt, type Zone } from '#src/ui/dnd.tsx';
+import { DRAG_SLOP } from '#src/ui/dragSlop.ts';
 
 /** On a pane's body: its id. */
 export const PANE_BODY = 'data-pane-body';
@@ -21,9 +22,6 @@ export function dropAt({ x, y }: At): { el: HTMLElement; drop: PaneDrop } | null
   if (pane) return { el, drop: { pane, zone: zoneAt({ clientX: x, clientY: y }, el) } };
   return { el, drop: { place: el.getAttribute(PANE_PLACE) ?? '', zone: sideAt({ clientX: x }, el) } };
 }
-
-/** How far the pointer goes before a press is a drag. */
-const SLOP = 4;
 
 export type GripProps = {
   /** The shown tab's title, carried under the pointer. */
@@ -103,7 +101,7 @@ export function PaneGrip({ label, onDrop, onMove, onKey, hint = 'Drag to move th
     const s = start.current;
     if (!s) return;
     const p = { x: e.clientX, y: e.clientY };
-    if (!moved.current && Math.hypot(p.x - s.x, p.y - s.y) < SLOP) return;
+    if (!moved.current && Math.hypot(p.x - s.x, p.y - s.y) < DRAG_SLOP) return;
     moved.current = true;
     if (onMove) onMove({ x: p.x - s.x, y: p.y - s.y });
     else chip.current = chipAt(chip.current, label, p);
