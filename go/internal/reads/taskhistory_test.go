@@ -24,7 +24,9 @@ func TestTaskHistoryListsEveryChangeAsRowsNewestFirst(t *testing.T) {
 		(17, 'p1', 'comment_delete', '{"task_id": 1, "comment": 3, "was": "mind the disk"}'),
 		(18, 'dan', 'unblock_task', '{"task_id": 1, "blocks_on": 7, "after_request": 6}'),
 		(19, 'bob', 'mark_task_done', '{"task_id": 1, "done": "abc123", "from": "doing"}'),
-		(20, 'cat', 'edit_task', '{"task_id": 2, "title": {"old": "x", "new": "y"}}')`)
+		(20, 'cat', 'edit_task', '{"task_id": 2, "title": {"old": "x", "new": "y"}}'),
+		(21, 'amy', 'edit_task', '{"task_id": 1, "request": {"old": null, "new": 5}}'),
+		(22, 'amy', 'edit_task', '{"task_id": 1, "request": {"old": 5, "new": 8}}')`)
 	got, err := e.taskHistory(nil, map[string]any{"task": json.Number("1")})
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +45,8 @@ func TestTaskHistoryListsEveryChangeAsRowsNewestFirst(t *testing.T) {
 		lines = append(lines, line)
 	}
 	want := []string{
+		`22 amy request: "T5" -> "T8"`,
+		`21 amy request: "" -> "T5"`,
 		`19 bob state: "doing" -> "done" (abc123)`,
 		`18 dan blocked_by: "T7" -> ""`,
 		`17 p1 comment: "mind the disk" -> "" comment 3`,

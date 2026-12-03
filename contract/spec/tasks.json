@@ -1766,10 +1766,11 @@
        "tag",
        "blocked_by",
        "parent",
+       "request",
        "merged_into",
        "comment"
       ],
-      "description": "evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty)."
+      "description": "evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty)."
      },
      "was": {
       "type": "string",

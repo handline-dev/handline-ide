@@ -534,6 +534,13 @@ func editNotes(p map[string]any) []string {
 	if o, ok := p["priority"].(map[string]any); ok {
 		notes = append(notes, fmt.Sprintf("priority %s -> %s", jsonStr(o["old"]), jsonStr(o["new"])))
 	}
+	if o, ok := p["request"].(map[string]any); ok {
+		if r := taskRef(o["new"]); r != "" {
+			notes = append(notes, "serves request "+r)
+		} else {
+			notes = append(notes, "serves no request")
+		}
+	}
 	return notes
 }
 

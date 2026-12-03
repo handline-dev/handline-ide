@@ -328,6 +328,12 @@ func TestATaskEventSaysWhatAnEditAndAHandoffChanged(t *testing.T) {
 	if got := ev("edit_task", `{"task_id": 7, "title": {"old": "x", "new": "y"}}`); got["change"] != "title changed" {
 		t.Fatalf("%v", got)
 	}
+	if got := ev("edit_task", `{"task_id": 7, "request": {"old": null, "new": 5}}`); got["change"] != "serves request T5" {
+		t.Fatalf("%v", got)
+	}
+	if got := ev("edit_task", `{"task_id": 7, "request": {"old": 5, "new": null}}`); got["change"] != "serves no request" {
+		t.Fatalf("%v", got)
+	}
 	if got := ev("task_handoff", `{"task_id": 7, "to": "bob", "note": "n"}`); got["change"] != "handed to bob" {
 		t.Fatalf("%v", got)
 	}

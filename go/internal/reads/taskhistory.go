@@ -86,6 +86,9 @@ func (e *Env) taskHistory(c *rpc.Conn, params map[string]any) (any, error) {
 					add(f[1], text(c["old"]), text(c["new"]))
 				}
 			}
+			if c, ok := p["request"].(map[string]any); ok {
+				add("request", taskRef(c["old"]), taskRef(c["new"]))
+			}
 			if c, ok := p["tags"].(map[string]any); ok {
 				tagRows(add, c["add"], c["remove"])
 			}
@@ -134,6 +137,14 @@ func tagRows(add func(field, was, now string) map[string]any, added, removed any
 			}
 		}
 	}
+}
+
+// taskRef is a payload's task number as T<n>: "" for none.
+func taskRef(v any) string {
+	if n := int64(seconds(v)); n > 0 {
+		return fmt.Sprintf("T%d", n)
+	}
+	return ""
 }
 
 // text is a payload value as text: "" for none.
