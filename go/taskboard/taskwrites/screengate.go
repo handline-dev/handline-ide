@@ -24,11 +24,13 @@ type screenRead struct {
 	screen bool
 	// fix is whether the change (over the OK'd one, okTip, when there is one) only edits existing non-test screen files, in at most limit
 	// lines; why says what is not, else "".
-	fix    bool
-	lines  int
-	limit  int64
-	why    string
-	okTip  string
+	fix   bool
+	lines int
+	limit int64
+	why   string
+	okTip string
+	// kept: the change is the OK'd one rebased, its own lines as they were (gitrun.Change.Keeps), so that OK, whoever gave it, holds
+	kept   bool
 	unread bool // the change could not be read: due, and no fix
 	// unnamed: no commit names the task, yet the agent's own worktree holds screen work not landed, which no OK could be bound to
 	unnamed bool
@@ -114,16 +116,15 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 		return screenRead{unnamed: unnamedScreenWork(q, repo, agent, tid)}
 	}
 	s := screenRead{change: ch, screen: landok.Screen(ch), limit: team.ScreenFixLinesOf(home, cfg)}
-	if !s.screen {
-		return s
-	}
 	judged := ch.Files
 	if r, err := db.TaskReview(q, tid); err == nil && r != nil && r.OK && r.JudgedTip != "" && r.Judged != ch.ID {
 		if old, err := gitrun.ChangeAt(repo, r.JudgedTip); err == nil {
-			judged, s.okTip = ch.Since(old), r.JudgedTip
+			judged, s.okTip, s.kept = ch.Since(old), r.JudgedTip, ch.Keeps(old)
 		}
 	}
-	s.fix, s.lines, s.why = screenFix(judged, s.limit)
+	if s.screen {
+		s.fix, s.lines, s.why = screenFix(judged, s.limit)
+	}
 	return s
 }
 
@@ -153,8 +154,8 @@ func screenFix(files []gitrun.ChangedFile, limit int64) (fix bool, lines int, wh
 	return true, lines, ""
 }
 
-// screenAuto is whether a screen finish goes on with an automatic OK, and why not when it does not: a fix with a fresh-eyes record;
-// never after a Redo the founder has not OK'd since.
+// screenAuto is whether a screen finish goes on with an automatic OK, and why not when it does not: the OK'd change rebased, or a fix with
+// a fresh-eyes record; never after a Redo the founder has not OK'd since.
 func screenAuto(tx *sql.Tx, tid int64, s screenRead, freshEyes string, files []attachments.Info) (bool, string, error) {
 	r, err := db.TaskReview(tx, tid)
 	if err != nil {
@@ -165,12 +166,23 @@ func screenAuto(tx *sql.Tx, tid int64, s screenRead, freshEyes string, files []a
 		return false, "sent back by the founder", nil
 	case s.okTip != "" && (r == nil || !r.OK || r.JudgedTip != s.okTip):
 		return false, "its OK changed while it was read", nil
+	case s.kept:
+		return true, "", nil
 	case !s.fix:
 		return false, "not a fix: " + s.why, nil
 	case !hasRecord(freshEyes, files):
 		return false, "no fresh-eyes record: the before and after pictures in files and the fresh-eyes answer in fresh_eyes", nil
 	}
 	return true, "", nil
+}
+
+// keptOK is whether s is the OK'd change rebased, its OK still the task's newest verdict as tx reads it.
+func keptOK(tx *sql.Tx, tid int64, s screenRead) (bool, error) {
+	if !s.kept {
+		return false, nil
+	}
+	r, err := db.TaskReview(tx, tid)
+	return err == nil && r != nil && r.OK && r.JudgedTip == s.okTip, err
 }
 
 // hasRecord is whether a finish carries a fresh-eyes record: the answer, and at least two pictures (before and after).
@@ -213,8 +225,12 @@ func shortID(id string) string {
 	return id[:min(len(id), 12)]
 }
 
-// autoWhy is the line an automatic OK of a screen finish is told by, with the commit it was given for.
+// autoWhy is the line an automatic OK is told by, with the commit it was given for.
 func autoWhy(s screenRead) string {
+	if s.kept {
+		return fmt.Sprintf("the approved change rebased, none of its own lines changed since %s; content %s at %s", shortID(s.okTip),
+			shortID(s.change.ID), shortID(s.change.Tip))
+	}
 	return fmt.Sprintf("a fix to a screen, %d lines of at most %d; content %s at %s", s.lines, s.limit, shortID(s.change.ID), shortID(s.change.Tip))
 }
 

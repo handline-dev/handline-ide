@@ -94,7 +94,8 @@ does not answer.
 
 `hl land check` is the land_check of the screen gate: it asks the daemon (`land.check`) whether the commits the push lands that have
 screen work each carry an OK given for exactly their change. Commits are matched to OKs by content id (the change's
-`git patch-id --verbatim`), never by commit text, so a rebase that moves no line of the change keeps its OK. In a workspace whose
+`git patch-id --verbatim`), never by commit text. A rebase changes the id when main edited a line beside a hunk; the task's handoff after it then reads the
+change's own + and - lines, and when they match the OK'd change it records an automatic OK for the new id. In a workspace whose
 land_check runs it, the gate pass also fetches each of its repos' default branch every 5 minutes: screen work that reached it with no OK
 is told to the founder once, and the done tasks it belongs to (by the Ready made at its commit, else by the subject) are reopened.
 

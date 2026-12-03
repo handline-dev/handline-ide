@@ -59,7 +59,7 @@ func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 	tgit(t, dir, "checkout", "-q", "work")
 	tgit(t, dir, "rebase", "-q", "main")
 	again, err := TaskChange(dir, 7)
-	if err != nil || again.ID != c.ID || again.Tip == c.Tip || len(again.Since(c)) != 0 {
+	if err != nil || again.ID != c.ID || again.Tip == c.Tip || len(again.Since(c)) != 0 || !again.Keeps(c) {
 		t.Fatalf("a clean rebase: %+v %v, since %+v", again, err, again.Since(c))
 	}
 
@@ -78,6 +78,9 @@ func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 	if a := delta["apps/a.tsx"]; a.Status != 'M' || a.Lines() != 2 || delta["apps/new.tsx"].Status != 'D' || len(delta) != 2 {
 		t.Fatalf("%+v", delta)
 	}
+	if fixed.Keeps(c) {
+		t.Fatal("a fix keeps the first version")
+	}
 	if old, err := ChangeAt(dir, c.Tip); err != nil || old.ID != c.ID {
 		t.Fatalf("the first version read again: %+v %v", old, err)
 	}
@@ -88,5 +91,34 @@ func TestHeaderPathTakesThePathOnce(t *testing.T) {
 		if got := headerPath(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
+	}
+}
+
+// Keeps holds through a rebase beside a hunk, which gives a new id, and not when the work moves one of its own lines.
+func TestKeepsIsTheSameOwnLinesInOrder(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "a.txt", lines(3, "a")+"b\n"+lines(3, "c"))
+	tgit(t, dir, "commit", "-q", "-m", "seed")
+	tgit(t, dir, "checkout", "-q", "-b", "work")
+	write(t, dir, "a.txt", lines(3, "a")+"x\ny\n"+lines(3, "c"))
+	tgit(t, dir, "commit", "-q", "-m", "part (T7)")
+	c, err := TaskChange(dir, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tgit(t, dir, "checkout", "-q", "main")
+	write(t, dir, "a.txt", "z\n"+lines(2, "a")+"b\n"+lines(3, "c"))
+	tgit(t, dir, "commit", "-q", "-m", "beside")
+	tgit(t, dir, "checkout", "-q", "work")
+	tgit(t, dir, "rebase", "-q", "main")
+	again, err := TaskChange(dir, 7)
+	if err != nil || again.ID == c.ID || !again.Keeps(c) {
+		t.Fatalf("a rebase beside the hunk: %+v %v", again, err)
+	}
+	write(t, dir, "a.txt", "z\n"+lines(2, "a")+"y\nx\n"+lines(3, "c"))
+	tgit(t, dir, "commit", "-q", "-m", "swap (T7)")
+	swapped, err := TaskChange(dir, 7)
+	if err != nil || len(swapped.Since(c)) != 0 || swapped.Keeps(c) {
+		t.Fatalf("its own lines swapped: %+v %v", swapped, err)
 	}
 }

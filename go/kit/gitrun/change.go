@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,8 @@ type ChangedFile struct {
 func (f ChangedFile) Lines() int { return f.Added + f.Removed }
 
 // Change is a task's change as its repo holds it: Tip the commit it ends at, Base the merge base of Tip and the default branch, ID the
-// patch-id of Base..Tip (git patch-id --verbatim: whitespace counts, line numbers do not, so a rebase that moves no line of it keeps it) and Files what it changes. The zero
+// patch-id of Base..Tip (git patch-id --verbatim: whitespace and context lines count, line numbers do not, so a rebase that edits a line
+// beside a hunk gives a new id; Since tells whether its own lines moved) and Files what it changes. The zero
 // Change is none.
 type Change struct {
 	Tip, Base, ID string
@@ -232,6 +234,25 @@ func (c Change) Since(old Change) []ChangedFile {
 		out = append(out, back)
 	}
 	return out
+}
+
+// Keeps is whether c is old with only its context moved, as a rebase leaves it: the same files, each with the same status and the same +
+// and - lines in the same order (a binary file the same blob). Moving or reordering one of its own lines is no keep.
+func (c Change) Keeps(old Change) bool {
+	if c.ID == "" || len(c.Files) != len(old.Files) {
+		return false
+	}
+	before := map[string]ChangedFile{}
+	for _, f := range old.Files {
+		before[f.Path] = f
+	}
+	for _, f := range c.Files {
+		o, had := before[f.Path]
+		if !had || o.Status != f.Status || o.Binary != f.Binary || o.blob != f.blob && f.Binary || !slices.Equal(o.lines, f.lines) {
+			return false
+		}
+	}
+	return true
 }
 
 func editOr(status byte) byte {

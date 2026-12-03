@@ -176,8 +176,12 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					}
 					more = append(more, sf...)
 				} else if !replace {
-					if maySkip, skip, level, judged, err = skipsFounder(tx, tid, me, rep, works, model); err != nil {
+					if auto, err = keptOK(tx, tid, screen); err != nil {
 						return nil, err
+					} else if !auto {
+						if maySkip, skip, level, judged, err = skipsFounder(tx, tid, me, rep, works, model); err != nil {
+							return nil, err
+						}
 					}
 				}
 			}
@@ -202,6 +206,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					why, kv := fmt.Sprintf("review level %s", level), []db.KV(nil)
 					if auto {
 						why, kv = autoWhy(screen), []db.KV{{K: "why", V: "fix"}}
+						if screen.kept {
+							kv[0].V = "rebase"
+						}
 					}
 					if err = db.AddReady(tx, tid, me, landBy, comment, append(rep.fields(skip, works, model, judged), more...)...); err == nil {
 						err = db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0, append(kv, changeFields(screen.change.ID, screen.change.Tip)...)...)
