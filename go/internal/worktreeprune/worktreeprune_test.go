@@ -81,6 +81,12 @@ func TestHoldsWorkIsTheTwoReasonsAPersonMustJudge(t *testing.T) {
 
 func TestRescueCommitsWhatIsLeftOnABranchThenRemovesTheWorktree(t *testing.T) {
 	main, wts := repo(t)
+	hooks := filepath.Join(filepath.Dir(main), "hooks")
+	os.MkdirAll(hooks, 0o755)
+	for _, h := range []string{"pre-commit", "commit-msg"} {
+		os.WriteFile(filepath.Join(hooks, h), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	}
+	gitrun.Run(main, "config", "core.hooksPath", hooks)
 	day := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC)
 	branch, err := Rescue(wts["untracked"], "ann", day)
 	if err != nil || branch != "rescue/ann-2026-10-26" {

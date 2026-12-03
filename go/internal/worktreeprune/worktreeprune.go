@@ -180,7 +180,8 @@ const (
 func HoldsWork(why string) bool { return why == uncommitted || strings.Contains(why, notMerged) }
 
 // Rescue keeps what the worktree holds, then removes it: the files not committed go in one commit on a new branch rescue/<member>-<date>
-// (the branch the worktree was on stays as it is), so nothing is lost but what git ignores. It answers the branch.
+// (the branch the worktree was on stays as it is), so nothing is lost but what git ignores; the repo's commit hooks do not judge a save.
+// It answers the branch.
 func Rescue(path, member string, now time.Time) (branch string, err error) {
 	branch = "rescue/" + member + "-" + now.Format("2006-01-02")
 	for i := 2; gitrun.Run(path, "rev-parse", "--verify", "-q", "refs/heads/"+branch).RC == 0; i++ {
@@ -189,7 +190,7 @@ func Rescue(path, member string, now time.Time) (branch string, err error) {
 	steps := [][]string{
 		{"checkout", "-q", "-b", branch},
 		{"add", "-A"},
-		{"-c", "user.name=handline", "-c", "user.email=handline@localhost", "commit", "-q", "--allow-empty", "-m", "rescue: what " + member + "'s worktree held when it was removed"},
+		{"-c", "user.name=handline", "-c", "user.email=handline@localhost", "commit", "-q", "--no-verify", "--allow-empty", "-m", "rescue: what " + member + "'s worktree held when it was removed"},
 	}
 	for _, args := range steps {
 		if r := gitrun.Run(path, args...); r.RC != 0 {

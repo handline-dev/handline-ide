@@ -1,5 +1,6 @@
 """Tests of tools/localrefs.py; the pr-rules workflow runs them: python3 -m unittest tools/test_localrefs.py"""
 import os
+import subprocess
 import sys
 import unittest
 
@@ -37,10 +38,27 @@ class Messages(unittest.TestCase):
         self.assertEqual(localrefs.scan_message("Merge origin/main into story/t6670-x", "m"), ["m:1: task id: t6670"])
 
 
+ME = "7+someone@users.noreply.github.com"
+
+
 class Emails(unittest.TestCase):
-    def test_a_personal_author_or_committer_is_refused_and_a_noreply_passes(self):
-        got = localrefs.scan_emails([("author", "me@corp.test"), ("committer", "1+x@users.noreply.github.com")], "commit abc")
-        self.assertEqual(got, ["commit abc: author email: me@corp.test"])
+    def test_only_the_pushing_accounts_own_noreply_address_passes(self):
+        for email in ("1+x@users.noreply.github.com", "handline@users.noreply.github.com", "t@t", "me@corp.test",
+                      "noreply@example.com", "8+someone@users.noreply.github.com", ""):
+            self.assertEqual(localrefs.scan_emails([("author", email)], "c", ME), [f"c: author email: {email} (expected {ME})"])
+        self.assertEqual(localrefs.scan_emails([("author", ME), ("committer", ME)], "c", ME), [])
+
+    def test_ident_sees_a_config_flag_or_env_override_on_the_next_commit(self):
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "localrefs.py")
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_AUTHOR_", "GIT_COMMITTER_", "GIT_CONFIG_"))}
+        cases = [({"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": ME, "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": ME}, 0),
+                 ({"GIT_CONFIG_PARAMETERS": "'user.name'='a' 'user.email'='1+x@users.noreply.github.com'"}, 1),
+                 ({"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": ME}, 1),
+                 ({"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": ME, "GIT_COMMITTER_NAME": "a",
+                   "GIT_COMMITTER_EMAIL": "handline@users.noreply.github.com"}, 1)]
+        for env, want in cases:
+            r = subprocess.run([sys.executable, script, "ident", "--identity", ME], env={**base, **env}, capture_output=True, text=True)
+            self.assertEqual(r.returncode, want, (env, r.stderr))
 
 
 class Diff(unittest.TestCase):

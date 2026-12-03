@@ -1,0 +1,28 @@
+# Every commit a push brings to main carries the pushing account's own noreply address as author and committer
+# (tools/localrefs.py authors). A made-up noreply address credits a stranger's GitHub account. A push whose before is not
+# an ancestor (a new branch) reads its head commit only, so commits from before the rule never turn it red.
+name: commit-identity
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  authors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          IDENTITY: ${{ github.event.sender.id }}+${{ github.event.sender.login }}@users.noreply.github.com
+        run: |
+          range="$AFTER^!"
+          if git merge-base --is-ancestor "$BEFORE" "$AFTER" 2>/dev/null; then range="$BEFORE..$AFTER"; fi
+          python3 tools/localrefs.py authors --identity "$IDENTITY" "$range"

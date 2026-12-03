@@ -29,9 +29,10 @@ jobs:
         env:
           BASE: origin/${{ github.base_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          IDENTITY: ${{ github.event.pull_request.user.id }}+${{ github.event.pull_request.user.login }}@users.noreply.github.com
         run: |
           status=0
-          python3 tools/localrefs.py log "$BASE..$HEAD_SHA" || status=1
+          python3 tools/localrefs.py log --identity "$IDENTITY" "$BASE..$HEAD_SHA" || status=1
           python3 tools/localrefs.py diff "$BASE...$HEAD_SHA" || status=1
           exit $status
 

@@ -2,16 +2,17 @@
 """Refuse text that carries personal data or ids that only mean something on one machine.
 
   tools/localrefs.py diff [--staged | RANGE]   the lines a diff adds (RANGE is a git revision range)
-  tools/localrefs.py log RANGE                 the commit messages in RANGE
+  tools/localrefs.py log [--identity ID] RANGE the commit messages in RANGE
   tools/localrefs.py message [--verbatim] FILE one commit message, as the commit-msg hook gets it;
                                                --verbatim reads a line starting with # as text, not as git's comment
-  tools/localrefs.py authors RANGE             only the author and committer emails of the commits in RANGE
-  tools/localrefs.py ident                     the author and committer email a commit made now would carry
+  tools/localrefs.py authors [--identity ID] RANGE  only the author and committer emails of the commits in RANGE
+  tools/localrefs.py ident [--identity ID]     the author and committer email a commit made now would carry
 
 Exit 0: clean. Exit 1: findings, one per line as `where: kind: text`, then what to write instead.
 A path in tools/localrefs.allow is skipped whole; a line holding `local-ref-ok` is skipped.
 Only added lines are read, so old text never blocks a new change. `log` reads each commit's author
-and committer email as well as its message, so a personal address cannot ride in the metadata.
+and committer email as well as its message. A commit's email passes only when it is the pushing GitHub
+account's own noreply address, ID: a workflow passes it from its event; without it, `gh api user` says it.
 In a Markdown file, an id that is an argument of an `hl ...` command on its line is the product's
 own syntax, not a local id, and passes.
 A commit subject may end with the tasks it is for, "(T<n>)" or "(T<n>, T<m>)": the daemon finds a task's change by it.
@@ -74,9 +75,12 @@ GENERIC_LOGINS = {"root", "admin", "user", "dev", "runner", "ubuntu", "ec2-user"
 HINT = ("say what changed and why in words; task and chat ids stay on the task board. "
         "An @name notifies that GitHub account: write `@name` in backticks or reword. "
         "An email, name or home path goes as a "
-        "placeholder (<user>, user@example.com). A personal author or committer email: "
-        "`git config user.email <id>+<name>@users.noreply.github.com`. Real need (a fixture): "
+        "placeholder (<user>, user@example.com). Real need (a fixture): "
         "add `local-ref-ok` to the line, or the file to tools/localrefs.allow.")
+IDENT_CMD = "gh api user --jq '\"\\(.id)+\\(.login)@users.noreply.github.com\"'"
+IDENT_HINT = ("A commit carries the clone's configured identity, the pushing GitHub account's noreply address; "
+              "never pass -c user.email, -c user.name, --author or GIT_AUTHOR_*/GIT_COMMITTER_* on a commit, a probe "
+              f"included. A fresh clone sets it once: git config user.email \"$({IDENT_CMD})\"")
 
 
 _HL_COMMAND = re.compile(r"\b(?:hl|handline)\s+[a-z][\w-]*")
@@ -215,11 +219,23 @@ def scan_message(text: str, where: str, words: tuple[str, ...] = (), comments: b
     return out
 
 
-def scan_emails(emails: list[tuple[str, str]], where: str) -> list[str]:
-    """Findings for the author/committer emails of one commit, as (role, email) pairs. An email
-    is personal unless it is a placeholder or a noreply address."""
-    return [f"{where}: {role} email: {email}" for role, email in emails
-            if any(kind == "email" for kind, _ in find(email))]
+def scan_emails(emails: list[tuple[str, str]], where: str, identity: str) -> list[str]:
+    """Findings for the author/committer emails of one commit, as (role, email) pairs: any email but
+    `identity`, the pushing account's noreply address. A made-up noreply address names someone else's account."""
+    return [f"{where}: {role} email: {email} (expected {identity})" for role, email in emails if email != identity]
+
+
+def pushing_identity() -> str:
+    """The noreply address of the GitHub account gh is logged in as; exits with gh's reason when it cannot say."""
+    try:
+        r = subprocess.run(["gh", "api", "user", "--jq", '"\\(.id)+\\(.login)@users.noreply.github.com"'],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        sys.exit(f"localrefs: cannot ask gh for the pushing account: {e}")
+    ident = r.stdout.strip()
+    if r.returncode != 0 or not ident.endswith("@users.noreply.github.com"):
+        sys.exit(f"localrefs: cannot ask gh for the pushing account: {r.stderr.strip() or ident or 'no answer'}")
+    return ident
 
 
 def _git(*args: str) -> str:
@@ -234,6 +250,14 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     mode, rest = argv[0], argv[1:]
+    identity = ""
+    if mode in ("log", "authors", "ident"):
+        if rest[:1] == ["--identity"]:
+            if len(rest) < 2 or not rest[1]:
+                sys.exit("localrefs: --identity needs the account's noreply address")
+            identity, rest = rest[1], rest[2:]
+        else:
+            identity = pushing_identity()
     words, allow = own_words(), allowed_paths()
     if mode == "diff":
         spec = ["--cached"] if rest[:1] == ["--staged"] else rest[:1]
@@ -243,24 +267,26 @@ def main(argv: list[str]) -> int:
         for chunk in _git("log", "--format=%x01%h%x02%ae%x02%ce%n%B", *rest[:1]).split("\x01")[1:]:
             head, _, body = chunk.partition("\n")
             sha, author, committer = (head.split("\x02") + ["", ""])[:3]
-            found += scan_emails([("author", author), ("committer", committer)], f"commit {sha}")
+            found += scan_emails([("author", author), ("committer", committer)], f"commit {sha}", identity)
             found += scan_message(body, f"commit {sha}", words, comments=False)
     elif mode == "authors":
         found = []
         for line in _git("log", "--format=%h%x02%ae%x02%ce", *rest[:1]).splitlines():
             sha, author, committer = line.split("\x02")
-            found += scan_emails([("author", author), ("committer", committer)], f"commit {sha}")
+            found += scan_emails([("author", author), ("committer", committer)], f"commit {sha}", identity)
     elif mode == "ident":
         found = []
         for role, var in (("author", "GIT_AUTHOR_IDENT"), ("committer", "GIT_COMMITTER_IDENT")):
             email = re.search(r"<([^>]*)>", _git("var", var))
-            found += scan_emails([(role, email.group(1) if email else "")], "next commit")
+            found += scan_emails([(role, email.group(1) if email else "")], "next commit", identity)
     else:
         verbatim = rest[:1] == ["--verbatim"]
         found = scan_message(Path(rest[-1]).read_text(encoding="utf-8"), "message", words, comments=not verbatim)
     if found:
         print("\n".join(found), file=sys.stderr)
-        print(f"localrefs: {len(found)} hit(s). {HINT}", file=sys.stderr)
+        ident = [f for f in found if re.search(r": (?:author|committer) email: ", f)]
+        hints = ([HINT] if len(ident) < len(found) else []) + ([IDENT_HINT] if ident else [])
+        print(f"localrefs: {len(found)} hit(s). " + "\n".join(hints), file=sys.stderr)
         return 1
     return 0
 
