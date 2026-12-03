@@ -197,6 +197,7 @@ type Daemon struct {
 	runs      *runs.Book        // the shared runs, as the leases and the hook read them
 	holds     *inputhold.Store  // who holds each terminal's input
 	single    *lock.Hold        // the daemon singleton, held while this daemon runs
+	serving   *store.Serving    // the board's serve lock, so no other process migrates it under this daemon
 	stop      chan struct{}     // closed by Close: the spool loop ends
 	started   time.Time
 	ln        net.Listener
@@ -246,15 +247,17 @@ func Start(cfg Config) (*Daemon, error) {
 		return nil, errors.New("another daemon holds this home: not starting a second")
 	}
 	held := false
+	var serving *store.Serving
 	defer func() {
 		if !held {
+			serving.Release()
 			single.Release()
 		}
 	}()
 	if err := SetBoardAside(cfg.Home, cfg.DBFile, time.Now()); err != nil {
 		return nil, fmt.Errorf("set the board aside for the master: %w", err)
 	}
-	db, err := store.Open(cfg.DBFile)
+	db, serving, err := store.Serve(cfg.DBFile)
 	if err != nil {
 		return nil, err
 	}
@@ -471,7 +474,7 @@ func Start(cfg Config) (*Daemon, error) {
 			}
 		},
 	}
-	d.single, held = single, true
+	d.single, d.serving, held = single, serving, true
 	// The stored leases come back before the spool, so a turn that ended while no daemon ran frees its holds.
 	if err := d.leases.Adopt(); err != nil {
 		cfg.Log("  leases: adopting: %v", err)
@@ -593,6 +596,7 @@ func Start(cfg Config) (*Daemon, error) {
 			}
 			db.Close()
 			d.stopCopy()
+			d.serving.Release()
 			if d.single != nil {
 				d.single.Release()
 			}
@@ -1185,6 +1189,7 @@ func (d *Daemon) close() {
 		d.db.Close()
 	}
 	d.stopCopy()
+	d.serving.Release()
 	if d.single != nil { // last: another daemon on this home may start its own copy only once this one's has stopped
 		d.single.Release()
 	}

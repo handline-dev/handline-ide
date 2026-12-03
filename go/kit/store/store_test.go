@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
 
@@ -344,5 +345,51 @@ func TestAWriterLeavesCheckpointsToTheBoardsCopy(t *testing.T) {
 		if err := db.QueryRow("PRAGMA wal_autocheckpoint").Scan(&n); err != nil || n != AutoCheckpointPages {
 			t.Fatalf("wal_autocheckpoint %d %v", n, err)
 		}
+	}
+}
+
+// A board behind this code that a daemon serves is not migrated by another opener: the serving daemon's code would stop matching it.
+func TestABoardADaemonServesIsMigratedOnlyByThatDaemon(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "db.sqlite")
+	if err := create(p); err != nil { // a board at version 0: behind this code
+		t.Fatal(err)
+	}
+	daemon, _, err := tryLock(p+".serve-lock", syscall.LOCK_EX)
+	if err != nil || daemon == nil {
+		t.Fatal(daemon, err)
+	}
+	if _, err := Open(p); !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), "a daemon (pid") {
+		t.Fatalf("an opener migrated a served board: %v", err)
+	}
+	if d, _ := sql.Open("sqlite", p); d != nil {
+		v, _ := version(d)
+		d.Close()
+		if v != 0 {
+			t.Fatalf("version %d", v)
+		}
+	}
+	daemon.Close()
+
+	db, serving, err := Serve(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if v, _ := version(db); v != LatestVersion() {
+		t.Fatalf("the serving daemon left it at %d", v)
+	}
+	if f, _, _ := tryLock(p+".serve-lock", syscall.LOCK_SH); f != nil {
+		t.Fatal("the serve lock is not held while the daemon serves")
+	}
+	other, err := Open(p) // a board this code matches is read by anyone
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.Close()
+	serving.Release()
+	if f, _, _ := tryLock(p+".serve-lock", syscall.LOCK_EX); f == nil {
+		t.Fatal("Release kept the serve lock")
+	} else {
+		f.Close()
 	}
 }

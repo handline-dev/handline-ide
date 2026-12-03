@@ -85,13 +85,64 @@ func LatestVersion() int {
 
 // Open opens the database (WAL, synchronous NORMAL, foreign keys, a 10 s busy timeout) and brings it to the latest step under a lock
 // file, so two processes opening a new database at once make it once. A database ahead of this code is used only when every step it
-// does not know only added; the old layout, and a database with tables but no steps, are refused.
+// does not know only added; the old layout, and a database with tables but no steps, are refused. A database behind this code that a
+// daemon is serving (Serve) is refused, not migrated: the daemon's code would no longer match its board.
 func Open(path string) (*sql.DB, error) {
+	return open(path, false)
+}
+
+// Serving is the serve lock a daemon holds on its board while it serves it; the zero value holds nothing.
+type Serving struct{ f *os.File }
+
+// Release lets the board go, after the daemon's last use of it.
+func (s *Serving) Release() {
+	if s != nil && s.f != nil {
+		s.f.Close()
+		s.f = nil
+	}
+}
+
+// Serve is Open for the daemon that will serve the board: it waits for the serve lock, migrates, and holds the lock until Release, so
+// no other process migrates the board under it.
+func Serve(path string) (*sql.DB, *Serving, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, nil, err
+	}
+	f, err := takeLock(path + ".serve-lock")
+	if err != nil {
+		return nil, nil, err
+	}
+	db, err := open(path, true)
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return db, &Serving{f}, nil
+}
+
+// open opens path; serving is whether the caller holds its serve lock. Any other opener takes the serve lock shared, which keeps a
+// daemon from starting to serve the board while it migrates and fails while one serves it: the board is then migrated by no one else.
+func open(path string, serving bool) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
+	server := ""
+	if !serving {
+		f, holder, err := tryLock(path+".serve-lock", syscall.LOCK_SH)
+		if err != nil {
+			return nil, err
+		}
+		if f != nil {
+			defer f.Close()
+		} else {
+			server = holder
+		}
+	}
 	var lock *os.File
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		if server != "" {
+			return nil, served(path, 0, LatestVersion(), server)
+		}
 		if lock, err = takeLock(path + ".migrate-lock"); err != nil {
 			return nil, err
 		}
@@ -106,7 +157,7 @@ func Open(path string) (*sql.DB, error) {
 	}
 	db.SetMaxIdleConns(maxIdle)
 	db.SetConnMaxIdleTime(idleFor)
-	if err := bringUp(db, path, lock != nil); err != nil {
+	if err := bringUp(db, path, lock != nil, server); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -218,8 +269,14 @@ func refuseOldLayout(db *sql.DB, path string) error {
 	return nil
 }
 
-// bringUp brings db to the latest step; locked is whether the caller holds the migrate lock already.
-func bringUp(db *sql.DB, path string, locked bool) error {
+func served(path string, have, latest int, server string) error {
+	return fmt.Errorf("%w: %s is at schema version %d, behind the %d this code knows, and a daemon (pid %s) is serving it: "+
+		"only the daemon that serves a board migrates it", ErrSchema, path, have, latest, server)
+}
+
+// bringUp brings db to the latest step; locked is whether the caller holds the migrate lock already, server the pid of the daemon
+// serving the board when that is another process.
+func bringUp(db *sql.DB, path string, locked bool, server string) error {
 	ms, err := migrations()
 	if err != nil {
 		return err
@@ -239,6 +296,10 @@ func bringUp(db *sql.DB, path string, locked bool) error {
 			return tooNew(path, have, latest)
 		}
 		return nil
+	}
+	if server != "" {
+		have, _ := version(db)
+		return served(path, have, latest, server)
 	}
 	if !locked {
 		lock, err := takeLock(path + ".migrate-lock")
@@ -297,32 +358,43 @@ func bringUp(db *sql.DB, path string, locked bool) error {
 	return nil
 }
 
-// takeLock is the lock a migrating daemon takes on the file, so two daemons exclude each other.
+// takeLock waits up to migrateWait for the lock file, so two processes exclude each other.
 func takeLock(file string) (*os.File, error) {
-	f, err := os.OpenFile(file, os.O_RDWR|os.O_CREATE, 0o644)
-	if err != nil {
-		return nil, err
-	}
 	deadline := time.Now().Add(migrateWait)
 	for {
-		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
-			break
-		} else if err != syscall.EWOULDBLOCK {
-			f.Close()
-			return nil, err
+		f, holder, err := tryLock(file, syscall.LOCK_EX)
+		if f != nil || err != nil {
+			return f, err
 		}
 		if time.Now().After(deadline) {
-			holder := "another process"
-			if b, _ := os.ReadFile(file); len(strings.TrimSpace(string(b))) > 0 {
-				holder = strings.TrimSpace(string(b))
-			}
-			f.Close()
-			return nil, fmt.Errorf("%w: %s has been busy migrating for %.0fs, held by pid %s: wait for it, or end it and try again",
+			return nil, fmt.Errorf("%w: %s has been busy for %.0fs, held by pid %s: wait for it, or end it and try again",
 				ErrSchema, file, migrateWait.Seconds(), holder)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	f.Truncate(0)
-	f.WriteString(strconv.Itoa(os.Getpid()))
-	return f, nil
+}
+
+// tryLock takes the lock file (how: LOCK_EX or LOCK_SH) without waiting, an exclusive one with this pid written in it; nil and the
+// holder's pid when another process holds it.
+func tryLock(file string, how int) (*os.File, string, error) {
+	f, err := os.OpenFile(file, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if err != syscall.EWOULDBLOCK {
+			return nil, "", err
+		}
+		holder := "another process"
+		if b, _ := os.ReadFile(file); len(strings.TrimSpace(string(b))) > 0 {
+			holder = strings.TrimSpace(string(b))
+		}
+		return nil, holder, nil
+	}
+	if how == syscall.LOCK_EX {
+		f.Truncate(0)
+		f.WriteString(strconv.Itoa(os.Getpid()))
+	}
+	return f, "", nil
 }
