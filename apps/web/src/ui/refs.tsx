@@ -1,5 +1,5 @@
 // Daemon text names agents as <@key> tokens; Markdown renders them, and plain-text spots go through these.
-import { renderRefs } from '@handline/app-core';
+import { previewText, renderRefs } from '@handline/app-core';
 import { useDirectory } from '@handline/app-data';
 import { useCallback } from 'react';
 
@@ -7,6 +7,12 @@ import { useCallback } from 'react';
 export function useRefs(): (text: string) => string {
   const dir = useDirectory();
   return useCallback((text: string) => renderRefs(dir, text), [dir]);
+}
+
+/** Stored text as a one-line preview (previewText): every snippet, quote and card line of stored text goes through this. */
+export function usePreview(): (text: string | null | undefined) => string {
+  const dir = useDirectory();
+  return useCallback((text: string | null | undefined) => previewText(dir, text), [dir]);
 }
 
 /** A daemon string with its <@key> tokens as names. */

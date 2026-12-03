@@ -2,7 +2,8 @@ import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
-import { plainLine, type TaskEvent, withoutMarks } from '@handline/app-core';
+import { type TaskEvent } from '@handline/app-core';
+import { usePreview } from '#src/ui/refs.tsx';
 import { useFeed, useNameOf, useTaskChanges, useTasks } from '@handline/app-data';
 import { look } from '#src/ui/taskLook.tsx';
 import { spring } from '#src/motion.ts';
@@ -59,11 +60,12 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
   // before in place. The agent's own words read in the chat's text color with a speech mark, not the change line's gray.
   const now = t.events.filter((e) => e.said || e.detail).at(-1);
   const said = now?.said;
-  const line = said ?? (now?.kind === 'comment' ? plainLine(now.detail) : (now?.detail ?? ''));
+  const preview = usePreview();
+  const line = preview(said ?? now?.detail);
   const shown = said ? (
     <span className="flex min-w-0 gap-1.5 text-sm text-fg">
       <MessageSquare size={13} className="mt-1 shrink-0 text-muted" aria-hidden />
-      <span className="line-clamp-3 break-words">{said}</span>
+      <span className="line-clamp-3 break-words">{line}</span>
     </span>
   ) : (
     <span className="truncate">{line}</span>
@@ -185,7 +187,7 @@ function fromRow({
   const r = rows[0];
   if (r.field === 'blocked_by')
     return { key, at, kind: 'edit', id, title, detail: r.now ? `Waits on ${r.now}` : `No longer waits on ${r.was}` };
-  if (r.field === 'comment') return { key, at, kind: 'edit', id, title, detail: `Commented: ${withoutMarks(r.now).replace(/\s+/g, ' ')}` };
+  if (r.field === 'comment') return { key, at, kind: 'edit', id, title, detail: `Commented: ${r.now}` };
   if (r.field === 'body') return { key, at, kind: 'edit', id, title, detail: 'Brief edited' };
   if (r.field === 'state') return { key, at, kind: 'edit', id, title, detail: `Moved to ${r.now}` };
   return {

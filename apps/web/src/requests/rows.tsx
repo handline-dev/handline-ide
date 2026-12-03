@@ -1,7 +1,7 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
-import { pickGroup, proposalTitle, turnRow, type Picked, withoutMarks } from '@handline/app-core';
+import { pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core';
 import type { HardDrive } from 'lucide-react';
 import {
   ListChecks,
@@ -29,7 +29,7 @@ import { openSettings } from '#src/settings/open.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goToTurnOf } from '#src/tools/TaskTurn.ts';
 import { WARN, WARN_WORD } from '#src/requests/warnings.ts';
-import { useRefs } from '#src/ui/refs.tsx';
+import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
 import { Holds } from '#src/requests/Holds.tsx';
 
@@ -303,6 +303,7 @@ export function TurnLine({
 }) {
   const nameOf = useNameOf();
   const refs = useRefs();
+  const preview = usePreview();
   const cluster = useCluster();
   const daemon = p.kind === 'warning' || p.agent === null;
   // A proposal is called by what it does, under it its reason; the daemon's title is `<kind> <agent>`.
@@ -321,10 +322,10 @@ export function TurnLine({
     return daemon ? 'daemon' : nameOf(p.agent!);
   };
   const fullMeta = () => {
-    if (proposal?.reason) return proposal.reason;
-    if (p.ask) return refs(withoutMarks(p.ask));
+    if (proposal?.reason) return preview(proposal.reason);
+    if (p.ask) return preview(p.ask);
     // the icon and its word already say what it is; a step-down offer adds its record
-    return p.warning ? (p.warning.line ?? '') : ASK[p.kind];
+    return p.warning ? preview(p.warning.line) : ASK[p.kind];
   };
   const openLine = () => {
     if (notice) dismiss.mutate({ id: notice });
@@ -356,7 +357,7 @@ export function TurnLine({
               until ? `back ${until}` : ASK[p.kind],
               daemon ? 'daemon' : nameOf(p.agent!),
               p.task !== null && `T${p.task}`,
-              p.ask && refs(p.ask),
+              p.ask && preview(p.ask),
               ago(p.last_at),
             ]
               .filter(Boolean)

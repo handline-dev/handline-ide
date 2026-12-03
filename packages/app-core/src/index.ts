@@ -61,3 +61,4 @@ export * from '#src/screen-open.ts';
 export * from '#src/set-going.ts';
 export * from '#src/token-view.ts';
 export * from '#src/diff-index.ts';
+export * from '#src/preview.ts';

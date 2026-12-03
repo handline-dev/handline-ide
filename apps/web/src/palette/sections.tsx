@@ -1,6 +1,6 @@
 // What the palette lists for the text typed: with none, what was on screen lately; a task number, that task first; then the places
 // that answer it, then what search finds, grouped by kind with the words found.
-import { goMatches, hitGroups, SCHEDULE_SENDER, scheduledText, snippetParts, taskNumberOf, withoutMarks } from '@handline/app-core';
+import { goMatches, hitGroups, SCHEDULE_SENDER, scheduledText, snippetParts, taskNumberOf } from '@handline/app-core';
 import { useNameOf, useRead, useServes, useTask } from '@handline/app-data';
 import type { SearchHit } from '@handline/client';
 import { MessageSquareText } from 'lucide-react';
@@ -11,7 +11,7 @@ import { goPage } from '#src/layout/openTab.tsx';
 import { tabEntry, usePages, usePlaces, type Entry } from '#src/palette/places.tsx';
 import { useRecent } from '#src/palette/store.ts';
 import { showComment } from '#src/tools/TaskTurn.ts';
-import { useRefs } from '#src/ui/refs.tsx';
+import { usePreview } from '#src/ui/refs.tsx';
 
 export type Section = { title: string; entries: Entry[]; /** Said under the rows: nothing found, more to find. */ note?: string };
 
@@ -81,11 +81,11 @@ function recentEntry(opens: string, nameOf: (key: string) => string): Entry {
 
 function useHitEntry(query: string): (hit: SearchHit, i: number) => Entry {
   const nameOf = useNameOf();
-  const refs = useRefs();
+  const preview = usePreview();
   return (hit, i) => {
     // A message typed on a schedule reads as the chat draws it: under the word Scheduled, without the cron it was typed with.
     const scheduled = hit.from === SCHEDULE_SENDER;
-    const note: ReactNode = <Snippet text={refs(scheduled ? scheduledText(hit.snippet) : withoutMarks(hit.snippet))} query={query} />;
+    const note: ReactNode = <Snippet text={preview(scheduled ? scheduledText(hit.snippet) : hit.snippet)} query={query} />;
     const by = scheduled ? 'Scheduled' : hit.from ? nameOf(hit.from) : '';
     const who = by ? `${by} · ${day(hit.at)}` : day(hit.at);
     if (hit.kind === 'task')

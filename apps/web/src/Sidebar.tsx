@@ -1,5 +1,5 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
-import { byWorkspace, dotOf, pressChevron, pressMark, queuedBehind, withoutMarks, type GroupView } from '@handline/app-core';
+import { byWorkspace, dotOf, pressChevron, pressMark, queuedBehind, previewText, type Directory, type GroupView } from '@handline/app-core';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
@@ -56,17 +56,17 @@ export function SidebarControls({ onToggle }: { onToggle: () => void }) {
 export const sidebarWidth = { min: 180, max: 480, initial: 240 };
 
 /** The newest message to the founder they have not read: one line of it, or nothing when all is read. */
-function unreadNote(a: AgentView): string | undefined {
+function unreadNote(dir: Directory, a: AgentView): string | undefined {
   if (!a.founder_unread || !a.last_to_founder) return undefined;
-  return withoutMarks(a.last_to_founder.text).replace(/\s+/g, ' ').trim();
+  return previewText(dir, a.last_to_founder.text);
 }
 
 /** A row's second line: what it waits on, else why it is held, else the unread message. */
-function noteOf(agent: AgentView): ReactNode {
+function noteOf(dir: Directory, agent: AgentView): ReactNode {
   const waits = waitsOf(agent);
   if (waits) return <WaitsLine w={waits} short />;
   const hold = holdLine(agent);
-  return hold ? <Linked text={hold} /> : unreadNote(agent);
+  return hold ? <Linked text={hold} /> : unreadNote(dir, agent);
 }
 
 /** Resting on an agent's row shows its device (when there are several) and what runs behind its prompt; with neither, no card. */
@@ -96,6 +96,7 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
   const now = useNow();
   // A workspace's section (`here`) names its agents as that workspace does; Pinned, which mixes workspaces, as from outside.
   const nameOf = useNameOf(here);
+  const directory = useDirectory();
   const names = agents.map((a) => a.key);
   const group = names.join('|');
   const [line, setLine] = useState<{ at: string; after: boolean } | null>(null);
@@ -164,7 +165,7 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
                   </span>
                 }
                 // A mark that is not plain says why first; else the unread message.
-                note={noteOf(agent)}
+                note={noteOf(directory, agent)}
                 unread={agent.founder_unread ?? 0}
               />
             </AgentRowCard>

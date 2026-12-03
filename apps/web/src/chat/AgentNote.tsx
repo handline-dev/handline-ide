@@ -1,7 +1,7 @@
 import { Ago } from '#src/ui/Ago.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { Refs } from '#src/ui/refs.tsx';
-import { SCHEDULE_SENDER, scheduledText, withoutMarks } from '@handline/app-core';
+import { Refs, usePreview } from '#src/ui/refs.tsx';
+import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core';
 import type { ChatMessage } from '@handline/client';
 import { motion } from 'framer-motion';
 import { ArrowRight, CalendarClock } from 'lucide-react';
@@ -18,7 +18,7 @@ export function AgentNote({ m }: { m: ChatMessage }) {
   const keep = useKeepPlace(open);
   const scheduled = m.from === SCHEDULE_SENDER;
   const body = scheduled ? scheduledText(m.body) : m.body;
-  const first = withoutMarks(body).replace(/\s+/g, ' ').trim();
+  const first = usePreview()(body);
   return (
     // Like a message line, its time shows on hover in the row under it, which keeps its height so nothing moves.
     <div className="group flex max-w-150 min-w-0 flex-col items-start">

@@ -21,6 +21,11 @@ const openOutsideOpenable = [
   { selector: `${onHandler} CallExpression[callee.name='openTab']`, message: openable },
   { selector: `${onHandler} CallExpression[callee.name='startTabDrag']`, message: openable },
 ];
+// Stored text shown on one line goes through previewText (usePreview in src/ui/refs.tsx), which also writes <@key> as names; these two alone leave them raw.
+const rawPreview = {
+  selector: 'CallExpression[callee.name=/^(withoutMarks|plainLine)$/]',
+  message: 'Show stored text through usePreview (src/ui/refs.tsx) or Markdown, which write <@key> as names.',
+};
 const rules = (layout) => ({
   files: layout ? ['src/layout/**/*.{ts,tsx}'] : ['src/**/*.{ts,tsx}'],
   ...(layout ? {} : { ignores: ['src/layout/**'] }),
@@ -31,6 +36,7 @@ const rules = (layout) => ({
       ...READABILITY,
       ...openOutsideOpenable,
       ...(layout ? [] : [openTabCall]),
+      rawPreview,
       // An expand button keeps its place when what it opens grows: it spreads useKeepPlace's keep (src/ui/Disclosure.tsx). A role (a
       // combobox's list) is not content opened in place.
       {

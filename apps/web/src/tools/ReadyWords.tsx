@@ -13,6 +13,7 @@ export function AskedWords({ review }: { review: Review }) {
   if (!review.request) return null;
   return (
     <blockquote className="border-l-2 border-accent pl-3 text-fg">
+      {/* eslint-disable-next-line no-restricted-syntax -- Markdown writes the names */}
       <Markdown text={withoutMarks(review.request)} />
     </blockquote>
   );

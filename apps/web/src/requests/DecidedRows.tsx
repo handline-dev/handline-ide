@@ -3,11 +3,12 @@ import { UnreadDot } from '#src/ui/Dot.tsx';
 import type { MouseEvent } from 'react';
 import { Lightbulb, ListChecks } from 'lucide-react';
 import type { Proposal, RequestsDecision } from '@handline/client';
-import { decidedTitle, plainLine, plainRefs } from '@handline/app-core';
+import { decidedTitle, plainRefs, previewText } from '@handline/app-core';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import { chatOf, taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
+import { usePreview } from '#src/ui/refs.tsx';
 
 type DecidedTask = NonNullable<RequestsDecision['task']>;
 
@@ -40,7 +41,7 @@ export function DecidedProposal({ x, chosen, onPick }: { x: Proposal; chosen: bo
         </span>
         <span className="truncate text-muted">
           You {ANSWER[x.state] ?? x.state}
-          {x.note ? ` “${plainLine(x.note)}”` : ''}
+          {x.note ? ` “${previewText(dir, x.note)}”` : ''}
         </span>
       </span>
     </button>
@@ -63,6 +64,7 @@ export function DecidedLine({
   onPick?: () => void;
 }) {
   const open = useOpenable(taskOf(t.id));
+  const preview = usePreview();
   const after = t.state === 'done' ? 'done' : t.state === 'discarded' ? 'discarded' : `${who} is on it`;
   return (
     <button
@@ -85,7 +87,7 @@ export function DecidedLine({
           </span>
         </span>
         <span className="truncate text-muted">
-          You “{plainLine(t.decided.answer)}” → {after}
+          You “{preview(t.decided.answer)}” → {after}
         </span>
       </span>
     </button>

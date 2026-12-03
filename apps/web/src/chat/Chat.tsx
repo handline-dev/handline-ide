@@ -1,6 +1,6 @@
 import { LinesLoading, Spinner } from '#src/ui/Loading.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
-import { agentTerminal, knownUpTo, screenToOpen, turnMinutes, withoutMarks } from '@handline/app-core';
+import { agentTerminal, knownUpTo, screenToOpen, turnMinutes } from '@handline/app-core';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
 import { restartingLine, VERBS } from '@handline/app-core';
 import { useNearEnd } from '@handline/app-react';
@@ -35,6 +35,7 @@ import { MarkReply } from '#src/chat/MessageImages.tsx';
 import { useDraft } from '#src/chat/drafts.ts';
 import { useChatScroll } from '#src/chat/useChatScroll.ts';
 import { JumpDown } from '#src/ui/JumpDown.tsx';
+import { usePreview } from '#src/ui/refs.tsx';
 import { Boundary } from '#src/ui/Boundary.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -55,6 +56,7 @@ function replyTo(to: { kind: string; id: number; quote?: string } | null) {
 /** An agent's chat: its lines, and the box to write in. The box is there from the first moment; the lines wait, as a skeleton,
  * until the messages and the transcript are both read (a suspense boundary), so the chat appears whole. */
 export function Chat({ agent }: { agent: string }) {
+  const preview = usePreview();
   useEffect(() => write(LAST_CHAT, agent), [agent]);
   const served = useChatServed();
   const { send } = useChatActions(agent);
@@ -165,9 +167,7 @@ export function Chat({ agent }: { agent: string }) {
                 {reply && (
                   <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                     <CornerDownRight size={14} className="ml-1 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">
-                      Replying to: {withoutMarks(reply.quote ?? reply.text).replace(/\s+/g, ' ')}
-                    </span>
+                    <span className="min-w-0 flex-1 truncate">Replying to: {preview(reply.quote ?? reply.text)}</span>
                     <IconButton className="size-6!" label="Drop the reply" onClick={() => setReply(null)}>
                       <X size={14} />
                     </IconButton>

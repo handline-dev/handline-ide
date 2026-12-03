@@ -1,14 +1,5 @@
 import { Ago } from '#src/ui/Ago.tsx';
-import {
-  BASH_WATCH_MS,
-  drawsNothing,
-  isPerson,
-  maybeRanNote,
-  sideOf,
-  tickLevel,
-  type TimelineEntry,
-  withoutMarks,
-} from '@handline/app-core';
+import { BASH_WATCH_MS, drawsNothing, isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
 import { CornerDownRight, Monitor } from 'lucide-react';
@@ -22,6 +13,7 @@ import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
+import { usePreview } from '#src/ui/refs.tsx';
 import { clock, useNow } from '#src/format/time.ts';
 import { spring } from '#src/motion.ts';
 import { CommandsOf } from '#src/chat/CommandBlock.tsx';
@@ -219,6 +211,7 @@ function Running({ at }: { at: string }) {
 
 /** Above a reply, what it answers: one line of the message's words; a click goes to that message when it is loaded. */
 export function Reference({ text, onClick }: { text?: string; onClick?: () => void }) {
+  const preview = usePreview();
   return (
     <button
       type="button"
@@ -227,7 +220,7 @@ export function Reference({ text, onClick }: { text?: string; onClick?: () => vo
       className="mb-1 flex max-w-80 min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs text-muted enabled:hover:bg-hover/30"
     >
       <CornerDownRight size={12} className="shrink-0" />
-      <span className="min-w-0 truncate">{text ? withoutMarks(text).replace(/\s+/g, ' ') : 'An earlier message'}</span>
+      <span className="min-w-0 truncate">{preview(text) || 'An earlier message'}</span>
     </button>
   );
 }
