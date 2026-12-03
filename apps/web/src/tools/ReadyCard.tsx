@@ -1,4 +1,4 @@
-// A Ready as one card in Activity, under its ask: the request, the pictures, the check, the code and the verdict, by the reply box.
+// A Ready as one card in Activity, under its ask: the pictures, the check, the code and the verdict, by the reply box.
 import type { TaskDetail } from '@handline/client';
 import { useState } from 'react';
 import { PicturesViewer } from '#src/chat/MessageImages.tsx';
@@ -13,7 +13,6 @@ export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonN
   const shown = files.filter((f) => f.kind === 'image');
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border px-4 py-3 text-sm">
-      {review.request && <p className="text-fg">{review.request}</p>}
       {shown.length > 0 && (
         <div className="grid grid-cols-4 gap-3">
           {shown.map((f) => (
