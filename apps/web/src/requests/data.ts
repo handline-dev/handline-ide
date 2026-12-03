@@ -62,6 +62,7 @@ const decision = (p: RequestsViewRow, h: Held): RequestsDecision => ({
     decided: { at: h.at, ask: p.ask ?? '', answer: h.value === 'ok' ? 'Approved' : 'Sent back' },
   },
   proposal: null,
+  warning: null,
   new: false,
 });
 

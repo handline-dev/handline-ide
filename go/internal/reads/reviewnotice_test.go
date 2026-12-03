@@ -2,6 +2,7 @@ package reads
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -54,6 +55,21 @@ func TestTenFirstLookOKsInARowOfferAStepDownAndNotNowWaitsTenLooks(t *testing.T)
 	}
 	if err := dismiss(t, e, "review:a1:screen"); err != nil {
 		t.Fatal(err)
+	}
+	decided := requestsViewOf(t, e, nil)["decided"].([]map[string]any)
+	if len(decided) != 1 || decided[0]["kind"] != "warning" {
+		t.Fatalf("Not now left no decision: %v", decided)
+	}
+	if w := decided[0]["warning"].(map[string]any); w["id"] != "review:a1:screen" || w["answer"] != db.AnswerNotNow ||
+		w["title"] != "Look at 1 in 2 of <@a1>'s screen changes?" || w["at"] != decided[0]["at"] ||
+		regexp.MustCompile(`at:\S+ `).ReplaceAllString(fmt.Sprint(w["review"]), "") != "map[agent:a1 from:every line:Its last 10 screen "+
+			"changes were OK at first look. looks:[map[ok_first:true task:2] map[ok_first:true task:3] map[ok_first:true task:4] "+
+			"map[ok_first:true task:5] map[ok_first:true task:6] map[ok_first:true task:7] map[ok_first:true task:8] "+
+			"map[ok_first:true task:9] map[ok_first:true task:10] map[ok_first:true task:12]] offered:one_in_two work:screen]" {
+		t.Fatalf("the record of Not now: %v", w)
+	}
+	if was, err := e.WarningAbout("review:a1:screen"); err != nil || was != nil {
+		t.Fatalf("an offer put off still stands for a Yes: %v %v", was, err)
 	}
 	for i := 0; i < 9; i++ {
 		look(db.WorkScreen, true)

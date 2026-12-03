@@ -14,8 +14,9 @@ import (
 )
 
 // RegisterReviewLevels serves how much of an agent's work of each kind the founder looks at: the founder sets it, the app reads it.
-func RegisterReviewLevels(s *rpc.Server, home string) {
-	s.Register("agent.review_set", rpc.Method{Handler: reviewSet(home)})
+// offer is the step-down offer standing for warning id, as reads.Env.WarningAbout gives it: setting the level it offers answers it Yes.
+func RegisterReviewLevels(s *rpc.Server, home string, offer func(id string) (map[string]any, error)) {
+	s.Register("agent.review_set", rpc.Method{Handler: reviewSet(home, offer)})
 	s.Register("agent.review", rpc.Method{Handler: reviewGet(home), Read: true})
 }
 
@@ -27,7 +28,7 @@ func agentParam(p map[string]any) (string, error) {
 	return a, nil
 }
 
-func reviewSet(home string) func(*rpc.Conn, map[string]any) (any, error) {
+func reviewSet(home string, offer func(id string) (map[string]any, error)) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		agent, err := agentParam(p)
 		if err != nil {
@@ -45,6 +46,10 @@ func reviewSet(home string) func(*rpc.Conn, map[string]any) (any, error) {
 			return nil, refusal("contract and data work is always looked at: its level stays every")
 		}
 		me := c.Caller.Actor()
+		was, err := offered(c, offer, agent, work, level)
+		if err != nil {
+			return nil, fmt.Errorf("agent.review_set: %w", err)
+		}
 		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			agent, err := db.LevelAgent(tx, agent) // a temp's level is its agent's
 			if err != nil {
@@ -64,9 +69,28 @@ func reviewSet(home string) func(*rpc.Conn, map[string]any) (any, error) {
 			if err := db.SetReviewLevel(tx, agent, work, model, level, me, "set", 0); err != nil {
 				return nil, err
 			}
+			if err := db.AddWarningAnswer(tx, me, db.AnswerYes, was); err != nil {
+				return nil, err
+			}
 			return accepted(fmt.Sprintf("%s's %s work is checked at %s from now", addr.Ref(agent), work, level), nil), nil
 		})
 	}
+}
+
+// offered is the step-down offer on the founder's turn for agent's work when level is the level it offers, else nil.
+func offered(c *rpc.Conn, offer func(id string) (map[string]any, error), agent, work, level string) (map[string]any, error) {
+	agent, err := db.LevelAgent(c.Server().DB, agent)
+	if err != nil {
+		return nil, err
+	}
+	was, err := offer(db.ReviewOfferPrefix + agent + ":" + work)
+	if err != nil || was == nil {
+		return nil, err
+	}
+	if r, _ := was["review"].(map[string]any); r == nil || r["offered"] != level {
+		return nil, nil
+	}
+	return was, nil
 }
 
 func reviewGet(home string) func(*rpc.Conn, map[string]any) (any, error) {
