@@ -370,7 +370,7 @@ func (e *Env) ForTemps(q db.Q, by, agent string) (hold bool, where string) {
 			hold, where = false, "" // a read that failed asks the agent at once, as before
 		}
 	}()
-	if e.Temps == nil || actor.IsPerson(agent) {
+	if e.Temps == nil || actor.IsPerson(agent) || landsFor(q, agent) {
 		return false, ""
 	}
 	p := e.Temps.Placement(agent)

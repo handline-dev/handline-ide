@@ -6,6 +6,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -52,7 +53,7 @@ func (e *Env) SweepTaskQueue(now int64) (err error) {
 		if len(must(db.WaitingTasks(q, agent))) == 0 {
 			continue
 		}
-		if e.seatsBusy(agent) {
+		if e.seatsBusy(q, agent) {
 			e.hireTemps(q, agent, now)
 		}
 		key := "taskqueue:" + agent
@@ -108,16 +109,17 @@ const HireRetryS = 60
 
 // hireTemps gives the first task waiting for agent while it is mid-turn on another, or while a seat of it still holds a task, to a seat
 // of it (Ports.Temps), so neither waits for the other and agent's turn is told nothing; the next waits until that seat's session is up, so
-// each hire meets the limits on its own. A task that stays agent's (ownTask) is not hired for.
+// each hire meets the limits on its own. A task that stays agent's (ownTask) is not hired for, nor any of its workspace's land_by agent:
+// landing is serial, and a second lander only races the first onto the same branch.
 func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 	if e.Temps == nil {
 		return
 	}
-	if row := stateOf(q, agent); (row == nil || row.State != states.Running) && !e.seatsBusy(agent) {
+	if row := stateOf(q, agent); (row == nil || row.State != states.Running) && !e.seatsBusy(q, agent) {
 		return
 	}
 	key := "temps:hire:" + agent
-	if now-must(db.Cursor(q, key)) < HireRetryS || e.Temps.Waiting(agent) {
+	if now-must(db.Cursor(q, key)) < HireRetryS || e.Temps.Waiting(agent) || landsFor(q, agent) {
 		return
 	}
 	cur, _ := ok2(db.CurrentTask(q, agent))
@@ -144,6 +146,19 @@ func (e *Env) hireTemps(q db.Q, agent string, now int64) {
 	}
 }
 
+// landsFor is whether agent is the land_by agent of its workspace.
+func landsFor(q db.Q, agent string) bool {
+	rules, _, err := team.AgentRules(q, agent)
+	check(err)
+	for _, r := range rules {
+		if r.Key == team.RuleLandBy {
+			who, _ := r.Value.(string)
+			return who == agent
+		}
+	}
+	return false
+}
+
 // ownTask is whether task t, waiting for agent, stays agent's even while a seat of it works: one it queued for itself, was already sent, or
 // has a turn on (it acts on it but does not own it).
 func ownTask(t *db.Task, agent string) bool {
@@ -151,9 +166,9 @@ func ownTask(t *db.Task, agent string) bool {
 }
 
 // seatsBusy is whether a seat of agent holds an open task and another could start (Ports.Temps.Placement): then agent only coordinates, and
-// takes no new task itself but its own (ownTask).
-func (e *Env) seatsBusy(agent string) bool {
-	if e.Temps == nil {
+// takes no new task itself but its own (ownTask). Never for a land_by agent, which takes every task itself (hireTemps).
+func (e *Env) seatsBusy(q db.Q, agent string) bool {
+	if e.Temps == nil || landsFor(q, agent) {
 		return false
 	}
 	p := e.Temps.Placement(agent)
