@@ -54,11 +54,8 @@ export function createWindow({
   return w;
 }
 
-/**
- * The window shows the app and nothing else: a link goes to the browser (http/https only), and the window never leaves the loopback
- * origin. The one window the page may open is the debug window, on the same origin and with the same preferences, and it is
- * confined the same way.
- */
+/** The window shows the app and nothing else: links go to the browser (http/https only) and it never leaves the loopback origin.
+ *  The one window the page may open is the debug window, confined the same way. */
 function confine(contents: WebContents, origin: string): void {
   contents.setWindowOpenHandler(({ url }) => {
     if (isDebugWindow(url, origin))

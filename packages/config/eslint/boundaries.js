@@ -37,10 +37,8 @@ function restrictions(where) {
   return { paths: [], patterns, exempt: [] };
 }
 
-/**
- * The import boundaries for the package whose config calls this. A rule's options are replaced, not merged, and
- * `files` globs are relative to the package, so the folder is worked out here from `dir` and not matched by glob.
- */
+/** The import boundaries for the package whose config calls this. A rule's options are replaced, not merged, and `files` globs are relative
+ * to the package, so the folder is worked out here from `dir` and not matched by glob. */
 export function boundaries(dir) {
   const { paths, patterns, exempt } = restrictions(path.relative(repoRoot, dir));
   const rule = (list) => ({

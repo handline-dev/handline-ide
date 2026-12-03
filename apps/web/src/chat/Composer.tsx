@@ -22,11 +22,9 @@ import { readDropped } from '#src/ui/fileDrop.tsx';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
 import { useNameOf } from '@handline/app-data';
 
-/** The box a message is written in: it grows with the text up to a cap, then scrolls; Enter sends, Shift+Enter breaks a line.
- * Under the text, a row: attach and `leading` on the left (the model), `trailing` and send on the right (the context). While the
- * agent works and nothing is written, send is Stop; Esc in the box stops it too, as in a terminal agent. A `!` first is bash mode:
- * the box runs a command in the agent's terminal, so it says so (an orange border, a Bash chip in the `!`'s place, mono text);
- * Esc, or Backspace with nothing written, goes back to a message. */
+/** The box a message is written in: grows to a cap, Enter sends, Shift+Enter breaks a line; attach and `leading` left, `trailing` and
+ *  send right. While the agent works with nothing written, send is Stop (Esc too). A leading `!` is bash mode (orange border, Bash
+ *  chip, mono text): the text runs in the agent's terminal; Esc, or Backspace on empty, goes back. */
 export function Composer({
   agent,
   draft,

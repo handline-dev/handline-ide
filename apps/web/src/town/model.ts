@@ -15,11 +15,9 @@ export const WORDS: Record<Activity, string> = {
   resting: 'Idle',
 };
 
-/** `queue`: the tasks it owns that are not done; `cached`: its prompt cache still holds its conversation; `task`: the task it holds now,
- *  and `steps` the steps done and in all of it, null without a count;
- *  `why`: why it waits or stopped, in the daemon's words. For its card: `team`, its workspace's name; `role`, the first line of its role
- *  (empty for none); its `model` and `effort`; `ctx`, the whole percent of its context window in use, null when not known. `motion`:
- *  how it moves where it sits (motion.ts). */
+/** `queue`: its open tasks; `cached`: its prompt cache holds its conversation; `task` and `steps` (null without a count); `why` it
+ *  waits, in the daemon's words. For its card: `team`, `role` (first line), `model`, `effort`, `ctx` (context percent, null when not
+ *  known). `motion`: how it moves where it sits (motion.ts). */
 export type Person = {
   key: string;
   name: string;

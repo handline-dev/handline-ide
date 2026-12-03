@@ -1,8 +1,7 @@
 import { SendHorizontal } from 'lucide-react';
-// The bar over a diff while line comments wait as drafts: how many, and the one button that sends them all, whose words say what
-// sending does there. A task's go on the task (a done one is opened again with them, an open one gets a comment, which is the answer
-// while the person's own turn is on top); an agent's worktree has no task, so they go to its chat. A task's drafts are cleared once
-// the comment is on the task; a chat's once the message is the chat's own, which keeps one that did not go and sends it again itself.
+// The bar over a diff while line comments wait as drafts: their count and one button to send them. On a task they go as a comment
+// (a done one reopens); a worktree has no task, so they go to its chat. Drafts clear once the comment or message is the daemon's own,
+// so a draft that did not go is kept and sent again.
 import { commentCount, lineCommentsSummary, lineCommentsText, taskCommentRoute } from '@handline/app-core';
 import { useChatActions, useRead, useWrite, why } from '@handline/app-data';
 import { useMe } from '@handline/app-react';

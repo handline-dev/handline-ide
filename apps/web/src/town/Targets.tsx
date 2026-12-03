@@ -1,9 +1,6 @@
-// What takes a click or a hover in an office's picture (Inside.tsx), laid over it as page elements at the same boxes, in picture pixels
-// times the picture's scale: the founder's desk (the decisions), each person and its desk (a card on hover, its chat on a click, the
-// app's own agent menu on a right-click), the papers on a desk (its tasks), the empty desk and the HQ's dotted person (each hires an
-// agent), the team's board (its page), the door (out) and the founder itself (its look). Page elements, not shapes in the picture, so a card and the app's menu can hang on them. A click
-// walks the founder there, and the nearby window opens on arrival (NearWindow.tsx); Cmd-click opens it in a tab bar at once. What a tab
-// bar shows stays outlined. Clicks between the targets fall through to the floor.
+// What takes a click or hover in an office's picture, as page elements over it (so a card and the app's menu can hang on them): the
+// founder's desk, people and desks, papers, empty desks, the board, the door and the founder. A click walks there and opens the nearby
+// window on arrival; Cmd-click opens it in a tab bar at once. Clicks between targets fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { useAgents, useNav, useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';

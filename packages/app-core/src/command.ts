@@ -13,10 +13,9 @@ export function bangOf(text: string): string | null {
 /** Inline `! <command>` spans are numbered from this, apart from the fences, so a span never takes or moves a fence's run. */
 export const BANG_FROM = 1000;
 
-/** The command a fence holds, or null: an unnamed fence of one `! ` line, the command after it; a command language's text, without the
- * `$ ` prompts when every line has one; a console fence's, or an unnamed one that starts with `$ `, prompt lines without their `$ ` and
- * their `> ` continuations (the rest is output). Its run is named by the fence's place among all the code fences of its text, from 0,
- * so a change to what counts as a command moves no run. */
+/** The command a fence holds, or null: a one-line `! ` fence's command; a command language's text without `$ ` prompts; a console
+ *  fence's prompt lines without `$ ` and `> ` (the rest is output). Its run is named by the fence's index among the text's code fences,
+ *  so a change to what counts as a command moves no run. */
 export function commandOf(lang: string, text: string): string | null {
   const lines = text.split('\n').filter((x) => x.trim());
   const bang = lang.trim() === '' && lines.length === 1 ? bangOf(lines[0]) : null;

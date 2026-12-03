@@ -6,10 +6,8 @@ import tseslint from 'typescript-eslint';
 
 const repo = path.resolve(import.meta.dirname, '../../..');
 
-/**
- * The rule ids ESLint reports for `code` as if it sat at `file` (repo-relative), under that package's own config.
- * The file does not exist, so type information is off; the rules under test do not need it.
- */
+/** The rule ids ESLint reports for `code` as if it sat at `file` (repo-relative), under that package's own config. The file does not exist,
+ * so type information is off; the rules under test do not need it. */
 async function lint(file: string, code: string): Promise<string[]> {
   const pkg = file.split('/').slice(0, 2).join('/');
   const eslint = new ESLint({

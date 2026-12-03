@@ -1,8 +1,6 @@
 import { chorded } from '@handline/app-core';
-// The founder, in the look picked for it (look.ts): standing, left foot and right foot, facing down, up and left (right is left mirrored). In the city and in
-// an office it walks where a click sends it, or where the arrow keys (or WASD) push it, running while Shift is held; whatever of the
-// room stands nearer hides it, as it hides the seated people. Its place lives outside React: only what draws it, or picks something
-// by it, follows it.
+// The founder in its look (look.ts): standing and walking, facing down, up and left (right mirrored). It walks where a click sends it
+// or the arrow keys (WASD) push it, running with Shift; nearer room parts hide it. Its place lives outside React.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Box } from '#src/town/people.ts';
 import type { Sprite } from '#src/town/cover.ts';
@@ -44,10 +42,9 @@ export type Ground = Walk & {
 };
 /** `seated`: in a desk chair, facing the desk. */
 export type Walker = { at: Spot; facing: Facing; walked: number; moving: boolean; seated?: boolean };
-/** The founder's walk in one place: `go` walks to a spot and then does `then`; `put` stands it at a spot at once, facing away, as before
- *  a door; `turn` turns it where it stands; `sit` walks it beside a desk chair (to `left`, or as far on its right when that side is
- *  nearer and free) and sideways into the chair at `seat`, getting up that side again when it walks on; `get` and `subscribe` follow
- *  where it is. */
+/** The founder's walk in one place: `go` walks to a spot and then does `then`; `put` stands it at a spot at once, facing away, as before a
+ * door; `turn` turns it where it stands; `sit` walks it beside a desk chair (to `left`, or as far on its right when that side is nearer and
+ * free) and sideways into the chair at `seat`, getting up that side again when it walks on; `get` and `subscribe` follow where it is. */
 export type Founder = {
   /** On squares (an office), it stops on the free square nearest `to`. */
   go: (to: Spot, then?: () => void) => void;

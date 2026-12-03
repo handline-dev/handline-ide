@@ -1,7 +1,5 @@
-// A web tab's page lives here, in one layer over the app, not in the tab: a tab moved to another pane or workspace leaves and comes
-// back as a new element, and a page in it would load again. The tab draws a slot; its page follows the slot's box each frame and
-// waits hidden while no slot shows it. It goes when no layout has its tab any more (sweepTabState). A tab an agent asks for is
-// opened here at once, whatever is on screen: its page is laid before its tab is in a layout (webAgents' kept).
+// A web tab's page lives in one layer over the app, not in its tab, so moving the tab does not reload it: it follows its tab's slot
+// box each frame, hides while no slot shows it, and goes once no layout has the tab (sweepTabState). An agent's tab opens at once.
 import { listeners } from '#src/persist/store.ts';
 import { useEffect, useSyncExternalStore } from 'react';
 import { shell } from '#src/shell.ts';

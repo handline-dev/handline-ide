@@ -5,10 +5,9 @@ import { RpcError } from '@handline/client';
 
 const StoreContext = createContext<Store | null>(null);
 
-/**
- * Gives the tree one store, and starts it. The caller builds the store (and its client), so each app picks its own transport.
- * `connect` false leaves it unstarted (the app has already said why). A daemon that cannot be reached is said so in `error` and tried again; one that refuses this client (protocol) is not.
- */
+/** Gives the tree one store, and starts it. The caller builds the store (and its client), so each app picks its own transport. `connect`
+ * false leaves it unstarted (the app has already said why). A daemon that cannot be reached is said so in `error` and tried again; one that
+ * refuses this client (protocol) is not. */
 /** A daemon just started answers within a few seconds, so nothing is said before QUIET_MS; after that one plain line, with no address or reason. */
 export function unreachableText(waitedMs: number): string | null {
   return waitedMs < QUIET_MS ? null : 'Starting Handline…';
@@ -61,10 +60,8 @@ export function useStore(): Store {
   return store;
 }
 
-/**
- * Reads something from the store and draws again when the store changes. `select` runs on every change and should be cheap;
- * the result is kept while the store's `version` is the same, so it may build new objects.
- */
+/** Reads something from the store and draws again when the store changes. `select` runs on every change and should be cheap; the result is
+ * kept while the store's `version` is the same, so it may build new objects. */
 export function useSelector<T>(select: (s: Store) => T): T {
   const store = useStore();
   const version = useSyncExternalStore(
@@ -77,10 +74,8 @@ export function useSelector<T>(select: (s: Store) => T): T {
   return last.current.value;
 }
 
-/**
- * Like `useSelector`, but draws again only when the selected value changes (by `Object.is`), not on every store change.
- * For a flag, a name or a number; a value the store changes in place would not be noticed.
- */
+/** Like `useSelector`, but draws again only when the selected value changes (by `Object.is`), not on every store change. For a flag, a name
+ * or a number; a value the store changes in place would not be noticed. */
 export function useSelected<T extends string | number | boolean | null | undefined>(select: (s: Store) => T): T {
   const store = useStore();
   const pick = useRef(select);
@@ -96,12 +91,9 @@ export const useMe = () => useSelected((s) => s.me);
 export const useThisDevice = () => useSelected((s) => s.device);
 export const useHello = () => useSelector((s) => s.client.hello);
 
-/**
- * Calls `more` when the sentinel element comes within `margin` px of the scroll box `root` (the top of a chat, the end of a list; `null` for the window): put the
- * returned ref on an empty element at that end. Where there is no IntersectionObserver the box's own scroll is watched for the same distance.
- * `more` is called again only after the sentinel has left the margin and come back, or after `enabled` turns false and true.
- * With `dwell` ms, the sentinel must stay inside the margin that long first: a scroll that only passes by loads nothing.
- */
+/** Calls `more` when the sentinel (the returned ref, on an empty element at that end) comes within `margin` px of `root` (null: the
+ *  window); without IntersectionObserver the box's scroll is watched. Again only after it left and came back, or `enabled` toggled.
+ *  With `dwell` ms it must stay that long first, so a scroll passing by loads nothing. */
 export function useNearEnd<R extends HTMLElement, S extends HTMLElement>({
   root,
   more,

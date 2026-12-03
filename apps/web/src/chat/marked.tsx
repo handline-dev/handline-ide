@@ -1,7 +1,6 @@
-// Pictures marked up for the next message, kept as their marks until it goes: the chip shows the picture and a count, a click
-// reopens it to change the marks, and the send draws them in and writes their lines, numbered across the message's pictures
-// (app-core markedText). A picture that came with a note (an element picked in a Web tab) shows that on its chip, and the note goes
-// after its lines. Held in memory per box, like a picture still going up.
+// Pictures marked up for the next message, kept as marks until it goes: the chip shows the picture and a count, a click reopens it,
+// and the send draws the marks in and writes their lines, numbered across the message (app-core markedText). A picture's note (a
+// Web tab element) shows on its chip and follows its lines.
 import { keptMarks, markStarts, markedText, type Mark } from '@handline/app-core';
 import { keptState, useUploadImage } from '@handline/app-data';
 import { Code, X } from 'lucide-react';

@@ -23,10 +23,8 @@ const FED = new Set<string>(Object.values(reads).flatMap((r) => ('feed' in r ? [
 
 const writeKey = (daemon: string, method: string) => ['w', daemon, method] as const;
 
-/**
- * A write. `target` (an agent, a task) orders the writes on that target: they run one after another. The returned mutation has
- * `isPending`, `error` and `variables` for the pending mark and the reason.
- */
+/** A write; writes on one `target` (an agent, a task) run one after another. The mutation's `isPending`, `error` and `variables` give
+ *  the pending mark and the reason. */
 export function useWrite<M extends WriteMethod>(method: M, target?: string) {
   const store = useStore();
   const qc = useQueryClient();
@@ -112,10 +110,8 @@ function refuseStructured({ qc, daemon, method, agent }: { qc: QueryClient; daem
   if (row?.structured || detail?.structured) throw new Error(`${method}: ${agent} is a structured agent and has no terminal`);
 }
 
-/**
- * Back to the entries as they were before the edit. An entry an event (or another write) changed meanwhile holds the daemon's newer
- * truth, so it is read again instead of being overwritten with the old value.
- */
+/** Back to the entries as they were before the edit. An entry an event (or another write) changed meanwhile holds the daemon's newer truth,
+ * so it is read again instead of being overwritten with the old value. */
 function restore(qc: QueryClient, snapshot: Snapshot) {
   for (const { key, before, after } of snapshot) {
     if (qc.getQueryData(key) === after) qc.setQueryData(key, before);

@@ -1,9 +1,6 @@
-// A workspace's office, shown when its building is clicked: a 3D room drawn as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), drawn
-// at one size filling the pane, the view following the founder. The founder walks in it (founder.tsx): a click on the floor walks there,
-// on a person, desk, its papers or the founder's desk walks there, and standing beside it opens its chat, its tasks or the decisions in
-// the nearby window (NearWindow.tsx); on the empty desk hires. The town's bar names the office, whose menu picks its layout (RoomMenu.tsx,
-// layout.ts). Targets.tsx lays these over the picture; Marks.tsx. The working agents' screens move (monitors.tsx). The door opens when walked
-// into or clicked; Escape never leaves. A person whose place changes walks to the new one (crowd.ts, Cast.tsx).
+// A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
+// A click walks there; standing beside a person, desk or papers opens its chat, tasks or decisions in the nearby window; the empty desk
+// hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import type { House } from '#src/town/model.ts';

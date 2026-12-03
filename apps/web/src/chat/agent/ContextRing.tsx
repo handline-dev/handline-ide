@@ -10,10 +10,9 @@ import { COMPACTING_WORDS, useCompactNow, useCompacting } from '#src/chat/agent/
 const COMPACT_K = [100, 150, 200, 300];
 const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
-/** The agent's context in the message box: a ring of how full it is toward the point where it compacts (its context_k; the
- * model's window when it has none). The ring turns colour only past that point, when this turn's end compacts it. Resting on it
- * shows the tokens against that point and the prompt cache's time left, with Compact now and the point to choose; a click keeps
- * the card open. */
+/** The agent's context in the message box: a ring of how full it is toward the point where it compacts (its context_k; the model's window
+ * when it has none). The ring turns colour only past that point, when this turn's end compacts it. Resting on it shows the tokens against
+ * that point and the prompt cache's time left, with Compact now and the point to choose; a click keeps the card open. */
 export function ContextRing({ agent }: { agent: string }) {
   const detail = useAgentDetail(agent).data;
   const strip = useAgentStrip(agent).data;

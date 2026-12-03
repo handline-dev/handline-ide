@@ -1,8 +1,6 @@
-// Picking one element of a web tab's page with a click. For the length of one pick the shell attaches the page's debugger, turns on
-// the browser's own inspect mode (the highlight that follows the pointer, and a click that names an element and does not reach the
-// page), and reads the clicked element. Nothing is put into the page and its lockdown (preview.ts) is as it was. The app window
-// names only which page: the commands sent are the fixed ones below, and what comes back is cut to size here. Of the page's tree
-// the shell asks only for the way down to the clicked element, and a page with more nodes than NODE_CAP is not read at all.
+// Picking one element of a web tab's page with a click: the shell attaches the page's debugger, turns on inspect mode, and reads the
+// clicked element. Nothing is put into the page; the window names only which page, the commands are the fixed ones below, and the
+// shell asks only for the way down to the element (none past NODE_CAP nodes).
 import { boundElement, PICK_LIMITS, type Fail, type PickedElement } from '@handline/app-core';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import { leases as appLeases, type DebugLeases, type Lease } from '#src/debug-lease.ts';
@@ -61,10 +59,8 @@ type Exchange = { send: Send; clicked: Promise<Hit>; frames: string[]; tree: Tre
 
 const LIMIT_MS = 120_000;
 const SETTLE_MS = 100;
-/** The most nodes a page's process may hold for an element of it to be read. What reaches the shell is the children of each node on
- * the way down to the element, so a page whose nodes are all one node's children would send every one of them at once (measured:
- * about 3.5 KB of the shell's memory for each, for the length of the read), and the outer HTML of the page's body is as long as the
- * page. Past this many the shell does not ask. */
+/** The most nodes a page may hold for an element of it to be read. The shell receives each node's children on the way down (about
+ *  3.5 KB of shell memory each, measured), and the body's outer HTML is as long as the page; past this the shell does not ask. */
 export const NODE_CAP = 250_000;
 const fail = <C extends PickFail['code']>(code: C, message: string): Fail<C> => ({ ok: false, code, message });
 const count = (n: number) => n.toLocaleString('en-US');

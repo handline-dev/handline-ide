@@ -2,10 +2,9 @@ import { useState, type RefObject, type PointerEvent, type KeyboardEvent } from 
 
 const RESIZE = { x: 'col-resize', y: 'row-resize' } as const;
 
-/** A drag handle between two areas. Dragging reports the pointer's offset into `container` along `axis`
- * and the container's size, both in px; arrow keys call onStep(-1 | 1). `percent` is for assistive tech.
- * The hit area is 8px around a 1px line, which thickens on hover and while dragging; during a drag the
- * page cannot be text-selected. */
+/** A drag handle between two areas. Dragging reports the pointer's offset into `container` along `axis` and the container's size, both in
+ * px; arrow keys call onStep(-1 | 1). `percent` is for assistive tech. The hit area is 8px around a 1px line, which thickens on hover and
+ * while dragging; during a drag the page cannot be text-selected. */
 export function Splitter({
   axis,
   container,

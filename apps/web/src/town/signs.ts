@@ -1,8 +1,6 @@
-// The buildings' signs as the city shows them at a scale (Signs.tsx draws them), in the picture's pixels. In the close-up a name is on
-// the sign drawn on its building. Zoomed out, the text keeps about its size on screen, so a sign becomes a plate larger than the drawn
-// one, on the edge of the building's roof where it hides neither windows nor door: the name with a line under it where the whole row
-// has room for that, the names alone where two plates of the row would meet, and where even the names would, each sign kept to its own
-// building's width: its badges over its plate, its name cut short.
+// The buildings' signs at a zoom (Signs.tsx draws them), in picture pixels. Close up, on the building. Zoomed out the text keeps its size,
+// so the sign becomes a plate on the roof edge: name and underline where the row has room, names alone where plates would meet, and
+// otherwise cut to the building's width.
 
 /** A box in picture pixels. */
 type Box = { x: number; y: number; w: number; h: number };

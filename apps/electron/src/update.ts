@@ -2,12 +2,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
-/**
- * Something in the page would be lost by a restart: a box is open, a field holds text (the chat compose box, an answer to
- * an agent's question, the Terminal tab's input), or a send is in flight. A send in flight is the chat's optimistic row,
- * which carries a negative `data-id` until the daemon numbers it (a queued message is on the daemon and is not lost), or
- * any element a view marks `data-pending`. Runs in the page.
- */
+/** Whether a restart would lose something: an open box, a field with text, or a send in flight (the chat's optimistic row, with a
+ *  negative `data-id` until the daemon numbers it, or any element marked `data-pending`). Runs in the page. */
 export function unsent(doc: { querySelectorAll(s: string): ArrayLike<{ value?: string }> }): boolean {
   if (doc.querySelectorAll('dialog[open], [aria-modal="true"]').length) return true;
   for (const f of Array.from(doc.querySelectorAll('textarea, input[type="text"], input:not([type])')))

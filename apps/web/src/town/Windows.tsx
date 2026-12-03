@@ -1,7 +1,5 @@
-// The town's windows around its picture (windows.ts holds them as data): full-height tab bars floating over it, and tab bars docked on
-// its left, its right or both, at the share its divider was left at. What is opened floats (on a phone's width, a sheet under the
-// picture). Each tab bar is the app's own (Workspace.tsx). A tab, a link or a whole bar (its handle, layout/paneGrip.tsx) let go on open
-// space floats there; on the picture's left or right edge it docks there; on another bar it joins it. The handle's menu does the same.
+// The town's windows (windows.ts holds them): tab bars floating over the picture or docked left, right or both. A tab, link or bar let
+// go on open space floats; on the picture's left or right edge docks; on another bar joins it. The handle's menu does the same.
 import { AnimatePresence, motion } from 'framer-motion';
 import { AppWindow, PanelLeft, PanelRight, Pin, PinOff, X } from 'lucide-react';
 import {

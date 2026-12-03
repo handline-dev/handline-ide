@@ -1,9 +1,6 @@
-// The app keeps a daemon running for this home, and the daemon outlives the app: it is started on its own (a session of its own, no pipe
-// to the app, its output in daemon.log), so quitting the app leaves it and the agents it serves running. At launch the app adopts a
-// daemon that answers with the app's own build, restarts one of another build once (the app was updated), and stops and replaces one
-// that holds the home's lock but does not answer within the stop limit. While the app runs, a daemon that exits on its own is started
-// again once; a second exit within a minute leaves it stopped, with the reason in the tray. Agents are never stopped: their terminals keep
-// running.
+// The daemon outlives the app (own session, no pipe, output in daemon.log): quitting leaves agents running. At launch the app adopts a
+// daemon of its own build, restarts one of another build once, and replaces one that holds the lock but does not answer. A daemon
+// that exits is started again once; a second exit within a minute stays stopped, with the reason in the tray.
 
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,7 +1,6 @@
-// The size each web tab's page is laid out at: the pane's own, or a device's, by DevTools' device metrics override on the page's
-// debugger. The person's pick in the tab's menu and an agent's hl browser viewport are one value. The override lasts while the
-// debugger is attached, so a set size holds a lease (debug-lease.ts); the person's developer tools end every lease, and the size is
-// set again when they close.
+// The size each web tab's page is laid out at: the pane's own, or a device's, by DevTools' device metrics override on the page's debugger.
+// The person's pick in the tab's menu and an agent's hl browser viewport are one value. The override lasts while the debugger is attached,
+// so a set size holds a lease (debug-lease.ts); the person's developer tools end every lease, and the size is set again when they close.
 import { leases as appLeases, type DebugLeases, type Lease, type Leased } from '#src/debug-lease.ts';
 
 export type Size = { width: number; height: number };

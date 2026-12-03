@@ -18,10 +18,8 @@ export function tailscaleAddress(ifaces: Ifaces): string | null {
   return null;
 }
 
-/**
- * host:port the daemon's listener binds and the window reaches: HANDLINE_LISTEN if set, else loopback once the person has chosen the
- * addresses devices connect on (the daemon serves those on this port itself), else the Tailscale address, else loopback.
- */
+/** host:port the daemon's listener binds and the window reaches: HANDLINE_LISTEN if set, else loopback once the person has chosen the
+ * addresses devices connect on (the daemon serves those on this port itself), else the Tailscale address, else loopback. */
 export function listenAddress(named: string | undefined, ifaces: Ifaces, { port = 7443, chosen = false } = {}): string {
   return named ?? `${(!chosen && tailscaleAddress(ifaces)) || '127.0.0.1'}:${port}`;
 }

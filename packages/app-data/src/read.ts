@@ -12,11 +12,9 @@ export const SNAPSHOT_STALE_MS = 30_000;
 
 export type ReadResult<M extends ReadMethod> = UseQueryResult<Methods[M]['result']>;
 
-/**
- * A read of the daemon as a query. It runs only while the connection is open and the daemon lists the method; an event-fed read
- * is never stale (the bridge keeps it current) and a snapshot read is stale after 30 s. A list keeps its rows while a filter changes.
- * `refetchMs` reads it again on a clock; as a function of the last answer it can stop (false) once nothing more can change.
- */
+/** A read of the daemon as a query. It runs only while the connection is open and the daemon lists the method; an event-fed read is never
+ * stale (the bridge keeps it current) and a snapshot read is stale after 30 s. A list keeps its rows while a filter changes. `refetchMs`
+ * reads it again on a clock; as a function of the last answer it can stop (false) once nothing more can change. */
 export function useRead<M extends ReadMethod>(
   method: M,
   params: CallParams<M>,

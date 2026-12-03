@@ -1,7 +1,6 @@
-// The installed app's own update: it reads latest-mac.yml (latest-x64-mac.yml for an Intel build) and the release notes at the address the build was
-// made for (the rolling release of .github/workflows/mac-release.yml), and offers a newer build as the one update notice (update-flow.ts). Its button
-// downloads the zip, checks it, prepares the new Handline.app beside the old one, swaps the two (swap.ts) and starts the new one. This is the whole of what an updater does here, behind PkgUpdater, so that
-// electron-updater can take its place once a Developer ID is there (Squirrel.Mac refuses an ad-hoc signed update).
+// The installed app's own update: reads latest-mac.yml (latest-x64-mac.yml on Intel) and the notes where the build was made for,
+// offers a newer build (update-flow.ts), then downloads, checks, prepares and swaps the app (swap.ts). Kept behind PkgUpdater so
+// electron-updater can replace it once there is a Developer ID (Squirrel.Mac refuses an ad-hoc signed update).
 import { Ahead } from '#src/pkg-ahead.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 

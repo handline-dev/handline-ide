@@ -1,7 +1,6 @@
-// A team's office as rooms: team rooms of up to six desks on the left, two rooms deep with a corridor between, a hall down the middle with
-// the founder's desk ahead of the door, and on the right a glass meeting room, the lounge whose sofas the idle sit on, and a kitchen. A
-// slot of the team rooms with no room becomes a nook, and the floor under them a corner with a sofa, so no floor stays bare: a roomy
-// office (a compact one is one box, room.ts). Its layout (layout.ts) may mirror it, reorder the rooms beside the hall, colour it otherwise and swap the ends of the floor under the team rooms.
+// A team's office as rooms: team rooms of up to six desks left, a hall with the founder's desk ahead of the door, and on the right a
+// glass meeting room, the lounge and a kitchen. Empty slots become nooks so no floor stays bare (a compact office is room.ts). Its
+// layout (layout.ts) may mirror it, reorder rooms, recolour it and swap the floor's ends.
 import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
 import { layoutOf, mirrored, type Colours, type Layout, type Section } from '#src/town/layout.ts';

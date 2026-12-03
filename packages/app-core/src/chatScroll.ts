@@ -1,8 +1,6 @@
-// Where a chat's scroll sits, as one pure model for every platform. An adapter measures the view and feeds events in; the answer says where
-// to scroll and how much empty room to leave under the lines. Nothing else moves the scroll.
-//
-// Three modes: `follow` (at the bottom, new lines scroll into view), `hold` (the person's last sent message sits at the top and the reply
-// grows under it: the phone's entry) and `free` (the person is reading; nothing moves, new lines are counted).
+// Where a chat's scroll sits, one pure model for every platform: an adapter feeds measures in, the answer says where to scroll and how
+// much room to leave under the lines. Modes: `follow` (at the bottom), `hold` (the last sent message at the top, the reply growing under
+// it) and `free` (the person reads; nothing moves, new lines are counted).
 
 export type ChatEntry = 'bottom' | 'lastSent';
 

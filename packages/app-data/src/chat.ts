@@ -28,10 +28,8 @@ const PAGE = 30;
 /** A transcript page: the daemon's most, so one read usually holds a whole turn. */
 const TRANSCRIPT_PAGE = 200;
 
-/**
- * Keeps a row's object when a page is written again with the same row in it. React Query matches rows by position, and a message that
- * arrives shifts every row after it, so by position nothing would match and every row would draw again.
- */
+/** Keeps a row's object when a page is written again with the same row in it. React Query matches rows by position, and a message that
+ * arrives shifts every row after it, so by position nothing would match and every row would draw again. */
 const sharedRows =
   <P, R extends { id: number }>(rowsOf: (page: P) => R[], withRows: (page: P, rows: R[]) => P) =>
   (prev: unknown, next: unknown): Pages<P> => {
@@ -161,10 +159,9 @@ export function useChat(agent: string): Chat {
   return chatOf({ msgs: messages, tr: transcript, served, holdPlace });
 }
 
-/** useChat for a React Suspense boundary: it suspends until the first page of both the messages and the transcript is read, both
- * asked at once, so the chat appears whole. Older pages (loadOlder) and live lines never suspend: they arrive as `loadingOlder`
- * and events. Render it only where the chat is served and the daemon connected (`useChatServed`); a failed read throws to the
- * nearest error boundary. */
+/** useChat for a React Suspense boundary: it suspends until the first page of both the messages and the transcript is read, both asked at
+ * once, so the chat appears whole. Older pages (loadOlder) and live lines never suspend: they arrive as `loadingOlder` and events. Render
+ * it only where the chat is served and the daemon connected (`useChatServed`); a failed read throws to the nearest error boundary. */
 export function useChatSuspense(agent: string): Chat {
   const { holdPlace, served, store, daemon } = useChatBase(agent);
   const [mq, tq] = chatQueries(store, daemon, agent);

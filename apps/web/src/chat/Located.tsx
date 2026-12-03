@@ -1,7 +1,6 @@
 // The app's one way to a chat message from outside its chat: a search hit and a schedule's last run both open this tab. It draws
-// chat.locate's window (the page of messages around the message and the agent's transcript of the same span) as the chat draws
-// them, so the message shows however far back it is, with no paging to it. It is a still window on the past, not the live chat:
-// Open chat goes there.
+// chat.locate's window (the page of messages around the message and the agent's transcript of the same span) as the chat draws them, so the
+// message shows however far back it is, with no paging to it. It is a still window on the past, not the live chat: Open chat goes there.
 import { useNameOf, useRead, why } from '@handline/app-data';
 import type { Methods } from '@handline/client';
 import { MessageSquare } from 'lucide-react';

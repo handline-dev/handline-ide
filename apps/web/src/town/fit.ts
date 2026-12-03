@@ -1,7 +1,5 @@
-// An office's room: a team office of rooms is its floor (plan.ts; planWide.ts in the shape whose picture comes nearest
-// 4:3); the HQ's and a compact team office are one box (room.ts). The HQ's is shaped like a 4:3 screen, the people to a row whose room
-// comes nearest, then floor added across or in depth until the picture is 4:3; a compact office gets no added floor, only the desks to a
-// row and sofas to a row that leave the least bare floor nearest 4:3. Both are worked out from the size alone so spots stay put.
+// An office's room: a team office of rooms is its floor (plan.ts; planWide.ts when nearer 4:3); the HQ and a compact office are one box
+// (room.ts). Both pick the row sizes and added floor that come nearest 4:3, worked out from the size alone so spots stay put.
 import { layoutOf } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { planOf } from '#src/town/plan.ts';

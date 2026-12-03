@@ -2,10 +2,8 @@ import type { Methods } from '@handline/client';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { FileDiff } from 'lucide-react';
 import { count } from '#src/format/count.ts';
-// A task's code: All changes or one commit, picked above the file index, and every file of it open in one view (DiffView), each
-// file's diff read as it nears the screen. In a tab of its own (code:<id>, CodeTab) and in a story sub-task's Code tab; the task's
-// change size opens the tab (ChangeSize).
-// A line or a file takes a comment; the comments wait as drafts of the task, on every view of its code, and go out once (CommentBar).
+// A task's code: All changes or one commit, every file in one view (DiffView), each diff read as it nears the screen; in its own tab
+// (CodeTab) and a story sub-task's Code tab. Line and file comments wait as the task's drafts and go out once (CommentBar).
 import { useRead } from '@handline/app-data';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';

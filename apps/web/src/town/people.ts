@@ -1,8 +1,6 @@
-// The people in the 3D room, as stacked pixel-art layers: public/town/people.png holds a row per person and a column per pose, each
-// figure bottom-centred in its cell, composed from a body and a head layer on one dot grid (3 sheet pixels a dot). They are drawn over the room's
-// pixels at the screen's own resolution, never snapped to the room's grid. One at its desk sits with its back to us; an idle one with its
-// prompt cache still live turns its chair to us with a mug, and once the cache runs out sits on a sofa; one starting walks in at the door on a small shadow. Whatever of the room stands nearer than a person (its chair,
-// a sofa's arm) hides it (cover.ts). Each person is one of the sheet's people, teammates different ones while there are enough.
+// The people in the 3D room as pixel-art layers: public/town/people.png, a row per person and a column per pose, drawn at screen
+// resolution over the room. At the desk, back to us; idle with a live cache, a mug; with it gone, on a sofa; starting, walking in.
+// Nearer room parts hide them (cover.ts). Teammates are different people while there are enough.
 import type { Person } from '#src/town/model.ts';
 import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, SEAT_Z, SQUARE, TEAM_BOARD, type Room } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';

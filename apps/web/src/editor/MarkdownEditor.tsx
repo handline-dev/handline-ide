@@ -1,9 +1,6 @@
-// A Markdown file that a person and agents edit at once. One CodeMirror editor holds the text; edits go out as they are made (saved
-// a moment after typing stops) and edits made elsewhere (an agent writing the file) come in and are laid over the person's own,
-// unsent ones without losing them. The ordering is @codemirror/collab's: the far side orders, this side rebases. The far side is the
-// daemon's shared document (doc.*: it orders every editor's updates and the file's own changes); a file not made yet, or a daemon
-// without doc.*, falls back to the file itself, read again while the tab shows and written with its etag.
-// Undo and redo walk only the person's own edits: what came in is not undone.
+// A Markdown file a person and agents edit at once: one CodeMirror editor, edits sent a moment after typing stops, others' edits laid
+// over unsent ones (@codemirror/collab: the daemon's doc.* orders, this side rebases; without doc.*, the file itself with its etag).
+// Undo walks only the person's own edits.
 import { collab, getClientID, getSyncedVersion, receiveUpdates, sendableUpdates, type Update } from '@codemirror/collab';
 import type { ChangeSet as WireChangeSet } from '@handline/client';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';

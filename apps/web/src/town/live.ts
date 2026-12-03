@@ -9,10 +9,9 @@ import { THROUGH } from '#src/town/palette.ts';
 import { boxAround, pixelsOf } from '#src/town/projected.ts';
 import type { Hinged } from '#src/town/swing.ts';
 
-/** Pixel art on the graphics card: light in three steps, a dark line on the near side of every edge between objects, a light rim where
- *  a face turns up from the one below it. `tFlags` holds, per object id, whether it is floor-like (no line), whether it is floor, its door's
- *  number and whether it is a wall. Where nothing is drawn, a wall of the picture under this one (`tUnder`) takes no line within `uJoin`, the
- *  box round this picture's blocks shut (GL pixels, x0 y0 x1 y1; empty when nothing is joined). While door `uDoor` swings, what is not that door in its doorway `uDoorway` (GL pixels, x0 y0 x1 y1) is the dark beyond it. */
+/** Pixel art on the GPU: light in three steps, a dark line on the near side of object edges, a light rim where a face turns up. `tFlags`
+ *  per object: floor-like, floor, door number, wall. `tUnder`'s walls take no line within `uJoin` (x0 y0 x1 y1); while door `uDoor`
+ *  swings, the rest of `uDoorway` is dark. */
 const SHADE = /* glsl */ `
   uniform sampler2D tBase;
   uniform sampler2D tLight;

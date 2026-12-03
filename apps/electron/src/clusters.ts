@@ -1,9 +1,6 @@
-// The clusters this Mac joined (docs/several-machines.md section 1). This Mac's own daemon keeps its board; for each cluster the
-// shell runs an engine beside it: a handlined in a home of its own that joined that cluster's master as `hl device join` joins a
-// machine (this person's Mac, on Off), so it runs that cluster's agents only once it is set to Run there. The page reaches each master
-// itself, its certificate pinned, with the engine's device token; the shell keeps a connection to each to say whether it answers.
-// "Make this Mac the master" of a cluster makes its engine that cluster's master in its own home (node.promote on its socket); this Mac's
-// own daemon and board stay as they are.
+// The clusters this Mac joined (docs/several-machines.md): per cluster the shell runs an engine, a handlined in its own home joined
+// to that cluster's master, so it runs that cluster's agents once set to Run. The page reaches each master itself (pinned certificate,
+// the engine's device token). "Make this Mac the master" promotes the engine in its own home; this Mac's own daemon stays as it is.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';

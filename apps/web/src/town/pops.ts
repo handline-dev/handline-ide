@@ -1,7 +1,5 @@
-// The bubble that pops over a person when its work changes while its office is on screen (Marks.tsx draws it): the new work in a few
-// words, for a few seconds. Nothing pops when the office is first shown, only on a change seen since; and one whose work changes all
-// the time (each tool call of an agent with no task is new work) pops again only after a quiet while. What pops and when is plain sums
-// (`popped`, `showing`); the store around them lives outside React, as the crowd does, and only what draws the bubbles follows it.
+// The bubble over a person when its work changes on screen (Marks.tsx draws it), for a few seconds; nothing on first show, and one
+// whose work changes all the time pops again only after a quiet while. Plain sums (`popped`, `showing`); the store lives outside React.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Person } from '#src/town/model.ts';
 import { cutTo } from '#src/town/marks.ts';

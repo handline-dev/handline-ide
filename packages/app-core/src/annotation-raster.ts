@@ -154,10 +154,8 @@ function text({ b, at, str, size, rgb }: { b: Bitmap; at: Point; str: string; si
   }
 }
 
-/**
- * Paint `shapes` in order onto `bitmap` (modified in place; pass a copy of the source to keep it). Shapes are in original-image pixels;
- * `scale` is the bitmap's size over the original's (0.5 for a bitmap shrunk to half), applied to positions, line widths and text.
- */
+/** Paint `shapes` in order onto `bitmap` (modified in place; pass a copy of the source to keep it). Shapes are in original-image pixels;
+ * `scale` is the bitmap's size over the original's (0.5 for a bitmap shrunk to half), applied to positions, line widths and text. */
 export function drawShapes(bitmap: Bitmap, shapes: readonly Shape[], scale = 1): Bitmap {
   let n = 0;
   for (const shape of shapes) {

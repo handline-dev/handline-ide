@@ -1,7 +1,5 @@
-// The nearby window: what the founder has stopped beside in an office (near.ts), in a floating tab bar like the others (Windows.tsx) at the
-// picture's right edge, on a phone's width a sheet under the picture. It follows the founder from one thing to the next and closes as it
-// walks off; moved, docked or given another tab it stays, one like the rest. Beside something a tab bar already holds, that tab comes up
-// instead. Esc or its × shuts it until the founder stops beside something else.
+// The nearby window: what the founder stopped beside (near.ts), as a floating tab bar at the picture's right (a sheet on a phone).
+// It follows the founder and closes as it walks off; moved, docked or given another tab it stays. Esc or × shuts it until the next stop.
 import { Pin, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { tabIn } from '#src/connection/clusters.tsx';

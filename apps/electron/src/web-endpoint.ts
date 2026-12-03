@@ -1,7 +1,6 @@
-// Each web tab's page as a DevTools endpoint of its own, for the agent's browser client: on loopback, under a random token per page,
-// with /json/list showing that one page and its websocket. Never Electron's app-wide debugging port. The commands go to the page's
-// debugger (one per page, leased with the element pick), except what reaches past the page, which is refused, and a few carried out
-// the page's own way (web-input.ts, and a reload, which over DevTools destroys a web tab's page).
+// Each web tab's page as its own DevTools endpoint for the agent's browser: loopback, a random token per page, /json/list showing only
+// that page; never Electron's app-wide port. Commands go to the page's debugger (leased with the element pick); what reaches past the
+// page is refused, and a few run the page's own way (web-input.ts; a reload, which over DevTools destroys a web tab's page).
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import type { Duplex } from 'node:stream';

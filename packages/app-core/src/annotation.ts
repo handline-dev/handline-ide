@@ -96,10 +96,8 @@ const CAP_HEIGHT = 0.7;
 const num = (n: number) => String(Math.round(n * 100) / 100);
 const poly = (ps: Point[]) => ps.map((p, i) => `${i ? 'L' : 'M'}${num(p.x)} ${num(p.y)}`).join('');
 
-/**
- * What a preview draws for `shapes`: paths to stroke with round caps and joins and no fill, and text anchored at its top left.
- * `width`/`height` are the image size, for the viewBox. Render each element with your SVG (react-native-svg or DOM).
- */
+/** What a preview draws for `shapes`: paths to stroke with round caps and joins and no fill, and text anchored at its top left.
+ * `width`/`height` are the image size, for the viewBox. Render each element with your SVG (react-native-svg or DOM). */
 export function shapesToSvg(shapes: readonly Shape[], width: number, height: number): { viewBox: string; elements: SvgElement[] } {
   let n = 0;
   const elements: SvgElement[] = shapes.flatMap((s): SvgElement[] => {

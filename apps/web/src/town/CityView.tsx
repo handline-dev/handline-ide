@@ -1,8 +1,6 @@
-// The city drawn as the offices are (street.ts builds it, live.ts draws it). The wheel, the corner buttons and M zoom between the whole
-// town and the close-up, which follows the founder (camera.tsx). A click on a building walks the founder to its door and in, as walking
-// up into it does; a click on the street walks there; a double click, or any click with the whole town in view, stands it at the door
-// at once. The founder steps back out of the door it went in by. The building site opens the form that adds a workspace; the town's own
-// places (places.ts) open Settings, Usage, the mail, the queue, the notice board or Help, and one waiting in the queue what it waits for.
+// The city, drawn like the offices (street.ts, live.ts). The wheel, corner buttons and M zoom (camera.tsx). A click on a building
+// walks the founder in, on the street walks there; a double click, or any with the whole town in view, stands it at the door at once.
+// The building site adds a workspace; the town's places (places.ts) open Settings, Usage, the mail, the queue, the board or Help.
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';

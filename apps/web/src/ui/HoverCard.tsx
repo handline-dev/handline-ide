@@ -3,10 +3,8 @@ import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { cloneElement, useEffect, useId, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 
-/** A panel that opens while the pointer rests on `trigger` and stays while it moves into the panel. Its contents can be used, as a
- * menu's can. A click on the trigger is the trigger's own (the branch opens its diff); with `pin`, a click instead keeps the panel
- * open until a click outside it or Escape, for an item whose panel is all it has (the account). With `off` it never opens, so a
- * trigger whose panel may come and go keeps its place in the tree. */
+/** A panel open while the pointer rests on `trigger` or the panel, usable like a menu. A trigger's click is its own; with `pin`, a click
+ *  keeps the panel open until a click outside or Escape. With `off` it never opens, so the trigger keeps its place in the tree. */
 export function HoverCard({
   trigger,
   children,

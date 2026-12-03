@@ -1,7 +1,6 @@
-// A watched web tab's page as pictures for the daemon (webtab_watch, webtab.frame): taken only while someone watches the agent's browser
-// and only after the page paints, at most one every GAP_MS. The page's own frame events say when it painted; capturePage takes the
-// picture (a DevTools screencast stalls on a web tab's page). A page whose window is hidden paints nothing, so one is also taken after
-// IDLE_MS with no paint, and sent only if it changed.
+// A watched web tab's page as pictures for the daemon (webtab_watch, webtab.frame): only while watched, after a paint, at most one per
+// GAP_MS. capturePage takes it (a DevTools screencast stalls on a web tab). A hidden window paints nothing, so one is also taken after
+// IDLE_MS without a paint, and sent only if it changed.
 
 /** The least time between two pictures: a capture costs about 25 ms and 10% of a core at this rate (measured on a 2078x1510 px page). */
 export const GAP_MS = 100;

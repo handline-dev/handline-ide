@@ -1,7 +1,6 @@
-// What a message carries besides its text. Files of any type go up to the daemon as they are added (attachment.put), at most 10 MB
-// each and 6 to a message; each is kept per browser (keptFiles.ts) until sent or removed, so a reload brings it back. A folder goes up as one attachment (attachment.folder, then each file into it); a daemon that does not
-// take folders holds it as a chip, and `sendable` is false while one is held or going up, so nothing is dropped unseen. `access` is
-// the state a path the agent may not read will take (access_needed).
+// What a message carries besides its text: files go up as added (attachment.put; 10 MB each, 6 a message), kept per browser until sent
+// so a reload brings them back (keptFiles.ts). A folder is one attachment; a daemon without folders holds it as a chip and `sendable`
+// stays false meanwhile, so nothing is dropped unseen. `access` is the state an unreadable path will take (access_needed).
 import { keptState, uploadFolder, useImageDrafts, useServes, useWrite, type ImageDraft } from '@handline/app-data';
 import { FileKindIcon, formatSize } from '#src/chat/MessageImages.tsx';
 import { Folder, RotateCw, X } from 'lucide-react';

@@ -1,11 +1,9 @@
 import { Minus, Plus } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 
-/**
- * A whole number from min to max: − and + step it and it can be typed (Enter or leaving the box commits, Escape drops what was typed).
- * `zeroWord` is what the box reads at 0 when not typed in ("No limit"). onCommit gets the clamped number, only when it differs from `value`;
- * if it returns a promise the box shows the sent number until `value` moves or the promise fails.
- */
+/** A whole number from min to max: − and + step it and it can be typed (Enter or leaving the box commits, Escape drops what was typed).
+ * `zeroWord` is what the box reads at 0 when not typed in ("No limit"). onCommit gets the clamped number, only when it differs from
+ * `value`; if it returns a promise the box shows the sent number until `value` moves or the promise fails. */
 export function NumberStepper({
   value,
   min = 0,

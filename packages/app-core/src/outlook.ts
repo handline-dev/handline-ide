@@ -73,10 +73,8 @@ export type StopTime = { at: string; leftMs: number; left: string; tone: 'warn' 
  *  minutes it would read "0m", or "1m" with seconds to go. */
 const stopLeft = (ms: number): string => (ms < 60_000 ? 'under a minute' : span(ms).replace(/ ([dhm])\b/g, '$1'));
 
-/** The stop time of `account` as the daemon guesses it (by_account's five_runs_out_at), with how long that is from `now`. A stop time is
- *  always a warning, since the window resets only after it; it is red under 15 minutes or from 95% of the window used (`usedPct`, null
- *  with no reading). Null when the daemon gives none (the window lasts to its reset, is not in use, its reading is stale, or there is no
- *  5-hour window) and once the time has passed, when the gauge itself says what is left. */
+/** The stop time of `account` as the daemon guesses it (five_runs_out_at) and how far from `now`: always a warning, red under 15
+ *  minutes or from 95% used (`usedPct`). Null when the daemon gives none or once it has passed (the gauge says what is left then). */
 export function stopTime({
   o,
   account,

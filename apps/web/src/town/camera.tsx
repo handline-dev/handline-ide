@@ -1,8 +1,7 @@
 import { chorded } from '@handline/app-core';
-// The city's view: how far in it is zoomed and where its picture sits in the pane (zoom.ts does the sums). In the close-up it stays on
-// the founder; farther out it moves only to keep the founder in view, so a zoom keeps what is under the pointer still. The wheel zooms at
-// once; a step by a button or a key eases there. Like the founder's place it lives outside React, and is kept while the founder is
-// inside a building: only what draws by it follows it.
+// The city's view: zoom and where its picture sits (zoom.ts). Close up it stays on the founder; farther out it moves only to keep the
+// founder in view, so a zoom keeps what is under the pointer still. The wheel zooms at once, a button or key eases there. Lives
+// outside React, so only what draws by it follows it.
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
 import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';

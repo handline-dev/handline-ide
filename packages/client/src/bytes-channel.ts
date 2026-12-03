@@ -21,10 +21,8 @@ export class BytesChannel {
     this.reattachText = reattachText;
   }
 
-  /**
-   * Attaches, or joins the view another screen already holds; `on` hears the first repaint and everything after. Joining attaches
-   * again, so every screen starts from a snapshot. Rejects when the daemon refuses (`unsupported`, `not_found`).
-   */
+  /** Attaches, or joins the view another screen holds; `on` hears the first repaint and after. Joining attaches again, so every screen
+   *  starts from a snapshot. Rejects when the daemon refuses (`unsupported`, `not_found`). */
   open(agent: string, on: ByteListener): Promise<{ view: ByteTerminalView; off: () => void }> {
     return this.join(agent, this.views.get(agent) ?? new ByteTerminalView(agent), on);
   }

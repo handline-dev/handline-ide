@@ -174,9 +174,8 @@ export function planWide({
 }
 
 /** What stands in a room of `kind` at x, its top at z, w wide; `k`, which of its kind it is. A team room's desks come after (desks).
- *  `front`: in the front row, what stands at its front shows, no corridor wall before it; `doorway`: where the doorway in its
- *  back wall is, which nothing stands in. Every piece stands on whole squares, counted from the room's corner, a negative column from
- *  its right. */
+ * `front`: in the front row, what stands at its front shows, no corridor wall before it; `doorway`: where the doorway in its back wall is,
+ * which nothing stands in. Every piece stands on whole squares, counted from the room's corner, a negative column from its right. */
 function furnish({
   put,
   places,

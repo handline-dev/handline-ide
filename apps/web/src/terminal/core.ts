@@ -38,11 +38,9 @@ export const MAX_UNWRITTEN = 1 << 20; // past this the stream is dropped and the
 const TITLE_MAX = 80;
 const isControl = (code: number) => code < 0x20 || (code >= 0x7f && code <= 0x9f);
 
-/**
- * The bytes are the agent's output. Queries (device attributes, cursor position, colours) are consumed here, because xterm would
- * answer through onData and the answers would reach the agent as keystrokes; tmux has already answered its program. OSC 52
- * (clipboard) does nothing. Titles are shown, capped and stripped of control characters, and never rename anything.
- */
+/** The bytes are the agent's output. Queries (device attributes, cursor position, colours) are consumed here, because xterm would answer
+ * through onData and the answers would reach the agent as keystrokes; tmux has already answered its program. OSC 52 (clipboard) does
+ * nothing. Titles are shown, capped and stripped of control characters, and never rename anything. */
 export function guard(term: TermLike, onTitle: (title: string) => void): Disposable {
   const consume = () => true;
   const off = [

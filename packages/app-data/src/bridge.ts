@@ -242,10 +242,9 @@ export function applyEvent(c: Ctx, e: WireEvent): void {
 /** A gap in the stream: everything the daemon described since the last cursor may have changed, so every active query reads again. */
 export const resync = (qc: QueryClient, d: string) => reread(qc, { queryKey: qk.all(d) });
 
-/**
- * The connection came back and the stream restarts at the newest event, so only what is open reads again (a query nobody watches is marked
- * stale and read when it opens). A chat holds its older pages only for a person who is reading up there (`held`); otherwise it drops to its first page.
- */
+/** The connection came back and the stream restarts at the newest event, so only what is open reads again (a query nobody watches is marked
+ * stale and read when it opens). A chat holds its older pages only for a person who is reading up there (`held`); otherwise it drops to its
+ * first page. */
 export function resume(qc: QueryClient, d: string, held: ReadonlySet<string>): void {
   for (const method of ['chat.messages', 'chat.transcript'] as const) {
     for (const [key, data] of qc.getQueriesData<Pages<unknown>>({ queryKey: qk.resource(d, method) })) {

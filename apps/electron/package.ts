@@ -1,7 +1,6 @@
-// Makes the installable apps (`pnpm package [version] [arm64|x64]...`): the web build and the main process once, then for each architecture (both
-// when none is named) its daemon and CLI and one electron-builder run, which makes that architecture's dmg and zip with its own Electron.
-// Everything lands in release/: Handline-<version>-<arch>.dmg and -<arch>-mac.zip, and the file the app of that architecture reads to
-// see whether it is up to date: latest-mac.yml for Apple silicon, latest-x64-mac.yml for Intel (src/pkg-update.ts).
+// Makes the installable apps (`pnpm package [version] [arm64|x64]...`): web and main once, then per architecture its daemon, CLI and
+// one electron-builder run. Output in release/: Handline-<version>-<arch>.dmg, -<arch>-mac.zip, and the update file that architecture
+// reads: latest-mac.yml (Apple silicon) or latest-x64-mac.yml (Intel).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';

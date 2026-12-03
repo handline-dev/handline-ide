@@ -1,7 +1,6 @@
-// The web tab's pages: <webview> elements the app window draws among its own, so the app's menus and dialogs show over them.
-// The window decides what each one gets: no preload, a sandbox, its own session that grants no permission, http(s) only. The session
-// is kept on disk, so a sign-in lasts past a restart, and is shared by every web tab. A page's popup (a sign-in window) opens as a
-// window of its own under the same rules, keeping window.opener, which a sign-in popup answers its page through.
+// The web tab's pages: <webview> elements among the app's own, so its menus and dialogs show over them. Each gets no preload, a
+// sandbox, http(s) only and one shared on-disk session that grants no permission, so a sign-in lasts a restart. A popup (a sign-in
+// window) opens under the same rules and keeps window.opener, through which it answers its page.
 import {
   app,
   BrowserWindow,

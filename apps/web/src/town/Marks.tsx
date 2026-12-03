@@ -1,7 +1,5 @@
-// What an office shows over and under its people so it reads at a glance (marks.ts and pops.ts decide what; Inside.tsx and Cast.tsx place
-// it): an hourglass over one on hold, a red warning over one stopped on a fault; over one at work the
-// steps done of its task as a bar; and a thought bubble that pops with the new work when it changes. All vector, in picture pixels, so it stays crisp however large the room is drawn, and none of it takes
-// a click. Whoever is walking gets nothing until it sits, as with the bubbles of those waiting for the founder.
+// What an office shows over its people (marks.ts, pops.ts decide): an hourglass on hold, a red warning on a fault, a task's steps as a
+// bar, and a bubble that pops on new work. Vector in picture pixels, so it stays crisp at any size; takes no click; none while walking.
 import { useTasks } from '@handline/app-data';
 import { useMovers, type Crowd } from '#src/town/crowd.ts';
 import { markOf, papersTip, queueOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';

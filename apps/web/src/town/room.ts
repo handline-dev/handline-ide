@@ -1,7 +1,5 @@
-// An office as a 3D room, in metres (scene3d.ts draws it, people.ts puts the people in): the parts every office is built of, and the
-// one-box room of the HQ and of a compact team office. A cut-open box with the back wall at z = 0: the people on the left, and on the
-// right two rooms, each parted from it by a low wall with a doorway in the middle: the rest room at the back, and at the front the way
-// in, the founder's desk ahead of the door. A roomy team office is plan.ts; furniture is in furniture.ts.
+// An office as a 3D room in metres (scene3d.ts draws it, people.ts adds people): parts every office uses, and the one-box room of the HQ
+// and compact offices: people left; right, the rest room behind the way in with the founder's desk. Roomy offices are plan.ts.
 import type { Activity } from '#src/layout/agentList.ts';
 import * as F from '#src/town/furniture.ts';
 import type { House, Person } from '#src/town/model.ts';
@@ -203,11 +201,9 @@ export function needOf(house: House, cols: number, pairs = 1) {
   return { sofaRows, sofas, open, left, right };
 }
 
-/** An office as one box: on the left a team's benches of `cols` desks (the lead first, and an empty one where the founder hires) or
- *  the HQ's people (the pinned agents) standing `cols` to a row with room for one more; right of them the rest room at the back, its rows
- *  of `pairs` pairs of sofas, and the way in at the front, the founder's desk ahead of the door, each half the depth unless the sofas need
- *  more. `fit` widens the left by `w` metres and makes the room at least `d` deep (fit.ts shapes it). Where each agent is: steady.ts
- *  placeOf; the screens of `dark` stay dark, still walking to their desks. */
+/** An office as one box: left, `cols` desks (lead first, an empty one to hire) or the HQ's people; right, the rest room (`pairs` sofa
+ *  pairs) behind the way in with the founder's desk. `fit` widens the left by `w` and deepens to `d` (fit.ts). Seats: steady.ts
+ *  placeOf; screens of `dark` agents stay dark while they walk. */
 export function roomOf({
   house,
   cols,

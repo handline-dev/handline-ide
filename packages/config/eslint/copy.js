@@ -1,6 +1,5 @@
-// Text the apps show is a word or a short label, never a sentence: layout, icons and the button itself carry the rest (docs/copy.md).
-// A string that ends with a period or runs past MAX_WORDS fails. Strings that were already sentences are listed in copy-baseline.json,
-// which may only shrink: a listed string that no longer appears fails too, so it is removed when its screen is fixed.
+// Text the apps show is a short label, never a sentence (docs/copy.md): one ending in a period or past MAX_WORDS fails.
+// Old sentences sit in copy-baseline.json, which may only shrink (a listed string no longer found fails too).
 // A line that really needs a sentence carries `copy-ok` in a comment.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

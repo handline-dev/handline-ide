@@ -64,7 +64,9 @@ const commentLines = {
   create(context) {
     return {
       Program() {
-        const comments = context.sourceCode.getAllComments().filter((c) => c.type !== 'Shebang');
+        const { sourceCode } = context;
+        const ownLine = (c) => !sourceCode.lines[c.loc.start.line - 1].slice(0, c.loc.start.column).trim();
+        const comments = sourceCode.getAllComments().filter((c) => c.type !== 'Shebang' && ownLine(c));
         let run = [];
         const flush = () => {
           if (!run.length) return;

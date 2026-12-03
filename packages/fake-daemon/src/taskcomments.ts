@@ -50,11 +50,9 @@ export class TaskComments extends TaskStore {
   /** The warnings the founder dismissed, by id. */
   private readonly dismissed = new Set<string>();
 
-  /**
-   * task.comment.recipients, by the daemon's one rule: a comment naming agents with `@` is told to them only (asked). One naming no one goes
-   * to the holder (assignee), and to who the task answers to (owner) when sent now or written by the founder on a task no agent holds; the
-   * founder's on a task they hold goes to the last agent that commented. The founder's naming no one on an agent's draft with no turn goes to the agent that opened it only. Never the writer.
-   */
+  /** task.comment.recipients, as the daemon: `@` names get it only. Otherwise the holder, plus the owner when sent now or by the founder
+   *  on a task no agent holds; the founder's on their own task goes to the last agent that commented, and on an agent's draft with no
+   *  turn to its opener only. Never the writer. */
   recipients(p: Record<string, unknown>, person: string): { recipients: { agent: string; why: Why }[] } {
     const t = this.find(p.task);
     const founder = !this.isAgent(person);
@@ -323,10 +321,8 @@ export class TaskComments extends TaskStore {
     return comments[i]?.id ?? 0;
   }
 
-  /**
-   * The ask to the founder that comment `m` raised, kept as the comment reads now: an ask an agent's comment to the founder opened before comments stopped asking stays open.
-   * The founder writing on the task answers it.
-   */
+  /** The ask to the founder that comment `m` raised, kept as the comment reads now: an ask an agent's comment to the founder opened before
+   * comments stopped asking stays open. The founder writing on the task answers it. */
   protected askFor(t: Row, m: Comment, { adding, gone = false }: { adding: boolean; gone?: boolean }): void {
     const inbox = this.host.inbox;
     if (!this.isAgent(m.author)) return adding ? inbox.closeAsks(t.id) : undefined;

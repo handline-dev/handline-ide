@@ -1,7 +1,6 @@
 // The grounds round an office, so the picture shows a building on its lawn: trees, bushes, tufts of grass and flowers scattered at random
-// over it, none tall in front, where they would stand over the room. The pieces are CC0 3D models (Kenney Nature
-// Kit, models.gen.ts) drawn through the same pass as the office; the lawn itself is the pane's colour (palette.ts LAWN), so it runs on
-// past the picture with no seam.
+// over it, none tall in front, where they would stand over the room. The pieces are CC0 3D models (Kenney Nature Kit, models.gen.ts) drawn
+// through the same pass as the office; the lawn itself is the pane's colour (palette.ts LAWN), so it runs on past the picture with no seam.
 import { sizeOf } from '#src/town/kit.ts';
 import { MODELS } from '#src/town/models.gen.ts';
 import { pen, SLAB, type Kind, type Put, type Room } from '#src/town/room.ts';

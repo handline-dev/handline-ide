@@ -13,10 +13,8 @@ interface Data {
 }
 const DataContext = createContext<Data | null>(null);
 
-/**
- * `networkMode: 'always'`: the connection is to a daemon, not the internet, and the client waits for `open` and sends a pending call
- * again after a reconnect itself. A write is never retried here; that would double the client's own resend.
- */
+/** `networkMode: 'always'`: the connection is to a daemon, not the internet, and the client waits for `open` and sends a pending call again
+ * after a reconnect itself. A write is never retried here; that would double the client's own resend. */
 export const makeQueryClient = () =>
   new QueryClient({
     defaultOptions: {
@@ -25,11 +23,8 @@ export const makeQueryClient = () =>
     },
   });
 
-/**
- * Gives the tree React Query. It sits inside a `DaemonProvider`; `daemonId` starts every key, so two daemons never share an entry.
- * A gap in the event stream and a reconnect make every active query read again; the events in between are cache edits.
- * A reconnect does not replay what was missed: the open screens read again and the events after the read are the changes since.
- */
+/** Gives the tree React Query, inside a `DaemonProvider`; `daemonId` starts every key so two daemons never share an entry. A gap in
+ *  the event stream or a reconnect makes every active query read again (nothing is replayed); events in between are cache edits. */
 export function DataProvider(props: { daemonId: string; client?: QueryClient; children?: ReactNode }) {
   const { daemonId } = props;
   const store = useStore();

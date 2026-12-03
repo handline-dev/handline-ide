@@ -9,10 +9,8 @@ export interface TaskEdit {
   priority?: 1 | 2 | 3;
 }
 
-/**
- * The task as the verb leaves it, or undefined when the transition is not one this knows for certain
- * (a verb the daemon decides, such as reopen or release). Then the write shows a pending mark and changes nothing.
- */
+/** The task as the verb leaves it, or undefined when the transition is not one this knows for certain (a verb the daemon decides, such as
+ * reopen or release). Then the write shows a pending mark and changes nothing. */
 export function taskAfter({ verb, task, now, edit = {} }: { verb: TaskVerb; task: Task; now: string; edit?: TaskEdit }): Task | undefined {
   switch (verb) {
     case 'done':

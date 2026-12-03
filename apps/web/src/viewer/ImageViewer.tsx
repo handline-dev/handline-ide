@@ -1,7 +1,5 @@
-// The one picture viewer of the web, for looking and for marking up: full screen on a dark scrim, zoom and pan (Stage.tsx), the
-// pictures stepped with the arrows. Where the caller takes comments (`onMarked`), the pen turns a drag into a numbered mark with a
-// comment at it; Done hands each marked picture back as its marks and the picture, for the caller to keep until its message goes
-// (chat/marked.tsx draws them in then). Cmd+Enter does the same and asks the caller to send at once.
+// The web's one picture viewer: full screen, zoom and pan (Stage.tsx), arrows step pictures. With `onMarked`, a pen drag makes a
+// numbered mark with a comment; Done hands each picture back with its marks (chat/marked.tsx draws them in), Cmd+Enter also sends.
 import {
   initialMarks,
   keptMarks,

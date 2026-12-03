@@ -1,8 +1,6 @@
-// Pairing a device with a daemon's network listener: the founder's `device.pair` gives a code and a
-// `handline://pair?host=&fp=&code=` uri (a QR on a phone); `redeemPairing` trades the code for a token that
-// later hellos carry. The uri's fingerprint is the SHA-256 of the listener's certificate, which the
-// transport must check: the certificate is self-signed. A plain listener on a Tailscale name has no certificate and no
-// fingerprint: Tailscale's own tunnel encrypts it, and it is served as ws://.
+// Pairing a device: `device.pair` gives a code and a `handline://pair?host=&fp=&code=` uri; `redeemPairing` trades the code for a token.
+// The fingerprint is the SHA-256 of the listener's self-signed certificate, which the transport must check. A plain listener on a
+// Tailscale name has neither: Tailscale's tunnel encrypts it, served as ws://.
 import { RpcError } from '#src/errors.ts';
 import type { ErrorCode } from '#src/protocol.ts';
 import type { Transport } from '#src/transport.ts';
@@ -13,10 +11,8 @@ export interface PairingOffer {
   code: string;
 }
 
-/**
- * A Tailscale MagicDNS name (*.ts.net); `host` is host:port. A bare 100.64.0.0/10 address is not trusted: it is also carrier-grade NAT
- * space, and a phone off the tailnet would send its token in the clear to whatever answers there. A ts.net name does not resolve off it.
- */
+/** A Tailscale MagicDNS name (*.ts.net); `host` is host:port. A bare 100.64.0.0/10 address is not trusted: it is also carrier-grade NAT
+ * space, and a phone off the tailnet would send its token in the clear to whatever answers there. A ts.net name does not resolve off it. */
 export function isTailscaleHost(host: string): boolean {
   return host.replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase().endsWith('.ts.net');
 }
@@ -38,10 +34,8 @@ export function parsePairingUri(uri: string): PairingOffer {
 /** Where the listener serves its WebSocket: wss with a pinned certificate, ws for a plain Tailscale listener (`pinned` false). */
 export const listenerUrl = (host: string, { pinned = true } = {}): string => `${pinned ? 'wss' : 'ws'}://${host}/rpc`;
 
-/**
- * Trades a pairing code for a device token. `connect` must verify the listener's fingerprint. An unpaired
- * connection may call nothing but device.redeem, hello included, so this is the first and only message sent.
- */
+/** Trades a pairing code for a device token. `connect` must verify the listener's fingerprint. An unpaired connection may call nothing but
+ * device.redeem, hello included, so this is the first and only message sent. */
 export async function redeemPairing({
   connect,
   code,

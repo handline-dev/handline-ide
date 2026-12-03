@@ -6,10 +6,8 @@ type Patch = (data: unknown) => unknown;
 /** Each query with a read queued, and the event patches its older answer must not undo. */
 const queued = new WeakMap<Query, Patch[]>();
 
-/**
- * Marks what `filters` match stale and reads the open ones again; one already being read reads once more after it answers. `patch` is
- * what the event already wrote into the entry: it is laid again over the older answer until the queued read brings its own.
- */
+/** Marks what `filters` match stale and reads the open ones again; one already being read reads once more after it answers. `patch` is what
+ * the event already wrote into the entry: it is laid again over the older answer until the queued read brings its own. */
 export function reread<T>(qc: QueryClient, filters: InvalidateQueryFilters, patch?: (data: T) => T): void {
   const busy = qc
     .getQueryCache()
@@ -45,10 +43,8 @@ export function reread<T>(qc: QueryClient, filters: InvalidateQueryFilters, patc
 const holds = new WeakMap<Query, number>();
 const lost = new WeakSet<Query>();
 
-/**
- * Call before a write cancels the reads of `keys` to lay its guess. A read it cancels is lost, and the write's own entry hides that, so the
- * returned release reads each such query again once no write holds it any more.
- */
+/** Call before a write cancels the reads of `keys` to lay its guess. A cancelled read is lost behind the write's entry, so the returned
+ *  release reads each such query again once no write holds it. */
 export function holdReads(qc: QueryClient, keys: readonly (readonly unknown[])[]): () => void {
   const held = new Set(keys.flatMap((queryKey) => qc.getQueryCache().findAll({ queryKey })));
   for (const q of held) {

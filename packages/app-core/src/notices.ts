@@ -177,10 +177,8 @@ export class Notices {
     return n;
   }
 
-  /**
-   * The notice a source keeps current under `key`: the first call adds it, later calls change its line, level and `live` part in place, so
-   * the list has one row for it. `show` puts its toast on screen (it stays until closed); without it the row stays in the list, unread.
-   */
+  /** The notice a source keeps current under `key`: the first call adds it, later calls change its line, level and `live` part in place, so
+   * the list has one row for it. `show` puts its toast on screen (it stays until closed); without it the row stays in the list, unread. */
   keep({ key, level, text, live, show }: { key: string; level: NoticeLevel; text: string; live: Live; show: boolean }): Notice {
     const at = this.now();
     const old = this.all.find((x) => x.key === key);

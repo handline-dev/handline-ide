@@ -1,7 +1,5 @@
-// The city's layout, in tiles (street.ts builds it in metres). Streets cross in a grid: a strip of blocks with a road under it, an avenue
-// between blocks. Beside the founder's HQ stand the town hall (Settings) and the power station (Usage); then a workspace is a building
-// facing the road, as wide as its team needs: a window per agent, lit while it works, the lead first. After the last building is the
-// building site where a new team is added. What these leave of a block is a park.
+// The city's layout, in tiles (street.ts builds it in metres): a grid of block strips and roads. By the HQ stand the town hall (Settings)
+// and the power station (Usage); then a building per workspace, a window per agent, lead first; then the building site. The rest is park.
 import type { House } from '#src/town/model.ts';
 import type { Activity } from '#src/layout/agentList.ts';
 

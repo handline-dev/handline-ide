@@ -1,7 +1,6 @@
 // The command palette: one box that goes to a place or finds what was agreed. Cmd-K on a Mac opens and closes it (elsewhere Ctrl-K is the
-// terminal's kill-line, so it opens from the sidebar's Search row and the town's Search button only). Arrows move, Enter opens the row
-// the app's one way: here, Cmd-Enter in a new tab, Option-Enter beside (layout/openTab howOf). It is a dialog, so the tab keys behind it
-// rest.
+// terminal's kill-line, so it opens from the sidebar's Search row and the town's Search button only). Arrows move, Enter opens the row the
+// app's one way: here, Cmd-Enter in a new tab, Option-Enter beside (layout/openTab howOf). It is a dialog, so the tab keys behind it rest.
 import { isPaletteChord, stepRow } from '@handline/app-core';
 import { Dialog } from '@base-ui/react/dialog';
 import { ArrowLeft, Search } from 'lucide-react';

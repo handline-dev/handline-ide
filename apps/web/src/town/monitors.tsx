@@ -1,7 +1,6 @@
-// A working agent's screen moves by what it does (motion.ts): reading, its lines of text scroll up; writing, a line types out on a white
-// page with a cursor at its end; running something, lines run up a dark terminal. Each lit screen of a drawing (by its tag, room.ts
-// screenOf) gets a strip of frames per kind, one frame under the next, in one atlas; the office's picture (pixelView.ts) shows the frame of
-// the moment on that screen's own pixels, by their object ids, so whoever sits in front of it still covers it.
+// A working agent's screen moves by what it does (motion.ts): text scrolls up when reading, a line types out when writing, lines run up
+// a terminal when running. Each lit screen gets a strip of frames per kind in one atlas; pixelView.ts shows the frame of the moment on
+// that screen's own pixels, so whoever sits in front still covers it.
 import { createContext, use, useLayoutEffect } from 'react';
 import type { PixelView } from '#src/town/pixelView.ts';
 import type { Box } from '#src/town/people.ts';

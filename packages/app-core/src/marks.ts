@@ -190,10 +190,8 @@ export const markedText = (draft: string, pictures: readonly (readonly Mark[])[]
 
 export const MARK_COLOR = '#e5322d';
 
-/**
- * The drawn shapes of the kept marks (all of them with `all`, for the screen while a memo is still empty), for `exportAnnotated` and `shapesToSvg`:
- * a ring, a box or the loop, each with its number at the top left.
- */
+/** The drawn shapes of the kept marks (all of them with `all`, for the screen while a memo is still empty), for `exportAnnotated` and
+ * `shapesToSvg`: a ring, a box or the loop, each with its number at the top left. */
 export function marksToShapes(
   marks: readonly Mark[],
   width: number,
