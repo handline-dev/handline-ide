@@ -12,9 +12,9 @@ import { AddFolder, FolderName } from '#src/WorkspaceFolders.tsx';
 /** Watches the create the daemon started, closing with the new agent's key once the list holds the agent of that name in the workspace. */
 function Progress({ operation, name, workspace, close }: { operation: string; name: string; workspace: string; close: Close<string> }) {
   const op = useOperation(operation).data;
-  // The daemon's result names the new agent; its name in the workspace before the list has it.
-  const made = (op?.result as { agent?: string } | null)?.agent;
-  const key = useDirectory().agents.find((a) => a.key === made || (!made && a.name === name && a.workspace === workspace))?.key;
+  // The daemon's result names the new agent as workspace/name, never by its key.
+  const made = (op?.result as { agent?: string } | null)?.agent?.split('/').pop() ?? name;
+  const key = useDirectory().agents.find((a) => a.name === made && a.workspace === workspace)?.key;
   return (
     <OperationProgress operation={operation} failed="The create failed." ready={!!key} onDone={() => close(key)} close={() => close()} />
   );
