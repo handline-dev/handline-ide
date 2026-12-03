@@ -1,0 +1,78 @@
+// One settings change asked of several agents (groupSameChange): a row per agent with its old and new value, a box to leave it out,
+// and one Deny all and one Allow for the boxes still ticked.
+import { changeRows } from '@handline/app-core';
+import { sentence, classify, useNameOf, useWrite } from '@handline/app-data';
+import type { Proposal } from '@handline/client';
+import { ArrowRight, Check } from 'lucide-react';
+import { useState } from 'react';
+import { Button, useAction } from '#src/ui/Button.tsx';
+import { toast } from '#src/ui/toast.tsx';
+
+export function GroupRows({ group, left, toggle }: { group: Proposal[]; left: Set<number>; toggle: (id: number) => void }) {
+  const nameOf = useNameOf();
+  return (
+    <div className="flex flex-col rounded-md border border-border">
+      {group.map((p, i) => (
+        <div key={p.id} className={`grow-in ${i ? 'border-t border-border' : ''}`}>
+          <label className={`flex min-h-0 flex-wrap items-center gap-2 px-3 py-2 ${left.has(p.id) ? 'text-muted' : ''}`}>
+            <input type="checkbox" checked={!left.has(p.id)} onChange={() => toggle(p.id)} />
+            <span className={`w-40 shrink-0 truncate ${left.has(p.id) ? '' : 'text-fg'}`}>{nameOf(p.agent)}</span>
+            {changeRows(p.diff, p.kind).map((r, k) =>
+              'text' in r ? (
+                <span key={k}>{r.text}</span>
+              ) : (
+                <span key={k} className="flex items-center gap-2">
+                  <span className="text-muted">{r.what}</span>
+                  {r.from && <span className="text-muted line-through">{r.from}</span>}
+                  <ArrowRight size={14} className="text-muted" />
+                  <span className={left.has(p.id) ? '' : 'font-medium text-fg'}>{r.to}</span>
+                </span>
+              ),
+            )}
+          </label>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Deny all, or Allow each ticked one with the subject it was listed with; one the daemon refuses is said in a toast. */
+export function GroupAnswers({ group, left }: { group: Proposal[]; left: Set<number> }) {
+  const decide = useWrite('proposal.decide');
+  const nameOf = useNameOf();
+  const run = useAction();
+  const picked = group.filter((p) => !left.has(p.id));
+  const answer = (approve: boolean) =>
+    run.go(async () => {
+      for (const p of approve ? picked : group) {
+        try {
+          await decide.mutateAsync(
+            approve ? { proposal: p.id, decision: 'approve', subject: p.subject } : { proposal: p.id, decision: 'reject' },
+          );
+        } catch (e) {
+          toast(`Did not answer for ${nameOf(p.agent)}: ${sentence(classify(e)) || 'try again'}`, { tone: 'warning' });
+        }
+      }
+    });
+  return (
+    <>
+      <Button disabled={run.busy} onClick={() => void answer(false)}>
+        Deny all
+      </Button>
+      <Button variant="primary" icon={<Check />} busy={run.busy} disabled={!picked.length} onClick={() => void answer(true)}>
+        Allow {picked.length}
+      </Button>
+    </>
+  );
+}
+
+export function useLeftOut() {
+  const [left, setLeft] = useState<Set<number>>(() => new Set());
+  const toggle = (id: number) =>
+    setLeft((s) => {
+      const n = new Set(s);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
+  return { left, toggle };
+}

@@ -72,13 +72,22 @@ export function changeRows(diff: string, kind?: string): ChangeRow[] {
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
-    .map((l): ChangeRow => {
-      const change = /^(?<what>[a-z_ ]+):\s*(?<from>.+?)\s*->\s*(?<to>.+)$/i.exec(l)?.groups;
-      if (change) return { what: word(change.what ?? '', rules), from: yes(change.from ?? '', rules), to: yes(change.to ?? '', rules) };
-      const set = /^set (?<what>[a-z_ ]+?) of \S+ to (?<to>.+)$/i.exec(l)?.groups;
-      if (set) return { what: cap((set.what ?? '').replace(/_/g, ' ')), to: set.to ?? '' };
-      const key = /^(?<what>[a-z_]+):\s*(?<to>.+)$/i.exec(l)?.groups;
-      if (key && key.what !== 'run' && key.what !== 'cwd') return { what: word(key.what ?? '', rules), to: yes(key.to ?? '', rules) };
-      return { text: l };
-    });
+    .map((l) => thousands(row(l, rules)));
+}
+
+/** A setting kept in thousands (`context_k`) reads its values with the k: Context 700k -> 250k. */
+function thousands(r: ChangeRow): ChangeRow {
+  if (!('what' in r) || !/ k$/i.test(r.what)) return r;
+  const k = (v: string) => (/^\d+(\.\d+)?$/.test(v) ? `${v}k` : v);
+  return { what: r.what.replace(/ k$/i, ''), ...(r.from !== undefined ? { from: k(r.from) } : {}), to: k(r.to) };
+}
+
+function row(l: string, rules: boolean): ChangeRow {
+  const change = /^(?<what>[a-z_ ]+):\s*(?<from>.+?)\s*->\s*(?<to>.+)$/i.exec(l)?.groups;
+  if (change) return { what: word(change.what ?? '', rules), from: yes(change.from ?? '', rules), to: yes(change.to ?? '', rules) };
+  const set = /^set (?<what>[a-z_ ]+?) of \S+ to (?<to>.+)$/i.exec(l)?.groups;
+  if (set) return { what: cap((set.what ?? '').replace(/_/g, ' ')), to: set.to ?? '' };
+  const key = /^(?<what>[a-z_]+):\s*(?<to>.+)$/i.exec(l)?.groups;
+  if (key && key.what !== 'run' && key.what !== 'cwd') return { what: word(key.what ?? '', rules), to: yes(key.to ?? '', rules) };
+  return { text: l };
 }

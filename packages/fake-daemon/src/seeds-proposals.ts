@@ -141,6 +141,26 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     d.admin.handoffOwn.push('handline.auditor', 'handline.term-build');
   },
 
+  /** One settings change the architect asks of three agents with one why, and a fourth joining it after 8 s: one card, one answer. */
+  'proposal-group': (d) => {
+    const reason = 'Cost trial for one week: a fresh session at 250k.';
+    const ask = (id: number, agent: string, from: number) =>
+      d.script.proposals.raise({
+        id,
+        kind: 'settings',
+        agent,
+        title: `settings ${agent}`,
+        diff: `context_k: ${from} -> 250`,
+        asked: { sets: { context_k: '250' } },
+        requested_by: ARCH,
+        reason,
+      });
+    ask(921, 'handline.auditor', 700);
+    ask(922, 'handline.term-build', 500);
+    ask(923, 'handline.tools', 500);
+    setTimeout(() => ask(924, 'handline.new-builder', 500), 8000);
+  },
+
   /** Two more proposals: one applying, held for the agent's running turn, and one the founder asked for themself (`requested_by` human). */
   'proposal-held': (d) => {
     const book = d.script.proposals;

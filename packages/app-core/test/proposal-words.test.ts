@@ -68,3 +68,7 @@ test('a rules change names each rule as the workspace page does', () => {
   assert.deepEqual(changeRows('review_required: true', 'rules'), [{ what: 'Review required', to: 'Yes' }]);
   assert.deepEqual(changeRows('land_by: a -> b'), [{ what: 'Land by', from: 'a', to: 'b' }]);
 });
+
+test('a setting kept in thousands reads its values with the k', () => {
+  assert.deepEqual(changeRows('context_k: 700 -> 250'), [{ what: 'Context', from: '700k', to: '250k' }]);
+});
