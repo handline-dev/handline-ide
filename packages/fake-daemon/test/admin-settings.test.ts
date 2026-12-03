@@ -55,6 +55,7 @@ const KEYS = [
   'default_effort_claude',
   'default_model_codex',
   'default_effort_codex',
+  'undo_s',
 ];
 
 test('settings.get serves every SettingsValues key, a load limit reads back, and null restores the default', async () => {
@@ -83,6 +84,14 @@ test('settings.get serves every SettingsValues key, a load limit reads back, and
     client.call('settings.set', { changes: { keep_awake: 'always' as never }, request_id: 'l1-d' }),
     (e: RpcError) => e.code === 'bad_request',
   );
+  // undo seconds: 5 until set, 0 to 30
+  assert.equal(first.values.undo_s, 5);
+  await assert.rejects(
+    client.call('settings.set', { changes: { undo_s: 31 }, request_id: 'l1-h' }),
+    (e: RpcError) => e.code === 'bad_request',
+  );
+  await client.call('settings.set', { changes: { undo_s: 0 }, request_id: 'l1-i' });
+  assert.equal((await client.call('settings.get', {})).values.undo_s, 0);
   await client.call('settings.set', { changes: { keep_awake: 'working' }, request_id: 'l1-e' });
   const awake = (await client.call('settings.get', {})).values;
   assert.deepEqual([awake.keep_awake], ['working']);

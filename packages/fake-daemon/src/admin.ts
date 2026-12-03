@@ -418,6 +418,8 @@ export class FakeAdmin {
       }
       if (key === 'park_timeout_s' && value !== null && (!Number.isInteger(value) || (value as number) < 0))
         throw badRequest('park_timeout_s is a whole number of seconds, 0 for never', 'park_timeout_s');
+      if (key === 'undo_s' && value !== null && (!Number.isInteger(value) || (value as number) < 0 || (value as number) > 30))
+        throw badRequest('undo_s is a whole number of seconds from 0 to 30', 'undo_s');
       if (key === 'keep_awake' && value !== null && !['off', 'on', 'working'].includes(value as string))
         throw badRequest('keep_awake is off, on or working', 'keep_awake');
       if (key === 'reap_orphans' && value !== null && !['dry', 'on', 'off'].includes(value as string))

@@ -57,6 +57,7 @@ export const DEFAULTS: Settings['values'] = {
   default_effort_claude: 'medium',
   default_model_codex: '',
   default_effort_codex: 'medium',
+  undo_s: 5,
 };
 /** The efforts a model takes. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
