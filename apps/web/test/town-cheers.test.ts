@@ -5,19 +5,19 @@ import { LOOKS, lookNow, pickLook } from '#src/town/look.ts';
 describe('a finished task', () => {
   const now = Date.parse('2030-05-06T15:00:00Z');
   const ago = (s: number) => new Date(now - s * 1000).toISOString();
-  const task = (state: string, done: string | null, to = 'web') => ({ to, state, done });
+  const task = (state: string, doneAgo: number | null, to = 'web') => ({ to, state, done: doneAgo === null ? null : ago(doneAgo) });
 
   it('is cheered for when it was just done by an agent', () => {
-    expect(finishedWork(task('done', ago(2)), now, now - 10_000)).toBe(true);
+    expect(finishedWork(task('done', 2), now, now - 10_000)).toBe(true);
   });
   it('is not when it is not done, has nobody, or was done a while ago or before the screen opened', () => {
-    expect(finishedWork(task('doing', ago(2)), now)).toBe(false);
+    expect(finishedWork(task('doing', 2), now)).toBe(false);
     expect(finishedWork(task('done', null), now)).toBe(false);
-    expect(finishedWork(task('done', ago(2), ''), now)).toBe(false);
-    expect(finishedWork(task('done', ago(61)), now)).toBe(false);
-    expect(finishedWork(task('done', ago(30)), now, now - 10_000)).toBe(false);
+    expect(finishedWork(task('done', 2, ''), now)).toBe(false);
+    expect(finishedWork(task('done', 61), now)).toBe(false);
+    expect(finishedWork(task('done', 30), now, now - 10_000)).toBe(false);
     // The daemon's clock a little behind this screen's.
-    expect(finishedWork(task('done', ago(13)), now, now - 10_000)).toBe(true);
+    expect(finishedWork(task('done', 13), now, now - 10_000)).toBe(true);
   });
 });
 

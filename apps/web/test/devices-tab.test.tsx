@@ -94,7 +94,8 @@ describe('Devices', () => {
     expect(document.querySelector('[role="note"]')).toBeNull();
     aside.now = { name: 'studio', since: '2026-11-21T11:23:00Z', master: 'mini', key: 'n@1' };
     await act(async () => root.unmount()); // a fresh page: the note is read as it opens
-    root = createRoot(document.body.appendChild(document.createElement('div')));
+    const host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
     await act(async () => root.render(<DevicesTab />));
     expect(document.querySelector('[role="note"]')?.textContent).toMatch(
       /^studio was the master until .+\. Its board was set aside; the board is now on mini\.$/,

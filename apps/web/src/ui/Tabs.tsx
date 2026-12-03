@@ -8,6 +8,8 @@ import { useSpringOpen } from '#src/ui/springOpen.ts';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
 import { ContextMenu, Menu, MenuItem, MenuSeparator, SubMenu } from '#src/ui/Menu.tsx';
 
+const paneOf = (e: Parameters<typeof howOf>[0]) => inPane(howOf(e));
+
 /** `closable: false` pins a tab: no close button, and onClose is never called for it. `dot`: what marks it right of its label. */
 /** `label`: what the tab shows when it is not its plain `title` (a joined cluster's tab, named with that cluster's names). */
 export type TabItem = { id: string; title: string; label?: ReactNode; closable?: boolean; icon?: ReactNode; dot?: ReactNode };
@@ -225,13 +227,13 @@ export function TabBar({
             k.agents ? (
               <SubMenu key={k.kind} icon={k.icon} label={k.label}>
                 {k.agents.map((a) => (
-                  <MenuItem key={a.key} onClick={(e) => onAdd(k.kind, inPane(howOf(e)), a.key)}>
+                  <MenuItem key={a.key} onClick={(e) => onAdd(k.kind, paneOf(e), a.key)}>
                     {a.label}
                   </MenuItem>
                 ))}
               </SubMenu>
             ) : (
-              <MenuItem key={k.kind} icon={k.icon} onClick={(e) => onAdd(k.kind, inPane(howOf(e)))}>
+              <MenuItem key={k.kind} icon={k.icon} onClick={(e) => onAdd(k.kind, paneOf(e))}>
                 <span className="flex items-center justify-between gap-4">
                   {k.label}
                   {k.hint && <span className="text-muted">{k.hint}</span>}

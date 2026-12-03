@@ -33,6 +33,7 @@ export function NumberStepper({
     setSent(null);
   }
   const shown = sent ?? value;
+  const width = Math.max(2, String(max).length);
   const go = (n: number) => {
     const next = Math.min(max, Math.max(min, n));
     setTyped(null);
@@ -66,7 +67,7 @@ export function NumberStepper({
         disabled={disabled}
         value={typed ?? word}
         onFocus={(e) => e.currentTarget.select()}
-        onChange={(e) => setTyped(e.target.value.replace(/\D/g, '').slice(0, Math.max(2, String(max).length)))}
+        onChange={(e) => setTyped(e.target.value.replace(/\D/g, '').slice(0, width))}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();

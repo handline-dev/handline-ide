@@ -73,12 +73,12 @@ describe('useOpenable', () => {
 
   it('Option+Enter opens beside, Cmd+Enter a new tab; plain Enter is a button’s own click, but opens a div', () => {
     const { out, opened } = mount(() => useOpenable('diff'));
-    const key = (target: Element, over: Partial<KeyboardEvent> = {}) =>
-      ({ key: 'Enter', currentTarget: target, preventDefault() {}, ...over }) as unknown as KeyboardEvent;
-    out.current.onKeyDown(key(document.createElement('button'), { altKey: true }));
-    out.current.onKeyDown(key(document.createElement('button'), { metaKey: true }));
-    out.current.onKeyDown(key(document.createElement('button')));
-    out.current.onKeyDown(key(document.createElement('div')));
+    const key = (tag: string, over: Partial<KeyboardEvent> = {}) =>
+      ({ key: 'Enter', currentTarget: document.createElement(tag), preventDefault() {}, ...over }) as unknown as KeyboardEvent;
+    out.current.onKeyDown(key('button', { altKey: true }));
+    out.current.onKeyDown(key('button', { metaKey: true }));
+    out.current.onKeyDown(key('button'));
+    out.current.onKeyDown(key('div'));
     expect(opened).toEqual([
       ['diff', 'side'],
       ['diff', 'here'],

@@ -72,7 +72,8 @@ export class FakeAgentContext {
       const why = typeof s === 'string' ? textRefusal(k, s) : `${k} is the whole new text, not empty`;
       if (why) throw invalidParams(why, k);
     }
-    const changed = this.keep(agent, Object.fromEntries(given.map((k) => [k, p[k] as string])), actor.name);
+    const texts = Object.fromEntries(given.map((k) => [k, p[k] as string]));
+    const changed = this.keep(agent, texts, actor.name);
     if (!changed.length) return ok(`${agent}'s text is that already`);
     return ok(`${agent}: ${changed.join(' and ')} replaced; applies when it next starts fresh`);
   }

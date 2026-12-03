@@ -130,7 +130,8 @@ export class FakeTasks extends TaskReviews {
       blockers: typeof p.blocked_by === 'number' ? [{ task: this.find(p.blocked_by).id, reason: '', at: this.now() }] : [],
     });
     this.find(id).history![0]!.by = person;
-    this.emit(this.view(this.find(id)));
+    const made = this.find(id);
+    this.emit(this.view(made));
     return id;
   }
 

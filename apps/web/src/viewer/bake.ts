@@ -17,10 +17,8 @@ export async function bake(source: Blob | HTMLImageElement, marks: readonly Mark
   g.drawImage(img, 0, 0);
   if (marks.length) {
     const src = g.getImageData(0, 0, w, h);
-    const out = exportAnnotated(
-      { width: w, height: h, data: src.data },
-      marksToShapes(marks, Math.max(3, Math.round(w / 250)), { skip: from }),
-    );
+    const stroke = Math.max(3, Math.round(w / 250));
+    const out = exportAnnotated({ width: w, height: h, data: src.data }, marksToShapes(marks, stroke, { skip: from }));
     g.putImageData(new ImageData(out.data as Uint8ClampedArray<ArrayBuffer>, out.width, out.height), 0, 0);
   }
   if (!(img instanceof HTMLImageElement)) img.close();

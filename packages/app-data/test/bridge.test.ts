@@ -28,6 +28,7 @@ const ev = (type: string, data: object, over: Partial<WireEvent> = {}): WireEven
     ...over,
   } as WireEvent;
 };
+const apply = (type: string, data: object, over: Partial<WireEvent> = {}) => applyEvent(c, ev(type, data, over));
 const agent = (name: string, state = 'idle') => ({
   key: name,
   name,
@@ -46,7 +47,7 @@ describe('agents', () => {
     qc.setQueryData(qk.agent(D, 'a'), { ...agent('a'), session_open: false });
   });
   it('agent.changed replaces the row in the list and patches the detail when it is cached', () => {
-    applyEvent(c, ev('agent.changed', agent('a', 'working')));
+    apply('agent.changed', agent('a', 'working'));
     expect(qc.getQueryData<{ agents: { name: string; state: string }[] }>(qk.agents(D))!.agents.map((x) => x.state)).toEqual([
       'working',
       'idle',
@@ -57,11 +58,11 @@ describe('agents', () => {
     });
   });
   it('agent.changed also reads an open detail again, since the row lacks the terminal and who may type', () => {
-    applyEvent(c, ev('agent.changed', agent('a', 'working')));
+    apply('agent.changed', agent('a', 'working'));
     expect(stale(qk.agent(D, 'a'))).toBe(true);
   });
   it('agent.changed adds an agent the list did not have, and leaves an uncached detail uncached', () => {
-    applyEvent(c, ev('agent.changed', agent('c')));
+    apply('agent.changed', agent('c'));
     expect(qc.getQueryData<{ agents: unknown[] }>(qk.agents(D))!.agents).toHaveLength(3);
     expect(qc.getQueryData(qk.agent(D, 'c'))).toBeUndefined();
   });
@@ -71,12 +72,12 @@ describe('agents', () => {
     expect(stale(qk.agents(D))).toBe(true);
   });
   it('agent.removed leaves the list and drops the detail', () => {
-    applyEvent(c, ev('agent.removed', { key: 'a' }, { agent: 'a' }));
+    apply('agent.removed', { key: 'a' }, { agent: 'a' });
     expect(qc.getQueryData<{ agents: { key: string }[] }>(qk.agents(D))!.agents.map((x) => x.key)).toEqual(['b']);
     expect(qc.getQueryData(qk.agent(D, 'a'))).toBeUndefined();
   });
   it("agent.control reads that agent's detail again", () => {
-    applyEvent(c, ev('agent.control', {}, { agent: 'a' }));
+    apply('agent.control', {}, { agent: 'a' });
     expect(stale(qk.agent(D, 'a'))).toBe(true);
   });
 });
@@ -92,44 +93,44 @@ describe('tasks and inbox', () => {
     qc.setQueryData(open, { items: [task(9), task(7)], more: false });
     qc.setQueryData(all, { items: [task(9), task(7), task(3, 'done')], more: false });
     qc.setQueryData(doing, { items: [], more: false });
-    applyEvent(c, ev('task.changed', task(7, 'doing'), { topic: 'tasks' }));
+    apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
     expect(qc.getQueryData(qk.task(D, 7))).toMatchObject({ state: 'doing', body: 'b' });
     expect(ids(doing)).toEqual([7]);
     expect(qc.getQueryData<{ items: { state: string }[] }>(open)!.items[1]!.state).toBe('doing');
-    applyEvent(c, ev('task.changed', task(7, 'done'), { topic: 'tasks' }));
+    apply('task.changed', task(7, 'done'), { topic: 'tasks' });
     expect(ids(open)).toEqual([9]); // closed: out of the open list
     expect(ids(doing)).toEqual([]);
     expect(ids(all)).toEqual([9, 7, 3]);
-    applyEvent(c, ev('task.changed', task(12), { topic: 'tasks' }));
+    apply('task.changed', task(12), { topic: 'tasks' });
     expect(ids(open)).toEqual([12, 9]);
     for (const k of [open, all, doing]) expect(stale(k)).toBe(false);
   });
   it('a list read by number keeps its task when it closes, and takes in no other', () => {
     const some = [...qk.tasks(D), { ids: [7] }];
     qc.setQueryData(some, { items: [task(7)], more: false });
-    applyEvent(c, ev('task.changed', task(7, 'done'), { topic: 'tasks' }));
+    apply('task.changed', task(7, 'done'), { topic: 'tasks' });
     expect(qc.getQueryData<{ items: { state: string }[] }>(some)!.items.map((t) => t.state)).toEqual(['done']);
-    applyEvent(c, ev('task.changed', task(12), { topic: 'tasks' }));
+    apply('task.changed', task(12), { topic: 'tasks' });
     expect(ids(some)).toEqual([7]);
   });
   it("task.changed reads that task's detail again, for a body the row does not carry, and only that task's", () => {
     qc.setQueryData(qk.task(D, 7), { ...task(7), body: 'old' });
     qc.setQueryData(qk.task(D, 8), { ...task(8), body: 'b' });
-    applyEvent(c, ev('task.changed', task(7), { topic: 'tasks' }));
+    apply('task.changed', task(7), { topic: 'tasks' });
     expect(stale(qk.task(D, 7))).toBe(true);
     expect(stale(qk.task(D, 8))).toBe(false);
   });
   it("a proposal asked on a task reads that task's detail again, and only that task's", () => {
     qc.setQueryData(qk.task(D, 7), task(7));
     qc.setQueryData(qk.task(D, 8), task(8));
-    applyEvent(c, ev('proposal.settled', { proposal: { id: 'a', kind: 'run', task: 7 } }, { topic: 'proposals' }));
+    apply('proposal.settled', { proposal: { id: 'a', kind: 'run', task: 7 } }, { topic: 'proposals' });
     expect(stale(qk.task(D, 7))).toBe(true);
     expect(stale(qk.task(D, 8))).toBe(false);
   });
   it("task.changed reads that task's history again, and only that task's", () => {
     qc.setQueryData(qk.taskHistory(D, 7), { task: 7, rows: [] });
     qc.setQueryData(qk.taskHistory(D, 8), { task: 8, rows: [] });
-    applyEvent(c, ev('task.changed', task(7, 'doing'), { topic: 'tasks' }));
+    apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
     expect(stale(qk.taskHistory(D, 7))).toBe(true);
     expect(stale(qk.taskHistory(D, 8))).toBe(false);
   });
@@ -138,7 +139,7 @@ describe('tasks and inbox', () => {
     const one = keyOf(D, 'task.changes', { task: 7, commit: 'abc1' });
     const other = keyOf(D, 'task.changes', { task: 8 });
     for (const k of [all, one, other]) qc.setQueryData(k, { task: 0, commits: [], files: [], diff: '' });
-    applyEvent(c, ev('task.changed', task(7, 'doing'), { topic: 'tasks' }));
+    apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
     expect([all, one, other].map(stale)).toEqual([true, true, false]);
   });
   it("a task or comment write reads the task's history again once it settles", () => {
@@ -159,7 +160,7 @@ describe('tasks and inbox', () => {
     const under = [...qk.tasks(D), { under: 4 }];
     qc.setQueryData(page, { items: [task(9), task(7)], more: true });
     qc.setQueryData(under, { items: [task(5)], more: false });
-    applyEvent(c, ev('task.changed', task(2), { topic: 'tasks' }));
+    apply('task.changed', task(2), { topic: 'tasks' });
     expect(ids(page)).toEqual([9, 7]);
     expect(stale(under)).toBe(true);
   });
@@ -167,7 +168,7 @@ describe('tasks and inbox', () => {
   it('inbox.added puts the item first in the unfiltered list and reads a filtered list again', () => {
     qc.setQueryData(qk.inbox(D), { items: [item(1)], more: false });
     qc.setQueryData(qk.inbox(D, { unread: true }), { items: [], more: false });
-    applyEvent(c, ev('inbox.added', item(2), { topic: 'inbox' }));
+    apply('inbox.added', item(2), { topic: 'inbox' });
     expect(qc.getQueryData<{ items: { id: number }[] }>(qk.inbox(D))!.items.map((i) => i.id)).toEqual([2, 1]);
     expect(stale(qk.inbox(D, { unread: true }))).toBe(true);
     expect(stale(qk.inbox(D))).toBe(false);
@@ -175,18 +176,18 @@ describe('tasks and inbox', () => {
   it('an inbox event leaves the agent list alone: agent.changed brings founder_unread and last_to_founder with the row', () => {
     qc.setQueryData(qk.agents(D), { agents: [] });
     qc.setQueryData(qk.resource(D, 'requests.pending'), { items: [] });
-    applyEvent(c, ev('inbox.changed', item(1), { topic: 'inbox' }));
+    apply('inbox.changed', item(1), { topic: 'inbox' });
     expect(stale(qk.agents(D))).toBe(false);
     expect(stale(qk.resource(D, 'requests.pending'))).toBe(true);
   });
   it('task.changed reads Requests again, since a task read or commented changes which rows are new', () => {
     qc.setQueryData(qk.resource(D, 'requests.view'), { turn: [] });
-    applyEvent(c, ev('task.changed', task(7, 'doing'), { topic: 'tasks' }));
+    apply('task.changed', task(7, 'doing'), { topic: 'tasks' });
     expect(stale(qk.resource(D, 'requests.view'))).toBe(true);
   });
   it('inbox.changed replaces the item in place', () => {
     qc.setQueryData(qk.inbox(D), { items: [item(1), item(2)], more: false });
-    applyEvent(c, ev('inbox.changed', { ...item(1), read: true }, { topic: 'inbox' }));
+    apply('inbox.changed', { ...item(1), read: true }, { topic: 'inbox' });
     expect(qc.getQueryData<{ items: { id: number; read: boolean }[] }>(qk.inbox(D))!.items.map((i) => [i.id, i.read])).toEqual([
       [1, true],
       [2, false],
@@ -197,39 +198,39 @@ describe('tasks and inbox', () => {
 describe('accounts, status, operations, devices, prompts', () => {
   it('account.changed replaces the account', () => {
     qc.setQueryData(qk.accounts(D), { accounts: [{ name: 'x', label: 'old' }] });
-    applyEvent(c, ev('account.changed', { name: 'x', label: 'new' }, { topic: 'accounts' }));
+    apply('account.changed', { name: 'x', label: 'new' }, { topic: 'accounts' });
     expect(qc.getQueryData<{ accounts: object[] }>(qk.accounts(D))!.accounts).toMatchObject([{ name: 'x', label: 'new' }]);
   });
   it('account.changed reads the accounts again when the login moved, so the email the login recorded shows', () => {
     qc.setQueryData(qk.accounts(D), { accounts: [{ name: 'x', login_state: 'needs_login', email: null }] });
-    applyEvent(c, ev('account.changed', { name: 'x', login_state: 'needs_login', label: 'l' }, { topic: 'accounts' }));
+    apply('account.changed', { name: 'x', login_state: 'needs_login', label: 'l' }, { topic: 'accounts' });
     expect(stale(qk.accounts(D))).toBe(false);
-    applyEvent(c, ev('account.changed', { name: 'x', login_state: 'ok' }, { topic: 'accounts' }));
+    apply('account.changed', { name: 'x', login_state: 'ok' }, { topic: 'accounts' });
     expect(stale(qk.accounts(D))).toBe(true);
   });
   it('status.changed sets the status', () => {
-    applyEvent(c, ev('status.changed', { alive: true }, { topic: 'status' }));
+    apply('status.changed', { alive: true }, { topic: 'status' });
     expect(qc.getQueryData(qk.status(D))).toMatchObject({ alive: true });
   });
   it('operation.progress sets that operation', () => {
-    applyEvent(c, ev('operation.progress', { id: 'op1', state: 'running' }, { topic: 'operations' }));
+    apply('operation.progress', { id: 'op1', state: 'running' }, { topic: 'operations' });
     expect(qc.getQueryData(qk.operation(D, 'op1'))).toMatchObject({ id: 'op1', state: 'running' });
   });
   it("prompt_asked reads the agent's prompts and detail again", () => {
     qc.setQueryData(qk.prompts(D, 'a'), { prompts: [] });
     qc.setQueryData(qk.agent(D, 'a'), agent('a'));
-    applyEvent(c, ev('prompt_asked', { agent: 'a' }, { topic: 'notifications', agent: 'a' }));
+    apply('prompt_asked', { agent: 'a' }, { topic: 'notifications', agent: 'a' });
     expect(stale(qk.prompts(D, 'a'))).toBe(true);
     expect(stale(qk.agent(D, 'a'))).toBe(true);
   });
   it('a pairing or a revoke reads the device list again', () => {
     qc.setQueryData(['d', D, 'devices'], { devices: [] });
-    applyEvent(c, ev('device.paired', {}, { topic: 'devices' }));
+    apply('device.paired', {}, { topic: 'devices' });
     expect(stale(['d', D, 'devices'])).toBe(true);
   });
   it('task_done, stall and account_out change no cache (the shell toasts them)', () => {
     qc.setQueryData(qk.agents(D), { agents: [] });
-    for (const t of ['task_done', 'stall', 'account_out']) applyEvent(c, ev(t, {}, { topic: 'notifications' }));
+    for (const t of ['task_done', 'stall', 'account_out']) apply(t, {}, { topic: 'notifications' });
     expect(qc.getQueryData(qk.agents(D))).toEqual({ agents: [] });
     expect(stale(qk.agents(D))).toBe(false);
   });
@@ -250,14 +251,14 @@ describe('gap and reconnect', () => {
 describe('an event the read already holds', () => {
   it('is left out of an entry read at or past its cursor, and applied to one read before it', () => {
     qc.setQueryData(qk.agents(D), { agents: [agent('a')], cursor: 10 });
-    applyEvent(c, ev('agent.changed', agent('a', 'working'), { cursor: 10 }));
+    apply('agent.changed', agent('a', 'working'), { cursor: 10 });
     expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0]!.state).toBe('idle');
-    applyEvent(c, ev('agent.changed', agent('a', 'working'), { cursor: 11 }));
+    apply('agent.changed', agent('a', 'working'), { cursor: 11 });
     expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0]!.state).toBe('working');
   });
   it('leaves a status the read already answered', () => {
     qc.setQueryData(qk.status(D), { alive: true, cursor: 20 });
-    applyEvent(c, ev('status.changed', { alive: false }, { topic: 'status', cursor: 19 }));
+    apply('status.changed', { alive: false }, { topic: 'status', cursor: 19 });
     expect(qc.getQueryData<{ alive: boolean }>(qk.status(D))!.alive).toBe(true);
   });
 });
@@ -283,8 +284,10 @@ describe('the bridge', () => {
   it('applies events together in a microtask, in the order they came', async () => {
     qc.setQueryData(qk.agents(D), { agents: [agent('a')] });
     const bridge = createBridge(qc, D, () => 'me');
-    bridge.push(ev('agent.changed', agent('a', 'one')));
-    bridge.push(ev('agent.changed', agent('a', 'two')));
+    const one = agent('a', 'one');
+    const two = agent('a', 'two');
+    bridge.push(ev('agent.changed', one));
+    bridge.push(ev('agent.changed', two));
     expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0]!.state).toBe('idle');
     await Promise.resolve();
     expect(qc.getQueryData<{ agents: { state: string }[] }>(qk.agents(D))!.agents[0]!.state).toBe('two');

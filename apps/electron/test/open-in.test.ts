@@ -8,7 +8,8 @@ import { isAttach, OpenIn, quote, type OpenInDeps } from '#src/open-in.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';
 const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hl-openin-')));
+const made = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-openin-'));
+const root = fs.realpathSync(made);
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 const wt = path.join(root, '-wt'); // a leading dash: it must come after `--`
 const file = path.join(root, 'file.txt');

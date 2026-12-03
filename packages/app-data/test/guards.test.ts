@@ -5,13 +5,12 @@ import { NOT_FROM_UI, NOT_QUERIES, PAIRING, reads, writes, keyOf } from '#src/in
 
 const repo = path.resolve(import.meta.dirname, '../../..');
 const specDir = path.join(repo, 'contract/spec'); // one file per method group
+const readSpec = (f: string) => fs.readFileSync(path.join(specDir, f), 'utf8');
 const protocol = {
   methods: fs
     .readdirSync(specDir)
     .filter((f) => f.endsWith('.json'))
-    .flatMap(
-      (f) => (JSON.parse(fs.readFileSync(path.join(specDir, f), 'utf8')) as { methods: { name: string; 'x-write': boolean }[] }).methods,
-    ),
+    .flatMap((f) => (JSON.parse(readSpec(f)) as { methods: { name: string; 'x-write': boolean }[] }).methods),
 };
 const methods = (write: boolean) => protocol.methods.filter((m) => m['x-write'] === write).map((m) => m.name);
 

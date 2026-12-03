@@ -6,7 +6,11 @@ import test, { after } from 'node:test';
 import { readFrame, readRoute, restorable, writeFrame, writeRoute, type Frame } from '#src/window-state.ts';
 
 const made: string[] = [];
-const dir = () => (made.push(fs.mkdtempSync(path.join(os.tmpdir(), 'hl-ws-'))), made.at(-1)!);
+const dir = () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-ws-'));
+  made.push(d);
+  return d;
+};
 after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 const frame = (o: Partial<Frame> = {}): Frame => ({ x: 100, y: 80, width: 1280, height: 860, maximized: false, fullScreen: false, ...o });
 const main = { x: 0, y: 0, width: 1920, height: 1080 };

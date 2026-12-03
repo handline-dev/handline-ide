@@ -8,14 +8,19 @@ const task = (review: object, ...timeline: object[]) =>
 
 test('verdictOf: the answer to the newest Ready, at the time its turn came off', () => {
   const at = '2026-01-01T10:05:00Z';
-  assert.deepEqual(verdictOf(task({ ok: true }, pop('2026-01-01T09:00:00Z'), pop(at)), 'human'), { ok: true, at });
-  assert.deepEqual(verdictOf(task({ redo: 1 }, pop(at)), 'human'), { ok: false, at });
+  const earlier = pop('2026-01-01T09:00:00Z');
+  const last = pop(at);
+  assert.deepEqual(verdictOf(task({ ok: true }, earlier, last), 'human'), { ok: true, at });
+  assert.deepEqual(verdictOf(task({ redo: 1 }, last), 'human'), { ok: false, at });
 });
 
 test('verdictOf: none while it waits, for an automatic OK, or with no turn of the person given back since', () => {
   const at = '2026-01-01T10:05:00Z';
-  assert.equal(verdictOf(task({ ready: true, redo: 1 }, pop(at)), 'human'), null);
-  assert.equal(verdictOf(task({ ok: true, auto: true }, pop(at)), 'human'), null);
-  assert.equal(verdictOf(task({}, pop(at)), 'human'), null);
-  assert.equal(verdictOf(task({ redo: 1 }, pop('2026-01-01T09:00:00Z'), pop(at, 'ui → architect')), 'human'), null);
+  const earlier = pop('2026-01-01T09:00:00Z');
+  const last = pop(at);
+  const other = pop(at, 'ui → architect');
+  assert.equal(verdictOf(task({ ready: true, redo: 1 }, last), 'human'), null);
+  assert.equal(verdictOf(task({ ok: true, auto: true }, last), 'human'), null);
+  assert.equal(verdictOf(task({}, last), 'human'), null);
+  assert.equal(verdictOf(task({ redo: 1 }, earlier, other), 'human'), null);
 });

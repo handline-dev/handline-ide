@@ -42,7 +42,8 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
   const view = chatView(source, agent, { asked: runs, steps: true });
   const { entries, bash } = foldBash(view.entries);
-  const tasked = onePerTask(taskRuns(foldTurns(entries.map(askAsStep)), agent, me, nameOf, live));
+  const turns = foldTurns(entries.map(askAsStep));
+  const tasked = onePerTask(taskRuns(turns, agent, me, nameOf, live));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
   const inside = (r: (typeof tasked)[number]) =>
     foldsInRun(r) || (!('events' in r) && r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move');

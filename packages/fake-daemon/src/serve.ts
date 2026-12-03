@@ -40,7 +40,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.argv.includes('--network-socket')) serveSocket(daemon, arg('network-socket', ''), { network: true });
   // --phone serves the WebSocket as the paired-device listener and prints a dev pairing link (`xcrun simctl openurl booted <link>`).
   const phone = process.argv.includes('--phone');
-  serveWs(daemon, Number(arg('ws', '7777')), { host: arg('host', '127.0.0.1'), network: phone });
+  const port = Number(arg('ws', '7777'));
+  serveWs(daemon, port, { host: arg('host', '127.0.0.1'), network: phone });
   if (phone)
     console.log(
       `pair a dev build: handline://pair?${new URLSearchParams({ host: `${arg('host', '127.0.0.1')}:${arg('ws', '7777')}`, code: daemon.issueCode(), plain: '1' })}`,

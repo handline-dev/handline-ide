@@ -113,7 +113,8 @@ export function FloatWindow({
               // Never past the docks or the town's edge: the pointer alone goes on to a dock's edge.
               if (at) {
                 const { lo, hi } = bounds();
-                dx.set(Math.max(lo - left(), Math.min(hi - fw() - left(), at.x)));
+                const x = Math.max(lo - left(), Math.min(hi - fw() - left(), at.x));
+                dx.set(x);
               }
             },
           };

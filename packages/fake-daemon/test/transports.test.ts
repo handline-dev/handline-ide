@@ -61,8 +61,9 @@ test('a request split over several WebSocket frames (a browser does it for a lar
     return Buffer.concat([Buffer.from([first, 0x80 | body.length, 0, 0, 0, 0]), body]); // a zero mask leaves the bytes as they are
   };
   const cut = Math.floor(text.length / 2);
-  sock.write(maskedFrame(0x01, text.slice(0, cut))); // text frame, not final
-  sock.write(maskedFrame(0x80, text.slice(cut))); // continuation, final
+  const [head, tail] = [text.slice(0, cut), text.slice(cut)];
+  sock.write(maskedFrame(0x01, head)); // text frame, not final
+  sock.write(maskedFrame(0x80, tail)); // continuation, final
   await until(() => got.includes('"id":1'), 'the reply to the whole request');
   sock.destroy();
   daemon.stop();

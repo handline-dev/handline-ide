@@ -66,7 +66,8 @@ if (carried) process.env.HANDLINE_HANDLINED ??= carried.handlined;
 /** Whether the person chose the addresses devices connect on (network_addresses in the home's config.yaml): the daemon then serves them itself. */
 function chosenAddresses(): boolean {
   try {
-    return addressesChosen(fs.readFileSync(path.join(home, 'config.yaml'), 'utf8'));
+    const config = fs.readFileSync(path.join(home, 'config.yaml'), 'utf8');
+    return addressesChosen(config);
   } catch {
     return false;
   }

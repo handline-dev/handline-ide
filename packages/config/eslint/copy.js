@@ -27,6 +27,11 @@ export function shownStrings(node) {
 
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
+const savedBaseline = () => {
+  const text = readFileSync(path.join(import.meta.dirname, 'copy-baseline.json'), 'utf8');
+  return JSON.parse(text);
+};
+
 export const copyRule = {
   meta: {
     type: 'problem',
@@ -38,7 +43,7 @@ export const copyRule = {
   },
   create(context) {
     const rel = path.relative(repo, context.filename).split(path.sep).join('/');
-    const baseline = context.options[0]?.baseline ?? JSON.parse(readFileSync(path.join(import.meta.dirname, 'copy-baseline.json'), 'utf8'));
+    const baseline = context.options[0]?.baseline ?? savedBaseline();
     const left = new Map();
     for (const s of baseline[rel] ?? []) left.set(s, (left.get(s) ?? 0) + 1);
     const check = (node) => {

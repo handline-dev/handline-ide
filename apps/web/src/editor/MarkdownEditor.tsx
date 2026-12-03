@@ -179,13 +179,10 @@ export function MarkdownEditor({
           if (gone) return;
           const now = view.current!;
           // Our own updates coming back confirm them (collab knows them by client id).
-          if (getSyncedVersion(now.state) === version)
-            now.dispatch(
-              receiveUpdates(
-                now.state,
-                out.map((u) => ({ ...u, clientID: ME })),
-              ),
-            );
+          if (getSyncedVersion(now.state) === version) {
+            const mine = out.map((u) => ({ ...u, clientID: ME }));
+            now.dispatch(receiveUpdates(now.state, mine));
+          }
           synced = text;
           etag = r.etag;
           say(sendableUpdates(now.state).length ? 'editing' : 'saved');

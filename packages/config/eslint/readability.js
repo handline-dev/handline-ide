@@ -2,6 +2,10 @@
 // assert.equal(x, true) states an expected value, not a flag, so it passes.
 const CALL = ":matches(CallExpression, NewExpression)[arguments.length>1]:not([callee.object.name='assert'])";
 
+// A call with no arguments reads as a value; a test's expect/assert wraps the value it checks, and a Math clamp reads as one idiom: neither counts as a level.
+const NEST_OUTER =
+  "CallExpression:not([callee.name='expect']):not([callee.object.name=/^(assert|Math)$/]):not([callee.object.callee.name='expect'])";
+
 export const READABILITY = [
   {
     selector: `${CALL} > Literal[raw=/^(true|false)$/]`,
@@ -10,5 +14,9 @@ export const READABILITY = [
   {
     selector: 'CallExpression > CallExpression.arguments:matches([callee.name=/^use[A-Z]/], [callee.property.name=/^use[A-Z]/])',
     message: 'Call a hook on its own line: put its result in a named const first.',
+  },
+  {
+    selector: `${NEST_OUTER} > CallExpression.arguments > CallExpression.arguments[arguments.length>0]`,
+    message: 'Calls nest at most two deep: name the middle value.',
   },
 ];

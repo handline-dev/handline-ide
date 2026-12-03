@@ -92,7 +92,8 @@ export function coreCall(
           .filter(([, m]) => mayCall(c.role, m.role))
           .map(([n]) => n),
       };
-    case 'daemon.status':
+    case 'daemon.status': {
+      const missing = missingTools(d);
       return statusReply(
         d.sessions,
         d.inbox.unread(),
@@ -100,9 +101,10 @@ export function coreCall(
         d.admin.machineNeeds,
         d.admin.keepAwake(),
         d.admin.paused,
-        withInstall(d, missingTools(d)),
+        withInstall(d, missing),
         withInstall(d, d.admin.vendors),
       );
+    }
     case 'load.get':
       return loadReply(d.sessions, d.iso(), p);
     case 'agents.list':

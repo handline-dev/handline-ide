@@ -57,10 +57,12 @@ export function pinnedWebSocketTransport(url: string, fingerprint: string): Prom
         onmessage: null,
         onclose: null,
         send: (m) => {
-          sock.write(maskedFrame(1, Buffer.from(m)));
+          const frame = maskedFrame(1, Buffer.from(m));
+          sock.write(frame);
         },
         close: () => {
-          sock.end(maskedFrame(8, Buffer.alloc(0)));
+          const frame = maskedFrame(8, Buffer.alloc(0));
+          sock.end(frame);
         },
       };
       sock.on('data', (d: Buffer) => {

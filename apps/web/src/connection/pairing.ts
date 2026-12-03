@@ -36,7 +36,8 @@ const heldBy = (store: KV | null, master: string | null): Held | null => {
 };
 /** What the cluster holds for `url`, only while its last door list names `url`: a door it dropped gets nothing. */
 const clusterOf = (store: KV | null, url: string): Held | null => {
-  const h = heldBy(store, read(store, doorKey(url)));
+  const door = read(store, doorKey(url));
+  const h = heldBy(store, door);
   return h?.doors.includes(url) ? h : null;
 };
 

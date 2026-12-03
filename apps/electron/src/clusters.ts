@@ -239,7 +239,8 @@ export class Clusters {
   appUpdate(): AppUpdate | null {
     const asked = [...this.live.values()].flatMap((l) => {
       try {
-        const u = JSON.parse(fs.readFileSync(path.join(l.home, 'app-update.json'), 'utf8')) as Partial<AppUpdate>;
+        const text = fs.readFileSync(path.join(l.home, 'app-update.json'), 'utf8');
+        const u = JSON.parse(text) as Partial<AppUpdate>;
         return typeof u.version === 'string' && u.version ? [{ version: u.version, auto: u.auto === true }] : [];
       } catch {
         return [];

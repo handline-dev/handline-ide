@@ -238,7 +238,8 @@ export class FakeDaemon {
       return this.reply(c, null, { error: { code: -32700, message: 'The request is not valid JSON.', data: { code: 'bad_request' } } });
     }
     if (typeof req.method !== 'string' || req.id === undefined) {
-      return this.reply(c, req.id ?? null, failBody(badRequest('A request needs an id and a method.')));
+      const failure = badRequest('A request needs an id and a method.');
+      return this.reply(c, req.id ?? null, failBody(failure));
     }
     const params = req.params ?? {};
     if (c.network && !c.paired && !(req.method === 'device.redeem' || (req.method === 'hello' && this.pairing.knows(params.token)))) {

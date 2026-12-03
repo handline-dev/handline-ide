@@ -18,6 +18,7 @@ export const addPin = (pins: readonly string[], name: string): string[] => (pins
 export function movePin(pins: readonly string[], name: string, index: number): string[] {
   const rest = pins.filter((n) => n !== name);
   if (rest.length === pins.length) return [...pins];
-  rest.splice(Math.max(0, Math.min(index, rest.length)), 0, name);
+  const at = Math.max(0, Math.min(index, rest.length));
+  rest.splice(at, 0, name);
   return rest;
 }

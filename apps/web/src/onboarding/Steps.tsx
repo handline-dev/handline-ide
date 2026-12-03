@@ -75,6 +75,7 @@ export function AiStep() {
       if (s.deviceCode) setCode(s.deviceCode);
       openUrl(s.url);
     });
+  const takeAll = (rows: AiRow[]) => Promise.all(rows.map(use));
   const use = (r: AiRow) => (r.adoptable && r.source ? ai.adopt(r.vendor, r.source) : logIn(r.vendor));
   const run = (p: Promise<unknown>) => {
     setError('');
@@ -83,7 +84,7 @@ export function AiStep() {
   const primary = ready.length
     ? { label: 'Continue', onClick: nav.next }
     : found.length
-      ? { label: 'Use these', onClick: () => run(Promise.all(found.map(use))), disabled: ai.busy }
+      ? { label: 'Use these', onClick: () => run(takeAll(found)), disabled: ai.busy }
       : installed
         ? {
             label: `Log in to ${vendorOf(installed.vendor).name}`,

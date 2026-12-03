@@ -6,7 +6,7 @@ import { CommandRunBar, CommandsOf, type CommandsOfValue } from '#src/chat/Comma
 import { marked, type Token, type Tokens } from 'marked';
 import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { fileOf, taskOf, webOf } from '#src/layout/kinds.tsx';
+import { fileOf, taskOfId, webOf } from '#src/layout/kinds.tsx';
 import { Mention, useAgentByName } from '#src/ui/Face.tsx';
 
 /** containsNode's allowPartialContainment. */
@@ -272,7 +272,7 @@ const LINKS = new RegExp(
 );
 
 function linkOf(s: string): string | null {
-  if (/^T\d{2,}$/.test(s)) return taskOf(Number(s.slice(1)));
+  if (/^T\d{2,}$/.test(s)) return taskOfId(s);
   if (/^https?:\/\//i.test(s)) return webOf(s);
   if (new RegExp(`^${PATH}$`).test(s)) return fileOf(s.replace(/:\d+$/, ''));
   return null;

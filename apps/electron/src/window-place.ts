@@ -7,11 +7,13 @@ export type { Frame };
 const file = (name: string) => path.join(app.getPath('userData'), name);
 
 /** The frame the last window had, while it is still on a connected display. */
-export const savedFrame = (): Frame | null =>
-  restorable(
-    readFrame(file('window.json')),
+export const savedFrame = (): Frame | null => {
+  const frame = readFrame(file('window.json'));
+  return restorable(
+    frame,
     screen.getAllDisplays().map((d) => d.bounds),
   );
+};
 /** The hash of the screen the last window showed, or ''. */
 export const savedRoute = (): string => readRoute(file('route.txt'));
 

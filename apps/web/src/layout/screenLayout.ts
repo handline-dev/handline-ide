@@ -168,7 +168,8 @@ export function useScreenLayout() {
     setFocus: (id: string) => setSaved((s) => (s.focus === id ? s : { ...s, focus: id })),
     select: (key: string) => {
       const { cluster, agent: name } = splitSpace(key);
-      go(spaceOf(cluster, chatOf(name)), 'Chat');
+      const chat = chatOf(name);
+      go(spaceOf(cluster, chat), 'Chat');
     },
     selectPage: (kind: string, title: string) => go(kind, title),
     dispatch: apply,

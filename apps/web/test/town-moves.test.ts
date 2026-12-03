@@ -127,7 +127,8 @@ describe('a person whose place changes', () => {
 
   it('says who walks to its desk, whose screen lights once it sits', () => {
     const crowd = crowdOf();
-    crowd.place(stageOf(laid([person('a', 'resting'), person('b', 'working'), person('c', 'working')])));
+    const before = laid([person('a', 'resting'), person('b', 'working'), person('c', 'working')]);
+    crowd.place(stageOf(before));
     const now = stageOf(laid([person('a', 'working'), person('b', 'resting'), person('c', 'working')]));
     crowd.place(now);
     // a gets up from a sofa for its desk; b leaves its desk for a sofa.
@@ -140,7 +141,8 @@ describe('a person whose place changes', () => {
     crowd.place(null);
     // One coming in to rest at its desk while its cache lives has no screen to light.
     const cached = crowdOf();
-    cached.place(stageOf(laid([person('a', 'resting'), person('b', 'working')])));
+    const resting = laid([person('a', 'resting'), person('b', 'working')]);
+    cached.place(stageOf(resting));
     const back = stageOf(laid([person('a', 'resting', { cached: true }), person('b', 'working')]));
     cached.place(back);
     expect([[...cached.get().keys()], toDesks(cached.get(), back)]).toEqual([['a'], '']);
@@ -151,7 +153,8 @@ describe('a person whose place changes', () => {
     const crowd = crowdOf();
     const two = laid([{ ...person('a', 'working'), name: 'Ana' }, person('b', 'working')]);
     crowd.place(stageOf(two));
-    crowd.place(stageOf(laid([person('b', 'working')])));
+    const one = laid([person('b', 'working')]);
+    crowd.place(stageOf(one));
     const a = crowd.get().get('a');
     expect(a && { name: a.name, leaving: a.leaving, end: a.path.at(-1) }).toEqual({ name: 'Ana', leaving: true, end: two.door.out });
     crowd.place(null);

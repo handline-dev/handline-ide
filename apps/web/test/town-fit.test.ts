@@ -26,7 +26,8 @@ describe('fittedRoom', () => {
       }
     for (const n of [1, 6, 12, 24])
       for (const density of ['wide'] as const) {
-        const v = viewOf(fittedRoom(team(n), new Set(), density));
+        const room = fittedRoom(team(n), new Set(), density);
+        const v = viewOf(room);
         expect(v.w / v.h, `${density} ${n}`).toBeGreaterThan(1);
         expect(v.w / v.h, `${density} ${n}`).toBeLessThan(2.1);
       }

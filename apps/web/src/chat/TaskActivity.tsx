@@ -8,7 +8,7 @@ import { look } from '#src/ui/taskLook.tsx';
 import { spring } from '#src/motion.ts';
 import { clock } from '#src/format/time.ts';
 import { Ago } from '#src/ui/Ago.tsx';
-import { taskOf } from '#src/layout/kinds.tsx';
+import { taskOfId } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
 /** Every card's tasks in a chat, read in one call before its rows draw (useChatRows), so a card draws with its state at once. */
@@ -82,7 +82,7 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
       {/* A click opens the task, whose Activity has every change. */}
       <button
         type="button"
-        {...useOpenable(taskOf(Number(t.id.slice(1))))}
+        {...useOpenable(taskOfId(t.id))}
         className={`group flex w-full gap-2.5 px-3 py-2 text-left hover:bg-hover/30 ${ruled ? 'border-t border-border' : ''}`}
       >
         <span

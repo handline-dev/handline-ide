@@ -38,7 +38,8 @@ function world() {
         floor: null,
         doors: [{ addr: '10.0.0.2:7443', fp: FP }],
       });
-      fs.mkdirSync(path.join(root, 'store', path.basename(home)), { recursive: true });
+      const store = path.join(root, 'store', path.basename(home));
+      fs.mkdirSync(store, { recursive: true });
     },
     joined: (home, port) => {
       const j = joinedHomes.get(home) ?? null;
@@ -322,7 +323,8 @@ test("each engine's home says what this app runs and has ready, and gives back w
   c.tellApp({ version: '0.1.16', ready: '' });
   const { id } = await c.join({ link: LINK });
   const home = engineHome(w.d.home, id);
-  const app = () => JSON.parse(fs.readFileSync(path.join(home, 'app.json'), 'utf8'));
+  const appJson = path.join(home, 'app.json');
+  const app = () => JSON.parse(fs.readFileSync(appJson, 'utf8'));
   assert.deepEqual(app(), { version: '0.1.16', ready: '' }); // a join after the app said it
   c.tellApp({ version: '0.1.16', ready: '0.1.17' });
   assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17' });

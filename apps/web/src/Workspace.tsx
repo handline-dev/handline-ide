@@ -153,7 +153,10 @@ function PaneView({
     // With an agent on screen, a shell in its worktree; with none, a plain one in the home folder.
     openShell
       .mutateAsync(of ? { agent: of } : {})
-      .then((r) => place(named(shellOf(r.terminal))))
+      .then((r) => {
+        const shell = shellOf(r.terminal);
+        place(named(shell));
+      })
       .catch((e: Error) => toast(`The terminal did not open: ${e.message}`, { tone: 'warning' }));
   };
   // With no agent on screen an agent's kind asks which agent.

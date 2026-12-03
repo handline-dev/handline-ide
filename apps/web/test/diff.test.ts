@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ChangeSet, Text } from '@codemirror/state';
 import { diffChanges } from '#src/editor/diff.ts';
 
-const apply = (a: string, b: string) =>
-  diffChanges(a, b)
-    .apply(Text.of(a.split('\n')))
-    .toString();
+const textOf = (s: string) => Text.of(s.split('\n'));
+const apply = (a: string, b: string) => diffChanges(a, b).apply(textOf(a)).toString();
 
 describe('diffChanges', () => {
   const cases: [string, string][] = [
@@ -25,7 +23,7 @@ describe('diffChanges', () => {
     const base = 'one\ntwo\nthree\nfour\nfive';
     const far = diffChanges(base, 'ONE\ntwo\nthree\nfour\nFIVE');
     const mine = ChangeSet.of({ from: base.indexOf('three'), insert: 'my ' }, base.length);
-    const out = mine.apply(Text.of(base.split('\n')));
+    const out = mine.apply(textOf(base));
     const laid = far.map(mine);
     expect(laid.apply(out).toString()).toBe('ONE\ntwo\nmy three\nfour\nFIVE');
   });

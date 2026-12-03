@@ -214,7 +214,10 @@ function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: 
     const people = houses.flatMap((h) => h.people.map((p) => ({ house: h.key, p })));
     const found = people.find(({ p }) => p.key === key) ?? people.find(({ p }) => p.name === key);
     if (found) to(found.house, found.p);
-    else show(chatOf(key), labelOf(chatOf(key)));
+    else {
+      const chat = chatOf(key);
+      show(chat, labelOf(chat));
+    }
   };
   useEffect(() => {
     const key = waiting.current;

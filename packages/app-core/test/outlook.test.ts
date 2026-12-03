@@ -109,26 +109,26 @@ describe('lostByAccount', () => {
 describe('stopTime', () => {
   const now = Date.parse('2026-10-26T11:00:00Z');
   const at = (min: number) => new Date(now + min * 60_000).toISOString();
-  const of = (runsOut: string | null) => ({ by_account: [{ ...by, five_runs_out_at: runsOut }] });
+  const of = (min: number | null) => ({ by_account: [{ ...by, five_runs_out_at: min === null ? null : at(min) }] });
   it('is the time the daemon guesses, amber while it is 15 minutes or more away and under 95% used', () => {
-    assert.deepEqual(stopTime(of(at(112)), 'alpha', 62, now), { at: at(112), leftMs: 112 * 60_000, left: '1h 52m', tone: 'warn' });
-    assert.equal(stopTime(of(at(15)), 'alpha', 94, now)?.tone, 'warn');
-    assert.equal(stopTime(of(at(15)), 'alpha', null, now)?.tone, 'warn');
+    assert.deepEqual(stopTime(of(112), 'alpha', 62, now), { at: at(112), leftMs: 112 * 60_000, left: '1h 52m', tone: 'warn' });
+    assert.equal(stopTime(of(15), 'alpha', 94, now)?.tone, 'warn');
+    assert.equal(stopTime(of(15), 'alpha', null, now)?.tone, 'warn');
   });
   it('is red under 15 minutes to go, or from 95% of the window used', () => {
-    assert.equal(stopTime(of(at(14)), 'alpha', 50, now)?.tone, 'bad');
-    assert.equal(stopTime(of(at(112)), 'alpha', 95, now)?.tone, 'bad');
+    assert.equal(stopTime(of(14), 'alpha', 50, now)?.tone, 'bad');
+    assert.equal(stopTime(of(112), 'alpha', 95, now)?.tone, 'bad');
   });
   it('is nothing when the daemon gives no time, the time has passed, the account is not listed, or the read is not in', () => {
     assert.equal(stopTime(of(null), 'alpha', 99, now), null);
-    assert.equal(stopTime(of(at(0)), 'alpha', 100, now), null);
-    assert.equal(stopTime(of(at(-5)), 'alpha', 100, now), null);
-    assert.equal(stopTime(of(at(30)), 'beta', 50, now), null);
+    assert.equal(stopTime(of(0), 'alpha', 100, now), null);
+    assert.equal(stopTime(of(-5), 'alpha', 100, now), null);
+    assert.equal(stopTime(of(30), 'beta', 50, now), null);
     assert.equal(stopTime({}, 'alpha', 50, now), null);
     assert.equal(stopTime(undefined, 'alpha', 50, now), null);
   });
   it('words the last minute as under a minute, never 0m, and says nothing at the stop or a second after it', () => {
-    const secs = (s: number) => stopTime(of(new Date(now + s * 1000).toISOString()), 'alpha', 50, now);
+    const secs = (s: number) => stopTime(of(s / 60), 'alpha', 50, now);
     assert.equal(secs(25 * 60)?.left, '25m');
     assert.equal(secs(60)?.left, '1m');
     assert.equal(secs(59)?.left, 'under a minute');

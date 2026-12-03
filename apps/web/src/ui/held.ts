@@ -26,7 +26,8 @@ const SECONDS = 'undo-seconds';
 function seconds(v: unknown) {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(30, Math.max(0, v)) : 5;
 }
-export const undoSeconds = createStore(seconds(read<unknown>(SECONDS, 5)));
+const savedSeconds = read<unknown>(SECONDS, 5);
+export const undoSeconds = createStore(seconds(savedSeconds));
 export function setUndoSeconds(n: number) {
   write(SECONDS, n);
   undoSeconds.set(n);

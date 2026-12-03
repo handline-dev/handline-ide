@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { TranscriptItem } from '@handline/client';
 import { ListChecks, RotateCw } from 'lucide-react';
 import { compactionLabel } from '#src/chat/CompactionLine.tsx';
-import { taskOf } from '#src/layout/kinds.tsx';
+import { taskOfId } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
 export function RestartRow({ s }: { s: NonNullable<TranscriptItem['session']> }) {
@@ -23,7 +23,7 @@ export function RestartRow({ s }: { s: NonNullable<TranscriptItem['session']> })
 }
 
 export function TaskRow({ e }: { e: TaskEvent }) {
-  const open = useOpenable(taskOf(Number(e.id.slice(1))));
+  const open = useOpenable(taskOfId(e.id));
   return (
     <button type="button" {...open} className="flex min-w-0 items-center gap-2 py-0.5 text-left text-muted hover:text-fg">
       <ListChecks size={12} className="shrink-0" />

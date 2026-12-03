@@ -29,6 +29,7 @@ describe('no cache key is written by hand', () => {
       .readdirSync(src, { recursive: true, encoding: 'utf8' })
       .filter((f) => f.endsWith('.ts') && f !== 'reads.ts' && !f.startsWith('generated'));
     const literal = /\[\s*'d'\s*,/;
-    expect(files.filter((f) => literal.test(fs.readFileSync(path.join(src, f), 'utf8')))).toEqual([]);
+    const read = (f: string) => fs.readFileSync(path.join(src, f), 'utf8');
+    expect(files.filter((f) => literal.test(read(f)))).toEqual([]);
   });
 });

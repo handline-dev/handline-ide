@@ -17,8 +17,8 @@ const installedApp = () => path.resolve(app.getPath('exe'), '../../..');
 /** The address the build reads its updates from, written into its package.json by electron-builder (electron-builder.config.mjs); null for any other build. */
 export function packagedUpdateUrl(appPath: string): string | null {
   try {
-    const url = (JSON.parse(fs.readFileSync(path.join(appPath, 'package.json'), 'utf8')) as { handlineUpdateUrl?: unknown })
-      .handlineUpdateUrl;
+    const text = fs.readFileSync(path.join(appPath, 'package.json'), 'utf8');
+    const url = (JSON.parse(text) as { handlineUpdateUrl?: unknown }).handlineUpdateUrl;
     return typeof url === 'string' && url ? url : null;
   } catch {
     return null;
@@ -47,7 +47,11 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
     download: (url, progress) => downloadTo(app.getPath('temp'), url, progress),
     sha512: sha512Of,
     discard: (zip) => fs.rmSync(zip, { force: true }),
-    stage: (zip) => unpackApp(zip, path.join(path.dirname(installedApp()), STAGING), path.basename(installedApp())),
+    stage: (zip) => {
+      const app = installedApp();
+      const staging = path.join(path.dirname(app), STAGING);
+      return unpackApp(zip, staging, path.basename(app));
+    },
     idle: o.idle,
     misplaced: isMisplaced,
     move: () => moveToApplications(true),

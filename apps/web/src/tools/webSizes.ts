@@ -12,7 +12,10 @@ const panes = new Map<string, WebSize>();
 const { emit, subscribe } = listeners();
 
 const get = (tab: string): WebSize | null => {
-  if (!sizes.has(tab)) sizes.set(tab, read<WebSize | null>(key(tab), null));
+  if (!sizes.has(tab)) {
+    const saved = read<WebSize | null>(key(tab), null);
+    sizes.set(tab, saved);
+  }
   return sizes.get(tab) ?? null;
 };
 const tell = (tab: string) => {

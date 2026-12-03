@@ -135,6 +135,7 @@ export function Targets({
   onSeek: (key: string) => void;
 }) {
   const { show, pin: keep, shows } = useTownShown();
+  const lookOf = (opens: string) => look(shows(opens));
   const papersTip = usePapersTip();
   // While the founder walks, by the keys or to where a click sent it, the pointer is not looking at anyone.
   const walking = useFounder(founder, (me) => !!me?.moving);
@@ -227,7 +228,7 @@ export function Targets({
           type="button"
           title={workspace.name}
           style={at(board)}
-          className={look(shows(workspaceOf(workspace.key)))}
+          className={lookOf(workspaceOf(workspace.key))}
           onClick={(e) => {
             onSeek('board');
             founder.go(board.at, () => founder.turn('down'));

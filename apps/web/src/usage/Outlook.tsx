@@ -150,7 +150,9 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
       .join(' ');
   const scrub = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setCursor(Math.min(W, Math.max(0, ((e.clientX - r.left) / (r.width || 1)) * W)));
+    const x = ((e.clientX - r.left) / (r.width || 1)) * W;
+    const clamped = Math.min(W, Math.max(0, x));
+    setCursor(clamped);
   };
   const thin = { vectorEffect: 'non-scaling-stroke' } as const;
   // Resets near the pointer (within 2% of the span) are read with the point: which accounts reset then, and when.

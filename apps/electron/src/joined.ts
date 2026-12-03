@@ -28,7 +28,8 @@ const readJson = (file: string): unknown => {
 
 /** The master this home joined, null when it joined none (a master's home, or one that never lent itself). */
 export function joinedOf(userHome: string, home: string): Joined | null {
-  const m = readJson(path.join(protectedDir(userHome, home), 'master', 'credential')) as Record<string, unknown> | null;
+  const dir = protectedDir(userHome, home);
+  const m = readJson(path.join(dir, 'master', 'credential')) as Record<string, unknown> | null;
   if (!m || typeof m.token !== 'string' || !m.token || typeof m.device !== 'string') return null;
   const [door] = doorsOf([{ addr: m.master, fp: m.fp }]) ?? [];
   if (!door) return null;
@@ -55,7 +56,8 @@ function othersOf(home: string): Door[] {
 /** A home made its cluster's master (node.promote): reached at `door` on this machine with its own device's token, the one it joined
  * with, kept where a master keeps it; null for a home that was not. A master outranked joins again, and joinedOf reads it then. */
 export function ledOf(userHome: string, home: string, door: string): Joined | null {
-  const o = readJson(path.join(protectedDir(userHome, home), 'master', 'own')) as Record<string, unknown> | null;
+  const dir = protectedDir(userHome, home);
+  const o = readJson(path.join(dir, 'master', 'own')) as Record<string, unknown> | null;
   if (!o || typeof o.token !== 'string' || !o.token || typeof o.device !== 'string') return null;
   return { master: { host: door, fingerprint: null, token: o.token, device: o.device }, floor: null, doors: othersOf(home), led: true };
 }

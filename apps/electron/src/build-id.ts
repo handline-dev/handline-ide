@@ -6,7 +6,8 @@ import path from 'node:path';
 /** The sha stamped into `<dir>/build.json`, or null when there is none (a build made before the stamp, or one half written). */
 export function readBuildSha(dir: string): string | null {
   try {
-    const sha = (JSON.parse(fs.readFileSync(path.join(dir, 'build.json'), 'utf8')) as { sha?: unknown }).sha;
+    const text = fs.readFileSync(path.join(dir, 'build.json'), 'utf8');
+    const sha = (JSON.parse(text) as { sha?: unknown }).sha;
     return typeof sha === 'string' && sha ? sha : null;
   } catch {
     return null;

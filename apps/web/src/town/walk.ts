@@ -191,7 +191,10 @@ export function pathTo(f: Floor, from: Spot, to: Spot): Spot[] | null {
   }
   if (cost[target] === Infinity) return null;
   const cells: Spot[] = [];
-  for (let i = target; i !== -1; i = prev[i]) cells.unshift(centreOf(f, i % f.cols, Math.floor(i / f.cols)));
+  for (let i = target; i !== -1; i = prev[i]) {
+    const row = Math.floor(i / f.cols);
+    cells.unshift(centreOf(f, i % f.cols, row));
+  }
   cells[cells.length - 1] = goal;
   const turns: Spot[] = [];
   let at = from;

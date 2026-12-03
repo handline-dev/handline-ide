@@ -18,7 +18,8 @@ function solidPng(w: number, h: number): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const out = Buffer.concat([Buffer.alloc(4), Buffer.from(type), data, Buffer.alloc(4)]);
     out.writeUInt32BE(data.length, 0);
-    out.writeUInt32BE(crc32(out.subarray(4, out.length - 4)), out.length - 4);
+    const sum = crc32(out.subarray(4, out.length - 4));
+    out.writeUInt32BE(sum, out.length - 4);
     return out;
   };
   const head = Buffer.alloc(13);
@@ -26,10 +27,11 @@ function solidPng(w: number, h: number): Buffer {
   head.writeUInt32BE(h, 4);
   head.set([8, 2, 0, 0, 0], 8);
   const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 0x9a)]);
+  const pixels = Buffer.concat(Array.from({ length: h }, () => row));
   return Buffer.concat([
     Buffer.from('89504e470d0a1a0a', 'hex'),
     chunk('IHDR', head),
-    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))),
+    chunk('IDAT', deflateSync(pixels)),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
@@ -69,7 +71,8 @@ function alongside(d: FakeDaemon, { waiting }: { waiting: boolean }): void {
         acting: 'p1',
       }),
     } as never);
-    d.sessions.set(seat, newSession({ ...d.sessions.get(ARCH)!.fx, name: seat, task: { id, title }, view: { hired_from: ARCH } }, ago(10)));
+    const hired = newSession({ ...d.sessions.get(ARCH)!.fx, name: seat, task: { id, title }, view: { hired_from: ARCH } }, ago(10));
+    d.sessions.set(seat, hired);
   }
   d.chat.seedItem(ARCH, { kind: 'reply', text: 'Checking each settings page in dark…', at: ago(9) });
   // Each side task starts, and two of them are handed off: as the daemon writes it, a line at each start and each end.

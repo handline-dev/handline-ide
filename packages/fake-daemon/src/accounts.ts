@@ -207,7 +207,9 @@ export class FakeAccounts {
     checkName(p.account);
     if (p.vendor !== undefined && !VENDORS.includes(String(p.vendor))) throw invalidParams(`no driver for ${String(p.vendor)}`, 'vendor');
     const name = this.freeName(p.account);
-    this.emit(this.view(this.add({ name, login_state: 'needs_login', vendor: p.vendor === undefined ? 'claude' : String(p.vendor) })));
+    const vendor = p.vendor === undefined ? 'claude' : String(p.vendor);
+    const added = this.add({ name, login_state: 'needs_login', vendor });
+    this.emit(this.view(added));
     return accepted('Added.', { account: name });
   }
 
@@ -225,7 +227,8 @@ export class FakeAccounts {
     if (!f) throw new Failure('not_found', `no codex login at ${String(p.source)}`, { what: 'source' });
     if (f.logged_in !== true) throw new Failure('refused', `${f.source} is not logged in`, { reason: 'not_logged_in', gate: 'state' });
     const name = this.freeName(p.account);
-    this.emit(this.view(this.add({ name, login_state: 'ok', vendor: 'codex' })));
+    const added = this.add({ name, login_state: 'ok', vendor: 'codex' });
+    this.emit(this.view(added));
     return accepted('Added, using the login in ' + f.source + '.', { account: name });
   }
 

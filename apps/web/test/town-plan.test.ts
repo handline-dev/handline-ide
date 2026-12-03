@@ -46,8 +46,10 @@ describe('planOf', () => {
   it('lets everyone walk from the door to every desk and sofa seat, at any team size and density', () => {
     for (let n = 1; n <= 24; n++)
       for (const activity of ['working', 'resting', 'waking'] as const)
-        for (const density of ['roomy', 'compact', 'wide'] as const)
-          walkable(fittedRoom(team(n, activity), new Set(), density), `${density} team of ${n}`);
+        for (const density of ['roomy', 'compact', 'wide'] as const) {
+          const people = team(n, activity);
+          walkable(fittedRoom(people, new Set(), density), `${density} team of ${n}`);
+        }
   });
 
   it('stands those starting near the door on foot, never behind a wall, however many start at once', () => {
@@ -78,8 +80,10 @@ describe('planOf', () => {
   it('keeps every desk and sofa seat in reach in every roomy layout', () => {
     for (let k = 0; k < LAYOUTS; k++)
       for (const n of [1, 6, 8, 12])
-        for (const activity of ['working', 'resting', 'waking'] as const)
-          walkable(planOf(team(n, activity), new Set(), layoutOf(k)), `layout ${k}, team of ${n}`);
+        for (const activity of ['working', 'resting', 'waking'] as const) {
+          const plan = planOf(team(n, activity), new Set(), layoutOf(k));
+          walkable(plan, `layout ${k}, team of ${n}`);
+        }
   });
 
   it('rolls an office that looks different each time, over all of those', () => {

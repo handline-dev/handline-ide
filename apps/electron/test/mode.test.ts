@@ -6,7 +6,11 @@ import path from 'node:path';
 import { joinLink, Link, offerFrom, SettingsFile } from '#src/mode.ts';
 
 const dirs: string[] = [];
-const tmp = () => path.join(dirs[dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'mode-'))) - 1]!, 'settings.json');
+const tmp = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mode-'));
+  dirs.push(dir);
+  return path.join(dir, 'settings.json');
+};
 after(() => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
 const master = { host: 'mac.tail1.ts.net:7443', fingerprint: null, token: 't0k', device: 'd1' };
 const FP = 'ab'.repeat(32);

@@ -8,7 +8,8 @@ const rpc = (code: ConstructorParameters<typeof RpcError>[0], message: string, d
 describe('how an error is sorted for a view', () => {
   it('a lost connection says nothing in the view', () => {
     expect(classify(rpc('transport', 'connection lost'))).toEqual({ kind: 'transport' });
-    expect(sentence(classify(rpc('transport', 'x')))).toBe('');
+    const lost = classify(rpc('transport', 'x'));
+    expect(sentence(lost)).toBe('');
   });
   it('a missing thing is the empty state, not an error', () => {
     expect(classify(rpc('not_found', 'no agent named x')).kind).toBe('not_found');

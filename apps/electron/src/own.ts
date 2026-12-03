@@ -57,6 +57,8 @@ function trayImage(kind: TrayIcon): Electron.NativeImage {
   return nativeImage.createFromPath(path.join(dir, `tray-${kind}-${nativeTheme.shouldUseDarkColors ? 'dark' : 'light'}.png`));
 }
 
+const daemonLogPath = () => path.join(app.getPath('userData'), 'daemon.log');
+
 /** How the app proves itself to its own daemon's socket. */
 const localPairing = (home: string, socket: string): PairDeps => ({
   readKey: () => readFounderKey(home),
@@ -199,7 +201,10 @@ function trayActions(
 /** The tray's icon and menu; gives what draws the icon again. No context menu is set: a click builds the menu, and Option held at the
  * click adds the details. */
 function trayControls(tray: Tray, owner: Owner, actions: TrayActions, view: () => Omit<TrayView, 'details'>): () => void {
-  const draw = () => tray.setImage(trayImage(iconFor(owner.state, { ...view(), details: false })));
+  const draw = () => {
+    const icon = iconFor(owner.state, { ...view(), details: false });
+    tray.setImage(trayImage(icon));
+  };
   const menu = (details: boolean) => Menu.buildFromTemplate(trayMenu(owner.state, actions, { ...view(), details }));
   tray.on('click', (e) => tray.popUpContextMenu(menu(!!e.altKey)));
   tray.on('right-click', (e) => tray.popUpContextMenu(menu(!!e.altKey)));
@@ -292,7 +297,7 @@ export function ownDaemon(o: {
   build: string | null;
   buildDaemon?: () => Promise<void>;
 }): Own {
-  const log = fs.openSync(path.join(app.getPath('userData'), 'daemon.log'), 'a');
+  const log = fs.openSync(daemonLogPath(), 'a');
   // HANDLINE_ATTACH=1: a dev run on a home whose daemon is not this app's to start or stop (hl dev beside the installed app).
   const attachOnly = o.env('ATTACH') === '1';
   const mine = !attachOnly;

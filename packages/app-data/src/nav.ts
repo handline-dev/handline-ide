@@ -27,9 +27,13 @@ export function useNav(): {
   const change = (changes: NavPrefsChanges) => {
     if (ready) set.mutate({ changes: { nav: changes } });
   };
+  const latest = () => {
+    const prefs = qc.getQueryData<Prefs>(qk.prefs(daemon));
+    return navOf(prefs);
+  };
   const pin = (next: (pins: string[]) => string[]) => {
     if (!ready) return;
-    const pins = next(sent.current ?? navOf(qc.getQueryData<Prefs>(qk.prefs(daemon))).pins);
+    const pins = next(sent.current ?? latest().pins);
     sent.current = pins;
     set.mutate(
       { changes: { nav: { pins } } },
@@ -48,6 +52,6 @@ export function useNav(): {
     addPin: (agent) => pin((p) => addPin(p, agent)),
     movePin: (agent, index) => pin((p) => movePin(p, agent, index)),
     // From the latest prefs, so two quick folds both count.
-    toggleFold: (workspace) => change({ folded: toggleIn(navOf(qc.getQueryData<Prefs>(qk.prefs(daemon))).folded, workspace) }),
+    toggleFold: (workspace) => change({ folded: toggleIn(latest().folded, workspace) }),
   };
 }

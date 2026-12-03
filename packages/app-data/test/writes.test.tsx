@@ -375,7 +375,8 @@ describe('a decided write, against the fake daemon with latency and a refusal', 
     const v = probe(() => ({ agents: useAgents(), write: useWrite('session.start', PARKED), pending: usePending('session.start') }));
     const { qc } = await mount(store, v.node);
     await until(() => v.get().agents.data, 'the agents');
-    const before = clone(qc.getQueryData(qk.agents(D)));
+    const held = qc.getQueryData(qk.agents(D));
+    const before = clone(held);
     daemon.knobs.latency(300);
     daemon.knobs.refuse('session.start', 'wall', 'the usage limit is hit', 'wait for the reset');
     act(() => v.get().write.mutate({ agent: PARKED }));

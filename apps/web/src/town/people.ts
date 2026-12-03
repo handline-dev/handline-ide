@@ -222,7 +222,9 @@ export function castOf(frame: Seen, room: Room): Cast {
     cast.board = { ...board, at: [(x0 + x1) / 2, Math.min(...posts.map((b) => b.from[2])) - SQUARE] };
   }
   // The founder's desk opens their decisions whether its papers or the desk itself is clicked.
-  const mine = union(union(boxAt(MY_DESK), boxAt(MY_CHAIR)), boxAt(papersOf(MY_DESK)));
+  const seat = union(boxAt(MY_DESK), boxAt(MY_CHAIR));
+  const papers = boxAt(papersOf(MY_DESK));
+  const mine = union(seat, papers);
   const side = beside(MY_DESK);
   if (mine)
     cast.mine = {

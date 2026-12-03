@@ -30,15 +30,18 @@ describe('layout tree', () => {
   it('starts on an Empty tab; every tab closes, the last one leaving an Empty tab', () => {
     expect(titles(only(initial()))).toEqual(['Empty']);
     const root = only(initialChat());
-    expect(titles(only(reduce(root, { type: 'closeTab', pane: root.id, tab: root.tabs[0].id })))).toEqual(['Empty']);
+    const closed = reduce(root, { type: 'closeTab', pane: root.id, tab: root.tabs[0].id });
+    expect(titles(only(closed))).toEqual(['Empty']);
   });
 
   it('navigates the shown tab in place, as a browser tab follows a link', () => {
     const p = only(initialChat());
-    const root = only(run(p, open(p.id, 'Tasks'), { type: 'navigate', pane: p.id, opens: 'chat:a5', title: 'Chat' }));
+    const tasks = open(p.id, 'Tasks');
+    const root = only(run(p, tasks, { type: 'navigate', pane: p.id, opens: 'chat:a5', title: 'Chat' }));
     expect(root.tabs.map((t) => t.opens)).toEqual(['chat', 'chat:a5']);
     expect(root.active).toBe(root.tabs[1].id);
-    expect(root.tabs[1].id).not.toBe(only(run(p, open(p.id, 'Tasks'))).tabs[1].id);
+    const again = only(run(p, tasks));
+    expect(root.tabs[1].id).not.toBe(again.tabs[1].id);
   });
 
   it('splits a pane with an Empty one, which + or a drop replaces', () => {
@@ -315,7 +318,8 @@ describe('reopen closed', () => {
     const p = panes(r)[0];
     const close: Action = { type: 'closeTab', pane: p.id, tab: p.tabs[1].id };
     const c = closedBy(r, reduce(r, close), close)!;
-    expect(opens(reopen(reduce(r, close), c, p.id))).toEqual([['chat', 'task:1', 'task:2']]);
+    const reopened = reopen(reduce(r, close), c, p.id);
+    expect(opens(reopened)).toEqual([['chat', 'task:1', 'task:2']]);
   });
 
   it('a terminal or a refused close is not kept', () => {
