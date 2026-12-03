@@ -28,7 +28,7 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
   if (given) return <Given {...given} />;
   if (!t.review?.ready) return null;
   const asked = t.review.comment;
-  const press = (ok: boolean, send: () => Promise<unknown>) =>
+  const press = (send: () => Promise<unknown>, { ok }: { ok: boolean }) =>
     hold({
       key,
       value: ok ? 'ok' : 'redo',
@@ -44,11 +44,13 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
     });
   const sendBack = (words: string, text = () => words, then = () => {}) => {
     notes.set(key, words); // until it is sent: an Undo or a refusal gives the words back
-    press(false, () =>
-      v.redo(asked, text()).then(() => {
-        notes.delete(key);
-        then();
-      }),
+    press(
+      () =>
+        v.redo(asked, text()).then(() => {
+          notes.delete(key);
+          then();
+        }),
+      { ok: false },
     );
   };
   return (
@@ -100,7 +102,7 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
       >
         Send back
       </Button>
-      <Button variant="primary" icon={<Check />} onClick={() => press(true, () => v.ok(asked))}>
+      <Button variant="primary" icon={<Check />} onClick={() => press(() => v.ok(asked), { ok: true })}>
         Approve
       </Button>
     </span>

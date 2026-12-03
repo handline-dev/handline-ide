@@ -153,7 +153,11 @@ const splitId = (id: string) => {
 };
 
 /** The bytes of an image: its small copy in one reply, or the original read to its end. */
-export async function readImage(call: Call, id: string, thumb: boolean): Promise<{ mime: ReadMime; bytes: Uint8Array; size: number }> {
+export async function readImage(
+  call: Call,
+  id: string,
+  { thumb }: { thumb: boolean },
+): Promise<{ mime: ReadMime; bytes: Uint8Array; size: number }> {
   const parts: Uint8Array[] = [];
   let offset = 0;
   for (;;) {
@@ -179,11 +183,11 @@ export async function readImage(call: Call, id: string, thumb: boolean): Promise
 export type ReadAttachment = { url: string; mime: string; size: number };
 const urls = new Map<string, Promise<ReadAttachment | null>>();
 /** An object URL for the attachment, read once per attachment and size; null when the daemon no longer has it. */
-export const urlOf = (call: Call, id: string, thumb: boolean): Promise<ReadAttachment | null> => {
+export const urlOf = (call: Call, id: string, { thumb }: { thumb: boolean }): Promise<ReadAttachment | null> => {
   const key = `${id}:${thumb ? 't' : 'o'}`;
   let p = urls.get(key);
   if (!p) {
-    p = readImage(call, id, thumb).then(
+    p = readImage(call, id, { thumb }).then(
       ({ mime, bytes, size }) => ({ url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime })), mime, size }),
       (e) => {
         urls.delete(key); // a lost connection is tried again next time; a gone image stays null
@@ -228,8 +232,7 @@ export const holdOriginal = (id: string): (() => void) => {
 /** An attachment as a URL once read (`attempt` up reads it again after a failure), with its type and size: `gone` when the daemon has dropped it (the name is shown without the picture), `failed` when the read itself failed. */
 export function useAttachmentUrl(
   id: string,
-  thumb: boolean,
-  attempt = 0,
+  { thumb, attempt = 0 }: { thumb: boolean; attempt?: number },
 ): { url: string | null; mime: string | null; size: number | null; gone: boolean; failed: boolean; removed: boolean } {
   const store = useStore();
   const [state, setState] = useState<{ read: ReadAttachment | null; gone: boolean; failed: boolean }>({
@@ -247,7 +250,7 @@ export function useAttachmentUrl(
     let live = true;
     const letGo = thumb ? undefined : holdOriginal(id); // the original is large: kept only while something shows it
     setState({ read: null, gone: false, failed: false });
-    urlOf((m, p) => store.client.call(m as never, p as never), id, thumb).then(
+    urlOf((m, p) => store.client.call(m as never, p as never), id, { thumb }).then(
       (read) => live && setState({ read, gone: read === null, failed: false }),
       () => live && setState({ read: null, gone: false, failed: true }),
     );
@@ -265,7 +268,7 @@ export function useReadAttachment(): (id: string) => Promise<Blob> {
   const store = useStore();
   return useCallback(
     async (id: string) => {
-      const { mime, bytes } = await readImage((m, p) => store.client.call(m as never, p as never), id, false);
+      const { mime, bytes } = await readImage((m, p) => store.client.call(m as never, p as never), id, { thumb: false });
       return new Blob([bytes as BlobPart], { type: mime });
     },
     [store],

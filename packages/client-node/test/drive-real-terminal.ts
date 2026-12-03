@@ -32,7 +32,7 @@ try {
   // 60 numbered lines, ten a second, push the first of them into the scrollback; the last one is painted green. The
   // daemon builds scrollback from the screens it polls, so a burst bigger than a screen would leave none (see the findings).
   const line = "i=0; while [ $i -lt 60 ]; do echo row$i; i=$((i+1)); sleep 0.1; done; printf 'last\\033[32mgreen\\033[0m\\n'";
-  await client.call('terminal.input', client.typedBytes(view.terminal, line, true));
+  await client.call('terminal.input', client.typedBytes(view.terminal, line, { enter: true }));
   await until(() => view.text().some((t) => t === 'lastgreen'), 'the painted row reaches the view as a frame', 30000);
   seen.afterTyping = view.lines().filter((l) => l.text === 'lastgreen');
   seen.cursorSeq = view.seq;

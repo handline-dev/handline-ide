@@ -66,7 +66,8 @@ const open = (url: string, fp: string): Promise<Transport> => (fp ? pinnedWebSoc
  * is master with the highest number, not below the one obeyed; null when none answers so. */
 export async function findMaster(j: Joined, ask = highestMaster): Promise<Master | null> {
   const fps = new Map<string, string>();
-  for (const d of [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...j.doors]) fps.set(listenerUrl(d.addr, d.fp !== ''), d.fp);
+  for (const d of [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...j.doors])
+    fps.set(listenerUrl(d.addr, { pinned: d.fp !== '' }), d.fp);
   const best = await ask([...fps.keys()], (url) => open(url, fps.get(url) ?? ''), j.master.token, 'electron', j.floor);
   if (!best) return null;
   const fp = fps.get(best.url) ?? '';
@@ -77,7 +78,7 @@ export async function findMaster(j: Joined, ask = highestMaster): Promise<Master
 export const masterTransport = (j: Joined) => async (): Promise<Transport> => {
   const m = await findMaster(j);
   if (!m) throw new Error('no master answers');
-  return open(listenerUrl(m.host, m.fingerprint !== null), m.fingerprint ?? '');
+  return open(listenerUrl(m.host, { pinned: m.fingerprint !== null }), m.fingerprint ?? '');
 };
 
 /** The shell's connection for this Mac's own home: its daemon on `local` as the founder (its key), or, once that daemon is a runner (its

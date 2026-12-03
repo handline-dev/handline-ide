@@ -76,7 +76,7 @@ const personOf = (a: AgentView, now: number, team: string): Person => ({
   model: a.model ?? null,
   effort: a.effort ?? null,
   ctx: a.ctx_pct ?? null,
-  motion: motionOf(townActivity(a), a.doing?.text, backgroundWork(a)),
+  motion: motionOf(townActivity(a), a.doing?.text, { background: backgroundWork(a) }),
   unread: a.founder_unread ?? 0,
 });
 

@@ -32,7 +32,7 @@ test('addresses are chosen when config.yaml gives network_addresses a value', ()
   assert.equal(addressesChosen('x: 1\nnetwork_addresses:\n  - a\n'), false); // a block list is not one the daemon reads
   assert.equal(addressesChosen('# network_addresses: [a]\nx: 1\n'), false);
   assert.equal(addressesChosen(''), false);
-  assert.equal(listenAddress(undefined, { utun4: nic('100.101.2.3') }, 7443, true), '127.0.0.1:7443');
+  assert.equal(listenAddress(undefined, { utun4: nic('100.101.2.3') }, { chosen: true }), '127.0.0.1:7443');
 });
 
 test('the window reaches the daemon on loopback, on the port of whatever address the listener binds', () => {

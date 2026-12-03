@@ -57,7 +57,7 @@ export function Signs({
   boxes: Map<string, Box>;
   scale: number;
   /** A building clicked; `twice` on the second click of a double click. */
-  onPick: (door: Door, twice: boolean) => void;
+  onPick: (door: Door, o: { twice: boolean }) => void;
 }) {
   const posts = doors.flatMap((d): Post[] => {
     const [s, house, box] = [signs[d.key], boxes.get(`house:${d.key}`), boxes.get(`sign:${d.key}`)];
@@ -72,7 +72,12 @@ export function Signs({
     const plate = plates.get(d.key);
     if (!s || !house) return null;
     return (
-      <g key={d.key} className="group cursor-pointer" onClick={() => onPick(d, false)} onDoubleClick={() => onPick(d, true)}>
+      <g
+        key={d.key}
+        className="group cursor-pointer"
+        onClick={() => onPick(d, { twice: false })}
+        onDoubleClick={() => onPick(d, { twice: true })}
+      >
         <title>{[s.name, s.sub].filter(Boolean).join(' · ')}</title>
         <rect
           x={house.x - 1}

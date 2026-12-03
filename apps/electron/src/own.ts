@@ -78,7 +78,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Starts the daemon on its own: a session of its own (detached), nothing on its stdin and its output in daemon.log, and not waited on,
  * so it keeps running when the app quits. */
 function spawnDetached(cmd: Cmd, log: number, home: string): void {
-  markPathTimedOut(home, !!cmd.pathTimedOut);
+  markPathTimedOut(home, { timedOut: !!cmd.pathTimedOut });
   const p = spawn(cmd.file, cmd.args, { ...detachedSpawn(log), env: cmd.env ?? daemonEnv(process.env, cmd.path) });
   p.on('error', (e) => fs.writeSync(log, `${new Date().toISOString()} app: the daemon did not start: ${e.message}\n`));
   p.unref();
@@ -340,7 +340,7 @@ export function ownDaemon(o: {
   ipcMain.on(CHANNELS.token, (e) => {
     if (!fromWindow(e, o.origin)) return void (e.returnValue = null);
     given = token;
-    e.returnValue = grant(token, ownHost, owner, !settled, failure);
+    e.returnValue = grant(token, ownHost, owner, { pending: !settled, pairFailure: failure });
   });
   const pairing = localPairing(o.home, o.socket);
   return {

@@ -43,13 +43,7 @@ function rig(o: { on?: boolean; idle?: boolean; held?: boolean; misplaced?: bool
     },
   };
   const flow = new UpdateFlow(Date.now, () => () => undefined);
-  const u = new SelfUpdater(
-    ports,
-    flow,
-    () => ({ base: s.base, switched: false }),
-    false,
-    () => s.on,
-  );
+  const u = new SelfUpdater(ports, flow, () => ({ base: s.base, switched: false }), { aheadOn: () => s.on });
   return { s, calls, flow, u, open: () => opens.splice(0).forEach((f) => f()) };
 }
 

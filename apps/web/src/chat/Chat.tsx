@@ -301,7 +301,7 @@ function useScreenBeside(agent: string, openTab: (opens: string, how: 'side') =>
   const key = now.join(',');
   useEffect(() => {
     const sources = key ? key.split(',') : [];
-    if (screenToOpen(before.current, sources, true, false)) {
+    if (screenToOpen(before.current, sources, { shown: true, open: false })) {
       const had = document.activeElement as HTMLElement | null;
       openTab('screen', 'side');
       requestAnimationFrame(() => had?.focus());

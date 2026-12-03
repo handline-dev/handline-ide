@@ -185,18 +185,21 @@ export function desks(
       paperDesk(put, x, z, `desk:${p.key}`, p.queue);
       F.screenBack(put, x + 0.17, z - 0.02, F.DESK_TOP);
       F.keyboard(put, x + 0.22, far + 0.13, F.DESK_TOP);
-      F.chair(put, x + 0.225, far, chair, true);
+      F.chair(put, x + 0.225, far, chair, { turned: true });
       if (placeOf(p) === 'desk' || turned(p))
         places.push({ person: p, x: x + CHAIR_MID, z: far - 0.16, how: 'desk', chair, turned: true, down: true });
       return;
     }
     paperDesk(put, x, z, `desk:${p.key}`, p.queue);
     const lit = LIT.includes(p.activity) && !dark.has(p.key);
-    F.screen(put, x + 0.17, z - 0.2, F.DESK_TOP, lit, lit && p.activity === 'working' ? screenOf(p.key) : undefined);
+    F.screen(put, x + 0.17, z - 0.2, F.DESK_TOP, {
+      lit,
+      tag: lit && p.activity === 'working' ? screenOf(p.key) : undefined,
+    });
     F.keyboard(put, x + 0.22, z - 0.08, F.DESK_TOP, 0.34);
     if (i % 3 === 0) F.plant(put, x + 0.07, z - 0.3, F.DESK_TOP, 0.24);
     else G.mug(put, x + 0.06 + (i % 2) * 0.03, z - 0.14, F.DESK_TOP, i);
-    F.chair(put, x + 0.225, z + 0.3, chair, turned(p));
+    F.chair(put, x + 0.225, z + 0.3, chair, { turned: turned(p) });
     if (placeOf(p) === 'desk' || turned(p))
       places.push({ person: p, x: x + CHAIR_MID, z: z + SEAT_Z, how: 'desk', chair, turned: turned(p) });
   });
@@ -204,10 +207,10 @@ export function desks(
   paperDesk(put, hire.x, hire.z, HIRE_DESK, 0);
   if (hire.down) {
     F.screenBack(put, hire.x + 0.17, hire.z - 0.02, F.DESK_TOP);
-    F.chair(put, hire.x + 0.225, hire.z - F.DESK_D, HIRE_DESK, true);
+    F.chair(put, hire.x + 0.225, hire.z - F.DESK_D, HIRE_DESK, { turned: true });
     return;
   }
-  F.screen(put, hire.x + 0.17, hire.z - 0.2, F.DESK_TOP, false);
+  F.screen(put, hire.x + 0.17, hire.z - 0.2, F.DESK_TOP, { lit: false });
   F.keyboard(put, hire.x + 0.22, hire.z - 0.08, F.DESK_TOP, 0.34);
   F.chair(put, hire.x + 0.225, hire.z + 0.3, HIRE_DESK);
 }
@@ -217,7 +220,7 @@ export function desks(
 export function founderDesk(put: Put, places: Place[], people: Person[], at: { door: number; floor: number; decisions: number }) {
   const mine = { x: at.door + DOOR_W / 2 - CHAIR_MID / 2, z: at.floor - sq(3) };
   paperDesk(put, mine.x, mine.z, MY_DESK, at.decisions);
-  F.screen(put, mine.x + 0.17, mine.z - 0.2, F.DESK_TOP, false);
+  F.screen(put, mine.x + 0.17, mine.z - 0.2, F.DESK_TOP, { lit: false });
   F.keyboard(put, mine.x + 0.22, mine.z - 0.08, F.DESK_TOP);
   F.chair(put, mine.x + 0.225, mine.z + 0.3, MY_CHAIR);
   teamBoard(put, at.door, at.floor);

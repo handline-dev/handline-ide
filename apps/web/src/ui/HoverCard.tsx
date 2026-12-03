@@ -40,7 +40,7 @@ export function HoverCard({
       document.removeEventListener('pointerdown', outside);
     };
   }, [pinned, id]);
-  useEscape(pinned, () => setPinned(false));
+  useEscape(() => setPinned(false), { on: pinned });
   const shown = pin
     ? cloneElement(trigger, {
         'data-pin': id,

@@ -296,8 +296,8 @@ describe('writes', () => {
   it('never sends a structured agent a terminal write: the four are refused before the wire, a terminal agent is not', async () => {
     const stub = stubClient();
     const qc = makeQueryClient();
-    const row = (name: string, structured: boolean) => ({ key: name, name, structured });
-    qc.setQueryData(qk.agents(D), { agents: [row('s.one', true), row('t.one', false)] });
+    const row = (name: string) => ({ key: name, name, structured: false });
+    qc.setQueryData(qk.agents(D), { agents: [{ ...row('s.one'), structured: true }, row('t.one')] });
     const four = NOT_FOR_STRUCTURED;
     expect(four).toEqual(['session.input', 'session.keys', 'input.take', 'input.release']);
     const w = probe(() => ({

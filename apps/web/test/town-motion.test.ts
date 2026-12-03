@@ -28,8 +28,8 @@ describe('motionOf', () => {
   });
 
   it('runs while background work goes on at its prompt with no call of its own', () => {
-    expect(motionOf('working', null, true)).toBe('running');
-    expect(motionOf('working', 'Edit the file', true)).toBe('writing');
+    expect(motionOf('working', null, { background: true })).toBe('running');
+    expect(motionOf('working', 'Edit the file', { background: true })).toBe('writing');
   });
 
   it('waits for the founder, and sits still in every other state', () => {

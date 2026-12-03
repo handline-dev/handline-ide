@@ -121,8 +121,11 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
   const draw = (stop: number): Drawn => {
     renderer ??= rendererOf(frame.w, frame.h);
     if (!lives) {
-      const room = liveOf(renderer, { ...range, blocks: range.blocks.filter((b) => !inFront(b)) }, frame, false);
-      const wall = liveOf(renderer, { ...range, blocks: wallBlocks }, frame, false, leaves ? [{ tag: DOOR, leaves }] : []);
+      const room = liveOf(renderer, { ...range, blocks: range.blocks.filter((b) => !inFront(b)) }, frame, { show: false });
+      const wall = liveOf(renderer, { ...range, blocks: wallBlocks }, frame, {
+        show: false,
+        doors: leaves ? [{ tag: DOOR, leaves }] : [],
+      });
       wall.join(room.under);
       lives = { room, wall, flags: flagsOf(room.meta) };
     }

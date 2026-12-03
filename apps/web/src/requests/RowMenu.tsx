@@ -29,7 +29,7 @@ type Pick = {
   keep: (keys: ReadonlySet<string>) => void;
   /** Rows whose write is on its way: they dim until it lands. */
   busy: ReadonlySet<string>;
-  setBusy: (keys: string[], on: boolean) => void;
+  setBusy: (keys: string[], o: { on: boolean }) => void;
 };
 const PickCtx = createContext<Pick | null>(null);
 
@@ -85,7 +85,7 @@ export function PickProvider({ children }: { children: ReactNode }) {
     clear: () => setPicked(new Map()),
     setHint,
     keep: (keys) => setPicked((m) => ([...m.keys()].every((k) => keys.has(k)) ? m : new Map([...m].filter(([k]) => keys.has(k))))),
-    setBusy: (keys, on) =>
+    setBusy: (keys, { on }) =>
       setBusyKeys((s) => {
         const n = new Set(s);
         for (const k of keys) {
@@ -119,9 +119,9 @@ export function useRowActions() {
   /** Says which rows failed: the picks keep them. */
   const all = async (what: string, rows: { keys: string[]; run: () => Promise<unknown> }[]): Promise<string[]> => {
     const keys = rows.flatMap((r) => r.keys);
-    pick?.setBusy(keys, true);
+    pick?.setBusy(keys, { on: true });
     const settled = await Promise.allSettled(rows.map((r) => r.run()));
-    pick?.setBusy(keys, false);
+    pick?.setBusy(keys, { on: false });
     const failed = rows.flatMap((r, i) => {
       const s = settled[i];
       return s?.status === 'rejected' ? [{ r, why: s.reason as unknown }] : [];

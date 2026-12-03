@@ -9,7 +9,8 @@ const mark = (name: string) => path.join(app.getPath('userData'), name);
 /** Set before a move an update asked for: the moved app updates at once. */
 const UPDATE_AFTER_MOVE = 'update-after-move';
 
-export const isMisplaced = () => moveAtStart(app.isPackaged, app.isInApplicationsFolder(), app.getAppPath());
+export const isMisplaced = () =>
+  moveAtStart({ packaged: app.isPackaged, inApplications: app.isInApplicationsFolder(), appPath: app.getAppPath() });
 
 /** Moves the app to /Applications and starts it there; false when it could not (the app keeps running where it is). */
 export function moveToApplications(forUpdate: boolean): boolean {

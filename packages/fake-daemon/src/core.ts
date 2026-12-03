@@ -248,7 +248,7 @@ export function installTool(d: CoreHost, p: Record<string, unknown>): unknown {
 }
 
 /** Ends a tool's running install: a failed one's window says so and stays; on success the window closes and the tool is installed. */
-export function endInstall(d: CoreHost, tool: string, ok: boolean): void {
+export function endInstall(d: CoreHost, tool: string, { ok }: { ok: boolean }): void {
   const run = installOf(d, tool);
   if (!run || run.ended) throw new Error(`no install of ${tool} is running`);
   run.ended = true;

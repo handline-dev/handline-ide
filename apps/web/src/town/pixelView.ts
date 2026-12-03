@@ -84,6 +84,8 @@ export type PixelView = {
 
 /** The most canvas pixels a picture is drawn on: past that, the page scales it up the rest of the way, still nearest-neighbour. */
 const MOST = 16_000_000;
+/** vertexAttribPointer reads the corners as given, not scaled to 0..1. */
+const NORMALIZED = false;
 
 /** Canvas pixels to a layout pixel for a picture `w` by `h` layout pixels: the screen's, unless that would take more than MOST. */
 export const ratioFor = (w: number, h: number, screen: number) => Math.min(screen, Math.sqrt(MOST / Math.max(1, w * h)));
@@ -116,7 +118,7 @@ export function pixelViewOf(canvas: HTMLCanvasElement): PixelView | null {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const at = gl.getAttribLocation(program, 'corner');
   gl.enableVertexAttribArray(at);
-  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, NORMALIZED, 0, 0);
   const places = new Map<string, WebGLUniformLocation | null>();
   const where = (name: string) => {
     if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name));
@@ -124,7 +126,7 @@ export function pixelViewOf(canvas: HTMLCanvasElement): PixelView | null {
   };
   /** A texture of exact pixels on unit `n`, bound there to be filled; packed values (`packed`) go in untouched. */
   const textures: WebGLTexture[] = [];
-  const onUnit = (n: number, packed = false) => {
+  const onUnit = (n: number, { packed = false } = {}) => {
     gl.activeTexture(gl.TEXTURE0 + n);
     textures[n] ??= gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, textures[n]);
@@ -175,9 +177,9 @@ export function pixelViewOf(canvas: HTMLCanvasElement): PixelView | null {
       screens = lit?.screens.slice(0, SCREENS) ?? [];
       gl.uniform1i(where('screens'), screens.length);
       if (!lit || !screens.length) return;
-      onUnit(1, true);
+      onUnit(1, { packed: true });
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lit.ids);
-      onUnit(2, true);
+      onUnit(2, { packed: true });
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, FLAGS_W, lit.flags.length / 4 / FLAGS_W, 0, gl.RGBA, gl.UNSIGNED_BYTE, lit.flags);
       onUnit(3);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lit.atlas);

@@ -18,8 +18,7 @@ export const needFix = (kind: string): 'retry' | 'terminal' | null =>
 export function setGoingOf(
   a: Pick<AgentView, 'needs_you' | 'state' | 'status' | 'account_switch'>,
   act: string,
-  login: boolean,
-  spare: boolean,
+  { login, spare }: { login: boolean; spare: boolean },
 ): SetGoing | null {
   if (act === 'working' || act === 'waking') return null;
   const fix = a.needs_you?.source === 'daemon' ? needFix(a.needs_you.kind) : null;

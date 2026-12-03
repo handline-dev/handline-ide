@@ -44,7 +44,7 @@ export function desk(put: Put, x: number, z: number, tag: string) {
 
 /** A desk chair 0.3 m across: a cross of legs on castors under a post, a seat, a back and two arms. Its back is toward the camera, the
  *  sitter facing the desk; `turned`, its back is to the desk, the sitter facing the camera. */
-export function chair(put: Put, x: number, z: number, tag: string, turned = false) {
+export function chair(put: Put, x: number, z: number, tag: string, { turned = false } = {}) {
   const part = `chair:${x},${z}`;
   const [cx, cz] = [x + 0.142, z - 0.13];
   put([cx - 0.13, 0.02, cz - 0.02], [cx + 0.13, 0.05, cz + 0.02], 'thing', { part, tag, colour: CHAIR_LEG });
@@ -68,7 +68,7 @@ export function chair(put: Put, x: number, z: number, tag: string, turned = fals
 
 /** A screen on a desk at height y, facing the camera: a foot, a neck and the panel, its picture lit (with lines of text) while `lit`;
  *  `tag` names the lit picture, a piece of its own then, for one that moves (monitors.tsx). */
-export function screen(put: Put, x: number, z: number, y: number, lit: boolean, tag?: string) {
+export function screen(put: Put, x: number, z: number, y: number, { lit, tag }: { lit: boolean; tag?: string }) {
   const part = `screen:${x},${z}`;
   const mid = x + 0.197;
   put([mid - 0.07, y, z - 0.1], [mid + 0.07, y + 0.01, z - 0.02], 'thing', { part, colour: INK });

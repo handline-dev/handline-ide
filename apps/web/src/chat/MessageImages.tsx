@@ -186,7 +186,7 @@ function FolderChip({ id, name, bytes }: { id: string; name: string; bytes?: num
 }
 
 function Thumb({ a, small, onOpen }: { a: Shown; small: boolean; onOpen: () => void }) {
-  const { url, mime, size, failed, removed, gone } = useAttachmentUrl(a.id, true);
+  const { url, mime, size, failed, removed, gone } = useAttachmentUrl(a.id, { thumb: true });
   // A reference in a text names no type: one that reads back as another kind of file is drawn as a file.
   if (!a.video && !isPicture(mime)) return <FileChip id={a.id} name={a.name} mime={mime} bytes={size} />;
   return (

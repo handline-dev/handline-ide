@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { askQuit, guardQuit, quitDetail, quitQuietly, type Ask } from '#src/ask.ts';
 
 /** An Ask that records what it showed and answers with the button given (and the checkbox). */
-const answer = (response: number, checkboxChecked = false) => {
+const answer = (response: number, { checkboxChecked = false } = {}) => {
   const shown: Parameters<Ask>[0][] = [];
   const ask: Ask = async (o) => (shown.push(o), { response, checkboxChecked });
   return { ask, shown };
@@ -25,8 +25,14 @@ test('Quit asks while the daemon runs, says it and the working agents keep runni
 });
 
 test('Don’t show again is remembered from a Quit; once kept, and with no daemon running, nothing is asked', async () => {
-  assert.deepEqual(await askQuit({ running: true, working: 2, skip: false, ask: answer(0, true).ask }), { quit: true, dontAsk: true });
-  assert.deepEqual(await askQuit({ running: true, working: 2, skip: false, ask: answer(1, true).ask }), { quit: false, dontAsk: false });
+  assert.deepEqual(await askQuit({ running: true, working: 2, skip: false, ask: answer(0, { checkboxChecked: true }).ask }), {
+    quit: true,
+    dontAsk: true,
+  });
+  assert.deepEqual(await askQuit({ running: true, working: 2, skip: false, ask: answer(1, { checkboxChecked: true }).ask }), {
+    quit: false,
+    dontAsk: false,
+  });
   const kept = answer(1);
   assert.deepEqual(await askQuit({ running: true, working: 2, skip: true, ask: kept.ask }), { quit: true, dontAsk: false });
   const none = answer(1);

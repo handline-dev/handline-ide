@@ -260,13 +260,13 @@ test('a timed-out PATH is kept with the daemon: a later read, as a relaunch that
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-owner-'));
   try {
     assert.equal(pathTimedOut(home), false);
-    markPathTimedOut(home, true);
+    markPathTimedOut(home, { timedOut: true });
     assert.equal(pathTimedOut(home), true);
-    markPathTimedOut(home, true);
+    markPathTimedOut(home, { timedOut: true });
     assert.equal(pathTimedOut(home), true);
-    markPathTimedOut(home, false);
+    markPathTimedOut(home, { timedOut: false });
     assert.equal(pathTimedOut(home), false);
-    markPathTimedOut(home, false);
+    markPathTimedOut(home, { timedOut: false });
     assert.equal(pathTimedOut(home), false);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });

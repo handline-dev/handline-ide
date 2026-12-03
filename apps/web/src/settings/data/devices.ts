@@ -55,7 +55,7 @@ export const canUpdate = (r: DeviceRow): boolean => r.mine && ((r.behind && !r.u
 
 const RUNNER_KINDS: ReadonlySet<string> = new Set(['mac', 'server']);
 
-function stateOf(online: boolean, mode: Mode, heard: boolean): State {
+function stateOf(mode: Mode, { online, heard }: { online: boolean; heard: boolean }): State {
   if (!online) return mode !== 'off' && !heard ? 'starting' : 'offline';
   return mode === 'off' ? 'off' : mode === 'pause' ? 'paused' : 'running';
 }
@@ -81,7 +81,7 @@ export function deviceRows(
       here: !devices.some((d) => d.id === opts.here),
       mine: self.person === opts.me,
       mode,
-      state: stateOf(true, mode, true),
+      state: stateOf(mode, { online: true, heard: true }),
       since: self.last_seen,
       agents: on(self.id),
       lacks: [],
@@ -114,7 +114,7 @@ export function deviceRows(
       here: d.id === opts.here,
       mine: !!d.person && d.person === opts.me,
       mode,
-      state: mode ? stateOf(online, mode, !!node?.last_seen || d.connected) : d.connected ? 'connected' : 'seen',
+      state: mode ? stateOf(mode, { online, heard: !!node?.last_seen || d.connected }) : d.connected ? 'connected' : 'seen',
       since: node?.last_seen ?? d.last_seen,
       agents: node ? on(node.id) : [],
       lacks: node?.lacks ?? [],

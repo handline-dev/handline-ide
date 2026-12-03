@@ -26,9 +26,9 @@ export function usePageShot(page: { id(): number | null }) {
       e.stopPropagation();
       void shell()?.cancelPick?.(picking);
     };
-    addEventListener('keydown', key, true);
+    addEventListener('keydown', key, { capture: true });
     return () => {
-      removeEventListener('keydown', key, true);
+      removeEventListener('keydown', key, { capture: true });
       void shell()?.cancelPick?.(picking);
     };
   }, [picking]);

@@ -251,7 +251,7 @@ export class ScriptCore {
   }
 
   /** Opens a session; the new screen follows the old text, as a terminal's scrollback would. */
-  startSession(s: Session, wake: boolean, actor: Actor) {
+  startSession(s: Session, actor: Actor, { wake }: { wake: boolean }) {
     if (s.open) throw refused('state', 'the session is already open');
     if (wake && !s.sessionId) throw refused('state', 'there is no closed session to resume');
     s.open = true;
@@ -270,10 +270,10 @@ export class ScriptCore {
     return this.accepted('Session started.');
   }
 
-  restartSession(s: Session, fresh: boolean, actor: Actor) {
+  restartSession(s: Session, actor: Actor, { fresh }: { fresh: boolean }) {
     if (s.open) this.stopSession(s, 'close', actor);
     if (fresh) s.sessionId = null;
-    return this.startSession(s, false, actor);
+    return this.startSession(s, actor, { wake: false });
   }
 
   stopSession(s: Session, mode: unknown, actor: Actor) {

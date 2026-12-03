@@ -202,7 +202,7 @@ const listen = (f: () => void) => {
 
 /** The task changes `agent` makes from now on: each task.changed is matched to its newest history row, and kept when the agent made it. */
 export function useTaskActivity(agent: string): TaskEvent[] {
-  useFeed('tasks', true);
+  useFeed('tasks');
   const nameOf = useNameOf();
   useTaskChanges((t, now) => {
     const by = now[0].by;

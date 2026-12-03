@@ -13,8 +13,8 @@ import { electronAsk, type Own } from '#src/own.ts';
 /** Hands Open at login to the system, and says whether this run was opened at login: then it keeps to the tray (no window, no dock icon)
  * until `shown` is called, when the person opens the window. */
 export function loginLaunch(openAtLogin: boolean, background: boolean): { hidden: () => boolean; shown: () => void } {
-  applyOpenAtLogin(app, app.isPackaged, openAtLogin);
-  let hidden = openedAtLogin(app, app.isPackaged);
+  applyOpenAtLogin(app, { packaged: app.isPackaged, on: openAtLogin });
+  let hidden = openedAtLogin(app, { packaged: app.isPackaged });
   if (hidden) app.setActivationPolicy('accessory');
   return {
     hidden: () => hidden,
@@ -60,7 +60,7 @@ export const saveOpenAtLogin =
   (settings: SettingsFile) =>
   (on: boolean): void => {
     settings.write({ ...settings.read(), openAtLogin: on });
-    applyOpenAtLogin(app, app.isPackaged, on);
+    applyOpenAtLogin(app, { packaged: app.isPackaged, on });
   };
 
 /** The Update channel picked in Settings: kept in the settings file. */

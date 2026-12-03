@@ -61,7 +61,7 @@ const outsideHome = () => {
 };
 const founderKey = () => (outsideHome() ? null : readFounderKey(home));
 /** An installed app runs the daemon it carries and serves the web build it carries, unless the environment names others. */
-const carried = bundleAt(app.isPackaged, process.resourcesPath);
+const carried = bundleAt(process.resourcesPath, { packaged: app.isPackaged });
 if (carried) process.env.HANDLINE_HANDLINED ??= carried.handlined;
 /** Whether the person chose the addresses devices connect on (network_addresses in the home's config.yaml): the daemon then serves them itself. */
 function chosenAddresses(): boolean {
@@ -72,7 +72,8 @@ function chosenAddresses(): boolean {
   }
 }
 /** The daemon's network listener (host:port): the web app reaches it at /rpc with a device token the app got for itself. An explicit WS address with no listener is the old plain mode. */
-const listen = env('WS') && !env('LISTEN') ? undefined : listenAddress(env('LISTEN'), os.networkInterfaces(), 7443, chosenAddresses());
+const listen =
+  env('WS') && !env('LISTEN') ? undefined : listenAddress(env('LISTEN'), os.networkInterfaces(), { chosen: chosenAddresses() });
 /** The checkout the app runs from; a packaged app names its binaries with HANDLINE_HANDLINED. */
 const root = path.resolve(import.meta.dirname, '../../..');
 /** The window always carries its daemon: a built page without `?daemon=` would take its own origin, which here is the static server. */
@@ -369,7 +370,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       loginPath,
       home,
       root,
-      tray: drawsTray(process.env, app.isPackaged),
+      tray: drawsTray(process.env, { packaged: app.isPackaged }),
       socket,
       listen,
       advertise: listen && onTailnet(listen) ? await advertised(listen) : null,

@@ -297,7 +297,7 @@ export function Workspace({
     if (id) focusPane(id);
   }, [root, landed]);
   const gripOf = grip ?? gripIn(act);
-  const render = (node: Node, topLeft: boolean): ReactNode =>
+  const render = (node: Node, { topLeft }: { topLeft: boolean }): ReactNode =>
     node.kind === 'pane' ? (
       <PaneView
         key={node.id}
@@ -314,7 +314,7 @@ export function Workspace({
       />
     ) : (
       <SplitView key={node.id} node={node} dispatch={dispatch}>
-        {[render(node.a, topLeft), render(node.b, false)]}
+        {[render(node.a, { topLeft }), render(node.b, { topLeft: false })]}
       </SplitView>
     );
   const closeShells = useCloseShells(agent);
@@ -352,13 +352,13 @@ export function Workspace({
   useEffect(() => {
     const on = () => (document.body.dataset.dragging = '');
     const off = () => delete document.body.dataset.dragging;
-    addEventListener('dragstart', on, true);
-    addEventListener('dragend', off, true);
-    addEventListener('drop', off, true);
+    addEventListener('dragstart', on, { capture: true });
+    addEventListener('dragend', off, { capture: true });
+    addEventListener('drop', off, { capture: true });
     return () => {
-      removeEventListener('dragstart', on, true);
-      removeEventListener('dragend', off, true);
-      removeEventListener('drop', off, true);
+      removeEventListener('dragstart', on, { capture: true });
+      removeEventListener('dragend', off, { capture: true });
+      removeEventListener('drop', off, { capture: true });
     };
   }, []);
   // Opened from outside a pane (the sidebar): from the focused pane.
@@ -370,7 +370,7 @@ export function Workspace({
   });
   return (
     <div {...{ [DROP_AREA]: '' }} className="flex min-h-0 min-w-0 flex-1">
-      {render(root, true)}
+      {render(root, { topLeft: true })}
     </div>
   );
 }

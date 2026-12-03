@@ -14,7 +14,7 @@ export async function seedConformance(daemon: FakeDaemon): Promise<void> {
   ] as const) {
     daemon.sessions.set(name, newSession({ ...base, name, state }, new Date().toISOString()));
     daemon.structure(name);
-    if (state === 'running') daemon.chat.setTurn(name, true);
+    if (state === 'running') daemon.chat.setTurn(name, { running: true });
   }
   daemon.admin.worktrees.rows.push(...factsWorktrees());
   daemon.accounts.add({ name: 'conf.login', login_state: 'needs_login' });

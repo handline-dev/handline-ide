@@ -21,7 +21,7 @@ const { Markdown } = await import('#src/ui/Markdown.tsx');
 const text = 'Run:\n```bash\ngh auth login\n```\nNot this:\n```json\n{}\n```\nThen:\n```console\n$ git push\nrejected\n```';
 type Runs = Parameters<typeof CommandsOf.Provider>[0]['value'];
 
-const render = async (runs?: NonNullable<Runs>['runs'], inChat = true) => {
+const render = async (runs?: NonNullable<Runs>['runs'], { inChat = true } = {}) => {
   const el = document.createElement('div');
   document.body.append(el);
   const md = <Markdown text={text} />;
@@ -39,7 +39,7 @@ afterEach(() => {
 
 it('each command fence in a chat line can run; other code, and code outside a chat line, cannot', async () => {
   expect(buttons(await render()).filter((t) => t === 'Run in terminal')).toHaveLength(2);
-  expect(buttons(await render(undefined, false))).not.toContain('Run in terminal');
+  expect(buttons(await render(undefined, { inChat: false }))).not.toContain('Run in terminal');
 });
 
 it('a run is named by its fence among all the code fences, nested ones too, in a message as in a reply', async () => {

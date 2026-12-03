@@ -8,7 +8,7 @@ export interface Bundle {
 }
 
 /** Where the bundle is when the app is packaged; null when it runs from a checkout. */
-export function bundleAt(packaged: boolean, resources: string): Bundle | null {
+export function bundleAt(resources: string, { packaged }: { packaged: boolean }): Bundle | null {
   return packaged
     ? { web: path.join(resources, 'web'), handlined: path.join(resources, 'bin', 'handlined'), hl: path.join(resources, 'bin', 'hl') }
     : null;

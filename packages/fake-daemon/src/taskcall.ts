@@ -34,7 +34,7 @@ export function taskCall(
         return { ...list, items: agent ? lean.map((t) => ({ ...t, unread: 0, first_unread: null })) : lean };
       }
       case 'task.get': {
-        const t = tasks.get(p, agent);
+        const t = tasks.get(p, { agent });
         return agent ? { ...t, unread: 0, first_unread: null } : t;
       }
       case 'task.seen':
@@ -112,9 +112,9 @@ export function taskCall(
       case 'task.comment.add':
         if (typeof p.done === 'string' && p.done.trim() && (p.turn === undefined || p.turn === 'human'))
           throw invalidParams('done goes with a turn to an agent: a review whose pass closes the task', 'done');
-        return ok('Comment added.', { comment: tasks.comment(p, 'add', person, agent) });
+        return ok('Comment added.', { comment: tasks.comment(p, 'add', person, { agent }) });
       case 'task.comment.edit':
-        return (tasks.comment(p, 'edit', person, agent), ok('Comment changed.'));
+        return (tasks.comment(p, 'edit', person, { agent }), ok('Comment changed.'));
       case 'task.comment.delete':
         return (tasks.comment(p, 'delete', person), ok('Comment deleted.'));
       case 'task.turn.pop':

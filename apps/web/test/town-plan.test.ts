@@ -11,7 +11,7 @@ import { onSquares } from '#src/town/ground.ts';
 import { squareAt, squaresFrom } from '#src/town/squares.ts';
 import { squaresOf, tilePath, type Floor } from '#src/town/walk.ts';
 
-const person = (key: string, activity: Activity, cached = false): Person => ({
+const person = (key: string, activity: Activity, { cached = false } = {}): Person => ({
   key,
   name: key,
   activity,
@@ -143,7 +143,7 @@ describe('planOf', () => {
         person('d', 'resting'),
         person('e', 'waking'),
         person('f', 'held'),
-        person('g', 'resting', true),
+        person('g', 'resting', { cached: true }),
       ]),
     );
     // At their desks: working, waiting for the founder, on hold, and the idle one whose prompt cache lives; the one whose cache ran

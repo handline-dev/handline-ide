@@ -182,7 +182,7 @@ test('a text cut inside a hunk: the lines before the cut are kept and the file s
   const whole = text('diff --git a/a.txt b/a.txt', '--- a/a.txt', '+++ b/a.txt', '@@ -1 +1 @@', '-x', '+y');
   const head = ['diff --git a/b.txt b/b.txt', '--- a/b.txt', '+++ b/b.txt', '@@ -1,3 +1,4 @@', ' one', '+tw'];
   for (const cut of [head.join('\n'), head.join('\n') + '\n']) {
-    const [a, b] = diffFiles(whole + cut, true);
+    const [a, b] = diffFiles(whole + cut, { truncated: true });
     assert.equal(lineNumbersHold(a), true);
     assert.deepEqual([b.cut, lineNumbersHold(b)], [true, false]);
     assert.deepEqual(b.rows.slice(1).map(said), ['ctx 1 1 one', 'add - 2 tw']);
@@ -192,11 +192,11 @@ test('a text cut inside a hunk: the lines before the cut are kept and the file s
   assert.deepEqual([short.cut, next.cut, next.path], [true, false, 'a.txt']);
   // a text cut between two lines looks whole: the caller says it was cut, and the last file is not trusted
   assert.deepEqual(
-    diffFiles(whole + whole.replaceAll('a.txt', 'c.txt'), true).map((f) => f.cut),
+    diffFiles(whole + whole.replaceAll('a.txt', 'c.txt'), { truncated: true }).map((f) => f.cut),
     [false, true],
   );
   // a hunk header cut short opens no hunk and numbers nothing
-  const [stub] = diffFiles('diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1', true);
+  const [stub] = diffFiles('diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1', { truncated: true });
   assert.deepEqual([stub.rows.map(said), stub.cut], [['meta - - @@ -1,3 +1'], true]);
 });
 

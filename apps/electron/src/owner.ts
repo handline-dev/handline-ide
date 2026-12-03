@@ -312,7 +312,7 @@ export function commands(
 const pathTimedOutFile = (home: string) => path.join(home, 'locks', 'daemon-path-timed-out');
 
 /** Records how the daemon about to start got its PATH. */
-export function markPathTimedOut(home: string, timedOut: boolean): void {
+export function markPathTimedOut(home: string, { timedOut }: { timedOut: boolean }): void {
   const f = pathTimedOutFile(home);
   if (!timedOut) return fs.rmSync(f, { force: true });
   fs.mkdirSync(path.dirname(f), { recursive: true });

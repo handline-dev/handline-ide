@@ -63,7 +63,8 @@ export class PageCast {
 
   /** The first picture at once (a still page paints nothing), then one after each paint. */
   start(): void {
-    this.page.beginFrameSubscription(true, () => this.painted());
+    const onlyDirty = true;
+    this.page.beginFrameSubscription(onlyDirty, () => this.painted());
     this.painted();
   }
 

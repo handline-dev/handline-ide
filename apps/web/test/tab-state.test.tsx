@@ -23,7 +23,7 @@ function View() {
 }
 const roots: Root[] = [];
 /** Draws the view in tab `id`, optionally clicks it, and returns its text and a way to take it off screen. */
-async function draw(id: string, click = false) {
+async function draw(id: string, { click = false } = {}) {
   const el = document.createElement('div');
   const root = createRoot(el);
   roots.push(root);
@@ -59,7 +59,7 @@ afterEach(async () => {
 
 describe('tab state', () => {
   it('a view drawn again in its tab finds the value it left; another tab starts fresh', async () => {
-    const a = await draw('a', true);
+    const a = await draw('a', { click: true });
     await a.gone();
     expect((await draw('a')).text).toBe('closed');
     expect((await draw('b')).text).toBe('open');
@@ -75,7 +75,7 @@ describe('tab state', () => {
   it('a closed tab or pane takes what it held with it; a moved tab and one in another workspace keep theirs', async () => {
     let root = workspace();
     const other = workspace();
-    for (const r of [root, other]) for (const o of ['tasks', 'diff']) await (await draw(tabOf(r, o).t.id, true)).gone();
+    for (const r of [root, other]) for (const o of ['tasks', 'diff']) await (await draw(tabOf(r, o).t.id, { click: true })).gone();
     expect(heldCount()).toBe(4);
     const tasks = tabOf(root, 'tasks');
     root = run(root, { type: 'move', from: tasks.p.id, tab: tasks.t.id, to: { pane: panes(root)[0]!.id } });
@@ -90,7 +90,7 @@ describe('tab state', () => {
 
   it('a hundred tabs opened, set and closed leave nothing held', async () => {
     const before = heldCount();
-    for (let i = 0; i < 100; i++) await (await draw(`t${i}`, true)).gone();
+    for (let i = 0; i < 100; i++) await (await draw(`t${i}`, { click: true })).gone();
     expect(heldCount()).toBe(before + 100);
     sweep(workspace());
     expect(heldCount()).toBe(before);

@@ -76,7 +76,7 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
   }, [key]);
   const open = !!near && !pinned && shut !== near.key;
   // Last, as in a tab bar: a key the chat takes first (stopping its agent, closing a list) does not shut the window.
-  useEscape(open, () => near && setShut(near.key));
+  useEscape(() => near && setShut(near.key), { on: open });
   // The floating window shows what is wanted; one whose × took it away stays shut beside the same thing.
   const want = !narrow && open ? near : null;
   const was = useRef(nearShows);

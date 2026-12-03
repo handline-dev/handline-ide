@@ -38,7 +38,7 @@ function onBubble(e: KeyboardEvent) {
 /** Exported for the order test. */
 export function pushEscapeLayer(layer: Layer): () => void {
   if (!layers.length) {
-    addEventListener('keydown', onCapture, true);
+    addEventListener('keydown', onCapture, { capture: true });
     document.addEventListener('keydown', onBubble);
   }
   layers.push(layer);
@@ -46,15 +46,15 @@ export function pushEscapeLayer(layer: Layer): () => void {
     const i = layers.indexOf(layer);
     if (i >= 0) layers.splice(i, 1);
     if (!layers.length) {
-      removeEventListener('keydown', onCapture, true);
+      removeEventListener('keydown', onCapture, { capture: true });
       document.removeEventListener('keydown', onBubble);
     }
   };
 }
 
-/** While `on`, this is a layer Esc closes: the newest open layer takes Esc, one layer per press.
+/** While `on` (default true), this is a layer Esc closes: the newest open layer takes Esc, one layer per press.
  * `root` is the layer's element, so a popup inside it does not count as one over it. */
-export function useEscape(on: boolean, onEscape: () => void, root?: RefObject<HTMLElement | null>) {
+export function useEscape(onEscape: () => void, { on = true, root }: { on?: boolean; root?: RefObject<HTMLElement | null> } = {}) {
   const latest = useRef(onEscape);
   useEffect(() => {
     latest.current = onEscape;

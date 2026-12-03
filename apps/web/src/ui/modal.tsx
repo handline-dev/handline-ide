@@ -12,7 +12,7 @@ import { useNarrow } from '#src/ui/narrow.ts';
 
 /** A modal is a full-screen layer: nothing under it moves the window. */
 function Layer({ open, onBack }: { open: boolean; onBack: () => void }) {
-  useWindowLayer(open);
+  useWindowLayer({ open });
   useBackCloses(open, onBack);
   return null;
 }
@@ -63,7 +63,7 @@ const set = (next: Entry[]) => {
 // Ids whose canClose is being asked: a second close meanwhile is ignored, so the guard shows once.
 const guarding = new Set<number>();
 
-async function close(id: number, value: unknown, force = false) {
+async function close(id: number, value: unknown, { force = false } = {}) {
   const e = entries.find((x) => x.id === id);
   if (!e?.open || (guarding.has(id) && !force)) return;
   if (!force && value === undefined && e.options.canClose) {
@@ -87,7 +87,7 @@ export function openModal<R>(render: (close: Close<R>) => ReactNode, options: Mo
   return new Promise((resolve) => {
     const node = render((value) => void close(id, value));
     const { signal } = options;
-    const onAbort = () => void close(id, undefined, true);
+    const onAbort = () => void close(id, undefined, { force: true });
     signal?.addEventListener('abort', onAbort, { once: true });
     const detach = () => signal?.removeEventListener('abort', onAbort);
     set([...entries, { id, node, scope: pressed, open: true, options, resolve: resolve as (v: unknown) => void, detach }]);

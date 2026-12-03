@@ -15,8 +15,7 @@ export function grant(
   token: string | null,
   ownHost: string | null,
   owner: { state: string; reason: string },
-  pending = false,
-  pairFailure: string | null = null,
+  { pending = false, pairFailure = null }: { pending?: boolean; pairFailure?: string | null } = {},
 ): Grant {
   const failure = owner.state === 'failed' ? owner.reason || 'the daemon did not start' : null;
   return { token, ownHost, failure, pending: pending && !token && !failure, pairFailure: token ? null : pairFailure };

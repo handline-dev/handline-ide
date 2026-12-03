@@ -83,10 +83,9 @@ test('the timeline puts messages and transcript items in time order, a message f
 
 test('a command asked to be run stays at the time it was asked, answered or not, not at the end', () => {
   const asked = (id: number, created: string, settled?: string) => ({ id, kind: 'run', created, settled }) as unknown as Proposal;
-  const out = timeline([msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })], [], undefined, [
-    asked(7, '2026-01-01T01:00:00Z', '2026-01-01T03:00:00Z'),
-    asked(8, '2026-01-01T01:30:00Z'),
-  ]);
+  const out = timeline([msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })], [], undefined, {
+    asked: [asked(7, '2026-01-01T01:00:00Z', '2026-01-01T03:00:00Z'), asked(8, '2026-01-01T01:30:00Z')],
+  });
   assert.deepEqual(
     out.map((e) => `${e.kind}${e.id}`),
     ['message1', 'proposal7', 'proposal8', 'message2'],
@@ -257,7 +256,7 @@ test('a run of tool steps and session text is one record; a message or an answer
     item({ id: 31, at: at(5), kind: 'reply', text: 'Answer to a request' }),
     item({ id: 40, at: at(7), kind: 'tool', tool: 'Edit', text: 'a.ts' }),
   ];
-  const out = foldTurns(timeline([msg({ id: 1, at: at(6), from: 'human', to: A })], items, A, [], true));
+  const out = foldTurns(timeline([msg({ id: 1, at: at(6), from: 'human', to: A })], items, A, { steps: true }));
   assert.deepEqual(
     out.map((e) => (e.kind === 'record' ? `record:${e.items.map((i) => i.id).join(',')}:${e.steps}` : `${e.kind}:${e.id}`)),
     ['record:10,12,14,20:2', 'item:31', 'message:1', 'record:40:1'],
@@ -268,16 +267,16 @@ test('a run of tool steps and session text is one record; a message or an answer
 
 test('records with nothing drawn between them join; a quiet line goes before the run, a drawn one ends it', () => {
   const rec = (id: number) => ({ kind: 'record' as const, id, at: '', until: String(id), items: [item({ id })], steps: 1 });
-  const line = (id: number, quiet: boolean) => ({ kind: 'item' as const, id, quiet });
+  const line = (id: number, { quiet }: { quiet: boolean }) => ({ kind: 'item' as const, id, quiet });
   type R = ReturnType<typeof rec> | ReturnType<typeof line>;
-  const rows: R[] = [rec(1), line(2, true), rec(3), line(4, false), rec(5)];
+  const rows: R[] = [rec(1), line(2, { quiet: true }), rec(3), line(4, { quiet: false }), rec(5)];
   const out = joinRuns(rows, (r) => r.kind === 'item' && r.quiet);
   assert.deepEqual(
     out.map((r) => (r.kind === 'record' ? `record:${r.items.map((i) => i.id).join(',')}` : `item:${r.id}`)),
     ['item:2', 'record:1,3', 'item:4', 'record:5'],
   );
   // A minor line between two runs is kept in the joined run, before the item that followed it; after the last run it stays out.
-  const minor: R[] = [rec(1), line(2, false), rec(3), line(4, false)];
+  const minor: R[] = [rec(1), line(2, { quiet: false }), rec(3), line(4, { quiet: false })];
   const joined = joinRuns(
     minor,
     () => false,

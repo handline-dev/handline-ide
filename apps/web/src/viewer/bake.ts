@@ -19,7 +19,7 @@ export async function bake(source: Blob | HTMLImageElement, marks: readonly Mark
     const src = g.getImageData(0, 0, w, h);
     const out = exportAnnotated(
       { width: w, height: h, data: src.data },
-      marksToShapes(marks, Math.max(3, Math.round(w / 250)), false, from),
+      marksToShapes(marks, Math.max(3, Math.round(w / 250)), { skip: from }),
     );
     g.putImageData(new ImageData(out.data as Uint8ClampedArray<ArrayBuffer>, out.width, out.height), 0, 0);
   }

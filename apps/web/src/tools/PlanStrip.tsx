@@ -26,6 +26,8 @@ const BAR = [
   ['waiting', 'bg-border'],
   ['draft', 'bg-border'],
 ] as const;
+/** A new tab shows the rows, not the graph. */
+const GRAPH_FIRST = false;
 
 export function PlanStrip({ t }: { t: TaskDetail }) {
   const me = useMe();
@@ -37,7 +39,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   const rows = planRows(kids, word);
   const head = planHead(rows);
   const [shown, setShown] = useTabState<boolean | null>('plan-open', null);
-  const [graph, setGraph] = useTabState('plan-graph', false);
+  const [graph, setGraph] = useTabState('plan-graph', GRAPH_FIRST);
   // A graph node opens its step here; its own rows below carry the drag and the new-tab clicks.
   // eslint-disable-next-line no-restricted-syntax -- a node is picked, not a tab opener of its own
   const openTab = useOpenTab();

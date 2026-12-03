@@ -93,7 +93,7 @@ export class Opener {
       }
     if (!real || !st) {
       if (relOk && wt && this.deps.git) {
-        const later = await this.fromGit(wt, rel, branches, true);
+        const later = await this.fromGit(wt, rel, branches, { last: true });
         if (later) return later;
       }
       return fail('not_found', abs ? `${raw} does not exist` : `${raw} is not in this agent's worktree`);
@@ -110,7 +110,7 @@ export class Opener {
 
   /** The git versions of a repo path, read-only: the named branches, or (`last`) the repo's default branch (how `main`, whatever the
    * branch is called), then the same on GitHub. Null when none has it. */
-  private async fromGit(wt: string, rel: string, branches: string[], last = false): Promise<OpenReply | null> {
+  private async fromGit(wt: string, rel: string, branches: string[], { last = false } = {}): Promise<OpenReply | null> {
     const git = this.deps.git!;
     const refs: { ref: string; how: 'branch' | 'main' }[] = [];
     const named = last ? await git.defaultBranch?.(wt).catch(() => null) : null;

@@ -13,7 +13,7 @@ const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 /** The motion of one doing `activity`, its newest call's line `doing` (null when no turn runs or it has called no tool yet); null sits
  *  still. A turn with no call yet is thinking, read as reading; background work at the prompt, or any other tool (a command, a
  *  subagent), is running. */
-export function motionOf(activity: Activity, doing: string | null | undefined, background = false): Motion | null {
+export function motionOf(activity: Activity, doing: string | null | undefined, { background = false } = {}): Motion | null {
   if (activity === 'you') return 'waiting';
   if (activity !== 'working') return null;
   if (!doing && background) return 'running';

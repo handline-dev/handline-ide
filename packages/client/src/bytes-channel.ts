@@ -77,7 +77,7 @@ export class BytesChannel {
     v.setSnapshot(snap);
   }
   /** Attaches again and repaints from the new snapshot; a refusal is shown by the view, not thrown. */
-  async resync(v: ByteTerminalView, connecting = false): Promise<void> {
+  async resync(v: ByteTerminalView, { connecting = false } = {}): Promise<void> {
     if (this.resyncing.has(v)) return; // one attach in flight per view
     this.resyncing.add(v);
     v.setState('attaching');
@@ -95,7 +95,7 @@ export class BytesChannel {
     for (const v of this.views.values()) v.setState('stale');
   }
   async reattachAll(): Promise<void> {
-    await Promise.all([...this.views.values()].map((v) => this.resync(v, true)));
+    await Promise.all([...this.views.values()].map((v) => this.resync(v, { connecting: true })));
   }
 
   /** Routes one terminal notice to the view it belongs to; false when none does. */

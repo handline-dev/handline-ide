@@ -53,9 +53,9 @@ describe('web tabs an agent uses', () => {
   });
 
   it('hides a driven page with opacity, others with visibility', () => {
-    expect(hiding(false, true)).toEqual({ visibility: 'visible', opacity: '0.001' });
-    expect(hiding(false, false)).toEqual({ visibility: 'hidden', opacity: '1' });
-    expect(hiding(true, true)).toEqual({ visibility: 'visible', opacity: '1' });
+    expect(hiding({ shown: false, driven: true })).toEqual({ visibility: 'visible', opacity: '0.001' });
+    expect(hiding({ shown: false, driven: false })).toEqual({ visibility: 'hidden', opacity: '1' });
+    expect(hiding({ shown: true, driven: true })).toEqual({ visibility: 'visible', opacity: '1' });
   });
 
   it('gives the focus back only right after the agent acted, not while paused', () => {

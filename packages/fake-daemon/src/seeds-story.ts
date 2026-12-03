@@ -241,12 +241,12 @@ export const STORY_SEEDS: Record<string, Seed> = {
     ];
 
     d.tasks.seed({ ...sub(redo, AUD, 'Draw the badge on the chat list', 140), state: 'doing' });
-    const first = d.tasks.comment({ task: redo, text: 'Done: a red badge on each chat row.' }, 'add', AUD, true);
+    const first = d.tasks.comment({ task: redo, text: 'Done: a red badge on each chat row.' }, 'add', AUD, { agent: true });
     d.tasks.comment({ task: redo, text: 'Redo: the badge covers the agent name on the phone.' }, 'add', ME);
     d.tasks.find(redo).review = { ready: false, land_by: ARCH, comment: first, at: iso(30), redo: 1, ok: false };
 
     d.tasks.seed({ ...sub(taken, TERM, 'Mark read on open', 130), state: 'doing' });
-    const done = d.tasks.comment({ task: taken, text: 'Done: opening a chat marks it read.' }, 'add', TERM, true);
+    const done = d.tasks.comment({ task: taken, text: 'Done: opening a chat marks it read.' }, 'add', TERM, { agent: true });
     const yes = d.tasks.comment({ task: taken, text: 'Good, ship it.' }, 'add', ME);
     d.tasks.find(taken).review = { ready: false, land_by: ARCH, comment: done, at: iso(20), redo: 0, ok: true, ok_from: yes };
   },

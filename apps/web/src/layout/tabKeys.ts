@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 type Key = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
 
 /** The tab a key goes to, or null: next/previous round the ends, Cmd/Ctrl+1-8 by place, 9 the last. */
-export function tabKeyTarget(e: Key, pane: { tabs: { id: string }[]; active: string }, mac = MAC): string | null {
+export function tabKeyTarget(e: Key, pane: { tabs: { id: string }[]; active: string }, { mac = MAC } = {}): string | null {
   const i = tabIndex(
     e,
     pane.tabs.length,
@@ -46,7 +46,7 @@ export function useTabKeys(
       e.stopPropagation();
       select(p.id, tab);
     };
-    addEventListener('keydown', step, true);
-    return () => removeEventListener('keydown', step, true);
+    addEventListener('keydown', step, { capture: true });
+    return () => removeEventListener('keydown', step, { capture: true });
   });
 }

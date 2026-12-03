@@ -423,7 +423,7 @@ export class DaemonClient {
   startSession(agent: string, account?: string) {
     return this.call('session.start', { agent, account });
   }
-  restartSession(agent: string, fresh = false) {
+  restartSession(agent: string, { fresh = false } = {}) {
     return this.call('session.restart', { agent, fresh });
   }
   parkSession(agent: string) {
@@ -441,7 +441,7 @@ export class DaemonClient {
     return !!this.hello?.capabilities.terminal_format?.includes('bytes');
   }
   /** The `terminal.input` params for typed text; Enter is a carriage return. */
-  typedBytes(terminal: string, text: string, enter: boolean) {
+  typedBytes(terminal: string, text: string, { enter }: { enter: boolean }) {
     return { terminal, data: toBase64(new TextEncoder().encode(enter ? `${text}\r` : text)) };
   }
   sendKeys(agent: string, ...keys: string[]) {

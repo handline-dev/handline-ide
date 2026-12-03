@@ -32,8 +32,7 @@ function model(
   name: string,
   at: [number, number, number],
   s: number,
-  solid: boolean,
-  part = `${name}:${at.map((v) => v.toFixed(2))}`,
+  { solid, part = `${name}:${at.map((v) => v.toFixed(2))}` }: { solid: boolean; part?: string },
 ) {
   const [w, h, d] = sizeOf(name);
   const [x, y, z] = at;
@@ -59,7 +58,7 @@ export function kit(
   const behind = opts.back ? WALL_T / 2 : GAP;
   const s = Math.min(tall / h, (sq(cols) - 2 * GAP) / w, (sq(rows) - behind - GAP) / d);
   const at: [number, number, number] = [x + (sq(cols) - w * s) / 2, opts.y ?? 0, opts.back ? z + behind : z + (sq(rows) - d * s) / 2];
-  model(put, name, at, s, !opts.y, `${name}:${x.toFixed(2)},${z.toFixed(2)}`);
+  model(put, name, at, s, { solid: !opts.y, part: `${name}:${x.toFixed(2)},${z.toFixed(2)}` });
   return { at, s };
 }
 
@@ -78,6 +77,7 @@ export function bookcase(
 ) {
   const { at, s } = kit(put, name, x, z, size, tall, opts);
   SHELVES[name].forEach((y, k) => {
-    for (const from of k % 2 ? [0.12] : [0.03, 0.22]) model(put, 'books', [at[0] + from * s, at[1] + y * s, at[2] + 0.03 * s], s, false);
+    for (const from of k % 2 ? [0.12] : [0.03, 0.22])
+      model(put, 'books', [at[0] + from * s, at[1] + y * s, at[2] + 0.03 * s], s, { solid: false });
   });
 }

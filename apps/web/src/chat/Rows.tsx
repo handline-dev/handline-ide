@@ -40,7 +40,7 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   // A command it asked the person to run stays where it was asked, Run and Deny on it until answered, then how it ended.
   const proposals = useProposals().data?.proposals;
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
-  const view = chatView(source, agent, runs, true);
+  const view = chatView(source, agent, { asked: runs, steps: true });
   const { entries, bash } = foldBash(view.entries);
   const tasked = onePerTask(taskRuns(foldTurns(entries.map(askAsStep)), agent, me, nameOf, live));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
@@ -48,7 +48,11 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     foldsInRun(r) || (!('events' in r) && r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move');
   const joined = joinRuns(tasked, quiet, inside, mergeRestarts);
   const isRecord = (r: (typeof joined)[number]) => !('events' in r) && r.kind === 'record';
-  const hold = holdTopRecord(joined, view.older, isRecord, (r) => !quiet(r) && !inside(r) && !isRecord(r));
+  const hold = holdTopRecord(joined, {
+    older: view.older,
+    isRecord,
+    bound: (r) => !quiet(r) && !inside(r) && !isRecord(r),
+  });
   // Once the top record has shown, it stays: older pages land above it under the loading line, never taking drawn rows back.
   const [shownFor, setShownFor] = useState<string | null>(null);
   const shown = shownFor === agent;

@@ -56,20 +56,20 @@ const BASE: Record<string, (h: Call) => unknown> = {
   'team.get': ({ script }) => teamOf([...script.sessions.values()]),
   'session.start': (h) => {
     const { actor, script, agent } = h;
-    return script.startSession(agent(), false, actor);
+    return script.startSession(agent(), actor, { wake: false });
   },
   'session.wake': (h) => {
     const { actor, script, agent } = h;
-    return script.startSession(agent(), true, actor);
+    return script.startSession(agent(), actor, { wake: true });
   },
   'session.restart': (h) => {
     const { p, actor, script, agent } = h;
-    return script.restartSession(agent(), p.fresh === true, actor);
+    return script.restartSession(agent(), actor, { fresh: p.fresh === true });
   },
   // The handoff note is the agent's own turn, which the fake does not play: a compact is a fresh restart here.
   'session.compact': (h) => {
     const { actor, script, agent } = h;
-    return script.restartSession(agent(), true, actor);
+    return script.restartSession(agent(), actor, { fresh: true });
   },
   'session.park': (h) => {
     const { actor, script, agent } = h;
@@ -130,7 +130,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     // As the daemon after T9318: it answers once the agent has started, its stall gone.
     s.fx.view = { ...s.fx.view, status: undefined, needs_you: null };
     if (s.open) script.setState(s, 'running', actor);
-    else script.startSession(s, true, actor);
+    else script.startSession(s, actor, { wake: true });
     return script.accepted(`${s.fx.name}: started`);
   },
   'agent.force_start': (h) => {
@@ -191,7 +191,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (!s.open) {
       if (s.structured) s.terminalHold = 'on';
       s.structured = false;
-      script.startSession(s, false, actor);
+      script.startSession(s, actor, { wake: false });
       return script.accepted(`${s.fx.name}: started in its terminal`);
     }
     if (s.state === 'running' || s.state === 'waiting') {

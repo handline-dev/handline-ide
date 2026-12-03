@@ -51,13 +51,14 @@ test('screen keeps the last agent, null clears it, and a call from another sende
 
 test('unsent is unknown until the page calls it, then follows the page; only a boolean from the window counts', () => {
   const page = new Page(ORIGIN);
+  const [on, off] = [true, false]; // the IPC argument as the page sends it
   assert.equal(page.unsent, null);
-  assert.deepEqual(page.setUnsent(top, true), { ok: true });
+  assert.deepEqual(page.setUnsent(top, on), { ok: true });
   assert.equal(page.unsent, true);
-  assert.deepEqual(page.setUnsent(top, false), { ok: true });
+  assert.deepEqual(page.setUnsent(top, off), { ok: true });
   assert.equal(page.unsent, false);
   for (const arg of ['true', 1, null, { on: true }, undefined]) assert.equal(page.setUnsent(top, arg).ok, false);
-  assert.equal(page.setUnsent({ senderFrame: null }, true).ok, false);
+  assert.equal(page.setUnsent({ senderFrame: null }, on).ok, false);
   assert.equal(page.unsent, false);
 });
 
@@ -254,12 +255,13 @@ test('update channel: read and picked only from the window, one of the three, an
     setAhead: (on) => void aheads.push(on),
   });
   const aheads: boolean[] = [];
+  const [on, off] = [true, false]; // the IPC argument as the page sends it
   const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
   assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false });
-  assert.deepEqual(u.setAhead(top, true), { ok: true });
+  assert.deepEqual(u.setAhead(top, on), { ok: true });
   assert.equal(u.setAhead(top, 'yes').ok, false);
-  assert.equal(u.setAhead(evil, false).ok, false);
+  assert.equal(u.setAhead(evil, off).ok, false);
   assert.deepEqual(aheads, [true]);
   assert.equal(u.get(evil).ok, false);
   assert.deepEqual(u.set(top, 'canary'), { ok: true });
@@ -267,7 +269,7 @@ test('update channel: read and picked only from the window, one of the three, an
   assert.equal(u.set(evil, 'stable').ok, false);
   now = null;
   assert.equal(u.set(top, 'stable').ok, false);
-  assert.equal(u.setAhead(top, true).ok, false);
+  assert.equal(u.setAhead(top, on).ok, false);
   assert.deepEqual(picked, ['canary']);
 });
 

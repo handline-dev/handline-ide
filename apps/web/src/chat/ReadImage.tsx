@@ -30,7 +30,7 @@ export function ReadImageRow({ label, pic }: { label: string; pic: { id: string;
 function Shown({ pic }: { pic: { id: string; name: string } }) {
   const [attempt, setAttempt] = useState(0);
   // The thumb's own cache entry: the viewer reads the full picture under another, so closing it leaves this one alone.
-  const { url, gone, removed, failed } = useAttachmentUrl(pic.id, true, attempt);
+  const { url, gone, removed, failed } = useAttachmentUrl(pic.id, { thumb: true, attempt });
   const [full, setFull] = useState(false);
   if (gone || removed) return <p className="mt-1 mb-1.5 text-xs text-muted">{pic.name} is no longer kept</p>;
   if (failed)

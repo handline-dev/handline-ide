@@ -244,7 +244,7 @@ export function Stage({ url, name, marking, marks, from = 0, dispatch, image, on
 
   const line = Math.max(3, Math.round(nat.w / 250));
   const shown = shift ? marksReducer(marks, { type: 'shift', ...shift }).marks : marks.marks;
-  const draw = shapesToSvg(marksToShapes(shown, line, true, from), nat.w || 1, nat.h || 1);
+  const draw = shapesToSvg(marksToShapes(shown, line, { all: true, skip: from }), nat.w || 1, nat.h || 1);
   const path = marks.draft?.map((p) => `${p.x},${p.y}`).join(' ');
   const screen = (x: number, y: number) => ({ left: at.x + x * at.s, top: at.y + y * at.s });
   const current = marks.marks.find((m) => m.id === marks.open);

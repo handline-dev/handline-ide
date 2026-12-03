@@ -154,7 +154,7 @@ describe('send as one operation with a receipt', () => {
 
   it('a queued message is withdrawn without confirm and leaves the conversation', async () => {
     const { daemon, v, rows } = await connected();
-    act(() => daemon.chat.setTurn(AUD, true));
+    act(() => daemon.chat.setTurn(AUD, { running: true }));
     act(() => v.get().act.send('oops'));
     await until(() => rows('oops')[0]?.receipt?.state === 'queued', 'queued');
     await act(() => v.get().act.cancel(rows('oops')[0]!.id));
@@ -172,7 +172,7 @@ describe('send as one operation with a receipt', () => {
 
   it('send now writes a queued message: its receipt goes to sent', async () => {
     const { daemon, v, rows } = await connected();
-    act(() => daemon.chat.setTurn(AUD, true));
+    act(() => daemon.chat.setTurn(AUD, { running: true }));
     act(() => v.get().act.send('hurry'));
     await until(() => rows('hurry')[0]?.receipt?.state === 'queued', 'queued');
     act(() => v.get().act.sendNow(rows('hurry')[0]!.id));

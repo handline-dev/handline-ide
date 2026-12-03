@@ -167,7 +167,7 @@ export class Notices {
    * The notice a source keeps current under `key`: the first call adds it, later calls change its line, level and `live` part in place, so
    * the list has one row for it. `show` puts its toast on screen (it stays until closed); without it the row stays in the list, unread.
    */
-  keep(key: string, level: NoticeLevel, text: string, live: Live, show: boolean): Notice {
+  keep(key: string, level: NoticeLevel, text: string, live: Live, { show }: { show: boolean }): Notice {
     const at = this.now();
     const old = this.all.find((x) => x.key === key);
     // A new object each time: a toast already on screen is drawn again with the new title, line and buttons.

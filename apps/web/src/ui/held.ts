@@ -52,8 +52,8 @@ export function hold(press: Press) {
   const entry: Entry = { value: press.value, at: new Date().toISOString(), press, state: 'held' };
   put(press.key, entry);
   const ms = undoSeconds.get() * 1000;
-  if (!ms) return void go(entry, false);
-  entry.timer = setTimeout(() => void go(entry, true), ms);
+  if (!ms) return void go(entry, { refresh: false });
+  entry.timer = setTimeout(() => void go(entry, { refresh: true }), ms);
   entry.close = toast(press.label, { ms, action: { label: 'Undo', run: () => undo(entry) } });
 }
 
@@ -63,7 +63,7 @@ function undo(e: Entry) {
   put(e.press.key);
 }
 
-async function go(e: Entry, refresh: boolean) {
+async function go(e: Entry, { refresh }: { refresh: boolean }) {
   // A closing page (no refresh) overtakes a check on its way: the check's answer would come too late.
   if (e.state === 'sent' || (refresh && e.state === 'checking')) return;
   e.state = refresh ? 'checking' : 'sent';
@@ -88,6 +88,6 @@ async function go(e: Entry, refresh: boolean) {
 }
 
 /** Sends everything held now, waiting for nothing. */
-export const sendHeld = () => held.get().forEach((e) => void go(e, false));
+export const sendHeld = () => held.get().forEach((e) => void go(e, { refresh: false }));
 // A window that closes is gone before what pagehide sends has left it; beforeunload comes early enough. Pagehide is for a page that skips it.
 for (const type of ['beforeunload', 'pagehide']) globalThis.window?.addEventListener(type, sendHeld);

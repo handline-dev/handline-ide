@@ -1,4 +1,4 @@
-import { copyRule, react, RELATIVE_CALL, test } from '@handline/config/eslint';
+import { copyRule, react, READABILITY, RELATIVE_CALL, test } from '@handline/config/eslint';
 
 // Colors come only from the theme roles in src/styles.css. Tailwind no longer has a palette, so a
 // palette class silently draws nothing; these rules turn that and every other way in into an error.
@@ -28,6 +28,7 @@ const rules = (layout) => ({
     'no-restricted-syntax': [
       'error',
       RELATIVE_CALL,
+      ...READABILITY,
       ...openOutsideOpenable,
       ...(layout ? [] : [openTabCall]),
       // An expand button keeps its place when what it opens grows: it spreads useKeepPlace's keep (src/ui/Disclosure.tsx). A role (a

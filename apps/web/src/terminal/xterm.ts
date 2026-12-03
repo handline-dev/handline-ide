@@ -79,7 +79,7 @@ export const createXterm: CreateTerm = (host) => {
   host.addEventListener(
     'paste',
     pasteGuard((t) => term.paste(t)),
-    true,
+    { capture: true },
   ); // before xterm's own listener on its textarea
   return {
     term,

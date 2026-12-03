@@ -20,7 +20,7 @@ export function second(
     connect: async () => {
       if (net.down) throw new Error('refused');
       const [a, b] = memoryPair();
-      daemon.accept(b, opts.role);
+      daemon.accept(b, { role: opts.role });
       return a;
     },
   });

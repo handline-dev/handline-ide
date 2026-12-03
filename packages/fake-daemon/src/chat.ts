@@ -82,7 +82,7 @@ export class FakeChat extends ChatStore {
     if (m) this.change(m, { landing: 'delivered', state: 'delivered', landed_at: this.now(), delivered_at: this.now() });
   }
   /** The agent's turn runs or ends without any message of the person to answer (another agent's message, a task's): only the working line moves. */
-  setWorking(agent: string, running: boolean, line: string | null = null) {
+  setWorking(agent: string, { running, line = null }: { running: boolean; line?: string | null }) {
     const t = this.thread(agent);
     t.working = running ? { turn_running: true, line, since: this.now() } : { ...IDLE };
     this.emit('chat.working', agent, t.working);
@@ -147,12 +147,12 @@ export class FakeChat extends ChatStore {
   stateMoved(agent: string, from: string, to: string): void {
     if (!this.sessions.get(agent)?.structured) return;
     const turn = (w: string) => w === 'running' || w === 'waiting';
-    if (!turn(from) && turn(to)) this.setTurn(agent, true);
-    else if (turn(from) && !turn(to)) this.setTurn(agent, false, to === 'idle');
+    if (!turn(from) && turn(to)) this.setTurn(agent, { running: true });
+    else if (turn(from) && !turn(to)) this.setTurn(agent, { running: false, done: to === 'idle' });
     if (to === 'parked' || to === 'no_terminal') this.lose(agent);
   }
   /** The turn of `agent` starts or ends: chat.working shows it, and a message sent now queues behind it. An end that is a finished turn (`done`) writes the next held message. */
-  setTurn(agent: string, running: boolean, done = true): void {
+  setTurn(agent: string, { running, done = true }: { running: boolean; done?: boolean }): void {
     const t = this.thread(agent);
     t.working = running ? { turn_running: true, line: 'Working', since: this.now() } : { ...IDLE };
     this.emit('chat.working', agent, t.working);

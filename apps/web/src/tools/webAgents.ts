@@ -75,7 +75,7 @@ export const keptClosing = (s: WebAgents) => s.kept.filter((k) => s.closing.incl
 
 /** How a laid page hides: one an agent uses stays painting, below what a screen can show (hidden, its input and captures hang; at
  * opacity 0 it is not drawn and each capture waits about 3 s); others hide. */
-export function hiding(shown: boolean, driven: boolean): { visibility: 'visible' | 'hidden'; opacity: string } {
+export function hiding({ shown, driven }: { shown: boolean; driven: boolean }): { visibility: 'visible' | 'hidden'; opacity: string } {
   if (shown) return { visibility: 'visible', opacity: '1' };
   return driven ? { visibility: 'visible', opacity: '0.001' } : { visibility: 'hidden', opacity: '1' };
 }

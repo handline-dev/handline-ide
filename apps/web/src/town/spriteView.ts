@@ -70,6 +70,8 @@ void main() {
 
 /** The depth packed where nothing is drawn, in metres. */
 const FARTHEST = 16_777_215 / 1024;
+/** vertexAttribPointer reads the corners as given, not scaled to 0..1. */
+const NORMALIZED = false;
 
 /** Where the people are drawn: the picture `size`d, `scale` times as big and leant by `lean`, on a canvas `ratio` canvas pixels to a layout
  *  pixel showing `view` layout pixels from `at` (its top left, leant, from the picture's). */
@@ -93,14 +95,14 @@ export function spriteViewOf(canvas: HTMLCanvasElement, loaded: () => void): Spr
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   const at = gl.getAttribLocation(program, 'corner');
   gl.enableVertexAttribArray(at);
-  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, NORMALIZED, 0, 0);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const where = (name: string) => gl.getUniformLocation(program, name);
   const unit = (name: string, n: number) => gl.uniform1i(where(name), n);
   for (const [n, name] of ['sheet', 'ids', 'depths', 'flags'].entries()) unit(name, n);
   /** A texture on unit `n`, each pixel its own value (`exact`) or smoothly scaled. */
-  const textureOn = (n: number, exact: boolean) => {
+  const textureOn = (n: number, { exact }: { exact: boolean }) => {
     const t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + n);
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -110,7 +112,7 @@ export function spriteViewOf(canvas: HTMLCanvasElement, loaded: () => void): Spr
     for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
     return t;
   };
-  const room = { ids: textureOn(1, true), depths: textureOn(2, true), flags: textureOn(3, true) };
+  const room = { ids: textureOn(1, { exact: true }), depths: textureOn(2, { exact: true }), flags: textureOn(3, { exact: true }) };
   let tags: ReadonlyMap<string, number> = new Map();
   let has = false;
   /** Packed values go in as they are: no colour change, no alpha multiplied in. */
@@ -126,7 +128,7 @@ export function spriteViewOf(canvas: HTMLCanvasElement, loaded: () => void): Spr
     const img = new Image();
     img.onload = () => {
       if (!sheets.has(url)) return;
-      const t = textureOn(0, false);
+      const t = textureOn(0, { exact: false });
       exactly(false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.generateMipmap(gl.TEXTURE_2D);

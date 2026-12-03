@@ -42,7 +42,7 @@ export function restartHere(d: Host, s: Session, actor: Actor, ok: (said: string
   if (!held.restart_here) throw refused('state', `${held.machine} is online and linked: it runs there`);
   d.admin.placed.delete(s.fx.name);
   s.fx.view = { ...s.fx.view, held_on: null };
-  d.script.restartSession(s, true, actor); // its conversation stays on that machine
+  d.script.restartSession(s, actor, { fresh: true }); // its conversation stays on that machine
   const machine_moved = { from: held.machine, to: HERE, reason: `${held.machine} is silent; started here on a person's press` };
   d.chat.addItem(s.fx.name, { kind: 'machine_moved', machine_moved });
   return ok(`started on ${HERE}`);

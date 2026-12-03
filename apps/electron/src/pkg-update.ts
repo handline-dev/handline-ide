@@ -43,10 +43,18 @@ export function isNewer(candidate: string, current: string): boolean {
 }
 
 /** Whether the app runs from anywhere but /Applications, a translocated copy (opened from Downloads or a disk image) included. */
-export const misplaced = (inApplications: boolean, appPath: string): boolean => !inApplications || appPath.includes('/AppTranslocation/');
+export const misplaced = ({ inApplications, appPath }: { inApplications: boolean; appPath: string }): boolean =>
+  !inApplications || appPath.includes('/AppTranslocation/');
 /** A built app outside /Applications moves there at start; an unpackaged one never does. */
-export const moveAtStart = (packaged: boolean, inApplications: boolean, appPath: string): boolean =>
-  packaged && misplaced(inApplications, appPath);
+export const moveAtStart = ({
+  packaged,
+  inApplications,
+  appPath,
+}: {
+  packaged: boolean;
+  inApplications: boolean;
+  appPath: string;
+}): boolean => packaged && misplaced({ inApplications, appPath });
 
 /** The release the app reads, and whether the person moved it off the channel the build was made for. */
 export interface Where {
@@ -82,7 +90,7 @@ export const NOTES_FILE = 'release-notes.json';
 
 /** What updating from `current` to `next` changes: the notes of every build after `current` up to `next`, newest first. On a channel the person
  * switched to the versions are not ordered with the running one's, so only `next`'s own notes are told. Empty when the file says nothing usable. */
-export function notesBetween(json: string, current: string, next: string, switched: boolean): string[] {
+export function notesBetween(json: string, { current, next, switched }: { current: string; next: string; switched: boolean }): string[] {
   let builds: unknown;
   try {
     builds = (JSON.parse(json) as { builds?: unknown }).builds;
@@ -115,7 +123,12 @@ export class SelfUpdater implements PkgUpdater {
   private auto: boolean;
   private ahead: Ahead;
   private staging: Promise<unknown> = Promise.resolve();
-  constructor(ports: PkgPorts, flow: UpdateFlow, where: () => Where, auto = false, aheadOn: () => boolean = () => false) {
+  constructor(
+    ports: PkgPorts,
+    flow: UpdateFlow,
+    where: () => Where,
+    { auto = false, aheadOn = () => false }: { auto?: boolean; aheadOn?: () => boolean } = {},
+  ) {
     this.ports = ports;
     this.flow = flow;
     this.where = where;
@@ -172,12 +185,11 @@ export class SelfUpdater implements PkgUpdater {
   private async offer(latest: Latest): Promise<void> {
     let notes: string[] = [];
     try {
-      notes = notesBetween(
-        await this.ports.text(`${this.base()}/${NOTES_FILE}`),
-        this.ports.current(),
-        latest.version,
-        this.where().switched,
-      );
+      notes = notesBetween(await this.ports.text(`${this.base()}/${NOTES_FILE}`), {
+        current: this.ports.current(),
+        next: latest.version,
+        switched: this.where().switched,
+      });
     } catch {
       /* a release from before the notes, or offline between the two reads */
     }
@@ -217,7 +229,7 @@ export class SelfUpdater implements PkgUpdater {
     say: (step: string, fraction: number) => void,
     live: () => boolean = () => true,
   ): Promise<{ version: string; staged: string; zip: string }> {
-    const latest = await this.fetch(offered, true, say);
+    const latest = await this.fetch(offered, say, { reread: true });
     try {
       if (!live()) throw new Error('no longer wanted');
       say('Checking', 1);
@@ -235,14 +247,18 @@ export class SelfUpdater implements PkgUpdater {
   }
 
   /** `reread`: a zip gone from the release (its channel moved on) reads the release once more and takes what it names. */
-  private async fetch(latest: Latest, reread: boolean, say: (step: string, fraction: number) => void): Promise<Latest & { zip: string }> {
+  private async fetch(
+    latest: Latest,
+    say: (step: string, fraction: number) => void,
+    { reread }: { reread: boolean },
+  ): Promise<Latest & { zip: string }> {
     say('Downloading', 0);
     try {
       return { ...latest, zip: await this.ports.download(`${this.base()}/${latest.path}`, (f) => say('Downloading', f)) };
     } catch (e) {
       const now = reread && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;
       if (!now || now.path === latest.path) throw e;
-      return this.fetch(now, false, say);
+      return this.fetch(now, say, { reread: false });
     }
   }
 

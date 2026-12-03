@@ -41,7 +41,7 @@ test('an app run from a checkout has no hl to link', () => {
 /** An installed app running its own daemon, with `dir/hl` linked to a checkout's hl. */
 function installed(): KeepCli {
   const resources = scratch();
-  const bundle = bundleAt(true, resources)!;
+  const bundle = bundleAt(resources, { packaged: true })!;
   const dir = path.join(scratch(), 'bin');
   linkCli(path.join(scratch(), 'hl'), dir);
   return { bundle, handlined: bundle.handlined, ownHome: true, daemon: '0.1.270+abc123456789', app: 'abc123456789', dir };

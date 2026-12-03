@@ -2,7 +2,7 @@
 // each and 6 to a message; each is kept per browser (keptFiles.ts) until sent or removed, so a reload brings it back. A folder goes up as one attachment (attachment.folder, then each file into it); a daemon that does not
 // take folders holds it as a chip, and `sendable` is false while one is held or going up, so nothing is dropped unseen. `access` is
 // the state a path the agent may not read will take (access_needed).
-import { keptState, MAX_PER_MESSAGE, uploadFolder, useImageDrafts, useServes, useWrite, type ImageDraft } from '@handline/app-data';
+import { keptState, uploadFolder, useImageDrafts, useServes, useWrite, type ImageDraft } from '@handline/app-data';
 import { FileKindIcon, formatSize } from '#src/chat/MessageImages.tsx';
 import { Folder, RotateCw, X } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
@@ -30,7 +30,7 @@ const useHeld = keptState<{ folders: FolderDraft[] }>(() => ({ folders: [] }));
 
 /** An agent's attachments for its next message, kept while the founder looks elsewhere. */
 export function useAttachments(agent: string) {
-  const uploads = useImageDrafts(MAX_PER_MESSAGE, agent, true);
+  const uploads = useImageDrafts({ agent, anyFile: true });
   const marked = useMarked(agent);
   const held = useHeld(agent);
   const { folders } = held.state;

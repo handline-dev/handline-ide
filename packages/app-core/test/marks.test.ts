@@ -156,7 +156,7 @@ test('the numbers of a second picture continue from the marks kept on the first'
     markData(second, keptMarks(first).length).map((d) => d.n),
     [3],
   );
-  const texts = marksToShapes(second, 2, false, 2).flatMap((s) => (s.kind === 'text' ? [s.text] : []));
+  const texts = marksToShapes(second, 2, { skip: 2 }).flatMap((s) => (s.kind === 'text' ? [s.text] : []));
   assert.deepEqual(texts, ['3']);
 });
 

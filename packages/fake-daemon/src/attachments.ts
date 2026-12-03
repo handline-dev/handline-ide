@@ -188,7 +188,7 @@ export class FakeAttachments {
     const extra = [...new Set(((ids ?? []) as unknown[]).map(String))].filter((id) => !named.includes(id));
     if (extra.length && new Set([...named, ...extra]).size > MAX_PER_MESSAGE)
       throw invalidParams('At most 6 images to a message.', 'attachments');
-    this.check(body, '', 'body', false, () => new Set());
+    this.check(body, { was: '', field: 'body', agent: false, shown: () => new Set() });
     for (const id of extra) this.checkId(id, 'attachments');
     for (const id of extra) this.files.get(id)!.sent = true;
     const image = (id: string): Attachment => {
@@ -199,7 +199,7 @@ export class FakeAttachments {
       .filter((id) => this.files.has(id))
       .map(image)
       .concat(extra.map(image));
-    let parts = this.parts(body, false);
+    let parts = this.parts(body, { agent: false });
     if (extra.length) parts = [...(parts ?? (body ? [{ text: body }] : [])), ...extra.map((id) => ({ image: image(id), caption: '' }))];
     return { attachments, ...(parts ? { parts } : {}) };
   };
@@ -208,7 +208,7 @@ export class FakeAttachments {
    * What a task write may name in `field` (x-attachments, texts): at most 6 images, each finished and kept, and for an agent only one a task
    * already shows. An image the replaced text (`was`) names is not checked again. The new ones are claimed, as a message's are.
    */
-  check(text: string, was: string, field: string, agent: boolean, shown: () => Set<string>): void {
+  check(text: string, { was, field, agent, shown }: { was: string; field: string; agent: boolean; shown: () => Set<string> }): void {
     const ids = refs(text);
     if (ids.length > MAX_PER_MESSAGE) throw invalidParams(`${field} names more than 6 images`, field);
     const kept = new Set(refs(was));
@@ -229,7 +229,7 @@ export class FakeAttachments {
   }
 
   /** text cut at the images it names (TextPart, ImagePart), or undefined when it names none; an agent gets each image's path. */
-  parts(text: string, agent: boolean): (TextPart | ImagePart)[] | undefined {
+  parts(text: string, { agent }: { agent: boolean }): (TextPart | ImagePart)[] | undefined {
     const out: (TextPart | ImagePart)[] = [];
     let at = 0;
     for (const m of text.matchAll(/!\[([^\]]*)\]\(attachment:([^)]*)\)/g)) {

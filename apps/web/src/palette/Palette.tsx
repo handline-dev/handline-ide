@@ -26,7 +26,7 @@ const ROW = 'data-palette-row';
 /** While it is open it is a full-screen layer: nothing under it moves the window. It takes no history entry, as a modal does for
  * Back to close it: the palette's whole use is to go somewhere, and each going would leave that entry behind, in Forward's way. */
 function Layer() {
-  useWindowLayer(true);
+  useWindowLayer();
   return null;
 }
 
@@ -38,7 +38,7 @@ export function PaletteHost() {
   const covered = useSettingsOpen();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isPaletteChord(e, MAC) || covered) return;
+      if (!isPaletteChord(e, { mac: MAC }) || covered) return;
       // Not behind another dialog, as the tab keys.
       if (document.querySelector(`[role="dialog"]:not([${PALETTE}]), [role="alertdialog"]`)) return;
       e.preventDefault();
@@ -46,8 +46,8 @@ export function PaletteHost() {
       togglePalette();
     };
     // Captured, so a terminal or an editor with the focus does not take the key first.
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
   }, [covered]);
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && closePalette()}>

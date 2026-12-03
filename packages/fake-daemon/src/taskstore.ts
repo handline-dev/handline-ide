@@ -111,7 +111,7 @@ export class TaskStore {
       new Set(
         this.rows.flatMap((r) => [r.body, ...(r.comments ?? []).map((m) => m.text), ...(r.notes ?? []).map((n) => n.text)].flatMap(refs)),
       );
-    this.host.uploads.check(text, was, field, agent, shown);
+    this.host.uploads.check(text, { was, field, agent, shown });
   }
   protected emit(t: Task): void {
     this.host.emit('tasks', 'task.changed', { data: t as unknown as Record<string, unknown> });
@@ -307,9 +307,9 @@ export class TaskStore {
     return { task: t.id, rows: [...(t.history ?? [])].sort((a, b) => b.at.localeCompare(a.at)) };
   }
 
-  get(p: Record<string, unknown>, agent = false): TaskDetail {
+  get(p: Record<string, unknown>, { agent = false }: { agent?: boolean } = {}): TaskDetail {
     const t = this.find(p.task);
-    const parts = (text: string) => this.host.uploads.parts(text, agent);
+    const parts = (text: string) => this.host.uploads.parts(text, { agent });
     const withParts = <T extends object>(o: T, text: string) => {
       const cut = parts(text);
       return cut ? { ...o, parts: cut } : o;

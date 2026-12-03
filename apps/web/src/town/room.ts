@@ -237,7 +237,7 @@ export function roomOf(house: House, cols: number, fit = { w: 0, d: 0 }, dark: R
   // the door's, in the middle of its room's depth, but never nearer the door than MINE_D.
   const mine = { x: door + DOOR_W / 2 - CHAIR_MID / 2, z: Math.min(d - FRONT - MINE_D, toEdge((rest + d - FRONT) / 2) + sq(1)) };
   paperDesk(put, mine.x, mine.z, MY_DESK, house.decisions.length);
-  F.screen(put, mine.x + 0.17, mine.z - 0.2, F.DESK_TOP, false);
+  F.screen(put, mine.x + 0.17, mine.z - 0.2, F.DESK_TOP, { lit: false });
   F.keyboard(put, mine.x + 0.22, mine.z - 0.08, F.DESK_TOP);
   F.chair(put, mine.x + 0.225, mine.z + 0.3, MY_CHAIR);
   if (!hq) teamBoard(put, door, d - FRONT);
@@ -288,15 +288,18 @@ function benches(put: Put, people: Person[], cols: number, x0: number, dark: Rea
     const turned = placeOf(p) === 'turned';
     paperDesk(put, x, z, `desk:${p.key}`, p.queue);
     const lit = LIT.includes(p.activity) && !dark.has(p.key);
-    F.screen(put, x + 0.17, z - 0.2, F.DESK_TOP, lit, lit && p.activity === 'working' ? screenOf(p.key) : undefined);
+    F.screen(put, x + 0.17, z - 0.2, F.DESK_TOP, {
+      lit,
+      tag: lit && p.activity === 'working' ? screenOf(p.key) : undefined,
+    });
     F.keyboard(put, x + 0.22, z - 0.08, F.DESK_TOP, 0.34);
     if (i % 2 === 0) F.plant(put, x + 0.07, z - 0.3, F.DESK_TOP, 0.24);
-    F.chair(put, x + 0.225, z + 0.3, chair, turned);
+    F.chair(put, x + 0.225, z + 0.3, chair, { turned: turned });
     if (placeOf(p) === 'desk' || turned) places.push({ person: p, x: x + CHAIR_MID, z: z + SEAT_Z, how: 'desk', chair, turned });
   });
   const [hx, hz] = at(people.length);
   paperDesk(put, hx, hz, HIRE_DESK, 0);
-  F.screen(put, hx + 0.17, hz - 0.2, F.DESK_TOP, false);
+  F.screen(put, hx + 0.17, hz - 0.2, F.DESK_TOP, { lit: false });
   F.keyboard(put, hx + 0.22, hz - 0.08, F.DESK_TOP, 0.34);
   F.chair(put, hx + 0.225, hz + 0.3, HIRE_DESK);
   return places;

@@ -14,16 +14,16 @@ test('a daemon that failed to start goes to the page as the reason, with the own
 
 test('a pairing failure reaches the page only while there is no token', () => {
   const up = { state: 'running', reason: '' };
-  assert.equal(grant(null, null, up, false, 'device.pair refused').pairFailure, 'device.pair refused');
-  assert.equal(grant('t', null, up, false, 'device.pair refused').pairFailure, null);
+  assert.equal(grant(null, null, up, { pairFailure: 'device.pair refused' }).pairFailure, 'device.pair refused');
+  assert.equal(grant('t', null, up, { pairFailure: 'device.pair refused' }).pairFailure, null);
 });
 
 test('the token is pending only while the shell is still getting it and nothing failed', () => {
   const up = { state: 'running', reason: '' };
-  assert.equal(grant(null, null, up, true).pending, true);
-  assert.equal(grant('t', null, up, true).pending, false);
-  assert.equal(grant(null, null, { state: 'failed', reason: 'x' }, true).pending, false);
-  assert.equal(grant(null, null, up, false).pending, false);
+  assert.equal(grant(null, null, up, { pending: true }).pending, true);
+  assert.equal(grant('t', null, up, { pending: true }).pending, false);
+  assert.equal(grant(null, null, { state: 'failed', reason: 'x' }, { pending: true }).pending, false);
+  assert.equal(grant(null, null, up, { pending: false }).pending, false);
 });
 
 test('a failure with no reason still says that nothing started; a running or stopped daemon is no failure', () => {

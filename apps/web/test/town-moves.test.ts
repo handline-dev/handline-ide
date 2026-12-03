@@ -8,7 +8,7 @@ import { freeAt, squaresOf, type Spot } from '#src/town/walk.ts';
 import { SQUARE } from '#src/town/room.ts';
 import { footprints } from '#src/town/scene3d.ts';
 
-const person = (key: string, activity: Activity, cached = false): Person => ({
+const person = (key: string, activity: Activity, { cached = false } = {}): Person => ({
   key,
   name: key,
   activity,
@@ -41,12 +41,12 @@ const steps = (turns: Spot[]) =>
   });
 
 describe('a person whose place changes', () => {
-  const was = laid([person('a', 'working'), person('b', 'resting', true), person('c', 'asleep')]);
+  const was = laid([person('a', 'working'), person('b', 'resting', { cached: true }), person('c', 'asleep')]);
   const now = laid([person('a', 'resting'), person('b', 'working'), person('c', 'waking')]);
 
   it('is seen to change only when its place does', () => {
     // a stops working and b starts while their caches live: each stays in its own chair.
-    const resting = laid([person('a', 'resting', true), person('b', 'working'), person('c', 'asleep')]);
+    const resting = laid([person('a', 'resting', { cached: true }), person('b', 'working'), person('c', 'asleep')]);
     expect(changesOf(was.seats, resting.seats)).toEqual([]);
     // Once a's cache runs out it goes to a sofa.
     const sofa = laid([person('a', 'resting'), person('b', 'working'), person('c', 'asleep')]);
@@ -141,7 +141,7 @@ describe('a person whose place changes', () => {
     // One coming in to rest at its desk while its cache lives has no screen to light.
     const cached = crowdOf();
     cached.place(stageOf(laid([person('a', 'resting'), person('b', 'working')])));
-    const back = stageOf(laid([person('a', 'resting', true), person('b', 'working')]));
+    const back = stageOf(laid([person('a', 'resting', { cached: true }), person('b', 'working')]));
     cached.place(back);
     expect([[...cached.get().keys()], toDesks(cached.get(), back)]).toEqual([['a'], '']);
     cached.place(null);
@@ -160,8 +160,8 @@ describe('a person whose place changes', () => {
 
 describe('where one resting sits', () => {
   it('keeps its own sofa seat when a teammate gets up, and stays at its desk turned round while its cache lives', () => {
-    const both = laid([person('a', 'resting'), person('b', 'resting'), person('c', 'resting', true)]);
-    const one = laid([person('a', 'working'), person('b', 'resting'), person('c', 'resting', true)]);
+    const both = laid([person('a', 'resting'), person('b', 'resting'), person('c', 'resting', { cached: true })]);
+    const one = laid([person('a', 'working'), person('b', 'resting'), person('c', 'resting', { cached: true })]);
     expect(one.seats.get('b')).toEqual(both.seats.get('b'));
     expect(both.seats.get('a')?.id.startsWith('sofa:')).toBe(true);
     const c = both.room.places.find((p) => p.person.key === 'c');

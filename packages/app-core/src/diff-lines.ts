@@ -92,7 +92,7 @@ function sideName(raw: string): string | null {
   return name === '/dev/null' ? null : name.replace(/^[ab]\//, '');
 }
 
-const blank = (path: string, combined: boolean): DiffFile => ({
+const blank = (path: string, { combined }: { combined: boolean }): DiffFile => ({
   path,
   status: 'modified',
   binary: false,
@@ -105,10 +105,10 @@ const blank = (path: string, combined: boolean): DiffFile => ({
 /** The file a `diff` line starts; undefined for any other line. */
 function opened(line: string): DiffFile | undefined {
   const merge = /^diff --(?:cc|combined) (.+)$/.exec(line);
-  if (merge) return blank(unquotePath(merge[1]), true);
+  if (merge) return blank(unquotePath(merge[1]), { combined: true });
   if (!line.startsWith('diff --git ')) return undefined;
   const names = twoNames(line.slice('diff --git '.length));
-  const file = blank(names ? names[1].replace(/^b\//, '') : '', false);
+  const file = blank(names ? names[1].replace(/^b\//, '') : '', { combined: false });
   const before = names?.[0].replace(/^a\//, '');
   if (before !== undefined && before !== file.path) file.oldPath = before;
   return file;
@@ -210,7 +210,7 @@ const bare = (rows: DiffRow[]): DiffRow[] => rows.map(({ kind, text }) => ({ kin
 
 /** The text's files, one per path in the order they first appear. A path with several sections keeps every section's rows, one after
  *  another and without their numbers: each section counted its lines from a different state of the file. */
-export function diffFiles(diff: string, truncated = false): DiffFile[] {
+export function diffFiles(diff: string, { truncated = false }: { truncated?: boolean } = {}): DiffFile[] {
   const by = new Map<string, DiffFile>();
   for (const s of diffSections(diff, truncated)) {
     const have = by.get(s.path);

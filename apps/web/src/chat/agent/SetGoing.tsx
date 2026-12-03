@@ -23,7 +23,7 @@ export function useSetGoing(agent: string): Going | null {
   const s = a.account_switch;
   const offer = a.needs_you?.kind === 'switch_offer' ? a.needs_you : null;
   const spare = s ? roomRows(accounts, s.from, offer?.account).find((r) => !r.current) : undefined;
-  const go = setGoingOf(a, act, login, !!spare);
+  const go = setGoingOf(a, act, { login, spare: !!spare });
   return go ? { go, account: spare?.name ?? null, room: spare?.room ?? null } : null;
 }
 

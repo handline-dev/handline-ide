@@ -179,15 +179,15 @@ describe('holdOriginal', () => {
     const call = async () => ({ mime: 'image/png', bytes: 1, offset: 0, data: btoa('x'), done: true, n: ++reads });
     const thumbnail = holdOriginal('o1');
     const viewer = holdOriginal('o1');
-    const first = await urlOf(call, 'o1', false);
+    const first = await urlOf(call, 'o1', { thumb: false });
     viewer();
     await Promise.resolve();
     expect(revoke).not.toHaveBeenCalled();
-    expect(await urlOf(call, 'o1', false)).toBe(first);
+    expect(await urlOf(call, 'o1', { thumb: false })).toBe(first);
     thumbnail();
     await Promise.resolve();
     expect(revoke).toHaveBeenCalledWith(first!.url);
-    await urlOf(call, 'o1', false);
+    await urlOf(call, 'o1', { thumb: false });
     expect(reads).toBe(2);
     revoke.mockRestore();
   });
@@ -200,8 +200,8 @@ describe('readImage', () => {
       calls.push(p),
       { mime: 'image/png', bytes: 1, offset: 0, data: btoa('x'), done: true }
     );
-    await readImage(call, folderFileId('0123456789abcdef', 'shots/a b.png'), true);
-    await readImage(call, '0123456789abcdef', true);
+    await readImage(call, folderFileId('0123456789abcdef', 'shots/a b.png'), { thumb: true });
+    await readImage(call, '0123456789abcdef', { thumb: true });
     expect(calls).toEqual([
       { id: '0123456789abcdef', path: 'shots/a b.png', thumb: true },
       { id: '0123456789abcdef', thumb: true },

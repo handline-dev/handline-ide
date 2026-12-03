@@ -25,8 +25,7 @@ export function coverage(s: ChatSource): string | null {
 export function chatView(
   s: ChatSource,
   agent: string,
-  asked: readonly Proposal[] = [],
-  steps = false,
+  { asked = [], steps = false }: { asked?: readonly Proposal[]; steps?: boolean } = {},
 ): { entries: TimelineEntry[]; floor: string | null; older: boolean } {
   const floor = coverage(s);
   const drawn = (at: string) => floor === null || at >= floor;
@@ -34,8 +33,7 @@ export function chatView(
     s.messages.filter((m) => drawn(m.at)),
     s.items.filter((i) => drawn(i.at)),
     agent,
-    asked.filter((p) => drawn(p.created)),
-    steps,
+    { asked: asked.filter((p) => drawn(p.created)), steps },
   );
   return { entries, floor, older: s.moreMessages || s.moreItems };
 }
@@ -45,9 +43,7 @@ export function chatView(
  *  draw nothing, and lines a run takes in (a task card, a restart), do not count as above. */
 export function holdTopRecord<R>(
   rows: R[],
-  older: boolean,
-  isRecord: (r: R) => boolean,
-  bound: (r: R) => boolean,
+  { older, isRecord, bound }: { older: boolean; isRecord: (r: R) => boolean; bound: (r: R) => boolean },
 ): { rows: R[]; held: boolean } {
   if (!older) return { rows, held: false };
   const top = rows.findIndex((r) => isRecord(r) || bound(r));

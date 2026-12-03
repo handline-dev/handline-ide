@@ -51,7 +51,7 @@ export function yardOf(room: Room): Room {
   const rand = seeded(Math.round(w * 100) * 7919 + Math.round(d * 100));
   const placed: [number, number, number][] = [];
   /** A spot on the grounds clear of the building (by `gap`) and of what stands already (by each one's room); null after a few tries. */
-  const spot = (gap: number, room: number, front: boolean): [number, number] | null => {
+  const spot = (gap: number, room: number, { front }: { front: boolean }): [number, number] | null => {
     for (let t = 0; t < 40; t++) {
       const [x, z] = [-REACH + rand() * (w + 2 * REACH), -REACH + rand() * (d + 2 * REACH)];
       const inside = x > -gap && x < w + gap && z > -gap && z < d + gap;
@@ -66,15 +66,15 @@ export function yardOf(room: Room): Room {
   };
   const area = (w + 2 * REACH) * (d + 2 * REACH) - w * d;
   for (let i = 0; i < area / 9; i++) {
-    const at = spot(1.0, 0.9, false);
+    const at = spot(1.0, 0.9, { front: false });
     if (at) piece(put, TREES[i % TREES.length], ...at, TREE_H * (0.7 + 0.3 * rand()));
   }
   for (let i = 0; i < area / 7; i++) {
-    const at = spot(0.5, 0.45, false);
+    const at = spot(0.5, 0.45, { front: false });
     if (at) piece(put, BUSHES[i % BUSHES.length], ...at, 0.4 + 0.3 * rand());
   }
   for (let i = 0; i < area / 1.6; i++) {
-    const at = spot(0.25, 0.15, true);
+    const at = spot(0.25, 0.15, { front: true });
     if (at) piece(put, LOW[i % LOW.length], ...at, 0.2 + 0.2 * rand());
   }
   return { ...room, yard: YARD, blocks: [...blocks, ...room.blocks] };

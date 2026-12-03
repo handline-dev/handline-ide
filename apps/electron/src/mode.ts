@@ -147,7 +147,7 @@ export function joinLink(i: OfferInput): string {
 }
 
 /** Where the window reaches the master. */
-export const masterUrl = (m: Master): string => listenerUrl(m.host, m.fingerprint !== null);
+export const masterUrl = (m: Master): string => listenerUrl(m.host, { pinned: m.fingerprint !== null });
 
 export type LinkStatus = 'connecting' | 'connected' | 'no-daemon';
 

@@ -57,7 +57,7 @@ async function listener(t: { skip(why: string): void; after(fn: () => void): voi
   }
   const { cert, key } = tls;
   const daemon = new FakeDaemon();
-  const server = serveWs(daemon, 0, '127.0.0.1', { cert, key }, true);
+  const server = serveWs(daemon, 0, { tls: { cert, key }, network: true });
   await new Promise((ok) => server.once('listening', ok));
   t.after(() => {
     daemon.stop();
@@ -75,7 +75,7 @@ test('a pairing link with no fingerprint is accepted for a Tailscale host and se
       fingerprint: null,
       code: 'K7Q2',
     });
-  assert.equal(listenerUrl('box.tail1234.ts.net:7788', false), 'ws://box.tail1234.ts.net:7788/rpc');
+  assert.equal(listenerUrl('box.tail1234.ts.net:7788', { pinned: false }), 'ws://box.tail1234.ts.net:7788/rpc');
 });
 
 test('a pairing link with no fingerprint is refused for any other host, with the reason', () => {

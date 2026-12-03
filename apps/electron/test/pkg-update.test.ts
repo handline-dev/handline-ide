@@ -48,20 +48,24 @@ function rigPorts(o: Rig = {}, calls: string[] = []): PkgPorts {
   };
 }
 
-function rig(o: Rig = {}, auto = false) {
+function rig(o: Rig = {}, { auto = false } = {}) {
   const calls: string[] = [];
   const flow = new UpdateFlow();
   const ports = rigPorts(o, calls);
-  return { flow, calls, u: new SelfUpdater(ports, flow, () => ({ base: 'https://example.org/dl/', switched: false }), auto) };
+  return { flow, calls, u: new SelfUpdater(ports, flow, () => ({ base: 'https://example.org/dl/', switched: false }), { auto }) };
 }
 
 const tick = () => new Promise((res) => setTimeout(res, 5));
 
 test('an app outside /Applications, translocated or not, is misplaced; one inside is not', () => {
-  assert.ok(misplaced(false, '/Users/me/Downloads/Handline.app/Contents/Resources/app.asar'));
-  assert.ok(misplaced(false, '/private/var/folders/x/AppTranslocation/ABC/d/Handline.app/Contents/Resources/app.asar'));
-  assert.ok(misplaced(true, '/private/var/folders/x/AppTranslocation/ABC/d/Handline.app/Contents/Resources/app.asar'));
-  assert.ok(!misplaced(true, '/Applications/Handline.app/Contents/Resources/app.asar'));
+  assert.ok(misplaced({ inApplications: false, appPath: '/Users/me/Downloads/Handline.app/Contents/Resources/app.asar' }));
+  assert.ok(
+    misplaced({ inApplications: false, appPath: '/private/var/folders/x/AppTranslocation/ABC/d/Handline.app/Contents/Resources/app.asar' }),
+  );
+  assert.ok(
+    misplaced({ inApplications: true, appPath: '/private/var/folders/x/AppTranslocation/ABC/d/Handline.app/Contents/Resources/app.asar' }),
+  );
+  assert.ok(!misplaced({ inApplications: true, appPath: '/Applications/Handline.app/Contents/Resources/app.asar' }));
 });
 
 test('outside /Applications the update is offered without a download, and its press moves the app', async () => {
@@ -85,7 +89,7 @@ test('a move that fails says to move the app, and its button tries the move agai
 });
 
 test('right after a move the update goes in at once, with no second press', async () => {
-  const r = rig({}, true);
+  const r = rig({}, { auto: true });
   await r.u.check();
   await tick();
   assert.deepEqual(r.calls.slice(-1), ['swap /stage/Handline.app']);
@@ -150,8 +154,8 @@ test('notes on a switched channel are the offered build’s own', () => {
       { version: '0.1.29', notes: ['older'] },
     ],
   });
-  assert.deepEqual(notesBetween(json, '0.1.50', '0.1.30', true), ['own']);
-  assert.deepEqual(notesBetween(json, '0.1.50', '0.1.30', false), []);
+  assert.deepEqual(notesBetween(json, { current: '0.1.50', next: '0.1.30', switched: true }), ['own']);
+  assert.deepEqual(notesBetween(json, { current: '0.1.50', next: '0.1.30', switched: false }), []);
 });
 
 test('the button pressed twice installs once; after a failure Try again installs again, and the timer only offers again', async () => {
@@ -395,7 +399,7 @@ test('an offer is replaced by a newer release found by the next check', async ()
 });
 
 test('the go-in-at-once after a move lasts only the first check', async () => {
-  const r = rig({ current: '0.1.42' }, true); // nothing newer at the first check
+  const r = rig({ current: '0.1.42' }, { auto: true }); // nothing newer at the first check
   await r.u.check();
   (r.u as unknown as { ports: PkgPorts }).ports.current = () => '0.1.41';
   await r.u.check();
@@ -404,10 +408,23 @@ test('the go-in-at-once after a move lasts only the first check', async () => {
 });
 
 test('a built app outside Applications moves at start; one in Applications or unpackaged does not', () => {
-  assert.equal(moveAtStart(true, false, '/Users/x/Downloads/Handline.app/Contents/Resources/app.asar'), true);
-  assert.equal(moveAtStart(true, true, '/private/var/folders/x/AppTranslocation/y/d/Handline.app/Contents/Resources/app.asar'), true);
-  assert.equal(moveAtStart(true, true, '/Applications/Handline.app/Contents/Resources/app.asar'), false);
-  assert.equal(moveAtStart(false, false, '/Users/x/src/apps/electron'), false);
+  assert.equal(
+    moveAtStart({ packaged: true, inApplications: false, appPath: '/Users/x/Downloads/Handline.app/Contents/Resources/app.asar' }),
+    true,
+  );
+  assert.equal(
+    moveAtStart({
+      packaged: true,
+      inApplications: true,
+      appPath: '/private/var/folders/x/AppTranslocation/y/d/Handline.app/Contents/Resources/app.asar',
+    }),
+    true,
+  );
+  assert.equal(
+    moveAtStart({ packaged: true, inApplications: true, appPath: '/Applications/Handline.app/Contents/Resources/app.asar' }),
+    false,
+  );
+  assert.equal(moveAtStart({ packaged: false, inApplications: false, appPath: '/Users/x/src/apps/electron' }), false);
 });
 
 test('a GitHub release download address gives its release page; any other source gives none', () => {

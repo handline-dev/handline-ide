@@ -9,6 +9,9 @@ import { useOpenable } from '#src/layout/openable.tsx';
 import { fileOf, taskOf, webOf } from '#src/layout/kinds.tsx';
 import { Mention, useAgentByName } from '#src/ui/Face.tsx';
 
+/** containsNode's allowPartialContainment. */
+const PARTLY = true;
+
 /** Markdown as the chat and notes show it: marked reads it (GFM), and each token is drawn as a React element, so no HTML in the
  * text is ever run. Lists keep the numbers as written (1. 2. or 1) 2)), not renumbered. In text, a task (T1234), a web address
  * and a repo path (apps/web/src/main.tsx:12) open in a tab: a click here. A stored mention (<@key>) reads as @name. */
@@ -312,7 +315,7 @@ function Opens({ opens, children }: { opens: string; children: ReactNode }) {
         // The href is for the browser's own link look and Copy; the app opens it. A click that ends a selection only selects.
         e.preventDefault();
         const sel = window.getSelection();
-        if (sel && !sel.isCollapsed && sel.containsNode(e.currentTarget, true)) return;
+        if (sel && !sel.isCollapsed && sel.containsNode(e.currentTarget, PARTLY)) return;
         open.onClick(e);
       }}
       onAuxClick={(e) => {

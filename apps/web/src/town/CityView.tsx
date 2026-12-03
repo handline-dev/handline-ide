@@ -163,7 +163,7 @@ export function CityView({
     founder.put(d.at);
     arrive(d);
   };
-  const pick = (d: Door, twice: boolean) => {
+  const pick = (d: Door, { twice }: { twice: boolean }) => {
     if (twice || whole) return rush(d);
     founder.go(d.at, () => arrive(d));
   };

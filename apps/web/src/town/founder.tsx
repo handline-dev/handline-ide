@@ -138,7 +138,7 @@ function walkerOf() {
     }
     if ((dir[0] || dir[1]) && !off && !g.tile) {
       s.plan = null;
-      const at = step(g.floor, m.at, dir, reach(g.speed, dt, s.running));
+      const at = step(g.floor, m.at, dir, reach(g.speed, dt, { running: s.running }));
       if (at === m.at) bump.current?.(m.at, dir, founder);
       next = { at, facing: facingOf(dir, m.facing), walked: m.walked + Math.hypot(at[0] - m.at[0], at[1] - m.at[1]), moving: true };
     } else if (s.plan?.path.length) {

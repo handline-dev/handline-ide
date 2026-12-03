@@ -45,10 +45,10 @@ test("an agent's chat and a person's view of a task leave out the talk between t
     { at, who: 'a7 → handline.auditor', text: 'land it' },
   ];
   daemon.tasks.seed({ id: 7, from: 'human', to: 'a7', title: 't', state: 'doing', handoffLog } as never);
-  daemon.tasks.comment({ task: 7, text: 'a question' }, 'add', 'a7', true);
-  daemon.tasks.comment({ task: 7, text: 'an answer <@a7>' }, 'add', agent, true);
-  daemon.tasks.comment({ task: 7, text: '<@a7> <@handline.auditor> look' }, 'add', agent, true);
-  daemon.tasks.comment({ task: 7, text: '<@human> done' }, 'add', agent, true);
+  daemon.tasks.comment({ task: 7, text: 'a question' }, 'add', 'a7', { agent: true });
+  daemon.tasks.comment({ task: 7, text: 'an answer <@a7>' }, 'add', agent, { agent: true });
+  daemon.tasks.comment({ task: 7, text: '<@a7> <@handline.auditor> look' }, 'add', agent, { agent: true });
+  daemon.tasks.comment({ task: 7, text: '<@human> done' }, 'add', agent, { agent: true });
   const got = await client.call('task.get', { task: 7 });
   assert.deepEqual(
     got.comments.map((m) => m.text),
@@ -59,7 +59,7 @@ test("an agent's chat and a person's view of a task leave out the talk between t
     ['a7 → handline.auditor'],
   );
   assert.equal(got.unread, 2);
-  assert.equal(daemon.tasks.get({ task: 7 }, true).comments.length, 4); // an agent still reads them all
+  assert.equal(daemon.tasks.get({ task: 7 }, { agent: true }).comments.length, 4); // an agent still reads them all
 });
 
 test("a person's view keeps a temp's comment put before them: its Ready, with its files, and one that gives them the turn", async () => {
@@ -69,7 +69,7 @@ test("a person's view keeps a temp's comment put before them: its Ready, with it
   const fx = daemon.sessions.get('handline.architect')!.fx;
   daemon.sessions.set('a7', newSession({ ...fx, name: 'a7', view: { hired_from: agent } }, new Date().toISOString()));
   daemon.tasks.seed({ id: 8, from: 'human', to: agent, title: 't', state: 'doing' } as never);
-  daemon.tasks.comment({ task: 8, text: 'for ui' }, 'add', 'a7', true);
+  daemon.tasks.comment({ task: 8, text: 'for ui' }, 'add', 'a7', { agent: true });
   const pic = { id: 'f1', kind: 'image' as const, name: 'after.png', mime: 'image/png' as const, bytes: 3 };
   const ready = daemon.tasks.commentWithFiles(8, 'a7', 'Ready: pictures', [pic]);
   daemon.tasks.find(8).review = {
@@ -80,8 +80,8 @@ test("a person's view keeps a temp's comment put before them: its Ready, with it
     redo: 0,
     ok: false,
   };
-  daemon.tasks.comment({ task: 8, text: 'which one?', turn: 'human' }, 'add', 'a7', true);
-  daemon.tasks.comment({ task: 8, text: 'or this one?', turn: 'human' }, 'add', 'a7', true); // moves the turn to it
+  daemon.tasks.comment({ task: 8, text: 'which one?', turn: 'human' }, 'add', 'a7', { agent: true });
+  daemon.tasks.comment({ task: 8, text: 'or this one?', turn: 'human' }, 'add', 'a7', { agent: true }); // moves the turn to it
   const t = daemon.tasks.find(8);
   t.turns = []; // the turn is gone; what it was given with stays
   t.turnLog = [];

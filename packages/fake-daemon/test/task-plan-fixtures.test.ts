@@ -20,7 +20,7 @@ test('every case of task_plan.json and task_review.json passes on the fake', asy
   const daemon = new FakeDaemon();
   daemon.tasks.verbs = true; // as task_graph.json: hello lists every task verb
   const server = serveSocket(daemon, sock);
-  const agent = net.createServer((s) => daemon.accept(wrapSocket(s), 'agent', 'handline.architect')); // local-ref-ok: a fixture agent
+  const agent = net.createServer((s) => daemon.accept(wrapSocket(s), { role: 'agent', name: 'handline.architect' })); // local-ref-ok: a fixture agent
   agent.listen(agentSock);
   try {
     await Promise.all([once(server, 'listening'), once(agent, 'listening')]);

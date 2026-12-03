@@ -89,11 +89,11 @@ const card = (kind: string) =>
   }) as unknown as Prompt;
 
 test('a card offers a permission yes and no only, a dialog its always options only when a rule can be kept, and a question everything', () => {
-  const keys = (p: Prompt, rules: boolean) => promptChoices(p, rules).map((o) => o.key);
-  assert.deepEqual(keys(card('permission'), true), ['1', '3']);
-  assert.deepEqual(keys(card('dialog'), true), ['1', '2', '3']);
-  assert.deepEqual(keys(card('dialog'), false), ['1', '3']);
-  assert.deepEqual(keys(card('question'), false), ['1', '2', '3']);
+  const keys = (p: Prompt, o: { rules: boolean }) => promptChoices(p, o).map((o) => o.key);
+  assert.deepEqual(keys(card('permission'), { rules: true }), ['1', '3']);
+  assert.deepEqual(keys(card('dialog'), { rules: true }), ['1', '2', '3']);
+  assert.deepEqual(keys(card('dialog'), { rules: false }), ['1', '3']);
+  assert.deepEqual(keys(card('question'), { rules: false }), ['1', '2', '3']);
 });
 
 test('a warning mark says why: the wall, else the state detail, else nothing', () => {

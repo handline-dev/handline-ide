@@ -155,7 +155,7 @@ function place() {
     const b = shown ? sized(r, size) : unlaid ? { left: 0, top: 0, ...(size ?? UNLAID) } : null;
     const box = b ? { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` } : {};
     const edge = { outline: size && shown ? '1px solid var(--color-border)' : '' };
-    Object.assign(el.style, { ...hiding(shown, driven), pointerEvents: shown && !dragging ? 'auto' : 'none', ...box, ...edge });
+    Object.assign(el.style, { ...hiding({ shown, driven }), pointerEvents: shown && !dragging ? 'auto' : 'none', ...box, ...edge });
     if (shown && WEBVIEW) webSizes.pane(tab, r.width, r.height);
     else if (b && WEBVIEW) webSizes.pane(tab, b.width, b.height);
     const m = marks.get(tab);
@@ -177,7 +177,7 @@ export function WebPages() {
       ['pointerdown', off],
       ['blur', off],
     ] as const;
-    for (const [e, f] of ons) addEventListener(e, f, true);
+    for (const [e, f] of ons) addEventListener(e, f, { capture: true });
     let frame = 0;
     const loop = () => {
       place();
@@ -191,7 +191,7 @@ export function WebPages() {
       cancelAnimationFrame(frame);
       off2?.();
       off3();
-      for (const [e, f] of ons) removeEventListener(e, f, true);
+      for (const [e, f] of ons) removeEventListener(e, f, { capture: true });
     };
   }, []);
   return (
@@ -307,7 +307,7 @@ function serveAgents() {
     const t = e.target as HTMLElement;
     if (t.tagName !== 'WEBVIEW') had = t;
   };
-  addEventListener('focusin', keep, true);
+  addEventListener('focusin', keep, { capture: true });
   const off = sh.onWebTabNotice((n) => {
     if (n.kind === 'webtab_size') webSizes.agent(n.tab, n.size);
     else if (n.kind === 'webtab_download')
@@ -318,6 +318,6 @@ function serveAgents() {
   void sh.webTabsReady().catch(() => undefined);
   return () => {
     off();
-    removeEventListener('focusin', keep, true);
+    removeEventListener('focusin', keep, { capture: true });
   };
 }

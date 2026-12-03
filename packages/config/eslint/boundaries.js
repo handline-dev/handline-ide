@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { READABILITY } from '#eslint/readability.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '../../..');
 
@@ -44,7 +45,7 @@ export function boundaries(dir) {
   const { paths, patterns, exempt } = restrictions(path.relative(repoRoot, dir));
   const rule = (list) => ({
     'no-restricted-imports': ['error', { paths, patterns: list }],
-    'no-restricted-syntax': ['error', RELATIVE_CALL],
+    'no-restricted-syntax': ['error', RELATIVE_CALL, ...READABILITY],
   });
   const exemptList = patterns.filter((p) => p !== NO_FAKE);
   return [{ rules: rule(patterns) }, ...(exempt.length ? [{ files: exempt, rules: rule(exemptList) }] : [])];

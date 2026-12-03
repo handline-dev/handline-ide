@@ -149,7 +149,7 @@ export const TOWN_SEEDS: Record<string, Seed> = {
       const task = name === OFFICE ? LEAD_TASK : null;
       d.sessions.set(name, newSession({ ...base, name, state, wall: false, task, view }, at));
       d.structure(name);
-      if (state === 'running') d.chat.setTurn(name, true);
+      if (state === 'running') d.chat.setTurn(name, { running: true });
     }
   },
 };

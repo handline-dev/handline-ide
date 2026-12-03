@@ -2,7 +2,7 @@
 // there, onto a canvas. Nothing is kept per camera place, and nothing is read back.
 import * as THREE from 'three';
 import { WALLS, type Room } from '#src/town/room.ts';
-import { sceneOf, targetOf, type Meta, type Pass } from '#src/town/scene3d.ts';
+import { sceneOf, targetOf, type DoorTurn, type Meta, type Pass } from '#src/town/scene3d.ts';
 import { FLAT_KINDS } from '#src/town/shade.ts';
 import type { View } from '#src/town/view.ts';
 import { THROUGH } from '#src/town/palette.ts';
@@ -105,11 +105,14 @@ export type Live = {
 
 export type Under = { info: THREE.Texture; flags: THREE.Texture };
 
+/** setSize leaves the canvas's CSS size alone. */
+const KEEP_CSS_SIZE = false;
+
 /** A renderer drawing pictures of up to `w` by `h` pixels, onto `canvas` when given. */
 export function rendererOf(w: number, h: number, canvas?: HTMLCanvasElement): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
   renderer.setPixelRatio(1);
-  renderer.setSize(w, h, false);
+  renderer.setSize(w, h, KEEP_CSS_SIZE);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.BasicShadowMap;
   // The sun and the rooms stand still: each room's shadows are drawn once, on its first drawing.
@@ -131,7 +134,7 @@ function swingerOf(
   room: Room,
   h: number,
   doorOf: Map<string, number>,
-  turn: (door: number, angle: number, out: boolean, doorway: [number, number, number, number]) => void,
+  turn: (t: DoorTurn) => void,
   uniforms: { [name: string]: THREE.IUniform },
 ) {
   let swung: Swing | null = null;
@@ -141,7 +144,7 @@ function swingerOf(
   const doorway = (view: View) => {
     const door = swung ? doorOf.get(swung.tag)! : 0;
     uniforms.uDoor.value = door;
-    if (!swung) return turn(0, 0, false, [0, 0, 0, 0]);
+    if (!swung) return turn({ door: 0, angle: 0, out: false, doorway: [0, 0, 0, 0] });
     const tag = swung.tag;
     const box = pixelsOf(
       room.blocks.filter((b) => b.tag === tag),
@@ -150,7 +153,7 @@ function swingerOf(
     const [x0, y0, x1, y1] = [box.x, h - box.y - box.h, box.x + box.w, h - box.y];
     (uniforms.uDoorway.value as THREE.Vector4).set(x0, y0, x1, y1);
     // A leaf swung toward the viewer reaches down past its doorway.
-    turn(door, swung.angle, swung.out, [x0, swung.out ? 0 : y0, x1, y1]);
+    turn({ door, angle: swung.angle, out: swung.out, doorway: [x0, swung.out ? 0 : y0, x1, y1] });
   };
   return { swing, doorway };
 }
@@ -182,8 +185,7 @@ export function liveOf(
   renderer: THREE.WebGLRenderer,
   room: Room,
   { w, h, lift }: Pick<View, 'w' | 'h' | 'lift'>,
-  show: boolean,
-  doors: Hinged[] = [],
+  { show, doors = [] }: { show: boolean; doors?: Hinged[] },
 ): Live {
   const built = sceneOf(room, lift, doors);
   const doorOf = new Map(doors.map((d, i) => [d.tag, i + 1]));
@@ -254,7 +256,7 @@ export function liveOf(
   };
 
   const copyTo = (canvas: HTMLCanvasElement) => {
-    renderer.setSize(w, h, false);
+    renderer.setSize(w, h, KEEP_CSS_SIZE);
     quad.material = copy;
     pass(null, flat, still);
     // Straight after the drawing, before the page shows it, the renderer's canvas still holds it.
@@ -262,7 +264,7 @@ export function liveOf(
   };
 
   const packTo = (id: HTMLCanvasElement, depth: HTMLCanvasElement) => {
-    renderer.setSize(w, h, false);
+    renderer.setSize(w, h, KEEP_CSS_SIZE);
     quad.material = pack;
     for (const [which, canvas] of [id, depth].entries()) {
       pack.uniforms.uWhich.value = which;

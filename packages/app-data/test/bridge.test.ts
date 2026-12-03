@@ -163,7 +163,7 @@ describe('tasks and inbox', () => {
     expect(ids(page)).toEqual([9, 7]);
     expect(stale(under)).toBe(true);
   });
-  const item = (id: number, read = false) => ({ id, kind: 'result', title: `i${id}`, read });
+  const item = (id: number) => ({ id, kind: 'result', title: `i${id}`, read: false });
   it('inbox.added puts the item first in the unfiltered list and reads a filtered list again', () => {
     qc.setQueryData(qk.inbox(D), { items: [item(1)], more: false });
     qc.setQueryData(qk.inbox(D, { unread: true }), { items: [], more: false });
@@ -186,7 +186,7 @@ describe('tasks and inbox', () => {
   });
   it('inbox.changed replaces the item in place', () => {
     qc.setQueryData(qk.inbox(D), { items: [item(1), item(2)], more: false });
-    applyEvent(c, ev('inbox.changed', item(1, true), { topic: 'inbox' }));
+    applyEvent(c, ev('inbox.changed', { ...item(1), read: true }, { topic: 'inbox' }));
     expect(qc.getQueryData<{ items: { id: number; read: boolean }[] }>(qk.inbox(D))!.items.map((i) => [i.id, i.read])).toEqual([
       [1, true],
       [2, false],

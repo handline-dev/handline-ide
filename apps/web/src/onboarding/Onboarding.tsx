@@ -37,7 +37,7 @@ export function Onboarding() {
 
 /** Back goes one step back, and closes it on the first step. */
 function Layer({ open, step, goTo }: { open: boolean; step: number; goTo: (step: number) => void }) {
-  useWindowLayer(open);
+  useWindowLayer({ open });
   useBackCloses(open, () => (step > 0 ? goTo(step - 1) : void closeOnboarding()));
   return null;
 }

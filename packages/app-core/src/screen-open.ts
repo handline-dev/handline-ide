@@ -5,8 +5,7 @@
 export function screenToOpen(
   before: readonly string[] | null,
   now: readonly string[],
-  shown: boolean,
-  open: boolean,
+  { shown, open }: { shown: boolean; open: boolean },
 ): 'open' | 'show' | null {
   if (before === null || !shown || !now.some((s) => !before.includes(s))) return null;
   return open ? 'show' : 'open';

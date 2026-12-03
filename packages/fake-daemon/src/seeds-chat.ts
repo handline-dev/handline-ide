@@ -48,7 +48,7 @@ const sampleHandoff = [
 ].join('\n');
 
 /** A line at each start and end in its chat; a7's record of T9460 reads as chat.transcript with agent a7. */
-function alongside(d: FakeDaemon, waiting: boolean): void {
+function alongside(d: FakeDaemon, { waiting }: { waiting: boolean }): void {
   const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
   for (const [seat, id, title] of [
     ['a7', 9460, 'Tab bar dimming'],
@@ -100,9 +100,9 @@ export const CHAT_SEEDS: Record<string, Seed> = {
   ...STEP_SEEDS,
   ...SEAT_SEEDS,
   /** handline.architect works with two tasks beside its own, done by its seats a7 (T9460, running) and a8 (T9458, done). */
-  alongside: (d) => alongside(d, false),
+  alongside: (d) => alongside(d, { waiting: false }),
   /** The same, with T9457 still beside it and waiting on the founder: its row shows the hand, not a turning mark. */
-  'alongside-waiting': (d) => alongside(d, true),
+  'alongside-waiting': (d) => alongside(d, { waiting: true }),
   /** Two restarts back to back for changed team rules, as the daemon words them: the chat shows one line. */
   restarts: (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
@@ -355,7 +355,7 @@ export const CHAT_SEEDS: Record<string, Seed> = {
       landed_at: null,
       delivered_at: null,
     });
-    d.chat.setTurn(ARCH, true);
+    d.chat.setTurn(ARCH, { running: true });
   },
 
   /** A long chat with the architect: 120 messages (four pages), every seventh with a picture, for paging up through history. */

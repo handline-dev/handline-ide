@@ -299,7 +299,7 @@ test('a restart appends to the screen an attached client already shows', async (
   await client.startSession(A);
   const view = await client.attachTerminal(A);
   await client.sendInput(A, 'before');
-  await client.restartSession(A, true);
+  await client.restartSession(A, { fresh: true });
   await until(() => view.text().filter((l) => l.startsWith('Claude Code')).length === 2, 'second banner');
   assert.deepEqual(view.text(), daemon.sessions.get(A)!.lines.slice(0, -1)); // the view drops the trailing blank row
   client.close();

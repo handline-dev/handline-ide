@@ -19,7 +19,7 @@ test('tools.install runs a missing tool or an uninstalled vendor in a window tha
   assert.equal((await client.call('daemon.status', {})).missing_tools, undefined);
   const codex = await client.call('tools.install', { tool: 'codex', request_id: 'i3' });
   assert.notEqual(codex.terminal, git.terminal);
-  daemon.endInstall('codex', false);
+  daemon.endInstall('codex', { ok: false });
   const failed = (await client.call('daemon.status', {})).vendors?.find((v) => v.vendor === 'codex');
   assert.deepEqual(failed?.install, { terminal: codex.terminal, ended: true });
   const again = await client.call('tools.install', { tool: 'codex', request_id: 'i4' });

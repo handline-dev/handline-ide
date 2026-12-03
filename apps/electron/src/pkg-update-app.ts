@@ -81,13 +81,10 @@ export function startPkgUpdate(o: {
   sweepSwap();
   const channel = () => o.picked() ?? built;
   const moved = takeUpdateAfterMove();
-  const updater = new SelfUpdater(
-    ports(o),
-    o.flow,
-    () => ({ base: withChannel(base, channel()), switched: channel() !== built }),
-    moved,
-    o.ahead,
-  );
+  const updater = new SelfUpdater(ports(o), o.flow, () => ({ base: withChannel(base, channel()), switched: channel() !== built }), {
+    auto: moved,
+    aheadOn: o.ahead,
+  });
   const look = () => void updater.check();
   const first = setTimeout(look, moved ? 0 : 60_000);
   const every = setInterval(look, 30 * 60_000);

@@ -84,7 +84,7 @@ export function useServes(method: string): { served: boolean; open: boolean } {
 }
 
 /** Streams a topic's events while a view that needs it is mounted (the client keeps a topic once asked for). */
-export function useFeed(topic: Topic | undefined, on: boolean): void {
+export function useFeed(topic: Topic | undefined, on = true): void {
   const store = useStore();
   useEffect(() => {
     if (topic && on) void store.client.subscribe([topic]).catch(() => {});

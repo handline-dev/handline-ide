@@ -135,7 +135,7 @@ export function castOf(frame: Seen, room: Room): Cast {
   };
 
   /** The bubble over the head seen at `seen`: of one waiting for the founder (at its desk, `waits`), else of one with mail for them. */
-  const bubble = (p: Person, seen: Box, waits = false) => {
+  const bubble = (p: Person, seen: Box, { waits = false } = {}) => {
     const mail = !(waits && p.activity === 'you') && !!p.unread;
     if ((waits && p.activity === 'you') || mail)
       cast.bubbles.push({ key: p.key, x: seen.x + seen.w - 8, y: seen.y - 6, w: BUBBLE_PX, h: BUBBLE_PX, mail });
@@ -175,7 +175,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       // Seen from behind, its legs are under the desk: nothing of it shows below its seat, between the chair's legs.
       const figure = cast.figures.at(-1);
       if (figure) figure.cut = frame.toPixel(place.x, CHAIR_SEAT_UNDER, place.z + 0.08)[1];
-      bubble(p, seen, true);
+      bubble(p, seen, { waits: true });
       cast.names.push({ person: p, x: chair.x + chair.w / 2, y: chair.y + chair.h + 1 });
       continue;
     }

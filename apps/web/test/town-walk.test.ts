@@ -42,13 +42,13 @@ describe('walking in an office', () => {
   });
 
   it('goes twice as far in the same time running, and a run is still stopped by what stands in the way', () => {
-    expect(reach(2.4, 0.05, false)).toBeCloseTo(0.12);
-    expect(reach(2.4, 0.05, true)).toBeCloseTo(0.24);
+    expect(reach(2.4, 0.05, { running: false })).toBeCloseTo(0.12);
+    expect(reach(2.4, 0.05, { running: true })).toBeCloseTo(0.24);
     const from: [number, number] = [2, 0.6];
-    const walked = step(floor, from, [1, 0], reach(2.4, 0.05, false));
-    const ran = step(floor, from, [1, 0], reach(2.4, 0.05, true));
+    const walked = step(floor, from, [1, 0], reach(2.4, 0.05, { running: false }));
+    const ran = step(floor, from, [1, 0], reach(2.4, 0.05, { running: true }));
     expect(ran[0] - from[0]).toBeCloseTo(2 * (walked[0] - from[0]));
-    expect(step(floor, [2, 1.2], [0, 1], reach(2.4, 0.05, true))).toEqual([2, 1.2]);
+    expect(step(floor, [2, 1.2], [0, 1], reach(2.4, 0.05, { running: true }))).toEqual([2, 1.2]);
   });
 });
 

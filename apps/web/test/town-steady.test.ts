@@ -3,7 +3,7 @@ import type { Activity } from '#src/layout/agentList.ts';
 import type { Person } from '#src/town/model.ts';
 import { placeOf, SETTLE_MS, steadied, steadyOf, type Held } from '#src/town/steady.ts';
 
-const person = (key: string, activity: Activity, cached = false): Person => ({
+const person = (key: string, activity: Activity, { cached = false } = {}): Person => ({
   key,
   name: key,
   activity,
@@ -18,47 +18,47 @@ const shown = (held: ReadonlyMap<string, Held>, key: string) => {
 
 describe('steadied', () => {
   it('shows one seen first where its state puts it', () => {
-    const { held, next } = steadied(new Map(), [person('a', 'resting', false)], 0);
+    const { held, next } = steadied(new Map(), [person('a', 'resting', { cached: false })], 0);
     expect(shown(held, 'a')).toBe('sofa');
     expect(next).toBeNull();
   });
 
   it('keeps one at its desk through an idle blink between two turns', () => {
-    let { held } = steadied(new Map(), [person('a', 'working', true)], 0);
-    ({ held } = steadied(held, [person('a', 'resting', true)], 1000));
+    let { held } = steadied(new Map(), [person('a', 'working', { cached: true })], 0);
+    ({ held } = steadied(held, [person('a', 'resting', { cached: true })], 1000));
     expect(shown(held, 'a')).toBe('desk');
-    ({ held } = steadied(held, [person('a', 'working', true)], 1200));
+    ({ held } = steadied(held, [person('a', 'working', { cached: true })], 1200));
     expect(shown(held, 'a')).toBe('desk');
     expect(held.get('a')?.since).toBeUndefined();
   });
 
   it('keeps one in its place through a start of a second', () => {
-    let { held } = steadied(new Map(), [person('a', 'resting', true)], 0);
-    ({ held } = steadied(held, [person('a', 'waking', true)], 100));
+    let { held } = steadied(new Map(), [person('a', 'resting', { cached: true })], 0);
+    ({ held } = steadied(held, [person('a', 'waking', { cached: true })], 100));
     expect(shown(held, 'a')).toBe('turned');
-    ({ held } = steadied(held, [person('a', 'working', true)], 1100));
+    ({ held } = steadied(held, [person('a', 'working', { cached: true })], 1100));
     // Starting held it turned; working moves it to face its screen, after its own wait.
     expect(shown(held, 'a')).toBe('turned');
-    ({ held } = steadied(held, [person('a', 'working', true)], 1100 + SETTLE_MS));
+    ({ held } = steadied(held, [person('a', 'working', { cached: true })], 1100 + SETTLE_MS));
     expect(shown(held, 'a')).toBe('desk');
   });
 
   it('moves one once its new state has lasted, and says when that is due', () => {
-    let { held } = steadied(new Map(), [person('a', 'working', true)], 0);
+    let { held } = steadied(new Map(), [person('a', 'working', { cached: true })], 0);
     let next: number | null;
-    ({ held, next } = steadied(held, [person('a', 'resting', false)], 500));
+    ({ held, next } = steadied(held, [person('a', 'resting', { cached: false })], 500));
     expect(next).toBe(500 + SETTLE_MS);
-    ({ held } = steadied(held, [person('a', 'resting', false)], 500 + SETTLE_MS - 1));
+    ({ held } = steadied(held, [person('a', 'resting', { cached: false })], 500 + SETTLE_MS - 1));
     expect(shown(held, 'a')).toBe('desk');
-    ({ held, next } = steadied(held, [person('a', 'resting', false)], 500 + SETTLE_MS));
+    ({ held, next } = steadied(held, [person('a', 'resting', { cached: false })], 500 + SETTLE_MS));
     expect(shown(held, 'a')).toBe('sofa');
     expect(next).toBeNull();
   });
 
   it('restarts the wait when the state it waits for moves it elsewhere', () => {
-    let { held } = steadied(new Map(), [person('a', 'resting', true)], 0);
-    ({ held } = steadied(held, [person('a', 'waking', false)], 0));
-    const r = steadied(held, [person('a', 'resting', false)], 2000);
+    let { held } = steadied(new Map(), [person('a', 'resting', { cached: true })], 0);
+    ({ held } = steadied(held, [person('a', 'waking', { cached: false })], 0));
+    const r = steadied(held, [person('a', 'resting', { cached: false })], 2000);
     expect(r.next).toBe(2000 + SETTLE_MS);
   });
 
@@ -82,14 +82,14 @@ describe('steadyOf', () => {
       const s = steadyOf();
       const told = vi.fn();
       s.subscribe(told);
-      s.see([person('a', 'working', true)]);
-      s.see([person('a', 'resting', true)]);
+      s.see([person('a', 'working', { cached: true })]);
+      s.see([person('a', 'resting', { cached: true })]);
       vi.advanceTimersByTime(SETTLE_MS - 10);
       expect(shown(s.get(), 'a')).toBe('desk');
       vi.advanceTimersByTime(20);
       expect(shown(s.get(), 'a')).toBe('turned');
       expect(told).toHaveBeenCalledTimes(3); // seen first, the wait marked, the move
-      s.see([person('a', 'resting', false)]);
+      s.see([person('a', 'resting', { cached: false })]);
       s.stop();
       vi.advanceTimersByTime(2 * SETTLE_MS);
       expect(shown(s.get(), 'a')).toBe('turned');

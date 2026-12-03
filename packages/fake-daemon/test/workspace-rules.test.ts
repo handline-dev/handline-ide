@@ -26,7 +26,8 @@ test('workspace.rules: a workspace value beats the machine default, a key set no
   assert.equal('text_bytes' in (await client.call('workspace.rules', {})), false);
   await set('agent_cap', 3);
   await set('agent_cap', 1, a.key);
-  await set('review_required', false, a.name);
+  const reviewRequired = false;
+  await set('review_required', reviewRequired, a.name);
   assert.deepEqual(await rules(a.key), [
     ['agent_cap', 1, true, 'workspace'],
     ['review_required', false, false, 'workspace'],

@@ -156,6 +156,9 @@ export const footprints = (blocks: Room['blocks']): Rect[] =>
  *  shadows, for a camera whose shaders lift by `lift` (view.ts). One mesh is one draw a pass, however many blocks. */
 /** A model's part (models.gen.ts) stretched to fill a box of `size`, centred on the origin as a box is: the whole model's bounds fill
  *  the box, so its parts stay in place against each other. */
+/** Door `door` turned `angle` radians open, toward the viewer when `out`, drawn only in `doorway`. */
+export type DoorTurn = { door: number; angle: number; out: boolean; doorway: [number, number, number, number] };
+
 function modelOf([name, piece]: [string, number], size: [number, number, number]): THREE.BufferGeometry {
   const parts = MODELS[name] ?? [];
   const all = parts.flatMap((p) => p.tris);
@@ -262,7 +265,7 @@ export function sceneOf(room: Room, lift: number, doors: Hinged[] = []) {
   };
   /** Door number `door` (from 1, its place in `doors`; 0 none) turned `angle` radians open, toward the viewer when `out`, drawn only in
    *  `doorway` (GL pixels: x0, y0, x1, y1). */
-  const swing = (door: number, angle: number, out: boolean, doorway: [number, number, number, number]) => {
+  const swing = ({ door, angle, out, doorway }: DoorTurn) => {
     uSwing.value.set(door, angle, out ? 1 : -1);
     uDoorway.value.set(...doorway);
   };

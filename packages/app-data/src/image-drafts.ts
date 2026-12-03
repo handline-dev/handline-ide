@@ -34,7 +34,11 @@ const useHeld = keptState<Held>(() => ({ drafts: [], problem: null, live: new Ma
 
 /** `agent`: the drafts are kept for that agent, so they are still there when the person returns to it; without it they go with the component.
  * `anyFile`: files of any type are taken too, not images alone (a non-image has an empty preview). */
-export function useImageDrafts(max = MAX_PER_MESSAGE, agent?: string, anyFile = false) {
+export function useImageDrafts({
+  max = MAX_PER_MESSAGE,
+  agent,
+  anyFile = false,
+}: { max?: number; agent?: string; anyFile?: boolean } = {}) {
   const upload = useUploadImage();
   const held = useHeld(agent);
   const { drafts, problem } = held.state;

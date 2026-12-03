@@ -37,7 +37,7 @@ export function offered(p: Prompt): PromptOption[] {
 }
 
 /** What the card offers: a permission only yes and no; a dialog its options, minus the "always" ones when no rule can be kept. */
-export function promptChoices(p: Prompt, rules: boolean): PromptOption[] {
+export function promptChoices(p: Prompt, { rules }: { rules: boolean }): PromptOption[] {
   if (p.kind === 'dialog' && !rules) return p.options.filter((o) => !isAlways(o));
   if (p.kind === 'permission') return offered(p);
   return p.options;

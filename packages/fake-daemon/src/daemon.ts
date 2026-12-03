@@ -116,7 +116,10 @@ export class FakeDaemon {
   // ---- hosting ----
 
   /** Serves one connection; `dropConnections` cuts them. */
-  accept(transport: Transport, role: Role = 'owner', name = 'unknown', network = false, door = ''): void {
+  accept(
+    transport: Transport,
+    { role = 'owner', name = 'unknown', network = false, door = '' }: { role?: Role; name?: string; network?: boolean; door?: string } = {},
+  ): void {
     const kind = role === 'agent' ? 'agent' : role === 'member' ? 'device' : 'person';
     const conn: Conn = {
       transport,
@@ -137,7 +140,7 @@ export class FakeDaemon {
   /** A connection through the network listener's door on that IP (the pick's, Tailscale, by default): anonymous until hello carries a
    * device token. */
   acceptNetwork(transport: Transport, door = TS_IP): void {
-    this.accept(transport, 'anonymous', 'unknown', true, door);
+    this.accept(transport, { role: 'anonymous', network: true, door });
   }
 
   /** What `device.pair` gives the founder: a one-time code to redeem. */
@@ -179,8 +182,8 @@ export class FakeDaemon {
   }
 
   /** Ends a tool's running install (tools.install), installed when ok, else failed. */
-  endInstall(tool: string, ok = true): void {
-    endInstall(this, tool, ok);
+  endInstall(tool: string, { ok = true }: { ok?: boolean } = {}): void {
+    endInstall(this, tool, { ok });
   }
 
   /** The daemon's own typing: refused while a person holds the terminal, marked in the stream otherwise. */
@@ -297,7 +300,7 @@ export class FakeDaemon {
     if (method === 'chat.send') {
       // A message to an agent with no open session starts one: nobody wakes an agent by hand.
       const s = agent();
-      if (!s.open) this.script.startSession(s, false, actor);
+      if (!s.open) this.script.startSession(s, actor, { wake: false });
     }
     if (method === 'search') return search([...this.tasks.all()], this.chat.drawn(), p);
     if (method.startsWith('chat.')) return chatMethod(this.chat, method, p, c.caller.key, agent, ok, this.uploads);

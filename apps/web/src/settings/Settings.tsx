@@ -74,7 +74,7 @@ export function Settings() {
 }
 
 function Frame() {
-  useWindowLayer(true, { drag: true });
+  useWindowLayer({ drag: true });
   const [to] = useState(settingsTarget);
   const [saved, save] = usePersisted<Section>('settings:section', 'onboarding');
   // A link's section wins until the menu is used.

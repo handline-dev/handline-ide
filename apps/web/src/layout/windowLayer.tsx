@@ -14,8 +14,8 @@ const set = (next: Layer[]) => {
 /** How many full-screen layers are open now. */
 export const layersOpen = () => layers.length;
 
-/** While `open`, this component is a full-screen layer. */
-export function useWindowLayer(open: boolean, { drag = false }: { drag?: boolean } = {}) {
+/** While `open` (default true), this component is a full-screen layer. */
+export function useWindowLayer({ open = true, drag = false }: { open?: boolean; drag?: boolean } = {}) {
   useEffect(() => {
     if (!open) return;
     const me = { drag };

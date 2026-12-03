@@ -7,12 +7,12 @@ export interface LoginItems {
 }
 
 /** Hands the setting to the system, when this run is the installed app. */
-export function applyOpenAtLogin(app: LoginItems, packaged: boolean, on: boolean): void {
+export function applyOpenAtLogin(app: LoginItems, { packaged, on }: { packaged: boolean; on: boolean }): void {
   if (packaged && app.getLoginItemSettings().openAtLogin !== on) app.setLoginItemSettings({ openAtLogin: on });
 }
 
 /** Whether the system opened this run at login: the app then keeps to the tray, with no window and no dock icon, until it is opened. */
-export function openedAtLogin(app: LoginItems, packaged: boolean): boolean {
+export function openedAtLogin(app: LoginItems, { packaged }: { packaged: boolean }): boolean {
   return packaged && app.getLoginItemSettings().wasOpenedAtLogin === true;
 }
 

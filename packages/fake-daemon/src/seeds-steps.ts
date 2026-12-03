@@ -117,7 +117,7 @@ export const STEP_SEEDS: Record<string, (d: FakeDaemon) => void> = {
       ],
     ];
     for (const [min, it] of steps) d.chat.seedItem(ARCH, { at: iso(min), kind: 'tool', ...it });
-    d.chat.setWorking(ARCH, true, 'Working');
+    d.chat.setWorking(ARCH, { running: true, line: 'Working' });
     const s = d.sessions.get(ARCH)!;
     s.fx.view = { ...s.fx.view, doing: { text: 'Bash Run the two pause tests 30 times under load', at: iso(1) } };
   },

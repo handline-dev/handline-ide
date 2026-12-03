@@ -39,6 +39,8 @@ function useAspect(): [(el: HTMLDivElement | null) => void, number] {
   return [setEl, aspect];
 }
 
+const TOURED_AT_FIRST = false;
+
 export function TownTab() {
   const teams = useRead('workspaces.list', {});
   const all = useAgents();
@@ -92,7 +94,7 @@ export function TownTab() {
   // A team just made from here: once it and its lead are listed, the founder goes into its office once, with the lead's chat up.
   const [made, setMade] = useState<{ name: string } | null>(null);
   // The first run's tour, once; the team it makes is landed in with its lead lit until the founder does anything.
-  const [toured, setToured] = usePersisted('town-toured', false);
+  const [toured, setToured] = usePersisted('town-toured', TOURED_AT_FIRST);
   const [landing, setLanding] = useState<string | null>(null);
   const fresh = made ? town.houses.find((h) => h.name === made.name && h.lead) : undefined;
   const went = useRef<{ name: string } | null>(null);

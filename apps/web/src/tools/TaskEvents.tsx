@@ -124,7 +124,7 @@ export function EventRow({ i, fresh, turn, verdict }: { i: ActivityItem; fresh: 
 }
 
 /** The founder's own comment on a task can be edited, and deleted unless it passed a turn (the daemon's rule); null for any other. */
-export const ownComment = (i: Pick<ActivityItem, 'comment' | 'turn'>, mine: boolean, task?: number) =>
+export const ownComment = (i: Pick<ActivityItem, 'comment' | 'turn'>, { mine, task }: { mine: boolean; task?: number }) =>
   mine && task != null && i.comment != null ? { task, comment: i.comment, deletable: !i.turn } : null;
 
 /** A comment as a chat line, headed by its writer and time; whom it went to is an @mention before the text. While the founder's turn
@@ -167,7 +167,7 @@ export function CommentRow({
   const [editing, setEditing] = useState(false);
   const edit = useWrite('task.comment.edit');
   const del = useWrite('task.comment.delete');
-  const own = ownComment(i, mine, task);
+  const own = ownComment(i, { mine, task });
   const remove = () =>
     own &&
     void confirm({

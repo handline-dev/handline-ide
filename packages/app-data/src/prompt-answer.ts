@@ -25,7 +25,7 @@ export function usePromptAnswer(agent: string, p: Prompt, onStale: (() => void) 
     setClicked(null);
   }, [p.id]);
 
-  const all = promptChoices(p, rules);
+  const all = promptChoices(p, { rules });
   const { cancel, opts } = splitCancel(p, all);
   const send = (choice: string | string[] | { text: string }, mark: string) => {
     setClicked(mark);

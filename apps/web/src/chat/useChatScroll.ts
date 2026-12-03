@@ -30,7 +30,7 @@ function putBack(box: HTMLElement, a: { id: string; off: number }): boolean {
 }
 
 /** Moves `box` to `top`; the DOM write lives here, outside the hook, so the compiler sees no mutation of the ref's element. */
-function scrollTo(box: HTMLElement, top: number, smooth: boolean) {
+function scrollTo(box: HTMLElement, top: number, { smooth }: { smooth: boolean }) {
   if (smooth) box.scrollTo({ top, behavior: 'smooth' });
   else box.scrollTop = top;
 }
@@ -78,10 +78,10 @@ export function useChatScroll({
       if ((a.smooth || gliding) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         glide.current = performance.now() + GLIDE_MS;
         intent.current = false;
-        scrollTo(box, a.to, true);
+        scrollTo(box, a.to, { smooth: true });
       } else {
         glide.current = 0;
-        scrollTo(box, a.to, false);
+        scrollTo(box, a.to, { smooth: false });
       }
     },
     [stream, entry],

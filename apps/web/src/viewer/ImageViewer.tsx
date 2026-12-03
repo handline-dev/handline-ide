@@ -63,7 +63,7 @@ export function ImageViewer({
 }) {
   const [at, setAt] = useState(Math.min(start, pictures.length - 1));
   const pic = pictures[at];
-  const full = useAttachmentUrl(pic.id ?? '', false);
+  const full = useAttachmentUrl(pic.id ?? '', { thumb: false });
   const url = pic.url ?? full.url;
   const canMark = !!onMarked;
   const [pen, setMarking] = useState(penAtOpen && canMark);
@@ -156,10 +156,10 @@ export function ImageViewer({
     else toast('Could not copy the picture.', { tone: 'warning' });
   };
 
-  useWindowLayer(true);
+  useWindowLayer();
   // Two Esc layers: the open note over the viewer, so Esc closes the note first and the viewer next.
-  useEscape(true, onClose, root);
-  useEscape(marks.open !== null, () => dispatch({ type: 'open', id: null }), root);
+  useEscape(onClose, { root });
+  useEscape(() => dispatch({ type: 'open', id: null }), { on: marks.open !== null, root });
   return createPortal(
     <div
       ref={root}

@@ -47,14 +47,18 @@ const GROUPS: { title: string; has: (t: Task) => boolean }[] = [
   { title: 'Up next', has: () => true },
 ];
 
+// What a new tab starts with.
+const ONLY_ITS_OWN = true;
+const HELD_SHOWN = false;
+
 /** The tasks: open ones grouped by what they are doing, drafts, or the closed ones; in an agent's pane, that agent's by default.
  * A row opens the task in this pane. */
 /** `named`: the tab names its agent (one's desk in the town opened it), so it lists what that agent holds. */
 export function TasksTab({ agent, named = false }: { agent: string | null; named?: boolean }) {
   const [kept, setShow] = useTabState<Show | 'open'>('show', named ? 'holds' : 'mine');
   const show: Show = kept === 'open' ? 'mine' : kept;
-  const [only, setOnly] = useTabState('only', true);
-  const [held, setHeld] = useTabState('held', false);
+  const [only, setOnly] = useTabState('only', ONLY_ITS_OWN);
+  const [held, setHeld] = useTabState('held', HELD_SHOWN);
   const owner = agent && only ? agent : undefined;
   const open = show === 'mine' || show === 'own' || show === 'holds';
   const params = show === 'closed' ? { state: 'closed', order: 'closed' as const, owner } : { state: open ? 'open' : show, owner };

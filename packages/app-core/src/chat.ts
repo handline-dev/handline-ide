@@ -18,9 +18,8 @@ export function timeline(
   messages: ChatMessage[],
   items: TranscriptItem[],
   agent?: string,
-  asked: readonly Proposal[] = [],
-  /** Keep tool steps in the agent's own chat too, for foldTurns. */
-  steps = false,
+  /** `steps`: keep tool steps in the agent's own chat too, for foldTurns. */
+  { asked = [], steps = false }: { asked?: readonly Proposal[]; steps?: boolean } = {},
 ): TimelineEntry[] {
   const out: TimelineEntry[] = [
     ...messages.map((m): TimelineEntry => ({ kind: 'message', at: m.at, id: m.id, message: m })),

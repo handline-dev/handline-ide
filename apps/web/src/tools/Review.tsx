@@ -63,7 +63,7 @@ function verdictLine(review: NonNullable<TaskDetail['review']>) {
 
 /** A picture of the result, cut to one height; a click opens it whole. */
 export function PictureThumb({ f, onOpen }: { f: CommentFile; onOpen: () => void }) {
-  const { url, failed, removed, gone } = useAttachmentUrl(f.id, false);
+  const { url, failed, removed, gone } = useAttachmentUrl(f.id, { thumb: false });
   return (
     <figure className="flex min-w-0 flex-col gap-1">
       <button
@@ -98,7 +98,7 @@ function Video({ f }: { f: CommentFile }) {
 }
 
 function Poster({ id }: { id: string }) {
-  const url = useAttachmentUrl(id, false).url;
+  const url = useAttachmentUrl(id, { thumb: false }).url;
   return url ? <img src={url} alt="" className="h-37 w-full object-cover object-top opacity-80" /> : <div className="h-37 bg-hover/30" />;
 }
 

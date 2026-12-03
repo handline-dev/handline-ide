@@ -35,7 +35,7 @@ export function PlanTab({ id, sub: picked }: { id: number; sub: number | null })
     const next = order[at + d];
     if (next) pick(next.id);
   };
-  useEscape(!!sub, () => pick(null));
+  useEscape(() => pick(null), { on: !!sub });
   const keys = useContext(PaneFocused);
   useArrows(!!sub && keys, step, box);
   if (!t) return <div className="flex-1" />;

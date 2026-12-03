@@ -275,7 +275,7 @@ export class TaskComments extends TaskStore {
     return (t.comments ?? []).reduce((at, m) => (m.at > at ? m.at : at), t.created);
   }
 
-  comment(p: Record<string, unknown>, op: 'add' | 'edit' | 'delete', person: string, agent = false): number {
+  comment(p: Record<string, unknown>, op: 'add' | 'edit' | 'delete', person: string, { agent = false }: { agent?: boolean } = {}): number {
     const t = this.find(p.task);
     const comments = (t.comments ??= []);
     if (op === 'add') {
@@ -294,7 +294,7 @@ export class TaskComments extends TaskStore {
         ...(files.length ? { files } : {}),
       });
       (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: '', now: String(p.text), comment: id });
-      this.askFor(t, comments[comments.length - 1]!, true);
+      this.askFor(t, comments[comments.length - 1]!, { adding: true });
       return id;
     }
     const i = comments.findIndex((m) => m.id === p.comment);
@@ -310,10 +310,10 @@ export class TaskComments extends TaskStore {
         comment: comments[i]!.id,
       });
       comments[i] = { ...comments[i]!, text: String(p.text) };
-      this.askFor(t, comments[i]!, false);
+      this.askFor(t, comments[i]!, { adding: false });
     } else {
       (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: comments[i]!.text, now: '', comment: comments[i]!.id });
-      this.askFor(t, comments[i]!, false, true);
+      this.askFor(t, comments[i]!, { adding: false, gone: true });
       comments.splice(i, 1);
     }
     return comments[i]?.id ?? 0;
@@ -323,7 +323,7 @@ export class TaskComments extends TaskStore {
    * The ask to the founder that comment `m` raised, kept as the comment reads now: an ask an agent's comment to the founder opened before comments stopped asking stays open.
    * The founder writing on the task answers it.
    */
-  protected askFor(t: Row, m: Comment, adding: boolean, gone = false): void {
+  protected askFor(t: Row, m: Comment, { adding, gone = false }: { adding: boolean; gone?: boolean }): void {
     const inbox = this.host.inbox;
     if (!this.isAgent(m.author)) return adding ? inbox.closeAsks(t.id) : undefined;
     const open = inbox.askOf(t.id, m.id);

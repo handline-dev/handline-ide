@@ -124,7 +124,7 @@ export function TabBar({
   }
   const shown = new Set(pick.picked.length > 1 ? pick.picked.filter((id) => ids.includes(id)) : []);
   // Escape lets go of the pick.
-  useEscape(shown.size > 0, () => setPick(noPick));
+  useEscape(() => setPick(noPick), { on: shown.size > 0 });
   const click = (id: string, e: React.MouseEvent) => {
     const next = clickPick(pick, ids, active, id, { add: e.metaKey || e.ctrlKey, range: e.shiftKey });
     setPick(next);

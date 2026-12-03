@@ -5,7 +5,7 @@ import { letterOf } from '#src/keys.ts';
 type Chord = { code?: string; key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
 
 /** Cmd-K, on a Mac only: elsewhere Ctrl-K is the terminal's and the editor's kill-line, so the palette opens from its button there. */
-export const isPaletteChord = (e: Chord, mac: boolean): boolean =>
+export const isPaletteChord = (e: Chord, { mac }: { mac: boolean }): boolean =>
   mac && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && letterOf(e) === 'k';
 
 /** The task a typed number names: the number alone, or after a `T` or a `#`; null for anything else. */

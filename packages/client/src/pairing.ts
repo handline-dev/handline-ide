@@ -36,7 +36,7 @@ export function parsePairingUri(uri: string): PairingOffer {
 }
 
 /** Where the listener serves its WebSocket: wss with a pinned certificate, ws for a plain Tailscale listener (`pinned` false). */
-export const listenerUrl = (host: string, pinned = true): string => `${pinned ? 'wss' : 'ws'}://${host}/rpc`;
+export const listenerUrl = (host: string, { pinned = true } = {}): string => `${pinned ? 'wss' : 'ws'}://${host}/rpc`;
 
 /**
  * Trades a pairing code for a device token. `connect` must verify the listener's fingerprint. An unpaired

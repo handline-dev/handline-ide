@@ -21,7 +21,7 @@ const useDecidedLimit = () =>
  * daemon's count, alerts included (the Requests row leaves them out). */
 export function useRequests() {
   // The daemon's notices and the founder's turns arrive as for_you events, which keep this read current.
-  useFeed('for_you', true);
+  useFeed('for_you');
   const view = useRead('requests.view', { decided_limit: useDecidedLimit() });
   const v = view.data;
   // A verdict held for Undo is not sent yet; its row shows as decided now, as the task's card does.

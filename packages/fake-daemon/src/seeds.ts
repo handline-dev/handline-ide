@@ -370,7 +370,7 @@ export const SEEDS: Record<string, Seed> = {
   'git-install-failed': (d) => {
     d.admin.missingTools = [{ tool: 'git', fix: 'xcode-select --install' }];
     installTool(d, { tool: 'git' });
-    endInstall(d, 'git', false);
+    endInstall(d, 'git', { ok: false });
   },
   ...TOWN_SEEDS,
   ...PULL_SEEDS,

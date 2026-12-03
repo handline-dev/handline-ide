@@ -5,7 +5,7 @@ import { shell } from '#src/shell.ts';
 const LIGHTS = { right: 86, centre: 22 };
 
 /** --lights-w: the room left of our controls; --controls-top: their top, so their middle is level with the buttons'. */
-export function insetsFor(zoom: number, full: boolean): Record<string, string> {
+export function insetsFor(zoom: number, { full }: { full: boolean }): Record<string, string> {
   if (full) return { '--lights-w': '0px', '--controls-top': '6px' };
   return { '--lights-w': `${LIGHTS.right / zoom}px`, '--controls-top': `${LIGHTS.centre / zoom - 14}px` };
 }
@@ -17,7 +17,7 @@ export function trackShellInsets(): void {
   let full = false;
   const set = () => {
     const zoom = s.zoom?.() || 1;
-    for (const [k, v] of Object.entries(insetsFor(zoom, full))) document.documentElement.style.setProperty(k, v);
+    for (const [k, v] of Object.entries(insetsFor(zoom, { full }))) document.documentElement.style.setProperty(k, v);
   };
   // The zoom may lag the resize it causes; read it again after.
   let later = 0;
