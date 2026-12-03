@@ -13,9 +13,15 @@ export interface Notice {
 
 const text = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 
-/** An proposal's title as notice text: control characters dropped, cut at 200 characters. */
+/** Text as a notice shows it: Markdown marks and control characters dropped, a <@key> ref left as @key, cut at 200 characters. */
 const plain = (v: string): string =>
-  [...v]
+  [
+    ...v
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)/, '')
+      .replace(/\*\*|__|`/g, '')
+      .replace(/<@([a-z]+[0-9]*)>/g, '@$1'),
+  ]
     .filter((c) => {
       const k = c.codePointAt(0)!;
       return k > 0x1f && (k < 0x7f || k > 0x9f);
@@ -32,21 +38,22 @@ export function noticeFor(e: Event): Notice | null {
       : null;
   }
   if (e.topic !== 'notifications') return null;
-  const who = e.agent ?? text(e.data.agent);
+  // The daemon sends the agent's name beside its key: this process has no directory to look it up in.
+  const who = text(e.data.agent_name) || e.agent || text(e.data.agent);
   switch (e.type) {
     case 'prompt_asked':
       return {
         title: `${who || 'An agent'} is asking`,
-        body: e.title ?? 'A prompt is waiting',
+        body: plain(e.title ?? '') || 'A prompt is waiting',
         agent: e.agent,
         target: e.target,
         event: e.type,
       };
     case 'task_done': {
       // e.title already reads "T5720 done", so it is left out: the number shows once, in the fallback title.
-      const result = text(e.data.result);
+      const result = plain(text(e.data.result));
       return {
-        title: text(e.data.task_title) || `Task ${text(e.data.task)} done`,
+        title: plain(text(e.data.task_title)) || `Task ${text(e.data.task)} done`,
         body: result && who ? `${who}: ${result}` : result || who,
         agent: e.agent,
         target: e.target,
@@ -56,7 +63,7 @@ export function noticeFor(e: Event): Notice | null {
     case 'stall':
       return {
         title: `${who || 'An agent'} is stalled`,
-        body: e.title ?? 'It has stopped making progress',
+        body: plain(e.title ?? '') || 'It has stopped making progress',
         agent: e.agent,
         target: e.target,
         event: e.type,
@@ -64,7 +71,7 @@ export function noticeFor(e: Event): Notice | null {
     case 'account_out':
       return {
         title: `Account ${text(e.data.label ?? e.data.account)} is out`,
-        body: e.title ?? 'It has hit its limit',
+        body: plain(e.title ?? '') || 'It has hit its limit',
         agent: e.agent,
         target: e.target,
         event: e.type,

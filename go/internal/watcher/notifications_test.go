@@ -286,3 +286,30 @@ func TestAnAccountOutIsSaidByItsName(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// The app's main process has no directory: a notice names its agent and the <@key> refs in its words.
+func TestANoticeNamesItsAgentAndItsRefs(t *testing.T) {
+	d, l := rig(t)
+	hire(t, d, "bob", "amy")
+	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
+	n := &Notifications{Reads: &reads.Env{DB: d}}
+	if err := n.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, done_evidence, created_at) VALUES(7, 'help <@a2>', 'a1', 'p1', 'ok by <@a2>', 1)")
+	exec(t, d, "INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'a1', 'mark_task_done', '{\"task_id\": 7}')")
+	exec(t, d, "INSERT INTO prompt_blocks(agent, kind, fingerprint, title, panel, detail, first_seen, last_seen) VALUES('a1', 'question', 'fp', 'Ask <@a2>?', '[]', '{}', 1, 1)")
+	if err := n.Scan(d, emit); err != nil {
+		t.Fatal(err)
+	}
+	got := notes(t, l)
+	if len(got) != 2 {
+		t.Fatalf("%d notices", len(got))
+	}
+	if d := string(got[0].Data); d != `{"agent_name":"bob","from_founder":true,"reporter":"p1","result":"ok by @amy","task":7,"task_title":"help @amy"}` {
+		t.Errorf("task_done data: %s", d)
+	}
+	if *got[1].Title != "bob asks: Ask @amy?" || !strings.Contains(string(got[1].Data), `"agent_name":"bob"`) {
+		t.Errorf("prompt_asked: %s %s", *got[1].Title, got[1].Data)
+	}
+}
