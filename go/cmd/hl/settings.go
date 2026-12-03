@@ -10,10 +10,10 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 )
 
-var scopeOpts = []string{"--agent", "--workspace"}
+var scopeOpts = []string{"--agent", "--workspace", "--device"}
 
 // settingsCmd lists, sets and resets settings at one scope: `hl settings [--changed]`, `hl settings set <key> <value> [--comment <id>]`,
-// `hl settings reset <key>`, each with at most one of --agent and --workspace (none: the cluster).
+// `hl settings reset <key>`, each with at most one of --agent, --workspace and --device (none: the cluster).
 func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
 	sub, rest := "list", args
 	if len(args) > 0 && (args[0] == "set" || args[0] == "reset" || args[0] == "list") {

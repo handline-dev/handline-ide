@@ -12,20 +12,21 @@ type ParamError struct{ Field, Why string }
 
 func (e *ParamError) Error() string { return e.Why }
 
-// ScopeParam is the one of the params agent and workspace names, with its name; the cluster for none.
+// ScopeParam is the one of the params agent, workspace and device names, with its name; the cluster for none. A device's name may be
+// empty: this machine.
 func ScopeParam(params map[string]any) (scope, name string, err error) {
 	scope = Cluster
-	for _, s := range []string{Agent, Workspace} {
+	for _, s := range []string{Agent, Workspace, Device} {
 		v, has := params[s]
 		if !has || v == nil {
 			continue
 		}
 		n, ok := v.(string)
-		if !ok || n == "" {
+		if !ok || (n == "" && s != Device) {
 			return "", "", &ParamError{s, fmt.Sprintf("%s is a name", s)}
 		}
 		if scope != Cluster {
-			return "", "", &ParamError{s, "name one of agent and workspace, or none for the cluster"}
+			return "", "", &ParamError{s, "name one of agent, workspace and device, or none for the cluster"}
 		}
 		scope, name = s, n
 	}

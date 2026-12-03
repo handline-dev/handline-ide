@@ -3,20 +3,25 @@ package daemon
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // appShell is the Mac app around this daemon, as its shell tells it (app.state) on its own connection: the version it runs, the newer
-// one its update channel has ready, and that connection, on which the daemon asks it to install that one (app.update).
+// one its update channel has ready, that channel and its build's own, and that connection, on which the daemon asks it to install that
+// one (app.update) or to use another channel (app.set_channel).
 type appShell struct {
 	mu      sync.Mutex
 	conn    *rpc.Conn
 	version string
 	ready   string
+	channel string
+	own     string
 	wait    time.Duration // how long app.update may take to answer; 0 is appUpdateWait
 }
 
@@ -34,16 +39,18 @@ func (a *appShell) register(s *rpc.Server) {
 			return nil, rpc.BadRequestError("version is the app's version", "version", rpc.InvalidParams)
 		}
 		ready, _ := p["ready"].(string)
+		channel, _ := p["channel"].(string)
+		own, _ := p["own"].(string)
 		root := c.Root()
 		a.mu.Lock()
 		first := a.conn != root
-		a.conn, a.version, a.ready = root, version, ready
+		a.conn, a.version, a.ready, a.channel, a.own = root, version, ready, channel, own
 		a.mu.Unlock()
 		if first {
 			root.OnClose(func() { // an app gone has nothing to install
 				a.mu.Lock()
 				if a.conn == root {
-					a.conn, a.ready = nil, ""
+					a.conn, a.ready, a.channel, a.own = nil, "", "", ""
 				}
 				a.mu.Unlock()
 			})
@@ -57,6 +64,53 @@ func (a *appShell) readyVersion() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.ready
+}
+
+// macApp is the channel the app uses and its build's own; false when no app is open.
+func (a *appShell) macApp() (settingsreg.MacApp, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return settingsreg.MacApp{Channel: a.channel, Own: a.own}, a.conn != nil
+}
+
+// setChannel asks the app to use the update channel pick ("" for its build's own) and returns once it saved it.
+func (a *appShell) setChannel(pick string) error {
+	a.mu.Lock()
+	conn, channel, own, wait := a.conn, a.channel, a.own, a.wait
+	a.mu.Unlock()
+	switch {
+	case conn == nil:
+		return rpc.Refused("the Mac app is not open on this machine", "app", "")
+	case channel == "":
+		return rpc.Refused("this Mac's app reads no updates (a build from a checkout)", "app", "")
+	}
+	if wait <= 0 {
+		wait = appUpdateWait
+	}
+	var arg any
+	if pick != "" {
+		arg = pick
+	}
+	got, err := conn.Call("app.set_channel", map[string]any{"channel": arg}, wait)
+	if err != nil {
+		if re, ok := errors.AsType[*rpc.Error](err); ok {
+			err = errors.New(re.Message)
+		}
+		return rpc.Refused("the Mac app did not take the channel: "+err.Error(), "app", "")
+	}
+	want := pick
+	if want == "" {
+		want = own
+	}
+	if now, _ := got["channel"].(string); now != want {
+		return rpc.Refused(fmt.Sprintf("the Mac app reads %q, not %s", now, want), "app", "")
+	}
+	a.mu.Lock()
+	if a.conn == conn {
+		a.channel = want
+	}
+	a.mu.Unlock()
+	return nil
 }
 
 // update asks the app to install the version it has ready and returns its answer, which it gives before it starts again.
@@ -94,6 +148,27 @@ func (d *Daemon) updateDevice(device string) error {
 		return d.app.update()
 	}
 	return d.nodes.UpdateNode(node)
+}
+
+// macApp is node's Mac app as it reported itself: this machine's through app.state, a lent one's in its newest heartbeat while online.
+func (d *Daemon) macApp(node string) (settingsreg.MacApp, bool) {
+	if node == d.nodes.Self {
+		return d.app.macApp()
+	}
+	b, _, ok := d.nodes.Heard(node)
+	if !ok || !d.nodes.Online(node) || b.App == nil {
+		return settingsreg.MacApp{}, false
+	}
+	return settingsreg.MacApp{Channel: b.App.Channel, Own: b.App.Own}, true
+}
+
+// setAppChannel is setting.set of a device's update_channel: the master's own machine through its Mac app, a lent one through its
+// heartbeat.
+func (d *Daemon) setAppChannel(node, pick string, stop <-chan struct{}) error {
+	if node == d.nodes.Self {
+		return d.app.setChannel(pick)
+	}
+	return d.nodes.SetAppChannel(node, pick, stop)
 }
 
 // machineView is a machine's row on the Cluster page: the master's from its own sampler and app, a lent one's from its newest heartbeat.

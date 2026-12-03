@@ -161,6 +161,7 @@ func (e *Env) settingsValues() map[string]any {
 		nodes.ReclaimKey:                s.ConfigSeconds(nodes.ReclaimKey, nodes.ReclaimS),
 		usage.NetworkAddressesKey:       hostsSetting(cfg[usage.NetworkAddressesKey]),
 		leases.PortRangeKey:             portRangeSetting(cfg),
+		settingsreg.UndoKey:             s.WholeUpTo(settingsreg.UndoKey, settingsreg.UndoS, settingsreg.UndoMax),
 	}
 	for _, v := range team.DefaultsVendors {
 		out[team.DefaultModelKey(v)], out[team.DefaultEffortKey(v)] = team.NewAgentDefaultsOf(cfg, v)

@@ -2702,6 +2702,13 @@
       "type": "boolean",
       "description": "Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app, node tools/app.mjs shot for Handline's own test app. Off: the command runs.",
       "default": false
+     },
+     "undo_s": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30,
+      "default": 5,
+      "description": "Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses)."
      }
     },
     "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are account.set; per-agent keys are agent.set and schedule.*; a key marked Per agent also takes `agent` in settings.set."
@@ -3395,6 +3402,19 @@
        }
       ],
       "description": "The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null removes the key (back to the default)."
+     },
+     "undo_s": {
+      "oneOf": [
+       {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 30
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). null removes the key (back to the default)."
      }
     },
     "description": "settings.set's changes: any of SettingsValues' keys; null removes one."
@@ -4266,7 +4286,8 @@
        "enum": [
         "cluster",
         "workspace",
-        "agent"
+        "agent",
+        "device"
        ]
       },
       "description": "Every scope the setting is kept at."
@@ -4301,7 +4322,7 @@
       "description": "The value in force at this scope: its own, or what it follows."
      },
      "default": {
-      "description": "What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in; null for none (a value that follows another setting)."
+      "description": "What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in, for a device the one its Mac app's build reads; null for none (a value that follows another setting, or a device with no Mac app open)."
      },
      "differs": {
       "type": "boolean",
@@ -4352,12 +4373,13 @@
       "enum": [
        "cluster",
        "workspace",
-       "agent"
+       "agent",
+       "device"
       ]
      },
      "target": {
       "type": "string",
-      "description": "The agent's key or the workspace's id; empty for the cluster."
+      "description": "The agent's key, the workspace's id, the device's node id; empty for the cluster."
      },
      "settings": {
       "type": "array",
@@ -6624,7 +6646,7 @@
   },
   {
    "name": "settings.list",
-   "summary": "Every setting at one scope (the cluster with no scope named, or one agent or workspace): the registry the screens, hl and search read. Name at most one of agent and workspace; two is bad_request.",
+   "summary": "Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. Name at most one of agent, workspace and device; two is bad_request.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6641,6 +6663,14 @@
      "schema": {
       "type": "string",
       "description": "A workspace's own values, by its name: its kept rules."
+     }
+    },
+    {
+     "name": "device",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there."
      }
     }
    ],
@@ -6672,7 +6702,7 @@
   },
   {
    "name": "setting.set",
-   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with hl propose settings (an agent's field) or hl propose rules (a rule). The founder changes any. Each value is checked as the write that keeps it checks it (settings.set, agent.set, workspace.rule.set); a refusal there is passed on.",
+   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with hl propose settings (an agent's field) or hl propose rules (a rule). The founder changes any. Each value is checked as the write that keeps it checks it (settings.set, agent.set, workspace.rule.set); a refusal there is passed on. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -6696,6 +6726,14 @@
      "schema": {
       "type": "string",
       "description": "A workspace's own values, by its name: its kept rules."
+     }
+    },
+    {
+     "name": "device",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there."
      }
     },
     {
@@ -6754,7 +6792,8 @@
     }
    ],
    "x-gates": [
-    "founder"
+    "founder",
+    "app"
    ],
    "x-callers": [
     "agent",

@@ -167,6 +167,14 @@ func (s *Settings) PercentOr(key string, def int) int {
 	return def
 }
 
+// WholeUpTo is a whole number from 0 to max from config.yaml, or def when it is absent or not one.
+func (s *Settings) WholeUpTo(key string, def, max int64) int64 {
+	if n, ok := nonNegative(s.config()[key]); ok && n <= max {
+		return n
+	}
+	return def
+}
+
 // Flag is a true/false setting from config.yaml, or def when it is absent or not one.
 func (s *Settings) Flag(key string, def bool) bool {
 	if b, ok := s.config()[key].(bool); ok {

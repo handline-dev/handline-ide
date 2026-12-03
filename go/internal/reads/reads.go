@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
@@ -70,6 +71,9 @@ type Env struct {
 	// NodeApp is the Mac app around a runner (a cluster engine's), as its newest heartbeat says (version, and ready when a newer one is
 	// downloaded), nil for none; nil shows none.
 	NodeApp func(node string) any
+	// MacApps is a device's Mac app as it reported itself (the update channel it uses and its build's own), false when none is open
+	// there; nil knows none.
+	MacApps func(node string) (settingsreg.MacApp, bool)
 	// NodeSetAside is the board a runner set aside when it was master and a newer one outranked it, as its newest heartbeat says
 	// (since, master), nil when it set none aside so; nil shows none.
 	NodeSetAside func(node string) any

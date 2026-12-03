@@ -12,6 +12,7 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -20,7 +21,13 @@ type Source struct {
 	DB        *sql.DB
 	Home      string
 	Effective func() map[string]any
+	// Apps is the Mac app on a device by its node id, as the app reported itself; false when none is open there. nil: none known.
+	Apps func(node string) (MacApp, bool)
 }
+
+// MacApp is a device's Mac app as it reports itself: the update channel it uses and its build's own; both "" for a build that reads
+// no updates (a checkout).
+type MacApp struct{ Channel, Own string }
 
 // Item is one setting at one scope: the value in force, what it stands at without a value of its own there, who changed it last, and
 // for a cluster value, the agents (a rule: the workspaces) whose own value differs from it.
@@ -59,7 +66,8 @@ func (s Source) open() (*at, error) {
 		cfgs: map[string]team.Config{}, forms: map[string]team.Settings{}}, nil
 }
 
-// Target is scope's target named as the reads and writes keep it: an agent's key, a workspace's id as text; "" for the cluster. err is a *NotFound for one that is not there.
+// Target is scope's target named as the reads and writes keep it: an agent's key, a workspace's id as text, a device's node id (this
+// machine's when none is named); "" for the cluster. err is a *NotFound for one that is not there.
 func (s Source) Target(scope, name string) (string, error) {
 	switch scope {
 	case Cluster:
@@ -82,8 +90,21 @@ func (s Source) Target(scope, name string) (string, error) {
 			return "", &NotFound{What: "workspace", Name: name}
 		}
 		return strconv.FormatInt(id, 10), nil
+	case Device:
+		self := joined.NodeIDOf(s.Home)
+		if name == "" || name == self {
+			return self, nil
+		}
+		var there bool
+		if err := s.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM nodes WHERE id = ?)", name).Scan(&there); err != nil {
+			return "", err
+		}
+		if !there {
+			return "", &NotFound{What: "device", Name: name}
+		}
+		return name, nil
 	}
-	return "", fmt.Errorf("%s is not a scope (cluster, workspace or agent)", scope)
+	return "", fmt.Errorf("%s is not a scope (cluster, workspace, agent or device)", scope)
 }
 
 // NotFound is a target that is not there.
@@ -150,6 +171,8 @@ func (a *at) item(d Def, scope, target string) (Item, error) {
 		err = a.agentValue(&it)
 	case Workspace:
 		err = a.ruleValue(&it)
+	case Device:
+		a.appValue(&it)
 	}
 	if c, ok := a.changes[[3]string{scope, target, d.Key}]; ok {
 		it.ChangedBy, it.ChangedAt = c.by, c.at
@@ -309,6 +332,16 @@ func (a *at) ruleValue(it *Item) error {
 		it.ChangedBy, it.ChangedAt = r.SetBy, r.SetAt
 	}
 	return nil
+}
+
+// appValue is the channel the device's Mac app uses, beside its build's own; none when no app is open there or it reads no updates.
+func (a *at) appValue(it *Item) {
+	if a.s.Apps == nil {
+		return
+	}
+	if app, ok := a.s.Apps(it.Target); ok && app.Channel != "" && app.Own != "" {
+		it.Value, it.Default, it.Differs = app.Channel, app.Own, app.Channel != app.Own
+	}
 }
 
 // differs fills each cluster item's Differ: the agents whose own value differs, or for a rule the workspaces with their own.

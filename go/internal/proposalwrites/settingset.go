@@ -3,6 +3,7 @@ package proposalwrites
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,6 +59,9 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if err := e.widenOK(c, d, cur, next, p["comment"]); err != nil {
 		return nil, err
+	}
+	if scope == settingsreg.Device && cur.Value == nil {
+		return nil, rpc.Refused("no Mac app that reads updates is open on this machine", "app", "")
 	}
 	if reset {
 		value = nil
@@ -122,6 +126,8 @@ func whatWidens(d settingsreg.Def) string {
 // settingWrite writes value (nil: back to the default) where d is kept, through the write that keeps it.
 func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, name, target string, cur settingsreg.Item, value any) (any, error) {
 	switch {
+	case scope == settingsreg.Device:
+		return e.appWrite(c, d, target, value)
 	case d.Store() == "rule":
 		params := map[string]any{"key": d.Key, "value": value, "request_id": rid}
 		if scope == settingsreg.Workspace {
@@ -146,6 +152,31 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 		params["agent"] = target
 	}
 	return e.ClusterSet(c, params)
+}
+
+// appWrite has the device's Mac app use the channel value (nil: its build's own), and keeps who changed it once the app took it.
+func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (any, error) {
+	pick, _ := value.(string)
+	if value != nil && !slices.Contains(d.Choices, pick) {
+		return nil, rpc.BadRequestError(fmt.Sprintf("%s is one of %s", d.Key, strings.Join(d.Choices, ", ")), "value", rpc.InvalidParams)
+	}
+	if e.SetAppChannel == nil {
+		return nil, rpc.Refused("this daemon reaches no Mac app", "app", "")
+	}
+	if err := e.SetAppChannel(node, pick, c.Done()); err != nil {
+		return nil, err
+	}
+	said := fmt.Sprintf("%s set to %s on %s", d.Key, pick, node)
+	if value == nil {
+		said = fmt.Sprintf("%s back to its build's own on %s", d.Key, node)
+	}
+	by := c.Caller.Actor()
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		if err := settingsreg.Record(tx, settingsreg.Device, node, d.Key, by, time.Now().Unix()); err != nil {
+			return nil, err
+		}
+		return map[string]any{"accepted": true, "said": said}, nil
+	})
 }
 
 // agentWrite writes an agent's own fields as agent.set does, and keeps who asked for the restart that applies them.

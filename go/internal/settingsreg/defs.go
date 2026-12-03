@@ -26,6 +26,7 @@ const (
 	Cluster   = "cluster"
 	Workspace = "workspace"
 	Agent     = "agent"
+	Device    = "device"
 )
 
 // Where a value is kept.
@@ -34,6 +35,7 @@ const (
 	storeField  = "field"  // an agent's own field (team.Editable), the cluster's in config.yaml under ClusterKey
 	storeRule   = "rule"   // workspace_settings: a workspace's, or the machine default as the cluster's
 	storeMeta   = "meta"   // the board's meta (cluster_name)
+	storeApp    = "app"    // the device's Mac app, as it reports itself (no copy in the daemon)
 )
 
 // Kinds of value. Int has Min and Max; Choice has Choices, weakest first where Widens is Raise.
@@ -84,7 +86,7 @@ func (d Def) ClusterKey() string {
 	return d.Key
 }
 
-// Store is where d is kept: config, field, rule or meta.
+// Store is where d is kept: config, field, rule, meta or app.
 func (d Def) Store() string { return d.store }
 
 var (
@@ -92,6 +94,7 @@ var (
 	only  = []string{Cluster}
 	own   = []string{Agent}
 	rules = []string{Cluster, Workspace}
+	mac   = []string{Device}
 )
 
 func cfg(key, label, group string, scopes []string, kind string, def any) Def {
@@ -222,7 +225,23 @@ var Defs = []Def{
 	cfg("push_account_out", "Account out", "Notifications", only, Bool, true),
 	cfg("push_only_away", "Only when away", "Notifications", only, Bool, false),
 	cfg("push_sound", "Sound", "Notifications", only, Bool, true),
+	// General
+	ranged(cfg(UndoKey, "Undo", "General", only, Int, int64(UndoS)), 0, UndoMax),
+	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }
+
+// UndoKey is how long a press can be taken back before it is sent, in seconds (0 sends at once), UndoS by default, at most UndoMax.
+const (
+	UndoKey = "undo_s"
+	UndoS   = 5
+	UndoMax = 30
+)
+
+// UpdateChannelKey is the release channel a Mac app updates from, as that app keeps and reports it; its default is the build's own.
+const UpdateChannelKey = "update_channel"
+
+// UpdateChannels are the Mac app's release channels.
+var UpdateChannels = []string{"stable", "nightly", "canary"}
 
 // Lookup is the setting key names.
 func Lookup(key string) (Def, bool) {

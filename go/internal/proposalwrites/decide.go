@@ -44,6 +44,9 @@ type Env struct {
 	Settings settingsreg.Source
 	// ClusterSet is settings.set, which setting.set writes a config.yaml value or an agent's override through; nil refuses those.
 	ClusterSet func(c *rpc.Conn, params map[string]any) (any, error)
+	// SetAppChannel has a device's Mac app use an update channel ("" its build's own) and returns once it does, or early once stop is
+	// closed; nil refuses it.
+	SetAppChannel func(node, pick string, stop <-chan struct{}) error
 }
 
 func (e *Env) logf(format string, args ...any) {
@@ -56,7 +59,7 @@ func (e *Env) logf(format string, args ...any) {
 func Register(s *rpc.Server, e *Env) {
 	s.Register("proposal.decide", rpc.Method{Waits: true, Handler: e.decideMethod})
 	s.Register("agent.set", rpc.Method{Handler: e.agentSetMethod})
-	s.Register("setting.set", rpc.Method{Handler: e.settingSetMethod})
+	s.Register("setting.set", rpc.Method{Waits: true, Handler: e.settingSetMethod}) // a device's value waits for its Mac app
 	s.Register("proposal.propose", rpc.Method{Handler: e.proposeMethod})
 	s.Register("proposal.apply_now", rpc.Method{Waits: true, Handler: e.applyNowMethod})
 	s.Register("proposal.withdraw", rpc.Method{Handler: e.withdrawMethod})

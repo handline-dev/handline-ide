@@ -1008,7 +1008,7 @@
   },
   {
    "name": "app.state",
-   "summary": "The Mac app tells its own daemon the version it runs and the one it has ready.",
+   "summary": "The Mac app tells its own daemon the version it runs, the one it has ready, and the update channel it uses.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1025,6 +1025,22 @@
      "schema": {
       "type": "string",
       "description": "The newer version its update channel has downloaded; '' or absent for none."
+     }
+    },
+    {
+     "name": "channel",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The update channel it uses (stable, nightly or canary); '' or absent for a build that reads no updates."
+     }
+    },
+    {
+     "name": "own",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "Its build's own update channel, the one it uses with none picked; '' or absent as channel."
      }
     }
    ],
@@ -1049,7 +1065,7 @@
    "x-gates": [
     "app"
    ],
-   "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: the master's own row's update_to is ready, and its device.update calls app.update {version} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or refuses when it has another one ready or its update is not ready to install."
+   "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: the master's own row's update_to is ready, and its device.update calls app.update {version} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or refuses when it has another one ready or its update is not ready to install. The channel and own are this machine's update_channel in settings.list device (value and default); setting.set of it calls app.set_channel {channel} on that connection (null for the build's own), which the app answers with {channel} once it saved it, and then tells app.state again."
   },
   {
    "name": "device.make_master",
@@ -1566,7 +1582,7 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "The Mac app around this runner (a cluster engine's), as its shell wrote it: version, and ready when a newer one is downloaded."
+      "description": "The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses) and own (its build's own); channel and own '' for a build that reads no updates or an app that quit."
      }
     }
    ],
@@ -1603,6 +1619,10 @@
       "app_update": {
        "type": "object",
        "description": "When its Mac app is to install the version it has ready: version, and auto (Auto on the owner's Mac with node_build_auto on, installed once no Handline window is open there) or not (its row's Update, device.update, installed at once). The app starts again on it; sessions there go on."
+      },
+      "app_channel": {
+       "type": "object",
+       "description": "While setting.set of the machine's update_channel waits: pick, the channel its Mac app is to use ('' for its build's own). The runner keeps it in app-channel.json for the shell until an answer names none; the ask ends once a heartbeat's app shows that channel."
       }
      },
      "required": [
