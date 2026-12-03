@@ -297,6 +297,8 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if vals, err := e.agentSettings(name); err == nil { // unreadable settings are doctor's to report; the detail still answers
 		out["settings"] = vals
 	}
+	out["mcp_servers"] = e.mcpServers(name)
+	out["project_rules"] = projectRules(cwd)
 	return out, nil
 }
 
