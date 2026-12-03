@@ -184,11 +184,14 @@ export function WebPages() {
     loop();
     const off2 = serveAgents();
     const off3 = webAgents.subscribe(openAsked);
+    // rAF stops while the window is not drawn: a tab an agent just took must stop hiding now, or its shot and input hang.
+    const off4 = webAgents.subscribe(place);
     openAsked();
     return () => {
       cancelAnimationFrame(frame);
       off2?.();
       off3();
+      off4();
       for (const [e, f] of ons) removeEventListener(e, f, { capture: true });
     };
   }, []);
