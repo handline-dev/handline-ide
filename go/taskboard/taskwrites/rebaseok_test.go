@@ -136,3 +136,48 @@ func TestAnOKOfOtherWorkHoldsThroughARebase(t *testing.T) {
 		t.Fatal("a Send back after the read still keeps the OK")
 	}
 }
+
+// redoneOnto moves main on by editing lines [from, to) of name there, and puts task id's branch on it with its own edit of lines
+// [own, ownTo) redone as word: a rebase whose conflict was fixed by hand.
+func (e *screenEnv) redoneOnto(id int, name string, from, to, own, ownTo int, word string) {
+	e.t.Helper()
+	e.git("checkout", "-q", "main")
+	e.edit(name, from, to, "main")
+	e.git("commit", "-q", "-m", "main moves on")
+	e.git("checkout", "-q", fmt.Sprintf("t%d", id))
+	e.git("reset", "-q", "--hard", "main")
+	e.edit(name, own, ownTo, word)
+	e.commit(id)
+}
+
+// A conflict fix that keeps the change's own line over the one main edited holds the OK; one that writes a line of both sides goes to
+// the founder, and after a Send back so does a fix of main's lines only.
+func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 10, 12, "badge")
+	e.commit(1)
+	e.finish(1, false)
+	e.okd(1)
+
+	e.redoneOnto(1, "apps/web/src/a.tsx", 10, 11, 10, 12, "badge")
+	if got := e.finish(1, false); !strings.Contains(got, "with an automatic approval (the approved change rebased") || e.holder(1) != e.lander {
+		t.Fatalf("its own line kept over main's: %q", got)
+	}
+	if u, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), e.git("rev-parse", "t1")); err != nil || len(u) != 0 {
+		t.Fatalf("the land check: %+v %v", u, err)
+	}
+
+	e.back(1)
+	e.redoneOnto(1, "apps/web/src/a.tsx", 11, 12, 10, 12, "badge main")
+	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+		t.Fatalf("a line of both sides: %q", got)
+	}
+	if got := errText(e.as("", "task.redo", fmt.Sprintf(`"task":1,"note":"again","ready":%d,`, e.review(1).Comment))); got != "" {
+		t.Fatal(got)
+	}
+	e.redoneOnto(1, "apps/web/src/a.tsx", 12, 13, 10, 12, "badge main")
+	if got := e.finish(1, false); !strings.Contains(got, "sent back by the founder") {
+		t.Fatalf("after a Send back: %q", got)
+	}
+}
