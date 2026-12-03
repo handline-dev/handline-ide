@@ -36,11 +36,17 @@ func TestTheTurnRuleTakesTheNewestFounderMessageOfTheTurn(t *testing.T) {
 		{"a founder's task ask, not a say", "", "", []string{msg(5, actor.OwnerKey, "task", 11, 1, "NULL")}},
 		{"words the founder's connection did not send", "", "", []string{msg(5, actor.OwnerKey, "say", 11, 0, "NULL")}},
 		{"a reply in a thread linked to T1", "", "T1", []string{msg(5, actor.OwnerKey, "say", 3, 1, "NULL"), "INSERT INTO task_requests(task_id, request_id) VALUES(1, 5)", msg(6, actor.OwnerKey, "say", 11, 1, "5")}},
-		{"a founder comment on T1 told in the turn", "", "T1", comment(7, actor.OwnerKey, 11)},
-		{"a founder comment on T1 told before the last Stop", "", "", comment(7, actor.OwnerKey, 9)},
-		{"an agent's comment on T1", "", "", comment(7, "gp", 11)},
-		{"the newest of two: a comment after a free message", "", "T1", append([]string{msg(5, actor.OwnerKey, "say", 11, 1, "NULL")}, comment(7, actor.OwnerKey, 12)...)},
-		{"the newest of two: a free message after a comment", "", "own", append(comment(7, actor.OwnerKey, 11), msg(5, actor.OwnerKey, "say", 12, 1, "NULL"))},
+		{"a founder comment on T1 told in the turn", "", "", comment(7, actor.OwnerKey, 11)},
+		{"a comment after a free message", "", "own", append([]string{msg(5, actor.OwnerKey, "say", 11, 1, "NULL")}, comment(7, actor.OwnerKey, 12)...)},
+		{"a message after which manager already opened a task", "", "", []string{msg(5, actor.OwnerKey, "say", 11, 1, "NULL"),
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'first', 'worker', 'manager', 12)"}},
+		{"a task opened in the second the message landed", "", "own", []string{msg(5, actor.OwnerKey, "say", 11, 1, "NULL"),
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'before', 'worker', 'manager', 11)"}},
+		{"after a gate, a sub-task and a task for the founder", "", "own", []string{msg(5, actor.OwnerKey, "say", 11, 1, "NULL"),
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at, parent_task) VALUES(2, 'gate', '" + Gate + "', 'manager', 12, NULL), " +
+				"(3, 'sub', 'worker', 'manager', 12, 1), (4, 'ask', '" + actor.OwnerKey + "', 'manager', 12, NULL)"}},
+		{"a newer message after that task", "", "own", []string{msg(5, actor.OwnerKey, "say", 11, 1, "NULL"),
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'first', 'worker', 'manager', 11)", msg(6, actor.OwnerKey, "say", 12, 1, "NULL")}},
 		{"a task for the founder", actor.OwnerKey, "", []string{msg(5, actor.OwnerKey, "say", 11, 1, "NULL")}},
 		{"a gate", Gate, "", []string{msg(5, actor.OwnerKey, "say", 11, 1, "NULL")}},
 	} {
@@ -75,40 +81,44 @@ func TestTheTurnRuleTakesTheNewestFounderMessageOfTheTurn(t *testing.T) {
 	}
 }
 
-// A founder comment on agent work (T1 serves no request) told in manager's turn: the first task manager opens from it is a request of its
-// own, from the tell, and the second serves the first.
-func TestAFounderCommentOnAgentWorkStartsARequest(t *testing.T) {
-	q := open(t)
-	for _, s := range []string{
-		"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'agent work', 'manager', 'manager', 1)",
-		"INSERT INTO events(ts, agent, kind) VALUES(10, 'manager', 'Stop')",
-		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at) VALUES(5, 'sys', 'manager', 'm', 'landed', 'say', 11, 11)",
-		"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, '" + actor.OwnerKey + "', 'ok, build it', 11)",
-		"INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(7, 'manager', 5)",
-	} {
-		if _, err := q.Exec(s); err != nil {
-			t.Fatalf("%s: %v", s, err)
-		}
-	}
-	row := func(tid int64) string {
-		var req, origin any
-		if err := q.QueryRow("SELECT request, turn_origin FROM tasks WHERE id = ?", tid).Scan(&req, &origin); err != nil {
-			t.Fatal(err)
-		}
-		return fmt.Sprint(req, " ", origin)
-	}
-	first, err := NewTask(q, "first", "worker", "manager", 0, DefaultPriority, "report", 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := NewTask(q, "second", "worker", "manager", 0, DefaultPriority, "report", 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := row(first), fmt.Sprintf("%d 5", first); got != want {
-		t.Errorf("first: request turn_origin %s, want %s", got, want)
-	}
-	if got, want := row(second), fmt.Sprintf("%d <nil>", first); got != want {
-		t.Errorf("second: request turn_origin %s, want %s", got, want)
+// A founder message in manager's turn gives its request to the first task manager opens after it, and none to the next; a reply in a thread
+// T1 holds gives T1's request to the first only too.
+func TestOnlyTheFirstTaskOpenedAfterAFounderMessageTakesItsRequest(t *testing.T) {
+	for _, c := range []struct {
+		name, parent, want string
+	}{{"a top-level message", "NULL", "own"}, {"a reply in T1's thread", "1", "1"}} {
+		t.Run(c.name, func(t *testing.T) {
+			q := open(t)
+			for _, s := range []string{
+				"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth) VALUES(1, '" + actor.OwnerKey + "', 'manager', 'm', 'landed', 'say', 2, 2, 1)",
+				"INSERT INTO tasks(id, title, owner, opened_by, created_at, request, from_request) VALUES(1, 'held', 'manager', 'human', 1, 1, 1)",
+				"INSERT INTO events(ts, agent, kind) VALUES(10, 'manager', 'Stop')",
+				"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES(5, '" + actor.OwnerKey + "', 'manager', 'm', 'landed', 'say', 11, 11, 1, " + c.parent + ")",
+			} {
+				if _, err := q.Exec(s); err != nil {
+					t.Fatalf("%s: %v", s, err)
+				}
+			}
+			Now = func() int64 { return 12 }
+			t.Cleanup(func() { Now = defaultNow })
+			var reqs []string
+			for _, title := range []string{"first", "second"} {
+				tid, err := NewTask(q, title, "worker", "manager", 0, DefaultPriority, "report", 0, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				var req any
+				if err := q.QueryRow("SELECT request FROM tasks WHERE id = ?", tid).Scan(&req); err != nil {
+					t.Fatal(err)
+				}
+				if fmt.Sprint(req) == fmt.Sprint(tid) {
+					req = "own"
+				}
+				reqs = append(reqs, fmt.Sprint(req))
+			}
+			if got, want := fmt.Sprint(reqs), fmt.Sprintf("[%s <nil>]", c.want); got != want {
+				t.Errorf("requests %s, want %s", got, want)
+			}
+		})
 	}
 }

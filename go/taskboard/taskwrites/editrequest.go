@@ -1,0 +1,73 @@
+package taskwrites
+
+import (
+	"database/sql"
+	"fmt"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/jsontext"
+)
+
+// setRequest makes task tid serve the founder request of task serves, or none when serves is 0: by its opener or the founder, on a task
+// with no parent and no sub-task that no other task serves. A task that was a request of its own from a message stops being one (its turn_origin goes).
+func setRequest(tx *sql.Tx, tid int64, by string, serves int64) (string, string, error) {
+	t, err := getTask(tx, tid)
+	if err != nil || t == nil {
+		return fmt.Sprintf("no task T%d", tid), "", err
+	}
+	if by != t.OpenedBy && by != actor.OwnerKey {
+		return fmt.Sprintf("T%d was opened by %s: only its opener or the founder sets the request it serves", tid, addr.Ref(t.OpenedBy)), "", nil
+	}
+	if t.Parent.Valid {
+		return fmt.Sprintf("T%d serves its parent T%d's request: move it to the top first (`hl task edit T%d --no-parent`)", tid, t.Parent.Int64, tid), "", nil
+	}
+	var old sql.NullInt64
+	var others, children int
+	if err := tx.QueryRow("SELECT request, (SELECT COUNT(*) FROM tasks o WHERE o.request = ?1 AND o.id != ?1), "+
+		"(SELECT COUNT(*) FROM tasks c WHERE c.parent_task = ?1) FROM tasks WHERE id = ?1", tid).Scan(&old, &others, &children); err != nil {
+		return "", "", err
+	}
+	if others > 0 && old.Int64 == tid {
+		return fmt.Sprintf("T%d is a founder request other tasks serve: it keeps it", tid), "", nil
+	}
+	if children > 0 {
+		return fmt.Sprintf("T%d has sub-tasks, which serve its request: set it on a task with none", tid), "", nil
+	}
+	var req sql.NullInt64
+	if serves != 0 {
+		if err := tx.QueryRow("SELECT request FROM tasks WHERE id = ?", serves).Scan(&req); err == sql.ErrNoRows {
+			return fmt.Sprintf("there is no T%d", serves), "", nil
+		} else if err != nil {
+			return "", "", err
+		}
+		if !req.Valid {
+			return fmt.Sprintf("T%d serves no founder request", serves), "", nil
+		}
+	}
+	if old == req {
+		return fmt.Sprintf("T%d already serves %s - nothing to edit", tid, requestWords(req)), "", nil
+	}
+	if _, err := tx.Exec("UPDATE tasks SET request = ?, turn_origin = NULL, edited_by = ?, edited_at = ? WHERE id = ?", req, by, db.Now(), tid); err != nil {
+		return "", "", err
+	}
+	if err := addEvent(tx, by, "edit_task", kv{"task_id", tid}, kv{"request", jsontext.Pairs{{K: "old", V: nullable(old)}, {K: "new", V: nullable(req)}}}); err != nil {
+		return "", "", err
+	}
+	return "", fmt.Sprintf("task T%d edited by %s: serves %s, not %s", tid, addr.Ref(by), requestWords(req), requestWords(old)), nil
+}
+
+func requestWords(req sql.NullInt64) string {
+	if !req.Valid {
+		return "no founder request"
+	}
+	return fmt.Sprintf("the founder's request T%d", req.Int64)
+}
+
+func nullable(n sql.NullInt64) any {
+	if !n.Valid {
+		return nil
+	}
+	return n.Int64
+}

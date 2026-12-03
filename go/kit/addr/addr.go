@@ -368,7 +368,7 @@ func TaskPerson(q Q, tid int64) (string, error) {
 	err := q.QueryRow(`WITH RECURSIVE up(id, parent, d) AS (SELECT id, parent_task, 0 FROM tasks WHERE id = ?
 		UNION ALL SELECT t.id, t.parent_task, up.d + 1 FROM tasks t JOIN up ON t.id = up.parent)
 		SELECT who FROM (SELECT up.d, 0 AS o, COALESCE(NULLIF(t.reporter, ''), t.opened_by) AS who FROM up JOIN tasks t ON t.id = up.id
-			UNION ALL SELECT up.d, 1, r.requester FROM up JOIN tasks t ON t.id = up.id JOIN requests r ON r.id = t.request)
+			UNION ALL SELECT up.d, 1, COALESCE(NULLIF(r.reporter, ''), r.opened_by) FROM up JOIN tasks t ON t.id = up.id JOIN tasks r ON r.id = t.request)
 		WHERE who GLOB 'p[0-9]*' AND EXISTS (SELECT 1 FROM people p WHERE 'p' || p.id = who AND p.removed_at IS NULL) ORDER BY d, o LIMIT 1`, tid).Scan(&who)
 	if errors.Is(err, sql.ErrNoRows) {
 		if who, err = ownerOf(q, Who{}); errors.Is(err, actor.ErrNoOwner) {

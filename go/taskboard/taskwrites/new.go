@@ -242,9 +242,10 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			asked *Asked
 			freed []string
 			said  func() // the say's typing, after the commit
+			took  sql.NullInt64 // the request a task with no parent took by inference, not by request
 		)
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-			freed, said = nil, nil
+			freed, said, took = nil, nil, sql.NullInt64{}
 			if err := claimImages(tx, home, me, body, "", "body"); err != nil {
 				return nil, err
 			}
@@ -274,6 +275,11 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			}
 			if !asked.OK {
 				return nil, &rpc.CommitThen{Err: refusal(asked.Msg)}
+			}
+			if !hasParent && !hasServes && !actor.IsPerson(me) {
+				if err := tx.QueryRow("SELECT request FROM tasks WHERE id = ?", tid).Scan(&took); err != nil {
+					return nil, err
+				}
 			}
 			if say != "" {
 				if why, err := db.MissingTaskRef(tx, say); err != nil || why != "" {
@@ -326,6 +332,13 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 		if said != nil {
 			said()
 			msg += "\nyour say is in the founder's chat, on this task's card"
+		}
+		if took.Valid {
+			what := fmt.Sprintf("it serves the founder's request T%d", took.Int64)
+			if took.Int64 == tid {
+				what = "it is a founder's request, from the message he sent you this turn"
+			}
+			msg += fmt.Sprintf("\n%s; if not, `hl task edit T%d --request T<n>|none`", what, tid)
 		}
 		out["said"] = fmt.Sprintf("task T%d opened for %s (P%d%s): %s", tid, addr.Ref(owner), prio, limit, msg)
 		return out, nil

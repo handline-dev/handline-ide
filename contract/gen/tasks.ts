@@ -1098,6 +1098,10 @@ export interface TasksMethods {
   parent?: number;
   /** Move the task to the top: its parent stops waiting on it, and that parent's owner is told. A task already at the top is refused (`refused`). With parent it is `bad_request` on field no_parent. */
   no_parent?: boolean;
+  /** A task whose founder request this one serves from now on (Task.request), set by the task's opener or the founder on a task with no parent. Refused (`refused`, nothing changed): a task that serves none, a sub-task, a task other tasks serve as their request. */
+  request?: number;
+  /** The task serves no founder request from now on, by the same rules as request. With request it is `bad_request` on field no_request. */
+  no_request?: boolean;
   /** Tags to add; one it has already is left as it is. Each change is a history row. Nobody is told of a tag change. */
   add_tags?: Tag[];
   /** Tags to remove; one it has not got is left as it is. */

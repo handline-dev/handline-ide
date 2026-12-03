@@ -101,7 +101,7 @@ func TestEachTaskIsTaggedWithTheFounderRequestItServes(t *testing.T) {
 	check("other audit", 200)
 }
 
-// Rule a: an agent's task opened in the turn that brought a founder's message, when no parent gives it a request; the held task gives none.
+// Rule a: the first task an agent opens after a founder's message in its turn, when no parent gives it a request; the held task gives none.
 func TestATaskOpenedInTheTurnOfAFounderMessageIsItsRequest(t *testing.T) {
 	db, mk := discardEnv(t)
 	exec(t, db,
@@ -131,7 +131,7 @@ func TestATaskOpenedInTheTurnOfAFounderMessageIsItsRequest(t *testing.T) {
 	db.QueryRow(keyed(db, "SELECT id FROM tasks WHERE title = 'held gives none'")).Scan(&held)
 	for title, want := range map[string]string{
 		"first":           fmt.Sprintf("%d 7 <nil> <nil>", first), // a root, from 7 by turn_origin; from_request untouched
-		"second":          fmt.Sprintf("%d <nil> <nil> <nil>", first),
+		"second":          "<nil> <nil> <nil> <nil>", // only the first task opened after the message takes it
 		"held gives none": fmt.Sprintf("%d 8 <nil> <nil>", held), // its turn's message 8, not held T3's request
 		"already a task":  "4 <nil> <nil> <nil>",
 	} {
@@ -141,7 +141,7 @@ func TestATaskOpenedInTheTurnOfAFounderMessageIsItsRequest(t *testing.T) {
 	}
 
 	// A reply in 7's thread, in manager's next turn, joins 7's request; a reply in a thread nothing holds is no request.
-	exec(t, db, "INSERT INTO events(ts, agent, kind) VALUES(20, 'manager', 'Stop')",
+	exec(t, db, "UPDATE tasks SET created_at = 12 WHERE opened_by = 'manager'", "INSERT INTO events(ts, agent, kind) VALUES(20, 'manager', 'Stop')",
 		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES"+
 			"(101, 'manager', 'p1', 'plan?', 'landed', 'say', 21, 21, 0, 7), (102, 'p1', 'manager', 'yes, go ahead', 'landed', 'say', 22, 22, 1, 101)")
 	if r := call(t, mk("manager", &fakeTeller{}), newTask(2, "reply")); r[0]["error"] != nil {
@@ -150,7 +150,7 @@ func TestATaskOpenedInTheTurnOfAFounderMessageIsItsRequest(t *testing.T) {
 	if got, want := row("reply"), fmt.Sprintf("%d <nil> <nil> <nil>", first); got != want {
 		t.Errorf("reply: %s, want %s", got, want)
 	}
-	exec(t, db, "INSERT INTO events(ts, agent, kind) VALUES(30, 'manager', 'Stop')",
+	exec(t, db, "UPDATE tasks SET created_at = 23 WHERE title = 'reply'", "INSERT INTO events(ts, agent, kind) VALUES(30, 'manager', 'Stop')",
 		"INSERT INTO requests(id, requester, target, body, state, kind, ts, landed_at, founder_auth, parent_id) VALUES"+
 			"(200, 'p1', 'manager', 'about 5', 'landed', 'say', 31, 31, 1, 5)")
 	if r := call(t, mk("manager", &fakeTeller{}), newTask(2, "loose reply")); r[0]["error"] != nil {

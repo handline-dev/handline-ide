@@ -458,6 +458,18 @@ func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			return nil, badParam("no_parent and parent together: choose one", "no_parent")
 		}
 		moveParent := hasParent || noParent
+		serves, hasServes, err := optionalTask(p, "request")
+		if err != nil {
+			return nil, err
+		}
+		noRequest, err := optionalBool(p, "no_request")
+		if err != nil {
+			return nil, err
+		}
+		if noRequest && hasServes {
+			return nil, badParam("no_request and request together: choose one", "no_request")
+		}
+		setReq := hasServes || noRequest
 		addTags, err := TagList(p, "add_tags")
 		if err != nil {
 			return nil, err
@@ -472,8 +484,8 @@ func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			return nil, err
 		}
 		fields := owner != nil || reporter != nil || title != nil || body != nil || evidence != nil || timeoutS != nil || priority != nil || estimate != nil
-		if !fields && len(blockers) == 0 && !hasUnblock && !hasTags && pr == 0 && !moveParent {
-			return nil, badParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent or no_parent", "")
+		if !fields && len(blockers) == 0 && !hasUnblock && !hasTags && pr == 0 && !moveParent && !setReq {
+			return nil, badParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent, no_parent, request or no_request", "")
 		}
 		for _, who := range []*string{owner, reporter} {
 			if who != nil && *who != actor.OwnerKey && !contains(paths.ListAgents(home), *who) {
@@ -601,6 +613,16 @@ func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				reparent = m
 				done.Freed = append(done.Freed, m.freed...)
 				msgs = append(msgs, m.msg)
+			}
+			if setReq { // after a move, so a task taken to the top can be given its request in the same edit
+				why, msg, err := setRequest(tx, tid, me, serves)
+				if err != nil {
+					return nil, err
+				}
+				if why != "" {
+					return nil, refusal(why)
+				}
+				msgs = append(msgs, msg)
 			}
 			if hasUnblock {
 				why, err := unblock(tx, tid, unblockOn, me)

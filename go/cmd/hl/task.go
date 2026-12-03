@@ -598,7 +598,7 @@ func taskQueue(queued bool) taskCmd {
 
 func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--assign", "--owner", "--title", "--body", "--body-file", "--priority", "--estimate", "--blocked-by", "--unblock",
-		"--timeout", "--tag", "--untag", "--pr", "--repo", "--parent"}, []string{"--no-parent"}, nil)
+		"--timeout", "--tag", "--untag", "--pr", "--repo", "--parent", "--request"}, []string{"--no-parent"}, nil)
 	if !ok || len(p.pos) != 1 {
 		return 0, false
 	}
@@ -612,7 +612,12 @@ func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 	prRepo, hasRepo := p.opt("--repo")
 	points, hasEstimate, ok5 := optEstimate(p)
 	parent, hasParent, ok6 := optTask(p, "--parent")
-	if !ok || !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || hasPR && (err != nil || pr <= 0) || hasRepo && !hasPR || hasParent && p.flags["--no-parent"] {
+	reqText, hasRequest := p.opt("--request")
+	serves, ok7 := 0, true
+	if hasRequest && reqText != "none" {
+		serves, ok7 = taskRef(reqText)
+	}
+	if !ok || !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || hasPR && (err != nil || pr <= 0) || hasRepo && !hasPR || hasParent && p.flags["--no-parent"] {
 		return 0, false
 	}
 	mutating(c, "edit")
@@ -682,6 +687,11 @@ func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 	if p.flags["--no-parent"] {
 		params["no_parent"] = true
 	}
+	if hasRequest && serves == 0 {
+		params["no_request"] = true
+	} else if hasRequest {
+		params["request"] = serves
+	}
 	if tags := p.tags("--tag"); len(tags) > 0 {
 		params["add_tags"] = tags
 	}
@@ -689,7 +699,7 @@ func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 		params["remove_tags"] = tags
 	}
 	if len(params) == 1 {
-		fmt.Println("edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent or --no-parent")
+		fmt.Println("edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent or --request")
 		return 1, true
 	}
 	return said(c.Write("task.edit", params)), true
