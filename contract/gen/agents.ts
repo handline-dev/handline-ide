@@ -223,6 +223,8 @@ export type AgentOptions = {
     description: string;
   }[];
   models: string[];
+  /** By model family: the version its newest recorded call ran, such as 5.5; a family never run is left out. */
+  model_versions: { [key: string]: string };
   efforts: string[];
   accounts: {
     name: string;

@@ -11,7 +11,6 @@ export * from '#src/time.ts';
 export * from '#src/tasks.ts';
 export * from '#src/task-table.ts';
 export * from '#src/verbs.ts';
-export * from '#src/settings.ts';
 export * from '#src/accounts.ts';
 export * from '#src/account-switch.ts';
 export * from '#src/stats.ts';

@@ -75,6 +75,7 @@ export class FakeWork {
       repos: admin.worktrees.repos.map((r) => ({ ...r })),
       roles: [...new Set([...sessions.values()].map((s) => s.fx.role))].map((r) => ({ name: r, description: ROLE_NOTES[r] ?? r })),
       models: MODELS,
+      model_versions: { fable: '5.2', opus: '5.5', sonnet: '5.5', haiku: '5.5' },
       efforts: EFFORTS,
       accounts: this.host.accounts.list().accounts.map((a) => ({ name: a.name, login_state: a.login_state })),
       default_names: Object.fromEntries(this.host.spaces.list().map((w) => [w.key, this.host.spaces.defaultName(w.key)])),

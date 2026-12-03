@@ -1,5 +1,5 @@
-import { MODELS, VERBS } from '@handline/app-core';
-import { EFFORTS, useAgentDetail, useServes, useVerbRun, useWrite } from '@handline/app-data';
+import { VERBS } from '@handline/app-core';
+import { EFFORTS, useAgentDetail, useAgentOptions, useServes, useVerbRun, useWrite } from '@handline/app-data';
 import { ChevronDown } from 'lucide-react';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { confirm } from '#src/ui/modal.tsx';
@@ -26,13 +26,15 @@ export function ModelChip({ agent }: { agent: string }) {
   const { served } = useServes('agent.set');
   const restart = useServes(VERBS.restart.method).served;
   const run = useVerbRun(agent);
+  const options = useAgentOptions().data;
   if (!detail) return null;
   const model = detail.settings?.model ?? detail.model;
   const effort = detail.settings?.effort ?? detail.effort;
   const waits =
     (!!detail.settings?.model && detail.settings.model !== detail.model) ||
     (!!detail.settings?.effort && detail.settings.effort !== detail.effort);
-  const models = [...new Set([...MODELS, ...(model ? [model] : [])])];
+  const models = [...new Set([...(options?.models ?? []), ...(model ? [model] : [])])];
+  const versions: Record<string, string> = options?.model_versions ?? {};
   const change = (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => set.mutate({ agent, values });
   // A live session takes a new model or effort with a handoff and a new conversation: it says so first.
   const pick = async (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => {
@@ -60,6 +62,7 @@ export function ModelChip({ agent }: { agent: string }) {
       {models.map((m) => (
         <MenuItem key={m} checked={m === model} onClick={() => m !== model && void pick({ model: m })}>
           {m}
+          {versions[m] && <span className="text-muted"> {versions[m]}</span>}
         </MenuItem>
       ))}
       <MenuRule />

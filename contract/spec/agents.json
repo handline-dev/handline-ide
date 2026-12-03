@@ -914,6 +914,13 @@
        "type": "string"
       }
      },
+     "model_versions": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "By model family: the version its newest recorded call ran, such as 5.5; a family never run is left out."
+     },
      "efforts": {
       "type": "array",
       "items": {
@@ -950,6 +957,7 @@
      "repos",
      "roles",
      "models",
+     "model_versions",
      "efforts",
      "accounts",
      "default_names"

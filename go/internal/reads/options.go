@@ -1,6 +1,7 @@
 package reads
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
@@ -93,8 +94,42 @@ func (e *Env) agentOptions(_ *rpc.Conn, _ map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"repos": e.repos(), "roles": roles, "models": strs(knownModels), "efforts": strs(validEfforts),
-		"accounts": accts, "default_names": defaults}, nil
+	versions, err := e.modelVersions()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"repos": e.repos(), "roles": roles, "models": strs(knownModels), "model_versions": versions,
+		"efforts": strs(validEfforts), "accounts": accts, "default_names": defaults}, nil
+}
+
+// modelVersionRe takes the version from a model id: claude-opus-5-5 and claude-haiku-4-5-20251001 give 5-5 and 4-5.
+var modelVersionRe = regexp.MustCompile(`^claude-[a-z]+-(\d+(?:-\d{1,2})?)(?:-|\[|$)`)
+
+// modelVersions is, by family, the version its newest recorded call ran ("5.5"); a family never run is left out.
+func (e *Env) modelVersions() (map[string]any, error) {
+	rows, err := e.DB.Query(`SELECT model, MAX(ts) FROM token_calls GROUP BY model`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out, newest := map[string]any{}, map[string]int64{}
+	for rows.Next() {
+		var id string
+		var ts int64
+		if err := rows.Scan(&id, &ts); err != nil {
+			return nil, err
+		}
+		for _, f := range knownModels {
+			m := modelVersionRe.FindStringSubmatch(id)
+			if m == nil || !strings.HasPrefix(id, "claude-"+f+"-") {
+				continue
+			}
+			if old, ok := newest[f]; !ok || ts > old {
+				newest[f], out[f] = ts, strings.ReplaceAll(m[1], "-", ".")
+			}
+		}
+	}
+	return out, rows.Err()
 }
 
 func strs(xs []string) []any {
