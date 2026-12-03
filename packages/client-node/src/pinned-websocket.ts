@@ -60,6 +60,10 @@ export function pinnedWebSocketTransport(url: string, fingerprint: string): Prom
           const frame = maskedFrame(1, Buffer.from(m));
           sock.write(frame);
         },
+        sent: (m) => {
+          const frame = maskedFrame(1, Buffer.from(m));
+          return new Promise((ok, fail) => sock.write(frame, (e) => (e ? fail(e) : ok())));
+        },
         close: () => {
           const frame = maskedFrame(8, Buffer.alloc(0));
           sock.end(frame);

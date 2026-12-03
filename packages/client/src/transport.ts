@@ -3,10 +3,15 @@
 
 export interface Transport {
   send(message: string): void;
+  /** Sends message and settles once it is written out: resolves, or rejects when the write fails. */
+  sent?(message: string): Promise<void>;
   close(): void;
   onmessage: ((message: string) => void) | null;
   onclose: (() => void) | null;
 }
+
+/** Sends m on t and settles once it is written; a transport without sent: once send returns. */
+export const written = (t: Transport, m: string): void | Promise<void> => (t.sent ? t.sent(m) : t.send(m));
 
 /** Splits a byte-stream's text into lines; a partial line waits for the rest. */
 export class LineSplitter {
@@ -30,6 +35,16 @@ export function memoryPair(): [Transport, Transport] {
         queueMicrotask(() => {
           if (!this.closed) p.onmessage?.(m);
         });
+    },
+    sent(m) {
+      const p = this.peer;
+      return new Promise((ok, fail) =>
+        queueMicrotask(() => {
+          if (this.closed || !p) return fail(new Error('closed'));
+          p.onmessage?.(m);
+          ok();
+        }),
+      );
     },
     close() {
       if (this.closed) return;

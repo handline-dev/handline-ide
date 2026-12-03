@@ -9,7 +9,7 @@ import {
   type Prompt,
   type Topic,
 } from '#src/protocol.ts';
-import type { Resumed, Transport } from '#src/transport.ts';
+import { written, type Resumed, type Transport } from '#src/transport.ts';
 import { RpcError } from '#src/errors.ts';
 import { BytesChannel } from '#src/bytes-channel.ts';
 import { toBase64 } from '#src/byte-terminal-view.ts';
@@ -288,7 +288,7 @@ export class DaemonClient {
       this.notice(msg.method, msg.params);
       return;
     }
-    if (msg.method) return void this.served.answer({ id: msg.id, method: msg.method, params: msg.params }, (l) => t.send(l));
+    if (msg.method) return void this.served.answer({ id: msg.id, method: msg.method, params: msg.params }, (l) => written(t, l));
     if (typeof msg.id !== 'number') return;
     const p = this.pending.get(msg.id);
     if (!p) return; // a reply to a resent call that already finished

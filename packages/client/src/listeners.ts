@@ -12,8 +12,10 @@ export class Listeners<T> {
   }
 }
 
-/** A call the daemon makes to this client, answered by the handler set for its method; a throw is its refusal. */
-export type ServedHandler = (params: unknown) => unknown;
+/** A call the daemon makes to this client, answered by the handler set for its method; a throw is its refusal. A step given to
+ * after, before the handler returns, runs once the answer is written (a transport without sent: once send returns), and not when
+ * the write fails or the handler throws. */
+export type ServedHandler = (params: unknown, after: (step: () => void) => void) => unknown;
 
 /** The calls this client answers when the daemon asks (a request with an id, such as app.update to the Mac app). */
 export class Served {
@@ -28,20 +30,25 @@ export class Served {
   }
 
   /** Answers one request on send: the handler's result, or a refusal with what it threw; a method with no handler is not found. */
-  async answer(msg: { id: unknown; method: string; params?: unknown }, send: (line: string) => void): Promise<void> {
+  async answer(msg: { id: unknown; method: string; params?: unknown }, send: (line: string) => void | Promise<void>): Promise<void> {
     const fn = this.handlers.get(msg.method);
-    const reply = (body: object) => {
+    const steps: (() => void)[] = [];
+    const reply = async (body: object) => {
       try {
-        send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...body }));
+        await send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...body }));
       } catch {
-        // the connection is gone: the daemon's call ends with it
+        return; // the connection is gone: the daemon's call ends with it
       }
+      for (const step of steps) queueMicrotask(step); // a step that throws is the process's uncaught error, and stops no other
     };
     if (!fn) return reply({ error: { code: -32601, message: `this client does not serve ${msg.method}`, data: { code: 'not_found' } } });
+    let result: unknown;
     try {
-      reply({ result: (await fn(msg.params ?? {})) ?? {} });
+      result = (await fn(msg.params ?? {}, (step) => steps.push(step))) ?? {};
     } catch (e) {
-      reply({ error: { code: -32000, message: e instanceof Error ? e.message : String(e), data: { code: 'refused' } } });
+      steps.length = 0;
+      return reply({ error: { code: -32000, message: e instanceof Error ? e.message : String(e), data: { code: 'refused' } } });
     }
+    return reply({ result });
   }
 }
