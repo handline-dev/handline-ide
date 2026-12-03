@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // ChangedFile is one file of a change: git's status for it (A, M or D; a rename is a delete and an add), and the lines it adds and
@@ -253,6 +254,131 @@ func (c Change) Keeps(old Change) bool {
 		}
 	}
 	return true
+}
+
+// KeepsBesides is whether c is old rebased onto a moved base, its own lines as they were but for lines main, the change between the two
+// bases, added or removed. Each + or - line c has and old not is, by its text without the sign, a line main added; each old has and c not,
+// one main removed; each of main's lines taken once by the change's + lines and once by its - lines, from the same file first, and from
+// another only when it has a letter or digit. The lines both share keep their order. So a conflict fix that brings in main's line, or
+// keeps its own over main's, holds; a line main did not touch, a reorder, a binary file that differs, a file one deletes or a file of c's
+// own with no line does not.
+func (c Change) KeepsBesides(old, main Change) bool {
+	if c.ID == "" {
+		return false
+	}
+	added, removed := linePool{}, linePool{}
+	for _, f := range main.Files {
+		for _, l := range f.lines {
+			to := added
+			if l[0] == '-' {
+				to = removed
+			}
+			to.put('+', l[1:], f.Path)
+			to.put('-', l[1:], f.Path)
+		}
+	}
+	before := map[string]ChangedFile{}
+	for _, f := range old.Files {
+		before[f.Path] = f
+	}
+	for _, f := range c.Files {
+		o, had := before[f.Path]
+		delete(before, f.Path)
+		switch {
+		case f.Binary || o.Binary || (f.Status == 'D') != (had && o.Status == 'D'):
+			if !had || o.Binary != f.Binary || o.blob != f.blob || o.Status != f.Status {
+				return false
+			}
+		case !had && (f.Status != 'M' || len(f.lines) == 0):
+			return false
+		default:
+			inC, inOld := onlyIn(o.lines, f.lines), onlyIn(f.lines, o.lines)
+			if !added.take(inC, f.Path) || !removed.take(inOld, f.Path) || !slices.Equal(without(f.lines, inC), without(o.lines, inOld)) {
+				return false
+			}
+		}
+	}
+	for _, o := range old.Files {
+		if _, left := before[o.Path]; left && (o.Binary || o.Status != 'M' || !removed.take(o.lines, o.Path)) {
+			return false
+		}
+	}
+	return true
+}
+
+// linePool is main's lines by the sign of the change's line that may take one, its text and the file it is in: how many are left.
+type linePool map[byte]map[string]map[string]int
+
+func (p linePool) put(sign byte, text, path string) {
+	if p[sign] == nil {
+		p[sign] = map[string]map[string]int{}
+	}
+	if p[sign][text] == nil {
+		p[sign][text] = map[string]int{}
+	}
+	p[sign][text][path]++
+}
+
+// take takes a line of the pool for each of lines, in path: from path first, else from another file when the text is more than
+// punctuation and space; false when one is missing.
+func (p linePool) take(lines []string, path string) bool {
+	for _, l := range lines {
+		in := p[l[0]][l[1:]]
+		switch {
+		case in[path] > 0:
+			in[path]--
+		case !strings.ContainsFunc(l[1:], func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }):
+			return false
+		default:
+			found := false
+			for other, n := range in {
+				if n > 0 {
+					in[other]--
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// onlyIn is the lines of b not in a, each counted as often as b has it more than a: its last such occurrences.
+func onlyIn(a, b []string) []string {
+	n := map[string]int{}
+	for _, l := range a {
+		n[l]++
+	}
+	var out []string
+	for _, l := range b {
+		if n[l] > 0 {
+			n[l]--
+		} else {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// without is lines with drop's lines taken out, each as often as drop has it, from the end as onlyIn picks them.
+func without(lines, drop []string) []string {
+	n := map[string]int{}
+	for _, l := range drop {
+		n[l]++
+	}
+	out := make([]string, 0, len(lines))
+	for i := len(lines) - 1; i >= 0; i-- {
+		if n[lines[i]] > 0 {
+			n[lines[i]]--
+			continue
+		}
+		out = append(out, lines[i])
+	}
+	slices.Reverse(out)
+	return out
 }
 
 func editOr(status byte) byte {

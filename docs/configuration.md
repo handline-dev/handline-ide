@@ -130,8 +130,8 @@ whoever asked for it. The daemon reads the change from the task's newest branch 
 keeps its patch-id. A fix, which only edits existing non-test files of the screen work in at most `screen_fix_lines`
 lines, goes on with an automatic approval when the finish carries its fresh-eyes record: the before and after pictures as
 files and the fresh-eyes answer verbatim (`hl task handoff ... --attach before.png --attach after.png --fresh-eyes FILE`).
-Anything else is Ready for the founder. An OK holds only for the change it was given for: a rebase that leaves the change's own + and - lines as they were
-keeps it (the handoff records an automatic approval for the rebased change, with no record needed), and a
+Anything else is Ready for the founder. An OK holds only for the change it was given for: a rebase that leaves the change's own + and - lines as they were,
+but for lines main added or removed that a conflict fix brought in or kept its own line over, keeps it (the handoff records an automatic approval for the rebased change, with no record needed), and a
 later change is judged as a fix over the change OK'd. A task with the founder's turn open is not handed to the land_by
 agent at all.
 

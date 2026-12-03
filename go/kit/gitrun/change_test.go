@@ -122,3 +122,35 @@ func TestKeepsIsTheSameOwnLinesInOrder(t *testing.T) {
 		t.Fatalf("its own lines swapped: %+v %v", swapped, err)
 	}
 }
+
+// KeepsBesides, case by case: the OK'd change, the rebased one and main's change between their bases, each file by its + and - lines.
+func TestKeepsBesidesTakesOnlyMainsLines(t *testing.T) {
+	ch := func(files ...ChangedFile) Change { return Change{ID: "id", Files: files} }
+	f := func(path string, lines ...string) ChangedFile {
+		return ChangedFile{Path: path, Status: 'M', lines: lines}
+	}
+	for _, c := range []struct {
+		name           string
+		old, now, main Change
+		want           bool
+	}{
+		{"own line kept over main's", ch(f("a", "-a", "+c")), ch(f("a", "-b", "+c")), ch(f("a", "-a", "+b")), true},
+		{"main's line brought in", ch(f("a", "+c")), ch(f("a", "+c", "+b")), ch(f("x", "+b")), true},
+		{"a new line merging both sides", ch(f("a", "-a", "+c")), ch(f("a", "-b", "+cb")), ch(f("a", "-a", "+b")), false},
+		{"an own line dropped", ch(f("a", "+c", "+d")), ch(f("a", "+c")), ch(f("a", "-a", "+b")), false},
+		{"a moved block carrying main's edit", ch(f("a", "-x"), f("b", "+x")), ch(f("a", "-y"), f("b", "+y")), ch(f("a", "-x", "+y")), true},
+		{"main's line used twice by one sign", ch(f("a", "+c")), ch(f("a", "+c", "+b", "+b")), ch(f("a", "+b")), false},
+		{"a file of its own gone", ch(f("a", "+c"), f("n", "+n")), ch(f("a", "+c")), ch(f("a", "-a", "+b")), false},
+		{"a binary file that differs", ch(ChangedFile{Path: "p", Status: 'M', Binary: true, blob: "1"}), ch(ChangedFile{Path: "p", Status: 'M', Binary: true, blob: "2"}), ch(), false},
+		{"nothing differs", ch(f("a", "+c")), ch(f("a", "+c")), ch(), true},
+		{"its own lines reordered", ch(f("a", "+if x {", "+}", "+del()")), ch(f("a", "+if x {", "+del()", "+}")), ch(f("z", "+q")), false},
+		{"a line main removed put back", ch(f("a", "+c")), ch(f("a", "+c", "+guard()")), ch(f("x", "-guard()")), false},
+		{"a brace from another file", ch(f("a", "+c")), ch(f("a", "+c", "+}")), ch(f("pnpm-lock.yaml", "+}")), false},
+		{"a brace main added in the same file", ch(f("a", "+c")), ch(f("a", "+c", "+}")), ch(f("a", "+}")), true},
+		{"a new empty file", ch(f("a", "+c")), ch(f("a", "+c"), ChangedFile{Path: "run.sh", Status: 'A'}), ch(f("a", "+b")), false},
+	} {
+		if got := c.now.KeepsBesides(c.old, c.main); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
