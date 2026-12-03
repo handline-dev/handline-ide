@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
-# Refuse a staged diff that adds personal data, a local task/chat id or an `@human` in prose (tools/localrefs.py).
+# Refuse a staged diff that adds personal data, a local task/chat id or an `@human` in prose (tools/localrefs.py), then format
+# and lint the staged app files (lint-staged.config.mjs): a lint error refuses the commit.
 top="$(git rev-parse --show-toplevel)" || exit 0
 [ -f "$top/tools/localrefs.py" ] || exit 0
-exec python3 "$top/tools/localrefs.py" diff --staged
+python3 "$top/tools/localrefs.py" diff --staged || exit 1
+[ -f "$top/lint-staged.config.mjs" ] || exit 0
+if [ ! -x "$top/node_modules/.bin/lint-staged" ] || ! command -v node >/dev/null || ! command -v pnpm >/dev/null; then
+    echo "pre-commit: no lint-staged, node or pnpm here: the staged files are not formatted or linted here (check.sh and CI still check them)" >&2
+    exit 0
+fi
+cd "$top" && exec node_modules/.bin/lint-staged --quiet

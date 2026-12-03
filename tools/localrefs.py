@@ -14,6 +14,7 @@ Only added lines are read, so old text never blocks a new change. `log` reads ea
 and committer email as well as its message, so a personal address cannot ride in the metadata.
 In a Markdown file, an id that is an argument of an `hl ...` command on its line is the product's
 own syntax, not a local id, and passes.
+A commit subject may end with the tasks it is for, "(T<n>)" or "(T<n>, T<m>)": the daemon finds a task's change by it.
 A commit message may not @-mention anyone outside code spans and fences but HANDLES: GitHub notifies
 whoever owns the name. In a diff, an @-mention of a NOTIFIED_NAMES word is refused in prose (a Markdown
 line, a JSON description, a code comment); a literal token in code passes.
@@ -59,6 +60,9 @@ CODE_SPAN = re.compile(r"(`+).+?\1")
 FENCE = re.compile(r"^\s*(```|~~~)")
 # The subject git writes for a merge names the branch, which the author did not choose in the message.
 GIT_MERGE = re.compile(r"^Merge (?:branch|remote-tracking branch|pull request #\d+ from|commit) ")
+# The task a commit is for, at the end of its subject: "(T<n>)" or "(T<n>, T<m>)", the product's own syntax the daemon finds a task's
+# change by. Nowhere else in a message.
+SUBJECT_TASKS = re.compile(r"\s\(T\d+(?:, T\d+)*\)$")
 COMMENT_MARKS = {".ts": "//", ".tsx": "//", ".js": "//", ".mjs": "//", ".go": "//", ".py": "#", ".sh": "#"}
 
 # A mail domain or a user directory name that is a placeholder, not a person.
@@ -192,14 +196,16 @@ def scan_diff(diff: str, allow: list[str], words: tuple[str, ...] = ()) -> list[
     return out
 
 
-def scan_message(text: str, where: str, words: tuple[str, ...] = (), comments: bool = True) -> list[str]:
+def scan_message(text: str, where: str, words: tuple[str, ...] = (), comments: bool = True, subject_tasks: bool = True) -> list[str]:
     """Findings for a commit message or a PR's text. With `comments`, a line starting with # is git's own and
-    skipped, as is the subject git writes for a merge."""
+    skipped, as is the subject git writes for a merge. With `subject_tasks`, the subject's task suffix (SUBJECT_TASKS) passes."""
     out: list[str] = []
     fenced = False
     for i, line in enumerate(text.splitlines(), 1):
         if comments and line.startswith("#") or i == 1 and GIT_MERGE.match(line):
             continue
+        if i == 1 and subject_tasks:
+            line = SUBJECT_TASKS.sub("", line)
         for kind, s in find(line, words):
             out.append(f"{where}:{i}: {kind}: {s}")
         if FENCE.match(line):

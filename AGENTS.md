@@ -79,11 +79,13 @@ True for any agent, whatever tool runs it. Your name is in `$HANDLINE_AGENT`.
    or internal agent name. Write the why in words instead, so a stranger reading the
    repo can follow it. The task board keeps the ids. A real need (a fixture that must hold one) gets
    `local-ref-ok` on its line, or its file an entry in `tools/localrefs.allow`. In a Markdown
-   file an id that is an argument of an `hl` command is the product's own syntax and passes.
+   file an id that is an argument of an `hl` command is the product's own syntax and passes, and so does the task suffix
+   at the end of a commit subject, `(T<n>)` or `(T<n>, T<m>)`, which the daemon finds a task's change by.
    A commit's author and committer email must be a noreply address too
    (`git config user.email <id>+<name>@users.noreply.github.com`).
    `tools/localrefs.py` enforces it (a push to main also runs `localrefs.py authors` in `check.sh --group files`, so a fresh clone without the hooks is caught; set the email before the first commit in any clone), and refuses an @-mention outside code in a commit message, in the git hooks
-   (`tools/install-git-hooks.sh`), and CI (pr-rules) runs it on each push:
+   (`tools/githooks`, on in a worktree once `pnpm install` runs there; the pre-commit hook also formats and lints the
+   staged app files), and CI (pr-rules) runs it on each push:
    `tools/localrefs.py diff main...<sha>` and `tools/localrefs.py log main..<sha>`.
 7. A leftover on one machine (a stuck row, a stale card) is cleaned by hand and reported on the task: cancel it in
    the app, or run one sql line and quote it. Never with code the repo keeps: no migration, sweep or helper for it.
