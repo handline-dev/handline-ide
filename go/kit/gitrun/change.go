@@ -26,11 +26,12 @@ type ChangedFile struct {
 // Lines is how many lines the file's change adds and removes.
 func (f ChangedFile) Lines() int { return f.Added + f.Removed }
 
-// Change is a task's change as its repo holds it: Tip the commit it ends at, Base the merge base of Tip and the default branch, ID the
-// patch-id of Base..Tip (git patch-id --verbatim: whitespace and context lines count, line numbers do not, so a rebase that edits a line
-// beside a hunk gives a new id; Since tells whether its own lines moved) and Files what it changes. The zero
-// Change is none.
+// Change is a task's change as its repo holds it: Branch the local branch it was read from ("" when none was), Tip the commit it ends
+// at, Base the merge base of Tip and the default branch, ID the patch-id of Base..Tip (git patch-id --verbatim: whitespace and context
+// lines count, line numbers do not, so a rebase that edits a line beside a hunk gives a new id; Since tells whether its own lines moved)
+// and Files what it changes. The zero Change is none.
 type Change struct {
+	Branch        string
 	Tip, Base, ID string
 	Files         []ChangedFile
 }
@@ -58,14 +59,19 @@ func TaskChange(repo string, tid int64) (Change, error) {
 		return Change{}, nil
 	}
 	r = Run(repo, "for-each-ref", "--contains", newest, "--sort=-committerdate", "--format=%(objectname) %(refname)", "refs/heads")
-	tip := newest
+	tip, branch := newest, ""
 	for _, l := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
 		if sha, ref, ok := strings.Cut(l, " "); ok && r.RC == 0 && ref != "refs/heads/"+b.Branch { // the local default branch is not the work
-			tip = sha
+			tip, branch = sha, strings.TrimPrefix(ref, "refs/heads/")
 			break
 		}
 	}
-	return ChangeAt(repo, tip)
+	c, err := ChangeAt(repo, tip)
+	if err != nil {
+		return Change{}, err
+	}
+	c.Branch = branch
+	return c, nil
 }
 
 // ChangeAt is the change tip makes over its merge base with the default branch's Ref.

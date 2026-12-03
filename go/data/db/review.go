@@ -44,6 +44,8 @@ type Review struct {
 	Content, Tip, Judged, JudgedTip string
 	// Request and FreshEyes are what the newest Ready of a screen change kept: the founder's words of the request and the fresh-eyes answer.
 	Request, FreshEyes string
+	// Delivery is what the land_by agent is told of the change the newest Ready was made for, after its result.
+	Delivery string
 }
 
 // TaskReview is how the task stands with the founder, nil when it was never Ready.
@@ -55,7 +57,8 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 	last := ready[len(ready)-1]
 	r := &Review{LandBy: payloadStr(last.payload, "land_by"), Comment: payloadNum(last.payload, "comment"), At: last.at, By: last.agent,
 		Content: payloadStr(last.payload, "content"), Tip: payloadStr(last.payload, "tip"),
-		Request: payloadStr(last.payload, "request"), FreshEyes: payloadStr(last.payload, "fresh_eyes")}
+		Request: payloadStr(last.payload, "request"), FreshEyes: payloadStr(last.payload, "fresh_eyes"),
+		Delivery: payloadStr(last.payload, "delivery")}
 	verdicts, err := taskEvents(q, VerdictKind, tid)
 	if err != nil {
 		return nil, err

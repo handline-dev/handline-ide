@@ -160,6 +160,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					return nil, err
 				}
 				more = changeFields(screen.change.ID, screen.change.Tip)
+				if d := landNote(screen, tid, said); d != "" {
+					more = append(more, db.KV{K: "delivery", V: d})
+				}
 				if replace {
 					more = append(more, db.KV{K: db.ReadyReplaces, V: true})
 				}
@@ -214,7 +217,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 						err = db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0, append(kv, changeFields(screen.change.ID, screen.change.Tip)...)...)
 					}
 					if err == nil {
-						h, asked, err = handOff(tx, tell, tid, me, landBy, fmt.Sprintf("Approved without the founder (%s). %s", why, said), agents, false)
+						h, asked, err = handOff(tx, tell, tid, me, landBy, fmt.Sprintf("Approved without the founder (%s). %s", why, said)+landNote(screen, tid, said), agents, false)
 					}
 				default:
 					if h, asked, err = pushTurn(tx, tell, tid, me, actor.OwnerKey, said, comment, "", ""); err == nil && landBy != "" && asked.OK && (!asked.Reask || replace) {
@@ -223,14 +226,14 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				}
 			} else {
 				if !actor.IsPerson(me) { // open later steps go to their person first, and their pass hands it on with this note
-					if hold, err = holdHandoff(tx, tell, tid, me, to, said, agents); err != nil {
+					if hold, err = holdHandoff(tx, tell, tid, me, to, said+landNote(screen, tid, said), agents); err != nil {
 						return nil, err
 					}
 					if hold != nil {
 						return accepted(hold.said, nil), nil
 					}
 				}
-				h, asked, err = handOff(tx, tell, tid, me, to, said, agents, false)
+				h, asked, err = handOff(tx, tell, tid, me, to, said+landNote(screen, tid, said), agents, false)
 			}
 			if err != nil {
 				return nil, err

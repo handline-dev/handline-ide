@@ -41,7 +41,7 @@ func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 	tgit(t, dir, "commit", "-q", "-m", "part (T7)")
 	tgit(t, dir, "commit", "-q", "--allow-empty", "-m", "other (T70)")
 	c, err := TaskChange(dir, 7)
-	if err != nil || c.ID == "" || c.Tip != tgit(t, dir, "rev-parse", "work") {
+	if err != nil || c.ID == "" || c.Tip != tgit(t, dir, "rev-parse", "work") || c.Branch != "work" {
 		t.Fatalf("%+v %v", c, err)
 	}
 	got := map[string]ChangedFile{}

@@ -188,7 +188,7 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 			if err := db.AddVerdict(tx, tid, actor.OwnerKey, db.VerdictOK, 0, okFields(r, me, evidence)...); err != nil {
 				return nil, err
 			}
-			if h, asked, err = handOff(tx, tell, tid, me, r.LandBy, okNote(r, evidence)+result, paths.ListAgents(home), false); err != nil {
+			if h, asked, err = handOff(tx, tell, tid, me, r.LandBy, okNote(r, evidence)+result+r.Delivery, paths.ListAgents(home), false); err != nil {
 				return nil, err
 			}
 			if !asked.OK { // all of it rolls back: the task stays Ready

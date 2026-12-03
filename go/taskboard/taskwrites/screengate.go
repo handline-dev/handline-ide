@@ -35,6 +35,8 @@ type screenRead struct {
 	unread bool // the change could not be read: due, and no fix
 	// unnamed: no commit names the task, yet the agent's own worktree holds screen work not landed, which no OK could be bound to
 	unnamed bool
+	read    bool     // the agent's repo was read for the change: the land_by agent is told what was found
+	commits []string // the change's commits, which a sha the note names is checked against; nil when they could not be listed
 }
 
 // goesToLandBy is whether a handoff of task tid to `to` reaches the task's land_by agent, a seat of it included (paths.TakesTask).
@@ -111,12 +113,17 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	}
 	ch, err := gitrun.TaskChange(repo, tid)
 	if err != nil {
-		return screenRead{screen: true, unread: true, why: "its change could not be read: " + err.Error()}
+		return screenRead{screen: true, unread: true, read: true, why: "its change could not be read: " + err.Error()}
 	}
 	if ch.ID == "" {
-		return screenRead{unnamed: unnamedScreenWork(q, repo, agent, tid)}
+		return screenRead{change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), read: true}
 	}
-	s := screenRead{change: ch, screen: landok.Screen(ch), limit: team.ScreenFixLinesOf(home, cfg)}
+	s := screenRead{change: ch, screen: landok.Screen(ch), limit: team.ScreenFixLinesOf(home, cfg), read: true}
+	if cs, err := gitrun.Commits(repo, ch.Base, ch.Tip, true); err == nil {
+		for _, c := range cs {
+			s.commits = append(s.commits, c.SHA)
+		}
+	}
 	judged := ch.Files
 	if r, err := db.TaskReview(q, tid); err == nil && r != nil && r.OK && r.JudgedTip != "" && r.Judged != ch.ID {
 		if old, err := gitrun.ChangeAt(repo, r.JudgedTip); err == nil {
