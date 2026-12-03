@@ -134,14 +134,16 @@ func requestID(v any) string {
 
 // saveCalls files the calls. One request is written as several lines while it streams, the later ones with more output: the row keeps
 // the largest of each. A response read again from another account's folder (an account move copies the conversation) keeps the account,
-// agent and task it was first filed with. A call is charged to its session's agent and to the task that agent held when it was made (Owner.TaskAt), when
-// it was made lately enough for that to be known; the first line that names an agent decides.
-func saveCalls(q db.Q, acct, node string, calls []Call, owners map[string]Owner, now int64) error {
+// agent and task it was first filed with. A call is charged by charge, from the time it was made; the first line that names an agent decides.
+func saveCalls(q db.Q, acct, node string, calls []Call, charge func(session string, ts int64) (Charge, error)) error {
 	for _, c := range calls {
-		o := owners[c.Session]
+		o, err := charge(c.Session, c.TS)
+		if err != nil {
+			return err
+		}
 		var task any
-		if tid := o.TaskAt(c.TS); tid != 0 && now-c.TS <= ChargeFreshS {
-			task = tid
+		if o.Task != 0 {
+			task = o.Task
 		}
 		if _, err := q.Exec("INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node) "+
 			"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(session, req) DO UPDATE SET "+
@@ -194,11 +196,11 @@ func (e *Env) SaveCalls(q db.Q, acct, node string, calls []Call) error {
 	if len(calls) == 0 {
 		return nil
 	}
-	owners, err := e.CallOwners(q)
+	ch, err := e.NewCharger(q)
 	if err != nil {
 		return err
 	}
-	return saveCalls(q, acct, node, calls, owners, int64(e.now()))
+	return saveCalls(q, acct, node, calls, ch.At)
 }
 
 // NewCalls is what the account's transcripts gained since the read positions kept (by file, relative to its projects tree), up to

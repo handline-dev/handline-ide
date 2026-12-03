@@ -126,51 +126,6 @@ func ownerEnv(t *testing.T) (*Env, db.Q, *int64) {
 	return e, q, now
 }
 
-func TestCallsAreChargedToTheirSessionsAgentAndTheTaskItHoldsAsDoing(t *testing.T) {
-	e, q, now := ownerEnv(t)
-	owners, err := e.CallOwners(q)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(owners["sess-a"], Owner{Agent: "a1", Task: 1}) || !reflect.DeepEqual(owners["old-a"], Owner{Agent: "a1", Task: 1}) ||
-		!reflect.DeepEqual(owners["sess-b"], Owner{Agent: "a2", Task: 3}) {
-		t.Fatalf("%+v", owners)
-	}
-	if _, err := q.Exec("UPDATE agent_state SET current_task = 2 WHERE agent = 'a1'"); err != nil {
-		t.Fatal(err)
-	}
-	if owners, _ := e.CallOwners(q); owners["sess-a"].Task != 0 {
-		t.Fatalf("a closed task is held by nobody: %+v", owners)
-	}
-	if _, err := q.Exec("UPDATE agent_state SET current_task = 3 WHERE agent = 'a1'"); err != nil {
-		t.Fatal(err)
-	}
-	if owners, _ := e.CallOwners(q); owners["sess-a"].Task != 0 {
-		t.Fatalf("a task another agent owns is not a's: %+v", owners)
-	}
-	// a closed T2 100s ago and handed T3 on 50s ago, after the tick filed its last calls: a call made before each is that task's.
-	if _, err := q.Exec("UPDATE tasks SET done_at = ? WHERE id = 2", *now-100); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'a1', 'task_handoff', '{"task_id": 3, "from": "a1", "to": "a2"}')`, *now-50); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.Exec("UPDATE agent_state SET current_task = 1 WHERE agent = 'a1'"); err != nil {
-		t.Fatal(err)
-	}
-	owners, _ = e.CallOwners(q)
-	a := owners["sess-a"]
-	if a.TaskAt(*now-120) != 2 || a.TaskAt(*now-100) != 2 || a.TaskAt(*now-60) != 3 || a.TaskAt(*now-10) != 1 {
-		t.Fatalf("%+v", a)
-	}
-	if _, err := q.Exec("UPDATE tasks SET done_at = ? WHERE id = 2", *now-ChargeFreshS-1); err != nil {
-		t.Fatal(err)
-	}
-	if owners, _ := e.CallOwners(q); len(owners["sess-a"].Ended) != 1 {
-		t.Fatalf("only the window's ends are kept: %+v", owners["sess-a"])
-	}
-}
-
 func charged(t *testing.T, q db.Q, req string) (agent string, task *int64, cc1h int64) {
 	t.Helper()
 	if err := q.QueryRow("SELECT agent, task_id, cc1h FROM token_calls WHERE req = ?", req).Scan(&agent, &task, &cc1h); err != nil {
@@ -179,27 +134,27 @@ func charged(t *testing.T, q db.Q, req string) (agent string, task *int64, cc1h 
 	return
 }
 
-func TestAFreshCallGoesToTheHeldTaskALateOneToNoTaskAndALaterLineNeverMovesIt(t *testing.T) {
+// fixed charges each session's calls to one agent and task, whenever they were made.
+func fixed(m map[string]Charge) func(string, int64) (Charge, error) {
+	return func(s string, _ int64) (Charge, error) { return m[s], nil }
+}
+
+func TestACallGoesToItsChargeAndALaterLineNeverMovesIt(t *testing.T) {
 	_, q, now := ownerEnv(t)
-	owners := map[string]Owner{"sess-a": {Agent: "a", Task: 1}}
-	fresh := Call{Session: "sess-a", Req: "r1", TS: *now - 10, Model: "opus", Tokens: Tokens{CC: 100, CC1h: 40}}
-	late := Call{Session: "sess-a", Req: "r2", TS: *now - ChargeFreshS - 1, Model: "opus"}
+	first := Call{Session: "sess-a", Req: "r1", TS: *now - 10, Model: "opus", Tokens: Tokens{CC: 100, CC1h: 40}}
 	stranger := Call{Session: "someone-else", Req: "r3", TS: *now, Model: "opus"}
-	if err := saveCalls(q, "gamma", "", []Call{fresh, late, stranger}, owners, *now); err != nil {
+	if err := saveCalls(q, "gamma", "", []Call{first, stranger}, fixed(map[string]Charge{"sess-a": {"a", 1}})); err != nil {
 		t.Fatal(err)
 	}
 	if a, task, cc1h := charged(t, q, "r1"); a != "a" || task == nil || *task != 1 || cc1h != 40 {
 		t.Fatalf("%s %v %d", a, task, cc1h)
 	}
-	if a, task, _ := charged(t, q, "r2"); a != "a" || task != nil {
-		t.Fatalf("a call found late is a's but no task's: %s %v", a, task)
-	}
 	if a, task, _ := charged(t, q, "r3"); a != "" || task != nil {
 		t.Fatalf("a session of no agent is nobody's: %s %v", a, task)
 	}
-	// The same request's later line, after a moved on to task 3: the call stays where it was charged, its tokens grow.
-	fresh.Tokens.CC1h = 60
-	if err := saveCalls(q, "gamma", "", []Call{fresh}, map[string]Owner{"sess-a": {Agent: "a", Task: 3}}, *now); err != nil {
+	// The same request's later line, charged elsewhere now: the call stays where it was charged, its tokens grow.
+	first.Tokens.CC1h = 60
+	if err := saveCalls(q, "gamma", "", []Call{first}, fixed(map[string]Charge{"sess-a": {"a", 3}})); err != nil {
 		t.Fatal(err)
 	}
 	if a, task, cc1h := charged(t, q, "r1"); a != "a" || *task != 1 || cc1h != 60 {
@@ -213,21 +168,21 @@ func TestATasksSpendFollowsItsHoldersAcrossATaskChangeAndAHandoffAndAParentSumsI
 		t.Fatal(err)
 	}
 	// One input token of haiku costs a millionth of a dollar: calls priced in millionths.
-	put := func(sess, req string, ts int64, owner Owner, millionths int64) {
+	put := func(sess, req string, ts int64, owner Charge, millionths int64) {
 		t.Helper()
 		c := Call{Session: sess, Req: req, TS: ts, Model: "claude-haiku-5-5", Tokens: Tokens{Inp: millionths}}
-		if err := saveCalls(q, "gamma", "", []Call{c}, map[string]Owner{sess: owner}, ts); err != nil {
+		if err := saveCalls(q, "gamma", "", []Call{c}, fixed(map[string]Charge{sess: owner})); err != nil {
 			t.Fatal(err)
 		}
 	}
 	t0 := *now
-	put("sess-a", "1", t0, Owner{Agent: "a", Task: 1}, 1_000_000)
-	put("sess-a", "2", t0+60, Owner{Agent: "a", Task: 1}, 1_000_000)
-	put("sess-a", "3", t0+120, Owner{Agent: "a", Task: 3}, 2_000_000) // a changed task mid-stretch: this call is task 3's
-	put("sess-a", "4", t0+180, Owner{Agent: "a", Task: 1}, 1_000_000) // and back
-	put("sess-b", "5", t0+240, Owner{Agent: "b", Task: 1}, 4_000_000) // T1 handed to b: same task, b's row
-	put("sess-b", "6", t0+300+IdleGapS, Owner{Agent: "b", Task: 1}, 1_000_000)
-	put("sess-b", "7", t0+400, Owner{Agent: "b", Task: 5}, 3_000_000)
+	put("sess-a", "1", t0, Charge{Agent: "a", Task: 1}, 1_000_000)
+	put("sess-a", "2", t0+60, Charge{Agent: "a", Task: 1}, 1_000_000)
+	put("sess-a", "3", t0+120, Charge{Agent: "a", Task: 3}, 2_000_000) // a changed task mid-stretch: this call is task 3's
+	put("sess-a", "4", t0+180, Charge{Agent: "a", Task: 1}, 1_000_000) // and back
+	put("sess-b", "5", t0+240, Charge{Agent: "b", Task: 1}, 4_000_000) // T1 handed to b: same task, b's row
+	put("sess-b", "6", t0+300+IdleGapS, Charge{Agent: "b", Task: 1}, 1_000_000)
+	put("sess-b", "7", t0+400, Charge{Agent: "b", Task: 5}, 3_000_000)
 	got, err := e.TaskSpend(q, []int64{1, 3, 4, 2})
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +212,7 @@ func TestTheDollarPaceIsReadFromTheChargedCallsAtMostEveryTenMinutes(t *testing.
 	e, q, now := ownerEnv(t)
 	for i := int64(0); i <= 4; i++ { // a, opus: 5 calls 300s apart, a dollar each after the first
 		c := Call{Session: "sess-a", Req: string(rune('a' + i)), TS: *now - 1200 + i*300, Model: "claude-haiku-5-5", Tokens: Tokens{Inp: 1_000_000}}
-		if err := saveCalls(q, "gamma", "", []Call{c}, map[string]Owner{"sess-a": {Agent: "a", Task: 1}}, c.TS); err != nil {
+		if err := saveCalls(q, "gamma", "", []Call{c}, fixed(map[string]Charge{"sess-a": {"a", 1}})); err != nil {
 			t.Fatal(err)
 		}
 	}

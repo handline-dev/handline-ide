@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/paths"
 )
 
 // What agents and tasks spend in API-equivalent dollars: each token_calls row priced at list price (Cost). A dollar is the same on every
@@ -15,9 +14,6 @@ import (
 // this file's (factor.go), and Costs (load.go) prices an agent on an account with both.
 
 const (
-	// ChargeFreshS: a call filed this long after it was made is charged to no task, since the task its agent holds now need not be the
-	// one it held then (a transcript found late, or a backfill).
-	ChargeFreshS = 300
 	// IdleGapS: a gap between an agent's calls longer than this is idle time, not work: it ends a stretch and counts toward no task.
 	IdleGapS = 900
 	// PaceWindowS is how far back the dollar pace is read.
@@ -27,90 +23,6 @@ const (
 
 	dollarPaceMeta = "dollarpace"
 )
-
-// Owner is who a session's calls are charged to: its agent, the task that agent holds now (0 for none), and the tasks it ended (closed,
-// discarded or handed on) within the last ChargeFreshS, oldest first: a call made before one of those ended was that task's, since the
-// tick files calls only after the agents have acted.
-type Owner struct {
-	Agent string
-	Task  int64
-	Ended []Ended
-}
-
-// Ended is a task an agent stopped holding, and when.
-type Ended struct{ Task, At int64 }
-
-// TaskAt is the task a call made at ts is charged to: the first task ended at or after ts, else the one held now.
-func (o Owner) TaskAt(ts int64) int64 {
-	for _, e := range o.Ended {
-		if e.At >= ts {
-			return e.Task
-		}
-	}
-	return o.Task
-}
-
-// CallOwners maps each agent's session ids (the one its status file names and the one it would resume) to the agent and the task it
-// holds as doing: its current task while that task is open and still its own.
-func (e *Env) CallOwners(q db.Q) (map[string]Owner, error) {
-	held := map[string]int64{}
-	resume := map[string]string{}
-	rows, err := q.Query("SELECT s.agent, COALESCE(s.resume_session, ''), COALESCE(t.id, 0) FROM agent_state s LEFT JOIN tasks t ON t.id = s.current_task " +
-		"AND t.owner = s.agent AND t.done_evidence IS NULL AND t.discarded_by IS NULL")
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var agent, sess string
-		var tid int64
-		if err := rows.Scan(&agent, &sess, &tid); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		held[agent], resume[agent] = tid, sess
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	ended, err := endedLately(q, int64(e.now())-ChargeFreshS)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]Owner{}
-	for _, agent := range paths.ListAgents(e.Home) {
-		o := Owner{Agent: agent, Task: held[agent], Ended: ended[agent]}
-		if s := resume[agent]; s != "" {
-			out[s] = o
-		}
-		if s := statusSession(paths.AgentStatusFile(e.Home, agent)); s != "" {
-			out[s] = o
-		}
-	}
-	return out, nil
-}
-
-// endedLately is, by agent, the tasks it closed, discarded or handed on since since, oldest first.
-func endedLately(q db.Q, since int64) (map[string][]Ended, error) {
-	rows, err := q.Query("SELECT owner, id, done_at FROM tasks WHERE done_at >= ?1 "+
-		"UNION ALL SELECT owner, id, discarded_at FROM tasks WHERE discarded_at >= ?1 "+
-		"UNION ALL SELECT json_extract(payload, '$.from'), json_extract(payload, '$.task_id'), ts FROM events WHERE kind = 'task_handoff' AND ts >= ?1 "+
-		"ORDER BY 3", since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string][]Ended{}
-	for rows.Next() {
-		var agent string
-		var e Ended
-		if err := rows.Scan(&agent, &e.Task, &e.At); err != nil {
-			return nil, err
-		}
-		out[agent] = append(out[agent], e)
-	}
-	return out, rows.Err()
-}
 
 // statusSession is the session id an agent's status file names, stale or not: a session id belongs to its agent for good.
 func statusSession(file string) string {
