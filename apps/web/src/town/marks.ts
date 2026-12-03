@@ -23,11 +23,21 @@ export function waitingOf(p: Person): string | null {
   return n ? `${n} ${n === 1 ? 'task' : 'tasks'} waiting` : null;
 }
 
-/** A person's model and effort ("sonnet · high") and, when known, how full its context is ("Context 25%"); null with none of them. */
-export function kindOf(p: Person): string | null {
-  const parts = [p.model, p.effort, p.ctx == null ? null : `Context ${Math.round(p.ctx)}%`].filter(Boolean);
+/** A token count as people say it: 950, 120k, 1.2M. */
+export const tokensOf = (n: number) =>
+  n >= 999_500 ? `${Math.round(n / 100_000) / 10}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+
+/** A person's model and effort ("sonnet · high") and, when known, how full its context is, with its tokens when `used` is known
+ *  ("Context 120k (25%)"); null with none of them. */
+export function kindOf(p: Person, used?: number | null): string | null {
+  const ctx = p.ctx == null ? null : used == null ? `Context ${Math.round(p.ctx)}%` : `Context ${tokensOf(used)} (${Math.round(p.ctx)}%)`;
+  const parts = [p.model, p.effort, ctx].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
 }
+
+/** How heavy the bag by a person's desk is, from how full its context is toward the point it starts a fresh session: none under
+ *  10% (a fresh session, or no reading), then 1 to 3. */
+export const loadOf = (ctx: number | null | undefined): number => (ctx == null || ctx < 10 ? 0 : ctx < 40 ? 1 : ctx < 70 ? 2 : 3);
 
 export type At = { x: number; y: number };
 

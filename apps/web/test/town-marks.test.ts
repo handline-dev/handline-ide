@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
-import { cutTo, kindOf, markOf, papersTip, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
+import { cutTo, kindOf, loadOf, markOf, papersTip, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
 import { changedWork, POP_LETTERS, POP_MS, popped, popsOf, QUIET_MS, showing, type Popped } from '#src/town/pops.ts';
 
@@ -77,6 +77,17 @@ describe("a person's card", () => {
     expect(kindOf({ ...person({ key: 'a', activity: 'working' }), model: 'opus', effort: null, ctx: null })).toBe('opus');
     expect(kindOf({ ...person({ key: 'a', activity: 'working' }), ctx: 0 })).toBe('Context 0%');
     expect(kindOf(person({ key: 'a', activity: 'working' }))).toBeNull();
+  });
+
+  it('gives its tokens beside the percent when they are known', () => {
+    expect(kindOf({ ...person({ key: 'a', activity: 'working' }), ctx: 48 }, 120_400)).toBe('Context 120k (48%)');
+    expect(kindOf({ ...person({ key: 'a', activity: 'working' }), ctx: 96 }, 1_240_000)).toBe('Context 1.2M (96%)');
+    expect(kindOf({ ...person({ key: 'a', activity: 'working' }), ctx: null }, 500)).toBeNull();
+  });
+
+  it('packs no bag for a fresh session or no reading, and a heavier one as the context fills', () => {
+    expect([null, undefined, 0, 9.9].map(loadOf)).toEqual([0, 0, 0, 0]);
+    expect([10, 39, 40, 69, 70, 100, 140].map(loadOf)).toEqual([1, 1, 2, 2, 3, 3, 3]);
   });
 });
 

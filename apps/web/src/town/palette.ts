@@ -28,6 +28,10 @@ export const SWATCH = { lit: css([255, 214, 112]), dark: css([76, 88, 106]), sto
 export const SIGN_INK = css([244, 239, 226]);
 /** A sign's plate, drawn over the building's own where the city is shown too small for a name to fit that one. */
 export const SIGN_PLATE = css([58, 62, 72]);
+/** The HQ's screen (street.ts builds it), and on it the count's disc while nothing waits. */
+export const SCREEN_DARK: RGB = [34, 38, 50];
+export const SCREEN_PLATE = css(SCREEN_DARK);
+export const SCREEN_IDLE = css([90, 96, 110]);
 /** What shows through an open door, a building's from the street or an office's: the dark beyond it. */
 export const THROUGH: RGB = [58, 50, 46];
 /** How much of a wall shows where it hides the founder or a person reaching into the front wall. */

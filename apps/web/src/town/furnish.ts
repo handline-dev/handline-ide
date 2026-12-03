@@ -1,6 +1,9 @@
 // The office's rooms beyond the desks: meeting and dining tables with side chairs, an armchair, a fridge, a kitchen counter, a low
 // shelf and a floor plan on a stand. Placed as furniture.ts places its pieces: (x, z) the left front corner, reaching right along x and back along -z.
+import { loadOf } from '#src/town/marks.ts';
+import type { Person } from '#src/town/model.ts';
 import type { Put } from '#src/town/room.ts';
+import { DESK_TOP } from '#src/town/furniture.ts';
 
 type RGB = [number, number, number];
 
@@ -128,4 +131,78 @@ export function printer(put: Put, x: number, z: number) {
   put({ from: [x + 0.03, 0.3, z - 0.28], to: [x + 0.42, 0.44, z - 0.04], kind: 'thing', part, colour: [244, 244, 240] });
   put({ from: [x + 0.08, 0.44, z - 0.2], to: [x + 0.37, 0.46, z - 0.08], kind: 'thing', part, colour: [96, 100, 116] });
   put({ from: [x + 0.1, 0.33, z - 0.04], to: [x + 0.35, 0.35, z + 0.04], kind: 'paper' });
+}
+
+/** A bag's colour and its band's by its load (1 to 3): light tan, brown, and a heavy reddish brown. */
+const BAG_COLOURS: [RGB, RGB][] = [
+  [
+    [190, 150, 104],
+    [140, 104, 70],
+  ],
+  [
+    [150, 98, 62],
+    [108, 68, 44],
+  ],
+  [
+    [160, 70, 52],
+    [112, 44, 34],
+  ],
+];
+/** A bag's length, height and depth by its load (1 to 3). */
+const BAG_SIZES: [number, number, number][] = [
+  [0.14, 0.1, 0.09],
+  [0.19, 0.15, 0.11],
+  [0.24, 0.21, 0.13],
+];
+/** How much smaller a bag is on a desk, where the free end is shorter than the floor beside a chair. */
+const ON_DESK = 0.66;
+
+/** A duffel bag standing at height y, its left end at x and its front at z, larger and redder the heavier its `load` (1 to 3), `size`
+ *  times its usual size: a leather roll, a dark band round its middle, a handle on top. */
+export function bag({
+  put,
+  x,
+  y,
+  z,
+  load,
+  tag,
+  size = 1,
+}: {
+  put: Put;
+  x: number;
+  y: number;
+  z: number;
+  load: number;
+  tag: string;
+  size?: number;
+}) {
+  const k = Math.min(BAG_SIZES.length, Math.max(1, load)) - 1;
+  const [len, h, d] = BAG_SIZES[k].map((m) => m * size);
+  const [colour, band] = BAG_COLOURS[k];
+  const part = `bag:${x},${z}`;
+  const mid = x + len / 2;
+  put({ from: [x, y, z - d], to: [x + len, y + h, z], kind: 'thing', part, tag, colour, round: 'x' });
+  put({
+    from: [mid - 0.012, y, z - d - 0.004],
+    to: [mid + 0.012, y + h + 0.004, z + 0.004],
+    kind: 'thing',
+    part,
+    colour: band,
+    round: 'x',
+  });
+  const [hx0, hx1, hz, top] = [mid - len * 0.22, mid + len * 0.22, z - d / 2, y + h];
+  for (const hx of [hx0, hx1])
+    put({ from: [hx - 0.008, top - 0.01, hz - 0.008], to: [hx + 0.008, top + 0.035, hz + 0.008], kind: 'thing', part, colour: band });
+  put({ from: [hx0 - 0.008, top + 0.027, hz - 0.008], to: [hx1 + 0.008, top + 0.041, hz + 0.008], kind: 'thing', part, colour: band });
+}
+
+/** A person's bag, as heavy as its context is full and none for a fresh session, by the desk whose left front corner is (x, z): on the
+ *  floor beside the chair, or for one sitting behind the desk (`across`), where the desk would hide it, on the desk's free left end,
+ *  clear of its screen and its papers. */
+export function packed({ put, p, x, z, across }: { put: Put; p: Pick<Person, 'key' | 'ctx'>; x: number; z: number; across: boolean }) {
+  const load = loadOf(p.ctx);
+  if (!load) return;
+  const tag = `bag:${p.key}`;
+  if (across) bag({ put, x: x + 0.005, y: DESK_TOP, z: z - 0.08, load, tag, size: ON_DESK });
+  else bag({ put, x: x + 0.53, y: 0, z: z + 0.17, load, tag });
 }

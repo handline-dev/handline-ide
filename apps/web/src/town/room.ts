@@ -2,6 +2,7 @@
 // and compact offices: people left; right, the rest room behind the way in with the founder's desk. Roomy offices are plan.ts.
 import type { Activity } from '#src/layout/agentList.ts';
 import * as F from '#src/town/furniture.ts';
+import * as G from '#src/town/furnish.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { placeOf } from '#src/town/steady.ts';
 
@@ -311,6 +312,7 @@ function benches({
     F.keyboard({ put, x: x + 0.22, z: z - 0.08, y: F.DESK_TOP, mouse: 0.34 });
     if (i % 2 === 0) F.plant({ put, x: x + 0.07, z: z - 0.3, y: F.DESK_TOP, size: 0.24 });
     F.chair({ put, x: x + 0.225, z: z + 0.3, tag: chair, turned: turned });
+    G.packed({ put, p, x, z, across: false });
     if (placeOf(p) === 'desk' || turned) places.push({ person: p, x: x + CHAIR_MID, z: z + SEAT_Z, how: 'desk', chair, turned });
   });
   const [hx, hz] = at(people.length);
