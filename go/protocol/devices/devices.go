@@ -124,8 +124,10 @@ type Manager struct {
 	DoorFor func(host string) (d Door, ok bool)
 	// Changed, when set, is told that the hosts in demand may have changed: a code was used or a device revoked.
 	Changed func()
-	// Self is the master's own node id: its own device (EnsureOwn) is not listed, set or revoked, as no one paired it.
+	// Self is the master's own node id: its own device (EnsureOwn) is listed as master and not set or revoked, as no one paired it.
 	Self string
+	// Machine, when set, is the load and version of the machine a device lends (its node id), nil when it has no node row.
+	Machine func(node string) *Machine
 }
 
 // MaxConnsPerDevice is how many connections one paired device may hold open at once. A client that leaks sockets fills the daemon's
@@ -508,15 +510,20 @@ func (m *Manager) List(self, person string) ([]map[string]any, error) {
 		return nil, err
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	out := make([]map[string]any, 0, len(ds))
+	var kept []Device
 	for _, d := range ds {
-		if person != "" && d.Person != person || m.Self != "" && d.Node == m.Self {
+		if person != "" && d.Person != person {
 			continue
 		}
 		r := m.row(d)
 		r["current"] = d.ID == self
 		out = append(out, r)
+		kept = append(kept, d)
+	}
+	m.mu.Unlock()
+	for i, d := range kept { // outside the lock: the machine's view reads the nodes and the board
+		m.addMachine(out[i], d)
 	}
 	return out, nil
 }
@@ -527,8 +534,10 @@ func (m *Manager) Devices() ([]Device, error) { return m.store.List() }
 // Row is a device as the Device schema shows it, for an event.
 func (m *Manager) Row(d Device) map[string]any {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.row(d)
+	r := m.row(d)
+	m.mu.Unlock()
+	m.addMachine(r, d)
+	return r
 }
 
 func (m *Manager) row(d Device) map[string]any {

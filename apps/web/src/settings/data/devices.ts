@@ -97,12 +97,15 @@ export function deviceRows({
       appReady: '',
     });
   }
-  const sorted = [...devices].sort(
-    (a, b) =>
-      Number(b.id === opts.here) - Number(a.id === opts.here) ||
-      Number(b.connected) - Number(a.connected) ||
-      Date.parse(b.last_seen ?? b.created) - Date.parse(a.last_seen ?? a.created),
-  );
+  // The master's own device is the node row above, once node.status has it.
+  const sorted = devices
+    .filter((d) => !(self && d.master))
+    .sort(
+      (a, b) =>
+        Number(b.id === opts.here) - Number(a.id === opts.here) ||
+        Number(b.connected) - Number(a.connected) ||
+        Date.parse(b.last_seen ?? b.created) - Date.parse(a.last_seen ?? a.created),
+    );
   for (const d of sorted) {
     const runner = RUNNER_KINDS.has(d.kind ?? '');
     const node = runner ? (nodes.find((n) => !n.self && n.device === d.id) ?? null) : null;

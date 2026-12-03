@@ -25,6 +25,7 @@ import { SettingsFile, type Link } from '#src/mode.ts';
 import { Doors, serveOwnDaemon, trustFingerprints } from '#src/masters.ts';
 import { untilUp } from '#src/clusters.ts';
 import { serveClusters } from '#src/clusters-app.ts';
+import { serveAppState } from '#src/app-state.ts';
 import { ownDaemon, readFounderKey, type Own } from '#src/own.ts';
 import { quitQuietly } from '#src/ask.ts';
 import {
@@ -365,7 +366,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => win?.webContents);
     void clusters.start();
     // The shell's own calls (an agent's worktree, the badge).
-    const client = shellClient();
+    const client = serveAppState(shellClient(), { version: app.getVersion(), flow });
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: () => win, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;

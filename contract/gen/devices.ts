@@ -29,6 +29,25 @@ export type Device = {
   } | null;
   /** On device.paired only: the pairing device.pair answered for the code this device redeemed, so the screen that made the code shows who joined. */
   pairing?: string;
+  /** The master's own machine: listed, never set or revoked. Absent on a daemon that does not serve it. */
+  master?: boolean;
+  /** A machine the master hears from now (the master's own always); any other device while it is connected. Absent on a daemon that does not serve it. */
+  online?: boolean;
+  /** The agents on a machine while it is online; null for an offline one, a phone or a browser. */
+  agents?: {
+    /** Its agents mid-turn. */
+    working: number;
+    /** Its agents with a session there. */
+    total: number;
+  } | null;
+  /** A machine's 1-minute load per core in percent, as the load limit (load_per_core_pct) reads it: the master's own sampler, a lent machine's newest heartbeat. More than 100 when more work waits than it has cores. null while offline or not measured, and for a phone or a browser. */
+  cpu_pct?: number | null;
+  /** A machine's memory in use in percent (all but ram_free_min_pct's free memory), from where cpu_pct is. null as cpu_pct is. */
+  mem_pct?: number | null;
+  /** A machine's Handline version: the master's own, a lent machine's from its newest heartbeat (null before its first since the master started). null for a phone or a browser. */
+  version?: string | null;
+  /** The version the device's Update (device.update) installs: for a lent machine the master's build when it can take it, else the version its Mac app has ready; for the master's own machine the version its Mac app has ready (app.state). null when it runs the newest it can take, and for a phone or a browser. */
+  update_to?: string | null;
 };
 
 /** A machine of this master: its own, and the ones people lend it. */
@@ -153,9 +172,30 @@ export interface DevicesMethods {
   request_id: RequestId;
 }; result: Accepted };
   "device.update": { params: {
+  /** The device's id, or its name when one device has it. */
   device: string;
   request_id: RequestId;
 }; result: Accepted };
+  "devices.update_all": { params: {
+  request_id: RequestId;
+}; result: {
+    /** The machines whose update was handed over. */
+    updated: {
+      device: string;
+      name: string;
+    }[];
+    /** The machines that did not take it, and why, as device.update refuses. */
+    refused: {
+      device: string;
+      name: string;
+      reason: string;
+    }[];
+  } };
+  "app.state": { params: {
+  version: string;
+  /** The newer version its update channel has downloaded; '' or absent for none. */
+  ready?: string;
+}; result: { [key: string]: unknown } };
   "device.make_master": { params: {
   device: string;
   request_id: RequestId;
@@ -327,7 +367,9 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.redeem": { role: "anonymous", callers: null, write: true, since: 1 },
   "device.revoke": { role: "member", callers: null, write: true, since: 1 },
   "device.set": { role: "member", callers: null, write: true, since: 1 },
-  "device.update": { role: "member", callers: null, write: true, since: 1 },
+  "device.update": { role: "agent", callers: null, write: true, since: 1 },
+  "devices.update_all": { role: "agent", callers: null, write: true, since: 1 },
+  "app.state": { role: "owner", callers: null, write: false, since: 1 },
   "device.make_master": { role: "owner", callers: null, write: true, since: 1 },
   "device.push_token": { role: "member", callers: null, write: true, since: 1 },
   "node.status": { role: "agent", callers: null, write: false, since: 1 },
@@ -346,8 +388,9 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const DEVICES_APP_CACHE: { [K in "devices.list" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const DEVICES_APP_CACHE: { [K in "devices.list" | "app.state" | "node.status" | "node.forward" | "node.turn" | "node.transcript" | "node.heartbeat" | "node.tokens" | "node.copy.files" | "node.build.read" | "node.promote" | "node.handover" | "node.outranked" | "node.launch" | "node.agent_files"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "devices.list": {"resource": "devices", "feed": "devices"},
+  "app.state": false,
   "node.status": {"resource": "nodes", "feed": "nodes"},
   "node.forward": false,
   "node.turn": false,
@@ -364,12 +407,13 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "node.status" | "node.f
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "device.revoke" | "device.set" | "device.update" | "device.make_master" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "device.revoke" | "device.set" | "device.update" | "devices.update_all" | "device.make_master" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
   "device.revoke": {"kind": "decided", "label": "revoke"},
   "device.set": {"kind": "decided", "label": "set"},
   "device.update": {"kind": "decided", "label": "update"},
+  "devices.update_all": {"kind": "decided", "label": "update all"},
   "device.make_master": {"kind": "decided", "label": "make master"},
   "device.push_token": false,
 };
