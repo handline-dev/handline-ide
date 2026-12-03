@@ -59,7 +59,9 @@ func (e *Env) taskTimeline(tid, from int64, comments, reqs []row, parts func(str
 		return nil, err
 	}
 	// A request that forwards a comment or a turn's return is that comment's or turn's row, and one that carried a handoff the handoff's.
-	hidden, err := db.IDs(e.DB, "SELECT l.request_id FROM task_requests l WHERE l.task_id = ? AND l.request_id IN ("+db.ForwardedSQL+")", tid)
+	// The task's brief (briefSQL) never delivered is its body, not a request: a draft's brief is born unsent.
+	hidden, err := db.IDs(e.DB, "SELECT l.request_id FROM task_requests l JOIN tasks t ON t.id = l.task_id JOIN requests r ON r.id = l.request_id "+
+		"WHERE l.task_id = ? AND (l.request_id IN ("+db.ForwardedSQL+") OR (r.kind = 'task' AND "+briefSQL+" AND NOT r."+reachedSQL+"))", tid)
 	if err != nil {
 		return nil, err
 	}

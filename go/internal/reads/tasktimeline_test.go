@@ -84,6 +84,39 @@ func TestATasksTimelineLeavesOutACommentsTellAndAskButKeepsTheOtherRequests(t *t
 	}
 }
 
+// A draft's brief is born unsent: it is the task's body, not a request taken back. One on its way reads as any task's, and a first
+// message from another than the opener is no brief, so both stay.
+func TestATasksTimelineLeavesOutItsBriefWhileItWasNeverDelivered(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'amy', 10), (2, 'b', 'bob', 'amy', 10), (3, 'c', 'bob', 'amy', 10)")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(1, 10, 'amy', 'bob', 'draft brief', 'withdrawn', 'task', 1), "+
+		"(2, 20, 'amy', 'bob', 'sent later', 'queued', 'task', 1), (3, 10, 'cy', 'bob', 'not the brief', 'withdrawn', 'task', 1), "+
+		"(4, 30, 'amy', 'bob', 'a later ask', 'withdrawn', 'task', 1)")
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 1), (1, 4), (2, 2), (3, 3)")
+	texts := func(id string) string {
+		got, err := e.taskGet(nil, map[string]any{"task": json.Number(id)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows []string
+		for _, r := range got.(map[string]any)["timeline"].([]any) {
+			rows = append(rows, fmt.Sprint(r.(map[string]any)["text"]))
+		}
+		return fmt.Sprint(rows)
+	}
+	if got := texts("1"); got != "[withdrawn  a later ask]" {
+		t.Fatalf("draft: %s", got)
+	}
+	if got := texts("2"); got != "[queued  sent later]" {
+		t.Fatalf("a brief on its way: %s", got)
+	}
+	if got := texts("3"); got != "[withdrawn  not the brief]" {
+		t.Fatalf("not the opener's: %s", got)
+	}
+}
+
 func TestATasksPageNamesItsSubtasksParentMergeAndWhomToAsk(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
