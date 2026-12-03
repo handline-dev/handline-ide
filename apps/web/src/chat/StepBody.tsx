@@ -4,6 +4,7 @@ import { useStep } from '@handline/app-data';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { LinesLoading } from '#src/ui/Loading.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { CodeLine, langOf } from '#src/ui/code.tsx';
 
 /** The agent whose steps are drawn, for the read of an opened one. */
 export const StepAgent = createContext('');
@@ -25,7 +26,11 @@ export function StepBody({ i, kids }: { i: TranscriptItem; kids: ReactNode }) {
       {q.isLoading && <LinesLoading lines={1} />}
       {thinking && s?.text && <p className="text-muted italic">{s.text}</p>}
       {kids}
-      {s?.diff ? <Diff d={s.diff} /> : !thinking && s?.output && <Output text={s.output} dropped={s.dropped_lines} />}
+      {s?.diff ? (
+        <Diff d={s.diff} lang={langOf(i.text ?? '')} />
+      ) : (
+        !thinking && s?.output && <Output text={s.output} dropped={s.dropped_lines} />
+      )}
     </>
   );
 }
@@ -41,8 +46,8 @@ function Output({ text, dropped }: { text: string; dropped?: number }) {
   );
 }
 
-/** An edit's change, line by line: added green, removed red, the rest as it was. */
-function Diff({ d }: { d: NonNullable<TranscriptItem['diff']> }) {
+/** An edit's change, line by line: added on green, removed on red, each in its language's colours, the rest as it was. */
+function Diff({ d, lang }: { d: NonNullable<TranscriptItem['diff']>; lang: string | undefined }) {
   return (
     <div>
       <pre className={block}>
@@ -55,11 +60,9 @@ function Diff({ d }: { d: NonNullable<TranscriptItem['diff']> }) {
               ]
             : []),
           ...h.lines.map((l, k) => (
-            <span
-              key={`${n}:${k}`}
-              className={`block ${l.startsWith('+') ? 'text-success' : l.startsWith('-') ? 'text-danger' : 'text-muted'}`}
-            >
-              {l}
+            <span key={`${n}:${k}`} className={`block ${l.startsWith('+') ? 'bg-success/10' : l.startsWith('-') ? 'bg-danger/10' : ''}`}>
+              {l.slice(0, 1)}
+              <CodeLine text={l.slice(1)} lang={lang} />
             </span>
           )),
         ])}

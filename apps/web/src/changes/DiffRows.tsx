@@ -3,8 +3,9 @@
 // keeps the comment as a draft under its line. Nothing is sent from here.
 import { anchorOf, lineLabel, placedRow, rowRef, type DiffFile, type DiffRow, type LineComment } from '@handline/app-core';
 import { Plus, X } from 'lucide-react';
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from 'react';
 import type { LineDrafts } from '#src/changes/lineDrafts.ts';
+import { CodeHtml, langOf, lineHtml } from '#src/ui/code.tsx';
 
 /** Where a comment is being written: the rows `a` to `b` of the file, or the file as a whole. */
 export type Picked = { a: number; b: number } | 'file';
@@ -185,6 +186,11 @@ export function Rows({
   /** The box a comment is typed in, drawn under the last picked row. */
   box: React.ReactNode;
 }) {
+  // Coloured once per file, not on each drag move or keystroke.
+  const coloured = useMemo(() => {
+    const lang = langOf(file.path);
+    return file.rows.map((r) => (SIGN[r.kind] ? lineHtml(r.text, lang) : null));
+  }, [file]);
   const area = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
   const onDown = useDragRange(area, setPicked, setDragging);
@@ -205,7 +211,8 @@ export function Rows({
             className={`group/row pr-3 whitespace-pre ${lines ? '' : 'pl-3'} ${range && i >= range[0] && i <= range[1] && rowRef(row) ? 'bg-accent/20 text-fg' : TONE[row.kind]}`}
           >
             {lines && <Gutter row={row} at={i} onPick={commenting && onPick} onDown={commenting && onDown} />}
-            {(SIGN[row.kind] ?? '') + row.text || ' '}
+            {SIGN[row.kind] ?? ''}
+            <CodeHtml html={coloured[i]} text={row.text || ' '} />
           </div>
           {under.get(i)?.map((c) => (
             <Draft key={c.id} c={c} drafts={commenting!.drafts} />

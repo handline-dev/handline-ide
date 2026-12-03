@@ -80,6 +80,12 @@
   --series-5: oklch(0.6 0.13 125);
   --series-6: oklch(0.6 0.12 40);
   --shadow: oklch(0 0 0 / 0.12);
+  --code-keyword: oklch(0.5 0.2 330);
+  --code-string: oklch(0.5 0.14 150);
+  --code-number: oklch(0.55 0.15 60);
+  --code-comment: oklch(0.58 0 0);
+  --code-title: oklch(0.5 0.17 260);
+  --code-type: oklch(0.52 0.12 200);
 }
 
 .dark {
@@ -104,6 +110,12 @@
   --series-5: oklch(0.72 0.12 125);
   --series-6: oklch(0.7 0.11 40);
   --shadow: oklch(0 0 0 / 0.5);
+  --code-keyword: oklch(0.75 0.15 330);
+  --code-string: oklch(0.78 0.13 140);
+  --code-number: oklch(0.8 0.13 70);
+  --code-comment: oklch(0.6 0 0);
+  --code-title: oklch(0.76 0.13 250);
+  --code-type: oklch(0.78 0.1 200);
 }
 
 /* What is not in focus (a pane other than the focused one, the whole window when another app has it): its own quieter roles,
@@ -349,4 +361,48 @@ body[data-layer='still'] .layer-drag {
   .grow-in {
     animation: none;
   }
+}
+
+/* Syntax colour (ui/code.tsx): the highlighter's token classes on the theme's --code-* tokens. */
+.hljs-keyword,
+.hljs-built_in,
+.hljs-literal,
+.hljs-selector-tag,
+.hljs-meta .hljs-keyword {
+  color: var(--code-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-symbol,
+.hljs-template-tag {
+  color: var(--code-string);
+}
+.hljs-number,
+.hljs-attr,
+.hljs-variable.constant_,
+.hljs-selector-attr {
+  color: var(--code-number);
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--code-comment);
+}
+.hljs-comment {
+  font-style: italic;
+}
+.hljs-title,
+.hljs-section,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--code-title);
+}
+.hljs-type,
+.hljs-params .hljs-type,
+.hljs-title.class_,
+.hljs-property,
+.hljs-attribute {
+  color: var(--code-type);
 }
