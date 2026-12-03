@@ -24,7 +24,14 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 export function ChangesButton({ task }: { task: number }) {
   const all = useRead('task.changes', { task }).data;
   const open = useOpenable(codeOf(task));
-  if (!all?.commits.length) return null;
+  if (!all)
+    return (
+      <span aria-busy aria-label="Loading" className="inline-flex h-8 items-center gap-1.5 px-1">
+        <FileDiff size={14} className="text-muted" />
+        <span className="h-3.5 w-24 animate-pulse rounded-sm bg-border" />
+      </span>
+    );
+  if (!all.commits.length) return null;
   const { added, deleted } = sum(all.files);
   return (
     <button type="button" {...open} className="inline-flex h-8 items-center gap-1.5 rounded-md px-1 text-sm text-fg hover:bg-hover/30">

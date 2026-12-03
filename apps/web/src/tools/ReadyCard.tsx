@@ -28,7 +28,9 @@ export function ReadyCard({ t, review, pictures }: { t: TaskDetail; review: NonN
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ChangesButton task={t.id} />
-        <Verdict t={t} bare />
+        <span className="ml-auto">
+          <Verdict t={t} bare />
+        </span>
       </div>
     </div>
   );
