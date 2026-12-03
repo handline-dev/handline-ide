@@ -180,3 +180,54 @@ func gateOf(r map[string]any) string {
 	gate, _ := data["gate"].(string)
 	return gate
 }
+
+// A device's update_channel is what its Mac app reports, and setting.set asks that app: this Mac's on its app.state connection, a lent
+// one's as its heartbeat says.
+func TestADevicesUpdateChannelIsItsMacAppsOwnAndSetAsksTheApp(t *testing.T) {
+	d, _, _, app := clusterOf(t)
+	other := founderOn(t, d)
+	channel := func(device string) map[string]any {
+		r := other.raw(t, `{"jsonrpc":"2.0","id":6,"method":"settings.list","params":{"device":"`+device+`"}}`)
+		for _, s := range r["result"].(map[string]any)["settings"].([]any) {
+			if m := s.(map[string]any); m["key"] == "update_channel" {
+				return m
+			}
+		}
+		t.Fatalf("no update_channel: %v", r)
+		return nil
+	}
+	if m := channel(""); m["value"] != nil {
+		t.Fatalf("no app open: %v", m)
+	}
+	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"","channel":"stable","own":"stable"}}`); r["result"] == nil {
+		t.Fatalf("app.state: %v", r)
+	}
+	if m := channel(""); m["value"] != "stable" || m["default"] != "stable" || m["differs"] != false {
+		t.Fatalf("the build's own: %v", m)
+	}
+	set := func(rid, answer string) map[string]any { // the app's side: the daemon's ask, then its answer
+		got := make(chan map[string]any, 1)
+		go func() {
+			got <- other.raw(t, `{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"update_channel","device":"","value":"nightly","request_id":"`+rid+`"}}`)
+		}()
+		ask := app.read(t)
+		if ask["method"] != "app.set_channel" || fmt.Sprint(ask["params"]) != "map[channel:nightly]" {
+			t.Fatalf("the daemon's ask: %v", ask)
+		}
+		app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":%s}`, ask["id"], answer))
+		return <-got
+	}
+	if r := set("ch0", `{}`); gateOf(r) != "app" {
+		t.Fatalf("an answer that does not say the channel: %v", r)
+	}
+	if r := set("ch1", `{"channel":"nightly"}`); r["result"].(map[string]any)["accepted"] != true {
+		t.Fatalf("set: %v", r)
+	}
+	if m := channel(""); m["value"] != "nightly" || m["differs"] != true || m["changed_by"] == nil {
+		t.Fatalf("after the app took it: %v", m)
+	}
+	d.nodes.Hear("n-box", runner.Beat{Version: "v0", App: &runner.App{Version: "0.42.1", Channel: "canary", Own: "nightly"}}, time.Now())
+	if m := channel("n-box"); m["value"] != "canary" || m["default"] != "nightly" || m["differs"] != true {
+		t.Fatalf("a lent Mac's, from its heartbeat: %v", m)
+	}
+}

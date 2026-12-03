@@ -11,6 +11,7 @@ import { ClusterCalls, CHANNELS } from '#src/bridge.ts';
 import type { ShellCluster } from '@handline/app-core';
 import { Clusters, engineEnv } from '#src/clusters.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
+import type { ChannelPick } from '#src/channel-pick.ts';
 import type { SettingsFile } from '#src/mode.ts';
 import { engineDaemon, readFounderKey, type LoginPath } from '#src/own.ts';
 import { freePort } from '#src/free-port.ts';
@@ -65,7 +66,7 @@ export function serveClusters(o: {
   loginPath: () => Promise<LoginPath>;
   send: (v: unknown) => void;
   /** This app's version, its update, and whether a Handline window is open: a master may have it install the version ready. */
-  app: { version: string; flow: UpdateFlow; windowOpen: () => boolean };
+  app: AppAround;
 }): Clusters {
   const clusters: Clusters = new Clusters({
     home: o.home,
@@ -127,19 +128,37 @@ export function serveClusters(o: {
   return clusters;
 }
 
-/** Each engine tells its master what this app runs and has ready, and installs what a master's answer asks (node.heartbeat's
- * app_update), looked at as often as a heartbeat comes. Quitting says nothing is ready: an engine that outlives the app has none to
- * offer. */
-function serveAppUpdate(clusters: Clusters, a: { version: string; flow: UpdateFlow; windowOpen: () => boolean }): void {
-  const tell = () => clusters.tellApp({ version: a.version, ready: a.flow.readyVersion });
+/** Each engine tells its master what this app runs and has ready and the channel it reads, installs what a master's answer asks
+ * (node.heartbeat's app_update), looked at as often as a heartbeat comes, and reads the channel one asks (app_channel), looked at
+ * sooner, as a setting.set waits on it. Quitting says nothing is ready and no channel: an engine that outlives the app has none. */
+function serveAppUpdate(clusters: Clusters, a: AppAround): void {
+  const tell = () =>
+    clusters.tellApp({ version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '' });
   a.flow.onChange(tell);
+  a.channel.onChange(tell);
   tell();
-  app.on('will-quit', () => clusters.tellApp({ version: a.version, ready: '' }));
+  app.on('will-quit', () => clusters.tellApp({ version: a.version, ready: '', channel: '', own: '' }));
   setInterval(() => {
     const u = clusters.appUpdate();
     if (u && u.version === a.flow.readyVersion && !(u.auto && a.windowOpen())) a.flow.act('restart');
   }, BEAT_MS).unref();
+  const asks = setInterval(() => {
+    const c = clusters.appChannel();
+    if (c !== undefined && a.channel.own) a.channel.set(c);
+  }, CHANNEL_MS).unref();
+  app.on('will-quit', () => clearInterval(asks));
 }
+
+/** The app around the engines, as serveAppUpdate reads and tells it. */
+interface AppAround {
+  version: string;
+  flow: UpdateFlow;
+  channel: ChannelPick;
+  windowOpen: () => boolean;
+}
+
+/** How often a channel a master asked is looked for. */
+const CHANNEL_MS = 2_000;
 
 /** How often an engine's runner hears from its master (runner.BeatEvery). */
 const BEAT_MS = 15_000;

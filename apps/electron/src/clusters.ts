@@ -9,6 +9,8 @@ import type { DaemonClient } from '@handline/client';
 import { joinLink, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
 import type { Joined } from '#src/joined.ts';
 import type { Cmd } from '#src/owner.ts';
+import { askedChannel } from '#src/channel-pick.ts';
+import type { UpdateChannel } from '#src/update-channel.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
 export interface Engine {
@@ -63,11 +65,13 @@ interface Live {
   failed: Set<(e: unknown) => void>;
 }
 
-/** The app around the engines, as each engine's heartbeat tells its master (app.json in its home): this app's version, and the newer
- * one its update channel has ready ('' for none). */
+/** The app around the engines, as each engine's heartbeat tells its master (app.json in its home): this app's version, the newer
+ * one its update channel has ready ('' for none), that channel and its build's own ('' for a build that reads no updates). */
 export interface AppState {
   version: string;
   ready: string;
+  channel: string;
+  own: string;
 }
 
 /** What a master asked of this app through an engine: app-update.json, where its runner keeps node.heartbeat's app_update. */
@@ -227,7 +231,7 @@ export class Clusters {
 
   /** Tells each engine's master, through its heartbeat, what this app runs and has ready. */
   tellApp(a: AppState): void {
-    if (this.app?.version === a.version && this.app.ready === a.ready) return; // a download's progress changes nothing here
+    if (this.app && JSON.stringify(this.app) === JSON.stringify(a)) return; // a download's progress changes nothing here
     this.app = a;
     for (const l of this.live.values()) writeApp(l.home, a);
   }
@@ -244,6 +248,25 @@ export class Clusters {
       }
     });
     return asked.find((u) => !u.auto) ?? asked[0] ?? null;
+  }
+
+  /** The update channel a master asked this app to read through an engine (app-channel.json, node.heartbeat's app_channel): a
+   * channel, null for the build's own; undefined when none asked. Each file is taken once: the runner writes it again while the ask
+   * stands, so a pick made here later is not undone by an ask already taken. */
+  appChannel(): UpdateChannel | null | undefined {
+    let asked: UpdateChannel | null | undefined;
+    for (const l of this.live.values()) {
+      const file = path.join(l.home, 'app-channel.json');
+      try {
+        const text = fs.readFileSync(file, 'utf8');
+        fs.rmSync(file, { force: true });
+        const pick = askedChannel(pickOf(text));
+        if (pick !== undefined) asked = pick;
+      } catch {
+        /* none asked through this engine */
+      }
+    }
+    return asked;
   }
 
   /** The cluster's name, as its master's hello gives it, kept for when it does not answer. */
@@ -294,11 +317,19 @@ function opened(l: Live): Promise<void> {
 function writeApp(home: string, a: AppState): void {
   const file = path.join(home, 'app.json');
   try {
-    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version: a.version, ready: a.ready }), { mode: 0o600 });
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify({ version: a.version, ready: a.ready, channel: a.channel, own: a.own }), {
+      mode: 0o600,
+    });
     fs.renameSync(`${file}.tmp`, file);
   } catch (e) {
     console.error(`clusters: ${file} not written:`, e);
   }
+}
+
+/** The pick of app-channel.json's text: '' (the build's own) is null. */
+function pickOf(text: string): unknown {
+  const pick = (JSON.parse(text) as { pick?: unknown }).pick;
+  return pick === '' ? null : pick;
 }
 
 /** Runs `f` until it stops throwing, two seconds apart. */

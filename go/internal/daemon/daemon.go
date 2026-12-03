@@ -748,9 +748,9 @@ func (d *Daemon) adminEnv() *adminwrites.Env {
 // proposalEnv is what proposal.decide runs on: the telling layer for the proposer, and the process table when the Env has an observer.
 func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	env := d.env()
-	rd := &reads.Env{DB: d.db, Home: d.cfg.Home}
+	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: rd.ProposalView,
-		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet}
+		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, SetAppChannel: d.setAppChannel}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}
@@ -909,7 +909,7 @@ func (d *Daemon) operationEvent(topic, typ string, data any, agent string) {
 func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
-		Views: &d.views}
+		Views: &d.views, MacApps: d.macApp}
 	if d.projects != nil {
 		renv.NodeProjects = d.projects.Of
 	}

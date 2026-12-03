@@ -13,7 +13,7 @@ func TestEverySettingIsListedOnceWithAKnownScopeAndKind(t *testing.T) {
 		}
 		seen[d.Key] = true
 		for _, s := range d.Scopes {
-			if !slices.Contains([]string{Cluster, Workspace, Agent}, s) {
+			if !slices.Contains([]string{Cluster, Workspace, Agent, Device}, s) {
 				t.Errorf("%s: scope %s", d.Key, s)
 			}
 		}

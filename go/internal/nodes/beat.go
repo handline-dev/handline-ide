@@ -269,6 +269,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	if u := r.appUpdate(node, b); u != nil {
 		reply["app_update"] = u
 	}
+	if c := r.appChannel(node, b.App); c != nil {
+		reply["app_channel"] = c
+	}
 	if owner, err := r.ownerNode(node); err != nil {
 		return nil, err
 	} else if owner { // only the owner's machines can be made the master, so only they look for one

@@ -50,6 +50,7 @@ func (r *Runner) SendBeat() error {
 		r.keepDoors(doors)
 	}
 	r.keepAppUpdate(got["app_update"])
+	r.keepAppChannel(got["app_channel"])
 	if raw, ok := got["build"]; ok {
 		var o BuildOffer
 		if b, err := json.Marshal(raw); err == nil && json.Unmarshal(b, &o) == nil {

@@ -328,5 +328,10 @@
   "version": 165,
   "name": "setting_changes",
   "additive": true
+ },
+ {
+  "version": 166,
+  "name": "setting_changes_no_value",
+  "additive": false
  }
 ]

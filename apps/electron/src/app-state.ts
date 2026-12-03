@@ -1,19 +1,28 @@
-// This app on its own daemon's connection: it says what it runs and has ready (app.state), and installs the ready version when the
-// daemon asks (app.update, the Cluster page's Update of this Mac). Its answer, that it starts installing, is written first; a failed
-// install is the update's own notice, and app.state then says nothing is ready.
+// This app on its own daemon's connection: app.state says what it runs, has ready and reads; app.update installs the ready version
+// once its answer is written (a failed install is the update's own notice); app.set_channel is setting.set of this Mac's channel.
 import type { DaemonClient } from '@handline/client';
 import type { UpdateFlow } from '#src/update-flow.ts';
+import { askedChannel, type ChannelPick } from '#src/channel-pick.ts';
 
-/** Serves the app's state and app.update on client, which it returns. */
-export function serveAppState(client: DaemonClient, a: { version: string; flow: UpdateFlow }): DaemonClient {
+/** Serves the app's state, app.update and app.set_channel on client, which it returns. */
+export function serveAppState(client: DaemonClient, a: { version: string; flow: UpdateFlow; channel: ChannelPick }): DaemonClient {
   let told: string | null = null;
   const tell = (again: boolean) => {
-    const ready = a.flow.readyVersion;
-    if (!again && ready === told) return; // a download's progress changes nothing here
-    told = ready;
-    client.call('app.state', { version: a.version, ready }).catch(() => undefined); // refused on a master this Mac only lends to
+    const state = { version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '' };
+    const key = JSON.stringify(state);
+    if (!again && key === told) return; // a download's progress changes nothing here
+    told = key;
+    client.call('app.state', state).catch(() => undefined); // refused on a master this Mac only lends to
   };
   a.flow.onChange(() => tell(false));
+  a.channel.onChange(() => tell(false));
+  client.served.set('app.set_channel', (p) => {
+    const c = askedChannel((p as { channel?: unknown } | null)?.channel);
+    if (c === undefined) throw new Error("channel is stable, nightly or canary, or null for the build's own");
+    if (!a.channel.own) throw new Error('this build reads no updates');
+    a.channel.set(c);
+    return { channel: a.channel.inUse() };
+  });
   client.onState((s) => s === 'open' && tell(true));
   client.served.set('app.update', (p, after) => {
     const version = (p as { version?: unknown }).version;

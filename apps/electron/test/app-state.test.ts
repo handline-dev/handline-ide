@@ -1,8 +1,13 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { DaemonClient, Served, memoryPair } from '@handline/client';
 import { serveAppState } from '#src/app-state.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
+import { ChannelPick } from '#src/channel-pick.ts';
+import { SettingsFile } from '#src/mode.ts';
 
 /** A fake daemon: answers each call, keeps the app.state params, and can ask the app (a request with a string id); onAnswer runs as
  * each answer of the app arrives. */
@@ -39,20 +44,28 @@ function fakeDaemon(onAnswer: () => void = () => undefined) {
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
+/** A channel pick kept in a settings file of its own; own null is a build that reads no updates. */
+function pickIn(own: 'stable' | null = 'stable') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pick-'));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = new SettingsFile(path.join(dir, 'settings.json'));
+  return { file, channel: new ChannelPick(file, file.read(), own) };
+}
+
 test('the app says its version and ready one at connect and when the ready one changes; it installs only the ready version, once its answer is written', async () => {
   let restarts = 0;
   const atAnswer: number[] = [];
   const d = fakeDaemon(() => atAnswer.push(restarts));
   const flow = new UpdateFlow();
-  serveAppState(d.client, { version: '0.42.1', flow });
+  serveAppState(d.client, { version: '0.42.1', flow, channel: pickIn().channel });
   await d.client.start();
   await settle();
   flow.ready({ restart: () => restarts++, version: '0.43.0' });
   flow.ready({ restart: () => restarts++, version: '0.43.0' }); // no change: told once
   await settle();
   assert.deepEqual(d.states, [
-    { version: '0.42.1', ready: '' },
-    { version: '0.42.1', ready: '0.43.0' },
+    { version: '0.42.1', ready: '', channel: 'stable', own: 'stable' },
+    { version: '0.42.1', ready: '0.43.0', channel: 'stable', own: 'stable' },
   ]);
   const wrong = await d.ask('app.update', { version: '0.44.0' });
   assert.match(String((wrong.error as { message: string }).message), /0\.44\.0 is not the version ready here \(0\.43\.0\)/);
@@ -64,6 +77,39 @@ test('the app says its version and ready one at connect and when the ready one c
   const unknown = await d.ask('app.other', {});
   assert.equal((unknown.error as { data: { code: string } }).data.code, 'not_found');
   d.client.close();
+});
+
+test("a channel the daemon sets (setting.set's app.set_channel) is kept, is what the update reads, and is told back", async () => {
+  const d = fakeDaemon();
+  const { file, channel } = pickIn();
+  serveAppState(d.client, { version: '0.42.1', flow: new UpdateFlow(), channel });
+  await d.client.start();
+  await settle();
+  const set = await d.ask('app.set_channel', { channel: 'nightly' });
+  assert.deepEqual(set.result, { channel: 'nightly' });
+  assert.equal(channel.picked(), 'nightly', 'startPkgUpdate reads picked()');
+  assert.equal(file.read().updateChannel, 'nightly');
+  const reset = await d.ask('app.set_channel', { channel: null });
+  assert.deepEqual(reset.result, { channel: 'stable' });
+  assert.equal(channel.picked(), undefined);
+  assert.equal(file.read().updateChannel, undefined);
+  const bad = await d.ask('app.set_channel', { channel: 'beta' });
+  assert.match(String((bad.error as { message: string }).message), /stable, nightly or canary/);
+  await settle();
+  assert.deepEqual(
+    d.states.map((s) => (s as { channel: string }).channel),
+    ['stable', 'nightly', 'stable'],
+  );
+  d.client.close();
+
+  const checkout = fakeDaemon();
+  serveAppState(checkout.client, { version: '0.42.1', flow: new UpdateFlow(), channel: pickIn(null).channel });
+  await checkout.client.start();
+  await settle();
+  const none = await checkout.ask('app.set_channel', { channel: 'nightly' });
+  assert.match(String((none.error as { message: string }).message), /reads no updates/);
+  assert.deepEqual(checkout.states, [{ version: '0.42.1', ready: '', channel: '', own: '' }]);
+  checkout.client.close();
 });
 
 test('a served step runs only after its answer is written: not when the write fails, nor when the handler throws after leaving it', async () => {

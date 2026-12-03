@@ -485,6 +485,8 @@ export type SettingsValues = {
   lean_prompt?: boolean;
   /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app, node tools/app.mjs shot for Handline's own test app. Off: the command runs. */
   screencapture_via_handline?: boolean;
+  /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). */
+  undo_s?: number;
 };
 
 /** settings.set's changes: any of SettingsValues' keys; null removes one. */
@@ -609,6 +611,8 @@ export type SettingsChanges = {
   default_model_codex?: string | null;
   /** The effort a new codex agent gets when it is made without one; codex runs xhigh and max as high. Existing agents keep theirs. null removes the key (back to the default). */
   default_effort_codex?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
+  /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). null removes the key (back to the default). */
+  undo_s?: number | null;
 };
 
 /** One method as a daemon lists it: its role and whether this caller may call it. */
@@ -889,7 +893,7 @@ export type SettingItem = {
   group: string;
   kind: "bool" | "int" | "choice" | "text" | "list";
   /** Every scope the setting is kept at. */
-  scopes: ("cluster" | "workspace" | "agent")[];
+  scopes: ("cluster" | "workspace" | "agent" | "device")[];
   /** Kind choice: the values it takes, weakest first where widens is raise. */
   choices?: string[];
   /** Kind int: the least value. */
@@ -900,7 +904,7 @@ export type SettingItem = {
   widens?: "off" | "raise" | "add" | "remove" | "any";
   /** The value in force at this scope: its own, or what it follows. */
   value: unknown;
-  /** What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in; null for none (a value that follows another setting). */
+  /** What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in, for a device the one its Mac app's build reads; null for none (a value that follows another setting, or a device with no Mac app open). */
   default: unknown;
   /** It has a value of its own here that is not the default: Changed, which Reset undoes. */
   differs: boolean;
@@ -914,8 +918,8 @@ export type SettingItem = {
 
 /** Every setting kept at one scope, in the order screens list them. */
 export type SettingsList = {
-  scope: "cluster" | "workspace" | "agent";
-  /** The agent's key or the workspace's id; empty for the cluster. */
+  scope: "cluster" | "workspace" | "agent" | "device";
+  /** The agent's key, the workspace's id, the device's node id; empty for the cluster. */
   target: string;
   settings: SettingItem[];
 };
@@ -1349,6 +1353,8 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules. */
   workspace?: string;
+  /** A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there. */
+  device?: string;
 }; result: SettingsList };
   "setting.set": { params: {
   key: string;
@@ -1356,6 +1362,8 @@ export interface CoreMethods {
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules. */
   workspace?: string;
+  /** A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there. */
+  device?: string;
   /** The new value, of the setting's kind. Required unless reset. */
   value?: unknown;
   /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request). */

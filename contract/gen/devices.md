@@ -12,14 +12,14 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.set` | member | yes | `device`, `lending?`, `memory_max_gb?`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind | decided: set |
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
 | `devices.update_all` | agent | yes | `request_id` | `{updated, refused}` | `refused` | build | decided: update all |
-| `app.state` | owner |  | `version`, `ready?` | `object` | `refused`, `bad_request` | app | not cached |
+| `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
 | `node.status` | agent |  | none | `{master, nodes, cluster, placement}` |  |  | `nodes`, fed by nodes |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
-| `node.heartbeat` | member |  | `version`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `door?`, `set_aside?`, `build_refused?`, `app?` | `{stop, check, doors, build, app_update}` | `refused`, `bad_request` | node | not cached |
+| `node.heartbeat` | member |  | `version`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `door?`, `set_aside?`, `build_refused?`, `app?` | `{stop, check, doors, build, app_update, app_channel}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.files` | member |  | `have?`, `parts?` | `{send, gone, more}` | `refused` | node, owner, copy | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |
@@ -59,7 +59,7 @@ Update every machine of the cluster that has an update: the page's Update all. d
 
 ### `app.state`
 
-The Mac app tells its own daemon the version it runs and the one it has ready. Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: the master's own row's update_to is ready, and its device.update calls app.update {version} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or refuses when it has another one ready or its update is not ready to install.
+The Mac app tells its own daemon the version it runs, the one it has ready, and the update channel it uses. Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: the master's own row's update_to is ready, and its device.update calls app.update {version} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or refuses when it has another one ready or its update is not ready to install. The channel and own are this machine's update_channel in settings.list device (value and default); setting.set of it calls app.set_channel {channel} on that connection (null for the build's own), which the app answers with {channel} once it saved it, and then tells app.state again.
 
 ### `device.make_master`
 

@@ -195,6 +195,10 @@ export interface DevicesMethods {
   version: string;
   /** The newer version its update channel has downloaded; '' or absent for none. */
   ready?: string;
+  /** The update channel it uses (stable, nightly or canary); '' or absent for a build that reads no updates. */
+  channel?: string;
+  /** Its build's own update channel, the one it uses with none picked; '' or absent as channel. */
+  own?: string;
 }; result: { [key: string]: unknown } };
   "device.make_master": { params: {
   device: string;
@@ -287,7 +291,7 @@ export interface DevicesMethods {
   set_aside?: { [key: string]: unknown };
   /** Why it refused the master's build it was offered (a file whose sha256 is not the one named); its row says so in place of taking work. */
   build_refused?: string;
-  /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, and ready when a newer one is downloaded. */
+  /** The Mac app around this runner (a cluster engine's), as its shell wrote it: version, ready when a newer one is downloaded, channel (the update channel it uses) and own (its build's own); channel and own '' for a build that reads no updates or an app that quit. */
   app?: { [key: string]: unknown };
 }; result: {
     /** The agents of the sessions it holds that the master no longer places there: the runner pushes what each left to a rescue branch and stops it. */
@@ -300,6 +304,8 @@ export interface DevicesMethods {
     build?: { [key: string]: unknown };
     /** When its Mac app is to install the version it has ready: version, and auto (Auto on the owner's Mac with node_build_auto on, installed once no Handline window is open there) or not (its row's Update, device.update, installed at once). The app starts again on it; sessions there go on. */
     app_update?: { [key: string]: unknown };
+    /** While setting.set of the machine's update_channel waits: pick, the channel its Mac app is to use ('' for its build's own). The runner keeps it in app-channel.json for the shell until an answer names none; the ask ends once a heartbeat's app shows that channel. */
+    app_channel?: { [key: string]: unknown };
   } };
   "node.tokens": { params: {
   /** The account's name on that runner. */

@@ -10,6 +10,10 @@ import { isMisplaced, moveToApplications, takeUpdateAfterMove } from '#src/app-p
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { quitQuietly } from '#src/ask.ts';
 import { channelOf, withChannel, type UpdateChannel } from '#src/update-channel.ts';
+import type { ChannelPick } from '#src/channel-pick.ts';
+
+/** The update channel this build was made for; null for a build that reads no updates. */
+export const builtChannel = (): UpdateChannel | null => channelOf(packagedUpdateUrl(app.getAppPath()) ?? '');
 
 /** The installed Handline.app: three folders above the executable (Contents/MacOS/Handline). */
 const installedApp = () => path.resolve(app.getPath('exe'), '../../..');
@@ -64,15 +68,9 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
   };
 }
 
-/** Looks for a newer build once a minute after launch and then every half hour, on the release of the channel the person picked (`picked`), else the
- * build's own. `channel` is the one in use and `source` its address, null for a build with no update address (a checkout); `look` checks at once. */
-export function startPkgUpdate(o: {
-  flow: UpdateFlow;
-  idle: () => Promise<boolean>;
-  picked: () => UpdateChannel | undefined;
-  ahead: () => boolean;
-}): {
-  stop: () => void;
+/** Looks for a newer build once a minute after launch, then every half hour and at each pick of a channel, until quit, on the
+ * release of the channel picked, else the build's own. `channel` is the one in use and `source` its address, null for a build with no update address (a checkout); `look` checks at once. */
+export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolean>; channel: ChannelPick; ahead: () => boolean }): {
   look: () => void;
   aheadOff: () => void;
   channel: () => UpdateChannel | null;
@@ -80,10 +78,9 @@ export function startPkgUpdate(o: {
 } {
   const base = packagedUpdateUrl(app.getAppPath());
   const built = base ? channelOf(base) : null;
-  if (!base || !built)
-    return { stop: () => undefined, look: () => undefined, aheadOff: () => undefined, channel: () => null, source: () => null };
+  if (!base || !built) return { look: () => undefined, aheadOff: () => undefined, channel: () => null, source: () => null };
   sweepSwap();
-  const channel = () => o.picked() ?? built;
+  const channel = () => o.channel.picked() ?? built;
   const moved = takeUpdateAfterMove();
   const updater = new SelfUpdater({
     ports: ports(o),
@@ -93,13 +90,14 @@ export function startPkgUpdate(o: {
     aheadOn: o.ahead,
   });
   const look = () => void updater.check();
+  o.channel.onChange(look);
   const first = setTimeout(look, moved ? 0 : 60_000);
   const every = setInterval(look, 30 * 60_000);
+  app.on('quit', () => {
+    clearTimeout(first);
+    clearInterval(every);
+  });
   return {
-    stop: () => {
-      clearTimeout(first);
-      clearInterval(every);
-    },
     look,
     aheadOff: () => updater.aheadOff(),
     channel,
@@ -111,12 +109,12 @@ export function startPkgUpdate(o: {
 export function handleUpdateChannel({
   origin,
   pkg,
-  setChannel,
+  channel,
   ahead,
 }: {
   origin: string;
   pkg: { channel: () => UpdateChannel | null; source: () => string | null; look: () => void; aheadOff: () => void };
-  setChannel: (c: UpdateChannel) => void;
+  channel: ChannelPick;
   ahead: { get: () => boolean; set: (on: boolean) => void };
 }): void {
   const look = pkg.look;
@@ -124,10 +122,7 @@ export function handleUpdateChannel({
     get: pkg.channel,
     version: () => (app.isPackaged ? app.getVersion() : null),
     source: pkg.source,
-    set: (c) => {
-      setChannel(c);
-      look();
-    },
+    set: (c) => channel.set(c), // the pick's change looks again
     ahead: ahead.get,
     setAhead: (on) => {
       ahead.set(on);
