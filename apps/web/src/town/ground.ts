@@ -24,7 +24,7 @@ export function groundOf(
     return [camera.position.x + t * p.x, camera.position.z + t * p.z];
   };
   return {
-    floor: walk.floor ?? floorOf(room.w, room.d, frame.solid, walk.grid),
+    floor: walk.floor ?? floorOf({ w: room.w, d: room.d, solid: frame.solid, ...walk.grid }),
     entry: room.entry,
     speed: walk.speed,
     stride: walk.stride,
@@ -42,12 +42,12 @@ const PERSON_R = 0.1;
 /** `room` with whoever stands (starting, or in the HQ) on a free square's middle of its own, and each such person solid, so the founder
  *  walks round them as round furniture. */
 export function onSquares(room: Room, solid: readonly Rect[], tile: number): { room: Room; solid: Rect[] } {
-  const floor = squaresOf(room.w, room.d, solid, tile);
+  const floor = squaresOf({ w: room.w, d: room.d, solid, tile });
   const people: Rect[] = [];
   const taken: number[] = [];
   const places = room.places.map((p) => {
     if (p.how !== 'door') return p;
-    const i = squareFor(floor, room.entry, [p.x, p.z], taken);
+    const i = squareFor({ floor, entry: room.entry, at: [p.x, p.z], taken });
     if (i === null) return p;
     taken.push(i);
     const at = middleOf(floor, i);
@@ -59,7 +59,7 @@ export function onSquares(room: Room, solid: readonly Rect[], tile: number): { r
 
 /** The square nearest `at` one more person can stand on and take: one gets to it from the door, and taken it shuts nobody off, neither
  *  a square of the floor nor a person already standing from the way out; null when there is none. */
-function squareFor(floor: Floor, entry: Spot, at: Spot, taken: readonly number[]): number | null {
+function squareFor({ floor, entry, at, taken }: { floor: Floor; entry: Spot; at: Spot; taken: readonly number[] }): number | null {
   const door = squareAt(floor, entry);
   const open = (from: number[]) => new Set(from.filter((j) => floor.free[j]));
   const before = open(squaresFrom(floor, entry));

@@ -38,14 +38,21 @@ export type Placement = { side: 'top' | 'bottom'; align: 'start' | 'end'; maxHei
 
 /** `prefer` is kept while the panel fits there; else the other side is taken when it has more room. A panel wider than the room on the
  * `start` side lines up with the anchor's `end`, and the reverse. maxHeight is what the chosen side leaves (never below 0). */
-export function placePopover(
-  anchor: Box,
-  panel: { w: number; h: number },
-  view: { w: number; h: number },
-  prefer: { side?: 'top' | 'bottom'; align?: 'start' | 'end' } = {},
+export function placePopover({
+  anchor,
+  panel,
+  view,
+  prefer = {},
   gap = 4,
   pad = 8,
-): Placement {
+}: {
+  anchor: Box;
+  panel: { w: number; h: number };
+  view: { w: number; h: number };
+  prefer?: { side?: 'top' | 'bottom'; align?: 'start' | 'end' };
+  gap?: number;
+  pad?: number;
+}): Placement {
   const below = view.h - anchor.bottom - gap - pad;
   const above = anchor.top - gap - pad;
   const first = prefer.side ?? 'bottom';

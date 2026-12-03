@@ -119,7 +119,17 @@ function useChatBase(agent: string) {
   return { holdPlace, served, on: served && m.open, store: useStore(), daemon: useData().daemon };
 }
 
-function chatOf(msgs: Paged<MsgPage>, tr: Paged<TrPage>, served: boolean, holdPlace: (held: boolean) => void): Chat {
+function chatOf({
+  msgs,
+  tr,
+  served,
+  holdPlace,
+}: {
+  msgs: Paged<MsgPage>;
+  tr: Paged<TrPage>;
+  served: boolean;
+  holdPlace: (held: boolean) => void;
+}): Chat {
   return {
     status: !served ? 'off' : msgs.isError || tr.isError ? 'error' : msgs.isPending || tr.isPending ? 'loading' : 'ready',
     error: msgs.error ?? tr.error,
@@ -147,8 +157,8 @@ export function useChat(agent: string): Chat {
   const { holdPlace, served, on, store, daemon } = useChatBase(agent);
   const [mq, tq] = chatQueries(store, daemon, agent);
   const messages = useInfiniteQuery({ ...mq, enabled: on });
-const transcript = useInfiniteQuery({ ...tq, enabled: on });
-return chatOf(messages, transcript, served, holdPlace);
+  const transcript = useInfiniteQuery({ ...tq, enabled: on });
+  return chatOf({ msgs: messages, tr: transcript, served, holdPlace });
 }
 
 /** useChat for a React Suspense boundary: it suspends until the first page of both the messages and the transcript is read, both
@@ -162,8 +172,8 @@ export function useChatSuspense(agent: string): Chat {
   usePrefetchInfiniteQuery(mq);
   usePrefetchInfiniteQuery(tq);
   const messages = useSuspenseInfiniteQuery(mq);
-const transcript = useSuspenseInfiniteQuery(tq);
-return chatOf(messages, transcript, served, holdPlace);
+  const transcript = useSuspenseInfiniteQuery(tq);
+  return chatOf({ msgs: messages, tr: transcript, served, holdPlace });
 }
 
 /** Whether a chat can be read now: the daemon serves it and is connected. */
@@ -191,17 +201,27 @@ export function useChatActions(agent: string) {
       .flatMap(([, d]) => d?.pages.flatMap((p) => p.messages) ?? [])
       .find((m) => m.id === id && m.state === 'failed');
   /** One operation id per message; a retry of a failed row sends the row's own. */
-  const post = (
-    to: string,
-    body: string,
-    parent: number | null,
+  const post = ({
+    to,
+    body,
+    parent,
     op = newOperationId(),
-    delivery?: Delivery,
-    attachments: string[] = [],
-    parentItem?: number,
-    quote?: string,
-    task?: SendTask,
-  ) =>
+    delivery,
+    attachments = [],
+    parentItem,
+    quote,
+    task,
+  }: {
+    to: string;
+    body: string;
+    parent: number | null;
+    op?: string;
+    delivery?: Delivery;
+    attachments?: string[];
+    parentItem?: number;
+    quote?: string;
+    task?: SendTask;
+  }) =>
     send.mutate({
       agent: to,
       body: toRefs(dir, body),
@@ -228,34 +248,34 @@ export function useChatActions(agent: string) {
         task?: SendTask;
       },
     ) =>
-      post(
-        opts?.to ?? agent,
+      post({
+        to: opts?.to ?? agent,
         body,
-        opts?.parent ?? null,
-        undefined,
-        opts?.delivery,
-        opts?.attachments,
-        opts?.parent_item,
-        opts?.quote,
-        opts?.task,
-      ),
+        parent: opts?.parent ?? null,
+        op: undefined,
+        delivery: opts?.delivery,
+        attachments: opts?.attachments,
+        parentItem: opts?.parent_item,
+        quote: opts?.quote,
+        task: opts?.task,
+      }),
     retry: (id: number) => {
       const m = failed(id);
       if (!m) return;
       const was = operationOf(id);
       rows((x) => x.id !== id);
       forgetRow(id);
-      post(
-        m.to,
-        m.body,
-        m.parent,
-        was?.op,
-        was?.delivery,
-        m.attachments?.map((a) => a.id),
-        m.parent_item?.id,
-        m.quote,
-        was?.task,
-      );
+      post({
+        to: m.to,
+        body: m.body,
+        parent: m.parent,
+        op: was?.op,
+        delivery: was?.delivery,
+        attachments: m.attachments?.map((a) => a.id),
+        parentItem: m.parent_item?.id,
+        quote: m.quote,
+        task: was?.task,
+      });
     },
     discard: (id: number) => {
       rows((x) => x.id !== id);

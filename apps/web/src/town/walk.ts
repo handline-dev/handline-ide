@@ -15,7 +15,14 @@ export type Spot = [number, number];
 export type Grid = { cell: number; body: number; top: number };
 const OFFICE: Grid = { cell: 0.05, body: 0.12, top: 0.12 };
 
-export function floorOf(w: number, d: number, solid: readonly Rect[], { cell, body, top }: Grid = OFFICE): Floor {
+export function floorOf({
+  w,
+  d,
+  solid,
+  cell = OFFICE.cell,
+  body = OFFICE.body,
+  top = OFFICE.top,
+}: { w: number; d: number; solid: readonly Rect[] } & Partial<Grid>): Floor {
   const [cols, rows] = [Math.ceil(w / cell), Math.ceil(d / cell)];
   const free = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) {
@@ -41,7 +48,7 @@ const TAKEN = 0.2;
 
 /** An office's floor as whole squares `tile` wide, on a grid from the room's corner: each square free or taken, taken where what stands
  *  on the floor (or the room's edge) covers a quarter of it. */
-export function squaresOf(w: number, d: number, solid: readonly Rect[], tile: number): Floor {
+export function squaresOf({ w, d, solid, tile }: { w: number; d: number; solid: readonly Rect[]; tile: number }): Floor {
   const [cols, rows] = [Math.ceil(w / tile - 1e-6), Math.ceil(d / tile - 1e-6)];
   const covered = new Float64Array(cols * rows);
   const cover = ({ x0, z0, x1, z1 }: Rect) => {
@@ -215,7 +222,7 @@ const RUN = 2;
 export const reach = (speed: number, dt: number, { running }: { running: boolean }) => speed * dt * (running ? RUN : 1);
 
 /** One step of `dist` metres along (dx, dz) from `at`; blocked one way, it slides along the other. */
-export function step(f: Floor, at: Spot, [dx, dz]: Spot, dist: number): Spot {
+export function step({ floor: f, at, dir: [dx, dz], dist }: { floor: Floor; at: Spot; dir: Spot; dist: number }): Spot {
   const len = Math.hypot(dx, dz) || 1;
   const [mx, mz] = [(dx / len) * dist, (dz / len) * dist];
   for (const next of [
@@ -256,7 +263,7 @@ export function nearestTile(f: Floor, tile: number, at: Spot): Spot | null {
 
 /** The next square's middle one `tile` along `dir` (its larger part) from the square `at` is in, when that square is free and the way to it
  *  is clear; else null. */
-export function tileStep(f: Floor, tile: number, at: Spot, [dx, dz]: Spot): Spot | null {
+export function tileStep({ floor: f, tile, at, dir: [dx, dz] }: { floor: Floor; tile: number; at: Spot; dir: Spot }): Spot | null {
   const [mx, mz] = tileMiddle(tile, at);
   const [sx, sz] = Math.abs(dx) >= Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
   if (!sx && !sz) return null;
@@ -270,7 +277,7 @@ export function tileStep(f: Floor, tile: number, at: Spot, [dx, dz]: Spot): Spot
 
 /** The squares' middles of the shortest walk square by square (up, down, left or right only) from the square `from` is in to the one
  *  `to` is in; null when none. */
-export function tilePath(f: Floor, tile: number, from: Spot, to: Spot): Spot[] | null {
+export function tilePath({ floor: f, tile, from, to }: { floor: Floor; tile: number; from: Spot; to: Spot }): Spot[] | null {
   const start = tileMiddle(tile, from);
   const goal = tileMiddle(tile, to);
   // By the square a middle is in: a middle's own sum lands either side of a whole number.
@@ -290,7 +297,7 @@ export function tilePath(f: Floor, tile: number, from: Spot, to: Spot): Spot[] |
       [0, 1],
       [0, -1],
     ] as Spot[]) {
-      const next = tileStep(f, tile, at, d);
+      const next = tileStep({ floor: f, tile, at, dir: d });
       if (!next || prev.has(key(next))) continue;
       prev.set(key(next), at);
       queue.push(next);

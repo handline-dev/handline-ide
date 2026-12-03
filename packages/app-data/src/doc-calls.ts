@@ -11,17 +11,8 @@ export function useDocCalls(agent: string) {
     write: (path: string, text: string, etag: string) =>
       client.call('file.write', { agent, path, text, etag, request_id: newOperationId() }),
     open: (path: string) => client.call('doc.open', { agent, path }),
-    push: async (path: string, doc: string, version: number, updates: CallParams<'doc.push'>['updates']) =>
-      (
-        await client.call('doc.push', {
-          agent,
-          path,
-          doc,
-          version,
-          updates,
-          request_id: newOperationId(),
-        })
-      ).version,
+    push: async (path: string, push: Omit<CallParams<'doc.push'>, 'agent' | 'path' | 'request_id'>) =>
+      (await client.call('doc.push', { ...push, agent, path, request_id: newOperationId() })).version,
     pull: (path: string, doc: string, version: number) => client.call('doc.pull', { agent, path, doc, version }),
     close: (path: string) => void client.call('doc.close', { agent, path }).catch(() => {}),
     /** The doc notices for this agent's file at `path()`, read when each one comes. */

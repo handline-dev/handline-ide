@@ -25,7 +25,7 @@ export const scriptHost = (d: Hub): Host => ({
   broadcast: (s, method, params) => {
     for (const c of d.conns) {
       const a = c.attached.get(tid(s));
-      const n = watcherNotice(a, method, params, s.cols);
+      const n = watcherNotice({ a, method, params, cols: s.cols });
       if (n) d.notify(c, method, n);
     }
   },

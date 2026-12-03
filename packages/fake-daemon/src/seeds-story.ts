@@ -172,7 +172,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
       body: 'Show how many chats are unread.',
       blockers: [ready, redo, taken].map((task) => ({ task, reason: '' })),
     });
-    const sub = (id: number, to: string, title: string, min: number) => ({
+    const sub = ({ id, to, title, min }: { id: number; to: string; title: string; min: number }) => ({
       id,
       from: ARCH,
       to,
@@ -183,7 +183,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
       blockers: [],
       plan: { versions: [{ by: to, at: iso(min - 10), text: `Change: ${title.toLowerCase()}.` }], ok: { by: ME, at: iso(min - 20) } },
     });
-    d.tasks.seed({ ...sub(ready, TERM, 'Count unread chats', 150), state: 'doing' });
+    d.tasks.seed({ ...sub({ id: ready, to: TERM, title: 'Count unread chats', min: 150 }), state: 'doing' });
     const [before, after, poster] = [
       d.uploads.add('before.jpg', BEFORE_JPG),
       d.uploads.add('after.jpg', AFTER_JPG),
@@ -192,8 +192,8 @@ export const STORY_SEEDS: Record<string, Seed> = {
     const video = { ...d.uploads.commentFile(d.uploads.add('badge.mp4', DEMO_MP4, 'video/mp4').id), poster: poster.id };
     const files = [before, after, poster].map((f) => d.uploads.commentFile(f.id)).concat(video);
     const result = 'Done: the count comes from chat.list. Changed from the plan: nothing. Before and after, and the badge counting up.';
-    const comment = d.tasks.commentWithFiles(ready, TERM, result, files);
-    d.tasks.turnPush(ready, comment, result, TERM);
+    const comment = d.tasks.commentWithFiles({ task: ready, author: TERM, text: result, files });
+    d.tasks.turnPush({ task: ready, comment, ask: result, agent: TERM });
     d.tasks.find(ready).review = {
       ready: true,
       land_by: ARCH,
@@ -206,7 +206,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
       fresh_eyes: 'A sidebar of chats. Each row with unread messages has a count at its right end. It matches the request.',
     };
     // its code: a commit on the agent's branch that names the task
-    const file = (path: string, added: number, deleted: number, diff: string) => ({
+    const file = ({ path, added, deleted, diff }: { path: string; added: number; deleted: number; diff: string }) => ({
       path,
       repo: 'handline',
       added,
@@ -224,30 +224,30 @@ export const STORY_SEEDS: Record<string, Seed> = {
         branch: 'main',
         landed: false,
         files: [
-          file(
-            'packages/app-data/src/chats.ts',
-            1,
-            0,
-            "diff --git a/packages/app-data/src/chats.ts b/packages/app-data/src/chats.ts\n--- a/packages/app-data/src/chats.ts\n+++ b/packages/app-data/src/chats.ts\n@@ -1 +1,2 @@\n export * from './list';\n+export { unread } from './unread';\n",
-          ),
-          file(
-            'packages/app-data/src/unread.ts',
-            1,
-            0,
-            'diff --git a/packages/app-data/src/unread.ts b/packages/app-data/src/unread.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/app-data/src/unread.ts\n@@ -0,0 +1 @@\n+export const unread = (n: number) => Math.max(0, n);\n',
-          ),
+          file({
+            path: 'packages/app-data/src/chats.ts',
+            added: 1,
+            deleted: 0,
+            diff: "diff --git a/packages/app-data/src/chats.ts b/packages/app-data/src/chats.ts\n--- a/packages/app-data/src/chats.ts\n+++ b/packages/app-data/src/chats.ts\n@@ -1 +1,2 @@\n export * from './list';\n+export { unread } from './unread';\n",
+          }),
+          file({
+            path: 'packages/app-data/src/unread.ts',
+            added: 1,
+            deleted: 0,
+            diff: 'diff --git a/packages/app-data/src/unread.ts b/packages/app-data/src/unread.ts\nnew file mode 100644\n--- /dev/null\n+++ b/packages/app-data/src/unread.ts\n@@ -0,0 +1 @@\n+export const unread = (n: number) => Math.max(0, n);\n',
+          }),
         ],
       },
     ];
 
-    d.tasks.seed({ ...sub(redo, AUD, 'Draw the badge on the chat list', 140), state: 'doing' });
-    const first = d.tasks.comment({ task: redo, text: 'Done: a red badge on each chat row.' }, 'add', AUD, { agent: true });
-    d.tasks.comment({ task: redo, text: 'Redo: the badge covers the agent name on the phone.' }, 'add', ME);
+    d.tasks.seed({ ...sub({ id: redo, to: AUD, title: 'Draw the badge on the chat list', min: 140 }), state: 'doing' });
+    const first = d.tasks.comment({ p: { task: redo, text: 'Done: a red badge on each chat row.' }, op: 'add', person: AUD, agent: true });
+    d.tasks.comment({ p: { task: redo, text: 'Redo: the badge covers the agent name on the phone.' }, op: 'add', person: ME });
     d.tasks.find(redo).review = { ready: false, land_by: ARCH, comment: first, at: iso(30), redo: 1, ok: false };
 
-    d.tasks.seed({ ...sub(taken, TERM, 'Mark read on open', 130), state: 'doing' });
-    const done = d.tasks.comment({ task: taken, text: 'Done: opening a chat marks it read.' }, 'add', TERM, { agent: true });
-    const yes = d.tasks.comment({ task: taken, text: 'Good, ship it.' }, 'add', ME);
+    d.tasks.seed({ ...sub({ id: taken, to: TERM, title: 'Mark read on open', min: 130 }), state: 'doing' });
+    const done = d.tasks.comment({ p: { task: taken, text: 'Done: opening a chat marks it read.' }, op: 'add', person: TERM, agent: true });
+    const yes = d.tasks.comment({ p: { task: taken, text: 'Good, ship it.' }, op: 'add', person: ME });
     d.tasks.find(taken).review = { ready: false, land_by: ARCH, comment: done, at: iso(20), redo: 0, ok: true, ok_from: yes };
   },
 };

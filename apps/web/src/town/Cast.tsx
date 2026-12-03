@@ -224,7 +224,7 @@ function dotted(sheet: HTMLImageElement, row: number): string {
   const out = Object.assign(document.createElement('canvas'), { width: Math.ceil(cw / DOT), height: Math.ceil(ch / DOT) });
   const pen = out.getContext('2d')!;
   pen.fillStyle = NAME_INK;
-  for (const [x, y] of outlineDots(alpha, cw, ch, DOT)) pen.fillRect(x, y, 1, 1);
+  for (const [x, y] of outlineDots({ alpha, w: cw, h: ch, step: DOT })) pen.fillRect(x, y, 1, 1);
   return out.toDataURL();
 }
 

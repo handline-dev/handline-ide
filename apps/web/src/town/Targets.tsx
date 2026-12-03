@@ -181,7 +181,7 @@ export function Targets({
         quiet={walking}
         onShow={(pin) => {
           onSeek(`${kind}:${person.key}`);
-          const right = s.right && sideNearer(s.at, s.right, founder.get()?.at, drawn.ground.floor);
+          const right = s.right && sideNearer({ left: s.at, right: s.right, me: founder.get()?.at, floor: drawn.ground.floor });
           if (right) founder.go(right, () => founder.turn('left'));
           else founder.go(s.at, () => founder.turn(s.face ?? 'right'));
           if (pin) keep(opens, person.name);

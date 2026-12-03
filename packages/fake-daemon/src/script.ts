@@ -10,13 +10,18 @@ type Who = { caller: Caller };
 const KEYS = new Set(['esc', 'enter', 'up', 'down', 'tab', 'shift-tab', 'ctrl-c', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 
 export class Script extends ScriptCore {
-  input(s: Session, p: Record<string, unknown>, c: Who, actor: Actor) {
+  input({ s, p, c, actor }: { s: Session; p: Record<string, unknown>; c: Who; actor: Actor }) {
     if (typeof p.text !== 'string') throw badRequest('input needs text', 'text');
     this.gate(s, c);
-    if (s.fx.wall) throw refused('wall', 'the account is at its usage limit; typing would only spend quota');
-    if (s.prompt) throw refused('screen_blocker', 'a dialog is open, so a typed line would answer it', 'use keys or prompt.answer');
-    this.record(s, 'text', p.text, actor.name);
-    this.control(s, actor, 'input', `${actor.name} typed`);
+    if (s.fx.wall) throw refused({ gate: 'wall', reason: 'the account is at its usage limit; typing would only spend quota' });
+    if (s.prompt)
+      throw refused({
+        gate: 'screen_blocker',
+        reason: 'a dialog is open, so a typed line would answer it',
+        hint: 'use keys or prompt.answer',
+      });
+    this.record({ s, kind: 'text', value: p.text, actor: actor.name });
+    this.control({ s, actor, kind: 'input', text: `${actor.name} typed` });
     s.buffer += p.text;
     if (p.enter !== false) this.submit(s, actor);
     else this.setComposeLine(s);
@@ -24,17 +29,17 @@ export class Script extends ScriptCore {
   }
 
   /** Raw bytes from a terminal client: text is typed, CR is Enter, 0x03 and a lone ESC are the interrupt keys. */
-  rawInput(s: Session, p: Record<string, unknown>, c: Who, actor: Actor) {
+  rawInput({ s, p, c, actor }: { s: Session; p: Record<string, unknown>; c: Who; actor: Actor }) {
     const bytes = typeof p.data === 'string' ? Buffer.from(p.data, 'base64') : Buffer.alloc(0);
     if (!bytes.length || bytes.length > 16384) throw badRequest('data is 1 to 16384 bytes of base64', 'data');
     if (s.handle) return this.shellInput(s, bytes.toString('utf8'));
-    if (s.holder.kind === 'daemon') throw refused('input_holder', 'take the input first: the daemon holds it');
+    if (s.holder.kind === 'daemon') throw refused({ gate: 'input_holder', reason: 'take the input first: the daemon holds it' });
     this.gate(s, c);
-    this.control(s, actor, 'input', `${actor.name} typed`);
+    this.control({ s, actor, kind: 'input', text: `${actor.name} typed` });
     for (const part of typedParts(bytes.toString('utf8'))) {
       if ('key' in part) this.pressKey(s, part.key, actor);
       else {
-        this.record(s, 'text', part.text, actor.name);
+        this.record({ s, kind: 'text', value: part.text, actor: actor.name });
         s.buffer += part.text;
         this.setComposeLine(s);
       }
@@ -53,10 +58,10 @@ export class Script extends ScriptCore {
     return this.accepted('Typed.');
   }
 
-  keys(s: Session, keys: unknown, c: Who, actor: Actor) {
+  keys({ s, keys, c, actor }: { s: Session; keys: unknown; c: Who; actor: Actor }) {
     if (!Array.isArray(keys) || !keys.length || !keys.every((k) => KEYS.has(k))) throw badRequest('keys must be named keys', 'keys');
     this.gate(s, c);
-    this.control(s, actor, 'keys', `${actor.name} pressed ${keys.join(' ')}`);
+    this.control({ s, actor, kind: 'keys', text: `${actor.name} pressed ${keys.join(' ')}` });
     for (const k of keys as string[]) this.pressKey(s, k, actor);
     return this.accepted('Keys sent.');
   }

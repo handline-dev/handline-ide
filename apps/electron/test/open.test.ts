@@ -134,12 +134,17 @@ test('an opener that refuses is unavailable with its message', async () => {
   assert.deepEqual(r, { ok: false, code: 'unavailable', message: 'no opener' });
 });
 
-function withGit(
-  files: Record<string, Record<string, string>>,
-  branches: string[],
-  repo: string | null = 'acme/app',
-  def: string | null = null,
-) {
+function withGit({
+  files,
+  branches,
+  repo = 'acme/app',
+  def = null,
+}: {
+  files: Record<string, Record<string, string>>;
+  branches: string[];
+  repo?: string | null;
+  def?: string | null;
+}) {
   const log: string[] = [];
   const o = new Opener(ORIGIN, {
     home,
@@ -166,48 +171,48 @@ function withGit(
 const callB = (o: Opener, p: string, branches: string[]) => o.openPath(top, { path: p, agent: 'handline.x', branches });
 
 test('a repo path opens the version on a branch the message names, read-only, before the worktree file', async () => {
-  const { o, log } = withGit({ 'feat-x': { 'docs/a.md': 'on the branch' } }, ['feat-x']);
+  const { o, log } = withGit({ files: { 'feat-x': { 'docs/a.md': 'on the branch' } }, branches: ['feat-x'] });
   assert.deepEqual(await callB(o, 'docs/a.md', ['feat-x']), { ok: true, how: 'branch' });
   assert.deepEqual(log, ['copy a.md on the branch', `open ${path.join(root, 'view', 'a.md')}`]);
 });
 
 test('a branch that does not exist, or lacks the file, falls to the worktree file', async () => {
-  const { o, log } = withGit({ 'feat-x': {} }, ['feat-x']);
+  const { o, log } = withGit({ files: { 'feat-x': {} }, branches: ['feat-x'] });
   assert.equal((await callB(o, 'docs/a.md', ['nope', 'feat-x'])).ok, true);
   assert.equal(log.length, 1);
   assert.match(log[0]!, new RegExp(`open ${path.join(wt, 'docs', 'a.md')}`));
 });
 
 test("a file the worktree lacks opens main's version, else the file on GitHub on the named branch", async () => {
-  const onMain = withGit({ main: { 'docs/gone.md': 'main has it' } }, []);
+  const onMain = withGit({ files: { main: { 'docs/gone.md': 'main has it' } }, branches: [] });
   assert.deepEqual(await callB(onMain.o, 'docs/gone.md', []), { ok: true, how: 'main' });
-  const web = withGit({}, []);
+  const web = withGit({ files: {}, branches: [] });
   assert.deepEqual(await callB(web.o, 'docs/gone.md', ['feat-y']), { ok: true, how: 'github' });
   assert.deepEqual(web.log, ['web https://github.com/acme/app/blob/feat-y/docs/gone.md']);
-  const none = withGit({}, [], null);
+  const none = withGit({ files: {}, branches: [], repo: null });
   assert.equal((await callB(none.o, 'docs/gone.md', [])).ok, false);
 });
 
 test('where the default branch is not main, the fallback is that branch, here and on GitHub', async () => {
-  const onMaster = withGit(
-    { master: { 'docs/gone.md': 'master has it' }, main: { 'docs/gone.md': 'a stale main' } },
-    [],
-    'acme/app',
-    'master',
-  );
+  const onMaster = withGit({
+    files: { master: { 'docs/gone.md': 'master has it' }, main: { 'docs/gone.md': 'a stale main' } },
+    branches: [],
+    repo: 'acme/app',
+    def: 'master',
+  });
   assert.deepEqual(await callB(onMaster.o, 'docs/gone.md', []), { ok: true, how: 'main' });
   assert.equal(onMaster.log[0], 'copy gone.md master has it');
-  const web = withGit({}, [], 'acme/app', 'master');
+  const web = withGit({ files: {}, branches: [], repo: 'acme/app', def: 'master' });
   assert.deepEqual(await callB(web.o, 'docs/gone.md', []), { ok: true, how: 'github' });
   assert.deepEqual(web.log, ['web https://github.com/acme/app/blob/master/docs/gone.md']);
   // a name that could not be a branch's is put in no git argument and no link
-  const odd = withGit({}, [], 'acme/app', '--upload-pack=x');
+  const odd = withGit({ files: {}, branches: [], repo: 'acme/app', def: '--upload-pack=x' });
   assert.deepEqual(await callB(odd.o, 'docs/gone.md', []), { ok: true, how: 'github' });
   assert.deepEqual(odd.log, ['web https://github.com/acme/app/blob/main/docs/gone.md']);
 });
 
 test('a path that climbs out is never given to git', async () => {
-  const { o, log } = withGit({ main: { '../x': 'no' } }, []);
+  const { o, log } = withGit({ files: { main: { '../x': 'no' } }, branches: [] });
   assert.equal((await callB(o, '../x', [])).ok, false);
   assert.deepEqual(log, []);
 });

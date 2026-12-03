@@ -127,7 +127,13 @@ export function CityView({
   );
   const now = useFounder(founder, (me) => (me ? town.eyeOf(me.at[0]) : town.start));
   if (now !== eye) setEye(now);
-  const { camera, level, scale, can, whole } = useCamera(founder, walk, [drawn.w, drawn.h], [pw, ph], drawn.shape);
+  const { camera, level, scale, can, whole } = useCamera({
+    founder,
+    ground: walk,
+    size: [drawn.w, drawn.h],
+    pane: [pw, ph],
+    shape: drawn.shape,
+  });
   useWheelZoom(pane, camera);
   useCityKeys({ find: openPalette, toggle: () => can && camera.toggle() });
   const swung = drawn.doors.find((d) => d.key === swing?.key);

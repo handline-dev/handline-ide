@@ -74,13 +74,19 @@ const noticeKind = (body: string) => (/^T\d+\s+handed\b/i.test(body) ? 'handoff'
 const firstLine = (body: string) => body.split('\n').find((l) => l.trim()) ?? '';
 
 /** The entries, with each run of task notices gathered into one card's rows. */
-export function taskRuns(
-  entries: (TimelineEntry | TurnRecord)[],
-  agent: string,
-  me: string,
-  nameOf: (key: string) => string,
-  live: TaskEvent[] = [],
-): ChatRow[] {
+export function taskRuns({
+  entries,
+  agent,
+  me,
+  nameOf,
+  live = [],
+}: {
+  entries: (TimelineEntry | TurnRecord)[];
+  agent: string;
+  me: string;
+  nameOf: (key: string) => string;
+  live?: TaskEvent[];
+}): ChatRow[] {
   const out: ChatRow[] = [];
   // Task changes heard while the chat is open go in by their time, joining a card next to them, so they scroll up as talk goes on.
   // A task made and given, or handed on, arrives twice, live and as the notice message: the notice's row is the one kept.

@@ -46,7 +46,7 @@ export function SubTask({
   const waiting = useLineDrafts(taskPlace(sub.id)).list.length > 0;
   if (!t) return <div className="flex-1" />;
   const open = new Set(story.subtasks.filter((x) => !CLOSED.includes(x.state)).map((x) => x.id));
-  const word = wordOf(t, sub, me, open);
+  const word = wordOf({ task: t, sub, me, open });
   const first: Tab = t.review ? 'result' : 'plan';
   const shown: Tab = tab === 'code' && !code ? first : (tab ?? first);
   const before = kids.filter((x) => (t.blocked_by ?? []).includes(x.id));

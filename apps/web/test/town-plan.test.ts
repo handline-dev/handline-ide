@@ -28,9 +28,9 @@ const desks = (r: Room) => r.blocks.filter((b) => b.tag && b.part?.startsWith('d
 /** Asserts each place in `room` is reached on foot, square by square and never across a wall, from its door: the square one gets up to
  *  from it. Those starting stand on squares of their own and shut no floor off. */
 function walkable(plain: Room, label: string) {
-  const empty = squaresOf(plain.w, plain.d, footprints(plain.blocks), SQUARE);
+  const empty = squaresOf({ w: plain.w, d: plain.d, solid: footprints(plain.blocks), tile: SQUARE });
   const { room, solid } = onSquares(plain, footprints(plain.blocks), SQUARE);
-  const floor = squaresOf(room.w, room.d, solid, SQUARE);
+  const floor = squaresOf({ w: room.w, d: room.d, solid, tile: SQUARE });
   const free = (f: Floor) => new Set(squaresFrom(f, room.entry).filter((i) => f.free[i]));
   const seen = free(floor);
   const standing = room.places.filter((p) => p.how === 'door').map((p) => squareAt(floor, [p.x, p.z]));
@@ -48,19 +48,19 @@ describe('planOf', () => {
       for (const activity of ['working', 'resting', 'waking'] as const)
         for (const density of ['roomy', 'compact', 'wide'] as const) {
           const people = team(n, activity);
-          walkable(fittedRoom(people, new Set(), density), `${density} team of ${n}`);
+          walkable(fittedRoom({ house: people, dark: new Set(), density }), `${density} team of ${n}`);
         }
   });
 
   it('stands those starting near the door on foot, never behind a wall, however many start at once', () => {
     for (let n = 1; n <= 24; n++)
       for (const density of ['roomy', 'compact', 'wide'] as const) {
-        const plain = fittedRoom(team(n, 'waking'), new Set(), density);
+        const plain = fittedRoom({ house: team(n, 'waking'), dark: new Set(), density });
         const { room } = onSquares(plain, footprints(plain.blocks), SQUARE);
-        const floor = squaresOf(plain.w, plain.d, footprints(plain.blocks), SQUARE);
+        const floor = squaresOf({ w: plain.w, d: plain.d, solid: footprints(plain.blocks), tile: SQUARE });
         for (const p of room.places)
           expect(
-            tilePath(floor, SQUARE, room.entry, [p.x, p.z])?.length ?? Infinity,
+            tilePath({ floor: floor, tile: SQUARE, from: room.entry, to: [p.x, p.z] })?.length ?? Infinity,
             `${density} ${n} ${p.person.key}`,
           ).toBeLessThanOrEqual(20 + n);
       }
@@ -68,7 +68,7 @@ describe('planOf', () => {
 
   it('lays a compact office out as one box: a desk for each agent and one to hire at, a sofa seat for each one resting, no rooms', () => {
     for (const n of [1, 5, 12]) {
-      const room = fittedRoom(team(n, 'resting'), new Set(), 'compact');
+      const room = fittedRoom({ house: team(n, 'resting'), dark: new Set(), density: 'compact' });
       const tags = room.blocks.map((b) => b.tag ?? '');
       expect(tags.filter((t) => t.startsWith('desk:') && t !== MY_DESK && t !== HIRE_DESK && !t.includes('papers'))).toHaveLength(n);
       expect(tags).toContain(HIRE_DESK);
@@ -81,13 +81,13 @@ describe('planOf', () => {
     for (let k = 0; k < LAYOUTS; k++)
       for (const n of [1, 6, 8, 12])
         for (const activity of ['working', 'resting', 'waking'] as const) {
-          const plan = planOf(team(n, activity), new Set(), layoutOf(k));
+          const plan = planOf({ house: team(n, activity), dark: new Set(), layout: layoutOf(k) });
           walkable(plan, `layout ${k}, team of ${n}`);
         }
   });
 
   it('rolls an office that looks different each time, over all of those', () => {
-    const blocks = (k: number, n: number) => JSON.stringify(planOf(team(n), new Set(), layoutOf(k)).blocks);
+    const blocks = (k: number, n: number) => JSON.stringify(planOf({ house: team(n), dark: new Set(), layout: layoutOf(k) }).blocks);
     for (const [n, meeting] of [
       [3, false],
       [12, true],
@@ -104,7 +104,10 @@ describe('planOf', () => {
 
   it('mirrors a flipped office', () => {
     const flipped = Array.from({ length: LAYOUTS }, (_, k) => layoutOf(k)).find((l) => l.flip)!;
-    const [room, plain] = [planOf(team(5), new Set(), flipped), planOf(team(5), new Set(), { ...flipped, flip: false })];
+    const [room, plain] = [
+      planOf({ house: team(5), dark: new Set(), layout: flipped }),
+      planOf({ house: team(5), dark: new Set(), layout: { ...flipped, flip: false } }),
+    ];
     expect(room.entry).toEqual([plain.w - plain.entry[0], plain.entry[1]]);
     expect(room.places.map((p) => p.x)).toEqual(plain.places.map((p) => plain.w - p.x));
     for (const b of room.blocks) expect(b.from[0]).toBeLessThanOrEqual(b.to[0]);
@@ -112,7 +115,7 @@ describe('planOf', () => {
 
   it('gives each person a desk and the hire desk one more, shared over rooms of at most six', () => {
     for (const n of [0, 1, 3, 5, 11, 12, 17]) {
-      const room = planOf(team(n));
+      const room = planOf({ house: team(n) });
       expect(desks(room)).toEqual([...team(n).people.map((p) => `desk:${p.key}`), 'desk:hire', 'desk:you']);
       // The hire desk: an empty chair at a dark screen, no papers, nobody sitting.
       expect(room.blocks.some((b) => b.tag === 'desk:hire' && b.part?.startsWith('chair:'))).toBe(true);
@@ -122,7 +125,7 @@ describe('planOf', () => {
   });
 
   it('seats a wide office at desks in pairs face to face, every other one turned to the camera across its desk', () => {
-    const room = fittedRoom(team(5), new Set(), 'wide');
+    const room = fittedRoom({ house: team(5), dark: new Set(), density: 'wide' });
     const seats = room.places.filter((p) => p.how === 'desk' && p.person.key !== 'you');
     expect(seats.map((p) => !!p.down)).toEqual([true, false, true, false, true]);
     for (const i of [0, 2]) {
@@ -133,14 +136,14 @@ describe('planOf', () => {
 
   it("stacks a paper per queued task on each desk and per decision on the founder's, up to a limit", () => {
     const h = house([{ ...person('a', 'working'), queue: 3 }, { ...person('b', 'resting'), queue: 52 }, person('c', 'asleep')]);
-    const r = planOf({ ...h, decisions: [{ id: '1', task: 1, title: 't', agent: 'a', house: 'w' }] });
+    const r = planOf({ house: { ...h, decisions: [{ id: '1', task: 1, title: 't', agent: 'a', house: 'w' }] } });
     const count = (tag: string) => r.blocks.filter((b) => b.kind === 'paper' && b.tag === tag).length;
     expect([count('papers:a'), count('papers:b'), count('papers:c'), count('papers:you')]).toEqual([3, 14, 0, 1]);
   });
 
   it('puts each where its state says and lights only the working and the waiting', () => {
-    const r = planOf(
-      house([
+    const r = planOf({
+      house: house([
         person('a', 'working'),
         person('b', 'you'),
         person('c', 'asleep'),
@@ -149,7 +152,7 @@ describe('planOf', () => {
         person('f', 'held'),
         person('g', 'resting', { cached: true }),
       ]),
-    );
+    });
     // At their desks: working, waiting for the founder, on hold, and the idle one whose prompt cache lives; the one whose cache ran
     // out on a sofa; the starting one by the founder's desk, the asleep nowhere.
     const where = Object.fromEntries(r.places.map((p) => [p.person.key, p.how]));
@@ -160,13 +163,13 @@ describe('planOf', () => {
   it('keeps the screen of one still walking to its desk dark', () => {
     const h = house([person('a', 'working'), person('b', 'you'), person('c', 'working')]);
     const lit = (r: Room) => r.blocks.filter((b) => b.kind === 'lit').map((b) => b.tag ?? 'lit');
-    expect(lit(planOf(h))).toEqual(['screen:a', 'lit', 'screen:c']);
-    expect(lit(planOf(h, new Set(['a', 'b'])))).toEqual(['screen:c']);
+    expect(lit(planOf({ house: h }))).toEqual(['screen:a', 'lit', 'screen:c']);
+    expect(lit(planOf({ house: h, dark: new Set(['a', 'b']) }))).toEqual(['screen:c']);
   });
 
   it('has a sofa seat of its own for each idle one, however many', () => {
     for (let n = 1; n <= 24; n++) {
-      const seats = planOf(team(n, 'resting')).places;
+      const seats = planOf({ house: team(n, 'resting') }).places;
       expect(seats.every((p) => p.how === 'sofa')).toBe(true);
       expect(new Set(seats.map(seatName)).size, `team of ${n}`).toBe(n);
     }
@@ -177,7 +180,7 @@ describe('planOf', () => {
     const rooms = [1, 4, 9, 17].flatMap((n) =>
       (['roomy', 'compact', 'wide'] as const).flatMap((density) =>
         [0, 1, 2].map((layout) => ({
-          room: fittedRoom(team(n, 'resting'), new Set(), density, layout),
+          room: fittedRoom({ house: team(n, 'resting'), dark: new Set(), density, layout }),
           label: `${density} ${layout}, ${n}`,
         })),
       ),

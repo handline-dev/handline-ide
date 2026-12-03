@@ -30,14 +30,23 @@ export const ASK_MS = 10_000;
 
 /** Says hello at each url at once with token, and answers the one whose master outranks the others and is not below `floor`; null when
  * none answers so. */
-export async function highestMaster(
-  urls: string[],
-  open: (url: string) => Promise<Transport>,
-  token: string | undefined,
-  client: string,
-  floor: MasterSays | null = null,
+export type MasterAsk = {
+  urls: string[];
+  open: (url: string) => Promise<Transport>;
+  token: string | undefined;
+  client: string;
+  floor?: MasterSays | null;
+  askMs?: number;
+};
+
+export async function highestMaster({
+  urls,
+  open,
+  token,
+  client,
+  floor = null,
   askMs = ASK_MS,
-): Promise<{ url: string; master: MasterSays } | null> {
+}: MasterAsk): Promise<{ url: string; master: MasterSays } | null> {
   const ask = async (url: string) => {
     const c = new DaemonClient({ client, token, connect: () => open(url), reconnect: false });
     let timer: ReturnType<typeof setTimeout> | undefined;

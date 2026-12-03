@@ -8,33 +8,78 @@ const node = (nodeType: number, over: Partial<DomNode> = {}): DomNode => {
   const nodeId = next++;
   return { nodeId, backendNodeId: nodeId + 100, nodeType, ...over };
 };
-const el = (tag: string, attrs: Record<string, string> = {}, children: DomNode[] = [], over: Partial<DomNode> = {}): DomNode =>
-  node(1, { localName: tag, attributes: Object.entries(attrs).flat(), children, ...over });
+const el = ({
+  tag,
+  attrs = {},
+  children = [],
+  over = {},
+}: {
+  tag: string;
+  attrs?: Record<string, string>;
+  children?: DomNode[];
+  over?: Partial<DomNode>;
+}): DomNode => node(1, { localName: tag, attributes: Object.entries(attrs).flat(), children, ...over });
 const text = (nodeValue: string): DomNode => node(3, { nodeValue });
 const doc = (...children: DomNode[]): DomNode => node(9, { children });
 
 /** A page with a card, a list, a frame of the same site and a custom element with a shadow root. */
 function page() {
-  const pay = el('button', { class: 'btn primary', id: 'pay' }, [text('Pay now')]);
-  const keep = el('button', { class: 'btn  ghost' }, [text('Keep\n   shopping')]);
-  const third = el('span', {}, [text('Third')]);
+  const pay = el({ tag: 'button', attrs: { class: 'btn primary', id: 'pay' }, children: [text('Pay now')] });
+  const keep = el({ tag: 'button', attrs: { class: 'btn  ghost' }, children: [text('Keep\n   shopping')] });
+  const third = el({ tag: 'span', attrs: {}, children: [text('Third')] });
   const before = node(1, { localName: '::before', pseudoType: 'before' });
-  const list = el('ul', { class: 'list' }, [
-    el('li', {}, [text('First')]),
-    el('li', {}, [text('Second')]),
-    el('li', {}, [third], { pseudoElements: [before] }),
-  ]);
-  const inner = el('button', { id: 'inner-btn' }, [text('Inside the frame')]);
-  const frame = el('iframe', { id: 'same' }, [], { contentDocument: doc(el('html', {}, [el('body', {}, [inner])])) });
-  const deep = el('b', {}, [text('Deep')]);
-  const host = el('x-cart', {}, [], { shadowRoots: [node(11, { children: [el('div', {}, [el('i'), deep])] })] });
-  const card = el('div', { class: 'card', id: 'cart' }, [
-    el('p', { class: 'line' }, [text('Two items.'), el('script', {}, [text('ignored()')]), el('style', {}, [text('.x{}')])]),
-    pay,
-    keep,
-  ]);
-  const odd = el('div', { id: 'has space' }, [el('em', {}, [text('odd')])]);
-  const root = doc(node(10), el('html', {}, [el('head'), el('body', {}, [el('h1', { id: 'title' }), card, list, frame, host, odd])]));
+  const list = el({
+    tag: 'ul',
+    attrs: { class: 'list' },
+    children: [
+      el({ tag: 'li', attrs: {}, children: [text('First')] }),
+      el({ tag: 'li', attrs: {}, children: [text('Second')] }),
+      el({ tag: 'li', attrs: {}, children: [third], over: { pseudoElements: [before] } }),
+    ],
+  });
+  const inner = el({ tag: 'button', attrs: { id: 'inner-btn' }, children: [text('Inside the frame')] });
+  const frame = el({
+    tag: 'iframe',
+    attrs: { id: 'same' },
+    children: [],
+    over: { contentDocument: doc(el({ tag: 'html', attrs: {}, children: [el({ tag: 'body', attrs: {}, children: [inner] })] })) },
+  });
+  const deep = el({ tag: 'b', attrs: {}, children: [text('Deep')] });
+  const host = el({
+    tag: 'x-cart',
+    attrs: {},
+    children: [],
+    over: { shadowRoots: [node(11, { children: [el({ tag: 'div', attrs: {}, children: [el({ tag: 'i' }), deep] })] })] },
+  });
+  const card = el({
+    tag: 'div',
+    attrs: { class: 'card', id: 'cart' },
+    children: [
+      el({
+        tag: 'p',
+        attrs: { class: 'line' },
+        children: [
+          text('Two items.'),
+          el({ tag: 'script', attrs: {}, children: [text('ignored()')] }),
+          el({ tag: 'style', attrs: {}, children: [text('.x{}')] }),
+        ],
+      }),
+      pay,
+      keep,
+    ],
+  });
+  const odd = el({ tag: 'div', attrs: { id: 'has space' }, children: [el({ tag: 'em', attrs: {}, children: [text('odd')] })] });
+  const root = doc(
+    node(10),
+    el({
+      tag: 'html',
+      attrs: {},
+      children: [
+        el({ tag: 'head' }),
+        el({ tag: 'body', attrs: {}, children: [el({ tag: 'h1', attrs: { id: 'title' } }), card, list, frame, host, odd] }),
+      ],
+    }),
+  );
   return { root, pay, keep, third, before, inner, deep, card, odd };
 }
 
@@ -85,7 +130,7 @@ test('a frame carries its document and a shadow host its roots, so the chain run
 
 test('the tree holds no more nodes than its budget, says when it is full, and a loop in what it was sent ends', () => {
   const root = doc();
-  const many = Array.from({ length: 50 }, () => el('span'));
+  const many = Array.from({ length: 50 }, () => el({ tag: 'span' }));
   const tree = new Tree(10);
   tree.document(bare(root));
   assert.equal(tree.full, false);
@@ -95,7 +140,7 @@ test('the tree holds no more nodes than its budget, says when it is full, and a 
   assert.equal(tree.chainTo(many[8]!.nodeId)!.length, 2);
   assert.equal(tree.chainTo(many[9]!.nodeId), null);
   // Full: what comes after is not taken, nor kept hold of.
-  const late = el('b');
+  const late = el({ tag: 'b' });
   tree.children(many[0]!.nodeId, [late]);
   assert.equal(tree.chainTo(late.nodeId), null);
   assert.deepEqual(many[0]!.children, []);
@@ -113,14 +158,14 @@ test('the tree holds no more nodes than its budget, says when it is full, and a 
   const deep = new Tree(200_000);
   deep.document(top);
   for (let i = 0; i < 100_000; i++) {
-    const next = el('div');
+    const next = el({ tag: 'div' });
     deep.children(last.nodeId, [next]);
     last = next;
   }
   assert.equal(deep.chainTo(last.nodeId)!.length, 100_001);
 
   // A node sent as its own ancestor: no chain, and no endless walk.
-  const a = el('div');
+  const a = el({ tag: 'div' });
   const loop = new Tree(100);
   loop.document(bare(root));
   loop.children(root.nodeId, [a]);
@@ -209,7 +254,7 @@ test('a box is its quad in picture pixels, cut to the picture; one outside it is
 });
 
 test('only the listed styles are read, and margin and padding are made of their four sides', () => {
-  const side = (name: string, t: string, r: string, b: string, l: string) => [
+  const side = ({ name, t, r, b, l }: { name: string; t: string; r: string; b: string; l: string }) => [
     { name: `${name}-top`, value: t },
     { name: `${name}-right`, value: r },
     { name: `${name}-bottom`, value: b },
@@ -220,11 +265,11 @@ test('only the listed styles are read, and margin and padding are made of their 
     { name: 'cursor', value: 'pointer' },
     { name: 'background-image', value: 'url(https://example.com/x.png)' },
     { name: 'display', value: 'block' },
-    ...side('margin', '0px', '0px', '0px', '0px'),
-    ...side('padding', '8px', '14px', '8px', '14px'),
+    ...side({ name: 'margin', t: '0px', r: '0px', b: '0px', l: '0px' }),
+    ...side({ name: 'padding', t: '8px', r: '14px', b: '8px', l: '14px' }),
   ]);
   assert.deepEqual(out, { color: 'rgb(255, 255, 255)', display: 'block', margin: '0px', padding: '8px 14px' });
-  assert.equal(stylesOf(side('margin', '1px', '2px', '3px', '2px')).margin, '1px 2px 3px');
-  assert.equal(stylesOf(side('margin', '1px', '2px', '3px', '4px')).margin, '1px 2px 3px 4px');
-  assert.deepEqual(stylesOf(side('margin', '1px', '2px', '3px', '').slice(0, 3)), {});
+  assert.equal(stylesOf(side({ name: 'margin', t: '1px', r: '2px', b: '3px', l: '2px' })).margin, '1px 2px 3px');
+  assert.equal(stylesOf(side({ name: 'margin', t: '1px', r: '2px', b: '3px', l: '4px' })).margin, '1px 2px 3px 4px');
+  assert.deepEqual(stylesOf(side({ name: 'margin', t: '1px', r: '2px', b: '3px', l: '' }).slice(0, 3)), {});
 });

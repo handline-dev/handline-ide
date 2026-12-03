@@ -75,14 +75,21 @@ export function hello(d: CoreHost, c: Conn, p: Record<string, unknown>): unknown
 }
 
 /** The methods that belong to no area; refused as unsupported when it is none of them. */
-export function coreCall(
-  d: CoreHost,
-  c: Conn,
-  method: string,
-  p: Record<string, unknown>,
-  ok: (said: string, extra?: object) => object,
-  agent: () => Session,
-): unknown {
+export function coreCall({
+  d,
+  c,
+  method,
+  p,
+  ok,
+  agent,
+}: {
+  d: CoreHost;
+  c: Conn;
+  method: string;
+  p: Record<string, unknown>;
+  ok: (said: string, extra?: object) => object;
+  agent: () => Session;
+}): unknown {
   switch (method as MethodName) {
     case 'whoami':
       return {
@@ -94,16 +101,16 @@ export function coreCall(
       };
     case 'daemon.status': {
       const missing = missingTools(d);
-      return statusReply(
-        d.sessions,
-        d.inbox.unread(),
-        d.iso(),
-        d.admin.machineNeeds,
-        d.admin.keepAwake(),
-        d.admin.paused,
-        withInstall(d, missing),
-        withInstall(d, d.admin.vendors),
-      );
+      return statusReply({
+        sessions: d.sessions,
+        unread: d.inbox.unread(),
+        startedAt: d.iso(),
+        needs: d.admin.machineNeeds,
+        keepAwake: d.admin.keepAwake(),
+        paused: d.admin.paused,
+        missing: withInstall(d, missing),
+        vendors: withInstall(d, d.admin.vendors),
+      });
     }
     case 'load.get':
       return loadReply(d.sessions, d.iso(), p);
@@ -138,7 +145,7 @@ export function coreCall(
       };
       const nodes: Record<string, unknown>[] = [mine, ...d.admin.lentNodes(at)];
       const manual = d.admin.settings().values.agent_placement === 'manual';
-      const agents = placementAgents(d, nodes, own.id, manual);
+      const agents = placementAgents({ d, nodes, ownId: own.id, manual });
       return {
         master: { id: own.id, number: 1 },
         nodes,
@@ -164,7 +171,7 @@ export function coreCall(
     case 'tools.install':
       return installTool(d, p);
     case 'device.pair':
-      return d.pairing.pair(ok, p.host, d.admin.addresses().network_addresses ?? null, p.ttl_s);
+      return d.pairing.pair({ accepted: ok, host: p.host, chosen: d.admin.addresses().network_addresses ?? null, ttl: p.ttl_s });
     case 'device.redeem': {
       const { token, device, pairing } = d.pairing.redeem(p, c.door, d.iso());
       d.admin.join(device);
@@ -172,7 +179,7 @@ export function coreCall(
       return ok('Paired.', { token, device: device.id });
     }
     default:
-      throw refused('unsupported', `the fake daemon does not serve ${method}`);
+      throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
   }
 }
 
@@ -191,7 +198,7 @@ const INSTALL_FX = {
 };
 
 /** tools.install: a window that prints the tool's fix and runs until `endInstall` ends it; a running one is answered again. */
-function placementAgents(d: CoreHost, nodes: Record<string, unknown>[], ownId: string, manual: boolean) {
+function placementAgents({ d, nodes, ownId, manual }: { d: CoreHost; nodes: Record<string, unknown>[]; ownId: string; manual: boolean }) {
   const nameOf = (id: string) => String(nodes.find((n) => n.id === id)?.name ?? id);
   const lackOn = (node: Record<string, unknown>, key: string) =>
     ((node.lacks ?? []) as { agent: string; why: string }[]).find((l) => l.agent === key)?.why;

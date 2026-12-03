@@ -59,18 +59,23 @@ export async function seedConformance(daemon: FakeDaemon): Promise<void> {
   }
   const at = new Date().toISOString();
   const clock = { length_s: 3600, default: false, start: at, end: at, overdue_since: null, told: 0, left_s: null };
-  const task = (id: number, to: string, state: string, more: object = {}) =>
+  const task = ({ id, to, state, more = {} }: { id: number; to: string; state: string; more?: object }) =>
     daemon.tasks.seed({ id, from: 'handline.architect', to, title: `task ${id}`, state, clock, ...more });
-  task(9011, 't.blocked', 'doing');
-  task(9012, 't.blocked', 'queued', {
-    blockers: [{ task: 9011, reason: 'needs it' }],
-    block_reason: 'waiting on its blocker',
-    clock: { ...clock, default: true, start: null, end: null },
+  task({ id: 9011, to: 't.blocked', state: 'doing' });
+  task({
+    id: 9012,
+    to: 't.blocked',
+    state: 'queued',
+    more: {
+      blockers: [{ task: 9011, reason: 'needs it' }],
+      block_reason: 'waiting on its blocker',
+      clock: { ...clock, default: true, start: null, end: null },
+    },
   });
-  task(9021, 't.timed', 'doing');
-  task(9031, 't.overdue', 'doing', { clock: { ...clock, overdue_since: at, told: 1 } });
-  task(9041, 't.done', 'done', { done: at });
-  task(9051, 't.paused', 'doing', { clock: { ...clock, start: null, end: null, left_s: 1200 } });
+  task({ id: 9021, to: 't.timed', state: 'doing' });
+  task({ id: 9031, to: 't.overdue', state: 'doing', more: { clock: { ...clock, overdue_since: at, told: 1 } } });
+  task({ id: 9041, to: 't.done', state: 'done', more: { done: at } });
+  task({ id: 9051, to: 't.paused', state: 'doing', more: { clock: { ...clock, start: null, end: null, left_s: 1200 } } });
   const client = new DaemonClient({
     client: 'conformance-seed',
     connect: async () => {

@@ -164,7 +164,7 @@ export function detail(s: Session, tasks: TaskCounter, wsMode: 'terminal' | 'cha
 
 /** accounts.list for a daemon given account names (each with the agents whose fixture names it); refused as unsupported without them. */
 export function accountsReply(names: string[] | null, sessions: Session[]) {
-  if (!names) throw refused('unsupported', 'the fake daemon does not serve accounts.list');
+  if (!names) throw refused({ gate: 'unsupported', reason: 'the fake daemon does not serve accounts.list' });
   const accounts = names.map((name) => ({
     name,
     label: name,
@@ -179,16 +179,25 @@ export function accountsReply(names: string[] | null, sessions: Session[]) {
   return { accounts };
 }
 
-export function statusReply(
-  sessions: Map<string, Session>,
-  unread: number,
-  startedAt: Timestamp,
-  needs: readonly MachineNeed[] = [],
+export function statusReply({
+  sessions,
+  unread,
+  startedAt,
+  needs = [],
   keepAwake = 'off',
-  paused: object | null = null,
-  missing: readonly { tool: string; fix: string }[] = [],
-  vendors: readonly { vendor: string; binary: string; installed: boolean; fix: string }[] = [],
-) {
+  paused = null,
+  missing = [],
+  vendors = [],
+}: {
+  sessions: Map<string, Session>;
+  unread: number;
+  startedAt: Timestamp;
+  needs?: readonly MachineNeed[];
+  keepAwake?: string;
+  paused?: object | null;
+  missing?: readonly { tool: string; fix: string }[];
+  vendors?: readonly { vendor: string; binary: string; installed: boolean; fix: string }[];
+}) {
   const by_state: Record<string, number> = {};
   for (const s of sessions.values()) by_state[s.state] = (by_state[s.state] ?? 0) + 1;
   // the sleep lock is held under on, and under working while an agent runs; the fake has held it since it started
@@ -239,7 +248,7 @@ export function loadReply(sessions: Map<string, Session>, at: Timestamp, p: Load
   )
     throw badRequest('minutes is a whole number from 0 to 10080', 'minutes');
   if (p.agent !== undefined && p.agent !== null && typeof p.agent !== 'string') throw badRequest('agent is a string', 'agent');
-  const proc = (pid: number, agent: string | null, command: string, cpu: number, rss: number) => ({
+  const proc = ({ pid, agent, command, cpu, rss }: { pid: number; agent: string | null; command: string; cpu: number; rss: number }) => ({
     pid,
     ppid: agent ? 1 : 0,
     agent,
@@ -258,8 +267,8 @@ export function loadReply(sessions: Map<string, Session>, at: Timestamp, p: Load
     if (typeof p.agent === 'string' && p.agent !== name) continue;
     const cpu = s.state === 'running' ? 95 : 0.5;
     const rows = [
-      proc(pid++, name, 'claude', cpu, 400 * 2 ** 20),
-      proc(pid++, name, 'pnpm test', s.state === 'running' ? 180 : 0, 200 * 2 ** 20),
+      proc({ pid: pid++, agent: name, command: 'claude', cpu, rss: 400 * 2 ** 20 }),
+      proc({ pid: pid++, agent: name, command: 'pnpm test', cpu: s.state === 'running' ? 180 : 0, rss: 200 * 2 ** 20 }),
     ];
     processes.push(...rows);
     agents.push({
@@ -279,10 +288,10 @@ export function loadReply(sessions: Map<string, Session>, at: Timestamp, p: Load
     top: rows,
   });
   const handline = part([
-    proc(400, null, 'handlined', 90, 150 * 2 ** 20),
-    proc(401, null, 'Handline Helper (Renderer)', 40, 250 * 2 ** 20),
+    proc({ pid: 400, agent: null, command: 'handlined', cpu: 90, rss: 150 * 2 ** 20 }),
+    proc({ pid: 401, agent: null, command: 'Handline Helper (Renderer)', cpu: 40, rss: 250 * 2 ** 20 }),
   ]);
-  const other = part([proc(500, null, 'WindowServer', 12, 300 * 2 ** 20)]);
+  const other = part([proc({ pid: 500, agent: null, command: 'WindowServer', cpu: 12, rss: 300 * 2 ** 20 })]);
   const all = [...agents, handline, other];
   return {
     at,

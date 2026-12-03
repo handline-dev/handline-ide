@@ -53,7 +53,17 @@ const roomFor = (g: Geometry, at: number) => Math.max(0, Math.ceil(at + g.view -
 const end = (g: Geometry) => Math.max(0, g.lines - g.view);
 
 /** One step: the state and the event give the next state and where the view goes. */
-export function chatScroll(state: ScrollState, event: ScrollEvent, g: Geometry, entry: ChatEntry): ScrollAnswer {
+export function chatScroll({
+  state,
+  event,
+  g,
+  entry,
+}: {
+  state: ScrollState;
+  event: ScrollEvent;
+  g: Geometry;
+  entry: ChatEntry;
+}): ScrollAnswer {
   // The room is a function of the geometry alone, whatever the mode: the last send can always be scrolled to the top (phone entry only).
   const room = entry === 'lastSent' && g.sent !== null ? roomFor(g, g.sent) : 0;
   const stay = (s: ScrollState): ScrollAnswer => ({ state: s, to: null, smooth: false, room });

@@ -57,7 +57,7 @@ const nameOf = (k: string) => k.split('.').at(-1)!;
 const cards = (rows: ReturnType<typeof taskRuns>) => rows.filter((r): r is TaskCard => 'events' in r);
 
 test('task notices in a row are one card, and a line that draws nothing between them does not cut it', () => {
-  const rows = taskRuns([notice(1, 10), msg(2, { body: '' }), notice(3, 11)], A, 'human', nameOf);
+  const rows = taskRuns({ entries: [notice(1, 10), msg(2, { body: '' }), notice(3, 11)], agent: A, me: 'human', nameOf });
   assert.equal(rows.length, 2);
   assert.deepEqual(
     cards(rows)[0].events.map((e) => [e.id, e.detail]),
@@ -73,7 +73,7 @@ test('a line that draws something ends the card; a task comment is its task row'
     text: '',
     task_comment: { task: 10, comment: 1, who: 'human', kind: 'note', text: '\nlooks good\nmore' },
   } as Partial<TranscriptItem>);
-  const rows = taskRuns([notice(1, 10), msg(2, { body: 'next' }), comment], A, 'human', nameOf);
+  const rows = taskRuns({ entries: [notice(1, 10), msg(2, { body: 'next' }), comment], agent: A, me: 'human', nameOf });
   assert.equal(rows.length, 3);
   assert.equal(cards(rows)[1].events[0].detail, 'You: looks good');
 });
@@ -83,7 +83,7 @@ test('a task change heard live goes in by its time, and one its notice already s
     { key: 'l1', kind: 'handoff', id: 'T10', title: '', detail: '', at: at(2), to: 'handline.lander' },
     { key: 'l2', kind: 'done', id: 'T12', title: '', detail: '', at: at(4) },
   ];
-  const rows = taskRuns([notice(1, 10), msg(3, { body: 'next' })], A, 'human', nameOf, live);
+  const rows = taskRuns({ entries: [notice(1, 10), msg(3, { body: 'next' })], agent: A, me: 'human', nameOf, live });
   assert.deepEqual(
     rows.map((r) => ('events' in r ? r.events.map((e) => e.key) : r.kind)),
     [['1:10'], 'message', ['l2']],
@@ -108,12 +108,12 @@ test('a message typed on a schedule is drawn, by its own words', () => {
   assert.equal(scheduledText('[scheduled] look'), '[scheduled] look');
   assert.equal(drawsNothing(msg(2, { from: 'schedule', to: A, body: '[schedule 0 9 * * *] ' })), true);
   // it stands between two task cards as a line of its own
-  const rows = taskRuns(
-    [notice(1, 10), msg(2, { from: 'schedule', to: A, body: '[schedule 0 9 * * *] look' }), notice(3, 11)],
-    A,
-    'human',
+  const rows = taskRuns({
+    entries: [notice(1, 10), msg(2, { from: 'schedule', to: A, body: '[schedule 0 9 * * *] look' }), notice(3, 11)],
+    agent: A,
+    me: 'human',
     nameOf,
-  );
+  });
   assert.deepEqual(
     rows.map((r) => ('events' in r ? 'card' : r.kind)),
     ['card', 'message', 'card'],
@@ -141,7 +141,7 @@ test('each task shows once, in the first card it came up in, with all its change
 
 test('the rows known before a render are those up to the last line drawn; a line folded into an earlier card counts from there', () => {
   const entries = [msg(1, {}), notice(2, 10), msg(3, {}), notice(4, 10)];
-  const rows = onePerTask(taskRuns(entries, A, 'human', nameOf));
+  const rows = onePerTask(taskRuns({ entries, agent: A, me: 'human', nameOf }));
   assert.equal(knownUpTo(rows, entries, 'message:1'), 0);
   assert.equal(knownUpTo(rows, entries, 'message:3'), 2);
   assert.equal(knownUpTo(rows, entries, 'message:4'), 1); // the second notice joined the first card
@@ -154,11 +154,11 @@ test('a task given to the agent mid-turn splits the steps; its own comment stays
   const kinds = (rows: object[]) => rows.map((r) => ('events' in r ? 'card' : 'record'));
   const quiet = () => false;
   const given = onePerTask<object>([rec(1), { id: 'a', events: [ev('T1', '1', 'start')] }, rec(2)]);
-  assert.deepEqual(kinds(joinRuns(given, quiet, foldsInRun)), ['record', 'card', 'record']);
+  assert.deepEqual(kinds(joinRuns({ rows: given, quiet, inside: foldsInRun })), ['record', 'card', 'record']);
   const own = onePerTask<object>([rec(1), { id: 'a', events: [ev('T1', '1', 'comment')] }, rec(2)]);
-  assert.deepEqual(kinds(joinRuns(own, quiet, foldsInRun)), ['record']);
+  assert.deepEqual(kinds(joinRuns({ rows: own, quiet, inside: foldsInRun })), ['record']);
   const said = onePerTask<object>([rec(1), { id: 'a', events: [{ ...ev('T1', '1', 'comment'), said: 'hi' }] }, rec(2)]);
-  assert.deepEqual(kinds(joinRuns(said, quiet, foldsInRun)), ['record', 'card', 'record']);
+  assert.deepEqual(kinds(joinRuns({ rows: said, quiet, inside: foldsInRun })), ['record', 'card', 'record']);
   const later = onePerTask<object>([
     rec(1),
     { id: 'a', events: [ev('T1', '1', 'comment')] },
@@ -166,7 +166,7 @@ test('a task given to the agent mid-turn splits the steps; its own comment stays
     { id: 'b', events: [ev('T1', '2', 'start')] },
     rec(3),
   ]);
-  assert.deepEqual(kinds(joinRuns(later, quiet, foldsInRun)), ['record', 'card', 'record']);
+  assert.deepEqual(kinds(joinRuns({ rows: later, quiet, inside: foldsInRun })), ['record', 'card', 'record']);
 });
 
 test("the agent's say about a task it opened is a line of that task's card; a reply on a task stays talk", () => {
@@ -179,7 +179,7 @@ test("the agent's say about a task it opened is a line of that task's card; a re
       parent,
       tasks: [{ id: 10, title: 't10' }] as ChatMessage['tasks'],
     });
-  const rows = taskRuns([notice(1, 10), say(2, null), say(3, 1)], A, 'human', nameOf);
+  const rows = taskRuns({ entries: [notice(1, 10), say(2, null), say(3, 1)], agent: A, me: 'human', nameOf });
   assert.deepEqual(
     cards(rows).map((c) => c.events.map((e) => [e.id, e.kind])),
     [

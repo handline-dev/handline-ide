@@ -115,7 +115,7 @@ export function useAiTools() {
   const adopt = useWrite('account.adopt');
   const add = useWrite('account.add');
   const login = useWrite('account.login');
-  const rows = aiRows(status.data?.vendors ?? [], found.data ?? [], accounts.data?.accounts ?? []);
+  const rows = aiRows({ vendors: status.data?.vendors ?? [], found: found.data ?? [], accounts: accounts.data?.accounts ?? [] });
   // An account made here before its login failed, until the list shows it: a retry logs it in instead of making another.
   const made = useRef<Record<string, string>>({});
   const busy = adopt.isPending || add.isPending || login.isPending;

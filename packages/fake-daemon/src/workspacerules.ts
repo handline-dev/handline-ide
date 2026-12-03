@@ -49,9 +49,9 @@ export class FakeRules {
 
   owns = (method: string): boolean => method === 'workspace.rules' || method === 'workspace.rule.set';
 
-  call(method: string, p: Record<string, unknown>, ok: Ok, actor: Actor): unknown {
+  call({ method, p, ok, actor }: { method: string; p: Record<string, unknown>; ok: Ok; actor: Actor }): unknown {
     const ws = this.workspace(p.workspace);
-    if (method !== 'workspace.rules') return this.set(ws, p, ok, actor);
+    if (method !== 'workspace.rules') return this.set({ ws, p, ok, actor });
     const rules = this.inForce(ws);
     return ws === MACHINE ? { rules } : { rules, text_bytes: this.textBytes.get(ws) ?? 0, limit_bytes: TEXT_LIMIT };
   }
@@ -75,7 +75,7 @@ export class FakeRules {
     });
   }
 
-  private set(ws: string, p: Record<string, unknown>, ok: Ok, actor: Actor) {
+  private set({ ws, p, ok, actor }: { ws: string; p: Record<string, unknown>; ok: Ok; actor: Actor }) {
     if (!isKey(p.key)) throw invalidParams(`key is one of ${Object.keys(KINDS).join(', ')}`, 'key');
     const key = p.key;
     if (p.value === null) {

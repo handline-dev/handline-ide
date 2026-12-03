@@ -62,7 +62,7 @@ function townOf(city: City, cars: number, live: Live): Town {
   const room: CityRoom = { ...built, eyes: [0, built.w] };
   const { meta } = metaOf(room.blocks);
   const solid = footprints(room.blocks);
-  const floor = floorOf(room.w, room.d, solid, WALK.grid);
+  const floor = floorOf({ w: room.w, d: room.d, solid, ...WALK.grid });
   const { w, h, lift } = viewOf(room);
   // A doorway's spot is in the building's front, so the founder walks to the nearest it can stand on.
   const doors = room.doors.map((d) => ({
@@ -87,7 +87,7 @@ function townOf(city: City, cars: number, live: Live): Town {
       doors,
       stops: room.stops,
       boxes: boxesOf(tagged, view.toPixel),
-      shape: shapeOf(view.toPixel, room.w, room.d, highest),
+      shape: shapeOf({ toPixel: view.toPixel, w: room.w, d: room.d, highest }),
     };
     last = { eye, drawn };
     return drawn;
@@ -103,7 +103,7 @@ export const highestOf = (toPixel: View['toPixel'], blocks: readonly Block[]) =>
 
 /** What a city `w` by `d` metres takes of the picture: from its back edge, or the `highest` top of what stands higher than that, to its
  *  front edge; and its left and right edges at a height, each a line from its back corner to its front one. */
-export function shapeOf(toPixel: View['toPixel'], w: number, d: number, highest: number): Shape {
+export function shapeOf({ toPixel, w, d, highest }: { toPixel: View['toPixel']; w: number; d: number; highest: number }): Shape {
   const [bl, br, fl, fr] = [toPixel(0, 0, 0), toPixel(w, 0, 0), toPixel(0, 0, d), toPixel(w, 0, d)];
   const along = (back: Pair, front: Pair, y: number) =>
     front[1] === back[1] ? back[0] : back[0] + ((front[0] - back[0]) * (y - back[1])) / (front[1] - back[1]);

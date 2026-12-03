@@ -41,7 +41,7 @@ test('the numbers count this workspace only: landed in the last 7 days, blocked 
     ],
   } as Stats;
   const needs = [{ task: 1 }, { task: 5 }] as PendingRequest[];
-  const n = numbersOf([agent('a', 'working')], open, closed, stats, needs, now);
+  const n = numbersOf({ agents: [agent('a', 'working')], open, closed, stats, needs, now });
   expect([n.landed, n.onYou, n.onTask, n.wait, n.week]).toEqual([1, 2, 1, 1080, 12.4]);
   expect([span(45), span(1080), span(7200)]).toEqual(['45s', '18m', '2h']);
 });

@@ -77,7 +77,7 @@ export function Composer({
   useEffect(() => {
     if (focusOn) box.current?.focus();
   }, [focusOn]);
-  const suggest = useSuggest(draft, setDraft, commands, mentionFirst, agent);
+  const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, home: agent });
   const word = useNameOf()(agent);
   // A command keeps its `!` in the draft, first, whatever came before it; the box shows it as the chip.
   const bash = draft.startsWith('!');

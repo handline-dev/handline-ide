@@ -9,7 +9,11 @@ import { rmBundle } from '#src/swap.ts';
 export const STALL_MS = 60_000;
 
 /** Saves `url` into `dir`, calling `progress` with 0 to 1 as it arrives; returns the file. Rejects on a status that is not 200. */
-export async function downloadTo(dir: string, url: string, progress: (fraction: number) => void, stallMs = STALL_MS): Promise<string> {
+export async function downloadTo(
+  dir: string,
+  url: string,
+  { progress, stallMs = STALL_MS }: { progress: (fraction: number) => void; stallMs?: number },
+): Promise<string> {
   const abort = new AbortController();
   let timer = setTimeout(() => abort.abort(), stallMs);
   const alive = () => {

@@ -41,7 +41,7 @@ export class ScriptCore {
     this.proposals = new FakeProposals(host);
   }
 
-  record(s: Session, kind: 'text' | 'key', value: string, actor: string) {
+  record({ s, kind, value, actor }: { s: Session; kind: 'text' | 'key'; value: string; actor: string }) {
     s.received.push({ kind, value, actor });
   }
 
@@ -102,7 +102,7 @@ export class ScriptCore {
   holderChanged(s: Session): void {
     this.pushTerminal(s, 'holder', (seq) => ({ terminal: tid(s), seq, holders: [s.holder] }));
   }
-  control(s: Session, actor: Actor, kind: string, text: string) {
+  control({ s, actor, kind, text }: { s: Session; actor: Actor; kind: string; text: string }) {
     const entry = this.timeline.record(s.fx.name, { at: this.host.iso(), kind, actor, text });
     this.host.emit('agents', 'agent.control', { agent: s.fx.name, actor, data: { ...entry } });
   }
@@ -196,7 +196,7 @@ export class ScriptCore {
   }
 
   pressKey(s: Session, key: string, actor: Actor) {
-    this.record(s, 'key', key, actor.name);
+    this.record({ s, kind: 'key', value: key, actor: actor.name });
     if (key === 'esc' || key === 'ctrl-c') this.interruptTurn(s, actor);
     else if (key === 'enter') {
       if (s.buffer) this.submit(s, actor);
@@ -210,9 +210,14 @@ export class ScriptCore {
    * agent and its seats are gone. */
   retire(s: Session, actor: Actor, worktree?: string) {
     const name = s.fx.name;
-    if (s.open) throw refused('state', `${name} has a session running. Close it first: an agent is not retired under a running session.`);
+    if (s.open)
+      throw refused({
+        gate: 'state',
+        reason: `${name} has a session running. Close it first: an agent is not retired under a running session.`,
+      });
     const held = this.held.get(name);
-    if (held && !worktree) throw refused('dirty', `${name} has work in its worktree.`, undefined, { worktrees: held });
+    if (held && !worktree)
+      throw refused({ gate: 'dirty', reason: `${name} has work in its worktree.`, hint: undefined, data: { worktrees: held } });
     // Its seats (temps lent from it) go with it.
     const seats = [...this.sessions].filter(([, t]) => t.fx.view?.hired_from === name).map(([k]) => k);
     for (const key of [name, ...seats]) {
@@ -228,8 +233,8 @@ export class ScriptCore {
 
   /** The daemon's own typing: refused while a person holds the terminal, marked in the stream otherwise. */
   daemonTypes(s: Session, text: string): void {
-    if (s.holder.kind !== 'daemon') throw refused('input_holder', `${s.holder.name} holds the input`);
-    this.record(s, 'text', text, 'daemon');
+    if (s.holder.kind !== 'daemon') throw refused({ gate: 'input_holder', reason: `${s.holder.name} holds the input` });
+    this.record({ s, kind: 'text', value: text, actor: 'daemon' });
     this.edit(s, () => {
       s.lines.push(`> ${text}`);
     });
@@ -246,14 +251,15 @@ export class ScriptCore {
 
   /** The gates every typing method passes: a session to type at, and nobody else holding the input. */
   gate(s: Session, c: Who) {
-    if (!s.open) throw refused('state', 'the agent has no open session');
-    if (s.holder.kind !== 'daemon' && s.holder.name !== c.caller.name) throw refused('input_holder', `${s.holder.name} holds the input`);
+    if (!s.open) throw refused({ gate: 'state', reason: 'the agent has no open session' });
+    if (s.holder.kind !== 'daemon' && s.holder.name !== c.caller.name)
+      throw refused({ gate: 'input_holder', reason: `${s.holder.name} holds the input` });
   }
 
   /** Opens a session; the new screen follows the old text, as a terminal's scrollback would. */
   startSession(s: Session, actor: Actor, { wake }: { wake: boolean }) {
-    if (s.open) throw refused('state', 'the session is already open');
-    if (wake && !s.sessionId) throw refused('state', 'there is no closed session to resume');
+    if (s.open) throw refused({ gate: 'state', reason: 'the session is already open' });
+    if (wake && !s.sessionId) throw refused({ gate: 'state', reason: 'there is no closed session to resume' });
     s.open = true;
     s.hasTerminal = !s.structured;
     s.sessionId ??= `s-${s.fx.name}-${++s.counter}`;
@@ -278,7 +284,7 @@ export class ScriptCore {
 
   stopSession(s: Session, mode: unknown, actor: Actor) {
     if (mode !== 'exit' && mode !== 'close' && mode !== 'kill') throw badRequest('mode must be exit, close or kill', 'mode');
-    if (!s.open) throw refused('state', 'the agent has no open session');
+    if (!s.open) throw refused({ gate: 'state', reason: 'the agent has no open session' });
     s.prompt = null;
     s.queue = [];
     s.open = false;

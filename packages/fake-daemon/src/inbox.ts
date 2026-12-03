@@ -33,7 +33,7 @@ export class FakeInbox {
   }
 
   /** One inbox method; `accepted` makes the reply of a write. */
-  call(method: string, p: Record<string, unknown>, who: string, accepted: (said: string) => unknown): unknown {
+  call({ method, p, accepted }: { method: string; p: Record<string, unknown>; accepted: (said: string) => unknown }): unknown {
     switch (method) {
       case 'inbox.list':
         return this.list(p);
@@ -43,7 +43,7 @@ export class FakeInbox {
         this.markRead(p);
         return accepted('Marked read.');
       default:
-        throw refused('unsupported', `the fake daemon does not serve ${method}`);
+        throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
     }
   }
 

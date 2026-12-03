@@ -16,7 +16,17 @@ const apart = (me: Spot, t: Pick<Near, 'at' | 'right'>) => Math.min(gap(me, t.at
 
 /** What the founder at `me` is beside now, among `things`, having been beside `was`. Two things can share a spot (a desk's side is the
  *  next desk's papers): the one clicked to walk there (`sought`) wins, else the one listed first. */
-export function nearOf(me: { at: Spot; moving: boolean } | null, things: Near[], was: Near | null, sought?: string | null): Near | null {
+export function nearOf({
+  me,
+  things,
+  was,
+  sought,
+}: {
+  me: { at: Spot; moving: boolean } | null;
+  things: Near[];
+  was: Near | null;
+  sought?: string | null;
+}): Near | null {
   if (!me) return null;
   const kept = was && things.find((t) => t.key === was.key);
   const stays = kept && apart(me.at, kept) <= LEFT ? kept : null;
@@ -33,7 +43,7 @@ export function nearOf(me: { at: Spot; moving: boolean } | null, things: Near[],
 }
 
 /** `right` when the founder at `me` is nearer it than `left` and it is free floor: the side of a desk it walks to for whoever sits there. */
-export function sideNearer(left: Spot, right: Spot, me: Spot | undefined, floor: Floor): Spot | null {
+export function sideNearer({ left, right, me, floor }: { left: Spot; right: Spot; me: Spot | undefined; floor: Floor }): Spot | null {
   return me && freeAt(floor, right) && gap(me, right) < gap(me, left) ? right : null;
 }
 
@@ -48,13 +58,19 @@ type Placed = { person: Person; at: Spot; right?: Spot };
 /** The things of an office drawn as `cast` to stand beside: each person at its desk and where it sits elsewhere (its chat), the papers on
  *  each desk (its tasks), the founder's desk (`desk`) and the team's board (`team`, its page); `people` the newest of them. `onto`: the
  *  square a walk to a spot stops on. */
-export function thingsOf(
-  cast: { desks: Placed[]; spots: Placed[]; papers: Placed[]; mine?: { seat: Spot }; board?: { at: Spot } },
-  people: Person[],
-  desk: { opens: string; title: string },
-  onto: (at: Spot) => Spot = (at) => at,
-  team?: { opens: string; title: string },
-): Near[] {
+export function thingsOf({
+  cast,
+  people,
+  desk,
+  onto = (at) => at,
+  team,
+}: {
+  cast: { desks: Placed[]; spots: Placed[]; papers: Placed[]; mine?: { seat: Spot }; board?: { at: Spot } };
+  people: Person[];
+  desk: { opens: string; title: string };
+  onto?: (at: Spot) => Spot;
+  team?: { opens: string; title: string };
+}): Near[] {
   const chat =
     (where: string) =>
     (s: Placed): Near => {

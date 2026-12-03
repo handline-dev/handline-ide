@@ -30,23 +30,26 @@ test('the app joins the machine that answers as the highest master', async () =>
     c: { node: 'n-c', number: 2 },
     d: null,
   });
-  const best = await highestMaster(['a', 'b', 'c', 'd'], open, undefined, 'web-pc');
+  const best = await highestMaster({ urls: ['a', 'b', 'c', 'd'], open, token: undefined, client: 'web-pc' });
   assert.deepEqual(best, { url: 'c', master: { node: 'n-c', number: 2 } });
 });
 
 test('at the same number the higher node id is master, as the daemon decides', async () => {
   const { open } = machines({ a: { node: 'n-b', number: 3 }, c: { node: 'n-a', number: 3 } });
-  assert.equal((await highestMaster(['a', 'c'], open, undefined, 'web-pc'))?.url, 'a');
+  assert.equal((await highestMaster({ urls: ['a', 'c'], open, token: undefined, client: 'web-pc' }))?.url, 'a');
 });
 
 test('a master below the one seen is passed over in the search', async () => {
   const { open } = machines({ a: { node: 'n-a', number: 1 }, b: { node: 'n-b', number: 2 } });
-  assert.equal(await highestMaster(['a', 'b'], open, undefined, 'web-pc', { node: 'n-c', number: 3 }), null);
+  assert.equal(
+    await highestMaster({ urls: ['a', 'b'], open, token: undefined, client: 'web-pc', floor: { node: 'n-c', number: 3 } }),
+    null,
+  );
 });
 
 test('no machine answering as master is null', async () => {
   const { open } = machines({ a: 'gone', b: null });
-  assert.equal(await highestMaster(['a', 'b'], open, undefined, 'web-pc'), null);
+  assert.equal(await highestMaster({ urls: ['a', 'b'], open, token: undefined, client: 'web-pc' }), null);
 });
 
 test('a master below the one seen is refused, and the next connect is tried', async () => {

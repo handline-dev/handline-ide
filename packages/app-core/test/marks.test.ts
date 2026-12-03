@@ -21,7 +21,7 @@ const gesture = (...ps: [number, number][]): MarksAction[] => [
   ...ps.slice(1, -1).map(([x, y]): MarksAction => ({ type: 'move', x, y })),
   { type: 'up', x: ps.at(-1)![0], y: ps.at(-1)![1] },
 ];
-const circle = (cx: number, cy: number, r: number, n = 24): [number, number][] =>
+const circle = ({ cx, cy, r, n = 24 }: { cx: number; cy: number; r: number; n?: number }): [number, number][] =>
   Array.from({ length: n + 1 }, (_, i) => [cx + r * Math.cos((2 * Math.PI * i) / n), cy + r * Math.sin((2 * Math.PI * i) / n)]);
 
 test('a tap pins a circle round the point, a drag draws a box, a loop marks an area', () => {
@@ -47,7 +47,7 @@ test('a tap pins a circle round the point, a drag draws a box, a loop marks an a
   );
   assert.deepEqual([box.kind, box.rect], ['box', { x: 40, y: 20, w: 160, h: 100 }]); // dragged up and left: still a normal rect
   const loop = classifyGesture(
-    circle(100, 100, 40).map(([x, y]) => ({ x, y })),
+    circle({ cx: 100, cy: 100, r: 40 }).map(([x, y]) => ({ x, y })),
     8,
     16,
   );

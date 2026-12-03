@@ -69,12 +69,15 @@ export type LeanBy = { skew: number; shift: number };
 /** A soft dark oval on the floor: its middle and its two half widths, in picture pixels. */
 export type Shadow = { cx: number; cy: number; rx: number; ry: number };
 
+/** How big a picture is drawn: see PixelView.draw. */
+export type DrawAt = { scale: number; ratio: number; lean: LeanBy; pad: number };
+
 export type PixelView = {
   /** The picture to show, at its own size, with `shadows` darkening it `shade` (0-1 a colour) times. */
   show: (source: HTMLCanvasElement, shadows?: readonly Shadow[], shade?: [number, number, number]) => void;
   /** Draws it `scale` times as big, leant by `lean`, on a canvas `ratio` canvas pixels to a layout pixel that reaches `pad` layout
    *  pixels past the picture each side, where its rows lean out. */
-  draw: (scale: number, ratio: number, lean: LeanBy, pad: number) => void;
+  draw: (at: DrawAt) => void;
   /** The moving screens on the picture, none when null; the next draw shows them. */
   lit: (lit: Lit | null) => void;
   /** Where in the atlas the frame each screen shows now starts (in `lit.screens` order); draws again as last drawn. */
@@ -139,7 +142,7 @@ export function pixelViewOf(canvas: HTMLCanvasElement): PixelView | null {
   let [w0, h0] = [0, 0];
   let screens: Lit['screens'] = [];
   let last: (() => void) | null = null;
-  const draw = (scale: number, ratio: number, lean: LeanBy, pad: number) => {
+  const draw = ({ scale, ratio, lean, pad }: DrawAt) => {
     const [w, h] = [Math.round((size[0] * scale + 2 * pad) * ratio), Math.round(size[1] * scale * ratio)];
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
     // The browser may grant less than asked.
@@ -169,8 +172,8 @@ export function pixelViewOf(canvas: HTMLCanvasElement): PixelView | null {
         );
       gl.uniform3f(where('shade'), ...shade);
     },
-    draw: (scale, ratio, lean, pad) => {
-      last = () => draw(scale, ratio, lean, pad);
+    draw: (at) => {
+      last = () => draw(at);
       last();
     },
     lit: (lit) => {

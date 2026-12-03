@@ -115,7 +115,7 @@ function FivePlot({ five, now }: { five: Mine; now: string }) {
         samples={five.five_trace}
         from={from}
         to={to}
-        marks={resetMarks(five.resets, '5h', from, to)}
+        marks={resetMarks({ resets: five.resets, window: '5h', from, to })}
         tall
       />
       <div className="relative mt-2 h-5 text-xs text-muted">
@@ -185,7 +185,7 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
               />
             ))}
             <path
-              d={o.trace?.length ? leftPath(o.trace, t0, t1, W, H) : path(o.past)}
+              d={o.trace?.length ? leftPath({ points: o.trace, from: t0, to: t1, w: W, h: H }) : path(o.past)}
               fill="none"
               stroke="var(--accent)"
               strokeWidth={2}

@@ -100,7 +100,7 @@ export function crowdOf(): Crowd {
     for (const key of moving) {
       const now = movers.get(key);
       const to = s.seats.get(key) ?? null;
-      const route = routeOf(s.floor, s.door, now ? standingAt(s.floor, now.at) : (was.seats.get(key) ?? null), to);
+      const route = routeOf({ floor: s.floor, door: s.door, from: now ? standingAt(s.floor, now.at) : (was.seats.get(key) ?? null), to });
       const row = rows.get(key) ?? rowsWere.get(key) ?? 0;
       const m = { at: route[0], path: route.slice(1), row, name: people.get(key)?.name ?? key, leaving: !to };
       next.set(key, { facing: 'down', walked: 0, ...now, ...m });

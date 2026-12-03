@@ -90,7 +90,15 @@ export class FakeWorkspaces {
     const seats = new Set([...this.host.sessions].filter(([, s]) => s.fx.view?.hired_from).map(([k]) => k));
     // A workspace being made is listed at once, as the daemon's row is written before its lead starts.
     const keys = [...this.host.sessions.keys(), ...this.unborn()];
-    return workspacesOf(keys, seats, this.names, this.folderOf(), this.added, (f) => this.plain.has(f), this.modes);
+    return workspacesOf({
+      agents: keys,
+      seats,
+      names: this.names,
+      folders: this.folderOf(),
+      added: this.added,
+      plain: (f) => this.plain.has(f),
+      modes: this.modes,
+    });
   }
 
   /** The segments still starting: one whose lead is registered is no longer, so its lead can go as any lead does. */
@@ -123,7 +131,7 @@ export class FakeWorkspaces {
   place(name: string, workspace: unknown, folder: unknown): { name: string; repo: Repo; git: boolean } {
     if (name.includes('.')) throw invalidParams('name is a plain name in its workspace, with no dot', 'name');
     const { seg, ws } = this.find(workspace);
-    if (!ws.folder) throw refused('state', `workspace ${ws.name} has no folder to work in yet`);
+    if (!ws.folder) throw refused({ gate: 'state', reason: `workspace ${ws.name} has no folder to work in yet` });
     const f = folder === undefined ? ws.folders[0] : ws.folders.find((x) => x.path === folder);
     if (!f) throw invalidParams(`folder is one of workspace ${ws.name}'s folders`, 'folder');
     return { name: `${seg}.${name}`, repo: this.repoAt(f.path), git: f.git };
@@ -149,7 +157,7 @@ export class FakeWorkspaces {
 
   private segments = () => new Set([...this.host.sessions.keys()].map(segment).concat(...this.unborn()));
 
-  call(method: string, p: Record<string, unknown>, ok: Ok, actor: Actor): unknown {
+  call({ method, p, ok, actor }: { method: string; p: Record<string, unknown>; ok: Ok; actor: Actor }): unknown {
     switch (method) {
       case 'workspaces.list':
         return { workspaces: this.list() };
@@ -174,7 +182,7 @@ export class FakeWorkspaces {
     if (typeof name !== 'string' || !NAME.test(name))
       throw invalidParams('name is lowercase letters, digits and -, 1 to 32 long, starting with a letter', 'name');
     const taken = this.list().some((w) => w.name === name) || this.segments().has(name) || PEOPLE.some((x) => x.handle === name);
-    if (name !== self && taken) throw refused('state', `${name} is already a workspace's or a person's name`);
+    if (name !== self && taken) throw refused({ gate: 'state', reason: `${name} is already a workspace's or a person's name` });
     return name;
   }
 
@@ -189,7 +197,10 @@ export class FakeWorkspaces {
   private busy(seg: string): void {
     const open = this.agentsOf(seg).filter((k) => this.host.sessions.get(k)!.open);
     if (open.length)
-      throw refused('state', `${open.join(', ')} ${open.length === 1 ? 'has a session' : 'have sessions'} running: close them first.`);
+      throw refused({
+        gate: 'state',
+        reason: `${open.join(', ')} ${open.length === 1 ? 'has a session' : 'have sessions'} running: close them first.`,
+      });
   }
 
   /** workspace.create: the checkout the folder is in, then agent.create's operation for its lead. Another workspace's folder fails it.
@@ -238,7 +249,7 @@ export class FakeWorkspaces {
       session: null,
     };
     const fails = other && `${repo.path} is the folder of workspace ${this.names.get(other) ?? other}`;
-    const id = this.host.work.launch('workspace.create', fx, repo.default_branch, repo, fails);
+    const id = this.host.work.launch({ kind: 'workspace.create', fx, base: repo.default_branch, repo, fails });
     // The daemon's workspaces table has the new row at once, and its watcher says so.
     if (!other) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
     return ok(`Creating workspace ${name}.`, { operation: id });
@@ -263,14 +274,15 @@ export class FakeWorkspaces {
     if (adding) {
       const { repos, recent } = this.host.admin.worktrees;
       if (!PLAIN_FOLDERS.includes(add) && ![...repos, ...recent].some((r) => r.path === add))
-        throw refused('state', `${add} is not a folder`);
+        throw refused({ gate: 'state', reason: `${add} is not a folder` });
       if (this.list().some((w) => w.key !== ws.key && w.folders.some((f) => f.path === add)))
-        throw refused('state', `${add} is another workspace's folder`);
+        throw refused({ gate: 'state', reason: `${add} is another workspace's folder` });
     }
     if (gone !== undefined) {
-      if (!paths.includes(gone)) throw refused('state', `${gone} is not a folder of this workspace`);
+      if (!paths.includes(gone)) throw refused({ gate: 'state', reason: `${gone} is not a folder of this workspace` });
       const busy = this.agentsOf(seg).filter((a) => this.folderFor(a) === gone);
-      if (busy.length) throw refused('state', `${busy.length} of its agents work in ${gone}: give them another folder first`);
+      if (busy.length)
+        throw refused({ gate: 'state', reason: `${busy.length} of its agents work in ${gone}: give them another folder first` });
     }
     const said: string[] = [];
     if (p.name !== undefined) said.push(name === ws.name ? `${name} is its name already.` : `${ws.name} is ${name} now.`);
@@ -305,7 +317,8 @@ export class FakeWorkspaces {
     this.busy(seg);
     const agents = this.agentsOf(seg);
     const held = agents.flatMap((a) => this.host.held.get(a) ?? []);
-    if (held.length && !p.worktree) throw refused('dirty', `${ws.name} has work in its worktrees.`, undefined, { worktrees: held });
+    if (held.length && !p.worktree)
+      throw refused({ gate: 'dirty', reason: `${ws.name} has work in its worktrees.`, hint: undefined, data: { worktrees: held } });
     for (const a of agents.sort((x, y) => Number(x === seg) - Number(y === seg))) {
       this.host.sessions.delete(a);
       this.host.held.delete(a);

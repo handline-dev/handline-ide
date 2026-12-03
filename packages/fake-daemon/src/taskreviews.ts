@@ -33,7 +33,7 @@ export class TaskReviews extends TaskPlans {
     const t = this.readyTask(p);
     const redo = t.review.redo + 1;
     this.change(t, { review: { ...t.review, ready: false, redo } });
-    const comment = this.comment({ task: t.id, text: p.note }, 'add', person); // no longer Ready, the founder's comment passes their turn back
+    const comment = this.comment({ p: { task: t.id, text: p.note }, op: 'add', person }); // no longer Ready, the founder's comment passes their turn back
     return { said: `T${t.id} sent back to ${t.to} (${redo}×)`, comment };
   }
 }

@@ -73,7 +73,7 @@ export function Connect({ children }: { children: ReactNode }) {
   const seen = useCallback(
     (st: { master: { id: string; number: number }; nodes: Node[] }) => {
       machines.seen(st);
-      rememberCluster(storage, url, st.master.id, machines.get().urls);
+      rememberCluster({ store: storage, url, master: st.master.id, doors: machines.get().urls });
       const doors = st.nodes.flatMap((n) => (n.door && doorUrl(n.door) ? [n.door] : []));
       if (doors.length) void shell()?.keepDoors?.(doors);
     },

@@ -264,18 +264,31 @@ export class FakeAccounts {
       throw new Failure('refused', `${r.name} is already logging in`, { reason: 'logging_in', gate: 'state' });
     const login_id = `login-${++this.loginSeq}`;
     this.logins.set(login_id, r);
-    this.setLogin(r, login_id, 'waiting');
+    this.setLogin({ r, login_id, state: 'waiting' });
     if (r.vendor === 'codex') {
       // The device flow: the person types the code at the page, and the CLI exits logged in; nothing comes back through the app.
       const end = () =>
-        this.rows.includes(r) && r.login?.login_id === login_id && r.login.state === 'waiting' && this.setLogin(r, login_id, 'done');
+        this.rows.includes(r) &&
+        r.login?.login_id === login_id &&
+        r.login.state === 'waiting' &&
+        this.setLogin({ r, login_id, state: 'done' });
       setTimeout(end, this.deviceLoginMs).unref();
       return accepted('Login started.', { login_id, state: 'waiting', url: 'https://auth.example/codex/device', device_code: DEVICE_CODE });
     }
     return accepted('Login started.', { login_id, state: 'waiting', url: `https://login.example/authorize?login=${login_id}` });
   }
 
-  private setLogin(r: Account, login_id: string, state: NonNullable<Account['login']>['state'], reason?: string): void {
+  private setLogin({
+    r,
+    login_id,
+    state,
+    reason,
+  }: {
+    r: Account;
+    login_id: string;
+    state: NonNullable<Account['login']>['state'];
+    reason?: string;
+  }): void {
     r.login = reason ? { login_id, state, reason } : { login_id, state };
     if (state === 'done') r.login_state = 'ok';
     this.emit(this.view(r));
@@ -292,15 +305,16 @@ export class FakeAccounts {
     if (typeof p.code !== 'string' || !p.code) throw invalidParams('a code is needed', 'code');
     if (r.login!.state !== 'waiting' || r.vendor === 'codex')
       throw new Failure('refused', 'the login is not waiting for a code', { reason: 'not_waiting', gate: 'state' });
-    this.setLogin(r, String(p.login_id), 'code_sent');
-    if (p.code === GOOD_LOGIN_CODE) this.setLogin(r, String(p.login_id), 'done');
-    else this.setLogin(r, String(p.login_id), 'failed', 'the code was not accepted');
+    this.setLogin({ r, login_id: String(p.login_id), state: 'code_sent' });
+    if (p.code === GOOD_LOGIN_CODE) this.setLogin({ r, login_id: String(p.login_id), state: 'done' });
+    else this.setLogin({ r, login_id: String(p.login_id), state: 'failed', reason: 'the code was not accepted' });
   }
 
   /** Idempotent: a login that has ended stays as it ended. */
   private cancelLogin(p: Record<string, unknown>): void {
     const r = this.login(p.login_id);
-    if (r.login!.state === 'waiting' || r.login!.state === 'code_sent') this.setLogin(r, String(p.login_id), 'cancelled');
+    if (r.login!.state === 'waiting' || r.login!.state === 'code_sent')
+      this.setLogin({ r, login_id: String(p.login_id), state: 'cancelled' });
   }
 
   /** The sequence of `hl account remove`: refused while an agent is on the account; a dry run says so and changes nothing; else `confirm` is the name. */

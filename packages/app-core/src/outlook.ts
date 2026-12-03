@@ -77,12 +77,17 @@ const stopLeft = (ms: number): string => (ms < 60_000 ? 'under a minute' : span(
  *  always a warning, since the window resets only after it; it is red under 15 minutes or from 95% of the window used (`usedPct`, null
  *  with no reading). Null when the daemon gives none (the window lasts to its reset, is not in use, its reading is stale, or there is no
  *  5-hour window) and once the time has passed, when the gauge itself says what is left. */
-export function stopTime(
-  o: Pick<Outlook, 'by_account'> | undefined,
-  account: string,
-  usedPct: number | null,
-  now: number,
-): StopTime | null {
+export function stopTime({
+  o,
+  account,
+  usedPct,
+  now,
+}: {
+  o: Pick<Outlook, 'by_account'> | undefined;
+  account: string;
+  usedPct: number | null;
+  now: number;
+}): StopTime | null {
   const at = o?.by_account?.find((a) => a.account === account)?.five_runs_out_at;
   if (!at) return null;
   const leftMs = Date.parse(at) - now;

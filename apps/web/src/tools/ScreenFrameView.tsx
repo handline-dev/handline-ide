@@ -26,7 +26,9 @@ export function ScreenFrameView({
   const send = useScreenInput(agent, source);
   const at = (e: PointerEvent | WheelEvent, clamp = false) => {
     const r = e.currentTarget.getBoundingClientRect();
-    return frame ? toFrame(e.clientX - r.left, e.clientY - r.top, frame.width, frame.height, r.width, r.height, clamp) : null;
+    return frame
+      ? toFrame({ px: e.clientX - r.left, py: e.clientY - r.top, w: frame.width, h: frame.height, bw: r.width, bh: r.height, clamp })
+      : null;
   };
   function pointer(action: 'move' | 'down' | 'up', e: PointerEvent) {
     if (!holds) return;
@@ -42,7 +44,7 @@ export function ScreenFrameView({
     }
     send(mouseOf(action, p, e)); // a touch's down and up are a click
   }
-  const fit = frame && size ? fitOf(frame.width, frame.height, size.width, size.height) : { scale: 1, left: 0, top: 0 };
+  const fit = frame && size ? fitOf({ w: frame.width, h: frame.height, bw: size.width, bh: size.height }) : { scale: 1, left: 0, top: 0 };
   return (
     <div
       ref={box}

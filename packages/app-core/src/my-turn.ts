@@ -76,12 +76,17 @@ const at = (iso: string | null | undefined) => (Number.isFinite(ms(iso)) ? ms(is
 
 /** The open tasks given to the person that ask them something (the daemon's waiting on the founder) and no unread item already stands for;
  * one they only hold asks nothing. */
-function taskCards(
-  tasks: readonly Task[],
-  shown: ReadonlySet<number>,
-  me: string,
-  when: (task: number | null) => Pick<Card, 'priority' | 'due'>,
-): Card[] {
+function taskCards({
+  tasks,
+  shown,
+  me,
+  when,
+}: {
+  tasks: readonly Task[];
+  shown: ReadonlySet<number>;
+  me: string;
+  when: (task: number | null) => Pick<Card, 'priority' | 'due'>;
+}): Card[] {
   return tasks
     .filter((t) => !CLOSED.includes(t.state) && isPerson(t.to, me) && t.waiting?.on === 'founder' && !shown.has(t.id))
     .map((t) => ({
@@ -113,12 +118,17 @@ export const withoutTag = (text: string) =>
     .trim();
 
 /** An ask an agent raised by naming `@human` in a task comment: the founder's answer is a reply comment on that task, and the task stays open. */
-function commentAsk(
-  i: InboxItem,
-  base: Omit<Card, 'key' | 'kind' | 'title' | 'primary' | 'actions'>,
-  title: string,
-  open: readonly CardAction[],
-): Card {
+function commentAsk({
+  i,
+  base,
+  title,
+  open,
+}: {
+  i: InboxItem;
+  base: Omit<Card, 'key' | 'kind' | 'title' | 'primary' | 'actions'>;
+  title: string;
+  open: readonly CardAction[];
+}): Card {
   const answer = { type: 'answer', id: i.id } as const;
   const verbs: CardAction[] = base.review
     ? [{ type: 'reply', id: i.id, text: APPROVED, label: 'Approve' }, { type: 'change', id: i.id }, answer]
@@ -225,7 +235,7 @@ export function myTurn({ items, agents, tasks, titles, machine = [], me = '' }: 
         ],
       });
     } else if (i.kind === 'ask' && i.comment != null && i.task != null) {
-      cards.push(commentAsk(i, base, title, open));
+      cards.push(commentAsk({ i, base, title, open }));
     } else if (KINDS[i.kind]) {
       const decide = decisions(i, base.review);
       // A card the daemon raised after its own recovery failed: its fix is the first button.
@@ -279,7 +289,7 @@ export function myTurn({ items, agents, tasks, titles, machine = [], me = '' }: 
 
   cards.push(...machineCards(machine));
 
-  cards.push(...taskCards(tasks, new Set(cards.flatMap((c) => (c.task == null ? [] : [c.task]))), me, when));
+  cards.push(...taskCards({ tasks, shown: new Set(cards.flatMap((c) => (c.task == null ? [] : [c.task]))), me, when }));
 
   // Until the founder's tasks are migrated, a task with an open `@human` ask is shown once: by the ask, not by its task or decision card.
   const asked = new Set(cards.flatMap((c) => (c.comment != null && c.task != null ? [c.task] : [])));

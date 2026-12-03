@@ -4,7 +4,7 @@ import { invalidParams } from '#src/errors.ts';
 
 type Fields = Task & { body: string; evidence?: string | null; blockers: { task: number }[]; estimate?: number | null };
 
-export function changes(t: Fields, patch: Partial<Fields>, at: string, by: string): HistoryRow[] {
+export function changes({ t, patch, at, by }: { t: Fields; patch: Partial<Fields>; at: string; by: string }): HistoryRow[] {
   const rows: HistoryRow[] = [];
   const log = (field: HistoryRow['field'], was: unknown, now: unknown) => {
     if (String(was ?? '') !== String(now ?? '')) rows.push({ at, by, field, was: String(was ?? ''), now: String(now ?? '') });

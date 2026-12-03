@@ -27,38 +27,41 @@ export function sizeOf(name: string): [number, number, number] {
 }
 
 /** Model `name` with its left, bottom, back corner at `at`, `s` metres to its unit. */
-function model(
-  put: Put,
-  name: string,
-  at: [number, number, number],
-  s: number,
-  { solid, part = `${name}:${at.map((v) => v.toFixed(2))}` }: { solid: boolean; part?: string },
-) {
+function model({
+  put,
+  name,
+  at,
+  s,
+  solid,
+  part = `${name}:${at.map((v) => v.toFixed(2))}`,
+}: {
+  put: Put;
+  name: string;
+  at: [number, number, number];
+  s: number;
+  solid: boolean;
+  part?: string;
+}) {
   const [w, h, d] = sizeOf(name);
   const [x, y, z] = at;
   (MODELS[name] ?? []).forEach((p, i) => {
     const colour = OFFICE[p.colour.join(',')] ?? p.colour;
-    put([x, y, z], [x + w * s, y + h * s, z + d * s], 'thing', { colour, model: [name, i], part, solid });
+    put({ from: [x, y, z], to: [x + w * s, y + h * s, z + d * s], kind: 'thing', colour, model: [name, i], part, solid });
   });
 }
 
 /** Model `name` on the squares from the edge (x, z), `cols` across and `rows` deep, at most `tall` metres high and smaller where they
  *  would not hold it: centred on them, or with `back` against the wall behind them. It stands at height `y` (on a counter), else on the
  *  floor, where the founder walks round it. Returns where it went: its left, bottom, back corner and its scale. */
-export function kit(
-  put: Put,
-  name: string,
-  x: number,
-  z: number,
-  [cols, rows]: [number, number],
-  tall: number,
-  opts: { y?: number; back?: boolean } = {},
-) {
+/** Where kit() puts a model: on the squares from the edge (x, z), `size` squares across and deep. */
+export type KitAt = { put: Put; name: string; x: number; z: number; size: [number, number]; tall: number; y?: number; back?: boolean };
+
+export function kit({ put, name, x, z, size: [cols, rows], tall, y, back }: KitAt) {
   const [w, h, d] = sizeOf(name);
-  const behind = opts.back ? WALL_T / 2 : GAP;
+  const behind = back ? WALL_T / 2 : GAP;
   const s = Math.min(tall / h, (sq(cols) - 2 * GAP) / w, (sq(rows) - behind - GAP) / d);
-  const at: [number, number, number] = [x + (sq(cols) - w * s) / 2, opts.y ?? 0, opts.back ? z + behind : z + (sq(rows) - d * s) / 2];
-  model(put, name, at, s, { solid: !opts.y, part: `${name}:${x.toFixed(2)},${z.toFixed(2)}` });
+  const at: [number, number, number] = [x + (sq(cols) - w * s) / 2, y ?? 0, back ? z + behind : z + (sq(rows) - d * s) / 2];
+  model({ put, name, at, s, solid: !y, part: `${name}:${x.toFixed(2)},${z.toFixed(2)}` });
   return { at, s };
 }
 
@@ -66,18 +69,10 @@ export function kit(
 const SHELVES: Record<string, number[]> = { bookcaseOpen: [0.13, 0.37, 0.61], bookcaseOpenLow: [0.13, 0.4] };
 
 /** An open bookcase as kit() puts it, with books on its shelves, a row or two each, a little apart from shelf to shelf. */
-export function bookcase(
-  put: Put,
-  name: keyof typeof SHELVES,
-  x: number,
-  z: number,
-  size: [number, number],
-  tall: number,
-  opts: { y?: number; back?: boolean } = {},
-) {
-  const { at, s } = kit(put, name, x, z, size, tall, opts);
-  SHELVES[name].forEach((y, k) => {
+export function bookcase(place: KitAt) {
+  const { at: corner, s } = kit(place);
+  SHELVES[place.name].forEach((y, k) => {
     for (const from of k % 2 ? [0.12] : [0.03, 0.22])
-      model(put, 'books', [at[0] + from * s, at[1] + y * s, at[2] + 0.03 * s], s, { solid: false });
+      model({ put: place.put, name: 'books', at: [corner[0] + from * s, corner[1] + y * s, corner[2] + 0.03 * s], s, solid: false });
   });
 }

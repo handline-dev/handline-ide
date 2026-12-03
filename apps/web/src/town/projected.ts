@@ -50,7 +50,7 @@ export function tagsOf(blocks: readonly Block[], frame: Seen): Map<string, { box
 
 /** For each of `w` pixel columns, the topmost row `blocks` cover as projected; `h` where they cover none. A box projects to the hull of its
  *  corners, so each column's top is the hull's upper edge there. */
-export function topsOf(blocks: readonly Block[], toPixel: ToPixel, w: number, h: number): Int32Array {
+export function topsOf({ blocks, toPixel, w, h }: { blocks: readonly Block[]; toPixel: ToPixel; w: number; h: number }): Int32Array {
   const top = new Int32Array(w).fill(h);
   for (const b of blocks) {
     const hull = hullOf(cornersOf(b).map(([x, y, z]) => toPixel(x, y, z)));

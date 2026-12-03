@@ -26,7 +26,7 @@ describe('send as one operation with a receipt', () => {
   it('a refused send is retried under the same operation id; the next message gets another', async () => {
     const { store, daemon, v, rows, sends } = await connected();
     const spy = vi.spyOn(store.client, 'call');
-    daemon.knobs.refuse('chat.send', 'state', 'no');
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no' });
     act(() => v.get().act.send('again'));
     await until(() => rows('again')[0]?.state === 'failed', 'the failed row');
     daemon.knobs.clear();
@@ -58,7 +58,7 @@ describe('send as one operation with a receipt', () => {
     );
     const item = v.get().chat.items.find((i) => i.kind === 'reply')!;
     const spy = vi.spyOn(store.client, 'call');
-    daemon.knobs.refuse('chat.send', 'state', 'no', undefined, 1);
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('why', { parent_item: item.id }));
     await until(() => rows('why')[0]?.state === 'failed', 'the failed row');
     expect(rows('why')[0]!.parent_item).toEqual({ id: item.id, text: item.text });
@@ -72,7 +72,7 @@ describe('send as one operation with a receipt', () => {
   it('delivery goes into chat.send, and a retry repeats it under the same id', async () => {
     const { store, daemon, v, rows } = await connected();
     const spy = vi.spyOn(store.client, 'call');
-    daemon.knobs.refuse('chat.send', 'state', 'no', undefined, 1);
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('now please', { delivery: 'now' }));
     await until(() => rows('now please')[0]?.state === 'failed', 'the failed row');
     act(() => v.get().act.retry(rows('now please')[0]!.id));
@@ -85,7 +85,7 @@ describe('send as one operation with a receipt', () => {
   it('a task goes into chat.send, a retry repeats it under the same id, and the sent task leaves the chat for its card', async () => {
     const { store, daemon, v, rows } = await connected();
     const spy = vi.spyOn(store.client, 'call');
-    daemon.knobs.refuse('chat.send', 'state', 'no', undefined, 1);
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('Fix the gap\nthe brief', { task: { title: 'Fix the gap' } }));
     await until(() => rows('Fix the gap\nthe brief')[0]?.state === 'failed', 'the failed row');
     act(() => v.get().act.retry(rows('Fix the gap\nthe brief')[0]!.id));
@@ -126,7 +126,7 @@ describe('send as one operation with a receipt', () => {
   it('a discarded failed send leaves nothing behind: the same text sent again is a new operation', async () => {
     const { store, daemon, v, rows, sends } = await connected();
     const spy = vi.spyOn(store.client, 'call');
-    daemon.knobs.refuse('chat.send', 'state', 'no', undefined, 1);
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('nope'));
     await until(() => rows('nope')[0]?.state === 'failed', 'the failed row');
     act(() => v.get().act.discard(rows('nope')[0]!.id));

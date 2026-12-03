@@ -56,7 +56,7 @@ export class Updater {
     if (now === this.running || this.checking || this.flow.view.phase !== 'idle') return; // told already, or being built
     this.checking = true;
     try {
-      if (await this.ports.idle()) this.flow.ready(() => void this.go()); // owed otherwise: the next check offers again
+      if (await this.ports.idle()) this.flow.ready({ restart: () => void this.go() }); // owed otherwise: the next check offers again
     } finally {
       this.checking = false;
     }
@@ -66,7 +66,7 @@ export class Updater {
     try {
       await this.ports.restart();
     } catch (e) {
-      this.flow.failed(e instanceof Error ? e.message : String(e), () => void this.go());
+      this.flow.failed({ reason: e instanceof Error ? e.message : String(e), retry: () => void this.go() });
     }
   }
 }

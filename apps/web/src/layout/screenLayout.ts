@@ -138,7 +138,7 @@ export function useScreenLayout() {
       const at =
         all.find((p) => p.tabs.find((t) => t.id === p.active)?.opens === opens) ?? all.find((p) => p.tabs.some((t) => t.opens === opens));
       if (!at) {
-        const pick = pickInto(s.layout, focused(s).id, opens, title, pickKind);
+        const pick = pickInto({ root: s.layout, from: focused(s).id, opens, title, kind: pickKind });
         return { ...s, focus: pick.pane, layout: reduce(s.layout, pick.action) };
       }
       const tab = at.tabs.find((t) => t.opens === opens)!;

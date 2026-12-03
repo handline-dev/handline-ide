@@ -14,6 +14,9 @@ const TO_FOUNDER = /^\s*<@human>/;
 /** An `@name` in a comment, as the daemon reads it: at the start or after a character that is not part of a name. */
 const NAMED = /(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g;
 
+/** A comment added, edited or deleted on the task `p.task` by `person`. */
+export type CommentCall = { p: Record<string, unknown>; op: 'add' | 'edit' | 'delete'; person: string; agent?: boolean };
+
 export interface Pending {
   task: number | null;
   title: string;
@@ -276,11 +279,11 @@ export class TaskComments extends TaskStore {
     return (t.comments ?? []).reduce((at, m) => (m.at > at ? m.at : at), t.created);
   }
 
-  comment(p: Record<string, unknown>, op: 'add' | 'edit' | 'delete', person: string, { agent = false }: { agent?: boolean } = {}): number {
+  comment({ p, op, person, agent = false }: CommentCall): number {
     const t = this.find(p.task);
     const comments = (t.comments ??= []);
     if (op === 'add') {
-      this.images(String(p.text), '', 'text', agent);
+      this.images({ text: String(p.text), was: '', field: 'text', agent });
       const id = comments.reduce((n, m) => Math.max(n, m.id), 0) + 1;
       const files = Array.isArray(p.files) ? p.files.map((f) => this.host.uploads.commentFile(String(f))) : [];
       if (p.reply !== undefined && !comments.some((m) => m.id === p.reply))
@@ -301,7 +304,7 @@ export class TaskComments extends TaskStore {
     const i = comments.findIndex((m) => m.id === p.comment);
     if (i < 0) throw new TaskFailure('refused', `comment ${String(p.comment)} does not exist`);
     if (op === 'edit') {
-      this.images(String(p.text), comments[i]!.text, 'text', agent);
+      this.images({ text: String(p.text), was: comments[i]!.text, field: 'text', agent });
       (t.history ??= []).push({
         at: this.now(),
         by: person,
@@ -341,8 +344,8 @@ export class TaskComments extends TaskStore {
   }
 
   /** A comment that carries files, as `hl task comment add --file` leaves it. */
-  commentWithFiles(task: number, author: string, text: string, files: CommentFile[]): number {
-    const id = this.comment({ task, text }, 'add', author);
+  commentWithFiles({ task, author, text, files }: { task: number; author: string; text: string; files: CommentFile[] }): number {
+    const id = this.comment({ p: { task, text }, op: 'add', person: author });
     const m = this.find(task).comments!.find((x) => x.id === id)!;
     m.files = files;
     return id;

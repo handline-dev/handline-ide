@@ -57,20 +57,32 @@ export type Shape = { top: number; bottom: number; side: (y: number) => Pair };
 
 /** One axis of the picture in the pane, what is drawn on it running from `a` to `b` (picture pixels): in the middle when that fits, else
  *  never showing past either of its ends. */
-const held = ([a, b]: Pair, pane: number, o: number, scale: number) =>
+const held = ({ ends: [a, b], pane, o, scale }: { ends: Pair; pane: number; o: number; scale: number }) =>
   (b - a) * scale <= pane ? (pane - (a + b) * scale) / 2 : clamp(o, pane - b * scale, 0 - a * scale);
 
 /** The picture's top left in the pane, moved the least so what is drawn on it (`shape`, else the whole picture) fills the pane, or sits
  *  in its middle where it is smaller. Across, the sides are taken where they are nearest, at the top of what shows. */
-export const inPane = (o: Pair, [w, h]: Pair, [pw, ph]: Pair, scale: number, shape?: Shape): Pair => {
-  if (!shape) return [held([0, w], pw, o[0], scale), held([0, h], ph, o[1], scale)];
-  const y = held([shape.top, shape.bottom], ph, o[1], scale);
+export const inPane = ({
+  o,
+  size: [w, h],
+  pane: [pw, ph],
+  scale,
+  shape,
+}: {
+  o: Pair;
+  size: Pair;
+  pane: Pair;
+  scale: number;
+  shape?: Shape;
+}): Pair => {
+  if (!shape) return [held({ ends: [0, w], pane: pw, o: o[0], scale }), held({ ends: [0, h], pane: ph, o: o[1], scale })];
+  const y = held({ ends: [shape.top, shape.bottom], pane: ph, o: o[1], scale });
   const whole = (shape.bottom - shape.top) * scale <= ph;
-  return [held(shape.side(whole ? shape.bottom : clamp(-y / scale, shape.top, shape.bottom)), pw, o[0], scale), y];
+  return [held({ ends: shape.side(whole ? shape.bottom : clamp(-y / scale, shape.top, shape.bottom)), pane: pw, o: o[0], scale }), y];
 };
 
 /** The top left that keeps the picture's point under pane point `p` still as the scale goes from `from` to `to`. */
-export const keepPoint = (o: Pair, p: Pair, from: number, to: number): Pair => [
+export const keepPoint = ({ o, p, from, to }: { o: Pair; p: Pair; from: number; to: number }): Pair => [
   p[0] - ((p[0] - o[0]) * to) / from,
   p[1] - ((p[1] - o[1]) * to) / from,
 ];
@@ -80,15 +92,29 @@ export const keepPoint = (o: Pair, p: Pair, from: number, to: number): Pair => [
 export const reachOf = (level: number, pane: number) => (1 - clamp(level, 0, 1) ** 2) * Math.max(0, pane / 2 - EDGE);
 
 /** One axis moved the least so a point drawn at `at` (in scaled picture pixels) shows within `reach` of the pane's middle. */
-function near(o: number, at: number, pane: number, reach: number) {
+function near({ o, at, pane, reach }: { o: number; at: number; pane: number; reach: number }) {
   const off = pane / 2 - (o + at);
   return o + off - clamp(off, -reach, reach);
 }
 
 /** Where the picture rests at `level`, starting from top left `o`: the founder's `spot` (in picture pixels, if it is there) brought within
  *  reach of the middle, and the picture kept in the pane. */
-export function settle(o: Pair, spot: Pair | null, level: number, size: Pair, pane: Pair, shape?: Shape): Pair {
+export function settle({
+  o,
+  spot,
+  level,
+  size,
+  pane,
+  shape,
+}: {
+  o: Pair;
+  spot: Pair | null;
+  level: number;
+  size: Pair;
+  pane: Pair;
+  shape?: Shape;
+}): Pair {
   const scale = scaleAt(level, rangeOf(size, pane));
-  const axis = (i: 0 | 1) => (spot ? near(o[i], spot[i] * scale, pane[i], reachOf(level, pane[i])) : o[i]);
-  return inPane([axis(0), axis(1)], size, pane, scale, shape);
+  const axis = (i: 0 | 1) => (spot ? near({ o: o[i], at: spot[i] * scale, pane: pane[i], reach: reachOf(level, pane[i]) }) : o[i]);
+  return inPane({ o: [axis(0), axis(1)], size, pane, scale, shape });
 }

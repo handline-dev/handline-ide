@@ -45,7 +45,7 @@ export function useAttachments(agent: string) {
     const call = (m: string, p: unknown) =>
       (m === 'attachment.folder' ? open : m === 'attachment.remove' ? drop : put).mutateAsync(p as never);
     const files = d.files.map((f) => ({ path: f.path, file: f.file, mime: (f.file.type || 'application/octet-stream') as never }));
-    uploadFolder(call, d.name, files, (sent, total) => patch(d.key, { progress: total ? sent / total : 1 })).then(
+    uploadFolder({ call, name: d.name, files, onProgress: (sent, total) => patch(d.key, { progress: total ? sent / total : 1 }) }).then(
       (a) => patch(d.key, { state: 'up', id: a.id }),
       (e: unknown) => {
         const error = e instanceof Error ? e.message : String(e);

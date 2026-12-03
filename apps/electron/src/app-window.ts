@@ -8,18 +8,25 @@ import { guardWebviews } from '#src/preview.ts';
 import type { Frame } from '#src/window-place.ts';
 
 /** The app window: the page gets window.handline and nothing else, and the window never leaves the loopback origin. */
-export function createWindow(
-  origin: string,
-  onReady: () => void,
-  frame: Frame | null,
-  o: { icon: string; background: boolean },
-): BrowserWindow {
+export function createWindow({
+  origin,
+  onReady,
+  frame,
+  icon,
+  background,
+}: {
+  origin: string;
+  onReady: () => void;
+  frame: Frame | null;
+  icon: string;
+  background: boolean;
+}): BrowserWindow {
   const w = new BrowserWindow({
     ...(frame ? { x: frame.x, y: frame.y } : {}),
     width: frame?.width ?? 1280,
     height: frame?.height ?? 860,
     title: 'Handline',
-    icon: o.icon,
+    icon,
     show: false,
     // No OS title bar; the traffic lights sit over the sidebar (styles/base.css makes room).
     ...(os.platform() === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 15 } } : {}),
@@ -31,7 +38,7 @@ export function createWindow(
       preload: path.join(import.meta.dirname, 'preload.cjs'),
       webviewTag: true, // the web tab's pages, each held to preview.ts's rules
       // A hidden window would be throttled; a background run's page must keep drawing for its checks and captures.
-      backgroundThrottling: !o.background,
+      backgroundThrottling: !background,
     },
   });
   guardWebviews(w);

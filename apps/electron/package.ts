@@ -16,24 +16,24 @@ if (archs.some((a) => a !== 'arm64' && a !== 'x64')) {
   process.exit(2);
 }
 
-function run(cmd: string, args: string[], cwd = top, env: NodeJS.ProcessEnv = process.env): void {
+function run({ cmd, args, cwd = top, env = process.env }: { cmd: string; args: string[]; cwd?: string; env?: NodeJS.ProcessEnv }): void {
   const r = spawnSync(cmd, args, { cwd, stdio: 'inherit', env });
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
-run('pnpm', ['--filter', '@handline/web', 'build']);
-run('node', ['build.ts'], here);
+run({ cmd: 'pnpm', args: ['--filter', '@handline/web', 'build'] });
+run({ cmd: 'node', args: ['build.ts'], cwd: here });
 const release = path.join(here, 'release');
 fs.rmSync(release, { recursive: true, force: true });
 for (const arch of archs) {
   const bin = path.join(top, 'dist', `darwin-${arch}`);
   const goarch = arch === 'x64' ? 'amd64' : 'arm64';
-  run('bash', ['tools/build-darwin.sh', version, goarch, bin]);
-  run('bash', ['tools/build-tmux.sh', goarch, bin]);
+  run({ cmd: 'bash', args: ['tools/build-darwin.sh', version, goarch, bin] });
+  run({ cmd: 'bash', args: ['tools/build-tmux.sh', goarch, bin] });
   const out = path.join(release, arch);
-  run(
-    'pnpm',
-    [
+  run({
+    cmd: 'pnpm',
+    args: [
       'exec',
       'electron-builder',
       '--mac',
@@ -43,9 +43,9 @@ for (const arch of archs) {
       `-c.extraMetadata.version=${version === 'dev' ? '0.0.0-dev' : version}`,
       `-c.directories.output=${out}`,
     ],
-    here,
-    { ...process.env, HANDLINE_BIN: bin },
-  );
+    cwd: here,
+    env: { ...process.env, HANDLINE_BIN: bin },
+  });
   for (const f of fs.readdirSync(out)) {
     if (!/\.(dmg|zip|blockmap|yml)$/.test(f)) continue;
     fs.renameSync(path.join(out, f), path.join(release, f === latestFile('arm64') ? latestFile(arch === 'x64' ? 'x64' : 'arm64') : f));

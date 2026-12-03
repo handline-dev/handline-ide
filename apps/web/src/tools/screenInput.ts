@@ -2,14 +2,30 @@
 import type { ScreenInput } from '@handline/client';
 
 /** Where a frame of `w`x`h` is drawn, fitted whole inside a box of `bw`x`bh`: its offset and scale. */
-export function fitOf(w: number, h: number, bw: number, bh: number) {
+export function fitOf({ w, h, bw, bh }: { w: number; h: number; bw: number; bh: number }) {
   const scale = w && h ? Math.min(bw / w, bh / h) : 1;
   return { scale, left: (bw - w * scale) / 2, top: (bh - h * scale) / 2 };
 }
 
 /** A point in the box (its own pixels) in the frame's units, or null outside the frame; `clamp` brings it to the nearest edge instead. */
-export function toFrame(px: number, py: number, w: number, h: number, bw: number, bh: number, clamp = false) {
-  const f = fitOf(w, h, bw, bh);
+export function toFrame({
+  px,
+  py,
+  w,
+  h,
+  bw,
+  bh,
+  clamp = false,
+}: {
+  px: number;
+  py: number;
+  w: number;
+  h: number;
+  bw: number;
+  bh: number;
+  clamp?: boolean;
+}) {
+  const f = fitOf({ w, h, bw, bh });
   const x = (px - f.left) / f.scale;
   const y = (py - f.top) / f.scale;
   if (clamp) return { x: Math.round(Math.min(w, Math.max(0, x))), y: Math.round(Math.min(h, Math.max(0, y))) };

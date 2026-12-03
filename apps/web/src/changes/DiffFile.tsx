@@ -64,7 +64,7 @@ export function File({
   const [text, setText] = useTabState(`comment-words:${at}`, '');
   const lines = lineNumbersHold(file);
   const mine = commenting?.drafts.list.filter((c) => c.path === file.path) ?? [];
-  const loose = mine.filter((c) => rowUnder(file, lines, commenting!.view, c) < 0);
+  const loose = mine.filter((c) => rowUnder({ file, lines, view: commenting!.view, c }) < 0);
   const drop = () => {
     setPicked(null);
     setText('');

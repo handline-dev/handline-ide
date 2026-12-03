@@ -19,20 +19,27 @@ const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
   'task.draft': ['Back to draft.', ({ tasks, p }) => tasks.move(p, ['queued', 'doing'], 'draft')],
   'task.release': ['Task released.', ({ tasks, p }) => tasks.release(p)],
   'task.merge': ['Tasks folded.', ({ tasks, p }) => tasks.merge(p)],
-  'task.comment.edit': ['Comment changed.', ({ tasks, p, person, agent }) => tasks.comment(p, 'edit', person, { agent })],
-  'task.comment.delete': ['Comment deleted.', ({ tasks, p, person }) => tasks.comment(p, 'delete', person)],
+  'task.comment.edit': ['Comment changed.', ({ tasks, p, person, agent }) => tasks.comment({ p, op: 'edit', person, agent })],
+  'task.comment.delete': ['Comment deleted.', ({ tasks, p, person }) => tasks.comment({ p, op: 'delete', person })],
   'task.turn.pop': ['Turn given back.', ({ tasks, p }) => tasks.turnPop(p)],
 };
 
 /** Answers one task method, turning the store's refusals into the daemon's errors. */
-export function taskCall(
-  tasks: FakeTasks,
-  method: string,
-  p: Record<string, unknown>,
-  person: string,
-  agent: boolean,
-  script: { accepted(said: string, extra?: Record<string, unknown>): unknown },
-): unknown {
+export function taskCall({
+  tasks,
+  method,
+  p,
+  person,
+  agent,
+  script,
+}: {
+  tasks: FakeTasks;
+  method: string;
+  p: Record<string, unknown>;
+  person: string;
+  agent: boolean;
+  script: { accepted(said: string, extra?: Record<string, unknown>): unknown };
+}): unknown {
   const ok = (said: string, extra?: Record<string, unknown>) => script.accepted(said, extra);
   tasks.by = person;
   const plain = Object.hasOwn(PLAIN, method) ? PLAIN[method] : undefined;
@@ -85,7 +92,7 @@ export function taskCall(
         if (!REVIEW_LEVELS.includes(p.level as ReviewLevel))
           throw invalidParams('level is every, one_in_two, one_in_three, one_in_five or never', 'level');
         if (p.work === 'contract' && p.level !== 'every')
-          throw refused('state', 'contract and data work is always looked at: its level stays every');
+          throw refused({ gate: 'state', reason: 'contract and data work is always looked at: its level stays every' });
         tasks.setReview(p.agent, p.work as ReviewWork, p.level as ReviewLevel);
         return ok('Review level set.');
       case 'warning.dismiss':
@@ -119,9 +126,9 @@ export function taskCall(
       case 'task.comment.add':
         if (typeof p.done === 'string' && p.done.trim() && (p.turn === undefined || p.turn === 'human'))
           throw invalidParams('done goes with a turn to an agent: a review whose pass closes the task', 'done');
-        return ok('Comment added.', { comment: tasks.comment(p, 'add', person, { agent }) });
+        return ok('Comment added.', { comment: tasks.comment({ p, op: 'add', person, agent }) });
       default:
-        throw refused('unsupported', `the fake daemon does not serve ${method}`);
+        throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
     }
   } catch (e) {
     if (!(e instanceof TaskFailure)) throw e;

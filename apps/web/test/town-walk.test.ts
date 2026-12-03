@@ -3,7 +3,7 @@ import { standOf } from '#src/town/squares.ts';
 import { floorOf, freeAt, nearestTile, pathTo, reach, squaresOf, step, tilePath, tileStep } from '#src/town/walk.ts';
 
 // A 4 x 3 m room with a table across its middle, open only along the left wall.
-const floor = floorOf(4, 3, [{ x0: 0.6, z0: 1.4, x1: 4, z1: 1.6 }]);
+const floor = floorOf({ w: 4, d: 3, solid: [{ x0: 0.6, z0: 1.4, x1: 4, z1: 1.6 }] });
 const on = (path: [number, number][], from: [number, number]) =>
   path.every((to, i) => {
     const a = i ? path[i - 1] : from;
@@ -36,7 +36,7 @@ describe('walking in an office', () => {
   });
 
   it('slides along what a held key walks into', () => {
-    const at = step(floor, [2, 1.27], [1, 1], 0.05);
+    const at = step({ floor: floor, at: [2, 1.27], dir: [1, 1], dist: 0.05 });
     expect(at[1]).toBe(1.27);
     expect(at[0]).toBeGreaterThan(2);
   });
@@ -45,17 +45,17 @@ describe('walking in an office', () => {
     expect(reach(2.4, 0.05, { running: false })).toBeCloseTo(0.12);
     expect(reach(2.4, 0.05, { running: true })).toBeCloseTo(0.24);
     const from: [number, number] = [2, 0.6];
-    const walked = step(floor, from, [1, 0], reach(2.4, 0.05, { running: false }));
-    const ran = step(floor, from, [1, 0], reach(2.4, 0.05, { running: true }));
+    const walked = step({ floor: floor, at: from, dir: [1, 0], dist: reach(2.4, 0.05, { running: false }) });
+    const ran = step({ floor: floor, at: from, dir: [1, 0], dist: reach(2.4, 0.05, { running: true }) });
     expect(ran[0] - from[0]).toBeCloseTo(2 * (walked[0] - from[0]));
-    expect(step(floor, [2, 1.2], [0, 1], reach(2.4, 0.05, { running: true }))).toEqual([2, 1.2]);
+    expect(step({ floor: floor, at: [2, 1.2], dir: [0, 1], dist: reach(2.4, 0.05, { running: true }) })).toEqual([2, 1.2]);
   });
 });
 
 describe('squares', () => {
-  const open = floorOf(3, 3, [], { cell: 0.05, body: 0, top: 0 });
+  const open = floorOf({ w: 3, d: 3, solid: [], cell: 0.05, body: 0, top: 0 });
   it('walks square by square, up, down, left or right, from the square it stands in', () => {
-    expect(tilePath(open, 0.5, [0.1, 0.1], [1.3, 0.6])).toEqual([
+    expect(tilePath({ floor: open, tile: 0.5, from: [0.1, 0.1], to: [1.3, 0.6] })).toEqual([
       [0.25, 0.25],
       [0.75, 0.25],
       [1.25, 0.25],
@@ -63,35 +63,35 @@ describe('squares', () => {
     ]);
   });
   it('goes round a wall and finds no way through a closed one', () => {
-    const wall = floorOf(3, 3, [{ x0: 1, z0: 0, x1: 1.5, z1: 2.5 }], { cell: 0.05, body: 0, top: 0 });
-    const path = tilePath(wall, 0.5, [0.25, 0.25], [2.25, 0.25])!;
+    const wall = floorOf({ w: 3, d: 3, solid: [{ x0: 1, z0: 0, x1: 1.5, z1: 2.5 }], cell: 0.05, body: 0, top: 0 });
+    const path = tilePath({ floor: wall, tile: 0.5, from: [0.25, 0.25], to: [2.25, 0.25] })!;
     expect(path.at(-1)).toEqual([2.25, 0.25]);
     expect(path.every(([x, z]) => !(x > 1 && x < 1.5 && z < 2.5))).toBe(true);
-    const shut = floorOf(3, 3, [{ x0: 1, z0: 0, x1: 1.5, z1: 3 }], { cell: 0.05, body: 0, top: 0 });
-    expect(tilePath(shut, 0.5, [0.25, 0.25], [2.25, 0.25])).toBeNull();
+    const shut = floorOf({ w: 3, d: 3, solid: [{ x0: 1, z0: 0, x1: 1.5, z1: 3 }], cell: 0.05, body: 0, top: 0 });
+    expect(tilePath({ floor: shut, tile: 0.5, from: [0.25, 0.25], to: [2.25, 0.25] })).toBeNull();
   });
   it('steps one square along the larger part of a direction, and not into a blocked one', () => {
-    const wall = floorOf(3, 3, [{ x0: 1, z0: 0, x1: 1.5, z1: 3 }], { cell: 0.05, body: 0, top: 0 });
-    expect(tileStep(open, 0.5, [0.3, 0.2], [1, 0.4])).toEqual([0.75, 0.25]);
-    expect(tileStep(wall, 0.5, [0.75, 0.25], [1, 0])).toBeNull();
+    const wall = floorOf({ w: 3, d: 3, solid: [{ x0: 1, z0: 0, x1: 1.5, z1: 3 }], cell: 0.05, body: 0, top: 0 });
+    expect(tileStep({ floor: open, tile: 0.5, at: [0.3, 0.2], dir: [1, 0.4] })).toEqual([0.75, 0.25]);
+    expect(tileStep({ floor: wall, tile: 0.5, at: [0.75, 0.25], dir: [1, 0] })).toBeNull();
     expect(nearestTile(wall, 0.5, [1.2, 0.3])).toEqual([0.75, 0.25]);
   });
 
   it('takes a square what stands covers a quarter of, and shuts the edge a thin wall runs along, which nobody crosses', () => {
     // A 2 x 1 m floor of 0.5 m squares: a desk over the first square, and a wall 0.12 m thick on the edge at x = 1, open below 0.5 m.
-    const f = squaresOf(
-      2,
-      1,
-      [
+    const f = squaresOf({
+      w: 2,
+      d: 1,
+      solid: [
         { x0: 0, z0: 0, x1: 0.5, z1: 0.4 },
         { x0: 0.94, z0: 0, x1: 1.06, z1: 0.5 },
       ],
-      0.5,
-    );
+      tile: 0.5,
+    });
     expect([...f.free]).toEqual([0, 1, 1, 1, 1, 1, 1, 1]);
-    expect(tileStep(f, 0.5, [0.75, 0.25], [1, 0])).toBeNull();
-    expect(tileStep(f, 0.5, [0.75, 0.75], [1, 0])).toEqual([1.25, 0.75]);
-    expect(tilePath(f, 0.5, [0.75, 0.25], [1.25, 0.25])).toEqual([
+    expect(tileStep({ floor: f, tile: 0.5, at: [0.75, 0.25], dir: [1, 0] })).toBeNull();
+    expect(tileStep({ floor: f, tile: 0.5, at: [0.75, 0.75], dir: [1, 0] })).toEqual([1.25, 0.75]);
+    expect(tilePath({ floor: f, tile: 0.5, from: [0.75, 0.25], to: [1.25, 0.25] })).toEqual([
       [0.75, 0.25],
       [0.75, 0.75],
       [1.25, 0.75],

@@ -55,13 +55,18 @@ type NameOf = (key: string) => string;
 const asIs: NameOf = (k) => k;
 
 /** The person as "you", anyone else by name. */
-const named = (who: string, me: string, nameOf: NameOf, you = 'you') => (isPerson(who, me) ? you : nameOf(who));
+const named = ({ who, me, nameOf, you = 'you' }: { who: string; me: string; nameOf: NameOf; you?: string }) =>
+  isPerson(who, me) ? you : nameOf(who);
 
 /** A turn passed, in words: "handline.ui asked you" with its ask, "You gave the turn back to handline.ui". */
 function turnLine(e: Entry, me: string, nameOf: NameOf): { line: string; to: string } {
   const [from = e.who, to = ''] = e.who.split('→').map((x) => x.trim());
-  if (e.turn === 'pop') return { line: `${named(from, me, nameOf, 'You')} gave the turn back to ${named(to, me, nameOf)}`, to };
-  return { line: isPerson(to, me) ? `${nameOf(from)} asked you` : `${named(from, me, nameOf, 'You')} gave the turn to ${nameOf(to)}`, to };
+  if (e.turn === 'pop')
+    return { line: `${named({ who: from, me, nameOf, you: 'You' })} gave the turn back to ${named({ who: to, me, nameOf })}`, to };
+  return {
+    line: isPerson(to, me) ? `${nameOf(from)} asked you` : `${named({ who: from, me, nameOf, you: 'You' })} gave the turn to ${nameOf(to)}`,
+    to,
+  };
 }
 
 /** A request in words: one the daemon delivered on someone's behalf says why (the queue reached it, or a new holder). */
@@ -88,7 +93,17 @@ export const toldOf = (i: Pick<ActivityItem, 'readers'>, me: string): string[] =
 
 /** The comments, and the rest of the timeline as events in words, oldest first; `me` is the person, written "you", and every
  * other who in a line is written out by `nameOf`. */
-export function activityOf(comments: TaskDetail['comments'], timeline: readonly Entry[], me = '', nameOf: NameOf = asIs): ActivityItem[] {
+export function activityOf({
+  comments,
+  timeline,
+  me = '',
+  nameOf = asIs,
+}: {
+  comments: TaskDetail['comments'];
+  timeline: readonly Entry[];
+  me?: string;
+  nameOf?: NameOf;
+}): ActivityItem[] {
   // A turn passed or given back with a comment is drawn as that comment, headed with whom it went to.
   const passed = new Map(
     timeline.flatMap((e) =>
@@ -140,7 +155,7 @@ export function activityOf(comments: TaskDetail['comments'], timeline: readonly 
       }
       case 'handoff': {
         const [from = e.who, to = ''] = e.who.split('→').map((x) => x.trim());
-        const by = named(from, me, nameOf, 'You');
+        const by = named({ who: from, me, nameOf, you: 'You' });
         const line = !to ? `${by} handed it over` : isPerson(to, me) ? `${by} assigned you` : `${by} handed it to ${nameOf(to)}`;
         return [{ ...base, who: from, line, note: e.text }];
       }

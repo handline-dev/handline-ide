@@ -21,7 +21,19 @@ const LINE = /^\/(\w+)(?:\s+(.*))?$/;
 
 /** `first`: agents offered before the rest, in this order (a task's parties in its comment box). */
 /** `home`: the agent whose box this is; an agent of another workspace is offered with that workspace's name. */
-export function useSuggest(draft: string, setDraft: (v: string) => void, commands: Command[], first: string[] = [], home?: string) {
+export function useSuggest({
+  draft,
+  setDraft,
+  commands,
+  first = [],
+  home,
+}: {
+  draft: string;
+  setDraft: (v: string) => void;
+  commands: Command[];
+  first?: string[];
+  home?: string;
+}) {
   const [shut, setShut] = useState<string | null>(null); // not kept: the text Escape closed it on, closed until the text changes
   const [at, setAt] = useState(0);
   // Said for the text it was sent with; gone once the text changes.

@@ -24,7 +24,7 @@ export function CityCanvas({
   useLayoutEffect(() => {
     if (!canvas.current) return;
     const renderer = rendererOf(town.frame.w, town.frame.h, canvas.current);
-    const made = liveOf(renderer, town.room, town.frame, { show: true, doors: town.doors });
+    const made = liveOf({ renderer, room: town.room, view: town.frame, show: true, doors: town.doors });
     made.swing(swung.current);
     live.current = made;
     return () => {

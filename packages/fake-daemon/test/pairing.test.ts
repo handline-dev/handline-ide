@@ -109,7 +109,7 @@ test('a pairing uri names the listener, its certificate fingerprint and the code
 test('a code is redeemed once for a token; with it hello makes the caller a device acting as the founder', async (t) => {
   const l = await listener(t);
   if (!l) return;
-  const { token, device } = await redeemPairing(l.connect, l.daemon.issueCode(), 'phone');
+  const { token, device } = await redeemPairing({ connect: l.connect, code: l.daemon.issueCode(), deviceName: 'phone' });
   assert.match(token, /^hld_[0-9a-f]{64}$/);
   assert.match(device, /^dev_[0-9a-f]+$/);
 
@@ -143,11 +143,14 @@ test('a wrong, used or malformed redeem is refused', async (t) => {
   const l = await listener(t);
   if (!l) return;
   const code = l.daemon.issueCode();
-  await redeemPairing(l.connect, code, 'phone');
-  await assert.rejects(redeemPairing(l.connect, code, 'tablet'), (e: RpcError) => e.gate === 'pairing_code');
-  await assert.rejects(redeemPairing(l.connect, 'NOPE', 'tablet'), (e: RpcError) => e.gate === 'pairing_code');
+  await redeemPairing({ connect: l.connect, code, deviceName: 'phone' });
+  await assert.rejects(redeemPairing({ connect: l.connect, code, deviceName: 'tablet' }), (e: RpcError) => e.gate === 'pairing_code');
   await assert.rejects(
-    redeemPairing(l.connect, l.daemon.issueCode(), ''),
+    redeemPairing({ connect: l.connect, code: 'NOPE', deviceName: 'tablet' }),
+    (e: RpcError) => e.gate === 'pairing_code',
+  );
+  await assert.rejects(
+    redeemPairing({ connect: l.connect, code: l.daemon.issueCode(), deviceName: '' }),
     (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'name',
   );
 });

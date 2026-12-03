@@ -54,7 +54,7 @@ export function PickProvider({ children }: { children: ReactNode }) {
     listed,
     range: (x) => {
       const keys = [...(list.current?.querySelectorAll<HTMLElement>('[data-pick-key]') ?? [])].map((el) => el.dataset.pickKey!);
-      const { keys: span, on } = pickRange(keys, anchor.current, x.key, (k) => picked.has(k));
+      const { keys: span, on } = pickRange({ shown: keys, anchor: anchor.current, clicked: x.key, picked: (k) => picked.has(k) });
       anchor.current = x.key;
       value.pickAll(
         span.filter((k) => !busy.has(k)).flatMap((k) => listed.get(k) ?? []),

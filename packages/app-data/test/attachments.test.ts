@@ -26,7 +26,7 @@ describe('uploadImage', () => {
       return { upload: 'u1', received, ...(received >= (p.bytes as number) ? { attachment: A } : {}) };
     };
     const seen: number[] = [];
-    const got = await uploadImage(call, file(CHUNK + 10), 'x.png', 'image/png', (s) => seen.push(s));
+    const got = await uploadImage({ call, file: file(CHUNK + 10), name: 'x.png', mime: 'image/png', onProgress: (s) => seen.push(s) });
     expect(got).toBe(A);
     expect(calls.map((c) => [c.offset ?? 0, c.upload])).toEqual([
       [0, undefined],
@@ -50,7 +50,7 @@ describe('uploadImage', () => {
       lens.push(atob(p.data as string).length);
       return { upload: 'u', received: 7, attachment: A };
     };
-    await uploadImage(call, blob, 'x.png', 'image/png');
+    await uploadImage({ call, file: blob, name: 'x.png', mime: 'image/png' });
     expect(lens).toEqual([7]);
   });
 
@@ -62,12 +62,12 @@ describe('uploadImage', () => {
       if (++n < 3) throw new RpcError('transport', 'lost');
       return { upload: 'u', received: 5, attachment: A };
     };
-    await uploadImage(flaky, file(5), 'x.png', 'image/png');
+    await uploadImage({ call: flaky, file: file(5), name: 'x.png', mime: 'image/png' });
     expect(new Set(ids).size).toBe(1);
     const dead = async () => {
       throw new RpcError('transport', 'lost');
     };
-    await expect(uploadImage(dead, file(5), 'x.png', 'image/png')).rejects.toMatchObject({ code: 'transport' });
+    await expect(uploadImage({ call: dead, file: file(5), name: 'x.png', mime: 'image/png' })).rejects.toMatchObject({ code: 'transport' });
   });
 
   it('follows the daemon when it holds a different length, and stops on a refusal', async () => {
@@ -82,12 +82,12 @@ describe('uploadImage', () => {
       if (p.offset === 3 && offsets.length === 2) throw new RpcError('bad_request', 'offset', { field: 'offset', received: 4 });
       return { upload: 'u', received: 10, attachment: A };
     };
-    await uploadImage(call, file(10), 'x.png', 'image/png');
+    await uploadImage({ call, file: file(10), name: 'x.png', mime: 'image/png' });
     expect(offsets).toEqual([0, 3, 4]);
     const limit = async () => {
       throw new RpcError('refused', 'too many', { gate: 'limit', reason: 'Too many unsent images.' });
     };
-    await expect(uploadImage(limit, file(5), 'x.png', 'image/png')).rejects.toMatchObject({ gate: 'limit' });
+    await expect(uploadImage({ call: limit, file: file(5), name: 'x.png', mime: 'image/png' })).rejects.toMatchObject({ gate: 'limit' });
   });
 });
 
@@ -100,7 +100,9 @@ describe('an upload that is cancelled', () => {
       signal.aborted = true;
       throw new RpcError('transport', 'lost');
     };
-    await expect(uploadImage(call, file(5), 'x.png', 'image/png', undefined, signal)).rejects.toThrow('cancelled');
+    await expect(uploadImage({ call, file: file(5), name: 'x.png', mime: 'image/png', onProgress: undefined, signal })).rejects.toThrow(
+      'cancelled',
+    );
     expect(calls).toBe(1);
   });
 });
@@ -138,15 +140,15 @@ describe('uploadFolder', () => {
       return { upload: 'u', received, ...(last ? { attachment: { id: 'd1', mime: 'inode/directory', bytes: 0, files } } : {}) };
     };
     const seen: number[] = [];
-    const got = await uploadFolder(
+    const got = await uploadFolder({
       call,
-      'notes',
-      [
+      name: 'notes',
+      files: [
         { path: 'notes/a.md', file: file(CHUNK + 1), mime: 'text/plain' as never },
         { path: 'notes/sub/b.md', file: file(3), mime: 'text/plain' as never },
       ],
-      (s) => seen.push(s),
-    );
+      onProgress: (s) => seen.push(s),
+    });
     expect(got).toMatchObject({ id: 'd1', files: 2 });
     expect(calls.map(([m, p]) => [m, p.folder, p.rel_path, p.offset ?? 0])).toEqual([
       ['attachment.folder', undefined, undefined, 0],
@@ -165,9 +167,9 @@ describe('uploadFolder', () => {
       if (m === 'attachment.put') throw new RpcError('bad_request', 'a.key holds a key');
       return { removed_from: 0 };
     };
-    await expect(uploadFolder(call, 'n', [{ path: 'n/a.key', file: file(3), mime: 'text/plain' as never }])).rejects.toThrow(
-      'a.key holds a key',
-    );
+    await expect(
+      uploadFolder({ call, name: 'n', files: [{ path: 'n/a.key', file: file(3), mime: 'text/plain' as never }] }),
+    ).rejects.toThrow('a.key holds a key');
     expect(calls.at(-1)).toMatchObject(['attachment.remove', { id: 'd1' }]);
   });
 });

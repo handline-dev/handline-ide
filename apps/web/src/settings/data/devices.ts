@@ -61,12 +61,17 @@ function stateOf(mode: Mode, { online, heard }: { online: boolean; heard: boolea
 }
 
 /** The rows, the master's own Mac first, then the device this app runs on, then connected, then the most recently seen. */
-export function deviceRows(
-  devices: Device[],
-  nodes: Node[],
-  agents: { key: string; node?: string | null }[],
-  opts: { me: string | null; here: string | null; paused: boolean; buildAuto?: boolean; now?: number },
-): DeviceRow[] {
+export function deviceRows({
+  devices,
+  nodes,
+  agents,
+  opts,
+}: {
+  devices: Device[];
+  nodes: Node[];
+  agents: { key: string; node?: string | null }[];
+  opts: { me: string | null; here: string | null; paused: boolean; buildAuto?: boolean; now?: number };
+}): DeviceRow[] {
   const on = (node: string) => agents.filter((a) => a.node === node).map((a) => a.key);
   const self = nodes.find((n) => n.self);
   const rows: DeviceRow[] = [];
@@ -143,7 +148,12 @@ export function useOwnMac() {
   const me = useHello()?.caller.key ?? null;
   const pauseMaster = useMasterPause();
   const { pending, run } = useKeyed();
-  const row = deviceRows([], nodes.data?.nodes ?? [], [], { me, here: null, paused: !!status.data?.paused }).find((r) => r.master);
+  const row = deviceRows({
+    devices: [],
+    nodes: nodes.data?.nodes ?? [],
+    agents: [],
+    opts: { me, here: null, paused: !!status.data?.paused },
+  }).find((r) => r.master);
   const setMode = (mode: Mode) =>
     mode === 'off' ? Promise.reject(new Error('The master always runs.')) : run('mode', () => pauseMaster(mode === 'pause')).then(() => {});
   return { row: status.isPending ? undefined : row, setMode, pending };
@@ -166,11 +176,16 @@ export function useDevices() {
   const setSettings = useWrite('settings.set');
   const { pending, run } = useKeyed();
   const values = settings.data?.values;
-  const rows = deviceRows(list.data?.devices ?? [], nodes.data?.nodes ?? [], agents.data?.agents ?? [], {
-    me,
-    here,
-    paused: !!status.data?.paused,
-    buildAuto: values?.node_build_auto,
+  const rows = deviceRows({
+    devices: list.data?.devices ?? [],
+    nodes: nodes.data?.nodes ?? [],
+    agents: agents.data?.agents ?? [],
+    opts: {
+      me,
+      here,
+      paused: !!status.data?.paused,
+      buildAuto: values?.node_build_auto,
+    },
   });
   /** The master's own Mac pauses and resumes the daemon; any other runner is device.set. */
   const setMode = (row: DeviceRow, mode: Mode) =>

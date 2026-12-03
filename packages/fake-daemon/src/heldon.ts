@@ -36,10 +36,10 @@ export function holdPlaced(d: Host): void {
 }
 
 /** agent.restart_here as the daemon answers it: refused unless that machine is silent; else the agent starts here, fresh. */
-export function restartHere(d: Host, s: Session, actor: Actor, ok: (said: string) => object): object {
+export function restartHere({ d, s, actor, ok }: { d: Host; s: Session; actor: Actor; ok: (said: string) => object }): object {
   const held = s.fx.view?.held_on;
-  if (!held) throw refused('state', 'its session is not on another machine');
-  if (!held.restart_here) throw refused('state', `${held.machine} is online and linked: it runs there`);
+  if (!held) throw refused({ gate: 'state', reason: 'its session is not on another machine' });
+  if (!held.restart_here) throw refused({ gate: 'state', reason: `${held.machine} is online and linked: it runs there` });
   d.admin.placed.delete(s.fx.name);
   s.fx.view = { ...s.fx.view, held_on: null };
   d.script.restartSession(s, actor, { fresh: true }); // its conversation stays on that machine

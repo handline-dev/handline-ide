@@ -65,7 +65,7 @@ export function FloatWindow({
   const reach = () => {
     const { lo, hi, taken } = bounds();
     const l = left();
-    const [a, b] = reachOf(l, l + fw(), taken, lo, hi);
+    const [a, b] = reachOf({ left: l, right: l + fw(), taken, lo, hi });
     return { before: l - a, after: b - l };
   };
   const [lo, hi] = [`calc(${docks.left * 100}% + ${GAP}px)`, `calc(${(1 - docks.right) * 100}% - ${GAP}px)`];

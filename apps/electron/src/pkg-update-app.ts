@@ -44,7 +44,7 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
       return r.text();
     },
-    download: (url, progress) => downloadTo(app.getPath('temp'), url, progress),
+    download: (url, progress) => downloadTo(app.getPath('temp'), url, { progress }),
     sha512: sha512Of,
     discard: (zip) => fs.rmSync(zip, { force: true }),
     stage: (zip) => {
@@ -85,7 +85,10 @@ export function startPkgUpdate(o: {
   sweepSwap();
   const channel = () => o.picked() ?? built;
   const moved = takeUpdateAfterMove();
-  const updater = new SelfUpdater(ports(o), o.flow, () => ({ base: withChannel(base, channel()), switched: channel() !== built }), {
+  const updater = new SelfUpdater({
+    ports: ports(o),
+    flow: o.flow,
+    where: () => ({ base: withChannel(base, channel()), switched: channel() !== built }),
     auto: moved,
     aheadOn: o.ahead,
   });
@@ -105,19 +108,24 @@ export function startPkgUpdate(o: {
 }
 
 /** Settings' Updates channel: which release the app reads, and picking another. */
-export function handleUpdateChannel(
-  origin: string,
-  pkg: { channel: () => UpdateChannel | null; source: () => string | null; look: () => void; aheadOff: () => void },
-  set: (c: UpdateChannel) => void,
-  ahead: { get: () => boolean; set: (on: boolean) => void },
-): void {
+export function handleUpdateChannel({
+  origin,
+  pkg,
+  setChannel,
+  ahead,
+}: {
+  origin: string;
+  pkg: { channel: () => UpdateChannel | null; source: () => string | null; look: () => void; aheadOff: () => void };
+  setChannel: (c: UpdateChannel) => void;
+  ahead: { get: () => boolean; set: (on: boolean) => void };
+}): void {
   const look = pkg.look;
   const u = new UpdateChannelCalls(origin, {
     get: pkg.channel,
     version: () => (app.isPackaged ? app.getVersion() : null),
     source: pkg.source,
     set: (c) => {
-      set(c);
+      setChannel(c);
       look();
     },
     ahead: ahead.get,

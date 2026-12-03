@@ -63,13 +63,19 @@ export const findPane = (root: Node, id: string) => panes(root).find((p) => p.id
 
 /** Where a sidebar pick of `opens` goes from pane `from`: its shown tab follows the link, unless that tab is `kept` (a Web tab),
  *  which a pick never replaces: then the nearest pane showing a chat follows it, else a new tab opens in `from`. */
-export function pickInto(
-  root: Node,
-  from: string,
-  opens: string,
-  title: string,
-  kind: (opens?: string) => 'kept' | 'chat' | 'other',
-): { pane: string; action: Action } {
+export function pickInto({
+  root,
+  from,
+  opens,
+  title,
+  kind,
+}: {
+  root: Node;
+  from: string;
+  opens: string;
+  title: string;
+  kind: (opens?: string) => 'kept' | 'chat' | 'other';
+}): { pane: string; action: Action } {
   const all = panes(root);
   const i = Math.max(
     0,
@@ -148,7 +154,7 @@ export function neighbourOf(root: Node, id: string): Pane | undefined {
 }
 
 /** An Empty tab only waits for a choice: anything opened or moved into its pane replaces it. */
-function insert(p: Pane, tab: Tab | Tab[], index = p.tabs.length, active?: string): Pane {
+function insert({ p, tab, index = p.tabs.length, active }: { p: Pane; tab: Tab | Tab[]; index?: number; active?: string }): Pane {
   const tabs = Array.isArray(tab) ? tab : [tab];
   const before = p.tabs.slice(0, index).filter((t) => t.opens);
   const after = p.tabs.slice(index).filter((t) => t.opens);
@@ -180,7 +186,9 @@ function change(root: Node, action: Action): Node {
     case 'open': {
       const tab = { id: action.id ?? newId(), title: action.title, opens: action.opens };
       const to = action.to;
-      return onPane(root, to.pane, (p) => (to.edge ? attach(p, to.edge, pane([tab])) : { ...insert(p, tab, to.index), back: p.active }));
+      return onPane(root, to.pane, (p) =>
+        to.edge ? attach(p, to.edge, pane([tab])) : { ...insert({ p, tab, index: to.index }), back: p.active },
+      );
     }
     case 'show': {
       const at = panes(root).find((p) => p.tabs.some((t) => t.opens === action.opens));
@@ -216,11 +224,11 @@ function change(root: Node, action: Action): Node {
     case 'resize':
       return edit(root, action.split, (n) => (n.kind === 'split' ? { ...n, ratio: clampRatio(action.ratio) } : n)) ?? root;
     case 'move':
-      return move(root, action.from, action.tabs ?? [action.tab], action.tab, action.to);
+      return move({ root, from: action.from, ids: action.tabs ?? [action.tab], shown: action.tab, to: action.to });
   }
 }
 
-function move(root: Node, from: string, ids: string[], shown: string, to: Target): Node {
+function move({ root, from, ids, shown, to }: { root: Node; from: string; ids: string[]; shown: string; to: Target }): Node {
   const src = findPane(root, from);
   const group = src?.tabs.filter((t) => ids.includes(t.id)) ?? [];
   if (!src || !group.length || !findPane(root, to.pane)) return root;
@@ -239,14 +247,14 @@ function move(root: Node, from: string, ids: string[], shown: string, to: Target
   }
 
   // Into the target first (its id survives), then out of the source, which may then disappear.
-  const placed = placeTabs(root, group, active, to);
+  const placed = placeTabs({ root, group, active, to });
   return group.reduce<Node>((n, t) => onPane(n, from, (p) => withoutTab(p, t.id)), placed);
 }
 
 /** `root` with `group` put at `to` (among a pane's tabs, or a new pane at its edge), `active` shown. */
-export function placeTabs(root: Node, group: Tab[], active: string, to: Target): Node {
+export function placeTabs({ root, group, active, to }: { root: Node; group: Tab[]; active: string; to: Target }): Node {
   const edge = to.edge ?? null;
-  return onPane(root, to.pane, (p) => (edge ? attach(p, edge, pane(group, active)) : insert(p, group, to.index, active)));
+  return onPane(root, to.pane, (p) => (edge ? attach(p, edge, pane(group, active)) : insert({ p, tab: group, index: to.index, active })));
 }
 
 /** How many closes Cmd+Shift+T can bring back, per workspace. */

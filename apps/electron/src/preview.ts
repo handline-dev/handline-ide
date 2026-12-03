@@ -83,7 +83,17 @@ function ownPage(e: IpcMainInvokeEvent, origin: string, id: unknown): { ok: true
 }
 
 /** The window's size for a tab (null for the pane's own) and the pane it is drawn in. */
-async function setSize(e: IpcMainInvokeEvent, origin: string, sizes: TabSizes, arg: unknown): Promise<{ ok: true } | Fail<'bad_request'>> {
+async function setSize({
+  e,
+  origin,
+  sizes,
+  arg,
+}: {
+  e: IpcMainInvokeEvent;
+  origin: string;
+  sizes: TabSizes;
+  arg: unknown;
+}): Promise<{ ok: true } | Fail<'bad_request'>> {
   if (!fromWindow(e, origin)) return bad('not from the app window');
   const { tab, size, pane } = (arg ?? {}) as { tab?: unknown; size?: unknown; pane?: unknown };
   const s = sizeOf(size);
@@ -135,7 +145,7 @@ export function handlePreview(origin: string, client: DaemonClient): void {
       return win ? screen.getDisplayMatching(win.getBounds()).scaleFactor : screen.getPrimaryDisplay().scaleFactor;
     },
   });
-  ipcMain.handle(CHANNELS.webTabSize, (e, arg) => setSize(e, origin, sizes, arg));
+  ipcMain.handle(CHANNELS.webTabSize, (e, arg) => setSize({ e, origin, sizes, arg }));
   ipcMain.handle(CHANNELS.webTabDevTools, (e, id) => {
     const page = ownPage(e, origin, id);
     if (!page.ok) return page;

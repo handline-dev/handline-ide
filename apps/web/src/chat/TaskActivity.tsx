@@ -142,7 +142,17 @@ function Swap({ k, children }: { k: string; children: ReactNode }) {
 }
 
 /** One task change, read from its history row: what kind of change, and the line under its title. */
-function fromRow(task: number, title: string, rows: HistoryRow[], nameOf: (key: string) => string): TaskEvent | null {
+function fromRow({
+  task,
+  title,
+  rows,
+  nameOf,
+}: {
+  task: number;
+  title: string;
+  rows: HistoryRow[];
+  nameOf: (key: string) => string;
+}): TaskEvent | null {
   const id = `T${task}`;
   const key = `${task}:${rows[0].at}`;
   const at = rows[0].at;
@@ -206,7 +216,7 @@ export function useTaskActivity(agent: string): TaskEvent[] {
   const nameOf = useNameOf();
   useTaskChanges((t, now) => {
     const by = now[0].by;
-    const ev = fromRow(t.id, t.title, now, nameOf);
+    const ev = fromRow({ task: t.id, title: t.title, rows: now, nameOf });
     if (!ev) return;
     const list = made.get(by) ?? [];
     if (list.some((x) => x.key === ev.key)) return;

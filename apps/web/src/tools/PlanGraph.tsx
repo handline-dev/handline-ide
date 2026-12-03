@@ -42,7 +42,7 @@ export function PlanGraph({
   const drafts = kids.filter((x) => x.state === 'draft');
   const { run } = useRun();
   const subOf = new Map(subs.map((x) => [x.id, x]));
-  const word = (x: Task) => wordOf(x, subOf.get(x.id), me, open);
+  const word = (x: Task) => wordOf({ task: x, sub: subOf.get(x.id), me, open });
   const ready = (x: Task) => word(x).kind === 'you';
   const waiting = (x: Task) => word(x).kind === 'waiting';
   const tally = (label: string, f: (x: Task) => boolean) => {
@@ -100,7 +100,7 @@ export function PlanGraph({
               {g.edges.map((e) => (
                 <path
                   key={`${e.from}-${e.to}`}
-                  d={curve(g.nodes, g.edges, e.from, e.to)}
+                  d={curve({ nodes: g.nodes, edges: g.edges, from: e.from, to: e.to })}
                   fill="none"
                   className={touches(e) ? 'stroke-accent' : picked !== null ? 'stroke-muted opacity-30' : 'stroke-muted'}
                   strokeWidth={touches(e) ? 2 : 1}
@@ -177,7 +177,17 @@ function Node({
 const xOf = (nodes: GraphNode[], id: number) => nodes.find((n) => n.id === id)!.x;
 
 /** An arrow from the bottom of one box to the top of another, as a soft S. */
-function curve(nodes: GraphNode[], edges: { from: number; to: number }[], from: number, to: number): string {
+function curve({
+  nodes,
+  edges,
+  from,
+  to,
+}: {
+  nodes: GraphNode[];
+  edges: { from: number; to: number }[];
+  from: number;
+  to: number;
+}): string {
   const a = nodes.find((n) => n.id === from)!;
   const b = nodes.find((n) => n.id === to)!;
   // Each arrow leaves its own point on the bottom and lands on its own point on the top, so no two share a stroke.

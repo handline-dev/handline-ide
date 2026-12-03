@@ -3,7 +3,7 @@
 
 /** The cells of a `step`-pixel grid over an image `w` by `h` (its alpha, row by row) that make a dotted outline: those just outside the
  *  figure, touching it on a side or corner, every other one. A cell is in the figure when at least half its pixels are. */
-export function outlineDots(alpha: ArrayLike<number>, w: number, h: number, step: number): [number, number][] {
+export function outlineDots({ alpha, w, h, step }: { alpha: ArrayLike<number>; w: number; h: number; step: number }): [number, number][] {
   const [gw, gh] = [Math.ceil(w / step), Math.ceil(h / step)];
   /** Whether at least half the pixels of cell (gx, gy) are the figure's. */
   const half = (gx: number, gy: number) => {

@@ -43,11 +43,11 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const view = chatView(source, agent, { asked: runs, steps: true });
   const { entries, bash } = foldBash(view.entries);
   const turns = foldTurns(entries.map(askAsStep));
-  const tasked = onePerTask(taskRuns(turns, agent, me, nameOf, live));
+  const tasked = onePerTask(taskRuns({ entries: turns, agent, me, nameOf, live }));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
   const inside = (r: (typeof tasked)[number]) =>
     foldsInRun(r) || (!('events' in r) && r.kind === 'item' && !!r.item.session && r.item.session.cause !== 'move');
-  const joined = joinRuns(tasked, quiet, inside, mergeRestarts);
+  const joined = joinRuns({ rows: tasked, quiet, inside, merge: mergeRestarts });
   const isRecord = (r: (typeof joined)[number]) => !('events' in r) && r.kind === 'record';
   const hold = holdTopRecord(joined, {
     older: view.older,

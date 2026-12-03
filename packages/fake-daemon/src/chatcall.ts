@@ -18,15 +18,23 @@ export function chatCall<T>(fn: () => T): T {
 type Images = (body: string, ids: unknown, task: unknown) => { attachments: Attachment[]; parts?: (TextPart | ImagePart)[] };
 
 /** One chat method. `checkAgent` throws for an agent that does not exist. */
-export function chatMethod(
-  chat: FakeChat,
-  method: string,
-  p: Record<string, unknown>,
-  person: string,
-  checkAgent: () => unknown,
-  ok: (said: string, extra?: object) => object,
-  attachments: { message: Images } = { message: () => ({ attachments: [] }) },
-): unknown {
+export function chatMethod({
+  chat,
+  method,
+  p,
+  person,
+  checkAgent,
+  ok,
+  attachments = { message: () => ({ attachments: [] }) },
+}: {
+  chat: FakeChat;
+  method: string;
+  p: Record<string, unknown>;
+  person: string;
+  checkAgent: () => unknown;
+  ok: (said: string, extra?: object) => object;
+  attachments?: { message: Images };
+}): unknown {
   switch (method) {
     case 'chat.messages':
       checkRead(p);
@@ -65,7 +73,7 @@ export function chatMethod(
     case 'chat.search':
       return chat.search(p);
     default:
-      throw refused('unsupported', `the fake daemon does not serve ${method}`);
+      throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
   }
 }
 

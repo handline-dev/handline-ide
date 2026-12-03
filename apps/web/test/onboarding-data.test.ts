@@ -40,7 +40,17 @@ describe('aiRows', () => {
     { vendor: 'codex', binary: 'codex', installed: false, fix: 'npm install -g @openai/codex' },
     { vendor: 'opencode', binary: 'opencode', installed: true, fix: '' },
   ];
-  const acct = (name: string, vendor: string, login_state: 'ok' | 'needs_login', login?: { state: 'waiting' }) => ({
+  const acct = ({
+    name,
+    vendor,
+    login_state,
+    login,
+  }: {
+    name: string;
+    vendor: string;
+    login_state: 'ok' | 'needs_login';
+    login?: { state: 'waiting' };
+  }) => ({
     name,
     vendor,
     login_state,
@@ -53,7 +63,7 @@ describe('aiRows', () => {
       { vendor: 'claude', source: '~/.claude', logged_in: true, adoptable: false },
       { vendor: 'codex', source: '~/.codex', logged_in: true, adoptable: true },
     ];
-    const rows = aiRows(vendors, found, [], BOTH);
+    const rows = aiRows({ vendors, found, accounts: [], shown: BOTH });
     expect(rows.map((r) => [r.vendor, r.state, r.source, r.adoptable, r.installed])).toEqual([
       ['claude', 'found', '~/.claude', false, true],
       ['codex', 'found', '~/.codex', true, false],
@@ -61,12 +71,15 @@ describe('aiRows', () => {
   });
   it('prefers a ready account, then one logging in, over a found login', () => {
     const found = [{ vendor: 'codex', source: '~/.codex', logged_in: true, adoptable: true }];
-    const rows = aiRows(
+    const rows = aiRows({
       vendors,
       found,
-      [acct('claude', 'claude', 'ok'), acct('codex', 'codex', 'needs_login', { state: 'waiting' })],
-      BOTH,
-    );
+      accounts: [
+        acct({ name: 'claude', vendor: 'claude', login_state: 'ok' }),
+        acct({ name: 'codex', vendor: 'codex', login_state: 'needs_login', login: { state: 'waiting' } }),
+      ],
+      shown: BOTH,
+    });
     expect(rows.map((r) => [r.state, r.account])).toEqual([
       ['ready', 'claude'],
       ['logging_in', 'codex'],
@@ -74,10 +87,15 @@ describe('aiRows', () => {
   });
   it('shows nothing found for a folder whose login is out, and keeps an account made earlier for the next login', () => {
     const found = [{ vendor: 'codex', source: '~/.codex', logged_in: false, adoptable: true }];
-    const [, codex] = aiRows(vendors, found, [acct('codex', 'codex', 'needs_login')], BOTH);
+    const [, codex] = aiRows({
+      vendors,
+      found,
+      accounts: [acct({ name: 'codex', vendor: 'codex', login_state: 'needs_login' })],
+      shown: BOTH,
+    });
     expect([codex!.state, codex!.account, codex!.email, codex!.source]).toEqual(['none', 'codex', null, null]);
   });
   it('leaves out a vendor the daemon cannot run', () => {
-    expect(aiRows(vendors.slice(0, 1), [], []).map((r) => r.vendor)).toEqual(['claude']);
+    expect(aiRows({ vendors: vendors.slice(0, 1), found: [], accounts: [] }).map((r) => r.vendor)).toEqual(['claude']);
   });
 });

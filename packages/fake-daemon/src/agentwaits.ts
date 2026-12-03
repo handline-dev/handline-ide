@@ -6,7 +6,17 @@ import { FOUNDER } from '#src/founder.ts';
 type WaitsOn = NonNullable<AgentView['waits_on']>;
 
 /** The first task an agent's held tasks all wait on, its holder and how many more; null when one held task waits on nothing. */
-export function waitsOn(rows: readonly Row[], agent: string, current: number | null, open: (id: number) => boolean): WaitsOn | null {
+export function waitsOn({
+  rows,
+  agent,
+  current,
+  open,
+}: {
+  rows: readonly Row[];
+  agent: string;
+  current: number | null;
+  open: (id: number) => boolean;
+}): WaitsOn | null {
   const live = rows.filter((t) => open(t.id));
   const acting = (t: Row) => t.acting ?? t.to;
   const held = live.filter((t) => (t.to === agent && (t.id === current || t.state !== 'draft')) || (acting(t) === agent && t.to !== agent));

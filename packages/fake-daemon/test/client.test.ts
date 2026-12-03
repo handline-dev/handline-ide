@@ -133,7 +133,8 @@ test('a host that cannot serve styled is asked again for plain text', async () =
   const inner = daemon as unknown as { dispatch(c: unknown, m: string, p: { format?: string }): object };
   const dispatch = inner.dispatch.bind(daemon);
   inner.dispatch = (c, m, p) => {
-    if (m === 'terminal.attach' && p.format === 'styled') throw refused('unsupported', 'this host has no cell attributes');
+    if (m === 'terminal.attach' && p.format === 'styled')
+      throw refused({ gate: 'unsupported', reason: 'this host has no cell attributes' });
     return dispatch(c, m, p);
   };
   await client.start();

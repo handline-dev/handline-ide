@@ -15,7 +15,21 @@ export class Knobs {
   /** Account names accounts.list serves; null, as the Python daemon today, is refused as unsupported. */
   accounts: string[] | null = null;
   /** Refuses `method` with the gate's own words, `times` calls (default: until `clear`). */
-  refuse(method: string, gate: string, reason: string, hint?: string, times = Infinity, data?: Record<string, unknown>): void {
+  refuse({
+    method,
+    gate,
+    reason,
+    hint,
+    times = Infinity,
+    data,
+  }: {
+    method: string;
+    gate: string;
+    reason: string;
+    hint?: string;
+    times?: number;
+    data?: Record<string, unknown>;
+  }): void {
     this.refusals.set(method, { gate, reason, hint, times, data });
   }
   private unserved = new Set<string>();
@@ -67,6 +81,6 @@ export class Knobs {
     const r = this.refusals.get(method);
     if (!r) return undefined;
     if (--r.times <= 0) this.refusals.delete(method);
-    return refused(r.gate, r.reason, r.hint, r.data);
+    return refused({ gate: r.gate, reason: r.reason, hint: r.hint, data: r.data });
   }
 }

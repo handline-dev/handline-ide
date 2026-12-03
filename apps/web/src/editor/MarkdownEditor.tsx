@@ -18,6 +18,9 @@ import { keptScroll } from '#src/ui/keptScroll.ts';
 import { uuid } from '#src/ui/uuid.ts';
 
 /** Where the text lives: read it with its etag, write it against one. A stale etag rejects the write (`stale` true). */
+/** A new editor on `doc`: `onEdit` on each change, `onSave` on Cmd-S. */
+type Make = { doc: string; version: number; me: string; onEdit: () => void; onSave: () => void; readOnly?: boolean };
+
 export type FileSource = {
   kind: 'file';
   read: () => Promise<{ text: string; etag: string; readOnly?: boolean }>;
@@ -101,12 +104,12 @@ export function MarkdownEditor({
 
   useEffect(() => {
     if (!host.current) return;
-    const make = (doc: string, version: number, me: string, onEdit: () => void, onSave: () => void, readOnly = false) => {
+    const make = ({ doc, version, me, onEdit, onSave, readOnly = false }: Make) => {
       const v = new EditorView({
         parent: host.current!,
         state: EditorState.create({
           doc,
-          extensions: [...editorExtensions(hint, version, me, onEdit, onSave), EditorState.readOnly.of(readOnly)],
+          extensions: [...editorExtensions({ hint, version, me, onEdit, onSave }), EditorState.readOnly.of(readOnly)],
         }),
       });
       view.current = v;
@@ -121,18 +124,12 @@ export function MarkdownEditor({
     };
     const lightUp = (v: EditorView, tr: Parameters<EditorView['dispatch']>[0] & { changes: ChangeSet }) => {
       const landed: { from: number; to: number }[] = [];
-      tr.changes.iterChangedRanges((_a, _b, from, to) => landed.push({ from, to }));
+      tr.changes.iterChangedRanges((...[, , from, to]) => landed.push({ from, to }));
       v.dispatch(tr, { effects: flash.of(landed) });
     };
     const stop =
       source.kind === 'shared'
-        ? shared(
-            source,
-            make,
-            lightUp,
-            (s) => status.current(s),
-            () => view.current,
-          )
+        ? shared({ source, make, lightUp, status: (s) => status.current(s), current: () => view.current })
         : fileSync(source);
     return () => {
       stop();
@@ -220,17 +217,17 @@ export function MarkdownEditor({
           if (gone || !host.current) return;
           synced = r.text;
           etag = r.etag;
-          make(
-            r.text,
-            0,
-            ME,
-            () => {
+          make({
+            doc: r.text,
+            version: 0,
+            me: ME,
+            onEdit: () => {
               say('editing');
               schedule();
             },
-            () => void send(),
-            !!r.readOnly,
-          );
+            onSave: () => void send(),
+            readOnly: !!r.readOnly,
+          });
           say('saved');
         },
         (e) => say({ failed: e instanceof Error ? e.message : String(e) }),
@@ -263,7 +260,19 @@ export function MarkdownEditor({
 }
 
 /** The editor's parts: collab from `version` as `me`, its own undo, Markdown with the live preview, and the keys. */
-function editorExtensions(hint: string, version: number, me: string, onEdit: () => void, onSave: () => void): Extension[] {
+function editorExtensions({
+  hint,
+  version,
+  me,
+  onEdit,
+  onSave,
+}: {
+  hint: string;
+  version: number;
+  me: string;
+  onEdit: () => void;
+  onSave: () => void;
+}): Extension[] {
   return [
     collab({ startVersion: version, clientID: me }),
     history(),
@@ -308,13 +317,19 @@ function editorExtensions(hint: string, version: number, me: string, onEdit: () 
 
 /** Keeps the editor on the daemon's shared doc: opens it, pushes local updates a moment after typing rests, takes in what others
  * pushed or wrote (lit where it lands), and opens again when the doc was let go. Returns what stops it. */
-function shared(
-  source: SharedSource,
-  make: (doc: string, version: number, me: string, onEdit: () => void, onSave: () => void) => EditorView,
-  lightUp: (v: EditorView, tr: ReturnType<typeof receiveUpdates>) => void,
-  status: (s: SyncStatus) => void,
-  current: () => EditorView | null,
-): () => void {
+function shared({
+  source,
+  make,
+  lightUp,
+  status,
+  current,
+}: {
+  source: SharedSource;
+  make: (m: Make) => EditorView;
+  lightUp: (v: EditorView, tr: ReturnType<typeof receiveUpdates>) => void;
+  status: (s: SyncStatus) => void;
+  current: () => EditorView | null;
+}): () => void {
   let gone = false;
   let doc = '';
   let busy = false;
@@ -387,16 +402,16 @@ function shared(
       const r = await source.open();
       if (gone) return;
       doc = r.doc;
-      make(
-        r.text,
-        r.version,
-        uuid(),
-        () => {
+      make({
+        doc: r.text,
+        version: r.version,
+        me: uuid(),
+        onEdit: () => {
           say('editing');
           schedule();
         },
-        () => void send(),
-      );
+        onSave: () => void send(),
+      });
       say('saved');
     } catch (e) {
       say({ failed: e instanceof Error ? e.message : String(e) });

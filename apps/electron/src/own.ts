@@ -168,7 +168,7 @@ async function daemonCmd(o: {
   const { path: login, timedOut } = await o.loginPath();
   const claude = resolveClaude(o.env('CLAUDE'), [login, process.env.PATH], executable);
   return {
-    ...commands(o.env, o.root, o.listen ?? '127.0.0.1:7443', o.advertise, claude, o.web),
+    ...commands({ env: o.env, root: o.root, listen: o.listen ?? '127.0.0.1:7443', advertise: o.advertise, claude, web: o.web }),
     path: daemonPath(login, process.env.PATH),
     pathTimedOut: timedOut,
   };
@@ -200,7 +200,17 @@ function trayActions(
 
 /** The tray's icon and menu; gives what draws the icon again. No context menu is set: a click builds the menu, and Option held at the
  * click adds the details. */
-function trayControls(tray: Tray, owner: Owner, actions: TrayActions, view: () => Omit<TrayView, 'details'>): () => void {
+function trayControls({
+  tray,
+  owner,
+  actions,
+  view,
+}: {
+  tray: Tray;
+  owner: Owner;
+  actions: TrayActions;
+  view: () => Omit<TrayView, 'details'>;
+}): () => void {
   const draw = () => {
     const icon = iconFor(owner.state, { ...view(), details: false });
     tray.setImage(trayImage(icon));
@@ -330,13 +340,18 @@ export function ownDaemon(o: OwnOptions): Own {
   const restartDaemon = () => restartOwn(o, owner, mine);
   const counts = { working: null as number | null, unread: 0 };
   const actions = trayActions(o, () => draw());
-  const draw = trayControls(tray, owner, actions, () => ({
-    ...counts,
-    openAtLogin: o.current.openAtLogin,
-    link,
-    update: o.update?.(),
-    follow: o.follow?.(),
-  }));
+  const draw = trayControls({
+    tray,
+    owner,
+    actions,
+    view: () => ({
+      ...counts,
+      openAtLogin: o.current.openAtLogin,
+      link,
+      update: o.update?.(),
+      follow: o.follow?.(),
+    }),
+  });
   owner.onChange(draw);
   logChanges(owner, log);
   draw();
@@ -350,7 +365,7 @@ export function ownDaemon(o: OwnOptions): Own {
   ipcMain.on(CHANNELS.token, (e) => {
     if (!fromWindow(e, o.origin)) return void (e.returnValue = null);
     given = token;
-    e.returnValue = grant(token, ownHost, owner, { pending: !settled, pairFailure: failure });
+    e.returnValue = grant({ token, ownHost, owner, pending: !settled, pairFailure: failure });
   });
   const pairing = localPairing(o.home, o.socket);
   return {
@@ -401,7 +416,7 @@ export function ownDaemon(o: OwnOptions): Own {
   /** `again`: the kept token was refused, so it is not trusted even when the daemon still lists its device. */
   async function pair(again: boolean) {
     try {
-      token = await ensureToken(pairing, tokens, sleep, 30, again);
+      token = await ensureToken({ d: pairing, file: tokens, wait: sleep, tries: 30, refused: again });
       failure = null;
     } catch (e) {
       token = null;

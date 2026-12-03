@@ -54,16 +54,25 @@ test('a base the repo does not have fails the operation and leaves the agent reg
 test('agent.create checks its params in order and starts nothing when one is wrong', async () => {
   const { client, daemon } = setup();
   await client.start();
-  const bad = async (p: Record<string, unknown>, code: string, key: 'field' | 'what' | 'gate', value: string) =>
-    await assert.rejects(client.call('agent.create', p as never), (e: RpcError) => e.code === code && e.data?.[key] === value);
-  await bad(make('x/y'), 'bad_request', 'field', 'name');
-  await bad(make('ok.one'), 'bad_request', 'field', 'name');
-  await bad(make('one', { effort: 'extreme', workspace: 'nowhere' }), 'bad_request', 'field', 'effort');
-  await bad(make('one', { account: 'beta', workspace: 'nowhere' }), 'bad_request', 'field', 'account');
-  await bad(make('one', { workspace: undefined }), 'bad_request', 'field', 'workspace');
-  await bad(make('one', { workspace: 'nowhere' }), 'not_found', 'what', 'workspace');
-  await bad(make('one', { folder: '/nope' }), 'bad_request', 'field', 'folder');
-  await bad(make('auditor'), 'refused', 'gate', 'state');
+  const bad = async ({
+    p,
+    code,
+    key,
+    value,
+  }: {
+    p: Record<string, unknown>;
+    code: string;
+    key: 'field' | 'what' | 'gate';
+    value: string;
+  }) => await assert.rejects(client.call('agent.create', p as never), (e: RpcError) => e.code === code && e.data?.[key] === value);
+  await bad({ p: make('x/y'), code: 'bad_request', key: 'field', value: 'name' });
+  await bad({ p: make('ok.one'), code: 'bad_request', key: 'field', value: 'name' });
+  await bad({ p: make('one', { effort: 'extreme', workspace: 'nowhere' }), code: 'bad_request', key: 'field', value: 'effort' });
+  await bad({ p: make('one', { account: 'beta', workspace: 'nowhere' }), code: 'bad_request', key: 'field', value: 'account' });
+  await bad({ p: make('one', { workspace: undefined }), code: 'bad_request', key: 'field', value: 'workspace' });
+  await bad({ p: make('one', { workspace: 'nowhere' }), code: 'not_found', key: 'what', value: 'workspace' });
+  await bad({ p: make('one', { folder: '/nope' }), code: 'bad_request', key: 'field', value: 'folder' });
+  await bad({ p: make('auditor'), code: 'refused', key: 'gate', value: 'state' });
   assert.equal(daemon.sessions.has('handline.one'), false);
   client.close();
 });

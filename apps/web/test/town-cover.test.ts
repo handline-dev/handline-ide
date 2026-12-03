@@ -34,7 +34,7 @@ describe('what hides a person', () => {
   it('puts one standing nearer row by row up its body, as the camera looking down sees it', () => {
     const toPixel = (x: number, y: number, z: number): [number, number] => [10 * x, 10 * z - 10 * y];
     const depthOf = (_x: number, y: number, z: number) => 20 - z - 0.5 * y;
-    const { a, b } = byRow(toPixel, depthOf, [1, 3], 0.05);
+    const { a, b } = byRow({ toPixel, depthOf, at: [1, 3], less: 0.05 });
     // The feet on row 30, a metre up on row 20.
     expect(a + b * 30).toBeCloseTo(17 - 0.05);
     expect(a + b * 20).toBeCloseTo(16.5 - 0.05);

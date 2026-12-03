@@ -16,11 +16,15 @@ test('a popover flips to the side with room and to the edge that fits', async ()
   const { placePopover } = await import('#src/index.ts');
   const view = { w: 400, h: 600 };
   const anchor = (top: number, left: number) => ({ top, bottom: top + 20, left, right: left + 40 });
-  assert.deepEqual(placePopover(anchor(100, 10), { w: 200, h: 150 }, view), { side: 'bottom', align: 'start', maxHeight: 468 });
-  assert.equal(placePopover(anchor(560, 10), { w: 200, h: 150 }, view).side, 'top');
-  assert.equal(placePopover(anchor(560, 10), { w: 200, h: 150 }, view, { side: 'top' }).side, 'top');
-  assert.equal(placePopover(anchor(20, 10), { w: 200, h: 150 }, view, { side: 'top' }).side, 'bottom');
-  assert.equal(placePopover(anchor(100, 300), { w: 200, h: 100 }, view).align, 'end');
-  assert.equal(placePopover(anchor(100, 10), { w: 200, h: 100 }, view, { align: 'end' }).align, 'start');
-  assert.equal(placePopover(anchor(100, 300), { w: 200, h: 100 }, view, { align: 'end' }).align, 'end');
+  assert.deepEqual(placePopover({ anchor: anchor(100, 10), panel: { w: 200, h: 150 }, view }), {
+    side: 'bottom',
+    align: 'start',
+    maxHeight: 468,
+  });
+  assert.equal(placePopover({ anchor: anchor(560, 10), panel: { w: 200, h: 150 }, view }).side, 'top');
+  assert.equal(placePopover({ anchor: anchor(560, 10), panel: { w: 200, h: 150 }, view, prefer: { side: 'top' } }).side, 'top');
+  assert.equal(placePopover({ anchor: anchor(20, 10), panel: { w: 200, h: 150 }, view, prefer: { side: 'top' } }).side, 'bottom');
+  assert.equal(placePopover({ anchor: anchor(100, 300), panel: { w: 200, h: 100 }, view }).align, 'end');
+  assert.equal(placePopover({ anchor: anchor(100, 10), panel: { w: 200, h: 100 }, view, prefer: { align: 'end' } }).align, 'start');
+  assert.equal(placePopover({ anchor: anchor(100, 300), panel: { w: 200, h: 100 }, view, prefer: { align: 'end' } }).align, 'end');
 });

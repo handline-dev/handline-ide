@@ -5,11 +5,11 @@ const KEY = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
 
 describe('screen input', () => {
   it('fits the frame whole and centred in the pane', () => {
-    expect(fitOf(1000, 500, 500, 500)).toEqual({ scale: 0.5, left: 0, top: 125 });
+    expect(fitOf({ w: 1000, h: 500, bw: 500, bh: 500 })).toEqual({ scale: 0.5, left: 0, top: 125 });
   });
   it('maps a point in the pane to the frame, and none outside it', () => {
-    expect(toFrame(250, 250, 1000, 500, 500, 500)).toEqual({ x: 500, y: 250 });
-    expect(toFrame(250, 10, 1000, 500, 500, 500)).toBeNull();
+    expect(toFrame({ px: 250, py: 250, w: 1000, h: 500, bw: 500, bh: 500 })).toEqual({ x: 500, y: 250 });
+    expect(toFrame({ px: 250, py: 10, w: 1000, h: 500, bw: 500, bh: 500 })).toBeNull();
   });
   it('sends a press with its button and count, a move without', () => {
     expect(mouseOf('down', { x: 1, y: 2 }, { button: 2, detail: 2 })).toEqual({

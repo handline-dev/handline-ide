@@ -123,12 +123,19 @@ export class SelfUpdater implements PkgUpdater {
   private auto: boolean;
   private ahead: Ahead;
   private staging: Promise<unknown> = Promise.resolve();
-  constructor(
-    ports: PkgPorts,
-    flow: UpdateFlow,
-    where: () => Where,
-    { auto = false, aheadOn = () => false }: { auto?: boolean; aheadOn?: () => boolean } = {},
-  ) {
+  constructor({
+    ports,
+    flow,
+    where,
+    auto = false,
+    aheadOn = () => false,
+  }: {
+    ports: PkgPorts;
+    flow: UpdateFlow;
+    where: () => Where;
+    auto?: boolean;
+    aheadOn?: () => boolean;
+  }) {
     this.ports = ports;
     this.flow = flow;
     this.where = where;
@@ -194,7 +201,7 @@ export class SelfUpdater implements PkgUpdater {
       /* a release from before the notes, or offline between the two reads */
     }
     if (this.going) return; // pressed while the notes were read: the install's own view stands
-    this.flow.ready(() => void this.install(latest), latest.version, notes, releasePage(this.base()));
+    this.flow.ready({ restart: () => void this.install(latest), version: latest.version, notes, page: releasePage(this.base()) });
   }
 
   private move(): void {
@@ -214,12 +221,12 @@ export class SelfUpdater implements PkgUpdater {
       await this.ports.swapAndRestart(staged);
     } catch (e) {
       this.going = false;
-      this.flow.failed(
-        e instanceof Error ? e.message : String(e),
-        () => void this.tryAgain(),
-        '',
-        () => void this.check(),
-      );
+      this.flow.failed({
+        reason: e instanceof Error ? e.message : String(e),
+        retry: () => void this.tryAgain(),
+        log: '',
+        again: () => void this.check(),
+      });
     }
   }
 
@@ -269,12 +276,12 @@ export class SelfUpdater implements PkgUpdater {
       if (!latest) return this.flow.idle();
       await this.install(latest);
     } catch (e) {
-      this.flow.failed(
-        e instanceof Error ? e.message : String(e),
-        () => void this.tryAgain(),
-        '',
-        () => void this.check(),
-      );
+      this.flow.failed({
+        reason: e instanceof Error ? e.message : String(e),
+        retry: () => void this.tryAgain(),
+        log: '',
+        again: () => void this.check(),
+      });
     }
   }
 }

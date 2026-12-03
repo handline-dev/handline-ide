@@ -61,7 +61,17 @@ type AccountFacts = Pick<Account, 'name' | 'vendor' | 'login_state' | 'email' | 
 export const AI_VENDORS: readonly string[] = ['claude'];
 
 /** One row per vendor the daemon can run and this screen offers: its account if one exists, else a login found on this Mac. */
-export function aiRows(vendors: VendorStatus[], found: Found[], accounts: AccountFacts[], shown = AI_VENDORS): AiRow[] {
+export function aiRows({
+  vendors,
+  found,
+  accounts,
+  shown = AI_VENDORS,
+}: {
+  vendors: VendorStatus[];
+  found: Found[];
+  accounts: AccountFacts[];
+  shown?: readonly string[];
+}): AiRow[] {
   return shown.flatMap((vendor) => {
     const v = vendors.find((x) => x.vendor === vendor);
     if (!v) return [];

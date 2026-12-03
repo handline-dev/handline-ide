@@ -143,7 +143,7 @@ export function castOf(frame: Seen, room: Room): Cast {
   for (const place of [...room.places].sort((a, b) => a.z - b.z)) {
     const p = place.person;
     const row = rows.get(p.key) ?? 0;
-    const draw = (pose: Pose, cx: number, bottom: number, rule: Rule) => {
+    const draw = (pose: Pose, [cx, bottom]: [number, number], rule: Rule) => {
       const box = boxFor(pose, cx, bottom);
       const tall = TALL[pose][row] * SCALE;
       const figure: Figure = { person: p, col: POSES.indexOf(pose), row, box, z: place.z, rule };
@@ -154,7 +154,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     if (place.how === 'desk' && place.chair && place.turned) {
       // Turned to the camera on its chair: only what is nearer than the sitter, row by row, hides it, never the desk and screen behind.
       const [fx, fy] = frame.toPixel(place.x, CHAIR_SEAT, place.z + 0.1);
-      const seen = draw('sit_mug', fx, fy, byRow(frame.toPixel, depthOf, [place.x, place.z + 0.1], 0.05));
+      const seen = draw('sit_mug', [fx, fy], byRow({ toPixel: frame.toPixel, depthOf, at: [place.x, place.z + 0.1], less: 0.05 }));
       cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') });
       bubble(p, seen);
       // Behind its desk, facing us: the name over its head, clear of the desk.
@@ -171,7 +171,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       // Only the sitter's own chair covers it, and anything nearer than that chair: the desk and screen behind it never do.
       const tag = place.chair;
       const near = tags.get(tag)?.near ?? 1e9;
-      const seen = draw('sit_back', chair.x + chair.w / 2, chair.y - OVER_CHAIR + tall, { a: near - 0.05, b: 0, tag });
+      const seen = draw('sit_back', [chair.x + chair.w / 2, chair.y - OVER_CHAIR + tall], { a: near - 0.05, b: 0, tag });
       // Seen from behind, its legs are under the desk: nothing of it shows below its seat, between the chair's legs.
       const figure = cast.figures.at(-1);
       if (figure) figure.cut = frame.toPixel(place.x, CHAIR_SEAT_UNDER, place.z + 0.08)[1];
@@ -186,7 +186,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     // body, never by the floor.
     const probe = frame.toPixel(place.x, 0.5, place.z).map(Math.round) as [number, number];
     const body = depthOf(place.x, 0.45, place.z);
-    const seen = sofa ? draw('sit_mug', fx, fy, { a: -0.6, b: 0, probe }) : draw('walk_down', fx, fy, { a: body, b: 0, skip: IS.flat });
+    const seen = sofa ? draw('sit_mug', [fx, fy], { a: -0.6, b: 0, probe }) : draw('walk_down', [fx, fy], { a: body, b: 0, skip: IS.flat });
     cast.spots.push({
       person: p,
       ...seen,

@@ -26,15 +26,23 @@ export function identOf(key: string): { key: string; name: string; workspace: st
 /** workspaces.list over the agents' keys, oldest first; a workspace renamed or made at a folder has its name, folder or added folders
  * by segment. Its lead is the agent named by the segment; once that one is retired, its oldest other agent that is not a seat leads it,
  * as the daemon hands a retired lead's workspace to next_lead. Its session_mode is chat unless set. */
-export function workspacesOf(
-  agents: readonly string[],
-  seats: ReadonlySet<string> = new Set(),
-  names: ReadonlyMap<string, string> = new Map(),
-  folders: ReadonlyMap<string, string> = new Map(),
-  added: ReadonlyMap<string, readonly string[]> = new Map(),
-  plain: (path: string) => boolean = () => false,
-  modes: ReadonlyMap<string, Workspace['session_mode']> = new Map(),
-): Workspace[] {
+export function workspacesOf({
+  agents,
+  seats = new Set(),
+  names = new Map(),
+  folders = new Map(),
+  added = new Map(),
+  plain = () => false,
+  modes = new Map(),
+}: {
+  agents: readonly string[];
+  seats?: ReadonlySet<string>;
+  names?: ReadonlyMap<string, string>;
+  folders?: ReadonlyMap<string, string>;
+  added?: ReadonlyMap<string, readonly string[]>;
+  plain?: (path: string) => boolean;
+  modes?: ReadonlyMap<string, Workspace['session_mode']>;
+}): Workspace[] {
   const segs = [...new Set(agents.map(segment))];
   return segs
     .map((seg) => {

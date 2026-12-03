@@ -51,7 +51,8 @@ export interface ModuleHost {
 }
 
 type Ok = (said: string, extra?: object) => object;
-type Area = (d: ModuleHost, c: Conn, method: string, p: Record<string, unknown>, ok: Ok) => { value: unknown } | null;
+type Call = { d: ModuleHost; c: Conn; method: string; p: Record<string, unknown>; ok: Ok };
+type Area = (call: Call) => { value: unknown } | null;
 
 /** The agents the pause held let go: every task on resume, else the one sent now. */
 function release(d: ModuleHost, task: number | null): void {
@@ -65,11 +66,11 @@ function release(d: ModuleHost, task: number | null): void {
 }
 
 const AREAS: Area[] = [
-  (d, _c, method, p, ok) => {
+  ({ d, method, p, ok }) => {
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };
     return /^accounts?\./.test(method) ? { value: d.accounts.call(method, p, ok) } : null;
   },
-  (d, _c, method, p, ok) => {
+  ({ d, method, p, ok }) => {
     if (!d.admin.owns(method)) return null;
     const value = d.admin.call(method, p, ok);
     if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
@@ -84,22 +85,23 @@ const AREAS: Area[] = [
     if (method === 'daemon.resume' || method === 'task.send_now') release(d, method === 'task.send_now' ? Number(p.task) : null);
     return { value };
   },
-  (d, _c, method, p, ok) => (d.work.owns(method) ? { value: d.work.call(method, p, ok) } : null),
-  (d, c, method, p, ok) => (d.spaces.owns(method) ? { value: d.spaces.call(method, p, ok, d.actor(c)) } : null),
-  (d, c, method, p, ok) => (d.rules.owns(method) ? { value: d.rules.call(method, p, ok, d.actor(c)) } : null),
-  (d, c, method, p, ok) => (d.context.owns(method) ? { value: d.context.call(method, p, ok, d.actor(c)) } : null),
-  (d, c, method, p, ok) => (method === 'agent.restart_here' ? { value: restartHere(d, d.session(p.agent), d.actor(c), ok) } : null),
-  (d, c, method, p, ok) => (d.screens.owns(method) ? { value: d.screens.call(method, p, c, c.caller.name, ok) } : null),
-  (d, c, method, p) => (d.webTabs.owns(method) ? { value: d.webTabs.call(method, p, c) } : null),
-  (d, _c, method) => screenCall(method, d.iso()),
-  (d, _c, method, p) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
-  (d, _c, method, p) => (method === 'requests.view' ? { value: requestsView(d, p) } : null),
-  (d, _c, method) => (method === 'requests.pending' ? { value: pendingNow(d) } : null),
-  (d, _c, method, p, ok) => (d.requests.owns(method) ? { value: d.requests.call(method, p, ok) } : null),
-  (d, _c, method, p, ok) => (method === 'attachment.remove' ? { value: removeAttachment(d, p, ok) } : null),
-  (d, _c, method, p, ok) => (method.startsWith('attachment.') ? { value: d.uploads.call(method, p, ok) } : null),
-  (d, c, method, p, ok) => (method.startsWith('inbox.') ? { value: d.inbox.call(method, p, c.caller.name, ok) } : null),
-  (d, c, method, p) => (d.tasks.serves(method) ? { value: taskOf(d, c, method, p) } : null),
+  ({ d, method, p, ok }) => (d.work.owns(method) ? { value: d.work.call(method, p, ok) } : null),
+  ({ d, c, method, p, ok }) => (d.spaces.owns(method) ? { value: d.spaces.call({ method, p, ok, actor: d.actor(c) }) } : null),
+  ({ d, c, method, p, ok }) => (d.rules.owns(method) ? { value: d.rules.call({ method, p, ok, actor: d.actor(c) }) } : null),
+  ({ d, c, method, p, ok }) => (d.context.owns(method) ? { value: d.context.call({ method, p, ok, actor: d.actor(c) }) } : null),
+  ({ d, c, method, p, ok }) =>
+    method === 'agent.restart_here' ? { value: restartHere({ d, s: d.session(p.agent), actor: d.actor(c), ok }) } : null,
+  ({ d, c, method, p, ok }) => (d.screens.owns(method) ? { value: d.screens.call({ method, p, c, who: c.caller.name, ok }) } : null),
+  ({ d, c, method, p }) => (d.webTabs.owns(method) ? { value: d.webTabs.call(method, p, c) } : null),
+  ({ d, method }) => screenCall(method, d.iso()),
+  ({ d, method, p }) => (d.schedules.owns(method) ? { value: d.schedules.call(p) } : null),
+  ({ d, method, p }) => (method === 'requests.view' ? { value: requestsView(d, p) } : null),
+  ({ d, method }) => (method === 'requests.pending' ? { value: pendingNow(d) } : null),
+  ({ d, method, p, ok }) => (d.requests.owns(method) ? { value: d.requests.call(method, p, ok) } : null),
+  ({ d, method, p, ok }) => (method === 'attachment.remove' ? { value: removeAttachment(d, p, ok) } : null),
+  ({ d, method, p, ok }) => (method.startsWith('attachment.') ? { value: d.uploads.call(method, p, ok) } : null),
+  ({ d, method, p, ok }) => (method.startsWith('inbox.') ? { value: d.inbox.call({ method, p, accepted: ok }) } : null),
+  ({ d, c, method, p }) => (d.tasks.serves(method) ? { value: taskOf({ d, c, method, p }) } : null),
 ];
 
 /** attachment.remove: the count of messages, briefs and comments naming the image, then, unless a dry run, the removal everywhere. */
@@ -116,14 +118,14 @@ function removeAttachment(d: ModuleHost, p: Record<string, unknown>, ok: Ok): ob
   return ok(`Deleted from ${n} place${n === 1 ? '' : 's'}.`, { removed_from: n });
 }
 
-function taskOf(d: ModuleHost, c: Conn, method: string, p: Record<string, unknown>): unknown {
-  return taskCall(d.tasks, method, p, c.caller.name, c.role === ('agent' satisfies Role), d.script);
+function taskOf({ d, c, method, p }: { d: ModuleHost; c: Conn; method: string; p: Record<string, unknown> }): unknown {
+  return taskCall({ tasks: d.tasks, method, p, person: c.caller.name, agent: c.role === ('agent' satisfies Role), script: d.script });
 }
 
 /** The area's answer to the method; null for a method none of them owns. */
-export function moduleCall(d: ModuleHost, c: Conn, method: string, p: Record<string, unknown>, ok: Ok): { value: unknown } | null {
+export function moduleCall(call: Call): { value: unknown } | null {
   for (const area of AREAS) {
-    const answer = area(d, c, method, p, ok);
+    const answer = area(call);
     if (answer) return answer;
   }
   return null;

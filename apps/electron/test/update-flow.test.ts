@@ -7,8 +7,8 @@ test('preparing, ready, failed and idle each say so to the listeners, with the s
   const seen: string[] = [];
   f.onChange(() => seen.push(`${f.view.phase}|${f.view.step}|${f.view.reason}`));
   f.preparing('Building (2 of 3)', 0.66);
-  f.ready(() => undefined);
-  f.failed('vite failed', () => undefined, 'log text');
+  f.ready({ restart: () => undefined });
+  f.failed({ reason: 'vite failed', retry: () => undefined, log: 'log text' });
   f.idle();
   f.idle(); // already idle: nothing to say
   assert.deepEqual(seen, ['preparing|Building (2 of 3)|', 'ready||', 'failed||The update did not finish.', 'idle||']);
@@ -17,7 +17,7 @@ test('preparing, ready, failed and idle each say so to the listeners, with the s
 
 test('a failure reads in plain words; the raw text is kept for Details', () => {
   const f = new UpdateFlow();
-  f.failed('ENOSPC: no space left on device, rename /x/apps/web/dist', () => undefined);
+  f.failed({ reason: 'ENOSPC: no space left on device, rename /x/apps/web/dist', retry: () => undefined });
   assert.equal(f.view.reason, 'The disk is full.');
   assert.match(f.log, /ENOSPC/);
 });
@@ -29,7 +29,7 @@ test('restart and retry run what the source gave, only in the phase that has the
   f.act('retry');
   f.later();
   assert.deepEqual([did.length, f.view.phase], [0, 'idle']);
-  f.ready(() => did.push('restart'));
+  f.ready({ restart: () => did.push('restart') });
   f.act('retry'); // nothing failed
   f.act('restart');
   assert.deepEqual(did, ['restart']);
@@ -37,7 +37,7 @@ test('restart and retry run what the source gave, only in the phase that has the
   assert.equal(f.view.phase, 'later');
   f.act('restart'); // the bell row keeps Restart now
   assert.deepEqual(did, ['restart', 'restart']);
-  f.failed('x', () => did.push('retry'));
+  f.failed({ reason: 'x', retry: () => did.push('retry') });
   f.act('retry');
   f.act('later'); // a failure is not put off
   assert.deepEqual([did.at(-1), f.view.phase], ['retry', 'failed']);
@@ -46,7 +46,7 @@ test('restart and retry run what the source gave, only in the phase that has the
 test('a put-off update is raised again only after a day', () => {
   let t = 0;
   const f = new UpdateFlow(() => t);
-  f.ready(() => undefined);
+  f.ready({ restart: () => undefined });
   f.later();
   t = REMIND_MS - 1;
   assert.equal(f.remind(), false);
@@ -64,28 +64,28 @@ test('a failed update is tried again by itself after RETRY_MS; anything newer ca
     return () => (t.live = false);
   });
   let tries = 0;
-  f.failed('x', () => tries++);
+  f.failed({ reason: 'x', retry: () => tries++ });
   assert.equal(timers[0]!.ms, RETRY_MS);
   timers[0]!.fn();
   assert.equal(tries, 1);
-  f.failed('x', () => tries++); // the retry failed too
+  f.failed({ reason: 'x', retry: () => tries++ }); // the retry failed too
   assert.equal(timers[1]!.ms, 2 * RETRY_MS); // a second failure in a row waits twice as long
   f.preparing('Building (1 of 3)', 0);
   assert.equal(timers[1]!.live, false);
-  for (let i = 0; i < 5; i++) f.failed('x', () => tries++);
+  for (let i = 0; i < 5; i++) f.failed({ reason: 'x', retry: () => tries++ });
   assert.equal(timers.at(-1)!.ms, RETRY_MAX_MS);
   f.idle();
-  f.failed('x', () => tries++);
+  f.failed({ reason: 'x', retry: () => tries++ });
   assert.equal(timers.at(-1)!.ms, RETRY_MS);
 });
 
 test('the version a ready update installs is kept while it is ready or put off, and goes with it', () => {
   const f = new UpdateFlow();
-  f.ready(() => undefined, '0.1.17');
+  f.ready({ restart: () => undefined, version: '0.1.17' });
   assert.equal(f.readyVersion, '0.1.17');
   f.later();
   assert.equal(f.readyVersion, '0.1.17');
-  f.failed('ENOSPC', () => undefined);
+  f.failed({ reason: 'ENOSPC', retry: () => undefined });
   assert.equal(f.readyVersion, '');
 });
 
@@ -94,13 +94,13 @@ test('skip keeps the offered version, goes idle, and that version is not offered
   const kept: string[] = [];
   f.skipping('', (v) => kept.push(v));
   f.act('skip'); // nothing offered: nothing to skip
-  f.ready(() => undefined, '0.42.0', ['a']);
+  f.ready({ restart: () => undefined, version: '0.42.0', notes: ['a'] });
   f.act('skip');
   assert.deepEqual(kept, ['0.42.0']);
   assert.equal(f.view.phase, 'idle');
-  f.ready(() => undefined, '0.42.0', ['a']);
+  f.ready({ restart: () => undefined, version: '0.42.0', notes: ['a'] });
   assert.equal(f.view.phase, 'idle');
-  f.ready(() => undefined, '0.43.0', ['b']);
+  f.ready({ restart: () => undefined, version: '0.43.0', notes: ['b'] });
   assert.equal(f.view.phase, 'ready');
   assert.equal(f.view.version, '0.43.0');
 });
@@ -108,6 +108,6 @@ test('skip keeps the offered version, goes idle, and that version is not offered
 test('a version skipped in an earlier run is not offered', () => {
   const f = new UpdateFlow();
   f.skipping('0.42.0', () => undefined);
-  f.ready(() => undefined, '0.42.0');
+  f.ready({ restart: () => undefined, version: '0.42.0' });
   assert.equal(f.view.phase, 'idle');
 });

@@ -137,7 +137,21 @@ export class Notices {
   }
 
   /** Adds a notice, or counts it again when the same text came within a minute. It is shown at once. */
-  push(level: NoticeLevel, text: string, lane: NoticeLane = 'system', about?: NoticeAbout, details?: string, retry?: () => void): Notice {
+  push({
+    level,
+    text,
+    lane = 'system',
+    about,
+    details,
+    retry,
+  }: {
+    level: NoticeLevel;
+    text: string;
+    lane?: NoticeLane;
+    about?: NoticeAbout;
+    details?: string;
+    retry?: () => void;
+  }): Notice {
     const at = this.now();
     const same = this.all.find((n) => n.level === level && n.text === text && n.lane === lane && at - n.at < MERGE_MS);
     const n = same ?? {
@@ -167,7 +181,7 @@ export class Notices {
    * The notice a source keeps current under `key`: the first call adds it, later calls change its line, level and `live` part in place, so
    * the list has one row for it. `show` puts its toast on screen (it stays until closed); without it the row stays in the list, unread.
    */
-  keep(key: string, level: NoticeLevel, text: string, live: Live, { show }: { show: boolean }): Notice {
+  keep({ key, level, text, live, show }: { key: string; level: NoticeLevel; text: string; live: Live; show: boolean }): Notice {
     const at = this.now();
     const old = this.all.find((x) => x.key === key);
     // A new object each time: a toast already on screen is drawn again with the new title, line and buttons.
@@ -218,7 +232,12 @@ export class Notices {
     this.seen.add(e.cursor);
     const text = eventText(e);
     if (text)
-      this.push(NEEDS_YOU.has(e.type) ? 'need' : 'info', text, TEAM_EVENTS.has(e.type) ? 'team' : 'system', aboutOf(e) ?? undefined);
+      this.push({
+        level: NEEDS_YOU.has(e.type) ? 'need' : 'info',
+        text,
+        lane: TEAM_EVENTS.has(e.type) ? 'team' : 'system',
+        about: aboutOf(e) ?? undefined,
+      });
   }
 
   /** The list, newest first. */

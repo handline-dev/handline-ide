@@ -144,7 +144,8 @@ function change(w: Windows, a: WindowAction): Windows {
         return change(w, { type: 'show', opens: act.opens, title: act.title });
       if (act.type === 'move') {
         const from = trees(w).find((n) => holds(n, act.from));
-        if (from && !holds(from, act.to.pane)) return across(w, act.from, act.tabs ?? [act.tab], act.tab, act.to);
+        if (from && !holds(from, act.to.pane))
+          return across({ w, from: act.from, tabs: act.tabs ?? [act.tab], shown: act.tab, to: act.to });
       }
       const id = named(act);
       return id ? onTree(w, id, (n) => reduce(n, act)) : w;
@@ -165,7 +166,9 @@ function change(w: Windows, a: WindowAction): Windows {
       const [rest, pane] = got;
       const left = prune(rest);
       const there = left.docks[a.side];
-      const dock = there ? placeTabs(there, pane.tabs, pane.active, { pane: last(there).id, edge: 'down' }) : pane;
+      const dock = there
+        ? placeTabs({ root: there, group: pane.tabs, active: pane.active, to: { pane: last(there).id, edge: 'down' } })
+        : pane;
       return { ...left, docks: { ...left.docks, [a.side]: dock } };
     }
     case 'float': {
@@ -195,13 +198,13 @@ function change(w: Windows, a: WindowAction): Windows {
 }
 
 /** Tabs moved from a pane of one tree to a pane of another. */
-function across(w: Windows, from: string, tabs: string[], shown: string, to: Target): Windows {
+function across({ w, from, tabs, shown, to }: { w: Windows; from: string; tabs: string[]; shown: string; to: Target }): Windows {
   // A target that is gone (a tab bar still fading out) takes nothing, so nothing is lost on the way.
   if (!trees(w).some((n) => holds(n, to.pane))) return w;
   const got = take(w, { from, tabs, shown });
   if (!got) return w;
   const [rest, pane] = got;
-  return onTree(rest, to.pane, (n) => placeTabs(n, pane.tabs, pane.active, to));
+  return onTree(rest, to.pane, (n) => placeTabs({ root: n, group: pane.tabs, active: pane.active, to }));
 }
 
 /** The windows on a phone's width: every floating tab bar's and the left dock's tabs join the right dock's first tab bar (the dock is then
@@ -215,7 +218,10 @@ export function sheetOf(all: Windows): Windows {
     if (!got?.[0].docks.right) return v;
     const [rest, pane] = got;
     const sheet = rest.docks.right!;
-    return prune({ ...rest, docks: { ...rest.docks, right: placeTabs(sheet, pane.tabs, pane.active, { pane: panes(sheet)[0].id }) } });
+    return prune({
+      ...rest,
+      docks: { ...rest.docks, right: placeTabs({ root: sheet, group: pane.tabs, active: pane.active, to: { pane: panes(sheet)[0].id } }) },
+    });
   }, w);
 }
 

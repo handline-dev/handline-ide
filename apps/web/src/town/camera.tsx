@@ -23,7 +23,7 @@ function cameraOf() {
   const rest = (changed = false) => {
     const v = s.scene;
     if (!v) return;
-    s.o = settle(s.o, v.spot(), s.level, v.size, v.pane, v.shape);
+    s.o = settle({ o: s.o, spot: v.spot(), level: s.level, size: v.size, pane: v.pane, shape: v.shape });
     kept = { level: s.level, o: s.o };
     const at = `${Math.round(s.o[0])},${Math.round(s.o[1])}`;
     if (at === s.at && !changed) return;
@@ -40,7 +40,7 @@ function cameraOf() {
     const me = v.spot();
     const mine: Pair | null = me && [s.o[0] + me[0] * from, s.o[1] + me[1] * from];
     const seen = mine && within(mine, v.pane);
-    s.o = keepPoint(s.o, about ?? (seen ? mine : [v.pane[0] / 2, v.pane[1] / 2]), from, scaleAt(level, range));
+    s.o = keepPoint({ o: s.o, p: about ?? (seen ? mine : [v.pane[0] / 2, v.pane[1] / 2]), from, to: scaleAt(level, range) });
     s.level = level;
     rest(true);
   };
@@ -99,7 +99,19 @@ export type Camera = ReturnType<typeof cameraOf>;
 
 /** The view of a picture of `size` in `pane` with the founder on `ground`, what is drawn on it filling the pane (`shape`): the camera, its
  *  level (0 the whole town, 1 the close-up), the scale to draw at, and whether there is anything to zoom. */
-export function useCamera(founder: Founder, ground: Ground, [w, h]: Pair, [pw, ph]: Pair, shape?: Shape) {
+export function useCamera({
+  founder,
+  ground,
+  size: [w, h],
+  pane: [pw, ph],
+  shape,
+}: {
+  founder: Founder;
+  ground: Ground;
+  size: Pair;
+  pane: Pair;
+  shape?: Shape;
+}) {
   const [camera] = useState(cameraOf);
   useLayoutEffect(() => {
     // A pane not yet measured has no middle to keep the founder near.

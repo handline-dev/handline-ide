@@ -22,7 +22,7 @@ export function useNear(founder: Founder, things: Near[], sought: Sought | null)
   const [near, setNear] = useState<Near | null>(null);
   const look = useEffectEvent(() =>
     setNear((was) => {
-      const now = nearOf(founder.get(), things, was, sought?.key);
+      const now = nearOf({ me: founder.get(), things, was, sought: sought?.key });
       return now?.key === was?.key ? was : now;
     }),
   );

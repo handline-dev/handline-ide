@@ -13,7 +13,7 @@ export const startsAfter = (t: Task, open: Set<number>) => (t.blocked_by ?? []).
 export type Word = { text: string; kind: 'you' | 'waiting' | 'other' };
 
 /** The word a node, the sub-task's header and the Plan line give a sub-task: one word per state everywhere. */
-export function wordOf(x: Task, sub: Sub | undefined, me: string, open: Set<number>): Word {
+export function wordOf({ task: x, sub, me, open }: { task: Task; sub: Sub | undefined; me: string; open: Set<number> }): Word {
   if (sub?.review?.ready) return { text: 'Ready for you', kind: 'you' };
   const asks = x.state !== 'done' && foundersTurn(x, me) ? (x.turns ?? []).filter((r) => r.agent === me).length || 1 : 0;
   if (asks) return { text: `${count(asks, 'question')} for you`, kind: 'you' };

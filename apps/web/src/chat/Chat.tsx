@@ -232,7 +232,10 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   if (tail.end !== endKey) setTail({ end: endKey, before: tail.end });
   // Rows after the last one drawn before this render are new and fade in; an older page landing above just shows.
   const known = knownUpTo(rows, entries, tail.before);
-  const top = useNearEnd<HTMLDivElement, HTMLDivElement>(stream, chat.loadOlder, chat.hasOlder && !chat.loadingOlder, {
+  const top = useNearEnd<HTMLDivElement, HTMLDivElement>({
+    root: stream,
+    more: chat.loadOlder,
+    enabled: chat.hasOlder && !chat.loadingOlder,
     atTop: true,
     margin: 400,
   });

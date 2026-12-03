@@ -171,7 +171,7 @@ export class FakeChat extends ChatStore {
   refreshed(r: Record<string, unknown>): Record<string, unknown> {
     const m = r.receipt ? this.messages.find((x) => x.id === r.request) : undefined;
     if (!m) return r;
-    if (m.landing === 'withdrawn') throw refused('state', 'that message was withdrawn');
+    if (m.landing === 'withdrawn') throw refused({ gate: 'state', reason: 'that message was withdrawn' });
     return { ...r, receipt: m.receipt };
   }
   /** One scripted step; false when none is waiting. */

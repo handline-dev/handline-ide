@@ -86,19 +86,28 @@ test('a dialog needs_you has only Open terminal, and a permission one is not dou
 });
 
 test("a daemon stall's card uses the daemon's title and sentence, not one built from its kind", () => {
-  const stall = (name: string, kind: 'trust' | 'start_failed' | 'no_session', title: string, text: string) =>
-    agent({ key: name, needs_you: { kind, since: '2026-10-15T00:00:00Z', title, text, source: 'daemon' } });
+  const stall = ({
+    name,
+    kind,
+    title,
+    text,
+  }: {
+    name: string;
+    kind: 'trust' | 'start_failed' | 'no_session';
+    title: string;
+    text: string;
+  }) => agent({ key: name, needs_you: { kind, since: '2026-10-15T00:00:00Z', title, text, source: 'daemon' } });
   const cards = myTurn({
     items: [],
     agents: [
-      stall(
-        't',
-        'trust',
-        'Waiting for folder trust',
-        'Claude Code is asking whether to trust the files in /w. Only you can answer it, in the terminal.',
-      ),
-      stall('s', 'start_failed', "Won't start", 'The last 3 starts failed: x.'),
-      stall('n', 'no_session', "Woke but didn't start", 'It was woken 3 times and no session started: y.'),
+      stall({
+        name: 't',
+        kind: 'trust',
+        title: 'Waiting for folder trust',
+        text: 'Claude Code is asking whether to trust the files in /w. Only you can answer it, in the terminal.',
+      }),
+      stall({ name: 's', kind: 'start_failed', title: "Won't start", text: 'The last 3 starts failed: x.' }),
+      stall({ name: 'n', kind: 'no_session', title: "Woke but didn't start", text: 'It was woken 3 times and no session started: y.' }),
     ],
     tasks: [],
   });

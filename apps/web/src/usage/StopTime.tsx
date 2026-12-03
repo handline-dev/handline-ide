@@ -15,7 +15,7 @@ export function StopTime({ account: a }: { account: Account }) {
   const now = useNow(TICK_MS);
   const outlook = useOutlook('24h').data;
   const read = windowRead(a.five_hour, a.age_s, now);
-  const stop = read.kind === 'pct' ? stopTime(outlook, a.name, read.pct, now) : null;
+  const stop = read.kind === 'pct' ? stopTime({ o: outlook, account: a.name, usedPct: read.pct, now }) : null;
   if (!stop) return null;
   return (
     <span

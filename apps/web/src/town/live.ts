@@ -130,13 +130,19 @@ type Swing = { tag: string; angle: number; out: boolean };
 
 /** How `room`'s doors (numbered by tag in `doorOf`) swing: `swing` says which and how far, `doorway` turns it in the scene (`turn`) and
  *  sets the shading's uniforms for where it stands in a view, on a picture `h` pixels high. */
-function swingerOf(
-  room: Room,
-  h: number,
-  doorOf: Map<string, number>,
-  turn: (t: DoorTurn) => void,
-  uniforms: { [name: string]: THREE.IUniform },
-) {
+function swingerOf({
+  room,
+  h,
+  doorOf,
+  turn,
+  uniforms,
+}: {
+  room: Room;
+  h: number;
+  doorOf: Map<string, number>;
+  turn: (t: DoorTurn) => void;
+  uniforms: { [name: string]: THREE.IUniform };
+}) {
   let swung: Swing | null = null;
   const swing = (to: Swing | null) => {
     swung = to && doorOf.has(to.tag) ? to : null;
@@ -181,12 +187,19 @@ function flagsOf(meta: Meta[], doorOf: Map<string, number>) {
 
 /** `room` drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift` (view.ts), shown on the renderer's canvas
  *  when `show`; `doors` can swing. */
-export function liveOf(
-  renderer: THREE.WebGLRenderer,
-  room: Room,
-  { w, h, lift }: Pick<View, 'w' | 'h' | 'lift'>,
-  { show, doors = [] }: { show: boolean; doors?: Hinged[] },
-): Live {
+export function liveOf({
+  renderer,
+  room,
+  view: { w, h, lift },
+  show,
+  doors = [],
+}: {
+  renderer: THREE.WebGLRenderer;
+  room: Room;
+  view: Pick<View, 'w' | 'h' | 'lift'>;
+  show: boolean;
+  doors?: Hinged[];
+}): Live {
   const built = sceneOf(room, lift, doors);
   const doorOf = new Map(doors.map((d, i) => [d.tag, i + 1]));
   const targets: Record<Pass | 'shaded', THREE.WebGLRenderTarget> = {
@@ -235,7 +248,7 @@ export function liveOf(
     renderer.clear();
     renderer.render(scene, camera);
   };
-  const { swing, doorway } = swingerOf(room, h, doorOf, built.swing, shading.uniforms);
+  const { swing, doorway } = swingerOf({ room, h, doorOf, turn: built.swing, uniforms: shading.uniforms });
   let first = true;
   const draw = (view: View) => {
     doorway(view);

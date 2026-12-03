@@ -109,7 +109,17 @@ export class UpdateFlow {
     this.set({ phase: 'preparing', step, fraction, reason: '' });
   }
   /** The update can be installed: the restart button runs `restart`, which installs `version`; `notes` say what it changes. */
-  ready(restart: () => void, version = '', notes: string[] = [], page = ''): void {
+  ready({
+    restart,
+    version = '',
+    notes = [],
+    page = '',
+  }: {
+    restart: () => void;
+    version?: string;
+    notes?: string[];
+    page?: string;
+  }): void {
     if (version && version === this.skipped) return this.idle();
     this.failures = 0;
     this.restartFn = restart;
@@ -118,7 +128,7 @@ export class UpdateFlow {
     this.set({ phase: 'ready', step: '', fraction: 0, reason: '' });
   }
   /** Try again runs `retry`. The timer runs `again`, `retry` by default: a source whose Try again restarts the app gives one that only checks again. */
-  failed(reason: string, retry: () => void, log = '', again: () => void = retry): void {
+  failed({ reason, retry, log = '', again = retry }: { reason: string; retry: () => void; log?: string; again?: () => void }): void {
     this.retryFn = retry;
     this.log = log || reason;
     this.set({ phase: 'failed', step: '', fraction: 0, reason: plainReason(reason) });

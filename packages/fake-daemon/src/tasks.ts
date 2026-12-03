@@ -111,7 +111,7 @@ export class FakeTasks extends TaskReviews {
         'refused',
         "only an agent's task can be a draft: a draft waits for its assignee's plan and for someone to queue it",
       );
-    this.images(String(p.body ?? ''), '', 'body', agent);
+    this.images({ text: String(p.body ?? ''), was: '', field: 'body', agent });
     const id = this.nextId++;
     this.seed({
       id,
@@ -145,7 +145,7 @@ export class FakeTasks extends TaskReviews {
     if (p.evidence !== undefined && t.state !== 'done')
       throw new TaskFailure('refused', `task ${t.id} is not done - it has no result to edit yet`);
     if (p.owner !== undefined && !this.isAgent(String(p.owner))) throw new TaskFailure('bad_request', `no agent ${String(p.owner)}`);
-    if (p.body !== undefined) this.images(String(p.body), t.body, 'body', agent);
+    if (p.body !== undefined) this.images({ text: String(p.body), was: t.body, field: 'body', agent });
     const waitOn = typeof p.blocked_by === 'number' ? this.find(p.blocked_by).id : null;
     const parent = typeof p.parent === 'number' ? this.find(p.parent).id : p.no_parent === true ? null : undefined;
     if (parent !== undefined) this.reparent(t, parent);

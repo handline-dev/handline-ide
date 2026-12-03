@@ -47,7 +47,7 @@ function lineOf(a: Agent, onYou: boolean): Pick<Node, 'line' | 'mark'> {
 }
 
 /** Three columns: who waits on you, you (and the stopped under you), everyone else, blocked ones next to the one they wait on. */
-function layout(agents: readonly Agent[], onYou: Set<string>, edges: Edge[], width: number): Node[] {
+function layout({ agents, onYou, edges, width }: { agents: readonly Agent[]; onYou: Set<string>; edges: Edge[]; width: number }): Node[] {
   const left = agents.filter((a) => onYou.has(a.key));
   const stopped = agents.filter((a) => !onYou.has(a.key) && activityOf(a) === 'error' && a.status?.reason !== 'task');
   const rest = agents.filter((a) => !left.includes(a) && !stopped.includes(a));
@@ -123,7 +123,7 @@ export function WorkspaceGraph({ agents, open, asking }: { agents: readonly Agen
   const box = useRef<HTMLDivElement>(null);
   const width = useSize(box, (el) => el.clientWidth, 0);
   const { onYou, edges } = waitsOf(agents, open, asking);
-  const nodes = width ? layout(agents, onYou, edges, width) : [];
+  const nodes = width ? layout({ agents, onYou, edges, width }) : [];
   const at = new Map(nodes.map((n) => [n.key, n]));
   const height = nodes.reduce((m, n) => Math.max(m, n.y + H), 0);
   return (

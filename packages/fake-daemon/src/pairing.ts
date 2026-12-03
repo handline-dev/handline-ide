@@ -90,7 +90,7 @@ export class FakePairing {
   /** host, one of connection.addresses, names that address's door in place of the pick (the Tailscale name), which opens for it while
    * network_addresses is unset; one not listed, or with network_addresses set one not served, is refused. ttl_s, 1 to 600 seconds, is
    * the code's life, 300 when absent, as the daemon takes it. */
-  pair(accepted: Accepted, host: unknown, chosen: string[] | null, ttl?: unknown): unknown {
+  pair({ accepted, host, chosen, ttl }: { accepted: Accepted; host: unknown; chosen: string[] | null; ttl?: unknown }): unknown {
     let ttlS = TTL_S;
     if (ttl !== undefined) {
       if (typeof ttl !== 'number' || !Number.isInteger(ttl) || ttl < 1 || ttl > 600)
@@ -102,7 +102,7 @@ export class FakePairing {
       if (typeof host !== 'string' || host === '') throw badRequest('host is one of connection.addresses', 'host');
       const a = ADDRESSES.find((x) => x.host === host);
       if (!a || (chosen && !this.addresses(chosen).some((x) => x.host === host && x.listening)))
-        throw refused('network', `no door can serve ${host}`);
+        throw refused({ gate: 'network', reason: `no door can serve ${host}` });
       // a self-made certificate on Wi-Fi rides with its fingerprint; the Tailscale IP is named by its MagicDNS name, as the daemon does
       if (a.kind === 'lan' || a.kind === 'mdns') door = { host, scheme: 'https', fp: FAKE_FP };
     }
@@ -125,7 +125,7 @@ export class FakePairing {
     const key = p.code.trim().toUpperCase();
     const c = this.codes.get(key);
     if (!c || c.expires <= this.now().getTime() || (door && c.ip && door !== c.ip))
-      throw refused('pairing_code', 'that pairing code is not valid');
+      throw refused({ gate: 'pairing_code', reason: 'that pairing code is not valid' });
     this.codes.delete(key);
     const token = 'hld_' + crypto.randomBytes(32).toString('hex'),
       id = 'dev_' + crypto.randomBytes(6).toString('hex');

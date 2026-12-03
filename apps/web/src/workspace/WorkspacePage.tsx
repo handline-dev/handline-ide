@@ -26,14 +26,21 @@ function AllRequests({ more }: { more: number }) {
 }
 
 /** The five numbers, from this workspace's agents and tasks. */
-export function numbersOf(
-  agents: readonly Agent[],
-  open: readonly Task[],
-  closed: readonly Task[],
-  stats: Stats | undefined,
-  needs: readonly PendingRequest[],
-  now: number,
-) {
+export function numbersOf({
+  agents,
+  open,
+  closed,
+  stats,
+  needs,
+  now,
+}: {
+  agents: readonly Agent[];
+  open: readonly Task[];
+  closed: readonly Task[];
+  stats: Stats | undefined;
+  needs: readonly PendingRequest[];
+  now: number;
+}) {
   const keys = new Set(agents.map((a) => a.key));
   const acts = agents.map(activityOf);
   const on = (w: string) => open.filter((t) => t.waiting?.on === w).length;
@@ -84,7 +91,7 @@ function Overview({ ws }: { ws: string }) {
     .filter((p: PendingRequest) => p.agent && keys.has(p.agent))
     .sort((a, b) => a.last_at.localeCompare(b.last_at));
   const now = useNow();
-  const n = numbersOf(agents, open, closed, stats, needs, now);
+  const n = numbersOf({ agents, open, closed, stats, needs, now });
   return (
     <div className="flex flex-col gap-6">
       <section>

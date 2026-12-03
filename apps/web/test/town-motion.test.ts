@@ -43,15 +43,15 @@ describe('townOf motion', () => {
     const ws = { key: 'w', name: 'core', folder: '', folders: [], added_folders: [], lead: null } as unknown as Workspace;
     const agent = (key: string, more: object) =>
       ({ key, name: key, workspace: 'w', state: 'idle', status: null, task: null, doing: null, ...more }) as unknown as AgentView;
-    const t = townOf(
-      [ws],
-      [
+    const t = townOf({
+      workspaces: [ws],
+      agents: [
         agent('a', { state: 'running', task: { id: 7, title: 'Read the notes' }, doing: { text: 'Edit notes.md', at: '' } }),
         agent('b', { background: [{ kind: 'shell' }] }),
         agent('c', {}),
       ],
-      [],
-    );
+      turn: [],
+    });
     expect(t.houses[0].people.map((p) => [p.key, p.motion])).toEqual([
       ['a', 'writing'],
       ['b', 'running'],

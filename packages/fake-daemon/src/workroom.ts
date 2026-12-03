@@ -105,7 +105,7 @@ export class FakeWork {
     if (p.account !== undefined) throw invalidParams('a new agent’s account is chosen when it starts; none can be named yet', 'account');
     const placed = this.host.spaces.place(typed, p.workspace, p.folder);
     const { name, repo: found } = placed;
-    if (this.host.sessions.has(name)) throw refused('state', `${name} is already an agent`);
+    if (this.host.sessions.has(name)) throw refused({ gate: 'state', reason: `${name} is already an agent` });
     const fx: AgentFixture = {
       ...AGENTS[0]!,
       name,
@@ -119,12 +119,12 @@ export class FakeWork {
       session: null,
     };
     this.host.spaces.settle(name, found.path);
-    const id = this.launch('agent.create', fx, typeof base === 'string' ? base : found.default_branch, found);
+    const id = this.launch({ kind: 'agent.create', fx, base: typeof base === 'string' ? base : found.default_branch, repo: found });
     return accepted(`Creating ${name}.`, { operation: id });
   }
 
   /** Starts the operation that registers the agent, makes its worktree and starts it; `fails` ends it at the first step, unregistered. */
-  launch(kind: Operation['kind'], fx: AgentFixture, base: string, repo: Repo, fails?: string): string {
+  launch({ kind, fx, base, repo, fails }: { kind: Operation['kind']; fx: AgentFixture; base: string; repo: Repo; fails?: string }): string {
     const id = `op-${++this.count}`;
     const op: Operation = {
       id,
@@ -138,11 +138,23 @@ export class FakeWork {
       agent: fx.name,
     };
     this.ops.set(id, op);
-    setImmediate(() => void this.run(op, fx, base, repo, fails));
+    setImmediate(() => void this.run({ op, fx, base, repo, fails }));
     return id;
   }
 
-  private async run(op: Operation, fx: AgentFixture, base: string, repo: Repo, fails?: string): Promise<void> {
+  private async run({
+    op,
+    fx,
+    base,
+    repo,
+    fails,
+  }: {
+    op: Operation;
+    fx: AgentFixture;
+    base: string;
+    repo: Repo;
+    fails?: string;
+  }): Promise<void> {
     const report = (o: Partial<Operation>) => {
       Object.assign(op, o);
       this.host.emit('operations', 'operation.progress', { agent: fx.name, title: `Creating ${fx.name}`, data: { ...op } });

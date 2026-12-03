@@ -7,16 +7,11 @@ type Key = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey'
 
 /** The tab a key goes to, or null: next/previous round the ends, Cmd/Ctrl+1-8 by place, 9 the last. */
 export function tabKeyTarget(e: Key, pane: { tabs: { id: string }[]; active: string }, { mac = MAC } = {}): string | null {
-  const i = tabIndex(
-    e,
-    pane.tabs.length,
-    pane.tabs.findIndex((t) => t.id === pane.active),
-    mac,
-  );
+  const i = tabIndex({ e, count: pane.tabs.length, at: pane.tabs.findIndex((t) => t.id === pane.active), mac });
   return i === null ? null : (pane.tabs[i]?.id ?? null);
 }
 
-function tabIndex(e: Key, count: number, at: number, mac: boolean): number | null {
+function tabIndex({ e, count, at, mac }: { e: Key; count: number; at: number; mac: boolean }): number | null {
   if (count < 1 || e.altKey) return null;
   const step = (by: number) => (at + by + count) % count;
   if (e.key === 'Tab' && e.ctrlKey && !e.metaKey) return step(e.shiftKey ? -1 : 1);

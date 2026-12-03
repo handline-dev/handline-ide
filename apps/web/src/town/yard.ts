@@ -13,7 +13,7 @@ export const YARD = 4;
 export const REACH = YARD - 0.2;
 
 /** Model `name` standing on the ground at (x, z), `tall` metres high; a part coloured like wood is a trunk, the rest leaves. */
-function piece(put: Put, name: string, x: number, z: number, tall: number) {
+function piece({ put, name, at: [x, z], tall }: { put: Put; name: string; at: [number, number]; tall: number }) {
   const [w, h, d] = sizeOf(name);
   const s = tall / h;
   const base = -SLAB;
@@ -23,7 +23,10 @@ function piece(put: Put, name: string, x: number, z: number, tall: number) {
     // The kit's own greens are teal and its bark orange: in the office's calmer colours, leaves a shade apart from tree to tree.
     const leafy = g >= r && g >= b;
     const colour = kind === 'trunk' ? BARK : leafy ? LEAVES[Math.floor(hash(x, z) * LEAVES.length)] : part.colour;
-    put([x - (w * s) / 2, base, z - (d * s) / 2], [x + (w * s) / 2, base + tall, z + (d * s) / 2], kind, {
+    put({
+      from: [x - (w * s) / 2, base, z - (d * s) / 2],
+      to: [x + (w * s) / 2, base + tall, z + (d * s) / 2],
+      kind,
       colour,
       model: [name, i],
       part: `${name}:${x.toFixed(2)},${z.toFixed(2)}`,
@@ -67,15 +70,15 @@ export function yardOf(room: Room): Room {
   const area = (w + 2 * REACH) * (d + 2 * REACH) - w * d;
   for (let i = 0; i < area / 9; i++) {
     const at = spot(1.0, 0.9, { front: false });
-    if (at) piece(put, TREES[i % TREES.length], ...at, TREE_H * (0.7 + 0.3 * rand()));
+    if (at) piece({ put, name: TREES[i % TREES.length], at, tall: TREE_H * (0.7 + 0.3 * rand()) });
   }
   for (let i = 0; i < area / 7; i++) {
     const at = spot(0.5, 0.45, { front: false });
-    if (at) piece(put, BUSHES[i % BUSHES.length], ...at, 0.4 + 0.3 * rand());
+    if (at) piece({ put, name: BUSHES[i % BUSHES.length], at, tall: 0.4 + 0.3 * rand() });
   }
   for (let i = 0; i < area / 1.6; i++) {
     const at = spot(0.25, 0.15, { front: true });
-    if (at) piece(put, LOW[i % LOW.length], ...at, 0.2 + 0.2 * rand());
+    if (at) piece({ put, name: LOW[i % LOW.length], at, tall: 0.2 + 0.2 * rand() });
   }
   return { ...room, yard: YARD, blocks: [...blocks, ...room.blocks] };
 }

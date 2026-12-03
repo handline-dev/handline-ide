@@ -165,7 +165,10 @@ test('with nothing running the daemon is started on its own: detached, nothing o
   assert.equal(r.owner.came, 'started');
   assert.deepEqual(r.spawned, [DAEMON]);
   assert.deepEqual(detachedSpawn(9), { stdio: ['ignore', 9, 9], detached: true });
-  assert.ok(!commands(() => undefined, '/repo', ':1').args.includes('-exit-with-stdin'), 'the daemon does not exit with the app');
+  assert.ok(
+    !commands({ env: () => undefined, root: '/repo', listen: ':1' }).args.includes('-exit-with-stdin'),
+    'the daemon does not exit with the app',
+  );
 });
 
 test('a daemon that exits on its own is started again once; a second exit within a minute leaves it stopped with the reason', async () => {
@@ -230,21 +233,21 @@ test('a run with no build stamp adopts whatever answers', async () => {
 });
 
 test('commands: a checkout runs go/handlined with its listener; the home, the binary, the name and the page can be named', () => {
-  assert.deepEqual(
-    commands(() => undefined, '/repo', '127.0.0.1:7443'),
-    {
-      file: '/repo/go/handlined',
-      args: ['-allow-real-home', '-claude', 'claude', '-terminal-tick', '-listen', '127.0.0.1:7443'],
-    },
-  );
-  const named = commands((k) => ({ HOME: '/h', CLAUDE: '/x/claude', HANDLINED: '/x/h' })[k], '/repo', ':1');
+  assert.deepEqual(commands({ env: () => undefined, root: '/repo', listen: '127.0.0.1:7443' }), {
+    file: '/repo/go/handlined',
+    args: ['-allow-real-home', '-claude', 'claude', '-terminal-tick', '-listen', '127.0.0.1:7443'],
+  });
+  const named = commands({ env: (k) => ({ HOME: '/h', CLAUDE: '/x/claude', HANDLINED: '/x/h' })[k], root: '/repo', listen: ':1' });
   assert.deepEqual(named, {
     file: '/x/h',
     args: ['-home', '/h', '-allow-real-home', '-claude', '/x/claude', '-terminal-tick', '-listen', ':1'],
   });
-  const ts = commands(() => undefined, '/repo', '100.101.2.3:7443', 'mac.tail1.ts.net:7443');
+  const ts = commands({ env: () => undefined, root: '/repo', listen: '100.101.2.3:7443', advertise: 'mac.tail1.ts.net:7443' });
   assert.deepEqual(ts.args.slice(-4), ['-listen', '100.101.2.3:7443', '-advertise', 'mac.tail1.ts.net:7443']);
-  assert.deepEqual(commands(() => undefined, '/repo', ':1', null, 'claude', '/app/web').args.slice(-2), ['-web', '/app/web']);
+  assert.deepEqual(
+    commands({ env: () => undefined, root: '/repo', listen: ':1', advertise: null, claude: 'claude', web: '/app/web' }).args.slice(-2),
+    ['-web', '/app/web'],
+  );
 });
 
 test('resolveClaude: the override wins; else the first executable claude on the login PATH, then the app PATH; none is a bare claude', () => {

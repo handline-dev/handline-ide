@@ -228,12 +228,18 @@ export type Watch = (
 ) => { on(event: 'error', f: (e: Error) => void): unknown; close(): void };
 
 /** Calls `onMove` (once, after a pause) when `origin/main` of the repo at `gitDir` changes, as any fetch there does: a loose ref is replaced, or packed-refs is rewritten. `refs` is the folder of the ref. */
-export function watchMain(
-  gitDir: string,
-  onMove: () => void,
-  onError: (e: Error) => void,
-  { pause = 400, refs = path.join('refs', 'remotes', 'origin'), watch = fs.watch as Watch } = {},
-): () => void {
+export function watchMain({
+  gitDir,
+  onMove,
+  onError,
+  pause = 400,
+  refs = path.join('refs', 'remotes', 'origin'),
+  watch = fs.watch as Watch,
+}: { gitDir: string; onMove: () => void; onError: (e: Error) => void } & {
+  pause?: number | undefined;
+  refs?: string | undefined;
+  watch?: Watch | undefined;
+}): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const ping = (name: string | Buffer | null) => {
     const n = name?.toString();

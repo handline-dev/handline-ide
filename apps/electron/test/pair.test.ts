@@ -58,13 +58,13 @@ test('a kept token is reused while the daemon lists its device, and replaced whe
   const g = daemon('K');
   const d = { readKey: () => 'K', open: g.open, name: 'x' };
   const wait = async () => undefined;
-  assert.equal(await ensureToken(d, file, wait), 'tok1');
-  assert.equal(await ensureToken(d, file, wait), 'tok1');
+  assert.equal(await ensureToken({ d, file, wait }), 'tok1');
+  assert.equal(await ensureToken({ d, file, wait }), 'tok1');
   assert.equal(g.devices.length, 1);
   assert.equal(fs.statSync(file['file']).mode & 0o777, 0o600);
   g.devices.length = 0; // revoked
   assert.equal(await stillPaired(d, 'd1'), false);
-  assert.equal(await ensureToken(d, file, wait), 'tok2');
+  assert.equal(await ensureToken({ d, file, wait }), 'tok2');
   assert.deepEqual(file.read(), { token: 'tok2', device: 'd2' });
 });
 
@@ -75,9 +75,14 @@ test('it waits for the daemon to make its key, then pairs; with no key at all it
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = new TokenFile(path.join(dir, 'device.json'));
   const d = { readKey: () => (++reads > 3 ? 'K' : null), open: g.open, name: 'x' };
-  assert.equal(await ensureToken(d, file, async () => undefined), 'tok1');
+  assert.equal(await ensureToken({ d, file, wait: async () => undefined }), 'tok1');
   await assert.rejects(
-    ensureToken({ ...d, readKey: () => null }, new TokenFile(path.join(os.tmpdir(), `none-${Date.now()}.json`)), async () => undefined, 3),
+    ensureToken({
+      d: { ...d, readKey: () => null },
+      file: new TokenFile(path.join(os.tmpdir(), `none-${Date.now()}.json`)),
+      wait: async () => undefined,
+      tries: 3,
+    }),
     NoFounderKey,
   );
 });

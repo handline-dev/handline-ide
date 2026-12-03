@@ -245,7 +245,7 @@ describe('restarting', () => {
 });
 
 describe('holdLine', () => {
-  const status = (state: string, reason: string, text: string, tasks: number[] = []) => ({
+  const status = ({ state, reason, text, tasks = [] }: { state: string; reason: string; text: string; tasks?: number[] }) => ({
     state,
     reason,
     text,
@@ -255,13 +255,21 @@ describe('holdLine', () => {
   });
   it('names the tasks a held agent waits on, calm, not as a fault', async () => {
     const { activityOf, holdLine } = await import('#src/layout/agentList.ts');
-    const a = { state: 'idle', has_dialog: false, status: status('waiting', 'task', 'blocked by T8771 (human)', [8771, 8772]) };
+    const a = {
+      state: 'idle',
+      has_dialog: false,
+      status: status({ state: 'waiting', reason: 'task', text: 'blocked by T8771 (human)', tasks: [8771, 8772] }),
+    };
     expect(activityOf(a)).toBe('held');
     expect(holdLine(a)).toBe('Waiting on T8771, T8772');
   });
   it('a stop is a fault and says its own line; a working agent has none', async () => {
     const { activityOf, holdLine } = await import('#src/layout/agentList.ts');
-    const a = { state: 'stalled', has_dialog: false, status: status('stopped', 'stalled', 'stalled until someone unstalls it') };
+    const a = {
+      state: 'stalled',
+      has_dialog: false,
+      status: status({ state: 'stopped', reason: 'stalled', text: 'stalled until someone unstalls it' }),
+    };
     expect(activityOf(a)).toBe('error');
     expect(holdLine(a)).toBe('Stalled until someone unstalls it');
     expect(holdLine({ state: 'running', has_dialog: false })).toBeNull();
@@ -278,7 +286,7 @@ describe('holdLine', () => {
   });
   it("a starting agent shows the daemon's own words with the waking mark", async () => {
     const { activityOf, holdLine } = await import('#src/layout/agentList.ts');
-    const a = { state: 'idle', has_dialog: false, status: status('preparing', 'work', 'Starting in a moment') };
+    const a = { state: 'idle', has_dialog: false, status: status({ state: 'preparing', reason: 'work', text: 'Starting in a moment' }) };
     expect(activityOf(a)).toBe('waking');
     expect(holdLine(a)).toBe('Starting in a moment');
   });
@@ -382,13 +390,13 @@ describe("an agent's own tab", () => {
     const pane = only(root).id;
     const sent: Action[] = [];
     const ctx = { root, agent: 'a5', dispatch: (a: Action) => void sent.push(a), nameOf: (k: string) => k, focus: () => {} };
-    openFrom(ctx, pane, 'shell', 'side');
-    openFrom(ctx, pane, 'tasks', 'side');
-    openFrom({ ...ctx, agent: null }, pane, 'shell', 'side');
+    openFrom(ctx, { from: pane, bare: 'shell', how: 'side' });
+    openFrom(ctx, { from: pane, bare: 'tasks', how: 'side' });
+    openFrom({ ...ctx, agent: null }, { from: pane, bare: 'shell', how: 'side' });
     // A joined cluster's agent keeps its cluster, so a focus there never turns the tab to this Mac's agent of that name.
-    openFrom({ ...ctx, agent: '@c1/bob' }, pane, 'shell', 'side');
-    openFrom({ ...ctx, agent: '@c1/bob' }, pane, '@c1/diff', 'side');
-    openFrom({ ...ctx, agent: '@c1/bob' }, pane, '@c2/shell', 'side');
+    openFrom({ ...ctx, agent: '@c1/bob' }, { from: pane, bare: 'shell', how: 'side' });
+    openFrom({ ...ctx, agent: '@c1/bob' }, { from: pane, bare: '@c1/diff', how: 'side' });
+    openFrom({ ...ctx, agent: '@c1/bob' }, { from: pane, bare: '@c2/shell', how: 'side' });
     expect(sent.map((a) => (a.type === 'open' ? a.opens : a.type))).toEqual([
       'shell|a5',
       'tasks',
@@ -400,7 +408,7 @@ describe("an agent's own tab", () => {
     // Asked again from the same agent, the tab already open comes up instead of a second one.
     const opened = run(root, sent[0]);
     sent.length = 0;
-    openFrom({ ...ctx, root: opened }, pane, 'shell');
+    openFrom({ ...ctx, root: opened }, { from: pane, bare: 'shell' });
     expect(sent.map((a) => a.type)).toEqual(['show']);
   });
 });
@@ -437,7 +445,7 @@ describe('a sidebar pick', () => {
     a: pane([tab(a)]),
     b: pane([tab(b)]),
   });
-  const pick = (root: Node, from: string) => pickInto(root, from, 'chat:b', 'Chat', kind);
+  const pick = (root: Node, from: string) => pickInto({ root, from, opens: 'chat:b', title: 'Chat', kind });
 
   it('from a focused chat pane, replaces its shown tab', () => {
     const root = two('chat:a', 'web:x');

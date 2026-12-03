@@ -55,7 +55,7 @@ export type Drawn = {
 
 /** What a drawing shows: its decisions, each person's name and state and whether it has mail for the founder, and whose screen stays
  *  dark, so a poll that changes nothing draws nothing. */
-const sigOf = (house: House, dark: string, density: Density, layout: number) =>
+const sigOf = ({ house, dark, density, layout }: { house: House; dark: string; density: Density; layout: number }) =>
   [
     house.key,
     density,
@@ -84,9 +84,19 @@ export type Office = {
 
 /** The office for what `house` shows: laid out again only when that changes, not on each poll. `dark`: the keys, comma-joined, whose
  *  screens stay dark till they sit. */
-export function useOffice(house: House, dark = '', density: Density = 'roomy', layout = 0): Office {
-  const sig = sigOf(house, dark, density, layout);
-  const lay = () => ({ sig, layout, room: yardOf(fittedRoom(house, new Set(dark ? dark.split(',') : []), density, layout)) });
+export function useOffice({
+  house,
+  dark = '',
+  density = 'roomy',
+  layout = 0,
+}: {
+  house: House;
+  dark?: string;
+  density?: Density;
+  layout?: number;
+}): Office {
+  const sig = sigOf({ house, dark, density, layout });
+  const lay = () => ({ sig, layout, room: yardOf(fittedRoom({ house, dark: new Set(dark ? dark.split(',') : []), density, layout })) });
   const [laid, setLaid] = useState(lay);
   if (laid.sig !== sig) setLaid(lay());
   const office = useMemo(() => officeOf(laid), [laid]);
@@ -104,7 +114,7 @@ export function touches(top: Int32Array, box: Box): boolean {
 function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: number }): Office {
   // The founder walks round the walls and the furniture, as the people do, and round whoever stands, each on a square.
   const { room, solid } = onSquares(fitted, footprints(fitted.blocks), SQUARE);
-  const floor = squaresOf(room.w, room.d, solid, SQUARE);
+  const floor = squaresOf({ w: room.w, d: room.d, solid, tile: SQUARE });
   const stage: Stage = { seats: seatsOf(room, floor), door: doorOf(room), floor, people: room.people, layout: `${room.w} ${layout}` };
   // Hinged by the corner, it opens into the room, away from the viewer.
   const leaves = leavesOf(room.blocks, DOOR, 'right');
@@ -121,8 +131,11 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
   const draw = (stop: number): Drawn => {
     renderer ??= rendererOf(frame.w, frame.h);
     if (!lives) {
-      const room = liveOf(renderer, { ...range, blocks: range.blocks.filter((b) => !inFront(b)) }, frame, { show: false });
-      const wall = liveOf(renderer, { ...range, blocks: wallBlocks }, frame, {
+      const room = liveOf({ renderer, room: { ...range, blocks: range.blocks.filter((b) => !inFront(b)) }, view: frame, show: false });
+      const wall = liveOf({
+        renderer,
+        room: { ...range, blocks: wallBlocks },
+        view: frame,
         show: false,
         doors: leaves ? [{ tag: DOOR, leaves }] : [],
       });
@@ -143,14 +156,20 @@ function officeOf({ room: fitted, layout }: { room: Room; sig: string; layout: n
       front.copyTo(canvases.wall);
     };
     wall();
-    return drawnFrom(seen, room, canvases, cover, {
-      floor,
-      stage,
-      eye,
-      wallBlocks,
-      swing: (to) => {
-        front.swing(to && { tag: DOOR, ...to });
-        wall();
+    return drawnFrom({
+      seen,
+      room,
+      canvases,
+      cover,
+      kept: {
+        floor,
+        stage,
+        eye,
+        wallBlocks,
+        swing: (to) => {
+          front.swing(to && { tag: DOOR, ...to });
+          wall();
+        },
       },
     });
   };
@@ -189,16 +208,22 @@ export function latestOf(clamp: (stop: number) => number, draw: (stop: number) =
 }
 
 /** The office drawn from where the camera stands (`seen`): `room` with whoever stands on a square of its own. */
-function drawnFrom(
-  seen: Seen,
-  room: Room,
-  canvases: { room: HTMLCanvasElement; wall: HTMLCanvasElement },
-  cover: Cover,
-  kept: { floor: Floor; stage: Stage; eye: number; wallBlocks: Room['blocks']; swing: Front['swing'] },
-): Drawn {
+function drawnFrom({
+  seen,
+  room,
+  canvases,
+  cover,
+  kept,
+}: {
+  seen: Seen;
+  room: Room;
+  canvases: { room: HTMLCanvasElement; wall: HTMLCanvasElement };
+  cover: Cover;
+  kept: { floor: Floor; stage: Stage; eye: number; wallBlocks: Room['blocks']; swing: Front['swing'] };
+}): Drawn {
   const { w, h } = seen;
   const cast = castOf(seen, room);
-  const top = topsOf(kept.wallBlocks, seen.toPixel, w, h);
+  const top = topsOf({ blocks: kept.wallBlocks, toPixel: seen.toPixel, w, h });
   const walk = groundOf(seen, room, { speed: 1.4, stride: 0.16, tile: SQUARE, floor: kept.floor });
   // The way in is the free square nearest inside the door: the founder comes in on it and pushes the door open walking down from it.
   const tags = tagsOf(room.blocks, seen);

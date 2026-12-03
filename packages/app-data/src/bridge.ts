@@ -27,9 +27,14 @@ const data = <T>(e: WireEvent) => e.data as unknown as Data<T>;
 const rules: Record<string, Rule> = {
   'agent.changed': ({ qc, d }, e) => {
     const a = data<AgentView>(e);
-    edit<{ agents: AgentView[] }>(qc, qk.agents(d), (l) => ({ ...l, agents: upsert(l.agents, a, (x) => x.key === a.key) }), e.cursor);
+    edit<{ agents: AgentView[] }>({
+      qc,
+      key: qk.agents(d),
+      fn: (l) => ({ ...l, agents: upsert({ list: l.agents, item: a, same: (x) => x.key === a.key }) }),
+      cursor: e.cursor,
+    });
     const detail = (old: AgentDetail) => ({ ...old, ...a });
-    edit<AgentDetail>(qc, qk.agent(d, a.key), detail, e.cursor);
+    edit<AgentDetail>({ qc, key: qk.agent(d, a.key), fn: detail, cursor: e.cursor });
     // The row does not carry what the detail adds (terminal, who may type, the open prompt), so an open detail is read again.
     reread(qc, { queryKey: qk.agent(d, a.key) }, detail);
     // The strip (model, context) is read once and kept: a new session or a change of model shows only when it is read again.
@@ -43,7 +48,12 @@ const rules: Record<string, Rule> = {
   },
   'agent.removed': ({ qc, d }, e) => {
     const name = e.agent ?? String(data<{ key: string }>(e).key);
-    edit<{ agents: AgentView[] }>(qc, qk.agents(d), (l) => ({ ...l, agents: l.agents.filter((x) => x.key !== name) }), e.cursor);
+    edit<{ agents: AgentView[] }>({
+      qc,
+      key: qk.agents(d),
+      fn: (l) => ({ ...l, agents: l.agents.filter((x) => x.key !== name) }),
+      cursor: e.cursor,
+    });
     qc.removeQueries({ queryKey: qk.agent(d, name) });
   },
   // The store keeps the notes; the detail is read again, since a control changes what it shows.
@@ -56,7 +66,7 @@ const rules: Record<string, Rule> = {
   'task.changed': ({ qc, d }, e) => {
     const t = data<Task>(e);
     const row = (old: object) => ({ ...old, ...t });
-    edit(qc, qk.task(d, t.id), row, e.cursor);
+    edit({ qc, key: qk.task(d, t.id), fn: row, cursor: e.cursor });
     // The row carries no body, so an edited brief only shows when the open detail is read again; its parent's too, whose sub-task
     // rows carry this task's look.
     reread(qc, { queryKey: qk.task(d, t.id) }, row);
@@ -68,7 +78,7 @@ const rules: Record<string, Rule> = {
       queryKey: qk.taskChanges(d),
       predicate: (q) => (q.queryKey[3] as { task?: number } | undefined)?.task === t.id,
     });
-    patchTaskLists(qc, d, t, e.cursor);
+    patchTaskLists({ qc, d, t, cursor: e.cursor });
     reread(qc, { queryKey: qk.resource(d, 'task.board') });
     // A task read (task.seen) or a new comment changes which Requests rows are new, and the sidebar dot with them.
     for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
@@ -87,23 +97,27 @@ const rules: Record<string, Rule> = {
         .getQueriesData<{ accounts: Account[] }>({ queryKey: qk.accounts(d) })
         .some(([, l]) => l && l.accounts.find((x) => x.name === a.name)?.login_state !== a.login_state);
     // The topic row has no usage fields; the usage read's cache (also under this key) keeps the ones it has.
-    edit<{ accounts: Account[] }>(
+    edit<{ accounts: Account[] }>({
       qc,
-      qk.accounts(d),
-      (l) => ({
+      key: qk.accounts(d),
+      fn: (l) => ({
         ...l,
-        accounts: upsert(l.accounts, { ...l.accounts.find((x) => x.name === a.name), ...a }, (x) => x.name === a.name),
+        accounts: upsert({
+          list: l.accounts,
+          item: { ...l.accounts.find((x) => x.name === a.name), ...a },
+          same: (x) => x.name === a.name,
+        }),
       }),
-      e.cursor,
-    );
+      cursor: e.cursor,
+    });
     if (moved) reread(qc, { queryKey: qk.accounts(d) });
   },
   'status.changed': ({ qc, d }, e) => {
-    put<DaemonStatus>(qc, qk.status(d), data<DaemonStatus>(e), e.cursor);
+    put<DaemonStatus>({ qc, key: qk.status(d), value: data<DaemonStatus>(e), cursor: e.cursor });
   },
   'operation.progress': ({ qc, d }, e) => {
     const o = data<Operation>(e);
-    put<Operation>(qc, qk.operation(d, o.id), o, e.cursor);
+    put<Operation>({ qc, key: qk.operation(d, o.id), value: o, cursor: e.cursor });
   },
   prompt_asked: ({ qc, d }, e) => {
     const agent = e.agent ?? String(data<{ agent: string }>(e).agent);
@@ -117,7 +131,7 @@ const rules: Record<string, Rule> = {
   'people.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'people.list') }),
   'workspaces.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'workspaces.list') }),
   'nodes.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'node.status') }),
-  'prefs.changed': ({ qc, d }, e) => put<Prefs>(qc, qk.prefs(d), data<Prefs>(e), e.cursor),
+  'prefs.changed': ({ qc, d }, e) => put<Prefs>({ qc, key: qk.prefs(d), value: data<Prefs>(e), cursor: e.cursor }),
   // The daemon's warnings come and go only here; any change to the Requests view is one of these.
   'for_you.opened': forYou,
   'for_you.closed': forYou,
@@ -149,7 +163,7 @@ function listHolds(f: TaskFilter, t: Task): boolean {
 }
 
 /** Lists are newest first by number. A task that now belongs past the end of a full page is left to the next page. */
-function patchTaskLists(qc: QueryClient, d: string, t: Task, cursor: number): void {
+function patchTaskLists({ qc, d, t, cursor }: { qc: QueryClient; d: string; t: Task; cursor: number }): void {
   for (const [key, page] of qc.getQueriesData({ queryKey: qk.tasks(d) })) {
     const f = (key[3] ?? {}) as TaskFilter;
     if (page === undefined || inRead(page, cursor)) continue;
@@ -185,17 +199,17 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
   if (p.task) reread(qc, { queryKey: qk.task(d, p.task) });
   for (const [key] of qc.getQueriesData({ queryKey: qk.hrs(d) })) {
     if (key.length === qk.hrs(d).length)
-      edit<{ proposals: Proposal[] }>(
+      edit<{ proposals: Proposal[] }>({
         qc,
         key,
         // The event leaves out changes (whole file texts): a cached row keeps the ones proposal.list gave it.
-        (l) => {
+        fn: (l) => {
           const changes = p.changes ?? l.proposals.find((x) => x.id === p.id)?.changes;
           const row = changes ? { ...p, changes } : p;
-          return { ...l, proposals: upsert(l.proposals, row, (x) => x.id === p.id, 'start') };
+          return { ...l, proposals: upsert({ list: l.proposals, item: row, same: (x) => x.id === p.id, at: 'start' }) };
         },
-        e.cursor,
-      );
+        cursor: e.cursor,
+      });
     else reread(qc, { queryKey: key, exact: true });
   }
 }
@@ -207,7 +221,12 @@ function inbox({ qc, d }: Ctx, e: WireEvent) {
   reread(qc, { queryKey: qk.resource(d, 'requests.pending') });
   for (const [key] of qc.getQueriesData({ queryKey: qk.inboxes(d) })) {
     if (key.length === qk.inboxes(d).length)
-      edit<{ items: InboxItem[] }>(qc, key, (l) => ({ ...l, items: upsert(l.items, item, (x) => x.id === item.id, 'start') }), e.cursor);
+      edit<{ items: InboxItem[] }>({
+        qc,
+        key,
+        fn: (l) => ({ ...l, items: upsert({ list: l.items, item, same: (x) => x.id === item.id, at: 'start' }) }),
+        cursor: e.cursor,
+      });
     else reread(qc, { queryKey: key, exact: true });
   }
 }

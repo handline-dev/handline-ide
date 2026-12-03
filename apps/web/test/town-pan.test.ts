@@ -4,12 +4,12 @@ import { zoomBy } from '#src/town/officeView.tsx';
 
 describe('followOf', () => {
   it('always puts the founder in the middle, at a room edge too, and the room in the middle before the founder is in it', () => {
-    expect(followOf([300, 200], [600, 400], [200, 100], 1)).toEqual([-200, -150]);
-    expect(followOf([10, 10], [600, 400], [200, 100], 1)).toEqual([90, 40]);
-    expect(followOf([590, 390], [600, 400], [200, 100], 1)).toEqual([-490, -340]);
-    expect(followOf([300, 200], [600, 400], [200, 100], 2)).toEqual([-500, -350]);
-    expect(followOf([10, 10], [100, 50], [200, 100], 1)).toEqual([90, 40]);
-    expect(followOf(null, [600, 400], [200, 100], 1)).toEqual([-200, -150]);
+    expect(followOf({ spot: [300, 200], size: [600, 400], pane: [200, 100], scale: 1 })).toEqual([-200, -150]);
+    expect(followOf({ spot: [10, 10], size: [600, 400], pane: [200, 100], scale: 1 })).toEqual([90, 40]);
+    expect(followOf({ spot: [590, 390], size: [600, 400], pane: [200, 100], scale: 1 })).toEqual([-490, -340]);
+    expect(followOf({ spot: [300, 200], size: [600, 400], pane: [200, 100], scale: 2 })).toEqual([-500, -350]);
+    expect(followOf({ spot: [10, 10], size: [100, 50], pane: [200, 100], scale: 1 })).toEqual([90, 40]);
+    expect(followOf({ spot: null, size: [600, 400], pane: [200, 100], scale: 1 })).toEqual([-200, -150]);
   });
 });
 

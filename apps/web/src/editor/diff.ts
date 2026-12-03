@@ -24,7 +24,7 @@ export function diffChanges(a: string, b: string): ChangeSet {
   }
   const off = (i: number) => (i < x.length ? start[i] : a.length);
   const changes: ChangeSpec[] = [];
-  const replace = (i0: number, i1: number, j0: number, j1: number) => {
+  const replace = ({ i0, i1, j0, j1 }: { i0: number; i1: number; j0: number; j1: number }) => {
     // Lines i0..i1 of a (absolute) become ys j0..j1.
     const ins = ys.slice(j0, j1);
     if (i0 === i1 && !ins.length) return;
@@ -45,7 +45,7 @@ export function diffChanges(a: string, b: string): ChangeSet {
     changes.push({ from: off(i0), to, insert: ins.join('\n') });
   };
   if (xs.length * ys.length > MAX_CELLS) {
-    replace(pre, x.length - suf, 0, ys.length);
+    replace({ i0: pre, i1: x.length - suf, j0: 0, j1: ys.length });
     return ChangeSet.of(changes, a.length);
   }
   // Longest common subsequence of the middle lines; the runs between its matches are the changes.
@@ -62,7 +62,7 @@ export function diffChanges(a: string, b: string): ChangeSet {
   let rj = 0;
   while (i < n && j < m) {
     if (xs[i] === ys[j]) {
-      replace(pre + ri, pre + i, rj, j);
+      replace({ i0: pre + ri, i1: pre + i, j0: rj, j1: j });
       i++;
       j++;
       ri = i;
@@ -70,6 +70,6 @@ export function diffChanges(a: string, b: string): ChangeSet {
     } else if (L[(i + 1) * w + j] >= L[i * w + j + 1]) i++;
     else j++;
   }
-  replace(pre + ri, pre + n, rj, m);
+  replace({ i0: pre + ri, i1: pre + n, j0: rj, j1: m });
   return ChangeSet.of(changes, a.length);
 }

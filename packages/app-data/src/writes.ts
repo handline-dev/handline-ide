@@ -26,18 +26,14 @@ const taskKeys = (d: string, p: never) => {
 };
 const changeTasks = (c: Ctx, ids: number[], f: (t: Task) => Task | undefined) => {
   const one = (t: Task) => (ids.includes(t.id) ? (f(t) ?? t) : t);
-  edit<List<'items', Task>>(
-    c.qc,
-    qk.tasks(c.d),
-    listOf('items', (l) => l.map(one)),
-  );
-  for (const id of ids) edit<Task>(c.qc, qk.task(c.d, id), one);
+  edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (l) => l.map(one)) });
+  for (const id of ids) edit<Task>({ qc: c.qc, key: qk.task(c.d, id), fn: one });
 };
 const verb = (name: TaskVerb): Patch => ({
   touches: taskKeys,
   patch: (c, p) => {
     const { task, tasks, owner, title, time_box, priority } = as<{ task?: number; tasks?: number[] } & TaskEdit>(p);
-    changeTasks(c, tasks ?? [task!], (t) => taskAfter(name, t, c.now, { owner, title, time_box, priority }));
+    changeTasks(c, tasks ?? [task!], (t) => taskAfter({ verb: name, task: t, now: c.now, edit: { owner, title, time_box, priority } }));
   },
 });
 
@@ -72,24 +68,15 @@ const commentKeys = (d: string, p: never) => {
   return [qk.task(d, task), qk.taskHistory(d, task)];
 };
 const changeComments = (c: Ctx, task: number, f: (l: Comment[]) => Comment[]) =>
-  edit<List<'comments', Comment>>(c.qc, qk.task(c.d, task), listOf('comments', f));
+  edit<List<'comments', Comment>>({ qc: c.qc, key: qk.task(c.d, task), fn: listOf('comments', f) });
 
 const tasks: Record<string, Patch> = {
   'task.new': {
     touches: (d) => [qk.tasks(d)],
-    patch: (c, p) =>
-      edit<List<'items', Task>>(
-        c.qc,
-        qk.tasks(c.d),
-        listOf('items', (l) => [newTask(c, p), ...l]),
-      ),
+    patch: (c, p) => edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (l) => [newTask(c, p), ...l]) }),
     reconcile: (c, _p, r) => {
       const id = (r as { task: number }).task;
-      edit<List<'items', Task>>(
-        c.qc,
-        qk.tasks(c.d),
-        listOf('items', (l) => renumber(l, (t) => t.id < 0, id)),
-      );
+      edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (l) => renumber(l, (t) => t.id < 0, id)) });
     },
   },
   'task.done': verb('done'),
@@ -103,11 +90,7 @@ const tasks: Record<string, Patch> = {
     touches: (d) => [qk.tasks(d)],
     patch: (c, p) => {
       const gone = as<{ tasks: number[] }>(p).tasks;
-      edit<List<'items', Task>>(
-        c.qc,
-        qk.tasks(c.d),
-        listOf('items', (l) => l.filter((t) => !gone.includes(t.id))),
-      );
+      edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (l) => l.filter((t) => !gone.includes(t.id))) });
     },
   },
   'task.comment.add': {
@@ -152,11 +135,11 @@ const tasks: Record<string, Patch> = {
 
 const inboxKeys = (d: string) => [qk.inboxes(d)];
 const markItems = (c: Ctx, ids: number[], patch: Partial<InboxItem>) =>
-  edit<List<'items', InboxItem>>(
-    c.qc,
-    qk.inboxes(c.d),
-    listOf('items', (l) => l.map((i) => (ids.includes(i.id) ? { ...i, ...patch } : i))),
-  );
+  edit<List<'items', InboxItem>>({
+    qc: c.qc,
+    key: qk.inboxes(c.d),
+    fn: listOf('items', (l) => l.map((i) => (ids.includes(i.id) ? { ...i, ...patch } : i))),
+  });
 
 const settings: Record<string, Patch> = {
   'inbox.mark_read': {
@@ -168,7 +151,7 @@ const settings: Record<string, Patch> = {
     touches: (d, p) => [qk.agent(d, as<{ agent: string }>(p).agent)],
     patch: (c, p) => {
       const { agent, values } = as<{ agent: string; values: object }>(p);
-      edit<{ settings?: object }>(c.qc, qk.agent(c.d, agent), (a) => ({ ...a, settings: { ...a.settings, ...values } }));
+      edit<{ settings?: object }>({ qc: c.qc, key: qk.agent(c.d, agent), fn: (a) => ({ ...a, settings: { ...a.settings, ...values } }) });
     },
     // The strip's numbers (the context maximum among them) come from the settings but ride no event of their own: read them again.
     reconcile: (c, p) => void c.qc.invalidateQueries({ queryKey: keyOf(c.d, 'agent.strip', { agent: as<{ agent: string }>(p).agent }) }),
@@ -183,20 +166,25 @@ const settings: Record<string, Patch> = {
     patch: (c, p) => {
       const { agent, changes } = as<{ agent?: string; changes: PageSettings }>(p);
       const set = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== null));
-      if (!agent) edit<Settings>(c.qc, qk.resource(c.d, 'settings.get'), (s) => ({ ...s, values: { ...s.values, ...set } }));
+      if (!agent)
+        edit<Settings>({ qc: c.qc, key: qk.resource(c.d, 'settings.get'), fn: (s) => ({ ...s, values: { ...s.values, ...set } }) });
     },
   },
   'prefs.set': {
     touches: (d) => [qk.prefs(d)],
     patch: (c, p) => {
       const { nav } = as<{ changes: { nav: NavPrefsChanges } }>(p).changes;
-      edit<Prefs>(c.qc, qk.prefs(c.d), (s) => {
-        const { later, ...rest } = nav;
-        const merged = { ...navOf(s).later };
-        for (const [k, v] of Object.entries(later ?? {}))
-          if (v === null) delete merged[k];
-          else merged[k] = v;
-        return { ...s, nav: { ...navOf(s), ...rest, ...(later && { later: merged }) } };
+      edit<Prefs>({
+        qc: c.qc,
+        key: qk.prefs(c.d),
+        fn: (s) => {
+          const { later, ...rest } = nav;
+          const merged = { ...navOf(s).later };
+          for (const [k, v] of Object.entries(later ?? {}))
+            if (v === null) delete merged[k];
+            else merged[k] = v;
+          return { ...s, nav: { ...navOf(s), ...rest, ...(later && { later: merged }) } };
+        },
       });
     },
   },
@@ -204,11 +192,11 @@ const settings: Record<string, Patch> = {
     touches: (d) => [qk.accounts(d)],
     patch: (c, p) => {
       const { account } = as<{ account: string }>(p);
-      edit<List<'accounts', Account>>(
-        c.qc,
-        qk.accounts(c.d),
-        listOf('accounts', (l) => l.map((a) => (a.name === account ? accountAfter(a, as<AccountChange>(p)) : a))),
-      );
+      edit<List<'accounts', Account>>({
+        qc: c.qc,
+        key: qk.accounts(c.d),
+        fn: listOf('accounts', (l) => l.map((a) => (a.name === account ? accountAfter(a, as<AccountChange>(p)) : a))),
+      });
     },
   },
   // Wake on a stalled account row, as on a stalled agent's: the row shows it usable at once.
@@ -216,11 +204,11 @@ const settings: Record<string, Patch> = {
     touches: (d) => [qk.accounts(d)],
     patch: (c, p) => {
       const { account } = as<{ account: string }>(p);
-      edit<List<'accounts', Account>>(
-        c.qc,
-        qk.accounts(c.d),
-        listOf('accounts', (l) => l.map((a) => (a.name === account ? { ...a, stalled: null } : a))),
-      );
+      edit<List<'accounts', Account>>({
+        qc: c.qc,
+        key: qk.accounts(c.d),
+        fn: listOf('accounts', (l) => l.map((a) => (a.name === account ? { ...a, stalled: null } : a))),
+      });
     },
   },
 };
@@ -263,7 +251,7 @@ export const patches: Record<string, Patch> = {
       if ((e as { code?: string }).code !== 'stale_prompt') return false;
       const agent = as<{ agent: string }>(p).agent;
       c.qc.setQueryData(qk.prompts(c.d, agent), { prompts: current ? [current] : [] });
-      edit<{ prompt: unknown }>(c.qc, qk.agent(c.d, agent), (d) => ({ ...d, prompt: current ?? null }));
+      edit<{ prompt: unknown }>({ qc: c.qc, key: qk.agent(c.d, agent), fn: (d) => ({ ...d, prompt: current ?? null }) });
       return true;
     },
   },
@@ -273,10 +261,14 @@ export const patches: Record<string, Patch> = {
       void c.qc.invalidateQueries({ queryKey: qk.hrs(c.d) });
       const proposal = (e as { data?: { proposal?: Proposal } }).data?.proposal;
       if (!proposal) return false;
-      edit<{ proposals: Proposal[] }>(c.qc, qk.resource(c.d, 'proposal.list'), (l) => ({
-        ...l,
-        proposals: upsert(l.proposals, proposal, (x) => x.id === proposal.id),
-      }));
+      edit<{ proposals: Proposal[] }>({
+        qc: c.qc,
+        key: qk.resource(c.d, 'proposal.list'),
+        fn: (l) => ({
+          ...l,
+          proposals: upsert({ list: l.proposals, item: proposal, same: (x) => x.id === proposal.id }),
+        }),
+      });
       return true;
     },
   },

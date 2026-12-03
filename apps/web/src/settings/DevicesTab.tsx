@@ -63,7 +63,7 @@ const BUILD_MODES = ['auto', 'manual'] as const;
 type Devices = ReturnType<typeof useDevices>;
 
 /** Sets each row's mode, past any that fail; Off asks once for all of them. */
-function setAll(rows: DeviceRow[], mode: Mode, q: Devices, done?: () => void) {
+function setAll({ rows, mode, q, done }: { rows: DeviceRow[]; mode: Mode; q: Devices; done?: () => void }) {
   const go = async () => {
     await eachOf(rows, (r) => q.setMode(r, mode), `set to ${MODE_WORD[mode]}`);
     done?.();
@@ -174,7 +174,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
         <>
           <MenuSeparator />
           {MODES.map((m) => (
-            <MenuItem key={m} checked={r.mode === m} disabled={r.master && m === 'off'} onClick={() => setAll([r], m, q)}>
+            <MenuItem key={m} checked={r.mode === m} disabled={r.master && m === 'off'} onClick={() => setAll({ rows: [r], mode: m, q })}>
               {MODE_WORD[m]}
             </MenuItem>
           ))}
@@ -310,7 +310,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const shown = [...recent, ...(showOld ? old : [])].filter((r) => !r.master).map((r) => r.id);
   // A Shift-click takes the rows from the last one clicked, as every list's boxes do.
   const pick = (id: string, on: boolean, shift: boolean) => {
-    const span = shift ? pickRange(shown, anchor, id, (k) => picked.has(k)) : { keys: [id], on };
+    const span = shift ? pickRange({ shown, anchor, clicked: id, picked: (k) => picked.has(k) }) : { keys: [id], on };
     setAnchor(id);
     setPicked((s) => {
       const n = new Set(s);
@@ -342,7 +342,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
     <>
       {runners.length > 0 &&
         MODES.map((m) => (
-          <Button key={m} variant="ghost" disabled={q.pending !== null} onClick={() => setAll(runners, m, q, clear)}>
+          <Button key={m} variant="ghost" disabled={q.pending !== null} onClick={() => setAll({ rows: runners, mode: m, q, done: clear })}>
             {MODE_WORD[m]}
             {part}
           </Button>

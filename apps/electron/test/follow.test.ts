@@ -279,7 +279,7 @@ test('watchMain calls back once per pause for main, main.lock, packed-refs or an
   };
   const refs = path.join('/git', 'refs', 'remotes', 'origin');
   let n = 0;
-  const stop = watchMain('/git', () => n++, assert.fail, { pause: 50, watch });
+  const stop = watchMain({ gitDir: '/git', onMove: () => n++, onError: assert.fail, pause: 50, watch });
   t.after(stop);
   const ping = (dir: string, name: string | null) => listeners.get(dir)!('rename', name);
   ping(refs, 'other');
@@ -304,12 +304,7 @@ test('on the real file system, replacing the main ref calls back within 3 s', as
   fs.mkdirSync(refs, { recursive: true });
   let n = 0;
   const errors: Error[] = [];
-  const stop = watchMain(
-    git,
-    () => n++,
-    (e) => errors.push(e),
-    { pause: 50 },
-  );
+  const stop = watchMain({ gitDir: git, onMove: () => n++, onError: (e) => errors.push(e), pause: 50 });
   t.after(stop);
   t.after(() => fs.rmSync(git, { recursive: true, force: true }));
   if (errors.length) return t.skip(`fs.watch is not available here: ${errors[0]!.message}`);
@@ -340,11 +335,11 @@ test('offline, the last fetched origin/main still answers', async () => {
 
 test('a watch that cannot start or breaks is reported, not thrown', async () => {
   const errors: string[] = [];
-  const stop = watchMain(
-    path.join(os.tmpdir(), `no-such-${Date.now()}`),
-    () => undefined,
-    (e) => errors.push(e.message),
-  );
+  const stop = watchMain({
+    gitDir: path.join(os.tmpdir(), `no-such-${Date.now()}`),
+    onMove: () => undefined,
+    onError: (e) => errors.push(e.message),
+  });
   stop();
   assert.equal(errors.length, 2); // refs/remotes/origin and the folder itself
 

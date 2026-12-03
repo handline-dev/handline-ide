@@ -71,7 +71,7 @@ export function parseColor(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function disc(b: Bitmap, cx: number, cy: number, r: number, rgb: [number, number, number]) {
+function disc({ b, cx, cy, r, rgb }: { b: Bitmap; cx: number; cy: number; r: number; rgb: [number, number, number] }) {
   const x0 = Math.max(0, Math.floor(cx - r));
   const x1 = Math.min(b.width - 1, Math.ceil(cx + r));
   const y0 = Math.max(0, Math.floor(cy - r));
@@ -88,7 +88,7 @@ function disc(b: Bitmap, cx: number, cy: number, r: number, rgb: [number, number
   }
 }
 
-function line(b: Bitmap, p: Point, q: Point, width: number, rgb: [number, number, number]) {
+function line({ b, p, q, width, rgb }: { b: Bitmap; p: Point; q: Point; width: number; rgb: [number, number, number] }) {
   const r = Math.max(0.5, width / 2);
   if (![p.x, p.y, q.x, q.y].every(Number.isFinite)) return;
   // Only the part of the segment that can touch the bitmap is walked, so a stroke of 1e9 px costs what its visible part does.
@@ -116,16 +116,16 @@ function line(b: Bitmap, p: Point, q: Point, width: number, rgb: [number, number
   const steps = Math.max(1, Math.ceil(len / Math.max(0.5, r / 2)));
   for (let i = 0; i <= steps; i++) {
     const t = t0 + ((t1 - t0) * i) / steps;
-    disc(b, p.x + dx * t, p.y + dy * t, r, rgb);
+    disc({ b, cx: p.x + dx * t, cy: p.y + dy * t, r, rgb });
   }
 }
 
-function arrow(b: Bitmap, from: Point, to: Point, width: number, rgb: [number, number, number]) {
-  line(b, from, to, width, rgb);
-  for (const barb of arrowBarbs(from, to, width)) line(b, to, barb, width, rgb);
+function arrow({ b, from, to, width, rgb }: { b: Bitmap; from: Point; to: Point; width: number; rgb: [number, number, number] }) {
+  line({ b, p: from, q: to, width, rgb });
+  for (const barb of arrowBarbs(from, to, width)) line({ b, p: to, q: barb, width, rgb });
 }
 
-function text(b: Bitmap, at: Point, str: string, size: number, rgb: [number, number, number]) {
+function text({ b, at, str, size, rgb }: { b: Bitmap; at: Point; str: string; size: number; rgb: [number, number, number] }) {
   const cell = size / GLYPH_H;
   let x = at.x;
   for (const ch of str.toUpperCase()) {
@@ -166,27 +166,27 @@ export function drawShapes(bitmap: Bitmap, shapes: readonly Shape[], scale = 1):
     if (s.kind === 'pen') {
       const [first, ...rest] = s.points;
       if (!first) continue;
-      if (rest.length === 0) disc(bitmap, first.x, first.y, Math.max(0.5, s.width / 2), rgb);
+      if (rest.length === 0) disc({ b: bitmap, cx: first.x, cy: first.y, r: Math.max(0.5, s.width / 2), rgb });
       let prev = first;
       for (const p of rest) {
-        line(bitmap, prev, p, s.width, rgb);
+        line({ b: bitmap, p: prev, q: p, width: s.width, rgb });
         prev = p;
       }
     } else if (s.kind === 'arrow') {
-      arrow(bitmap, s.from, s.to, s.width, rgb);
+      arrow({ b: bitmap, from: s.from, to: s.to, width: s.width, rgb });
     } else if (s.kind === 'ellipse') {
       const ring = ellipsePoints(s.from, s.to);
-      for (let i = 0; i < ring.length - 1; i++) line(bitmap, ring[i], ring[i + 1], s.width, rgb);
+      for (let i = 0; i < ring.length - 1; i++) line({ b: bitmap, p: ring[i], q: ring[i + 1], width: s.width, rgb });
     } else if (s.kind === 'box') {
       const { from: f, to: t } = s;
       const corners = [f, { x: t.x, y: f.y }, t, { x: f.x, y: t.y }, f];
-      for (let i = 0; i < 4; i++) line(bitmap, corners[i], corners[i + 1], s.width, rgb);
+      for (let i = 0; i < 4; i++) line({ b: bitmap, p: corners[i], q: corners[i + 1], width: s.width, rgb });
     } else if (s.kind === 'note') {
       const m = noteMark(s);
-      for (let i = 0; i < m.outline.length - 1; i++) line(bitmap, m.outline[i], m.outline[i + 1], s.width, rgb);
-      text(bitmap, m.label, String(++n), m.size, rgb);
+      for (let i = 0; i < m.outline.length - 1; i++) line({ b: bitmap, p: m.outline[i], q: m.outline[i + 1], width: s.width, rgb });
+      text({ b: bitmap, at: m.label, str: String(++n), size: m.size, rgb });
     } else {
-      text(bitmap, s.at, s.text, s.size, rgb);
+      text({ b: bitmap, at: s.at, str: s.text, size: s.size, rgb });
     }
   }
   return bitmap;

@@ -62,7 +62,7 @@ function PairForm({
   const [busy, setBusy] = useState(!!invite);
   const [error, setError] = useState('');
   const pair = (code: string) =>
-    pairWith(url, code, storage, webSocketTransport, deviceName()).then(onPaired, (e: unknown) => {
+    pairWith({ url, pasted: code, store: storage, open: webSocketTransport, name: deviceName() }).then(onPaired, (e: unknown) => {
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
     });

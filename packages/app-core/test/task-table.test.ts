@@ -23,6 +23,6 @@ const task = (id: number, over: Partial<Task> = {}): Task => ({
 });
 
 test('editing the priority shows it at once', () => {
-  assert.equal(taskAfter('edit', task(1), 'now', { priority: 1 })?.priority, 1);
-  assert.equal(taskAfter('edit', task(1, { priority: 3 }), 'now', { title: 'x' })?.priority, 3);
+  assert.equal(taskAfter({ verb: 'edit', task: task(1), now: 'now', edit: { priority: 1 } })?.priority, 1);
+  assert.equal(taskAfter({ verb: 'edit', task: task(1, { priority: 3 }), now: 'now', edit: { title: 'x' } })?.priority, 3);
 });

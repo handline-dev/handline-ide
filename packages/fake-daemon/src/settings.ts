@@ -62,12 +62,12 @@ export const SETTINGS_HANDLERS: Record<string, (h: Call) => unknown> = {
       throw badRequest('values names the settings to change', 'values');
     const next = { ...s.settings };
     for (const [k, v] of Object.entries(values)) {
-      if (c.caller.kind === 'agent' && !OWN_KEYS.has(k)) throw refused('role', `${k} is the founder's to set`);
+      if (c.caller.kind === 'agent' && !OWN_KEYS.has(k)) throw refused({ gate: 'role', reason: `${k} is the founder's to set` });
       next[k] = check(k, v);
     }
     s.settings = next;
     if (typeof values.model === 'string' && s.state !== 'running') s.fx.model = values.model; // a working agent takes it when the work ends
-    script.control(s, actor, 'agent.set', `${actor.name} set ${Object.keys(values).join(', ')}`);
+    script.control({ s, actor, kind: 'agent.set', text: `${actor.name} set ${Object.keys(values).join(', ')}` });
     return script.accepted('Saved.');
   },
 };

@@ -53,7 +53,7 @@ export function Usage() {
     setMarked(name);
     setTimeout(() => setMarked(null), 1500);
   }, []);
-  useFocused('usage', '', !!list.data, show);
+  useFocused({ kind: 'usage', scope: '', ready: !!list.data, show });
   return (
     <ScrollFade keep="usage" className="min-h-0 flex-1">
       <Page>

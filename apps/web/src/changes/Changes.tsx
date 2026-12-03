@@ -40,7 +40,7 @@ export function Changes({ agent }: { agent: string }) {
     },
     [setShut],
   );
-  useFocused('diff', agent, !!diff.data, show);
+  useFocused({ kind: 'diff', scope: agent, ready: !!diff.data, show });
   const files = diff.data ? diffFiles(diff.data.diff, { truncated: diff.data.truncated }) : [];
   // The diff served says what it was taken against: with no base to measure from it is the uncommitted work.
   const commenting = { drafts, view: diff.data?.against ?? against };

@@ -14,7 +14,11 @@ function structuredHandler(method: string, fn: Handler): Handler {
     return (h) => {
       const s = typeof h.p.agent === 'string' ? h.agent() : null;
       if (s?.structured && !s.hasTerminal)
-        throw refused('unsupported', `${s.fx.name} runs as a structured session and has no terminal`, 'send a message with chat.send');
+        throw refused({
+          gate: 'unsupported',
+          reason: `${s.fx.name} runs as a structured session and has no terminal`,
+          hint: 'send a message with chat.send',
+        });
       return fn(h);
     };
   if (method === 'terminal.attach')
@@ -27,8 +31,8 @@ function structuredHandler(method: string, fn: Handler): Handler {
     return (h) => {
       const s = h.agent();
       if (!s.structured) return fn(h);
-      if (!turnRuns(s.state)) throw refused('state', `${s.fx.name} has no turn running`);
-      h.script.control(s, h.actor, 'interrupt', `${h.actor.name} interrupted`);
+      if (!turnRuns(s.state)) throw refused({ gate: 'state', reason: `${s.fx.name} has no turn running` });
+      h.script.control({ s, actor: h.actor, kind: 'interrupt', text: `${h.actor.name} interrupted` });
       h.script.interruptTurn(s, h.actor);
       return h.script.accepted('Interrupted.');
     };
@@ -36,7 +40,7 @@ function structuredHandler(method: string, fn: Handler): Handler {
     return (h) => {
       const s = h.agent();
       if (s.structured && h.p.mode !== 'kill' && s.open && turnRuns(s.state))
-        throw refused('state', `${s.fx.name} is mid-turn: interrupt it first`);
+        throw refused({ gate: 'state', reason: `${s.fx.name} is mid-turn: interrupt it first` });
       return fn(h);
     };
   return fn;

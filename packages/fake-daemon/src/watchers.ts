@@ -3,7 +3,17 @@
 import type { Notifications } from '@handline/client';
 import { styledFrame, type Attach } from '#src/session.ts';
 
-export function watcherNotice(a: Attach | undefined, method: string, params: unknown, cols: number): unknown {
+export function watcherNotice({
+  a,
+  method,
+  params,
+  cols,
+}: {
+  a: Attach | undefined;
+  method: string;
+  params: unknown;
+  cols: number;
+}): unknown {
   const marks = method === 'marker' || method === 'holder';
   if (a?.format === 'text') return params;
   if (a?.format === 'styled') {

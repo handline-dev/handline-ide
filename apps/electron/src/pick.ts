@@ -10,7 +10,7 @@ import { pngSize } from '#src/devices.ts';
 import { boxIn, locate, scaleOf, stylesOf, textOfHtml, Tree, type DomNode, type Located } from '#src/pick-dom.ts';
 
 type OnDetach = () => void;
-type OnMessage = (event: unknown, method: string, params: unknown, sessionId: string) => void;
+type OnMessage = (...message: [event: unknown, method: string, params: unknown, sessionId: string]) => void;
 type PageEvent = 'destroyed' | 'render-process-gone' | 'did-navigate';
 /** The part of a page's debugger (Electron's webContents.debugger) a pick uses. */
 export interface PickDebugger {
@@ -81,15 +81,15 @@ const STOPPED: Record<Stop, PickFail> = {
   // Opening the page's developer tools takes the debugger away: the person chose to, so it ends like Esc.
   detached: fail('cancelled', 'Picking stopped: the developer tools took over the page.'),
 };
-const rgba = (r: number, g: number, b: number, a: number) => ({ r, g, b, a });
+const rgba = ({ r, g, b, a }: { r: number; g: number; b: number; a: number }) => ({ r, g, b, a });
 const INSPECT = {
   mode: 'searchForNode',
   highlightConfig: {
     showInfo: true,
-    contentColor: rgba(111, 168, 220, 0.66),
-    paddingColor: rgba(147, 196, 125, 0.55),
-    borderColor: rgba(255, 229, 153, 0.66),
-    marginColor: rgba(246, 178, 107, 0.66),
+    contentColor: rgba({ r: 111, g: 168, b: 220, a: 0.66 }),
+    paddingColor: rgba({ r: 147, g: 196, b: 125, a: 0.55 }),
+    borderColor: rgba({ r: 255, g: 229, b: 153, a: 0.66 }),
+    marginColor: rgba({ r: 246, g: 178, b: 107, a: 0.66 }),
   },
 };
 const INSPECT_OFF = { mode: 'none', highlightConfig: {} };
@@ -140,7 +140,7 @@ export class ElementPicker {
     const cap = this.d.nodeCap ?? NODE_CAP;
     const tree = new Tree(cap);
     const send: Send = (method, params = {}, session) => dbg.sendCommand(method, params, session);
-    const onMessage: OnMessage = (_e, method, params, session) => {
+    const onMessage: OnMessage = (...[, method, params, session]) => {
       const p = (params ?? {}) as { backendNodeId?: unknown; sessionId?: unknown; targetInfo?: { type?: unknown } };
       if (method === 'Overlay.inspectNodeRequested') hit({ backendNodeId: Number(p.backendNodeId), frame: !!session });
       else if (method === 'Overlay.inspectModeCanceled') stop('cancelled');
@@ -178,7 +178,7 @@ export class ElementPicker {
       page.removeListener('destroyed', onGone);
       page.removeListener('render-process-gone', onGone);
       page.removeListener('did-navigate', onNavigate);
-      if (lease) release(page, leases, lease, frames);
+      if (lease) release({ page, leases, lease, frames });
     }
   }
 
@@ -270,7 +270,7 @@ function armFrame(send: Send, session: string, frames: string[]): void {
 
 /** Lets go of the page. The last lease detaches, which ends inspect mode and every session; while the agent's endpoint keeps the
  * debugger, they are ended by hand. */
-function release(page: PickPage, leases: DebugLeases, lease: Lease, frames: string[]): void {
+function release({ page, leases, lease, frames }: { page: PickPage; leases: DebugLeases; lease: Lease; frames: string[] }): void {
   if (lease.held() && leases.count(page) > 1 && !page.isDestroyed()) {
     const send = (method: string, params: object, session?: string) =>
       page.debugger.sendCommand(method, params, session).catch(() => undefined);

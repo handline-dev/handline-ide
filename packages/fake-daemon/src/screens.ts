@@ -25,7 +25,19 @@ export class FakeScreens {
 
   owns = (method: string) => ['screen.attach', 'screen.detach', 'screen.take', 'screen.give_back', 'screen.input'].includes(method);
 
-  call(method: string, p: Record<string, unknown>, c: Conn, who: string, ok: (said: string, extra?: object) => object): unknown {
+  call({
+    method,
+    p,
+    c,
+    who,
+    ok,
+  }: {
+    method: string;
+    p: Record<string, unknown>;
+    c: Conn;
+    who: string;
+    ok: (said: string, extra?: object) => object;
+  }): unknown {
     const agent = String(p.agent);
     const source = String(p.source);
     if (source !== 'browser' && source !== 'sim') throw badRequest('source is browser or sim', 'source');

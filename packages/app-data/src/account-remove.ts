@@ -8,6 +8,10 @@ export const accountRemove: Patch = {
   reconcile: (c, p) => {
     const { account, dry_run } = p as { account: string; dry_run?: boolean };
     if (!dry_run)
-      edit<{ accounts: Account[] }>(c.qc, qk.accounts(c.d), (l) => ({ ...l, accounts: l.accounts.filter((a) => a.name !== account) }));
+      edit<{ accounts: Account[] }>({
+        qc: c.qc,
+        key: qk.accounts(c.d),
+        fn: (l) => ({ ...l, accounts: l.accounts.filter((a) => a.name !== account) }),
+      });
   },
 };

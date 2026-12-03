@@ -68,7 +68,7 @@ export function useChatScroll({
     (event: ScrollEvent) => {
       const box = stream.current;
       if (!box) return;
-      const a = chatScroll(state.current, event, geometry(box), entry);
+      const a = chatScroll({ state: state.current, event, g: geometry(box), entry });
       state.current = a.state;
       setNewer(a.state.newer);
       if (a.to === null) return;

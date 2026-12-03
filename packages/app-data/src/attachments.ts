@@ -60,15 +60,17 @@ const unbase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
  * Sends the file chunk by chunk. Every chunk has its own operation id, and a chunk that did not get an answer is sent again under the same one,
  * so a lost reply is never written twice; a daemon holding a different length (`offset` refused) is followed from what it says it holds.
  */
-export async function uploadImage(
-  call: Call,
-  file: Blob,
-  name: string,
-  mime: Mime,
-  onProgress: (sent: number, total: number) => void = () => {},
-  signal?: { aborted: boolean },
-  into?: { folder: string; rel_path: string },
-): Promise<Attachment> {
+export type Upload = {
+  call: Call;
+  file: Blob;
+  name: string;
+  mime: Mime;
+  onProgress?: (sent: number, total: number) => void;
+  signal?: { aborted: boolean };
+  into?: { folder: string; rel_path: string };
+};
+
+export async function uploadImage({ call, file, name, mime, onProgress = () => {}, signal, into }: Upload): Promise<Attachment> {
   const bytes = file.size;
   let offset = 0;
   let upload: string | undefined;
@@ -108,13 +110,19 @@ export async function uploadImage(
 
 /** A dropped folder as one attachment: attachment.folder opens it, then each file goes in at its path inside it, one after another.
  * `onProgress` counts bytes over all its files. Resolves with the folder once its last file is in; on a failure the opened folder is removed. */
-export async function uploadFolder(
-  call: Call,
-  name: string,
-  files: { path: string; file: Blob; mime: Mime }[],
-  onProgress: (sent: number, total: number) => void = () => {},
-  signal?: { aborted: boolean },
-): Promise<Attachment> {
+export async function uploadFolder({
+  call,
+  name,
+  files,
+  onProgress = () => {},
+  signal,
+}: {
+  call: Call;
+  name: string;
+  files: { path: string; file: Blob; mime: Mime }[];
+  onProgress?: (sent: number, total: number) => void;
+  signal?: { aborted: boolean };
+}): Promise<Attachment> {
   const total = files.reduce((n, f) => n + f.file.size, 0);
   const opened = (await call('attachment.folder', { name, request_id: newOperationId() })) as { attachment: Attachment };
   let folder = opened.attachment;
@@ -124,9 +132,17 @@ export async function uploadFolder(
       // The dropped path starts with the folder's own name; inside the folder it is the rest.
       const rel = f.path.split('/').slice(1).join('/') || f.path;
       const base = done;
-      folder = await uploadImage(call, f.file, rel.split('/').pop()!, f.mime, (sent) => onProgress(base + sent, total), signal, {
-        folder: folder.id,
-        rel_path: rel,
+      folder = await uploadImage({
+        call,
+        file: f.file,
+        name: rel.split('/').pop()!,
+        mime: f.mime,
+        onProgress: (sent) => onProgress(base + sent, total),
+        signal,
+        into: {
+          folder: folder.id,
+          rel_path: rel,
+        },
       });
       done += f.file.size;
     }
@@ -141,8 +157,7 @@ export async function uploadFolder(
 /** `uploadImage` through the write door: the chunks are `attachment.put` writes. */
 export function useUploadImage() {
   const put = useWrite('attachment.put');
-  return (file: Blob, name: string, mime: Mime, onProgress?: (sent: number, total: number) => void, signal?: { aborted: boolean }) =>
-    uploadImage((_m, p) => put.mutateAsync(p as never), file, name, mime, onProgress, signal);
+  return (upload: Omit<Upload, 'call' | 'into'>) => uploadImage({ ...upload, call: (_m, p) => put.mutateAsync(p as never) });
 }
 
 /** A file inside a folder attachment, as one id every read here takes: the folder's id, a slash, the file's path in it. */

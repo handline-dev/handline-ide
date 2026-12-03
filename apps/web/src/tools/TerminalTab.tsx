@@ -217,7 +217,7 @@ function BytesTab({
         if (e.type === 'marker') return pane.mark(markerLabel(e.marker));
         if (e.type === 'state') return void settle(v);
         if (e.type === 'write') unwritten += e.data.length;
-        paint(pane.term, v, e, (n) => (unwritten -= n));
+        paint({ term: pane.term, view: v, e, done: (n) => (unwritten -= n) });
         if (e.type === 'reset') repaint();
         if (unwritten > MAX_UNWRITTEN) {
           unwritten = 0;

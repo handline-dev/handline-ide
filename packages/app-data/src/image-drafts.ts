@@ -52,7 +52,13 @@ export function useImageDrafts({
     l.aborted = false;
     const { src } = l;
     patch(key, { progress: 0, error: undefined });
-    upload(src.blob, src.name, src.mime, (sent, total) => patch(key, { progress: sent / total }), l).then(
+    upload({
+      file: src.blob,
+      name: src.name,
+      mime: src.mime,
+      onProgress: (sent, total) => patch(key, { progress: sent / total }),
+      signal: l,
+    }).then(
       (attachment) => {
         if (l.aborted) return;
         rememberAttachment(attachment);

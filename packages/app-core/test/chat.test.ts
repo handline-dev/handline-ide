@@ -49,7 +49,7 @@ test('a message sent during a restart and delivered to the new session reads bel
     kind: 'session',
     session: { id: 's', started: '2026-01-01T00:02:00Z', handoff: null },
   });
-  const out = timeline([sent, before], [session]);
+  const out = timeline({ messages: [sent, before], items: [session] });
   assert.deepEqual(
     out.map((e) => `${e.kind}${e.id}`),
     ['message1', 'item7', 'message2'],
@@ -65,16 +65,16 @@ test('a message that wakes an agent reads below the new session line: it is type
     session: { id: 's', started: '2026-01-01T00:02:00Z', handoff: null },
   });
   assert.deepEqual(
-    timeline([wake], [session]).map((e) => `${e.kind}${e.id}`),
+    timeline({ messages: [wake], items: [session] }).map((e) => `${e.kind}${e.id}`),
     ['item7', 'message2'],
   );
 });
 
 test('the timeline puts messages and transcript items in time order, a message first at the same time', () => {
-  const out = timeline(
-    [msg({ id: 2, at: '2026-01-01T00:02:00Z' }), msg({ id: 1, at: '2026-01-01T00:00:00Z' })],
-    [item({ id: 5, at: '2026-01-01T00:01:00Z' }), item({ id: 6, at: '2026-01-01T00:02:00Z' })],
-  );
+  const out = timeline({
+    messages: [msg({ id: 2, at: '2026-01-01T00:02:00Z' }), msg({ id: 1, at: '2026-01-01T00:00:00Z' })],
+    items: [item({ id: 5, at: '2026-01-01T00:01:00Z' }), item({ id: 6, at: '2026-01-01T00:02:00Z' })],
+  });
   assert.deepEqual(
     out.map((e) => `${e.kind}${e.id}`),
     ['message1', 'item5', 'message2', 'item6'],
@@ -83,7 +83,10 @@ test('the timeline puts messages and transcript items in time order, a message f
 
 test('a command asked to be run stays at the time it was asked, answered or not, not at the end', () => {
   const asked = (id: number, created: string, settled?: string) => ({ id, kind: 'run', created, settled }) as unknown as Proposal;
-  const out = timeline([msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })], [], undefined, {
+  const out = timeline({
+    messages: [msg({ id: 1, at: '2026-01-01T00:00:00Z' }), msg({ id: 2, at: '2026-01-01T02:00:00Z' })],
+    items: [],
+    agent: undefined,
     asked: [asked(7, '2026-01-01T01:00:00Z', '2026-01-01T03:00:00Z'), asked(8, '2026-01-01T01:30:00Z')],
   });
   assert.deepEqual(
@@ -93,7 +96,7 @@ test('a command asked to be run stays at the time it was asked, answered or not,
 });
 
 test("a reply with the same words as a message is still shown: the agent answering 'ok' to 'ok'", () => {
-  const out = timeline([msg({ id: 3, body: 'ok' })], [item({ id: 8, text: 'ok' })]);
+  const out = timeline({ messages: [msg({ id: 3, body: 'ok' })], items: [item({ id: 8, text: 'ok' })] });
   assert.deepEqual(
     out.map((e) => `${e.kind}${e.id}`),
     ['message3', 'item8'],
@@ -144,7 +147,9 @@ test('back-to-back restarts are one line saying all that changed; a resume that 
   const start = (id: number, session: object) =>
     item({ id, at, kind: 'session', session: { id: 's', started: at, handoff: null, ...session } });
   const lines = (x: object, y: object) =>
-    timeline([], [start(1, x), start(2, y)]).map((e) => (e as Extract<ReturnType<typeof timeline>[0], { kind: 'item' }>).item.session);
+    timeline({ messages: [], items: [start(1, x), start(2, y)] }).map(
+      (e) => (e as Extract<ReturnType<typeof timeline>[0], { kind: 'item' }>).item.session,
+    );
   const model = 'model changed (opus-5-5 -> sonnet-5-5)';
   assert.deepEqual(
     lines({ resumed: true, changed: model }, { resumed: true, changed: '' }).map((s) => [s?.resumed, s?.changed]),
@@ -168,7 +173,7 @@ test('back-to-back restarts are one line saying all that changed; a resume that 
 
 test('an unblocked card is in the chat of the agent the task starts for, though another agent closed the blocker', () => {
   const freed = taskItem('unblocked', { who: 'bob', closed_task: 8 });
-  assert.equal(timeline([], [freed], 'alice').length, 1);
+  assert.equal(timeline({ messages: [], items: [freed], agent: 'alice' }).length, 1);
 });
 
 test('handoffLine says why and what for each phase', () => {
@@ -187,13 +192,13 @@ test('a restart is one line: back-to-back session starts collapse and keep the c
       session: { id: `s${id}`, started: at(id), handoff, ...(cause ? { cause } : {}) },
     }) as unknown as TranscriptItem;
   const said = pm({ id: 9, from: A, to: 'human', body: 'hi' });
-  const one = timeline([], [start(1, 'context_full', 'note'), start(2, 'launch'), start(3, 'launch')]);
+  const one = timeline({ messages: [], items: [start(1, 'context_full', 'note'), start(2, 'launch'), start(3, 'launch')] });
   assert.equal(one.length, 1);
   const item = (one[0] as { item: TranscriptItem }).item;
   assert.equal(item.id, 3);
   assert.deepEqual([item.session?.cause, item.session?.handoff], ['context_full', 'note']);
   // a message between two starts keeps them apart
-  assert.equal(timeline([{ ...said, at: at(2) }], [start(1, 'launch'), start(3, 'launch')]).length, 3);
+  assert.equal(timeline({ messages: [{ ...said, at: at(2) }], items: [start(1, 'launch'), start(3, 'launch')] }).length, 3);
 });
 
 test('the live restart line says what happens now first, then why', () => {
@@ -233,7 +238,7 @@ test('foldBash folds an item into the message that sent it; an item with no load
     { id: 2, at, kind: 'bash', command: 'pwd' },
     { id: 3, at, kind: 'bash', command: 'old', request: 99 },
   ] as TranscriptItem[];
-  const { entries, bash } = foldBash(timeline([m], items, 'a'));
+  const { entries, bash } = foldBash(timeline({ messages: [m], items, agent: 'a' }));
   assert.deepEqual(
     entries.map((e) => `${e.kind}:${e.id}`),
     ['message:7', 'item:2', 'item:3'],
@@ -256,13 +261,13 @@ test('a run of tool steps and session text is one record; a message or an answer
     item({ id: 31, at: at(5), kind: 'reply', text: 'Answer to a request' }),
     item({ id: 40, at: at(7), kind: 'tool', tool: 'Edit', text: 'a.ts' }),
   ];
-  const out = foldTurns(timeline([msg({ id: 1, at: at(6), from: 'human', to: A })], items, A, { steps: true }));
+  const out = foldTurns(timeline({ messages: [msg({ id: 1, at: at(6), from: 'human', to: A })], items, agent: A, steps: true }));
   assert.deepEqual(
     out.map((e) => (e.kind === 'record' ? `record:${e.items.map((i) => i.id).join(',')}:${e.steps}` : `${e.kind}:${e.id}`)),
     ['record:10,12,14,20:2', 'item:31', 'message:1', 'record:40:1'],
   );
   // Without steps the agent's own chat keeps no tool line, as before.
-  assert.equal(timeline([], items, A).filter((e) => e.kind === 'item' && e.item.kind === 'tool').length, 0);
+  assert.equal(timeline({ messages: [], items, agent: A }).filter((e) => e.kind === 'item' && e.item.kind === 'tool').length, 0);
 });
 
 test('records with nothing drawn between them join; a quiet line goes before the run, a drawn one ends it', () => {
@@ -270,18 +275,14 @@ test('records with nothing drawn between them join; a quiet line goes before the
   const line = (id: number, { quiet }: { quiet: boolean }) => ({ kind: 'item' as const, id, quiet });
   type R = ReturnType<typeof rec> | ReturnType<typeof line>;
   const rows: R[] = [rec(1), line(2, { quiet: true }), rec(3), line(4, { quiet: false }), rec(5)];
-  const out = joinRuns(rows, (r) => r.kind === 'item' && r.quiet);
+  const out = joinRuns({ rows, quiet: (r) => r.kind === 'item' && r.quiet });
   assert.deepEqual(
     out.map((r) => (r.kind === 'record' ? `record:${r.items.map((i) => i.id).join(',')}` : `item:${r.id}`)),
     ['item:2', 'record:1,3', 'item:4', 'record:5'],
   );
   // A minor line between two runs is kept in the joined run, before the item that followed it; after the last run it stays out.
   const minor: R[] = [rec(1), line(2, { quiet: false }), rec(3), line(4, { quiet: false })];
-  const joined = joinRuns(
-    minor,
-    () => false,
-    (r) => r.kind === 'item',
-  );
+  const joined = joinRuns({ rows: minor, quiet: () => false, inside: (r) => r.kind === 'item' });
   assert.equal(joined.length, 2);
   assert.deepEqual(
     (joined[0] as { inside?: { before: number }[] }).inside?.map((x) => x.before),
@@ -302,12 +303,7 @@ test('two restarts with only quiet lines between them are one row naming both ca
     kind: string;
     item: { kind: string; session?: { changed?: string } };
   }[];
-  const out = joinRuns(
-    rows,
-    (r) => r === (quietLine as unknown),
-    () => false,
-    mergeRestarts,
-  );
+  const out = joinRuns({ rows, quiet: (r) => r === (quietLine as unknown), inside: () => false, merge: mergeRestarts });
   const sessions = out.filter((r) => r.kind === 'item' && r.item.kind === 'session');
   assert.equal(sessions.length, 1);
   assert.equal((sessions[0] as { item: { session: { changed: string } } }).item.session.changed, 'team rules, settings');
@@ -343,7 +339,7 @@ test('a task card is in the chat of the agent that made the change', () => {
     }) as unknown as TranscriptItem;
   const items = [card(1, 'alice'), card(2, 'bob'), card(3, 'human')];
   assert.deepEqual(
-    timeline([], items, 'alice').map((e) => e.id),
+    timeline({ messages: [], items, agent: 'alice' }).map((e) => e.id),
     [1, 3],
   ); // the founder acts on the agent's behalf
 });

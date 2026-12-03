@@ -110,7 +110,7 @@ const MOVES: { to: Place; label: string; icon: ReactNode }[] = [
 ];
 
 /** The handle's menu: Close, then where the tab bar can go from `at` (its dock's side, or floating). */
-function barMenu(at: Place, narrow: boolean, go: (to: Place) => void, close: () => void): ReactNode {
+function barMenu({ at, narrow, go, close }: { at: Place; narrow: boolean; go: (to: Place) => void; close: () => void }): ReactNode {
   const moves = MOVES.filter((m) => m.to !== at && !(narrow && m.to !== 'right'));
   return (
     <>
@@ -183,12 +183,12 @@ export function TownWindows({
     if (asked.type === 'select') setFocus(asked.pane);
   };
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
-  const boundsOf = (except?: string) => boundsIn(rect().width, docks, w.floats, except);
+  const boundsOf = (except?: string) => boundsIn({ width: rect().width, docks, floats: w.floats, except });
   /** Where a new floating tab bar opens: away from what was clicked, beside the ones open already. */
   const spot = () => {
     const { lo, hi, taken } = boundsOf();
     const full = rect().width;
-    return clearLeft(spotAway(pressed.current, FLOAT_W / full, w.floats.length) * full, FLOAT_W, taken, lo, hi) / full;
+    return clearLeft({ want: spotAway(pressed.current, FLOAT_W / full, w.floats.length) * full, width: FLOAT_W, taken, lo, hi }) / full;
   };
   /** Opens a tab: in the tab bar with the keys, else in a new floating one (on a phone's width, the dock). */
   const open = (opens: string, title: string) =>
@@ -203,7 +203,7 @@ export function TownWindows({
     const r = rect();
     const { lo, hi, taken } = boundsOf(except);
     const wide = Math.min(FLOAT_W, hi - lo);
-    const left = r.left + clearLeft(at.x - r.left - wide / 2, wide, taken, lo, hi);
+    const left = r.left + clearLeft({ want: at.x - r.left - wide / 2, width: wide, taken, lo, hi });
     return { left, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
   };
   /** Where `what` goes, let go on the picture: its left or right edge docks it there, anywhere else floats it at the pointer. */
@@ -216,7 +216,7 @@ export function TownWindows({
     act({ type: 'float', what, x: (floatBox(at, left?.id).left - rect().left) / rect().width });
   };
   /** The handle of tab bar `pane` let go: `moved` is a float's own move, kept when it lands on nothing that takes it. */
-  const placed = (pane: Pane, drop: PaneDrop | null, at: At, moved?: () => void) => {
+  const placed = ({ pane, drop, at, moved }: { pane: Pane; drop: PaneDrop | null; at: At; moved?: () => void }) => {
     if (drop && 'place' in drop) return drop.zone === 'center' && moved ? moved() : onScene(all(pane), drop.zone, at);
     if (!drop || drop.pane === pane.id) return moved?.();
     const to = drop.zone === 'center' ? { pane: drop.pane } : { pane: drop.pane, edge: drop.zone };
@@ -231,11 +231,11 @@ export function TownWindows({
   const close = (pane: Pane) => () =>
     pane.tabs.forEach((t) => act({ type: 'tree', action: { type: 'closeTab', pane: pane.id, tab: t.id } }));
   const gripOf = (pane: Pane, at: Place, moved?: () => void) => ({
-    onDrop: (drop: PaneDrop | null, to: At) => placed(pane, drop, to, moved),
+    onDrop: (drop: PaneDrop | null, to: At) => placed({ pane, drop, at: to, moved }),
     onKey: keyed(pane),
     hint: HINT,
     floatBox,
-    menu: barMenu(at, narrow, send(pane), close(pane)),
+    menu: barMenu({ at, narrow, go: send(pane), close: close(pane) }),
     extra: narrow ? undefined : <PinButton at={at} go={send(pane)} />,
   });
   const dockGrip: Grip = (pane) => gripOf(pane, sideOf(w, pane.id) ?? 'right');
@@ -323,7 +323,7 @@ export function TownWindows({
     near: (opens, title) => {
       const { lo, hi, taken } = boundsOf(nearFloat(w)?.id);
       const full = rect().width;
-      act({ type: 'near', opens, title, x: full > 0 ? clearLeft(hi - FLOAT_W, FLOAT_W, taken, lo, hi) / full : 0 });
+      act({ type: 'near', opens, title, x: full > 0 ? clearLeft({ want: hi - FLOAT_W, width: FLOAT_W, taken, lo, hi }) / full : 0 });
     },
     nearShows: (() => {
       const root = nearFloat(w)?.root;
@@ -368,7 +368,7 @@ export function TownWindows({
               onPlaced={(x, wide) => {
                 const { lo, hi, taken } = boundsOf(f.id);
                 const full = rect().width;
-                act({ type: 'placeFloat', float: f.id, x: clearLeft(x * full, wide, taken, lo, hi) / full, w: wide });
+                act({ type: 'placeFloat', float: f.id, x: clearLeft({ want: x * full, width: wide, taken, lo, hi }) / full, w: wide });
               }}
             />
           ))}

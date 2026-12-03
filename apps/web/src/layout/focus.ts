@@ -13,7 +13,7 @@ export function focusIn(kind: string, scope: string, target: string) {
 }
 
 /** In the tab: calls `show(target)` with each thing asked for, once its content is drawn (`ready`). */
-export function useFocused(kind: string, scope: string, ready: boolean, show: (target: string) => void) {
+export function useFocused({ kind, scope, ready, show }: { kind: string; scope: string; ready: boolean; show: (target: string) => void }) {
   useEffect(() => {
     if (!ready) return;
     const key = keyOf(kind, scope);

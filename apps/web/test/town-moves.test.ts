@@ -19,8 +19,8 @@ const person = (key: string, activity: Activity, { cached = false } = {}): Perso
 const house = (people: Person[]): House => ({ key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] });
 /** The room for `people` laid out as a team's office, its floor as the founder's (its squares), and its seats. */
 const laid = (people: Person[]) => {
-  const room = planOf(house(people));
-  const floor = squaresOf(room.w, room.d, footprints(room.blocks), SQUARE);
+  const room = planOf({ house: house(people) });
+  const floor = squaresOf({ w: room.w, d: room.d, solid: footprints(room.blocks), tile: SQUARE });
   return { room, floor, seats: seatsOf(room, floor), door: doorOf(room) };
 };
 /** The stage of a laid room. */
@@ -57,7 +57,7 @@ describe('a person whose place changes', () => {
     const changes = changesOf(was.seats, now.seats);
     expect(changes.map((c) => c.key).sort()).toEqual(['a', 'c']);
     const a = changes.find((c) => c.key === 'a')!;
-    const route = routeOf(now.floor, now.door, a.from, a.to);
+    const route = routeOf({ floor: now.floor, door: now.door, from: a.from, to: a.to });
     expect(route[0]).toEqual(a.from!.at);
     expect(route.at(-1)).toEqual(a.to!.at);
     // Up by one side of the old chair, down by one side of the new, and every step between on free floor.
@@ -69,7 +69,7 @@ describe('a person whose place changes', () => {
 
   it('walks square by square between getting up and sitting down: one square up, down, left or right at a time', () => {
     const a = changesOf(was.seats, now.seats).find((c) => c.key === 'a')!;
-    const way = routeOf(now.floor, now.door, a.from, a.to).slice(1, -1);
+    const way = routeOf({ floor: now.floor, door: now.door, from: a.from, to: a.to }).slice(1, -1);
     expect(way.length).toBeGreaterThan(2);
     for (const [i, p] of way.entries()) {
       for (const v of p) expect(v / SQUARE - 0.5 - Math.round(v / SQUARE - 0.5)).toBeCloseTo(0);
@@ -82,8 +82,8 @@ describe('a person whose place changes', () => {
     const [left, right] = desk.sides!;
     const fromRight = { id: 'x', at: [right[0] + 2, right[1]] as Spot, stand: [right[0] + 2, right[1]] as Spot };
     const fromLeft = { id: 'y', at: [left[0] - 2, left[1]] as Spot, stand: [left[0] - 2, left[1]] as Spot };
-    expect(routeOf(now.floor, now.door, fromRight, desk).at(-2)).toEqual(right);
-    expect(routeOf(now.floor, now.door, fromLeft, desk).at(-2)).toEqual(left);
+    expect(routeOf({ floor: now.floor, door: now.door, from: fromRight, to: desk }).at(-2)).toEqual(right);
+    expect(routeOf({ floor: now.floor, door: now.door, from: fromLeft, to: desk }).at(-2)).toEqual(left);
   });
 
   it('gets up out of a desk chair backwards, onto either square behind the two it stands across', () => {
@@ -100,15 +100,15 @@ describe('a person whose place changes', () => {
   it('comes in and goes away through the door', () => {
     const c = changesOf(was.seats, now.seats).find((c) => c.key === 'c')!;
     expect(c.from).toBeNull();
-    const coming = routeOf(now.floor, now.door, null, c.to);
+    const coming = routeOf({ floor: now.floor, door: now.door, from: null, to: c.to });
     expect(coming.slice(0, 2)).toEqual([now.door.out, now.door.inside]);
-    const going = routeOf(now.floor, now.door, c.to, null);
+    const going = routeOf({ floor: now.floor, door: now.door, from: c.to, to: null });
     expect(going.slice(-2)).toEqual([now.door.inside, now.door.out]);
   });
 
   it('never moves further than its speed allows in a frame, and ends where its walk ends', () => {
     const seat = was.seats.get('a') as Seat;
-    const route = routeOf(now.floor, now.door, seat, now.seats.get('a')!);
+    const route = routeOf({ floor: now.floor, door: now.door, from: seat, to: now.seats.get('a')! });
     let m: Mover = { at: route[0], path: route.slice(1), facing: 'down', walked: 0, row: 0, name: 'a', leaving: false };
     for (let i = 0; i < 2000 && m.path.length; i++) {
       const next = stepped(m, 1 / 60);

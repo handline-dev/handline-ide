@@ -88,7 +88,7 @@ export function useBakeMarked() {
     for (const [i, d] of list.entries()) {
       const png = await bake(d.source, keptMarks(d.marks), starts[i]);
       if (!png) throw new Error(`${d.name} could not be drawn`);
-      ids.push((await upload(png, d.name, 'image/png')).id);
+      ids.push((await upload({ file: png, name: d.name, mime: 'image/png' })).id);
     }
     return {
       text: markedText(

@@ -11,12 +11,19 @@ export interface Grant {
   pairFailure: string | null;
 }
 
-export function grant(
-  token: string | null,
-  ownHost: string | null,
-  owner: { state: string; reason: string },
-  { pending = false, pairFailure = null }: { pending?: boolean; pairFailure?: string | null } = {},
-): Grant {
+export function grant({
+  token,
+  ownHost,
+  owner,
+  pending = false,
+  pairFailure = null,
+}: {
+  token: string | null;
+  ownHost: string | null;
+  owner: { state: string; reason: string };
+  pending?: boolean;
+  pairFailure?: string | null;
+}): Grant {
   const failure = owner.state === 'failed' ? owner.reason || 'the daemon did not start' : null;
   return { token, ownHost, failure, pending: pending && !token && !failure, pairFailure: token ? null : pairFailure };
 }

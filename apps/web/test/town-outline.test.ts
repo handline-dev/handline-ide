@@ -8,7 +8,7 @@ const rect = (w: number, h: number, [x0, y0, x1, y1]: number[]) =>
 describe('outlineDots', () => {
   it('dots every other cell of the ring just outside the figure, corners included', () => {
     // A 2 by 2 cell figure in a 6 by 6 cell grid: its ring is the 12 cells round it, every other one dotted.
-    const dots = outlineDots(rect(12, 12, [4, 4, 8, 8]), 12, 12, 2);
+    const dots = outlineDots({ alpha: rect(12, 12, [4, 4, 8, 8]), w: 12, h: 12, step: 2 });
     expect(dots).toHaveLength(6);
     for (const [x, y] of dots) {
       expect((x + y) % 2).toBe(0);
@@ -19,9 +19,9 @@ describe('outlineDots', () => {
 
   it('counts a cell in the figure when half its pixels are, and an empty image has no outline', () => {
     // Half of cell (1, 1) is in: it is figure, not ring.
-    const half = outlineDots(rect(6, 6, [2, 2, 3, 4]), 6, 6, 2);
+    const half = outlineDots({ alpha: rect(6, 6, [2, 2, 3, 4]), w: 6, h: 6, step: 2 });
     expect(half.some(([x, y]) => x === 1 && y === 1)).toBe(false);
     expect(half).toContainEqual([0, 0]);
-    expect(outlineDots(rect(6, 6, [0, 0, 0, 0]), 6, 6, 2)).toEqual([]);
+    expect(outlineDots({ alpha: rect(6, 6, [0, 0, 0, 0]), w: 6, h: 6, step: 2 })).toEqual([]);
   });
 });

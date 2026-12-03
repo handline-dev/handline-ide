@@ -327,7 +327,7 @@ if (!app.requestSingleInstanceLock({ background })) {
   );
   app.quit();
 } else {
-  app.on('second-instance', (_e, _argv, _cwd, data) => (data as { background?: boolean } | undefined)?.background || show());
+  app.on('second-instance', (...[, , , data]) => (data as { background?: boolean } | undefined)?.background || show());
   // A pairing link the app is opened with (the link page's Open in the Handline app); only the built app claims handline://.
   const links = new OpenLinks();
   app.on('open-url', (e, url) => {
@@ -405,7 +405,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       login.shown();
       if (win && !win.isDestroyed()) return show();
       const frame = background ? null : savedFrame();
-      win = createWindow(origin, show, frame, { icon: APP_ICON, background });
+      win = createWindow({ origin, onReady: show, frame, icon: APP_ICON, background });
       if (!background) keepPlace(win);
       await win.loadURL(`${web.url}?daemon=${encodeURIComponent(ws)}${background ? '' : savedRoute()}`);
     };
@@ -437,9 +437,9 @@ if (!app.requestSingleInstanceLock({ background })) {
       .then(() => following?.start());
     const checking = setInterval(() => void updater.check().catch(() => undefined), 30_000);
     app.on('quit', () => clearInterval(checking));
-    const ahead = () => current.downloadAhead === true;
-    const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), picked: () => current.updateChannel, ahead });
-    handleUpdateChannel(origin, pkg, saveUpdateChannel(settings, current), { get: ahead, set: saveDownloadAhead(settings, current) });
+    const ahead = { get: () => current.downloadAhead === true, set: saveDownloadAhead(settings, current) };
+    const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), picked: () => current.updateChannel, ahead: ahead.get });
+    handleUpdateChannel({ origin, pkg, setChannel: saveUpdateChannel(settings, current), ahead });
     app.on('quit', pkg.stop);
 
     const desk = new Desk(client, {

@@ -85,7 +85,7 @@ export function repaintBytes(history: string[], rows: number, snapshot: Uint8Arr
 }
 
 /** Applies one stream event to the terminal. Returns the bytes handed to xterm, for the in-flight count. */
-export function paint(term: TermLike, view: ByteTerminalView, e: ByteEvent, done: (n: number) => void): void {
+export function paint({ term, view, e, done }: { term: TermLike; view: ByteTerminalView; e: ByteEvent; done: (n: number) => void }): void {
   if (e.type === 'reset') {
     term.reset();
     term.resize(e.cols, e.rows);

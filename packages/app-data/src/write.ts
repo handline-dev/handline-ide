@@ -44,7 +44,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
     mutationKey: writeKey(daemon, method),
     scope: target ? { id: `${daemon}:${target}` } : undefined,
     mutationFn: async (p) => {
-      refuseStructured(qc, daemon, method, (p as { agent?: string }).agent ?? target);
+      refuseStructured({ qc, daemon, method, agent: (p as { agent?: string }).agent ?? target });
       return store.client.call(method, p);
     },
     onMutate: async (p) => {
@@ -73,9 +73,10 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
       spec.reconcile?.(ctx(), p as never, r as never);
       if (!spec.quiet) store.dismissError();
     },
-    onSettled: (_r, _e, p, mine) => {
+    onSettled: (...settled) => {
+      const [, , p, mine] = settled;
       mine?.release?.();
-      settle(qc, daemon, spec, p as never);
+      settle({ qc, daemon, spec, p: p as never });
     },
   });
   // The same write pressed again while it is in flight is the same press: it joins the first one instead of being sent twice. A refusal
@@ -104,7 +105,7 @@ export function useWrite<M extends WriteMethod>(method: M, target?: string) {
 }
 
 /** A structured agent has no terminal and no input to hold: a write that needs one never leaves the app. */
-function refuseStructured(qc: QueryClient, daemon: string, method: string, agent: string | undefined) {
+function refuseStructured({ qc, daemon, method, agent }: { qc: QueryClient; daemon: string; method: string; agent: string | undefined }) {
   if (!agent || !(NOT_FOR_STRUCTURED as readonly string[]).includes(method)) return;
   const row = qc.getQueryData<{ agents: AgentView[] }>(qk.agents(daemon))?.agents.find((a) => a.key === agent);
   const detail = qc.getQueryData<AgentDetail>(qk.agent(daemon, agent));
@@ -123,7 +124,7 @@ function restore(qc: QueryClient, snapshot: Snapshot) {
 }
 
 /** Only entries no topic keeps current are read again; the others get the daemon's event, or a read a write cancelled (`holdReads`). */
-function settle(qc: QueryClient, daemon: string, spec: WriteSpec, p: never) {
+function settle({ qc, daemon, spec, p }: { qc: QueryClient; daemon: string; spec: WriteSpec; p: never }) {
   for (const queryKey of spec.touches?.(daemon, p) ?? []) if (!FED.has(String(queryKey[2]))) void qc.invalidateQueries({ queryKey });
 }
 

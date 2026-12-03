@@ -34,7 +34,7 @@ describe('a token per cluster', () => {
     const s = kv();
     s.setItem(`token:${a}`, 'tok');
     s.setItem(`device:${a}`, 'dev_1');
-    rememberCluster(s, a, 'node-1', [a, b]);
+    rememberCluster({ store: s, url: a, master: 'node-1', doors: [a, b] });
     expect(loadToken(s, b)).toBe('tok');
     expect(loadToken(s, 'ws://evil.example:7443/rpc')).toBeNull();
     expect(heldDevice(s, b)).toBe('dev_1');
@@ -43,7 +43,7 @@ describe('a token per cluster', () => {
     const s = kv();
     s.setItem(`token:${a}`, 'tok');
     s.setItem(`device:${a}`, 'dev_1');
-    rememberCluster(s, a, 'node-1', [a, b]);
+    rememberCluster({ store: s, url: a, master: 'node-1', doors: [a, b] });
     forgetToken(s, b);
     expect(loadToken(s, a)).toBe('tok');
     expect(loadToken(s, b)).toBeNull();
@@ -62,22 +62,22 @@ describe('a token per cluster, as its doors change', () => {
   it('a door the cluster no longer lists gets no token', () => {
     const s = kv();
     s.setItem(`token:${a}`, 'tok');
-    rememberCluster(s, a, 'node-1', [a, b]);
-    rememberCluster(s, a, 'node-1', [a]);
+    rememberCluster({ store: s, url: a, master: 'node-1', doors: [a, b] });
+    rememberCluster({ store: s, url: a, master: 'node-1', doors: [a] });
     expect(loadToken(s, b)).toBeNull();
   });
   it('an address that took the token from its cluster keeps the door list current', () => {
     const s = kv();
     s.setItem(`token:${a}`, 'tok');
-    rememberCluster(s, a, 'node-1', [a, b]);
-    rememberCluster(s, b, 'node-1', [b, c]);
+    rememberCluster({ store: s, url: a, master: 'node-1', doors: [a, b] });
+    rememberCluster({ store: s, url: b, master: 'node-1', doors: [b, c] });
     expect(loadToken(s, c)).toBe('tok');
   });
   it("a refused old token does not clear the cluster's newer one", () => {
     const s = kv();
     s.setItem(`token:${a}`, 'old');
     s.setItem(`token:${b}`, 'new');
-    rememberCluster(s, b, 'node-1', [a, b]);
+    rememberCluster({ store: s, url: b, master: 'node-1', doors: [a, b] });
     forgetToken(s, a);
     expect(loadToken(s, b)).toBe('new');
   });

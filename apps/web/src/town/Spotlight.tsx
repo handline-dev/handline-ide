@@ -33,7 +33,17 @@ function litOf(drawn: Drawn, spot: string): { box: Box; at: [number, number] } |
 
 /** The box `spot` lights, null for none; when `walk`, the founder walks to it each time `spot` changes, so a view that follows the founder
  *  brings it in. */
-export function useSpot(drawn: Drawn, founder: Founder, spot: string | null | undefined, walk: boolean): Box | null {
+export function useSpot({
+  drawn,
+  founder,
+  spot,
+  walk,
+}: {
+  drawn: Drawn;
+  founder: Founder;
+  spot: string | null | undefined;
+  walk: boolean;
+}): Box | null {
   const lit = spot ? litOf(drawn, spot) : null;
   const to = walk ? lit?.at.join(',') : undefined;
   useEffect(() => {

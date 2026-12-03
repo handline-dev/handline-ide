@@ -282,14 +282,21 @@ export const daemonPath = (login: string | undefined, app: string | undefined): 
 /** The daemon's command, from the environment: a checkout runs `go/handlined` (with the service's flags), a packaged app names its own
  * binary. `claude` is the one the daemon runs, resolved by the caller; `listen` and `advertise` are its network listener and the name a
  * pairing link carries; `web` is the built page it then serves on that address, set only while the person allows devices on the network. */
-export function commands(
-  env: (k: string) => string | undefined,
-  root: string,
-  listen: string,
-  advertise: string | null = null,
-  claude: string = env('CLAUDE') ?? 'claude',
-  web: string | null = null,
-): Cmd {
+export function commands({
+  env,
+  root,
+  listen,
+  advertise = null,
+  claude = env('CLAUDE') ?? 'claude',
+  web = null,
+}: {
+  env: (k: string) => string | undefined;
+  root: string;
+  listen: string;
+  advertise?: string | null;
+  claude?: string;
+  web?: string | null;
+}): Cmd {
   // The app keeps the daemon of this home, so it may run on the real home: an app restarted from an agent shell inherits HANDLINE_HOME naming it.
   const homeArgs = [...(env('HOME') ? ['-home', env('HOME')!] : []), '-allow-real-home'];
   return {

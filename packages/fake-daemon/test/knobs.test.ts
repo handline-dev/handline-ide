@@ -31,7 +31,7 @@ test('the handshake is never delayed, so a client can connect while the daemon i
 test('refuse answers with the gate, reason and hint given, until cleared', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.knobs.refuse('agent.get', 'wall', 'the usage limit is hit', 'wait for the reset');
+  daemon.knobs.refuse({ method: 'agent.get', gate: 'wall', reason: 'the usage limit is hit', hint: 'wait for the reset' });
   for (let i = 0; i < 2; i++)
     await assert.rejects(
       client.call('agent.get', { agent: ARCH }),
@@ -46,10 +46,10 @@ test('refuse answers with the gate, reason and hint given, until cleared', async
 test('refuse with a count lets the next call through, and only the named method is refused', async () => {
   const { client, daemon } = setup();
   await client.start();
-  daemon.knobs.refuse('agents.list', 'state', 'no', undefined, 1);
+  daemon.knobs.refuse({ method: 'agents.list', gate: 'state', reason: 'no', hint: undefined, times: 1 });
   await assert.rejects(client.call('agents.list', {}), (e: RpcError) => e.gate === 'state');
   assert.equal((await client.call('agents.list', {})).agents.length, 3);
-  daemon.knobs.refuse('agents.list', 'state', 'no');
+  daemon.knobs.refuse({ method: 'agents.list', gate: 'state', reason: 'no' });
   assert.equal((await client.call('agent.get', { agent: ARCH })).key, ARCH);
   client.close();
 });

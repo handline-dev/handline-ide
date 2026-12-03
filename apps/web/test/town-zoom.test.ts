@@ -82,16 +82,16 @@ describe('where the picture sits', () => {
     const p: Pair = [250, 420];
     const [from, to] = [1, 0.6];
     const under = (at: Pair, scale: number) => [(p[0] - at[0]) / scale, (p[1] - at[1]) / scale];
-    const next = keepPoint(o, p, from, to);
+    const next = keepPoint({ o, p, from, to });
     expect(under(next, to)[0]).toBeCloseTo(under(o, from)[0]);
     expect(under(next, to)[1]).toBeCloseTo(under(o, from)[1]);
   });
 
   it('never shows past the picture edges, and centres a picture smaller than the pane', () => {
-    expect(inPane([50, 40], size, pane, 1)).toEqual([0, 0]);
-    expect(inPane([-9000, -9000], size, pane, 1)).toEqual([-2000, -900]);
-    expect(inPane([-500, -100], size, pane, 1)).toEqual([-500, -100]);
-    const [x, y] = inPane([-500, -100], size, pane, range.min);
+    expect(inPane({ o: [50, 40], size, pane, scale: 1 })).toEqual([0, 0]);
+    expect(inPane({ o: [-9000, -9000], size, pane, scale: 1 })).toEqual([-2000, -900]);
+    expect(inPane({ o: [-500, -100], size, pane, scale: 1 })).toEqual([-500, -100]);
+    const [x, y] = inPane({ o: [-500, -100], size, pane, scale: range.min });
     expect(x).toBeCloseTo(0);
     expect(y).toBeCloseTo(50); // 1500 / 3 = 500 tall in a pane 600 tall
   });
@@ -103,23 +103,23 @@ describe('where the picture sits', () => {
       return [100 + 400 * k, 2900 - 400 * k];
     };
     const shape = { top: 300, bottom: 1400, side };
-    expect(inPane([0, 0], size, pane, 1, shape)).toEqual([-500, -300]);
+    expect(inPane({ o: [0, 0], size, pane, scale: 1, shape })).toEqual([-500, -300]);
     // Scrolled to the front, the sides are taken at the top of what shows, nearer together than at the front.
-    const [fx, fy] = inPane([-9000, -9000], size, pane, 1, shape);
+    const [fx, fy] = inPane({ o: [-9000, -9000], size, pane, scale: 1, shape });
     expect(fy).toBe(-800);
     expect(fx).toBeCloseTo(pane[0] - side(800)[1]);
     // Small enough to show whole, it sits in the middle by its widest.
-    const [x, y] = inPane([0, 0], size, pane, range.min, shape);
+    const [x, y] = inPane({ o: [0, 0], size, pane, scale: range.min, shape });
     expect(x).toBeCloseTo((pane[0] - 3000 * range.min) / 2);
     expect(y).toBeCloseTo((pane[1] - 1700 * range.min) / 2);
   });
 
   it('stays on the founder in the close-up, as far as the edges allow', () => {
     expect(reachOf(1, 1000)).toBe(0);
-    expect(settle([0, 0], [1500, 750], 1, size, pane)).toEqual([-1000, -450]);
+    expect(settle({ o: [0, 0], spot: [1500, 750], level: 1, size, pane })).toEqual([-1000, -450]);
     // Near the town's corner the picture stops at its edge and the founder walks off the middle.
-    expect(settle([-1000, -450], [100, 80], 1, size, pane)).toEqual([0, 0]);
-    expect(settle([0, 0], [2950, 1480], 1, size, pane)).toEqual([-2000, -900]);
+    expect(settle({ o: [-1000, -450], spot: [100, 80], level: 1, size, pane })).toEqual([0, 0]);
+    expect(settle({ o: [0, 0], spot: [2950, 1480], level: 1, size, pane })).toEqual([-2000, -900]);
   });
 
   it('zoomed out, moves only when the founder would leave its reach of the middle', () => {
@@ -131,24 +131,24 @@ describe('where the picture sits', () => {
     const o: Pair = [-300, -100];
     // In reach: the picture stays where the zoom left it.
     const inside: Pair = [(pane[0] / 2 + reach - 10 - o[0]) / scale, (pane[1] / 2 - o[1]) / scale];
-    expect(settle(o, inside, level, size, pane)).toEqual(o);
+    expect(settle({ o, spot: inside, level, size, pane })).toEqual(o);
     // Past it: the picture moves just enough to bring the founder back to the edge of its reach.
     const outside: Pair = [(pane[0] / 2 + reach + 40 - o[0]) / scale, (pane[1] / 2 - o[1]) / scale];
-    const moved = settle(o, outside, level, size, pane);
+    const moved = settle({ o, spot: outside, level, size, pane });
     expect(moved[0]).toBeCloseTo(o[0] - 40);
     expect(moved[1]).toBeCloseTo(o[1]);
   });
 
   it('shows the whole town whatever the founder does, and is unmoved with no founder', () => {
-    const whole = settle([-700, -200], [2900, 1400], 0, size, pane);
+    const whole = settle({ o: [-700, -200], spot: [2900, 1400], level: 0, size, pane });
     expect(whole[0]).toBeCloseTo(0);
     expect(whole[1]).toBeCloseTo(50);
-    expect(settle([-700, -200], null, 1, size, pane)).toEqual([-700, -200]);
+    expect(settle({ o: [-700, -200], spot: null, level: 1, size, pane })).toEqual([-700, -200]);
   });
 });
 
 // Three buildings in a row, 100 picture pixels wide each, their drawn signs 40 wide over their doors.
-const post = (i: number, name: string, sub: string, marks: string[] = []): Post => ({
+const post = ({ i, name, sub, marks = [] }: { i: number; name: string; sub: string; marks?: string[] }): Post => ({
   key: `k${i}`,
   box: { x: i * 100 + 30, y: 200, w: 40, h: 9 },
   room: 100,
@@ -174,20 +174,24 @@ describe('the signs at a scale', () => {
   });
 
   it('are the buildings own signs in the close-up: the name alone, badges from the right end', () => {
-    const [p] = platesOf([post(0, 'alpha', '2 of 3 at work', ['4'])], 1);
+    const [p] = platesOf([post({ i: 0, name: 'alpha', sub: '2 of 3 at work', marks: ['4'] })], 1);
     expect(p).toMatchObject({ drawn: true, name: 'alpha', sub: null, x: 30, y: 200, w: 40, h: 9, font: 8.5 });
     expect(p.marks).toEqual({ x: 73, y: 204.5, scale: 1 });
   });
 
   it('show the line under the name where there is room for it', () => {
-    const plates = platesOf([post(0, 'alpha', 'Lights off'), post(2, 'gamma', 'Lights off')], 0.8);
+    const plates = platesOf([post({ i: 0, name: 'alpha', sub: 'Lights off' }), post({ i: 2, name: 'gamma', sub: 'Lights off' })], 0.8);
     expect(plates.map((p) => p.sub)).toEqual(['Lights off', 'Lights off']);
     expect(plates.every((p) => !p.drawn && p.h > p.font * 2)).toBe(true);
     expect(apart(plates)).toBe(true);
   });
 
   it('drop the line under the name where two signs would meet, and keep the badges', () => {
-    const posts = [post(0, 'alpha', '12 of 14 at work in all', ['4']), post(1, 'beta', '12 of 14 at work in all'), post(2, 'gamma', '')];
+    const posts = [
+      post({ i: 0, name: 'alpha', sub: '12 of 14 at work in all', marks: ['4'] }),
+      post({ i: 1, name: 'beta', sub: '12 of 14 at work in all' }),
+      post({ i: 2, name: 'gamma', sub: '' }),
+    ];
     const plates = platesOf(posts, 0.8);
     expect(plates.map((p) => p.sub)).toEqual([null, null, null]);
     expect(plates.map((p) => p.name)).toEqual(['alpha', 'beta', 'gamma']);
@@ -199,9 +203,9 @@ describe('the signs at a scale', () => {
 
   it('keep to their own buildings where even the names would meet: the name cut, the badges over it', () => {
     const posts = [
-      post(0, 'a-very-long-team-name', 'Lights off', ['12', '!']),
-      post(1, 'another-long-team-name', 'Lights off'),
-      post(2, 'c', ''),
+      post({ i: 0, name: 'a-very-long-team-name', sub: 'Lights off', marks: ['12', '!'] }),
+      post({ i: 1, name: 'another-long-team-name', sub: 'Lights off' }),
+      post({ i: 2, name: 'c', sub: '' }),
     ];
     const plates = platesOf(posts, 0.4);
     expect(plates[0].name.endsWith('…')).toBe(true);
@@ -220,7 +224,10 @@ describe('the signs at a scale', () => {
   });
 
   it('keep the badges beside a name that fits its own building with them', () => {
-    const posts = [post(0, 'ab', 'Lights off', ['4']), post(1, 'another-long-team-name', 'Lights off')];
+    const posts = [
+      post({ i: 0, name: 'ab', sub: 'Lights off', marks: ['4'] }),
+      post({ i: 1, name: 'another-long-team-name', sub: 'Lights off' }),
+    ];
     const [first, second] = platesOf(posts, 0.6);
     expect(first.name).toBe('ab');
     expect(first.marks.y).toBe(first.line);
@@ -231,41 +238,59 @@ describe('the signs at a scale', () => {
 
   it('cuts a name to the room it has, never to nothing', () => {
     const letter = (text: string) => text.length; // every letter as wide as it is tall
-    expect(cut('handline', 80, 10, letter)).toBe('handline');
-    expect(cut('handline', 50, 10, letter)).toBe('hand…');
-    expect(cut('hand line', 60, 10, letter)).toBe('hand…');
-    expect(cut('handline', 1, 10, letter)).toBe('h…');
+    expect(cut({ name: 'handline', room: 80, font: 10, measure: letter })).toBe('handline');
+    expect(cut({ name: 'handline', room: 50, font: 10, measure: letter })).toBe('hand…');
+    expect(cut({ name: 'hand line', room: 60, font: 10, measure: letter })).toBe('hand…');
+    expect(cut({ name: 'handline', room: 1, font: 10, measure: letter })).toBe('h…');
   });
 
   it('read their short word where the name would have to be cut, and their name where it fits', () => {
-    const posts = [{ ...post(0, '+ New team to add', '', []), short: '+' }, post(1, 'another-long-team-name', '')];
+    const posts = [
+      { ...post({ i: 0, name: '+ New team to add', sub: '', marks: [] }), short: '+' },
+      post({ i: 1, name: 'another-long-team-name', sub: '' }),
+    ];
     expect(platesOf(posts, 0.4)[0].name).toBe('+');
     // With nothing beside it to meet, it keeps its name.
     expect(platesOf([posts[0]], 0.4)[0].name).toBe('+ New team to add');
-    expect(platesOf([{ ...post(0, 'ab', ''), short: '+' }, posts[1]], 0.4)[0].name).toBe('ab');
+    expect(platesOf([{ ...post({ i: 0, name: 'ab', sub: '' }), short: '+' }, posts[1]], 0.4)[0].name).toBe('ab');
   });
 
   it('show the line under the names in a whole row or in none of it', () => {
     // Two of the row would meet with their lines, so the third drops its line too; the row behind has room and keeps its lines.
-    const front = [post(0, 'alpha', '12 of 14 at work in all'), post(1, 'beta', '12 of 14 at work in all'), post(3, 'delta', 'Lights off')];
-    const behind = [post(0, 'one', 'Lights off'), post(2, 'two', 'Lights off')].map((p) => ({ ...p, key: `b${p.key}`, row: 1 }));
+    const front = [
+      post({ i: 0, name: 'alpha', sub: '12 of 14 at work in all' }),
+      post({ i: 1, name: 'beta', sub: '12 of 14 at work in all' }),
+      post({ i: 3, name: 'delta', sub: 'Lights off' }),
+    ];
+    const behind = [post({ i: 0, name: 'one', sub: 'Lights off' }), post({ i: 2, name: 'two', sub: 'Lights off' })].map((p) => ({
+      ...p,
+      key: `b${p.key}`,
+      row: 1,
+    }));
     const plates = platesOf([...front, ...behind], 0.8);
     expect(plates.map((p) => p.sub)).toEqual([null, null, null, 'Lights off', 'Lights off']);
   });
 
   it('rest on the roof edge zoomed out, clear of the door and the windows, and on the drawn sign where there is no roof', () => {
-    const [roofed, bare] = platesOf([{ ...post(0, 'alpha', 'Lights off'), roof: 120 }, post(2, 'gamma', 'Lights off')], 0.5);
+    const [roofed, bare] = platesOf(
+      [{ ...post({ i: 0, name: 'alpha', sub: 'Lights off' }), roof: 120 }, post({ i: 2, name: 'gamma', sub: 'Lights off' })],
+      0.5,
+    );
     // Its bottom just over the top of the front, however many lines it has.
     expect(roofed.sub).toBe('Lights off');
     expect(roofed.y + roofed.h).toBeLessThanOrEqual(120);
     expect(roofed.y + roofed.h).toBeGreaterThan(120 - 8);
     expect(roofed.marks.y).toBe(roofed.line);
-    const [alone] = platesOf([{ ...post(0, 'alpha', ''), roof: 120 }], 0.5);
+    const [alone] = platesOf([{ ...post({ i: 0, name: 'alpha', sub: '' }), roof: 120 }], 0.5);
     expect(alone.y + alone.h).toBeCloseTo(roofed.y + roofed.h);
     // No roof: over the middle of the drawn sign, as before.
     expect(bare.line).toBeCloseTo(204.5);
     // In the close-up every name is on its drawn sign, roof or not.
-    expect(platesOf([{ ...post(0, 'alpha', 'Lights off'), roof: 120 }], 1)[0]).toMatchObject({ drawn: true, y: 200, h: 9 });
+    expect(platesOf([{ ...post({ i: 0, name: 'alpha', sub: 'Lights off' }), roof: 120 }], 1)[0]).toMatchObject({
+      drawn: true,
+      y: 200,
+      h: 9,
+    });
   });
 });
 

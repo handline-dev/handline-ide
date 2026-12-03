@@ -83,7 +83,7 @@ export function Inside({
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const steady = useSteady(house);
   const desks = useToDesks(crowd);
-  const office = useOffice(steady, desks, density, layout);
+  const office = useOffice({ house: steady, dark: desks, density, layout });
   // The camera stands across from the founder: drawn from the place nearest it, the one by the door before the founder is in.
   const [stop, setStop] = useState<number | null>(null);
   const drawn = useSyncExternalStore(office.subscribe, () => office.shown(stop ?? office.start));
@@ -102,7 +102,7 @@ export function Inside({
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
   const now = useFounder(founder, (me) => (me ? office.stopOf(me.at[0]) : office.start));
-  const lit = useSpot(drawn, founder, spot, !demo);
+  const lit = useSpot({ drawn, founder, spot, walk: !demo });
   // In an example office, what is lit is brought up close, in the pane's middle.
   const scale = fit * zoom * (demo && lit ? FOCUS : 1);
   const focus: [number, number] | null = demo && lit ? [lit.x + lit.w / 2, lit.y + lit.h / 2] : null;
@@ -237,7 +237,7 @@ export function Inside({
         {!demo && (
           <NearWindow
             founder={founder}
-            things={thingsOf(drawn.cast, house.people, DESK, squareOf(drawn.ground), teamOf(house))}
+            things={thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) })}
             rows={figuresOf(drawn.stage.people)}
             sought={sought}
           />
@@ -315,8 +315,17 @@ function Followed(props: {
   children: ReactNode;
 }) {
   const { pane, founder, room, size, scale } = props;
-  const followed = useFollow(founder, room?.toPixel ?? null, room ? [room.w, room.h] : [0, 0], size, scale, room?.lean ?? null);
-  const { at, d } = props.still ? { at: followOf(props.focus ?? null, room ? [room.w, room.h] : [0, 0], size, scale), d: 0 } : followed;
+  const followed = useFollow({
+    founder,
+    toPixel: room?.toPixel ?? null,
+    size: room ? [room.w, room.h] : [0, 0],
+    pane: size,
+    scale,
+    lean: room?.lean ?? null,
+  });
+  const { at, d } = props.still
+    ? { at: followOf({ spot: props.focus ?? null, size: room ? [room.w, room.h] : [0, 0], pane: size, scale }), d: 0 }
+    : followed;
   // The rows lean across as the camera moves on: a + b y pixels per metre (view.ts), here in screen pixels.
   const [a, b] = room?.lean.side ?? [0, 0];
   const lean = useMemo(() => ({ skew: d * b, shift: d * a * scale }), [a, b, d, scale]);

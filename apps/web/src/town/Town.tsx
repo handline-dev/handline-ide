@@ -51,7 +51,7 @@ export function TownTab() {
   const { turn } = useRequests();
   // A prompt cache runs out with no event, so the town looks again each minute.
   const now = useNow(60_000);
-  const town = useMemo(() => townOf(workspaces ?? [], agents ?? [], turn, now), [workspaces, agents, turn, now]);
+  const town = useMemo(() => townOf({ workspaces: workspaces ?? [], agents: agents ?? [], turn, now }), [workspaces, agents, turn, now]);
   const [pane, aspect] = useAspect();
   const city = useMemo(() => cityOf(town.houses, aspect), [town.houses, aspect]);
   const [picked, setPicked] = useState<string | null>(() => lastPlace()?.house ?? null);

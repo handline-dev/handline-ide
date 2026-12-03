@@ -90,7 +90,9 @@ export function masterConnect(o: { url: string; kept: () => Kept; open: (url: st
   };
   async function look(past: string): Promise<boolean> {
     const others = o.kept().urls.filter((u) => u !== past);
-    const best = others.length ? await highestMaster(others, o.open, o.token, 'web-pc', o.kept().master) : null;
+    const best = others.length
+      ? await highestMaster({ urls: others, open: o.open, token: o.token, client: 'web-pc', floor: o.kept().master })
+      : null;
     if (best) at = best.url;
     return !!best;
   }

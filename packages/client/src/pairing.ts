@@ -42,14 +42,19 @@ export const listenerUrl = (host: string, { pinned = true } = {}): string => `${
  * Trades a pairing code for a device token. `connect` must verify the listener's fingerprint. An unpaired
  * connection may call nothing but device.redeem, hello included, so this is the first and only message sent.
  */
-export async function redeemPairing(
-  connect: () => Promise<Transport>,
-  code: string,
-  deviceName: string,
+export async function redeemPairing({
+  connect,
+  code,
+  deviceName,
   timeoutMs = 10_000,
-  /** The device this client held before: the daemon revokes it in the same write, so pairing again leaves one row. */
-  replaces?: string,
-): Promise<{ token: string; device: string }> {
+  replaces,
+}: {
+  connect: () => Promise<Transport>;
+  code: string;
+  deviceName: string;
+  timeoutMs?: number;
+  replaces?: string;
+}): Promise<{ token: string; device: string }> {
   const t = await connect();
   const request_id = `pair-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   let timer: ReturnType<typeof setTimeout> | undefined;

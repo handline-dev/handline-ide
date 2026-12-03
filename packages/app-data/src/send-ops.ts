@@ -11,7 +11,7 @@ export type SendTask = { title: string };
 
 /** The operation of each row a send put in the cache, by the row's provisional id. A retry repeats its params, delivery included. */
 const ops = new Map<number, { op: string; delivery?: Delivery; task?: SendTask }>();
-export const rememberOperation = (row: number, op: string, delivery?: Delivery, task?: SendTask) =>
+export const rememberOperation = ({ row, op, delivery, task }: { row: number; op: string; delivery?: Delivery; task?: SendTask }) =>
   void ops.set(row, { op, delivery, task });
 export const operationOf = (row: number) => ops.get(row);
 export const forgetOperation = (op: string) => {

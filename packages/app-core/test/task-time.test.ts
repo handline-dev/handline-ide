@@ -3,13 +3,19 @@ import { test } from 'node:test';
 import type { TimeSegment } from '@handline/client';
 import { timeView } from '#src/index.ts';
 
-const seg = (
-  kind: TimeSegment['kind'],
-  from: string,
-  to: string,
+const seg = ({
+  kind,
+  from,
+  to,
   text = '',
-  on: TimeSegment['on'] = kind === 'waiting' ? 'founder' : null,
-): TimeSegment => ({
+  on = kind === 'waiting' ? 'founder' : null,
+}: {
+  kind: TimeSegment['kind'];
+  from: string;
+  to: string;
+  text?: string;
+  on?: TimeSegment['on'];
+}): TimeSegment => ({
   kind,
   on,
   text,
@@ -20,10 +26,10 @@ const seg = (
 });
 
 const segments = [
-  seg('working', '2026-10-20T11:00:00Z', '2026-10-20T12:00:00Z'),
-  seg('queued', '2026-10-20T10:00:00Z', '2026-10-20T11:00:00Z', 'queued'),
-  seg('waiting', '2026-10-20T12:00:00Z', '2026-10-20T12:30:00Z', 'needs you'),
-  seg('working', '2026-10-20T12:30:00Z', '2026-10-20T14:30:00Z'),
+  seg({ kind: 'working', from: '2026-10-20T11:00:00Z', to: '2026-10-20T12:00:00Z' }),
+  seg({ kind: 'queued', from: '2026-10-20T10:00:00Z', to: '2026-10-20T11:00:00Z', text: 'queued' }),
+  seg({ kind: 'waiting', from: '2026-10-20T12:00:00Z', to: '2026-10-20T12:30:00Z', text: 'needs you' }),
+  seg({ kind: 'working', from: '2026-10-20T12:30:00Z', to: '2026-10-20T14:30:00Z' }),
 ];
 test('orders the segments by time and adds them up with their shares', () => {
   const v = timeView(segments);
@@ -43,7 +49,9 @@ test('totals the kinds the task spent time in, working first', () => {
 });
 test('a waiting stretch is worded by what it waits on, one total per kind of wait', () => {
   const at = (n: number) => `2026-10-20T${String(10 + n).padStart(2, '0')}:00:00Z`;
-  const waits = (['founder', 'task', 'agent', 'account', null] as const).map((on, i) => seg('waiting', at(i), at(i + 1), '', on));
+  const waits = (['founder', 'task', 'agent', 'account', null] as const).map((on, i) =>
+    seg({ kind: 'waiting', from: at(i), to: at(i + 1), text: '', on }),
+  );
   assert.deepEqual(
     timeView(waits).totals.map((t) => [t.label, t.word]),
     [
@@ -62,10 +70,10 @@ test('a waiting stretch is worded by what it waits on, one total per kind of wai
 test('a wait says its own word; only a wait on a task or an agent keeps the daemon line that names it', () => {
   const at = (n: number) => `2026-10-20T${String(10 + n).padStart(2, '0')}:00:00Z`;
   const rows = timeView([
-    seg('waiting', at(0), at(1), 'needs you', 'founder'),
-    seg('waiting', at(1), at(2), 'blocked by T7', 'task'),
-    seg('waiting', at(2), at(3), 'waiting on handline.a', 'agent'),
-    seg('waiting', at(3), at(4), 'wall', 'account'),
+    seg({ kind: 'waiting', from: at(0), to: at(1), text: 'needs you', on: 'founder' }),
+    seg({ kind: 'waiting', from: at(1), to: at(2), text: 'blocked by T7', on: 'task' }),
+    seg({ kind: 'waiting', from: at(2), to: at(3), text: 'waiting on handline.a', on: 'agent' }),
+    seg({ kind: 'waiting', from: at(3), to: at(4), text: 'wall', on: 'account' }),
   ]).rows;
   assert.deepEqual(
     rows.map((r) => r.text),

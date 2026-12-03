@@ -48,12 +48,17 @@ export const onlyBy = (tag: string): Rule => ({ a: -1e9, b: 0, tag });
 /** How far from the camera one standing upright at (x, z) is at each picture row, less `less`: a row higher up is a point higher on its
  *  body, which the camera looking down sees nearer. A chair's back just behind someone is nearer than their waist but farther than their
  *  head, and covers neither. */
-export function byRow(
-  toPixel: (x: number, y: number, z: number) => [number, number],
-  depthOf: (x: number, y: number, z: number) => number,
-  [x, z]: [number, number],
+export function byRow({
+  toPixel,
+  depthOf,
+  at: [x, z],
   less = 0,
-): Pick<Rule, 'a' | 'b'> {
+}: {
+  toPixel: (x: number, y: number, z: number) => [number, number];
+  depthOf: (x: number, y: number, z: number) => number;
+  at: [number, number];
+  less?: number;
+}): Pick<Rule, 'a' | 'b'> {
   const [[, feet], [, metre]] = [toPixel(x, 0, z), toPixel(x, 1, z)];
   const [low, high] = [depthOf(x, 0, z), depthOf(x, 1, z)];
   const b = (low - high) / (feet - metre);

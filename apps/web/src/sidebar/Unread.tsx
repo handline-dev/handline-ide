@@ -129,7 +129,19 @@ export function FoldMarks({
   const marks = foldMarks(agents.map((a) => activityOf(a) as Activity));
   const unread = unreadCount(agents);
   if (!marks.length && !unread && !filter) return null;
-  const mark = (f: GroupFilter, n: number, icon: React.ReactNode, title: string, tone = '') => (
+  const mark = ({
+    filter: f,
+    n,
+    icon,
+    title,
+    tone = '',
+  }: {
+    filter: GroupFilter;
+    n: number;
+    icon: React.ReactNode;
+    title: string;
+    tone?: string;
+  }) => (
     <button
       key={f}
       type="button"
@@ -144,8 +156,8 @@ export function FoldMarks({
   );
   return (
     <span className="ml-auto flex min-w-0 items-center text-xs whitespace-nowrap text-muted tabular-nums">
-      {marks.map((m) => mark(m.act, m.n, <ActivityIcon act={m.act} />, labels[m.act]))}
-      {unread > 0 && mark('unread', unread, <MessageSquareDot size={14} />, 'Unread', 'text-accent')}
+      {marks.map((m) => mark({ filter: m.act, n: m.n, icon: <ActivityIcon act={m.act} />, title: labels[m.act] }))}
+      {unread > 0 && mark({ filter: 'unread', n: unread, icon: <MessageSquareDot size={14} />, title: 'Unread', tone: 'text-accent' })}
     </span>
   );
 }

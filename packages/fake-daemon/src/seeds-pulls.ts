@@ -30,15 +30,25 @@ export const PULL_SEEDS: Record<string, (d: FakeDaemon) => void> = {
     const link = (task: number, number: number, facts?: Partial<TaskPR>) =>
       Object.assign(d.tasks.find(task), { pr: number, pr_repo: REPO, ...(facts ? { pull: pull(number, facts) } : {}) });
     /** The branch of the agent that holds a task shows the task's pull request. */
-    const branch = (task: number, number: number, verdict: 'checks_failing' | 'merged', failing?: number) => {
+    const branch = ({
+      task,
+      number,
+      verdict,
+      failing,
+    }: {
+      task: number;
+      number: number;
+      verdict: 'checks_failing' | 'merged';
+      failing?: number;
+    }) => {
       const row = d.admin.worktrees.rows.find((w) => w.owner === d.tasks.find(task).to);
       if (row) row.pr = { number, url: `https://github.com/${REPO}/pull/${number}`, verdict, ...(failing ? { failing } : {}) };
     };
     link(1688, 901, { review: 'changes_requested', failing: ['build', 'lint'], waiting: 1, passing: 5, closes_task: true });
     link(1650, 880, { state: 'merged', review: 'approved', passing: 8, merge_sha: '984c6570a1b2c3d4e5f60718293a4b5c6d7e8f90' });
     link(1690, 905);
-    branch(1688, 901, 'checks_failing', 2);
-    branch(1650, 880, 'merged');
+    branch({ task: 1688, number: 901, verdict: 'checks_failing', failing: 2 });
+    branch({ task: 1650, number: 880, verdict: 'merged' });
   },
   /** Pull requests off GitHub: a GitLab merge request read through glab, open with its pipeline failed and an approval owed; and a
    * repository on a host nothing here reads, said plainly. */

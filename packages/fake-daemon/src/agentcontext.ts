@@ -48,7 +48,7 @@ export class FakeAgentContext {
 
   owns = (method: string): boolean => /^agent\.(context|memory)(\.|$)/.test(method);
 
-  call(method: string, p: Record<string, unknown>, ok: Ok, actor: Actor): unknown {
+  call({ method, p, ok, actor }: { method: string; p: Record<string, unknown>; ok: Ok; actor: Actor }): unknown {
     const agent = agentOf(p);
     switch (method) {
       case 'agent.context': {
@@ -56,7 +56,7 @@ export class FakeAgentContext {
         return { agent, role: t.role ?? null, base: t.base ?? null };
       }
       case 'agent.context.set':
-        return this.set(agent, p, ok, actor);
+        return this.set({ agent, p, ok, actor });
       case 'agent.memory':
         return { agent, notes: this.memory.get(agent)?.notes ?? [] };
       default:
@@ -64,7 +64,7 @@ export class FakeAgentContext {
     }
   }
 
-  private set(agent: string, p: Record<string, unknown>, ok: Ok, actor: Actor): unknown {
+  private set({ agent, p, ok, actor }: { agent: string; p: Record<string, unknown>; ok: Ok; actor: Actor }): unknown {
     const given = PARTS.filter((k) => p[k] !== undefined && p[k] !== null);
     if (!given.length) throw invalidParams('name role, base or both, with the whole new text', 'role');
     for (const k of given) {

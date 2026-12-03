@@ -99,7 +99,7 @@ export class Clusters {
         continue;
       }
       if (port !== c.port) this.keep(this.kept().map((k) => (k.id === c.id ? { ...k, port } : k)));
-      this.run(c.id, home, port, j);
+      this.run({ id: c.id, home, port, joined: j });
     }
   }
 
@@ -141,7 +141,7 @@ export class Clusters {
       throw e;
     }
     this.keep([...this.kept(), { id, name: '', port }]);
-    return this.run(id, home, port, j);
+    return this.run({ id, home, port, joined: j });
   }
 
   /** Sets this Mac to Run in that cluster, through the shell's connection to its master (a join's Let it run agents on this Mac). */
@@ -198,7 +198,7 @@ export class Clusters {
     }
   }
 
-  private run(id: string, home: string, port: number | undefined, joined: Joined): ShellCluster {
+  private run({ id, home, port, joined }: { id: string; home: string; port: number | undefined; joined: Joined }): ShellCluster {
     if (this.app) writeApp(home, this.app);
     const engine = this.d.engine(home, port);
     const now = { joined }; // the link reads it at each connect, so it exists before the link

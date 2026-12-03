@@ -108,7 +108,7 @@ export class Store {
   private onEvent(e: WireEvent): void {
     this.notices.takeEvent(e);
     if (e.type === 'agent.removed' && e.agent && this.page?.agent === e.agent) {
-      this.notices.push('fail', 'This agent was removed');
+      this.notices.push({ level: 'fail', text: 'This agent was removed' });
       void this.closeAgent();
     }
     if (e.agent && e.type === 'agent.control') {
@@ -128,14 +128,14 @@ export class Store {
     const hint = rpc?.hint && !COMMAND_LINE.test(rpc.hint) ? ` (${rpc.hint})` : '';
     const said = `${firstSentence(reason)}${hint}`;
     const raw = `${reason}${rpc?.hint ? ` (${rpc.hint})` : ''}`;
-    this.notices.push(
-      'fail',
-      `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`,
-      'system',
-      undefined,
-      raw === said ? undefined : raw,
+    this.notices.push({
+      level: 'fail',
+      text: `Couldn't ${what.charAt(0).toLowerCase()}${what.slice(1)}: ${said}`,
+      lane: 'system',
+      about: undefined,
+      details: raw === said ? undefined : raw,
       retry,
-    );
+    });
     this.emit();
   }
 
@@ -151,12 +151,12 @@ export class Store {
   }
   /** Says what a call the person asked for did, as a toast that goes by itself. */
   say(message: string): void {
-    this.notices.push('ok', message);
+    this.notices.push({ level: 'ok', text: message });
     this.emit();
   }
   /** Shows a sentence the store itself did not produce, such as an unreachable daemon. */
   fail(message: string): void {
-    this.notices.push('fail', message);
+    this.notices.push({ level: 'fail', text: message });
     this.emit();
   }
 

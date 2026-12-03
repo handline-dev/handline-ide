@@ -56,7 +56,7 @@ export const tagFont = (scale: number) => 10 / scale;
 const rough: Measure = (text) => text.length * 0.6;
 
 /** `name` whole when it is no wider than `room` at `font`, else its start and an ellipsis; never less than a letter. */
-export function cut(name: string, room: number, font: number, measure: Measure = rough): string {
+export function cut({ name, room, font, measure = rough }: { name: string; room: number; font: number; measure?: Measure }): string {
   if (measure(name) * font <= room) return name;
   for (let n = name.length - 1; n > 1; n--) {
     const short = `${name.slice(0, n).trimEnd()}…`;
@@ -109,7 +109,7 @@ export function platesOf(posts: Post[], scale: number, measure: Measure = rough)
     const tight = !whole && wide && sized.some((o) => meet(s, o, (x) => x.bare));
     const room = s.p.room - 2 * pad - gap;
     const fits = measure(s.p.name) * font <= room;
-    const name = tight ? cut(fits ? s.p.name : (s.p.short ?? s.p.name), room, font, measure) : s.p.name;
+    const name = tight ? cut({ name: fits ? s.p.name : (s.p.short ?? s.p.name), room, font, measure }) : s.p.name;
     const mid = s.mid;
     const w = measure(name) * font + 2 * pad;
     const plate = whole ? s.full.plate : tight ? { ...s.bare.plate, x: mid - w / 2, w } : s.bare.plate;

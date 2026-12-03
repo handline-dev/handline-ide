@@ -18,12 +18,7 @@ export async function snapshotOf(ask: (f: Format) => Promise<unknown>, styled: b
 /** Puts a terminal.history reply above what the view holds. */
 export function prependRows(v: TerminalView, h: { first: number; lines: unknown; more: boolean }): void {
   const rows = h.lines as Row[];
-  v.prependHistory(
-    h.first,
-    rows.map((r) => r.text),
-    h.more,
-    rows.map((r) => r.spans),
-  );
+  v.prependHistory({ first: h.first, lines: rows.map((r) => r.text), more: h.more, spans: rows.map((r) => r.spans) });
 }
 
 /** Runs `attach` after `delay`, doubling up to 10 s on each failure, while `live` says the view is still wanted. */

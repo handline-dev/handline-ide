@@ -143,7 +143,7 @@ type Down = (i: number, e: ReactPointerEvent) => void;
 
 /** The row a draft is drawn under in the diff shown; -1 when it is not on a line of this one (a comment on the file, one written on
  *  another of the place's diffs, one whose line moved or reads otherwise now), and it is listed above the rows. */
-export const rowUnder = (file: DiffFile, lines: boolean, view: string, c: LineComment): number => {
+export const rowUnder = ({ file, lines, view, c }: { file: DiffFile; lines: boolean; view: string; c: LineComment }): number => {
   const here = c.path === file.path && c.view === view;
   return lines && !c.moved && here && c.at ? placedRow(file.rows, c.at) : -1;
 };
@@ -198,7 +198,7 @@ export function Rows({
   const onPick = (i: number, more: boolean) => setPicked(more && picked && picked !== 'file' ? { a: picked.a, b: i } : { a: i, b: i });
   const under = new Map<number, LineComment[]>();
   for (const c of commenting?.drafts.list ?? []) {
-    const at = rowUnder(file, lines, commenting!.view, c);
+    const at = rowUnder({ file, lines, view: commenting!.view, c });
     if (at >= 0) under.set(at, [...(under.get(at) ?? []), c]);
   }
   return (

@@ -99,7 +99,7 @@ export class FakeDaemon {
     this.serveBytes = opts.bytes ?? true;
     this.inbox = new FakeInbox(this, () => this.iso(), opts.inbox ?? true);
     this.accounts = new FakeAccounts(this, () => this.iso(), opts.accounts ?? true);
-    this.admin = new FakeAdmin(() => this.iso(), opts.admin ?? true, this, this.pairing);
+    this.admin = new FakeAdmin({ now: () => this.iso(), on: opts.admin ?? true, host: this, pairing: this.pairing });
     this.chat = new FakeChat(
       (type, agent, data) => this.emit('chat', type, { agent, data: data as unknown as Record<string, unknown> }),
       () => this.iso(),
@@ -250,10 +250,10 @@ export class FakeDaemon {
       return this.reply(c, req.id, failBody(new Failure('refused', 'refused', { gate: 'unpaired', reason: 'not paired' })));
     }
     const { id, method } = req;
-    this.knobs.defer(method, () => this.handle(c, id, method, params));
+    this.knobs.defer(method, () => this.handle({ c, id, method, params }));
   }
 
-  private handle(c: Conn, id: number | string, method: string, params: Record<string, unknown>) {
+  private handle({ c, id, method, params }: { c: Conn; id: number | string; method: string; params: Record<string, unknown> }) {
     let body: Body;
     try {
       const no = c.helloed ? this.knobs.check(method) : undefined;
@@ -295,9 +295,10 @@ export class FakeDaemon {
     if (method === 'hello') return hello(this, c, p);
     if (!c.helloed && method !== 'device.redeem') throw badRequest('say hello first'); // an unpaired caller redeems with no hello
     if (!spec) throw new Failure('not_found', `unknown method ${method}`);
-    if (!mayCall(c.role, spec.role)) throw refused('role', `the ${c.role} role may not call ${method}`);
+    if (!mayCall(c.role, spec.role)) throw refused({ gate: 'role', reason: `the ${c.role} role may not call ${method}` });
     if (spec.write && typeof p.request_id !== 'string') throw badRequest(`${method} needs a request_id`, 'request_id');
-    if (!this.served.every((m) => m.lists(method))) throw refused('unsupported', `the fake daemon does not serve ${method}`);
+    if (!this.served.every((m) => m.lists(method)))
+      throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
     const actor = this.actor(c);
     const agent = () => this.session(p.agent);
     const ok = (said: string, extra = {}) => ({ ...this.script.accepted(said), ...extra });
@@ -307,8 +308,9 @@ export class FakeDaemon {
       if (!s.open) this.script.startSession(s, actor, { wake: false });
     }
     if (method === 'search') return search([...this.tasks.all()], this.chat.drawn(), p);
-    if (method.startsWith('chat.')) return chatMethod(this.chat, method, p, c.caller.key, agent, ok, this.uploads);
-    const owned = moduleCall(this, c, method, p, ok);
+    if (method.startsWith('chat.'))
+      return chatMethod({ chat: this.chat, method, p, person: c.caller.key, checkAgent: agent, ok, attachments: this.uploads });
+    const owned = moduleCall({ d: this, c, method, p, ok });
     if (owned) return owned.value;
     const handler = HANDLERS[method];
     if (handler) {
@@ -325,7 +327,7 @@ export class FakeDaemon {
       if (method === 'agent.set') this.emit('nodes', 'nodes.changed'); // its device places it
       return value;
     }
-    return coreCall(this, c, method, p, ok, agent);
+    return coreCall({ d: this, c, method, p, ok, agent });
   }
 
   /** Plays `agent` as a structured session: no terminal and no input holder, so the typing methods are refused for it. */

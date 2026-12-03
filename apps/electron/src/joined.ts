@@ -70,7 +70,13 @@ export async function findMaster(j: Joined, ask = highestMaster): Promise<Master
   const fps = new Map<string, string>();
   for (const d of [{ addr: j.master.host, fp: j.master.fingerprint ?? '' }, ...j.doors])
     fps.set(listenerUrl(d.addr, { pinned: d.fp !== '' }), d.fp);
-  const best = await ask([...fps.keys()], (url) => open(url, fps.get(url) ?? ''), j.master.token, 'electron', j.floor);
+  const best = await ask({
+    urls: [...fps.keys()],
+    open: (url) => open(url, fps.get(url) ?? ''),
+    token: j.master.token,
+    client: 'electron',
+    floor: j.floor,
+  });
   if (!best) return null;
   const fp = fps.get(best.url) ?? '';
   return { ...j.master, host: new URL(best.url).host, fingerprint: fp || null };

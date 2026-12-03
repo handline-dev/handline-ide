@@ -96,7 +96,7 @@ export function litOf(tags: ReadonlyMap<string, { box: Box }>, cover: Cover, glo
   const atlas = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const img = new ImageData(w, h);
   const screens = found.map(([tag, { box }], k) => {
-    for (const kind of KINDS) paint(img, strips[k][kind].x, kind, box, glow);
+    for (const kind of KINDS) paint({ img, x0: strips[k][kind].x, kind, box, glow });
     return { key: tag.slice('screen:'.length), tag: cover.tags.get(tag)!, box, strips: strips[k] };
   });
   atlas.getContext('2d')?.putImageData(img, 0, 0);
@@ -104,7 +104,7 @@ export function litOf(tags: ReadonlyMap<string, { box: Box }>, cover: Cover, glo
 }
 
 /** A kind's frames, one under the next, at column `x0` of `img`: ink is the glow dimmed; a page being written is white where it is blank. */
-function paint(img: ImageData, x0: number, kind: Kind, { w, h }: Box, glow: readonly number[]) {
+function paint({ img, x0, kind, box: { w, h }, glow }: { img: ImageData; x0: number; kind: Kind; box: Box; glow: readonly number[] }) {
   const { frames, at } = painter(kind, w, h);
   const [ground, text] = kind === 'terminal' ? [DARK, 1] : [1, DIM];
   for (let f = 0; f < frames; f++)

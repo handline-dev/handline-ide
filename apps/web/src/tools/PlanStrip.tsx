@@ -35,7 +35,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   const subOf = new Map(t.subtasks.map((x) => [x.id, x]));
   const live = kids.filter((x) => x.state !== 'discarded');
   const open = new Set(live.filter((x) => x.state !== 'done').map((x) => x.id));
-  const word = (x: Task) => wordOf(x, subOf.get(x.id), me, open);
+  const word = (x: Task) => wordOf({ task: x, sub: subOf.get(x.id), me, open });
   const rows = planRows(kids, word);
   const head = planHead(rows);
   const [shown, setShown] = useTabState<boolean | null>('plan-open', null);

@@ -72,7 +72,7 @@ export function TaskTab({ id }: { id: number }) {
   const mine = open && foundersTurn(t, me);
   const chain = turnChain(t, me, nameOf);
   const turn = t.turns?.at(-1);
-  const items = activityOf(t.comments, t.timeline, me, nameOf);
+  const items = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
   const askRow = askRowOf(items, t.review?.comment);
   const activity = (bare = false) => (
     <Activity
@@ -228,7 +228,7 @@ export function TaskChat({ id }: { id: number }) {
   const attach = useAttachments(`task:${id}`);
   const [draft, setDraft] = useDraft(`task:${id}`);
   if (!t) return <TaskLoading id={id} />;
-  const items = activityOf(t.comments, t.timeline, me, nameOf);
+  const items = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
   const mine = !CLOSED.includes(t.state) && foundersTurn(t, me);
   return (
     <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">

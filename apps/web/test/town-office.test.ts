@@ -16,7 +16,7 @@ const block = (from: [number, number, number], to: [number, number, number], mor
 describe('the front wall layer', () => {
   it('finds the topmost row the projected blocks cover in each column, the height where none do', () => {
     // A wall 1 m high from x 0 to 2 standing at z 1, and a low one from x 3 to 4: tops at rows 0 and 5, none past x 4.
-    const tops = topsOf([block([0, 0, 1], [2, 1, 1.1]), block([3, 0, 1], [4, 0.5, 1.1])], toPixel, 6 * 10, 20);
+    const tops = topsOf({ blocks: [block([0, 0, 1], [2, 1, 1.1]), block([3, 0, 1], [4, 0.5, 1.1])], toPixel, w: 6 * 10, h: 20 });
     expect([tops[5], tops[15], tops[25], tops[35], tops[45]]).toEqual([0, 0, 20, 5, 20]);
   });
 
@@ -109,8 +109,8 @@ describe('whoever stands', () => {
     expect(at[1].every((v) => (v / 0.5) % 1 === 0.5)).toBe(true);
     expect(at[2]).toEqual([2.9, 2.9]);
     expect(solid).toHaveLength(2);
-    expect(floorOf(4, 4, solid).free.some(Boolean)).toBe(true);
-    expect(freeAt(floorOf(4, 4, solid), [1.25, 1.75])).toBe(false);
+    expect(floorOf({ w: 4, d: 4, solid }).free.some(Boolean)).toBe(true);
+    expect(freeAt(floorOf({ w: 4, d: 4, solid }), [1.25, 1.75])).toBe(false);
   });
 });
 

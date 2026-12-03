@@ -384,7 +384,7 @@ describe('a decided write, against the fake daemon with latency and a refusal', 
     const held = qc.getQueryData(qk.agents(D));
     const before = clone(held);
     daemon.knobs.latency(300);
-    daemon.knobs.refuse('session.start', 'wall', 'the usage limit is hit', 'wait for the reset');
+    daemon.knobs.refuse({ method: 'session.start', gate: 'wall', reason: 'the usage limit is hit', hint: 'wait for the reset' });
     act(() => v.get().write.mutate({ agent: PARKED }));
     await until(() => v.get().pending.length === 1, 'the pending mark');
     expect(qc.getQueryData(qk.agents(D))).toEqual(before);
@@ -435,7 +435,7 @@ describe('chat send, against the fake daemon', () => {
     const v = view();
     await mount(store, v.node);
     await until(() => v.get().chat.status === 'ready', 'the conversation');
-    daemon.knobs.refuse('chat.send', 'state', 'the agent is parked', 'hl wake');
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'the agent is parked', hint: 'hl wake' });
     act(() => v.get().act.send('keep me'));
     await until(() => mine(v.get().chat, 'keep me')[0]?.state === 'failed', 'the failed row');
     const row = mine(v.get().chat, 'keep me')[0]!;
@@ -444,7 +444,7 @@ describe('chat send, against the fake daemon', () => {
     daemon.knobs.clear();
     act(() => v.get().act.retry(row.id));
     await until(() => mine(v.get().chat, 'keep me').length === 1 && mine(v.get().chat, 'keep me')[0]!.id > 0, 'the retried row, numbered');
-    daemon.knobs.refuse('chat.send', 'state', 'no', undefined, 1);
+    daemon.knobs.refuse({ method: 'chat.send', gate: 'state', reason: 'no', hint: undefined, times: 1 });
     act(() => v.get().act.send('drop me'));
     await until(() => mine(v.get().chat, 'drop me')[0]?.state === 'failed', 'the second failure');
     act(() => v.get().act.discard(mine(v.get().chat, 'drop me')[0]!.id));

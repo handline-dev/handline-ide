@@ -13,26 +13,59 @@ export interface Verb {
   ask?: string;
 }
 
-const V = (id: VerbId, label: string, method: Verb['method'], gerund: string, ask?: string): [VerbId, Verb] => [
+const V = ({
   id,
-  { id, label, method, gerund, ask },
-];
+  label,
+  method,
+  gerund,
+  ask,
+}: {
+  id: VerbId;
+  label: string;
+  method: Verb['method'];
+  gerund: string;
+  ask?: string;
+}): [VerbId, Verb] => [id, { id, label, method, gerund, ask }];
 
 export const VERBS: Record<VerbId, Verb> = Object.fromEntries([
-  V('interrupt', 'Interrupt', 'session.interrupt', 'interrupting…'),
-  V('close', 'Close', 'session.stop', 'closing…', 'Its session ends; the terminal, worktree and account stay.'),
-  V('restart', 'Restart', 'session.restart', 'restarting…', 'Its session ends and starts again, resuming the conversation.'),
-  V(
-    'restart_fresh',
-    'Restart fresh',
-    'session.restart',
-    'restarting…',
-    "Its session ends and starts again; the session's context is dropped.",
-  ),
-  V('park', 'Park', 'session.park', 'parking…', 'Its session ends; it wakes on the next task.'),
-  V('move', 'Move account', 'agent.move', 'moving…'),
-  V('force_start', 'Start now', 'agent.force_start', 'starting…', 'Starts this work now, once, even though it is being held.'),
-  V('clear_stall', 'Wake it', 'agent.unstall', 'waking…', 'The stall is cleared and the agent is woken.'),
+  V({ id: 'interrupt', label: 'Interrupt', method: 'session.interrupt', gerund: 'interrupting…' }),
+  V({
+    id: 'close',
+    label: 'Close',
+    method: 'session.stop',
+    gerund: 'closing…',
+    ask: 'Its session ends; the terminal, worktree and account stay.',
+  }),
+  V({
+    id: 'restart',
+    label: 'Restart',
+    method: 'session.restart',
+    gerund: 'restarting…',
+    ask: 'Its session ends and starts again, resuming the conversation.',
+  }),
+  V({
+    id: 'restart_fresh',
+    label: 'Restart fresh',
+    method: 'session.restart',
+    gerund: 'restarting…',
+    ask: "Its session ends and starts again; the session's context is dropped.",
+  }),
+  V({ id: 'park', label: 'Park', method: 'session.park', gerund: 'parking…', ask: 'Its session ends; it wakes on the next task.' }),
+  V({ id: 'move', label: 'Move account', method: 'agent.move', gerund: 'moving…' }),
+  V({
+    id: 'force_start',
+    label: 'Start now',
+    method: 'agent.force_start',
+    gerund: 'starting…',
+    ask: 'Starts this work now, once, even though it is being held.',
+  }),
+  V({
+    id: 'clear_stall',
+    label: 'Wake it',
+    method: 'agent.unstall',
+    gerund: 'waking…',
+    ask: 'The stall is cleared and the agent is woken.',
+  }),
 ] as [VerbId, Verb][]) as Record<VerbId, Verb>;
 
 /** The call a verb makes. */

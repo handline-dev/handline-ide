@@ -56,10 +56,10 @@ export function followMain(o: { dir: string; window: () => BrowserWindow | null;
         flow.preparing(follower.step, follower.fraction);
         break;
       case 'ready':
-        flow.ready(() => void follower.restartNow());
+        flow.ready({ restart: () => void follower.restartNow() });
         break;
       case 'failed':
-        flow.failed(follower.reason, () => void follower.retry(), follower.log);
+        flow.failed({ reason: follower.reason, retry: () => void follower.retry(), log: follower.log });
         break;
       case 'current':
         flow.idle();
@@ -70,11 +70,7 @@ export function followMain(o: { dir: string; window: () => BrowserWindow | null;
     async start() {
       source = (await sh('git', ['remote', 'get-url', 'origin'], o.dir)).trim();
       const common = (await sh('git', ['-C', source, 'rev-parse', '--git-common-dir'], o.dir)).trim();
-      watchMain(
-        path.resolve(source, common),
-        () => void follower.look(),
-        (e) => follower.watchFailed(e),
-      );
+      watchMain({ gitDir: path.resolve(source, common), onMove: () => void follower.look(), onError: (e) => follower.watchFailed(e) });
       // A fetch anywhere in the source repo moves the watched ref; a window coming to the front looks by itself too, at most once a minute.
       // A put-off update is raised again once a day.
       let looked = 0;

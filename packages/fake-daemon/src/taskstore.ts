@@ -106,7 +106,7 @@ export class TaskStore {
     return this.unsentDraft(t) && this.isAgent(t.from) ? t.from : null;
   }
   /** Checks and claims the images a write's text names; an agent names only an image some task's text already shows. */
-  protected images(text: string, was: string, field: string, agent: boolean): void {
+  protected images({ text, was, field, agent }: { text: string; was: string; field: string; agent: boolean }): void {
     const shown = () =>
       new Set(
         this.rows.flatMap((r) => [r.body, ...(r.comments ?? []).map((m) => m.text), ...(r.notes ?? []).map((n) => n.text)].flatMap(refs)),
@@ -155,7 +155,7 @@ export class TaskStore {
   }
   /** As the daemon's waits_on, before it looks at whether the agent works. */
   waitsOn(agent: string, current: number | null) {
-    return waitsOn(this.rows, agent, current, (id) => this.open(id));
+    return waitsOn({ rows: this.rows, agent, current, open: (id) => this.open(id) });
   }
   /** The steps done and in all of an open task, as the daemon puts them on its holder's view. */
   steps(id: number | null) {
@@ -215,7 +215,7 @@ export class TaskStore {
     return { state: v.state, waiting: v.waiting ?? null, hold_reason: v.hold_reason, block_reason: v.block_reason, evidence: v.evidence };
   }
   protected change(t: Row, patch: Partial<Row>): void {
-    (t.history ??= []).push(...changes(t, patch, this.now(), this.by));
+    (t.history ??= []).push(...changes({ t, patch, at: this.now(), by: this.by }));
     Object.assign(t, patch);
     this.emit(this.view(t));
     // As the daemon: a discarded task blocks nothing, so it leaves every waits (a done one stays, open false).

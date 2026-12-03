@@ -41,7 +41,7 @@ function fiveResets(from: number, to: number): { at: Timestamp; window: '5h' }[]
 }
 
 /** A 5h window's trace from `from` to `to`: its sawtooth, each refill a vertical drop at the boundary, as the daemon draws a reset. */
-function fiveTrace(from: number, to: number, low: number, high: number): { at: Timestamp; left: number }[] {
+function fiveTrace({ from, to, low, high }: { from: number; to: number; low: number; high: number }): { at: Timestamp; left: number }[] {
   const out = [{ at: new Date(from).toISOString(), left: fiveLeft(from, low, high) }];
   for (let t = Math.floor(from / FIVE) * FIVE + FIVE; t <= to; t += FIVE)
     out.push({ at: new Date(t).toISOString(), left: 100 - high }, { at: new Date(t).toISOString(), left: 100 - low });
@@ -50,7 +50,17 @@ function fiveTrace(from: number, to: number, low: number, high: number): { at: T
 }
 
 /** stats.outlook's by_account: alpha a little above the average, beta below it, so the two average to about `left_pct`; alpha's week resets as its account row says. Each past point also has its 5h left (alpha works harder than beta) and the 5h resets of the past are listed, so an account's history graph draws both windows. The fake does not pace, so there is no line, and it guesses no 5h future. alpha's week is guessed to leave 12% ($5.54 of an Ultra week) at its reset; beta's 5h window runs out in 25 minutes, before the reset an hour away that its account row carries, as its runway says, and its week reset is not known. kappa (the usage-stale seed's account with no 5h reading) is an Ultra: its week and no 5h window. */
-function byAccount(past: Outlook['past'], future: Outlook['future'], now: number, head: number): Outlook['by_account'] {
+function byAccount({
+  past,
+  future,
+  now,
+  head,
+}: {
+  past: Outlook['past'];
+  future: Outlook['future'];
+  now: number;
+  head: number;
+}): Outlook['by_account'] {
   const points = (pts: Outlook['past'], d: number, five?: [number, number]) =>
     pts.map((p) => ({
       at: p.at,
@@ -66,7 +76,7 @@ function byAccount(past: Outlook['past'], future: Outlook['future'], now: number
     {
       account: 'alpha',
       past: points(past, 5, [10, 80]),
-      five_trace: fiveTrace(from, now, 10, 80),
+      five_trace: fiveTrace({ from, to: now, low: 10, high: 80 }),
       week_trace: week(points(past, 5)),
       future: points(future, 5),
       five_hour: true,
@@ -81,7 +91,7 @@ function byAccount(past: Outlook['past'], future: Outlook['future'], now: number
     {
       account: 'beta',
       past: points(past, -5, [0, 35]),
-      five_trace: fiveTrace(from, now, 0, 35),
+      five_trace: fiveTrace({ from, to: now, low: 0, high: 35 }),
       week_trace: week(points(past, -5)),
       future: points(future, -5),
       resets: fiveResets(now - head, now),
@@ -211,15 +221,15 @@ export function outlookOf(nowIso: Timestamp, range: Outlook['range'], pick?: unk
     budget: plan,
     agent_use: AGENT_USE.map((u) => ({ ...u, fracs: { ...u.fracs } })),
     // An account's history at the daemon's step (its OutlookPoints, 96 over twice the range, never under 15 minutes): 30 minutes for 24h.
-    by_account: byAccount(
-      Array.from({ length: Math.floor(head / step) + 1 }, (_, i) => {
+    by_account: byAccount({
+      past: Array.from({ length: Math.floor(head / step) + 1 }, (_, i) => {
         const t = now - head + i * step;
         return { at: at(t), left_pct: 90 - ((90 - end) * (t - (now - head))) / head };
       }),
       future,
       now,
       head,
-    ),
+    }),
     ...(pick !== undefined && {
       overlay: (Object.hasOwn(OVERLAYS, pick) ? OVERLAYS[pick]! : []).map((v, i) => (i < past.length ? v : 0)).slice(0, past.length),
     }),

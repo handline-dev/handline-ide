@@ -86,14 +86,14 @@ const BASE: Record<string, (h: Call) => unknown> = {
       return script.accepted('Kept until the turn ends.');
     }
     s.fx.account = p.account;
-    script.control(s, actor, 'agent.move', `${actor.name} moved the agent to ${p.account}`);
+    script.control({ s, actor, kind: 'agent.move', text: `${actor.name} moved the agent to ${p.account}` });
     script.setState(s, s.state, actor);
     return script.accepted('Moved.');
   },
   'agent.move_cancel': (h) => {
     const { actor, script, agent } = h;
     const s = agent();
-    if (s.fx.view?.pending_move?.phase !== 'scheduled') throw refused('state', `${s.fx.name} has no move to cancel`);
+    if (s.fx.view?.pending_move?.phase !== 'scheduled') throw refused({ gate: 'state', reason: `${s.fx.name} has no move to cancel` });
     s.fx.view = { ...s.fx.view, pending_move: null };
     script.setState(s, s.state, actor);
     return script.accepted('Cancelled.');
@@ -112,21 +112,21 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { p, actor, script, agent } = h;
     const s = agent();
     const sw = s.fx.view?.account_switch;
-    if (sw?.phase !== 'waiting') throw refused('state', `${s.fx.name} is not waiting for an account`);
+    if (sw?.phase !== 'waiting') throw refused({ gate: 'state', reason: `${s.fx.name} is not waiting for an account` });
     const offer = s.fx.view?.needs_you;
     const to = typeof p.account === 'string' && p.account ? p.account : (offer?.account ?? 'beta');
     s.fx.account = to;
     // The wall was the old account's: it holds the agent no longer.
     const { needs_you: _offer, status: _wall, ...view } = s.fx.view ?? {};
     s.fx.view = { ...view, account_switch: { ...sw, phase: 'switching', to, until: null, since: new Date().toISOString() } };
-    script.control(s, actor, 'agent.switch_now', `${actor.name} switched the agent to ${to}`);
+    script.control({ s, actor, kind: 'agent.switch_now', text: `${actor.name} switched the agent to ${to}` });
     script.setState(s, s.state, actor);
     return script.accepted('Switched.');
   },
   'agent.unstall': (h) => {
     const { actor, script, agent } = h;
     const s = agent();
-    if (s.state !== 'stalled') throw refused('state', `${s.fx.name} is ${s.state}, not stalled`);
+    if (s.state !== 'stalled') throw refused({ gate: 'state', reason: `${s.fx.name} is ${s.state}, not stalled` });
     // As the daemon after T9318: it answers once the agent has started, its stall gone.
     s.fx.view = { ...s.fx.view, status: undefined, needs_you: null };
     if (s.open) script.setState(s, 'running', actor);
@@ -137,7 +137,8 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { actor, script, agent } = h;
     const s = agent();
     const followed = script.proposals.started(s.fx.name);
-    if (!followed && s.fx.view?.status?.reason !== 'load') throw refused('state', `${s.fx.name} is not held for machine load`);
+    if (!followed && s.fx.view?.status?.reason !== 'load')
+      throw refused({ gate: 'state', reason: `${s.fx.name} is not held for machine load` });
     s.fx.view = { ...s.fx.view, status: undefined };
     script.setState(s, 'running', actor);
     return script.accepted(`${s.fx.name}: started`);
@@ -149,11 +150,11 @@ const BASE: Record<string, (h: Call) => unknown> = {
   },
   'session.input': (h) => {
     const { c, p, actor, script, agent } = h;
-    return script.input(agent(), p, c, actor);
+    return script.input({ s: agent(), p, c, actor });
   },
   'session.keys': (h) => {
     const { c, p, actor, script, agent } = h;
-    return script.keys(agent(), p.keys, c, actor);
+    return script.keys({ s: agent(), keys: p.keys, c, actor });
   },
   'agent.jobs': ({ agent }) => ({ jobs: agent().jobs ?? [] }),
   'agent.job.stop': ({ p, script, agent }) => {
@@ -169,7 +170,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const s = agent();
     if (!s.jobs?.length) throw new Failure('refused', `${s.fx.name} runs nothing in the background`, { gate: 'state' });
     script.gate(s, c);
-    for (let i = 0; i < 2; i++) script.record(s, 'key', 'ctrl-x ctrl-k', actor.name);
+    for (let i = 0; i < 2; i++) script.record({ s, kind: 'key', value: 'ctrl-x ctrl-k', actor: actor.name });
     s.jobs = s.jobs.filter((j) => j.type !== 'shell'); // as the daemon lists them: the shells end, the rest until the next Stop
     return script.accepted(`${s.fx.name}: agent.jobs.stop sent`);
   },
@@ -177,8 +178,8 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { c, actor, script, agent } = h;
     const s = agent();
     script.gate(s, c);
-    script.record(s, 'key', 'esc', actor.name);
-    script.control(s, actor, 'interrupt', `${actor.name} interrupted`);
+    script.record({ s, kind: 'key', value: 'esc', actor: actor.name });
+    script.control({ s, actor, kind: 'interrupt', text: `${actor.name} interrupted` });
     script.interruptTurn(s, actor);
     return script.accepted('Interrupted.');
   },
@@ -226,8 +227,8 @@ const BASE: Record<string, (h: Call) => unknown> = {
       if (open.kind !== 'question') throw badRequest('typed text answers only a question', 'choice');
       given = [text]; // typed text answers a question or dialog that asks for it
     } else throw badRequest('this prompt takes one of its option keys', 'choice');
-    for (const k of given) script.record(s, 'key', k, actor.name);
-    script.control(s, actor, 'prompt.answer', `${actor.name} answered ${given.join(', ')}`);
+    for (const k of given) script.record({ s, kind: 'key', value: k, actor: actor.name });
+    script.control({ s, actor, kind: 'prompt.answer', text: `${actor.name} answered ${given.join(', ')}` });
     script.answer(s, given[0]!, actor);
     return script.accepted('Answered.');
   },
@@ -236,19 +237,20 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const s = agent();
     if (p.force !== undefined && typeof p.force !== 'boolean') throw badRequest('force is true or false', 'force');
     const other = s.holder.kind !== 'daemon' && s.holder.name !== c.caller.name;
-    if (other && !p.force) throw refused('input_holder', `${s.holder.name} holds the input`);
+    if (other && !p.force) throw refused({ gate: 'input_holder', reason: `${s.holder.name} holds the input` });
     if (s.holder.kind === 'daemon' || other)
       s.holder = { kind: c.caller.kind === 'device' ? 'device' : 'person', name: c.caller.name, since: iso() };
-    script.control(s, actor, 'input.take', `${actor.name} took the input`);
+    script.control({ s, actor, kind: 'input.take', text: `${actor.name} took the input` });
     script.holderChanged(s);
     return script.accepted('You hold the input.', { holder: s.holder });
   },
   'input.release': (h) => {
     const { c, actor, script, agent } = h;
     const s = agent();
-    if (s.holder.name !== c.caller.name || s.holder.kind === 'daemon') throw refused('input_holder', 'you do not hold the input');
+    if (s.holder.name !== c.caller.name || s.holder.kind === 'daemon')
+      throw refused({ gate: 'input_holder', reason: 'you do not hold the input' });
     s.holder = DAEMON_HOLDER;
-    script.control(s, actor, 'input.release', `${actor.name} released the input`);
+    script.control({ s, actor, kind: 'input.release', text: `${actor.name} released the input` });
     script.holderChanged(s);
     script.lastLeft(s);
     return script.accepted('The daemon holds the input again.');
@@ -257,7 +259,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { c, p, agent, byTerminal } = h;
     const s = p.terminal !== undefined ? byTerminal(p.terminal) : agent();
     if (p.terminal !== undefined && p.agent !== undefined) throw badRequest('give agent or terminal, not both', 'terminal');
-    if (!s.hasTerminal) throw refused('state', 'the agent has no terminal');
+    if (!s.hasTerminal) throw refused({ gate: 'state', reason: 'the agent has no terminal' });
     const format = formatOf(p);
     const want = typeof p.history === 'number' ? p.history : 100;
     const off = scrolledOff(s),
@@ -293,7 +295,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
   },
   'shell.open': ({ p, script, chat, agent, iso }) => {
     if (p.agent === undefined || p.agent === null) {
-      if (runParams(p)) throw refused('state', 'a command runs beside an agent: name the agent');
+      if (runParams(p)) throw refused({ gate: 'state', reason: 'a command runs beside an agent: name the agent' });
       const terminal = `%sh${++script.shellCount}`;
       const fx = HOME_SHELL;
       script.shells.set(terminal, { ...newSession(fx, iso()), handle: terminal, lines: ['$ '], hasTerminal: true, open: false });
@@ -305,7 +307,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
     if (run) replyOf(chat, s.fx.name, run); // an item that is not this agent's reply is not_found before a window opens
     const terminal = `%sh${++script.shellCount}`;
     script.shells.set(terminal, { ...newSession(s.fx, iso()), handle: terminal, lines: ['$ '], hasTerminal: true, open: false });
-    if (run) startRun(chat, s.fx.name, terminal, run, iso);
+    if (run) startRun({ chat, agent: s.fx.name, terminal, r: run, now: iso });
     return { agent: s.fx.name, terminal, cwd: `/fake/worktrees/${s.fx.name}`, host: 'fake' };
   },
   'shell.close': ({ p, script, chat }) => {
@@ -337,8 +339,9 @@ const BASE: Record<string, (h: Call) => unknown> = {
     // With nobody holding the input, any connection watching the terminal resizes it; otherwise the holder alone. Never under 80 by 24.
     const free = s.holder.kind === 'daemon';
     if (free ? !c.attached.has(tid(s)) : s.holder.name !== c.caller.name)
-      throw refused('input_holder', free ? 'attach the terminal to resize it' : 'only the input holder may resize');
-    if (!s.handle && (Number(p.cols) < 80 || Number(p.rows) < 24)) throw refused('input_holder', 'never resized under 80 by 24');
+      throw refused({ gate: 'input_holder', reason: free ? 'attach the terminal to resize it' : 'only the input holder may resize' });
+    if (!s.handle && (Number(p.cols) < 80 || Number(p.rows) < 24))
+      throw refused({ gate: 'input_holder', reason: 'never resized under 80 by 24' });
     if (free) s.unheld ??= [s.cols, s.rows];
     s.cols = Number(p.cols);
     s.rows = Number(p.rows);
@@ -348,7 +351,7 @@ const BASE: Record<string, (h: Call) => unknown> = {
   },
   'terminal.input': (h) => {
     const { c, p, actor, script, byTerminal } = h;
-    return script.rawInput(byTerminal(p.terminal), p, c, actor);
+    return script.rawInput({ s: byTerminal(p.terminal), p, c, actor });
   },
 };
 

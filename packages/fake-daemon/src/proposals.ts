@@ -32,7 +32,7 @@ export class FakeProposals {
     this.host.emit('for_you', 'for_you.opened', { title: full.title, data: { kind: 'proposal', id: String(full.id) } });
     return full;
   }
-  settle(p: Proposal, state: string, error: string | null = null, note?: string) {
+  settle({ p, state, error = null, note }: { p: Proposal; state: string; error?: string | null; note?: string }) {
     p.state = state;
     p.error = error;
     if (note) p.note = note;
@@ -72,9 +72,9 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.decision === 'approve' && p.subject !== prop.subject)
       throw gate('proposal_changed', 'the proposal changed after you read it', prop);
     const note = typeof p.note === 'string' && p.note.trim() ? p.note : undefined;
-    if (p.decision === 'reject') book.settle(prop, 'rejected', null, note);
-    else if (book.failApply.has(prop.id)) book.settle(prop, 'apply_failed', book.failApply.get(prop.id), note);
-    else book.settle(prop, 'approved', null, note);
+    if (p.decision === 'reject') book.settle({ p: prop, state: 'rejected', error: null, note });
+    else if (book.failApply.has(prop.id)) book.settle({ p: prop, state: 'apply_failed', error: book.failApply.get(prop.id), note });
+    else book.settle({ p: prop, state: 'approved', error: null, note });
     return script.accepted('Decided.');
   },
   // An applying proposal is applied at once: the turn it waited on is ended, so it settles approved and the wait is gone.
@@ -84,14 +84,14 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (prop.state !== 'applying') throw gate('proposal_settled', `the proposal is ${prop.state}, not waiting to be applied`, prop);
     delete prop.waiting_on;
     delete prop.waiting_since;
-    script.proposals.settle(prop, 'approved');
+    script.proposals.settle({ p: prop, state: 'approved' });
     return script.accepted('Applied.');
   },
   'proposal.withdraw': (h) => {
     const { p, script } = h;
     const prop = script.proposals.find(p.proposal);
     if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
-    script.proposals.settle(prop, 'withdrawn');
+    script.proposals.settle({ p: prop, state: 'withdrawn' });
     return script.accepted('Withdrawn.');
   },
 };

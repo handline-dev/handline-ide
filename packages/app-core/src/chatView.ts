@@ -29,12 +29,13 @@ export function chatView(
 ): { entries: TimelineEntry[]; floor: string | null; older: boolean } {
   const floor = coverage(s);
   const drawn = (at: string) => floor === null || at >= floor;
-  const entries = timeline(
-    s.messages.filter((m) => drawn(m.at)),
-    s.items.filter((i) => drawn(i.at)),
+  const entries = timeline({
+    messages: s.messages.filter((m) => drawn(m.at)),
+    items: s.items.filter((i) => drawn(i.at)),
     agent,
-    { asked: asked.filter((p) => drawn(p.created)), steps },
-  );
+    asked: asked.filter((p) => drawn(p.created)),
+    steps,
+  });
   return { entries, floor, older: s.moreMessages || s.moreItems };
 }
 

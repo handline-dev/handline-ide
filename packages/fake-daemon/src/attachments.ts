@@ -96,15 +96,15 @@ export class FakeAttachments {
     if (typeof mime !== 'string' || mime.length > 100 || !MIME.test(mime))
       throw invalidParams('mime is a type such as application/pdf.', 'mime');
     if (!Number.isInteger(bytes) || bytes < 1) throw invalidParams('bytes is the whole file size', 'bytes');
-    if (bytes > MAX_IMAGE) throw refused('limit', 'A file is at most 10 MiB.');
+    if (bytes > MAX_IMAGE) throw refused({ gate: 'limit', reason: 'A file is at most 10 MiB.' });
     const chunk = Buffer.from(data, 'base64');
     if (chunk.length > CHUNK) throw invalidParams('A chunk is at most 512 KiB of file.', 'data');
     let id = p.upload as string | undefined;
     let up: Upload | undefined;
     if (id === undefined) {
       if (offset !== 0) throw invalidParams('The first chunk starts at 0.', 'offset');
-      if (this.uploads.size >= MAX_OPEN) throw refused('limit', 'Too many uploads are open.');
-      if (this.unsent() + bytes > MAX_UNSENT) throw refused('limit', 'Too many unsent images.');
+      if (this.uploads.size >= MAX_OPEN) throw refused({ gate: 'limit', reason: 'Too many uploads are open.' });
+      if (this.unsent() + bytes > MAX_UNSENT) throw refused({ gate: 'limit', reason: 'Too many unsent images.' });
       id = newId();
       up = { name: String(name).split(/[\\/]/).pop() || 'image', mime, bytes, parts: [], received: 0 };
       this.uploads.set(id, up);
@@ -216,7 +216,7 @@ export class FakeAttachments {
     for (const id of named) {
       this.checkId(id, field);
       if (agent && !shown().has(id))
-        throw refused('role', `attachment:${id} is named by no task: an agent names only an image a task shows`);
+        throw refused({ gate: 'role', reason: `attachment:${id} is named by no task: an agent names only an image a task shows` });
     }
     for (const id of named) this.files.get(id)!.sent = true;
   }

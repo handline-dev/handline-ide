@@ -11,7 +11,7 @@ import { sendKey, sendPress, type KeyPage } from '#src/web-input.ts';
 import { attachable } from '#src/web-address.ts';
 import { sizeOf, type Size } from '#src/web-size.ts';
 
-type OnMessage = (event: unknown, method: string, params: unknown, sessionId?: string) => void;
+type OnMessage = (...message: [event: unknown, method: string, params: unknown, sessionId?: string]) => void;
 /** The part of a page (Electron's WebContents) its endpoint uses. */
 export interface EndpointPage extends KeyPage {
   readonly id: number;
@@ -234,14 +234,14 @@ export class PageEndpoints {
       return ws.close(1013, "the page's developer tools are open");
     }
     s.socket = ws;
-    const onEvent: OnMessage = (_e, method, params, sessionId) => {
+    const onEvent: OnMessage = (...[, method, params, sessionId]) => {
       if (!sessionId && !HELD_EVENTS.has(method) && s.socket === ws && ws.readyState === ws.OPEN)
         ws.send(JSON.stringify({ method, params }));
     };
     page.debugger.on('message', onEvent);
     // Commands are carried out in the order they came: a key sent the page's own way would otherwise pass a command still running.
     let queue = Promise.resolve();
-    ws.on('message', (data: RawData) => void (queue = queue.then(() => this.command(s, ws, lease, data))));
+    ws.on('message', (data: RawData) => void (queue = queue.then(() => this.command({ s, ws, lease, data }))));
     ws.once('close', () => {
       if (s.socket === ws) s.socket = null;
       if (!page.isDestroyed()) page.debugger.removeListener('message', onEvent);
@@ -249,7 +249,7 @@ export class PageEndpoints {
     });
   }
 
-  private async command(s: Served, ws: WebSocket, lease: Lease, data: RawData): Promise<void> {
+  private async command({ s, ws, lease, data }: { s: Served; ws: WebSocket; lease: Lease; data: RawData }): Promise<void> {
     let m: { id?: unknown; method?: unknown; params?: unknown; sessionId?: unknown };
     try {
       m = JSON.parse(data.toString()) as typeof m;

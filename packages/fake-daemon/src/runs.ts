@@ -40,7 +40,19 @@ export function replyOf(chat: FakeChat, agent: string, r: RunParams) {
 }
 
 /** Starts the run in its message's or reply item's runs, replacing the one of the same block; a message not being there is no error. */
-export function startRun(chat: FakeChat, agent: string, terminal: string, r: RunParams, now: () => string): void {
+export function startRun({
+  chat,
+  agent,
+  terminal,
+  r,
+  now,
+}: {
+  chat: FakeChat;
+  agent: string;
+  terminal: string;
+  r: RunParams;
+  now: () => string;
+}): void {
   const exit = exitOf(r.command);
   const run: CommandRun =
     exit === undefined

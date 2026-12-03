@@ -71,9 +71,9 @@ const sameFloor = (a: Floor, b: Floor) =>
   a === b || (a.cols === b.cols && a.rows === b.rows && a.cell === b.cell && a.free.every((v, i) => v === b.free[i]));
 /** The walk square by square to the free square nearest `to`, where it stops; null when there is none. A floor with walls on its edges
  *  has no other way, which would cross them. */
-function squaresTo(floor: Floor, tile: number, from: Spot, to: Spot): Spot[] | null {
+function squaresTo({ floor, tile, from, to }: { floor: Floor; tile: number; from: Spot; to: Spot }): Spot[] | null {
   const end = nearestTile(floor, tile, to);
-  return (end && tilePath(floor, tile, from, end)) ?? (floor.shut ? null : pathTo(floor, from, to));
+  return (end && tilePath({ floor: floor, tile, from, to: end })) ?? (floor.shut ? null : pathTo(floor, from, to));
 }
 /** The free spot nearest `at`; on a floor with walls on its edges, on the same side of them. */
 const freeNear = (floor: Floor, at: Spot) => (floor.shut ? standOf(floor, at) : nearestFree(floor, at));
@@ -123,7 +123,7 @@ function walkerOf() {
     let next: Walker;
     // Square by square, a held key plans the next square whenever the founder stands on one.
     if (g.tile && (dir[0] || dir[1]) && !off && !s.plan?.path.length) {
-      const to = tileStep(g.floor, g.tile, m.at, dir);
+      const to = tileStep({ floor: g.floor, tile: g.tile, at: m.at, dir });
       const mid = nearestTile(g.floor, g.tile, m.at);
       const on = mid && Math.hypot(mid[0] - m.at[0], mid[1] - m.at[1]) < 1e-6;
       // Off a square's middle (out of a chair, in by the door), it goes on the way the key says, never back to a square behind it.
@@ -139,7 +139,7 @@ function walkerOf() {
     }
     if ((dir[0] || dir[1]) && !off && !g.tile) {
       s.plan = null;
-      const at = step(g.floor, m.at, dir, reach(g.speed, dt, { running: s.running }));
+      const at = step({ floor: g.floor, at: m.at, dir, dist: reach(g.speed, dt, { running: s.running }) });
       if (at === m.at) bump.current?.(m.at, dir, founder);
       next = { at, facing: facingOf(dir, m.facing), walked: m.walked + Math.hypot(at[0] - m.at[0], at[1] - m.at[1]), moving: true };
     } else if (s.plan?.path.length) {
@@ -177,7 +177,7 @@ function walkerOf() {
       if (!s.ground || !s.me) return;
       // From a chair, or on the way into or out of one, out to its side first: the chair is not free floor.
       const from = freeAt(s.ground.floor, s.me.at) ? s.me.at : outOf(s.ground.floor, s.me.at);
-      const path = s.ground.tile ? squaresTo(s.ground.floor, s.ground.tile, from, to) : pathTo(s.ground.floor, from, to);
+      const path = s.ground.tile ? squaresTo({ floor: s.ground.floor, tile: s.ground.tile, from, to }) : pathTo(s.ground.floor, from, to);
       s.plan = path ? { path: from === s.me.at ? path : [from, ...path], then } : null;
       wake();
     },

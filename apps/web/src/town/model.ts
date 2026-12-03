@@ -82,12 +82,17 @@ const personOf = (a: AgentView, now: number, team: string): Person => ({
 
 /** The town from workspaces.list, agents.list and the founder's turn, at `now`. A request whose agent is in no house is only in the
  *  founder's. */
-export function townOf(
-  workspaces: readonly Workspace[],
-  agents: readonly AgentView[],
-  turn: readonly PendingRequest[],
+export function townOf({
+  workspaces,
+  agents,
+  turn,
   now = Date.now(),
-): Town {
+}: {
+  workspaces: readonly Workspace[];
+  agents: readonly AgentView[];
+  turn: readonly PendingRequest[];
+  now?: number;
+}): Town {
   const byKey = new Map(agents.map((a) => [a.key, a]));
   // `agent` is a key, or a name the daemon resolved; either finds the agent.
   const find = (who: string | null | undefined) => (who ? (byKey.get(who) ?? agents.find((a) => a.name === who)) : undefined);

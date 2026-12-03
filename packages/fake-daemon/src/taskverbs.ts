@@ -1,5 +1,5 @@
 // The verbs of the daemon's task plan (D3), served only when the fake is asked to.
-import { TaskComments } from '#src/taskcomments.ts';
+import { TaskComments, type CommentCall } from '#src/taskcomments.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 
@@ -14,7 +14,7 @@ export class TaskVerbs extends TaskComments {
     return `task T${t.id} done`;
   }
   /** The founder goes on top with that comment, its text the ask; already on top, a new comment moves the turn to it (edited, old text in earlier). */
-  turnPush(task: unknown, comment: number, ask: string, agent: string): void {
+  turnPush({ task, comment, ask, agent }: { task: unknown; comment: number; ask: string; agent: string }): void {
     const t = this.find(task);
     const top = t.turns?.at(-1);
     if (top?.agent === FOUNDER) {
@@ -44,16 +44,13 @@ export class TaskVerbs extends TaskComments {
   }
   /** The founder's comment while their turn is on top passes it (docs/design/turns.md), unless the task is Ready for them: then it is a
    * question to its assignee and the turn stays for Approve or Send back, or it names agents but not the one below the turn. A comment with turn human puts the founder on top. */
-  override comment(
-    p: Record<string, unknown>,
-    op: 'add' | 'edit' | 'delete',
-    person: string,
-    { agent = false }: { agent?: boolean } = {},
-  ): number {
+  override comment(call: CommentCall): number {
+    const { p, op, person, agent = false } = call;
     if (op === 'add' && p.turn !== undefined && p.turn !== 'human')
       throw new TaskFailure('refused', 'the fake daemon hands turns to human only');
-    const id = super.comment(p, op, person, { agent });
-    if (op === 'add' && p.turn === 'human') this.turnPush(p.task, id, String(p.text).trim(), agent ? person : '');
+    const id = super.comment(call);
+    if (op === 'add' && p.turn === 'human')
+      this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '' });
     else if (op === 'add' && !agent && !this.find(p.task).review?.ready && this.find(p.task).turns?.at(-1)?.agent === FOUNDER) {
       const named = this.named(p.text, person);
       if (named.length === 0 || named.includes(this.find(p.task).turns!.at(-1)!.by)) this.turnPop(p);

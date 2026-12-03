@@ -102,12 +102,21 @@ export const useHello = () => useSelector((s) => s.client.hello);
  * `more` is called again only after the sentinel has left the margin and come back, or after `enabled` turns false and true.
  * With `dwell` ms, the sentinel must stay inside the margin that long first: a scroll that only passes by loads nothing.
  */
-export function useNearEnd<R extends HTMLElement, S extends HTMLElement>(
-  root: { current: R | null } | null,
-  more: () => void,
-  enabled: boolean,
-  { margin = 200, atTop = false, dwell = 0 }: { margin?: number; atTop?: boolean; dwell?: number } = {},
-): { current: S | null } {
+export function useNearEnd<R extends HTMLElement, S extends HTMLElement>({
+  root,
+  more,
+  enabled,
+  margin = 200,
+  atTop = false,
+  dwell = 0,
+}: {
+  root: { current: R | null } | null;
+  more: () => void;
+  enabled: boolean;
+  margin?: number;
+  atTop?: boolean;
+  dwell?: number;
+}): { current: S | null } {
   const sentinel = useRef<S | null>(null);
   const call = useRef(more);
   call.current = more;

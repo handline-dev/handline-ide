@@ -18,13 +18,19 @@ const isToolStep = (i: TranscriptItem) =>
 const othersTaskEvent = (ev: NonNullable<TranscriptItem['task_event']>, agent: string) =>
   ev.event !== 'unblocked' && ev.who !== agent && ev.who !== 'human';
 
-export function timeline(
-  messages: ChatMessage[],
-  items: TranscriptItem[],
-  agent?: string,
-  /** `steps`: keep tool steps in the agent's own chat too, for foldTurns. */
-  { asked = [], steps = false }: { asked?: readonly Proposal[]; steps?: boolean } = {},
-): TimelineEntry[] {
+export function timeline({
+  messages,
+  items,
+  agent,
+  asked = [],
+  steps = false,
+}: {
+  messages: ChatMessage[];
+  items: TranscriptItem[];
+  agent?: string;
+  asked?: readonly Proposal[];
+  steps?: boolean;
+}): TimelineEntry[] {
   const out: TimelineEntry[] = [
     ...messages.map((m): TimelineEntry => ({ kind: 'message', at: m.at, id: m.id, message: m })),
     // A task card sits in the chat of the agent that made the change, or of the founder acting for it (`human`).
@@ -109,12 +115,17 @@ export function foldTurns(entries: TimelineEntry[]): (TimelineEntry | TurnRecord
 /** Records with nothing but quiet or minor lines between them are one run: a task card moved up to its task's first card, a
  *  line that draws nothing, a restart or a task update would otherwise split a turn's steps. A quiet line goes before the run;
  *  a minor one (`inside`) is kept in the run at its place, as `inside` on the record. */
-export function joinRuns<R extends object>(
-  rows: R[],
-  quiet: (r: R) => boolean,
-  inside: (r: R) => boolean = () => false,
-  merge: (a: R, b: R) => R | null = () => null,
-): R[] {
+export function joinRuns<R extends object>({
+  rows,
+  quiet,
+  inside = () => false,
+  merge = () => null,
+}: {
+  rows: R[];
+  quiet: (r: R) => boolean;
+  inside?: (r: R) => boolean;
+  merge?: (a: R, b: R) => R | null;
+}): R[] {
   const out: R[] = [];
   let run = -1;
   let held: R[] = [];

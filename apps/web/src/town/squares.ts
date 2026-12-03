@@ -9,7 +9,7 @@ const SIDES = [
 ] as const;
 
 /** Whether one on square (c, r), free or not, can step onto its neighbour (dc, dr): free floor with no wall on the edge between. */
-function opens(f: Floor, c: number, r: number, dc: number, dr: number): boolean {
+function opens({ f, c, r, dc, dr }: { f: Floor; c: number; r: number; dc: number; dr: number }): boolean {
   const [c2, r2] = [c + dc, r + dr];
   if (!onFloor(f, c2, r2) || !f.free[r2 * f.cols + c2]) return false;
   const edge = dc ? (r * f.cols + Math.min(c, c2)) * 2 : (Math.min(r, r2) * f.cols + c) * 2 + 1;
@@ -30,7 +30,7 @@ export function squaresFrom(f: Floor, at: Spot): number[] {
     const [c, r] = [order[i] % f.cols, Math.floor(order[i] / f.cols)];
     for (const [dc, dr] of SIDES) {
       const j = (r + dr) * f.cols + c + dc;
-      if (seen.has(j) || !opens(f, c, r, dc, dr)) continue;
+      if (seen.has(j) || !opens({ f, c, r, dc, dr })) continue;
       seen.add(j);
       order.push(j);
     }
@@ -47,4 +47,4 @@ export function standOf(f: Floor, at: Spot): Spot | null {
 
 /** Whether one on square `i` can step off it onto a square of `to`. */
 export const stepsInto = (f: Floor, i: number, to: ReadonlySet<number>) =>
-  SIDES.some(([dc, dr]) => opens(f, i % f.cols, Math.floor(i / f.cols), dc, dr) && to.has(i + dr * f.cols + dc));
+  SIDES.some(([dc, dr]) => opens({ f, c: i % f.cols, r: Math.floor(i / f.cols), dc, dr }) && to.has(i + dr * f.cols + dc));

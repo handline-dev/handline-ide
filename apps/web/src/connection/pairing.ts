@@ -43,7 +43,7 @@ const clusterOf = (store: KV | null, url: string): Held | null => {
 
 /** A connected cluster named its master and doors: what this address holds is kept for the cluster with that door list, replacing the
  *  last one, and each door points to it. */
-export function rememberCluster(store: KV | null, url: string, master: string, doors: string[]): void {
+export function rememberCluster({ store, url, master, doors }: { store: KV | null; url: string; master: string; doors: string[] }): void {
   const was = clusterOf(store, url);
   const token = read(store, key(url)) ?? was?.token;
   if (!token) return;
@@ -131,14 +131,26 @@ export function deviceName(agent: string = navigator.userAgent): string {
 }
 
 /** Trades the pasted code for a device token and keeps it for this listener. Throws the daemon's own sentence on a refusal. */
-export async function pairWith(
-  url: string,
-  pasted: string,
-  store: KV | null,
-  open: (url: string) => Promise<Transport> = webSocketTransport,
+export async function pairWith({
+  url,
+  pasted,
+  store,
+  open = webSocketTransport,
   name = 'Handline desktop',
-): Promise<string> {
-  const { token, device } = await redeemPairing(() => open(url), codeFrom(pasted), name, undefined, heldDevice(store, url) ?? undefined);
+}: {
+  url: string;
+  pasted: string;
+  store: KV | null;
+  open?: (url: string) => Promise<Transport>;
+  name?: string;
+}): Promise<string> {
+  const { token, device } = await redeemPairing({
+    connect: () => open(url),
+    code: codeFrom(pasted),
+    deviceName: name,
+    timeoutMs: undefined,
+    replaces: heldDevice(store, url) ?? undefined,
+  });
   write(store, key(url), token);
   write(store, deviceKey(url), device);
   return token;

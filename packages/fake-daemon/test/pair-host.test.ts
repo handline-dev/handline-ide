@@ -53,7 +53,7 @@ test('a door listens only while a live code or a device paired through it names 
   assert.deepEqual(await listening(), ['100.101.1.2', 'mac.tail1.ts.net']);
   const wifi = await client.call('device.pair', { host: '192.168.1.20', request_id: 'l2' });
   assert.deepEqual(await listening(), ['192.168.1.20', '100.101.1.2', 'mac.tail1.ts.net']);
-  const { device } = await redeemPairing(through(daemon, '192.168.1.20'), wifi.code, 'laptop');
+  const { device } = await redeemPairing({ connect: through(daemon, '192.168.1.20'), code: wifi.code, deviceName: 'laptop' });
   at += 301_000; // both codes expired: the device paired on Wi-Fi keeps its door
   assert.deepEqual(await listening(), ['192.168.1.20']);
   await client.call('device.revoke', { device, request_id: 'l3' });
@@ -67,10 +67,13 @@ test('a code redeems only through the door it was made for, and device.paired na
   client.onEvent((e) => seen.push(e));
   await client.subscribe(['devices']);
   const wifi = await client.call('device.pair', { host: '192.168.1.20', request_id: 'r1' });
-  await assert.rejects(redeemPairing(through(daemon, '100.101.1.2'), wifi.code, 'phone'), (e: RpcError) => e.gate === 'pairing_code');
+  await assert.rejects(
+    redeemPairing({ connect: through(daemon, '100.101.1.2'), code: wifi.code, deviceName: 'phone' }),
+    (e: RpcError) => e.gate === 'pairing_code',
+  );
   const local = await client.call('device.pair', { host: 'mac.local', request_id: 'r2' }); // mac.local rides on the Wi-Fi IP
-  const { device } = await redeemPairing(through(daemon, '192.168.1.20'), local.code, 'laptop');
-  await redeemPairing(through(daemon, '192.168.1.20'), wifi.code, 'tablet'); // the refusal left the code live
+  const { device } = await redeemPairing({ connect: through(daemon, '192.168.1.20'), code: local.code, deviceName: 'laptop' });
+  await redeemPairing({ connect: through(daemon, '192.168.1.20'), code: wifi.code, deviceName: 'tablet' }); // the refusal left the code live
   await until(() => seen.filter((e) => e.type === 'device.paired').length === 2, 'device.paired');
   const paired = seen.find((e) => e.type === 'device.paired' && e.data.id === device)!.data as {
     id: string;
@@ -82,7 +85,7 @@ test('a code redeems only through the door it was made for, and device.paired na
   const ts = await client.call('device.pair', { request_id: 'r3' }); // the pick's door is a network connection's by default
   const [a, b] = memoryPair();
   daemon.acceptNetwork(b);
-  await redeemPairing(async () => a, ts.code, 'watch');
+  await redeemPairing({ connect: async () => a, code: ts.code, deviceName: 'watch' });
 });
 
 test('an expired code is refused; a door-bound code redeems over the local socket; a revoked token says hello no more', async () => {
@@ -91,14 +94,17 @@ test('an expired code is refused; a door-bound code redeems over the local socke
   await client.start();
   const old = await client.call('device.pair', { host: '192.168.1.20', request_id: 'e1' });
   at += 301_000;
-  await assert.rejects(redeemPairing(through(daemon, '192.168.1.20'), old.code, 'late'), (e: RpcError) => e.gate === 'pairing_code');
+  await assert.rejects(
+    redeemPairing({ connect: through(daemon, '192.168.1.20'), code: old.code, deviceName: 'late' }),
+    (e: RpcError) => e.gate === 'pairing_code',
+  );
   const wifi = await client.call('device.pair', { host: '192.168.1.20', request_id: 'e2' });
   const local = async () => {
     const [a, b] = memoryPair();
     daemon.accept(b);
     return a;
   };
-  const { token, device } = await redeemPairing(local, wifi.code, 'desk');
+  const { token, device } = await redeemPairing({ connect: local, code: wifi.code, deviceName: 'desk' });
   assert.ok(daemon.pairing.knows(token));
   await client.call('device.revoke', { device, request_id: 'e3' });
   assert.equal(daemon.pairing.knows(token), false);

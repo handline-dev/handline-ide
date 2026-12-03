@@ -72,7 +72,12 @@ const unified = (c: Worktree['changed'][number]): string => {
   ].join('\n');
 };
 
-const file = (path: string, status: string, added: number, deleted: number) => ({ path, status, added, deleted });
+const file = ({ path, status, added, deleted }: { path: string; status: string; added: number; deleted: number }) => ({
+  path,
+  status,
+  added,
+  deleted,
+});
 
 /** What every worktree carries besides its changed files: base, files and commits, the size housekeeping measured, its pull request. */
 const facts = (
@@ -108,11 +113,11 @@ const seed = (): Worktree[] => {
   };
   const changed: Record<string, Worktree['changed']> = {
     'handline.term-build': [
-      file('apps/web/src/Worktrees.tsx', 'A', 120, 0),
-      file('apps/web/src/route.ts', 'M', 6, 1),
-      file('docs/old.md', 'D', 0, 30),
+      file({ path: 'apps/web/src/Worktrees.tsx', status: 'A', added: 120, deleted: 0 }),
+      file({ path: 'apps/web/src/route.ts', status: 'M', added: 6, deleted: 1 }),
+      file({ path: 'docs/old.md', status: 'D', added: 0, deleted: 30 }),
     ],
-    'handline.architect': [file('docs/notes.md', 'M', 40, 12)],
+    'handline.architect': [file({ path: 'docs/notes.md', status: 'M', added: 40, deleted: 12 })],
     'handline.auditor': [],
   };
   const rows: Worktree[] = AGENTS.map((a) => ({
@@ -146,7 +151,10 @@ const seed = (): Worktree[] => {
       parent: null,
       children: [],
       status: 'blocked',
-      changed: [file('guide/start.md', 'M', 3, 3), file('guide/new.md', '?', 0, 0)],
+      changed: [
+        file({ path: 'guide/start.md', status: 'M', added: 3, deleted: 3 }),
+        file({ path: 'guide/new.md', status: '?', added: 0, deleted: 0 }),
+      ],
       ...facts(2, { base: 'master' }),
     },
   );
@@ -161,7 +169,7 @@ export const factsWorktrees = (): Worktree[] => [
   },
   {
     ...plain('/work/facts-dirty', 'facts/dirty'),
-    changed: [file('src/a.ts', 'M', 4, 1), file('src/b.ts', '?', 0, 0)],
+    changed: [file({ path: 'src/a.ts', status: 'M', added: 4, deleted: 1 }), file({ path: 'src/b.ts', status: '?', added: 0, deleted: 0 })],
     ...facts(2, { commits_ahead: 2, size_bytes: 52_428_800 }),
   },
   {
@@ -283,8 +291,10 @@ export class FakeWorktrees {
         // The fake makes no repository: the home folder and above are refused, a known repo is one already, anything else is not there.
         if (typeof p.path !== 'string' || !p.path.startsWith('/'))
           throw new Failure('not_found', `${String(p.path)} is not a folder`, { what: 'path', path: p.path });
-        if ('/Users'.startsWith(p.path)) throw refused('state', `${p.path} holds the home folder: choose a project folder inside it`);
-        if ([...this.repos, ...this.recent].some((r) => r.path === p.path)) throw refused('state', `${p.path} is already a git repository`);
+        if ('/Users'.startsWith(p.path))
+          throw refused({ gate: 'state', reason: `${p.path} holds the home folder: choose a project folder inside it` });
+        if ([...this.repos, ...this.recent].some((r) => r.path === p.path))
+          throw refused({ gate: 'state', reason: `${p.path} is already a git repository` });
         throw new Failure('not_found', `${p.path} is not a folder`, { what: 'path', path: p.path });
       }
       case 'folder.clone': {
@@ -300,7 +310,7 @@ export class FakeWorktrees {
           .replace(/\.git$/, '');
         const path = (p.path as string | undefined) ?? `/Users/founder/Handline/${name}`;
         if (path === '/' || [...this.repos, ...this.recent].some((r) => r.path === path))
-          throw refused('state', `${path} already exists and is not empty: choose another folder`);
+          throw refused({ gate: 'state', reason: `${path} already exists and is not empty: choose another folder` });
         return { accepted: true, said: `${url.replace(/\/\/[^@/]*@/, '//')} is cloned into ${path}`, path };
       }
       case 'worktrees.list': {
@@ -383,7 +393,7 @@ export class FakeWorktrees {
     const have = this.files.get(key);
     const base = path.split('/').pop()!.toLowerCase();
     if (SECRET_NAMES.some((n) => base === n || base.startsWith(`${n}.`)))
-      throw refused('denied', `${path} holds a login or key: it is never read`);
+      throw refused({ gate: 'denied', reason: `${path} holds a login or key: it is never read` });
     if (method === 'file.read') {
       if (!have) throw new Failure('not_found', `${path} is not there`, { what: 'file' });
       const cut = have.text.length > FILE_CAP;
@@ -395,7 +405,7 @@ export class FakeWorktrees {
     const parts = path.toLowerCase().split('/');
     const name = parts.pop()!;
     if (parts.some((d) => DENIED_DIRS.includes(d)) || DENIED_NAMES.includes(name) || !/\.(md|json)$/.test(name))
-      throw refused('denied', `${path} is not a file the daemon writes`);
+      throw refused({ gate: 'denied', reason: `${path} is not a file the daemon writes` });
     if (name.endsWith('.json')) {
       try {
         JSON.parse(text);
@@ -403,8 +413,9 @@ export class FakeWorktrees {
         throw invalidParams('text is not valid JSON', 'text');
       }
     }
-    if (have && have.text.length > FILE_CAP) throw refused('too_big', `${path} is over 1 MiB: it is not written back`);
-    if (have ? etagOf(have.text) !== etag : etag !== '') throw refused('stale', `${path} changed since that etag: read it again`);
+    if (have && have.text.length > FILE_CAP) throw refused({ gate: 'too_big', reason: `${path} is over 1 MiB: it is not written back` });
+    if (have ? etagOf(have.text) !== etag : etag !== '')
+      throw refused({ gate: 'stale', reason: `${path} changed since that etag: read it again` });
     const mtime = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
     this.files.set(key, { text, mtime });
     return { size: text.length, mtime, etag: etagOf(text) };

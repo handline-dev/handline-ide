@@ -9,14 +9,26 @@ const px = (b: Bitmap, x: number, y: number) => Array.from(b.data.slice((y * b.w
 const p = (x: number, y: number): Point => ({ x, y });
 let id = 0;
 const base = (color = '#e5322d', width = 6) => ({ id: id++, color, width });
-const two = (kind: 'arrow' | 'box' | 'ellipse', from: Point, to: Point, color?: string, width?: number): Shape => ({
+const two = ({
+  kind,
+  from,
+  to,
+  color,
+  width,
+}: {
+  kind: 'arrow' | 'box' | 'ellipse';
+  from: Point;
+  to: Point;
+  color?: string;
+  width?: number;
+}): Shape => ({
   ...base(color, width),
   kind,
   from,
   to,
 });
 const text = (at: Point, words: string): Shape => ({ ...base(), kind: 'text', at, text: words, size: textSize(6) });
-const note = (from: Point, to: Point, words: string, color?: string, width?: number): Shape => ({
+const note = ({ from, to, words, color, width }: { from: Point; to: Point; words: string; color?: string; width?: number }): Shape => ({
   ...base(color, width),
   kind: 'note',
   from,
@@ -26,20 +38,20 @@ const note = (from: Point, to: Point, words: string, color?: string, width?: num
 
 test('export paints the shapes and leaves the source alone', () => {
   const src = blank(20, 20);
-  const out = exportAnnotated(src, [two('box', p(2, 2), p(15, 15), RED, 4)]);
+  const out = exportAnnotated(src, [two({ kind: 'box', from: p(2, 2), to: p(15, 15), color: RED, width: 4 })]);
   assert.deepEqual(px(out, 2, 8), [255, 0, 0, 255]);
   assert.deepEqual(px(out, 8, 8), [0, 0, 0, 0]);
   assert.deepEqual(px(src, 2, 8), [0, 0, 0, 0]);
 });
 
 test('arrow and text draw something inside the bitmap', () => {
-  const out = exportAnnotated(blank(50, 40), [two('arrow', p(2, 2), p(40, 2)), text(p(2, 10), 'Hi')]);
+  const out = exportAnnotated(blank(50, 40), [two({ kind: 'arrow', from: p(2, 2), to: p(40, 2) }), text(p(2, 10), 'Hi')]);
   assert.ok(out.data.some((v, i) => i % 4 === 3 && v === 255));
   assert.deepEqual(px(out, 20, 2), [229, 50, 45, 255]);
 });
 
 test('scale shrinks positions and widths with the bitmap', () => {
-  const out = exportAnnotated(blank(100, 100), [two('box', p(20, 20), p(150, 150), RED, 8)], 0.5);
+  const out = exportAnnotated(blank(100, 100), [two({ kind: 'box', from: p(20, 20), to: p(150, 150), color: RED, width: 8 })], 0.5);
   assert.deepEqual(px(out, 10, 50), [255, 0, 0, 255]);
   assert.deepEqual(px(out, 50, 50), [0, 0, 0, 0]);
   assert.deepEqual(px(out, 10, 90), [0, 0, 0, 0]);
@@ -48,8 +60,8 @@ test('scale shrinks positions and widths with the bitmap', () => {
 test('svg data has a path per shape and keeps the model units', () => {
   const shapes: Shape[] = [
     { ...base(), kind: 'pen', points: [p(1, 2), p(3, 4)] },
-    two('box', p(0, 0), p(10, 5)),
-    two('arrow', p(0, 0), p(100, 0)),
+    two({ kind: 'box', from: p(0, 0), to: p(10, 5) }),
+    two({ kind: 'arrow', from: p(0, 0), to: p(100, 0) }),
     text(p(5, 6), 'hi'),
   ];
   const svg = shapesToSvg(shapes, 640, 480);
@@ -71,7 +83,7 @@ test('a stroke of a billion pixels is drawn only where it is visible, and fast',
 });
 
 test('a circle is drawn as an outline inside its box: the rim is painted, the middle and the corner are not', () => {
-  const circle = two('ellipse', p(10, 10), p(90, 90), RED, 4);
+  const circle = two({ kind: 'ellipse', from: p(10, 10), to: p(90, 90), color: RED, width: 4 });
   const out = exportAnnotated(blank(100, 100), [circle]);
   assert.deepEqual(px(out, 10, 50), [255, 0, 0, 255]);
   assert.deepEqual(px(out, 50, 10), [255, 0, 0, 255]);
@@ -82,13 +94,17 @@ test('a circle is drawn as an outline inside its box: the rim is painted, the mi
 });
 
 test('a note draws its number in the preview, counted among the notes only', () => {
-  const shapes = [text(p(0, 0), 'hi'), note(p(10, 10), p(10, 10), 'a'), note(p(50, 50), p(90, 80), 'b')];
+  const shapes = [
+    text(p(0, 0), 'hi'),
+    note({ from: p(10, 10), to: p(10, 10), words: 'a' }),
+    note({ from: p(50, 50), to: p(90, 80), words: 'b' }),
+  ];
   const numbers = shapesToSvg(shapes, 100, 100).elements.flatMap((e) => (e.type === 'text' && e.text !== 'HI' ? [e.text] : []));
   assert.deepEqual(numbers, ['1', '2']);
 });
 
 test('export outlines a region note and leaves its inside alone', () => {
-  const out = exportAnnotated(blank(80, 80), [note(p(10, 10), p(60, 60), 'here', RED, 2)]);
+  const out = exportAnnotated(blank(80, 80), [note({ from: p(10, 10), to: p(60, 60), words: 'here', color: RED, width: 2 })]);
   assert.deepEqual(px(out, 10, 30), [255, 0, 0, 255]);
   assert.deepEqual(px(out, 40, 40), [0, 0, 0, 0]);
 });

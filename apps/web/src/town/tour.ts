@@ -8,7 +8,17 @@ export const DEMO = 'tour:demo';
 /** The key of the office shown while the founder picks a kind of team. */
 export const PREVIEW = 'tour:preview';
 
-const person = (key: string, activity: Activity, doing: string | null, queue = 0): Person => ({
+const person = ({
+  key,
+  activity,
+  doing,
+  queue = 0,
+}: {
+  key: string;
+  activity: Activity;
+  doing: string | null;
+  queue?: number;
+}): Person => ({
   key: `${DEMO}:${key}`,
   name: key,
   activity,
@@ -18,14 +28,14 @@ const person = (key: string, activity: Activity, doing: string | null, queue = 0
   motion: motionOf(activity, doing),
 });
 
-const lead = person('lead', 'working', 'Edit plan.md', 2);
+const lead = person({ key: 'lead', activity: 'working', doing: 'Edit plan.md', queue: 2 });
 const people = [
   lead,
-  person('builder', 'working', 'Bash pnpm test', 1),
-  person('writer', 'you', null),
-  person('checker', 'working', 'Read app.tsx'),
-  person('scout', 'resting', null),
-  person('tester', 'resting', null),
+  person({ key: 'builder', activity: 'working', doing: 'Bash pnpm test', queue: 1 }),
+  person({ key: 'writer', activity: 'you', doing: null }),
+  person({ key: 'checker', activity: 'working', doing: 'Read app.tsx' }),
+  person({ key: 'scout', activity: 'resting', doing: null }),
+  person({ key: 'tester', activity: 'resting', doing: null }),
 ];
 
 export const DEMO_HOUSE: House = {

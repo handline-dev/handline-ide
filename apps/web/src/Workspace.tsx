@@ -57,7 +57,10 @@ function dropTo(e: DragEvent, to: Target, { root, agent, dispatch, nameOf }: Con
 /** Opens `opens` from pane `from`, where `how` asks (whereTo). Something already open is brought up where it is, not opened twice.
  * An agent's kind asked for bare (the chat's Agent terminal button) is opened naming the agent it was asked from: a tab that named
  * none would draw with whichever agent the focused tab shows, and once it is the focused tab itself, with none, and go blank. */
-export function openFrom({ root, agent, dispatch, nameOf, focus }: Context, from: string, bare: string, how: How = 'here', id?: string) {
+export function openFrom(
+  { root, agent, dispatch, nameOf, focus }: Context,
+  { from, bare, how = 'here', id }: { from: string; bare: string; how?: How; id?: string },
+) {
   const opens = carryIn(bare, agent);
   const title = labelOf(opens, nameOf);
   // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
@@ -162,7 +165,7 @@ function PaneView({
   // With no agent on screen an agent's kind asks which agent.
   const agents = useAgents().data?.agents;
   const agentChoices = agents?.map((a) => ({ key: a.key, label: nameOf(a.key) }));
-  const menu = newTabKinds(choices, who, nameOf, agentChoices);
+  const menu = newTabKinds({ kinds: choices, who, nameOf, agents: agentChoices });
   // A tab, or a thing to open, dropped among the tabs or on the pane (its middle, or an edge to split there).
   const onBar = useDropTarget({
     accepts: isTabDrag,
@@ -219,7 +222,11 @@ function PaneView({
             onCloseTabs={close}
             newTabKinds={menu}
             onAdd={(kind, how, of) =>
-              pick(kind, (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, pane.id, opens, how), of ?? who)
+              pick(
+                kind,
+                (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how }),
+                of ?? who,
+              )
             }
             onTabDragStart={(tab, tabs, e) => startTabDrag(e, { move: { pane: pane.id, tab, tabs } })}
           />
@@ -243,7 +250,9 @@ function PaneView({
             tab={current}
             cluster={there}
             who={who}
-            onOpen={(opens, how, id) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, pane.id, opens, how, id)}
+            onOpen={(opens, how, id) =>
+              openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how, id })
+            }
             onChoose={(opens, title) => current && dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title })}
           />
         </PaneFocused.Provider>
@@ -369,7 +378,9 @@ export function Workspace({
   const agentKey = agent && spaceOf(workspaceCluster, agent);
   useEffect(() => {
     if (!quiet && !grip)
-      setShownWorkspace((opens, how, id) => openFrom({ root, agent: agentKey, dispatch, nameOf, focus: onFocus }, focus, opens, how, id));
+      setShownWorkspace((opens, how, id) =>
+        openFrom({ root, agent: agentKey, dispatch, nameOf, focus: onFocus }, { from: focus, bare: opens, how, id }),
+      );
   });
   return (
     <div {...{ [DROP_AREA]: '' }} className="flex min-h-0 min-w-0 flex-1">

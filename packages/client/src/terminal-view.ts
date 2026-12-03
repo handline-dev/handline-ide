@@ -98,7 +98,17 @@ export class TerminalView {
     this.seq = n.seq;
     this.emit();
   }
-  prependHistory(first: number, lines: string[], more: boolean, spans: (Spans | undefined)[] = []): void {
+  prependHistory({
+    first,
+    lines,
+    more,
+    spans = [],
+  }: {
+    first: number;
+    lines: string[];
+    more: boolean;
+    spans?: (Spans | undefined)[];
+  }): void {
     this.history = [...lines, ...this.history];
     this.historySpans = [...lines.map((_, i) => spans[i]), ...this.historySpans];
     this.historyFirst = first;

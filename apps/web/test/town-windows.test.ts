@@ -209,34 +209,34 @@ describe('a tab bar holding something', () => {
 
 describe('an undocked window keeps clear', () => {
   it('stands where it is let go when that is free, else beside the window it would cover, never past the span', () => {
-    expect(clearLeft(100, 200, [], 16, 1000)).toBe(100);
-    expect(clearLeft(-50, 200, [], 16, 1000)).toBe(16);
-    expect(clearLeft(900, 200, [], 16, 1000)).toBe(800);
+    expect(clearLeft({ want: 100, width: 200, taken: [], lo: 16, hi: 1000 })).toBe(100);
+    expect(clearLeft({ want: -50, width: 200, taken: [], lo: 16, hi: 1000 })).toBe(16);
+    expect(clearLeft({ want: 900, width: 200, taken: [], lo: 16, hi: 1000 })).toBe(800);
     // Let go over another window: to its nearer side, GAP apart.
-    expect(clearLeft(350, 200, [[400, 600]], 16, 1000)).toBe(400 - GAP - 200);
-    expect(clearLeft(550, 200, [[400, 600]], 16, 1000)).toBe(600 + GAP);
+    expect(clearLeft({ want: 350, width: 200, taken: [[400, 600]], lo: 16, hi: 1000 })).toBe(400 - GAP - 200);
+    expect(clearLeft({ want: 550, width: 200, taken: [[400, 600]], lo: 16, hi: 1000 })).toBe(600 + GAP);
     // No room on the near side: the far one.
-    expect(clearLeft(200, 200, [[100, 300]], 16, 1000)).toBe(300 + GAP);
+    expect(clearLeft({ want: 200, width: 200, taken: [[100, 300]], lo: 16, hi: 1000 })).toBe(300 + GAP);
     // No room anywhere: where it was let go, inside the span.
-    expect(clearLeft(1200, 200, [[16, 1000]], 16, 1000)).toBe(800);
+    expect(clearLeft({ want: 1200, width: 200, taken: [[16, 1000]], lo: 16, hi: 1000 })).toBe(800);
   });
 
   it('grows each way only up to the next window or the span', () => {
-    expect(reachOf(400, 600, [], 16, 1000)).toEqual([16, 1000]);
+    expect(reachOf({ left: 400, right: 600, taken: [], lo: 16, hi: 1000 })).toEqual([16, 1000]);
     expect(
-      reachOf(
-        400,
-        600,
-        [
+      reachOf({
+        left: 400,
+        right: 600,
+        taken: [
           [100, 300],
           [700, 900],
         ],
-        16,
-        1000,
-      ),
+        lo: 16,
+        hi: 1000,
+      }),
     ).toEqual([300 + GAP, 700 - GAP]);
     // Already touching one: it does not shrink.
-    expect(reachOf(400, 600, [[100, 395]], 16, 1000)).toEqual([400, 1000]);
+    expect(reachOf({ left: 400, right: 600, taken: [[100, 395]], lo: 16, hi: 1000 })).toEqual([400, 1000]);
   });
 });
 
@@ -246,14 +246,14 @@ describe('the span a float stands in', () => {
       { id: 'a', x: 0.9, w: 400 },
       { id: 'b', x: 0.1, w: 3000 },
     ];
-    const b = boundsIn(1000, { left: 0.2, right: 0 }, floats, 'c');
+    const b = boundsIn({ width: 1000, docks: { left: 0.2, right: 0 }, floats, except: 'c' });
     expect([b.lo, b.hi]).toEqual([200 + GAP, 1000 - GAP]);
     // Past the right end: drawn against it. Wider than the span: as wide as the span, from its start.
     expect(b.taken).toEqual([
       [1000 - GAP - 400, 1000 - GAP],
       [200 + GAP, 1000 - GAP],
     ]);
-    expect(boundsIn(1000, { left: 0, right: 0 }, floats, 'b').taken).toHaveLength(1);
+    expect(boundsIn({ width: 1000, docks: { left: 0, right: 0 }, floats, except: 'b' }).taken).toHaveLength(1);
   });
 });
 

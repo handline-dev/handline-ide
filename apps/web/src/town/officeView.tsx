@@ -157,7 +157,7 @@ export function Picture({
     view?.show(source, shadows, SHADOW);
     view?.lit(lit ?? null);
   }, [view, source, shadows, drawnAt, lit]);
-  useLayoutEffect(() => view?.draw(scale, ratio, lean, pad), [view, source, shadows, drawnAt, lit, scale, ratio, lean, pad]);
+  useLayoutEffect(() => view?.draw({ scale, ratio, lean, pad }), [view, source, shadows, drawnAt, lit, scale, ratio, lean, pad]);
   useScreens(view, lit);
   // Where the pointer is on the canvas, unleant, then back through the lean drawn into it to the picture's pixel.
   const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {

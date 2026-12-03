@@ -48,21 +48,34 @@ const opts = { me: 'p1', here: null, paused: false, now };
 
 describe('deviceRows', () => {
   it("puts the master's own Mac first, on Run, Pause while the daemon is paused, and marks it here when the app is no paired device", () => {
-    const [m] = deviceRows([], [master], [{ key: 'ui', node: 'n-master' }], opts);
+    const [m] = deviceRows({ devices: [], nodes: [master], agents: [{ key: 'ui', node: 'n-master' }], opts });
     expect(m).toMatchObject({ id: 'n-master', master: true, here: true, mine: true, mode: 'run', state: 'running', agents: ['ui'] });
-    expect(deviceRows([], [master], [], { ...opts, paused: true })[0]).toMatchObject({ mode: 'pause', state: 'paused' });
+    expect(deviceRows({ devices: [], nodes: [master], agents: [], opts: { ...opts, paused: true } })[0]).toMatchObject({
+      mode: 'pause',
+      state: 'paused',
+    });
   });
 
   it("joins a Mac's device to its node: its mode, online, agents and what it lacks", () => {
     const studio = dev('d-studio', { kind: 'mac', lending: 'run' });
     const lacks = [{ agent: 'ui', why: 'its project is not there' }];
-    const rows = deviceRows([studio], [master, node('n-studio', { device: 'd-studio', lacks })], [{ key: 'core', node: 'n-studio' }], opts);
+    const rows = deviceRows({
+      devices: [studio],
+      nodes: [master, node('n-studio', { device: 'd-studio', lacks })],
+      agents: [{ key: 'core', node: 'n-studio' }],
+      opts,
+    });
     expect(rows[1]).toMatchObject({ id: 'd-studio', runner: true, mode: 'run', state: 'running', agents: ['core'], lacks });
   });
 
   it('tells offline, off, paused and starting apart, offline first', () => {
     const at = (lending: Device['lending'], n: Partial<Node> | null, o: Partial<Device> = {}) =>
-      deviceRows([dev('d', { kind: 'mac', lending, ...o })], n ? [node('n', { device: 'd', ...n })] : [], [], opts)[0]!.state;
+      deviceRows({
+        devices: [dev('d', { kind: 'mac', lending, ...o })],
+        nodes: n ? [node('n', { device: 'd', ...n })] : [],
+        agents: [],
+        opts,
+      })[0]!.state;
     expect(at('pause', { lending: 'pause' })).toBe('paused');
     expect(at('off', null)).toBe('off');
     expect(at('off', null, { connected: false })).toBe('offline');
@@ -71,7 +84,12 @@ describe('deviceRows', () => {
   });
 
   it('gives a phone or a browser no mode, and lets only its own person set a Mac', () => {
-    const rows = deviceRows([dev('phone', { kind: 'ios' }), dev('bob-mac', { kind: 'mac', person: 'p2', lending: 'off' })], [], [], opts);
+    const rows = deviceRows({
+      devices: [dev('phone', { kind: 'ios' }), dev('bob-mac', { kind: 'mac', person: 'p2', lending: 'off' })],
+      nodes: [],
+      agents: [],
+      opts,
+    });
     expect(rows.find((r) => r.id === 'phone')).toMatchObject({ runner: false, mode: null, state: 'connected' });
     expect(rows.find((r) => r.id === 'bob-mac')).toMatchObject({ runner: true, mine: false });
   });
@@ -80,16 +98,16 @@ describe('deviceRows', () => {
 describe('a Mac on another build', () => {
   const m = { ...master, version: 'new' };
   const row = (n: Partial<Node>, o: { me?: string; buildAuto?: boolean; person?: string } = {}) =>
-    deviceRows(
-      [dev('d', { kind: 'mac', lending: 'run', person: o.person ?? 'p1' })],
-      [m, node('n', { device: 'd', version: 'old', ...n })],
-      [],
-      {
+    deviceRows({
+      devices: [dev('d', { kind: 'mac', lending: 'run', person: o.person ?? 'p1' })],
+      nodes: [m, node('n', { device: 'd', version: 'old', ...n })],
+      agents: [],
+      opts: {
         ...opts,
         me: o.me ?? 'p1',
         buildAuto: o.buildAuto,
       },
-    ).find((r) => r.id === 'd')!;
+    }).find((r) => r.id === 'd')!;
   it("is behind while online on a version that is not the master's", () => {
     expect(row({}).behind).toBe(true);
     expect(row({ version: 'new' }).behind).toBe(false);

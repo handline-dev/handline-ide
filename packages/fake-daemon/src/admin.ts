@@ -84,7 +84,7 @@ export class FakeAdmin {
   paused: { since: Timestamp; until: null; machine: { id: string; name: string } } | null = null;
 
   /** `on` false is a daemon that does not serve stats, settings or standing answers: it lists none of their methods. */
-  constructor(now: () => Timestamp, on: boolean, host: PrefsHost, pairing: FakePairing) {
+  constructor({ now, on, host, pairing }: { now: () => Timestamp; on: boolean; host: PrefsHost; pairing: FakePairing }) {
     this.pairing = pairing;
     this.now = now;
     this.on = on;
@@ -292,19 +292,20 @@ export class FakeAdmin {
         const n = this.lent.get(String(p.device));
         if (!n) throw badRequest('no such device', 'device');
         const dev = this.devices.find((d) => d.id === p.device);
-        if (dev?.person !== OWNER) throw refused('person', 'only its own person updates it');
-        if (n.row.online === false) throw refused('build', 'it is offline');
-        if ((n.row.version ?? MASTER_VERSION) === MASTER_VERSION) throw refused('build', "it already runs the master's build");
+        if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only its own person updates it' });
+        if (n.row.online === false) throw refused({ gate: 'build', reason: 'it is offline' });
+        if ((n.row.version ?? MASTER_VERSION) === MASTER_VERSION)
+          throw refused({ gate: 'build', reason: "it already runs the master's build" });
         // The fake has it restart on the master's build at once.
         n.row = { ...n.row, version: MASTER_VERSION };
         return accepted('Updating.');
       }
       case 'device.make_master': {
         const n = this.lent.get(String(p.device));
-        if (!n) throw refused('kind', 'only a Mac or a server that joined can be made the master');
+        if (!n) throw refused({ gate: 'kind', reason: 'only a Mac or a server that joined can be made the master' });
         const dev = this.devices.find((d) => d.id === p.device);
-        if (dev?.person !== OWNER) throw refused('person', 'only the person whose device it is makes it the master');
-        if (n.row.online === false) throw refused('node', 'it is not linked to this master now');
+        if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only the person whose device it is makes it the master' });
+        if (n.row.online === false) throw refused({ gate: 'node', reason: 'it is not linked to this master now' });
         // The fake keeps its master: a move is the daemon's, tested in clustertest.
         return accepted('Taking over.');
       }

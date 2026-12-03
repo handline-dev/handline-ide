@@ -48,13 +48,13 @@ export function changesOf(was: ReadonlyMap<string, Seat>, now: ReadonlyMap<strin
 
 /** The turns of the walk from seat `from` to seat `to` (null: the door), starting where `from` is: up to standing, the floor's shortest
  *  way, down into the seat. A way the floor does not have is walked straight. */
-export function routeOf(floor: Floor, door: Door, from: Seat | null, to: Seat | null): Spot[] {
+export function routeOf({ floor, door, from, to }: { floor: Floor; door: Door; from: Seat | null; to: Seat | null }): Spot[] {
   const [a, b] = [from ?? { at: door.out, stand: door.inside }, to ?? { at: door.out, stand: door.inside }];
   // Out of and into a desk chair by its side nearer the other end.
   const up = nearer(a, b.at);
   const down = nearer(b, up);
   // Square by square, as the founder walks, between the squares' middles it gets up to and down from.
-  const way = [...(tilePath(floor, floor.cell, up, down)?.slice(1, -1) ?? []), down];
+  const way = [...(tilePath({ floor: floor, tile: floor.cell, from: up, to: down })?.slice(1, -1) ?? []), down];
   const turns = [a.at, up, ...way, b.at];
   return turns.filter((p, i) => i === 0 || p[0] !== turns[i - 1][0] || p[1] !== turns[i - 1][1]);
 }

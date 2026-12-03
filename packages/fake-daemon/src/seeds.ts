@@ -22,7 +22,19 @@ const ME = 'human';
 
 type Seed = (d: FakeDaemon) => void;
 
-const stall = (d: FakeDaemon, kind: 'start_failed' | 'no_session' | 'trust', title: string, text: string, detail?: string) => {
+const stall = ({
+  d,
+  kind,
+  title,
+  text,
+  detail,
+}: {
+  d: FakeDaemon;
+  kind: 'start_failed' | 'no_session' | 'trust';
+  title: string;
+  text: string;
+  detail?: string;
+}) => {
   const s = d.sessions.get(ARCH)!;
   s.state = 'stalled';
   const since = new Date(Date.now() - 5 * 60_000).toISOString();
@@ -52,11 +64,11 @@ export const SEEDS: Record<string, Seed> = {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
     const [before, after] = [d.uploads.add('before.png', png), d.uploads.add('after.png', png)];
     d.tasks.seed({ id: 9301, from: ARCH, to: ME, title: 'Review: wider margin on the board', state: 'doing', tags: ['review'] });
-    d.tasks.comment(
-      { task: 9301, text: `Margin widened.\n![before](attachment:${before.id})\n![after](attachment:${after.id})` },
-      'add',
-      ARCH,
-    );
+    d.tasks.comment({
+      p: { task: 9301, text: `Margin widened.\n![before](attachment:${before.id})\n![after](attachment:${after.id})` },
+      op: 'add',
+      person: ARCH,
+    });
     d.inbox.add({ kind: 'decision', agent: ARCH, title: 'Review: wider margin on the board', body: 'Is this right?', task: 9301 });
   },
 
@@ -66,7 +78,11 @@ export const SEEDS: Record<string, Seed> = {
     const ids = [1, 2, 3, 4, 5].map((i) => d.uploads.add(`shot-${i}.png`, png).id);
     const ref = (i: number) => `![shot ${i + 1}](attachment:${ids[i]})`;
     d.tasks.seed({ id: 9302, from: ARCH, to: ME, title: 'Five screenshots of the board', state: 'doing' });
-    d.tasks.comment({ task: 9302, text: `Here they are.\n${ref(0)} ${ref(1)}\n\n${ref(2)}\n\n${ref(3)}\n${ref(4)}` }, 'add', ARCH);
+    d.tasks.comment({
+      p: { task: 9302, text: `Here they are.\n${ref(0)} ${ref(1)}\n\n${ref(2)}\n\n${ref(3)}\n${ref(4)}` },
+      op: 'add',
+      person: ARCH,
+    });
   },
 
   /** An open task given to the person, with its card in the architect's chat: the card then offers Open and Done. */
@@ -257,13 +273,13 @@ export const SEEDS: Record<string, Seed> = {
 
   /** The architect stalled by the daemon: start_failed (long reason), no_session, trust. */
   'stall-start': (d) => {
-    stall(
+    stall({
       d,
-      'start_failed',
-      "Won't start",
-      'Could not start: its machine (MacBook Air) is offline.',
-      'launch on runner macbook-air: dial tcp 10.0.0.12:7420: connect: host is down',
-    );
+      kind: 'start_failed',
+      title: "Won't start",
+      text: 'Could not start: its machine (MacBook Air) is offline.',
+      detail: 'launch on runner macbook-air: dial tcp 10.0.0.12:7420: connect: host is down',
+    });
     stallNotice(d, ARCH);
   },
   /** stall-wake whose Wake it is held unanswered: the button's running state stays to be seen. */
@@ -272,20 +288,20 @@ export const SEEDS: Record<string, Seed> = {
     d.knobs.hold('agent.unstall');
   },
   'stall-wake': (d) =>
-    stall(
+    stall({
       d,
-      'no_session',
-      "Woke but didn't start",
-      'Could not start: no session came up after 3 wakes.',
-      'terminal %91 exited before claude printed its prompt',
-    ),
+      kind: 'no_session',
+      title: "Woke but didn't start",
+      text: 'Could not start: no session came up after 3 wakes.',
+      detail: 'terminal %91 exited before claude printed its prompt',
+    }),
   'stall-trust': (d) =>
-    stall(
+    stall({
       d,
-      'trust',
-      'Waiting for folder trust',
-      'Claude Code is asking whether to trust the files in /Users/ron/work/app. Only you can answer it, in the terminal.',
-    ),
+      kind: 'trust',
+      title: 'Waiting for folder trust',
+      text: 'Claude Code is asking whether to trust the files in /Users/ron/work/app. Only you can answer it, in the terminal.',
+    }),
 
   /** The architect waits on another task (status reason task): its chat shows the blocked-by card with the task as a link. */
   'agent-blocked': (d) => {

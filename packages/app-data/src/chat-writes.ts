@@ -11,16 +11,25 @@ import type { Patch } from '#src/write-spec.ts';
 
 const allChats = (d: string) => [qk.resource(d, 'chat.messages')];
 
-export function waitingMessage(
-  me: string,
-  agent: string,
-  body: string,
-  now: string,
-  parent: number | null = null,
-  attachments: string[] = [],
-  parentItem: ChatMessage['parent_item'] = null,
-  quote?: string,
-): ChatMessage {
+export function waitingMessage({
+  me,
+  agent,
+  body,
+  now,
+  parent = null,
+  attachments = [],
+  parentItem = null,
+  quote,
+}: {
+  me: string;
+  agent: string;
+  body: string;
+  now: string;
+  parent?: number | null;
+  attachments?: string[];
+  parentItem?: ChatMessage['parent_item'];
+  quote?: string;
+}): ChatMessage {
   return {
     id: provisionalId(),
     at: now,
@@ -43,7 +52,8 @@ export function waitingMessage(
   };
 }
 
-const editAll = (c: Ctx, f: (d: Pages<MsgPage>) => Pages<MsgPage>) => edit<Pages<MsgPage>>(c.qc, qk.resource(c.d, 'chat.messages'), f);
+const editAll = (c: Ctx, f: (d: Pages<MsgPage>) => Pages<MsgPage>) =>
+  edit<Pages<MsgPage>>({ qc: c.qc, key: qk.resource(c.d, 'chat.messages'), fn: f });
 
 /** The row a send shows is told apart from the daemon's by its negative id; keyed by the send's own text and agent. */
 const sendParams = (p: never) =>
@@ -82,21 +92,23 @@ export const chatWrites: Record<string, Patch> = {
       const { agent, body, parent, parent_item, quote, attachments, delivery, task, request_id } = sendParams(p);
       // The quote is the reply's first 300 code points, as the daemon cuts it, read from the transcript the person replied in.
       const text = parent_item == null ? undefined : quoted(c, agent, parent_item);
-      const row = waitingMessage(
-        c.me,
+      const row = waitingMessage({
+        me: c.me,
         agent,
         body,
-        c.now,
-        parent ?? null,
+        now: c.now,
+        parent: parent ?? null,
         attachments,
-        text == null ? null : { id: parent_item!, text: [...text].slice(0, 300).join('') },
+        parentItem: text == null ? null : { id: parent_item!, text: [...text].slice(0, 300).join('') },
         quote,
-      );
-      if (request_id) rememberOperation(row.id, request_id, delivery, task);
+      });
+      if (request_id) rememberOperation({ row: row.id, op: request_id, delivery, task });
       // Only the chat of the agent it is said to: another agent's chat must not show it.
-      edit<Pages<MsgPage>>(c.qc, qk.chatMessages(c.d, agent), (d) =>
-        mapPages(d, (page, i) => (i === 0 ? { ...page, messages: [row, ...page.messages] } : page)),
-      );
+      edit<Pages<MsgPage>>({
+        qc: c.qc,
+        key: qk.chatMessages(c.d, agent),
+        fn: (d) => mapPages(d, (page, i) => (i === 0 ? { ...page, messages: [row, ...page.messages] } : page)),
+      });
     },
     // The row stays, said to have failed, with the daemon's sentence; Retry and Discard act on it.
     fail: (c, p, e) => {

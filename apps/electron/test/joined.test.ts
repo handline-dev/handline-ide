@@ -57,7 +57,7 @@ test('the master found is the highest that answers, asked with the device token 
   );
   const j = joinedOf(user, home)!;
   let asked: unknown[] = [];
-  const m = await findMaster(j, async (urls, _open, token, client, floor) => {
+  const m = await findMaster(j, async ({ urls, token, client, floor }) => {
     asked = [urls, token, client, floor];
     return { url: 'wss://203.0.113.5:7443/rpc', master: { node: 'm2', number: 3 } };
   });

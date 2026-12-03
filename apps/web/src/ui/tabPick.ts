@@ -5,7 +5,19 @@ export type Mods = { add: boolean; range: boolean };
 export const noPick: Pick = { picked: [], anchor: null };
 
 /** The pick after a click on `id`, with `ids` the bar's tabs in order and `active` the one shown; `show` says to bring `id` up. */
-export function clickPick(p: Pick, ids: string[], active: string | null, id: string, m: Mods): Pick & { show: boolean } {
+export function clickPick({
+  p,
+  ids,
+  active,
+  id,
+  m,
+}: {
+  p: Pick;
+  ids: string[];
+  active: string | null;
+  id: string;
+  m: Mods;
+}): Pick & { show: boolean } {
   if (m.range) {
     const from = ids.indexOf(p.anchor ?? active ?? id);
     const to = ids.indexOf(id);

@@ -58,7 +58,7 @@ export function UsedPlot({
           />
         ))}
         <path
-          d={usedPath(samples, from, to, W, H)}
+          d={usedPath({ points: samples, from, to, w: W, h: H })}
           fill="none"
           stroke="currentColor"
           strokeWidth="1.5"
@@ -100,7 +100,7 @@ function History({
       samples={five ? mine.five_trace : mine.week_trace}
       from={from}
       to={to}
-      marks={resetMarks(mine.resets, five ? '5h' : '7d', from, to)}
+      marks={resetMarks({ resets: mine.resets, window: five ? '5h' : '7d', from, to })}
     />
   );
 }

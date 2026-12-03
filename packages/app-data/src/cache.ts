@@ -32,17 +32,17 @@ export const inRead = (data: unknown, cursor: number | undefined): boolean => {
  * Edits every cached entry under `key` that has data; an entry nobody has read yet is left for its first read. An entry whose read
  * already answered at or past the event's `cursor` is left as it is.
  */
-export function edit<T>(qc: QueryClient, key: Key, fn: (data: T) => T, cursor?: number): void {
+export function edit<T>({ qc, key, fn, cursor }: { qc: QueryClient; key: Key; fn: (data: T) => T; cursor?: number }): void {
   qc.setQueriesData<T>({ queryKey: key }, (data) => (data === undefined || inRead(data, cursor) ? data : fn(data)));
 }
 
 /** Sets an entry to what an event says, unless a read of it already answered at or past the event's `cursor`. */
-export function put<T>(qc: QueryClient, key: Key, value: T, cursor: number | undefined): void {
+export function put<T>({ qc, key, value, cursor }: { qc: QueryClient; key: Key; value: T; cursor: number | undefined }): void {
   if (!inRead(qc.getQueryData(key), cursor)) qc.setQueryData<T>(key, value);
 }
 
 /** `list` with `item` in place of the entry `same` finds, or added at the end (or the start). */
-export function upsert<T>(list: T[], item: T, same: (x: T) => boolean, at: 'end' | 'start' = 'end'): T[] {
+export function upsert<T>({ list, item, same, at = 'end' }: { list: T[]; item: T; same: (x: T) => boolean; at?: 'end' | 'start' }): T[] {
   return list.some(same) ? list.map((x) => (same(x) ? item : x)) : at === 'end' ? [...list, item] : [item, ...list];
 }
 

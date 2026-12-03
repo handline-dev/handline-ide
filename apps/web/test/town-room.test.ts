@@ -13,7 +13,7 @@ const desks = (r: Room) => r.blocks.filter((b) => b.tag && b.part?.startsWith('d
 
 describe("roomOf (the HQ's)", () => {
   it("puts the door in the front wall, the founder's desk ahead of it, and the sofas behind a low wall, both rooms open to the left by a doorway", () => {
-    const r = roomOf(house([person('a', 'working'), person('b', 'resting'), person('c', 'working')]), 2);
+    const r = roomOf({ house: house([person('a', 'working'), person('b', 'resting'), person('c', 'working')]), cols: 2 });
     const door = r.blocks.find((b) => b.kind === 'door')!;
     // The founder comes up from below: the door stands in the front wall, the walk in starts just inside it.
     expect(door.to[2]).toBeGreaterThan(r.d - WALL_T);
@@ -45,7 +45,7 @@ describe("roomOf (the HQ's)", () => {
     const half = (room: Room) => (room.d - FRONT) / 2;
     const mid = (b: Block) => (b.from[2] + b.to[2]) / 2;
     expect(mid(wall)).toBeGreaterThan(half(r) - SQUARE / 2);
-    const deep = roomOf(house([person('a', 'working'), person('b', 'resting')]), 2, { w: 0, d: 9 });
+    const deep = roomOf({ house: house([person('a', 'working'), person('b', 'resting')]), cols: 2, fit: { w: 0, d: 9 } });
     expect(Math.abs(mid(deep.blocks.find((b) => inner(deep)(b) && b.kind === 'wall')!) - half(deep))).toBeLessThanOrEqual(SQUARE / 2);
     for (const s of r.blocks.filter((b) => b.part?.startsWith('sofa:'))) {
       expect(s.from[0]).toBeGreaterThan(wall.from[0]);
@@ -71,7 +71,7 @@ describe("roomOf (the HQ's)", () => {
 
   it("stands the HQ's pinned agents together, whatever they are doing, with no desks but the founder's", () => {
     const h = house([person('a', 'working'), person('b', 'resting'), person('c', 'waking'), person('d', 'asleep')]);
-    const r = roomOf(h, 2);
+    const r = roomOf({ house: h, cols: 2 });
     expect(r.places.map((p) => [p.person.key, p.how])).toEqual(['a', 'b', 'c', 'd'].map((k) => [k, 'door']));
     expect(desks(r)).toEqual(['desk:you']);
   });

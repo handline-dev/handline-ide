@@ -8,7 +8,7 @@ import { ipcMain, type App, type WebContents } from 'electron';
 /** The owner's machines and the joined clusters' masters have self-signed certificates: the app window trusts each by the fingerprint
  * node.status or the join handed over, and no other. */
 export function trustFingerprints(app: Pick<App, 'on'>, doors: Doors, window: () => WebContents | undefined): Doors {
-  app.on('certificate-error', (e, wc, url, _err, cert, trust) => {
+  app.on('certificate-error', (...[e, wc, url, , cert, trust]) => {
     e.preventDefault();
     const got = Buffer.from(cert.fingerprint.replace(/^sha256\//, ''), 'base64').toString('hex');
     trust(wc === window() && doors.trusts(new URL(url).host, got));

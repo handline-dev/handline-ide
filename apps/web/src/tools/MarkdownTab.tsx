@@ -84,7 +84,7 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
   const [shared] = useState<SharedSource>(() => ({
     kind: 'shared',
     open: () => calls.open(target.current),
-    push: (doc, version, updates) => calls.push(target.current, doc, version, updates),
+    push: (doc, version, updates) => calls.push(target.current, { doc, version, updates }),
     pull: (doc, version) => calls.pull(target.current, doc, version),
     close: () => calls.close(target.current),
     listen: (f) =>
