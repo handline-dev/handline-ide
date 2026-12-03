@@ -146,7 +146,9 @@ function chatOf(msgs: Paged<MsgPage>, tr: Paged<TrPage>, served: boolean, holdPl
 export function useChat(agent: string): Chat {
   const { holdPlace, served, on, store, daemon } = useChatBase(agent);
   const [mq, tq] = chatQueries(store, daemon, agent);
-  return chatOf(useInfiniteQuery({ ...mq, enabled: on }), useInfiniteQuery({ ...tq, enabled: on }), served, holdPlace);
+  const messages = useInfiniteQuery({ ...mq, enabled: on });
+const transcript = useInfiniteQuery({ ...tq, enabled: on });
+return chatOf(messages, transcript, served, holdPlace);
 }
 
 /** useChat for a React Suspense boundary: it suspends until the first page of both the messages and the transcript is read, both
@@ -159,7 +161,9 @@ export function useChatSuspense(agent: string): Chat {
   // Both reads start before either suspends, so the second does not wait for the first.
   usePrefetchInfiniteQuery(mq);
   usePrefetchInfiniteQuery(tq);
-  return chatOf(useSuspenseInfiniteQuery(mq), useSuspenseInfiniteQuery(tq), served, holdPlace);
+  const messages = useSuspenseInfiniteQuery(mq);
+const transcript = useSuspenseInfiniteQuery(tq);
+return chatOf(messages, transcript, served, holdPlace);
 }
 
 /** Whether a chat can be read now: the daemon serves it and is connected. */

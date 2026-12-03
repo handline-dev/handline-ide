@@ -81,7 +81,9 @@ export function Inside({
   const density = demo ? (shown ?? 'wide') : chosen;
   const [layout, reroll] = useLayout(house.key, density === 'roomy' && hasMeeting(house.people.length));
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
-  const office = useOffice(useSteady(house), useToDesks(crowd), density, layout);
+  const steady = useSteady(house);
+  const desks = useToDesks(crowd);
+  const office = useOffice(steady, desks, density, layout);
   // The camera stands across from the founder: drawn from the place nearest it, the one by the door before the founder is in.
   const [stop, setStop] = useState<number | null>(null);
   const drawn = useSyncExternalStore(office.subscribe, () => office.shown(stop ?? office.start));

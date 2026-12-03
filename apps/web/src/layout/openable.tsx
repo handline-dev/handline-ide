@@ -35,7 +35,8 @@ function useGo(opens: string | null, { onOpen, focus, here }: Options) {
 
 /** Opens `opens` in a new tab, for a button that does only that (a Requests row's new-tab icon). */
 export function useNewTab(opens: string | null, options: Options = {}) {
-  const go = useGo(useOpensHere(opens), options);
+  const here = useOpensHere(opens);
+  const go = useGo(here, options);
   return () => go('tab');
 }
 

@@ -83,7 +83,8 @@ function Overview({ ws }: { ws: string }) {
   const needs = (useRead('requests.pending', {}).data?.answer ?? [])
     .filter((p: PendingRequest) => p.agent && keys.has(p.agent))
     .sort((a, b) => a.last_at.localeCompare(b.last_at));
-  const n = numbersOf(agents, open, closed, stats, needs, useNow());
+  const now = useNow();
+  const n = numbersOf(agents, open, closed, stats, needs, now);
   return (
     <div className="flex flex-col gap-6">
       <section>

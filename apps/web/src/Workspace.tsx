@@ -404,5 +404,6 @@ function joinedLabel(opens: string | undefined) {
   };
 }
 function JoinedTitle({ opens }: { opens: string }) {
-  return <>{labelOf(opens, useNameOf())}</>;
+  const nameOf = useNameOf();
+  return <>{labelOf(opens, nameOf)}</>;
 }

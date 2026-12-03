@@ -239,7 +239,8 @@ export const SpaceCluster = createContext('');
 export function useOpensHere<T extends string | null>(opens: T): T {
   // Always, whatever workspace is on screen: that one follows the focused tab, so a tab left bare would read this Mac's board once it
   // has the focus itself.
-  return opensIn(useCluster(), opens);
+  const cluster = useCluster();
+  return opensIn(cluster, opens);
 }
 /** `opens` read from `cluster` ('' this Mac): a joined one's carries `@<cluster>/`, once. */
 export const opensIn = <T extends string | null>(cluster: string, opens: T): T =>

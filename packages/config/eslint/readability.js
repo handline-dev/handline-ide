@@ -7,4 +7,8 @@ export const READABILITY = [
     selector: `${CALL} > Literal[raw=/^(true|false)$/]`,
     message: 'Name a boolean argument: pass an options object or a named const.',
   },
+  {
+    selector: 'CallExpression > CallExpression.arguments:matches([callee.name=/^use[A-Z]/], [callee.property.name=/^use[A-Z]/])',
+    message: 'Call a hook on its own line: put its result in a named const first.',
+  },
 ];

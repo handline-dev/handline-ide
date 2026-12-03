@@ -185,7 +185,8 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
   const calm = all.filter((a) => !needs.includes(a));
   const { pinned, rest } = joined ? { pinned: [], rest: calm } : splitPinned(calm, nav.pins);
   // A section per workspace. With none, one Agents section still holds New agent, the loading rows and a dropped pin.
-  const groups = byWorkspace(useDirectory(), rest);
+  const directory = useDirectory();
+  const groups = byWorkspace(directory, rest);
   const sections = groups.length || joined ? groups : [{ workspace: null, agents: [] }];
   const { filters, set } = useGroupFilters();
   return (

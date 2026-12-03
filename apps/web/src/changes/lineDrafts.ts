@@ -48,7 +48,8 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 
 /** The drafts of `place` (`task:<id>` or `agent:<name>`) on the cluster the view reads, kept per browser as a chat's draft is. */
 export function useLineDrafts(place: string): LineDrafts {
-  const name = draftsKey(useCluster(), place);
+  const cluster = useCluster();
+  const name = draftsKey(cluster, place);
   const list = useSyncExternalStore(subscribe, () => get(name));
   const each = (f: (c: LineComment) => LineComment) => set(name, get(name).map(f));
   return {

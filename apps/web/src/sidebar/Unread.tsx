@@ -63,7 +63,8 @@ export function UnreadRows({
 }) {
   const agents = useAgents().data?.agents ?? [];
   const nameOf = useNameOf();
-  const names = new Map(byWorkspace(useDirectory(), agents).flatMap((g) => g.agents.map((a) => [a.key, g.workspace?.name] as const)));
+  const directory = useDirectory();
+  const names = new Map(byWorkspace(directory, agents).flatMap((g) => g.agents.map((a) => [a.key, g.workspace?.name] as const)));
   // Every agent shown since the list opened, so reading one does not take its row away.
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set());
   const list = unreadAgents(agents, kept);

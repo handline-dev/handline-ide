@@ -17,7 +17,8 @@ const PARTLY = true;
  * and a repo path (apps/web/src/main.tsx:12) open in a tab: a click here. A stored mention (<@key>) reads as @name. */
 /** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to). */
 export function Markdown({ text, lead }: { text: string; lead?: ReactNode }) {
-  const tokens = marked.lexer(renderRefs(useDirectory(), text), { gfm: true, breaks: true });
+  const directory = useDirectory();
+  const tokens = marked.lexer(renderRefs(directory, text), { gfm: true, breaks: true });
   // In a chat line, every code fence is numbered in order (app-core commandOf), and each inline `! ` span from BANG_FROM: a command's
   // run is named by that number.
   const of = useContext(CommandsOf);
@@ -279,7 +280,8 @@ function linkOf(s: string): string | null {
 
 export function Linked({ text }: { text: string }) {
   const agentOf = useAgentByName();
-  const shown = renderRefs(useDirectory(), text);
+  const directory = useDirectory();
+  const shown = renderRefs(directory, text);
   // One span, so it is one item in a flex row.
   return (
     <span>

@@ -193,7 +193,8 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   // Opening the chat reads what the agent said: its newest message, and what it sent the Inbox about itself.
   useChatReadMarks(agent, chat, { focused: useContext(PaneFocused) });
   // Each task once, as a row where it first came up, changed in place by what comes later.
-  const lines = useChatRows(chat, agent, useTaskActivity(agent));
+  const activity = useTaskActivity(agent);
+  const lines = useChatRows(chat, agent, activity);
   const { entries, rows } = lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
   const heldOff = !!view?.held_on?.restart_here && view.held_on.silent_since !== null;
