@@ -264,6 +264,20 @@ body {
   animation: just-changed 2.4s ease-out;
 }
 
+/* A row joining a list: it opens from no height and fades in, so what is below moves down smoothly. */
+@keyframes grow-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+.grow-in {
+  display: grid;
+  grid-template-rows: 1fr;
+  overflow: hidden;
+  animation: grow-in 240ms ease-out;
+}
+
 /* In the desktop shell, which has no title bar: the top strips move the window, and what is clickable on them stays clickable,
    floating controls over a strip included (app-no-drag). */
 .app-drag {
@@ -331,5 +345,8 @@ body[data-layer='still'] .layer-drag {
   .screen-ring {
     animation: none;
     opacity: 0;
+  }
+  .grow-in {
+    animation: none;
   }
 }
