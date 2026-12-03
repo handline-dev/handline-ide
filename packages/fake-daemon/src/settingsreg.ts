@@ -1,6 +1,7 @@
-// The fake daemon's settings registry: settings.list at the cluster scope over a fixed set of rows, setting.set on them, and
-// spend.week; enough for the Agent defaults screen and Cmd-K.
+// The fake daemon's settings registry over a fixed set of rows, as the live one answers: settings.list at the cluster, an agent, a
+// workspace or a device, setting.set at each (Accepted), and spend.week; enough for the settings screens and Cmd-K.
 import type { Methods } from '@handline/contract';
+import { badRequest, invalidParams, refused } from '#src/errors.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
@@ -14,7 +15,7 @@ const item = (i: Partial<Item> & Pick<Item, 'key' | 'label' | 'group' | 'kind' |
 });
 
 const seed = (): Item[] => [
-  item({ key: 'model', label: 'Model', group: 'Cost', kind: 'text', value: 'opus', differ: ['a2', 'a3', 'a4'] }),
+  item({ key: 'model', label: 'Model', group: 'Cost', kind: 'text', value: 'opus' }),
   item({
     key: 'effort',
     label: 'Effort',
@@ -22,9 +23,8 @@ const seed = (): Item[] => [
     kind: 'choice',
     choices: ['low', 'medium', 'high', 'xhigh', 'max'],
     value: 'high',
-    differ: ['a1', 'a2', 'a3', 'a4', 'a5'],
   }),
-  item({ key: 'context_k', label: 'Context limit', group: 'Cost', kind: 'int', min: 1, value: 300, differ: ['a2', 'a3', 'a4'] }),
+  item({ key: 'context_k', label: 'Context limit', group: 'Cost', kind: 'int', min: 1, value: 300 }),
   item({
     key: 'review_flow',
     label: 'Founder reviews finished work',
@@ -52,12 +52,98 @@ const seed = (): Item[] => [
     choices: ['default', 'acceptEdits', 'auto', 'bypassPermissions'],
     value: 'default',
     widens: 'raise',
-    differ: ['a2'],
   }),
   item({ key: 'park_timeout_s', label: 'Idle close', group: 'Sessions', kind: 'int', min: 0, value: 600 }),
+  item({ key: 'undo_s', label: 'Undo', group: 'General', kind: 'int', scopes: ['cluster'], min: 0, max: 30, value: 5 }),
+  // a device's Mac app keeps it; the fake runs no Mac app, so it has no value and setting.set is refused
+  item({
+    key: 'update_channel',
+    label: 'Update channel',
+    group: 'General',
+    kind: 'choice',
+    scopes: ['device'],
+    choices: ['stable', 'nightly', 'canary'],
+    value: null,
+    default: null,
+  }),
 ];
 
-const kept = new WeakMap<object, Item[]>();
+type Scope = Item['scopes'][number];
+/** The cluster's rows, and each agent's and workspace's own values by `<scope>:<target>:<key>`. */
+type Kept = { rows: Item[]; own: Map<string, unknown> };
+const kept = new WeakMap<object, Kept>();
+
+/** The agents' own values the fake starts with, so the cluster rows have agents that differ. */
+const seedOwn = (): Map<string, unknown> =>
+  new Map<string, unknown>([
+    ...['a2', 'a3', 'a4'].map((a) => [`agent:${a}:model`, 'sonnet'] as const),
+    ...['a1', 'a2', 'a3', 'a4', 'a5'].map((a) => [`agent:${a}:effort`, 'medium'] as const),
+    ...['a2', 'a3', 'a4'].map((a) => [`agent:${a}:context_k`, 200] as const),
+    ['agent:a2:mode', 'auto'] as const,
+  ]);
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The scope and target a call names, as the live daemon reads agent, workspace and device; the cluster for none. */
+function scopeOf(p: Record<string, unknown>): { scope: Scope; target: string } {
+  const named = (['agent', 'workspace', 'device'] as const).filter((k) => p[k] !== undefined && p[k] !== null);
+  if (named.length > 1) throw badRequest('name one of agent, workspace and device', named[1]);
+  const scope = named[0];
+  if (!scope) return { scope: 'cluster', target: '' };
+  const target = p[scope];
+  if (typeof target !== 'string' || (scope !== 'device' && !target)) throw badRequest(`${scope} names one`, scope);
+  return { scope, target: scope === 'device' && !target ? 'local' : target };
+}
+
+/** A cluster row as it reads at scope and target: its own value there, else the cluster's, which is then its default; at the
+ * cluster, the agents (a rule: the workspaces) whose own value differs from it. */
+function at(k: Kept, r: Item, { scope, target }: { scope: Scope; target: string }): Item {
+  if (scope === 'device') return r;
+  if (scope === 'cluster') {
+    const below = r.scopes.find((x) => x === 'agent' || x === 'workspace');
+    if (!below) return r;
+    const differ = [...k.own]
+      .filter(([key, v]) => key.startsWith(`${below}:`) && key.endsWith(`:${r.key}`) && !same(v, r.value))
+      .map(([key]) => key.split(':')[1]);
+    return { ...r, differ };
+  }
+  const mine = `${scope}:${target}:${r.key}`;
+  const value = k.own.has(mine) ? k.own.get(mine) : r.value;
+  return { ...r, value, default: r.value, differs: !same(value, r.value), differ: undefined };
+}
+
+function kindOK(r: Item, v: unknown): boolean {
+  switch (r.kind) {
+    case 'bool':
+      return typeof v === 'boolean';
+    case 'int':
+      return Number.isInteger(v) && (v as number) >= (r.min ?? -Infinity) && (v as number) <= (r.max ?? Infinity);
+    case 'choice':
+      return typeof v === 'string' && !!r.choices?.includes(v);
+    case 'list':
+      return Array.isArray(v) && v.every((x) => typeof x === 'string');
+  }
+  return typeof v === 'string';
+}
+
+function set(k: Kept, p: Record<string, unknown>): string {
+  const r = k.rows.find((x) => x.key === p.key);
+  if (!r) throw badRequest(`"${String(p.key)}" is not a setting: settings.list names them`, 'key');
+  const { scope, target } = scopeOf(p);
+  if (!r.scopes.includes(scope)) throw badRequest(`${r.key} is kept at ${r.scopes.join(' and ')}, not at ${scope}`, scope);
+  const reset = p.reset === true;
+  if (reset && p.value !== undefined) throw badRequest('give value or reset, not both', 'value');
+  if (!reset && (p.value === undefined || p.value === null))
+    throw badRequest("value is the setting's new value; reset puts back its default", 'value');
+  if (!reset && !kindOK(r, p.value)) throw invalidParams(`${r.key} takes a ${r.kind} value`, 'value');
+  if (scope === 'device') throw refused({ gate: 'app', reason: 'no Mac app that reads updates is open on this machine' });
+  const at = k.rows.indexOf(r);
+  if (scope === 'cluster') {
+    k.rows[at] = reset ? { ...r, value: r.default, differs: false } : { ...r, value: p.value, differs: !same(p.value, r.default) };
+  } else if (reset) k.own.delete(`${scope}:${target}:${r.key}`);
+  else k.own.set(`${scope}:${target}:${r.key}`, p.value);
+  return reset ? `${r.key} back to its default` : `${r.key} set`;
+}
 
 function spend(since: number): Methods['spend.week']['result'] {
   return {
@@ -76,11 +162,10 @@ function spend(since: number): Methods['spend.week']['result'] {
 export function settingsRegCall(host: object, method: string, p: Record<string, unknown>): { value: unknown } | null {
   if (method === 'spend.week') return { value: spend(Math.floor(Date.now() / 1000) - 3 * 86400) };
   if (method !== 'settings.list' && method !== 'setting.set') return null;
-  const rows = kept.get(host) ?? seed();
-  kept.set(host, rows);
-  if (method === 'settings.list') return { value: { scope: 'cluster', target: '', settings: rows } };
-  const at = rows.findIndex((r) => r.key === p.key);
-  if (at >= 0)
-    rows[at] = p.reset ? { ...rows[at], value: rows[at].default, differs: false } : { ...rows[at], value: p.value, differs: true };
-  return { value: rows[at] ?? null };
+  const k = kept.get(host) ?? { rows: seed(), own: seedOwn() };
+  kept.set(host, k);
+  if (method === 'setting.set') return { value: { accepted: true, said: set(k, p) } };
+  const where = scopeOf(p);
+  const settings = k.rows.filter((r) => r.scopes.includes(where.scope)).map((r) => at(k, r, where));
+  return { value: { ...where, settings } };
 }
