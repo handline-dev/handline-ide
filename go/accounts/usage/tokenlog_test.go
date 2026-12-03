@@ -187,3 +187,31 @@ func TestIngestDropsTheReadPositionOfAFileThatIsGone(t *testing.T) {
 		t.Fatalf("a kept file still reads on from where it stopped: %d", n)
 	}
 }
+
+// An account move copies the conversation into the new account's folder: reading the copy files no response again, and a later line of
+// a response still streaming raises its counts under the account that filed it first.
+func TestACopiedTranscriptReadByASecondAccountFilesNothingNew(t *testing.T) {
+	e, q, dir := tokenEnv(t)
+	os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte(callLine+"\n"), 0o644)
+	if _, err := e.IngestTokens(q, "a", BytesPerTick); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(teamtest.AccountDir(t, e.Home, "b"), ".claude", "projects", "p")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	more := strings.Replace(callLine, `"output_tokens":6`, `"output_tokens":60`, 1)
+	os.WriteFile(filepath.Join(other, "s1.jsonl"), []byte(callLine+"\n"+more+"\n"), 0o644)
+	if n, err := e.IngestTokens(q, "b", BytesPerTick); err != nil || n != 2 {
+		t.Fatalf("%d %v", n, err)
+	}
+	var rows int
+	var acct string
+	var out int64
+	if err := q.QueryRow("SELECT COUNT(*), MIN(account), MAX(out) FROM token_calls").Scan(&rows, &acct, &out); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 || acct != "a" || out != 60 {
+		t.Fatalf("rows %d account %s out %d", rows, acct, out)
+	}
+}

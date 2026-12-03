@@ -133,7 +133,8 @@ func requestID(v any) string {
 }
 
 // saveCalls files the calls. One request is written as several lines while it streams, the later ones with more output: the row keeps
-// the largest of each. A call is charged to its session's agent and to the task that agent held when it was made (Owner.TaskAt), when
+// the largest of each. A response read again from another account's folder (an account move copies the conversation) keeps the account,
+// agent and task it was first filed with. A call is charged to its session's agent and to the task that agent held when it was made (Owner.TaskAt), when
 // it was made lately enough for that to be known; the first line that names an agent decides.
 func saveCalls(q db.Q, acct, node string, calls []Call, owners map[string]Owner, now int64) error {
 	for _, c := range calls {
@@ -143,7 +144,7 @@ func saveCalls(q db.Q, acct, node string, calls []Call, owners map[string]Owner,
 			task = tid
 		}
 		if _, err := q.Exec("INSERT INTO token_calls(account, session, req, ts, model, cwd, side, inp, cc, cr, out, thinking, cc1h, agent, task_id, node) "+
-			"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(account, session, req) DO UPDATE SET "+
+			"VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(session, req) DO UPDATE SET "+
 			"out=MAX(out, excluded.out), thinking=MAX(thinking, excluded.thinking), "+
 			"inp=MAX(inp, excluded.inp), cc=MAX(cc, excluded.cc), cr=MAX(cr, excluded.cr), cc1h=MAX(cc1h, excluded.cc1h), "+
 			"task_id=CASE WHEN agent = '' THEN excluded.task_id ELSE task_id END, agent=CASE WHEN agent = '' THEN excluded.agent ELSE agent END, "+
