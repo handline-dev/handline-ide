@@ -1,6 +1,17 @@
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Refs } from '#src/ui/refs.tsx';
-import { APP_LOCALE, clockTime, labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine, VERBS, type RoomRow } from '@handline/app-core';
+import {
+  APP_LOCALE,
+  clockTime,
+  labelSwitch,
+  moveSteps,
+  roomRows,
+  stepWaited,
+  switchWords,
+  waitLine,
+  VERBS,
+  type RoomRow,
+} from '@handline/app-core';
 import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Circle, Clock, TriangleAlert } from 'lucide-react';

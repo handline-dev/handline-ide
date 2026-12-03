@@ -1,13 +1,15 @@
 // The Tasks page's daily report: what finished today, what it cost, the costliest task, and what waits for the founder now.
 import { CircleCheck, CircleDollarSign, Hand, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { APP_LOCALE } from '@handline/app-core';
 import { useRead } from '@handline/app-data';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
 
-const dayWord = (day: string) => new Date(`${day} 12:00`).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+const dayWord = (day: string) =>
+  new Date(`${day} 12:00`).toLocaleDateString(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
 
 function Line({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (

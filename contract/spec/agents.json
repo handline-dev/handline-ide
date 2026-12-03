@@ -4251,6 +4251,10 @@
             "task": {
              "type": "integer"
             },
+            "title": {
+             "type": "string",
+             "description": "The task's title, so the record lists without reading each task."
+            },
             "ok_first": {
              "type": "boolean",
              "description": "The founder approved it at once, asking for nothing: his first verdict was OK, with no comment of his on the task between its first Ready and the OK, the result he approved not one that replaced what he was looking at, and no task opened after it to serve his comment on it."
@@ -4275,6 +4279,7 @@
            },
            "required": [
             "task",
+            "title",
             "ok_first",
             "miss",
             "at"

@@ -2,6 +2,7 @@ package taskwrites
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -128,7 +129,11 @@ func reviewGet(home string) func(*rpc.Conn, map[string]any) (any, error) {
 				if k.Miss != "" {
 					miss = k.Miss
 				}
-				looks = append(looks, map[string]any{"task": k.Task, "ok_first": k.OKFirst(), "miss": miss, "at": time.Unix(k.At, 0).UTC().Format(time.RFC3339)})
+				var title string // sent here so the app lists the looks without a task.get each
+				if err := q.QueryRow("SELECT title FROM tasks WHERE id = ?", k.Task).Scan(&title); err != nil && !errors.Is(err, sql.ErrNoRows) {
+					return nil, err
+				}
+				looks = append(looks, map[string]any{"task": k.Task, "title": title, "ok_first": k.OKFirst(), "miss": miss, "at": time.Unix(k.At, 0).UTC().Format(time.RFC3339)})
 			}
 			var next any
 			if yes, _ := db.LearnedEnough(l, rec); yes {

@@ -62,7 +62,7 @@ export class FakeTasks extends TaskReviews {
     const ladder = REVIEW_WORKS.flatMap((work) => {
       const r = this.reviews.get(agent)?.get(work);
       if (!r) return [];
-      const record = r.record.slice(-10);
+      const record = r.record.slice(-10).map((x) => ({ ...x, title: this.rows.find((t) => t.id === x.task)?.title ?? '' }));
       const down = REVIEW_LEVELS[REVIEW_LEVELS.indexOf(r.level) + 1] ?? null;
       const earned = work !== 'contract' && record.length === 10 && record.every((x) => x.ok_first);
       return [{ work, level: r.level, record, looks: r.record.length, suggested: earned ? down : null }];

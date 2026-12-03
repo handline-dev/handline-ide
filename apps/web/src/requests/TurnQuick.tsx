@@ -70,10 +70,16 @@ function ReviewOffer({ id, warning: w }: { id: string; warning: NonNullable<Pend
   const answer = { agent: w.agent, work: w.work, level: w.level };
   return (
     <>
-      <Button disabled={busy} onClick={() => dismiss.mutate({ id }, { onError: fail('put it off') })}>
+      <Button disabled={busy} busy={dismiss.isPending} onClick={() => dismiss.mutate({ id }, { onError: fail('put it off') })}>
         Not now
       </Button>
-      <Button variant="primary" icon={<Check />} disabled={busy} onClick={() => set.mutate(answer, { onError: fail('change it') })}>
+      <Button
+        variant="primary"
+        icon={<Check />}
+        disabled={busy}
+        busy={set.isPending}
+        onClick={() => set.mutate(answer, { onError: fail('change it') })}
+      >
         Yes
       </Button>
     </>

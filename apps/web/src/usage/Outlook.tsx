@@ -30,7 +30,8 @@ const H = 160;
 type Labels = Record<string, string>;
 const named = (l: Labels, a: string) => l[a] ?? a;
 /** "Fri 09:00". */
-const resetAt = (at: string) => new Date(at).toLocaleString(APP_LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const resetAt = (at: string) =>
+  new Date(at).toLocaleString(APP_LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 type Lost = { account: string; at: string; pct: number; usd?: number | null } | null;
 type Mine = NonNullable<Data['by_account']>[number];

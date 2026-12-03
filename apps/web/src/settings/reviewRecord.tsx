@@ -1,6 +1,5 @@
 // How an agent's finished work is reviewed, per kind of work: the words for its levels and kinds, and its record of first looks.
 import type { Methods } from '@handline/client';
-import { useRead } from '@handline/app-data';
 import { AppWindow, ArrowRight, Database, FileText, Server, X } from 'lucide-react';
 import { day } from '#src/format/time.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
@@ -74,7 +73,6 @@ const MISS_WORD: Record<NonNullable<Look['miss']>, string> = {
 };
 
 function LookRow({ look }: { look: Look }) {
-  const title = useRead('task.get', { task: look.task }).data?.title;
   return (
     <li className="border-t border-border first:border-t-0">
       <button
@@ -84,7 +82,7 @@ function LookRow({ look }: { look: Look }) {
       >
         <Mark look={look} />
         <span className="shrink-0 text-muted tabular-nums">T{look.task}</span>
-        <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-fg">{look.title}</span>
         {look.miss && <span className="shrink-0 text-xs text-warning">{MISS_WORD[look.miss]}</span>}
         <span className="shrink-0 text-xs text-muted tabular-nums">{day(look.at)}</span>
       </button>

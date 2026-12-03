@@ -28,7 +28,8 @@ export function useNow(ms: number | null = 60_000): number {
 }
 
 /** The time of day, 21:42. */
-export const clock = (iso: string) => new Date(iso).toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 /** How long ago `iso` was, in words: just now, 5m ago, 3h ago, 2d ago, then the date (ago). */
 export function since(iso: string, now: number = Date.now()): string {

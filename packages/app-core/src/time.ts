@@ -38,5 +38,7 @@ export function clockTime(iso: string): string {
 
 /** Month, day and time, "Oct 15, 21:42"; empty for a string that is not a date. */
 export function dateTime(iso: string): string {
-  return valid(iso)?.toLocaleString(APP_LOCALE, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? '';
+  return (
+    valid(iso)?.toLocaleString(APP_LOCALE, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) ?? ''
+  );
 }

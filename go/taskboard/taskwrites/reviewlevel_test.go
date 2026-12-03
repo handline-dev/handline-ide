@@ -186,8 +186,16 @@ func TestOnlyTheFounderSetsAReviewLevel(t *testing.T) {
 	if l, _ := db.ReviewLevel(d, worker, db.WorkDaemon, model); l.Level != db.LevelEvery {
 		t.Fatalf("another kind moved: %+v", l)
 	}
+	exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'the screen', %q, 'p1', 1)", worker))
+	if err := db.AddReady(d, 7, worker, "p1", 0, db.KV{K: "works", V: []string{db.WorkScreen}}, db.KV{K: "model", V: model}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AddVerdict(d, 7, "p1", db.VerdictOK, 0); err != nil {
+		t.Fatal(err)
+	}
 	got := call(t, server(""), fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"agent.review","params":{"agent":%q}}`, worker))[0]
-	if got := fmt.Sprint(got["result"]); got != "map[agent:"+worker+" ladder:[map[level:one_in_five looks:0 record:[] suggested:<nil> work:screen]] lessons:0]" {
+	if got := fmt.Sprint(got["result"]); !strings.Contains(got, "ladder:[map[level:one_in_five looks:1 record:[map[at:") ||
+		!strings.Contains(got, "ok_first:true task:7 title:the screen]]") {
 		t.Fatalf("agent.review %s", got)
 	}
 }
