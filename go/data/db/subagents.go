@@ -57,15 +57,18 @@ func (s OpenSubagent) Label() string {
 	return l
 }
 
+// subagentEventsSQL is an agent's subagent and session events since a time. ORDER BY +id keeps the planner on events_agent_kind_id,
+// the agent's four kinds, rather than events_agent_id and every event the agent has.
+const subagentEventsSQL = "SELECT agent, COALESCE(account, ''), kind, ts, COALESCE(json_extract(payload, '$.session_id'), ''), " +
+	"COALESCE(json_extract(payload, '$.description'), ''), COALESCE(json_extract(payload, '$.subagent_type'), ''), " +
+	"COALESCE(json_extract(payload, '$.background'), 0) FROM events " +
+	"WHERE agent = ? AND kind IN (?, 'SubagentStop', 'SessionStart', 'SessionEnd') AND ts >= ? AND json_valid(payload) ORDER BY +id"
+
 // openSubagents walks agent's subagent events from from on: its starts that nothing has ended, while its row is live. A start
 // runs until a SubagentStop of the same session (the oldest open one ends first), or until that session ends: its SessionEnd, a
 // SessionStart of another session of the agent, or the agent's row closed.
 func openSubagents(q Q, agent string, from int64) (open []OpenSubagent, err error) {
-	rows, err := q.Query("SELECT agent, COALESCE(account, ''), kind, ts, COALESCE(json_extract(payload, '$.session_id'), ''), "+
-		"COALESCE(json_extract(payload, '$.description'), ''), COALESCE(json_extract(payload, '$.subagent_type'), ''), "+
-		"COALESCE(json_extract(payload, '$.background'), 0) FROM events "+
-		"WHERE +agent = ? AND kind IN (?, 'SubagentStop', 'SessionStart', 'SessionEnd') AND ts >= ? AND json_valid(payload) ORDER BY id",
-		agent, SubagentStart, from)
+	rows, err := q.Query(subagentEventsSQL, agent, SubagentStart, from)
 	if err != nil {
 		return nil, err
 	}

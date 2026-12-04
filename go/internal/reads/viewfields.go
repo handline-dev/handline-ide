@@ -144,19 +144,35 @@ func (e *Env) founderFields(f *viewFields) error {
 	return nil
 }
 
-// viewCtx is what the fields of every agent's view are read from, read once.
+// viewCtx is what the fields of every agent's view are read from, read once for one read of the views: the roster remembers each
+// agent's settings, and the agent_state rows, and at the first review level the review facts, are read as sets.
 type viewCtx struct {
 	*viewFields
 	roster *team.Roster
 	team   *team.Team // nil when the team cannot be read: every agent then does work
 	ids    map[string]Ident
+	states map[string]*db.AgentState
+	nodes  map[string]string
+	review *db.ReviewFacts
+	// taskWaits is taskWaits, read at the first status line.
+	taskWaits map[string][]any
 }
 
 func (e *Env) viewCtx() (*viewCtx, error) {
 	f, err := e.viewFields()
 	t, _ := team.LoadTeam(e.Home)
 	ids, idErr := Idents(e.DB)
-	return &viewCtx{f, team.NewRoster(e.Home), t, ids}, errors.Join(err, idErr)
+	x := &viewCtx{viewFields: f, roster: team.NewRoster(e.Home).Remembering(), team: t, ids: ids, states: map[string]*db.AgentState{},
+		nodes: map[string]string{}}
+	states, stErr := db.AllAgentStates(e.DB)
+	for _, s := range states {
+		x.states[s.Agent] = s
+	}
+	nodes, nodeErr := query(e.DB, "SELECT agent, node FROM agent_state WHERE COALESCE(node, '') != ''")
+	for _, r := range nodes {
+		x.nodes[r.str("agent")] = r.str("node")
+	}
+	return x, errors.Join(err, idErr, stErr, nodeErr)
 }
 
 // addFields puts the fields on a decoded view.
@@ -188,10 +204,7 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 			}
 		}
 	}
-	row, err := db.GetAgentState(e.DB, name)
-	if err != nil {
-		return err
-	}
+	row := x.states[name]
 	if e.Headless != nil {
 		view["session_mode_now"] = nil
 		if mode := team.SessionModeNow(row, func(h string) bool { return e.Headless(name, h) }); mode != "" {
