@@ -1,11 +1,12 @@
 // The desktop shell's update, its own place in the status bar: a click opens a popover with the version, Skip this version and Update, its
 // progress, Try again after a failure.
 import type { ShellUpdate } from '@handline/app-core';
-import { ExternalLink, ChevronDown, CircleCheck, CircleFadingArrowUp, LoaderCircle, RefreshCw, RotateCw } from 'lucide-react';
+import { ExternalLink, ChevronDown, CircleCheck, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 import { shell } from '#src/shell.ts';
+import { UpdateMark } from '#src/ui/UpdateMark.tsx';
 
 /** The shell's update, null in a plain browser or while there is none. `first` stands until the shell says. */
 export function useShellUpdate(first: ShellUpdate | null = null): ShellUpdate | null {
@@ -107,7 +108,7 @@ function BuildRow({ u, act, ready }: { u: ShellUpdate; act: (what: 'restart' | '
         : u.step || 'Preparing an update…';
   return (
     <div className="flex items-center gap-2 px-2">
-      <RotateCw size={14} className={ready ? 'shrink-0 text-accent' : 'shrink-0 text-muted'} />
+      <UpdateMark className={ready ? 'text-accent' : 'text-muted'} />
       <span className="min-w-0 flex-1 truncate">{line}</span>
       {(ready || u.phase === 'failed') && (
         <button
@@ -144,7 +145,7 @@ export function UpdateButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
       onOpenChange={setOpen}
       trigger={
         <button type="button" className={`flex items-center gap-1 ${ready ? 'text-accent' : ''}`} aria-label="Handline update">
-          {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <CircleFadingArrowUp size={14} />}
+          {busy ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <UpdateMark />}
           {busy ? <span>Updating</span> : (ready || !!u.version) && <span>{ready && u.downloaded ? 'Restart to update' : 'Update'}</span>}
         </button>
       }
