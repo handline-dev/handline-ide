@@ -34,7 +34,7 @@ func (r rowSessions) Alive(agent string) bool {
 	if !r.terminals {
 		return false
 	}
-	_, _, found := r.p.terminalSession(agent, r.p.liveTerminals())
+	_, _, found := r.p.terminalSession(agent, r.p.localTerminals())
 	return found != sessionNone // a session file that cannot be read under a live pid is a session that runs
 }
 
@@ -51,7 +51,7 @@ func (r rowSessions) Busy(agent string) bool {
 			in.Turn = verdict.TurnIdle
 		}
 	}
-	if rec, _, found := r.p.terminalSession(agent, r.p.liveTerminals()); found == sessionFound {
+	if rec, _, found := r.p.terminalSession(agent, r.p.localTerminals()); found == sessionFound {
 		in.Status = rec.Status
 	}
 	return verdict.Busy(verdict.AgentState(in))

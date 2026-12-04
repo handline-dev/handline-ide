@@ -362,3 +362,37 @@ func diffOf(t *testing.T, e *Env, path string) func(p map[string]any) map[string
 		return got.(map[string]any)
 	}
 }
+
+// A list for one owner, or one repo, runs git only in the worktrees it keeps: another agent's is never measured.
+func TestAListForOneOwnerRunsGitOnlyInItsWorktrees(t *testing.T) {
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE2_EVENT", trace)
+	e := testEnv(t)
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	git := gitIn(t)
+	for _, name := range []string{"alice", "bob"} {
+		repo := filepath.Join(root, name+"-repo")
+		os.MkdirAll(repo, 0o755)
+		git(repo, "init", "-q", "-b", "main")
+		git(repo, "commit", "-q", "--allow-empty", "-m", "start")
+		addAgent(t, e, name, "")
+		teamtest.Set(t, e.Home, name, "repo", repo)
+		if _, err := e.DB.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES(?, 'idle', 0, ?)", teamtest.Key(t, e.Home, name), repo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.Remove(trace)
+	for _, params := range []map[string]any{{"owner": teamtest.Key(t, e.Home, "alice")}, {"repo": "alice-repo"}, {"repo": filepath.Join(root, "alice-repo")}} {
+		got, err := e.worktreesList(nil, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rows := got.(map[string]any)["worktrees"].([]any); len(rows) != 1 || rows[0].(map[string]any)["path"] != filepath.Join(root, "alice-repo") {
+			t.Fatalf("%v listed %v", params, rows)
+		}
+	}
+	ran, _ := os.ReadFile(trace)
+	if !strings.Contains(string(ran), "alice-repo") || strings.Contains(string(ran), "bob-repo") {
+		t.Fatalf("git ran in bob's worktree, or in none:\n%.2000s", ran)
+	}
+}

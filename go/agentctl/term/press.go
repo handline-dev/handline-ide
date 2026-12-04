@@ -430,8 +430,19 @@ func (t *Term) DialogUp(handle string) *Blocker {
 // not ask" as "there are none" would tear down a healthy team the first time the host was slow to answer.
 func (t *Term) LiveTerminals() map[string]bool { return t.Backend.ListTerminals() }
 
-// Alive is whether the host lists handle.
-func (t *Term) Alive(handle string) bool { m := t.LiveTerminals(); return m != nil && m[handle] }
+// TerminalsOf is the terminals of the machine handle is on, nil when it could not say: a host of one machine lists all it has.
+func (t *Term) TerminalsOf(handle string) map[string]bool {
+	if m, ok := t.Backend.(interface{ TerminalsOf(string) map[string]bool }); ok {
+		return m.TerminalsOf(handle)
+	}
+	return t.Backend.ListTerminals()
+}
+
+// LocalTerminals is this machine's terminals, nil when it could not say. No runner is asked.
+func (t *Term) LocalTerminals() map[string]bool { return t.TerminalsOf("") }
+
+// Alive is whether the host of handle's machine lists it.
+func (t *Term) Alive(handle string) bool { m := t.TerminalsOf(handle); return m != nil && m[handle] }
 
 // Wait idle: IdleTimeoutMs and IdleProbeMs are how long the daemon waits on a busy agent.
 const (
