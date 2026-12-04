@@ -19,7 +19,7 @@ func TestTenFirstLookOKsInARowOfferAStepDownAndNotNowWaitsTenLooks(t *testing.T)
 	look := func(work string, ok bool) {
 		t.Helper()
 		n++
-		run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 't', 'a1', 'p1', 1)", n))
+		run(t, e, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(%d, 't%d', 'a1', 'p1', 1)", n, n))
 		if err := db.AddReady(e.DB, int64(n), "a1", "a9", 0, db.KV{K: "works", V: []string{work}}, db.KV{K: "model", V: ""}); err != nil {
 			t.Fatal(err)
 		}
@@ -56,6 +56,7 @@ func TestTenFirstLookOKsInARowOfferAStepDownAndNotNowWaitsTenLooks(t *testing.T)
 	if err := dismiss(t, e, "review:a1:screen"); err != nil {
 		t.Fatal(err)
 	}
+	run(t, e, "DELETE FROM tasks WHERE id = 12")
 	decided := requestsViewOf(t, e, nil)["decided"].([]map[string]any)
 	if len(decided) != 1 || decided[0]["kind"] != "warning" {
 		t.Fatalf("Not now left no decision: %v", decided)
@@ -63,9 +64,10 @@ func TestTenFirstLookOKsInARowOfferAStepDownAndNotNowWaitsTenLooks(t *testing.T)
 	if w := decided[0]["warning"].(map[string]any); w["id"] != "review:a1:screen" || w["answer"] != db.AnswerNotNow ||
 		w["title"] != "Look at 1 in 2 of <@a1>'s screen changes?" || w["at"] != decided[0]["at"] ||
 		regexp.MustCompile(`at:\S+ `).ReplaceAllString(fmt.Sprint(w["review"]), "") != "map[agent:a1 from:every line:Its last 10 screen "+
-			"changes were OK at first look. looks:[map[ok_first:true task:2] map[ok_first:true task:3] map[ok_first:true task:4] "+
-			"map[ok_first:true task:5] map[ok_first:true task:6] map[ok_first:true task:7] map[ok_first:true task:8] "+
-			"map[ok_first:true task:9] map[ok_first:true task:10] map[ok_first:true task:12]] offered:one_in_two work:screen]" {
+			"changes were OK at first look. looks:[map[ok_first:true task:2 title:t2] map[ok_first:true task:3 title:t3] "+
+			"map[ok_first:true task:4 title:t4] map[ok_first:true task:5 title:t5] map[ok_first:true task:6 title:t6] "+
+			"map[ok_first:true task:7 title:t7] map[ok_first:true task:8 title:t8] map[ok_first:true task:9 title:t9] "+
+			"map[ok_first:true task:10 title:t10] map[ok_first:true task:12 title:]] offered:one_in_two work:screen]" {
 		t.Fatalf("the record of Not now: %v", w)
 	}
 	if was, err := e.WarningAbout("review:a1:screen"); err != nil || was != nil {

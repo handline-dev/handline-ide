@@ -92,7 +92,12 @@ export class FakeTasks extends TaskReviews {
     const o = w.warning;
     if (o?.kind !== 'review' || !o.agent || !o.work || !o.level) return null;
     const r = this.reviews.get(o.agent)?.get(o.work);
-    const looks = (r?.record ?? []).slice(-10).map(({ task, ok_first, at }) => ({ task, ok_first, at }));
+    const looks = (r?.record ?? []).slice(-10).map(({ task, ok_first, at }) => ({
+      task,
+      title: this.rows.find((t) => t.id === task)?.title ?? '',
+      ok_first,
+      at,
+    }));
     return { agent: o.agent, work: o.work, from: r?.level ?? 'every', offered: o.level, line: o.line ?? '', looks };
   }
 

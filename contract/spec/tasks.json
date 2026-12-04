@@ -2762,6 +2762,10 @@
             "task": {
              "type": "integer"
             },
+            "title": {
+             "type": "string",
+             "description": "The task's title, so the looks list without reading each task."
+            },
             "ok_first": {
              "type": "boolean",
              "description": "The founder approved it at first look."
@@ -2772,6 +2776,7 @@
            },
            "required": [
             "task",
+            "title",
             "ok_first",
             "at"
            ]
