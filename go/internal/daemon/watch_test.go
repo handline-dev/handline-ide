@@ -2,8 +2,10 @@ package daemon
 
 import (
 	"database/sql"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,13 +40,11 @@ func watchedRows(t *testing.T, watch bool) map[string]int {
 	}
 	defer d.Close()
 	if watch { // the last detector's first look sets its cursors
-		for i := 0; i < 200; i++ {
+		waitTrue(t, "the watch never had its first look", 20*time.Second, func() bool {
 			var n int
-			if d.db.QueryRow("SELECT COUNT(*) FROM cursors WHERE name = 'stream:chat_prompts'").Scan(&n); n > 0 {
-				break
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
+			d.db.QueryRow("SELECT COUNT(*) FROM cursors WHERE name = 'stream:chat_prompts'").Scan(&n)
+			return n > 0
+		})
 	} else {
 		time.Sleep(3 * watcher.Every)
 	}
@@ -72,16 +72,30 @@ func watchedRows(t *testing.T, watch bool) map[string]int {
 		[]byte("id: \"0000000a\"\nkind: retire\nagent: old\nrequested_by: boss\nwhy: idle\ncreated: 5\nstate: proposed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(4 * watcher.Every)
-	out := map[string]int{}
-	for _, typ := range watchedTypes {
-		var n int
-		if err := d.db.QueryRow("SELECT COUNT(*) FROM stream_log WHERE type = ?", typ).Scan(&n); err != nil && err != sql.ErrNoRows {
-			t.Fatal(err)
+	count := func() map[string]int {
+		out := map[string]int{}
+		for _, typ := range watchedTypes {
+			var n int
+			if err := d.db.QueryRow("SELECT COUNT(*) FROM stream_log WHERE type = ?", typ).Scan(&n); err != nil && err != sql.ErrNoRows {
+				t.Fatal(err)
+			}
+			out[typ] = n
 		}
-		out[typ] = n
+		return out
 	}
-	return out
+	if watch { // a loaded machine takes longer than a few ticks to write them; a second row would come in the ticks after
+		for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			n := count()
+			if !slices.Contains(slices.Collect(maps.Values(n)), 0) {
+				break
+			}
+			if time.Now().After(end) {
+				t.Fatalf("the watch did not tell every change: %v", n)
+			}
+		}
+	}
+	time.Sleep(4 * watcher.Every)
+	return count()
 }
 
 func TestTheWatcherIsOffUnlessAskedForAndThenOneChangeIsOneRow(t *testing.T) {

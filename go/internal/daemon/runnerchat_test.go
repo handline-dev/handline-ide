@@ -56,6 +56,12 @@ func TestAChatAgentOnARunnerIsReachedFromTheMasterAcrossAReconnect(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { // what hl launch said there, if it ran no holder
+		if t.Failed() {
+			s, err := rn.Screen(handle, 20, false)
+			t.Logf("bob's terminal on the runner (%v):\n%s", err, strings.Join(s, "\n"))
+		}
+	}()
 	waitTrue(t, "no holder ran on the runner", 20*time.Second, func() bool { return holder.Alive(paths.ChatSocket(rhome, "bob")) })
 	here := paths.ChatSocket(mhome, bob)
 	waitTrue(t, "the master serves no holder for bob", 10*time.Second, func() bool { return holder.Alive(here) })
