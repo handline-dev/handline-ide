@@ -278,6 +278,9 @@ func TestOutlookGivesThePlanMoneyNotTheListPrice(t *testing.T) {
 	if bud["week_usd"] != 29.08 || bud["spent_usd"] != 6.42 || bud["left_pct"] != 77.94 || fmt.Sprint(bud["extra_spent"]) != "map[USD:3]" {
 		t.Fatalf("weighted by budget, extra usage beside it: %v", bud)
 	}
+	if left := e.WeekLeftPct(clock.Unix()); left != bud["left_pct"] {
+		t.Fatalf("daemon.status week_left_pct is %v, the budget's %v", left, bud["left_pct"])
+	}
 	// The week line weighs each account by its budget, as the title does: at now it is the budget's left, and ahead each point is the
 	// accounts' guesses weighted $6 to $23.08.
 	past := res["past"].([]any)

@@ -1,4 +1,4 @@
-import { APP_LOCALE } from '@handline/app-core';
+import { APP_LOCALE, shownLeft } from '@handline/app-core';
 import { Segmented } from '#src/ui/Segmented.tsx';
 // The head of Usage, as the legacy page had it: "Week 43% left" and the accounts' week left together, recorded to now and guessed after
 // it (dashed), each account's weekly reset under the axis, and the part lost at the last reset as a bar. Moving over the plot reads a point.
@@ -98,7 +98,7 @@ function Readout({ o, name }: { o: Data; name?: string }) {
     <span className="flex flex-wrap items-baseline gap-x-2">
       <strong className="text-xl font-semibold text-fg tabular-nums">
         {name && `${name} · `}
-        {left === null ? 'Week: no reading' : `Week ${Math.round(left)}% left`}
+        {left === null ? 'Week: no reading' : `Week ${shownLeft(left)}% left`}
       </strong>
       {money && <span className="text-sm text-muted tabular-nums">{money}</span>}
       {credits && <span className="text-sm text-warning tabular-nums">{credits}</span>}
@@ -212,7 +212,7 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
               }}
             >
               <span className="block">
-                {dateTime(near.at)} · {Math.round(near.left_pct!)}% left
+                {dateTime(near.at)} · {shownLeft(near.left_pct!)}% left
                 {near.guess && <span className="text-muted"> (guess)</span>}
               </span>
               {nearResets.map((r) => (

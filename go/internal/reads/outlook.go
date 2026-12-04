@@ -187,6 +187,7 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 	now := clock.Unix()
 	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }}
 	cfg := ue.CurrentConfig()
+	ue.Config = func() usage.Config { return cfg }
 	span := int64(hours) * 3600
 	all, err := e.samplesSince(now - max(span, 86400) - usage.OutlookMaxAgeS) // by_account looks back at least a day
 	if err != nil {
@@ -205,9 +206,7 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 	for _, a := range listed {
 		st := ue.Read(a)
 		if !st.Unmetered {
-			sub, tier := team.Accounts{Home: e.Home}.RecordedPlan(a)
-			b := usage.BudgetOf(st, usage.PlanName(sub, tier), cfg.FeeOf(a, sub, tier), now)
-			b.Account = a
+			b := e.accountBudget(cfg, a, st, now)
 			budgets, weekUSD[a] = append(budgets, b), b.WeekUSD
 		}
 		var runs any
@@ -254,6 +253,31 @@ func (e *Env) outlookAt(name string, hours int, clock time.Time, pick *string) (
 		res["overlay"] = overlayOf(rows, c.Uses, *pick, out.Past, weights)
 	}
 	return res, nil
+}
+
+// accountBudget is a metered account's week in plan money, as stats.outlook's budget shows it.
+func (e *Env) accountBudget(cfg usage.Config, a string, st *usage.AccountStatus, now int64) usage.AccountBudget {
+	sub, tier := team.Accounts{Home: e.Home}.RecordedPlan(a)
+	b := usage.BudgetOf(st, usage.PlanName(sub, tier), cfg.FeeOf(a, sub, tier), now)
+	b.Account = a
+	return b
+}
+
+// WeekLeftPct is DaemonStatus.week_left_pct: stats.outlook's budget.left_pct now, at two places, or nil when no account counts.
+func (e *Env) WeekLeftPct(now int64) any {
+	ue := &usage.Env{Home: e.Home, Now: func() float64 { return float64(now) }}
+	cfg := ue.CurrentConfig()
+	ue.Config = func() usage.Config { return cfg } // read once, not again for each account
+	var bs []usage.AccountBudget
+	for _, a := range paths.ListAccounts(e.Home) {
+		if st := ue.Read(a); !st.Unmetered {
+			bs = append(bs, e.accountBudget(cfg, a, st, now))
+		}
+	}
+	if t := usage.TotalOf(bs); t.LeftPct != nil {
+		return round(*t.LeftPct, 2)
+	}
+	return nil
 }
 
 // budgetOf is stats.outlook's budget: each account's week in plan money, and the accounts together weighted by their budgets.

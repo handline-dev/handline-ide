@@ -1,6 +1,7 @@
 // What the chat says while an agent changes accounts at its usage limit, and how the accounts it may go to are ranked: by the room
 // left in the tighter of their two windows. Pure: the page passes the accounts and the time.
 import type { Window } from '@handline/client';
+import { shownLeftOfUsed } from '#src/accounts.ts';
 import { clockTime, dateTime, shortSpan } from '#src/time.ts';
 
 export type SwitchPhase = 'saving' | 'switching' | 'starting' | 'waiting';
@@ -71,7 +72,7 @@ export type RoomRow = {
   current: boolean;
 };
 
-const left = (w: Window | null) => (w ? Math.max(0, Math.round(100 - w.used_pct)) : null);
+const left = (w: Window | null) => (w ? shownLeftOfUsed(w.used_pct) : null);
 /** Below this much room the row says when its tighter window resets. */
 const LOW_ROOM = 25;
 

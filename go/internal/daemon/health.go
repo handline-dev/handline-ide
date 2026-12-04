@@ -9,8 +9,8 @@ import (
 	"github.com/handline/handline/go/internal/reads"
 )
 
-// healthEvery is how often the daemon looks at DaemonStatus.health and keep_awake, so status.changed is told within 10 s of a change
-// of either: the load, the account waits, config.yaml and the sleep lock change with no write the daemon makes.
+// healthEvery is how often the daemon looks at DaemonStatus.health, keep_awake and week_left_pct, so status.changed is told within 10 s
+// of a change of any: the load, the account waits, the usage, config.yaml and the sleep lock change with no write the daemon makes.
 const healthEvery = 5 * time.Second
 
 // healthWatch is the health and keep_awake the status topic was last told. mu is held from the read to the append, so two tellers
@@ -19,6 +19,7 @@ type healthWatch struct {
 	mu    sync.Mutex
 	told  reads.Health
 	awake map[string]any
+	left  any // week_left_pct
 }
 
 // healthLoop looks at health every healthEvery (Config.HealthEvery) until the daemon closes.
@@ -40,32 +41,34 @@ func (d *Daemon) healthLoop() {
 	}
 }
 
-// checkHealth tells status.changed when health's level or text, or keep_awake, is not what the topic was last told; it says whether it
+// checkHealth tells status.changed when health's level or text, keep_awake or week_left_pct is not what the topic was last told; it says whether it
 // told. Only those are read until there is something to tell.
 func (d *Daemon) checkHealth() bool { return d.tell(false) }
 
 // statusChanged tells the status topic daemon.status as it stands.
 func (d *Daemon) statusChanged() { d.tell(true) }
 
-// seedHealth keeps the health and keep_awake a client reads at the start as told, so the first check tells only a change.
+// seedHealth keeps the health, keep_awake and week_left_pct a client reads at the start as told, so the first check tells only a change.
 func (d *Daemon) seedHealth() {
 	renv := d.readsEnv()
 	d.health.mu.Lock()
 	defer d.health.mu.Unlock()
 	d.health.awake = renv.KeepAwakeView()
+	d.health.left = renv.WeekLeftPct(time.Now().Unix())
 	if h, err := renv.Health(); err == nil {
 		d.health.told = h
 	}
 }
 
-// tell tells status.changed, always or only when health's level or text or keep_awake moved, and keeps what it told once it is appended.
+// tell tells status.changed, always or only when health's level or text, keep_awake or week_left_pct moved, and keeps what it told once it is appended.
 func (d *Daemon) tell(always bool) bool {
 	d.health.mu.Lock()
 	defer d.health.mu.Unlock()
 	renv := d.readsEnv()
 	if !always {
 		h, err := renv.Health()
-		if err != nil || h.Level == d.health.told.Level && h.Text == d.health.told.Text && maps.Equal(renv.KeepAwakeView(), d.health.awake) {
+		if err != nil || h.Level == d.health.told.Level && h.Text == d.health.told.Text && maps.Equal(renv.KeepAwakeView(), d.health.awake) &&
+			renv.WeekLeftPct(time.Now().Unix()) == d.health.left {
 			return false
 		}
 	}
@@ -80,5 +83,6 @@ func (d *Daemon) tell(always bool) bool {
 	}
 	d.health.told = h
 	d.health.awake, _ = st["keep_awake"].(map[string]any)
+	d.health.left = st["week_left_pct"]
 	return true
 }

@@ -4,6 +4,7 @@ import { BANNER, type AgentFixture } from '#src/fixtures.ts';
 import { identOf } from '#src/names.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { defaultSettings } from '#src/settings.ts';
+import { budget } from '#src/usage-budget.ts';
 
 export const ROWS = 24,
   COLS = 80;
@@ -218,6 +219,7 @@ export function statusReply({
     inbox: { unread },
     resources: fakeResources(sessions, startedAt),
     keep_awake: { mode: keepAwake, held, ...(held ? { since: startedAt } : {}) },
+    week_left_pct: budget().left_pct,
     ...(needs.length ? { needs_you: [...needs] } : {}),
     ...(paused ? { paused } : {}),
     ...(missing.length ? { missing_tools: [...missing] } : {}),

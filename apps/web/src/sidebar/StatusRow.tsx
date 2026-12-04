@@ -1,4 +1,5 @@
 // The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
+import { shownLeft } from '@handline/app-core';
 import { ArchiveX, Check, Coffee, Gauge, Pause, Unplug } from 'lucide-react';
 import { MODE_WORD, OFF_TEXT, StateWord, refused } from '#src/settings/DeviceControls.tsx';
 import { confirm } from '#src/ui/modal.tsx';
@@ -58,7 +59,7 @@ export function StatusRow() {
         {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
         <button type="button" {...usage} className="flex items-center gap-1 tabular-nums hover:text-fg hover:underline">
           <Gauge size={14} />
-          {s.usagePct === null ? 'Usage' : `Week ${100 - s.usagePct}% left`}
+          {s.weekLeft === null ? 'Usage' : `Week ${shownLeft(s.weekLeft)}% left`}
         </button>
       </span>
       <MasterGone />

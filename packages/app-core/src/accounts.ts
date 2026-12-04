@@ -4,6 +4,11 @@ import type { Account, Window } from '@handline/client';
 /** A login the daemon has not ended: the URL (when this app started it) and the code box belong to it. */
 export const loginRunning = (a: Account): boolean => a.login?.state === 'waiting' || a.login?.state === 'code_sent';
 
+/** The whole percent shown as left of a left percent: every "% left" goes through it, so two places never round one value apart. */
+export const shownLeft = (leftPct: number): number => Math.min(100, Math.max(0, Math.round(leftPct)));
+/** shownLeft of a used percent. */
+export const shownLeftOfUsed = (usedPct: number): number => shownLeft(100 - usedPct);
+
 /** Past this age a reading is shown with how old it is. */
 export const STALE_S = 5 * 60;
 
