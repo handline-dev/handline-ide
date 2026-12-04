@@ -1,5 +1,5 @@
 // The fake daemon's task comments: the comments on a row, the asks to the founder they raise, and who was told.
-import type { Comment, CommentFile, CommentReader } from '@handline/contract';
+import type { Comment, CommentFile, CommentReader, WarningAnswer } from '@handline/contract';
 import { refs } from '#src/attachments.ts';
 import { TaskFailure, TaskStore, type Row } from '#src/taskstore.ts';
 import { FOUNDER } from '#src/founder.ts';
@@ -49,6 +49,8 @@ export class TaskComments extends TaskStore {
   readonly holds = new Map<number, number[]>();
   /** The warnings the founder dismissed, by id. */
   private readonly dismissed = new Set<string>();
+  /** The founder's answers to warnings on their turn, oldest first, as the daemon's warning_answer events keep them. */
+  readonly answers: WarningAnswer[] = [];
 
   /** task.comment.recipients, as the daemon: `@` names get it only. Otherwise the holder, plus the owner when sent now or by the founder
    *  on a task no agent holds; the founder's on their own task goes to the last agent that commented, and on an agent's draft with no
@@ -113,13 +115,28 @@ export class TaskComments extends TaskStore {
     this.host.requests.markSeen(t.id);
   }
 
-  /** warning.dismiss: the warning leaves requests.pending; false when there is no warning by that id. A second dismissal is accepted. */
-  dismissWarning(id: string): boolean {
+  /** warning.dismiss: the warning leaves requests.pending and the answer is kept (Not now for a step-down offer; null keeps none);
+   *  false when there is no warning by that id. A second dismissal is accepted and keeps nothing. */
+  dismissWarning(id: string, answer: WarningAnswer['answer'] | null = id.startsWith('review:') ? 'not_now' : 'dismissed'): boolean {
     const w = this.warnings.find((x) => x.id === id);
     if (!w) return false;
-    if (!this.dismissed.has(id)) this.host.emit('for_you', 'for_you.closed', { title: w.title, data: { kind: 'machine', id } });
+    if (!this.dismissed.has(id)) {
+      this.host.emit('for_you', 'for_you.closed', { title: w.title, data: { kind: 'machine', id } });
+      if (answer) this.answers.push({ id, title: w.title, answer, at: this.now(), review: this.offerOf(w) });
+    }
     this.dismissed.add(id);
     return true;
+  }
+
+  /** What the record of an answer to a step-down offer keeps of it; null for any other warning. */
+  protected offerOf(_w: Pending): WarningAnswer['review'] {
+    return null;
+  }
+
+  /** The step-down offer standing on the founder's turn for an agent's work, undefined when there is none. */
+  protected standingOffer(agent: string, work: string): Pending | undefined {
+    const id = `review:${agent}:${work}`;
+    return this.dismissed.has(id) ? undefined : this.warnings.find((x) => x.id === id);
   }
 
   /** requests.pending: what waits on the founder by task, and the counts the badges show. */

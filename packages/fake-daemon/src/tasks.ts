@@ -5,7 +5,8 @@ import { fieldsOf } from '#src/history.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskReviews } from '#src/taskreviews.ts';
 
-import type { Lesson } from '@handline/contract';
+import type { Lesson, WarningAnswer } from '@handline/contract';
+import type { Pending } from '#src/taskcomments.ts';
 
 export { TaskFailure };
 export type ReviewLevel = 'every' | 'one_in_two' | 'one_in_three' | 'one_in_five' | 'never';
@@ -77,12 +78,22 @@ export class FakeTasks extends TaskReviews {
     return least;
   }
 
-  /** agent.review_set: a new level at a kind starts a new record there, and its offer leaves. */
+  /** agent.review_set: a new level at a kind starts a new record there, and its offer leaves, answered Yes when this is its level. */
   setReview(agent: string, work: ReviewWork, level: ReviewLevel) {
+    const yes = this.standingOffer(agent, work)?.warning?.level === level;
+    this.dismissWarning(`review:${agent}:${work}`, yes ? 'yes' : null);
     const ladder = this.reviews.get(agent) ?? new Map<ReviewWork, Rung>();
     ladder.set(work, { level, record: [] });
     this.reviews.set(agent, ladder);
-    this.dismissWarning(`review:${agent}:${work}`);
+  }
+
+  /** A step-down offer as its answer keeps it: the level it stood at and the looks it rested on, the last ten. */
+  protected override offerOf(w: Pending): WarningAnswer['review'] {
+    const o = w.warning;
+    if (o?.kind !== 'review' || !o.agent || !o.work || !o.level) return null;
+    const r = this.reviews.get(o.agent)?.get(o.work);
+    const looks = (r?.record ?? []).slice(-10).map(({ task, ok_first, at }) => ({ task, ok_first, at }));
+    return { agent: o.agent, work: o.work, from: r?.level ?? 'every', offered: o.level, line: o.line ?? '', looks };
   }
 
   /** lesson.remove: false when no live lesson has that id. */

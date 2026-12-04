@@ -81,11 +81,15 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   const settled = proposals
     .filter((x: Proposal) => SETTLED.has(x.state) && x.settled)
     .map((x: Proposal) => ({ kind: 'proposal', at: x.settled!, task: null, proposal: x, warning: null, new: false }));
-  const all = [...decided, ...settled].sort((a, b) => b.at.localeCompare(a.at));
+  // newest first, so answers at one time keep the daemon's order
+  const answered = [...d.tasks.answers]
+    .reverse()
+    .map((w) => ({ kind: 'warning', at: w.at, task: null, proposal: null, warning: w, new: false }));
+  const all = [...decided, ...settled, ...answered].sort((a, b) => b.at.localeCompare(a.at));
   return {
     turn,
     later: put,
-    // the newest limit of both, as the daemon has it
+    // the newest limit of all, as the daemon has it
     decided: all.slice(0, limit as number),
     decided_more: !!page.more || all.length > (limit as number),
     counts: { turn: turn.length, new: [...turn, ...put].filter((r) => r.new).length + freshDecided },
