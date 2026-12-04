@@ -56,6 +56,8 @@ export const CHANNELS = {
   deviceText: 'handline:deviceText',
   keepDoors: 'handline:keepDoors',
   note: 'handline:note',
+  macAccess: 'handline:macAccess',
+  fixMacAccess: 'handline:fixMacAccess',
 } as const;
 
 /** The part of an IPC event this checks: the frame that sent it. */

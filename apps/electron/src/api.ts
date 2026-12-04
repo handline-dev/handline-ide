@@ -79,6 +79,8 @@ export function makeApi(ipc: Ipc, zoom: () => number = () => 1): ShellApi {
     deviceList: () => call(CHANNELS.deviceList),
     deviceSwipe: (a) => call(CHANNELS.deviceSwipe, a),
     deviceText: (a) => call(CHANNELS.deviceText, a),
+    macAccess: () => call(CHANNELS.macAccess),
+    fixMacAccess: (a) => call(CHANNELS.fixMacAccess, a),
     follow: () => call(CHANNELS.follow),
     checkUpdate: () => call(CHANNELS.checkUpdate),
     build: () => call(CHANNELS.build),

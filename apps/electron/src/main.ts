@@ -16,6 +16,7 @@ import { gitView, scratch } from '#src/git-view.ts';
 import { Opener } from '#src/open.ts';
 import { handleOpenIn } from '#src/open-in-serve.ts';
 import { Devices } from '#src/devices.ts';
+import { handleMacAccess } from '#src/mac-access-app.ts';
 import { handlePreview } from '#src/preview.ts';
 import { followMain } from '#src/follow-app.ts';
 import { keepPlace, savedFrame, savedRoute } from '#src/window-place.ts';
@@ -210,6 +211,7 @@ function handleDevices(origin: string): void {
   ipcMain.handle(CHANNELS.deviceList, (e) => devices.list(e));
   ipcMain.handle(CHANNELS.deviceSwipe, (e, arg) => devices.swipe(e, arg));
   ipcMain.handle(CHANNELS.deviceText, (e, arg) => devices.text(e, arg));
+  handleMacAccess(origin);
 }
 
 /** The shell's own connection: this Mac's daemon, or the master it obeys once it is a runner. */

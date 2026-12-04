@@ -183,6 +183,10 @@ export interface ShellApi {
   }): Promise<{ ok: true } | Fail<'bad_request' | 'unavailable'>>;
   /** One line typed on that device. */
   deviceText?(a: { kind: 'android' | 'ios'; id: string; text: string }): Promise<{ ok: true } | Fail<'bad_request' | 'unavailable'>>;
+  /** This Mac's Screen Recording and Accessibility grants as macOS says them; empty off a Mac. */
+  macAccess?(): Promise<{ ok: true; access: { screen?: boolean; accessibility?: boolean } } | Fail<'bad_request'>>;
+  /** Asks macOS for a missing grant again and opens its System Settings pane. */
+  fixMacAccess?(a: { access: 'screen' | 'accessibility' | 'notifications' }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** The follow-main build's commit and whether a newer main is waiting; `following` is false in any other build. */
   follow?(): Promise<
     | { ok: true; following: boolean; sha: string; state: 'current' | 'available' | 'updating' | 'ready' | 'failed'; next: string | null }
