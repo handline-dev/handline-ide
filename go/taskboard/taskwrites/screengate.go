@@ -29,8 +29,8 @@ type screenRead struct {
 	limit int64
 	why   string
 	okTip string
-	// kept: the change is the OK'd one rebased, its own lines as they were but for main's (gitrun.Change.Keeps, KeepsBesides), so that OK,
-	// whoever gave it, holds
+	// kept: the change is the OK'd one rebased, cleanly or with its own lines as they were but for main's (gitrun.Change.RebaseOf,
+	// KeepsBesides), so that OK, whoever gave it, holds
 	kept   bool
 	unread bool // the change could not be read: due, and no fix
 	// unnamed: no commit names the task, yet the agent's own worktree holds screen work not landed, which no OK could be bound to
@@ -130,7 +130,7 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	judged := ch.Files
 	if r, err := db.TaskReview(q, tid); err == nil && r != nil && r.OK && r.JudgedTip != "" && r.Judged != ch.ID {
 		if old, err := gitrun.ChangeAt(repo, r.JudgedTip); err == nil {
-			judged, s.okTip, s.kept = ch.Since(old), r.JudgedTip, ch.Keeps(old) || keptBesidesMain(repo, ch, old)
+			judged, s.okTip, s.kept = ch.Since(old), r.JudgedTip, ch.RebaseOf(repo, old) || keptBesidesMain(repo, ch, old)
 		}
 	}
 	if s.screen {

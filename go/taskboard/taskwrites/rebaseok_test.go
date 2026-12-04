@@ -181,3 +181,58 @@ func TestAnOKHoldsThroughAConflictFixOfMainsLinesOnly(t *testing.T) {
 		t.Fatalf("after a Send back: %q", got)
 	}
 }
+
+// onStack builds task 1 over another task's commit not landed (lines 10-12 of a.tsx and a new file), with its own line 30, and has the
+// founder OK the whole stack; then that lower commit lands on main alone, its lines 10-12 written as word, and task 1's branch is put on
+// main with only its own line.
+func (e *screenEnv) onStack(word string) {
+	e.t.Helper()
+	e.task(1)
+	e.edit("apps/web/src/a.tsx", 10, 12, "badge")
+	e.write("apps/web/src/n.tsx", 3)
+	e.git("commit", "-q", "-m", "lower part")
+	e.edit("apps/web/src/a.tsx", 30, 31, "upper")
+	e.commit(1)
+	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+		e.t.Fatalf("%q", got)
+	}
+	e.okd(1)
+	e.git("checkout", "-q", "main")
+	e.edit("apps/web/src/a.tsx", 10, 12, "badge")
+	e.edit("apps/web/src/a.tsx", 11, 12, word)
+	e.write("apps/web/src/n.tsx", 3)
+	e.git("commit", "-q", "-m", "lower part lands")
+	e.git("checkout", "-q", "t1")
+	e.git("reset", "-q", "--hard", "main")
+	e.edit("apps/web/src/a.tsx", 30, 31, "upper")
+	e.commit(1)
+}
+
+// An OK of a stack holds for its upper task once the lower one landed on its own, the same lines under another commit: an automatic
+// OK the land check passes. The upper change with a line more, or a lower one that landed with a line of its own changed, goes to the
+// founder.
+func TestAnOKHoldsWhenPartOfTheStackLandedFirst(t *testing.T) {
+	e := newScreenEnv(t)
+	e.onStack("badge")
+	got := e.finish(1, false)
+	if !strings.Contains(got, "with an automatic approval (the approved change rebased") || e.holder(1) != e.lander {
+		t.Fatalf("the stack's lower part landed: %q", got)
+	}
+	if u, err := landok.Find(e.d, e.repo, e.git("rev-parse", "main"), e.git("rev-parse", "t1")); err != nil || len(u) != 0 {
+		t.Fatalf("the land check: %+v %v", u, err)
+	}
+
+	e = newScreenEnv(t)
+	e.onStack("badge")
+	e.edit("apps/web/src/a.tsx", 31, 32, "more")
+	e.commit(1)
+	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+		t.Fatalf("a line more: %q", got)
+	}
+
+	e = newScreenEnv(t)
+	e.onStack("other")
+	if got := e.finish(1, false); !strings.Contains(got, "is Ready for the founder") {
+		t.Fatalf("the lower part landed with a line changed: %q", got)
+	}
+}

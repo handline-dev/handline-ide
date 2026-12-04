@@ -243,23 +243,15 @@ func (c Change) Since(old Change) []ChangedFile {
 	return out
 }
 
-// Keeps is whether c is old with only its context moved, as a rebase leaves it: the same files, each with the same status and the same +
-// and - lines in the same order (a binary file the same blob). Moving or reordering one of its own lines is no keep.
-func (c Change) Keeps(old Change) bool {
-	if c.ID == "" || len(c.Files) != len(old.Files) {
+// RebaseOf is whether c is old cleanly rebased onto c's base: git merge-tree of old's tip and c's base merges with no conflict into c's
+// tip's tree, old's content plus main's and nothing else. So a base that already holds part of old, landed by another path, keeps it.
+func (c Change) RebaseOf(repo string, old Change) bool {
+	if c.ID == "" || c.Base == "" || old.Tip == "" {
 		return false
 	}
-	before := map[string]ChangedFile{}
-	for _, f := range old.Files {
-		before[f.Path] = f
-	}
-	for _, f := range c.Files {
-		o, had := before[f.Path]
-		if !had || o.Status != f.Status || o.Binary != f.Binary || o.blob != f.blob && f.Binary || !slices.Equal(o.lines, f.lines) {
-			return false
-		}
-	}
-	return true
+	m := RunTimeout(repo, 30*time.Second, "--no-optional-locks", "merge-tree", "--write-tree", "--no-messages", old.Tip, c.Base)
+	tree, _, _ := strings.Cut(m.Stdout, "\n")
+	return m.RC == 0 && tree != "" && tree == strings.TrimSpace(Run(repo, "rev-parse", "--verify", "--quiet", c.Tip+"^{tree}").Stdout)
 }
 
 // KeepsBesides is whether c is old rebased onto a moved base, its own lines as they were but for lines main, the change between the two
