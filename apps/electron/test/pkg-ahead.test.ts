@@ -49,7 +49,13 @@ function rig(o: { on?: boolean; idle?: boolean; held?: boolean; misplaced?: bool
     },
   };
   const flow = new UpdateFlow(Date.now, () => () => undefined);
-  const u = new SelfUpdater({ ports, flow, where: () => ({ base: s.base, switched: false }), aheadOn: () => s.on });
+  const u = new SelfUpdater({
+    ports,
+    flow,
+    where: () => ({ channel: s.base, switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+    aheadOn: () => s.on,
+  });
   return { s, calls, flow, u, open: () => opens.splice(0).forEach((f) => f()) };
 }
 

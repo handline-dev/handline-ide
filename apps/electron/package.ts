@@ -1,14 +1,15 @@
 // Makes the installable apps (`pnpm package [version] [arm64|x64]...`): web and main once, then per architecture its daemon, CLI and
 // one electron-builder run. Output in release/: Handline-<version>-<arch>.dmg, -<arch>-mac.zip, and the update file that architecture
-// reads: latest-mac.yml (Apple silicon) or latest-x64-mac.yml (Intel).
+// reads on the build's channel (HANDLINE_CHANNEL, Stable when unset): <channel>-mac.yml or <channel>-x64-mac.yml, Stable's named latest.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { latestFile } from '#src/pkg-update.ts';
+import { isChannel, ymlFile } from '#src/update-channel.ts';
 
 const here = import.meta.dirname;
 const top = path.resolve(here, '../..');
 const version = process.argv[2] ?? 'dev';
+const channel = isChannel(process.env.HANDLINE_CHANNEL) ? process.env.HANDLINE_CHANNEL : 'stable';
 const archs = process.argv.length > 3 ? process.argv.slice(3) : ['arm64', 'x64'];
 if (archs.some((a) => a !== 'arm64' && a !== 'x64')) {
   console.error('usage: pnpm package [version] [arm64|x64]...');
@@ -47,7 +48,7 @@ for (const arch of archs) {
   });
   for (const f of fs.readdirSync(out)) {
     if (!/\.(dmg|zip|blockmap|yml)$/.test(f)) continue;
-    fs.renameSync(path.join(out, f), path.join(release, f === latestFile('arm64') ? latestFile(arch === 'x64' ? 'x64' : 'arm64') : f));
+    fs.renameSync(path.join(out, f), path.join(release, f === 'latest-mac.yml' ? ymlFile(channel, arch === 'x64' ? 'x64' : 'arm64') : f));
   }
   fs.rmSync(out, { recursive: true, force: true });
 }

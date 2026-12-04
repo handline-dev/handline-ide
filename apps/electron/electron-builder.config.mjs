@@ -6,6 +6,7 @@ import process from 'node:process';
 
 const developerId = !!process.env.HANDLINE_SIGN_IDENTITY;
 // Where package.ts put this architecture's daemon and CLI (tools/build-darwin.sh).
+const repo = process.env.HANDLINE_REPO;
 const bin = process.env.HANDLINE_BIN ?? '../../dist/darwin';
 
 export default {
@@ -41,8 +42,8 @@ export default {
     entitlementsInherit: developerId ? 'assets/entitlements.mac.plist' : undefined,
   },
   dmg: { sign: false, artifactName: 'Handline-${version}-${arch}.${ext}' },
-  // The address of the rolling release (.github/workflows/mac-release.yml): with it electron-builder writes latest-mac.yml next to the zip,
-  // and the app learns where to look for updates from its own package.json (src/pkg-update-app.ts).
-  publish: process.env.HANDLINE_UPDATE_URL ? { provider: 'generic', url: process.env.HANDLINE_UPDATE_URL } : undefined,
-  extraMetadata: process.env.HANDLINE_UPDATE_URL ? { handlineUpdateUrl: process.env.HANDLINE_UPDATE_URL } : undefined,
+  // A release build (.github/workflows/mac-release.yml) names its repo and channel: electron-builder writes latest-mac.yml beside the zip
+  // (package.ts renames it for the channel), and the app finds its channel's newest release from its own package.json (src/pkg-update-app.ts).
+  publish: repo ? { provider: 'generic', url: `https://github.com/${repo}/releases` } : undefined,
+  extraMetadata: repo ? { handlineRepo: repo, handlineChannel: process.env.HANDLINE_CHANNEL } : undefined,
 };

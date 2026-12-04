@@ -1,18 +1,36 @@
-// The three release channels of the Mac app (.github/workflows/mac-release.yml): each is a rolling release at its own tag, and the address a build
-// reads its updates from ends in that tag. A build's own channel is the one its address names; the person can pick another one in Settings.
+// The three release channels of the Mac app (.github/workflows/mac-release.yml): every build is its own GitHub release, and a channel's newest
+// is found through the GitHub API. A build's own channel is baked into its package.json; the person can pick another one in Settings.
 import { UPDATE_CHANNELS, type UpdateChannel } from '@handline/app-core';
 
 export type { UpdateChannel };
 
 export const isChannel = (v: unknown): v is UpdateChannel => UPDATE_CHANNELS.includes(v as UpdateChannel);
 
-const TAG = new RegExp(`mac-(?<channel>${UPDATE_CHANNELS.join('|')})/*$`);
+/** The update file of a channel's release for one architecture: Stable keeps electron-builder's `latest` name. */
+export const ymlFile = (channel: UpdateChannel, arch: 'arm64' | 'x64'): string =>
+  `${channel === 'stable' ? 'latest' : channel}${arch === 'x64' ? '-x64' : ''}-mac.yml`;
 
-/** The channel a build's update address names, null for an address that is none of the three. */
-export function channelOf(base: string): UpdateChannel | null {
-  const m = TAG.exec(base);
-  return (m?.groups?.channel as UpdateChannel | undefined) ?? null;
+type Release = { tag_name?: unknown; draft?: unknown; assets?: { name?: unknown }[] };
+
+const PAGES = 10;
+
+/** The download address of the channel's newest release (…/releases/download/<tag>), null when it has none. Stable is the release marked
+ * Latest; Canary and Nightly are the first non-draft release, newest first, holding the channel's yml for this architecture. */
+export async function findRelease(o: {
+  repo: string;
+  channel: UpdateChannel;
+  arch: 'arm64' | 'x64';
+  json: (url: string) => Promise<unknown>;
+}): Promise<string | null> {
+  const api = `https://api.github.com/repos/${o.repo}/releases`;
+  const at = (tag: unknown) => (typeof tag === 'string' && tag ? `https://github.com/${o.repo}/releases/download/${tag}` : null);
+  if (o.channel === 'stable') return at(((await o.json(`${api}/latest`)) as Release | null)?.tag_name);
+  const file = ymlFile(o.channel, o.arch);
+  for (let page = 1; page <= PAGES; page++) {
+    const list = (await o.json(`${api}?per_page=100&page=${page}`)) as Release[];
+    if (!Array.isArray(list) || list.length === 0) return null;
+    const hit = list.find((r) => r.draft !== true && r.assets?.some((a) => a.name === file));
+    if (hit) return at(hit.tag_name);
+  }
+  return null;
 }
-
-/** The same address on another channel's release; an address that names no channel stays as it is. */
-export const withChannel = (base: string, channel: UpdateChannel): string => base.replace(TAG, `mac-${channel}`);

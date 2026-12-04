@@ -9,24 +9,34 @@ import { leftovers, rmBundle, STAGING, swapBundle } from '#src/swap.ts';
 import { isMisplaced, moveToApplications, takeUpdateAfterMove } from '#src/app-place.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { quitQuietly } from '#src/ask.ts';
-import { channelOf, withChannel, type UpdateChannel } from '#src/update-channel.ts';
+import { findRelease, isChannel, ymlFile, type UpdateChannel } from '#src/update-channel.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
 
 /** The update channel this build was made for; null for a build that reads no updates. */
-export const builtChannel = (): UpdateChannel | null => channelOf(packagedUpdateUrl(app.getAppPath()) ?? '');
+export const builtChannel = (): UpdateChannel | null => packagedRelease(app.getAppPath())?.channel ?? null;
 
 /** The installed Handline.app: three folders above the executable (Contents/MacOS/Handline). */
 const installedApp = () => path.resolve(app.getPath('exe'), '../../..');
 
-/** The address the build reads its updates from, written into its package.json by electron-builder (electron-builder.config.mjs); null for any other build. */
-export function packagedUpdateUrl(appPath: string): string | null {
+/** The repo and channel a release build was made for, written into its package.json by electron-builder (electron-builder.config.mjs); null for any other build. */
+export function packagedRelease(appPath: string): { repo: string; channel: UpdateChannel } | null {
   try {
     const text = fs.readFileSync(path.join(appPath, 'package.json'), 'utf8');
-    const url = (JSON.parse(text) as { handlineUpdateUrl?: unknown }).handlineUpdateUrl;
-    return typeof url === 'string' && url ? url : null;
+    const p = JSON.parse(text) as { handlineRepo?: unknown; handlineChannel?: unknown };
+    return typeof p.handlineRepo === 'string' && p.handlineRepo && isChannel(p.handlineChannel)
+      ? { repo: p.handlineRepo, channel: p.handlineChannel }
+      : null;
   } catch {
     return null;
   }
+}
+
+/** A GitHub API answer; null for a 404 (no such release yet). */
+async function apiJson(url: string): Promise<unknown> {
+  const r = await fetch(url, { headers: { accept: 'application/vnd.github+json' } });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
 }
 
 /** Removes what an earlier swap left beside the app. */
@@ -69,23 +79,29 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
 }
 
 /** Looks for a newer build once a minute after launch, then every half hour and at each pick of a channel, until quit, on the
- * release of the channel picked, else the build's own. `channel` is the one in use and `source` its address, null for a build with no update address (a checkout); `look` checks at once. */
+ * release of the channel picked, else the build's own. `channel` is the one in use and `source` the release last read, null for a build with no update address (a checkout); `look` checks at once. */
 export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolean>; channel: ChannelPick; ahead: () => boolean }): {
   look: () => void;
   aheadOff: () => void;
   channel: () => UpdateChannel | null;
   source: () => string | null;
 } {
-  const base = packagedUpdateUrl(app.getAppPath());
-  const built = base ? channelOf(base) : null;
-  if (!base || !built) return { look: () => undefined, aheadOff: () => undefined, channel: () => null, source: () => null };
+  const pkg = packagedRelease(app.getAppPath());
+  if (!pkg) return { look: () => undefined, aheadOff: () => undefined, channel: () => null, source: () => null };
   sweepSwap();
+  const built = pkg.channel;
   const channel = () => o.channel.picked() ?? built;
+  const arch = process.arch === 'x64' ? 'x64' : 'arm64';
   const moved = takeUpdateAfterMove();
   const updater = new SelfUpdater({
     ports: ports(o),
     flow: o.flow,
-    where: () => ({ base: withChannel(base, channel()), switched: channel() !== built }),
+    where: () => ({ channel: channel(), switched: channel() !== built }),
+    find: async (c) => {
+      if (!isChannel(c)) return null;
+      const base = await findRelease({ repo: pkg.repo, channel: c, arch, json: apiJson });
+      return base ? { base, file: ymlFile(c, arch) } : null;
+    },
     auto: moved,
     aheadOn: o.ahead,
   });
@@ -101,7 +117,7 @@ export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolea
     look,
     aheadOff: () => updater.aheadOff(),
     channel,
-    source: () => withChannel(base, channel()),
+    source: () => updater.source() || `https://github.com/${pkg.repo}/releases`,
   };
 }
 

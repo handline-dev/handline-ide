@@ -1,4 +1,4 @@
-// The installed app's own update: reads latest-mac.yml (latest-x64-mac.yml on Intel) and the notes where the build was made for,
+// The installed app's own update: reads its channel's update file for its architecture and the notes on the channel's newest release,
 // offers a newer build (update-flow.ts), then downloads, checks, prepares and swaps the app (swap.ts). Kept behind PkgUpdater so
 // electron-updater can replace it once there is a Developer ID (Squirrel.Mac refuses an ad-hoc signed update).
 import { Ahead } from '#src/pkg-ahead.ts';
@@ -24,9 +24,6 @@ export function parseLatest(yml: string): Latest | null {
   const sha512 = top('sha512');
   return version && path && sha512 ? { version, path, sha512 } : null;
 }
-
-/** The file an app of this architecture reads: Apple silicon's keeps the name every build had, Intel's has its own. */
-export const latestFile = (arch: 'arm64' | 'x64'): string => (arch === 'x64' ? 'latest-x64-mac.yml' : 'latest-mac.yml');
 
 const nums = (v: string) => (v.split('-')[0] ?? '').split('.').map((n) => Number(n) || 0);
 
@@ -55,10 +52,16 @@ export const moveAtStart = ({
   appPath: string;
 }): boolean => packaged && misplaced({ inApplications, appPath });
 
-/** The release the app reads, and whether the person moved it off the channel the build was made for. */
+/** The channel the app reads, and whether the person moved it off the one the build was made for. */
 export interface Where {
-  base: string;
+  channel: string;
   switched: boolean;
+}
+
+/** A channel's newest release: its download address and the update file this app reads there. */
+export interface Release {
+  base: string;
+  file: string;
 }
 
 export interface PkgPorts {
@@ -116,8 +119,12 @@ export class SelfUpdater implements PkgUpdater {
   private going = false;
   private ports: PkgPorts;
   private flow: UpdateFlow;
-  /** The channel the person is on, asked at each check: it can change between two. `switched` is true when it is not the build's own. */
+  /** The channel the person is on, asked at each check: it can change between two. */
   private where: () => Where;
+  /** A channel's newest release, null when it has none. */
+  private find: (channel: string) => Promise<Release | null>;
+  /** The release last found, and its channel. */
+  private at: (Release & { channel: string }) | null = null;
   /** Right after a move an update asked for: the staged update goes in at once, with no second press. */
   private auto: boolean;
   private ahead: Ahead;
@@ -126,28 +133,50 @@ export class SelfUpdater implements PkgUpdater {
     ports,
     flow,
     where,
+    find,
     auto = false,
     aheadOn = () => false,
   }: {
     ports: PkgPorts;
     flow: UpdateFlow;
     where: () => Where;
+    find: (channel: string) => Promise<Release | null>;
     auto?: boolean;
     aheadOn?: () => boolean;
   }) {
     this.ports = ports;
     this.flow = flow;
     this.where = where;
+    this.find = find;
     this.auto = auto;
     this.ahead = new Ahead({
       on: () => aheadOn() && !this.going && !ports.misplaced(),
-      base: this.base,
+      base: () => this.where().channel,
       prepare: (latest, say, live) => this.prepare(latest, say, live),
       downloaded: (version) => flow.downloaded(version),
       discard: (p) => ports.discard(p.zip),
     });
   }
-  private base = () => this.where().base.replace(/\/+$/, '');
+  private base = () => (this.at?.base ?? '').replace(/\/+$/, '');
+  private switched = () => this.where().switched;
+
+  /** Finds the channel's newest release. */
+  private async locate(): Promise<Release | null> {
+    const channel = this.where().channel;
+    const found = await this.find(channel);
+    this.at = found && { ...found, channel };
+    return found;
+  }
+
+  /** The release of the channel in use: the one last found, found again when the person picked another channel since. */
+  private async release(): Promise<void> {
+    if (this.at?.channel !== this.where().channel) await this.locate();
+  }
+
+  /** The release last read, '' before the first. */
+  source(): string {
+    return this.base();
+  }
 
   /** Settings turned downloading ahead off. */
   aheadOff(): void {
@@ -180,10 +209,12 @@ export class SelfUpdater implements PkgUpdater {
 
   /** The release as it is now, or null when it offers nothing newer. */
   private async read(): Promise<Latest | null> {
-    const latest = parseLatest(await this.ports.text(`${this.base()}/${latestFile(this.ports.arch())}`));
+    const at = await this.locate();
+    if (!at) return null;
+    const latest = parseLatest(await this.ports.text(`${this.base()}/${at.file}`));
     // Another channel's builds are not ordered with this one's (Canary's numbers run ahead of Stable's): any other version is the update.
     const current = this.ports.current();
-    const next = this.where().switched ? latest?.version !== current : latest && isNewer(latest.version, current);
+    const next = this.switched() ? latest?.version !== current : latest && isNewer(latest.version, current);
     return latest && next ? latest : null;
   }
 
@@ -194,7 +225,7 @@ export class SelfUpdater implements PkgUpdater {
       notes = notesBetween(await this.ports.text(`${this.base()}/${NOTES_FILE}`), {
         current: this.ports.current(),
         next: latest.version,
-        switched: this.where().switched,
+        switched: this.switched(),
       });
     } catch {
       /* a release from before the notes, or offline between the two reads */
@@ -260,6 +291,7 @@ export class SelfUpdater implements PkgUpdater {
   ): Promise<Latest & { zip: string }> {
     say('Downloading', 0);
     try {
+      await this.release();
       return { ...latest, zip: await this.ports.download(`${this.base()}/${latest.path}`, (f) => say('Downloading', f)) };
     } catch (e) {
       const now = reread && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;

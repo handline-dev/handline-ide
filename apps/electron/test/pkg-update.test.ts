@@ -65,7 +65,17 @@ function rig(o: Rig = {}, { auto = false } = {}) {
   const calls: string[] = [];
   const flow = new UpdateFlow();
   const ports = rigPorts(o, calls);
-  return { flow, calls, u: new SelfUpdater({ ports, flow, where: () => ({ base: 'https://example.org/dl/', switched: false }), auto }) };
+  return {
+    flow,
+    calls,
+    u: new SelfUpdater({
+      ports,
+      flow,
+      where: () => ({ channel: 'https://example.org/dl/', switched: false }),
+      find: async (base) => ({ base, file: 'latest-mac.yml' }),
+      auto,
+    }),
+  };
 }
 
 const tick = () => new Promise((res) => setTimeout(res, 5));
@@ -140,7 +150,12 @@ test('the notes of every build after the running one up to the offered one are t
   const calls: string[] = [];
   const ports = { ...rigPorts({ current: '0.1.40' }, calls), text: async (url: string) => (url.endsWith('.json') ? notes : YML) };
   const flow = new UpdateFlow();
-  await new SelfUpdater({ ports, flow, where: () => ({ base: 'https://e.org', switched: false }) }).check();
+  await new SelfUpdater({
+    ports,
+    flow,
+    where: () => ({ channel: 'https://e.org', switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+  }).check();
   assert.deepEqual(flow.view.notes, ['Chat scrolls to the end', 'Fixes a crash']);
   flow.act('restart');
   flow.preparing('Downloading', 0.5);
@@ -151,12 +166,22 @@ test('notes a release does not have, or cannot be read, still offer the update w
   for (const notes of ['', 'not json', '{"builds":3}']) {
     const ports = { ...rigPorts(), text: async (url: string) => (url.endsWith('.json') ? notes : YML) };
     const flow = new UpdateFlow();
-    await new SelfUpdater({ ports, flow, where: () => ({ base: 'https://e.org', switched: false }) }).check();
+    await new SelfUpdater({
+      ports,
+      flow,
+      where: () => ({ channel: 'https://e.org', switched: false }),
+      find: async (base) => ({ base, file: 'latest-mac.yml' }),
+    }).check();
     assert.deepEqual([flow.view.phase, flow.view.notes], ['ready', []]);
   }
   const gone = { ...rigPorts(), text: async (url: string) => (url.endsWith('.json') ? Promise.reject(new Error('404')) : YML) };
   const flow = new UpdateFlow();
-  await new SelfUpdater({ ports: gone, flow, where: () => ({ base: 'https://e.org', switched: false }) }).check();
+  await new SelfUpdater({
+    ports: gone,
+    flow,
+    where: () => ({ channel: 'https://e.org', switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+  }).check();
   assert.equal(flow.view.phase, 'ready');
 });
 
@@ -192,7 +217,12 @@ test('the button pressed twice installs once; after a failure Try again installs
       return new Promise<void>((res, rej) => (release = fail ? () => rej(new Error('no')) : res));
     },
   };
-  const u = new SelfUpdater({ ports, flow, where: () => ({ base: 'https://example.org/dl', switched: false }) });
+  const u = new SelfUpdater({
+    ports,
+    flow,
+    where: () => ({ channel: 'https://example.org/dl', switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+  });
   await u.check();
   flow.act('restart');
   flow.act('restart');
@@ -235,7 +265,12 @@ test('a press while a check reads the release is not covered by that check’s o
     },
   };
   const flow = new UpdateFlow();
-  const u = new SelfUpdater({ ports, flow, where: () => ({ base: 'https://e.org', switched: false }) });
+  const u = new SelfUpdater({
+    ports,
+    flow,
+    where: () => ({ channel: 'https://e.org', switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+  });
   await u.check();
   version = '0.1.43';
   gate = new Promise((res) => (open = res));
@@ -339,17 +374,6 @@ test(
   },
 );
 
-test('an Intel build reads its own file, an Apple silicon one the file every build had', async () => {
-  for (const [arch, file] of [
-    ['x64', 'latest-x64-mac.yml'],
-    ['arm64', 'latest-mac.yml'],
-  ] as const) {
-    const r = rig({ arch });
-    await r.u.check();
-    assert.equal(r.calls[0], `text https://example.org/dl/${file}`);
-  }
-});
-
 test('on a channel the person switched to, any other version is offered, even a lower one; on the build’s own channel only a newer one', async () => {
   for (const [switched, current, offered] of [
     [true, '0.1.50', true],
@@ -357,7 +381,12 @@ test('on a channel the person switched to, any other version is offered, even a 
     [false, '0.1.50', false],
   ] as const) {
     const flow = new UpdateFlow();
-    await new SelfUpdater({ ports: rigPorts({ current }), flow, where: () => ({ base: 'https://example.org/dl', switched }) }).check();
+    await new SelfUpdater({
+      ports: rigPorts({ current }),
+      flow,
+      where: () => ({ channel: 'https://example.org/dl', switched }),
+      find: async (base) => ({ base, file: 'latest-mac.yml' }),
+    }).check();
     assert.equal(flow.view.phase === 'ready', offered, `${switched} ${current}`);
   }
 });
@@ -386,7 +415,12 @@ test('a zip gone at Try again: the retry reads the release again and installs th
   ports.swapAndRestart = async (st) => void swaps.push(st);
   ports.sha512 = async () => 'bad';
   const flow = new UpdateFlow(Date.now, () => () => undefined);
-  const u = new SelfUpdater({ ports, flow, where: () => ({ base: 'https://e.org', switched: false }) });
+  const u = new SelfUpdater({
+    ports,
+    flow,
+    where: () => ({ channel: 'https://e.org', switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+  });
   await u.check();
   flow.act('restart');
   await tick();
@@ -406,7 +440,12 @@ test('a 404 mid-download reads the release once more and goes on with what it na
   let reads = 0;
   ports.text = async (url) => (url.endsWith('.json') ? '' : reads++ === 0 ? yml('0.1.42') : yml('0.1.43'));
   const flow = new UpdateFlow(Date.now, () => () => undefined);
-  await new SelfUpdater({ ports, flow, where: () => ({ base: 'https://e.org', switched: false }) }).check();
+  await new SelfUpdater({
+    ports,
+    flow,
+    where: () => ({ channel: 'https://e.org', switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+  }).check();
   flow.act('restart');
   await tick();
   assert.deepEqual(s.calls, ['https://e.org/Handline-0.1.42-mac.zip', 'https://e.org/Handline-0.1.43-mac.zip']);
@@ -415,7 +454,12 @@ test('a 404 mid-download reads the release once more and goes on with what it na
 test('an offer is replaced by a newer release found by the next check', async () => {
   const { s, ports } = moving('0.1.42');
   const flow = new UpdateFlow(Date.now, () => () => undefined);
-  const u = new SelfUpdater({ ports, flow, where: () => ({ base: 'https://e.org', switched: false }) });
+  const u = new SelfUpdater({
+    ports,
+    flow,
+    where: () => ({ channel: 'https://e.org', switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+  });
   await u.check();
   assert.equal(flow.readyVersion, '0.1.42');
   s.v = '0.1.43';
