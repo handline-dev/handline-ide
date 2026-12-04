@@ -1,3 +1,4 @@
+import { shownLeftOfUsed } from '@handline/app-core';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { toneOf } from '#src/ui/Meter.tsx';
 import { since } from '#src/format/time.ts';
@@ -115,7 +116,7 @@ function MoveTo({ agent, account }: { agent: string; account: string }) {
               {a.label}
               <span className="grid text-xs text-muted tabular-nums">
                 <span className={`col-start-1 row-start-1 ${moving.busy && to === a.name ? 'invisible' : ''}`}>
-                  {a.five_hour ? `${100 - Math.round(a.five_hour.used_pct)}% left` : ''}
+                  {a.five_hour ? `${shownLeftOfUsed(a.five_hour.used_pct)}% left` : ''}
                 </span>
                 {moving.busy && to === a.name && <Spinner size={12} className="col-start-1 row-start-1 justify-self-end" />}
               </span>

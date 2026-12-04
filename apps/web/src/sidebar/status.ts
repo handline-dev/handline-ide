@@ -1,30 +1,24 @@
 // The sidebar's status row: the machine's level and line, keep-awake, the inbox count and the week's Usage %.
-import { useAccounts, useRead } from '@handline/app-data';
+import { useRead } from '@handline/app-data';
 import { useMachine } from '#src/settings/data/machine.ts';
 
 export type Level = 'ok' | 'near' | 'held' | 'down';
 const LEVELS: readonly Level[] = ['ok', 'near', 'held', 'down'];
 const levelOf = (v: string | undefined): Level => LEVELS.find((l) => l === v) ?? 'ok';
 
-/** Mean weekly use over the accounts that report one, or null when none does. */
-export const weekUsagePct = (accounts: { weekly: { used_pct: number } | null }[]): number | null => {
-  const used = accounts.flatMap((a) => (a.weekly ? [a.weekly.used_pct] : []));
-  return used.length ? Math.round(used.reduce((a, b) => a + b, 0) / used.length) : null;
-};
-
 export function useStatusRow() {
   const status = useRead('daemon.status', {});
   // The machine's own name: its name.local without .local (terminal_host is the terminal kind, not the machine).
   const mdns = useRead('connection.addresses', {}).data?.addresses.find((a) => a.kind === 'mdns')?.host;
   const machine = useMachine();
-  const accounts = useAccounts();
   const s = status.data;
   const paused = s?.paused ?? null;
   return {
     level: status.isError ? 'down' : levelOf(s?.health?.level),
     text: s?.health?.text ?? '',
     host: mdns?.replace(/\.local$/, '') ?? '',
-    usagePct: weekUsagePct(accounts.data?.accounts ?? []),
+    /** The accounts' week left as the Usage page's header reads it (DaemonStatus.week_left_pct). */
+    weekLeft: s?.week_left_pct ?? null,
     awake: machine.awake,
     /** Whether the daemon holds the machine awake now (DaemonStatus.keep_awake.held); null from a daemon that does not say. */
     held: s?.keep_awake ? s.keep_awake.held : null,
