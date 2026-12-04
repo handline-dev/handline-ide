@@ -204,3 +204,26 @@ func TestForYouTellsEachPersonTheirOwn(t *testing.T) {
 		}
 	}
 }
+
+// A push note has no directory: an opened item's title names the refs in it, and its agent comes with the name the person uses.
+func TestForYouOpenedNamesItsAgentAndRefs(t *testing.T) {
+	d, l := rig(t)
+	hire(t, d, "bob")
+	w := &ForYou{Reads: &reads.Env{DB: d, Home: t.TempDir()}}
+	if err := w.Scan(d, l.Append); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'ask <@a1>', 'a1', 'a1', 1, 'a1')")
+	exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', '', 'a1', 1)")
+	if err := w.Scan(d, l.Append); err != nil {
+		t.Fatal(err)
+	}
+	got, err := l.Since(0, []string{"for_you"}, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data map[string]any
+	if len(got) != 1 || *got[0].Title != "ask @bob" || json.Unmarshal(got[0].Data, &data) != nil || data["agent_name"] != "bob" {
+		t.Fatalf("%+v %s", got, got[0].Data)
+	}
+}

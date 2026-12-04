@@ -1,3 +1,4 @@
+import { plainLine } from '@handline/app-core';
 import type { Event } from '@handline/client';
 
 export interface Notice {
@@ -13,15 +14,9 @@ export interface Notice {
 
 const text = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
 
-/** Text as a notice shows it: Markdown marks and control characters dropped, a <@key> ref left as @key, cut at 200 characters. */
+/** Text as a notice shows it: one line of plain words (no Markdown or marks block, a ref the daemon left as @key), control characters dropped, cut at 200 characters. */
 const plain = (v: string): string =>
-  [
-    ...v
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)/, '')
-      .replace(/\*\*|__|`/g, '')
-      .replace(/<@([a-z]+[0-9]*)>/g, '@$1'),
-  ]
+  [...plainLine(v.replace(/<@([a-z]+[0-9]*)>/g, '@$1'))]
     .filter((c) => {
       const k = c.codePointAt(0)!;
       return k > 0x1f && (k < 0x7f || k > 0x9f);
