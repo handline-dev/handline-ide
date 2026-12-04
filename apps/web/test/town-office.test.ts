@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { latestOf, touches, type Drawn } from '#src/town/office.ts';
+import { latestOf, roomShape, touches, type Drawn } from '#src/town/office.ts';
 import { boxAround, tagsOf, topsOf } from '#src/town/projected.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { PerspectiveCamera } from 'three';
@@ -19,6 +19,23 @@ const block = (
   to,
   kind: 'wall',
   ...more,
+});
+
+describe('roomShape', () => {
+  it('spans the side walls and the slab and takes its top from the room, not the trees round it', () => {
+    const toPixel = (x: number, y: number, z: number): [number, number] => [100 + 10 * x, 50 + 10 * z - 10 * y];
+    const blocks: Room['blocks'] = [
+      { from: [0, 0, 0], to: [10, 1, 0.12], kind: 'wall' },
+      { from: [2, 0, 1], to: [3, 1.5, 2], kind: 'thing' },
+      { from: [-3, 0, 2], to: [-2, 4, 3], kind: 'trunk' },
+    ];
+    const shape = roomShape(toPixel, { w: 10, d: 8, blocks });
+    expect(shape.top).toBe(40);
+    expect(shape.bottom).toBeCloseTo(132.2);
+    const [l, r] = shape.side(100);
+    expect(l).toBeCloseTo(98.8);
+    expect(r).toBeCloseTo(201.2);
+  });
 });
 
 describe('the front wall layer', () => {

@@ -11,7 +11,7 @@ import { loadOf } from '#src/town/marks.ts';
 import { castOf, type Box, type Cast } from '#src/town/people.ts';
 import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
 import { tagsOf, topsOf } from '#src/town/projected.ts';
-import { DOOR, inFront, SQUARE, type Room } from '#src/town/room.ts';
+import { DOOR, inFront, SLAB, SQUARE, WALL_T, type Room } from '#src/town/room.ts';
 import { nearestTile, squaresOf, type Floor } from '#src/town/walk.ts';
 import { fittedRoom } from '#src/town/fit.ts';
 import type { Density } from '#src/town/fit.ts';
@@ -24,6 +24,8 @@ import { doorOf, seatsOf } from '#src/town/moves.ts';
 import { litOf, type Lit } from '#src/town/monitors.tsx';
 import { SCREEN_LIT } from '#src/town/furniture.ts';
 import type { Lean } from '#src/town/pan.ts';
+import { highestOf, shapeOf } from '#src/town/cityPicture.ts';
+import type { Shape } from '#src/town/zoom.ts';
 
 let renderer: WebGLRenderer | null = null;
 
@@ -52,6 +54,8 @@ export type Drawn = {
   lean: Lean;
   /** What of the room hides the people. */
   cover: Cover;
+  /** What of the picture is the room, its grounds left out: the camera keeps it filling the view (pan.ts). */
+  shape: Shape;
 };
 
 /** What a drawing shows: its decisions, each person's name, state, bag and whether it has mail for the founder, and whose screen stays
@@ -242,5 +246,16 @@ function drawnFrom({
     people: cast.figures.some((f) => touches(top, f.box)),
   };
   const lean = { eye: kept.eye, w: room.w, side: seen.side };
-  return { room: canvases.room, w, h, cast, ground, front, lit, stage: kept.stage, lean, cover };
+  return { room: canvases.room, w, h, cast, ground, front, lit, stage: kept.stage, lean, cover, shape: roomShape(seen.toPixel, room) };
+}
+
+/** What of the picture `room` takes: its side walls' outer faces, from the top of what stands highest on it to the front of its slab, the
+ *  grounds round it left out. */
+export function roomShape(toPixel: Seen['toPixel'], room: Pick<Room, 'w' | 'd' | 'blocks'>): Shape {
+  const within = (b: Room['blocks'][number]) =>
+    b.from[0] >= -WALL_T && b.to[0] <= room.w + WALL_T && b.from[2] >= -WALL_T && b.to[2] <= room.d + WALL_T;
+  const walls = (x: number, y: number, z: number) => toPixel(x - WALL_T, y, z);
+  const highest = highestOf(toPixel, room.blocks.filter(within));
+  const shape = shapeOf({ toPixel: walls, w: room.w + 2 * WALL_T, d: room.d, highest });
+  return { ...shape, bottom: toPixel(room.w / 2, -SLAB, room.d)[1] };
 }
