@@ -108,6 +108,30 @@ func TestLoopStopsAndRestarts(t *testing.T) {
 	}
 }
 
+func TestAStopDuringTheTickRunsNoHousekeeping(t *testing.T) {
+	tk, _, _ := newTick(t)
+	stop := make(chan struct{})
+	tk.Passes = []NamedSweep{{Name: "stopper", Run: func(db.Q, int64) error { close(stop); return nil }}}
+	swept := false
+	l := &Loop{Tick: tk, Log: func(string) {}, Stop: stop,
+		Housekeeping: []NamedSweep{{Name: "orphans", Run: func(db.Q, int64) error { swept = true; return nil }}}}
+	if l.Run() || swept {
+		t.Fatalf("restart or housekeeping after a stop in the tick: swept=%v", swept)
+	}
+}
+
+func TestAStopDuringHousekeepingRunsNoFurtherSweep(t *testing.T) {
+	tk, _, _ := newTick(t)
+	stop := make(chan struct{})
+	swept := false
+	l := &Loop{Tick: tk, Log: func(string) {}, Stop: stop, Housekeeping: []NamedSweep{
+		{Name: "stopper", Run: func(db.Q, int64) error { close(stop); return nil }},
+		{Name: "orphans", Run: func(db.Q, int64) error { swept = true; return nil }}}}
+	if l.Run() || swept {
+		t.Fatalf("restart or a sweep after a stop in housekeeping: swept=%v", swept)
+	}
+}
+
 type countingReconciler struct {
 	fakeReconciler
 	sweeps chan struct{}
