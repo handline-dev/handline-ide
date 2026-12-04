@@ -54,10 +54,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           R="$GITHUB_REPOSITORY"
-          # The newest release of a channel, by its title: "Handline 0.1.N (Canary)", "(Nightly)", or "Handline 0.1.N" for Stable.
+          # The newest published release of a channel, by its title: "Handline 0.1.N (Canary)", "(Nightly)", or "Handline 0.1.N" for Stable.
+          # Its time is publishedAt: createdAt is the tagged commit's date, which can be long before the build, and orders the list by it.
           newest() {
             case "$1" in canary) want=' (Canary)' ;; nightly) want=' (Nightly)' ;; *) want='' ;; esac
-            gh release list --repo "$R" --limit 200 --json tagName,name,createdAt -q '.[]|[.tagName,.name,.createdAt]|@tsv' 2>/dev/null |
+            gh release list --repo "$R" --limit 200 --json tagName,name,publishedAt \
+              -q 'map(select(.publishedAt != null))|sort_by(.publishedAt)|reverse|.[]|[.tagName,.name,.publishedAt]|@tsv' 2>/dev/null |
               awk -F'\t' -v w="$want" '(w == "" && $2 ~ /^Handline [0-9.]+$/) || (w != "" && substr($2, length($2) - length(w) + 1) == w) { print $1, $3; exit }' || true
           }
           commit_of() { [ -n "$1" ] && gh release view "$1" --repo "$R" --json body -q .body 2>/dev/null | sed -n 's/^Commit: //p' | head -1 || true; }
