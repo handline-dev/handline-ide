@@ -29,11 +29,15 @@ export type SettingsTarget = {
 
 /** Whether Settings covers the app: opened from the sidebar or a link, closed by its X or Escape. */
 const open = createStore(false);
+/** Counts the openings, so one while it is open starts it again at its new target. */
+const openings = createStore(0);
 let target: SettingsTarget = {};
 export const openSettings = (to: SettingsTarget = {}) => {
   target = to;
+  openings.set(openings.get() + 1);
   open.set(true);
 };
 export const closeSettings = () => open.set(false);
 export const settingsTarget = () => target;
 export const useSettingsOpen = open.useValue;
+export const useSettingsOpening = openings.useValue;

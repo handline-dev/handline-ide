@@ -16,6 +16,7 @@ import { MODE_WORD, OFF_TEXT, confirmRevoke, eachOf, refused } from '#src/settin
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { joinWithLink } from '#src/connection/join.tsx';
+import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { shell } from '#src/shell.ts';
 import { MASTER, MODES, markSetAsideSeen, useDevices, useSetAside, type DeviceRow, type Mode } from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
@@ -73,10 +74,11 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
 }
 
 function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
+  const lit = useLitDevice({ id: r.id, here: r.here });
   const busy = [`mode:${r.id}`, `revoke:${r.id}`, `update:${r.id}`].includes(q.pending ?? '');
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
-      <ClusterRow r={r} open={open} busy={busy} update={() => q.update(r)} />
+      <ClusterRow r={r} open={open} busy={busy} lit={lit} update={() => q.update(r)} />
     </ContextMenu>
   );
 }

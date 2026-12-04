@@ -27,11 +27,14 @@ export function ClusterRow({
   open,
   update,
   busy,
+  lit,
 }: {
   r: DeviceRow;
   open: () => void;
   update: (l: Load) => Promise<void>;
   busy: boolean;
+  /** Lit for a moment: it just joined. */
+  lit: boolean;
 }) {
   const Icon = KIND_ICON[r.kind ?? 'desktop'];
   const l = r.load;
@@ -48,7 +51,7 @@ export function ClusterRow({
       tabIndex={0}
       onClick={open}
       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && open()}
-      className={`${GRID} min-h-12 cursor-default border-b border-border text-sm hover:bg-hover/30 ${busy ? 'opacity-50' : ''}`}
+      className={`${GRID} min-h-12 cursor-default border-b border-border text-sm transition-colors duration-700 hover:bg-hover/30 ${busy ? 'opacity-50' : ''} ${lit ? 'bg-selected' : ''}`}
     >
       <span className="min-w-0 flex-1 flex min-w-0 items-center gap-2">
         <Icon size={16} role="img" aria-label={KIND_WORD[r.kind ?? 'desktop']} className="shrink-0 text-muted" />

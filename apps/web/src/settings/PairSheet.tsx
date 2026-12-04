@@ -1,7 +1,6 @@
 import { countdown } from '#src/format/time.ts';
-// Connect a device, in two steps: first the address the device reaches this Mac by (Tailscale first when it is here, else the Wi-Fi
-// address); Next makes a code for it, and the sheet shows the link, its QR and the code with its expiry. A Wi-Fi link is for another Mac's app only, which pins its
-// certificate, so it gets no QR: no phone can open it. The sheet closes with a notice when the device that used the code appears.
+// Connect a device: the address the device reaches this Mac by, then its link (the code is in it), QR and expiry. A Wi-Fi link gets no
+// QR: only another Mac's app, which pins the certificate, can open it. Once the device appears the sheet closes, says so and lights its row.
 import qrcode from 'qrcode-generator';
 import { Check, Globe, Laptop, RotateCw, Smartphone } from 'lucide-react';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
@@ -10,7 +9,8 @@ import { useDevices } from '#src/settings/data/devices.ts';
 import { usePair, type Pairing } from '#src/settings/data/pair.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { ChoiceList } from '#src/ui/ChoiceList.tsx';
-import { useRead, useWrite } from '@handline/app-data';
+import { useRead } from '@handline/app-data';
+import { lightDevice } from '#src/settings/data/litDevice.ts';
 import { Secret } from '#src/ui/Secret.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -133,11 +133,7 @@ function Invite({ invite, left, renew }: { invite: Pairing; left: number; renew:
       <div className={`flex flex-wrap items-start gap-5 ${renew ? 'pointer-events-none opacity-30' : ''}`} aria-hidden={!!renew}>
         {!wifi && <Qr text={invite.link} />}
         <div className="flex min-w-56 flex-1 flex-col gap-2">
-          {/* The code and the link, each in its own box: hidden until its eye, a click copies it. */}
-          <span className="text-xs text-muted">Code</span>
-          <Secret value={invite.code} name="the code">
-            <code className="text-2xl font-semibold tracking-widest tabular-nums">{invite.code}</code>
-          </Secret>
+          {/* Hidden until its eye, a click copies it. */}
           <span className="text-xs text-muted">Link</span>
           <Secret value={invite.link} name="the link">
             <code className="text-xs [overflow-wrap:anywhere]">{invite.link}</code>
@@ -194,9 +190,15 @@ function Sheet({ close }: { close: () => void }) {
     return () => clearInterval(t);
   }, [invite]);
 
-  // A device that used the code shows here at once, with Remove in case it was not the one meant.
   const joined = devices.rows.find((d) => !d.master && !known.has(d.id));
-  const revoke = useWrite('device.revoke');
+  const joinedId = joined?.id;
+  const joinedName = joined?.name;
+  useEffect(() => {
+    if (!joinedId) return;
+    toast(`${joinedName} joined`);
+    lightDevice(joinedId);
+    close();
+  }, [joinedId]); // eslint-disable-line react-hooks/exhaustive-deps -- once per device that joins
 
   const expired = invite !== null && left === 0;
   const backToAddress = () => {
@@ -208,7 +210,7 @@ function Sheet({ close }: { close: () => void }) {
       {step === 'code' && <Button onClick={backToAddress}>Back</Button>}
       {step === 'address' ? (
         <Button onClick={close}>Cancel</Button>
-      ) : joined || invite || !pair.error ? (
+      ) : invite || !pair.error ? (
         <Button {...(expired ? { variant: 'secondary' as const } : { variant: 'primary' as const, icon: <Check /> })} onClick={close}>
           Done
         </Button>
@@ -222,16 +224,6 @@ function Sheet({ close }: { close: () => void }) {
   const shown =
     step === 'address' ? (
       <Hosts value={host} onPick={pick} />
-    ) : joined ? (
-      <div role="status" className="flex min-h-40 items-center gap-3 text-sm">
-        <span className="font-medium">{joined.name} joined</span>
-        <Button
-          busy={revoke.isPending}
-          onClick={() => revoke.mutate({ device: joined.id }, { onSuccess: close, onError: (e) => toast(String(e), { tone: 'warning' }) })}
-        >
-          Remove
-        </Button>
-      </div>
     ) : invite && !pair.error ? (
       <div className="flex flex-col gap-3">
         <span className="text-xs text-muted">{host}</span>

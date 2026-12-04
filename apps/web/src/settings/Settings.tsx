@@ -19,10 +19,11 @@ import { WorkspaceSettings } from '#src/settings/WorkspaceSettings.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { LayerDragStrip, useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { useBackCloses } from '#src/ui/backCloses.ts';
-import { closeSettings, isSection, settingsTarget, useSettingsOpen, type Section } from '#src/settings/open.ts';
+import { closeSettings, isSection, settingsTarget, useSettingsOpen, useSettingsOpening, type Section } from '#src/settings/open.ts';
 
 export function Settings() {
   const open = useSettingsOpen();
+  const opening = useSettingsOpening();
   useBackCloses(open, closeSettings);
   return (
     <AnimatePresence>
@@ -35,7 +36,7 @@ export function Settings() {
           transition={{ duration: 0.12 }}
           className="fixed inset-x-0 top-0 bottom-7 z-40 flex bg-bg"
         >
-          <Frame />
+          <Frame key={opening} />
         </motion.div>
       )}
     </AnimatePresence>
