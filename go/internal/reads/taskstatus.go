@@ -21,9 +21,9 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 	case "discarded":
 		return at(status.Done, status.Discarded, "discarded: "+t.str("discard_reason"), t.i("discarded_at")), nil
 	case "draft":
-		if owner, err := e.personIsOwner(); err != nil {
+		if founder, err := b.personIsOwner(e); err != nil {
 			return status.Status{}, err
-		} else if owner && b != nil { // only the founder runs it, so only their read says it waits on them
+		} else if founder { // only the founder runs it, so only their read says it waits on them
 			held, since, err := e.heldOn(t.i("id"), b)
 			if err != nil {
 				return status.Status{}, err

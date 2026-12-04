@@ -50,20 +50,30 @@ func ActingSQL(alias string) string {
 
 // Turns is task tid's stack, bottom first.
 func Turns(q Q, tid int64) ([]Turn, error) {
-	rows, err := q.Query("SELECT agent, "+TurnAskSQL("u")+", pushed_by, since, COALESCE(on_pass, ''), COALESCE(evidence, ''), COALESCE(pass_to, ''), COALESCE(comment, 0) "+
-		"FROM task_turns u WHERE task_id = ? ORDER BY pos", tid)
+	all, err := TurnsOf(q, []int64{tid})
+	return all[tid], err
+}
+
+// TurnsOf is Turns of each of the tasks in one query; a task with no turn is absent.
+func TurnsOf(q Q, tids []int64) (map[int64][]Turn, error) {
+	out := map[int64][]Turn{}
+	if len(tids) == 0 {
+		return out, nil
+	}
+	rows, err := q.Query("SELECT task_id, agent, "+TurnAskSQL("u")+", pushed_by, since, COALESCE(on_pass, ''), COALESCE(evidence, ''), COALESCE(pass_to, ''), "+
+		"COALESCE(comment, 0) FROM task_turns u WHERE task_id IN ("+Marks(len(tids))+") ORDER BY task_id, pos", Args(tids)...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Turn
 	for rows.Next() {
+		var tid int64
 		var t Turn
-		cols := []any{&t.Agent, &t.Ask, &t.By, &t.Since, &t.OnPass, &t.Evidence, &t.PassTo, &t.Comment}
+		cols := []any{&tid, &t.Agent, &t.Ask, &t.By, &t.Since, &t.OnPass, &t.Evidence, &t.PassTo, &t.Comment}
 		if err := rows.Scan(cols...); err != nil {
 			return nil, err
 		}
-		out = append(out, t)
+		out[tid] = append(out[tid], t)
 	}
 	return out, rows.Err()
 }
