@@ -130,3 +130,16 @@ func TestARunnersPaneIsTheAgentsBeforeItsLaunchIsTyped(t *testing.T) {
 		t.Fatalf("recorded when typed: %v; typed %v", tm.recordedAtLaunch, tm.typed)
 	}
 }
+
+// A lent machine's heartbeat counts its cores, so the master can turn its load into a CPU percent.
+func TestAHeartbeatCarriesTheMachinesCores(t *testing.T) {
+	r, err := Start(Config{Home: t.TempDir(), Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	load, _ := r.Beat()["load"].(map[string]any)
+	if cores, _ := load["cores"].(float64); cores < 1 {
+		t.Fatalf("load %v", load)
+	}
+}
