@@ -9,6 +9,7 @@ import type { EventLog } from '#src/eventlog.ts';
 import type { ReviewLevel, ReviewWork } from '#src/tasks.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
+import { assignLooks } from '#src/looks.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
 import { detail, loadReply, newSession, statusReply, view, type Session, type TaskCounter } from '#src/session.ts';
@@ -115,6 +116,7 @@ export function coreCall({
     case 'load.get':
       return loadReply(d.sessions, d.iso(), p);
     case 'agents.list':
+      assignLooks(d.sessions);
       return {
         agents: [...d.sessions.values()]
           .map((s) => view(s, d.tasks))
