@@ -5,7 +5,7 @@ import { createContext, use, useLayoutEffect } from 'react';
 import type { PixelView } from '#src/town/pixelView.ts';
 import type { Box } from '#src/town/people.ts';
 import type { Motion } from '#src/town/motion.ts';
-import type { Cover } from '#src/town/cover.ts';
+import type { Cover, Pixels } from '#src/town/cover.ts';
 
 /** What a screen shows while its agent works. */
 export type Kind = 'scroll' | 'type' | 'terminal';
@@ -15,7 +15,7 @@ export type Strip = { x: number; frames: number };
 /** One moving screen: its agent's `key`, its tag's number in the drawing's flags (cover.ts), its box on the picture and its strips. */
 export type Screen = { key: string; tag: number; box: Box; strips: Record<Kind, Strip> };
 /** A drawing's moving screens: the strips of them all in `atlas`, and the drawing's object ids and their flags to find their pixels. */
-export type Lit = { screens: Screen[]; atlas: HTMLCanvasElement; ids: HTMLCanvasElement; flags: Uint8Array };
+export type Lit = { screens: Screen[]; atlas: Pixels; ids: Pixels; flags: Uint8Array };
 
 /** How each agent moves, by key, for the screens (Inside.tsx gives the newest). */
 export const MotionsOf = createContext<ReadonlyMap<string, Motion | null>>(new Map());
@@ -89,10 +89,10 @@ export function atlasOf(boxes: readonly Box[]): { strips: Record<Kind, Strip>[];
 
 /** The moving screens of a drawing: each tag in `tags` (projected.ts tagsOf) starting `screen:` that the drawing's `cover` holds, lit
  *  `glow`. */
-export function litOf(tags: ReadonlyMap<string, { box: Box }>, cover: Cover, glow: readonly number[]): Lit {
+export function litOf(tags: ReadonlyMap<string, { box: Box }>, cover: Cover, glow: readonly number[]): Lit & { atlas: OffscreenCanvas } {
   const found = [...tags].filter(([tag, { box }]) => tag.startsWith('screen:') && cover.tags.has(tag) && box.w > 0 && box.h > 0);
   const { strips, w, h } = atlasOf(found.map(([, { box }]) => box));
-  const atlas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const atlas = new OffscreenCanvas(w, h);
   const img = new ImageData(w, h);
   const screens = found.map(([tag, { box }], k) => {
     for (const kind of KINDS) paint({ img, x0: strips[k][kind].x, kind, box, glow });

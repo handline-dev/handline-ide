@@ -1,7 +1,7 @@
 // A picture shown on a canvas of its own at the screen's pixels by the graphics card: each screen pixel takes the picture pixel under it,
 // nearest-neighbour, the rows leant across as the walk leans the rest of the office (pan.ts), so it stays crisp at any zoom and lean. A
 // moving screen's pixels (monitors.tsx), found by their object ids, take the frame of the moment from its strip instead.
-import { FLAGS_W } from '#src/town/cover.ts';
+import { FLAGS_W, type Pixels } from '#src/town/cover.ts';
 import type { Lit } from '#src/town/monitors.tsx';
 
 /** The most shadows a picture darkens. */
@@ -74,7 +74,7 @@ export type DrawAt = { scale: number; ratio: number; lean: LeanBy; pad: number }
 
 export type PixelView = {
   /** The picture to show, at its own size, with `shadows` darkening it `shade` (0-1 a colour) times. */
-  show: (source: HTMLCanvasElement, shadows?: readonly Shadow[], shade?: [number, number, number]) => void;
+  show: (source: Pixels, shadows?: readonly Shadow[], shade?: [number, number, number]) => void;
   /** Draws it `scale` times as big, leant by `lean`, on a canvas `ratio` canvas pixels to a layout pixel that reaches `pad` layout
    *  pixels past the picture each side, where its rows lean out. */
   draw: (at: DrawAt) => void;

@@ -80,6 +80,8 @@ const standing = (at: Spot): Walker => ({ at, facing: 'down', walked: 0, moving:
 
 /** Where the founder last stood in each place, so a view drawn again keeps it there; another entry (another door) starts it there. */
 const kept = new Map<string, { entry: string; me: Walker }>();
+/** Where the founder last stood in `where`, if it was there before. */
+export const keptAt = (where: string): Spot | null => kept.get(where)?.me.at ?? null;
 
 /** The founder's state and its frame loop, which runs only while the founder moves. */
 function walkerOf() {

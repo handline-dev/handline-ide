@@ -14,8 +14,8 @@ export const PACE = { speed: 2.4, stride: 0.2 } as const;
 /** `speed` in metres a second and `stride` between the two feet frames; `grid` the walk grid's step and margins (an office's when left out);
  *  `floor`, when already made, the walk grid itself. */
 export function groundOf(
-  frame: Seen,
-  room: Room,
+  frame: Pick<Seen, 'camera' | 'w' | 'h' | 'toPixel'> & { solid?: Seen['solid'] },
+  room: Pick<Room, 'w' | 'd' | 'entry' | 'personPx'>,
   walk: { speed: number; stride: number; grid?: Grid; tile?: number; floor?: Floor },
 ): Ground {
   const camera = frame.camera;
@@ -27,7 +27,7 @@ export function groundOf(
     return [camera.position.x + t * p.x, camera.position.z + t * p.z];
   };
   return {
-    floor: walk.floor ?? floorOf({ w: room.w, d: room.d, solid: frame.solid, ...walk.grid }),
+    floor: walk.floor ?? floorOf({ w: room.w, d: room.d, solid: frame.solid ?? [], ...walk.grid }),
     entry: room.entry,
     speed: walk.speed,
     stride: walk.stride,

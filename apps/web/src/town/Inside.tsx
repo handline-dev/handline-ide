@@ -1,7 +1,7 @@
 // A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
 // A click on a person or its desk opens its chat; elsewhere it walks there. Standing beside a person, desk or papers opens its chat, tasks or decisions
 // in the nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
@@ -12,10 +12,10 @@ import { Lawn } from '#src/town/Lawn.tsx';
 import type { Way } from '#src/town/door.tsx';
 import { useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
-import { useOffice } from '#src/town/office.ts';
+import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
-import { useCrowd, usePlaced, useToDesks } from '#src/town/crowd.ts';
+import { useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { followOf, useFollow, type Lean } from '#src/town/pan.ts';
 import type { Shape } from '#src/town/zoom.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
@@ -52,14 +52,7 @@ function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
   return [ref, size];
 }
 
-export function Inside({
-  house,
-  cameIn,
-  onBack,
-  demo = false,
-  spot,
-  shown,
-}: {
+type Props = {
   house: House;
   /** The founder walked in by the door, which then shuts behind it. */
   cameIn: boolean;
@@ -70,8 +63,10 @@ export function Inside({
   spot?: string | null;
   /** An example office's layout, wide when left out. */
   shown?: Density;
-}) {
-  const [pane, [pw, ph]] = useSize();
+};
+
+export function Inside(props: Props) {
+  const { house, demo = false, shown } = props;
   const crowd = useCrowd();
   // One size whatever the room or the pane: a room smaller than the pane sits in its middle, a bigger one follows the founder. One walking
   // to its desk sits before its screen lights.
@@ -81,10 +76,46 @@ export function Inside({
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const steady = useSteady(house);
   const desks = useToDesks(crowd);
-  const office = useOffice({ house: steady, dark: desks, density, layout });
-  // The camera stands across from the founder: drawn from the place nearest it, the one by the door before the founder is in.
-  const [stop, setStop] = useState<number | null>(null);
-  const drawn = useSyncExternalStore(office.subscribe, () => office.shown(stop ?? office.start));
+  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, cameIn: props.cameIn });
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <InBar side="left">
+        <button type="button" onClick={props.onBack} className="rounded-md px-1 text-muted hover:bg-hover hover:text-fg">
+          Town
+        </button>
+        <span className="text-muted">›</span>
+        {demo ? (
+          <span className="px-1 font-medium">{house.name}</span>
+        ) : (
+          <RoomMenu
+            team={house.key}
+            name={house.name}
+            fixed={house.hq}
+            density={density}
+            onDensity={setDensity}
+            onPick={() => void pickLayout(density, (d) => <Preview house={house} shown={d} />).then((d) => d && setDensity(d))}
+            onReroll={reroll}
+          />
+        )}
+      </InBar>
+      {/* Until the worker hands over the first drawing, the pane stays empty. */}
+      {drawn ? <InRoom {...props} crowd={crowd} office={office} drawn={drawn} /> : <div className="relative flex min-h-0 flex-1" />}
+    </div>
+  );
+}
+
+/** The office's pane, once it has a drawing: the room, the people, the front wall and what is clickable over them. */
+function InRoom({
+  house,
+  cameIn,
+  onBack,
+  demo = false,
+  spot,
+  crowd,
+  office,
+  drawn,
+}: Props & { crowd: Crowd; office: Office; drawn: Drawn }) {
+  const [pane, [pw, ph]] = useSize();
   usePlaced(crowd, drawn.stage);
   const { zoom, step } = useOfficeZoom(pane);
   // An example office fills its pane, to see whole; a team's is drawn at one size whatever the pane.
@@ -99,12 +130,12 @@ export function Inside({
     const entry = drawn.ground.entry;
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
-  const now = useFounder(founder, (me) => (me ? office.stopOf(me.at[0]) : office.start));
+  // The camera stands across from the founder: drawn from the place nearest it, the one by the door before the founder is in.
+  const now = useFounder(founder, (me) => (me ? stopOf(drawn, me.at[0]) : drawn.stops.start));
   const lit = useSpot({ drawn, founder, spot, walk: !demo });
   // In an example office, what is lit is brought up close, in the pane's middle.
   const scale = fit * zoom * (demo && lit ? FOCUS : 1);
   const focus: [number, number] | null = demo && lit ? [lit.x + lit.w / 2, lit.y + lit.h / 2] : null;
-  if (now !== stop) setStop(now);
   useEffect(() => office.go(now), [office, now]);
   // Come in by the door, the founder faces into the room while it swings shut.
   useEffect(() => {
@@ -150,89 +181,68 @@ export function Inside({
     else setSwing({ way: 'shut', out: true });
   };
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <InBar side="left">
-        <button type="button" onClick={onBack} className="rounded-md px-1 text-muted hover:bg-hover hover:text-fg">
-          Town
-        </button>
-        <span className="text-muted">›</span>
-        {demo ? (
-          <span className="px-1 font-medium">{house.name}</span>
-        ) : (
-          <RoomMenu
-            team={house.key}
-            name={house.name}
-            fixed={house.hq}
-            density={density}
-            onDensity={setDensity}
-            onPick={() => void pickLayout(density, (d) => <Preview house={house} shown={d} />).then((d) => d && setDensity(d))}
-            onReroll={reroll}
-          />
-        )}
-      </InBar>
-      <div className="relative flex min-h-0 flex-1">
-        <Followed
-          pane={pane}
-          founder={founder}
-          room={{ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean, shape: drawn.shape }}
-          size={[pw, ph]}
-          scale={scale}
-          still={demo}
-          focus={focus}
-        >
-          {pw > 0 && (
-            <>
-              <MotionsOf value={motions}>
+    <div className="relative flex min-h-0 flex-1">
+      <Followed
+        pane={pane}
+        founder={founder}
+        room={{ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean, shape: drawn.shape }}
+        size={[pw, ph]}
+        scale={scale}
+        still={demo}
+        focus={focus}
+      >
+        {pw > 0 && (
+          <>
+            <MotionsOf value={motions}>
+              <div
+                className="relative"
+                style={{ width: drawn.w * scale, height: drawn.h * scale }}
+                role="img"
+                aria-label={`${house.name}'s office`}
+              >
+                <Layer drawn={drawn} scale={scale}>
+                  <Lawn
+                    w={drawn.stage.floor.cols * drawn.stage.floor.cell}
+                    d={drawn.stage.floor.rows * drawn.stage.floor.cell}
+                    y={-SLAB}
+                    toPixel={drawn.ground.toPixel}
+                  />
+                </Layer>
+                <Picture source={drawn.room} scale={scale} shadows={drawn.cast.shadows} lit={drawn.lit} onPoint={pointAtRoom} />
+                <Layer drawn={drawn} scale={scale}>
+                  <FloorCursor at={cursor.at} />
+                  {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
+                </Layer>
+                <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />
+                <Layer drawn={drawn} scale={scale}>
+                  <Names drawn={drawn} crowd={crowd} scale={scale} />
+                </Layer>
                 <div
-                  className="relative"
-                  style={{ width: drawn.w * scale, height: drawn.h * scale }}
-                  role="img"
-                  aria-label={`${house.name}'s office`}
+                  className="pointer-events-none absolute inset-0"
+                  style={{ opacity: seeThrough ? SEE_THROUGH : 1, transition: 'opacity 150ms' }}
                 >
-                  <Layer drawn={drawn} scale={scale}>
-                    <Lawn
-                      w={drawn.stage.floor.cols * drawn.stage.floor.cell}
-                      d={drawn.stage.floor.rows * drawn.stage.floor.cell}
-                      y={-SLAB}
-                      toPixel={drawn.ground.toPixel}
-                    />
-                  </Layer>
-                  <Picture source={drawn.room} scale={scale} shadows={drawn.cast.shadows} lit={drawn.lit} onPoint={pointAtRoom} />
-                  <Layer drawn={drawn} scale={scale}>
-                    <FloorCursor at={cursor.at} />
-                    {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
-                  </Layer>
-                  <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />
-                  <Layer drawn={drawn} scale={scale}>
-                    <Names drawn={drawn} crowd={crowd} scale={scale} />
-                  </Layer>
-                  <div
-                    className="pointer-events-none absolute inset-0"
-                    style={{ opacity: seeThrough ? SEE_THROUGH : 1, transition: 'opacity 150ms' }}
-                  >
-                    <FrontWall front={drawn.front} scale={scale} swing={swing} onDone={shutDoor} />
-                  </div>
-                  <Layer drawn={drawn} scale={scale}>
-                    <Bubbles drawn={drawn} crowd={crowd} />
-                    <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
-                    {lit && <Spotlight box={lit} w={drawn.w} h={drawn.h} />}
-                  </Layer>
+                  <FrontWall front={drawn.front} scale={scale} swing={swing} onDone={shutDoor} />
                 </div>
-              </MotionsOf>
-              {!demo && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
-            </>
-          )}
-        </Followed>
-        <ZoomButtons zoom={zoom} step={step} />
-        {!demo && (
-          <NearWindow
-            founder={founder}
-            things={thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) })}
-            rows={figuresOf(drawn.stage.people)}
-            sought={sought}
-          />
+                <Layer drawn={drawn} scale={scale}>
+                  <Bubbles drawn={drawn} crowd={crowd} />
+                  <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
+                  {lit && <Spotlight box={lit} w={drawn.w} h={drawn.h} />}
+                </Layer>
+              </div>
+            </MotionsOf>
+            {!demo && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
+          </>
         )}
-      </div>
+      </Followed>
+      <ZoomButtons zoom={zoom} step={step} />
+      {!demo && (
+        <NearWindow
+          founder={founder}
+          things={thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) })}
+          rows={figuresOf(drawn.stage.people)}
+          sought={sought}
+        />
+      )}
     </div>
   );
 }
