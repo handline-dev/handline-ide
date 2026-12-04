@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -174,5 +175,87 @@ func TestAndroidLaunchStartsTheLauncherActivityAndRotateLocksTheDisplayWithWm(t 
 	calls, noWm = nil, true
 	if err := a.rotate(b, "right"); err != nil || len(calls) != 3 || calls[2] != "-s emulator-5554 shell settings put system user_rotation 3" {
 		t.Errorf("rotate right with no wm user-rotation ran %q, %v", calls, err)
+	}
+}
+
+func TestAHoldEndsWhenItsDeviceIsOffWhoeverHeldIt(t *testing.T) {
+	sdk := t.TempDir()
+	for _, tool := range []string{"platform-tools/adb", "emulator/emulator"} {
+		if err := os.MkdirAll(filepath.Join(sdk, filepath.Dir(tool)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sdk, tool), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("ANDROID_HOME", sdk)
+	t.Setenv("ANDROID_SDK_ROOT", "")
+	pixelOn, adbFails, xcrunFails, killFails := true, false, false, true
+	e := &Env{Home: t.TempDir(), Run: func(name string, args ...string) ([]byte, error) {
+		c := strings.Join(args, " ")
+		switch {
+		case name == "xcrun" && c == "simctl list devices available -j":
+			if xcrunFails {
+				return nil, errors.New("exit status 1")
+			}
+			return []byte(`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-2":[
+				{"udid":"ON","name":"iPhone 17","state":"Booted"},{"udid":"OFF","name":"iPhone 17e","state":"Shutdown"}]}}`), nil
+		case c == "devices":
+			if adbFails {
+				return []byte("cannot connect to daemon"), errors.New("exit status 1")
+			}
+			if pixelOn {
+				return []byte("List of devices attached\nemulator-5554\tdevice\n"), nil
+			}
+			return []byte("List of devices attached\n"), nil
+		case c == "-s emulator-5554 emu avd name":
+			return []byte("pixel\nOK"), nil
+		case c == "-list-avds":
+			return []byte("pixel\n"), nil
+		case c == "-s emulator-5554 emu kill":
+			if killFails {
+				return []byte("error: closed"), errors.New("exit status 1")
+			}
+			return nil, nil
+		}
+		t.Errorf("unexpected call %s %s", name, c)
+		return nil, errors.New("unexpected")
+	}}
+	for _, b := range []*Booted{
+		{Platform: "ios", ID: "ON", Name: "iPhone 17", Agent: "a1"},
+		{Platform: "ios", ID: "OFF", Name: "iPhone 17e", Agent: "gone/agent", Adopted: true},
+		{Platform: "android", ID: "pixel", Name: "pixel", Agent: "a2", Serial: "emulator-5554"},
+	} {
+		if err := e.save(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held := func() (ids []string) {
+		for _, b := range e.All() {
+			ids = append(ids, b.ID)
+		}
+		return ids
+	}
+	xcrunFails, adbFails = true, true
+	if e.List(); len(held()) != 3 {
+		t.Errorf("held while neither platform could be read = %v, want all three", held())
+	}
+	xcrunFails, adbFails = false, false
+	if e.List(); !slices.Equal(held(), []string{"ON", "pixel"}) {
+		t.Errorf("held after list = %v, want the two running ones", held())
+	}
+	if _, err := e.Boot("a3", "pixel"); err == nil || !strings.Contains(err.Error(), "in use by a2") {
+		t.Errorf("booting a2's running emulator = %v", err)
+	}
+	b, err := e.Pick("a2", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Shutdown(b); err == nil || !slices.Equal(held(), []string{"ON", "pixel"}) {
+		t.Errorf("a failed shutdown of a running emulator = %v, held %v", err, held())
+	}
+	pixelOn = false
+	if err := e.Shutdown(b); err != nil || !slices.Equal(held(), []string{"ON"}) {
+		t.Errorf("shutting down an emulator that is gone = %v, held %v", err, held())
 	}
 }

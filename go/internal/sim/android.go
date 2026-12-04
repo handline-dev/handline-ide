@@ -56,9 +56,13 @@ func (a *android) adb(serial string, args ...string) (string, error) {
 func (a *android) list() ([]Device, error) {
 	var ds []Device
 	if adb, err := a.tool("platform-tools", "adb"); err == nil {
-		out, _ := a.e.runOut(adb, "devices")
+		out, err := a.e.runOut(adb, "devices")
+		if err != nil {
+			return nil, err
+		}
 		for _, l := range strings.Split(out, "\n")[1:] {
-			if f := strings.Fields(l); len(f) == 2 && f[1] == "device" {
+			// offline: still starting, or adb reconnecting to it; it is running all the same
+			if f := strings.Fields(l); len(f) == 2 && (f[1] == "device" || f[1] == "offline") {
 				name := f[0]
 				if avd, err := a.e.runOut(adb, "-s", f[0], "emu", "avd", "name"); err == nil {
 					name = strings.TrimSpace(strings.SplitN(avd, "\n", 2)[0])
