@@ -694,6 +694,8 @@ export type WarningAnswer = {
     /** The looks the offer rested on, oldest first. */
     looks: {
       task: number;
+      /** The task's title, so the looks list without reading each task. */
+      title: string;
       /** The founder approved it at first look. */
       ok_first: boolean;
       at: Timestamp;

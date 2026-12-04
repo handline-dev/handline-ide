@@ -53,9 +53,10 @@ test('an answered warning is a decision in requests.view: dismissed once, Not no
   warn(`review:${ARCH}:screen`, offer('screen'));
   warn(`review:${ARCH}:docs`, offer('docs'));
   warn(`review:${ARCH}:daemon`, offer('daemon'));
+  const looked = s.daemon.tasks.all()[0];
   s.daemon.tasks.reviews.set(
     ARCH,
-    new Map([['screen', { level: 'every', record: [{ task: 7, ok_first: true, miss: null, at: '2026-12-01T00:00:00Z' }] }]]),
+    new Map([['screen', { level: 'every', record: [{ task: looked.id, ok_first: true, miss: null, at: '2026-12-01T00:00:00Z' }] }]]),
   );
   await s.client.call('warning.dismiss', { id: 'login:gamma', request_id: 'd1' });
   await s.client.call('warning.dismiss', { id: 'login:gamma', request_id: 'd2' });
@@ -76,7 +77,7 @@ test('an answered warning is a decision in requests.view: dismissed once, Not no
     from: 'every',
     offered: 'one_in_two',
     line: 'Ten OK.',
-    looks: [{ task: 7, ok_first: true, at: '2026-12-01T00:00:00Z' }],
+    looks: [{ task: looked.id, title: looked.title, ok_first: true, at: '2026-12-01T00:00:00Z' }],
   });
   assert.equal(v.decided.find((x) => x.warning?.id === 'login:gamma')!.warning!.review, null);
 });
