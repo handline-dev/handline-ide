@@ -53,6 +53,8 @@ const seed = (): Item[] => [
     value: 'default',
     widens: 'raise',
   }),
+  item({ key: 'env.NODE_ENV', label: 'NODE_ENV', group: 'Environment', kind: 'text', value: 'development' }),
+  item({ key: 'env.PORT', label: 'PORT', group: 'Environment', kind: 'text', value: '5173' }),
   item({ key: 'park_timeout_s', label: 'Idle close', group: 'Sessions', kind: 'int', min: 0, value: 600 }),
   item({ key: 'undo_s', label: 'Undo', group: 'General', kind: 'int', scopes: ['cluster'], min: 0, max: 30, value: 5 }),
   // a device's Mac app keeps it; the fake runs no Mac app, so it has no value and setting.set is refused
@@ -80,6 +82,7 @@ const seedOwn = (): Map<string, unknown> =>
     ...['a1', 'a2', 'a3', 'a4', 'a5'].map((a) => [`agent:${a}:effort`, 'medium'] as const),
     ...['a2', 'a3', 'a4'].map((a) => [`agent:${a}:context_k`, 200] as const),
     ['agent:a2:mode', 'auto'] as const,
+    ['agent:handline.term-build:env.PORT', '5174'] as const, // local-ref-ok
   ]);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -145,6 +148,8 @@ function set(k: Kept, p: Record<string, unknown>): string {
   return reset ? `${r.key} back to its default` : `${r.key} set`;
 }
 
+const SPENDERS = ['handline.term-build', 'handline.architect', 'handline.auditor', 'handline.guide', 'handline.lead']; // local-ref-ok
+
 function spend(since: number): Methods['spend.week']['result'] {
   return {
     since,
@@ -154,12 +159,34 @@ function spend(since: number): Methods['spend.week']['result'] {
       { model: 'sonnet', usd: 279.4, share: 0.09 },
       { model: 'haiku', usd: 62.1, share: 0.02 },
     ],
-    agents: [],
+    agents: SPENDERS.map((agent, i) => ({
+      agent,
+      usd: 212 - i * 30,
+      tasks_done: 38 - i * 5,
+      median_task_usd: 2.4 + i / 10,
+    })),
   };
+}
+
+/** Secret names and set times by `<agent>`; a value is taken and dropped, as the live daemon never answers one. */
+const secrets = new WeakMap<object, Map<string, { name: string; set_at: string }[]>>();
+
+function secretCall(host: object, method: string, p: Record<string, unknown>): { value: unknown } | null {
+  if (method !== 'secrets.list' && method !== 'secret.set' && method !== 'secret.remove') return null;
+  const all = secrets.get(host) ?? new Map([['handline.term-build', [{ name: 'RUNWARE_API_KEY', set_at: '2026-11-12T09:00:00Z' }]]]); // local-ref-ok
+  secrets.set(host, all);
+  const agent = String(p.agent ?? '');
+  const mine = (all.get(agent) ?? []).filter((s) => s.name !== p.name || method === 'secrets.list');
+  if (method === 'secrets.list') return { value: { secrets: mine.map((s) => ({ ...s, scope: 'agent', target: agent })) } };
+  if (method === 'secret.set') mine.push({ name: String(p.name), set_at: new Date().toISOString() });
+  all.set(agent, mine);
+  return { value: { accepted: true, said: `${String(p.name)} ${method === 'secret.set' ? 'saved' : 'removed'}` } };
 }
 
 /** The answer to a registry read or write; null for any other method. */
 export function settingsRegCall(host: object, method: string, p: Record<string, unknown>): { value: unknown } | null {
+  const secret = secretCall(host, method, p);
+  if (secret) return secret;
   if (method === 'spend.week') return { value: spend(Math.floor(Date.now() / 1000) - 3 * 86400) };
   if (method !== 'settings.list' && method !== 'setting.set') return null;
   const k = kept.get(host) ?? { rows: seed(), own: seedOwn() };

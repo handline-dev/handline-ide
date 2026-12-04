@@ -1,7 +1,7 @@
 // One setting of the registry (settings.list) as a flat row: its name, its control by kind, and at the right either how many agents
 // differ (opening their list) or a lock when agents cannot loosen it on their own.
 import { useNameOf, useWrite, why, type ReadResult } from '@handline/app-data';
-import { Check, ChevronDown, ChevronRight, Lock, Minus } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Lock, Minus, RotateCcw } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Input, Select } from '#src/ui/Field.tsx';
 import { toast } from '#src/ui/toast.tsx';
@@ -37,19 +37,44 @@ export function Row({
   );
 }
 
+/** A titled group of rows. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col">
+      <h2 className="pb-1 text-xs font-medium text-muted">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
 export const rowId = (key: string) => `setting-${key}`;
 
-/** `choices`: values a text setting takes from a list the daemon keeps elsewhere (models). `lit`: Cmd-K opened Settings at it. */
-export function RegistryRow({ s, choices, lit, after }: { s: SettingItem; choices?: string[]; lit?: boolean; after?: ReactNode }) {
+/** `choices`: values a text setting takes from a list the daemon keeps elsewhere (models). `lit`: Cmd-K opened Settings at it.
+ *  `agent`: the row is that agent's own value, with Reset while it differs from the default. */
+export function RegistryRow({
+  s,
+  choices,
+  lit,
+  after,
+  agent,
+}: {
+  s: SettingItem;
+  choices?: string[];
+  lit?: boolean;
+  after?: ReactNode;
+  agent?: string;
+}) {
   const set = useWrite('setting.set');
   const [open, setOpen] = useState(false);
   const failed = set.error;
   useEffect(() => {
     if (failed) toast(why(failed), { tone: 'warning' });
   }, [failed]);
-  const put = (value: unknown) => set.mutate({ key: s.key, value });
+  const put = (value: unknown) => set.mutate({ key: s.key, value, agent });
   const differ = s.differ ?? [];
-  const end = differ.length ? (
+  const end = agent ? (
+    s.differs && <ResetButton busy={set.isPending} reset={() => set.mutate({ key: s.key, agent, reset: true })} />
+  ) : differ.length ? (
     <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-1 text-accent hover:text-fg">
       {differ.length} {differ.length === 1 ? 'agent differs' : 'agents differ'}
       {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -104,6 +129,35 @@ function Control({ s, choices, busy, put }: { s: SettingItem; choices?: string[]
     );
   }
   return <Typed s={s} busy={busy} put={put} />;
+}
+
+/** An environment variable of an agent: its name and value in code type, read only, with Reset while it differs. */
+export function EnvRow({ s, agent }: { s: SettingItem; agent: string }) {
+  const set = useWrite('setting.set');
+  return (
+    <Row
+      label={<span className="font-mono">{s.label}</span>}
+      end={
+        s.differs && (
+          <ResetButton
+            busy={set.isPending}
+            reset={() => set.mutate({ key: s.key, agent, reset: true }, { onError: (e) => toast(why(e), { tone: 'warning' }) })}
+          />
+        )
+      }
+    >
+      <span className="truncate font-mono text-fg">{s.value == null ? '' : String(s.value)}</span>
+    </Row>
+  );
+}
+
+export function ResetButton({ busy, reset }: { busy: boolean; reset: () => void }) {
+  return (
+    <button type="button" disabled={busy} onClick={reset} className="flex items-center gap-1 text-accent hover:text-fg disabled:opacity-50">
+      <RotateCcw size={14} />
+      Reset
+    </button>
+  );
 }
 
 /** A number, a line or a list typed in, saved when it leaves the box or on Enter. */

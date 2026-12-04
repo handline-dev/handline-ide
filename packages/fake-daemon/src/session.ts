@@ -159,6 +159,11 @@ export function detail(s: Session, tasks: TaskCounter, wsMode: 'terminal' | 'cha
     account_pick: { account: s.fx.account, reason: 'fixture' },
     prompt: s.prompt,
     settings: { ...s.settings, session_mode_in_force: s.settings.session_mode || wsMode } as AgentDetail['settings'],
+    mcp_servers: [
+      { name: 'pencil', transport: 'stdio', target: 'pencil-mcp' },
+      { name: 'vercel', transport: 'http', target: 'https://mcp.vercel.com' },
+    ],
+    project_rules: [{ name: 'AGENTS.md', path: `${s.fx.worktree}/AGENTS.md`, lines: 218 }],
   };
 }
 

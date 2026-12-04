@@ -13,6 +13,7 @@ export const SECTIONS = [
   'projects',
   'devices',
   'workspace',
+  'agent',
 ] as const;
 export type Section = (typeof SECTIONS)[number];
 export const isSection = (s: unknown): s is Section => SECTIONS.some((x) => x === s);
@@ -24,6 +25,8 @@ export type SettingsTarget = {
   device?: string;
   cluster?: string;
   workspace?: string;
+  /** The agent an 'agent' section shows, under `workspace`. */
+  agent?: string;
   setting?: string;
 };
 

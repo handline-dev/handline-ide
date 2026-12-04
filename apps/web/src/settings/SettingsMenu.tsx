@@ -6,8 +6,6 @@ import type { ReactNode } from 'react';
 import { ClusterPicker } from '#src/settings/ClusterPicker.tsx';
 import { closeSettings, type Section } from '#src/settings/open.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
-import { useOpenable } from '#src/layout/openable.tsx';
-import { agentSettingsOf } from '#src/layout/kinds.tsx';
 import { CONTROLS_STRIP } from '#src/layout/windowLayer.tsx';
 import { useOnboarding } from '#src/onboarding/data/progress.ts';
 
@@ -31,13 +29,14 @@ const HEAD = 'px-2 pb-1 text-xs text-muted';
 export interface MenuProps {
   section: Section;
   ws: string;
-  go: (s: Section, ws?: string) => void;
+  agent: string;
+  go: (s: Section, ws?: string, agent?: string) => void;
   cluster: string;
   setCluster: (c: string) => void;
   joined: boolean;
 }
 
-export function SettingsMenu({ section, ws, go, cluster, setCluster, joined }: MenuProps) {
+export function SettingsMenu({ section, ws, agent, go, cluster, setCluster, joined }: MenuProps) {
   const onboarding = useOnboarding();
   const item = (s: Section) => (
     <button
@@ -80,13 +79,17 @@ export function SettingsMenu({ section, ws, go, cluster, setCluster, joined }: M
       <div className="mt-3 border-t border-border pt-3" />
       <div className={HEAD}>Workspaces</div>
       <InCluster id={cluster}>
-        <Workspaces open={section === 'workspace' ? ws : ''} go={(w) => go('workspace', w)} />
+        <Workspaces
+          open={section === 'workspace' || section === 'agent' ? ws : ''}
+          agent={section === 'agent' ? agent : ''}
+          go={(w, a) => (a ? go('agent', w, a) : go('workspace', w))}
+        />
       </InCluster>
     </nav>
   );
 }
 
-function Workspaces({ open, go }: { open: string; go: (ws: string) => void }) {
+function Workspaces({ open, agent, go }: { open: string; agent: string; go: (ws: string, agent?: string) => void }) {
   const list = useRead('workspaces.list', {}).data?.workspaces ?? [];
   const agents = useAgents().data?.agents ?? [];
   return (
@@ -97,15 +100,16 @@ function Workspaces({ open, go }: { open: string; go: (ws: string) => void }) {
           <div key={w.key} className="flex flex-col gap-0.5">
             <button
               type="button"
-              aria-current={open === w.key ? 'page' : undefined}
+              aria-current={open === w.key && !agent ? 'page' : undefined}
               onClick={() => go(w.key)}
-              className={`${ITEM} ${itemTone(open === w.key)}`}
+              className={`${ITEM} ${itemTone(open === w.key && !agent)}`}
             >
               <Box size={14} />
               <span className="min-w-0 flex-1 truncate">{w.name}</span>
               <span className="text-xs tabular-nums text-muted">{mine.length}</span>
             </button>
-            {open === w.key && mine.map((a) => <AgentItem key={a.key} agent={a.key} ws={w.key} />)}
+            {open === w.key &&
+              mine.map((a) => <AgentItem key={a.key} agent={a.key} ws={w.key} on={agent === a.key} open={() => go(w.key, a.key)} />)}
           </div>
         );
       })}
@@ -113,12 +117,11 @@ function Workspaces({ open, go }: { open: string; go: (ws: string) => void }) {
   );
 }
 
-/** An agent under its open workspace: opens its settings tab, and Settings closes so the tab shows. */
-function AgentItem({ agent, ws }: { agent: string; ws: string }) {
+/** An agent under its open workspace: opens its page here. */
+function AgentItem({ agent, ws, on, open }: { agent: string; ws: string; on: boolean; open: () => void }) {
   const nameOf = useNameOf(ws);
-  const open = useOpenable(agentSettingsOf(agent), { onOpen: closeSettings });
   return (
-    <button type="button" {...open} className={`${ITEM} pl-7 text-muted hover:bg-hover/30 hover:text-fg`}>
+    <button type="button" aria-current={on ? 'page' : undefined} onClick={open} className={`${ITEM} pl-7 ${itemTone(on)}`}>
       <Bot size={14} />
       <span className="min-w-0 flex-1 truncate">{nameOf(agent)}</span>
     </button>

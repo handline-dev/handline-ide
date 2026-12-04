@@ -16,6 +16,7 @@ import { CapturesTab } from '#src/settings/CapturesTab.tsx';
 import { ToolsTab } from '#src/settings/ToolsTab.tsx';
 import { SettingsMenu } from '#src/settings/SettingsMenu.tsx';
 import { WorkspaceSettings } from '#src/settings/WorkspaceSettings.tsx';
+import { AgentSettings } from '#src/settings/AgentSettings.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { LayerDragStrip, useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { useBackCloses } from '#src/ui/backCloses.ts';
@@ -48,18 +49,25 @@ function Frame() {
   const [to] = useState(settingsTarget);
   const [saved, save] = usePersisted<Section>('settings:section', 'general');
   const [savedWs, saveWs] = usePersisted<string>('settings:workspace', '');
+  const [savedAgent, saveAgent] = usePersisted<string>('settings:agent', '');
   // A link's section wins until the menu is used.
   const [picked, pick] = useState(to.section);
   const [pickedWs, pickWs] = useState(to.workspace);
+  const [pickedAgent, pickAgent] = useState(to.agent);
   const kept = picked ?? saved;
   const section = isSection(kept) ? kept : 'general';
   const ws = pickedWs ?? savedWs;
-  const go = (s: Section, w?: string) => {
+  const agent = pickedAgent ?? savedAgent;
+  const go = (s: Section, w?: string, a?: string) => {
     pick(s);
     save(s);
     if (w !== undefined) {
       pickWs(w);
       saveWs(w);
+    }
+    if (a !== undefined) {
+      pickAgent(a);
+      saveAgent(a);
     }
   };
   // With several clusters, whose settings show; a cluster left meanwhile goes back to this Mac's. This app's sections are always this Mac's.
@@ -77,7 +85,15 @@ function Frame() {
       {/* Over the menu, not above it: its grey runs up to the window's top edge. */}
       <LayerDragStrip className="absolute left-0 top-0 w-56" />
       <div className="flex min-h-0 flex-1">
-        <SettingsMenu section={section} ws={ws} go={go} cluster={cluster} setCluster={setCluster} joined={joined.length > 0} />
+        <SettingsMenu
+          section={section}
+          ws={ws}
+          agent={agent}
+          go={go}
+          cluster={cluster}
+          setCluster={setCluster}
+          joined={joined.length > 0}
+        />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Empty tab bar, matching the app's. */}
           <LayerDragStrip height="40px" className="shrink-0 border-b border-border bg-surface" />
@@ -93,7 +109,8 @@ function Frame() {
               {section === 'notifications' && <NotificationsTab />}
               {section === 'projects' && <ProjectsTab />}
               {section === 'devices' && <DevicesTab open={to.device} />}
-              {section === 'workspace' && <Workspace ws={ws} />}
+              {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
+              {section === 'agent' && !!agent && <AgentSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}
             </InCluster>
           </main>
         </div>
