@@ -81,11 +81,7 @@ func gatedRepos(q db.Q, home string) (map[string]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			for _, r := range rules {
-				if v, _ := r.Value.(string); r.Key == team.RuleLandCheck && strings.Contains(v, landok.Command) {
-					on = true
-				}
-			}
+			on = landok.Gated(rules)
 			gated[a.ws] = on
 		}
 		if !on {

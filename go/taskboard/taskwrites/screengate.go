@@ -56,31 +56,34 @@ func landByOf(q db.Q, tid int64) (string, error) {
 
 // ruleOf is the kept rule key of the workspace task tid's owner is in, "" for none.
 func ruleOf(q db.Q, tid int64, key string) (string, error) {
+	rules, err := rulesOf(q, tid)
+	for _, r := range rules {
+		if r.Key == key {
+			s, _ := r.Value.(string)
+			return s, err
+		}
+	}
+	return "", err
+}
+
+// rulesOf is the kept rules of the workspace task tid's owner is in.
+func rulesOf(q db.Q, tid int64) ([]team.KeptRule, error) {
 	var owner string
 	if err := q.QueryRow("SELECT owner FROM tasks WHERE id = ?", tid).Scan(&owner); err != nil {
 		if err == sql.ErrNoRows {
 			err = nil
 		}
-		return "", err
+		return nil, err
 	}
 	rules, _, err := team.AgentRules(q, owner)
-	if err != nil {
-		return "", err
-	}
-	for _, r := range rules {
-		if r.Key == key {
-			s, _ := r.Value.(string)
-			return s, nil
-		}
-	}
-	return "", nil
+	return rules, err
 }
 
 // unnamedScreenWork is whether agent's own worktree has screen work not landed while no commit names task tid, in a workspace whose
 // land_check is landok.Command: the land check would refuse that push, and no Ready can carry an OK for it. A worktree of another repo
 // than repo is not read. What cannot be read passes: the land check still refuses the push.
 func unnamedScreenWork(q db.Q, repo, agent string, tid int64) bool {
-	if check, err := ruleOf(q, tid, team.RuleLandCheck); err != nil || !strings.Contains(check, landok.Command) {
+	if rules, err := rulesOf(q, tid); err != nil || !landok.Gated(rules) {
 		return false
 	}
 	var recorded sql.NullString

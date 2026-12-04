@@ -44,11 +44,14 @@ func landCmd(c *hlclient.Client, args []string) (int, bool) {
 		fmt.Fprintf(os.Stderr, "hl land check: the daemon could not check the push: %v\n", err)
 		return 1, true
 	}
+	why, _ := got["why"].(string)
 	if ok, _ := got["ok"].(bool); !ok {
-		why, _ := got["why"].(string)
 		fmt.Println(why)
 		return 1, true
 	}
-	fmt.Println("every screen change in it has an OK")
+	if why == "" {
+		why = "every screen change in it has an OK"
+	}
+	fmt.Println(why)
 	return 0, true
 }

@@ -170,7 +170,7 @@ The PNG of one capture, by the id screen.history gave, as base64. Only a file un
 
 ### `land.check`
 
-Whether what the agent would push to the default branch (its commit tip) lands only screen work an OK was given for; the workspace's land_check runs it as hl land check before a push.
+Whether what the agent would push to the default branch (its commit tip) lands only screen work an OK was given for; the workspace's land_check runs it as hl land check before a push. why is the refusal, or on a pass in a workspace with no land gate, that it has none.
 
 ### `screen.policy`
 

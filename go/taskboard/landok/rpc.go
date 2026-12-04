@@ -25,43 +25,63 @@ func Register(s *rpc.Server, d *sql.DB, home string) {
 		if err := c.RequireSelf(agent); err != nil {
 			return nil, err
 		}
-		why, err := Check(d, home, agent, tip)
+		ok, why, err := Check(d, home, agent, tip)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"ok": why == "", "why": why}, nil
+		return map[string]any{"ok": ok, "why": why}, nil
 	}})
 }
 
 // Next is the refusal's last line: an OK is only ever given on a Ready, so the task goes back to the agent that made it.
 const Next = "an OK is pressed on a Ready: hand the task back to the agent who made it, to hand off again"
 
-// Check is why agent may not push tip to the default branch, "" when it may: each stretch of tip over the default branch's Ref that lands
-// screen work with no OK, one per line. What cannot be read is a refusal too.
-func Check(d *sql.DB, home, agent, tip string) (string, error) {
+// Gated is whether a workspace with rules holds the land gate: its land_check runs Command.
+func Gated(rules []team.KeptRule) bool {
+	for _, r := range rules {
+		if v, _ := r.Value.(string); r.Key == team.RuleLandCheck && strings.Contains(v, Command) {
+			return true
+		}
+	}
+	return false
+}
+
+// Check is whether agent may push tip to the default branch, and why. A refusal names each stretch of tip over the default branch's Ref
+// that lands screen work with no OK, one per line; what cannot be read is a refusal too. A workspace with no land gate passes unread.
+func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
+	rules, ws, err := team.AgentRules(d, agent)
+	if err != nil {
+		return false, "its workspace's rules could not be read: " + err.Error(), nil
+	}
+	if !Gated(rules) {
+		if ws == "" {
+			return true, fmt.Sprintf("%s is in no workspace, so it has no land gate", agent), nil
+		}
+		return true, fmt.Sprintf("%s has no land gate: its land_check does not run %s, so no push there waits for an OK", ws, Command), nil
+	}
 	cfg, err := team.NewRoster(home).Read(agent)
 	repo, _ := cfg["repo"].(string)
 	if err != nil || repo == "" {
-		return fmt.Sprintf("%s has no repo in the roster, so what it pushes cannot be matched to an OK", agent), nil
+		return false, fmt.Sprintf("%s has no repo in the roster, so what it pushes cannot be matched to an OK", agent), nil
 	}
 	b := gitrun.BaseOf(repo)
 	if b.Ref() == "" {
-		return fmt.Sprintf("%s has no %s branch to measure the push against", repo, b.Branch), nil
+		return false, fmt.Sprintf("%s has no %s branch to measure the push against", repo, b.Branch), nil
 	}
 	mb := gitrun.Run(repo, "merge-base", tip, b.FullRef())
 	if mb.RC != 0 {
-		return fmt.Sprintf("commit %s is not in %s's repo: %s", tip, agent, strings.TrimSpace(mb.Stderr)), nil
+		return false, fmt.Sprintf("commit %s is not in %s's repo: %s", tip, agent, strings.TrimSpace(mb.Stderr)), nil
 	}
 	found, err := Find(d, repo, strings.TrimSpace(mb.Stdout), tip)
 	if err != nil {
-		return "its commits could not be read: " + err.Error(), nil
+		return false, "its commits could not be read: " + err.Error(), nil
 	}
 	if len(found) == 0 {
-		return "", nil
+		return true, "", nil
 	}
 	lines := make([]string, len(found))
 	for i, u := range found {
 		lines[i] = u.Line()
 	}
-	return strings.Join(append(lines, Next), "\n"), nil
+	return false, strings.Join(append(lines, Next), "\n"), nil
 }

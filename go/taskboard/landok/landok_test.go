@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
 )
@@ -172,12 +173,13 @@ func TestCheckRefusesAPushOfScreenWorkWithNoOKAndLetsARebasedOKdOneThrough(t *te
 	base := e.commit("seed")
 	lander := teamtest.Key(t, home, "gp/lander")
 	teamtest.Set(t, home, "gp/lander", "repo", e.repo)
+	gate(t, d, "gp")
 	e.git("checkout", "-q", "-b", "work")
 	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
 	tip := e.commit("the badge (T8)")
-	why, err := Check(d, home, lander, tip)
-	if err != nil || !strings.Contains(why, "T8") || !strings.Contains(why, "no OK") || !strings.HasSuffix(why, "\n"+Next) {
-		t.Fatalf("Check = %q, %v; want a refusal naming T8", why, err)
+	ok, why, err := Check(d, home, lander, tip)
+	if err != nil || ok || !strings.Contains(why, "T8") || !strings.Contains(why, "no OK") || !strings.HasSuffix(why, "\n"+Next) {
+		t.Fatalf("Check = %v %q, %v; want a refusal naming T8", ok, why, err)
 	}
 	e.ok(8, base, tip)
 	e.git("checkout", "-q", "main")
@@ -185,8 +187,38 @@ func TestCheckRefusesAPushOfScreenWorkWithNoOKAndLetsARebasedOKdOneThrough(t *te
 	e.commit("other work (T9)")
 	e.git("checkout", "-q", "work")
 	e.git("rebase", "-q", "main")
-	if why, err := Check(d, home, lander, e.git("rev-parse", "HEAD")); err != nil || why != "" {
-		t.Fatalf("Check after the rebase = %q, %v; want it let through", why, err)
+	if ok, why, err := Check(d, home, lander, e.git("rev-parse", "HEAD")); err != nil || !ok || why != "" {
+		t.Fatalf("Check after the rebase = %v %q, %v; want it let through", ok, why, err)
+	}
+}
+
+func gate(t *testing.T, d *sql.DB, ws string) {
+	t.Helper()
+	id, _, err := team.WorkspaceID(d, ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := team.SetRule(d, id, team.RuleLandCheck, Command, "p1", 1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A workspace whose land_check does not run the check has no land gate: its push passes, says so, and no repo is read.
+func TestCheckPassesAWorkspaceWithNoLandGate(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "harbor", "harbor/dev")
+	dev := teamtest.Key(t, home, "harbor/dev")
+	id, _, err := team.WorkspaceID(d, "harbor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := team.SetRule(d, id, team.RuleLandCheck, "make check", "p1", 1); err != nil {
+		t.Fatal(err)
+	}
+	ok, why, err := Check(d, home, dev, "deadbeef")
+	want := "harbor has no land gate: its land_check does not run hl land check, so no push there waits for an OK"
+	if err != nil || !ok || why != want {
+		t.Fatalf("Check = %v %q, %v; want ok with %q", ok, why, err, want)
 	}
 }
 
