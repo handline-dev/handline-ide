@@ -462,27 +462,27 @@ func (r *Registry) Terminals() term.Remote { return remote{r} }
 
 type remote struct{ r *Registry }
 
-// Nodes is the runners linked now and those holding a session the master has not taken back.
+// Nodes is the runners holding a session the master has not taken back: a runner holding none has no terminal the master asks after,
+// so it is not asked each time. When the sessions cannot be read, every runner linked now.
 func (m remote) Nodes() []string {
-	m.r.mu.Lock()
-	seen := make(map[string]bool, len(m.r.links))
-	for node := range m.r.links {
-		seen[node] = true
-	}
-	m.r.mu.Unlock()
+	seen := map[string]bool{}
 	rs, err := m.r.DB.Query("SELECT DISTINCT node FROM node_sessions")
-	if err != nil {
-		m.r.log("nodes: the runners holding sessions could not be read: %v", err)
-	} else {
+	if err == nil {
 		for rs.Next() {
 			var n string
 			if rs.Scan(&n) == nil {
 				seen[n] = true
 			}
 		}
-		if err := errors.Join(rs.Err(), rs.Close()); err != nil {
-			m.r.log("nodes: the runners holding sessions could not be read: %v", err)
+		err = errors.Join(rs.Err(), rs.Close())
+	}
+	if err != nil {
+		m.r.log("nodes: the runners holding sessions could not be read: %v", err)
+		m.r.mu.Lock()
+		for node := range m.r.links {
+			seen[node] = true
 		}
+		m.r.mu.Unlock()
 	}
 	out := make([]string, 0, len(seen))
 	for node := range seen {
@@ -577,11 +577,12 @@ func (m remote) Respawn(node, handle string) error {
 	return run.Respawn(handle)
 }
 
-// Terminals is node's terminals as it lists them; for a runner not linked now, the sessions the master opened there: they are taken as
-// running until the reclaim time takes them back (Sweep), as a closed lid or a dropped network is not a session's end.
+// Terminals is node's terminals as it lists them; for a runner not linked now, or linked but offline (a sleeping Mac's link stays up
+// with nothing answering), the sessions the master opened there, without waiting on it: they are taken as running until the reclaim
+// time takes them back (Sweep), as a closed lid or a dropped network is not a session's end.
 func (m remote) Terminals(node string) ([]string, error) {
 	run, err := m.r.Runner(node)
-	if err != nil {
+	if err != nil || !m.r.Online(node) {
 		return m.r.held(node)
 	}
 	return run.Terminals()

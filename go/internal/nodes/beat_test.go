@@ -240,3 +240,26 @@ func TestAMachineIsSilentWhenOfflineOrNotLinked(t *testing.T) {
 		t.Fatalf("linked but offline: %v %v", since, silent)
 	}
 }
+
+// The master asks for terminals only of the runners holding its sessions, and never waits on one that stopped sending heartbeats while its
+// link stays up (a sleeping Mac): its sessions read as running from the board.
+func TestTerminalsAskOnlyRunnersHoldingSessionsAndNeverAnOfflineOne(t *testing.T) {
+	r := registry(t)
+	now := time.Now()
+	r.SetClock(func() time.Time { return now })
+	if _, err := r.DB.Exec("INSERT INTO nodes(id, name, joined_at, lending) VALUES('n2', 'idle', 1, 'off')"); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.links = map[string]*rpc.Conn{"n1": {}, "n2": {}} // links with nothing behind them: a call on either fails
+	r.mu.Unlock()
+	r.Hear("n1", runner.Beat{Version: "v1"}, now.Add(-OfflineAfter-time.Second))
+	r.Hear("n2", runner.Beat{Version: "v1"}, now)
+	rem := r.Terminals()
+	if got := rem.Nodes(); !slices.Equal(got, []string{"n1"}) {
+		t.Fatalf("asked %v: only n1 holds a session", got)
+	}
+	if hs, err := rem.Terminals("n1"); err != nil || !slices.Equal(hs, []string{"%1"}) {
+		t.Fatalf("an offline runner's terminals %v %v: its held session, unasked", hs, err)
+	}
+}
