@@ -37,7 +37,7 @@ export function ReviewOfferView({ agent, work, answered }: { agent: string; work
   const now = ladder?.find((r) => r.work === work);
   // A Yes starts a new record at the new level: keep the one the offer rested on.
   if (live && now && now.level !== live.warning?.level) shown.set(key, { turn: live, rung: now });
-  const rung = was ? { record: was.looks.map((l) => ({ ...l, title: '', miss: null })) } : turn ? (shown.get(key)?.rung ?? now) : now;
+  const rung = was ? { record: was.looks.map((l) => ({ ...l, miss: null })) } : turn ? (shown.get(key)?.rung ?? now) : now;
   const settings = useOpenable(agentSettingsOf(agent));
   if (!ladder && !was)
     return (
