@@ -1,9 +1,8 @@
-// The town's windows as data: tab bars docked down the town's left side, its right side or both, each at the share of its width
-// its divider was left at, and tab bars floating over it, each the town's full height. Each is a layout tree of the app's own (layout/tree.ts), so a tab bar here takes tabs, links and splits as one on the
-// main screen does; this file only moves tabs between the trees and drops a tree that has nothing open left. Pure, for the tests.
+// The town's windows as data: at most two, floating over the town in a place at its left and one at its right, one maybe as big as the
+// town. Each is a layout tree of the app's own (layout/tree.ts); this file only moves tabs between the two and drops one with nothing
+// open left. Pure, for the tests.
 import {
   dropTabs,
-  findPane,
   holds,
   initial,
   newId,
@@ -19,67 +18,69 @@ import {
 
 export type Side = 'left' | 'right';
 export const SIDES: Side[] = ['left', 'right'];
-/** A floating tab bar, the town's full height: its left edge as a share of the town's width, and its width in px. */
-/** `near`: the nearby window, showing what the founder stands beside; it is one like the rest once anything about it changes. */
-export type Float = { id: string; root: Node; x: number; w: number; near?: boolean };
-/** `docks`: the tab bars docked on each side; `stops`: each side's share of the town's width. */
-export type Windows = { docks: Record<Side, Node | null>; stops: Record<Side, number>; floats: Float[] };
+/** A window: its tab bars, and its width in px. */
+export type Win = { root: Node; w: number };
+/** `max`: the window made as big as the town; `near`: the tab that shows what the founder stands beside, which nothing keeps. */
+export type Windows = { left: Win | null; right: Win | null; max: Side | null; near: string | null };
 
-/** A floating tab bar's width when it opens, and the least it is dragged to. */
-export const FLOAT_W = 400;
-export const FLOAT_MIN = 280;
-/** The most of the town's width the docks take together, so the picture always keeps some. */
-export const DOCKS_MOST = 0.8;
-
-/** Each side's share as drawn (0 for a side with no dock): both scaled down together when they would take more than DOCKS_MOST. */
-export function sharesOf(left: number, right: number): Record<Side, number> {
-  const k = left + right > DOCKS_MOST ? DOCKS_MOST / (left + right) : 1;
-  return { left: left * k, right: right * k };
-}
+/** A window's width when it opens, and the least it is dragged to. */
+export const WIN_W = 400;
+export const WIN_MIN = 280;
+/** The most of the town's width one window is dragged to. */
+export const WIN_MOST = 2 / 3;
+/** The space a window keeps from the town's edges and from the other window, in px. */
+export const GAP = 16;
 
 /** What goes somewhere: tabs taken from a pane, or a thing to open (a link dragged in, a person clicked). */
 export type Moving = { from: string; tabs: string[]; shown: string } | { opens: string; title: string };
 
 export type WindowAction =
-  /** A tab bar's own change, made in the tree that holds the pane it names; a move into another tree goes across. */
+  /** A tab bar's own change, made in the window that holds the pane it names; a move into the other window goes across. */
   | { type: 'tree'; action: Action }
-  /** Brings up the tab that opens this wherever it is, else opens it in `pane` while a tab bar holds it, else in a new tab bar floating
-   *  at `at` (its left edge), else in a dock. */
-  | { type: 'show'; opens: string; title: string; pane?: string; at?: number }
-  | { type: 'dock'; what: Moving; side: Side }
-  | { type: 'float'; what: Moving; x: number }
-  | { type: 'stop'; side: Side; stop: number }
-  | { type: 'closeDock'; side: Side }
-  /** Puts a floating tab bar on top of the others. */
-  | { type: 'raise'; float: string }
-  /** A floating tab bar moved or resized: its left edge and its width. */
-  | { type: 'placeFloat'; float: string; x: number; w?: number }
-  /** What the founder stands beside, in the nearby window (opened at `x` when there is none), or none: the window goes. */
-  | { type: 'near'; opens: string | null; title: string; x: number };
+  /** Brings up the tab that opens this wherever it is, else opens it in `pane` while a window holds it, else in a new window in the
+   *  place at `side` while it is free, else in the other place. */
+  | { type: 'show'; opens: string; title: string; pane?: string; side?: Side }
+  /** Into the place at `side`: a window of its own there, or tabs joining the one there. */
+  | { type: 'place'; what: Moving; side: Side }
+  | { type: 'width'; side: Side; w: number }
+  /** Makes the window at `side` as big as the town, or none. */
+  | { type: 'max'; side: Side | null }
+  /** What the founder stands beside, in the nearby tab, or none: the tab goes. */
+  | { type: 'near'; opens: string | null; title: string };
 
-export const NONE: Windows = { docks: { left: null, right: null }, stops: { left: 1 / 3, right: 1 / 3 }, floats: [] };
+export const NONE: Windows = { left: null, right: null, max: null, near: null };
 
-const docked = (w: Windows): Node[] => SIDES.flatMap((s) => w.docks[s] ?? []);
-const trees = (w: Windows): Node[] => [...docked(w), ...w.floats.map((f) => f.root)];
+const wins = (w: Windows): Win[] => SIDES.flatMap((s) => w[s] ?? []);
+const allPanes = (w: Windows): Pane[] => wins(w).flatMap((x) => panes(x.root));
 const opened = (n: Node) => panes(n).some((p) => p.tabs.some((t) => t.opens));
+const sideHolding = (w: Windows, id: string) => SIDES.find((s) => w[s] && holds(w[s].root, id));
 
-/** `w` with the tree that holds node `id` replaced by f(tree). */
+/** Where tab `tab` is: its window's side and its pane. */
+function whereTab(w: Windows, tab: string): { side: Side; pane: Pane } | undefined {
+  for (const side of SIDES) {
+    const root = w[side]?.root;
+    const pane = root && panes(root).find((p) => p.tabs.some((t) => t.id === tab));
+    if (pane) return { side, pane };
+  }
+}
+
+/** `w` with the window that holds node `id` given f(its tree). */
 function onTree(w: Windows, id: string, f: (n: Node) => Node): Windows {
-  const side = SIDES.find((s) => w.docks[s] && holds(w.docks[s], id));
-  if (side) return { ...w, docks: { ...w.docks, [side]: f(w.docks[side]!) } };
-  return { ...w, floats: w.floats.map((x) => (holds(x.root, id) ? { ...x, root: f(x.root) } : x)) };
+  const side = sideHolding(w, id);
+  return side ? { ...w, [side]: { ...w[side]!, root: f(w[side]!.root) } } : w;
 }
 
-/** A tree with nothing open left goes: a dock or a float is there only for what it shows. */
+/** A window with nothing open left goes, and so do a `max` and a `near` that name nothing. */
 function prune(w: Windows): Windows {
-  const keep = (n: Node | null) => (n && opened(n) ? n : null);
-  const docks = { left: keep(w.docks.left), right: keep(w.docks.right) };
-  const floats = w.floats.filter((f) => opened(f.root));
-  const same = docks.left === w.docks.left && docks.right === w.docks.right && floats.length === w.floats.length;
-  return same ? w : { ...w, docks, floats };
+  const keep = (x: Win | null) => (x && opened(x.root) ? x : null);
+  const next: Windows = { ...w, left: keep(w.left), right: keep(w.right) };
+  if (next.max && !next[next.max]) next.max = null;
+  if (next.near && !whereTab(next, next.near)) next.near = null;
+  const same = SIDES.every((s) => next[s] === w[s]) && next.max === w.max && next.near === w.near;
+  return same ? w : next;
 }
 
-/** The node an action names, to find the tree it is in. */
+/** The node an action names, to find the window it is in. */
 function named(a: Action): string | null {
   if (a.type === 'move') return a.from;
   if (a.type === 'resize') return a.split;
@@ -92,16 +93,12 @@ function named(a: Action): string | null {
 function take(w: Windows, what: Moving): [Windows, Pane] | null {
   if ('opens' in what) {
     // Open already: that tab goes, so nothing is open twice.
-    const at = trees(w)
-      .flatMap(panes)
-      .find((p) => p.tabs.some((t) => t.opens === what.opens));
+    const at = allPanes(w).find((p) => p.tabs.some((t) => t.opens === what.opens));
     if (!at) return [w, initial(what.opens, what.title) as Pane];
     const t = at.tabs.find((x) => x.opens === what.opens)!;
     return take(w, { from: at.id, tabs: [t.id], shown: t.id });
   }
-  const src = trees(w)
-    .map((n) => findPane(n, what.from))
-    .find(Boolean);
+  const src = allPanes(w).find((p) => p.id === what.from);
   const group: Tab[] = src?.tabs.filter((t) => what.tabs.includes(t.id)) ?? [];
   if (!src || !group.length) return null;
   const active = group.some((t) => t.id === what.shown) ? what.shown : group[0].id;
@@ -111,165 +108,177 @@ function take(w: Windows, what: Moving): [Windows, Pane] | null {
   return [rest, { kind: 'pane', id: whole ? src.id : newId(), tabs: group, active }];
 }
 
-/** The last pane of a tree: a pane docked in beside the others goes under it. */
+/** The last pane of a tree: tabs that join a window go there. */
 const last = (n: Node) => panes(n)[panes(n).length - 1];
 
+/** `pane` into the place at `side`: a window of its own `wide` px when the place is free, else its tabs join the window there. */
+function into(w: Windows, { pane, side, wide = WIN_W }: { pane: Pane; side: Side; wide?: number }): Windows {
+  const there = w[side];
+  if (!there) return { ...w, [side]: { root: pane, w: wide } };
+  const root = placeTabs({ root: there.root, group: pane.tabs, active: pane.active, to: { pane: last(there.root).id } });
+  return { ...w, [side]: { ...there, root } };
+}
+
+/** Tree `n` with pane `pane` going back to tab `back` when the tab shown over it closes. */
+const backTo = (n: Node, pane: string, back: string): Node =>
+  n.kind === 'split' ? { ...n, a: backTo(n.a, pane, back), b: backTo(n.b, pane, back) } : n.id === pane ? { ...n, back } : n;
+
+/** The free place, `side` first; none when both are taken. */
+const freeOf = (w: Windows, side: Side): Side | undefined => [side, other(side)].find((s) => !w[s]);
+export const other = (s: Side): Side => (s === 'left' ? 'right' : 'left');
+
 export function reduceWindows(w: Windows, a: WindowAction): Windows {
-  return prune(a.type === 'near' || a.type === 'raise' ? change(w, a) : settle(w, change(w, a)));
+  const next = prune(change(w, a));
+  return a.type === 'near' ? next : prune(settle(w, next, a));
 }
 
-/** What a float shows and where: what a click on its tab already up leaves as it was. */
-const lookOf = (f: Float) => JSON.stringify([f.x, f.w, panes(f.root).map((p) => [p.tabs.map((t) => t.id), p.active])]);
-
-/** The nearby window moved, resized or with its tabs changed stays as a window of its own. */
-function settle(was: Windows, w: Windows): Windows {
-  const near = w.floats.find((f) => f.near);
-  const before = was.floats.find((f) => f.id === near?.id);
-  if (!near || (before && lookOf(before) === lookOf(near))) return w;
-  return { ...w, floats: w.floats.map((f) => (f === near ? { ...f, near: false } : f)) };
+/** The nearby tab moved, given a tab beside it while it was a window alone, or its window alone resized, stays as a tab of its own. */
+function settle(was: Windows, w: Windows, a: WindowAction): Windows {
+  const before = was.near ? whereTab(was, was.near) : undefined;
+  const after = w.near ? whereTab(w, w.near) : undefined;
+  if (!before || !after) return w;
+  const alone = before.pane.tabs.length === 1;
+  const moved = before.side !== after.side || before.pane.id !== after.pane.id;
+  const grew = alone && after.pane.tabs.length > 1;
+  const sized = alone && (a.type === 'width' || a.type === 'max') && a.side === after.side;
+  return moved || grew || sized ? { ...w, near: null } : w;
 }
 
-/** The windows less the nearby one, which keeps nothing. */
-export const kept = (w: Windows): Windows => (w.floats.some((f) => f.near) ? { ...w, floats: w.floats.filter((f) => !f.near) } : w);
+/** The windows less the nearby tab, which keeps nothing. */
+export function kept(w: Windows): Windows {
+  const at = w.near ? whereTab(w, w.near) : undefined;
+  if (!at) return w.near ? { ...w, near: null } : w;
+  return prune({ ...onTree(w, at.pane.id, (n) => dropTabs(n, new Set([w.near!]))), near: null });
+}
 
-/** The nearby window's float, if one is up. */
-export const nearFloat = (w: Windows): Float | undefined => w.floats.find((f) => f.near);
+/** `to` with the nearby tab `from` has, so a step back keeps what the founder stands beside. */
+export function withNear(to: Windows, from: Windows): Windows {
+  const at = from.near ? whereTab(from, from.near) : undefined;
+  const t = at?.pane.tabs.find((x) => x.id === from.near);
+  return t?.opens ? reduceWindows(kept(to), { type: 'near', opens: t.opens, title: t.title }) : kept(to);
+}
+
+/** What the nearby tab shows, if one is up. */
+export function nearOpens(w: Windows): string | null {
+  const at = w.near ? whereTab(w, w.near) : undefined;
+  return at?.pane.tabs.find((t) => t.id === w.near)?.opens ?? null;
+}
 
 function change(w: Windows, a: WindowAction): Windows {
   switch (a.type) {
     case 'tree': {
       const act = a.action;
       // Nothing is open twice in the town: what a tab bar asks to show or open comes up wherever it is open already.
-      if (act.type === 'show' || (act.type === 'open' && isOpenIn(w, act.opens)))
+      if (act.type === 'show' || (act.type === 'open' && holdsOpen(w, act.opens)))
         return change(w, { type: 'show', opens: act.opens, title: act.title });
       if (act.type === 'move') {
-        const from = trees(w).find((n) => holds(n, act.from));
-        if (from && !holds(from, act.to.pane))
+        const from = sideHolding(w, act.from);
+        if (from && !holds(w[from]!.root, act.to.pane))
           return across({ w, from: act.from, tabs: act.tabs ?? [act.tab], shown: act.tab, to: act.to });
       }
       const id = named(act);
       return id ? onTree(w, id, (n) => reduce(n, act)) : w;
     }
     case 'show': {
-      const at = trees(w).find((n) => panes(n).some((p) => p.tabs.some((t) => t.opens === a.opens)));
+      const at = allPanes(w).find((p) => p.tabs.some((t) => t.opens === a.opens));
       if (at) return onTree(w, at.id, (n) => reduce(n, { type: 'show', opens: a.opens, title: a.title }));
-      if (a.pane && trees(w).some((n) => findPane(n, a.pane!)))
+      if (a.pane && allPanes(w).some((p) => p.id === a.pane))
         return onTree(w, a.pane, (n) => reduce(n, { type: 'open', opens: a.opens, title: a.title, to: { pane: a.pane! } }));
-      if (a.at !== undefined) return { ...w, floats: [...w.floats, { id: newId(), root: initial(a.opens, a.title), x: a.at, w: FLOAT_W }] };
-      const dock = w.docks.right ?? w.docks.left;
-      if (!dock) return { ...w, docks: { ...w.docks, right: initial(a.opens, a.title) } };
-      return onTree(w, dock.id, (n) => reduce(n, { type: 'open', opens: a.opens, title: a.title, to: { pane: panes(n)[0].id } }));
+      const side = a.side ?? 'right';
+      return into(w, { pane: initial(a.opens, a.title) as Pane, side: freeOf(w, side) ?? side });
     }
-    case 'dock': {
+    case 'place': {
+      const from = 'from' in a.what ? sideHolding(w, a.what.from) : undefined;
       const got = take(w, a.what);
       if (!got) return w;
       const [rest, pane] = got;
       const left = prune(rest);
-      const there = left.docks[a.side];
-      const dock = there
-        ? placeTabs({ root: there, group: pane.tabs, active: pane.active, to: { pane: last(there).id, edge: 'down' } })
-        : pane;
-      return { ...left, docks: { ...left.docks, [a.side]: dock } };
+      // A whole window carried to the free place keeps its width.
+      const whole = from && !left[from];
+      const placed = into(left, { pane, side: a.side, wide: whole ? w[from]!.w : WIN_W });
+      // A big window carried whole stays big.
+      const max = whole && w.max === from ? a.side : placed.max;
+      return { ...placed, max, near: pane.tabs.some((t) => t.id === w.near) ? null : placed.near };
     }
-    case 'float': {
-      const got = take(w, a.what);
-      if (!got) return w;
-      const rest = prune(got[0]);
-      return { ...rest, floats: [...rest.floats, { id: newId(), root: got[1], x: a.x, w: FLOAT_W }] };
+    case 'width': {
+      const there = w[a.side];
+      return there ? { ...w, [a.side]: { ...there, w: a.w } } : w;
     }
-    case 'stop':
-      return { ...w, stops: { ...w.stops, [a.side]: a.stop } };
-    case 'closeDock':
-      return { ...w, docks: { ...w.docks, [a.side]: null } };
+    case 'max':
+      return { ...w, max: a.side && w[a.side] ? a.side : null };
     case 'near': {
-      const f = nearFloat(w);
-      if (!a.opens) return f ? { ...w, floats: w.floats.filter((x) => x !== f) } : w;
-      const root = initial(a.opens, a.title);
-      if (f) return { ...w, floats: w.floats.map((x) => (x === f ? { ...x, root } : x)) };
-      return { ...w, floats: [...w.floats, { id: newId(), root, x: a.x, w: FLOAT_W, near: true }] };
-    }
-    case 'placeFloat':
-      return { ...w, floats: w.floats.map((f) => (f.id === a.float ? { ...f, x: a.x, w: a.w ?? f.w } : f)) };
-    case 'raise': {
-      const f = w.floats.find((x) => x.id === a.float);
-      return !f || w.floats[w.floats.length - 1] === f ? w : { ...w, floats: [...w.floats.filter((x) => x !== f), f] };
+      const at = w.near ? whereTab(w, w.near) : undefined;
+      const gone = at ? prune({ ...onTree(w, at.pane.id, (n) => dropTabs(n, new Set([w.near!]))), near: null }) : { ...w, near: null };
+      if (!a.opens) return gone;
+      const pane = initial(a.opens, a.title) as Pane;
+      // Into the big window while there is one, else a free place, else the right window, which shows what it showed when it goes.
+      const side = gone.max ?? freeOf(gone, 'right') ?? 'right';
+      const host = gone[side] && last(gone[side].root);
+      const placed = into(gone, { pane, side });
+      const back = host ? onTree(placed, host.id, (n) => backTo(n, host.id, host.active)) : placed;
+      return { ...back, near: pane.tabs[0].id };
     }
   }
 }
 
-/** Tabs moved from a pane of one tree to a pane of another. */
+/** Tabs moved from a pane of one window to a pane of the other. */
 function across({ w, from, tabs, shown, to }: { w: Windows; from: string; tabs: string[]; shown: string; to: Target }): Windows {
-  // A target that is gone (a tab bar still fading out) takes nothing, so nothing is lost on the way.
-  if (!trees(w).some((n) => holds(n, to.pane))) return w;
+  // A target that is gone takes nothing, so nothing is lost on the way.
+  if (!sideHolding(w, to.pane)) return w;
   const got = take(w, { from, tabs, shown });
   if (!got) return w;
   const [rest, pane] = got;
   return onTree(rest, to.pane, (n) => placeTabs({ root: n, group: pane.tabs, active: pane.active, to }));
 }
 
-/** The windows on a phone's width: every floating tab bar's and the left dock's tabs join the right dock's first tab bar (the dock is then
- *  a sheet under the picture), so nothing covers the picture and the sheet is never split into slivers. */
+/** The windows on a phone's width: the left window's tabs join the right one's first tab bar (the right window is then a sheet under
+ *  the picture), so nothing covers the picture and the sheet is never split into slivers. */
 export function sheetOf(all: Windows): Windows {
   const w = kept(all);
-  return [...(w.docks.left ? [w.docks.left] : []), ...w.floats.map((f) => f.root)].flatMap(panes).reduce((v, p) => {
-    const what = { from: p.id, tabs: p.tabs.map((t) => t.id), shown: p.active };
-    if (!v.docks.right) return reduceWindows(v, { type: 'dock', what, side: 'right' });
-    const got = take(v, what);
-    if (!got?.[0].docks.right) return v;
-    const [rest, pane] = got;
-    const sheet = rest.docks.right!;
-    return prune({
-      ...rest,
-      docks: { ...rest.docks, right: placeTabs({ root: sheet, group: pane.tabs, active: pane.active, to: { pane: panes(sheet)[0].id } }) },
-    });
-  }, w);
+  const left = w.left ? panes(w.left.root) : [];
+  const right = left.reduce<Win | null>((r, p) => {
+    if (!r) return { root: p, w: WIN_W };
+    const first = panes(r.root)[0].id;
+    return { ...r, root: placeTabs({ root: r.root, group: p.tabs, active: p.active, to: { pane: first } }) };
+  }, w.right);
+  return !w.left && !w.max ? w : { ...w, left: null, right, max: null };
 }
 
-/** Where a new floating tab bar's left edge goes, as a share of the town's width: on the side away from `clickedX` (the share of the
- *  width last pressed at), so it does not cover who was clicked; each one more (`nth`) a little toward the middle. `wide`: the tab bar's
- *  width as a share of the town's. */
-export function spotAway(clickedX: number, wide: number, nth: number): number {
-  const step = 0.03 * (nth % 6);
-  const room = Math.max(0, 1 - wide);
-  return clickedX > 0.5 ? Math.min(room, 0.02 + step) : Math.max(0, room - 0.02 - step);
+/** Each window's width as drawn in a town `width` px wide: no more than WIN_MOST of it, and both made narrower together when they would
+ *  meet. */
+export function widthsIn(width: number, w: Windows): Record<Side, number> {
+  const most = Math.max(WIN_MIN, width * WIN_MOST);
+  const [l, r] = SIDES.map((s) => (w[s] ? Math.min(most, w[s].w) : 0));
+  const room = width - (l && r ? 3 : 2) * GAP;
+  const k = l + r > room && room > 0 ? room / (l + r) : 1;
+  return { left: l * k, right: r * k };
 }
 
 /** The keys of the agents whose chat a tab bar shows now. */
 export function chatsShown(w: Windows): Set<string> {
-  const keys = trees(w)
-    .flatMap(panes)
+  const keys = allPanes(w)
     .map((p) => p.tabs.find((t) => t.id === p.active)?.opens ?? '')
     .filter((o) => o.startsWith('chat:'))
     .map((o) => o.slice(5));
   return new Set(keys);
 }
 
-const isOpenIn = (w: Windows, opens: string) =>
-  trees(w)
-    .flatMap(panes)
-    .some((p) => p.tabs.some((t) => t.opens === opens));
-
-/** The pane that holds the keys: `focus` while it is there, else a dock's first, else the top float's. */
+/** The pane that holds the keys: `focus` while it is there, else the big window's first, else the first window's that is not the
+ *  nearby tab alone, which takes the keys only when clicked. */
 export function focusIn(w: Windows, focus: string): string {
-  const all = trees(w).flatMap(panes);
-  if (all.some((p) => p.id === focus)) return focus;
-  // The nearby window takes the keys only when clicked.
-  const top = kept(w).floats.at(-1);
-  const dock = docked(w)[0];
-  return (dock ? panes(dock)[0] : top ? panes(top.root)[0] : undefined)?.id ?? '';
+  if (allPanes(w).some((p) => p.id === focus)) return focus;
+  const order = w.max ? [w.max, other(w.max)] : SIDES;
+  const own = (s: Side) => panes(w[s]!.root).some((p) => p.tabs.some((t) => t.id !== w.near));
+  const side = order.find((s) => w[s] && own(s));
+  return side ? panes(w[side]!.root)[0].id : '';
 }
 
-/** The side whose dock holds node `id`, if one does. */
-export const sideOf = (w: Windows, id: string): Side | undefined => SIDES.find((s) => w.docks[s] && holds(w.docks[s], id));
+/** The side whose window holds node `id`, if one does. */
+export const sideOf = (w: Windows, id: string): Side | undefined => sideHolding(w, id);
 
 /** Whether a tab bar holds `opens`, on top or behind another tab. */
-export const holdsOpen = (w: Windows, opens: string) =>
-  trees(w)
-    .flatMap(panes)
-    .some((p) => p.tabs.some((t) => t.opens === opens));
+export const holdsOpen = (w: Windows, opens: string) => allPanes(w).some((p) => p.tabs.some((t) => t.opens === opens));
 
 /** The pane showing `opens`, if any. */
 export const paneShowing = (w: Windows, opens: string) =>
-  trees(w)
-    .flatMap(panes)
-    .find((p) => p.tabs.some((t) => t.id === p.active && t.opens === opens));
+  allPanes(w).find((p) => p.tabs.some((t) => t.id === p.active && t.opens === opens));

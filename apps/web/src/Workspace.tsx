@@ -232,17 +232,19 @@ function PaneView({
           />
         </div>
         {grip(pane).extra}
-        <SplitButton
-          onSplit={(edge) => dispatch({ type: 'split', pane: pane.id, edge })}
-          onClose={
-            root.kind === 'split'
-              ? () => {
-                  closeShells(pane.tabs);
-                  dispatch({ type: 'closePane', pane: pane.id });
-                }
-              : undefined
-          }
-        />
+        {grip(pane).splits !== false && (
+          <SplitButton
+            onSplit={(edge) => dispatch({ type: 'split', pane: pane.id, edge })}
+            onClose={
+              root.kind === 'split'
+                ? () => {
+                    closeShells(pane.tabs);
+                    dispatch({ type: 'closePane', pane: pane.id });
+                  }
+                : undefined
+            }
+          />
+        )}
       </div>
       <div ref={body} {...{ [PANE_BODY]: pane.id }} className="relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
         <PaneFocused.Provider value={!quiet && (focused || root.kind === 'pane')}>

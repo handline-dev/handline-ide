@@ -12,7 +12,7 @@ import { chatOf, labelOf, opened } from '#src/layout/kinds.tsx';
 import { useGoesOver } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
-import { kept, NONE, type Windows } from '#src/town/windows.ts';
+import { kept, NONE, withNear, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
 import { figuresOf } from '#src/town/sheet.ts';
 import { Inside } from '#src/town/Inside.tsx';
@@ -54,10 +54,10 @@ export function TownTab() {
   const city = useMemo(() => cityOf(town.houses, aspect), [town.houses, aspect]);
   const [picked, setPicked] = useState<string | null>(() => lastPlace()?.house ?? null);
   // The nearby window is neither saved nor a step: it is only where the founder stands now.
-  const [windows, setWindows] = usePersisted<Windows>('town-docks', NONE, kept);
+  const [windows, setWindows] = usePersisted<Windows>('town-places', NONE, kept);
   useTownHistory({ house: picked, windows: kept(windows) }, (p) => {
     setPicked(p.house);
-    setWindows((v) => ({ ...p.windows, floats: [...p.windows.floats, ...v.floats.filter((f) => f.near)] }));
+    setWindows((v) => withNear(p.windows, v));
   });
   // A person's chat tab shows their face, as drawn in their office.
   const rows = useMemo(() => new Map(town.houses.flatMap((h) => [...figuresOf(h.people)])), [town.houses]);

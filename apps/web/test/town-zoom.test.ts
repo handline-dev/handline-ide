@@ -123,6 +123,8 @@ describe('where the picture sits', () => {
   it('keeps the founder in the middle from the first step up, past the edges too', () => {
     expect(settle({ o: [0, 0], spot: [1500, 750], level: 1, size, pane })).toEqual([-1000, -450]);
     expect(settle({ o: [-1000, -450], spot: [100, 80], level: 1, size, pane })).toEqual([400, 220]);
+    // A window over the left keeps the founder in the middle of what it leaves.
+    expect(settle({ o: [0, 0], spot: [1500, 750], level: 1, size, pane, aside: 200 })).toEqual([-800, -450]);
     const level = stepped(0, 1);
     const scale = scaleAt(level, range);
     const [x, y] = settle({ o: [0, 0], spot: [2950, 1480], level, size, pane });
