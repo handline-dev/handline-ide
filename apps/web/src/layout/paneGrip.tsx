@@ -1,17 +1,17 @@
 // A tab bar's handle, the dots at the top of its middle as on a tablet: clicked or right-clicked, it opens its menu when it has one; dragged, the whole tab bar goes where it is let go, onto another
-// pane (its middle joins the tabs, an edge splits there) or onto a place that takes tab bars (the town's scene). Pointer-driven, so a
-// floating tab bar can follow the pointer itself; else its shown tab's title does.
+// pane (its middle joins the tabs, an edge splits there) or onto a place that takes tab bars (the town's scene). Its shown tab's title
+// follows the pointer.
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type MouseEvent } from 'react';
 import { MenuAt } from '#src/ui/Menu.tsx';
-import { hideZone, showBox, showZone, sideAt, zoneAt, type Zone } from '#src/ui/dnd.tsx';
+import { halfAt, hideZone, showBox, showZone, zoneAt, type Zone } from '#src/ui/dnd.tsx';
 import { DRAG_SLOP } from '#src/ui/dragSlop.ts';
 
 /** On a pane's body: its id. */
 export const PANE_BODY = 'data-pane-body';
-/** On another place that takes a tab bar: its name. Its left or right edge band docks there; anywhere else on it is its middle. */
+/** On another place that takes a tab bar: its name. A drop there goes to the half it is let go on. */
 export const PANE_PLACE = 'data-pane-place';
 
-export type PaneDrop = { pane: string; zone: Zone } | { place: string; zone: Zone };
+export type PaneDrop = { pane: string; zone: Zone } | { place: string; half: 'left' | 'right' };
 export type At = { x: number; y: number };
 
 /** What takes a tab bar let go at (x, y). */
@@ -20,25 +20,25 @@ export function dropAt({ x, y }: At): { el: HTMLElement; drop: PaneDrop } | null
   if (!el) return null;
   const pane = el.getAttribute(PANE_BODY);
   if (pane) return { el, drop: { pane, zone: zoneAt({ clientX: x, clientY: y }, el) } };
-  return { el, drop: { place: el.getAttribute(PANE_PLACE) ?? '', zone: sideAt({ clientX: x }, el) } };
+  return { el, drop: { place: el.getAttribute(PANE_PLACE) ?? '', half: halfAt({ clientX: x }, el) } };
 }
 
 export type GripProps = {
   /** The shown tab's title, carried under the pointer. */
   label: string;
   onDrop: (drop: PaneDrop | null, at: At) => void;
-  /** Called on each move with the offset since the press, and with null when let go: the tab bar then follows the pointer itself. */
-  onMove?: (offset: At | null) => void;
   /** Arrow keys on the focused handle: where it goes without a pointer. */
   onKey?: (key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp') => void;
   /** Said by the handle, for the keys it takes. */
   hint?: string;
-  /** Where on screen the bar would float, let go at a place's middle; outlined while it is carried there. */
+  /** Where on screen the bar would go, let go on a place; outlined while it is carried there. */
   floatBox?: (at: At) => { left: number; top: number; width: number; height: number };
   /** The items a click or a right-click on the handle opens. */
   menu?: ReactNode;
-  /** Buttons the tab bar shows before its split button, for where it is (the town's pin). */
+  /** Buttons the tab bar shows at its end, for where it is (the town's maximize). */
   extra?: ReactNode;
+  /** Whether the tab bar offers its split button; the town's windows do not. */
+  splits?: boolean;
 };
 
 /** The shown tab's title under the pointer while a docked tab bar is carried: a plain element, as the tab drag's own picture is. */
@@ -54,7 +54,7 @@ function chipAt(chip: HTMLElement | null, text: string, p: At): HTMLElement {
   return el;
 }
 
-export function PaneGrip({ label, onDrop, onMove, onKey, hint = 'Drag to move this tab bar', floatBox, menu }: GripProps) {
+export function PaneGrip({ label, onDrop, onKey, hint = 'Drag to move this tab bar', floatBox, menu }: GripProps) {
   const start = useRef<At | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -73,20 +73,17 @@ export function PaneGrip({ label, onDrop, onMove, onKey, hint = 'Drag to move th
   );
   const over = (p: At) => {
     const hit = dropAt(p);
-    if (hit && !(hit.drop.zone === 'center' && 'place' in hit.drop)) showZone(hit.el, hit.drop.zone);
-    // A bar that follows the pointer itself shows where it lands; one carried by its title gets the outline.
-    else if (hit && floatBox && !onMove) showBox(floatBox(p));
+    if (hit && 'zone' in hit.drop) showZone(hit.el, hit.drop.zone);
+    else if (hit && floatBox) showBox(floatBox(p));
     else hideZone();
   };
   const end = (p: At | null) => {
     const dragged = moved.current;
-    // Where it lands is read while the carried bar still lets the pointer through.
     const drop = dragged && p ? (dropAt(p)?.drop ?? null) : null;
     start.current = null;
     moved.current = false;
     chip.current?.remove();
     chip.current = null;
-    onMove?.(null);
     hideZone();
     if (dragged && p) onDrop(drop, p);
     clicked.current = !dragged && !!p;
@@ -103,8 +100,7 @@ export function PaneGrip({ label, onDrop, onMove, onKey, hint = 'Drag to move th
     const p = { x: e.clientX, y: e.clientY };
     if (!moved.current && Math.hypot(p.x - s.x, p.y - s.y) < DRAG_SLOP) return;
     moved.current = true;
-    if (onMove) onMove({ x: p.x - s.x, y: p.y - s.y });
-    else chip.current = chipAt(chip.current, label, p);
+    chip.current = chipAt(chip.current, label, p);
     over(p);
   };
   const openMenuOnClick = () => {

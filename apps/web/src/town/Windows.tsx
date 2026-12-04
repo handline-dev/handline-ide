@@ -1,60 +1,46 @@
-// The town's windows (windows.ts holds them): tab bars floating over the picture or docked left, right or both. A tab, link or bar let
-// go on open space floats; on the picture's left or right edge docks; on another bar joins it. The handle's menu does the same.
-import { AnimatePresence, motion } from 'framer-motion';
-import { AppWindow, PanelLeft, PanelRight, Pin, PinOff, X } from 'lucide-react';
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  type DragEvent,
-  type ReactNode,
-  type RefObject,
-  type PointerEvent,
-} from 'react';
-import { Workspace, type Grip, type IconFor } from '#src/Workspace.tsx';
+// The town's windows (windows.ts holds them): at most two, floating over the picture in a place at its left and one at its right. A tab,
+// link or tab bar let go on the picture goes to the place on that half, joining the window there; on another tab bar it joins that one.
+// A window's maximize makes it as big as the town, and Esc makes it small again. On a phone's width the right one is a sheet below.
+import { AnimatePresence } from 'framer-motion';
+import { createContext, useContext, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
+import { type IconFor } from '#src/Workspace.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { useOpensOver } from '#src/layout/openTab.tsx';
-import { PANE_PLACE, type At, type PaneDrop } from '#src/layout/paneGrip.tsx';
-import { holds, panes, stepRatio, type Action, type Pane } from '#src/layout/tree.ts';
-import { spring } from '#src/motion.ts';
-import { DROP_AREA, isTabDrag, readTabDrag, showBox, showZone, sideAt } from '#src/ui/dnd.tsx';
+import { PANE_PLACE } from '#src/layout/paneGrip.tsx';
+import { type Action } from '#src/layout/tree.ts';
+import { DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
-import { IconButton } from '#src/ui/IconButton.tsx';
-import { MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
-import { Splitter } from '#src/ui/Splitter.tsx';
-import { boundsIn, clearLeft, GAP } from '#src/town/clear.ts';
+import { useEscape } from '#src/ui/useEscape.ts';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { stepTown } from '#src/town/history.ts';
+import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
 import {
-  DOCKS_MOST,
-  FLOAT_W,
+  GAP,
+  WIN_MIN,
+  WIN_MOST,
+  WIN_W,
   focusIn,
   holdsOpen,
   kept,
-  nearFloat,
+  nearOpens,
+  other,
   paneShowing,
   reduceWindows,
-  sharesOf,
   sheetOf,
-  sideOf,
-  spotAway,
+  SIDES,
+  widthsIn,
   type Moving,
   type Side,
   type WindowAction,
   type Windows,
 } from '#src/town/windows.ts';
 
-/** Below this share the dock is let go of and closes, as a split view's side pushed off the screen. */
-const CLOSES = 0.18;
 const SCENE = 'scene';
 
-/** `pin` keeps something in a tab bar docked on the right, beside the picture; `shows` says whether a tab bar has it on top, `keeps`
- *  whether one holds it at all, the nearby window aside; `narrow`: the town is as narrow as a phone; `near` puts what the founder
- *  stands beside in the nearby window (none takes it away), and `nearShows` is what that window shows. */
+/** `pin` keeps something in the window at the right; `shows` says whether a tab bar has it on top, `keeps` whether one holds it at
+ *  all, the nearby tab aside; `narrow`: the town is as narrow as a phone; `near` puts what the founder stands beside in the nearby tab
+ *  (none takes it away), and `nearShows` is what that tab shows. */
 type Shown = {
   show: (opens: string, title: string) => void;
   pin: (opens: string, title: string) => void;
@@ -63,6 +49,10 @@ type Shown = {
   narrow: boolean;
   near: (opens: string | null, title: string) => void;
   nearShows: string | null;
+  /** How far right of the town's middle the middle of what the windows leave of it is, in px: the founder is kept there. */
+  aside: number;
+  /** How much of the town's right the right window takes, in px: what sits at the bottom right stays left of it. */
+  rightCover: number;
 };
 const TownShown = createContext<Shown>({
   show: () => {},
@@ -72,69 +62,11 @@ const TownShown = createContext<Shown>({
   narrow: false,
   near: () => {},
   nearShows: null,
+  aside: 0,
+  rightCover: 0,
 });
 /** Opens a tab in the town's windows (a person clicked, the founder's desk), says what a tab bar shows now and whether it is a phone's. */
 export const useTownShown = () => useContext(TownShown);
-
-/** Narrower than this, the town is a phone's: the dock goes under the picture. */
-const PHONE = 640;
-/** Not yet laid out (a width of none) is not narrow: the floats would join the sheet for good. */
-const isNarrow = (width: number) => width > 0 && width < PHONE;
-/** The town's width in px; `onNarrow` is called while it is as narrow as a phone. */
-function useWidth(area: RefObject<HTMLDivElement | null>, onNarrow: () => void) {
-  const [width, setWidth] = useState(0);
-  const became = useEffectEvent(onNarrow);
-  useEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    const seen = new ResizeObserver(([e]) => {
-      setWidth(e.contentRect.width);
-      if (isNarrow(e.contentRect.width)) became();
-    });
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, [area]);
-  return width;
-}
-
-const opposite = (s: Side): Side => (s === 'left' ? 'right' : 'left');
-const all = (p: Pane) => ({ from: p.id, tabs: p.tabs.map((t) => t.id), shown: p.active });
-const HINT = 'Drag or click to move this tab bar; ← or → docks it on that side, ↑ floats it';
-
-type Place = Side | 'float';
-const MOVES: { to: Place; label: string; icon: ReactNode }[] = [
-  { to: 'left', label: 'Dock left', icon: <PanelLeft size={14} /> },
-  { to: 'right', label: 'Dock right', icon: <PanelRight size={14} /> },
-  { to: 'float', label: 'Float', icon: <AppWindow size={14} /> },
-];
-
-/** The handle's menu: Close, then where the tab bar can go from `at` (its dock's side, or floating). */
-function barMenu({ at, narrow, go, close }: { at: Place; narrow: boolean; go: (to: Place) => void; close: () => void }): ReactNode {
-  const moves = MOVES.filter((m) => m.to !== at && !(narrow && m.to !== 'right'));
-  return (
-    <>
-      <MenuItem icon={<X size={14} />} onClick={close}>
-        Close
-      </MenuItem>
-      {moves.length > 0 && <MenuSeparator />}
-      {moves.map((m) => (
-        <MenuItem key={m.to} icon={m.icon} onClick={() => go(m.to)}>
-          {m.label}
-        </MenuItem>
-      ))}
-    </>
-  );
-}
-
-/** A floating tab bar's pin docks it on the right, where it stays as the founder walks; a docked one's lets it float again. */
-function PinButton({ at, go }: { at: Place; go: (to: Place) => void }) {
-  const docked = at !== 'float';
-  return (
-    <IconButton label={docked ? 'Unpin' : 'Pin to the side'} onClick={() => go(docked ? 'float' : 'right')}>
-      {docked ? <PinOff size={14} /> : <Pin size={14} />}
-    </IconButton>
-  );
-}
 
 type SetWindows = (next: Windows | ((v: Windows) => Windows)) => void;
 
@@ -157,21 +89,10 @@ export function TownWindows({
     setWant(null);
   };
   const area = useRef<HTMLDivElement>(null);
-  // On a phone's width nothing floats: what floated goes into the sheet under the picture.
-  const width = useWidth(area, () => setW(sheetOf));
-  const narrow = isNarrow(width);
-  // Where the town was last pressed, as a share of its width: a window opened by that press goes to the other side.
-  const pressed = useRef(0);
-  // A dock's share while its divider is dragged; it stays where it is let go.
-  const [drag, setDrag] = useState<{ side: Side; share: number } | null>(null);
-  // On a phone's width the right dock is a sheet under the picture (sheetOf puts everything there), never under half the height.
-  const raw = (side: Side) => (!w.docks[side] ? 0 : drag?.side === side ? drag.share : w.stops[side]);
-  const shareOf = (side: Side) => (narrow ? Math.max(0.5, raw('right')) : sharesOf(raw('left'), raw('right'))[side]);
-  // The docks' shares beside the floats: none on a phone's width, where nothing floats.
-  const docks = {
-    left: !narrow && w.docks.left ? shareOf('left') : 0,
-    right: !narrow && w.docks.right ? shareOf('right') : 0,
-  };
+  // On a phone's width nothing floats: the left window joins the sheet under the picture.
+  const { width, narrow } = useWidth(area, () => setW(sheetOf));
+  // Where the town was last pressed: a window opened by that press goes to the place on the other side.
+  const pressed = useRef<Side>('left');
   const act = (a: WindowAction) => {
     const asked = a.type === 'tree' ? a.action : a;
     // Bringing something up is a step Back returns from, as on the main screen; moving and resizing windows is not.
@@ -181,72 +102,33 @@ export function TownWindows({
     if (asked.type === 'show' || asked.type === 'open') setWant(asked.opens);
     if (asked.type === 'select') setFocus(asked.pane);
   };
+  useEscape(() => act({ type: 'max', side: null }), { on: !!w.max && !narrow });
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
-  const boundsOf = (except?: string) => boundsIn({ width: rect().width, docks, floats: w.floats, except });
-  /** Where a new floating tab bar opens: away from what was clicked, beside the ones open already. */
-  const spot = () => {
-    const { lo, hi, taken } = boundsOf();
-    const full = rect().width;
-    return clearLeft({ want: spotAway(pressed.current, FLOAT_W / full, w.floats.length) * full, width: FLOAT_W, taken, lo, hi }) / full;
+  const wides = widthsIn(width, w);
+  /** The most a window's edge is dragged to: WIN_MOST of the town, and never onto the other window. */
+  const mostOf = (side: Side) => {
+    const room = width - 3 * GAP - wides[other(side)];
+    return Math.min(Math.max(WIN_MIN, width * WIN_MOST), w[other(side)] ? room : width - 2 * GAP);
   };
-  /** Opens a tab: in the tab bar with the keys, else in a new floating one (on a phone's width, the dock). */
+  const coverOf = (side: Side) => (w[side] ? wides[side] + GAP : 0);
+  /** The box on screen of the place at `side`: its window as drawn, or a new one's. */
+  const boxOf = (side: Side) => {
+    const r = rect();
+    const wide = w[side] ? wides[side] : Math.min(WIN_W, mostOf(side));
+    return { left: side === 'left' ? r.left + GAP : r.right - GAP - wide, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
+  };
+  /** Opens a tab: in the tab bar with the keys, else in a new window in the place away from the press. */
   const open = (opens: string, title: string) =>
-    narrow
-      ? act({ type: 'show', opens, title, pane: sideOf(w, focus) ? focus : undefined })
-      : act({ type: 'show', opens, title, pane: focus, at: spot() });
+    act({ type: 'show', opens, title, pane: focus, side: narrow ? 'right' : other(pressed.current) });
   // What opens from outside a tab bar (the status row's bell) opens here, not in the IDE behind.
   useOpensOver((opens) => open(opens, labelOf(opens)));
-  /** The box on screen of a float let go at `at`, its handle under the pointer if there is room, beside the other floats but the one
-   *  named `except` (the float a tab bar's last tabs leave). */
-  const floatBox = (at: At, except?: string) => {
-    const r = rect();
-    const { lo, hi, taken } = boundsOf(except);
-    const wide = Math.min(FLOAT_W, hi - lo);
-    const left = r.left + clearLeft({ want: at.x - r.left - wide / 2, width: wide, taken, lo, hi });
-    return { left, top: r.top + GAP, width: wide, height: r.height - 2 * GAP };
-  };
-  /** Where `what` goes, let go on the picture: its left or right edge docks it there, anywhere else floats it at the pointer. */
-  const onScene = (what: Moving, zone: PaneDrop['zone'], at: At) => {
-    if (narrow) return act({ type: 'dock', what, side: 'right' });
-    if (zone === 'left' || zone === 'right') return act({ type: 'dock', what, side: zone });
-    // A float whose every tab moves closes, so it is no window to keep clear of.
-    const left =
-      'from' in what ? w.floats.find((f) => panes(f.root).every((p) => p.tabs.every((t) => what.tabs.includes(t.id)))) : undefined;
-    act({ type: 'float', what, x: (floatBox(at, left?.id).left - rect().left) / rect().width });
-  };
-  /** The handle of tab bar `pane` let go: `moved` is a float's own move, kept when it lands on nothing that takes it. */
-  const placed = ({ pane, drop, at, moved }: { pane: Pane; drop: PaneDrop | null; at: At; moved?: () => void }) => {
-    if (drop && 'place' in drop) return drop.zone === 'center' && moved ? moved() : onScene(all(pane), drop.zone, at);
-    if (!drop || drop.pane === pane.id) return moved?.();
-    const to = drop.zone === 'center' ? { pane: drop.pane } : { pane: drop.pane, edge: drop.zone };
-    act({ type: 'tree', action: { type: 'move', from: pane.id, tab: pane.active, tabs: all(pane).tabs, to } });
-  };
-  /** Tab bar `pane` sent to a side's dock or to float, by key or by its handle's menu. */
-  const send = (pane: Pane) => (to: Place) => {
-    if (to !== 'float') act({ type: 'dock', what: all(pane), side: narrow ? 'right' : to });
-    else if (!narrow) act({ type: 'float', what: all(pane), x: spot() });
-  };
-  const keyed = (pane: Pane) => (k: string) => send(pane)(k === 'ArrowLeft' ? 'left' : k === 'ArrowRight' ? 'right' : 'float');
-  const close = (pane: Pane) => () =>
-    pane.tabs.forEach((t) => act({ type: 'tree', action: { type: 'closeTab', pane: pane.id, tab: t.id } }));
-  const gripOf = (pane: Pane, at: Place, moved?: () => void) => ({
-    onDrop: (drop: PaneDrop | null, to: At) => placed({ pane, drop, at: to, moved }),
-    onKey: keyed(pane),
-    hint: HINT,
-    floatBox,
-    menu: barMenu({ at, narrow, go: send(pane), close: close(pane) }),
-    extra: narrow ? undefined : <PinButton at={at} go={send(pane)} />,
-  });
-  const dockGrip: Grip = (pane) => gripOf(pane, sideOf(w, pane.id) ?? 'right');
+  const place = (what: Moving, side: Side) => act({ type: 'place', what, side: narrow ? 'right' : side });
+  const grip = useWindowGrip({ w, narrow, act, place, boxOf, halfOf: (x) => (x < rect().left + rect().width / 2 ? 'left' : 'right') });
   const tree = (a: Action) => act({ type: 'tree', action: a });
-  // A tab or a link dragged onto the picture: docked on the edge it is let go at, else a new tab bar floating there, outlined while held.
+  // A tab or a link dragged onto the picture goes to the place on the half it is let go on, outlined while held.
   const sceneDrop = useDropTarget({
     accepts: isTabDrag,
-    onOver: (e) => {
-      const z = sideAt(e, e.currentTarget as HTMLElement);
-      if (z === 'center') showBox(floatBox({ x: e.clientX, y: e.clientY }));
-      else showZone(e.currentTarget as HTMLElement, z);
-    },
+    onOver: (e) => showBox(boxOf(narrow ? 'right' : halfAt(e, e.currentTarget as HTMLElement))),
     onDrop: (e: DragEvent) => {
       const d = readTabDrag(e);
       if (!d) return;
@@ -254,64 +136,12 @@ export function TownWindows({
         'move' in d
           ? { from: d.move.pane, tabs: d.move.tabs ?? [d.move.tab], shown: d.move.tab }
           : { opens: d.open.opens, title: labelOf(d.open.opens) };
-      onScene(what, sideAt(e, e.currentTarget as HTMLElement), { x: e.clientX, y: e.clientY });
+      place(what, halfAt(e, e.currentTarget as HTMLElement));
     },
   });
-  const [size, across] = narrow ? ['height', 'width'] : ['width', 'height'];
-  const dock = (side: Side) => {
-    const root = w.docks[side];
-    if (!root || (narrow && side === 'left')) return null;
-    return (
-      <motion.div
-        key={side}
-        data-no-walk
-        // A docked bar is there at once, at its width.
-        initial={false}
-        animate={{ [size]: `${shareOf(side) * 100}%`, [across]: '100%', opacity: 1 }}
-        exit={{ [size]: 0, opacity: 0 }}
-        transition={drag?.side === side ? { duration: 0 } : spring}
-        className="flex min-h-0 min-w-0 shrink-0 overflow-hidden"
-      >
-        <Workspace
-          root={root}
-          agent={null}
-          focus={focus}
-          onFocus={setFocus}
-          dispatch={tree}
-          reopenClosed={() => {}}
-          quiet={!holds(root, focus)}
-          grip={dockGrip}
-          iconFor={iconFor}
-        />
-      </motion.div>
-    );
-  };
-  const divider = (side: Side) => {
-    if (!w.docks[side] || (narrow && side === 'left')) return null;
-    const other = narrow || !w.docks[opposite(side)] ? 0 : shareOf(opposite(side));
-    const toward = side === 'left' ? 1 : -1;
-    const dropSplitter = (on: boolean) => {
-      if (on || drag?.side !== side) return;
-      act(drag.share < CLOSES ? { type: 'closeDock', side } : { type: 'stop', side, stop: drag.share });
-      setDrag(null);
-    };
-    return (
-      <Splitter
-        axis={narrow ? 'y' : 'x'}
-        container={area}
-        percent={shareOf(side) * 100}
-        onMove={(o, all) => setDrag({ side, share: Math.min(DOCKS_MOST - other, Math.max(0.05, side === 'left' ? o / all : 1 - o / all)) })}
-        onStep={(d) => act({ type: 'stop', side, stop: Math.min(DOCKS_MOST - other, stepRatio(w.stops[side], (d * toward) as -1 | 1)) })}
-        onDragging={dropSplitter}
-        label="Resize the windows"
-      />
-    );
-  };
   const pin = (opens: string, title: string) => {
-    const right = w.docks.right && panes(w.docks.right)[0];
-    if (narrow || paneShowing(kept(w), opens)) return open(opens, title);
-    if (right) return act({ type: 'show', opens, title, pane: right.id });
-    act({ type: 'dock', what: { opens, title }, side: 'right' });
+    if (paneShowing(kept(w), opens)) return open(opens, title);
+    act({ type: 'place', what: { opens, title }, side: 'right' });
   };
   const shown: Shown = {
     show: open,
@@ -319,22 +149,15 @@ export function TownWindows({
     shows: (opens) => !!paneShowing(kept(w), opens),
     keeps: (opens) => holdsOpen(kept(w), opens),
     narrow,
-    // At the picture's right edge, left of any float there.
-    near: (opens, title) => {
-      const { lo, hi, taken } = boundsOf(nearFloat(w)?.id);
-      const full = rect().width;
-      act({ type: 'near', opens, title, x: full > 0 ? clearLeft({ want: hi - FLOAT_W, width: FLOAT_W, taken, lo, hi }) / full : 0 });
-    },
-    nearShows: (() => {
-      const root = nearFloat(w)?.root;
-      const pane = root && panes(root)[0];
-      return pane?.tabs.find((t) => t.id === pane.active)?.opens ?? null;
-    })(),
+    near: (opens, title) => act({ type: 'near', opens, title }),
+    nearShows: nearOpens(w),
+    aside: narrow || w.max ? 0 : (coverOf('left') - coverOf('right')) / 2,
+    rightCover: narrow ? 0 : coverOf('right'),
   };
   const notePress = (e: PointerEvent<HTMLDivElement>) => {
-    const r = rect();
-    pressed.current = (e.clientX - r.left) / r.width;
+    pressed.current = e.clientX < rect().left + rect().width / 2 ? 'left' : 'right';
   };
+  const sheet = narrow && w.right;
   return (
     <TownShown.Provider value={shown}>
       <div
@@ -343,40 +166,32 @@ export function TownWindows({
         onPointerDownCapture={notePress}
         className={`relative flex min-h-0 min-w-0 flex-1 ${narrow ? 'flex-col' : ''}`}
       >
-        <AnimatePresence initial={false}>{dock('left')}</AnimatePresence>
-        {divider('left')}
         <div {...{ [PANE_PLACE]: SCENE }} className="relative flex min-h-0 min-w-0 flex-1" {...sceneDrop.handlers}>
           {children}
         </div>
-        {divider('right')}
-        <AnimatePresence initial={false}>{dock('right')}</AnimatePresence>
+        {sheet && <SheetWindow win={sheet} focus={focus} onFocus={setFocus} dispatch={tree} iconFor={iconFor} grip={grip} />}
         <AnimatePresence>
-          {w.floats.map((f) => {
-            const focusFloat = (pane: string) => {
-              setFocus(pane);
-              act({ type: 'raise', float: f.id });
-            };
-            const placeFloat = (x: number, wide: number) => {
-              const { lo, hi, taken } = boundsOf(f.id);
-              const full = rect().width;
-              act({ type: 'placeFloat', float: f.id, x: clearLeft({ want: x * full, width: wide, taken, lo, hi }) / full, w: wide });
-            };
-            return (
-              <FloatWindow
-                key={f.id}
-                float={f}
-                area={rect}
-                bounds={() => boundsOf(f.id)}
-                docks={docks}
-                focus={focus}
-                onFocus={focusFloat}
-                dispatch={tree}
-                iconFor={iconFor}
-                grip={(pane, moved) => gripOf(pane, 'float', moved)}
-                onPlaced={placeFloat}
-              />
-            );
-          })}
+          {!narrow &&
+            SIDES.map((side) => {
+              const win = w[side];
+              if (!win) return null;
+              return (
+                <FloatWindow
+                  key={side}
+                  win={win}
+                  side={side}
+                  wide={wides[side]}
+                  most={mostOf(side)}
+                  big={w.max === side ? width - 2 * GAP : null}
+                  focus={focus}
+                  onFocus={setFocus}
+                  dispatch={tree}
+                  iconFor={iconFor}
+                  grip={grip}
+                  onWidth={(px) => act({ type: 'width', side, w: px })}
+                />
+              );
+            })}
         </AnimatePresence>
       </div>
     </TownShown.Provider>

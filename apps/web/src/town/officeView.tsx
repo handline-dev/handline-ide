@@ -10,6 +10,7 @@ import { SHADOW } from '#src/town/palette.ts';
 const PAD_STEP = 32;
 import { usePersisted } from '#src/persist/kv.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
+import { useTownShown } from '#src/town/Windows.tsx';
 import { notMine, type Ground } from '#src/town/founder.tsx';
 import type { Box } from '#src/town/people.ts';
 import { freeAt, tileMiddle, type Spot } from '#src/town/walk.ts';
@@ -57,8 +58,13 @@ export function useOfficeZoom(pane: RefObject<HTMLElement | null>) {
 
 /** The + and − at the office's bottom right. */
 export function ZoomButtons({ zoom, step }: { zoom: number; step: (dir: 1 | -1) => void }) {
+  const { rightCover } = useTownShown();
   return (
-    <div data-no-walk className="absolute right-3 bottom-3 z-10 flex flex-col rounded-md border border-border bg-bg">
+    <div
+      data-no-walk
+      style={{ right: 12 + rightCover }}
+      className="absolute bottom-3 z-10 flex flex-col rounded-md border border-border bg-bg"
+    >
       <IconButton label="Zoom in" disabled={zoom >= ZOOM.max} onClick={() => step(1)}>
         <Plus size={14} />
       </IconButton>

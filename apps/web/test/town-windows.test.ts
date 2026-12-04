@@ -1,27 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { panes, stepRatio, type Node } from '#src/layout/tree.ts';
-import { boundsIn, clearLeft, GAP, reachOf } from '#src/town/clear.ts';
 import {
-  DOCKS_MOST,
-  FLOAT_W,
+  GAP,
   NONE,
+  WIN_MOST,
+  WIN_W,
   chatsShown,
-  sharesOf,
   focusIn,
   holdsOpen,
   kept,
+  nearOpens,
   paneShowing,
   reduceWindows,
   sheetOf,
-  spotAway,
+  widthsIn,
+  withNear,
   type WindowAction,
   type Windows,
 } from '#src/town/windows.ts';
 
 const run = (w: Windows, ...actions: WindowAction[]) => actions.reduce(reduceWindows, w);
-const show = (opens: string): WindowAction => ({ type: 'show', opens, title: opens });
+const show = (opens: string, side?: 'left' | 'right'): WindowAction => ({ type: 'show', opens, title: opens, side });
+const put = (opens: string, side: 'left' | 'right'): WindowAction => ({ type: 'place', what: { opens, title: opens }, side });
 const opens = (n: Node | null | undefined) => (n ? panes(n).map((p) => p.tabs.map((t) => t.opens)) : null);
 const first = (n: Node) => panes(n)[0];
+const all = (n: Node) => ({ from: first(n).id, tabs: first(n).tabs.map((t) => t.id), shown: first(n).active });
 
 describe('divider keys', () => {
   it('step a twentieth of the whole, within the bounds', () => {
@@ -32,273 +35,165 @@ describe('divider keys', () => {
 });
 
 describe('town windows', () => {
-  it('opens a click in the dock, brings up what is open already, and drops the dock when its last tab closes', () => {
-    const w = run(NONE, show('chat:api'), show('chat:web'), show('chat:api'));
-    expect(opens(w.docks.right)).toEqual([['chat:api', 'chat:web']]);
-    expect(chatsShown(w)).toEqual(new Set(['api']));
-    const p = first(w.docks.right!);
-    const shut = run(w, ...p.tabs.map((t): WindowAction => ({ type: 'tree', action: { type: 'closeTab', pane: p.id, tab: t.id } })));
-    expect(shut.docks.right).toBeNull();
+  it('opens a click in the place asked, then the free one, brings up what is open already, and drops a window whose last tab closes', () => {
+    const w = run(NONE, show('chat:api', 'left'), show('chat:web', 'left'), show('chat:api', 'right'));
+    expect(opens(w.left?.root)).toEqual([['chat:api']]);
+    expect(opens(w.right?.root)).toEqual([['chat:web']]);
+    expect(w.left?.w).toBe(WIN_W);
+    const full = run(w, show('task:7', 'right'));
+    expect(opens(full.right?.root)).toEqual([['chat:web', 'task:7']]);
+    const p = first(w.left!.root);
+    expect(run(w, { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.tabs[0].id } }).left).toBeNull();
   });
 
-  it('floats a tab bar and docks it back on the side it is dropped on, keeping its pane', () => {
-    const w = run(NONE, show('chat:api'), show('chat:web'));
-    const p = first(w.docks.right!);
-    const floated = run(w, { type: 'float', what: { from: p.id, tabs: p.tabs.map((t) => t.id), shown: p.active }, x: 0.2 });
-    expect(floated.docks.right).toBeNull();
-    expect(floated.floats).toHaveLength(1);
-    expect(first(floated.floats[0].root).id).toBe(p.id);
-    const back = run(floated, { type: 'dock', what: { from: p.id, tabs: [p.tabs[1].id], shown: p.tabs[1].id }, side: 'left' });
-    expect(back.docks.right).toBeNull();
-    expect(opens(back.docks.left)).toEqual([['chat:web']]);
-    expect(opens(back.floats[0].root)).toEqual([['chat:api']]);
+  it('opens a click in the tab bar it is given while that is there', () => {
+    const w = run(NONE, show('chat:api'));
+    const p = first(w.right!.root);
+    expect(opens(run(w, { type: 'show', opens: 'task:7', title: 'T7', pane: p.id }).right?.root)).toEqual([['chat:api', 'task:7']]);
+    expect(opens(run(w, { type: 'show', opens: 'task:7', title: 'T7', pane: 'gone', side: 'right' }).left?.root)).toEqual([['task:7']]);
   });
 
-  it('a second tab bar docked joins the dock under the first', () => {
-    const w = run(NONE, show('chat:api'), { type: 'float', what: { opens: 'task:7', title: 'T7' }, x: 0 });
-    const f = first(w.floats[0].root);
-    const both = run(w, { type: 'dock', what: { from: f.id, tabs: [f.tabs[0].id], shown: f.active }, side: 'right' });
-    expect(both.floats).toHaveLength(0);
-    expect(both.docks.right?.kind === 'split' && both.docks.right.axis).toBe('y');
-    expect(opens(both.docks.right)).toEqual([['chat:api'], ['task:7']]);
+  it('moves a whole window to the free place keeping its pane and width, and tabs into a taken place join its window', () => {
+    const w = run(NONE, show('chat:api', 'right'), { type: 'width', side: 'right', w: 520 });
+    const moved = run(w, { type: 'place', what: all(w.right!.root), side: 'left' });
+    expect(moved.right).toBeNull();
+    expect(moved.left).toMatchObject({ w: 520 });
+    expect(first(moved.left!.root).id).toBe(first(w.right!.root).id);
+    const two = run(moved, put('task:7', 'right'), put('chat:web', 'right'));
+    expect(opens(two.right?.root)).toEqual([['task:7', 'chat:web']]);
+    // What is open already moves rather than opening twice.
+    const again = run(two, put('chat:api', 'right'));
+    expect(again.left).toBeNull();
+    expect(opens(again.right?.root)).toEqual([['task:7', 'chat:web', 'chat:api']]);
   });
 
-  it('moves a tab across trees, and a link dragged in that is open already moves rather than opening twice', () => {
-    const w = run(NONE, show('chat:api'), { type: 'float', what: { opens: 'task:7', title: 'T7' }, x: 0 });
-    const d = first(w.docks.right!);
-    const f = first(w.floats[0].root);
-    const moved = run(w, { type: 'tree', action: { type: 'move', from: f.id, tab: f.tabs[0].id, to: { pane: d.id } } });
-    expect(opens(moved.docks.right)).toEqual([['chat:api', 'task:7']]);
-    expect(moved.floats).toHaveLength(0);
-    const again = run(moved, { type: 'float', what: { opens: 'chat:api', title: 'api' }, x: 0.5 });
-    expect(opens(again.docks.right)).toEqual([['task:7']]);
-    expect(opens(again.floats[0].root)).toEqual([['chat:api']]);
-  });
-
-  it('raises a float to the top', () => {
-    const w = run(
-      NONE,
-      { type: 'float', what: { opens: 'a', title: 'a' }, x: 0 },
-      { type: 'float', what: { opens: 'b', title: 'b' }, x: 0 },
-    );
-    const raised = run(w, { type: 'raise', float: w.floats[0].id });
-    expect(raised.floats.map((f) => opens(f.root))).toEqual([[['b']], [['a']]]);
+  it('moves a tab across windows, and a move onto a tab bar that is gone keeps the tabs where they were', () => {
+    const w = run(NONE, show('chat:api', 'right'), show('task:7', 'left'));
+    const l = first(w.left!.root);
+    const moved = run(w, { type: 'tree', action: { type: 'move', from: l.id, tab: l.tabs[0].id, to: { pane: first(w.right!.root).id } } });
+    expect(opens(moved.right?.root)).toEqual([['chat:api', 'task:7']]);
+    expect(moved.left).toBeNull();
+    expect(run(w, { type: 'tree', action: { type: 'move', from: l.id, tab: l.tabs[0].id, to: { pane: 'gone' } } })).toBe(w);
   });
 
   it('a tab bar asking to show or open what another one holds brings that one up, never a second copy', () => {
-    const w = run(NONE, show('chat:api'), show('task:7'), { type: 'float', what: { opens: 'chat:web', title: 'web' }, x: 0 });
-    const f = first(w.floats[0].root);
-    const opened = run(w, { type: 'tree', action: { type: 'open', opens: 'chat:api', title: 'api', to: { pane: f.id } } });
-    expect(opens(opened.floats[0].root)).toEqual([['chat:web']]);
+    const w = run(NONE, show('chat:api', 'right'), put('task:7', 'right'), put('chat:web', 'left'));
+    const l = first(w.left!.root);
+    const opened = run(w, { type: 'tree', action: { type: 'open', opens: 'chat:api', title: 'api', to: { pane: l.id } } });
+    expect(opens(opened.left?.root)).toEqual([['chat:web']]);
     expect(chatsShown(opened)).toEqual(new Set(['api', 'web']));
-    const shown = run(w, { type: 'tree', action: { type: 'show', opens: 'chat:api', title: 'api' } });
-    expect(chatsShown(shown)).toEqual(new Set(['api', 'web']));
   });
 
-  it('opens a click in a new floating tab bar, then in the tab bar it is given, and a tab dropped on open space makes another', () => {
-    const at = 0.3;
-    const w = run(NONE, { type: 'show', opens: 'chat:api', title: 'api', at });
-    expect(w.docks).toEqual({ left: null, right: null });
-    expect(w.floats).toHaveLength(1);
-    expect(w.floats[0]).toMatchObject({ x: at, w: FLOAT_W });
-    const f = first(w.floats[0].root);
-    const two = run(w, { type: 'show', opens: 'task:7', title: 'T7', pane: f.id, at });
-    expect(two.floats.map((x) => opens(x.root))).toEqual([[['chat:api', 'task:7']]]);
-    const t = first(two.floats[0].root).tabs[1];
-    const apart = run(two, { type: 'float', what: { from: f.id, tabs: [t.id], shown: t.id }, x: 0.6 });
-    expect(apart.floats.map((x) => opens(x.root))).toEqual([[['chat:api']], [['task:7']]]);
-    const gone = run(w, { type: 'show', opens: 'task:7', title: 'T7', pane: 'gone', at });
-    expect(gone.floats).toHaveLength(2);
+  it('makes one window big and small again, and forgets it when that window goes', () => {
+    const w = run(NONE, show('chat:api', 'right'), { type: 'max', side: 'right' });
+    expect(w.max).toBe('right');
+    expect(run(w, { type: 'max', side: null }).max).toBeNull();
+    expect(run(w, { type: 'max', side: 'left' }).max).toBeNull();
+    const p = first(w.right!.root);
+    expect(run(w, { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.tabs[0].id } }).max).toBeNull();
   });
 
-  it('a move onto a tab bar that is gone keeps the tabs where they were', () => {
-    const w = run(NONE, { type: 'float', what: { opens: 'task:1', title: 'T1' }, x: 0 });
-    const f = first(w.floats[0].root);
-    const after = run(w, { type: 'tree', action: { type: 'move', from: f.id, tab: f.tabs[0].id, to: { pane: 'gone' } } });
-    expect(after).toBe(w);
-  });
-
-  it('docks on both sides at once, each with its own width, and moves a tab bar from one side to the other', () => {
-    const w = run(NONE, show('chat:api'), { type: 'float', what: { opens: 'task:7', title: 'T7' }, x: 0 });
-    const f = first(w.floats[0].root);
-    const both = run(w, { type: 'dock', what: { from: f.id, tabs: [f.tabs[0].id], shown: f.active }, side: 'left' });
-    expect(opens(both.docks.left)).toEqual([['task:7']]);
-    expect(opens(both.docks.right)).toEqual([['chat:api']]);
-    const wider = run(both, { type: 'stop', side: 'left', stop: 0.5 });
-    expect(wider.stops).toEqual({ left: 0.5, right: NONE.stops.right });
-    const r = first(both.docks.right!);
-    const over = run(both, { type: 'dock', what: { from: r.id, tabs: [r.tabs[0].id], shown: r.active }, side: 'left' });
-    expect(over.docks.right).toBeNull();
-    expect(opens(over.docks.left)).toEqual([['task:7'], ['chat:api']]);
-    expect(run(both, { type: 'closeDock', side: 'left' }).docks.right).toBe(both.docks.right);
-  });
-
-  it('draws two docks that would take too much of the width smaller together, so the picture keeps some', () => {
-    expect(sharesOf(1 / 3, 1 / 3)).toEqual({ left: 1 / 3, right: 1 / 3 });
-    expect(sharesOf(0.5, 0)).toEqual({ left: 0.5, right: 0 });
-    const s = sharesOf(2 / 3, 2 / 3);
-    expect(s.left + s.right).toBeCloseTo(DOCKS_MOST);
-    expect(s.left).toBeCloseTo(s.right);
-  });
-
-  it('keeps where a float is and how wide', () => {
-    const w = run(NONE, { type: 'float', what: { opens: 'a', title: 'a' }, x: 0.1 });
-    const id = w.floats[0].id;
-    expect(run(w, { type: 'placeFloat', float: id, x: 0.4, w: 520 }).floats[0]).toMatchObject({ x: 0.4, w: 520 });
-    expect(run(w, { type: 'placeFloat', float: id, x: 0.2 }).floats[0]).toMatchObject({ x: 0.2, w: FLOAT_W });
-  });
-
-  it('gives the keys to a pane that is there', () => {
-    const w = run(NONE, show('chat:api'), { type: 'float', what: { opens: 'task:7', title: 'T7' }, x: 0 });
-    const f = first(w.floats[0].root);
-    expect(focusIn(w, f.id)).toBe(f.id);
-    expect(focusIn(w, 'gone')).toBe(first(w.docks.right!).id);
-    expect(focusIn(run(w, { type: 'closeDock', side: 'right' }), 'gone')).toBe(f.id);
+  it('gives the keys to a pane that is there, else the big window, else the first', () => {
+    const w = run(NONE, show('chat:api', 'right'), show('task:7', 'left'));
+    const [l, r] = [first(w.left!.root).id, first(w.right!.root).id];
+    expect(focusIn(w, r)).toBe(r);
+    expect(focusIn(w, 'gone')).toBe(l);
+    expect(focusIn(run(w, { type: 'max', side: 'right' }), 'gone')).toBe(r);
     expect(focusIn(NONE, 'gone')).toBe('');
   });
 });
 
+describe('window widths', () => {
+  it('draws each no wider than its share of the town, and two that would meet narrower together', () => {
+    const one = run(NONE, show('a', 'left'), { type: 'width', side: 'left', w: 5000 });
+    expect(widthsIn(1200, one)).toEqual({ left: 1200 * WIN_MOST, right: 0 });
+    const two = run(one, { type: 'width', side: 'left', w: 700 }, show('b', 'right'), { type: 'width', side: 'right', w: 700 });
+    const d = widthsIn(1200, two);
+    expect(d.left + d.right).toBeCloseTo(1200 - 3 * GAP);
+    expect(d.left).toBeCloseTo(d.right);
+    const lone = run(NONE, show('a'));
+    expect(widthsIn(1200, lone)).toEqual({ left: 0, right: WIN_W });
+  });
+});
+
 describe('on a phone width', () => {
-  const at = 0.3;
-  it('puts every floating tab bar into one tab bar of the sheet, keeping what the dock showed first', () => {
-    const w = run(
-      NONE,
-      { type: 'show', opens: 'chat:api', title: 'api', at },
-      { type: 'float', what: { opens: 'chat:web', title: 'web' }, x: at },
-    );
-    expect(w.floats).toHaveLength(2);
+  it('puts the left window into the sheet, keeping what the right one showed first, and makes nothing big', () => {
+    const w = run(NONE, show('requests', 'right'), show('chat:web', 'left'), { type: 'max', side: 'left' });
     const sheet = sheetOf(w);
-    expect(sheet.floats).toEqual([]);
-    expect(opens(sheet.docks.right)).toEqual([['chat:api', 'chat:web']]);
-    const docked = run(NONE, show('requests'), { type: 'float', what: { opens: 'chat:web', title: 'web' }, x: at });
-    expect(opens(sheetOf(docked).docks.right)).toEqual([['requests', 'chat:web']]);
+    expect([sheet.left, sheet.max]).toEqual([null, null]);
+    expect(opens(sheet.right?.root)).toEqual([['requests', 'chat:web']]);
+    const left = run(NONE, show('chat:web', 'left'));
+    expect(opens(sheetOf(left).right?.root)).toEqual([['chat:web']]);
   });
-  it('puts the left dock into the sheet too', () => {
-    const w = run(NONE, show('chat:api'), { type: 'float', what: { opens: 'chat:web', title: 'web' }, x: at });
-    const f = first(w.floats[0].root);
-    const both = run(w, { type: 'dock', what: { from: f.id, tabs: [f.tabs[0].id], shown: f.active }, side: 'left' });
-    const sheet = sheetOf(both);
-    expect(sheet.docks.left).toBeNull();
-    expect(opens(sheet.docks.right)).toEqual([['chat:api', 'chat:web']]);
-  });
-  it('leaves windows with nothing floating or docked left as they are', () => {
+  it('leaves windows with nothing on the left as they are', () => {
     const w = run(NONE, show('chat:api'));
     expect(sheetOf(w)).toBe(w);
   });
 });
 
-describe('where a window opens', () => {
-  it('opens on the side away from the click, inside the town, each one more a little further in', () => {
-    expect(spotAway(0.2, 0.3, 0)).toBeCloseTo(0.68);
-    expect(spotAway(0.8, 0.3, 0)).toBeCloseTo(0.02);
-    expect(spotAway(0.8, 0.3, 2)).toBeCloseTo(0.08);
-    expect(spotAway(0.2, 0.3, 2)).toBeCloseTo(0.62);
-    // A town narrower than the window: it starts at the left edge.
-    expect(spotAway(0.2, 1.4, 0)).toBe(0);
-    expect(spotAway(0.8, 1.4, 3)).toBe(0);
-  });
-});
-
 describe('a tab bar holding something', () => {
   it('holds it behind another tab too, where it no longer shows', () => {
-    const one = run(NONE, { type: 'dock', what: { opens: 'chat:a', title: 'a' }, side: 'left' });
-    const two = run(one, { type: 'show', opens: 'chat:b', title: 'b', pane: first(one.docks.left!).id });
+    const one = run(NONE, put('chat:a', 'left'));
+    const two = run(one, { type: 'show', opens: 'chat:b', title: 'b', pane: first(one.left!.root).id });
     expect([holdsOpen(two, 'chat:a'), !!paneShowing(two, 'chat:a'), holdsOpen(two, 'chat:c')]).toEqual([true, false, false]);
   });
 });
 
-describe('an undocked window keeps clear', () => {
-  it('stands where it is let go when that is free, else beside the window it would cover, never past the span', () => {
-    expect(clearLeft({ want: 100, width: 200, taken: [], lo: 16, hi: 1000 })).toBe(100);
-    expect(clearLeft({ want: -50, width: 200, taken: [], lo: 16, hi: 1000 })).toBe(16);
-    expect(clearLeft({ want: 900, width: 200, taken: [], lo: 16, hi: 1000 })).toBe(800);
-    // Let go over another window: to its nearer side, GAP apart.
-    expect(clearLeft({ want: 350, width: 200, taken: [[400, 600]], lo: 16, hi: 1000 })).toBe(400 - GAP - 200);
-    expect(clearLeft({ want: 550, width: 200, taken: [[400, 600]], lo: 16, hi: 1000 })).toBe(600 + GAP);
-    // No room on the near side: the far one.
-    expect(clearLeft({ want: 200, width: 200, taken: [[100, 300]], lo: 16, hi: 1000 })).toBe(300 + GAP);
-    // No room anywhere: where it was let go, inside the span.
-    expect(clearLeft({ want: 1200, width: 200, taken: [[16, 1000]], lo: 16, hi: 1000 })).toBe(800);
-  });
+describe('the nearby tab', () => {
+  const near = (o: string | null): WindowAction => ({ type: 'near', opens: o, title: o ?? '' });
 
-  it('grows each way only up to the next window or the span', () => {
-    expect(reachOf({ left: 400, right: 600, taken: [], lo: 16, hi: 1000 })).toEqual([16, 1000]);
-    expect(
-      reachOf({
-        left: 400,
-        right: 600,
-        taken: [
-          [100, 300],
-          [700, 900],
-        ],
-        lo: 16,
-        hi: 1000,
-      }),
-    ).toEqual([300 + GAP, 700 - GAP]);
-    // Already touching one: it does not shrink.
-    expect(reachOf({ left: 400, right: 600, taken: [[100, 395]], lo: 16, hi: 1000 })).toEqual([400, 1000]);
-  });
-});
-
-describe('the span a float stands in', () => {
-  it('lies between the docks, GAP in, and counts each other float as drawn, no wider than the span', () => {
-    const floats = [
-      { id: 'a', x: 0.9, w: 400 },
-      { id: 'b', x: 0.1, w: 3000 },
-    ];
-    const b = boundsIn({ width: 1000, docks: { left: 0.2, right: 0 }, floats, except: 'c' });
-    expect([b.lo, b.hi]).toEqual([200 + GAP, 1000 - GAP]);
-    // Past the right end: drawn against it. Wider than the span: as wide as the span, from its start.
-    expect(b.taken).toEqual([
-      [1000 - GAP - 400, 1000 - GAP],
-      [200 + GAP, 1000 - GAP],
-    ]);
-    expect(boundsIn({ width: 1000, docks: { left: 0, right: 0 }, floats, except: 'b' }).taken).toHaveLength(1);
-  });
-});
-
-describe('the nearby window', () => {
-  const near = (opens: string | null): WindowAction => ({ type: 'near', opens, title: opens ?? '', x: 0.7 });
-
-  it('floats what the founder stands beside, follows to the next thing and goes as the founder walks off', () => {
+  it('opens in a free place, the right first, follows to the next thing and goes as the founder walks off', () => {
     const one = run(NONE, near('chat:ui'));
-    expect(one.floats).toHaveLength(1);
-    expect(one.floats[0]).toMatchObject({ x: 0.7, near: true });
+    expect(opens(one.right?.root)).toEqual([['chat:ui']]);
+    expect(nearOpens(one)).toBe('chat:ui');
     const two = run(one, near('chat:lead'));
-    expect(two.floats[0].id).toBe(one.floats[0].id);
-    expect(opens(two.floats[0].root)).toEqual([['chat:lead']]);
-    expect(run(two, near(null)).floats).toHaveLength(0);
+    expect(opens(two.right?.root)).toEqual([['chat:lead']]);
+    expect(run(two, near(null))).toEqual(NONE);
+    expect(opens(run(NONE, show('tasks', 'right'), near('chat:ui')).left?.root)).toEqual([['chat:ui']]);
   });
 
-  it('stays as a window of its own once moved or given another tab, and raising it changes nothing', () => {
-    const w = run(NONE, near('chat:ui'));
-    const f = w.floats[0];
-    expect(run(w, { type: 'raise', float: f.id }).floats[0].near).toBe(true);
-    const moved = run(w, { type: 'placeFloat', float: f.id, x: 0.2 });
-    expect(moved.floats[0].near).toBe(false);
-    // The next thing beside the founder opens a new nearby window; the moved one keeps its tab.
-    const after = run(moved, near('chat:lead'));
-    expect(after.floats.map((x) => [opens(x.root), !!x.near])).toEqual([
-      [[['chat:ui']], false],
-      [[['chat:lead']], true],
-    ]);
-    const opened = run(w, { type: 'tree', action: { type: 'open', opens: 'tasks', title: 'Tasks', to: { pane: first(f.root).id } } });
-    expect(opened.floats[0].near).toBe(false);
+  it('with both places taken, is a tab in the right window that goes again and leaves that window as it was', () => {
+    const w = run(NONE, show('tasks', 'left'), show('chat:api', 'right'));
+    const with_ = run(w, near('chat:ui'));
+    expect(opens(with_.right?.root)).toEqual([['chat:api', 'chat:ui']]);
+    // Something opened in that window beside it does not keep it.
+    const more = run(with_, { type: 'show', opens: 'task:7', title: 'T7', pane: first(with_.right!.root).id });
+    expect(nearOpens(more)).toBe('chat:ui');
+    expect(opens(run(more, near(null)).right?.root)).toEqual([['chat:api', 'task:7']]);
+    // Going, it leaves up the tab that was up before it.
+    const r = first(w.right!.root);
+    const three = run(w, { type: 'show', opens: 'b', title: 'b', pane: r.id }, { type: 'show', opens: 'c', title: 'c', pane: r.id });
+    const backUp = run(three, { type: 'tree', action: { type: 'select', pane: r.id, tab: first(three.right!.root).tabs[1].id } });
+    const after = run(backUp, near('chat:ui'), near(null));
+    expect(paneShowing(after, 'b')).toBeTruthy();
   });
 
-  it('keeps nothing: it is left out of what tab bars hold and does not take the keys by itself', () => {
+  it('opens in the big window while there is one, and a big window moved whole stays big', () => {
+    const w = run(NONE, show('tasks', 'left'), { type: 'max', side: 'left' }, near('chat:ui'));
+    expect([opens(w.left?.root), w.right, w.max]).toEqual([[['tasks', 'chat:ui']], null, 'left']);
+    const big = run(NONE, show('tasks', 'left'), { type: 'max', side: 'left' });
+    expect(run(big, { type: 'place', what: all(big.left!.root), side: 'right' }).max).toBe('right');
+  });
+
+  it('stays as a tab of its own once moved, given a tab beside it, resized or made big, and picking it changes nothing', () => {
     const w = run(NONE, near('chat:ui'));
-    expect(holdsOpen(kept(w), 'chat:ui')).toBe(false);
+    const p = first(w.right!.root);
+    expect(run(w, { type: 'tree', action: { type: 'select', pane: p.id, tab: p.active } }).near).toBe(w.near);
+    expect(run(w, { type: 'place', what: all(w.right!.root), side: 'left' }).near).toBeNull();
+    expect(run(w, { type: 'width', side: 'right', w: 500 }).near).toBeNull();
+    expect(run(w, { type: 'max', side: 'right' }).near).toBeNull();
+    const opened = run(w, { type: 'tree', action: { type: 'open', opens: 'tasks', title: 'Tasks', to: { pane: p.id } } });
+    expect(opened.near).toBeNull();
+    expect(run(opened, near('chat:lead')).left).not.toBeNull();
+  });
+
+  it('keeps nothing: it is left out of what is saved, does not take the keys by itself, and comes back with a step back', () => {
+    const w = run(NONE, near('chat:ui'));
+    expect(kept(w)).toEqual(NONE);
     expect(focusIn(w, '')).toBe('');
-    expect(sheetOf(w).docks.right).toBeNull();
-  });
-});
-
-describe('the nearby window, clicked', () => {
-  it('stays the nearby window when its tab already up is picked again', () => {
-    const w = run(NONE, { type: 'near', opens: 'chat:ui', title: 'ui', x: 0.7 });
-    const pane = first(w.floats[0].root);
-    const again = run(w, { type: 'tree', action: { type: 'select', pane: pane.id, tab: pane.active } });
-    expect(again.floats[0].near).toBe(true);
+    expect(sheetOf(w).right).toBeNull();
+    const saved = run(NONE, show('tasks', 'left'));
+    const back = withNear(saved, w);
+    expect([opens(back.left?.root), nearOpens(back)]).toEqual([[['tasks']], 'chat:ui']);
   });
 });

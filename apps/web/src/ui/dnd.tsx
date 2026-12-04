@@ -44,13 +44,10 @@ export const TEAR_OFF = 16;
 /** True while the pointer is in the band of pane body `el` just under its tab bar. */
 export const nearBar = (e: Pick<DragEvent, 'clientY'>, el: HTMLElement) => e.clientY - el.getBoundingClientRect().top < TEAR_OFF;
 
-/** How close to a place's left or right edge a drop docks there; anywhere else on it is open space. */
-export const EDGE = 48;
-/** A place that takes whole tab bars (the town's picture): its left or right edge band, else its middle. */
-export function sideAt(e: Pick<DragEvent, 'clientX'>, el: HTMLElement): 'left' | 'right' | 'center' {
+/** The half of a place that takes whole tab bars (the town's picture) the pointer is over. */
+export function halfAt(e: Pick<DragEvent, 'clientX'>, el: HTMLElement): 'left' | 'right' {
   const r = el.getBoundingClientRect();
-  const band = Math.min(EDGE, r.width / 4);
-  return e.clientX - r.left < band ? 'left' : r.right - e.clientX < band ? 'right' : 'center';
+  return e.clientX < r.left + r.width / 2 ? 'left' : 'right';
 }
 
 /** The index a drop at the pointer takes among the tabs in `bar` ([role=tab] children), and the x of the insert line within the bar. */
