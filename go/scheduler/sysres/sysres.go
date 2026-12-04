@@ -38,8 +38,12 @@ type Snapshot struct {
 	Machine Machine
 }
 
-// Read measures this machine's RAM and load once.
-func Read() (Machine, error) { return thisMachine() }
+// Read measures this machine's RAM and load once; its cores are counted even when the rest cannot be read.
+func Read() (Machine, error) {
+	m, err := thisMachine()
+	m.Cores = runtime.NumCPU()
+	return m, err
+}
 
 // Sampler measures and keeps the latest snapshot.
 type Sampler struct {
@@ -48,7 +52,7 @@ type Sampler struct {
 	Panes func() map[string]int
 	// PS is the process table as `ps -axo pid=,ppid=,%cpu=,rss=,comm=` prints it; nil runs ps.
 	PS func() (string, error)
-	// Machine reads the machine's RAM and load; nil reads this one.
+	// Machine reads the machine's RAM, load and cores; nil is Read.
 	Machine func() (Machine, error)
 	// Disk is the free and total bytes of the volume holding a path; nil is statfs.
 	Disk func(path string) (free, total int64, err error)
@@ -129,12 +133,11 @@ func (s *Sampler) Sample(now int64) error {
 	snap := &Snapshot{At: now, Agents: treeUse(procs, s.Panes())}
 	machine := s.Machine
 	if machine == nil {
-		machine = thisMachine
+		machine = Read
 	}
 	if snap.Machine, err = machine(); err != nil && s.Log != nil {
 		s.Log("resources: " + err.Error())
 	}
-	snap.Machine.Cores = runtime.NumCPU()
 	disk := s.Disk
 	if disk == nil {
 		disk = StatfsFree

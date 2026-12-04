@@ -26,7 +26,7 @@ func fixed(m Machine) func() (Machine, error) { return func() (Machine, error) {
 func TestEachAgentIsItsPanesWholeProcessTree(t *testing.T) {
 	s := &Sampler{Home: "/", PS: func() (string, error) { return table, nil },
 		Panes:   func() map[string]int { return map[string]int{"a": 10, "b": 20, "gone": 99} },
-		Machine: fixed(Machine{RAMTotal: 16 << 30, RAMUsed: 12 << 30, RAMFree: 4 << 30, Load1: 3.5}),
+		Machine: fixed(Machine{RAMTotal: 16 << 30, RAMUsed: 12 << 30, RAMFree: 4 << 30, Load1: 3.5, Cores: 6}),
 		Disk:    func(string) (int64, int64, error) { return 9 << 30, 500 << 30, nil }}
 	if s.Latest() != nil {
 		t.Fatal("nothing before the first sample")
@@ -53,9 +53,15 @@ func TestEachAgentIsItsPanesWholeProcessTree(t *testing.T) {
 		t.Fatalf("a quarter of the memory is free: %v", got["machine"])
 	}
 	m := got["machine"].(map[string]any)
-	if m["ram_free_bytes"] != int64(4<<30) || m["load_1m"] != 3.5 || m["cores"] != runtime.NumCPU() || m["disk_free_bytes"] != int64(9<<30) ||
+	if m["ram_free_bytes"] != int64(4<<30) || m["load_1m"] != 3.5 || m["cores"] != 6 || m["disk_free_bytes"] != int64(9<<30) ||
 		got["at"] != "2026-09-21T14:13:20Z" {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestReadCountsThisMachinesCores(t *testing.T) {
+	if m, _ := Read(); m.Cores != runtime.NumCPU() || m.Cores < 1 {
+		t.Fatalf("cores %d, want %d", m.Cores, runtime.NumCPU())
 	}
 }
 
