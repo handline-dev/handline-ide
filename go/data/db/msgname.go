@@ -23,17 +23,42 @@ func MsgName(q Q, rid int64) string {
 }
 
 // MsgNameOf is MsgName for a request whose ref is in hand.
-func MsgNameOf(q Q, ref string) string {
-	ref = strings.ToLower(ref)
-	n := min(MsgMinPrefix, len(ref))
-	for ; n < len(ref); n++ {
-		var others int
-		p := ref[:n]
-		if q.QueryRow("SELECT COUNT(*) FROM requests WHERE ref >= ? AND ref < ? AND ref != ?", p, p+"g", ref).Scan(&others) != nil || others == 0 {
-			break
+func MsgNameOf(q Q, ref string) string { return MsgNamesOf(q, []string{ref})[strings.ToLower(ref)] }
+
+// MsgNamesOf is MsgNameOf of each ref, keyed by the ref lowercased, in one query. Refs are hex, so the refs a prefix begins stand
+// together in order around the ref: only the refs just before and just after it can begin with the same prefix.
+func MsgNamesOf(q Q, refs []string) map[string]string {
+	out := map[string]string{}
+	if len(refs) == 0 {
+		return out
+	}
+	vals := make([]any, len(refs))
+	for i, r := range refs {
+		vals[i] = strings.ToLower(r)
+	}
+	near := map[string][2]string{}
+	rows, err := q.Query("WITH x(ref) AS (VALUES "+strings.TrimSuffix(strings.Repeat("(?),", len(vals)), ",")+") SELECT x.ref, "+
+		"COALESCE((SELECT MAX(ref) FROM requests WHERE ref < x.ref), ''), COALESCE((SELECT MIN(ref) FROM requests WHERE ref > x.ref), '') FROM x", vals...)
+	if err == nil { // on a failed read every name is its shortest prefix
+		defer rows.Close()
+		for rows.Next() {
+			var ref, before, after string
+			if rows.Scan(&ref, &before, &after) == nil {
+				near[ref] = [2]string{before, after}
+			}
 		}
 	}
-	return MsgPrefix + ref[:n]
+	// begins is whether s is in the range of the refs that begin with p.
+	begins := func(s, p string) bool { return s >= p && s < p+"g" }
+	for _, v := range vals {
+		ref, nb := v.(string), near[v.(string)]
+		n := min(MsgMinPrefix, len(ref))
+		for n < len(ref) && (begins(nb[0], ref[:n]) || begins(nb[1], ref[:n])) {
+			n++
+		}
+		out[ref] = MsgPrefix + ref[:n]
+	}
+	return out
 }
 
 // Name is MsgName for a row in hand.

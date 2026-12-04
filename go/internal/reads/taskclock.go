@@ -10,37 +10,32 @@ import (
 // taskClock is the spec's TaskClock: the task's time box, null once it is done or discarded; it runs while doing and nothing holds it, and
 // while it is paused left_s is what it had left (below zero when over). start is end less the length, so a clock that paused and resumed
 // reads as begun later than it was. A clock past its end runs on, over since its end; told counts the notices of this box.
-func (e *Env) taskClock(t row, state string) (any, error) {
+func taskClock(t row, state string, f *taskFacts) any {
 	if state == "done" || state == "discarded" {
-		return nil, nil
+		return nil
 	}
 	length := t.i("timeout_s")
 	isDefault := !t.set("timeout_s")
 	if isDefault || length == 0 {
 		length = db.DefaultTaskTimeoutS
 	}
-	told, err := db.TimeoutNotices(e.DB, t.i("id"))
-	if err != nil {
-		return nil, err
-	}
-	clock := map[string]any{"length_s": length, "default": isDefault, "start": nil, "end": nil, "overdue_since": nil, "told": int(told.N), "left_s": nil}
+	id := t.i("id")
+	clock := map[string]any{"length_s": length, "default": isDefault, "start": nil, "end": nil, "overdue_since": nil, "told": int(f.notices[id].N), "left_s": nil}
 	if !t.set("timeout_at") {
 		if t.set("timeout_left") {
 			clock["left_s"] = t.i("timeout_left")
 		}
-		return clock, nil
+		return clock
 	}
 	if state != "doing" {
-		return clock, nil
+		return clock
 	}
 	now, end := time.Now().Unix(), t.i("timeout_at")
 	clock["start"], clock["end"] = ts(end-length), ts(end)
-	waits, err := db.TaskWaits(e.DB, t.i("id"))
-	if err != nil {
-		return nil, err
-	}
+	// as db.TaskWaits: an open blocker or an open child
+	waits := f.kids[id] || len(openWaits(f.waits[id])) > 0
 	if verdict.Overdue(state, db.HolderOf(actingOf(t)), waits, end, now) {
 		clock["overdue_since"] = ts(end)
 	}
-	return clock, nil
+	return clock
 }

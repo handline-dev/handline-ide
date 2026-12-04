@@ -423,9 +423,15 @@ func PauseTaskTimeout(q Q, tid, now int64) error {
 	return err
 }
 
-// boxStarts is the events that start task ?1's time box over: an edit of its timeout, and every way back to queued or draft.
-const boxStarts = "FROM events WHERE " + eventTask + " = ?1 AND (kind IN ('release_task', 'reopen_task', 'queue_task', 'draft_task') " +
-	"OR kind = 'edit_task' AND json_valid(payload) AND json_extract(payload, '$.timeout') IS NOT NULL)"
+// boxStartsOf is the events that start the time box of the task the SQL task names over: an edit of its timeout, and every way back to
+// queued or draft.
+func boxStartsOf(task string) string {
+	return "FROM events WHERE " + eventTask + " = " + task + " AND (kind IN ('release_task', 'reopen_task', 'queue_task', 'draft_task') " +
+		"OR kind = 'edit_task' AND json_valid(payload) AND json_extract(payload, '$.timeout') IS NOT NULL)"
+}
+
+// boxStarts is boxStartsOf task ?1.
+var boxStarts = boxStartsOf("?1")
 
 // BoxStartedAt is when task tid's time box last started over, 0 for never: the box counts from here.
 func BoxStartedAt(q Q, tid int64) (int64, error) {
@@ -439,10 +445,44 @@ type Notices struct{ N, LastOver, LastID int64 }
 
 // TimeoutNotices is the overrun notices task tid has had in its current box.
 func TimeoutNotices(q Q, tid int64) (Notices, error) {
-	var n Notices
-	err := q.QueryRow("SELECT COUNT(*), COALESCE(MAX(json_extract(payload, '$.over_s')), 0), COALESCE(MAX(id), 0) FROM events WHERE kind = 'task_timeout_exceeded' AND "+
-		eventTask+" = ?1 AND id > (SELECT COALESCE(MAX(id), 0) "+boxStarts+")", tid).Scan(&n.N, &n.LastOver, &n.LastID)
-	return n, err
+	all, err := TimeoutNoticesOf(q, []int64{tid})
+	return all[tid], err
+}
+
+// TimeoutNoticesOf is TimeoutNotices of each of the tasks in one query; a task with none is absent.
+func TimeoutNoticesOf(q Q, tids []int64) (map[int64]Notices, error) {
+	out := map[int64]Notices{}
+	if len(tids) == 0 {
+		return out, nil
+	}
+	rows, err := q.Query("SELECT task, COUNT(*), COALESCE(MAX(over), 0), MAX(id) FROM (SELECT "+eventTask+" AS task, id, json_extract(payload, '$.over_s') AS over "+
+		"FROM events WHERE kind = 'task_timeout_exceeded' AND "+eventTask+" IN ("+Marks(len(tids))+")) x "+
+		"WHERE id > (SELECT COALESCE(MAX(id), 0) "+boxStartsOf("x.task")+") GROUP BY task", Args(tids)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid int64
+		var n Notices
+		if err := rows.Scan(&tid, &n.N, &n.LastOver, &n.LastID); err != nil {
+			return nil, err
+		}
+		out[tid] = n
+	}
+	return out, rows.Err()
+}
+
+// Marks is n comma-separated SQL placeholders, for an IN list.
+func Marks(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
+
+// Args is ids as query arguments.
+func Args(ids []int64) []any {
+	out := make([]any, len(ids))
+	for i, id := range ids {
+		out[i] = id
+	}
+	return out
 }
 
 // FounderAsked is whether task tid has an ask of the founder still open.

@@ -118,6 +118,7 @@ func (e *Env) needsYouAndDrafts() (needs, drafts int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	var f *taskFacts // read on the first task that needs it, for every open task
 	for _, t := range open {
 		switch st := b.state(t); st {
 		case "draft":
@@ -134,7 +135,12 @@ func (e *Env) needsYouAndDrafts() (needs, drafts int, err error) {
 			if e.person() != actor.OwnerKey {
 				continue
 			}
-			task, err := e.taskOf(t, st, b)
+			if f == nil {
+				if f, err = e.factsOf(open, false); err != nil {
+					return 0, 0, err
+				}
+			}
+			task, err := e.taskOf(t, st, b, f)
 			if err != nil {
 				return 0, 0, err
 			}

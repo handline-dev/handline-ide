@@ -15,7 +15,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/settings"
@@ -62,6 +61,19 @@ type board struct {
 	team     *team.Team // read on first use, once per board
 	teamRead bool
 	graph    *waitGraph // read on first use, once per board
+	owner    *bool      // personIsOwner, read on first use
+}
+
+// personIsOwner is Env.personIsOwner, read once per board.
+func (b *board) personIsOwner(e *Env) (bool, error) {
+	if b.owner == nil {
+		owner, err := e.personIsOwner()
+		if err != nil {
+			return false, err
+		}
+		b.owner = &owner
+	}
+	return *b.owner, nil
 }
 
 // teamOf is the team file, read once per board.
@@ -341,13 +353,21 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	shownRows := make([]row, 0, len(listed))
+	for _, r := range rows[:min(limit, len(rows))] {
+		shownRows = append(shownRows, r.t)
+	}
+	f, err := e.factsOf(shownRows, c.Caller.Role != "agent") // an agent's list carries no unread counts
+	if err != nil {
+		return nil, err
+	}
 	items := []any{}
 	var last row
 	for i, r := range rows {
 		if i >= limit {
 			break
 		}
-		task, err := e.taskOf(r.t, r.state, b)
+		task, err := e.taskOf(r.t, r.state, b, f)
 		if err != nil {
 			return nil, err
 		}
@@ -355,9 +375,6 @@ func (e *Env) tasksList(c *rpc.Conn, params map[string]any) (any, error) {
 			task["spent_usd"] = s.USD
 		}
 		cost.fill(task, r.t, spent[r.t.i("id")])
-		if c.Caller.Role == "agent" {
-			noUnread(task)
-		}
 		items = append(items, task)
 		last = r.t
 	}
@@ -471,21 +488,31 @@ func (e *Env) firstRequest(tid int64) (row, error) {
 const askerSQL = "COALESCE(NULLIF(reporter, ''), CASE WHEN EXISTS (SELECT 1 FROM task_requests l JOIN requests r ON r.id = l.request_id " +
 	"WHERE l.task_id = tasks.id AND +r.requester = '" + actor.OwnerKey + "') THEN '" + actor.OwnerKey + "' ELSE opened_by END)"
 
-// askerOf is who a task answers to when it closes. Its reporter when one was set; else the founder, if any request
-// linked to it came from the founder; else whoever opened it.
+// askerOf is who a task answers to when it closes (askerFrom).
 func (e *Env) askerOf(t row) (string, error) {
 	if r := t.str("reporter"); r != "" {
 		return r, nil
 	}
-	r, err := queryOne(e.DB, "SELECT 1 AS yes FROM task_requests l JOIN requests r ON r.id = l.request_id "+
-		"WHERE l.task_id = ? AND +r.requester = ? LIMIT 1", t.i("id"), actor.OwnerKey) // + as in askerSQL
-	if err != nil {
-		return "", err
+	fs, err := e.foundersIn([]int64{t.i("id")})
+	return askerFrom(t, fs[t.i("id")]), err
+}
+
+// askerFrom is who task row t answers to when it closes. Its reporter when one was set; else the founder, if any request linked to it came
+// from the founder (founder); else whoever opened it.
+func askerFrom(t row, founder bool) string {
+	switch {
+	case t.str("reporter") != "":
+		return t.str("reporter")
+	case founder:
+		return actor.OwnerKey
 	}
-	if r != nil {
-		return actor.OwnerKey, nil
-	}
-	return t.str("opened_by"), nil
+	return t.str("opened_by")
+}
+
+// foundersIn is the tasks of ids with a request from the founder linked.
+func (e *Env) foundersIn(ids []int64) (map[int64]bool, error) {
+	return idSet(e.DB, "SELECT DISTINCT l.task_id AS id FROM task_requests l JOIN requests r ON r.id = l.request_id "+
+		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND +r.requester = '"+actor.OwnerKey+"'", ids) // + as in askerSQL
 }
 
 func (e *Env) blockers(tid int64) ([]row, error) {
@@ -493,74 +520,42 @@ func (e *Env) blockers(tid int64) ([]row, error) {
 		"WHERE b.task_id = ? AND t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY t.id", tid)
 }
 
-// taskOf is the spec's Task: the row as the board shows it, without its body.
-func (e *Env) taskOf(t row, state string, b *board) (map[string]any, error) {
-	waits, err := e.waitsOf(t.i("id"))
-	if err != nil {
-		return nil, err
-	}
-	rec, err := e.holdRec(t.i("id"))
-	if err != nil {
-		return nil, err
-	}
+// taskOf is the spec's Task: the row as the board shows it, without its body; f holds its facts.
+func (e *Env) taskOf(t row, state string, b *board, f *taskFacts) (map[string]any, error) {
+	id := t.i("id")
+	waits, rec := f.waits[id], f.holds[id]
 	hold := waitLine(rec, state, b.busy(t))
-	clock, err := e.taskClock(t, state)
-	if err != nil {
-		return nil, err
-	}
-	asker, err := e.askerOf(t)
-	if err != nil {
-		return nil, err
-	}
-	reqs, err := query(e.DB, "SELECT r.*, MAX(COALESCE(r.ts, 0), COALESCE(r.state_at, 0)) AS touched "+
-		"FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? ORDER BY r.id", t.i("id"))
-	if err != nil {
-		return nil, err
-	}
+	clock := taskClock(t, state, f)
 	blockedBy, waitList := openWaits(waits), make([]any, len(waits))
 	for i, w := range waits {
 		waitList[i] = map[string]any{"task": w.i("task"), "open": w.i("open") == 1}
 	}
-	waiting, waitSince, err := e.waitingOf(t, state, waits, rec)
-	if err != nil {
-		return nil, err
-	}
+	waiting, waitSince := waitingOf(t, state, waits, rec, f)
 	st, err := e.statusOf(t, state, waiting, waitSince, b)
-	if err != nil {
-		return nil, err
-	}
-	turns, err := e.turnsOf(t.i("id"), false)
 	if err != nil {
 		return nil, err
 	}
 	task := map[string]any{
 		"blocked_by": blockedBy, "waits": waitList, "waiting": mapOrNil(waiting), "time": clock, "status": st.Map(),
-		"asker": asker, "id": t.i("id"), "from": t.str("opened_by"), "to": t.str("owner"), "acting": e.shownActing(t, state), "title": t.str("title"), "state": state, "time_box": nil,
+		"asker": askerFrom(t, f.founders[id]), "id": id, "from": t.str("opened_by"), "to": t.str("owner"), "acting": e.shownActing(t, state, f), "title": t.str("title"), "state": state, "time_box": nil,
 		"parent": t.intOrNil("parent_task"), "request": t.intOrNil("request"), "role": b.teamOf(e.Home).TaskRole(t.str("owner")), "created": ts(t["created_at"]), "delivered": ts(t["delivered_at"]),
-		"turns": turns, "done": ts(t["done_at"]), "priority": t.i("priority"), "hold_reason": hold, "block_reason": blockReason(blockedBy), "evidence": t.strOrNil("done_evidence"), "spent_usd": nil,
+		"turns": turnsJSON(f.turns[id], f.turnEvs[id], false), "done": ts(t["done_at"]), "priority": t.i("priority"), "hold_reason": hold, "block_reason": blockReason(blockedBy), "evidence": t.strOrNil("done_evidence"), "spent_usd": nil,
 		"usual_usd": nil, "above": false, "cost_reason": t.strOrNil("cost_reason"),
 	}
 	active := max(t.i("created_at"), t.i("edited_at"), t.i("done_at"), t.i("discarded_at"))
+	reqs := f.reqs[id]
 	linked := make([]map[string]any, len(reqs))
 	for i, r := range reqs {
 		active = max(active, r.i("touched"))
-		linked[i] = map[string]any{"id": r.i("id"), "ref": r.str("ref"), "name": db.MsgNameOf(e.DB, r.str("ref")), "from": r.str("requester"), "to": r.str("target"),
+		linked[i] = map[string]any{"id": r.i("id"), "ref": r.str("ref"), "name": f.names[strings.ToLower(r.str("ref"))], "from": r.str("requester"), "to": r.str("target"),
 			"state": r.str("state"), "at": ts(r["ts"])}
 	}
-	tagRows, err := query(e.DB, "SELECT tag FROM task_tags WHERE task_id = ? ORDER BY tag", t.i("id"))
-	if err != nil {
-		return nil, err
-	}
-	tags := make([]string, len(tagRows))
-	for i, r := range tagRows {
-		tags[i] = r.str("tag")
+	tags := f.tags[id]
+	if tags == nil {
+		tags = []string{}
 	}
 	task["last_activity"], task["edited_by"], task["requests"], task["tags"] = ts(active), t.strOrNil("edited_by"), linked, tags
-	u, err := e.unreadOf(t.i("id"))
-	if err != nil {
-		return nil, err
-	}
-	withUnread(task, u)
+	withUnread(task, f.unread[id])
 	task["discarded"] = nil
 	task["pr"], task["pr_repo"] = t.intOrNil("pr"), t.strOrNil("pr_repo")
 	task["watch"] = nil
@@ -570,21 +565,15 @@ func (e *Env) taskOf(t row, state string, b *board) (map[string]any, error) {
 	}
 	if t.str("discarded_by") != "" {
 		d := map[string]any{"by": t.str("discarded_by"), "reason": t.str("discard_reason"), "at": ts(t["discarded_at"]), "withdrew": []any{}, "batch": nil}
-		ev, err := queryOne(e.DB, "SELECT payload FROM events WHERE kind = 'discard_task' AND "+eventTask+" = ? ORDER BY id DESC LIMIT 1", t.i("id"))
-		if err != nil {
-			return nil, err
-		}
-		p := decodeObject(ev.str("payload"))
+		p := f.discards[id]
 		if w, ok := p["withdrew"].([]any); ok {
 			d["withdrew"] = w
 		}
 		d["batch"] = p["batch"]
 		task["discarded"] = d
 	}
-	if task["decided"], err = e.decidedOf(t.i("id")); err != nil {
-		return nil, err
-	}
-	task["my_request"] = t.set("request") && t.i("request") == t.i("id")
+	task["decided"] = f.decided[id]
+	task["my_request"] = t.set("request") && t.i("request") == id
 	task["mismatch"] = taskMismatch(t, state)
 	if t.i("timeout_s") != 0 {
 		task["time_box"] = duration(t.i("timeout_s"))
@@ -596,27 +585,10 @@ func (e *Env) taskOf(t row, state string, b *board) (map[string]any, error) {
 // that closes the task (on_pass done) carries no comment, so it is none.
 const decisionSQL = "json_valid(payload) AND json_extract(payload, '$.agent') = '" + actor.OwnerKey + "' AND COALESCE(json_extract(payload, '$.comment'), 0) != 0"
 
-// decidedOf is the founder's newest decision on task tid (Task.decided): when, the ask of the turn the founder was given (its own text, else
-// the comment pushed with it), and the comment the founder gave it back with, as each reads now; nil for none.
-func (e *Env) decidedOf(tid int64) (any, error) {
-	pop, err := queryOne(e.DB, "SELECT id, ts, (SELECT body FROM task_comments WHERE id = json_extract(payload, '$.comment')) AS answer FROM events "+
-		"WHERE kind = 'task_turn_pop' AND "+eventTask+" = ? AND agent = ? AND "+decisionSQL+" ORDER BY id DESC LIMIT 1", tid, actor.OwnerKey)
-	if err != nil || pop == nil {
-		return nil, err
-	}
-	push, err := queryOne(e.DB, "SELECT json_extract(payload, '$.ask') AS ask, (SELECT body FROM task_comments WHERE id = json_extract(payload, '$.comment')) "+
-		"AS comment_body FROM events WHERE kind IN ('task_turn_push', 'task_turn_ask') AND "+eventTask+" = ? AND id < ? AND "+
-		"? IN (json_extract(payload, '$.to'), json_extract(payload, '$.agent')) ORDER BY id DESC LIMIT 1", tid, pop.i("id"), actor.OwnerKey)
-	if err != nil {
-		return nil, err
-	}
-	ask := ""
-	if push != nil {
-		if ask = push.str("ask"); ask == "" {
-			ask = push.str("comment_body")
-		}
-	}
-	return map[string]any{"at": ts(pop["ts"]), "ask": textsafe.Text(ask), "answer": textsafe.Text(pop.str("answer"))}, nil
+// decision is Task.decided: the founder's newest decision, its event row pop, on the ask of the turn the founder was given (its own text,
+// else the comment pushed with it), and the comment the founder gave it back with, as each reads now.
+func decision(pop row, ask string) map[string]any {
+	return map[string]any{"at": ts(pop["ts"]), "ask": textsafe.Text(ask), "answer": textsafe.Text(pop.str("answer"))}
 }
 
 // mapOrNil is m, or an untyped nil for a nil map, which would not read as nil.
@@ -625,12 +597,6 @@ func mapOrNil(m map[string]any) any {
 		return nil
 	}
 	return m
-}
-
-// waitsOf is the tasks tid waits on through a live block, open or not.
-func (e *Env) waitsOf(tid int64) ([]row, error) {
-	return query(e.DB, "SELECT b.blocks_on AS task, b.created_at, t.discarded_by IS NULL AND t.done_evidence IS NULL AS open "+
-		"FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.task_id = ? ORDER BY b.created_at, b.blocks_on", tid)
 }
 
 // openWaits is the open tasks of waits, in number order.
@@ -654,22 +620,12 @@ func blockReason(blockedBy []int64) any {
 }
 
 // lookOf is what the web's look() reads of a task another one lists (a sub-task, a blocker), so the list draws each row's state without
-// reading that task: the fields taskOf gives them, from the same reads.
-func (e *Env) lookOf(t row, state string, b *board) (map[string]any, error) {
-	waits, err := e.waitsOf(t.i("id"))
-	if err != nil {
-		return nil, err
-	}
-	rec, err := e.holdRec(t.i("id"))
-	if err != nil {
-		return nil, err
-	}
-	waiting, _, err := e.waitingOf(t, state, waits, rec)
-	if err != nil {
-		return nil, err
-	}
+// reading that task: the fields taskOf gives them, from the same facts.
+func lookOf(t row, state string, b *board, f *taskFacts) map[string]any {
+	waits, rec := f.waits[t.i("id")], f.holds[t.i("id")]
+	waiting, _ := waitingOf(t, state, waits, rec, f)
 	return map[string]any{"state": state, "waiting": mapOrNil(waiting), "hold_reason": waitLine(rec, state, b.busy(t)), "block_reason": blockReason(openWaits(waits)),
-		"evidence": t.strOrNil("done_evidence")}, nil
+		"evidence": t.strOrNil("done_evidence")}
 }
 
 func tids(ids []int64) string {
@@ -682,9 +638,9 @@ func tids(ids []int64) string {
 
 // waitingOf is the spec's Task.waiting for an open task: behind its open blockers (a child blocks its parent), else on an open request to
 // the founder, else the cause the supervisor's sweep stored with its reason, and since when, unix seconds. nil when nothing waits.
-func (e *Env) waitingOf(t row, state string, waits []row, rec map[string]any) (map[string]any, int64, error) {
+func waitingOf(t row, state string, waits []row, rec map[string]any, f *taskFacts) (map[string]any, int64) {
 	if state != "queued" && state != "doing" {
-		return nil, 0, nil
+		return nil, 0
 	}
 	var on []int64
 	var since int64
@@ -698,39 +654,25 @@ func (e *Env) waitingOf(t row, state string, waits []row, rec map[string]any) (m
 	}
 	if len(on) > 0 {
 		sort.Slice(on, func(i, j int) bool { return on[i] < on[j] })
-		return map[string]any{"on": "task", "text": "blocked by " + tids(on), "tasks": on, "since": ts(since)}, since, nil
+		return map[string]any{"on": "task", "text": "blocked by " + tids(on), "tasks": on, "since": ts(since)}, since
 	}
-	if since, asked, err := e.founderAsked(t.i("id")); err != nil || asked {
-		return map[string]any{"on": "founder", "text": "needs you", "tasks": []int64{}, "since": ts(since)}, since, err
+	if since, asked := f.asked[t.i("id")]; asked {
+		return map[string]any{"on": "founder", "text": "needs you", "tasks": []int64{}, "since": ts(since)}, since
 	}
 	if len(rec) == 0 {
-		return nil, 0, nil
+		return nil, 0
 	}
 	cause, since := holdCause(rec)
-	return map[string]any{"on": cause, "text": setText(rec["why"]), "tasks": []int64{}, "since": ts(since)}, since, nil
+	return map[string]any{"on": cause, "text": setText(rec["why"]), "tasks": []int64{}, "since": ts(since)}, since
 }
-
-// founderAsked is whether a question is open to the founder on task tid, and since when (personAsked).
-func (e *Env) founderAsked(tid int64) (int64, bool, error) { return e.personAsked(tid, actor.OwnerKey) }
 
 // personAsked is whether a question is open to person on task tid, and since when: their turn is on top (a --turn human comment, a Look
 // or Ready finish, an agent's handoff to them), or a request to them linked to the task is still open (a decision raised for them; a say
 // to them is news, not an ask). A task they only hold (a todo of their own, its brief kept settled, or one opened before it was) asks them nothing.
 func (e *Env) personAsked(tid int64, person string) (int64, bool, error) {
-	top, err := queryOne(e.DB, "SELECT agent, since FROM task_turns WHERE task_id = ? ORDER BY pos DESC LIMIT 1", tid)
-	if err != nil {
-		return 0, false, err
-	}
-	if top != nil && top.str("agent") == person {
-		return top.i("since"), true, nil
-	}
-	// CROSS JOIN reads the task's few links first; left to plan, sqlite walks every request to the founder for each task.
-	asked, err := queryOne(e.DB, "SELECT MIN(r.ts) AS since FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id "+
-		"WHERE l.task_id = ? AND r.target = ? AND "+founderOpen+" AND NOT "+selfTodoSQL+" AND COALESCE(r.kind, '') != 'say'", tid, person)
-	if err != nil || !asked.set("since") {
-		return 0, false, err
-	}
-	return asked.i("since"), true, nil
+	asked, err := e.askedIn([]int64{tid}, person)
+	since, ok := asked[tid]
+	return since, ok, err
 }
 
 // selfTodoSQL is a request r, linked by l, that is the brief of a person's todo of their own: from them to them, on a task that asks for
@@ -770,15 +712,6 @@ func taskMismatch(t row, state string) any {
 		return "approved, but no request is out"
 	}
 	return nil
-}
-
-// holdRec is the record the supervisor's sweep keeps of why a waiting task waits (supervisor/holds.go); empty when there is none.
-func (e *Env) holdRec(tid int64) (map[string]any, error) {
-	m, err := queryOne(e.DB, "SELECT value FROM meta WHERE name = ?", fmt.Sprintf("taskhold:%d", tid))
-	if err != nil {
-		return nil, err
-	}
-	return decodeObject(m.str("value")), nil
 }
 
 // waitLine is what shows beside a waiting task: the reason the sweep recorded for it and how long it has stood. A queued task nothing has
@@ -832,15 +765,16 @@ func (e *Env) Tasks(ids []int64) (map[int64]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range ids {
-		t, err := queryOne(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id = ?", id)
-		if err != nil {
-			return nil, err
-		}
-		if t == nil {
-			continue
-		}
-		if out[id], err = e.taskOf(t, b.state(t), b); err != nil {
+	rows, err := query(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id IN ("+placeholders(len(ids))+")", db.Args(ids)...)
+	if err != nil {
+		return nil, err
+	}
+	f, err := e.factsOf(rows, true)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range rows {
+		if out[t.i("id")], err = e.taskOf(t, b.state(t), b, f); err != nil {
 			return nil, err
 		}
 	}
@@ -865,7 +799,11 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	task, err := e.taskOf(t, b.state(t), b)
+	f, err := e.factsOf([]row{t}, true)
+	if err != nil {
+		return nil, err
+	}
+	task, err := e.taskOf(t, b.state(t), b, f)
 	if err != nil {
 		return nil, err
 	}
@@ -883,9 +821,7 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 			task["todo"] = map[string]any{"done": todo.Done, "total": todo.Total, "current": todo.Current, "updated_at": ts(todo.UpdatedAt)}
 		}
 	}
-	if task["turns"], err = e.turnsOf(*tid, true); err != nil {
-		return nil, err
-	}
+	task["turns"] = turnsJSON(f.turns[*tid], f.turnEvs[*tid], true)
 	images, agent := attachments.New(e.Home), c != nil && c.Caller.Role == "agent"
 	if agent {
 		noUnread(task)
@@ -979,12 +915,17 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	kids, err := query(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE parent_task = ? ORDER BY id", *tid)
+	if err != nil {
+		return nil, err
+	}
+	looks, err := e.factsOf(append(slices.Clone(blockers), kids...), false)
+	if err != nil {
+		return nil, err
+	}
 	bs := []any{}
 	for _, bl := range blockers {
-		item, err := e.lookOf(bl, b.state(bl), b)
-		if err != nil {
-			return nil, err
-		}
+		item := lookOf(bl, b.state(bl), b, looks)
 		item["task"], item["owner"], item["title"] = bl.i("id"), bl.str("owner"), bl.str("title")
 		item["reason"] = fmt.Sprintf("T%d (%s) %s", bl.i("id"), actingOf(bl), bl.str("title"))
 		bs = append(bs, item)
@@ -993,17 +934,10 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if task["gates"], err = e.openedGates(*tid); err != nil {
 		return nil, err
 	}
-	kids, err := query(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE parent_task = ? ORDER BY id", *tid)
-	if err != nil {
-		return nil, err
-	}
 	cs, subs := []any{}, []any{}
 	for _, k := range kids {
 		cs = append(cs, k.i("id"))
-		item, err := e.lookOf(k, b.state(k), b)
-		if err != nil {
-			return nil, err
-		}
+		item := lookOf(k, b.state(k), b, looks)
 		item["id"], item["title"], item["owner"] = k.i("id"), k.str("title"), k.str("owner")
 		if item["plan_state"], _, _, err = db.PlanState(e.DB, k.i("id")); err != nil {
 			return nil, err
@@ -1191,31 +1125,23 @@ func actingOf(t row) string {
 
 // shownActing is whose turn task row t shows: an agent's draft with no turn is delivered to no one, so it shows the agent its opener's word
 // reaches (a person's comment on it is told there); any other task, who acts on it.
-func (e *Env) shownActing(t row, state string) string {
+func (e *Env) shownActing(t row, state string, f *taskFacts) string {
 	opener := t.str("reporter")
 	if opener == "" {
 		opener = t.str("opened_by")
 	}
 	if k, _, ok := actor.Parse(opener); state == "draft" && actingOf(t) == t.str("owner") && !actor.IsPerson(t.str("owner")) && ok && k == actor.Agent {
-		if a, err := paths.Reaches(e.DB, opener); err == nil {
+		if a, err := f.reachOf(e, opener); err == nil {
 			return a
 		}
 	}
 	return actingOf(t)
 }
 
-// turnsOf is Task.turns: the turns on task tid, bottom first. Each says when its ask was last rewritten (edited); with history, also the
-// texts it replaced (earlier), which only task.get carries.
-func (e *Env) turnsOf(tid int64, history bool) ([]any, error) {
-	turns, err := db.Turns(e.DB, tid)
-	if err != nil || len(turns) == 0 {
-		return []any{}, err
-	}
+// turnsJSON is Task.turns: the turns on a task, bottom first, from its push and ask events, oldest first. Each says when its ask was last
+// rewritten (edited); with history, also the texts it replaced (earlier), which only task.get carries.
+func turnsJSON(turns []db.Turn, evs []row, history bool) []any {
 	// a turn's asks are its push, then each rewrite, in event order: the events since that agent's last push on the task
-	evs, err := query(e.DB, "SELECT id, ts, kind, payload FROM events WHERE kind IN ('task_turn_push', 'task_turn_ask') AND "+eventTask+" = ? ORDER BY id", tid)
-	if err != nil {
-		return nil, err
-	}
 	out := make([]any, len(turns))
 	for i, u := range turns {
 		var onPass, evidence, edited any
@@ -1250,5 +1176,5 @@ func (e *Env) turnsOf(tid int64, history bool) ([]any, error) {
 		}
 		out[i] = turn
 	}
-	return out, nil
+	return out
 }

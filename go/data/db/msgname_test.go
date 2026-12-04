@@ -42,3 +42,36 @@ func TestAMessageIsFoundInTextByItsNameOrAStoredHash(t *testing.T) {
 		}
 	}
 }
+
+func TestMsgNamesOfNamesEachRefAsTheCountOfRefsUnderEachPrefixDoes(t *testing.T) {
+	q := open(t)
+	// refs that share long prefixes with the ref just before them, just after them, both or neither
+	refs := []string{"3f9a0c71be2d", "3f9a0c71be2e", "3f9a0c7000aa", "3f9a1c71be2d", "3f9a0c71bf00", "aaaaaaaaaaaa", "aaaaaab00000", "0000000000ff"}
+	for _, ref := range refs {
+		rid, err := AddRequest(q, NewRequest{Requester: "a", Target: "b", Body: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := q.Exec("UPDATE requests SET ref = ? WHERE id = ?", ref, rid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// counted is the name by counting the other refs under each longer prefix, one query a prefix
+	counted := func(ref string) string {
+		n := min(MsgMinPrefix, len(ref))
+		for ; n < len(ref); n++ {
+			var others int
+			p := ref[:n]
+			if q.QueryRow("SELECT COUNT(*) FROM requests WHERE ref >= ? AND ref < ? AND ref != ?", p, p+"g", ref).Scan(&others); others == 0 {
+				break
+			}
+		}
+		return MsgPrefix + ref[:n]
+	}
+	got := MsgNamesOf(q, append(refs, "3F9A0C71BE2D", "3f9a0c71be2f"))
+	for _, ref := range append(refs, "3f9a0c71be2f") {
+		if want := counted(ref); got[ref] != want {
+			t.Errorf("%s: %s, want %s", ref, got[ref], want)
+		}
+	}
+}

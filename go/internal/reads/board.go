@@ -35,9 +35,13 @@ func (e *Env) taskBoard(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	f, err := e.factsOf(open, true)
+	if err != nil {
+		return nil, err
+	}
 	mine := []any{}
 	for _, t := range open {
-		task, err := e.taskOf(t, b.state(t), b)
+		task, err := e.taskOf(t, b.state(t), b, f)
 		if err != nil {
 			return nil, err
 		}
