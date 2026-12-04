@@ -1,6 +1,6 @@
 // A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
-// A click walks there; standing beside a person, desk or papers opens its chat, tasks or decisions in the nearby window; the empty desk
-// hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
+// A click on a person or its desk opens its chat; elsewhere it walks there. Standing beside a person, desk or papers opens its chat, tasks or decisions
+// in the nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type UIEvent } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import type { House } from '#src/town/model.ts';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Person } from '#src/town/model.ts';
-import { nearOf, sideNearer, squareOf, thingsOf, type Near } from '#src/town/near.ts';
+import { nearOf, squareOf, thingsOf, type Near } from '#src/town/near.ts';
 import { floorOf } from '#src/town/walk.ts';
 
 const a: Near = { key: 'a', at: [1, 1], opens: 'chat:a', title: 'a' };
@@ -40,14 +40,6 @@ describe('either side of a desk', () => {
   it('is beside it on its right too', () => {
     expect(nearOf({ me: still(2), things: [desk], was: null })?.key).toBe('a');
     expect(nearOf({ me: still(1.5), things: [desk], was: null })).toBeNull();
-  });
-  it('walks to the right side only when it is nearer and free', () => {
-    const open = floorOf({ w: 3, d: 3, solid: [], cell: 0.05, body: 0, top: 0 });
-    const blocked = floorOf({ w: 3, d: 3, solid: [{ x0: 1.9, z0: 0.9, x1: 2.1, z1: 1.1 }], cell: 0.05, body: 0, top: 0 });
-    expect(sideNearer({ left: [1, 1], right: [2, 1], me: [2.6, 1], floor: open })).toEqual([2, 1]);
-    expect(sideNearer({ left: [1, 1], right: [2, 1], me: [0.4, 1], floor: open })).toBeNull();
-    expect(sideNearer({ left: [1, 1], right: [2, 1], me: [2.6, 1], floor: blocked })).toBeNull();
-    expect(sideNearer({ left: [1, 1], right: [2, 1], me: undefined, floor: open })).toBeNull();
   });
 });
 

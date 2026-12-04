@@ -2,7 +2,7 @@
 // on a desk (its tasks), the founder's own desk (the decisions) or the team's board inside the door (its page). Never chosen while walking; kept while the founder is still close to
 // it, so the window does not blink while it turns or takes a step; gone once it walks off.
 import type { Person } from '#src/town/model.ts';
-import { freeAt, nearestTile, type Floor, type Spot } from '#src/town/walk.ts';
+import { nearestTile, type Floor, type Spot } from '#src/town/walk.ts';
 
 /** A thing the founder can stand beside: where it stands for it (`at`, or `right`, the desk's other side), and what that opens. */
 export type Near = { key: string; at: Spot; right?: Spot; opens: string; title: string; person?: Person };
@@ -40,11 +40,6 @@ export function nearOf({
     if (d < least || (d === least && !best)) [best, least] = [t, d];
   }
   return best ?? stays;
-}
-
-/** `right` when the founder at `me` is nearer it than `left` and it is free floor: the side of a desk it walks to for whoever sits there. */
-export function sideNearer({ left, right, me, floor }: { left: Spot; right: Spot; me: Spot | undefined; floor: Floor }): Spot | null {
-  return me && freeAt(floor, right) && gap(me, right) < gap(me, left) ? right : null;
 }
 
 /** On a floor walked square by square, the square a walk to a spot stops on (founder.tsx go). */

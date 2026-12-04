@@ -1,6 +1,6 @@
-// What takes a click or hover in an office's picture, as page elements over it (so a card and the app's menu can hang on them): the
-// founder's desk, people and desks, papers, empty desks, the board, the door and the founder. A click walks there and opens the nearby
-// window on arrival; Cmd-click opens it in a tab bar at once. Clicks between targets fall through to the floor.
+// What takes a click or hover in an office's picture, as page elements over it (so a card and the app's menu can hang on them). A click
+// on a person or its desk opens its chat at once, with no walk; on papers, the founder's desk or the board the founder walks there and
+// the nearby window opens on arrival. Cmd-click docks what it opens on the right at once. Clicks between targets fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { useAgents, useNav, useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
@@ -22,9 +22,8 @@ import { figuresOf } from '#src/town/sheet.ts';
 import { PersonCard } from '#src/town/PersonCard.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
-import { sideNearer } from '#src/town/near.ts';
 
-/** Cmd-click (Ctrl-click off a Mac): open in a tab bar at once, not on arrival in the nearby window. */
+/** Cmd-click (Ctrl-click off a Mac): open in a tab bar docked on the right. */
 const pinChord = (e: MouseEvent) => e.metaKey || e.ctrlKey;
 
 /** What the founder's own desk opens: the decisions waiting for them. */
@@ -51,14 +50,14 @@ function PersonTarget({
   row: number | undefined;
   style: CSSProperties;
   shown: boolean;
-  /** No card opens: the founder is walking, to this person too; its card opens once the walk ends here. */
+  /** No card opens: the founder is walking. */
   quiet: boolean;
   onShow: (pin: boolean) => void;
   /** Opens its terminal in the town's windows. */
   onTerminal: () => void;
 }) {
-  // The pointer has rested on it; and, right-clicked, its card stays shut until the pointer has left. Both end the moment the pointer
-  // leaves, so a card never opens late, under the next click; a card with a button keeps open while the pointer crosses to it.
+  // The pointer has rested on it; and, clicked or right-clicked, its card stays shut until the pointer has left. Both end the moment the
+  // pointer leaves, so a card never opens late, under the next click; a card with a button keeps open while the pointer crosses to it.
   const [resting, setResting] = useState(false);
   const [used, setUsed] = useState(false);
   const going = useSetGoing(person.key);
@@ -70,13 +69,17 @@ function PersonTarget({
     if (!takes || !open) setResting(false);
     setUsed(false);
   };
+  const click = (e: MouseEvent) => {
+    setUsed(true);
+    onShow(pinChord(e));
+  };
   const target = (
     <button
       type="button"
       aria-label={tipOf(person)}
       style={style}
       className={look(shown)}
-      onClick={(e) => onShow(pinChord(e))}
+      onClick={click}
       onContextMenu={() => setUsed(true)}
       onPointerLeave={endRest}
     />
@@ -161,20 +164,11 @@ export function Targets({
     width: (b.w + 2 * pad) * scale,
     height: (b.h + 2 * pad) * scale,
   });
-  const personAt = (
-    s: Box & { person: Person; at: [number, number]; face?: 'up'; right?: [number, number] },
-    id: string,
-    kind: 'desk' | 'spot',
-  ) => {
+  const personAt = (s: Box & { person: Person }, id: string) => {
     const person = house.people.find((p) => p.key === s.person.key) ?? s.person;
     const opens = chatOf(person.key);
-    const showPerson = (pin: boolean) => {
-      onSeek(`${kind}:${person.key}`);
-      const right = s.right && sideNearer({ left: s.at, right: s.right, me: founder.get()?.at, floor: drawn.ground.floor });
-      if (right) founder.go(right, () => founder.turn('left'));
-      else founder.go(s.at, () => founder.turn(s.face ?? 'right'));
-      if (pin) keep(opens, person.name);
-    };
+    // Its chat comes up where it is; nobody walks.
+    const showPerson = (pin: boolean) => (pin ? keep : show)(opens, person.name);
     return (
       <PersonTarget
         key={id}
@@ -219,7 +213,7 @@ export function Targets({
           onClick={sitAtDesk}
         />
       )}
-      {desks.map((d) => personAt(d, `desk-${d.person.key}`, 'desk'))}
+      {desks.map((d) => personAt(d, `desk-${d.person.key}`))}
       {papers.map((p) => {
         const goToPapers = (e: MouseEvent<HTMLButtonElement>) => {
           onSeek(`papers:${p.person.key}`);
@@ -237,7 +231,7 @@ export function Targets({
           />
         );
       })}
-      {spots.map((s) => personAt(s, `at-${s.person.key}`, 'spot'))}
+      {spots.map((s) => personAt(s, `at-${s.person.key}`))}
       {board && workspace && (
         <button type="button" title={workspace.name} style={at(board)} className={lookOf(workspaceOf(workspace.key))} onClick={goToBoard} />
       )}
