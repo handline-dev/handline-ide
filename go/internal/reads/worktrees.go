@@ -355,13 +355,19 @@ func (e *Env) worktreesList(_ *rpc.Conn, params map[string]any) (any, error) {
 	out := []any{}
 	for _, p := range keys {
 		who := kn.who[p]
+		if owner != nil && who != *owner {
+			continue
+		}
+		if repo != nil {
+			if r := e.repoOf(who); *repo != r && (r == "" || *repo != filepath.Base(r)) {
+				continue
+			}
+		}
 		wt, err := e.worktree(p, who, labels)
 		if err != nil {
 			return nil, err
 		}
-		if (owner == nil || who == *owner) && (repo == nil || *repo == wt["repo"] || *repo == e.repoOf(who)) {
-			out = append(out, wt)
-		}
+		out = append(out, wt)
 	}
 	rows := make([]map[string]any, len(out))
 	for i, wt := range out {

@@ -33,12 +33,12 @@ func movedOn(q db.Q, agent string, w map[string]any) bool {
 	return err == nil && found && last > after
 }
 
-// liveTerminals is the terminals the host lists, nil when it could not say (or there is no host).
-func (p *Parts) liveTerminals() map[string]bool {
+// localTerminals is this machine's terminals, nil when it could not say (or there is no host): a session is only looked up here.
+func (p *Parts) localTerminals() map[string]bool {
 	if p.LC == nil || p.LC.term == nil {
 		return nil
 	}
-	return p.LC.term.LiveTerminals()
+	return p.LC.term.LocalTerminals()
 }
 
 // switchOffer is the card for an agent parked at its wall because no account has room: it goes to the closest one if a person says so, and
@@ -86,7 +86,7 @@ func (p *Parts) needsYou() func(agent string) *agentview.NeedsYou {
 			return streamNeed(q, agent, row)
 		}
 		var sess *sessionRec
-		if rec, _, found := p.terminalSession(agent, p.liveTerminals()); found == sessionFound {
+		if rec, _, found := p.terminalSession(agent, p.localTerminals()); found == sessionFound {
 			sess = &rec
 		}
 		answered := answeredAt(q, agent)

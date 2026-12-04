@@ -53,7 +53,7 @@ func (p *Parts) terminalSessions() map[string]int {
 	if p.LC == nil {
 		return out
 	}
-	live := p.LC.term.LiveTerminals()
+	live := p.LC.term.LocalTerminals()
 	for _, agent := range paths.ListAgents(p.home) {
 		if rec, _, found := p.terminalSession(agent, live); found == sessionFound {
 			out[agent] = rec.Pid
@@ -63,7 +63,8 @@ func (p *Parts) terminalSessions() map[string]int {
 }
 
 // terminalSession is the running session of a terminal agent and the account whose config directory holds its file (the account it
-// spends, whatever its row says). live is the terminals the host lists, nil when it could not say.
+// spends, whatever its row says). live is this machine's terminals at least (a runner's session is never looked up here), nil when it
+// could not say.
 func (p *Parts) terminalSession(agent string, live map[string]bool) (sessionRec, string, lookup) {
 	row, err := db.GetAgentState(p.db, agent)
 	if err == nil && row != nil {
@@ -210,7 +211,7 @@ type termRun struct{ p *Parts }
 var _ lifecycle.TermSessions = termRun{}
 
 func (t termRun) Session(agent string) (int, string) {
-	switch rec, _, found := t.p.terminalSession(agent, t.p.LC.term.LiveTerminals()); {
+	switch rec, _, found := t.p.terminalSession(agent, t.p.LC.term.LocalTerminals()); {
 	case found == sessionNone:
 		return 0, ""
 	case found == sessionUnknown:

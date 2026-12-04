@@ -79,6 +79,26 @@ func (m *Machines) ListTerminals() map[string]bool {
 	return set
 }
 
+var _ interface{ TerminalsOf(string) map[string]bool } = (*Machines)(nil) // Term.TerminalsOf finds it by this shape
+
+// TerminalsOf is the terminals of the one machine handle is on, a runner's prefixed with its node; nil when it could not say. No other
+// machine is asked: a runner's answer travels over its link, which a check of this machine's terminal must not wait on.
+func (m *Machines) TerminalsOf(handle string) map[string]bool {
+	node, _, ok := m.remote(handle)
+	if !ok {
+		return m.Local.ListTerminals()
+	}
+	hs, err := m.Remote.Terminals(node)
+	if err != nil {
+		return nil
+	}
+	set := make(map[string]bool, len(hs))
+	for _, h := range hs {
+		set[RunnerHandle(node, h)] = true
+	}
+	return set
+}
+
 func (m *Machines) ReadScreen(handle string, limit int) *Screen {
 	node, h, ok := m.remote(handle)
 	if !ok {

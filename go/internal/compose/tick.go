@@ -300,7 +300,7 @@ func (h tickHost) SessionIdle(agent string) bool {
 // RunningAccount is the account the terminal session runs under; "" when unknown, which never contradicts the recorded account.
 func (h tickHost) RunningAccount(agent string) string {
 	if p := h.p; h.terminals && p.LC != nil {
-		if _, acct, found := p.terminalSession(agent, p.LC.term.LiveTerminals()); found == sessionFound {
+		if _, acct, found := p.terminalSession(agent, p.LC.term.LocalTerminals()); found == sessionFound {
 			return acct
 		}
 	}
@@ -324,7 +324,7 @@ func (p *Parts) sessionStatus(agent string) string {
 	if p.LC == nil {
 		return ""
 	}
-	rec, _, found := p.terminalSession(agent, p.LC.term.LiveTerminals())
+	rec, _, found := p.terminalSession(agent, p.LC.term.LocalTerminals())
 	switch {
 	case found == sessionNone:
 		return ""
@@ -407,7 +407,7 @@ func (t tickUsage) ReadForAgent(agent, acct string) tick.Status {
 // id, and the context the newest reply says the window holds.
 func (t tickUsage) fillFromSession(agent, acct string, st *tick.Status) {
 	if st.SessionID == "" {
-		if rec, _, found := t.p.terminalSession(agent, t.p.LC.term.LiveTerminals()); found == sessionFound {
+		if rec, _, found := t.p.terminalSession(agent, t.p.LC.term.LocalTerminals()); found == sessionFound {
 			st.SessionID = rec.SessionID
 		}
 	}

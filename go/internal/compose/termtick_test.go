@@ -2,6 +2,7 @@ package compose
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
+	"github.com/handline/handline/go/agentctl/term"
 	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
@@ -377,5 +379,44 @@ func TestTheAgentViewReadsTheServersTheConfigGives(t *testing.T) {
 	}
 	if got := av.Servers("bob"); len(got) != 1 || got[0].Command != "bob" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// downRunner is a linked runner that never answers in time: each ask for its terminals is counted.
+type downRunner struct {
+	term.Remote
+	asked int
+}
+
+func (r *downRunner) Nodes() []string { return []string{"box"} }
+func (r *downRunner) Terminals(string) ([]string, error) {
+	r.asked++
+	return nil, errors.New("timed out")
+}
+
+// A session read of an agent on this machine asks this machine only: a runner slow to answer neither delays it nor leaves it unknown.
+func TestASessionReadHereNeverAsksARunner(t *testing.T) {
+	p, ft, wt := termTickRig(t)
+	runner := &downRunner{}
+	p.LC.term.Backend = &term.Machines{Local: ft, Remote: runner}
+	bob := teamtest.Key(t, p.home, "bob")
+	writeSession(t, p, "a1", os.Getpid(), `{"cwd":"`+wt+`","sessionId":"s1","status":"idle"}`)
+	host := tickHost{p: p, terminals: true}
+	if !host.SessionAlive(bob) || host.RunningAccount(bob) != "a1" {
+		t.Fatal("bob's session here was not read")
+	}
+	if pid, status := (termRun{p}).Session(bob); pid != os.Getpid() || status != "idle" {
+		t.Fatalf("%d %q", pid, status)
+	}
+	if st := (tickUsage{p: p, u: p.LC.usage, roster: p.LC.roster}).ReadForAgent(bob, "a1"); st.SessionID != "s1" {
+		t.Fatalf("session %q", st.SessionID)
+	}
+	rows := rowSessions{p, true, nil}
+	if !rows.Alive(bob) || rows.Busy(bob) {
+		t.Fatal("bob's idle session here, as the view reads it")
+	}
+	p.needsYou()(bob)
+	if _, ok := p.terminalSessions()[bob]; !ok || runner.asked != 0 {
+		t.Fatalf("the runner was asked %d times", runner.asked)
 	}
 }

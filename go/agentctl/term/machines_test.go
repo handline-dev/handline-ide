@@ -198,3 +198,18 @@ func TestMachinesServesTheChannelForARunnersTerminal(t *testing.T) {
 		t.Fatal("this machine's host sends no bytes")
 	}
 }
+
+// A terminal's own machine is the only one asked whether it lives: a runner that does not answer leaves this machine's terminals known.
+func TestTerminalsOfAsksOnlyTheHandlesMachine(t *testing.T) {
+	tm := term.New(&term.Machines{Local: &localHost{}, Remote: downRemote{&fakeRemote{}}}, claudecode.ScreenFor)
+	if got := tm.LocalTerminals(); !reflect.DeepEqual(got, map[string]bool{"%1": true}) {
+		t.Fatalf("this machine listed %v", got)
+	}
+	if !tm.Alive("%1") || tm.Alive("box:%7") {
+		t.Fatal("%1 lives here; box cannot say")
+	}
+	up := term.New(&term.Machines{Local: &localHost{}, Remote: &fakeRemote{}}, claudecode.ScreenFor)
+	if got := up.TerminalsOf("box:%7"); !reflect.DeepEqual(got, map[string]bool{"box:%7": true}) || !up.Alive("box:%7") {
+		t.Fatalf("box listed %v", got)
+	}
+}
