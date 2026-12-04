@@ -25,7 +25,7 @@ type ChatRequest struct {
 type ChatRequests struct{ ch *chat }
 
 // ChatRequests starts a pass; one that outlives a change of the board shows the board as it was.
-func (e *Env) ChatRequests() *ChatRequests { return &ChatRequests{&chat{e: e}} }
+func (e *Env) ChatRequests() *ChatRequests { return &ChatRequests{&chat{e: e, pass: true}} }
 
 // Get is ChatRequest within the pass.
 func (p *ChatRequests) Get(id int64) (*ChatRequest, error) {
@@ -34,11 +34,11 @@ func (p *ChatRequests) Get(id int64) (*ChatRequest, error) {
 	if err != nil || r == nil {
 		return nil, err
 	}
-	m, err := ch.messageOf(r)
+	ms, err := ch.messagesOf([]row{r})
 	if err != nil {
 		return nil, err
 	}
-	return &ChatRequest{Message: m, ID: id, Requester: r.str("requester"), Target: r.str("target")}, nil
+	return &ChatRequest{Message: ms[0].(map[string]any), ID: id, Requester: r.str("requester"), Target: r.str("target")}, nil
 }
 
 // TaskEventItem is the task event with that id as a transcript item, and the agent acting on the task it names, as chat.transcript gives

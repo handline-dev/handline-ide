@@ -85,15 +85,29 @@ func (b *board) teamOf(home string) *team.Team {
 	return b.team
 }
 
-func (e *Env) loadBoard() (*board, error) {
+func (e *Env) loadBoard() (*board, error) { return e.loadBoardOf(nil) }
+
+// loadBoardOf is the board as the tasks ids read it; nil reads every task.
+func (e *Env) loadBoardOf(ids []int64) (*board, error) {
 	b := &board{begun: map[int64]bool{}, sent: map[int64]bool{}, blocked: map[int64]bool{}, current: map[string]int64{}}
 	if p, err := db.GetPause(e.DB, time.Now()); err != nil {
 		return nil, err
 	} else {
 		b.paused = p != nil
 	}
+	var args []any
+	of := func(col string) string {
+		if ids == nil {
+			return ""
+		}
+		return " AND " + col + " IN (" + placeholders(len(ids)) + ")"
+	}
+	if ids != nil {
+		args = anySlice(ids)
+	}
 	begunTask := "CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.task_id') END"
-	rows, err := query(e.DB, "SELECT DISTINCT "+begunTask+" AS t FROM events e WHERE kind IN ('task_begin', 'task_self_start')"+db.SinceRelease(begunTask))
+	rows, err := query(e.DB, "SELECT DISTINCT "+begunTask+" AS t FROM events e WHERE kind IN ('task_begin', 'task_self_start')"+
+		of(begunTask)+db.SinceRelease(begunTask), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -102,14 +116,14 @@ func (e *Env) loadBoard() (*board, error) {
 			b.begun[r.i("t")] = true
 		}
 	}
-	if rows, err = query(e.DB, "SELECT id FROM tasks WHERE sent_at IS NOT NULL"); err != nil {
+	if rows, err = query(e.DB, "SELECT id FROM tasks WHERE sent_at IS NOT NULL"+of("id"), args...); err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
 		b.sent[r.i("id")] = true
 	}
 	if rows, err = query(e.DB, "SELECT DISTINCT b.task_id FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE "+
-		"t.discarded_by IS NULL AND t.done_evidence IS NULL"); err != nil {
+		"t.discarded_by IS NULL AND t.done_evidence IS NULL"+of("b.task_id"), args...); err != nil {
 		return nil, err
 	}
 	for _, r := range rows {

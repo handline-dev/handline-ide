@@ -1,37 +1,11 @@
 package reads
 
 import (
-	"context"
-	"database/sql"
-	"database/sql/driver"
 	"fmt"
-	"path/filepath"
-	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/handline/handline/go/protocol/rpc"
 )
-
-// countDriver counts the statements a handle runs (a QueryRow goes through QueryContext too).
-type countDriver struct{ inner driver.Driver }
-
-var (
-	countOnce  sync.Once
-	statements atomic.Int64
-)
-
-func (c countDriver) Open(name string) (driver.Conn, error) {
-	cn, err := c.inner.Open(name)
-	return &countConn{cn}, err
-}
-
-type countConn struct{ driver.Conn }
-
-func (c *countConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
-	statements.Add(1)
-	return c.Conn.(driver.QueryerContext).QueryContext(ctx, q, args)
-}
 
 // listQueries seeds n tasks with every fact a task row shows and counts the statements tasks.list runs to list them.
 func listQueries(t *testing.T, n int) int64 {
@@ -58,16 +32,8 @@ func listQueries(t *testing.T, n int) int64 {
 			run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(7, 'p1', '"+fmt.Sprintf(ev, i)+"')")
 		}
 	}
-	countOnce.Do(func() {
-		plain, _ := sql.Open("sqlite", "")
-		sql.Register("sqlite-count", countDriver{plain.Driver()})
-	})
-	counted, err := sql.Open("sqlite-count", "file:"+filepath.Join(e.Home, "db.sqlite")+"?_pragma=busy_timeout(5000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { counted.Close() })
-	e.DB = counted
+	db, statements := counted(t, e)
+	e.DB = db
 	statements.Store(0)
 	out, err := e.tasksList(&rpc.Conn{Caller: rpc.Caller{Role: "owner"}}, map[string]any{})
 	if err != nil {
@@ -89,7 +55,7 @@ func listQueries(t *testing.T, n int) int64 {
 
 func TestTasksListReadsItsRowsFactsInAFixedNumberOfQueries(t *testing.T) {
 	few, many := listQueries(t, 2), listQueries(t, 12)
-	if few != many {
+	if few == 0 || few != many {
 		t.Fatalf("tasks.list ran %d statements for 3 tasks and %d for 13: its reads grow with its rows", few, many)
 	}
 }

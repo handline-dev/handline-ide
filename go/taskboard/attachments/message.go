@@ -45,54 +45,22 @@ func (s *Store) CheckMessage(q db.Q, text, field string, listed []string, agent 
 
 // sentWith is the images message rid was sent with that text does not name.
 func sentWith(q db.Q, rid int64, text string) []Info {
-	named := map[string]bool{}
-	for _, r := range Refs(text) {
-		named[r.ID] = true
-	}
 	infos, _ := Of(q, rid)
-	var out []Info
-	for _, in := range infos {
-		if !named[in.ID] {
-			out = append(out, in)
-		}
-	}
-	return out
+	return notNamed(infos, text)
 }
 
 // MessageParts is ChatMessage.parts: text cut at the images it names (Parts), then one part per image it was sent with; nil when the
 // message has no image.
 func (s *Store) MessageParts(q db.Q, rid int64, text string, withPath bool) []any {
-	extra := sentWith(q, rid, text)
-	parts := s.Parts(text, withPath)
-	if len(extra) == 0 {
-		return parts
-	}
-	if parts == nil && text != "" {
-		parts = []any{map[string]any{"text": text}}
-	}
-	for _, in := range extra {
-		parts = append(parts, s.imagePart("", in.ID, withPath))
-	}
-	return parts
+	infos, _ := Of(q, rid)
+	return s.PartsWith(infos, text, withPath)
 }
 
 // MessageMaps is ChatMessage.attachments: every image of the message, as Attachments; an image its text names that is no longer kept is
 // left out (its type and size are gone). nil for none.
 func (s *Store) MessageMaps(q db.Q, rid int64, text string) []any {
-	var out []any
-	seen := map[string]bool{}
-	for _, r := range Refs(text) {
-		if !seen[r.ID] {
-			seen[r.ID] = true
-			if in, err := s.Lookup(r.ID); err == nil {
-				out = append(out, in.Map())
-			}
-		}
-	}
-	for _, in := range sentWith(q, rid, text) {
-		out = append(out, in.Map())
-	}
-	return out
+	infos, _ := Of(q, rid)
+	return s.MapsWith(infos, text)
 }
 
 // MessageLines is what an agent is told after message rid: one path line per image of the message, then per image the texts in more name,

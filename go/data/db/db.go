@@ -89,6 +89,31 @@ func Meta(q Q, name string) (string, bool, error) {
 	return v.String, err == nil, err
 }
 
+// Metas is Meta of each of names that has a row, by name, in one statement.
+func Metas(q Q, names []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(names) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(names))
+	for i, n := range names {
+		args[i] = n
+	}
+	rows, err := q.Query("SELECT name, COALESCE(value, '') FROM meta WHERE name IN ("+marks(len(names))+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, v string
+		if err := rows.Scan(&name, &v); err != nil {
+			return nil, err
+		}
+		out[name] = v
+	}
+	return out, rows.Err()
+}
+
 // SetMeta sets a meta row; an empty value writes NULL.
 func SetMeta(q Q, name, value string) error {
 	var v any

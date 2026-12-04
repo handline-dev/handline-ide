@@ -41,31 +41,112 @@ type Trigger struct {
 //
 // No reason names a terminal: a structured agent has none, and its closed session is one of the "closed, ..." reasons.
 func (e *Env) QueueReason(agent string, rid int64) (string, error) {
-	req, err := db.GetRequest(e.DB, rid)
-	if err != nil {
-		return "", err
-	}
-	if req != nil && req.TellsNow() {
-		return e.deliveryState(agent, "sending now")
-	}
-	if req != nil {
-		if blocked, err := db.HeadTaskBlocked(e.DB, agent, req); err != nil || blocked {
-			return "its own task waits on another", err
-		}
-	}
-	head, err := db.EffectiveHead(e.DB, agent)
-	if err != nil {
-		return "", err
-	}
-	if head != nil && head.ID != rid {
-		return "behind an earlier message", nil
-	}
-	return e.deliveryState(agent, "waiting for the agent")
+	why, err := e.queueReasons([]queuedFor{{agent, rid}})
+	return why[rid], err
 }
 
-// deliveryState is a short phrase for what holds agent's work back, or none when nothing does.
-func (e *Env) deliveryState(agent, none string) (string, error) {
-	if !contains(paths.ListAgents(e.Home), agent) {
+// queuedFor is a request and the agent it is queued for.
+type queuedFor struct {
+	agent string
+	rid   int64
+}
+
+// queueReasons is QueueReason of each request, by id: the requests are read together, and what holds an agent back once per agent.
+func (e *Env) queueReasons(want []queuedFor) (map[int64]string, error) {
+	out := map[int64]string{}
+	if len(want) == 0 {
+		return out, nil
+	}
+	ids := make([]int64, len(want))
+	for i, w := range want {
+		ids[i] = w.rid
+	}
+	rows, err := db.GetRequests(e.DB, ids)
+	if err != nil {
+		return nil, err
+	}
+	reqs := map[int64]*db.Request{}
+	for _, r := range rows {
+		reqs[r.ID] = r
+	}
+	var heads []db.QueuedHead
+	for _, w := range want {
+		if r := reqs[w.rid]; r != nil && !r.TellsNow() {
+			heads = append(heads, db.QueuedHead{Agent: w.agent, Head: r})
+		}
+	}
+	blocked, err := db.HeadsTaskBlocked(e.DB, heads)
+	if err != nil {
+		return nil, err
+	}
+	h := &agentHolds{e: e, hold: map[string]string{}, head: map[string]*db.Request{}}
+	for _, w := range want {
+		if out[w.rid], err = h.reason(w, reqs[w.rid], blocked[w.rid]); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// agentHolds is what holds each agent's work back, and its effective queue head, each read once.
+type agentHolds struct {
+	e      *Env
+	agents []string
+	hold   map[string]string
+	head   map[string]*db.Request
+}
+
+func (h *agentHolds) reason(w queuedFor, req *db.Request, blocked bool) (string, error) {
+	if req != nil && req.TellsNow() {
+		return h.state(w.agent, "sending now")
+	}
+	if blocked {
+		return "its own task waits on another", nil
+	}
+	head, err := h.headOf(w.agent)
+	if err != nil {
+		return "", err
+	}
+	if head != nil && head.ID != w.rid {
+		return "behind an earlier message", nil
+	}
+	return h.state(w.agent, "waiting for the agent")
+}
+
+func (h *agentHolds) headOf(agent string) (*db.Request, error) {
+	if r, ok := h.head[agent]; ok {
+		return r, nil
+	}
+	r, err := db.EffectiveHead(h.e.DB, agent)
+	if err == nil {
+		h.head[agent] = r
+	}
+	return r, err
+}
+
+// state is a short phrase for what holds agent's work back, or none when nothing does.
+func (h *agentHolds) state(agent, none string) (string, error) {
+	why, ok := h.hold[agent]
+	if !ok {
+		var err error
+		if why, err = h.holdOf(agent); err != nil {
+			return "", err
+		}
+		h.hold[agent] = why
+	}
+	if why == "" {
+		return none, nil
+	}
+	return why, nil
+}
+
+// holdOf is what holds agent's work back, "" for nothing.
+func (h *agentHolds) holdOf(agent string) (string, error) {
+	e := h.e
+	if h.agents == nil {
+		h.agents = paths.ListAgents(e.Home)
+	}
+	if !contains(h.agents, agent) {
 		return "not registered", nil
 	}
 	row, err := db.GetAgentState(e.DB, agent)
@@ -85,7 +166,7 @@ func (e *Env) deliveryState(agent, none string) (string, error) {
 	}
 	closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0
 	if closed {
-		return e.closedState(agent, row)
+		return h.closedState(agent, row)
 	}
 	switch row.State {
 	case states.Running:
@@ -102,15 +183,15 @@ func (e *Env) deliveryState(agent, none string) (string, error) {
 			return "account at the wall", nil
 		}
 	}
-	return none, nil
+	return "", nil
 }
 
-func (e *Env) closedState(agent string, row *db.AgentState) (string, error) {
-	if e.Delivery != nil {
-		if _, _, full := e.Delivery.AccountFull(agent); full {
+func (h *agentHolds) closedState(agent string, row *db.AgentState) (string, error) {
+	if d := h.e.Delivery; d != nil {
+		if _, _, full := d.AccountFull(agent); full {
 			return "closed, account full", nil
 		}
-		cause, err := e.Delivery.ClosedWakeCause(agent, row)
+		cause, err := d.ClosedWakeCause(agent, row)
 		if err != nil {
 			return "", err
 		}
@@ -118,7 +199,7 @@ func (e *Env) closedState(agent string, row *db.AgentState) (string, error) {
 			return "closed, waking", nil
 		}
 	}
-	head, err := db.EffectiveHead(e.DB, agent)
+	head, err := h.headOf(agent)
 	if err != nil {
 		return "", err
 	}
