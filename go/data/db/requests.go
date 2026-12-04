@@ -86,6 +86,18 @@ func GetRequest(q Q, rid int64) (*Request, error) {
 	return r, err
 }
 
+// GetRequests is the requests with ids that exist, without their closing reason.
+func GetRequests(q Q, ids []int64) ([]*Request, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return requestRows(q, "SELECT "+requestCols+" FROM requests WHERE id IN ("+marks(len(ids))+")", args...)
+}
+
 // IsStillQueued is whether request rid exists and is still queued.
 func IsStillQueued(q Q, rid int64) (bool, error) {
 	r, err := GetRequest(q, rid)

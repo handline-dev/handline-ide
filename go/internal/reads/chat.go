@@ -61,26 +61,12 @@ const requestSelect = "SELECT id, ref, ts, state_at, requester, target, state, b
 type chat struct {
 	e     *Env
 	b     *board
-	loads int  // how many times b was loaded: once per call or pass
+	loads int  // how many times a board was loaded
+	pass  bool // b is the whole board, loaded once and kept for a pass of the chat watcher; else each page loads its own tasks' part
 	agent bool // the caller is an agent: an image part carries its path
 }
 
 func isAgent(c *rpc.Conn) bool { return c != nil && c.Caller.Role == "agent" }
-
-func (c *chat) taskState(taskID int64) (any, error) {
-	t, err := queryOne(c.e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id = ?", taskID)
-	if err != nil || t == nil {
-		return nil, err
-	}
-	if c.b == nil {
-		c.loads++
-		var err error
-		if c.b, err = c.e.loadBoard(); err != nil {
-			return nil, err
-		}
-	}
-	return c.b.state(t), nil
-}
 
 // personKeys is every person's key, removed ones too: their words stay in the thread.
 const personKeys = "(SELECT 'p' || id FROM people)"
@@ -115,16 +101,43 @@ func (e *Env) ChatLists(id int64, agent string) (bool, error) {
 	return n > 0, err
 }
 
-// rows adds the live state of the task a task delivery carries (the only row drawn as a card).
+// withTaskState adds the live state of the task a task delivery carries (the only row drawn as a card), read for all rows at once.
 func (c *chat) withTaskState(rs []row) ([]row, error) {
+	var ids []int64
 	for _, r := range rs {
 		r["task_state"] = nil
 		if r["task_id"] != nil && r.str("kind") == "task" {
-			st, err := c.taskState(r.i("task_id"))
-			if err != nil {
-				return nil, err
-			}
-			r["task_state"] = st
+			ids = append(ids, r.i("task_id"))
+		}
+	}
+	if len(ids) == 0 {
+		return rs, nil
+	}
+	ts, err := query(c.e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id IN ("+placeholders(len(ids))+")", anySlice(ids)...)
+	if err != nil {
+		return nil, err
+	}
+	b := c.b
+	if b == nil {
+		c.loads++
+		scope := ids
+		if c.pass {
+			scope = nil
+		}
+		if b, err = c.e.loadBoardOf(scope); err != nil {
+			return nil, err
+		}
+		if c.pass {
+			c.b = b
+		}
+	}
+	state := map[int64]any{}
+	for _, t := range ts {
+		state[t.i("id")] = b.state(t)
+	}
+	for _, r := range rs {
+		if r["task_id"] != nil && r.str("kind") == "task" {
+			r["task_state"] = state[r.i("task_id")]
 		}
 	}
 	return rs, nil
@@ -206,22 +219,22 @@ func orEmpty(v any) any {
 	return v
 }
 
-// receiptOf is the receipt of a message to a structured agent: the state its session's ledger holds for the message, nil for a message
-// the session never took. Landing follows it: queued is queued, sent and unknown are typed, confirmed is delivered.
-func (c *chat) receiptOf(r row, landing string) (map[string]any, string, error) {
-	switch landing {
-	case "queued", "typed", "delivered":
-	default:
-		return nil, landing, nil
+// landingIsLedger is whether a message that landed so far has a receipt to read: one never delivered has none.
+func landingIsLedger(landing string) bool {
+	return landing == "queued" || landing == "typed" || landing == "delivered"
+}
+
+// receiptIn is the receipt of a message to a structured agent, from sends: the state its session's ledger holds for the message, nil for
+// a message the session never took. Landing follows it: queued is queued, sent and unknown are typed, confirmed is delivered.
+func receiptIn(sends map[string]row, r row) (map[string]any, string) {
+	landing := landingOf(r)
+	if !landingIsLedger(landing) {
+		return nil, landing
 	}
-	op, err := queryOne(c.e.DB, "SELECT state, result_json FROM operations WHERE kind = 'send' AND id = ?",
-		"send:"+r.str("target")+":request:"+strconv.FormatInt(r.i("id"), 10))
-	if err != nil {
-		return nil, landing, err
-	}
+	op := sends[sendID(r)]
 	state := op.str("state")
 	if !op.set("state") || state == "withdrawn" {
-		return nil, landing, nil
+		return nil, landing
 	}
 	var kept struct {
 		UUID string `json:"uuid"`
@@ -237,7 +250,7 @@ func (c *chat) receiptOf(r row, landing string) (map[string]any, string, error) 
 	default: // sent, unknown, and a word a later daemon adds
 		landing = "typed"
 	}
-	return map[string]any{"state": state, "uuid": kept.UUID}, landing, nil
+	return map[string]any{"state": state, "uuid": kept.UUID}, landing
 }
 
 // decisionActions are the one-tap buttons a message to the founder carries for its task, from the task's state alone: an open task of the
@@ -264,26 +277,12 @@ func decisionActions(id int64, t row) []any {
 	return out
 }
 
-func (c *chat) messageOf(r row) (map[string]any, error) {
-	state := landingOf(r)
-	receipt, state, err := c.receiptOf(r, state)
-	if err != nil {
-		return nil, err
-	}
+func (c *chat) messageOf(r row, f *msgFacts) map[string]any {
+	receipt, state := receiptIn(f.sends, r)
 	tasks := []any{}
-	var ids []int64
-	for _, s := range strings.Split(r.str("tasks"), ",") {
-		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-			ids = append(ids, n)
-		}
-	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	var actions []any
-	for _, id := range ids {
-		t, err := queryOne(c.e.DB, "SELECT title, owner, opened_by, reporter, done_evidence, discarded_by FROM tasks WHERE id = ?", id)
-		if err != nil {
-			return nil, err
-		}
+	for _, id := range linkedTasks(r) {
+		t := f.tasks[id]
 		tasks = append(tasks, map[string]any{"id": id, "title": t.str("title")})
 		if actor.IsPerson(r.str("target")) {
 			actions = append(actions, decisionActions(id, t)...)
@@ -291,10 +290,7 @@ func (c *chat) messageOf(r row) (map[string]any, error) {
 	}
 	var why any
 	if (state == "queued" || state == "typed") && !actor.IsPerson(r.str("target")) {
-		var err error
-		if why, err = c.e.QueueReason(r.str("target"), r.i("id")); err != nil {
-			return nil, err
-		}
+		why = f.reasons[r.i("id")]
 		if receipt != nil && receipt["state"] == "unknown" {
 			why = "unknown"
 		}
@@ -314,37 +310,33 @@ func (c *chat) messageOf(r row) (map[string]any, error) {
 		m["actions"] = actions
 	}
 	if actor.IsPerson(r.str("requester")) && !actor.IsPerson(r.str("target")) {
-		x, err := queryOne(c.e.DB, "SELECT (SELECT id FROM tasks WHERE from_request = ? ORDER BY id LIMIT 1) AS task", r.i("id"))
-		if err != nil {
-			return nil, err
+		m["request_task"] = nil
+		if tid, ok := f.requestTask[r.i("id")]; ok {
+			m["request_task"] = tid
 		}
-		m["request_task"] = x.intOrNil("task")
 	}
 	if receipt != nil {
 		m["receipt"] = receipt
 	}
-	runs, err := cmdruns.Of(c.e.DB, r.i("id"))
-	if err != nil {
-		return nil, err
-	}
-	if len(runs) > 0 {
+	if runs := f.runs[r.i("id")]; len(runs) > 0 {
 		m["runs"] = runMaps(runs)
 	}
 	images := attachments.New(c.e.Home)
-	if pictures := images.MessageMaps(c.e.DB, r.i("id"), r.str("body")); pictures != nil {
+	sent := f.kept.Sent[r.i("id")]
+	if pictures := images.MapsWith(sent, r.str("body")); pictures != nil {
 		m["attachments"] = pictures
 	}
-	if refs := attachments.PathRefsOf(c.e.DB, r.i("id")); len(refs) > 0 {
+	if refs := f.kept.Refs[r.i("id")]; len(refs) > 0 {
 		paths := make([]string, len(refs))
 		for i, ref := range refs {
 			paths[i] = ref.Path
 		}
 		m["refs"] = paths
 	}
-	if parts := images.MessageParts(c.e.DB, r.i("id"), r.str("body"), c.agent); parts != nil {
+	if parts := images.PartsWith(sent, r.str("body"), c.agent); parts != nil {
 		m["parts"] = parts
 	}
-	return m, nil
+	return m
 }
 
 // replyItemOf is a reply as a transcript item, with the runs of its command blocks when it has any.
@@ -370,13 +362,13 @@ func runMaps(runs []cmdruns.Run) []any {
 }
 
 func (c *chat) messagesOf(rs []row) ([]any, error) {
+	f, err := c.factsOf(rs)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]any, 0, len(rs))
 	for _, r := range rs {
-		m, err := c.messageOf(r)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
+		out = append(out, c.messageOf(r, f))
 	}
 	return out, nil
 }
@@ -810,7 +802,8 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	ch := &chat{e: e, agent: isAgent(c)}
-	out := []any{}
+	var rows []row
+	var agents []string
 	for _, h := range hits {
 		r, err := queryOne(e.DB, "SELECT requester, target FROM requests WHERE id = ?", h.i("id"))
 		if err != nil {
@@ -830,16 +823,25 @@ func (e *Env) chatSearch(c *rpc.Conn, params map[string]any) (any, error) {
 		if found.kind == "alone" {
 			continue
 		}
-		full, err := ch.requestRow(h.i("id"))
+		full, err := queryOne(e.DB, requestSelect+" WHERE id = ?", h.i("id"))
 		if err != nil {
 			return nil, err
 		}
-		m, err := ch.messageOf(full)
-		if err != nil {
-			return nil, err
+		if full == nil {
+			continue
 		}
-		m["agent"] = found.agent
-		out = append(out, m)
+		rows = append(rows, full)
+		agents = append(agents, found.agent)
+	}
+	if rows, err = ch.withTaskState(rows); err != nil {
+		return nil, err
+	}
+	out, err := ch.messagesOf(rows)
+	if err != nil {
+		return nil, err
+	}
+	for i, m := range out {
+		m.(map[string]any)["agent"] = agents[i]
 	}
 	return map[string]any{"messages": out}, nil
 }

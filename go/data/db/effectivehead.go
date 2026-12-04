@@ -1,8 +1,6 @@
 package db
 
 import (
-	"database/sql"
-
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -10,40 +8,139 @@ import (
 // of its own, TaskWaits) or on an ask the agent itself sent that is linked to the same task. A head with no task is never this, nor a person's answer not yet
 // landed: the holder reads it now, whatever the task waits on.
 func HeadTaskBlocked(q Q, agent string, head *Request) (bool, error) {
-	if !head.LandedAt.Valid {
-		if yes, err := answersAPerson(q, head.ID); yes || err != nil {
-			return false, err
+	blocked, err := HeadsTaskBlocked(q, []QueuedHead{{Agent: agent, Head: head}})
+	return blocked[head.ID], err
+}
+
+// QueuedHead is a request and the agent whose queue it is in.
+type QueuedHead struct {
+	Agent string
+	Head  *Request
+}
+
+// HeadsTaskBlocked is HeadTaskBlocked of each head, by request id, in a fixed number of statements however many heads.
+func HeadsTaskBlocked(q Q, heads []QueuedHead) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(heads) == 0 {
+		return out, nil
+	}
+	var rids, unlanded []any
+	for _, h := range heads {
+		rids = append(rids, h.Head.ID)
+		if !h.Head.LandedAt.Valid {
+			unlanded = append(unlanded, h.Head.ID)
 		}
 	}
-	tasks, err := TasksForRequest(q, head.ID)
+	answers, err := answersAPerson(q, unlanded)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	for _, t := range tasks {
-		if waits, err := TaskWaits(q, t.ID); err != nil || waits {
-			return waits, err
+	tasksOf := map[int64][]int64{}
+	seen := map[int64]bool{}
+	var tids []any
+	err = EachPair(q, "SELECT DISTINCT l.request_id, t.id FROM task_requests l JOIN tasks t ON t.id = l.task_id WHERE l.request_id IN ("+
+		marks(len(rids))+") ORDER BY t.id", rids, func(rid, tid int64) {
+		tasksOf[rid] = append(tasksOf[rid], tid)
+		if !seen[tid] {
+			seen[tid] = true
+			tids = append(tids, tid)
 		}
-		reqs, err := TaskRequests(q, t.ID)
-		if err != nil {
-			return false, err
+	})
+	if err != nil || len(tids) == 0 {
+		return out, err
+	}
+	in := marks(len(tids))
+	waits := map[int64]bool{}
+	err = EachPair(q, "SELECT b.task_id, 0 FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE b.task_id IN ("+in+
+		") AND t.discarded_by IS NULL AND t.done_evidence IS NULL UNION SELECT parent_task, 0 FROM tasks WHERE parent_task IN ("+in+") AND "+OpenSQL,
+		append(append([]any{}, tids...), tids...), func(tid, _ int64) { waits[tid] = true })
+	if err != nil {
+		return nil, err
+	}
+	asked := map[int64][]Request{}
+	rows, err := q.Query("SELECT l.task_id, r.id, r.requester, r.state FROM requests r JOIN task_requests l ON l.request_id = r.id "+
+		"WHERE l.task_id IN ("+in+")", tids...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid int64
+		var r Request
+		if err := rows.Scan(&tid, &r.ID, &r.Requester, &r.State); err != nil {
+			return nil, err
 		}
-		for _, r := range reqs {
-			if r.Requester == agent && r.ID != head.ID && r.State == "queued" {
-				return true, nil
+		asked[tid] = append(asked[tid], r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, h := range heads {
+		if !answers[h.Head.ID] {
+			out[h.Head.ID] = tasksWait(tasksOf[h.Head.ID], waits, asked, h)
+		}
+	}
+	return out, nil
+}
+
+// tasksWait is whether one of the head's tasks waits on another open task or on an ask its agent sent, still queued.
+func tasksWait(tasks []int64, waits map[int64]bool, asked map[int64][]Request, h QueuedHead) bool {
+	for _, tid := range tasks {
+		if waits[tid] {
+			return true
+		}
+		for _, r := range asked[tid] {
+			if r.Requester == h.Agent && r.ID != h.Head.ID && r.State == "queued" {
+				return true
 			}
 		}
 	}
-	return false, nil
+	return false
 }
 
-// answersAPerson: request rid is the task's return a person's own turn ending sent (a task_turn_pop of their turn): their answer.
-func answersAPerson(q Q, rid int64) (bool, error) {
-	var turn string
-	err := q.QueryRow("SELECT COALESCE(json_extract(payload, '$.agent'), '') FROM events WHERE kind = 'task_turn_pop' AND "+eventRequest+" = ? LIMIT 1", rid).Scan(&turn)
-	if err == sql.ErrNoRows {
-		return false, nil
+// answersAPerson is which of requests rids are the task's return a person's own turn ending sent (a task_turn_pop of their turn): their
+// answer. A request's first such event counts.
+func answersAPerson(q Q, rids []any) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(rids) == 0 {
+		return out, nil
 	}
-	return actor.IsPerson(turn), err
+	rows, err := q.Query("SELECT "+eventRequest+", COALESCE(json_extract(payload, '$.agent'), '') FROM events WHERE kind = 'task_turn_pop' AND "+
+		eventRequest+" IN ("+marks(len(rids))+") ORDER BY id", rids...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	seen := map[int64]bool{}
+	for rows.Next() {
+		var rid int64
+		var turn string
+		if err := rows.Scan(&rid, &turn); err != nil {
+			return nil, err
+		}
+		if !seen[rid] {
+			seen[rid] = true
+			out[rid] = actor.IsPerson(turn)
+		}
+	}
+	return out, rows.Err()
+}
+
+// EachPair calls f with the two integers of each row query reads.
+func EachPair(q Q, query string, args []any, f func(a, b int64)) error {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a, b int64
+		if err := rows.Scan(&a, &b); err != nil {
+			return err
+		}
+		f(a, b)
+	}
+	return rows.Err()
 }
 
 // EffectiveHead is HeadOfQueue past every head whose task is blocked on record, so the one-at-a-time rule falls on whatever the agent
