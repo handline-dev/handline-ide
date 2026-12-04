@@ -25,7 +25,6 @@ import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
 import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
 import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
-import { useTownShown } from '#src/town/Windows.tsx';
 import { squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
@@ -275,7 +274,6 @@ function Followed(props: {
   children: ReactNode;
 }) {
   const { pane, founder, room, size, scale } = props;
-  const { aside } = useTownShown();
   const followed = useFollow({
     founder,
     toPixel: room?.toPixel ?? null,
@@ -283,7 +281,6 @@ function Followed(props: {
     pane: size,
     scale,
     lean: room?.lean ?? null,
-    aside,
     shape: room?.shape,
   });
   const { at, d } = props.still

@@ -3,12 +3,11 @@ import { chorded } from '@handline/app-core';
 // a button or key eases there. Lives outside React, so only what draws by it follows it.
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
-import { useTownShown } from '#src/town/Windows.tsx';
 import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
 
 /** What the view is of: the picture's size, the pane's, the founder's spot in the picture, if it is there, what of the picture is
  *  drawn on, and the close-up's scale. */
-type Scene = { size: Pair; pane: Pair; spot: () => Pair | null; shape?: Shape; close: number; aside: number };
+type Scene = { size: Pair; pane: Pair; spot: () => Pair | null; shape?: Shape; close: number };
 
 let kept: { level: number; o: Pair } = { level: 1, o: [0, 0] };
 /** How long a step by a button or a key takes to ease to its level. */
@@ -21,7 +20,7 @@ function cameraOf() {
   const rest = (changed = false) => {
     const v = s.scene;
     if (!v) return;
-    s.o = settle({ o: s.o, spot: v.spot(), level: s.level, size: v.size, pane: v.pane, shape: v.shape, close: v.close, aside: v.aside });
+    s.o = settle({ o: s.o, spot: v.spot(), level: s.level, size: v.size, pane: v.pane, shape: v.shape, close: v.close });
     kept = { level: s.level, o: s.o };
     const at = `${Math.round(s.o[0])},${Math.round(s.o[1])}`;
     if (at === s.at && !changed) return;
@@ -110,7 +109,6 @@ export function useCamera({
   close: number;
 }) {
   const [camera] = useState(cameraOf);
-  const { aside } = useTownShown();
   useLayoutEffect(() => {
     // A pane not yet measured has no middle to keep the founder near.
     if (pw <= 0 || ph <= 0) return;
@@ -123,10 +121,9 @@ export function useCamera({
       },
       shape,
       close,
-      aside,
     });
     return founder.subscribe(camera.moved);
-  }, [camera, founder, ground, w, h, pw, ph, shape, close, aside]);
+  }, [camera, founder, ground, w, h, pw, ph, shape, close]);
   useEffect(() => camera.leave, [camera]);
   const level = useSyncExternalStore(camera.subscribe, camera.level);
   const range = rangeOf([w, h], [pw, ph], close);
