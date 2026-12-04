@@ -317,8 +317,16 @@ func (s *Settings) NoticeDigestS(agent string) int64 {
 // IgnoreCacheExpiry is whether this agent's resume may reuse its session past the prompt cache's expiry instead of starting fresh: its
 // own ignore_cache_expiry wins when set, then config.yaml's global one, off otherwise.
 func (s *Settings) IgnoreCacheExpiry(agent string) bool {
-	if b, ok := s.agentConfig(agent)["ignore_cache_expiry"].(bool); ok {
+	return CacheExpiryIgnored(s.agentConfig(agent), s.config())
+}
+
+// CacheExpiryIgnored is IgnoreCacheExpiry from an agent's config and config.yaml's (Global), for a caller that reads them once.
+func CacheExpiryIgnored(agent, global map[string]any) bool {
+	if b, ok := agent["ignore_cache_expiry"].(bool); ok {
 		return b
 	}
-	return s.config()["ignore_cache_expiry"] == true
+	return global["ignore_cache_expiry"] == true
 }
+
+// Global is config.yaml, {} when it cannot be read.
+func (s *Settings) Global() map[string]any { return s.config() }

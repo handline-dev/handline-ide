@@ -150,13 +150,14 @@ type viewCtx struct {
 	roster *team.Roster
 	team   *team.Team // nil when the team cannot be read: every agent then does work
 	ids    map[string]Ident
+	global map[string]any // config.yaml
 }
 
 func (e *Env) viewCtx() (*viewCtx, error) {
 	f, err := e.viewFields()
 	t, _ := team.LoadTeam(e.Home)
 	ids, idErr := Idents(e.DB)
-	return &viewCtx{f, team.NewRoster(e.Home), t, ids}, errors.Join(err, idErr)
+	return &viewCtx{f, team.NewRoster(e.Home), t, ids, (&settings.Settings{Home: e.Home}).Global()}, errors.Join(err, idErr)
 }
 
 // addFields puts the fields on a decoded view.
@@ -169,7 +170,11 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 		view["kind"] = team.Kind(cfg)
 	}
 	view["task_role"] = x.team.TaskRole(name)
-	view["cache_ignored"] = (&settings.Settings{Home: e.Home, Roster: x.roster}).IgnoreCacheExpiry(name)
+	own := cfg
+	if cfgErr != nil {
+		own = nil // an agent row that cannot be read leaves config.yaml's
+	}
+	view["cache_ignored"] = settings.CacheExpiryIgnored(own, x.global)
 	view["task_count"] = x.taskCount[name]
 	view["last_to_founder"], view["founder_unread"], view["founder_seen"] = nil, x.founderUnread[name], x.founderSeen[name]
 	if m := x.lastToFounder[name]; m != nil {
