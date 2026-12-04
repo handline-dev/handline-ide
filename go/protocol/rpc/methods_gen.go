@@ -256,3 +256,9 @@ var specMethods = []SpecMethod{
 	{Name: "webtab.held", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 	{Name: "webtab.continue", Role: "owner", Write: true, Since: 1, Callers: nil, Params: []SpecParam{{Name: "tab", Type: "string", Required: true}, {Name: "request_id", Type: "string", Required: true}}, Result: "Accepted"},
 }
+
+// Looks is how many rows the people sheet holds (x-looks), the first LooksOwnClothes of them people in their own clothes.
+const (
+	Looks           = 25
+	LooksOwnClothes = 13
+)

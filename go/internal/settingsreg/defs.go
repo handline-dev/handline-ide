@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/temps"
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/leases"
 	"github.com/handline/handline/go/scheduler/loadgate"
@@ -227,6 +228,7 @@ var Defs = []Def{
 	cfg("push_only_away", "Only when away", "Notifications", only, Bool, false),
 	cfg("push_sound", "Sound", "Notifications", only, Bool, true),
 	// General
+	ranged(field("look", "Look", "General", Int, nil), 0, rpc.Looks-1),
 	ranged(cfg(UndoKey, "Undo", "General", only, Int, int64(UndoS)), 0, UndoMax),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }

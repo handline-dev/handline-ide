@@ -13,15 +13,17 @@ import (
 )
 
 // Ident is who an agent is, as its view says it: its name within its workspace, the workspace's key, its owner's key, and for a temp
-// the key of the agent it was hired from ("" for an agent of its own) and the task it is at work on (0 when idle).
+// the key of the agent it was hired from ("" for an agent of its own), the task it is at work on (0 when idle), and its look (Valid
+// once the daemon gave it one).
 type Ident struct {
 	Name, Workspace, Owner, HiredFrom string
 	HiredFor                          int64
+	Look                              sql.NullInt64
 }
 
 // Idents is every agent's Ident by its key.
 func Idents(q db.Q) (map[string]Ident, error) {
-	rs, err := q.Query("SELECT id, name, workspace, owner, COALESCE(hired_from, ''), COALESCE(hired_for, 0) FROM agents")
+	rs, err := q.Query("SELECT id, name, workspace, owner, COALESCE(hired_from, ''), COALESCE(hired_for, 0), look FROM agents")
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +32,7 @@ func Idents(q db.Q) (map[string]Ident, error) {
 	for rs.Next() {
 		var id, ws int64
 		var it Ident
-		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor); err != nil {
+		if err := rs.Scan(&id, &it.Name, &ws, &it.Owner, &it.HiredFrom, &it.HiredFor, &it.Look); err != nil {
 			return nil, err
 		}
 		it.Workspace = actor.Key(actor.Workspace, ws)
@@ -39,8 +41,8 @@ func Idents(q db.Q) (map[string]Ident, error) {
 	return out, rs.Err()
 }
 
-// WithIdent turns the stored view of the agent whose key is key into the wire's: key, and the agent's name, workspace, owner and
-// hired_from. An agent with no row keeps its key as its name.
+// WithIdent turns the stored view of the agent whose key is key into the wire's: key, and the agent's name, workspace, owner,
+// hired_from and look. An agent with no row keeps its key as its name.
 func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 	it, ok := ids[key]
 	if !ok {
@@ -52,6 +54,9 @@ func WithIdent(view map[string]any, key string, ids map[string]Ident) {
 	}
 	if it.HiredFor != 0 {
 		view["hired_for"] = it.HiredFor
+	}
+	if it.Look.Valid {
+		view["look"] = it.Look.Int64
 	}
 }
 

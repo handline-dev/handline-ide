@@ -203,6 +203,9 @@ def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> s
                 "export const STATUS_REASONS = " + json.dumps(list(spec["x-status"]["reasons"])) + " as const;", "",
                 "export const ROLE_ORDER: Role[] = " + json.dumps(spec["x-roles"]["order"]) + ";", "",
                 "export type WriteKind = " + " | ".join(json.dumps(k) for k in spec["x-app"]["kinds"]) + ";", ""]
+    if "x-looks" in part:
+        lk = part["x-looks"]
+        out += [f"/** {lk['description']} */", f"export const LOOKS = {{ count: {lk['count']}, ownClothes: {lk['own_clothes']} }} as const;", ""]
     imports: dict[str, set[str]] = {}
     for name in refs(part) | {"Role", "Topic"}:
         if owner[name] != group:
@@ -388,6 +391,9 @@ def gen_go(spec: dict) -> str:
         o.append(f"\t{{Name: {q(m['name'])}, Role: {q(m['x-role'])}, Write: {q(m['x-write'])}, Since: {m['x-since']}, Callers: {callers}, "
                  f"Params: []SpecParam{{{ps}}}, Result: {q(result)}}},")
     o += ["}", ""]
+    lk = spec["x-looks"]
+    o += [f"// Looks is how many rows the people sheet holds (x-looks), the first LooksOwnClothes of them people in their own clothes.",
+          f"const (\n\tLooks           = {lk['count']}\n\tLooksOwnClothes = {lk['own_clothes']}\n)", ""]
     return "\n".join(o)
 
 
