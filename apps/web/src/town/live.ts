@@ -88,8 +88,6 @@ export type Live = {
   meta: Meta[];
   /** Draws the room through `view`, onto the renderer's canvas when it shows it. */
   draw: (view: View) => void;
-  /** The last drawing onto `canvas`, `w` by `h` pixels: copied by the graphics card, nothing read back. */
-  copyTo: (canvas: HTMLCanvasElement) => void;
   /** The last drawing's object ids and depths onto `id` and `depth`, packed in their colours (PACK): copied, nothing read back. */
   packTo: (id: HTMLCanvasElement, depth: HTMLCanvasElement) => void;
   /** The last drawing taken off the renderer's OffscreenCanvas as a picture of its own: nothing copied, nothing read back. */
@@ -165,13 +163,6 @@ function swingerOf({
     turn({ door, angle: swung.angle, out: swung.out, doorway: [x0, swung.out ? 0 : y0, x1, y1] });
   };
   return { swing, doorway };
-}
-
-/** `from` onto `canvas` in place of what it held: a canvas drawn again (a door swinging) keeps nothing of before where `from` is clear. */
-function paste(from: HTMLCanvasElement, canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext('2d');
-  ctx?.clearRect(0, 0, canvas.width, canvas.height);
-  ctx?.drawImage(from, 0, 0);
 }
 
 /** Per object id, for the shading: floor-like (no line), floor, its door's number and whether it is a wall. */
@@ -280,7 +271,6 @@ export function liveOf({
     return renderer.domElement;
   };
   // Straight after the drawing, before the page shows it, the renderer's canvas still holds it.
-  const copyTo = (canvas: HTMLCanvasElement) => paste(onCanvas(), canvas);
   const packTo = (id: HTMLCanvasElement, depth: HTMLCanvasElement) => {
     for (const [which, canvas] of [id, depth].entries()) canvas.getContext('2d')?.drawImage(onCanvas(which), 0, 0);
     // A shown drawing goes back on its canvas.
@@ -307,5 +297,5 @@ export function liveOf({
     quad.geometry.dispose();
   };
   const under = { info: targets.info.texture, flags: tFlags };
-  return { meta: built.meta, draw, copyTo, packTo, bitmap, packed, under, join, swing, dispose };
+  return { meta: built.meta, draw, packTo, bitmap, packed, under, join, swing, dispose };
 }
