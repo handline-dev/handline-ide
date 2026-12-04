@@ -1,7 +1,7 @@
 # The Mac app on GitHub Releases: every build is its own release, tagged v0.1.N at its commit, with an Apple silicon and an Intel dmg and zip, the
 # update file each architecture's app reads under its channel's name (canary-mac.yml and canary-x64-mac.yml, nightly-..., latest-... for Stable), and
 # release-notes.json, what each build on the channel changed (tools/release_notes.py), which the app shows before it updates.
-# N is one above the highest v0.1.* tag (and the old fixed releases' names), so it never goes back. Canary and Nightly are pre-releases, the oldest
+# N is one above the highest v0.1.* tag, so it never goes back. Canary and Nightly are pre-releases, the oldest
 # pruned past KEEP_CANARY and KEEP_NIGHTLY; Stable is marked Latest and kept.
 #   a push to main builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
 #   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). One build runs per channel and one waits, a newer push
@@ -70,10 +70,8 @@ jobs:
             ref="${{ inputs.ref }}"
           fi
           build=true
-          # The next version: one above the highest v0.1.* tag or old fixed release name, 0.1.1 when there is none.
-          top="$({ git ls-remote --tags "https://github.com/$R" 'v0.1.*' | sed -n 's|.*refs/tags/v0\.1\.\([0-9][0-9]*\)$|\1|p'
-                   for c in canary nightly stable; do gh release view "mac-$c" --repo "$R" --json name -q .name 2>/dev/null | sed -n 's/^Handline for Mac 0\.1\.\([0-9][0-9]*\).*/\1/p'; done
-                 } | sort -n | tail -1)"
+          # The next version: one above the highest v0.1.* tag, 0.1.1 when there is none.
+          top="$(git ls-remote --tags "https://github.com/$R" 'v0.1.*' | sed -n 's|.*refs/tags/v0\.1\.\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)"
           version="0.1.$(( ${top:-0} + 1 ))"
           from=""
           if [ "$channel" = stable ]; then
@@ -83,9 +81,8 @@ jobs:
           elif [ "${{ github.event_name }}" = push ]; then
             [ "$(commit_of "$(newest "$channel" | cut -d' ' -f1)")" != "$GITHUB_SHA" ] || build=false
           fi
-          # The channel's previous release, whose notes this build's add to: the old fixed release before the first of its own.
+          # The channel's previous release, whose notes this build's add to, none before its first.
           prev="$(newest "$channel" | cut -d' ' -f1)"
-          [ -n "$prev" ] || ! gh release view "mac-$channel" --repo "$R" >/dev/null 2>&1 || prev="mac-$channel"
           # Take the version by making its tag at the commit: a tag that exists already (another channel's build took it) moves on to the next.
           if [ "$build" = true ]; then
             ref="$(gh api "repos/$R/commits/$ref" -q .sha)"
