@@ -15,6 +15,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -37,6 +38,7 @@ type Booted struct {
 	Serve    int    `json:"serve,omitempty"`   // the process running the iOS driver
 	Serial   string `json:"serial,omitempty"`  // the adb serial
 	App      string `json:"app,omitempty"`     // the app last launched: the one `tree` and taps are read in
+	Booting  int    `json:"booting,omitempty"` // the hl process still booting it: the hold is a claim until then
 	Since    int64  `json:"since"`
 }
 
@@ -91,7 +93,53 @@ func (e *Env) save(b *Booted) error {
 	return os.WriteFile(e.statePath(b.Platform, b.ID), data, 0o644)
 }
 
+// claim makes b's hold only when nobody holds its device, so of two boots at once one wins and the other is told who has it.
+func (e *Env) claim(b *Booted) error {
+	if err := os.MkdirAll(e.dir("devices"), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(e.statePath(b.Platform, b.ID), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		var held Booted
+		data, _ := os.ReadFile(e.statePath(b.Platform, b.ID))
+		if json.Unmarshal(data, &held) != nil || held.Agent == "" {
+			held.Agent = "another agent"
+		}
+		return fmt.Errorf("%s is in use by %s", b.Name, held.Agent)
+	}
+	if err != nil {
+		return err
+	}
+	data, _ := json.Marshal(b)
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		e.forget(b)
+	}
+	return err
+}
+
+// booting is whether b is a claim whose boot is still running.
+func (b *Booted) booting() bool {
+	if b.Booting <= 0 {
+		return false
+	}
+	err := syscall.Kill(b.Booting, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
 func (e *Env) forget(b *Booted) { _ = os.Remove(e.statePath(b.Platform, b.ID)) }
+
+// forgetStale drops b's hold only if it is still the one read as stale, not a claim another boot made since.
+func (e *Env) forgetStale(b *Booted) {
+	var now Booted
+	data, err := os.ReadFile(e.statePath(b.Platform, b.ID))
+	if err == nil && json.Unmarshal(data, &now) == nil && now.Agent == b.Agent && now.Since == b.Since && now.Booting == b.Booting {
+		e.forget(b)
+	}
+}
 
 // All is every device in use, by name.
 func (e *Env) All() []*Booted {
@@ -112,9 +160,12 @@ func (e *Env) Pick(agent, want string) (*Booted, error) {
 	var mine []*Booted
 	for _, b := range e.All() {
 		if want != "" && (b.ID == want || b.Name == want || b.Serial == want) {
+			if b.booting() {
+				return nil, fmt.Errorf("%s is still booting for %s", b.Name, b.Agent)
+			}
 			return b, nil
 		}
-		if b.Agent == agent {
+		if b.Agent == agent && !b.booting() {
 			mine = append(mine, b)
 		}
 	}
@@ -136,7 +187,7 @@ func (e *Env) Pick(agent, want string) (*Booted, error) {
 // Reap shuts down the devices agent booted, when its session ends; one that was running before it came is left as it was.
 func (e *Env) Reap(agent string) {
 	for _, b := range e.All() {
-		if b.Agent == agent {
+		if b.Agent == agent && !b.booting() {
 			_ = e.Shutdown(b)
 		}
 	}
@@ -178,8 +229,8 @@ func (e *Env) List() (devices []Device, missing []string) {
 		}
 		if err == nil || len(ds) > 0 { // a platform that could not be read at all says nothing about its devices
 			for _, b := range holds {
-				if b.Platform == p && !slices.ContainsFunc(ds, b.On) {
-					e.forget(b)
+				if b.Platform == p && !b.booting() && !slices.ContainsFunc(ds, b.On) {
+					e.forgetStale(b)
 				}
 			}
 		}
@@ -205,19 +256,31 @@ func (e *Env) Boot(agent, want string) (*Booted, error) {
 	}
 	for _, b := range e.All() {
 		if b.ID == d.ID || b.On(d) {
-			if b.Agent != agent {
+			switch {
+			case b.Booting != 0 && !b.booting(): // its boot ended without a hold
+				e.forgetStale(b)
+				continue
+			case b.Agent != agent:
 				return nil, fmt.Errorf("%s is in use by %s", b.Name, b.Agent)
+			case b.Booting != 0:
+				return nil, fmt.Errorf("%s is still booting for you", b.Name)
 			}
 			return b, nil
 		}
 	}
+	claim := &Booted{Platform: d.Platform, ID: d.ID, Name: d.Name, Agent: agent, Adopted: d.Booted, Booting: os.Getpid(), Since: time.Now().Unix()}
+	if err := e.claim(claim); err != nil {
+		return nil, err
+	}
 	b, err := e.backend(d.Platform).boot(d, agent)
 	if err != nil {
+		e.forget(claim)
 		return nil, err
 	}
 	b.Since = time.Now().Unix()
 	if err := e.save(b); err != nil {
 		_ = e.backend(b.Platform).shutdown(b)
+		e.forget(claim)
 		return nil, err
 	}
 	return b, nil
