@@ -6509,6 +6509,13 @@
       "type": "boolean"
      },
      "description": "True when the call runs the subagent in the background; absent or false, the turn waits on it (BackgroundJob.foreground)."
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
     }
    ],
    "result": {
