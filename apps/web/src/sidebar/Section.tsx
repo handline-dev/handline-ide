@@ -1,6 +1,8 @@
 // A sidebar section: a heading under a full-width line (fold, title, marks, action), its rows, and a drop target for an agent row.
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { spring } from '#src/motion.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
@@ -58,7 +60,7 @@ export function Section({
   });
   return (
     <section
-      className={`-mx-2 flex flex-col gap-1 border-t border-border px-2 pt-1 ${folded && !shows ? 'pb-1' : 'pb-2'} transition-colors ${take.over ? 'bg-selected' : ''}`}
+      className={`-mx-2 flex flex-col border-t border-border px-2 pt-1 pb-1 transition-colors ${take.over ? 'bg-selected' : ''}`}
       {...take.handlers}
     >
       {/* Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves. */}
@@ -83,7 +85,21 @@ export function Section({
         {marks}
         <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">{action}</span>
       </div>
-      {(!folded || shows) && children}
+      {/* Its rows open and close in the flow, so the sections below move with them. */}
+      <AnimatePresence initial={false}>
+        {(!folded || shows) && (
+          <motion.div
+            key="rows"
+            initial={{ height: 0 }}
+            animate={{ height: 'auto' }}
+            exit={{ height: 0 }}
+            transition={spring}
+            className="overflow-hidden"
+          >
+            <div className="flex flex-col gap-1 pt-1 pb-1">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }
