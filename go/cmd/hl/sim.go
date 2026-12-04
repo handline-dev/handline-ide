@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/handline/handline/go/internal/hlclient"
@@ -59,14 +60,11 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 			return 0, false
 		}
 		devices, missing := e.List()
-		inUse := map[string]string{}
-		for _, b := range e.All() {
-			inUse[b.ID] = b.Agent
-		}
+		holds := e.All()
 		for _, d := range devices {
 			state := "off"
-			if who, ok := inUse[d.ID]; ok {
-				state = "in use by " + who
+			if i := slices.IndexFunc(holds, func(b *sim.Booted) bool { return b.On(d) }); i >= 0 {
+				state = "in use by " + holds[i].Agent
 			} else if d.Booted {
 				state = "running"
 			}
@@ -104,6 +102,9 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 		return 0, true
 	}
 	want, _ := p.opt("--device")
+	if verb == "shutdown" && want == "" && len(p.pos) == 1 { // as boot names it
+		want, p.pos = p.pos[0], nil
+	}
 	b, err := e.Pick(agent, want)
 	if err != nil {
 		if verb == "install" || verb == "launch" || verb == "tree" || verb == "tap" || verb == "swipe" || verb == "type" || verb == "button" ||

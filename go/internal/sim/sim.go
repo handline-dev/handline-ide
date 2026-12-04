@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -166,16 +167,34 @@ func (e *Env) backend(platform string) backend {
 
 var platforms = []string{"ios", "android"}
 
-// List is every device that can be booted, and why a platform has none when it cannot be used on this machine.
+// List is every device that can be booted, and why a platform has none when it cannot be used on this machine. A hold whose device is
+// off now (shut down or quit outside hl sim, or the machine restarted) ends here, whoever held it.
 func (e *Env) List() (devices []Device, missing []string) {
+	holds := e.All() // before the devices are read: a hold saved while they are is for a device that may not show yet
 	for _, p := range platforms {
 		ds, err := e.backend(p).list()
 		if err != nil {
 			missing = append(missing, err.Error())
 		}
+		if err == nil || len(ds) > 0 { // a platform that could not be read at all says nothing about its devices
+			for _, b := range holds {
+				if b.Platform == p && !slices.ContainsFunc(ds, b.On) {
+					e.forget(b)
+				}
+			}
+		}
 		devices = append(devices, ds...)
 	}
 	return devices, missing
+}
+
+// On is whether d is the running device b holds: an emulator hl sim started is listed by its adb serial and its AVD's name, or by the
+// serial alone while it cannot say its name.
+func (b *Booted) On(d Device) bool {
+	if !d.Booted || d.Platform != b.Platform {
+		return false
+	}
+	return d.ID == b.ID || (b.Serial != "" && d.ID == b.Serial && (d.Name == b.Name || d.Name == d.ID))
 }
 
 // Boot starts the device named want (a name or an id) for agent and waits until an app can be driven on it.
@@ -185,7 +204,7 @@ func (e *Env) Boot(agent, want string) (*Booted, error) {
 		return nil, err
 	}
 	for _, b := range e.All() {
-		if b.ID == d.ID {
+		if b.ID == d.ID || b.On(d) {
 			if b.Agent != agent {
 				return nil, fmt.Errorf("%s is in use by %s", b.Name, b.Agent)
 			}
@@ -230,10 +249,12 @@ func (e *Env) Find(want string) (Device, error) {
 	return hit[0], nil
 }
 
-// Shutdown stops the device and forgets it once it is off: a device that was running before it was booted here is only let go.
+// Shutdown stops the device and forgets it once it is off, as it is when it was off already: a device that was running before it was booted here is only let go.
 func (e *Env) Shutdown(b *Booted) error {
 	if err := e.backend(b.Platform).shutdown(b); err != nil {
-		return err
+		if ds, lerr := e.backend(b.Platform).list(); lerr != nil || slices.ContainsFunc(ds, b.On) {
+			return err
+		}
 	}
 	e.forget(b)
 	return nil
