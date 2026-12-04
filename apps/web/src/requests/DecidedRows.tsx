@@ -1,16 +1,18 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
-// Requests' Decided rows: a task the founder answered, and a proposal they settled.
+// Requests' Decided rows: a task the founder answered, a proposal they settled, and a warning they answered.
 import type { MouseEvent } from 'react';
-import { Lightbulb, ListChecks } from 'lucide-react';
+import { Bell, Lightbulb, ListChecks } from 'lucide-react';
 import type { Proposal, RequestsDecision } from '@handline/client';
 import { decidedTitle, plainRefs, previewText } from '@handline/app-core';
 import { useDirectory, useNameOf } from '@handline/app-data';
-import { chatOf, taskOf } from '#src/layout/kinds.tsx';
+import { chatOf, offerOf, taskOf } from '#src/layout/kinds.tsx';
+import { WARN } from '#src/requests/warnings.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
 
 type DecidedTask = NonNullable<RequestsDecision['task']>;
+export type DecidedWarning = NonNullable<RequestsDecision['warning']>;
 
 const ANSWER: Record<string, string> = { approved: 'Allowed', rejected: 'Denied', apply_failed: 'Allowed, not applied' };
 
@@ -90,6 +92,42 @@ export function DecidedLine({
           You “{preview(t.decided.answer)}” → {after}
         </span>
       </span>
+    </button>
+  );
+}
+
+export const SAID: Record<DecidedWarning['answer'], string> = { dismissed: 'Dismissed', yes: 'said Yes', not_now: 'said Not now' };
+
+/** A warning the founder answered: its title, their answer, and when. A step-down offer shows beside the list as they answered it
+ *  (onPick), else opens its page; another warning has nothing more to show. */
+export function DecidedWarningLine({ w, chosen, onPick }: { w: DecidedWarning; chosen: boolean; onPick?: () => void }) {
+  const r = w.review;
+  const open = useOpenable(r ? offerOf(r.agent, r.work) : null);
+  const W = WARN[w.id.split(':')[0] as keyof typeof WARN] ?? Bell;
+  const body = (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="grid h-lh w-4 shrink-0 self-start place-items-center text-muted">
+          <W size={16} />
+        </span>
+        <span className="truncate font-medium text-fg">{w.title}</span>
+        <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">
+          <Ago at={w.at} />
+        </span>
+      </span>
+      <span className="truncate text-muted">You {SAID[w.answer]}</span>
+    </span>
+  );
+  const line = 'flex w-full gap-2.5 border-b border-border px-2 py-3 text-left';
+  if (!r) return <div className={line}>{body}</div>;
+  return (
+    <button
+      type="button"
+      {...open}
+      onClick={(e: MouseEvent) => (onPick && !e.metaKey && !e.ctrlKey && !e.altKey ? onPick() : open.onClick(e))}
+      className={`${line} ${chosen ? 'bg-selected' : 'hover:bg-hover/30'}`}
+    >
+      {body}
     </button>
   );
 }
