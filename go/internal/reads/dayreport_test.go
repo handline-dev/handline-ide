@@ -28,9 +28,6 @@ func TestADaysReportIsItsFinishedTasksSpendAndCostliestTask(t *testing.T) {
 	if r["day"] != "2026-12-03" || r["finished"] != int64(1) || r["usd"] != 6.0 || c["task"] != int64(1) || c["title"] != "lint rules" || c["usd"] != 4.0 {
 		t.Fatalf("%v", r)
 	}
-	if w := r["waits"].(map[string]any); w["total"] != 0 || w["approve"] != 0 {
-		t.Fatalf("waits %v", w)
-	}
 	if _, err := e.reportDay(nil, map[string]any{"day": "3 Dec"}); err == nil {
 		t.Fatal("a day not YYYY-MM-DD")
 	}

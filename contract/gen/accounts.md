@@ -76,7 +76,7 @@ This week's list-price spend for the Agent defaults screen: the total since Mond
 
 ### `report.day`
 
-A day's report: tasks finished, spend, the costliest task and what waits for the founder now.
+A day's report: tasks finished, spend and the costliest task.
 
 ### `stats.outlook`
 

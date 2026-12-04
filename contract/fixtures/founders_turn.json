@@ -7,7 +7,7 @@
    "with": {
     "boss": "founder"
    },
-   "about": "A task with the founder on top is one row and one more in the count; reading it changes nothing; passing it removes it.",
+   "about": "A task with the founder on top is one row, and one more in requests.view's count; reading it changes nothing; passing it removes it.",
    "steps": [
     {
      "send": {
@@ -45,12 +45,12 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 9,
-      "method": "requests.pending",
+      "method": "requests.view",
       "params": {}
      },
      "result": {
       "counts": {
-       "answer": {
+       "turn": {
         "$type": "integer",
         "$save": "c0"
        }
@@ -112,9 +112,20 @@
         "ask": "pick one",
         "warning": null
        }
-      },
+      }
+     },
+     "on": "boss"
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 24,
+      "method": "requests.view",
+      "params": {}
+     },
+     "result": {
       "counts": {
-       "answer": {
+       "turn": {
         "$next": "c0"
        }
       }
@@ -148,9 +159,20 @@
        "$contains": {
         "task": "{{tid}}"
        }
-      },
+      }
+     },
+     "on": "boss"
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 26,
+      "method": "requests.view",
+      "params": {}
+     },
+     "result": {
       "counts": {
-       "answer": {
+       "turn": {
         "$next": "c0"
        }
       }
@@ -177,12 +199,12 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 8,
-      "method": "requests.pending",
+      "method": "requests.view",
       "params": {}
      },
      "result": {
       "counts": {
-       "answer": "{{c0}}"
+       "turn": "{{c0}}"
       }
      },
      "on": "boss"
@@ -234,12 +256,12 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 9,
-      "method": "requests.pending",
+      "method": "requests.view",
       "params": {}
      },
      "result": {
       "counts": {
-       "answer": {
+       "turn": {
         "$type": "integer",
         "$save": "c0"
        }
@@ -314,9 +336,20 @@
         "source": "task",
         "ask": "pick one, A or B"
        }
-      },
+      }
+     },
+     "on": "boss"
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 25,
+      "method": "requests.view",
+      "params": {}
+     },
+     "result": {
       "counts": {
-       "answer": {
+       "turn": {
         "$next": "c0"
        }
       }
@@ -375,7 +408,7 @@
    "with": {
     "boss": "founder"
    },
-   "about": "A plain comment on the founder's task is a comments row and does not move the count; task.seen removes the row.",
+   "about": "A plain comment on the founder's task is a comments row and does not move requests.view's count; task.seen removes the row.",
    "steps": [
     {
      "send": {
@@ -413,12 +446,12 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 9,
-      "method": "requests.pending",
+      "method": "requests.view",
       "params": {}
      },
      "result": {
       "counts": {
-       "answer": {
+       "turn": {
         "$type": "integer",
         "$save": "c0"
        }
@@ -475,9 +508,20 @@
         "task": "{{tid}}",
         "kind": "comment"
        }
-      },
+      }
+     },
+     "on": "boss"
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 24,
+      "method": "requests.view",
+      "params": {}
+     },
+     "result": {
       "counts": {
-       "answer": "{{c0}}"
+       "turn": "{{c0}}"
       }
      },
      "on": "boss"

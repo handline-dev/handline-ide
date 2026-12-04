@@ -5,12 +5,13 @@ The app tells the person what waits on them, in one place, with one primary acti
 ## What exists
 
 - **Requests** groups what waits: Your turn, Notes, and Later (an item put off until a time or until a task is done,
-  `packages/app-core/src/later.ts`). The daemon's `requests.pending`, and `tasks.list` with `my_turn`, say what waits on the person.
-  `requests.view` answers the whole tab in one read, sections decided by the daemon: the turn, the rows put off (it applies
-  the person's Later), the decisions, and the counts; any change to it is a `for_you` event.
-- **Your-turn cards** (`packages/app-core/src/my-turn.ts`): unread items that need an answer, agents that say
-  `needs_you`, and open tasks given to the person that ask them something, ordered by task priority, then deadline (the task clock's `end`),
-  then oldest. A dialog the daemon does not know has only Open terminal.
+  `packages/app-core/src/later.ts`). `requests.view` answers the whole tab in one read, sections decided by the daemon: the turn,
+  the machine's alerts (the bar's bell), the rows put off (it applies the person's Later), the decisions, and the counts; any
+  change to it is a `for_you` event.
+- **One count, one set of words:** the daemon counts the turn (`counts.turn`) and says what each row asks (`need`: approval,
+  decision, question, permission, proposal, review). The sidebar, the Town board, the daily report, the tray and the dock badge
+  show that count summed over clusters, under the name Your turn (`apps/web/src/requests/words.ts`); the badge reads it again
+  on each `for_you` event.
 - **Usage:** each account's 5-hour and week gauges with their reset times, and the Outlook page's guess of when a week
   runs out at the pace so far (`stats.outlook`, `runs_out_in_seconds`).
 - **A stop time per account, under its 5-hour gauge** (Usage, and Settings > Accounts): "agents stop at 17:40 at this

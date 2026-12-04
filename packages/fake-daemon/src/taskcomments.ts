@@ -139,12 +139,8 @@ export class TaskComments extends TaskStore {
     return this.dismissed.has(id) ? undefined : this.warnings.find((x) => x.id === id);
   }
 
-  /** requests.pending: what waits on the founder by task, and the counts the badges show. */
-  pending(): {
-    answer: Pending[];
-    comments: Pending[];
-    counts: { answer: number; notes: number; comments: number; needs_you: number; drafts: number };
-  } {
+  /** requests.pending: what waits on the founder by task. */
+  pending(): { answer: Pending[]; comments: Pending[] } {
     const strength = { note: 0, comment: 0, run: 0, warning: 1, ask: 2, decide: 3, allow: 4 };
     const answer = new Map<string, Pending>();
     for (const i of this.host.inbox.list({ unread: true, limit: 500 }).items) {
@@ -240,17 +236,9 @@ export class TaskComments extends TaskStore {
       return ha ? a.last_at.localeCompare(b.last_at) : newest(a, b);
     };
     const shown = this.warnings.filter((w) => !this.dismissed.has(w.id!));
-    const open = this.rows.filter((r) => r.state !== 'done' && r.state !== 'discarded');
     return {
       answer: [...answer.values(), ...shown, ...notes].map((r) => ({ ...r, holds: r.holds ?? [] })).sort(holdsFirst),
       comments: comments.sort(newest),
-      counts: {
-        answer: answer.size + shown.length,
-        notes: notes.length,
-        comments: comments.length,
-        needs_you: open.filter((r) => r.state !== 'draft' && this.waiting(r)?.on === 'founder').length,
-        drafts: open.filter((r) => r.state === 'draft').length,
-      },
     };
   }
 

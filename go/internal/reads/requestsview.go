@@ -52,9 +52,13 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 			proposals[fmt.Sprint(x.wireID)] = e.proposalView(x)
 		}
 	}
-	turn := []map[string]any{}
+	turn, alerts := []map[string]any{}, []map[string]any{}
 	for _, r := range p.answer {
-		if r["kind"] != "note" {
+		switch {
+		case r["kind"] == "note":
+		case isAlert(r):
+			alerts = append(alerts, r)
+		default:
 			turn = append(turn, r)
 		}
 	}
@@ -63,7 +67,7 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 		return nil, err
 	}
 	news := len(fresh)
-	for _, rows := range [][]map[string]any{turn, p.later} {
+	for _, rows := range [][]map[string]any{turn, alerts, p.later} {
 		for _, r := range rows {
 			if err := e.viewRow(r, b, proposals); err != nil {
 				return nil, err
@@ -77,8 +81,50 @@ func (e *Env) view(limit int64, forYou []map[string]any, light bool) (map[string
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"turn": turn, "later": p.later, "decided": decided, "decided_more": more,
-		"counts": map[string]any{"turn": len(turn), "new": news}}, nil
+	by := map[string]any{}
+	for _, n := range needs {
+		by[n] = 0
+	}
+	for _, r := range turn {
+		by[r["need"].(string)] = by[r["need"].(string)].(int) + 1
+	}
+	return map[string]any{"turn": turn, "alerts": alerts, "later": p.later, "decided": decided, "decided_more": more,
+		"counts": map[string]any{"turn": len(turn), "by": by, "new": news}}, nil
+}
+
+// needs is what a row of the founder's turn asks of them, one word each, in the order every count names them.
+var needs = []string{"approval", "decision", "question", "permission", "proposal", "review"}
+
+// isAlert is a row whose strongest item is about the machine (a full disk, a login, a delivery, a notice), not a question to the founder;
+// a turn on a task that also carries a warning stays the founder's turn.
+func isAlert(r map[string]any) bool {
+	w := rowWarning(r)
+	return r["kind"] == "warning" && (w == nil || w["kind"] != "review")
+}
+
+// rowWarning is row r's warning, nil when it has none.
+func rowWarning(r map[string]any) map[string]any {
+	w, _ := r["warning"].(map[string]any)
+	return w
+}
+
+// needOf is what row r asks of the founder (one of needs, or alert); ready, its task waits for their Approve.
+func needOf(r map[string]any, ready bool) string {
+	switch {
+	case isAlert(r):
+		return "alert"
+	case r["source"] == "proposal":
+		return "proposal"
+	case r["kind"] == "warning":
+		return "review"
+	case r["kind"] == "allow":
+		return "permission"
+	case r["kind"] == "ask":
+		return "question"
+	case ready:
+		return "approval"
+	}
+	return "decision"
 }
 
 // viewRow adds what a row draws beyond requests.pending: its task's state and whether the founder holds its top turn, the proposal it is,
@@ -91,6 +137,7 @@ func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[strin
 			r["proposal"] = x
 		}
 	}
+	r["need"] = needOf(r, false)
 	tid, ok := r["task"].(int64)
 	if !ok {
 		return nil
@@ -98,6 +145,13 @@ func (e *Env) viewRow(r map[string]any, b *board, proposals map[string]map[strin
 	t, err := queryOne(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE id = ?", tid)
 	if err != nil || t == nil {
 		return err
+	}
+	if r["need"] == "decision" {
+		if rv, err := db.TaskReview(e.DB, tid); err != nil {
+			return err
+		} else if rv != nil && rv.Ready {
+			r["need"] = needOf(r, true)
+		}
 	}
 	st := b.state(t)
 	r["state"] = st

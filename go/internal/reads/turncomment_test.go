@@ -52,16 +52,16 @@ func TestAnUnreadCommentToTheFounderIsANoteNotTheirTurn(t *testing.T) {
 		return got.(map[string]any)
 	}
 	p := pending()
-	answer, counts := p["answer"].([]map[string]any), p["counts"].(map[string]any)
+	answer := p["answer"].([]map[string]any)
 	if len(answer) != 1 || answer[0]["kind"] != "note" || answer[0]["task"] != int64(2) || answer[0]["id"] != "8" || answer[0]["agent"] != "amy" ||
 		answer[0]["ask"] != "shipped to beta" || answer[0]["source"] != "comment" {
 		t.Fatalf("%v", answer)
 	}
-	if counts["answer"] != 0 || counts["notes"] != 1 {
-		t.Fatalf("a note is the bell's dot, not its count: %v", counts)
+	if turn, notes := turnAndNotes(p); turn != 0 || notes != 1 {
+		t.Fatalf("a note is not the founder's turn: %d, %d", turn, notes)
 	}
 	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('task_seen:p1:2', 8, 1)")
-	if p := pending(); len(p["answer"].([]map[string]any)) != 0 || p["counts"].(map[string]any)["notes"] != 0 {
+	if p := pending(); len(p["answer"].([]map[string]any)) != 0 {
 		t.Fatalf("read, the note is gone: %v", p)
 	}
 }
@@ -74,7 +74,7 @@ func TestANoteSeenInItsAuthorsChatIsRead(t *testing.T) {
 	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(8, 2, 'amy', '<@p1> shipped to beta', 20)")
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind) VALUES(30, 10, 'amy', 'human', 'before', 'landed', 'say'), "+
 		"(31, 25, 'amy', 'human', 'after', 'landed', 'say')")
-	notes := func() any { return pending(t, e)["counts"].(map[string]any)["notes"] }
+	notes := func() int { _, n := turnAndNotes(pending(t, e)); return n }
 	run(t, e, "INSERT INTO cursors(name, row_id, updated) VALUES('for_you_seen:amy', 30, 1)")
 	if n := notes(); n != 1 {
 		t.Fatalf("the chat seen only before the comment: %v", n)

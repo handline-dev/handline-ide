@@ -15,21 +15,15 @@ import (
 type pendingRows struct {
 	answer, later, comments []map[string]any
 	unread                  map[int64]unread
-	noted                   int
 }
 
-// requests.pending: what waits on the founder to act, by task, and the counts the bell and the sidebar badges show.
+// requests.pending: what waits on the founder to act, by task.
 func (e *Env) requestsPending(_ *rpc.Conn, _ map[string]any) (any, error) {
 	p, err := e.pending(true, nil)
 	if err != nil {
 		return nil, err
 	}
-	needs, drafts, err := e.needsYouAndDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"answer": p.answer, "comments": p.comments,
-		"counts": map[string]any{"answer": len(p.answer) - p.noted, "notes": p.noted, "comments": len(p.comments), "needs_you": needs, "drafts": drafts}}, nil
+	return map[string]any{"answer": p.answer, "comments": p.comments}, nil
 }
 
 // pending builds the rows from the for_you items (nil: read them); withComments builds the comments section too.
@@ -93,12 +87,6 @@ func (e *Env) pending(withComments bool, forYou []map[string]any) (*pendingRows,
 		byTask[tid] = out
 		answer = append(answer, out)
 	}
-	noted := 0
-	for _, r := range answer {
-		if r["kind"] == "note" {
-			noted++
-		}
-	}
 	later, _, err := e.turnRows(deferred, all, warningOf)
 	if err != nil {
 		return nil, err
@@ -146,7 +134,7 @@ func (e *Env) pending(withComments bool, forYou []map[string]any) (*pendingRows,
 		}
 		return comments[i]["task"].(int64) > comments[j]["task"].(int64)
 	})
-	return &pendingRows{answer: answer, later: later, comments: comments, unread: all, noted: noted}, nil
+	return &pendingRows{answer: answer, later: later, comments: comments, unread: all}, nil
 }
 
 func pendingRow(task any, title, kind string, items []int64, u unread, at any) map[string]any {

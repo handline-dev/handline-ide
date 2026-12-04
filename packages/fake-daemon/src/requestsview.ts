@@ -1,5 +1,5 @@
-// requests.view on the fake: requests.pending's rows in the sections the daemon decides (turn, later), the founder's decisions, the counts.
-import type { Prefs, Proposal, Task } from '@handline/contract';
+// requests.view on the fake: requests.pending's rows in the sections the daemon decides (turn, alerts, later), the founder's decisions, the counts.
+import type { Prefs, Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import type { Pending } from '#src/taskcomments.ts';
@@ -15,8 +15,8 @@ const holds = (l: Later, now: string, open: (task: number) => boolean): boolean 
 
 const openOf = (tasks: Task[]) => (id: number) => tasks.some((t) => t.id === id && t.state !== 'done' && t.state !== 'discarded');
 
-/** requests.pending's rows split as the daemon splits them: a row put off while its later holds leaves the answer and its count for
- * `later`; a note is news and is never put off. */
+/** requests.pending's rows split as the daemon splits them: a row put off while its later holds leaves the answer for `later`; a note is
+ * news and is never put off. */
 function split(d: ModuleHost) {
   const later = ((d.admin.prefs.call('prefs.get', {}, () => ({})) as Prefs).nav.later ?? {}) as unknown as Record<string, Later>;
   const open = openOf(d.tasks.list({ all: true, limit: 500 }).items);
@@ -29,10 +29,10 @@ function split(d: ModuleHost) {
     if (back && holds(back, now, open)) put.push({ ...r, later: back });
     else answer.push(r);
   }
-  return { ...p, answer, later: put, counts: { ...p.counts, answer: p.counts.answer - put.length } };
+  return { ...p, answer, later: put };
 }
 
-/** requests.pending: the split's answer and counts, without the later rows requests.view alone shows. */
+/** requests.pending: the split's answer, without the later rows requests.view alone shows. */
 export function pendingNow(d: ModuleHost): unknown {
   const { later: _, ...p } = split(d);
   return p;
@@ -45,6 +45,7 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   const tasks = d.tasks.list({ all: true, limit: 500 }).items;
   const open = openOf(tasks);
   const proposals = d.script.proposals.proposals;
+  const ready = new Set(d.tasks.all().flatMap((t) => (t.review?.ready ? [t.id] : [])));
   const row = (r: Pending, back?: Later) => {
     const t = r.task === null ? undefined : tasks.find((x) => x.id === r.task);
     const top = t?.turns?.at(-1);
@@ -52,13 +53,16 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       ...r,
       state: t?.state ?? null,
       my_turn: !!t && open(t.id) && top?.agent === 'p1',
+      need: needOf(r, r.task !== null && ready.has(r.task)),
       proposal: (r.source === 'proposal' && proposals.find((x) => String(x.id) === r.id)) || null,
       new: r.task !== null && r.unread > 0,
       ...(back && { later: back }),
     };
   };
   const pending = split(d);
-  const turn = pending.answer.filter((r) => r.kind !== 'note').map((r) => row(r));
+  const rows = pending.answer.filter((r) => r.kind !== 'note').map((r) => row(r));
+  const turn = rows.filter((r) => r.need !== 'alert');
+  const alerts = rows.filter((r) => r.need === 'alert');
   const put = pending.later.map((r) => row(r, r.later));
   // a decided task is new when its result is unseen: the fake keeps that per request
   const fresh = new Set(d.requests.unseen().map((r) => r.task));
@@ -88,28 +92,42 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   const all = [...decided, ...settled, ...answered].sort((a, b) => b.at.localeCompare(a.at));
   return {
     turn,
+    alerts,
     later: put,
     // the newest limit of all, as the daemon has it
     decided: all.slice(0, limit as number),
     decided_more: !!page.more || all.length > (limit as number),
-    counts: { turn: turn.length, new: [...turn, ...put].filter((r) => r.new).length + freshDecided },
+    counts: {
+      turn: turn.length,
+      by: Object.fromEntries(NEEDS.map((n) => [n, turn.filter((r) => r.need === n).length])),
+      new: [...rows, ...put].filter((r) => r.new).length + freshDecided,
+    },
   };
 }
 
-/** report.day on the fake: today's finished tasks, their spend and the costliest, and the founder's turn split as requests.view shows it. */
+const NEEDS = ['approval', 'decision', 'question', 'permission', 'proposal', 'review'] as const;
+
+/** RequestsViewRow.need, as the daemon decides it; ready, the row's task waits for the founder's Approve. */
+function needOf(r: Pending, ready: boolean): RequestsViewRow['need'] {
+  if (r.kind === 'warning' && r.warning?.kind !== 'review') return 'alert';
+  if (r.source === 'proposal') return 'proposal';
+  if (r.kind === 'warning') return 'review';
+  if (r.kind === 'allow') return 'permission';
+  if (r.kind === 'ask') return 'question';
+  return ready ? 'approval' : 'decision';
+}
+
+/** report.day on the fake: today's finished tasks, their spend and the costliest. */
 export function dayReport(d: ModuleHost): unknown {
   const day = d.iso().slice(0, 10);
   const rows = d.tasks.all();
   const today = rows.filter((t) => (t.done ?? '').startsWith(day) && t.state === 'done');
   const spent = rows.filter((t) => t.spend?.usd).sort((a, b) => (b.spend?.usd ?? 0) - (a.spend?.usd ?? 0));
   const top = spent[0];
-  const turn = split(d).answer.filter((r) => r.kind !== 'note');
-  const approve = turn.filter((r) => r.task !== null && rows.find((t) => t.id === r.task)?.review?.ready).length;
   return {
     day,
     finished: today.length,
     usd: Math.round(spent.reduce((n, t) => n + (t.spend?.usd ?? 0), 0) * 100) / 100,
     costliest: top ? { task: top.id, title: top.title, usd: top.spend?.usd ?? 0 } : null,
-    waits: { total: turn.length, approve, questions: turn.length - approve },
   };
 }

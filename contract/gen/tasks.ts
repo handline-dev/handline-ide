@@ -633,6 +633,8 @@ export type RequestsViewRow = PendingRequest & {
   state: ("draft" | "queued" | "doing" | "done" | "discarded") | null;
   /** The founder holds the top turn of the row's open task: only there does giving back pass a turn. */
   my_turn: boolean;
+  /** What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), review (a review offer), alert (about the machine: only in alerts, or in later when one was put off). */
+  need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "alert";
   /** The proposal a proposal row is, as proposal.list shows it; null for any other row. */
   proposal: Proposal | null;
   /** The row's task has comments the founder has not read (unread above 0); never for a row with no task. Opening the task (task.seen) clears it. */
@@ -976,29 +978,18 @@ export interface TasksMethods {
   request_id: RequestId;
 }; result: Accepted };
   "requests.pending": { params: { [key: string]: unknown }; result: {
-    /** The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn: counts.answer leaves it out. */
+    /** The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn. */
     answer: PendingRequest[];
-    /** Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row. No badge counts it. */
+    /** Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row. */
     comments: PendingRequest[];
-    /** Every badge comes only from here, so the page and the badge cannot disagree: bell and Requests are answer, Tasks is needs_you. */
-    counts: {
-      /** The founder's turn: the rows of answer that are not notes. The bell and the sidebar Requests badge both show this. */
-      answer: number;
-      /** The length of comments. */
-      comments: number;
-      /** Open tasks owned by the founder or waiting on the founder (Task.waiting.on is founder). */
-      needs_you: number;
-      /** Open draft tasks, everyone's. */
-      drafts: number;
-      /** The note rows of answer: unread `@human` comments. The bell's dot, not a number on it. */
-      notes: number;
-    };
   } & ReadCursor };
   "requests.view": { params: {
   decided_limit?: number;
 }; result: {
-    /** What waits on the founder, in display order: requests.pending answer without its notes. Rows that hold work up come first, the longest wait first; then the rest, newest first. */
+    /** What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first. */
     turn: RequestsViewRow[];
+    /** The rows of requests.pending answer about the machine, not a question to the founder (a row whose warning is not a review offer: a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
+    alerts: RequestsViewRow[];
     /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
     later: RequestsViewRow[];
     /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they answered (a dismissal, or Yes or Not now to a step-down offer). */
@@ -1006,9 +997,18 @@ export interface TasksMethods {
     /** Older decisions are left: a larger decided_limit reads them. */
     decided_more: boolean;
     counts: {
-      /** The length of turn: the bell and the sidebar Requests badge, as requests.pending counts.answer. */
+      /** The length of turn: what waits on the founder. The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters. */
       turn: number;
-      /** How many rows are new in turn, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
+      /** turn counted by RequestsViewRow.need, every need present (0 when none), in the order a summary names them. */
+      by: {
+        approval: number;
+        decision: number;
+        question: number;
+        permission: number;
+        proposal: number;
+        review: number;
+      };
+      /** How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
       new: number;
     };
   } };

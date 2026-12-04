@@ -74,14 +74,18 @@ func TestALeaseGateSaysWhatItWaitsFor(t *testing.T) {
 	}
 }
 
-// A task waiting on a lease's gate waits on the gate, not on the founder: neither is the founder's to act on, and the gate is no draft.
+// A task waiting on a lease's gate waits on the gate, not on the founder: neither is the founder's to act on.
 func TestALeaseGateIsNotTheFoundersToAnswer(t *testing.T) {
 	e := testEnv(t)
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(9, 'ship', 'a2', 'p1', 1, 'p1')")
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at, sent_at) VALUES(10, 'T9 waits on a simulator', 'gate', 'a2', 2, 'a2', 2, 2)")
 	run(t, e, "INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(9, 10, 2)")
-	needs, drafts, err := e.needsYouAndDrafts()
-	if err != nil || needs != 0 || drafts != 0 {
-		t.Fatalf("needs %d drafts %d %v", needs, drafts, err)
+	for _, id := range []int64{9, 10} {
+		if task, _ := clockOf(t, e, id); task["waiting"] != nil && task["waiting"].(map[string]any)["on"] == "founder" {
+			t.Errorf("T%d waits on the founder: %v", id, task["waiting"])
+		}
+	}
+	if c := requestsViewOf(t, e, nil)["counts"].(map[string]any); c["turn"] != 0 {
+		t.Fatalf("the founder's turn: %v", c)
 	}
 }

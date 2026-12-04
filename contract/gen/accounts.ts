@@ -350,7 +350,7 @@ export type ExtraUsage = {
   currency: string | null;
 };
 
-/** One day's report, the day in the daemon's zone: tasks finished, spend at list price, the costliest task, and what waits for the founder now. */
+/** One day's report, the day in the daemon's zone: tasks finished, spend at list price and the costliest task. */
 export type DayReport = {
   /** The day, YYYY-MM-DD. */
   day: string;
@@ -365,12 +365,6 @@ export type DayReport = {
     /** Its own calls that day. */
     usd: number;
   } | null;
-  /** What waits for the founder now, as the Requests tab's turn counts it: Readies to approve, and the rest (questions, decisions, allows). */
-  waits: {
-    total: number;
-    approve: number;
-    questions: number;
-  };
 };
 
 /** This week's spend at list price (API-equivalent dollars, not a bill), from Monday 00:00 in the daemon's zone. */

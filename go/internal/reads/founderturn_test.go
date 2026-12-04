@@ -113,7 +113,7 @@ func TestALostMessageIsAWarningUntilItsStateSaysItIsOver(t *testing.T) {
 			r["title"] != "Your message to bob may not have been read: ship it" {
 			t.Fatalf("%s: %v", name, r)
 		}
-		if c := pending(t, e)["counts"].(map[string]any)["answer"]; c != 1 {
+		if c, _ := turnAndNotes(pending(t, e)); c != 1 {
 			t.Fatalf("%s: the count holds the warning: %v", name, c)
 		}
 		run(t, e, over)
@@ -384,8 +384,8 @@ func TestAFounderNoticeStaysUntilItsTaskMovesOrItsAgentIsMended(t *testing.T) {
 		if r == nil || r["task"] != int64(7) || r["ask"] != "T7: amy was told" || r["warning"].(map[string]any)["kind"] != "notice" || r["kind"] != "note" {
 			t.Fatalf("%s: %v", name, r)
 		}
-		if c := pending(t, e)["counts"].(map[string]any); c["answer"] != 0 || c["notes"] != 1 { // bob holds T7: news to the founder, not their turn
-			t.Fatalf("%s: counts %v", name, c)
+		if turn, notes := turnAndNotes(pending(t, e)); turn != 0 || notes != 1 { // bob holds T7: news to the founder, not their turn
+			t.Fatalf("%s: turn %d, notes %d", name, turn, notes)
 		}
 		run(t, e, over)
 		if r := answerRow(t, e, "machine", "notice:T7"); r != nil {
@@ -397,7 +397,7 @@ func TestAFounderNoticeStaysUntilItsTaskMovesOrItsAgentIsMended(t *testing.T) {
 	if err := db.NoteFounderNotice(e.DB, db.FounderNotice{Agent: "bob", Reason: "start_stall", Text: "bob is STALLED", At: 200}); err != nil {
 		t.Fatal(err)
 	}
-	if r := answerRow(t, e, "machine", "notice:bob:start_stall"); r == nil || r["kind"] != "warning" || pending(t, e)["counts"].(map[string]any)["answer"] != 1 {
+	if r := answerRow(t, e, "machine", "notice:bob:start_stall"); r == nil || r["kind"] != "warning" || len(pending(t, e)["answer"].([]map[string]any)) != 1 {
 		t.Fatalf("a stalled agent with no task is the founder's turn: %v", r)
 	}
 	run(t, e, "UPDATE agent_state SET state = 'IDLE' WHERE agent = 'bob'")

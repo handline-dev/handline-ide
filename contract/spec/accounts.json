@@ -1475,7 +1475,7 @@
    },
    "DayReport": {
     "type": "object",
-    "description": "One day's report, the day in the daemon's zone: tasks finished, spend at list price, the costliest task, and what waits for the founder now.",
+    "description": "One day's report, the day in the daemon's zone: tasks finished, spend at list price and the costliest task.",
     "properties": {
      "day": {
       "type": "string",
@@ -1517,35 +1517,13 @@
        }
       ],
       "description": "The task whose own calls cost the most that day; null when no call named a task."
-     },
-     "waits": {
-      "type": "object",
-      "description": "What waits for the founder now, as the Requests tab's turn counts it: Readies to approve, and the rest (questions, decisions, allows).",
-      "properties": {
-       "total": {
-        "type": "integer"
-       },
-       "approve": {
-        "type": "integer"
-       },
-       "questions": {
-        "type": "integer"
-       }
-      },
-      "required": [
-       "total",
-       "approve",
-       "questions"
-      ],
-      "additionalProperties": false
      }
     },
     "required": [
      "day",
      "finished",
      "usd",
-     "costliest",
-     "waits"
+     "costliest"
     ],
     "additionalProperties": false
    },
@@ -2449,7 +2427,7 @@
   },
   {
    "name": "report.day",
-   "summary": "A day's report: tasks finished, spend, the costliest task and what waits for the founder now.",
+   "summary": "A day's report: tasks finished, spend and the costliest task.",
    "paramStructure": "by-name",
    "params": [
     {

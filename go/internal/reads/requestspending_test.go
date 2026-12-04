@@ -78,15 +78,12 @@ func TestRequestsPendingGroupsByTaskAndNeverReadsAQuestionAway(t *testing.T) {
 	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES(20, 10, 'bob', 'p1', 'q @human?', 'queued', 'ask', 1, 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 20)")
 	got := pending(t, e)
-	answer, comments, counts := got["answer"].([]map[string]any), got["comments"].([]map[string]any), got["counts"].(map[string]any)
+	answer, comments := got["answer"].([]map[string]any), got["comments"].([]map[string]any)
 	if taskIDs(got["answer"]) != "[1]" || answer[0]["kind"] != "ask" || answer[0]["unread"] != int64(2) || answer[0]["first_unread"] != int64(1) {
 		t.Fatalf("one row for the task with the question, with its unread comments: %v", answer)
 	}
 	if taskIDs(got["comments"]) != "[2]" || comments[0]["kind"] != "comment" {
 		t.Fatalf("comments on a task the founder answers for, and none on T3 or on T1 (already an answer): %v", comments)
-	}
-	if counts["answer"] != 1 || counts["comments"] != 1 || counts["needs_you"] != 1 || counts["drafts"] != 1 {
-		t.Fatalf("the badges' counts: %v", counts)
 	}
 	deferNav(t, e, `{"comment:1":{"until":"`+stamp(time.Now().Unix()+3600)+`"}}`)
 	if got := pending(t, e); taskIDs(got["answer"]) != "[]" {
@@ -115,7 +112,7 @@ func TestRequestsPendingLeavesOutATaskTheFounderQueuedToThemself(t *testing.T) {
 		"(21, 11, 'bob', 'p1', 'T2 handed to you', 'queued', 'task', 1)")
 	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(1, 20), (2, 21)")
 	got := pending(t, e)
-	if taskIDs(got["answer"]) != "[2]" || got["counts"].(map[string]any)["answer"] != 1 {
+	if taskIDs(got["answer"]) != "[2]" {
 		t.Fatalf("only the agent's handoff is the founder's turn: %v", got["answer"])
 	}
 }
@@ -172,4 +169,16 @@ func TestTasksListServesOpenAndDraftWholeAndClosedByCursorWithBothKinds(t *testi
 	if _, err := e.tasksList(asFounderConn, map[string]any{"state": "closed"}); err == nil {
 		t.Fatal("closed without order closed is refused")
 	}
+}
+
+// turnAndNotes is how many rows of requests.pending's answer are the founder's turn, and how many are notes.
+func turnAndNotes(p map[string]any) (turn, notes int) {
+	for _, r := range p["answer"].([]map[string]any) {
+		if r["kind"] == "note" {
+			notes++
+		} else {
+			turn++
+		}
+	}
+	return turn, notes
 }

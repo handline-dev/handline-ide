@@ -7,7 +7,6 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -107,47 +106,3 @@ func withUnread(task map[string]any, u unread) {
 }
 
 func noUnread(task map[string]any) { withUnread(task, unread{}) }
-
-// needsYouAndDrafts counts the open tasks the founder owns or that wait on them (Task.waiting.on is founder), and the open drafts.
-func (e *Env) needsYouAndDrafts() (needs, drafts int, err error) {
-	b, err := e.loadBoard()
-	if err != nil {
-		return 0, 0, err
-	}
-	open, err := query(e.DB, "SELECT *, "+taskActing+" FROM tasks WHERE "+openTask+" ORDER BY id")
-	if err != nil {
-		return 0, 0, err
-	}
-	var f *taskFacts // read on the first task that needs it, for every open task
-	for _, t := range open {
-		switch st := b.state(t); st {
-		case "draft":
-			drafts++
-		case "queued", "doing":
-			if actingOf(t) == e.person() && e.person() != actor.OwnerKey {
-				if _, asked, err := e.personAsked(t.i("id"), e.person()); err != nil {
-					return 0, 0, err
-				} else if asked {
-					needs++
-				}
-				continue
-			}
-			if e.person() != actor.OwnerKey {
-				continue
-			}
-			if f == nil {
-				if f, err = e.factsOf(open, false); err != nil {
-					return 0, 0, err
-				}
-			}
-			task, err := e.taskOf(t, st, b, f)
-			if err != nil {
-				return 0, 0, err
-			}
-			if w, ok := task["waiting"].(map[string]any); ok && w["on"] == "founder" {
-				needs++
-			}
-		}
-	}
-	return needs, drafts, nil
-}

@@ -91,7 +91,7 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 	if acting, _ := db.Acting(d.db, hers); acting != bob {
 		t.Fatalf("Kim's answer left T%d with %s", hers, acting)
 	}
-	counts := func(as rpc.Caller) map[string]any {
+	comments := func(as rpc.Caller) {
 		t.Helper()
 		got := call(as, "requests.pending", nil)
 		for _, c := range got["comments"].([]map[string]any) {
@@ -99,11 +99,8 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 				t.Fatalf("%s's comments list the founder's T%d", as.Key, mine)
 			}
 		}
-		return got["counts"].(map[string]any)
 	}
-	if n := counts(kim)["needs_you"]; n != 0 {
-		t.Fatalf("Kim's needs_you counts others' tasks: %v", n)
-	}
+	comments(kim)
 	if _, err := d.db.Exec("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(90, ?, ?, '@human pick one?', 1)", mine, bob); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +110,7 @@ func TestEachPersonSeesOnlyTheTurnsThatWaitOnThem(t *testing.T) {
 	if _, err := d.db.Exec("INSERT INTO task_requests(task_id, request_id) VALUES(?, 90)", mine); err != nil {
 		t.Fatal(err)
 	}
-	counts(kim) // the new comment is unread for Kim too, and still not hers
+	comments(kim) // the new comment is unread for Kim too, and still not hers
 	unreadOf := func(as rpc.Caller) any {
 		t.Helper()
 		return call(as, "task.get", map[string]any{"task": num(mine)})["unread"]

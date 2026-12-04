@@ -6,7 +6,7 @@ import (
 )
 
 // A task the founder only holds (a todo of their own, its brief kept settled) asks them nothing: no wait on them, no "you" status, no
-// needs-you count, no founder stretch in its time. Their turn on top, or a decision raised for them, still waits on them.
+// founder stretch in its time. Their turn on top, or a decision raised for them, still waits on them.
 func TestOnlyAQuestionOpenToTheFounderWaitsOnThem(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -25,9 +25,6 @@ func TestOnlyAQuestionOpenToTheFounderWaitsOnThem(t *testing.T) {
 			t.Errorf("T%d: waiting %v, status %v; want founder %v", id, task["waiting"], st, founder)
 		}
 	}
-	if needs, _, err := e.needsYouAndDrafts(); err != nil || needs != 2 {
-		t.Errorf("needs you %d (%v), want 2: the turn and the decision, not the todo", needs, err)
-	}
 	for _, s := range segmentsOf(t, e, 1, 200) {
 		if strings.Contains(s, waitFounder) {
 			t.Errorf("the todo's time has a founder stretch: %s", s)
@@ -38,8 +35,7 @@ func TestOnlyAQuestionOpenToTheFounderWaitsOnThem(t *testing.T) {
 	}
 }
 
-// Another person's turn is not the founder's question; a todo opened before its brief was kept settled still asks no one; a member counts
-// the task an agent asked them on.
+// Another person's turn is not the founder's question; a todo opened before its brief was kept settled still asks no one.
 func TestAQuestionIsOpenOnlyToThePersonItIsFor(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
@@ -59,10 +55,5 @@ func TestAQuestionIsOpenOnlyToThePersonItIsFor(t *testing.T) {
 	}
 	if items, n, err := e.ForYou(); err != nil || n != 0 {
 		t.Errorf("the founder's for-you %v (%d, %v), want none: the old todo asks them nothing", items, n, err)
-	}
-	kim := *e
-	kim.Person = "p2"
-	if needs, _, err := kim.needsYouAndDrafts(); err != nil || needs != 2 {
-		t.Errorf("Kim's needs you %d (%v), want 2: her turn and the task asked of her", needs, err)
 	}
 }

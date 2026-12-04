@@ -18,8 +18,8 @@ test('a read marker counts the comments above it, never moves back, and drops a 
   assert.deepEqual([t.unread, t.first_unread], [2, 1]);
   const before = await s.client.call('requests.pending', {});
   assert.deepEqual(
-    [before.comments.map((r) => [r.task, r.kind, r.unread, r.first_unread]), before.counts.comments, before.counts.needs_you],
-    [[[task, 'comment', 2, 1]], 1, 0], // a todo of the founder's own asks them nothing: no needs-you
+    [before.comments.map((r) => [r.task, r.kind, r.unread, r.first_unread]), before.answer.some((r) => r.task === task)],
+    [[[task, 'comment', 2, 1]], false], // a todo of the founder's own asks them nothing
   );
   await s.client.call('task.seen', { task, upto: 1, request_id: 'r4' });
   assert.deepEqual([(await s.client.call('task.get', { task })).unread, (await s.client.call('task.get', { task })).first_unread], [1, 2]);
@@ -27,7 +27,7 @@ test('a read marker counts the comments above it, never moves back, and drops a 
   assert.equal((await s.client.call('task.get', { task })).unread, 1, 'a lower number changes nothing');
   await s.client.call('task.seen', { task, request_id: 'r6' });
   assert.deepEqual(
-    [(await s.client.call('task.get', { task })).unread, (await s.client.call('requests.pending', {})).counts.comments],
+    [(await s.client.call('task.get', { task })).unread, (await s.client.call('requests.pending', {})).comments.length],
     [0, 0],
   );
   assert.equal((await agent.call('task.get', { task })).unread, 0, 'an agent sees none');
@@ -35,19 +35,13 @@ test('a read marker counts the comments above it, never moves back, and drops a 
   s.client.close();
 });
 
-test('requests.pending holds an answer-needed item until it is answered, and counts drafts', async () => {
+test('requests.pending holds an answer-needed item until it is answered', async () => {
   const s = setup({ client: 'boss' });
   s.daemon.tasks.verbs = true;
   await s.client.start();
   const pending = await s.client.call('requests.pending', {});
   assert.ok(pending.answer.length > 0, 'the fixtures hold a permission ask and a decision');
   assert.ok(pending.answer.every((r) => ['allow', 'decide', 'ask'].includes(r.kind)));
-  assert.equal(pending.counts.answer, pending.answer.length);
-  const draft = (await s.client.call('task.new', { owner: ARCH, title: 'a draft', body: 'b', request_id: 'd1' })).task;
-  await s.client.call('task.draft', { tasks: [draft], request_id: 'd2' });
-  const counts = (await s.client.call('requests.pending', {})).counts;
-  assert.equal((await s.client.call('task.get', { task: draft })).state, 'draft');
-  assert.equal(counts.drafts, (await s.client.call('tasks.list', { state: 'draft' })).items.length);
   s.client.close();
 });
 
@@ -85,17 +79,23 @@ test('requests.pending puts the rows that hold work up first and lists no draft,
     undefined,
   );
   assert.ok(pending.answer.every((r) => Array.isArray(r.holds)));
-  assert.equal(pending.counts.answer, pending.answer.length - pending.counts.notes);
   s.client.close();
 });
 
-test('requests.view answers the turn, the rows put off and the counts in one read, and requests.pending agrees', async () => {
+test('requests.view answers the turn, the alerts, the rows put off and the counts in one read, and requests.pending agrees', async () => {
   const s = setup({ client: 'boss' });
   s.daemon.tasks.verbs = true;
   await s.client.start();
   const pending = await s.client.call('requests.pending', {});
   const view = await s.client.call('requests.view', {});
-  assert.equal(view.counts.turn, pending.counts.answer);
+  const turnOf = (p: typeof pending) => p.answer.filter((r) => r.kind !== 'note' && (!r.warning || r.warning.kind === 'review')).length;
+  assert.equal(view.counts.turn, turnOf(pending));
+  assert.equal(view.counts.turn, view.turn.length);
+  assert.equal(
+    Object.values(view.counts.by).reduce((n, k) => n + k, 0),
+    view.counts.turn,
+  );
+  assert.ok(view.alerts.every((r) => r.need === 'alert') && view.turn.every((r) => r.need !== 'alert'));
   assert.deepEqual([view.later, typeof view.decided_more], [[], 'boolean']);
   const first = view.turn.find((r) => r.source && r.source !== 'proposal' && r.source !== 'prompt' && r.id);
   assert.ok(first, 'the fixtures hold a row that can be put off');
@@ -106,13 +106,13 @@ test('requests.view answers the turn, the rows put off and the counts in one rea
   assert.deepEqual([put.later.map((r) => [r.id, r.later]), put.counts.turn], [[[first.id, { until }]], view.counts.turn - 1]);
   const held = await s.client.call('requests.pending', {});
   assert.deepEqual(
-    [held.counts.answer, held.answer.some((r) => r.source === first.source && r.id === first.id), 'later' in held],
+    [turnOf(held), held.answer.some((r) => r.source === first.source && r.id === first.id), 'later' in held],
     [put.counts.turn, false, false],
   );
   const past = new Date(Date.now() - 1000).toISOString();
   await s.client.call('prefs.set', { changes: { nav: { later: { [key]: { until: past } } } }, request_id: 'l2' });
   const back = await s.client.call('requests.pending', {});
-  assert.deepEqual([back.counts.answer, (await s.client.call('requests.view', {})).later], [pending.counts.answer, []]);
+  assert.deepEqual([turnOf(back), (await s.client.call('requests.view', {})).later], [turnOf(pending), []]);
   await assert.rejects(s.client.call('requests.view', { decided_limit: 0 }));
   s.client.close();
 });

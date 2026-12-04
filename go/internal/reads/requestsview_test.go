@@ -80,9 +80,6 @@ func TestRequestsViewAnswersTheSectionsInOrder(t *testing.T) {
 	if c := v["counts"].(map[string]any); c["turn"] != 4 || c["new"] == nil {
 		t.Fatalf("counts %v", c)
 	}
-	if p := pending(t, e)["counts"].(map[string]any); p["answer"] != v["counts"].(map[string]any)["turn"] {
-		t.Fatalf("the view and requests.pending count the turn alike: %v", p)
-	}
 
 	deferNav(t, e, `{"task:4":{"until":"`+stamp(now+3600)+`"}}`)
 	v = requestsViewOf(t, e, nil)
@@ -162,5 +159,58 @@ func TestRequestsViewSaysWhichRowsAreNew(t *testing.T) {
 	}
 	if got := newOf(requestsViewOf(t, e, nil)); got != "[T1:false T2:false D3:true D5:false D4:false] 1" {
 		t.Fatalf("opened since: %s", got)
+	}
+}
+
+// The count is the turn's rows, the machine's alerts left out to their own list, and each row says what it asks of the founder in one word:
+// a task Ready for their OK is an approval, another turn a decision, an ask in a comment a question, a proposal a proposal.
+func TestTheCountIsTheTurnLessAlertsByWhatEachAsks(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES"+
+		"(1, 'decide', 'bob', 'bob', 10, 'bob', 10), (2, 'ready', 'bob', 'bob', 10, 'bob', 10), (3, 'asks', 'bob', 'bob', 10, 'bob', 10)")
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(5, 2, 'bob', 'Ready: look', 20), (6, 3, 'bob', 'q @human?', 20)")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, comment) VALUES(1, 1, 'p1', 'pick one', 'bob', 30, NULL), "+
+		"(2, 1, 'p1', '', 'bob', 30, 5)")
+	run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES(20, 'bob', ?, ?)", db.ReadyKind, `{"task_id": 2, "land_by": "lander", "comment": 5}`)
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, comment_id, edge_ok) VALUES(20, 10, 'bob', 'p1', 'q @human?', 'queued', 'ask', 6, 1)")
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(3, 20)")
+	putProposal(t, e, "0000000a", proposalFile("0000000a", "proposed", 60, 0, ""))
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, ref, edge_ok) VALUES(21, 1, 'p1', 'bob', 'ship it', 'queued', 'say', 'abc', 1)")
+	noteLost(t, e, db.LostMessagePrefix, 21, "bob", "may not have been read")
+
+	v := requestsViewOf(t, e, nil)
+	needOf := func(rows []map[string]any) map[string]any {
+		out := map[string]any{}
+		for _, r := range rows {
+			out[fmt.Sprint(r["task"], r["source"])] = r["need"]
+		}
+		return out
+	}
+	if got := fmt.Sprint(needOf(v["turn"].([]map[string]any))); got != "map[1task:decision 2task:approval 3comment:question <nil>proposal:proposal]" {
+		t.Fatalf("turn: %s", got)
+	}
+	if got := fmt.Sprint(needOf(v["alerts"].([]map[string]any))); got != "map[<nil>machine:alert]" {
+		t.Fatalf("alerts: %s", got)
+	}
+	c := v["counts"].(map[string]any)
+	if c["turn"] != 4 || fmt.Sprint(c["by"]) != "map[approval:1 decision:1 permission:0 proposal:1 question:1 review:0]" {
+		t.Fatalf("counts %v", c)
+	}
+}
+
+// A notice on a task the founder holds the turn of leaves that turn in the count: the row asks them to decide, whatever else it carries.
+func TestATurnWithANoticeOnItsTaskStaysTheFoundersTurn(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(7, 'the task', 'bob', 'amy', 1, 'amy')")
+	run(t, e, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(7, 1, 'p1', 'pick one', 'bob', 30)")
+	if err := db.NoteFounderNotice(e.DB, db.FounderNotice{Agent: "amy", Task: 7, Reason: "unmoved", Text: "T7: amy was told", At: 200}); err != nil {
+		t.Fatal(err)
+	}
+	v := requestsViewOf(t, e, nil)
+	c := v["counts"].(map[string]any)
+	if c["turn"] != 1 || c["by"].(map[string]any)["decision"] != 1 || len(v["alerts"].([]map[string]any)) != 0 {
+		t.Fatalf("turn %v, alerts %v", c, v["alerts"])
 	}
 }

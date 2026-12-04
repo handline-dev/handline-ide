@@ -2569,6 +2569,19 @@
         "type": "boolean",
         "description": "The founder holds the top turn of the row's open task: only there does giving back pass a turn."
        },
+       "need": {
+        "type": "string",
+        "enum": [
+         "approval",
+         "decision",
+         "question",
+         "permission",
+         "proposal",
+         "review",
+         "alert"
+        ],
+        "description": "What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), review (a review offer), alert (about the machine: only in alerts, or in later when one was put off)."
+       },
        "proposal": {
         "oneOf": [
          {
@@ -2592,6 +2605,7 @@
       "required": [
        "state",
        "my_turn",
+       "need",
        "proposal",
        "new"
       ]
@@ -4500,7 +4514,7 @@
   },
   {
    "name": "requests.pending",
-   "summary": "What waits on the founder to act, in one read, and the counts the bell and the sidebar badges show.",
+   "summary": "What waits on the founder to act, in one read.",
    "paramStructure": "by-name",
    "params": [],
    "result": {
@@ -4515,53 +4529,19 @@
          "items": {
           "$ref": "#/components/schemas/PendingRequest"
          },
-         "description": "The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn: counts.answer leaves it out."
+         "description": "The founder's turn: one row per task with something only they can act on (a turn on it, a comment asking them, a decision), newest first, and an item with no task (a permission request, a proposal, a daemon warning) as its own row. A row leaves when it is resolved (answered, passed, delivered, logged in, its time gone) or put off (NavPrefs.later) and never by being read. A note row (an unread `@human` comment) is listed here too, but is not the founder's turn."
         },
         "comments": {
          "type": "array",
          "items": {
           "$ref": "#/components/schemas/PendingRequest"
          },
-         "description": "Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row. No badge counts it."
-        },
-        "counts": {
-         "type": "object",
-         "properties": {
-          "answer": {
-           "type": "integer",
-           "description": "The founder's turn: the rows of answer that are not notes. The bell and the sidebar Requests badge both show this."
-          },
-          "comments": {
-           "type": "integer",
-           "description": "The length of comments."
-          },
-          "needs_you": {
-           "type": "integer",
-           "description": "Open tasks owned by the founder or waiting on the founder (Task.waiting.on is founder)."
-          },
-          "drafts": {
-           "type": "integer",
-           "description": "Open draft tasks, everyone's."
-          },
-          "notes": {
-           "type": "integer",
-           "description": "The note rows of answer: unread `@human` comments. The bell's dot, not a number on it."
-          }
-         },
-         "required": [
-          "answer",
-          "comments",
-          "needs_you",
-          "drafts",
-          "notes"
-         ],
-         "description": "Every badge comes only from here, so the page and the badge cannot disagree: bell and Requests are answer, Tasks is needs_you."
+         "description": "Not the founder's turn: tasks the founder answers for (its reporter is the founder, or its opener when it has none, or it is the founder's own) with unread comments and no row in answer, newest first. task.seen removes a row."
         }
        },
        "required": [
         "answer",
-        "comments",
-        "counts"
+        "comments"
        ]
       },
       {
@@ -4581,7 +4561,7 @@
   },
   {
    "name": "requests.view",
-   "summary": "The whole Requests tab in one reply: the founder's turn, the rows put off, what they decided, and the counts. The daemon decides every section; the app draws it.",
+   "summary": "The whole Requests tab in one reply: the founder's turn, the machine's alerts, the rows put off, what they decided, and the counts. The daemon decides every section and counts it; every surface shows those counts.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -4606,7 +4586,14 @@
        "items": {
         "$ref": "#/components/schemas/RequestsViewRow"
        },
-       "description": "What waits on the founder, in display order: requests.pending answer without its notes. Rows that hold work up come first, the longest wait first; then the rest, newest first."
+       "description": "What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first."
+      },
+      "alerts": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/RequestsViewRow"
+       },
+       "description": "The rows of requests.pending answer about the machine, not a question to the founder (a row whose warning is not a review offer: a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them."
       },
       "later": {
        "type": "array",
@@ -4631,21 +4618,56 @@
        "properties": {
         "turn": {
          "type": "integer",
-         "description": "The length of turn: the bell and the sidebar Requests badge, as requests.pending counts.answer."
+         "description": "The length of turn: what waits on the founder. The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters."
+        },
+        "by": {
+         "type": "object",
+         "description": "turn counted by RequestsViewRow.need, every need present (0 when none), in the order a summary names them.",
+         "properties": {
+          "approval": {
+           "type": "integer"
+          },
+          "decision": {
+           "type": "integer"
+          },
+          "question": {
+           "type": "integer"
+          },
+          "permission": {
+           "type": "integer"
+          },
+          "proposal": {
+           "type": "integer"
+          },
+          "review": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "approval",
+          "decision",
+          "question",
+          "permission",
+          "proposal",
+          "review"
+         ],
+         "additionalProperties": false
         },
         "new": {
          "type": "integer",
-         "description": "How many rows are new in turn, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot."
+         "description": "How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot."
         }
        },
        "required": [
         "turn",
+        "by",
         "new"
        ]
       }
      },
      "required": [
       "turn",
+      "alerts",
       "later",
       "decided",
       "decided_more",
