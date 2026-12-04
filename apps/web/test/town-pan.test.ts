@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { followOf } from '#src/town/pan.ts';
+import { followOf, leaned } from '#src/town/pan.ts';
+import type { Shape } from '#src/town/zoom.ts';
 import { zoomBy } from '#src/town/officeView.tsx';
 
 describe('followOf', () => {
@@ -10,6 +11,33 @@ describe('followOf', () => {
     expect(followOf({ spot: [300, 200], size: [600, 400], pane: [200, 100], scale: 2 })).toEqual([-500, -350]);
     expect(followOf({ spot: [10, 10], size: [100, 50], pane: [200, 100], scale: 1 })).toEqual([90, 40]);
     expect(followOf({ spot: null, size: [600, 400], pane: [200, 100], scale: 1 })).toEqual([-200, -150]);
+  });
+});
+
+describe('followOf with the room', () => {
+  // The room takes x 100..500 and y 50..350 of a 600 by 400 picture: the lawn round it never shows.
+  const shape: Shape = { top: 50, bottom: 350, side: () => [100, 500] };
+  const at = (spot: [number, number] | null, scale = 1, pane: [number, number] = [200, 100]) =>
+    followOf({ spot, size: [600, 400], pane, scale, shape });
+
+  it('keeps the founder in the middle away from the walls, and the room filling the pane at them', () => {
+    expect(at([300, 200])).toEqual([-200, -150]);
+    // At the door at the front, the room's front edge sits on the pane's bottom, not the lawn below it.
+    expect(at([300, 340])).toEqual([-200, -250]);
+    expect(at([120, 60])).toEqual([-100, -50]);
+    expect(at([300, 200], 2)).toEqual([-500, -350]);
+    expect(at([300, 340], 2)).toEqual([-500, -600]);
+  });
+
+  it('puts a room smaller than the pane in its middle, and the room in the middle before the founder is in it', () => {
+    expect(at([300, 340], 1, [1000, 800])).toEqual([200, 200]);
+    expect(at(null, 1, [1000, 800])).toEqual([200, 200]);
+  });
+
+  it('moves the sides with the lean', () => {
+    const s = leaned(shape, [2, 0.01], 1.5);
+    expect(s.side(100)).toEqual([104.5, 504.5]);
+    expect(s.top).toBe(50);
   });
 });
 

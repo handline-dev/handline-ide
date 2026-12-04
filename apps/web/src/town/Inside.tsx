@@ -17,6 +17,7 @@ import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks } from '#src/town/crowd.ts';
 import { followOf, useFollow, type Lean } from '#src/town/pan.ts';
+import type { Shape } from '#src/town/zoom.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
 import { pickLayout } from '#src/town/LayoutPick.tsx';
 import type { Density } from '#src/town/fit.ts';
@@ -174,7 +175,7 @@ export function Inside({
         <Followed
           pane={pane}
           founder={founder}
-          room={{ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean }}
+          room={{ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean, shape: drawn.shape }}
           size={[pw, ph]}
           scale={scale}
           still={demo}
@@ -258,7 +259,7 @@ function Layer({ drawn, scale, children }: { drawn: { w: number; h: number }; sc
   );
 }
 
-type Room = { w: number; h: number; toPixel: (x: number, y: number, z: number) => [number, number]; lean: Lean };
+type Room = { w: number; h: number; toPixel: (x: number, y: number, z: number) => [number, number]; lean: Lean; shape: Shape };
 
 /** The pane, with the room placed where the founder's walk has it; only this draws again at each step. */
 function Followed(props: {
@@ -283,6 +284,7 @@ function Followed(props: {
     scale,
     lean: room?.lean ?? null,
     aside,
+    shape: room?.shape,
   });
   const { at, d } = props.still
     ? { at: followOf({ spot: props.focus ?? null, size: room ? [room.w, room.h] : [0, 0], pane: size, scale }), d: 0 }
