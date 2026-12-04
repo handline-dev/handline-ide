@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"path"
 	"slices"
@@ -180,14 +181,23 @@ func (k Look) OKFirst() bool { return k.Miss == "" }
 // readyOf is the SQL condition that a Ready event r was made by agent or its temps (madeBy, two ?), running model (?), of work (?).
 const readyOf = madeBy + " AND json_extract(r.payload, '$.model') = ? AND EXISTS (SELECT 1 FROM json_each(r.payload, '$.works') WHERE value = ?)"
 
-// founderSpoke is whether a person commented on task ?1 between its first Ready and the verdict (event ?2), leaving out the comment the
-// verdict was recorded from; read from the comments' comment_add events, so it is ordered with the Ready and the verdict.
-const founderSpoke = "SELECT EXISTS (SELECT 1 FROM events WHERE kind = 'comment_add' AND " + eventTask + " = ?1 AND agent GLOB 'p[0-9]*' AND id < ?2 " +
-	"AND id > (SELECT MIN(id) FROM events WHERE kind = ?3 AND " + eventTask + " = ?1) AND json_extract(payload, '$.comment') NOT IN (" +
-	"SELECT COALESCE(json_extract(payload, '$.evidence'), 0) FROM events WHERE id = ?2 UNION SELECT COALESCE(json_extract(payload, '$.comment'), 0) FROM events WHERE id = ?2))"
+// A look's task and verdict event, in a json_each row of [task, verdict] pairs.
+const (
+	lookTask    = "json_extract(j.value, '$[0]')"
+	lookVerdict = "json_extract(j.value, '$[1]')"
+)
 
-// fixedLater is whether a task serving the founder's comment on task ?1 (task.new request) was opened after event ?2.
-const fixedLater = "SELECT EXISTS (SELECT 1 FROM events WHERE kind = 'task_new' AND id > ?2 AND json_extract(payload, '$." + TaskServes + "') = ?1)"
+// founderSpoke is the verdicts of the looks (?1, [task, verdict] pairs) whose task a person commented on between its first Ready (?2) and
+// the verdict, leaving out the comment the verdict was recorded from; read from the comment_add events, so ordered with Ready and verdict.
+const founderSpoke = "SELECT " + lookVerdict + " FROM json_each(?1) j WHERE EXISTS (SELECT 1 FROM events WHERE kind = 'comment_add' AND " +
+	eventTask + " = " + lookTask + " AND agent GLOB 'p[0-9]*' AND id < " + lookVerdict + " AND id > (SELECT MIN(id) FROM events WHERE kind = ?2 AND " +
+	eventTask + " = " + lookTask + ") AND json_extract(payload, '$.comment') NOT IN (SELECT COALESCE(json_extract(payload, '$.evidence'), 0) " +
+	"FROM events WHERE id = " + lookVerdict + " UNION SELECT COALESCE(json_extract(payload, '$.comment'), 0) FROM events WHERE id = " + lookVerdict + "))"
+
+// lastServing is, for each task of the looks (?1), the last task_new after event ?2 serving the founder's comment on it (task.new
+// request): a look was fixed later when that comes after its verdict. ?2, the first verdict, keeps the scan to the rows that can count.
+const lastServing = "SELECT json_extract(payload, '$." + TaskServes + "'), MAX(id) FROM events WHERE kind = 'task_new' AND id > ?2 AND json_extract(payload, '$." +
+	TaskServes + "') IN (SELECT " + lookTask + " FROM json_each(?1) j) GROUP BY 1"
 
 // TaskServes is the task_new field naming the task whose founder comment the new task serves (task.new request).
 const TaskServes = "serves"
@@ -230,31 +240,80 @@ func ReviewRecord(q Q, agent, model string, l LevelAt) ([]Look, error) {
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
+	var pairs [][2]int64 // the looks OK so far, read as one set
+	first := int64(0)
+	for i, k := range out {
+		if k.Miss == "" {
+			if len(pairs) == 0 {
+				first = verdicts[i]
+			}
+			pairs = append(pairs, [2]int64{k.Task, verdicts[i]})
+		}
+	}
+	if len(pairs) == 0 {
+		return out, nil
+	}
+	b, err := json.Marshal(pairs)
+	if err != nil {
+		return nil, err
+	}
+	spoke, err := int64Set(q, founderSpoke, string(b), ReadyKind)
+	if err != nil {
+		return nil, err
+	}
+	served, err := int64Map(q, lastServing, string(b), first)
+	if err != nil {
+		return nil, err
+	}
 	for i := range out {
 		k := &out[i]
-		if k.Miss != "" {
-			continue
-		}
-		var spoke, fixed bool
-		if err := q.QueryRow(founderSpoke, k.Task, verdicts[i], ReadyKind).Scan(&spoke); err != nil {
-			return nil, err
-		}
-		if spoke {
+		switch {
+		case k.Miss != "":
+		case spoke[verdicts[i]]:
 			k.Miss = MissComment
-			continue
-		}
-		if replaced[i] {
+		case replaced[i]:
 			k.Miss = MissReplaced
-			continue
-		}
-		if err := q.QueryRow(fixedLater, k.Task, verdicts[i]).Scan(&fixed); err != nil {
-			return nil, err
-		}
-		if fixed {
+		case served[k.Task] > verdicts[i]:
 			k.Miss = MissFix
 		}
 	}
 	return out, nil
+}
+
+// int64Set is the one int64 column of query's rows as a set.
+func int64Set(q Q, query string, args ...any) (map[int64]bool, error) {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var v int64
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out[v] = true
+	}
+	return out, rows.Err()
+}
+
+// int64Map is query's rows of two int64 columns as a map of the first to the second.
+func int64Map(q Q, query string, args ...any) (map[int64]int64, error) {
+	rows, err := q.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var k, v int64
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
 }
 
 // StepAfter is how many first-look OKs in a row at a level offer the founder the next level down.
