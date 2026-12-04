@@ -37,6 +37,8 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # the version's tag is made here, so two channels building at once never take the same number
     outputs:
       build: ${{ steps.p.outputs.build }}
       channel: ${{ steps.p.outputs.channel }}
@@ -84,6 +86,14 @@ jobs:
           # The channel's previous release, whose notes this build's add to: the old fixed release before the first of its own.
           prev="$(newest "$channel" | cut -d' ' -f1)"
           [ -n "$prev" ] || ! gh release view "mac-$channel" --repo "$R" >/dev/null 2>&1 || prev="mac-$channel"
+          # Take the version by making its tag at the commit: a tag that exists already (another channel's build took it) moves on to the next.
+          if [ "$build" = true ]; then
+            ref="$(gh api "repos/$R/commits/$ref" -q .sha)"
+            until gh api "repos/$R/git/refs" -f ref="refs/tags/v$version" -f sha="$ref" >/dev/null 2>&1; do
+              gh api "repos/$R/git/ref/tags/v$version" >/dev/null 2>&1 || { echo "could not make the tag v$version"; exit 1; }
+              version="0.1.$(( ${version##*.} + 1 ))"
+            done
+          fi
           { echo "build=$build"; echo "channel=$channel"; echo "ref=$ref"; echo "version=$version"; echo "prev=$prev"; echo "from=$from"; } >> "$GITHUB_OUTPUT"
   app:
     needs: plan
@@ -173,7 +183,7 @@ jobs:
 
           Commit: $(git rev-parse HEAD)"
           gh release create "$tag" Handline-*-mac.zip Handline-*.dmg Handline-*.blockmap release-notes.json ./*-mac.yml \
-            --repo "$R" --target "$(git rev-parse HEAD)" --title "$title" --notes "$notes" "${kind[@]}"
+            --repo "$R" --verify-tag --title "$title" --notes "$notes" "${kind[@]}"
           [ -n "$keep" ] || exit 0
           label=" ${title##* }"
           gh release list --repo "$R" --limit 500 --json tagName,name -q '.[]|[.tagName,.name]|@tsv' |
