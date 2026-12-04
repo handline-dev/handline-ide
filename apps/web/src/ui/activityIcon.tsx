@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 /** Every mark's circle is the same size, so the rows line up whichever state they show. */
 const SIZE = 14;
 
-const LABEL: Record<Activity, string> = {
+export const LABEL: Record<Activity, string> = {
   working: 'Working',
   waking: 'Starting',
   asleep: 'Asleep',

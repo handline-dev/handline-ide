@@ -91,9 +91,5 @@
     "Removed agents, moved worktrees, or Claude used outside Handline."
   ],
   "apps/web/src/viewer/VideoPlayer.tsx": ["The video did not load."],
-  "apps/web/src/workspace/WorkspacePage.tsx": [
-    "Nothing waits on you here.",
-    "an arrow: waits on · a dot: said something to you, unread",
-    "This workspace is gone."
-  ]
+  "apps/web/src/workspace/WorkspacePage.tsx": ["Nothing waits on you here.", "This workspace is gone."]
 }

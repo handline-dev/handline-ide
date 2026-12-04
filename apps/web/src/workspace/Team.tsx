@@ -1,0 +1,55 @@
+// The workspace's team: a face per agent with its state and the task it works on; those not at work are dimmed.
+import { useNameOf } from '@handline/app-data';
+import type { AgentView as Agent } from '@handline/client';
+import { Crown } from 'lucide-react';
+import { activityOf } from '#src/layout/agentList.ts';
+import { chatOf } from '#src/layout/kinds.tsx';
+import { useOpenable } from '#src/layout/openable.tsx';
+import { ActivityIcon, LABEL } from '#src/ui/activityIcon.tsx';
+import { useFigureRow } from '#src/ui/Face.tsx';
+import { Face as Figure } from '#src/town/face.tsx';
+
+function Head({ who, size, dim }: { who: string; size: number; dim: boolean }) {
+  const row = useFigureRow()(who);
+  return (
+    <span
+      className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-hover ${dim ? 'opacity-50 grayscale' : ''}`}
+      style={{ width: size, height: size }}
+    >
+      {row !== undefined && <Figure row={row} size={size} whole />}
+    </span>
+  );
+}
+
+function Card({ a, lead }: { a: Agent; lead: boolean }) {
+  const nameOf = useNameOf();
+  const open = useOpenable(chatOf(a.key));
+  const act = activityOf(a);
+  const on = act === 'working' || act === 'waking' || act === 'you' || act === 'error';
+  return (
+    <button type="button" {...open} className="flex min-w-0 items-center gap-3 text-left outline-none focus-visible:underline">
+      <Head who={a.key} size={48} dim={!on} />
+      <span className="flex min-w-0 flex-col gap-0.5 text-sm">
+        <span className="flex items-center gap-1 truncate">
+          {lead && <Crown size={12} className="shrink-0 text-warning" aria-label="Lead" />}
+          <span className="truncate">{nameOf(a.key)}</span>
+        </span>
+        <span className="flex items-center gap-1 text-xs text-muted">
+          <ActivityIcon act={act} />
+          {LABEL[act]}
+        </span>
+        <span className={`truncate text-xs ${a.task ? 'text-fg' : 'text-muted'}`}>{a.task ? a.task.title : 'No task'}</span>
+      </span>
+    </button>
+  );
+}
+
+export function Team({ agents, lead }: { agents: readonly Agent[]; lead?: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-4">
+      {agents.map((a) => (
+        <Card key={a.key} a={a} lead={a.key === lead} />
+      ))}
+    </div>
+  );
+}
