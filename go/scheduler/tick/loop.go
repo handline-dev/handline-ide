@@ -16,7 +16,8 @@ type Loop struct {
 	Why func() string
 	// Signalled reports whether Stop was a real signal, which wins over a restart still being decided.
 	Signalled func() bool
-	// Housekeeping runs after each tick (fd check, log rotation); one that fails is logged and does not stop the daemon.
+	// Housekeeping runs after each tick (fd check, log rotation), but not after one a stop came during; one that fails is logged and does
+	// not stop the daemon.
 	Housekeeping []NamedSweep
 	// MaxTicks counts this process's own ticks, 0 for no limit: a restart starts the count over.
 	MaxTicks int
@@ -64,7 +65,13 @@ func (l *Loop) Run() (restart bool) {
 			l.Log(fmt.Sprintf("tick failed: %v", err))
 		}
 		ticks++
+		if l.stopped() { // housekeeping can wait for the next start: the orphan scan alone takes seconds on a loaded machine
+			break
+		}
 		for _, h := range l.Housekeeping {
+			if l.stopped() {
+				break
+			}
 			if err := h.Run(l.Tick.Q, l.Tick.Now()); err != nil {
 				l.Log(fmt.Sprintf("%s failed: %v", h.Name, err))
 			}
