@@ -46,7 +46,7 @@ function makeTray(draws: boolean): Tray {
   return tray;
 }
 
-/** The menu-bar icon. The plain one is a template image (trayTemplate@2x.png is picked up on a Retina screen), so macOS tints it for a light or a dark bar; one with a dot has a colour of its own, so it is drawn for the bar's brightness. */
+/** The menu-bar icon. The plain one is a template image (its 2x file is picked up on a Retina screen), so macOS tints it for a light or a dark bar; one with a mark has a colour of its own, so it is drawn for the bar's brightness. */
 function trayImage(kind: TrayIcon): Electron.NativeImage {
   const dir = path.join(import.meta.dirname, '../assets');
   if (kind === 'plain') {

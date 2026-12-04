@@ -24,10 +24,10 @@ export interface TrayActions {
   copy(text: string): void;
 }
 
-/** What the menu-bar icon shows: nothing extra, a red dot (items wait on the person), a blue dot (an update is ready) or the yellow icon (trouble). */
+/** What the menu-bar icon shows: nothing extra, a red dot (items wait on the person), a blue up-arrow badge (an update is ready) or the yellow icon (trouble). */
 export type TrayIcon = 'plain' | 'turn' | 'update' | 'trouble';
 
-/** The update flow as the tray reads it: a ready update is a blue dot and a Restart to update item, a failed one trouble. */
+/** The update flow as the tray reads it: a ready update is a blue up-arrow badge and a Restart to update item, a failed one trouble. */
 export interface TrayUpdate {
   phase: UpdatePhase;
   restart(): void;
