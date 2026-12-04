@@ -1,40 +1,49 @@
-// The bubble over a person when its work changes on screen (Marks.tsx draws it), for a few seconds; nothing on first show, and one
-// whose work changes all the time pops again only after a quiet while. Plain sums (`popped`, `showing`); the store lives outside React.
+// The bubble over a person while it speaks (Marks.tsx draws it): what it says, as it says it, for a few seconds. Speech is its message
+// to anyone (an hl say) and its reply in a chat, each once, read off the chat feed. Plain sums (`saidOf`, `spoken`, `showing`); the store
+// lives outside React.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { Person } from '#src/town/model.ts';
+import { useFeed } from '@handline/app-data';
+import { useStore } from '@handline/app-react';
+import type { ChatMessage, TranscriptItem } from '@handline/client';
 import { cutTo } from '#src/town/marks.ts';
 
 /** How long a bubble shows. */
-export const POP_MS = 4000;
-/** From one bubble of a person to its next, at least. */
-export const QUIET_MS = 12_000;
+export const POP_MS = 6000;
 /** A bubble's text at its longest, in letters. */
-export const POP_LETTERS = 40;
+export const POP_LETTERS = 48;
+/** How long ago something may have been said and still pop: a message seen again in its next state, long after, does not. */
+const FRESH_MS = 30_000;
+/** How many said things are remembered, so one sent again (a message's next state, or in a second chat) pops once. */
+const KEPT = 500;
 
 /** A bubble over `key` saying `text`, begun at `at` (ms). */
 export type Pop = { key: string; text: string; at: number };
-/** What an office last saw: its people (null before the first look) and the bubbles begun not long ago, shown or only kept so their
- *  person stays quiet. */
-export type Popped = { people: readonly Person[] | null; pops: readonly Pop[] };
+/** Something said: by `key`, at `at` (ms), `id` the same however often it arrives. */
+export type Said = { id: string; key: string; text: string; at: number };
 
-/** Whose work is new between two looks at the same office, with the new work: there both times, doing something now, and not what it
- *  did before. One who came in since, or stopped, is not news. */
-export function changedWork(was: readonly Person[], now: readonly Person[]): { key: string; text: string }[] {
-  const before = new Map(was.map((p) => [p.key, p.doing?.trim() || null]));
-  return now.flatMap((p) => {
-    const text = p.doing?.trim();
-    return text && before.has(p.key) && before.get(p.key) !== text ? [{ key: p.key, text }] : [];
-  });
+/** What a chat event says, if it is speech: a message's sender and words, or an agent's reply in its chat. */
+export function saidOf(e: { type: string; agent?: string | null; data?: unknown }): Said | null {
+  if (e.type === 'chat.message') {
+    const m = e.data as ChatMessage;
+    return { id: `m${m.id}`, key: m.from, text: m.body, at: Date.parse(m.at) };
+  }
+  if (e.type !== 'chat.transcript' || !e.agent) return null;
+  const item = e.data as TranscriptItem;
+  return item.kind === 'reply' && item.text ? { id: `r${item.id}`, key: e.agent, text: item.text, at: Date.parse(item.at) } : null;
 }
 
-/** The office after a look at `people` at `at`: a bubble begins for each whose work changed, unless its last one began under QUIET_MS
- *  ago; bubbles older than that are forgotten. The first look pops nothing. */
-export function popped(was: Popped, people: readonly Person[], at: number): Popped {
-  const kept = was.pops.filter((p) => at - p.at < QUIET_MS);
-  const fresh = (was.people ? changedWork(was.people, people) : [])
-    .filter((c) => !kept.some((p) => p.key === c.key))
-    .map((c) => ({ key: c.key, text: cutTo(c.text, POP_LETTERS), at }));
-  return { people, pops: fresh.length || kept.length !== was.pops.length ? [...kept, ...fresh] : was.pops };
+/** Words as a bubble says them: the first line with words, mentions as @name, no Markdown marks, cut short. */
+export function spoken(text: string): string {
+  const line =
+    text
+      .split('\n')
+      .map((l) => l.trim())
+      .find(Boolean) ?? '';
+  const plain = line
+    .replace(/<@([^>]+)>/g, '@$1')
+    .replace(/^(#+|[-*>]|\d+\.)\s+/, '')
+    .replace(/[*_`]/g, '');
+  return cutTo(plain, POP_LETTERS);
 }
 
 /** The bubbles on screen at `at`: those begun under POP_MS ago. */
@@ -43,44 +52,63 @@ export const showing = (pops: readonly Pop[], at: number): Pop[] => pops.filter(
 export type Pops = {
   get: () => readonly Pop[];
   subscribe: (l: () => void) => () => void;
-  /** Looks at the office's people now; null when the office goes away. */
-  see: (people: readonly Person[] | null) => void;
+  /** Something was said: its bubble shows, in place of its speaker's last. */
+  say: (said: Said) => void;
+  /** The office goes away: every bubble with it. */
+  stop: () => void;
 };
 
 /** An office's bubbles, kept as time passes: each goes when its time is up. */
 export function popsOf(clock: () => number = Date.now): Pops {
   const all = new Set<() => void>();
-  let state: Popped = { people: null, pops: [] };
-  let shown: readonly Pop[] = [];
+  const seen = new Set<string>();
+  let pops: readonly Pop[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   const look = () => {
     clearTimeout(timer);
     const at = clock();
-    const now = showing(state.pops, at);
-    if (now.length !== shown.length || now.some((p, i) => p !== shown[i])) {
-      shown = now;
-      all.forEach((l) => l());
-    }
+    const now = showing(pops, at);
+    if (now.length !== pops.length || now.some((p, i) => p !== pops[i])) pops = now;
+    all.forEach((l) => l());
     if (now.length) timer = setTimeout(look, Math.min(...now.map((p) => p.at + POP_MS)) - at);
   };
-  const see = (people: readonly Person[] | null) => {
-    state = people ? popped(state, people, clock()) : { people: null, pops: [] };
-    look();
-  };
   return {
-    get: () => shown,
+    get: () => pops,
     subscribe: (l) => {
       all.add(l);
       return () => void all.delete(l);
     },
-    see,
+    say: ({ id, key, text, at }) => {
+      const words = spoken(text);
+      if (seen.has(id) || !words || !(clock() - at < FRESH_MS)) return;
+      seen.add(id);
+      if (seen.size > KEPT) seen.delete(seen.values().next().value!);
+      pops = [...pops.filter((p) => p.key !== key), { key, text: words, at: clock() }];
+      look();
+    },
+    stop: () => {
+      clearTimeout(timer);
+      pops = [];
+      seen.clear();
+      all.forEach((l) => l());
+    },
   };
 }
 
-/** The bubbles to draw over `people` now, as their work changes while this is on screen. */
-export function usePops(people: readonly Person[]): readonly Pop[] {
+/** The bubbles to draw now: what each agent says while this is on screen. */
+export function usePops(): readonly Pop[] {
+  const { client } = useStore();
   const [pops] = useState(() => popsOf());
-  useEffect(() => pops.see(people), [pops, people]);
-  useEffect(() => () => pops.see(null), [pops]);
+  useFeed('chat');
+  useEffect(() => {
+    const off = client.onEvent((e) => {
+      const said = saidOf(e);
+      if (said) pops.say(said);
+    });
+    return () => {
+      off();
+      pops.stop();
+    };
+  }, [client, pops]);
   return useSyncExternalStore(pops.subscribe, pops.get);
 }

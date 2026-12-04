@@ -1,5 +1,5 @@
 // What an office shows over its people (marks.ts, pops.ts decide): an hourglass on hold, a red warning on a fault, a task's steps as a
-// bar, and a bubble that pops on new work. Vector in picture pixels, so it stays crisp at any size; takes no click; none while walking.
+// bar, and a speech bubble while one speaks. Vector in picture pixels, so it stays crisp at any size; takes no click; none while walking.
 import { useTasks } from '@handline/app-data';
 import { useMovers, type Crowd } from '#src/town/crowd.ts';
 import { markOf, papersTip, queueOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';
@@ -75,19 +75,26 @@ function Steps({ steps, x, y }: { steps: { text: string; part: number }; x: numb
 
 const POP_CSS = '@keyframes town-pop{0%{opacity:0;translate:0 1.5px}5%{opacity:1;translate:0 0}85%{opacity:1}100%{opacity:0}}';
 
-/** A thought bubble saying `pop.text` over the head at `head`, kept inside a picture `w` wide; it fades as its time ends. */
-function Thought({ pop, head, w, scale }: { pop: Pop; head: At; w: number; scale: number }) {
+/** A speech bubble saying `pop.text` over the head at `head`, its tail to the head, kept inside a picture `w` wide; it fades as its
+ *  time ends. */
+function Speech({ pop, head, w, scale }: { pop: Pop; head: At; w: number; scale: number }) {
   // Drawn late (after a cheer, or once its person sits), it fades on time.
   const skip = useElapsed(pop.at);
   const size = Math.min(10 / scale, 6);
   const [bw, bh] = [widthOf(pop.text, size, 600) + size * 1.2, size * 1.7];
   const x = Math.min(Math.max(head.x - bw / 2, 2), Math.max(2, w - bw - 2));
-  const y = Math.max(1, head.y - 8 - bh);
+  const y = Math.max(1, head.y - 6 - bh);
+  const tail = Math.min(Math.max(head.x, x + bh / 2 + 1), x + bw - bh / 2 - 1);
   return (
     <g className="pointer-events-none" style={{ animation: `town-pop ${POP_MS}ms ease-out ${-skip}ms forwards` }}>
-      <circle cx={head.x + 0.5} cy={head.y - 2.6} r={0.9} fill={NAME_HALO} stroke={NAME_INK} strokeWidth={0.6} />
-      <circle cx={head.x + 1.4} cy={head.y - 5.6} r={1.5} fill={NAME_HALO} stroke={NAME_INK} strokeWidth={0.7} />
       <rect x={x} y={y} width={bw} height={bh} rx={bh / 2} fill={NAME_HALO} stroke={NAME_INK} strokeWidth={0.8} />
+      <path
+        d={`M${tail - 1.6} ${y + bh - 0.5} L${tail} ${head.y - 1.5} L${tail + 1.6} ${y + bh - 0.5}`}
+        fill={NAME_HALO}
+        stroke={NAME_INK}
+        strokeWidth={0.8}
+        strokeLinejoin="round"
+      />
       <text x={x + bw / 2} y={y + bh / 2 + size * 0.35} textAnchor="middle" fontSize={size} fontWeight={600} fill={NAME_INK}>
         {pop.text}
       </text>
@@ -96,7 +103,7 @@ function Thought({ pop, head, w, scale }: { pop: Pop; head: At; w: number; scale
 }
 
 /** Over the people of an office, once they sit: the mark of each one on hold or stopped, the steps of the task of each one at
- *  work, a thought bubble where work just changed (in place of the steps while it shows), and a cheer over each one that just finished
+ *  work, a speech bubble while it speaks (in place of the steps while it shows), and a cheer over each one that just finished
  *  a task (in place of everything else). `people` is the newest. */
 export function Marks({
   drawn,
@@ -112,7 +119,7 @@ export function Marks({
   cheers: Cheering;
 }) {
   const movers = useMovers(crowd);
-  const pops = usePops(people);
+  const pops = usePops();
   const byKey = new Map(people.map((p) => [p.key, p]));
   const seated = drawn.cast.heads.filter((h) => !movers.has(h.key));
   return (
@@ -130,7 +137,7 @@ export function Marks({
       })}
       {pops.map((pop) => {
         const head = !cheers.has(pop.key) && seated.find((h) => h.key === pop.key);
-        return head && <Thought key={`${pop.key}:${pop.at}`} pop={pop} head={head} w={drawn.w} scale={scale} />;
+        return head && <Speech key={`${pop.key}:${pop.at}`} pop={pop} head={head} w={drawn.w} scale={scale} />;
       })}
     </>
   );

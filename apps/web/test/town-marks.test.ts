@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
 import { cutTo, kindOf, loadOf, markOf, papersTip, queueOf, stepsOf, tipOf, waitingOf } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
-import { changedWork, POP_LETTERS, POP_MS, popped, popsOf, QUIET_MS, showing, type Popped } from '#src/town/pops.ts';
+import { POP_LETTERS, POP_MS, popsOf, saidOf, spoken } from '#src/town/pops.ts';
 
 const person = ({
   key,
@@ -54,7 +54,7 @@ describe('a text cut short', () => {
 
   it('counts letters for a bubble, the ellipsis among them', () => {
     expect(cutTo('  Run the tests  ', 40)).toBe('Run the tests');
-    const long = cutTo('Read the import logs of the last three nightly runs', POP_LETTERS);
+    const long = cutTo('Read the import logs of the last three nightly runs', 40);
     // The space before the cut goes, so the ellipsis follows a letter.
     expect(long).toBe('Read the import logs of the last three…');
     expect([...cutTo('abcdefghij', 5)]).toHaveLength(5);
@@ -136,127 +136,72 @@ describe('the papers on a desk', () => {
   });
 });
 
-describe('work that changes', () => {
-  it('is news only for one there both times whose work is now something else', () => {
-    const was = [
-      person({ key: 'a', activity: 'working', doing: 'One' }),
-      person({ key: 'b', activity: 'working', doing: 'Same' }),
-      person({ key: 'c', activity: 'working', doing: 'Old' }),
-      person({ key: 'd', activity: 'resting' }),
-    ];
-    const now = [
-      person({ key: 'a', activity: 'working', doing: 'Two' }),
-      person({ key: 'b', activity: 'working', doing: 'Same' }),
-      person({ key: 'c', activity: 'resting' }),
-      person({ key: 'd', activity: 'working', doing: 'New' }),
-    ];
-    expect(changedWork(was, [...now, person({ key: 'e', activity: 'working', doing: 'Came in' })])).toEqual([
-      { key: 'a', text: 'Two' },
-      { key: 'd', text: 'New' },
-    ]);
-    expect(changedWork(was, was)).toEqual([]);
+describe('what an agent says', () => {
+  const message = (id: number, from: string, body: string) => ({
+    type: 'chat.message',
+    agent: 'x',
+    data: { id, from, body, at: '2026-12-04T10:00:00Z' },
   });
 
-  const first: Popped = { people: null, pops: [] };
-
-  it('pops nothing when the office is first shown', () => {
-    const seen = popped(first, [person({ key: 'a', activity: 'working', doing: 'One' })], 1000);
-    expect(seen.pops).toEqual([]);
-    expect(seen.people).toHaveLength(1);
+  it('is its message to anyone, or its reply in a chat; nothing else in the chat is', () => {
+    expect(saidOf(message(7, 'ui', 'Done.'))).toEqual({ id: 'm7', key: 'ui', text: 'Done.', at: Date.parse('2026-12-04T10:00:00Z') });
+    const item = (kind: string) => ({ type: 'chat.transcript', agent: 'ui', data: { id: 3, kind, text: 'x', at: '2026-12-04T10:00:00Z' } });
+    expect(saidOf(item('reply'))?.id).toBe('r3');
+    expect(saidOf(item('tool'))).toBeNull();
+    expect(saidOf({ type: 'chat.working', agent: 'ui', data: {} })).toBeNull();
   });
 
-  it('pops the new work, cut short, and shows it for four seconds', () => {
-    const seen = popped(first, [person({ key: 'a', activity: 'working', doing: 'One' })], 1000);
-    const long = 'Read the import logs of the last three nightly runs';
-    const next = popped(seen, [person({ key: 'a', activity: 'working', doing: long })], 2000);
-    expect(next.pops).toEqual([{ key: 'a', text: 'Read the import logs of the last three…', at: 2000 }]);
-    expect(showing(next.pops, 2000 + POP_MS - 1)).toHaveLength(1);
-    expect(showing(next.pops, 2000 + POP_MS)).toEqual([]);
-  });
-
-  it('keeps one whose work changes all the time quiet between bubbles, and forgets old ones', () => {
-    let seen = popped(
-      first,
-      [person({ key: 'a', activity: 'working', doing: 'One' }), person({ key: 'b', activity: 'working', doing: 'B1' })],
-      0,
-    );
-    seen = popped(
-      seen,
-      [person({ key: 'a', activity: 'working', doing: 'Two' }), person({ key: 'b', activity: 'working', doing: 'B1' })],
-      1000,
-    );
-    // a changes again five seconds on: still quiet. b's first change pops.
-    seen = popped(
-      seen,
-      [person({ key: 'a', activity: 'working', doing: 'Three' }), person({ key: 'b', activity: 'working', doing: 'B2' })],
-      6000,
-    );
-    expect(seen.pops.map((p) => [p.key, p.text, p.at])).toEqual([
-      ['a', 'Two', 1000],
-      ['b', 'B2', 6000],
-    ]);
-    // Once the quiet is over a's next change pops, and its old bubble is gone.
-    seen = popped(
-      seen,
-      [person({ key: 'a', activity: 'working', doing: 'Four' }), person({ key: 'b', activity: 'working', doing: 'B2' })],
-      1000 + QUIET_MS,
-    );
-    expect(seen.pops.map((p) => [p.key, p.text])).toEqual([
-      ['b', 'B2'],
-      ['a', 'Four'],
-    ]);
-  });
-
-  it('keeps the same list when a look changes nothing', () => {
-    const seen = popped(
-      popped(first, [person({ key: 'a', activity: 'working', doing: 'One' })], 0),
-      [person({ key: 'a', activity: 'working', doing: 'Two' })],
-      10,
-    );
-    expect(popped(seen, [person({ key: 'a', activity: 'working', doing: 'Two' })], 20).pops).toBe(seen.pops);
+  it('reads as plain words: the first line, mentions as names, no marks, cut short', () => {
+    expect(spoken('\n  **Done**: `T5` for <@lead>\nmore')).toBe('Done: T5 for @lead');
+    expect(spoken('- one item')).toBe('one item');
+    expect(spoken('x'.repeat(80))).toHaveLength(POP_LETTERS);
   });
 });
 
 describe("an office's bubbles as time passes", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
+  const said = (id: string, key: string, text: string) => ({ id, key, text, at: 0 });
 
-  it('shows a bubble on a change, tells whoever follows, and takes it away after four seconds', () => {
+  it('shows what is said, once however often it arrives, and takes it away after its time', () => {
     let at = 0;
     const pops = popsOf(() => at);
     const told = vi.fn();
     pops.subscribe(told);
-    pops.see([person({ key: 'a', activity: 'working', doing: 'One' })]);
-    expect(pops.get()).toEqual([]);
-    expect(told).not.toHaveBeenCalled();
-
-    at = 500;
-    pops.see([person({ key: 'a', activity: 'working', doing: 'Two' })]);
-    expect(pops.get()).toEqual([{ key: 'a', text: 'Two', at: 500 }]);
+    pops.say(said('m1', 'a', 'Hello'));
+    expect(pops.get()).toEqual([{ key: 'a', text: 'Hello', at: 0 }]);
     expect(told).toHaveBeenCalledTimes(1);
-    // A look that changes nothing keeps the same list: nothing is drawn again.
-    const shown = pops.get();
-    pops.see([person({ key: 'a', activity: 'working', doing: 'Two' })]);
-    expect(pops.get()).toBe(shown);
+    at = 100;
+    pops.say(said('m1', 'a', 'Hello'));
+    expect(pops.get()).toHaveLength(1);
     expect(told).toHaveBeenCalledTimes(1);
-
-    at = 500 + POP_MS;
+    at = POP_MS;
     vi.advanceTimersByTime(POP_MS);
     expect(pops.get()).toEqual([]);
     expect(told).toHaveBeenCalledTimes(2);
   });
 
-  it('forgets everything when the office goes away, so coming back pops nothing', () => {
-    let at = 0;
+  it("puts one's newest words in place of its last, and pops nothing said long ago or with no words", () => {
+    let at = 1000;
     const pops = popsOf(() => at);
-    pops.see([person({ key: 'a', activity: 'working', doing: 'One' })]);
-    at = 100;
-    pops.see([person({ key: 'a', activity: 'working', doing: 'Two' })]);
-    expect(pops.get()).toHaveLength(1);
-    pops.see(null);
+    pops.say({ ...said('m1', 'a', 'One'), at: 1000 });
+    pops.say({ ...said('m2', 'b', 'B'), at: 1000 });
+    at = 2000;
+    pops.say({ ...said('m3', 'a', 'Two'), at: 2000 });
+    expect(pops.get().map((p) => [p.key, p.text])).toEqual([
+      ['b', 'B'],
+      ['a', 'Two'],
+    ]);
+    pops.say({ ...said('m4', 'c', 'Old'), at: 2000 - 60_000 });
+    pops.say({ ...said('m5', 'c', '  \n '), at: 2000 });
+    expect(pops.get().map((p) => p.key)).toEqual(['b', 'a']);
+  });
+
+  it('forgets everything when the office goes away', () => {
+    const pops = popsOf(() => 0);
+    pops.say(said('m1', 'a', 'Hello'));
+    pops.stop();
     expect(pops.get()).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
-    pops.see([person({ key: 'a', activity: 'working', doing: 'Three' })]);
-    expect(pops.get()).toEqual([]);
   });
 });

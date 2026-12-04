@@ -119,6 +119,27 @@ const LEAD_QUEUE = [
   'Tag the release candidate',
 ];
 
+/** What some of billing say, to each other and to the founder, in turn, so an office shows people speaking. */
+const TALK: [string, string, string][] = [
+  ['billing', 'billing.web', 'Take the invoice page next, please.'],
+  ['billing.web', 'billing', 'On it: the invoice page by noon.'],
+  ['billing', 'human', 'The refund flow is ready for your look.'],
+  ['billing.web', 'billing.api', 'Is the totals endpoint rounding per line?'],
+];
+/** A line every this many ticks, the list this many times round: a while, never for ever, so a test that settles the script ends. */
+const TALK_EVERY = 6;
+const TALK_ROUNDS = 20;
+
+/** The talk, step by step on `name`'s script. */
+function talk(d: FakeDaemon, name: string) {
+  const queue = d.sessions.get(name)!.queue;
+  for (let r = 0; r < TALK_ROUNDS; r++)
+    for (const [from, to, body] of TALK) {
+      for (let k = 1; k < TALK_EVERY; k++) queue.push(() => undefined);
+      queue.push(() => void d.chat.say(from, to, body));
+    }
+}
+
 export const TOWN_SEEDS: Record<string, Seed> = {
   town: (d) => {
     const base = AGENTS.find((a) => a.name === 'handline.auditor')!;
@@ -156,5 +177,6 @@ export const TOWN_SEEDS: Record<string, Seed> = {
       d.structure(name);
       if (state === 'running') d.chat.setTurn(name, { running: true });
     });
+    talk(d, 'billing');
   },
 };

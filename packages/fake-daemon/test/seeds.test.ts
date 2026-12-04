@@ -149,3 +149,18 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   assert.deepEqual([merged.to, merged.review?.ok, merged.review?.ready], ['handline.architect', true, false]); // local-ref-ok
   client.close();
 });
+
+test('the town has billing speak in turn, a line every few ticks, and the script still ends', () => {
+  const d = new FakeDaemon();
+  applySeeds(d, 'town');
+  for (let i = 0; i < 12; i++) d.tick();
+  const said = d.chat.drawn().filter((m) => m.from.startsWith('billing'));
+  assert.deepEqual(
+    said.map((m) => [m.from, m.to]),
+    [
+      ['billing', 'billing.web'],
+      ['billing.web', 'billing'],
+    ],
+  );
+  d.settle();
+});

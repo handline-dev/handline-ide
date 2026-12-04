@@ -147,6 +147,12 @@ export class ChatStore {
       this.thread(agent).items.find((i) => i.id === id)!,
     );
   }
+  /** What the agent says to another agent or a person (an hl say), drawn in its chat. */
+  say(agent: string, to: string, body: string): number {
+    const id = this.seed(agent, { body, from: agent, to, at: this.now() });
+    this.tell(this.find(id));
+    return id;
+  }
   /** A question from the agent to the person, waiting for the person. */
   ask(agent: string, body: string, person: string): number {
     const at = this.now();
