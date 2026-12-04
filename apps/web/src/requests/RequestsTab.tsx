@@ -3,116 +3,28 @@ import { useSize } from '#src/ui/useSize.ts';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
 // finished are in Tasks (My requests). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Children, isValidElement, useContext, useEffect, useRef, type ReactNode } from 'react';
-import { spring } from '#src/motion.ts';
-import type { PendingRequest, RequestsDecision } from '@handline/client';
+import { useContext, useEffect, useRef } from 'react';
+import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { ReviewOfferView } from '#src/requests/ReviewOfferView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
-import { Button } from '#src/ui/Button.tsx';
-import { useNameOf } from '@handline/app-data';
-import {
-  isPainted,
-  laterWords,
-  pickAllState,
-  pickGroup,
-  requestClick,
-  turnKey,
-  turnRow,
-  type Picked,
-  type RowAim,
-} from '@handline/app-core';
+import { isPainted, laterWords, requestClick, turnKey, turnRow, type RowAim } from '@handline/app-core';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
 import { isAlert } from '#src/requests/warnings.ts';
-import { showMoreDecided, type useRequests } from '#src/requests/data.ts';
+import type { useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { PaneFocused } from '#src/layout/openTab.tsx';
 import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/shared.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
-import { DecidedLine, DecidedProposal } from '#src/requests/DecidedRows.tsx';
+import type { DecidedWarning } from '#src/requests/DecidedRows.tsx';
+import { Decided } from '#src/requests/Decided.tsx';
+import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
-
-/** A section's rows: one that comes or goes opens or closes its height, and the rest move to their new places (a row whose time
- *  changed moves to its new place in the order). */
-function Rows({ children }: { children?: ReactNode }) {
-  return (
-    <div className="flex flex-col">
-      <AnimatePresence initial={false}>
-        {Children.map(children, (c) =>
-          isValidElement(c) ? (
-            <motion.div
-              key={c.key}
-              layout="position"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={spring}
-              className="overflow-hidden"
-            >
-              {c}
-            </motion.div>
-          ) : null,
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-/** A section of the list. Its title holds a box that picks every row of it, beside picks in other sections. */
-function Section({
-  title,
-  rows,
-  count = rows.length,
-  empty,
-  action,
-  children,
-}: {
-  title: string;
-  /** The rows it picks from; `count`, every row it shows (another cluster's too). */
-  rows: Picked[];
-  count?: number;
-  empty: string;
-  action?: ReactNode;
-  children?: ReactNode;
-}) {
-  const pick = usePick();
-  // The box stands for one kind: the kind picked, else the top row's.
-  const kind = pick?.picked.values().next().value ?? rows[0];
-  const ofKind = kind ? rows.filter((r) => pickGroup(r) === pickGroup(kind)) : rows;
-  const all = pick ? pickAllState(ofKind, pick.picked) : 'none';
-  return (
-    <section className="flex flex-col">
-      {/* The section's name stays under the tab bar while its rows pass below it. */}
-      <h2 className="sticky top-0 z-20 flex min-h-9 items-center gap-2.5 border-b border-border bg-bg px-2 text-sm font-medium text-fg">
-        {pick && rows.length > 0 && (
-          <input
-            type="checkbox"
-            aria-label={`Pick every row of ${title}`}
-            title={`Pick every row of ${title}`}
-            checked={all === 'all'}
-            ref={(box) => {
-              if (box) box.indeterminate = all === 'some';
-            }}
-            onChange={() => pick.pickAll(ofKind, all !== 'all')}
-            className="size-4 accent-accent"
-          />
-        )}
-        <span>{title}</span>
-        <span className="flex-1 text-muted tabular-nums">{count > 0 ? count : ''}</span>
-        {action}
-      </h2>
-      <Rows>{children}</Rows>
-      {count === 0 && <p className="px-2 py-3 text-muted">{empty}</p>}
-    </section>
-  );
-}
-
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
 /** A step-down offer: the split view shows it as it shows a proposal. */
@@ -175,11 +87,13 @@ function Requests({ all }: { all: AllRequests }) {
     task: number | null;
     proposal?: number;
     offer?: { agent: string; work: string };
+    /** A step-down offer chosen in Decided, as the founder answered it. */
+    answered?: DecidedWarning;
     cluster: string;
   };
   // Kept with the tab, so leaving Requests and coming back shows the same row.
   const [
-    { key: chosenKey, at: lastAt, task: chosenTask, proposal: chosenProposal, offer: chosenOffer, cluster: chosenCluster },
+    { key: chosenKey, at: lastAt, task: chosenTask, proposal: chosenProposal, offer: chosenOffer, answered, cluster: chosenCluster },
     setChosen,
   ] = useTabState<Chosen>('chosen', {
     key: null,
@@ -312,6 +226,20 @@ function Requests({ all }: { all: AllRequests }) {
                           : undefined
                       }
                       paintedProposal={(id) => isPainted(chosenKey, `${a.cluster}/hr:${id}`)}
+                      onPickWarning={
+                        split
+                          ? (w) =>
+                              setChosen({
+                                key: `${a.cluster}/wa:${w.id}@${w.at}`,
+                                at: lastAt,
+                                task: null,
+                                offer: { agent: w.review!.agent, work: w.review!.work },
+                                answered: w,
+                                cluster: a.cluster,
+                              })
+                          : undefined
+                      }
+                      paintedWarning={(w) => isPainted(chosenKey, `${a.cluster}/wa:${w.id}@${w.at}`)}
                     />
                   </InCluster>
                 ))}
@@ -336,7 +264,7 @@ function Requests({ all }: { all: AllRequests }) {
           {left && chosenProposal !== undefined ? (
             <ProposalView key={chosenProposal} id={chosenProposal} />
           ) : left && chosenOffer ? (
-            <ReviewOfferView key={`${chosenOffer.agent}/${chosenOffer.work}`} {...chosenOffer} />
+            <ReviewOfferView key={`${chosenOffer.agent}/${chosenOffer.work}/${answered?.at ?? ''}`} {...chosenOffer} answered={answered} />
           ) : chosen && offerAt(chosen.p) ? (
             <ReviewOfferView key={keyOf(chosen)} {...offerAt(chosen.p)!} />
           ) : chosen && isProposal(chosen.p) ? (
@@ -349,63 +277,5 @@ function Requests({ all }: { all: AllRequests }) {
         </InCluster>
       </div>
     </div>
-  );
-}
-
-/** What the founder decided, newest first, as requests.view lays it out: a task's question, their answer and what came of it, or a
- *  proposal they settled. Show more asks for ten more. */
-function Decided({
-  items,
-  more,
-  painted,
-  onPick,
-  onPickProposal,
-  paintedProposal,
-  word,
-}: {
-  items: RequestsDecision[];
-  more: boolean;
-  painted: (task: number) => boolean;
-  onPick?: (task: number) => void;
-  onPickProposal?: (id: number) => void;
-  paintedProposal: (id: number) => boolean;
-  word?: ReactNode;
-}) {
-  const nameOf = useNameOf();
-  // Another cluster's decisions show only when there are some, under a heading with its name.
-  if (!items.length) return word ? null : <Section title="Decided" rows={[]} empty="Nothing decided yet." />;
-  return (
-    <section className="flex flex-col">
-      <h2 className="sticky top-0 z-20 flex min-h-9 items-center justify-between gap-2 border-b border-border bg-bg px-2 text-sm font-medium text-fg">
-        Decided
-        {word}
-      </h2>
-      <Rows>
-        {items.map((d) =>
-          d.task ? (
-            <DecidedLine
-              key={`task:${d.task.id}`}
-              t={d.task}
-              who={nameOf(d.task.to)}
-              chosen={painted(d.task.id)}
-              fresh={d.new}
-              onPick={onPick && (() => onPick(d.task!.id))}
-            />
-          ) : d.proposal ? (
-            <DecidedProposal
-              key={`hr:${d.proposal.id}`}
-              x={d.proposal}
-              chosen={paintedProposal(d.proposal.id)}
-              onPick={onPickProposal && (() => onPickProposal(d.proposal!.id))}
-            />
-          ) : null,
-        )}
-      </Rows>
-      {more && (
-        <Button variant="ghost" className="mt-2 self-center" onClick={showMoreDecided}>
-          Show more
-        </Button>
-      )}
-    </section>
   );
 }
