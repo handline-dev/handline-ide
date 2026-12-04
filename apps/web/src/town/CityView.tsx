@@ -1,24 +1,23 @@
 // The city, drawn like the offices (street.ts, live.ts). The wheel, corner buttons and M zoom (camera.tsx). A click on a building
 // walks the founder in, on the street walks there; a double click, or any with the whole town in view, stands it at the door at once.
-// The building site adds a workspace; the town's places (places.ts) open Settings, Usage, the mail, the queue, the board or Help.
+// The building site adds a workspace; the town's places (places.ts) open Settings, the mail, the board or Help; the HQ's screen, Requests.
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { afterModals } from '#src/ui/backCloses.ts';
 import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.tsx';
-import { HQ, QUEUE, SITE, type City } from '#src/town/city.ts';
-import { labelOf } from '#src/layout/kinds.tsx';
+import { SITE, type City } from '#src/town/city.ts';
 import { isPlace, usePlaces } from '#src/town/places.ts';
-import { Queue } from '#src/town/Queue.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { CityControls } from '#src/town/CityControls.tsx';
 import { useCity } from '#src/town/cityPicture.ts';
 import { CityCanvas } from '#src/town/CityCanvas.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
+import { Lawn } from '#src/town/Lawn.tsx';
 import { FounderName, useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import { FounderFigure } from '#src/town/figures.tsx';
 import type { Way } from '#src/town/door.tsx';
-import { DOOR } from '#src/town/room.ts';
+import { DOOR, SLAB } from '#src/town/room.ts';
 import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
 import { CITY_PERSON_PX, HQ_SCREEN, type Door } from '#src/town/street.ts';
 import { WaitsBoard, WaitsPlate } from '#src/town/WaitsBoard.tsx';
@@ -127,10 +126,12 @@ export function CityView({
   );
   const now = useFounder(founder, (me) => (me ? town.eyeOf(me.at[0]) : town.start));
   if (now !== eye) setEye(now);
+  // The whole town is the city's ground in the pane, the lawn round it left to run past the pane's edges.
+  const [x0, x1] = drawn.shape.side(drawn.shape.bottom);
   const { camera, level, scale, can, whole } = useCamera({
     founder,
     ground: walk,
-    size: [drawn.w, drawn.h],
+    size: [Math.ceil(x1 - x0), Math.ceil(drawn.shape.bottom - drawn.shape.top)],
     pane: [pw, ph],
     shape: drawn.shape,
     close: NEAR_PX / CITY_PERSON_PX,
@@ -175,9 +176,8 @@ export function CityView({
     founder.go(d.at, () => arrive(d));
   };
   const places = [...drawn.doors, ...drawn.stops];
-  const hq = drawn.doors.find((d) => d.key === HQ);
   const waitsBox = drawn.boxes.get(HQ_SCREEN);
-  const openRequests = () => townPlaces.open(QUEUE, show);
+  const openRequests = () => show('requests', 'Requests');
   const walkToFloor = (e: MouseEvent<SVGRectElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     founder.go(walk.toFloor((e.clientX - r.left) / scale, (e.clientY - r.top) / scale));
@@ -185,6 +185,15 @@ export function CityView({
   return (
     <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden">
       <Placed camera={camera}>
+        {/* Under the city's picture: it goes first. */}
+        <svg
+          width={drawn.w * scale}
+          height={drawn.h * scale}
+          viewBox={`0 0 ${drawn.w} ${drawn.h}`}
+          className="pointer-events-none absolute top-0 left-0 overflow-visible"
+        >
+          <Lawn w={town.room.w} d={town.room.d} y={-SLAB} toPixel={drawn.view.toPixel} />
+        </svg>
         <CityCanvas
           town={town}
           drawn={drawn}
@@ -230,19 +239,6 @@ export function CityView({
             <FounderName founder={founder} ground={walk} text="You" scale={scale} />
           )}
         </svg>
-        {hq && (
-          <Queue
-            hq={hq}
-            queue={townPlaces.queue}
-            ground={walk}
-            cover={town.cover}
-            fresh={drawn}
-            w={drawn.w}
-            h={drawn.h}
-            scale={scale}
-            onOpen={(opens) => show(opens, labelOf(opens))}
-          />
-        )}
         <FounderFigure founder={founder} ground={walk} cover={town.cover} fresh={drawn} w={drawn.w} h={drawn.h} scale={scale} />
         <MyLook founder={founder} ground={walk} scale={scale} />
         {waitsBox && scale < 1 && (

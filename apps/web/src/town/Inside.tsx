@@ -6,9 +6,9 @@ import { workspaceOf } from '#src/layout/kinds.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
-import { LAWN, SEE_THROUGH } from '#src/town/palette.ts';
-import { YARD } from '#src/town/yard.ts';
+import { SEE_THROUGH } from '#src/town/palette.ts';
 import { SLAB } from '#src/town/room.ts';
+import { Lawn } from '#src/town/Lawn.tsx';
 import type { Way } from '#src/town/door.tsx';
 import { useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
@@ -192,6 +192,7 @@ export function Inside({
                     <Lawn
                       w={drawn.stage.floor.cols * drawn.stage.floor.cell}
                       d={drawn.stage.floor.rows * drawn.stage.floor.cell}
+                      y={-SLAB}
                       toPixel={drawn.ground.toPixel}
                     />
                   </Layer>
@@ -239,37 +240,6 @@ export function Inside({
 function Preview({ house, shown }: { house: House; shown: Density }) {
   const [copy] = useState<House>(() => ({ ...house, key: `pick:${house.key}` }));
   return <Inside key={shown} house={copy} cameIn={false} onBack={() => undefined} demo shown={shown} />;
-}
-
-/** Rings of lawn from the grounds' full green out to where it is gone: each a rectangle on the ground, so seen through the camera a
- *  trapezoid, the fade as wide on the ground at the back as at the front. */
-const RINGS = 12;
-/** Where the lawn is gone, past the grounds' edge, in metres from the walls. */
-const FADE_TO = YARD + 0.4;
-/** Where the lawn starts to fade, a little inside where the grounds' pieces stop. */
-const FADE_FROM = YARD - 0.6;
-
-/** The lawn the office (`w` by `d` metres) stands on, under its picture, fading into the page round the grounds' edge (yard.ts YARD),
- *  where its last pieces stand. */
-function Lawn({ w, d, toPixel }: { w: number; d: number; toPixel: (x: number, y: number, z: number) => [number, number] }) {
-  const ring = (m: number) =>
-    [
-      [-m, -m],
-      [w + m, -m],
-      [w + m, d + m],
-      [-m, d + m],
-    ]
-      .map(([x, z]) => toPixel(x, -SLAB, z).join(','))
-      .join(' ');
-  return (
-    <g className="pointer-events-none">
-      {Array.from({ length: RINGS }, (_, k) => (
-        // Each ring laid over the ones outside it, so the green builds up toward the solid middle.
-        <polygon key={k} points={ring(FADE_TO - ((FADE_TO - FADE_FROM) * k) / RINGS)} fill={LAWN} fillOpacity={0.22} />
-      ))}
-      <polygon points={ring(FADE_FROM)} fill={LAWN} />
-    </g>
-  );
 }
 
 /** The picture pixel under the pointer, through the pane's pan and the picture's lean. */

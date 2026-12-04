@@ -106,7 +106,7 @@ export function TownTab() {
       [HQ]: {
         name: 'Your HQ',
         sub: `All ${town.decisions.length} decisions`,
-        // Who waits for the founder stands in the queue at its door (Queue.tsx), not as a count.
+        // What waits for the founder is on its screen (WaitsBoard.tsx), not as a count.
         decisions: 0,
         waiting: 0,
         stopped: 0,

@@ -1,18 +1,15 @@
-// The city's layout, in tiles (street.ts builds it in metres): a grid of block strips and roads. By the HQ stand the town hall (Settings)
-// and the power station (Usage); then a building per workspace, a window per agent, lead first; then the building site. The rest is park.
+// The city's layout, in tiles (street.ts builds it in metres): a grid of block strips and roads. By the HQ stands the town hall
+// (Settings); then a building per workspace, a window per agent, lead first; then the building site. The rest is park.
 import type { House } from '#src/town/model.ts';
 import type { Activity } from '#src/layout/agentList.ts';
 
 export const HQ = 'hq';
 /** The building site's key among the buildings: no workspace has it. */
 export const SITE = '+team';
-/** The town hall, where Settings is, and the power station, whose meter shows the week's use left: no workspace has these keys. */
+/** The town hall, where Settings is: no workspace has this key. */
 export const HALL = '+settings';
-export const POWER = '+usage';
-/** What stands on the HQ's pavement: the mailbox (unread messages), the queue at its door (Requests), the notice board (Tasks) and the
- *  help post. */
+/** What stands on the HQ's pavement: the mailbox (unread messages), the notice board (Tasks) and the help post. */
 export const MAIL = '+mail';
-export const QUEUE = '+requests';
 export const BOARD = '+tasks';
 export const HELP = '+help';
 
@@ -29,7 +26,6 @@ const WALL = 3; // two floors of windows over the ground floor
 const HQ_WIDTH = 6;
 const SITE_WIDTH = 4;
 const HALL_WIDTH = 5;
-const POWER_WIDTH = 4;
 /** How steeply the city is seen (street.ts): a tile of depth is drawn about this much of a tile across. */
 export const CITY_PITCH = (56 * Math.PI) / 180;
 
@@ -62,14 +58,13 @@ function blocksOf(widths: number[]): number[][] {
 
 const sizeOf = (cols: number, strips: number) => [cols * SPAN + ROAD, strips * STRIP];
 
-/** The HQ, the town hall and the power station, then every workspace, then the building site, in blocks: the site is the first free lot after the last building, in its block
+/** The HQ and the town hall, then every workspace, then the building site, in blocks: the site is the first free lot after the last building, in its block
  *  when that has room and in a block of its own when it is full. As many blocks to a strip as fill a pane of this shape (width over
  *  height) at the largest scale, its depth seen foreshortened, and parks out to the pane's edges. */
 export function cityOf(houses: House[], aspect: number): City {
   const items = [
     { key: HQ, w: HQ_WIDTH, seats: [] as Activity[], empty: false },
     { key: HALL, w: HALL_WIDTH, seats: [] as Activity[], empty: false },
-    { key: POWER, w: POWER_WIDTH, seats: [] as Activity[], empty: false },
     ...houses.map((h) => {
       const seats = (h.lead ? [h.lead, ...h.people.filter((p) => p !== h.lead)] : h.people).map((p) => p.activity);
       return { key: h.key, w: widthFor(seats.length), seats, empty: h.working === 0 };
@@ -101,7 +96,7 @@ export function cityOf(houses: House[], aspect: number): City {
       for (const i of group ?? []) {
         const it = items[i];
         const look = lookOf(it.key);
-        const height = it.key === HQ ? BUILD : it.key === HALL || it.key === POWER ? WALL + 2 : WALL + 2 + (look % 2);
+        const height = it.key === HQ ? BUILD : it.key === HALL ? WALL + 2 : WALL + 2 + (look % 2);
         if (it.key === SITE) site = { x, y: y0 + BACK, w: it.w, h: BUILD };
         else lots.push({ ...it, x, y: y0 + BACK + BUILD - height, h: height, look });
         x += it.w;

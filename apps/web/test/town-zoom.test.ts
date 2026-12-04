@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { badgeScale, cut, platesOf, signFont, type Plate, type Post } from '#src/town/signs.ts';
-import { eased, inPane, keepPoint, levelOf, rangeOf, reachOf, scaleAt, settle, stepped, zoomed, zooms, type Pair } from '#src/town/zoom.ts';
+import { eased, inPane, keepPoint, levelOf, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair } from '#src/town/zoom.ts';
 
 // A town three times as wide as its pane, and two and a half times as tall.
 const size: Pair = [3000, 1500];
@@ -120,29 +120,30 @@ describe('where the picture sits', () => {
     expect(y).toBeCloseTo((pane[1] - 1700 * range.min) / 2);
   });
 
-  it('stays on the founder in the close-up, as far as the edges allow', () => {
-    expect(reachOf(1, 1000)).toBe(0);
+  it('keeps the founder in the middle from the first step up, past the edges too', () => {
     expect(settle({ o: [0, 0], spot: [1500, 750], level: 1, size, pane })).toEqual([-1000, -450]);
-    // Near the town's corner the picture stops at its edge and the founder walks off the middle.
-    expect(settle({ o: [-1000, -450], spot: [100, 80], level: 1, size, pane })).toEqual([0, 0]);
-    expect(settle({ o: [0, 0], spot: [2950, 1480], level: 1, size, pane })).toEqual([-2000, -900]);
+    expect(settle({ o: [-1000, -450], spot: [100, 80], level: 1, size, pane })).toEqual([400, 220]);
+    const level = stepped(0, 1);
+    const scale = scaleAt(level, range);
+    const [x, y] = settle({ o: [0, 0], spot: [2950, 1480], level, size, pane });
+    expect(x).toBeCloseTo(pane[0] / 2 - 2950 * scale);
+    expect(y).toBeCloseTo(pane[1] / 2 - 1480 * scale);
   });
 
-  it('zoomed out, moves only when the founder would leave its reach of the middle', () => {
-    const level = 0.5;
-    const scale = scaleAt(level, range);
-    const reach = reachOf(level, pane[0]);
-    expect(reach).toBeGreaterThan(0);
-    expect(reach).toBeLessThan(pane[0] / 2);
-    const o: Pair = [-300, -100];
-    // In reach: the picture stays where the zoom left it.
-    const inside: Pair = [(pane[0] / 2 + reach - 10 - o[0]) / scale, (pane[1] / 2 - o[1]) / scale];
-    expect(settle({ o, spot: inside, level, size, pane })).toEqual(o);
-    // Past it: the picture moves just enough to bring the founder back to the edge of its reach.
-    const outside: Pair = [(pane[0] / 2 + reach + 40 - o[0]) / scale, (pane[1] / 2 - o[1]) / scale];
-    const moved = settle({ o, spot: outside, level, size, pane });
-    expect(moved[0]).toBeCloseTo(o[0] - 40);
-    expect(moved[1]).toBeCloseTo(o[1]);
+  it('follows the founder wherever the view was, and keeps the whole town in view when there is nothing to zoom', () => {
+    expect(settle({ o: [-50, -70], spot: [1500, 750], level: 1, size, pane })).toEqual([-1000, -450]);
+    const small: Pair = [800, 500];
+    expect(zooms(rangeOf(small, pane))).toBe(false);
+    // Shown as large as fits, 960 by 600, in the pane's middle.
+    expect(settle({ o: [0, 0], spot: [10, 10], level: 1, size: small, pane })).toEqual([20, 0]);
+  });
+
+  it('eases from the whole town toward the founder below the first step', () => {
+    const at = (level: number) => settle({ o: [0, 0], spot: [100, 80], level, size, pane });
+    const scale = scaleAt(0.1, range);
+    const on = pane[0] / 2 - 100 * scale;
+    const kept = inPane({ o: [on, 0], size, pane, scale })[0];
+    expect(at(0.1)[0]).toBeCloseTo(kept + (on - kept) * 0.3);
   });
 
   it('shows the whole town whatever the founder does, and is unmoved with no founder', () => {

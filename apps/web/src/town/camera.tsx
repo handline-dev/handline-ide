@@ -1,7 +1,6 @@
 import { chorded } from '@handline/app-core';
-// The city's view: zoom and where its picture sits (zoom.ts). Close up it stays on the founder; farther out it moves only to keep the
-// founder in view, so a zoom keeps what is under the pointer still. The wheel zooms at once, a button or key eases there. Lives
-// outside React, so only what draws by it follows it.
+// The city's view: zoom and where its picture sits (zoom.ts): on the founder at every zoom but the whole town. The wheel zooms at once,
+// a button or key eases there. Lives outside React, so only what draws by it follows it.
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
 import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
@@ -13,7 +12,6 @@ type Scene = { size: Pair; pane: Pair; spot: () => Pair | null; shape?: Shape; c
 let kept: { level: number; o: Pair } = { level: 1, o: [0, 0] };
 /** How long a step by a button or a key takes to ease to its level. */
 const EASE_MS = 150;
-const within = (p: Pair, box: Pair) => p[0] >= 0 && p[1] >= 0 && p[0] <= box[0] && p[1] <= box[1];
 
 function cameraOf() {
   const all = new Set<() => void>();
@@ -29,17 +27,13 @@ function cameraOf() {
     s.at = at;
     all.forEach((l) => l());
   };
-  /** To `level`, the picture's point under pane point `about` kept still: the founder when none is given and it is in view, else the
-   *  pane's middle. */
-  const to = (level: number, about?: Pair) => {
+  /** To `level`, about the founder (settle); before it is out, the pane's middle kept still. */
+  const to = (level: number) => {
     const v = s.scene;
     if (!v || level === s.level) return;
     const range = rangeOf(v.size, v.pane, v.close);
-    const from = scaleAt(s.level, range);
-    const me = v.spot();
-    const mine: Pair | null = me && [s.o[0] + me[0] * from, s.o[1] + me[1] * from];
-    const seen = mine && within(mine, v.pane);
-    s.o = keepPoint({ o: s.o, p: about ?? (seen ? mine : [v.pane[0] / 2, v.pane[1] / 2]), from, to: scaleAt(level, range) });
+    const middle: Pair = [v.pane[0] / 2, v.pane[1] / 2];
+    s.o = keepPoint({ o: s.o, p: middle, from: scaleAt(s.level, range), to: scaleAt(level, range) });
     s.level = level;
     rest(true);
   };
@@ -80,10 +74,10 @@ function cameraOf() {
       rest(true);
     },
     moved: () => rest(),
-    /** Closer by `factor` (under 1 is farther), about a point of the pane, at once: the wheel's own steps are small. */
-    zoom: (factor: number, about?: Pair) => {
+    /** Closer by `factor` (under 1 is farther), at once: the wheel's own steps are small. */
+    zoom: (factor: number) => {
       still(false);
-      to(zoomed(s.level, factor, range()), about);
+      to(zoomed(s.level, factor, range()));
     },
     /** A press of + or -, from where the last press is going. */
     step: (dir: 1 | -1) => ease(stepped(aim(), dir)),
@@ -137,7 +131,7 @@ export function useCamera({
   return { camera, level: can ? level : 1, scale: scaleAt(level, range), can, whole: can && level === 0 };
 }
 
-/** The wheel over `pane` zooms about the pointer, a trackpad's pinch (a wheel with Ctrl) faster for its small steps; not over a field
+/** The wheel over `pane` zooms about the founder, a trackpad's pinch (a wheel with Ctrl) faster for its small steps; not over a field
  *  or a list in the pane, which scrolls. */
 export function useWheelZoom(pane: HTMLElement | null, camera: Camera) {
   useEffect(() => {
@@ -145,9 +139,8 @@ export function useWheelZoom(pane: HTMLElement | null, camera: Camera) {
     const wheel = (e: WheelEvent) => {
       if (notMine(e.target)) return;
       e.preventDefault();
-      const r = pane.getBoundingClientRect();
       const turned = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1);
-      camera.zoom(Math.exp(-turned * (e.ctrlKey ? 0.01 : 0.002)), [e.clientX - r.left, e.clientY - r.top]);
+      camera.zoom(Math.exp(-turned * (e.ctrlKey ? 0.01 : 0.002)));
     };
     pane.addEventListener('wheel', wheel, { passive: false });
     return () => pane.removeEventListener('wheel', wheel);

@@ -1,6 +1,6 @@
 // The city's zoom, as sums (camera.tsx keeps the view): the scales a pane allows, from the whole town in view to the close-up, a level
-// between the two, and where the picture sits in the pane: a point kept still under the pointer, the founder kept in view, and no edge
-// of the picture shown past.
+// between the two, and where the picture sits in the pane: the founder in its middle, as in an office, and with the whole town in view
+// the town in the middle.
 
 export type Pair = readonly [number, number];
 /** The scales a picture may be shown at: `min` shows the whole of it in the pane, `max` is the close-up. */
@@ -8,8 +8,6 @@ export type Range = { min: number; max: number };
 
 /** How near either end a zoom snaps to it, as a share of the way. */
 const SNAP = 0.02;
-/** How near the pane's edge the founder may stand with the whole town in view, in pane pixels. */
-const EDGE = 48;
 /** How many presses of + take the whole town to the close-up. */
 const STEPS = 3;
 
@@ -87,18 +85,9 @@ export const keepPoint = ({ o, p, from, to }: { o: Pair; p: Pair; from: number; 
   p[1] - ((p[1] - o[1]) * to) / from,
 ];
 
-/** How far from the pane's middle the founder may stand along an axis: nowhere in the close-up, where the view stays on it, out to near
- *  the edge with the whole town in view; most of that already a little way out, so a zoom there keeps what is under the pointer. */
-export const reachOf = (level: number, pane: number) => (1 - clamp(level, 0, 1) ** 2) * Math.max(0, pane / 2 - EDGE);
-
-/** One axis moved the least so a point drawn at `at` (in scaled picture pixels) shows within `reach` of the pane's middle. */
-function near({ o, at, pane, reach }: { o: number; at: number; pane: number; reach: number }) {
-  const off = pane / 2 - (o + at);
-  return o + off - clamp(off, -reach, reach);
-}
-
-/** Where the picture rests at `level`, starting from top left `o`: the founder's `spot` (in picture pixels, if it is there) brought within
- *  reach of the middle, and the picture kept in the pane. */
+/** Where the picture rests at `level`, starting from top left `o`: the founder's `spot` (in picture pixels, if it is there) in the pane's
+ *  middle, past the picture's edges too, from the first step up from the whole town; below that, eased toward the picture kept in the
+ *  pane, which is all of it with the whole town in view. */
 export function settle({
   o,
   spot,
@@ -116,7 +105,12 @@ export function settle({
   shape?: Shape;
   close?: number;
 }): Pair {
-  const scale = scaleAt(level, rangeOf(size, pane, close));
-  const axis = (i: 0 | 1) => (spot ? near({ o: o[i], at: spot[i] * scale, pane: pane[i], reach: reachOf(level, pane[i]) }) : o[i]);
-  return inPane({ o: [axis(0), axis(1)], size, pane, scale, shape });
+  const range = rangeOf(size, pane, close);
+  const scale = scaleAt(level, range);
+  if (!spot) return inPane({ o, size, pane, scale, shape });
+  const on: Pair = [pane[0] / 2 - spot[0] * scale, pane[1] / 2 - spot[1] * scale];
+  const kept = inPane({ o: on, size, pane, scale, shape });
+  // With nothing to zoom, the whole town stays in view.
+  const k = zooms(range) ? clamp(level * STEPS, 0, 1) : 0;
+  return [kept[0] + (on[0] - kept[0]) * k, kept[1] + (on[1] - kept[1]) * k];
 }
