@@ -501,9 +501,16 @@ func TestARunnersSessionShowsWorkingAndIdleOnTheMaster(t *testing.T) {
 	}
 	hook("Stop")
 	becomes(turns.Idle, "after Stop")
-	var n int
-	if err := master.db.QueryRow("SELECT COUNT(*) FROM hook_applied WHERE agent = ?", bob).Scan(&n); err != nil || n != 2 {
-		t.Fatalf("the master's board has %d of bob's hook events (%v), want 2", n, err)
+	// The runner's tracker hears a hook before forwarding it, so the master's turn can be idle before the Stop is on its board.
+	for end := time.Now().Add(hangWait); ; time.Sleep(50 * time.Millisecond) {
+		var n int
+		err := master.db.QueryRow("SELECT COUNT(*) FROM hook_applied WHERE agent = ?", bob).Scan(&n)
+		if err == nil && n == 2 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the master's board has %d of bob's hook events (%v), want 2", n, err)
+		}
 	}
 	if !master.nodes.Elsewhere(bob) {
 		t.Fatal("the master's own tracker would hear bob's hooks too")
