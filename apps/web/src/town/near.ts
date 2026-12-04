@@ -5,7 +5,8 @@ import type { Person } from '#src/town/model.ts';
 import { nearestTile, type Floor, type Spot } from '#src/town/walk.ts';
 
 /** A thing the founder can stand beside: where it stands for it (`at`, or `right`, the desk's other side), and what that opens. */
-export type Near = { key: string; at: Spot; right?: Spot; opens: string; title: string; person?: Person };
+/** `where`: where its person is, which settles a square two share (sofa neighbours). */
+export type Near = { key: string; at: Spot; right?: Spot; opens: string; title: string; person?: Person; where?: Spot };
 
 /** How close to a thing's spot the founder stops to be beside it, and how far it walks off before it has left it, in metres. */
 export const BESIDE = 0.35;
@@ -15,7 +16,8 @@ const gap = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const apart = (me: Spot, t: Pick<Near, 'at' | 'right'>) => Math.min(gap(me, t.at), t.right ? gap(me, t.right) : Infinity);
 
 /** What the founder at `me` is beside now, among `things`, having been beside `was`. Two things can share a spot (a desk's side is the
- *  next desk's papers): the one clicked to walk there (`sought`) wins, else the one listed first. */
+ *  next desk's papers, two on a sofa the square between them): the one clicked to walk there (`sought`) wins, else the one whose person
+ *  is nearer, else the one listed first. */
 export function nearOf({
   me,
   things,
@@ -35,9 +37,10 @@ export function nearOf({
   if (asked && apart(me.at, asked) <= BESIDE) return asked;
   let best: Near | null = null;
   let least = BESIDE;
+  const nearer = (t: Near, b: Near) => !!t.where && !!b.where && gap(me.at, t.where) < gap(me.at, b.where);
   for (const t of things) {
     const d = apart(me.at, t);
-    if (d < least || (d === least && !best)) [best, least] = [t, d];
+    if (d < least || (d === least && (!best || nearer(t, best)))) [best, least] = [t, d];
   }
   return best ?? stays;
 }
@@ -48,7 +51,7 @@ export const squareOf =
   (at: Spot): Spot =>
     (g.tile && nearestTile(g.floor, g.tile, at)) || at;
 
-type Placed = { person: Person; at: Spot; right?: Spot };
+type Placed = { person: Person; at: Spot; right?: Spot; where?: Spot };
 
 /** The things of an office drawn as `cast` to stand beside: each person at its desk and where it sits elsewhere (its chat), the papers on
  *  each desk (its tasks), the founder's desk (`desk`) and the team's board (`team`, its page); `people` the newest of them. `onto`: the
@@ -71,7 +74,7 @@ export function thingsOf({
     (s: Placed): Near => {
       const p = people.find((q) => q.key === s.person.key) ?? s.person;
       const right = s.right && onto(s.right);
-      return { key: `${where}:${p.key}`, at: onto(s.at), right, opens: `chat:${p.key}`, title: p.name, person: p };
+      return { key: `${where}:${p.key}`, at: onto(s.at), right, opens: `chat:${p.key}`, title: p.name, person: p, where: s.where };
     };
   return [
     ...cast.desks.map(chat('desk')),

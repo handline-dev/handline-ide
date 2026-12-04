@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Person } from '#src/town/model.ts';
 import { nearOf, squareOf, thingsOf, type Near } from '#src/town/near.ts';
-import { floorOf } from '#src/town/walk.ts';
+import { floorOf, nearestTile, squaresOf } from '#src/town/walk.ts';
+import { fittedRoom, type Density } from '#src/town/fit.ts';
+import { onSquares } from '#src/town/ground.ts';
+import { inFrontOf } from '#src/town/people.ts';
+import { SQUARE } from '#src/town/room.ts';
+import { footprints } from '#src/town/scene3d.ts';
 
 const a: Near = { key: 'a', at: [1, 1], opens: 'chat:a', title: 'a' };
 const b: Near = { key: 'b', at: [2, 1], opens: 'chat:b', title: 'b' };
@@ -63,5 +68,46 @@ describe("a team's board", () => {
     expect(thingsOf({ cast, people: [], desk: DESKLIKE }).map((t) => t.key)).toEqual([]);
     const [board] = thingsOf({ cast, people: [], desk: DESKLIKE, onto: undefined, team: { opens: 'ws:w1', title: 'core' } });
     expect([board.key, board.opens, board.at]).toEqual(['board', 'ws:w1', [2, 3]]);
+  });
+});
+
+describe('nearOf on a square two share', () => {
+  it('gives the one sitting nearer the founder', () => {
+    const sitter = (key: string, where: [number, number]): Near => ({ key, at: [1, 2], opens: key, title: key, where });
+    const me = { at: [1, 2] as [number, number], moving: false };
+    expect(nearOf({ me, things: [sitter('far', [0.7, 1.7]), sitter('near', [1.1, 1.7])], was: null })?.key).toBe('near');
+    expect(nearOf({ me, things: [sitter('near', [1.1, 1.7]), sitter('far', [0.7, 1.7])], was: null })?.key).toBe('near');
+  });
+});
+
+describe('inFrontOf', () => {
+  it('gives the two free squares right in front of each one resting on a sofa, the sofa just behind them', () => {
+    const people: Person[] = Array.from({ length: 7 }, (_, i) => ({
+      key: `p${i}`,
+      name: `p${i}`,
+      activity: 'resting',
+      doing: null,
+      queue: 0,
+      cached: false,
+    }));
+    for (const density of ['compact', 'roomy', 'wide'] as Density[]) {
+      const fitted = fittedRoom({
+        house: { key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] },
+        dark: new Set(),
+        density,
+      });
+      const { room, solid } = onSquares(fitted, footprints(fitted.blocks), SQUARE);
+      const floor = squaresOf({ w: room.w, d: room.d, solid, tile: SQUARE });
+      const sitters = room.places.filter((p) => p.how === 'sofa');
+      expect(sitters.length).toBeGreaterThan(0);
+      for (const place of sitters) {
+        const { at, right } = inFrontOf(place);
+        expect(right[0] - at[0]).toBeCloseTo(SQUARE);
+        for (const sq of [at, right]) {
+          expect(nearestTile(floor, SQUARE, sq), `${density} ${place.person.key}`).toEqual(sq);
+          expect(nearestTile(floor, SQUARE, [sq[0], sq[1] - SQUARE])).not.toEqual([sq[0], sq[1] - SQUARE]);
+        }
+      }
+    }
   });
 });

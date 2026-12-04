@@ -23,7 +23,21 @@ import {
 } from '#src/town/plan.ts';
 import { bookcase, kit, type KitAt } from '#src/town/kit.ts';
 import { placeOf } from '#src/town/steady.ts';
-import { DOOR_W, FRONT, onSquare, pen, SOFA, SQUARE, sq, WALL_H, WALL_T as T, type Place, type Put, type Room } from '#src/town/room.ts';
+import {
+  DOOR_W,
+  FRONT,
+  onSquare,
+  pen,
+  SOFA,
+  SOFA_SIT,
+  SQUARE,
+  sq,
+  WALL_H,
+  WALL_T as T,
+  type Place,
+  type Put,
+  type Room,
+} from '#src/town/room.ts';
 
 /** Desks to a team room at most, in one row. */
 const DESKS = 6;
@@ -288,6 +302,11 @@ function loungeGroup({
   people.forEach((p, i) => {
     const s = i - k * SEATS;
     if (placeOf(p) !== 'sofa' || s < 0 || s >= SEATS) return;
-    places.push({ person: p, x: s < 4 ? sofa + Math.floor(s / 2) * SOFA + 0.27 + (s % 2) * 0.48 : arm + 0.25, z: sz - 0.13, how: 'sofa' });
+    places.push({
+      person: p,
+      x: s < 4 ? sofa + Math.floor(s / 2) * SOFA + 0.27 + (s % 2) * 0.48 : arm + 0.25,
+      z: sz - SOFA_SIT,
+      how: 'sofa',
+    });
   });
 }

@@ -2,7 +2,19 @@
 // resolution over the room. At the desk, back to us or typing turned to us; idle with a live cache, a mug; with it gone, on a sofa; starting, walking in.
 // Nearer room parts hide them (cover.ts). Teammates are different people while there are enough.
 import type { Person } from '#src/town/model.ts';
-import { CHAIR_MID, HIRE_DESK, MY_CHAIR, MY_DESK, papersOf, SEAT_Z, SQUARE, TEAM_BOARD, type Room } from '#src/town/room.ts';
+import {
+  CHAIR_MID,
+  HIRE_DESK,
+  MY_CHAIR,
+  MY_DESK,
+  onSquare,
+  papersOf,
+  SEAT_Z,
+  SOFA_SIT,
+  SQUARE,
+  TEAM_BOARD,
+  type Room,
+} from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { Vector3 } from 'three';
 import { PERSON_PX } from '#src/town/view.ts';
@@ -50,7 +62,8 @@ export type Box = { x: number; y: number; w: number; h: number };
 /** What a click opens an agent's chat from, in picture pixels: its figure, or its desk with its chair; `at` is the floor spot (metres)
  *  the founder walks to first, and `face` which way it then looks: to its right at whoever sits at the desk, by default. `right`: the
  *  desk's other side, where it stands instead when that is nearer, looking left. */
-export type Spot = Box & { person: Person; at: [number, number]; face?: 'up'; right?: [number, number] };
+/** `where` the person is itself: two beside one square settle it (near.ts). */
+export type Spot = Box & { person: Person; at: [number, number]; face?: 'up'; right?: [number, number]; where?: [number, number] };
 /** A person's name, centred on x with its top at y. */
 /** A name centred on x with its top at y, or with `up` its bottom. */
 export type Name = { person: Person; x: number; y: number; up?: boolean };
@@ -97,6 +110,12 @@ const JOIN_SPAN = [24, 126] as const;
 
 /** What lies flat on the floor, under a standing person's feet. */
 export const FLAT = new Set(['floor', 'baseboard', 'rug', 'road', 'walk', 'grass', 'lane']);
+
+/** The two squares just in front of one sitting on a sofa or an armchair, where the founder stops walking up to it. */
+export function inFrontOf({ x, z }: { x: number; z: number }): { at: [number, number]; right: [number, number] } {
+  const front = z + SOFA_SIT + SQUARE / 2;
+  return { at: [onSquare(x - SQUARE / 2), front], right: [onSquare(x + SQUARE / 2), front] };
+}
 
 /** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
 export function castOf(frame: Seen, room: Room): Cast {
@@ -191,7 +210,7 @@ export function castOf(frame: Seen, room: Room): Cast {
       person: p,
       ...seen,
       ...(sofa
-        ? { at: [place.x, place.z + 0.55], face: 'up' }
+        ? { ...inFrontOf(place), face: 'up', where: [place.x, place.z] }
         : { at: [place.x - CHAIR_MID, place.z], right: [place.x + CHAIR_MID, place.z] }),
     });
     bubble(p, seen);
