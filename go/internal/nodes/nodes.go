@@ -96,6 +96,7 @@ type Registry struct {
 	chanAsks map[string]*channelAsk     // by node, the update channel asked of its Mac app (SetAppChannel), until a heartbeat shows it
 	updMu    sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
 	started  time.Time
+	mute     map[string]time.Time // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
 	clock    atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
 
 	refOnce sync.Once
@@ -122,7 +123,7 @@ func (r *Registry) Now() time.Time {
 
 func New(db *sql.DB, home string) *Registry {
 	return &Registry{DB: db, Home: home, links: map[string]*rpc.Conn{}, homes: map[*rpc.Conn]string{}, shared: map[*rpc.Conn]bool{}, sending: map[string]*sync.Mutex{}, streams: map[string]*stream{},
-		beats: map[string]heard{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, chanAsks: map[string]*channelAsk{}, opening: map[string]map[string]bool{}, started: time.Now()}
+		beats: map[string]heard{}, mute: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, chanAsks: map[string]*channelAsk{}, opening: map[string]map[string]bool{}, started: time.Now()}
 }
 
 // Link keeps c as node's link, in place of any before it, until c ends, which ends every stream on it.
@@ -585,7 +586,28 @@ func (m remote) Terminals(node string) ([]string, error) {
 	if err != nil || !m.r.Online(node) {
 		return m.r.held(node)
 	}
-	return run.Terminals()
+	return m.r.terminals(node, run.Terminals)
+}
+
+// terminals is what ask says of node's terminals. Once it goes unanswered (a lid just closed, a stuck handler) they are the sessions the
+// board holds until node's next heartbeat, so the callers in between do not each wait out ReadWait again.
+func (r *Registry) terminals(node string, ask func() ([]string, error)) ([]string, error) {
+	r.mu.Lock()
+	at := r.beats[node].at
+	muted, ok := r.mute[node]
+	r.mu.Unlock()
+	if ok && muted.Equal(at) {
+		return r.held(node)
+	}
+	hs, err := ask()
+	if err == nil {
+		return hs, nil
+	}
+	r.mu.Lock()
+	r.mute[node] = at
+	r.mu.Unlock()
+	r.log("nodes: %s did not list its terminals, so they read from the board until its next heartbeat: %v", node, err)
+	return r.held(node)
 }
 
 // held is the handles of the sessions the master opened on node.
