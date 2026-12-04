@@ -23,7 +23,7 @@ export interface Engine {
 }
 
 /** The shell's connection to a cluster's master with the engine's device token. */
-export type MasterLink = Pick<DaemonClient, 'start' | 'close' | 'call' | 'onState' | 'state' | 'hello'>;
+export type MasterLink = Pick<DaemonClient, 'start' | 'close' | 'call' | 'onState' | 'state' | 'hello' | 'subscribe' | 'onEvent' | 'onGap'>;
 
 export interface ClusterDeps {
   /** This Mac's own home: the engines' homes are beside it. */
@@ -114,6 +114,11 @@ export class Clusters {
       reachable: l.link.state === 'open',
       master: !!l.joined.led,
     }));
+  }
+
+  /** Each joined cluster's link to its master. */
+  masters(): MasterLink[] {
+    return [...this.live.values()].map((l) => l.link);
   }
 
   /** The doors the page may open, each with the certificate it pins: every cluster's master and the owner's machines it named. */

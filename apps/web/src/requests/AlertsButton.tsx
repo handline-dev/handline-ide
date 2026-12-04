@@ -5,7 +5,6 @@ import { useState, type RefObject } from 'react';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { ServiceRow, useServiceDown } from '#src/requests/ServiceRow.tsx';
 import { useAllRequests } from '#src/requests/shared.tsx';
-import { isAlert } from '#src/requests/warnings.ts';
 
 /** The bar's bell, drawn only while something about the machine is wrong (a stopped service, a full disk, a login, a stall): its number,
  * red with the service down; a click lists them, each answered in its row. Questions to the founder are Requests, in the sidebar. */
@@ -13,7 +12,7 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const [shown, setShown] = useState(false);
   const all = useAllRequests() ?? [];
   const down = useServiceDown();
-  const rows = all.flatMap((a) => a.data.turn.filter(isAlert).map((p) => ({ cluster: a.cluster, p })));
+  const rows = all.flatMap((a) => a.data.alerts.map((p) => ({ cluster: a.cluster, p })));
   const count = rows.length + (down ? 1 : 0);
   if (count === 0) return null;
   return (

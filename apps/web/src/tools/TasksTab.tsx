@@ -27,7 +27,7 @@ import { CostAbove, usd } from '#src/tools/taskCost.tsx';
 type Show = 'mine' | 'own' | 'holds' | 'draft' | 'closed';
 
 const SHOWS: { key: Show; label: string }[] = [
-  { key: 'mine', label: 'My requests' },
+  { key: 'mine', label: 'Asked by me' },
   { key: 'own', label: "Agents' own" },
   { key: 'draft', label: 'Drafts' },
   { key: 'closed', label: 'Closed' },

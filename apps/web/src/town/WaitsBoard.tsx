@@ -4,9 +4,9 @@
 import { proposalTitle } from '@handline/app-core';
 import { useNameOf } from '@handline/app-data';
 import type { ReactNode } from 'react';
-import { useAllRequests } from '#src/requests/shared.tsx';
+import { useAllRequests, useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
 import { leadOf } from '#src/requests/rows.tsx';
-import { isAlert } from '#src/requests/warnings.ts';
+import { YOUR_TURN } from '#src/requests/words.ts';
 import { useRefs } from '#src/ui/refs.tsx';
 import { widthOf } from '#src/town/Marks.tsx';
 import { cutTo } from '#src/town/marks.ts';
@@ -38,10 +38,12 @@ function useWaits(): Waits | null {
   const all = useAllRequests();
   const nameOf = useNameOf();
   const refs = useRefs();
+  const counted = { count: useTurnCount(), by: useTurnByNeed() };
   const own = all?.find((a) => a.cluster === '')?.data;
   if (!all || !own?.loaded || own.failed) return null;
   return waitsOf(
-    all.map((a) => a.data.turn.filter((p) => !isAlert(p))),
+    all.map((a) => a.data.turn),
+    counted,
     {
       titleOf: (p) => refs(p.proposal ? proposalTitle(p.proposal, nameOf) : p.title),
       // A proposal has no lead in Requests, where its icon says what it is; the board has no icons.
@@ -93,7 +95,7 @@ function Head({ waits, u, pad }: { waits: Waits; u: number; pad: number }) {
         {waits.count}
       </text>
       <text x={pad + 2 * r + u * 0.7} y={pad + r + u * 0.5} fontSize={u * 1.45} fontWeight={800} fill={SIGN_INK}>
-        {none ? 'Nothing waits for you' : 'Waits for you'}
+        {YOUR_TURN}
       </text>
     </>
   );
@@ -163,7 +165,7 @@ export function WaitsPlate({ box, w, h, scale, onOpen }: { box: Box; w: number; 
   const u = PLATE_U / scale;
   const pad = u * 0.8;
   const font = u * 0.95;
-  const title = pad + 3 * u + u * 0.7 + widthOf(waits.count ? 'Waits for you' : 'Nothing waits for you', u * 1.45, 800);
+  const title = pad + 3 * u + u * 0.7 + widthOf(YOUR_TURN, u * 1.45, 800);
   const lines = wrap(waits.summary ? waits.summary.split(' · ') : [], { size: font, room: title - pad });
   const bw = Math.max(title, ...lines.map((l) => pad + widthOf(l, font, 600))) + pad;
   const bh = pad * 2 + 3 * u + lines.length * u * 1.3;

@@ -6,14 +6,14 @@ import { useRefs } from '#src/ui/refs.tsx';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Across, type Of } from '#src/connection/clusters.tsx';
 import { useRequests } from '#src/requests/data.ts';
-import { isAlert } from '#src/requests/warnings.ts';
+import { sumNeeds } from '#src/requests/words.ts';
 
 export type AllRequests = Of<ReturnType<typeof useRequests>>[];
 
 const Ctx = createContext<AllRequests | null>(null);
 
 const sig = (r: ReturnType<typeof useRequests>) =>
-  JSON.stringify([r.loaded, r.failed, r.turn, r.later, r.decided, r.decidedMore, r.unseen]);
+  JSON.stringify([r.loaded, r.failed, r.turn, r.alerts, r.later, r.decided, r.decidedMore, r.count, r.by, r.unseen]);
 
 export function RequestsAcross({ children }: { children: ReactNode }) {
   const [all, setAll] = useState<AllRequests | null>(null);
@@ -52,11 +52,13 @@ function Put({ all, set }: { all: AllRequests; set: (a: AllRequests) => void }) 
 /** Every cluster's requests, this Mac's first; null until this Mac's have been read once. */
 export const useAllRequests = () => useContext(Ctx);
 
-/** The one number of what waits on the founder: every cluster's Your turn rows that ask him something (alerts are the bar's bell). */
+/** The one number of what waits on the founder, the daemon's count summed over clusters; every surface shows it. */
 export function useTurnCount(): number {
-  const all = useAllRequests() ?? [];
-  return all.reduce((n, a) => n + a.data.turn.filter((p) => !isAlert(p)).length, 0);
+  return (useAllRequests() ?? []).reduce((n, a) => n + a.data.count, 0);
 }
+
+/** That count by what each row asks, summed over clusters. */
+export const useTurnByNeed = () => sumNeeds((useAllRequests() ?? []).map((a) => a.data.by));
 
 /** A finished request the founder has not opened yet, in any cluster: the Requests row's dot. */
 export const useRequestsUnseen = () => (useAllRequests() ?? []).some((a) => a.data.unseen > 0);

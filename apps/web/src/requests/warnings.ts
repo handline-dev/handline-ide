@@ -21,9 +21,6 @@ export const WARN_WORD: Record<NonNullable<PendingRequest['warning']>['kind'], s
   review: 'Review',
 };
 
-/** A daemon warning about the machine, not a question to the founder: it shows under the bar's Alerts, not in Requests. */
-export const isAlert = (p: PendingRequest) => !!p.warning && p.warning.kind !== 'review';
-
 /** An alert in plain words for the bar's Alerts, from what the warning is about; null where the daemon's own line says it best. */
 export function alertWords(w: NonNullable<PendingRequest['warning']>, nameOf: (key: string) => string): string | null {
   const who = w.agent ? nameOf(w.agent) : 'An agent';

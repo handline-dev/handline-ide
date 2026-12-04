@@ -1,4 +1,5 @@
-// The Tasks page's daily report: what finished today, what it cost, the costliest task, and what waits for the founder now.
+// The Tasks page's daily report: what finished today, what it cost, the costliest task, and what waits for the founder now (the live count
+// every surface shows).
 import { CircleCheck, CircleDollarSign, Hand, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { APP_LOCALE } from '@handline/app-core';
@@ -7,6 +8,8 @@ import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
+import { useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';
+import { needParts, YOUR_TURN } from '#src/requests/words.ts';
 
 const dayWord = (day: string) =>
   new Date(`${day} 12:00`).toLocaleDateString(APP_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -25,6 +28,9 @@ export function DayReport() {
   const r = useRead('report.day', {}).data;
   const requests = useOpenable('requests');
   const costliest = useOpenable(taskOf(r?.costliest?.task ?? 0));
+  const turn = useTurnCount();
+  const by = useTurnByNeed();
+  const needs = needParts(by).join(' · ');
   if (!r) return null;
   const c = r.costliest;
   return (
@@ -46,12 +52,10 @@ export function DayReport() {
             <span className="shrink-0 tabular-nums">{usd(c.usd)}</span>
           </Line>
         )}
-        <Line icon={<Hand size={14} />} label="Waits for you">
-          <b>{r.waits.total}</b>
-          <span className="flex-1 truncate text-muted">
-            {r.waits.approve} Approve · {r.waits.questions} questions
-          </span>
-          {r.waits.total > 0 && <Button {...requests}>Open</Button>}
+        <Line icon={<Hand size={14} />} label={YOUR_TURN}>
+          <b>{turn}</b>
+          <span className="flex-1 truncate text-muted">{needs}</span>
+          {turn > 0 && <Button {...requests}>Open</Button>}
         </Line>
       </div>
     </section>

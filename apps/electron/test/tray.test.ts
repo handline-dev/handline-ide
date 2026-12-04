@@ -73,10 +73,10 @@ test('trouble names itself first, with the yellow icon: a down daemon opens the 
   }
 });
 
-test('items waiting on the person add Needs you, which opens the Inbox, and a red dot', () => {
-  assert.ok(labels('running', view({ unread: 3 })).includes('Needs you · 3'));
-  assert.ok(labels('running', view({ unread: 250 })).includes('Needs you · 99+'));
-  trayMenu('running', actions, view({ unread: 3 })).find((i) => i.label === 'Needs you · 3')!.click!();
+test('items waiting on the person add Your turn, which opens the Inbox, and a red dot', () => {
+  assert.ok(labels('running', view({ unread: 3 })).includes('Your turn · 3'));
+  assert.ok(labels('running', view({ unread: 250 })).includes('Your turn · 99+'));
+  trayMenu('running', actions, view({ unread: 3 })).find((i) => i.label === 'Your turn · 3')!.click!();
   assert.equal(calls.pop(), 'inbox');
   assert.equal(trayIcon('running', view({ unread: 3 })), 'turn');
 });

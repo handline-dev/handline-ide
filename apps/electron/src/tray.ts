@@ -106,7 +106,7 @@ export function trayMenu(state: DaemonState, a: TrayActions, v: TrayView): TrayI
   ];
   items.push({ label: 'Open Handline', click: a.open });
   if (v.update && ready(v.update)) items.push({ label: 'Restart to update', click: v.update.restart });
-  if (v.unread > 0) items.push({ label: `Needs you · ${badgeText(v.unread)}`, click: a.inbox });
+  if (v.unread > 0) items.push({ label: `Your turn · ${badgeText(v.unread)}`, click: a.inbox });
   items.push({ type: 'separator' });
   items.push({ label: 'Open at login', type: 'checkbox', checked: v.openAtLogin, click: () => a.setOpenAtLogin(!v.openAtLogin) });
   if (v.details) {

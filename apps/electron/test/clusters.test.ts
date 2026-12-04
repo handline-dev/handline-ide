@@ -90,6 +90,9 @@ function world() {
           fns.push(f);
           return () => undefined;
         },
+        subscribe: async () => undefined,
+        onEvent: () => () => undefined,
+        onGap: () => () => undefined,
         set: (s: ConnectionState) => {
           l.state = s;
           if (s === 'open') l.hello = { capabilities: { cluster_name: 'Blue Harbor' } } as unknown as MasterLink['hello'];

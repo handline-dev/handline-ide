@@ -3,12 +3,13 @@ import { moveIfMisplaced } from '#src/app-place.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, dialog, ipcMain, Notification, session, shell, type BrowserWindow } from 'electron';
+import { app, dialog, ipcMain, session, shell, type BrowserWindow } from 'electron';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { drawsTray, inBackground } from '#src/background.ts';
 import { setMenu } from '#src/menu.ts';
 import { Desk } from '#src/desk.ts';
+import { deskPorts } from '#src/desk-app.ts';
 import { ownConnection } from '#src/joined.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
 import { chooseFolder, serveFolderPick } from '#src/folder-pick.ts';
@@ -346,6 +347,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const origin = new URL(web.url).origin;
     const page = new Page(origin);
     // The clusters this Mac joined: an engine for each beside this Mac's daemon, and their masters the page may open.
+    let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
     const clusters = serveClusters({
       origin,
       home,
@@ -355,7 +357,10 @@ if (!app.requestSingleInstanceLock({ background })) {
       env,
       root,
       loginPath,
-      send: (v) => win?.webContents.send(CHANNELS.clusters, v),
+      send: (v) => {
+        win?.webContents.send(CHANNELS.clusters, v);
+        joinedChanged();
+      },
       app: { version: app.getVersion(), flow, channel, windowOpen: () => !!win && !win.isDestroyed() && win.isVisible() },
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => win?.webContents);
@@ -437,29 +442,14 @@ if (!app.requestSingleInstanceLock({ background })) {
     const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), channel, ahead: ahead.get });
     handleUpdateChannel({ origin, pkg, channel, ahead });
 
-    const desk = new Desk(client, {
-      setBadge: (t, n) => {
-        own.setUnread(n);
-        if (app.dock) app.dock.setBadge(t);
-        else app.setBadgeCount(n);
-      },
-      notify: (n, onClick, silent) => {
-        if (background) return;
-        const notice = new Notification({ title: n.title, body: n.body, silent });
-        notice.on('click', onClick);
-        notice.show();
-      },
-      screen: () => ({ focused: !!win?.isFocused(), agent: page.agent }),
-      open: (n) => {
-        show();
-        if (n.target && win) win.webContents.send(CHANNELS.navigate, { screen: n.target.screen, id: n.target.id, event: n.event });
-      },
-    });
+    const desk = new Desk(client, deskPorts({ own, background, win: () => win, page, show }), () => clusters.masters());
     // The client reconnects once it has been up; a daemon that is down at launch is retried here.
     void (async () => {
       await untilUp(() => client.start());
       watchVersion(client, own.link);
       await untilUp(() => desk.start());
+      joinedChanged = () => desk.sync();
+      desk.sync();
     })();
     countWorking(client, own);
   });

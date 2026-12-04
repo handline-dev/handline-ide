@@ -1,9 +1,8 @@
-import { myTurn } from '@handline/app-core';
 import { RpcError, type DaemonClient, type Event } from '@handline/client';
 import { badgeText, noticeFor, suppressed, type Notice } from '#src/notices.ts';
 
 /** The part of the client the desk uses. */
-export type Feed = Pick<DaemonClient, 'onEvent' | 'onGap' | 'onState' | 'subscribe' | 'call'>;
+export type Feed = Pick<DaemonClient, 'onEvent' | 'onGap' | 'onState' | 'subscribe' | 'call' | 'state'>;
 
 /** What the shell does with the daemon's news; Electron's side is injected so this runs under node. */
 export interface Ports {
@@ -24,22 +23,29 @@ const PUSH_KEY = {
   account_out: 'push_account_out',
 } as const;
 
-/** Keeps the badge on the My turn count and raises one native notice per notifications event. */
+/** Keeps the badge on the founder's turn, the daemon's count summed over this Mac's daemon and every joined cluster's master, as the
+ * sidebar shows it, and raises one native notice per notifications event of this Mac's daemon. */
 export class Desk {
   private client: Feed;
   private ports: Ports;
+  private masters: () => Feed[];
   private off: (() => void)[] = [];
   private seen = new Set<number>();
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  constructor(client: Feed, ports: Ports) {
+  /** The masters this desk listens to, and each daemon's last count, kept while it does not answer. */
+  private heard = new WeakSet<Feed>();
+  private counts = new WeakMap<Feed, number>();
+  /** The newest refresh: an older one that answers later sets no badge. */
+  private asked = 0;
+  constructor(client: Feed, ports: Ports, masters: () => Feed[] = () => []) {
     this.client = client;
     this.ports = ports;
+    this.masters = masters;
   }
 
   /** Safe to call again after it threw: the handlers are added once, the subscription is asked for again. */
   async start(): Promise<void> {
     if (!this.off.length) this.listen();
-    await this.client.subscribe(['inbox', 'status', 'notifications', 'agents', 'tasks']);
+    await this.client.subscribe(['for_you', 'notifications']);
     // A daemon that does not serve proposals yet refuses the topic; that must not take the badge and the other notices with it.
     await this.client.subscribe(['proposals']).catch((e) => {
       if (!(e instanceof RpcError && e.code === 'bad_request')) throw e;
@@ -50,45 +56,61 @@ export class Desk {
   private listen(): void {
     this.off.push(
       this.client.onEvent((e) => {
-        if (e.topic === 'inbox' || e.topic === 'status') void this.refresh();
-        // An agent asking for the person and a task changing owner move the count too; these topics are chatty, so they wait out a burst.
-        if (e.topic === 'agents' || e.topic === 'tasks') this.later();
+        if (e.topic === 'for_you') void this.refresh();
         if (e.topic === 'notifications' || e.topic === 'proposals') this.raise(e);
       }),
     );
-    // A reconnect or a dropped history can have changed the count without an event.
-    this.off.push(this.client.onGap(() => void this.refresh()));
-    this.off.push(
-      this.client.onState((s) => {
-        if (s === 'open') void this.refresh();
-      }),
-    );
+    this.off.push(...this.counted(this.client));
   }
 
-  private later(): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.refresh(), 300);
+  /** A daemon's count is read again on its for_you events, and on a reconnect or a dropped history, which can change it unseen. */
+  private counted(f: Feed): (() => void)[] {
+    return [
+      f.onGap(() => void this.refresh()),
+      f.onState((s) => {
+        if (s === 'open') void this.refresh();
+      }),
+    ];
+  }
+
+  /** Listens to each master not heard yet (a cluster joined since), and counts again. Called when the joined clusters change. */
+  sync(): void {
+    for (const m of this.masters()) {
+      if (this.heard.has(m)) continue;
+      this.heard.add(m);
+      this.off.push(
+        m.onEvent((e) => {
+          if (e.topic === 'for_you') void this.refresh();
+        }),
+        ...this.counted(m),
+      );
+      void m.subscribe(['for_you']).catch(() => undefined); // the client subscribes it again on each reconnect
+    }
+    void this.refresh();
   }
 
   stop(): void {
-    clearTimeout(this.timer);
     for (const f of this.off) f();
     this.off = [];
   }
 
   async refresh(): Promise<void> {
+    const mine = ++this.asked;
+    const n = (await Promise.all([this.client, ...this.masters()].map((f) => this.countOf(f)))).reduce((a, b) => a + b, 0);
+    if (mine === this.asked) this.ports.setBadge(badgeText(n), n);
+  }
+
+  /** The daemon's count of the founder's turn: while it is not connected (a call would wait for it), its last one; once closed (a cluster
+   *  left, a device revoked), none. */
+  private async countOf(f: Feed): Promise<number> {
+    if (f.state === 'closed') return 0;
+    if (f.state !== 'open') return this.counts.get(f) ?? 0;
     try {
-      const [inbox, agents, tasks, status] = await Promise.all([
-        this.client.call('inbox.list', {}),
-        this.client.call('agents.list', {}),
-        this.client.call('tasks.list', {}),
-        this.client.call('daemon.status', {}).catch(() => null), // the machine's needs are not worth losing the count for
-      ]);
-      // The person's own app is the founder.
-      const n = myTurn({ items: inbox.items, agents: agents.agents, tasks: tasks.items, machine: status?.needs_you, me: 'human' }).length;
-      this.ports.setBadge(badgeText(n), n);
+      const n = (await f.call('requests.view', { decided_limit: 1 })).counts.turn;
+      this.counts.set(f, n);
+      return n;
     } catch {
-      /* offline: the badge keeps the last count */
+      return this.counts.get(f) ?? 0;
     }
   }
 

@@ -2,6 +2,7 @@ import type { LaterAt } from '@handline/app-core';
 import { useData, useFeed, useRead } from '@handline/app-data';
 import type { RequestsDecision, RequestsViewRow } from '@handline/client';
 import { useAllHeld, verdictKey, type Held } from '#src/ui/held.ts';
+import { noNeeds, type ByNeed } from '#src/requests/words.ts';
 import { useSyncExternalStore } from 'react';
 
 /** How many decisions the Decided section reads; Show more asks for ten more, for every cluster at once. */
@@ -20,8 +21,8 @@ const useDecidedLimit = () =>
     () => decidedLimit,
   );
 
-/** The founder's requests as the daemon lays them out, in one read: their turn, rows put off, and what they decided. `count` is the
- * daemon's count, alerts included (the Requests row leaves them out). */
+/** The founder's requests as the daemon lays them out, in one read: their turn, the machine's alerts, rows put off, and what they
+ * decided. `count` and `by` are the daemon's counts of the turn, less a verdict held for Undo. */
 export function useRequests() {
   // The daemon's notices and the founder's turns arrive as for_you events, which keep this read current.
   useFeed('for_you');
@@ -37,15 +38,20 @@ export function useRequests() {
     const h = heldOf(p);
     return h ? [decision(p, h)] : [];
   });
+  const by: ByNeed = { ...noNeeds(), ...v?.counts.by };
+  for (const p of rows) if (heldOf(p) && p.need && p.need !== 'alert') by[p.need] -= 1;
   return {
     loaded: !!v,
     failed: view.isError,
     turn,
+    /** Rows about the machine, not questions to the founder: the bar's Alerts. */
+    alerts: v?.alerts ?? [],
     /** Rows put off for later, each with when it comes back. */
     later: (v?.later ?? []).map((p) => ({ p, at: p.later as LaterAt })),
     decided: [...given, ...(v?.decided ?? [])],
     decidedMore: v?.decided_more ?? false,
     count: (v?.counts.turn ?? 0) - given.length,
+    by,
     /** Rows with something the founder has not opened: the Requests row's dot. */
     unseen: v?.counts.new ?? 0,
   };

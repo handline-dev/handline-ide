@@ -1,7 +1,7 @@
 import { chorded, letterOf } from '@handline/app-core';
 import { useSize } from '#src/ui/useSize.ts';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
-// finished are in Tasks (My requests). The bell's popover previews the turn and the finished.
+// finished are in Tasks (Asked by me). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { useContext, useEffect, useRef } from 'react';
 import type { PendingRequest } from '@handline/client';
@@ -10,7 +10,6 @@ import { ReviewOfferView } from '#src/requests/ReviewOfferView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
 import { isPainted, laterWords, requestClick, turnKey, turnRow, type RowAim } from '@handline/app-core';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
-import { isAlert } from '#src/requests/warnings.ts';
 import type { useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { PaneFocused } from '#src/layout/openTab.tsx';
@@ -25,6 +24,7 @@ import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
+import { YOUR_TURN } from '#src/requests/words.ts';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
@@ -61,7 +61,7 @@ function Requests({ all }: { all: AllRequests }) {
   const r = {
     loaded: !!own?.loaded,
     failed: !!own?.failed,
-    turn: merged((d) => d.turn.filter((p) => !isAlert(p))),
+    turn: merged((d) => d.turn),
     later: all.flatMap((a) => a.data.later.map((x) => ({ x: { p: x.p, cluster: a.cluster }, at: x.at }))),
   };
   // The task view shows beside the list only from 48rem (@3xl); narrower, a row opens its task the standard way.
@@ -195,7 +195,7 @@ function Requests({ all }: { all: AllRequests }) {
             {r.failed && <p className="px-2 text-danger">Requests did not load.</p>}
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}
             {r.loaded && (
-              <Section title="Your turn" rows={rows.turn} count={turnCount} empty="Nothing waits on you.">
+              <Section title={YOUR_TURN} rows={rows.turn} count={turnCount} empty="Nothing waits on you.">
                 {foldTurn(r.turn).map((f) =>
                   'one' in f ? (
                     line(f.one)
