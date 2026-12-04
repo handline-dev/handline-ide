@@ -46,6 +46,33 @@ test('tasks-200 seeds 200 tasks, and all switches on every seed but those asked 
   assert.equal(d.tasks.find(6199).id, 6199);
 });
 
+test('with every seed on, tasks.list holds one row per id in each state, and a closed row has its done time', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'all');
+  await client.start();
+  for (const state of ['open', 'draft', 'closed'] as const) {
+    const { items } = await client.call('tasks.list', { state, limit: 1000, ...(state === 'closed' && { order: 'closed' as const }) });
+    const ids = items.map((t) => t.id);
+    assert.deepEqual(ids, [...new Set(ids)], state);
+    if (state === 'closed')
+      assert.ok(
+        items.every((t) => t.done),
+        'a closed row without a done time',
+      );
+  }
+  client.close();
+});
+
+test('a scene that states a task again replaces its row: nothing the earlier scene set stays behind', () => {
+  const d = new FakeDaemon();
+  applySeeds(d, 'alongside-waiting,alongside');
+  const t = d.tasks.find(9457);
+  assert.equal(t.state, 'done');
+  assert.ok(t.done);
+  assert.equal(t.acting, undefined);
+  assert.equal(t.turns, undefined);
+});
+
 test('review: a task tagged review whose first comment names two pictures the daemon serves', () => {
   const daemon = new FakeDaemon();
   applySeeds(daemon, 'review');

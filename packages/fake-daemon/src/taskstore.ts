@@ -118,11 +118,19 @@ export class TaskStore {
     this.host.emit('tasks', 'task.changed', { data: t });
   }
 
+  /** One row per id, as the daemon's key keeps it: a scene that states a task again replaces its row (keeping when it was made), and
+   *  another task under a taken id takes a free number. A closed row has its done time. */
   seed(t: Partial<Row> & Pick<Row, 'id' | 'from' | 'to' | 'title' | 'state'>): void {
-    this.rows.push({
+    const closed = t.state === 'done' || t.state === 'discarded';
+    const at = this.rows.findIndex((r) => r.id === t.id);
+    const same = at >= 0 && this.rows[at].title === t.title;
+    if (at >= 0 && !same) t = { ...t, id: Math.max(...this.rows.map((r) => r.id)) + 1 };
+    const was = same ? this.rows[at] : undefined;
+    const row: Row = {
       time_box: '2h',
       parent: null,
-      created: this.now(),
+      created: was?.created ?? this.now(),
+      ...(was?.history && { history: was.history }),
       delivered: null,
       done: null,
       hold_reason: null,
@@ -131,8 +139,10 @@ export class TaskStore {
       body: '',
       blockers: [],
       ...t,
-    });
-    const row = this.rows[this.rows.length - 1];
+    };
+    if (same) this.rows[at] = row;
+    else this.rows.push(row);
+    if (closed) row.done ??= row.created;
     row.history ??= [
       { at: row.created, by: row.from, field: 'state', was: '', now: 'queued' },
       { at: row.created, by: row.from, field: 'assignee', was: '', now: row.to },

@@ -224,18 +224,18 @@ export const CHAT_SEEDS: Record<string, Seed> = {
   'founder-task': (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
     const words = 'Make Back and Forward work inside Town too.';
-    d.tasks.seed({ id: 1690, from: ME, to: ARCH, title: 'Town: Back and Forward work inside Town', state: 'doing' });
+    d.tasks.seed({ id: 1730, from: ME, to: ARCH, title: 'Town: Back and Forward work inside Town', state: 'doing' });
     d.chat.seed(ARCH, { from: ME, to: ARCH, body: words, at: iso(6), landing: 'delivered' });
     d.chat.seed(ARCH, {
       from: ME,
       to: ARCH,
       kind: 'task',
-      tasks: [{ id: 1690, title: 'Town: Back and Forward work inside Town' }],
+      tasks: [{ id: 1730, title: 'Town: Back and Forward work inside Town' }],
       body: words,
       at: iso(5),
       landing: 'delivered',
     });
-    d.chat.seed(ARCH, { from: ARCH, to: ME, body: 'Made it T1690; on it now.', at: iso(4), landing: 'delivered' });
+    d.chat.seed(ARCH, { from: ARCH, to: ME, body: 'Made it T1730; on it now.', at: iso(4), landing: 'delivered' }); // local-ref-ok: a fake agent's words
   },
 
   /** A task the agent opened for another, and its say to the founder about it (task.new say): one line of that task's card. */
