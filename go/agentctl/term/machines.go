@@ -7,7 +7,7 @@ import (
 // Remote is the master's hand on its runners' terminals (go/internal/nodes, over each runner's link). node is a linked runner's id
 // and handle that runner's own handle for the terminal.
 type Remote interface {
-	// Nodes is the runners linked now.
+	// Nodes is the runners whose terminals ListTerminals asks for.
 	Nodes() []string
 	Open(node, agent, cwd, command string) (handle string, err error)
 	Keys(node, handle, keys string, enter bool) error
