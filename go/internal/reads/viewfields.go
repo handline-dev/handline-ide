@@ -156,6 +156,7 @@ type viewCtx struct {
 	review *db.ReviewFacts
 	// taskWaits is taskWaits, read at the first status line.
 	taskWaits map[string][]any
+	global    map[string]any // config.yaml
 }
 
 func (e *Env) viewCtx() (*viewCtx, error) {
@@ -163,7 +164,7 @@ func (e *Env) viewCtx() (*viewCtx, error) {
 	t, _ := team.LoadTeam(e.Home)
 	ids, idErr := Idents(e.DB)
 	x := &viewCtx{viewFields: f, roster: team.NewRoster(e.Home).Remembering(), team: t, ids: ids, states: map[string]*db.AgentState{},
-		nodes: map[string]string{}}
+		nodes: map[string]string{}, global: (&settings.Settings{Home: e.Home}).Global()}
 	states, stErr := db.AllAgentStates(e.DB)
 	for _, s := range states {
 		x.states[s.Agent] = s
@@ -185,7 +186,11 @@ func (e *Env) addFields(name string, view map[string]any, x *viewCtx) error {
 		view["kind"] = team.Kind(cfg)
 	}
 	view["task_role"] = x.team.TaskRole(name)
-	view["cache_ignored"] = (&settings.Settings{Home: e.Home, Roster: x.roster}).IgnoreCacheExpiry(name)
+	own := cfg
+	if cfgErr != nil {
+		own = nil // an agent row that cannot be read leaves config.yaml's
+	}
+	view["cache_ignored"] = settings.CacheExpiryIgnored(own, x.global)
 	view["task_count"] = x.taskCount[name]
 	view["last_to_founder"], view["founder_unread"], view["founder_seen"] = nil, x.founderUnread[name], x.founderSeen[name]
 	if m := x.lastToFounder[name]; m != nil {
