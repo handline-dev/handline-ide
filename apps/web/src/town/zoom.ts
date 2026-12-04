@@ -96,7 +96,6 @@ export function settle({
   pane,
   shape,
   close,
-  aside = 0,
 }: {
   o: Pair;
   spot: Pair | null;
@@ -105,13 +104,11 @@ export function settle({
   pane: Pair;
   shape?: Shape;
   close?: number;
-  /** How far right of the pane's middle the middle of what the windows leave of it is, in px. */
-  aside?: number;
 }): Pair {
   const range = rangeOf(size, pane, close);
   const scale = scaleAt(level, range);
   if (!spot) return inPane({ o, size, pane, scale, shape });
-  const on: Pair = [pane[0] / 2 + aside - spot[0] * scale, pane[1] / 2 - spot[1] * scale];
+  const on: Pair = [pane[0] / 2 - spot[0] * scale, pane[1] / 2 - spot[1] * scale];
   const kept = inPane({ o: on, size, pane, scale, shape });
   // With nothing to zoom, the whole town stays in view.
   const k = zooms(range) ? clamp(level * STEPS, 0, 1) : 0;

@@ -49,8 +49,6 @@ type Shown = {
   narrow: boolean;
   near: (opens: string | null, title: string) => void;
   nearShows: string | null;
-  /** How far right of the town's middle the middle of what the windows leave of it is, in px: the founder is kept there. */
-  aside: number;
   /** How much of the town's right the right window takes, in px: what sits at the bottom right stays left of it. */
   rightCover: number;
 };
@@ -62,7 +60,6 @@ const TownShown = createContext<Shown>({
   narrow: false,
   near: () => {},
   nearShows: null,
-  aside: 0,
   rightCover: 0,
 });
 /** Opens a tab in the town's windows (a person clicked, the founder's desk), says what a tab bar shows now and whether it is a phone's. */
@@ -151,7 +148,6 @@ export function TownWindows({
     narrow,
     near: (opens, title) => act({ type: 'near', opens, title }),
     nearShows: nearOpens(w),
-    aside: narrow || w.max ? 0 : (coverOf('left') - coverOf('right')) / 2,
     rightCover: narrow ? 0 : coverOf('right'),
   };
   const notePress = (e: PointerEvent<HTMLDivElement>) => {
