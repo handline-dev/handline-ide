@@ -58,7 +58,7 @@ export function Changes({ agent }: { agent: string }) {
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
           <GitBranch size={14} />
           <span className="text-fg">{detail.worktree.branch}</span>
-          <span>{`${worktreeChanged.length} files changed`}</span>
+          <span>{`${worktreeChanged.length} ${worktreeChanged.length === 1 ? 'file' : 'files'} changed`}</span>
           {row?.pr && <PullChip pr={row.pr} />}
           <span className="flex-1" />
           <Segmented

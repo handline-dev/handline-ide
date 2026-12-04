@@ -97,7 +97,7 @@ function Form({ ws, close }: { ws: Workspace; close: Close<string> }) {
 /** The new-agent dialog for a workspace; resolves the new agent's key once it is created, or undefined. */
 export function newAgent(ws: Workspace) {
   return openModal<string>((close) => (
-    <ModalFrame title={`New agent in ${ws.name}`} onClose={() => close()}>
+    <ModalFrame title={`New agent in ${ws.name}`}>
       <Form ws={ws} close={close} />
     </ModalFrame>
   ));

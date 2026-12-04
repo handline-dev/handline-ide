@@ -241,7 +241,7 @@ function Sheet({ close }: { close: () => void }) {
       </div>
     );
   return (
-    <ModalFrame title="Connect a device" size="lg" onClose={close} footer={footer}>
+    <ModalFrame title="Connect a device" size="lg" footer={footer}>
       {shown}
     </ModalFrame>
   );

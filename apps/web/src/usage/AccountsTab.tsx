@@ -325,7 +325,6 @@ function CodeModal({ name, loginId, url, close }: { name: string; loginId: strin
         </>
       }
       size="sm"
-      onClose={stop}
       footer={
         <>
           <Button disabled={cancel.isPending} onClick={stop}>

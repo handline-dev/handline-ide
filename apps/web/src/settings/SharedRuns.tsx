@@ -131,7 +131,6 @@ function RunForm({
   return (
     <ModalFrame
       title={run ? `Edit ${run.name}` : 'Add a shared run'}
-      onClose={() => close()}
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>

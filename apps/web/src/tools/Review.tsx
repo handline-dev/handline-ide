@@ -122,7 +122,6 @@ function NoteWindow({ title, hint, go, required, initial = '', icon = <Check />,
   return (
     <ModalFrame
       title={title}
-      onClose={() => close()}
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>

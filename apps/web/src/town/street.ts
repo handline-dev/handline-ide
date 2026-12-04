@@ -312,7 +312,7 @@ function hqPavement({ put, span: [x0, x1], front, live }: { put: Put; span: [num
   const mid = (x0 + x1) / 2;
   const z = front + 0.85;
   // The board stands before the town hall's right end, clear of its door.
-  const [help, mail, board] = [mid - 1.7, mid - 0.95, x1 + 3.05];
+  const [help, mail, board] = [mid - 1.7, mid - 0.95, x1 + 3.5];
   helpPost({ put, key: HELP, at: [help, z], y: CURB });
   mailbox({ put, key: MAIL, at: [mail, z], y: CURB, flag: live.mail });
   noticeBoard({ put, key: BOARD, at: [board, z], y: CURB });

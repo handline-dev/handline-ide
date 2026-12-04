@@ -62,7 +62,7 @@ function BranchCard({
     <>
       {changed.length > 0 && (
         <>
-          <MenuHeading>{`${changed.length} files changed`}</MenuHeading>
+          <MenuHeading>{`${changed.length} ${changed.length === 1 ? 'file' : 'files'} changed`}</MenuHeading>
           {biggest.map((f) => (
             <DiffAt key={f.path} agent={agent} path={f.path}>
               <span className="truncate text-fg">{f.path}</span>

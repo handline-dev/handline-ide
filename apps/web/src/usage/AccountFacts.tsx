@@ -84,7 +84,9 @@ export function AccountFacts({
           <div className="min-w-24 flex-1">
             <UsageBar stacked name="Week" span={WEEK} w={a.weekly} age={a.age_s} foot={unused} />
             {credits && (
-              <span className={`block text-xs tabular-nums ${credits.spent ? 'text-warning' : 'text-muted'}`}>{credits.text}</span>
+              <span title={credits.text} className={`block truncate text-xs tabular-nums ${credits.spent ? 'text-warning' : 'text-muted'}`}>
+                {credits.text}
+              </span>
             )}
           </div>
           <div className="min-w-24 flex-1">

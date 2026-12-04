@@ -11,7 +11,6 @@ import type { Entry } from '#src/palette/places.tsx';
 import { useSections } from '#src/palette/sections.tsx';
 import { closePalette, togglePalette, usePaletteOpen } from '#src/palette/store.ts';
 import { useSettingsOpen } from '#src/settings/open.ts';
-import { useInTown } from '#src/layout/appMode.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { MAC } from '#src/ui/keys.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -70,8 +69,6 @@ export function PaletteHost() {
 }
 
 function Panel({ narrow }: { narrow: boolean }) {
-  // In the town everything opens as a town window: no tab or beside to choose.
-  const town = useInTown();
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
   const { sections, searching } = useSections(query);
@@ -143,14 +140,6 @@ function Panel({ narrow }: { narrow: boolean }) {
           </div>
         ))}
       </div>
-      {!narrow && (
-        <div className="flex shrink-0 gap-4 border-t border-border px-4 py-2 text-xs text-muted">
-          <span>↵ Open</span>
-          {!town && <span>{MAC ? '⌘' : 'Ctrl'} ↵ New tab</span>}
-          {!town && <span>{MAC ? '⌥' : 'Alt'} ↵ Beside</span>}
-          <span className="ml-auto">Esc Close</span>
-        </div>
-      )}
     </>
   );
 }

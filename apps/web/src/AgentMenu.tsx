@@ -21,7 +21,6 @@ function askWorktree(name: string, held: HeldWorktree[]) {
     <ModalFrame
       title={`${name} has work in its worktree`}
       description={`${name} has ${heldWords(held)}. Nothing is deleted until you pick.`}
-      onClose={() => close()}
       footer={
         <>
           <Button onClick={() => close()}>Cancel</Button>

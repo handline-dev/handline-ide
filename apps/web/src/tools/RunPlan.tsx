@@ -47,7 +47,6 @@ function RunWindow({ drafts, open, close }: { drafts: Task[]; open: Set<number>;
     <ModalFrame
       title="Run this plan"
       size="xl"
-      onClose={() => close()}
       footer={
         <>
           <span className="mr-auto self-center text-sm text-muted">
