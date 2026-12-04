@@ -3,7 +3,6 @@ package reads
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -117,10 +116,9 @@ func (e *Env) agentsList(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	roster := team.NewRoster(e.Home)
 	agents := []map[string]any{}
 	for _, n := range e.listAgents() {
-		v, err := e.listRow(roster, n, stored, x, status)
+		v, err := e.listRow(n, stored, x, status)
 		if err != nil {
 			return nil, err
 		}
@@ -131,17 +129,17 @@ func (e *Env) agentsList(c *rpc.Conn, params map[string]any) (any, error) {
 
 // listRow is an agent's row as agents.list sends it: its view with the fields read beside it, its review level, folder and node, and
 // with status what hl team draws of it too.
-func (e *Env) listRow(roster *team.Roster, n string, stored map[string]json.RawMessage, x *viewCtx, status bool) (map[string]any, error) {
+func (e *Env) listRow(n string, stored map[string]json.RawMessage, x *viewCtx, status bool) (map[string]any, error) {
 	v, err := e.viewMap(n, stored, x)
 	if err != nil {
 		return nil, err
 	}
 	if status {
-		if err := e.addStatusLine(roster, n, v); err != nil {
+		if err := e.addStatusLine(x, n, v); err != nil {
 			return nil, err
 		}
 	}
-	l, err := e.leastLooked(roster, n)
+	l, err := e.leastLooked(x, n)
 	if err != nil {
 		return nil, err
 	}
@@ -149,14 +147,13 @@ func (e *Env) listRow(roster *team.Roster, n string, stored map[string]json.RawM
 	if l.Level != db.LevelEvery {
 		v["review_work"] = l.Work
 	}
-	v["folder"] = nil // the folder of its workspace it works in
-	if f := roster.RepoOf(n); f != "" {
-		v["folder"] = f
+	v["folder"] = nil // the folder of its workspace it works in, as RepoOf
+	if cfg, _ := x.roster.Read(n); cfg["repo"] != nil {
+		v["folder"] = cfg["repo"]
 	}
 	v["node"] = nil // the machine its last session opened on (package placement), nil before its first session
-	var node sql.NullString
-	if e.DB.QueryRow("SELECT node FROM agent_state WHERE agent = ?", n).Scan(&node) == nil && node.String != "" {
-		v["node"] = node.String
+	if node := x.nodes[n]; node != "" {
+		v["node"] = node
 	}
 	return v, nil
 }
@@ -173,10 +170,9 @@ func (e *Env) AgentRows(views map[string]json.RawMessage) (map[string]map[string
 	if err != nil {
 		return nil, err
 	}
-	roster := team.NewRoster(e.Home)
 	out := make(map[string]map[string]any, len(names))
 	for _, n := range names {
-		if out[n], err = e.listRow(roster, n, views, x, false); err != nil {
+		if out[n], err = e.listRow(n, views, x, false); err != nil {
 			return nil, fmt.Errorf("agent %s: %w", n, err)
 		}
 	}
@@ -184,22 +180,26 @@ func (e *Env) AgentRows(views map[string]json.RawMessage) (map[string]map[string
 }
 
 // addStatusLine adds what hl team draws of an agent beyond its view.
-func (e *Env) addStatusLine(roster *team.Roster, name string, view map[string]any) error {
-	row, err := db.GetAgentState(e.DB, name)
-	if err != nil {
-		return err
-	}
-	cfg, _ := roster.Read(name) // unreadable settings are doctor's to report
+func (e *Env) addStatusLine(x *viewCtx, name string, view map[string]any) error {
+	row := x.states[name]
+	cfg, _ := x.roster.Read(name) // unreadable settings are doctor's to report
 	view["started"], view["has_repo"], view["has_terminal"] = row != nil, truthy(cfg["repo"]), row != nil && row.Terminal.String != ""
 	view["unreached"], view["task_waits"], view["wake_wait_reason"] = 0, []any{}, nil
 	if row == nil {
 		return nil
 	}
+	var err error
 	if view["unreached"], err = db.UnreachedCount(e.DB, name); err != nil {
 		return err
 	}
-	if view["task_waits"], err = e.taskWaits(name); err != nil {
-		return err
+	if x.taskWaits == nil {
+		if x.taskWaits, err = e.taskWaits(); err != nil {
+			return err
+		}
+	}
+	view["task_waits"] = []any{}
+	if w := x.taskWaits[name]; w != nil {
+		view["task_waits"] = w
 	}
 	if e.Delivery == nil {
 		return nil
@@ -211,17 +211,18 @@ func (e *Env) addStatusLine(roster *team.Roster, name string, view map[string]an
 	return err
 }
 
-// taskWaits is the reason the tick recorded for each open task the agent owns that waits, oldest first.
-func (e *Env) taskWaits(name string) ([]any, error) {
-	rows, err := query(e.DB, "SELECT t.id, m.value FROM tasks t JOIN meta m ON m.name = 'taskhold:' || t.id WHERE "+db.ActingSQL("t")+" = ? AND "+
-		db.OpenSQL+" ORDER BY t.id", name)
+// taskWaits is, by agent, the reason the tick recorded for each open task the agent acts on that waits, oldest first: read from the
+// few tasks with a recorded hold, not from every task.
+func (e *Env) taskWaits() (map[string][]any, error) {
+	rows, err := query(e.DB, "SELECT t.id, m.value, "+db.ActingSQL("t")+" AS acting FROM meta m JOIN tasks t ON t.id = CAST(substr(m.name, 10) AS INTEGER) "+
+		"AND m.name = 'taskhold:' || t.id WHERE m.name > 'taskhold:' AND m.name < 'taskhold;' AND "+db.OpenSQL+" ORDER BY t.id")
 	if err != nil {
 		return nil, err
 	}
-	out := []any{}
+	out := map[string][]any{}
 	for _, r := range rows {
 		if why, ok := decodeObject(r.str("value"))["why"].(string); ok {
-			out = append(out, map[string]any{"task": r.i("id"), "words": why})
+			out[r.str("acting")] = append(out[r.str("acting")], map[string]any{"task": r.i("id"), "words": why})
 		}
 	}
 	return out, nil
@@ -580,25 +581,21 @@ func setText(v any) string {
 }
 
 // leastLooked is agent's least looked-at review level among its kinds of work (db.AgentWorks): every when it has none.
-func (e *Env) leastLooked(roster *team.Roster, agent string) (db.LevelAt, error) {
+func (e *Env) leastLooked(x *viewCtx, agent string) (db.LevelAt, error) {
 	least := db.LevelAt{Level: db.LevelEvery}
-	agent, err := db.LevelAgent(e.DB, agent)
-	if err != nil {
-		return least, err
-	}
-	model, err := roster.Model(agent)
-	if err != nil {
-		return least, err
-	}
-	works, err := db.AgentWorks(e.DB, agent)
-	if err != nil {
-		return least, err
-	}
-	for _, w := range works {
-		l, err := db.ReviewLevel(e.DB, agent, w, model)
-		if err != nil {
+	if x.review == nil {
+		var err error
+		if x.review, err = db.ReadReviewFacts(e.DB); err != nil {
 			return least, err
 		}
+	}
+	agent = x.review.LevelAgent(agent)
+	model, err := x.roster.Model(agent)
+	if err != nil {
+		return least, err
+	}
+	for _, w := range x.review.Works(agent) {
+		l := x.review.Level(agent, w, model)
 		if slices.Index(db.Levels, l.Level) > slices.Index(db.Levels, least.Level) {
 			least = l
 		}

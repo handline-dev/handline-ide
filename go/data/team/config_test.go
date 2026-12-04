@@ -80,3 +80,27 @@ func TestBrowserConfig(t *testing.T) {
 		t.Fatal("browser modes")
 	}
 }
+
+// A remembering roster reads an agent's settings once and gives each caller its own copy; a missing agent stays missing.
+func TestARememberingRosterReadsEachAgentOnce(t *testing.T) {
+	home, d := keptHome(t)
+	t.Setenv("HANDLINE_AGENT", "")
+	_, err := NewRoster(home).Register("shop/ui", RegisterOpts{})
+	must(t, err)
+	key := "shop/ui"
+	r := NewRoster(home).Remembering()
+	first, err := r.Read(key)
+	must(t, err)
+	first["model"] = "changed by the caller"
+	_, err = d.Exec("UPDATE agents SET model = 'opus' WHERE name = 'ui'")
+	must(t, err)
+	if again, _ := r.Read(key); again["model"] != "sonnet" {
+		t.Errorf("read again: %v", again)
+	}
+	if fresh, _ := NewRoster(home).Read(key); fresh["model"] != "opus" {
+		t.Errorf("a roster that does not remember: %v", fresh)
+	}
+	if _, err := r.Read("nobody"); err == nil {
+		t.Error("a missing agent reads as missing")
+	}
+}

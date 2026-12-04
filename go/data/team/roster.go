@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,6 +26,20 @@ type Roster struct {
 	Home  string
 	Store *protected.Store
 	err   error // why the database could not be opened: every read and write says it
+	memo  map[string]readResult
+}
+
+type readResult struct {
+	cfg Config
+	err error
+}
+
+// Remembering is this roster for one read of many agents: Read answers a name again from its first answer, so it is not kept past that
+// read, whose later changes it would not see.
+func (r *Roster) Remembering() *Roster {
+	c := *r
+	c.memo = map[string]readResult{}
+	return &c
 }
 
 // NewRoster is the roster of home, on its database's shared handle. A home with no database has no roster: every call says so.
@@ -144,6 +159,18 @@ func (r *Roster) Model(name string) (string, error) {
 
 // Read is the agent's settings: a key only when its column is set, repo the folder of its workspace it works in.
 func (r *Roster) Read(name string) (Config, error) {
+	if r.memo == nil {
+		return r.read(name)
+	}
+	got, ok := r.memo[name]
+	if !ok {
+		got.cfg, got.err = r.read(name)
+		r.memo[name] = got
+	}
+	return maps.Clone(got.cfg), got.err
+}
+
+func (r *Roster) read(name string) (Config, error) {
 	if r.err != nil {
 		return nil, r.err
 	}
