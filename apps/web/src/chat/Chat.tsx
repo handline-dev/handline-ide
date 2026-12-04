@@ -298,7 +298,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
           </Page>
         </div>
       </div>
-      <JumpDown box={stream} working={busy} onDown={scroll.bottom} />
+      <JumpDown box={stream} onDown={scroll.bottom} />
     </div>
   );
 }

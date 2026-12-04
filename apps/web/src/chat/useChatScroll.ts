@@ -146,8 +146,8 @@ export function useChatScroll({
       const box = stream.current;
       if (!box) return;
       const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
-      // Our own glide reports scrolls on its way down: they are not the person leaving the bottom.
-      if (!atBottom && !intent.current && performance.now() < glide.current) return;
+      // Only the person leaves the bottom: a scroll with no input of theirs is our own glide or jump, read after the lines grew again.
+      if (!atBottom && !intent.current) return;
       dispatch({ type: 'scrolled', atBottom });
       place.current = atBottom ? null : lineInView(box);
       keptScroll.set(`chat:${agent}`, place.current ?? 'end');
