@@ -54,8 +54,17 @@ func (p *Parts) terminalSessions() map[string]int {
 		return out
 	}
 	live := p.LC.term.LocalTerminals()
+	rows, err := db.AllAgentStates(p.db)
+	if err != nil {
+		return out // rows that cannot be read show no session, as each agent's own read did
+	}
+	w := worktreesOf(rows)
+	byAgent := make(map[string]*db.AgentState, len(rows))
+	for _, r := range rows {
+		byAgent[r.Agent] = r
+	}
 	for _, agent := range paths.ListAgents(p.home) {
-		if rec, _, found := p.terminalSession(agent, live); found == sessionFound {
+		if rec, _, found := p.sessionOfRow(agent, byAgent[agent], live, w.shared); found == sessionFound {
 			out[agent] = rec.Pid
 		}
 	}
@@ -67,14 +76,23 @@ func (p *Parts) terminalSessions() map[string]int {
 // could not say.
 func (p *Parts) terminalSession(agent string, live map[string]bool) (sessionRec, string, lookup) {
 	row, err := db.GetAgentState(p.db, agent)
-	if err == nil && row != nil {
+	if err != nil {
+		row = nil
+	}
+	return p.sessionOfRow(agent, row, live, p.worktreeShared)
+}
+
+// sessionOfRow is terminalSession given the agent's row (nil when it has none or cannot be read) and whether another agent's row records
+// a worktree as its own too.
+func (p *Parts) sessionOfRow(agent string, row *db.AgentState, live map[string]bool, shared func(agent, wt string) bool) (sessionRec, string, lookup) {
+	if row != nil {
 		if _, _, onRunner := term.OnRunner(row.Terminal.String); onRunner {
 			// Its session file and process are on the runner, not here: unknown, never none, so nothing ends or relaunches it on a
 			// fact this machine does not have.
 			return sessionRec{}, "", sessionUnknown
 		}
 	}
-	if err != nil || row == nil || row.Terminal.String == "" || (live != nil && !live[row.Terminal.String]) {
+	if row == nil || row.Terminal.String == "" || (live != nil && !live[row.Terminal.String]) {
 		return sessionRec{}, "", sessionNone
 	}
 	wt := worktreepaths.WorktreePath(row.Worktree.String)
@@ -87,7 +105,7 @@ func (p *Parts) terminalSession(agent string, live map[string]bool) (sessionRec,
 	}
 	result := sessionNone
 	var mine func(pid int) bool
-	if p.worktreeShared(agent, wt) {
+	if shared(agent, wt) {
 		// Another agent works here too: a session counts only when it is told to be this agent's own.
 		var known bool
 		if mine, known = p.inPane(row.Terminal.String); !known {
@@ -123,8 +141,27 @@ func (p *Parts) worktreeShared(agent, wt string) bool {
 	if err != nil {
 		return true // cannot tell: ownership is then required
 	}
+	return worktreesOf(rows).shared(agent, wt)
+}
+
+// rowWorktrees is each agent row's worktree, its symlinks resolved once for all the lookups of one pass.
+type rowWorktrees []struct{ agent, dir string }
+
+func worktreesOf(rows []*db.AgentState) rowWorktrees {
+	out := make(rowWorktrees, 0, len(rows))
 	for _, r := range rows {
-		if r.Agent != agent && sameDir(worktreepaths.WorktreePath(r.Worktree.String), wt) {
+		if wt := worktreepaths.WorktreePath(r.Worktree.String); wt != "" {
+			out = append(out, struct{ agent, dir string }{r.Agent, resolvedDir(wt)})
+		}
+	}
+	return out
+}
+
+// shared is whether a row other than agent's records wt.
+func (w rowWorktrees) shared(agent, wt string) bool {
+	dir := resolvedDir(wt)
+	for _, r := range w {
+		if r.agent != agent && r.dir == dir {
 			return true
 		}
 	}
@@ -203,6 +240,14 @@ func sameDir(a, b string) bool {
 		return filepath.Clean(a) == filepath.Clean(b)
 	}
 	return ra == rb
+}
+
+// resolvedDir is dir with its symlinks resolved, or only cleaned when it cannot be: equal for two dirs sameDir takes for one.
+func resolvedDir(dir string) string {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		return r
+	}
+	return filepath.Clean(dir)
 }
 
 // termRun is lifecycle.TermSessions over the session files: what a handoff reads of a terminal agent, and the message it tells one by.

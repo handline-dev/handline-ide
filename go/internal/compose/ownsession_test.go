@@ -24,6 +24,8 @@ func TestAnAgentFindsOnlyTheSessionInItsOwnPane(t *testing.T) {
 	t.Cleanup(func() { child.Process.Kill(); child.Wait() })
 	mine, theirs := child.Process.Pid, os.Getpid() // theirs is the test process, the parent of mine
 	ft.panePid = map[string]int{"%1": mine, "%2": os.Getppid()}
+	ft.live = map[string]bool{"%1": true, "%2": true}
+	alice, bob := teamtest.Key(t, home, "alice"), teamtest.Key(t, home, "bob")
 	wt := t.TempDir()
 	config, _ := team.AccountConfigDir(home, teamtest.Account(t, home, "acct"))
 	dir := filepath.Join(config, "sessions")
@@ -36,22 +38,31 @@ func TestAnAgentFindsOnlyTheSessionInItsOwnPane(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.json", s.pid)),
 			[]byte(fmt.Sprintf(`{"pid":%d,"sessionId":%q,"cwd":%q,"status":"idle","updatedAt":%d}`, s.pid, s.sid, wt, s.updated)), 0o644)
 	}
-	p.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree, account, terminal) VALUES('alice', 'IDLE', 1, ?, 'acct', '%1'), "+
-		"('bob', 'IDLE', 1, ?, 'acct', '%2')", wt, wt)
-	if rec, _, found := p.terminalSession("alice", nil); found != sessionFound || rec.SessionID != "alice-session" {
+	p.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree, account, terminal) VALUES(?, 'IDLE', 1, ?, 'acct', '%1'), "+
+		"(?, 'IDLE', 1, ?, 'acct', '%2')", alice, wt, bob, wt)
+	if rec, _, found := p.terminalSession(alice, nil); found != sessionFound || rec.SessionID != "alice-session" {
 		t.Fatalf("alice found %q (%v): another agent's session, sharing her worktree", rec.SessionID, found)
 	}
-	if rec, _, found := p.terminalSession("bob", nil); found != sessionFound || rec.SessionID != "bob-session" {
+	if rec, _, found := p.terminalSession(bob, nil); found != sessionFound || rec.SessionID != "bob-session" {
 		t.Fatalf("bob found %q (%v)", rec.SessionID, found)
+	}
+	if all := p.terminalSessions(); all[alice] != mine || all[bob] != theirs { // the pass over all agents reads the same
+		t.Fatalf("all sessions %v", all)
 	}
 	// Whose a session is cannot be told (the host names no pane process): in a shared worktree that is unknown, never the newest there.
 	ft.panePid = map[string]int{}
-	if rec, _, found := p.terminalSession("alice", nil); found != sessionUnknown {
+	if rec, _, found := p.terminalSession(alice, nil); found != sessionUnknown {
 		t.Fatalf("with no pane to tell by, alice found %q (%v)", rec.SessionID, found)
 	}
+	if pid, ok := p.terminalSessions()[alice]; ok {
+		t.Fatalf("with no pane to tell by, the pass found %d for alice", pid)
+	}
 	// Alone in its worktree, the worktree still decides.
-	p.db.Exec("UPDATE agent_state SET worktree = ? WHERE agent = 'bob'", t.TempDir())
-	if rec, _, found := p.terminalSession("alice", nil); found != sessionFound || rec.SessionID != "bob-session" {
+	p.db.Exec("UPDATE agent_state SET worktree = ? WHERE agent = ?", t.TempDir(), bob)
+	if rec, _, found := p.terminalSession(alice, nil); found != sessionFound || rec.SessionID != "bob-session" {
 		t.Fatalf("alone in its worktree: %q (%v)", rec.SessionID, found)
+	}
+	if all := p.terminalSessions(); all[alice] != theirs {
+		t.Fatalf("alone in its worktree, the pass found %v", all)
 	}
 }
