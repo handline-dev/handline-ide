@@ -1,4 +1,5 @@
 // An agent's settings: agent.set.
+import { LOOKS } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
 import type { Call } from '#src/handlers.ts';
 
@@ -17,10 +18,11 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
   mode: 'default',
   device: '',
   session_mode: '',
+  look: '', // the daemon gives one (looks.ts)
 });
 
 /** The keys an agent may change on itself; the rest are the founder's. */
-export const OWN_KEYS = new Set(['model', 'effort', 'context_k', 'handoff_note']);
+export const OWN_KEYS = new Set(['model', 'effort', 'context_k', 'handoff_note', 'look']);
 const ONE_OF: Record<string, string[]> = {
   effort: ['low', 'medium', 'high', 'xhigh', 'max'],
   weight: ['light', 'heavy'],
@@ -46,6 +48,8 @@ function check(key: string, v: unknown): string {
   }
   if (ONE_OF[key] && !ONE_OF[key].includes(v)) throw badRequest(`${key} is one of ${ONE_OF[key].join(', ')}`, key);
   if (WHOLE.has(key) && !/^[0-9]*$/.test(v)) throw badRequest(`${key} is a whole number`, key);
+  if (key === 'look' && v && !(/^[0-9]{1,3}$/.test(v) && Number(v) < LOOKS.count))
+    throw badRequest(`look must be a whole number from 0 to ${LOOKS.count - 1}`, key);
   if (key === 'context_k' && !v) throw badRequest('context_k is a whole number', key);
   if (key === 'model' && !v.trim()) throw badRequest('model is not empty', key);
   if (key === 'sandbox_allow' && v.split('\n').some((l) => l.trim() && !ENTRY.test(l.trim())))
