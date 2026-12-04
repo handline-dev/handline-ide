@@ -4,8 +4,8 @@
 # N is one above the highest v0.1.* tag, so it never goes back. Canary and Nightly are pre-releases, the oldest
 # pruned past KEEP_CANARY and KEEP_NIGHTLY; Stable is marked Latest and kept.
 #   a push to main builds: the Nightly when the last one is 20 hours old, else the Canary, and not when the channel's last build already has that commit (a manual
-#   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). One build runs per channel and one waits, a newer push
-#   replacing the one waiting.
+#   run always builds the channel and commit it names; GitHub's own cron never ran in this repository). A Canary younger than CANARY_GAP_SECONDS makes the
+#   push wait out the gap, then build the newest main. One run goes per channel and one waits, a newer push replacing the one waiting.
 #   stable  by hand: the newest Nightly's commit built again under the next N.
 name: mac-release
 
@@ -29,6 +29,7 @@ concurrency:
 
 env:
   KEEP_CANARY: 20
+  CANARY_GAP_SECONDS: 3600
   KEEP_NIGHTLY: 30
 
 permissions:
@@ -65,6 +66,16 @@ jobs:
             last="$(newest nightly | cut -d' ' -f2)"
             if [ -z "$last" ] || [ $(( $(date +%s) - $(date -d "$last" +%s) )) -ge 72000 ]; then channel=nightly; else channel=canary; fi
             ref="$GITHUB_SHA"
+            if [ "$channel" = canary ]; then
+              last="$(newest canary | cut -d' ' -f2)"
+              wait=0
+              [ -z "$last" ] || wait=$(( $(date -d "$last" +%s) + CANARY_GAP_SECONDS - $(date +%s) ))
+              if [ "$wait" -gt 0 ]; then
+                echo "the last Canary is under $CANARY_GAP_SECONDS seconds old: waiting $wait seconds, then building the newest main"
+                sleep "$wait"
+                ref="$(gh api "repos/$R/commits/main" -q .sha)"
+              fi
+            fi
           else
             channel="${{ inputs.channel }}"
             ref="${{ inputs.ref }}"
@@ -79,7 +90,7 @@ jobs:
             ref="$(commit_of "$from")"
             [ -n "$ref" ] || { echo "there is no Nightly to make Stable from"; exit 1; }
           elif [ "${{ github.event_name }}" = push ]; then
-            [ "$(commit_of "$(newest "$channel" | cut -d' ' -f1)")" != "$GITHUB_SHA" ] || build=false
+            [ "$(commit_of "$(newest "$channel" | cut -d' ' -f1)")" != "$ref" ] || build=false
           fi
           # The channel's previous release, whose notes this build's add to, none before its first.
           prev="$(newest "$channel" | cut -d' ' -f1)"
