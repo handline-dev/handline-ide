@@ -13,7 +13,12 @@ export function useVerdict(task: number) {
   const { mutateAsync: redo } = useWrite('task.redo');
   const queryKey = qk.task(daemon, task);
   const refresh = () => qc.refetchQueries({ queryKey, type: 'all' }, { throwOnError: true });
-  const again = () => refresh().catch(() => {});
+  // The Requests rows too: a held verdict hides its row only until this settles, so a stale read would show it again.
+  const again = () =>
+    Promise.all([
+      refresh(),
+      ...(['requests.view', 'requests.pending'] as const).map((r) => qc.refetchQueries({ queryKey: qk.resource(daemon, r) })),
+    ]).catch(() => {});
   return {
     daemon,
     refresh,
