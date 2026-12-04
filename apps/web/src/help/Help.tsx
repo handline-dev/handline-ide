@@ -47,11 +47,9 @@ const MARKS: [ReactNode, string][] = [
 ];
 const PLACES: [string, string][] = [
   ['Your HQ', 'Pinned agents, your desk'],
-  ['Queue at its door', 'Agents waiting for you'],
   ['Mail', 'Unread messages'],
   ['Tasks', 'All tasks'],
   ['Settings', 'Accounts, agents, devices'],
-  ['Usage', 'Meter: week left'],
   ['Office board', 'Team page'],
   ['+ New team', 'Add a team'],
 ];

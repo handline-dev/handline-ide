@@ -12,6 +12,7 @@ import { footprints, metaOf } from '#src/town/scene3d.ts';
 import { cityRoom, type CityRoom, type Door, type Live } from '#src/town/street.ts';
 import { floorOf, nearestFree } from '#src/town/walk.ts';
 import { viewOf, type View } from '#src/town/view.ts';
+import { yardOf } from '#src/town/yard.ts';
 import type { Pair, Shape } from '#src/town/zoom.ts';
 import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
 
@@ -45,12 +46,10 @@ export type Town = {
   at: (eye: number) => Drawn;
 };
 
-/** The city laid out again only when its layout, its windows, its cars, its meter or its mailbox's flag change. */
+/** The city laid out again only when its layout, its windows, its cars or its mailbox's flag change. */
 export function useCity(city: City, cars: number, live: Live): Town {
   const lots = city.lots.map((l) => `${l.key}:${l.x}:${l.y}:${l.w}:${l.h}:${l.empty}:${l.seats.join(',')}`).join(' ');
-  // The meter shows tenths.
-  const meter = live.left === null ? 'none' : Math.round(live.left / 10);
-  const sig = `${city.w}x${city.h} ${cars} ${city.site.x}:${city.site.y} ${lots} ${meter} ${live.mail}`;
+  const sig = `${city.w}x${city.h} ${cars} ${city.site.x}:${city.site.y} ${lots} ${live.mail}`;
   const lay = () => ({ sig, city, cars, live });
   const [laid, setLaid] = useState(lay);
   if (laid.sig !== sig) setLaid(lay());
@@ -58,7 +57,7 @@ export function useCity(city: City, cars: number, live: Live): Town {
 }
 
 function townOf(city: City, cars: number, live: Live): Town {
-  const built = cityRoom(city, cars, live);
+  const built = yardOf(cityRoom(city, cars, live));
   const room: CityRoom = { ...built, eyes: [0, built.w] };
   const { meta } = metaOf(room.blocks);
   const solid = footprints(room.blocks);

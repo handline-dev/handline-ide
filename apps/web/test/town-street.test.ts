@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '#src/layout/agentList.ts';
-import { BOARD, cityOf, HALL, HELP, HQ, MAIL, POWER, QUEUE, ROAD, SITE, type City } from '#src/town/city.ts';
+import { BOARD, cityOf, HALL, HELP, HQ, MAIL, ROAD, SITE, type City } from '#src/town/city.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
 import { cityRoom, U } from '#src/town/street.ts';
@@ -17,12 +17,12 @@ describe('cityRoom', () => {
   const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])], 1.6);
   const room = cityRoom(city, 3);
 
-  it('gives the HQ, the town hall, the power station and every house a building with a door, the founder starting at the HQ', () => {
-    expect(room.doors.map((d) => d.key).sort()).toEqual(['a', 'b', HQ, HALL, POWER].sort());
+  it('gives the HQ, the town hall and every house a building with a door, the founder starting at the HQ', () => {
+    expect(room.doors.map((d) => d.key).sort()).toEqual(['a', 'b', HQ, HALL].sort());
     expect(room.entry).toEqual(room.doors.find((d) => d.key === HQ)?.at);
-    expect(room.blocks.filter((b) => b.kind === 'wall' && b.tag?.startsWith('house:')).map((b) => b.tag)).toHaveLength(5);
-    // The town hall and the power station stand beside the HQ, in its block.
-    expect(city.lots.slice(0, 3).map((l) => l.key)).toEqual([HQ, HALL, POWER]);
+    expect(room.blocks.filter((b) => b.kind === 'wall' && b.tag?.startsWith('house:')).map((b) => b.tag)).toHaveLength(4);
+    // The town hall stands beside the HQ, in its block.
+    expect(city.lots.slice(0, 2).map((l) => l.key)).toEqual([HQ, HALL]);
     expect(city.lots[1].x).toBe(city.lots[0].x + city.lots[0].w);
   });
 
@@ -38,7 +38,7 @@ describe('cityRoom', () => {
   });
 
   it('keeps the buildings and street things solid for the founder to walk round, and cars off the crossings', () => {
-    expect(room.blocks.filter((b) => b.solid && b.kind === 'wall' && b.tag?.startsWith('house:'))).toHaveLength(5);
+    expect(room.blocks.filter((b) => b.solid && b.kind === 'wall' && b.tag?.startsWith('house:'))).toHaveLength(4);
     const crossings = city.avenues.map((a) => [(a + ROAD) * U, (a + ROAD) * U + 2.4]);
     const cars = room.blocks.filter((b) => b.solid && b.part?.startsWith('car:'));
     expect(cars.length).toBeGreaterThan(0);
@@ -51,7 +51,16 @@ describe('the building site for a new team', () => {
     city.blocks.findIndex((b) => a.x >= b.x && a.x < b.x + b.w && a.y >= b.y && a.y < b.y + b.h);
 
   it('is the first free lot after the last building, in its block when that has room, and no park grows over it', () => {
-    const city = cityOf([house('a', ['working', 'resting', 'working'])], 1.6);
+    // Too wide for the HQ's block, it starts the next one, which has room for the site after it.
+    const city = cityOf(
+      [
+        house(
+          'a',
+          Array.from({ length: 8 }, (): Activity => 'working'),
+        ),
+      ],
+      1.6,
+    );
     const last = city.lots[city.lots.length - 1];
     expect(last.key).toBe('a');
     expect(city.site.x).toBe(last.x + last.w);
@@ -101,32 +110,21 @@ describe('the building site for a new team', () => {
 
 describe("the town's own places", () => {
   const city = cityOf([house('a', ['working'])], 1.6);
-  const bars = (left: number | null) =>
-    cityRoom(city, 0, { left, mail: false }).blocks.filter((b) => b.kind === 'lit' && b.part?.startsWith(`bar:${POWER}:`));
   const flagTop = (mail: boolean) =>
     Math.max(
-      ...cityRoom(city, 0, { left: null, mail })
+      ...cityRoom(city, 0, { mail })
         .blocks.filter((b) => b.tag === `house:${MAIL}`)
         .map((b) => b.to[1]),
     );
-
-  it("lights the power station's meter a bar for each tenth of the week left, none while it is not known", () => {
-    expect(bars(58)).toHaveLength(6);
-    expect(bars(100)).toHaveLength(10);
-    expect(bars(null)).toHaveLength(0);
-    expect(bars(-5)).toHaveLength(0);
-    // Little left: the bars that are lit turn from green.
-    expect(new Set(bars(15).map((b) => b.colour?.join()))).not.toEqual(new Set(bars(58).map((b) => b.colour?.join())));
-  });
 
   it("raises the mailbox's flag only while there is mail", () => {
     expect(flagTop(true)).toBeGreaterThan(flagTop(false));
   });
 
-  it("stands the mailbox, the queue, the notice board and the help post on the HQ's pavement, each named and with a free spot before it", () => {
+  it("stands the mailbox, the notice board and the help post on the HQ's pavement, each named and with a free spot before it", () => {
     const room = cityRoom(city, 0);
     const hq = room.doors.find((d) => d.key === HQ)!;
-    for (const key of [MAIL, QUEUE, BOARD, HELP]) {
+    for (const key of [MAIL, BOARD, HELP]) {
       const stop = room.stops.find((d) => d.key === key);
       expect(stop, key).toBeDefined();
       expect(

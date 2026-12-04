@@ -1,6 +1,6 @@
-// The grounds round an office, so the picture shows a building on its lawn: trees, bushes, tufts of grass and flowers scattered at random
+// The grounds round an office or the city, so the picture shows it on its lawn: trees, bushes, tufts of grass and flowers scattered at random
 // over it, none tall in front, where they would stand over the room. The pieces are CC0 3D models (Kenney Nature Kit, models.gen.ts) drawn
-// through the same pass as the office; the lawn itself is the pane's colour (palette.ts LAWN), so it runs on past the picture with no seam.
+// through the same pass as the office; the lawn itself is drawn under the picture (Lawn.tsx), fading into the page.
 import { sizeOf } from '#src/town/kit.ts';
 import { MODELS } from '#src/town/models.gen.ts';
 import { pen, SLAB, type Kind, type Put, type Room } from '#src/town/room.ts';
@@ -8,7 +8,7 @@ import { TREE_H } from '#src/town/view.ts';
 
 /** How far the grounds reach past the walls, in metres. */
 export const YARD = 4;
-/** How far past the walls pieces stand: out into the lawn's fading edge (Inside.tsx), so it fades round them. */
+/** How far past the walls pieces stand: out into the lawn's fading edge (Lawn.tsx), so it fades round them. */
 export const REACH = YARD - 0.2;
 
 /** Model `name` standing on the ground at (x, z), `tall` metres high; a part coloured like wood is a trunk, the rest leaves. */
@@ -46,7 +46,7 @@ const LOW = ['grass', 'grass_large', 'flower_yellowA', 'grass', 'flower_redA', '
 const hash = (x: number, z: number) => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
 
 /** `room` with its grounds, `yard` set so the picture takes them in. */
-export function yardOf(room: Room): Room {
+export function yardOf<R extends Room>(room: R): R {
   const { blocks, put } = pen();
   const { w, d } = room;
   // The same office always gets the same grounds: a random walk seeded by its size.
