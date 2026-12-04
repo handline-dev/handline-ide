@@ -8,10 +8,10 @@ import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
-import { agentKind, choices, iconOf, pages, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
+import { agentKind, choices, iconOf, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { isOpen, panes, whereTo, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
-import { Button } from '#src/ui/Button.tsx';
+import { EmptyTab } from '#src/layout/EmptyTab.tsx';
 import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, zoneAt, showZone, showSlot, DROP_AREA } from '#src/ui/dnd.tsx';
 import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
 import { dotOf } from '#src/layout/TabDot.tsx';
@@ -73,23 +73,6 @@ export function openFrom(
   dispatch({ type: 'open', opens, title, to: whereTo(root, from, how), ...(id ? { id } : {}) });
 }
 
-/** An Empty tab's body: pick what it shows, the pages first, then the tab bar's + list. */
-function EmptyTab({ onPick }: { onPick: (kind: string) => void }) {
-  return (
-    <div className="m-auto flex flex-col items-center gap-3">
-      <p className="text-sm text-muted">Open in this tab</p>
-      <div className="flex w-60 flex-col gap-2">
-        {[...pages, ...choices.filter((c) => c.kind !== 'tasks')].map((k) => (
-          <Button key={k.kind} variant="soft" size="lg" className="justify-start" onClick={() => onPick(k.kind)}>
-            {k.icon}
-            {k.label}
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** Cmd+W on a Mac, Ctrl+W elsewhere; in a terminal there Ctrl+W deletes a word, so it is Ctrl+Shift+W. */
 function isCloseChord(e: KeyboardEvent): boolean {
   if (letterOf(e) !== 'w' || e.altKey) return false;
@@ -148,24 +131,20 @@ function PaneView({
     ids.forEach((tab) => dispatch({ type: 'closeTab', pane: pane.id, tab }));
   };
   const openShell = useWrite('shell.open');
-  /** Places what was picked, for `of` (a page's workspace asks which agent); a new Terminal first opens its shell, so the tab is made
-   * with its handle. */
-  const pick = (kind: string, place: (opens: string) => void, of = who) => {
-    const named = (k: string) => (of && agentKind(k) ? withAgent(k, of) : k);
+  /** Places what was picked, for the agent on screen; a new Terminal first opens its shell, so the tab is made with its handle. */
+  const pick = (kind: string, place: (opens: string) => void) => {
+    const named = (k: string) => (who && agentKind(k) ? withAgent(k, who) : k);
     if (kind !== 'newshell') return place(named(kind));
     // With an agent on screen, a shell in its worktree; with none, a plain one in the home folder.
     openShell
-      .mutateAsync(of ? { agent: of } : {})
+      .mutateAsync(who ? { agent: who } : {})
       .then((r) => {
         const shell = shellOf(r.terminal);
         place(named(shell));
       })
       .catch((e: Error) => toast(`The terminal did not open: ${e.message}`, { tone: 'warning' }));
   };
-  // With no agent on screen an agent's kind asks which agent.
-  const agents = useAgents().data?.agents;
-  const agentChoices = agents?.map((a) => ({ key: a.key, label: nameOf(a.key) }));
-  const menu = newTabKinds({ kinds: choices, who, nameOf, agents: agentChoices });
+  const menu = newTabKinds({ kinds: choices, who, nameOf });
   // A tab, or a thing to open, dropped among the tabs or on the pane (its middle, or an edge to split there).
   const onBar = useDropTarget({
     accepts: isTabDrag,
@@ -195,12 +174,8 @@ function PaneView({
     },
   });
 
-  const addTab = (kind: string, how: How, of: string | undefined) =>
-    pick(
-      kind,
-      (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how }),
-      of ?? who,
-    );
+  const addTab = (kind: string, how: How) =>
+    pick(kind, (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how }));
   return (
     <section
       data-pane={pane.id}

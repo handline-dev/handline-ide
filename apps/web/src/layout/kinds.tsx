@@ -21,18 +21,20 @@ import type { ReactNode } from 'react';
 import { workspaceIcon } from '#src/workspace/icon.tsx';
 
 /** Every kind of tab: its title and icon, shown alike in the tab bar, the + menu and an Empty tab's picker. */
-const tab = (label: string, Icon: LucideIcon) => ({ label, icon: <Icon size={14} /> });
-const kinds: Record<string, { label: string; icon: ReactNode }> = {
+/** `newTab`: a new tab offers it (the + menu, an Empty tab). `needs: 'agent'`: the kind shows one agent's thing, so a tab of it opens only from an agent's screen, naming it. */
+type KindInfo = { label: string; icon: ReactNode; needs?: 'agent'; newTab?: boolean };
+const tab = (label: string, Icon: LucideIcon, needs?: 'agent'): KindInfo => ({ label, icon: <Icon size={14} />, needs });
+const kinds: Record<string, KindInfo> = {
   chat: tab('Chat', MessageSquare),
   workspace: { label: 'Workspace', icon: workspaceIcon },
-  shell: tab('Agent terminal', SquareTerminal),
-  screen: tab('Agent screen', Monitor),
-  newshell: tab('Terminal', SquareTerminal),
-  diff: tab('Changes', FileDiff),
-  tasks: tab('Tasks', ListTodo),
+  shell: tab('Agent terminal', SquareTerminal, 'agent'),
+  screen: tab('Agent screen', Monitor, 'agent'),
+  newshell: { ...tab('Terminal', SquareTerminal), newTab: true },
+  diff: tab('Changes', FileDiff, 'agent'),
+  tasks: { ...tab('Tasks', ListTodo), newTab: true },
   plan: tab('Plan', Workflow),
-  markdown: tab('Markdown', FileText),
-  web: tab('Web', Globe),
+  markdown: tab('Markdown', FileText, 'agent'),
+  web: { ...tab('Web', Globe), newTab: true },
   requests: tab('Requests', Inbox),
   usage: tab('Usage', Gauge),
   settings: tab('Settings', Settings),
@@ -44,10 +46,11 @@ const kinds: Record<string, { label: string; icon: ReactNode }> = {
 /** An agent's chat: `chat:<name>`. */
 export const chatOf = (name: string) => `chat:${name}`;
 
-/** Kinds that show one agent's thing (its terminal, a shell of its, its changes, its files). Their tabs carry the agent:
+/** A kind that cannot draw without an agent (kinds' `needs`). */
+export const needsAgent = (kind: string) => kinds[kind]?.needs === 'agent';
+/** Kinds that show one agent's thing (needsAgent, a shell of its, its files). Their tabs carry the agent:
  * `<kind>|<agent>`, as a chat carries it in `chat:<agent>`. */
-export const agentKind = (kind: string) =>
-  ['shell', 'screen', 'newshell', 'diff', 'markdown'].includes(kind) || /^(shell|file):/.test(kind);
+export const agentKind = (kind: string) => needsAgent(kind) || kind === 'newshell' || /^(shell|file):/.test(kind);
 export const withAgent = (kind: string, agent: string) => `${kind}|${agent}`;
 /** Tasks may name an agent too, `tasks|<agent>` (opened from its desk in the town), though opening Tasks never carries one. */
 const namesAgent = (kind: string) => agentKind(kind) || kind === 'tasks';
@@ -141,11 +144,10 @@ const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
   return null;
 };
 
-/** What a new tab can open (legacy CHOICES). Chat is not here: the first pane's Chat is the one chat. */
-export const choices = ['newshell', 'diff', 'tasks', 'markdown', 'web'].map((kind) => ({
-  kind,
-  ...kinds[kind],
-}));
+/** What a new tab can open. Chat is not here: the first pane's Chat is the one chat; an agent's kinds open from its own screen. */
+export const choices = Object.entries(kinds)
+  .filter(([, k]) => k.newTab && !k.needs)
+  .map(([kind, k]) => ({ kind, ...k }));
 
 /** `nameOf` writes out the agent key a chat tab carries (useNameOf). */
 export const labelOf = (kind: string, nameOf: (key: string) => string = (k) => k): string => {

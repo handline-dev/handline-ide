@@ -1,25 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
-import { carry } from '#src/layout/kinds.tsx';
+import { carry, choices, needsAgent } from '#src/layout/kinds.tsx';
 
 const kinds = [
   { kind: 'newshell', label: 'Terminal' },
-  { kind: 'diff', label: 'Changes' },
+  { kind: 'web', label: 'Web' },
   { kind: 'tasks', label: 'Tasks' },
 ];
 const nameOf = (k: string) => (k === 'a2' ? 'architect' : k);
-const agents = [{ key: 'a2', label: 'architect' }];
 
 describe("the + menu's Terminal", () => {
   it('names the agent on screen, whose worktree the shell opens in, and asks nothing', () => {
-    const m = newTabKinds({ kinds, who: 'a2', nameOf, agents });
+    const m = newTabKinds({ kinds, who: 'a2', nameOf });
     expect(m[0]).toEqual({ kind: 'newshell', label: 'Terminal', hint: 'architect' });
-    expect(m[1].agents).toBeUndefined();
   });
-  it('with no agent on screen opens a plain shell: no name, no agent list; Changes still asks which agent', () => {
-    const m = newTabKinds({ kinds, who: null, nameOf, agents });
+  it('with no agent on screen opens a plain shell: no name', () => {
+    const m = newTabKinds({ kinds, who: null, nameOf });
     expect(m[0]).toEqual({ kind: 'newshell', label: 'Terminal', hint: undefined });
-    expect(m[1].agents).toEqual(agents);
     expect(m[2]).toEqual({ kind: 'tasks', label: 'Tasks' });
   });
 });
@@ -29,5 +26,11 @@ describe('a plain shell', () => {
     expect(carry('shell:h1', 'a2')).toBe('shell:h1');
     expect(carry('shell:h1|a3', 'a2')).toBe('shell:h1|a3');
     expect(carry('diff', 'a2')).toBe('diff|a2');
+  });
+});
+
+describe('what a new tab offers', () => {
+  it('holds no kind that needs an agent: those open from the agent screen', () => {
+    expect(choices.some((c) => needsAgent(c.kind))).toBe(false);
   });
 });

@@ -6,7 +6,7 @@ import { clickPick, dragged, noPick, type Pick } from '#src/ui/tabPick.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useSpringOpen } from '#src/ui/springOpen.ts';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
-import { ContextMenu, Menu, MenuItem, MenuSeparator, SubMenu } from '#src/ui/Menu.tsx';
+import { ContextMenu, Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 
 const paneOf = (e: Parameters<typeof howOf>[0]) => inPane(howOf(e));
 
@@ -101,10 +101,10 @@ export function TabBar({
   onClose: (id: string) => void;
   /** Right-click on a tab: Close others, Close tabs to the right, Close all (pinned tabs stay). */
   onCloseTabs?: (ids: string[]) => void;
-  /** What + can open: a menu of these; picking one calls onAdd with its kind. A kind with `agents` asks which first, in a submenu;
+  /** What + can open: a menu of these; picking one calls onAdd with its kind.
    * `hint` is said muted at its right (whose worktree a Terminal opens in). */
-  newTabKinds?: { kind: string; label: string; icon?: ReactNode; agents?: { key: string; label: string }[]; hint?: string }[];
-  onAdd?: (kind: string, how: How, agent?: string) => void;
+  newTabKinds?: { kind: string; label: string; icon?: ReactNode; hint?: string }[];
+  onAdd?: (kind: string, how: How) => void;
   /** A drag from tab `id`; `ids` is what it carries: the picked tabs when `id` is one of them, else `id` alone. */
   onTabDragStart?: (id: string, ids: string[], e: React.DragEvent) => void;
 }) {
@@ -217,24 +217,14 @@ export function TabBar({
             </IconButton>
           }
         >
-          {newTabKinds.map((k) =>
-            k.agents ? (
-              <SubMenu key={k.kind} icon={k.icon} label={k.label}>
-                {k.agents.map((a) => (
-                  <MenuItem key={a.key} onClick={(e) => onAdd(k.kind, paneOf(e), a.key)}>
-                    {a.label}
-                  </MenuItem>
-                ))}
-              </SubMenu>
-            ) : (
-              <MenuItem key={k.kind} icon={k.icon} onClick={(e) => onAdd(k.kind, paneOf(e))}>
-                <span className="flex items-center justify-between gap-4">
-                  {k.label}
-                  {k.hint && <span className="text-muted">{k.hint}</span>}
-                </span>
-              </MenuItem>
-            ),
-          )}
+          {newTabKinds.map((k) => (
+            <MenuItem key={k.kind} icon={k.icon} onClick={(e) => onAdd(k.kind, paneOf(e))}>
+              <span className="flex items-center justify-between gap-4">
+                {k.label}
+                {k.hint && <span className="text-muted">{k.hint}</span>}
+              </span>
+            </MenuItem>
+          ))}
         </Menu>
       )}
     </div>
