@@ -346,12 +346,8 @@ func (r *Registry) linkNode(c *rpc.Conn, agent string) (string, error) {
 	if agent == "" {
 		return "", rpc.BadRequestError("agent is a string", "agent", rpc.InvalidParams)
 	}
-	on, err := r.sessionNode(agent)
-	if err != nil {
+	if err := r.onNode(agent, node); err != nil {
 		return "", err
-	}
-	if on != node {
-		return "", rpc.Refused(agent+" has no session on this runner", "not_on_node", "")
 	}
 	return node, nil
 }

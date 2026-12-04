@@ -265,8 +265,15 @@ func (r *Registry) Elsewhere(agent string) bool {
 	return false
 }
 
-// onNode is nil when agent's session is on node, the refusal otherwise.
+// onNode is nil when agent's session is on node, the refusal otherwise. A session Open is opening there counts: its command runs and
+// calls in before Open has written node_sessions.
 func (r *Registry) onNode(agent, node string) error {
+	r.mu.Lock()
+	opening := r.opening[node][agent]
+	r.mu.Unlock()
+	if opening {
+		return nil
+	}
 	var on string
 	if err := r.DB.QueryRow("SELECT node FROM node_sessions WHERE agent = ?", agent).Scan(&on); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err

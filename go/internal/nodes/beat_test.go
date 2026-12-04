@@ -293,3 +293,29 @@ func TestARunnerThatDidNotAnswerIsNotAskedUntilItsNextHeartbeat(t *testing.T) {
 		t.Fatalf("after a heartbeat: %v %v asked %d, want its own list asked again", hs, err, asks)
 	}
 }
+
+// A session Open is opening on a runner is on it before node_sessions says so: its hl launch calls in as soon as its terminal runs.
+func TestASessionBeingOpenedIsOnItsRunnerAlready(t *testing.T) {
+	r := registry(t)
+	if err := r.onNode("ann", "n1"); err == nil {
+		t.Fatal("ann was on n1 with no session there")
+	}
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	if _, err := r.linkNode(link, "ann"); err == nil {
+		t.Fatal("n1's link was let in for ann with no session there")
+	}
+	r.opening["n1"] = map[string]bool{"ann": true}
+	if err := r.onNode("ann", "n1"); err != nil {
+		t.Fatalf("ann's session being opened on n1: %v", err)
+	}
+	if node, err := r.linkNode(link, "ann"); err != nil || node != "n1" {
+		t.Fatalf("n1's link for ann's session being opened there: %q, %v", node, err)
+	}
+	if err := r.onNode("ann", "n2"); err == nil {
+		t.Fatal("ann's session being opened on n1 was on n2")
+	}
+	if err := r.onNode("bob", "n1"); err != nil {
+		t.Fatalf("bob's kept session: %v", err)
+	}
+}
