@@ -38,7 +38,7 @@ export type Town = {
   /** The picture's size and its shaders' lift, the same from anywhere (view.ts). */
   frame: Pick<View, 'w' | 'h' | 'lift'>;
   /** What of the city hides the founder: its canvases drawn again with each drawing (CityCanvas.tsx). */
-  cover: Cover;
+  cover: Cover<HTMLCanvasElement>;
   /** The doors that swing. */
   doors: Hinged[];
   start: number;
@@ -77,7 +77,7 @@ function townOf(city: City, cars: number, live: Live): Town {
   const at = (eye: number): Drawn => {
     if (last?.eye === eye) return last.drawn;
     const view = viewOf({ ...room, eye });
-    const ground = groundOf({ ...view, meta, solid }, room, { ...WALK, floor });
+    const ground = groundOf({ ...view, solid }, room, { ...WALK, floor });
     const drawn = {
       w,
       h,

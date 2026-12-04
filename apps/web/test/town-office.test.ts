@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { latestOf, roomShape, touches, type Drawn } from '#src/town/office.ts';
+import { officeStore, type Port } from '#src/town/office.ts';
+import { highestOn, roomShape, touches } from '#src/town/officeShape.ts';
+import type { Answer, Ask } from '#src/town/office.worker.ts';
+import type { Plan, Shot } from '#src/town/officeWork.ts';
+import { squaresOf } from '#src/town/walk.ts';
+import type { House } from '#src/town/model.ts';
 import { boxAround, tagsOf, topsOf } from '#src/town/projected.ts';
 import type { Seen } from '#src/town/scene3d.ts';
 import { PerspectiveCamera } from 'three';
@@ -29,7 +34,7 @@ describe('roomShape', () => {
       { from: [2, 0, 1], to: [3, 1.5, 2], kind: 'thing' },
       { from: [-3, 0, 2], to: [-2, 4, 3], kind: 'trunk' },
     ];
-    const shape = roomShape(toPixel, { w: 10, d: 8, blocks });
+    const shape = roomShape(toPixel, { w: 10, d: 8 }, highestOn(toPixel, { w: 10, d: 8, blocks }));
     expect(shape.top).toBe(40);
     expect(shape.bottom).toBeCloseTo(132.2);
     const [l, r] = shape.side(100);
@@ -139,28 +144,118 @@ describe('whoever stands', () => {
   });
 });
 
-describe('the latest drawing', () => {
-  it('draws the first at once, then each new place asked, and tells those listening', () => {
-    const drawn: number[] = [];
-    const latest = latestOf(
-      (s) => Math.min(s, 5),
-      (s) => {
-        drawn.push(s);
-        return { stop: s } as unknown as Drawn;
+describe('an office drawn by the worker', () => {
+  const portOf = () => {
+    const asks: Ask[] = [];
+    let ear: ((a: Answer) => void) | null = null;
+    const port: Port = {
+      ask: (a) => asks.push(a),
+      hear: (_, on) => {
+        ear = on;
+        return () => void (ear = null);
       },
-    );
-    expect(latest.shown(2)).toEqual({ stop: 2 });
+    };
+    return { port, asks, answer: (a: Omit<Answer, 'id'>) => ear?.({ id: 0, ...a } as Answer) };
+  };
+  const house = (activity: string) =>
+    ({ key: 'h', decisions: [], people: [{ key: 'a', name: 'a', activity, queue: 0, cached: false }] }) as unknown as House;
+  const input = (activity: string) => ({ house: house(activity), dark: '', density: 'roomy' as const, layout: 0 });
+  const picture = (name: string) => ({ name, width: 4, height: 3 }) as unknown as ImageBitmap;
+  const floor = squaresOf({ w: 4, d: 4, solid: [], tile: 0.5 });
+  const plan = {
+    start: 2,
+    last: 4,
+    frame: { w: 4, d: 4, wallH: 1, entry: [2, 3], eyes: [0, 4] },
+    floor,
+    stage: { seats: new Map(), door: {}, floor, people: [], layout: '4 0' },
+    highest: 0,
+    flags: new Uint8Array(4),
+    tags: new Map(),
+  } as unknown as Plan;
+  const shot = (eye: number) =>
+    ({
+      eye,
+      room: picture(`room ${eye}`),
+      wall: picture(`wall ${eye}`),
+      id: picture('id'),
+      depth: picture('depth'),
+      cast: { figures: [] },
+      boxes: new Map([['desk:a', { x: 1, y: 2, w: 3, h: 4 }]]),
+      door: null,
+      top: new Int32Array(4),
+      people: false,
+      screens: [],
+      atlas: picture('atlas'),
+    }) as unknown as Shot;
+
+  it('asks for what it shows only when that changes, and from where the camera stands', () => {
+    const { port, asks } = portOf();
+    const office = officeStore(port);
+    office.want(input('idle'));
+    // Nothing goes out till it is open; then what it wants does.
+    expect(asks).toEqual([]);
+    const close = office.open();
+    office.want(input('idle'));
+    office.go(3);
+    office.go(3);
+    office.want(input('working'));
+    expect(asks.map((a) => ('stop' in a ? [a.stop, !!a.input] : a))).toEqual([
+      [null, true],
+      [3, false],
+      [3, true],
+    ]);
+    close();
+    expect(asks.at(-1)).toEqual({ id: expect.any(Number), close: true });
+    // Opened again, the worker hears again what it is drawn from.
+    office.open();
+    expect(asks.at(-1)).toMatchObject({ stop: 3, input: input('working') });
+  });
+
+  it('starts with the door as it stands, and says why the worker could not draw it', () => {
+    const { port, asks, answer } = portOf();
+    const office = officeStore(port, { swing: { angle: 1, out: false }, stop: 2 });
+    office.open();
+    office.want(input('idle'));
+    expect(asks[0]).toMatchObject({ swing: { angle: 1, out: false }, stop: 2 });
+    answer({ failed: 'no room' });
+    expect(office.failed()).toBe('no room');
+    expect(office.shown()).toBeNull();
+  });
+
+  it('shows nothing till a drawing with its plan arrives, then each drawing, keeping the plan between', () => {
+    const { port, answer } = portOf();
+    const office = officeStore(port);
+    office.open();
     let heard = 0;
-    latest.subscribe(() => heard++);
-    latest.go(2);
-    latest.go(3);
-    latest.go(9);
-    latest.go(5);
-    expect(drawn).toEqual([2, 3, 5]);
-    expect(latest.shown(0)).toEqual({ stop: 5 });
+    office.subscribe(() => heard++);
+    answer({ shot: shot(1) });
+    expect(office.shown()).toBeNull();
+    answer({ plan, shot: shot(2) });
+    const first = office.shown()!;
+    expect(first.room).toEqual(picture('room 2'));
+    expect(first.stops).toEqual({ start: 2, last: 4 });
+    expect(first.ground.boxOf?.('desk:a')).toEqual({ x: 1, y: 2, w: 3, h: 4 });
+    answer({ shot: shot(3) });
+    expect(office.shown()!.lean.eye).toBe(3);
+    expect(office.shown()!.stage).toBe(first.stage);
     expect(heard).toBe(2);
-    latest.stop();
-    latest.go(1);
-    expect(drawn).toHaveLength(3);
+  });
+
+  it('shows the front wall as last drawn: by a drawing, or by the door turning', () => {
+    const { port, asks, answer } = portOf();
+    const office = officeStore(port);
+    office.open();
+    answer({ plan, shot: shot(2) });
+    const front = office.shown()!.front;
+    let heard = 0;
+    front.subscribe(() => heard++);
+    front.swing({ angle: 1, out: false });
+    front.swing({ angle: 1, out: false });
+    expect(asks.filter((a) => 'swing' in a && a.swing)).toHaveLength(1);
+    answer({ wall: picture('turned') });
+    expect(front.picture()).toEqual(picture('turned'));
+    answer({ shot: shot(3) });
+    expect(office.shown()!.front.picture()).toEqual(picture('wall 3'));
+    expect(heard).toBe(2);
   });
 });

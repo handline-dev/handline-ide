@@ -92,6 +92,10 @@ export type Live = {
   copyTo: (canvas: HTMLCanvasElement) => void;
   /** The last drawing's object ids and depths onto `id` and `depth`, packed in their colours (PACK): copied, nothing read back. */
   packTo: (id: HTMLCanvasElement, depth: HTMLCanvasElement) => void;
+  /** The last drawing taken off the renderer's OffscreenCanvas as a picture of its own: nothing copied, nothing read back. */
+  bitmap: () => ImageBitmap;
+  /** The last drawing's object ids and depths, packed as in packTo, taken off the same way. */
+  packed: () => { id: ImageBitmap; depth: ImageBitmap };
   /** This drawing's object ids and which are walls, for a picture drawn over it to join. */
   under: Under;
   /** Joins the walls of `under`, a picture of the same size drawn under this one, taking no line against them: its latest drawing, so
@@ -108,7 +112,7 @@ export type Under = { info: THREE.Texture; flags: THREE.Texture };
 const KEEP_CSS_SIZE = false;
 
 /** A renderer drawing pictures of up to `w` by `h` pixels, onto `canvas` when given. */
-export function rendererOf(w: number, h: number, canvas?: HTMLCanvasElement): THREE.WebGLRenderer {
+export function rendererOf(w: number, h: number, canvas?: HTMLCanvasElement | OffscreenCanvas): THREE.WebGLRenderer {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });
   renderer.setPixelRatio(1);
   renderer.setSize(w, h, KEEP_CSS_SIZE);
@@ -267,27 +271,28 @@ export function liveOf({
     pass(null, flat, still);
   };
 
-  const copyTo = (canvas: HTMLCanvasElement) => {
+  /** Onto the renderer's own canvas at the picture's size: the shaded drawing, or with `which` its ids (0) or depths (1) packed. */
+  const onCanvas = (which?: number) => {
     renderer.setSize(w, h, KEEP_CSS_SIZE);
-    quad.material = copy;
+    quad.material = which === undefined ? copy : pack;
+    pack.uniforms.uWhich.value = which ?? 0;
     pass(null, flat, still);
-    // Straight after the drawing, before the page shows it, the renderer's canvas still holds it.
-    paste(renderer.domElement, canvas);
+    return renderer.domElement;
   };
-
+  // Straight after the drawing, before the page shows it, the renderer's canvas still holds it.
+  const copyTo = (canvas: HTMLCanvasElement) => paste(onCanvas(), canvas);
   const packTo = (id: HTMLCanvasElement, depth: HTMLCanvasElement) => {
-    renderer.setSize(w, h, KEEP_CSS_SIZE);
-    quad.material = pack;
-    for (const [which, canvas] of [id, depth].entries()) {
-      pack.uniforms.uWhich.value = which;
-      pass(null, flat, still);
-      canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0);
-    }
+    for (const [which, canvas] of [id, depth].entries()) canvas.getContext('2d')?.drawImage(onCanvas(which), 0, 0);
     // A shown drawing goes back on its canvas.
-    if (!show) return;
-    quad.material = copy;
-    pass(null, flat, still);
+    if (show) onCanvas();
   };
+  const take = (which?: number) => {
+    const canvas: unknown = onCanvas(which);
+    if (!(canvas instanceof OffscreenCanvas)) throw new Error('only a renderer on an OffscreenCanvas hands its drawing over');
+    return canvas.transferToImageBitmap();
+  };
+  const bitmap = () => take();
+  const packed = () => ({ id: take(0), depth: take(1) });
 
   const dispose = () => {
     built.dispose();
@@ -302,5 +307,5 @@ export function liveOf({
     quad.geometry.dispose();
   };
   const under = { info: targets.info.texture, flags: tFlags };
-  return { meta: built.meta, draw, copyTo, packTo, under, join, swing, dispose };
+  return { meta: built.meta, draw, copyTo, packTo, bitmap, packed, under, join, swing, dispose };
 }

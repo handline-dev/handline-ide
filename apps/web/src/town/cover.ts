@@ -13,8 +13,11 @@ export const UNDER = IS.flat | IS.door;
 /** How many objects a row of the flags holds. */
 export const FLAGS_W = 1024;
 
+/** A picture the graphics card takes as it is: a canvas, or one handed over from the office's worker. */
+export type Pixels = HTMLCanvasElement | OffscreenCanvas | ImageBitmap;
+
 /** A drawing's ids and depths, `w` by `h` picture pixels, and per object id its flags and tag number (`flags`, RGBA rows FLAGS_W wide). */
-export type Cover = { id: HTMLCanvasElement; depth: HTMLCanvasElement; flags: Uint8Array; tags: ReadonlyMap<string, number> };
+export type Cover<P extends Pixels = Pixels> = { id: P; depth: P; flags: Uint8Array; tags: ReadonlyMap<string, number> };
 
 /** Two canvases at the picture's size for packTo. */
 export const coverCanvases = (w: number, h: number) => {

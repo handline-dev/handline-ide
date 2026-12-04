@@ -30,7 +30,7 @@ export type View = {
 };
 
 /** The camera on a room and the picture's size: whole pixels, the room and its walls inside with a small margin. */
-export function viewOf(room: Room): View {
+export function viewOf(room: Pick<Room, 'w' | 'd' | 'wallH' | 'eye' | 'eyes' | 'pitch' | 'distance' | 'personPx' | 'yard'>): View {
   const centre = new Vector3(room.eye ?? room.w / 2, 0, room.d / 2);
   const pitch = room.pitch ?? PITCH;
   const eye = centre.clone().add(new Vector3(0, Math.sin(pitch), Math.cos(pitch)).multiplyScalar(room.distance ?? DISTANCE));
