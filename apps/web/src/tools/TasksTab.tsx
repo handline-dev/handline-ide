@@ -119,7 +119,10 @@ function Tasks({
   const merged: At[] = got.flatMap((g) => (g.data.data?.items ?? []).map((t) => ({ ...t, cluster: g.cluster })));
   const all = several ? merged.sort((a, b) => (b.done ?? b.created).localeCompare(a.done ?? a.created)) : merged;
   const items = open && show !== 'holds' ? all.filter((t) => !!t.my_request === (show === 'mine')) : all;
-  const mine = all.filter((t) => t.my_request).length;
+  // The count is of this cluster's My requests rows, whichever tab is shown.
+  const openRead = useTasks({ state: 'open', owner }, { enabled: !open });
+  const openRows = open ? q?.data?.items : openRead.data?.items;
+  const mine = openRows?.filter((t) => t.my_request).length;
   const now = useNow(60_000 * 10);
   const groups =
     show === 'mine'
@@ -140,7 +143,7 @@ function Tasks({
             {(named ? NAMED : SHOWS).map((x) => (
               <Chip key={x.key} on={show === x.key} onClick={() => setShow(x.key)}>
                 {x.label}
-                {x.key === 'mine' && q?.data ? <span className="ml-1.5 text-accent">{mine}</span> : null}
+                {x.key === 'mine' && q?.data && mine !== undefined ? <span className="ml-1.5 text-accent">{mine}</span> : null}
               </Chip>
             ))}
             {agent && (

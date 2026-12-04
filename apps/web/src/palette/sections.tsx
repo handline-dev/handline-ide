@@ -129,7 +129,7 @@ export function useSections(query: string): { sections: Section[]; searching: bo
   const settled = useSettled(q, DEBOUNCE_MS);
   const served = useServes('search').served;
   const on = served && worthSearching(settled);
-  const found = useRead('search', { query: settled, limit: HITS }, { enabled: on });
+  const found = useRead('search', { query: settled, limit: HITS }, { enabled: on, keepRows: true });
   const hitEntry = useHitEntry(settled);
   // A number that names no task says so in place of its row.
   const typed = taskNumberOf(q);

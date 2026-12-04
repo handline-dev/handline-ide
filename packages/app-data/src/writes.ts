@@ -9,6 +9,7 @@ import { chatWrites } from '#src/chat-writes.ts';
 import { classify } from '#src/errors.ts';
 import { APP_WRITES, RpcError, type WriteKind } from '@handline/client';
 import { keyOf, qk } from '#src/reads.ts';
+import { placeTask } from '#src/task-lists.ts';
 import type { Patch, WriteSpec } from '#src/write-spec.ts';
 
 const as = <T>(p: never) => p as T;
@@ -24,10 +25,15 @@ const taskKeys = (d: string, p: never) => {
   const { task, tasks } = as<{ task?: number; tasks?: number[] }>(p);
   return [qk.tasks(d), ...[...(task === undefined ? [] : [task]), ...(tasks ?? [])].flatMap((t) => [qk.task(d, t), qk.taskHistory(d, t)])];
 };
+/** Each changed row goes to the lists that hold it after the change, and leaves the ones that no longer do. */
 const changeTasks = (c: Ctx, ids: number[], f: (t: Task) => Task | undefined) => {
   const one = (t: Task) => (ids.includes(t.id) ? (f(t) ?? t) : t);
-  edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (l) => l.map(one)) });
-  for (const id of ids) edit<Task>({ qc: c.qc, key: qk.task(c.d, id), fn: one });
+  const lists = c.qc.getQueriesData<List<'items', Task>>({ queryKey: qk.tasks(c.d) });
+  for (const id of ids) {
+    const was = lists.flatMap(([, l]) => l?.items ?? []).find((t) => t.id === id);
+    if (was) placeTask({ qc: c.qc, d: c.d, t: one(was), again: false });
+    edit<Task>({ qc: c.qc, key: qk.task(c.d, id), fn: one });
+  }
 };
 const verb = (name: TaskVerb): Patch => ({
   touches: taskKeys,
@@ -73,7 +79,16 @@ const changeComments = (c: Ctx, task: number, f: (l: Comment[]) => Comment[]) =>
 const tasks: Record<string, Patch> = {
   'task.new': {
     touches: (d) => [qk.tasks(d)],
-    patch: (c, p) => edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (l) => [newTask(c, p), ...l]) }),
+    patch: (c, p) => {
+      const t = newTask(c, p);
+      placeTask({
+        qc: c.qc,
+        d: c.d,
+        t,
+        judged: { ...t, state: 'queued', asker: as<{ reporter?: string }>(p).reporter ?? c.me },
+        again: false,
+      });
+    },
     reconcile: (c, _p, r) => {
       const id = (r as { task: number }).task;
       edit<List<'items', Task>>({ qc: c.qc, key: qk.tasks(c.d), fn: listOf('items', (l) => renumber(l, (t) => t.id < 0, id)) });

@@ -2,6 +2,7 @@
 import type { FakeInbox } from '#src/inbox.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import { planFields, planState, type PlanRow } from '#src/planview.ts';
+import { TASK_STATE_GROUPS } from '@handline/contract';
 import type { HistoryRow, Lesson, Comment, Proposal, Task, TaskClock, TaskDetail, TaskLook, TaskPR, TimeSegment } from '@handline/contract';
 import { seedTasks } from '#src/seedtasks.ts';
 import { changes } from '#src/history.ts';
@@ -255,13 +256,7 @@ export class TaskStore {
       const open = r.state !== 'done' && r.state !== 'discarded';
       const owned =
         p.my_turn === true ? r.to === 'human' && ['queued', 'doing'].includes(r.state) : p.owner === undefined || r.to === p.owner;
-      const inState =
-        p.state === undefined ||
-        (p.state === 'open'
-          ? r.state === 'queued' || r.state === 'doing'
-          : p.state === 'closed'
-            ? r.state === 'done' || r.state === 'discarded'
-            : r.state === p.state);
+      const inState = p.state === undefined || (TASK_STATE_GROUPS[p.state as string]?.includes(r.state) ?? r.state === p.state);
       const placed = (p.parent === undefined || r.parent === p.parent) && (p.under === undefined || this.below(Number(p.under), r));
       const picked = (!ids || ids.has(r.id)) && (p.from === undefined || r.from === p.from) && placed;
       const decided = since === null || (!!r.decided && r.decided.at >= since);

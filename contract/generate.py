@@ -201,6 +201,8 @@ def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> s
                 "/** x-status: the state and reason every agent and task carries; open sets for a client, which shows `text` for a word it does not know. */",
                 "export const STATUS_STATES = " + json.dumps(list(spec["x-status"]["states"])) + " as const;",
                 "export const STATUS_REASONS = " + json.dumps(list(spec["x-status"]["reasons"])) + " as const;", "",
+                "/** x-task-state-groups: the states a tasks.list state filter names; any other word names only itself. */",
+                "export const TASK_STATE_GROUPS: Record<string, readonly string[]> = " + json.dumps(spec["x-task-state-groups"]["groups"]) + ";", "",
                 "export const ROLE_ORDER: Role[] = " + json.dumps(spec["x-roles"]["order"]) + ";", "",
                 "export type WriteKind = " + " | ".join(json.dumps(k) for k in spec["x-app"]["kinds"]) + ";", ""]
     if "x-looks" in part:

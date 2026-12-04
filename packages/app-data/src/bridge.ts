@@ -13,12 +13,13 @@ import type {
   Prefs,
   Task,
 } from '@handline/client';
-import { edit, inRead, put, upsert, type Ctx, type Pages } from '#src/cache.ts';
+import { edit, put, upsert, type Ctx, type Pages } from '#src/cache.ts';
 import { markRemoved } from '#src/attachments.ts';
 import { chatEvent } from '#src/chat-events.ts';
 import { EVENT_REQUIRED } from '#src/generated/reads.ts';
 import { keyOf, qk } from '#src/reads.ts';
 import { reread } from '#src/reread.ts';
+import { placeTask } from '#src/task-lists.ts';
 
 type Rule = (c: Ctx, e: WireEvent) => void;
 type Data<T> = T & Record<string, unknown>;
@@ -78,7 +79,7 @@ const rules: Record<string, Rule> = {
       queryKey: qk.taskChanges(d),
       predicate: (q) => (q.queryKey[3] as { task?: number } | undefined)?.task === t.id,
     });
-    patchTaskLists({ qc, d, t, cursor: e.cursor });
+    placeTask({ qc, d, t, cursor: e.cursor, again: true });
     reread(qc, { queryKey: qk.resource(d, 'task.board') });
     // A task read (task.seen) or a new comment changes which Requests rows are new, and the sidebar dot with them.
     for (const read of ['requests.pending', 'requests.view'] as const) reread(qc, { queryKey: qk.resource(d, read) });
@@ -137,55 +138,6 @@ const rules: Record<string, Rule> = {
   'for_you.closed': forYou,
   'for_you.changed': forYou,
 };
-
-type TaskFilter = {
-  owner?: string;
-  from?: string;
-  state?: string;
-  parent?: number;
-  under?: number;
-  before?: number;
-  all?: boolean;
-  ids?: number[];
-  limit?: number;
-};
-type TaskPage = { items: Task[]; more?: boolean };
-const isPage = (x: unknown): x is TaskPage => typeof x === 'object' && x !== null && Array.isArray((x as TaskPage).items);
-
-/** Whether a list read with `f` holds `t`: the default list is the open tasks, `all` adds the done and discarded; a read by `ids` holds exactly those, closed or not. */
-function listHolds(f: TaskFilter, t: Task): boolean {
-  if (f.ids) return f.ids.includes(t.id);
-  const closed = t.state === 'done' || t.state === 'discarded';
-  const people = (f.owner === undefined || f.owner === t.to) && (f.from === undefined || f.from === t.from);
-  const place = (f.state === undefined || f.state === t.state) && (f.parent === undefined || f.parent === t.parent);
-  const shown = f.all || f.state !== undefined || !closed;
-  return shown && people && place;
-}
-
-/** Lists are newest first by number. A task that now belongs past the end of a full page is left to the next page. */
-function patchTaskLists({ qc, d, t, cursor }: { qc: QueryClient; d: string; t: Task; cursor: number }): void {
-  for (const [key, page] of qc.getQueriesData({ queryKey: qk.tasks(d) })) {
-    const f = (key[3] ?? {}) as TaskFilter;
-    if (page === undefined || inRead(page, cursor)) continue;
-    if (!isPage(page) || f.under !== undefined || f.before !== undefined) {
-      reread(qc, { queryKey: key, exact: true });
-      continue;
-    }
-    const has = page.items.some((x) => x.id === t.id);
-    const holds = listHolds(f, t);
-    if (!has && !holds) continue;
-    let items = page.items;
-    if (has) items = holds ? items.map((x) => (x.id === t.id ? { ...x, ...t } : x)) : items.filter((x) => x.id !== t.id);
-    else {
-      const last = items[items.length - 1];
-      if (page.more && last && t.id < last.id) continue;
-      items = [...items.filter((x) => x.id > t.id), t, ...items.filter((x) => x.id < t.id)];
-    }
-    const limit = f.limit ?? 50;
-    const more = page.more || items.length > limit;
-    qc.setQueryData(key, { ...page, items: items.slice(0, limit), more });
-  }
-}
 
 /** A for_you event: what waits on the founder changed, so both reads of it are read again. */
 function forYou({ qc, d }: Ctx) {

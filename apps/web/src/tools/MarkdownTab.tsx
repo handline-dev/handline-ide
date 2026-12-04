@@ -51,7 +51,7 @@ export function MarkdownTab({ agent, tab, start = '' }: { agent: string; tab: st
   const list = useId();
   const address = useRef<HTMLInputElement>(null);
   const editor = useRef<EditorHandle>(null);
-  const files = useRead('files.list', { agent, query: typed.endsWith('.md') ? typed : `${typed}.md`, limit: 20 });
+  const files = useRead('files.list', { agent, query: typed.endsWith('.md') ? typed : `${typed}.md`, limit: 20 }, { keepRows: true });
   const md = (files.data?.files ?? []).filter((f) => /\.md$/i.test(f.path));
   const calls = useDocCalls(agent);
   // Where writes go, read as they happen: a new file gets its path when it is named.

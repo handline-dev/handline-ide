@@ -127,7 +127,7 @@ export function CommentBox({
     .map((k) => `<@${k}>`)
     .join(' ');
   const served = useServes('task.comment.recipients').served;
-  const told = useRead('task.comment.recipients', { task: t.id, text: named }, { enabled: served && !to }).data?.recipients;
+  const told = useRead('task.comment.recipients', { task: t.id, text: named }, { enabled: served && !to, keepRows: true }).data?.recipients;
   // A seat reads as its agent, so an agent and its temp are one name here.
   const reach = [...new Set((!to && told ? told.map((r) => r.agent) : readers(to ?? t.to, sent, known)).map((k) => ownerOf(dir, k)))];
   const done = useWrite('task.done');

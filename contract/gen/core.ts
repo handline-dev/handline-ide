@@ -1722,6 +1722,9 @@ export const STATE_WORDS = ["running", "idle", "queued", "starting", "parked", "
 export const STATUS_STATES = ["preparing", "starting", "running", "waiting", "stopped", "idle", "off", "done"] as const;
 export const STATUS_REASONS = ["work", "restart", "retry", "launch", "turn", "watch", "handoff", "background", "you", "opener", "task", "owner", "clock", "move", "load", "paused", "wall", "full", "stalled", "none", "done", "discarded"] as const;
 
+/** x-task-state-groups: the states a tasks.list state filter names; any other word names only itself. */
+export const TASK_STATE_GROUPS: Record<string, readonly string[]> = {"open": ["queued", "doing"], "closed": ["done", "discarded"]};
+
 export const ROLE_ORDER: Role[] = ["anonymous", "agent", "member", "owner"];
 
 export type WriteKind = "authored" | "decided" | "uncached";
