@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/prefs"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/addr"
 )
 
 // ForYou is the for_you topic: an item that joins the count of what waits on the founder (opened, or back from Later) and one that leaves
@@ -123,8 +124,8 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	for _, k := range opened {
 		it := now[k]
 		count++
-		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: it["title"].(string), Agent: person,
-			Data: map[string]any{"item": it, "count": count}}); err != nil {
+		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.said(person, it["title"].(string)), Agent: person,
+			Data: w.opened(person, it, count)}); err != nil {
 			return err
 		}
 	}
@@ -136,8 +137,8 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	}
 	sort.Strings(reasked)
 	for _, k := range reasked {
-		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: asked[k], Agent: person,
-			Data: map[string]any{"item": now[k], "count": count}}); err != nil {
+		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.said(person, asked[k]), Agent: person,
+			Data: w.opened(person, now[k], count)}); err != nil {
 			return err
 		}
 	}
@@ -147,4 +148,18 @@ func (w *ForYou) scan(person string, emit Emit) error {
 		}
 	}
 	return nil
+}
+
+// said is text as person reads it: each <@key> written out as @ and the name they use. A push note has no directory to look it up in.
+func (w *ForYou) said(person, text string) string { return addr.RenderFor(w.Reads.DB, person, text) }
+
+// opened is a for_you.opened's data: the item, the count, and agent_name, the item's agent by the name person uses, when it has one.
+func (w *ForYou) opened(person string, it map[string]any, count int) map[string]any {
+	data := map[string]any{"item": it, "count": count}
+	if key, _ := it["agent"].(string); key != "" {
+		if n := addr.For(w.Reads.DB, person, key); n != key {
+			data["agent_name"] = n
+		}
+	}
+	return data
 }

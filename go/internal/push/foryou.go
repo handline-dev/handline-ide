@@ -21,10 +21,14 @@ func ForYouNote(e stream.Entry) (Note, bool) {
 		it, _ := data["item"].(map[string]any)
 		kind, id := fmt.Sprint(it["kind"]), fmt.Sprint(it["id"])
 		title := asksWord[fmt.Sprint(it["asks"])]
-		if agent, _ := it["agent"].(string); agent != "" {
+		agent, _ := it["agent"].(string)
+		if n, _ := data["agent_name"].(string); n != "" {
+			agent = n
+		}
+		if agent != "" {
 			title += " · " + agent
 		}
-		return Note{Title: title, Body: e.Title, Data: map[string]string{"kind": kind, "id": id}, Collapse: kind + ":" + id, Badge: count, Person: e.Agent}, true
+		return Note{Title: title, Body: plainLine(e.Title), Data: map[string]string{"kind": kind, "id": id}, Collapse: kind + ":" + id, Badge: count, Person: e.Agent}, true
 	case "for_you.closed":
 		return Note{Badge: count, Silent: true, Person: e.Agent}, true
 	}

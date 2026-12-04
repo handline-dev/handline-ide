@@ -818,6 +818,8 @@ export type ForYouOpened = {
   item: ForYouItem;
   /** The count with it. */
   count: number;
+  /** The item's agent by the name the person uses, absent when it has none but its key. The event's title has each key ref written out as @ and that name, for a reader with no directory (a push note). */
+  agent_name?: string;
 };
 
 /** The data of a for_you.closed event: an item left the count (answered anywhere, closed, discarded, withdrawn, or deferred). */

@@ -4082,6 +4082,10 @@
      "count": {
       "type": "integer",
       "description": "The count with it."
+     },
+     "agent_name": {
+      "type": "string",
+      "description": "The item's agent by the name the person uses, absent when it has none but its key. The event's title has each key ref written out as @ and that name, for a reader with no directory (a push note)."
      }
     },
     "required": [

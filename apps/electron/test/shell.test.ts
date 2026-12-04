@@ -65,7 +65,12 @@ test('a notice names its agent by the name the daemon sends, in plain words', ()
     ev({
       type: 'task_done',
       agent: 'a7',
-      data: { agent_name: 'architect', task: 3, task_title: '**Fix** `x`', result: 'see [PR](http://p) by <@a2>' },
+      data: {
+        agent_name: 'architect',
+        task: 3,
+        task_title: '**Fix** `x`',
+        result: 'see [PR](http://p) by <@a2>\n```marks\n[{"n":1}]\n```',
+      },
     }),
   )!;
   assert.deepEqual([done.title, done.body, done.agent], ['Fix x', 'architect: see PR by @a2', 'a7']);
@@ -93,7 +98,7 @@ test('proposal.raised raises a notice with the proposal title as plain text; pro
     [n.title, n.body, n.target, n.event],
     ['Proposal', 'Add a reviewer', { screen: 'proposals', id: '5' }, 'proposal.raised'],
   );
-  assert.equal(noticeFor(proposal({ title: 'a\u0007b\nc\u0000' }))!.body, 'abc');
+  assert.equal(noticeFor(proposal({ title: 'a\u0007b\nc\u0000' }))!.body, 'ab c');
   assert.equal(noticeFor(proposal({ title: 'x'.repeat(300) }))!.body.length, 200);
   assert.equal(noticeFor(proposal({ title: null }))!.body, 'A proposal is waiting');
   assert.equal(noticeFor(proposal({ type: 'proposal.settled' })), null);

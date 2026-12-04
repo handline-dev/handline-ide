@@ -22,6 +22,11 @@ func opened(kind, id, asks string, agent any, title string, count int) stream.En
 		Data: map[string]any{"item": map[string]any{"kind": kind, "id": id, "agent": agent, "title": title, "asks": asks}, "count": count}}
 }
 
+func named(e stream.Entry, name string) stream.Entry {
+	e.Data.(map[string]any)["agent_name"] = name
+	return e
+}
+
 func closed(kind, id string, count int) stream.Entry {
 	return stream.Entry{Topic: "for_you", Type: "for_you.closed", Data: map[string]any{"kind": kind, "id": id, "count": count}}
 }
@@ -42,6 +47,8 @@ func TestForYouNoteOfEachEvent(t *testing.T) {
 			Note{Title: "Review · bob", Body: "PR 900", Data: map[string]string{"kind": "task", "id": "8"}, Collapse: "task:8", Badge: 2}, true},
 		"machine": {opened("machine", "login", "do", nil, "Log in to sigma", 4),
 			Note{Title: "Do by hand", Body: "Log in to sigma", Data: map[string]string{"kind": "machine", "id": "login"}, Collapse: "machine:login", Badge: 4}, true},
+		"named": {named(opened("task", "9", "decide", "a7", "**Ship** `it`?\n```marks\n[{\"n\":1}]\n```", 1), "bob"),
+			Note{Title: "Decide · bob", Body: "Ship it?", Data: map[string]string{"kind": "task", "id": "9"}, Collapse: "task:9", Badge: 1}, true},
 		"closed": {closed("task", "7", 2), Note{Badge: 2, Silent: true}, true},
 		"other":  {stream.Entry{Topic: "tasks", Type: "task.created", Data: map[string]any{"count": 1}}, Note{}, false},
 	} {
