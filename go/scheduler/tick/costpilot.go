@@ -321,14 +321,18 @@ func freshOn(cfg Config, agent string) bool {
 	return cfg.Flag(FreshKey, false)
 }
 
-// inProgress: the agent's current task is open, its own to act on, and waits on nothing.
+// inProgress: the agent's current task is open, its own to act on, waits on nothing, and in its hand (db.InHand). A done or a new task
+// makes the next one current before anything tells it: that is the task a fresh session is for, not work in progress.
 func inProgress(q db.Q, agent string) bool {
 	tid, ok := must2(db.CurrentTask(q, agent))
 	if !ok {
 		return false
 	}
 	t := must(db.GetTask(q, tid))
-	return t != nil && !t.Ended() && t.Acting == agent && !must(db.TaskWaits(q, tid))
+	if t == nil || t.Ended() || t.Acting != agent || must(db.TaskWaits(q, tid)) {
+		return false
+	}
+	return must(db.InHand(q, agent, tid))
 }
 
 func related(a, b *db.Task) bool {
