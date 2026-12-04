@@ -2443,6 +2443,22 @@
        ],
        "description": "The head of an agent's queue: the first request it can act on; null when there is none and for the founder's mailbox."
       },
+      "fresh_held": {
+       "type": "object",
+       "description": "The task at the head of an agent's queue when it waits for a new session the agent starts before it (fresh_after_task): not shown as the head, so it is taken up in that session; absent otherwise.",
+       "properties": {
+        "id": {
+         "type": "integer"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      },
       "on_hold": {
        "type": "array",
        "description": "An agent's queued requests whose task waits on another task or on an ask it sent, oldest first; absent for the founder.",

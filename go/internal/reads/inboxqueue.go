@@ -103,6 +103,14 @@ func (e *Env) agentQueue(whose string, newest int64, all bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if first != nil && first.Kind.String == "task" && e.Delivery != nil {
+		// A task held for a fresh session is not shown, nor what waits behind it: the agent would take it up in the session it is to
+		// leave. A failed read shows the head, as before the hold.
+		if fresh, err := e.Delivery.FreshHeld(e.DB, whose, first.ID); err == nil && fresh {
+			out["fresh_held"] = map[string]any{"id": first.ID, "name": first.Name(e.DB)}
+			first = nil
+		}
+	}
 	if first != nil {
 		depth, err := db.QueueDepth(e.DB, whose)
 		if err != nil {

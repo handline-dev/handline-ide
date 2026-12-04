@@ -241,3 +241,21 @@ func TestInboxQueueWaitsForSomethingNewerThanSince(t *testing.T) {
 		}
 	}
 }
+
+// A task held for a fresh session is not the head: shown, the agent would take it up in the session it is to leave.
+func TestInboxQueueHidesATaskHeldForAFreshSession(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(2, 'next', 'bob', 'cy', 1)")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(2, 2, 'cy', 'bob', 'T2 handed to you', 'queued', 'task', 1)")
+	run(t, e, "INSERT INTO task_requests(task_id, request_id) VALUES(2, 2)")
+	e.Delivery = fakeDelivery{fresh: map[int64]bool{2: true}}
+	got := queueOf(t, e, asBob, nil)
+	if fresh, _ := got["fresh_held"].(map[string]any); got["head"] != nil || fresh == nil || fresh["id"] != int64(2) {
+		t.Fatalf("held: %v", got)
+	}
+	e.Delivery = fakeDelivery{}
+	if got := queueOf(t, e, asBob, nil); got["head"] == nil || got["fresh_held"] != nil {
+		t.Fatalf("not held: %v", got)
+	}
+}

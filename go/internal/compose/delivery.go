@@ -94,6 +94,14 @@ func (d queueReasons) ForgottenResolve(q db.Q, agent string, row *db.AgentState,
 	return f.Head.ID, f.IdleS, true, nil
 }
 
+// FreshHeld is the supervisor's hold of a task for the fresh session that comes before it.
+func (d queueReasons) FreshHeld(q db.Q, agent string, rid int64) (bool, error) {
+	if d.p.LC == nil || d.p.LC.Env.FreshHeld == nil {
+		return false, nil
+	}
+	return d.p.LC.Env.FreshHeld(q, agent, rid)
+}
+
 // WakeWaitReason is the wording ps prints for a wake that is due and walled.
 func (d queueReasons) WakeWaitReason(q db.Q, agent string, row *db.AgentState) (string, error) {
 	if d.p.LC == nil {

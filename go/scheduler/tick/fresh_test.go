@@ -40,6 +40,27 @@ func queued(t *testing.T, tk *Tick, owner string, tid int64) {
 	}
 }
 
+// current makes tid owner's current task and, when told, delivers a request of it to owner: the task the agent has in hand.
+func current(t *testing.T, tk *Tick, owner string, tid int64, told bool) {
+	t.Helper()
+	if err := db.SetCurrentTask(tk.Q, owner, tid, true); err != nil {
+		t.Fatal(err)
+	}
+	if !told {
+		return
+	}
+	rid, err := db.AddRequest(tk.Q, db.NewRequest{Requester: "lead", Target: owner, Body: "do it", Kind: "task"})
+	if err == nil {
+		err = db.LinkRequest(tk.Q, tid, rid)
+	}
+	if err == nil {
+		_, err = tk.Q.Exec("UPDATE requests SET delivered_at = 1 WHERE id = ?", rid)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func agentRow(t *testing.T, tk *Tick, agent string) {
 	t.Helper()
 	if err := db.SetAgentState(tk.Q, agent, "IDLE", 0, ""); err != nil {
@@ -47,10 +68,10 @@ func agentRow(t *testing.T, tk *Tick, agent string) {
 	}
 }
 
-// freshHeld is whether the delivery holds a's latest request.
+// freshHeld is whether the delivery holds a's latest request not yet delivered.
 func freshHeld(tk *Tick) (bool, error) {
 	var rid int64
-	_ = tk.Q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests WHERE target = 'a'").Scan(&rid)
+	_ = tk.Q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM requests WHERE target = 'a' AND delivered_at IS NULL").Scan(&rid)
 	return FreshHeld(tk.Q, tk.Config, "a", rid, tk.Lifecycle.TriggersApply)
 }
 
@@ -101,11 +122,22 @@ func TestAFreshStartIsOwedOnlyBetweenUnrelatedTasksWithNothingInProgress(t *test
 				t.Fatal(err)
 			}
 		}, false, false},
-		"a task in progress": {func(tk *Tick, w *world) {
-			if err := db.SetCurrentTask(tk.Q, "a", taskOf(t, tk, "a", 0, 0), true); err != nil {
+		"a task in progress": {func(tk *Tick, w *world) { current(t, tk, "a", taskOf(t, tk, "a", 0, 0), true) }, false, true},
+		"a task it started itself": {func(tk *Tick, w *world) {
+			tid := taskOf(t, tk, "a", 0, 0)
+			current(t, tk, "a", tid, false)
+			if _, err := db.AddEvent(tk.Q, "a", "task_start", db.KV{K: "task_id", V: tid}); err != nil {
 				t.Fatal(err)
 			}
 		}, false, true},
+		// A done or a new task makes the next one current before anything tells it: it is the task the fresh session is for.
+		"the next task made current, not yet told": {func(tk *Tick, w *world) {
+			var next int64
+			if err := tk.Q.QueryRow("SELECT MAX(id) FROM tasks WHERE owner = 'a' AND done_at IS NULL").Scan(&next); err != nil {
+				t.Fatal(err)
+			}
+			current(t, tk, "a", next, false)
+		}, true, false},
 		"a current task that only waits on a blocker": {func(tk *Tick, w *world) {
 			cur, blocker := taskOf(t, tk, "a", 0, 0), taskOf(t, tk, "b", 0, 0)
 			if _, err := tk.Q.Exec("INSERT INTO task_blocks(task_id, blocks_on, created_at) VALUES(?, ?, 1)", cur, blocker); err != nil {
@@ -250,9 +282,7 @@ func TestATaskHandedOnMidTaskWaitsForTheFreshSessionThatFollowsTheDone(t *testin
 		tk, w := freshWorld(t)
 		story := taskOf(t, tk, "lead", 0, 0)
 		cur := taskOf(t, tk, "a", 0, story)
-		if err := db.SetCurrentTask(tk.Q, "a", cur, true); err != nil {
-			t.Fatal(err)
-		}
+		current(t, tk, "a", cur, true)
 		var nextParent int64
 		if relatedNext {
 			nextParent = story

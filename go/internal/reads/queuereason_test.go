@@ -17,7 +17,11 @@ type fakeDelivery struct {
 	wakeWait map[string]string
 	// background is the agents whose session runs background work.
 	background map[string]bool
+	// fresh is the requests held for a fresh session.
+	fresh map[int64]bool
 }
+
+func (f fakeDelivery) FreshHeld(_ db.Q, _ string, rid int64) (bool, error) { return f.fresh[rid], nil }
 
 func (f fakeDelivery) HasBackgroundWork(_ db.Q, agent string) (bool, error) {
 	return f.background[agent], nil

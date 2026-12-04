@@ -141,6 +141,9 @@ func inbox(c *hlclient.Client, args []string) (int, bool) {
 	}
 	head, _ := got["head"].(map[string]any)
 	held := heldLines(list(got, "on_hold"))
+	if fresh, _ := got["fresh_held"].(map[string]any); head == nil && fresh != nil {
+		held = fmt.Sprintf("%s waits for a new session: it reaches you there, after your current task is done or handed on.\n", str(fresh, "name")) + held
+	}
 	if head == nil {
 		if held == "" {
 			fmt.Printf("%s: inbox empty\n", agent)

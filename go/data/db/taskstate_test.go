@@ -339,3 +339,50 @@ func TestThePauseHoldsNeitherASelfStartedTaskNorTheFoundersNorAGates(t *testing.
 		}
 	}
 }
+
+// A task is in its agent's hand once a task request of it reached the agent or the agent started it, until a release takes it back; a
+// notice linked to it, or a request to someone else, does not put it there.
+func TestInHand(t *testing.T) {
+	q := open(t)
+	tid := seedTask(t, q, "b", "a")
+	in := func() bool {
+		ok, err := InHand(q, "b", tid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	notice := ask(t, q, "a", "b", "queued behind", "say")
+	LinkRequest(q, tid, notice)
+	other := ask(t, q, "a", "c", "work", "task")
+	LinkRequest(q, tid, other)
+	if _, err := q.Exec("UPDATE requests SET delivered_at = 900"); err != nil {
+		t.Fatal(err)
+	}
+	if in() {
+		t.Fatal("a notice or another's request put it in hand")
+	}
+	rid := ask(t, q, "a", "b", "work", "task")
+	LinkRequest(q, tid, rid)
+	if in() {
+		t.Fatal("queued, not told")
+	}
+	if _, err := q.Exec("UPDATE requests SET delivered_at = 950 WHERE id = ?", rid); err != nil {
+		t.Fatal(err)
+	}
+	if !in() {
+		t.Fatal("told")
+	}
+	if _, err := q.Exec(`INSERT INTO events(ts, agent, kind, payload) VALUES(960, 'b', 'release_task', json_object('task_id', ?))`, tid); err != nil {
+		t.Fatal(err)
+	}
+	if in() {
+		t.Fatal("released")
+	}
+	if _, err := AddEvent(q, "b", "task_start", KV{"task_id", tid}); err != nil {
+		t.Fatal(err)
+	}
+	if !in() {
+		t.Fatal("started")
+	}
+}

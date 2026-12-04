@@ -37,6 +37,17 @@ func Begun(q Q, tid int64) (bool, error) {
 	return err == nil, err
 }
 
+// InHand is whether agent has task tid, since its last release: a task request of it delivered to agent, or agent started or began it.
+// A task made agent's current one and not yet told is not in its hand.
+func InHand(q Q, agent string, tid int64) (bool, error) {
+	var n int
+	err := q.QueryRow("SELECT (SELECT COUNT(*) FROM task_requests tr JOIN requests r ON r.id = tr.request_id WHERE tr.task_id = ?1 AND r.target = ?2 "+
+		"AND r.kind = 'task' AND r.delivered_at IS NOT NULL AND r.delivered_at >= COALESCE((SELECT MAX(x.ts) FROM events x WHERE x.kind = 'release_task' "+
+		"AND json_valid(x.payload) AND json_extract(x.payload, '$.task_id') = ?1), 0)) + "+
+		"(SELECT COUNT(*) FROM events WHERE kind IN ('task_start', 'task_begin', 'task_self_start') AND "+eventTask+" = ?1"+SinceRelease("?1")+")", tid, agent).Scan(&n)
+	return n > 0, err
+}
+
 // BegunSince is whether the task was begun (task_begin, task_self_start) at since or later.
 func BegunSince(q Q, tid, since int64) (bool, error) {
 	var one int
