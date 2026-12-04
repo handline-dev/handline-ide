@@ -256,6 +256,12 @@ func (a *at) agentValue(it *Item) error {
 		}
 	case "sandbox":
 		it.Default = a.roster.SandboxOn("", team.Config{})
+	case "look": // no default: one the daemon gave, or none yet; a reset clears it and the daemon gives one again
+		if form[d.Key] == "" {
+			it.Value = nil
+		}
+		it.Differs = it.Value != nil
+		return nil
 	}
 	it.Differs = it.Default != nil && !Same(it.Value, it.Default)
 	return nil

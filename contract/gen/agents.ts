@@ -17,6 +17,8 @@ export type AgentView = {
   hired_from?: string;
   /** For a seat at work, the task it was hired for; absent for an idle seat and an agent of its own. */
   hired_for?: number;
+  /** The row of the people sheet the agent is drawn as, 0 to x-looks.count - 1. The daemon gives each agent one once and never moves it: a seat takes its agent's and follows it, any other agent the first row in its own order that no teammate holds (an agent of the same name in another workspace is avoided while a row is free). The founder, or the agent itself, changes it with setting.set key look; a look another agent holds is allowed. Absent until the daemon has given one. */
+  look?: number;
   /** The first line of the agent's role that is not blank and not a heading, as one line, at most 160 characters; empty when there is none. */
   role: string;
   model: string | null;
@@ -919,3 +921,6 @@ export const AGENTS_APP_WRITES: { [K in "agent.set" | "agent.move" | "agent.move
   "agent.context.set": {"kind": "decided", "label": "change an agent's role or standing context"},
   "agent.memory.remove": {"kind": "decided", "label": "remove a memory note"},
 };
+
+/** The people sheet the agents are drawn from (apps/web/public/town/people.png): a row per look, first each person in their own clothes, then heads in another's clothes. The daemon and the app read the count from here. */
+export const LOOKS = { count: 25, ownClothes: 13 } as const;

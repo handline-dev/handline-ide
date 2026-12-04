@@ -160,6 +160,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	fds := &housekeeping.FDs{Log: logLine}
 	folds := rulesFold(cfg, q, uenv)
 	loop := &tick.Loop{Tick: t, Log: logLine, Stop: tc.Stop, Why: tc.Why, Dev: dev, Wake: wake, Act: p.acts, Housekeeping: []tick.NamedSweep{
+		{Name: "agent looks", Run: func(q db.Q, _ int64) error { return team.AssignLooks(q) }},
 		{Name: "fd check", Run: func(db.Q, int64) error { fds.Check(); return nil }},
 		{Name: "rules fold", Run: func(db.Q, int64) error { folds.Check(ctx); return nil }},
 		{Name: "log rotation", Run: func(db.Q, int64) error { return housekeeping.RotateLogs(home) }},

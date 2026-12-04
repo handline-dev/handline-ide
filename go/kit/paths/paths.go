@@ -170,6 +170,9 @@ func ListAgents(home string) []string {
 	return out
 }
 
+// ListOrder is the order agents are listed in, of agents a joined to their workspaces w: by workspace, its lead first, then by name.
+const ListOrder = "ORDER BY w.name, COALESCE(w.lead = a.id, 0) DESC, a.name"
+
 // ReadAgents is ListAgents with the read errors: each agent's key, by workspace, its lead first. A home with no database yet has no
 // agents.
 func ReadAgents(home string) ([]string, error) {
@@ -177,8 +180,7 @@ func ReadAgents(home string) ([]string, error) {
 	if d == nil {
 		return []string{}, err
 	}
-	rows, err := d.Query(`SELECT 'a' || a.id FROM agents a JOIN workspaces w ON w.id = a.workspace
-		ORDER BY w.name, COALESCE(w.lead = a.id, 0) DESC, a.name`)
+	rows, err := d.Query(`SELECT 'a' || a.id FROM agents a JOIN workspaces w ON w.id = a.workspace ` + ListOrder)
 	if err != nil {
 		return nil, err
 	}

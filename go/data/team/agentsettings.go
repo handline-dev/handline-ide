@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // What an agent's settings are and how they are written: the one place the chat page's
@@ -19,9 +20,9 @@ import (
 
 var (
 	Editable = []string{"model", "effort", "weight", "repo", "browser",
-		"context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow", "mode", "device", "session_mode"}
+		"context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow", "mode", "device", "session_mode", "look"}
 	// Optional fields are not on every form: the settings tab does not draw them yet, so a form without them leaves them be.
-	Optional = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "device": true, "session_mode": true}
+	Optional = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "device": true, "session_mode": true, "look": true}
 	// SessionModes are how an agent's sessions run: in a terminal, or headless with the chat as their only view.
 	SessionModes  = []string{"terminal", "chat"}
 	BrowserModes  = []string{"off", "chrome"}
@@ -75,7 +76,15 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(
 		"weight": orDefault(cfg, "weight", "light"), "repo": orDefault(cfg, "repo", ""),
 		"sandbox": onOff(r.SandboxOn(agent, cfg)), "sandbox_allow": SandboxAllowText(SandboxEntries(cfg)),
 		"device": orDefault(cfg, "device", ""), "session_mode": SessionMode(cfg), "session_mode_in_force": inForce, "mode": r.ModeOf(agent, cfg), "browser": BrowserMode(cfg),
-		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "handoff_note": note, "idle_close": idle}, nil
+		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "handoff_note": note, "idle_close": idle, "look": lookText(cfg)}, nil
+}
+
+// lookText is the agent's look as the form's text, "" before the daemon gave it one.
+func lookText(cfg Config) string {
+	if n, ok := cfg["look"].(int64); ok {
+		return strconv.FormatInt(n, 10)
+	}
+	return ""
 }
 
 func allDigits(s string) bool {
@@ -111,6 +120,9 @@ func SettingsProblem(form map[string]string) string {
 	}
 	if v, has := form["mode"]; has && !contains(Modes, v) {
 		return "mode must be one of " + strings.Join(Modes, ", ")
+	}
+	if v, has := form["look"]; has && v != "" && (!allDigits(v) || len(v) > 3 || mustAtoi(v) >= rpc.Looks) {
+		return fmt.Sprintf("look must be a whole number from 0 to %d", rpc.Looks-1)
 	}
 	if !contains(BrowserModes, form["browser"]) && form["browser"] != BrowserCustom {
 		return "browser must be off or chrome"
@@ -211,6 +223,8 @@ func (r *Roster) SaveSettings(agent string, changes []Change, idle IdleClose) (b
 	delete(next, "idle_close")
 	note, hasNote := next["handoff_note"]
 	delete(next, "handoff_note")
+	look, hasLook := next["look"]
+	delete(next, "look")
 	if hasIdle {
 		if err := idle.Parse(idleVal); err != nil { // a bad one is refused before the file is written
 			return false, "not saved: " + err.Error()
@@ -267,6 +281,15 @@ func (r *Roster) SaveSettings(agent string, changes []Change, idle IdleClose) (b
 		}
 		if err := r.SetKeys(agent, []yamlcompat.Pair{{Key: "handoff_note", Val: v}}); err != nil {
 			return false, "handoff note not saved: " + err.Error()
+		}
+	}
+	if hasLook {
+		var v any // none: the daemon gives one again
+		if look != "" {
+			v = int64(mustAtoi(look))
+		}
+		if err := r.SetKeys(agent, []yamlcompat.Pair{{Key: "look", Val: v}}); err != nil {
+			return false, "look not saved: " + err.Error()
 		}
 	}
 	if hasIdle {

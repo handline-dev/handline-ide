@@ -293,3 +293,20 @@ func TestAnEnvironmentVariableTakesItsNarrowestValueAndResetFallsBackToTheWiderO
 		t.Fatalf("Handline's own variables are not settings: %v", m)
 	}
 }
+
+// An agent sets its own look, in range only, and a reset takes it away for the daemon to give one again.
+func TestAnAgentSetsItsLookInRangeAndResetClearsIt(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	if d := errOf(t, r.settingSet("bob", `"key":"look","agent":"bob","value":25`, "l1")); d["code"] == nil {
+		t.Fatalf("look 25: %v", d)
+	}
+	accepted(t, r.settingSet("bob", `"key":"look","agent":"bob","value":24`, "l2"))
+	if it := r.item("look", settingsreg.Agent, "bob"); !settingsreg.Same(it.Value, 24) || !it.Differs {
+		t.Fatalf("set: %+v", it)
+	}
+	accepted(t, r.settingSet("bob", `"key":"look","agent":"bob","reset":true`, "l3"))
+	if it := r.item("look", settingsreg.Agent, "bob"); it.Value != nil || it.Differs {
+		t.Fatalf("reset: %+v", it)
+	}
+}
