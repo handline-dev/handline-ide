@@ -15,6 +15,7 @@ import (
 
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/pairsock"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // rig is a built hl at <root>/go/hl beside <root>/bin, and a home.
@@ -193,6 +194,10 @@ func (r *rig) daemon(results map[string]string) (calls func() []map[string]any) 
 				}
 				answer := `"result":{}`
 				res, ok := results[result]
+				if method, _ := m["method"].(string); !hasRequestID(m) && isWrite(method) {
+					r.t.Errorf("%s sent with no request_id: the daemon refuses a write without one", method)
+					res, ok = "error:"+method+" is a write: it takes a request_id", true
+				}
 				if then, drop := strings.CutPrefix(res, "drop then "); ok && drop {
 					if !dropped[result] {
 						dropped[result] = true
@@ -228,6 +233,17 @@ func (r *rig) daemon(results map[string]string) (calls func() []map[string]any) 
 		}
 		return out
 	}
+}
+
+func isWrite(method string) bool {
+	sp, known := rpc.Spec(method)
+	return known && sp.Write
+}
+
+func hasRequestID(m map[string]any) bool {
+	params, _ := m["params"].(map[string]any)
+	rid, _ := params["request_id"].(string)
+	return rid != ""
 }
 
 func TestProgressWritesAndShowsTheNoteThroughTheDaemon(t *testing.T) {

@@ -135,12 +135,14 @@ WRITE_INFO = "{ kind: WriteKind; label: string } | false"
 
 
 def check_app(spec: dict) -> None:
-    """Each read has x-app-cache and each write x-app-write (rules in core.json x-app)."""
+    """Each read has x-app-cache and each write x-app-write (rules in core.json x-app) and a required request_id."""
     topics = set(spec["components"]["schemas"]["Topic"]["enum"])
     kinds = spec["x-app"]["kinds"]
     text = lambda v: isinstance(v, str) and v != ""
     bad = []
     for m in spec["methods"]:
+        if m["x-write"] and not any(p["name"] == "request_id" and p["required"] for p in m["params"]):
+            bad.append(f"{m['name']}: a write takes a required request_id param (the daemon refuses a write without one)")
         key, other = ("x-app-write", "x-app-cache") if m["x-write"] else ("x-app-cache", "x-app-write")
         v = m.get(key)
         if other in m:
