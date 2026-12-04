@@ -283,6 +283,10 @@ export const CHAT_SEEDS: Record<string, Seed> = {
         { kind: 'queued', on: null, text: 'queued', task: null, from: iso(-20), to: iso(-18), seconds: 120 },
         { kind: 'working', on: null, text: '', task: null, from: iso(-18), to: iso(0), seconds: 1080 },
       ],
+      // Far above its assignee's usual, with the holder's one line why.
+      usual_usd: 0.4,
+      above: true,
+      cost_reason: 'Rebuilt the plan twice after review',
       // What its calls cost, by two agents on two models, for the line under the clock.
       spend: {
         usd: 3.42,

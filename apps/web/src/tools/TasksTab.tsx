@@ -21,6 +21,8 @@ import { Empty } from '#src/ui/Empty.tsx';
 import { failedLine, look } from '#src/ui/taskLook.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
+import { DayReport } from '#src/tools/DayReport.tsx';
+import { CostAbove, usd } from '#src/tools/taskCost.tsx';
 
 type Show = 'mine' | 'own' | 'holds' | 'draft' | 'closed';
 
@@ -147,6 +149,7 @@ function Tasks({
               </Chip>
             )}
           </div>
+          {!agent && show === 'mine' && <DayReport />}
           {(!q || q.isPending) && <ListLoading label="Loading tasks" />}
           {q?.isError && <p className="text-sm text-danger">Tasks did not load.</p>}
           {q?.data && !items.length && <Empty text="No tasks here" onClear={owner ? () => setOnly(false) : undefined} />}
@@ -257,6 +260,7 @@ function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?:
         held,
         failedLine(t.evidence, t.title),
         t.done ? `Closed ${ago(t.done)}` : `Created ${ago(t.created)}`,
+        t.spent_usd != null && !t.above && usd(t.spent_usd),
       ];
   return (
     <div className={`flex items-center hover:bg-hover/30 ${ruled ? 'border-t border-border' : ''}`}>
@@ -277,6 +281,7 @@ function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?:
               </Fragment>
             ))}
           </div>
+          {!ask && <CostAbove t={t} />}
         </div>
       </button>
       {word && <span className="mr-3 flex min-w-0 shrink items-center">{word}</span>}

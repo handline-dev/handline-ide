@@ -205,6 +205,7 @@ export class TaskStore {
       waits: blockers.map((b) => ({ task: b.task, open: this.open(b.task) })),
       waiting: this.waiting(row),
       time: ended ? null : (clock ?? null),
+      spent_usd: _spend?.usd ?? null,
     };
   }
   /** As the daemon: what a client reads to draw the state of a task another one lists. */

@@ -95,3 +95,21 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
     counts: { turn: turn.length, new: [...turn, ...put].filter((r) => r.new).length + freshDecided },
   };
 }
+
+/** report.day on the fake: today's finished tasks, their spend and the costliest, and the founder's turn split as requests.view shows it. */
+export function dayReport(d: ModuleHost): unknown {
+  const day = d.iso().slice(0, 10);
+  const rows = d.tasks.all();
+  const today = rows.filter((t) => (t.done ?? '').startsWith(day) && t.state === 'done');
+  const spent = rows.filter((t) => t.spend?.usd).sort((a, b) => (b.spend?.usd ?? 0) - (a.spend?.usd ?? 0));
+  const top = spent[0];
+  const turn = split(d).answer.filter((r) => r.kind !== 'note');
+  const approve = turn.filter((r) => r.task !== null && rows.find((t) => t.id === r.task)?.review?.ready).length;
+  return {
+    day,
+    finished: today.length,
+    usd: Math.round(spent.reduce((n, t) => n + (t.spend?.usd ?? 0), 0) * 100) / 100,
+    costliest: top ? { task: top.id, title: top.title, usd: top.spend?.usd ?? 0 } : null,
+    waits: { total: turn.length, approve, questions: turn.length - approve },
+  };
+}
