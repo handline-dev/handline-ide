@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -261,5 +262,34 @@ func TestTerminalsAskOnlyRunnersHoldingSessionsAndNeverAnOfflineOne(t *testing.T
 	}
 	if hs, err := rem.Terminals("n1"); err != nil || !slices.Equal(hs, []string{"%1"}) {
 		t.Fatalf("an offline runner's terminals %v %v: its held session, unasked", hs, err)
+	}
+}
+
+// A runner that leaves its terminals unanswered is not asked again until its next heartbeat: its sessions read from the board meanwhile,
+// so each check does not wait out ReadWait.
+func TestARunnerThatDidNotAnswerIsNotAskedUntilItsNextHeartbeat(t *testing.T) {
+	r := registry(t)
+	now := time.Now()
+	r.Hear("n1", runner.Beat{Version: "v1"}, now)
+	asks, fail := 0, true
+	ask := func() ([]string, error) {
+		asks++
+		if fail {
+			return nil, errors.New("runner.terminals: no answer in 5s")
+		}
+		return []string{"%1", "%2"}, nil
+	}
+	for i := 0; i < 3; i++ {
+		if hs, err := r.terminals("n1", ask); err != nil || !slices.Equal(hs, []string{"%1"}) {
+			t.Fatalf("unanswered: %v %v, want the held session", hs, err)
+		}
+	}
+	if asks != 1 {
+		t.Fatalf("asked %d times before its next heartbeat, want 1", asks)
+	}
+	fail = false
+	r.Hear("n1", runner.Beat{Version: "v1"}, now.Add(15*time.Second))
+	if hs, err := r.terminals("n1", ask); err != nil || !slices.Equal(hs, []string{"%1", "%2"}) || asks != 2 {
+		t.Fatalf("after a heartbeat: %v %v asked %d, want its own list asked again", hs, err, asks)
 	}
 }
