@@ -24,6 +24,7 @@ import {
   SEAT_Z,
   SOFA,
   SOFA_ROW,
+  SOFA_SIT,
   SQUARE,
   sq,
   teamBoard,
@@ -322,7 +323,7 @@ export function lounge({ put, places, people, at }: { put: Put; places: Place[];
   people.forEach((p, i) => {
     if (placeOf(p) !== 'sofa') return;
     const [r, k] = [Math.floor(i / SEATS), i % SEATS];
-    const z = lz + LOUNGE_TOP + r * SOFA_ROW - 0.13;
+    const z = lz + LOUNGE_TOP + r * SOFA_ROW - SOFA_SIT;
     // Four on the two sofas, the fifth in the armchair.
     places.push({ person: p, x: k < 4 ? sofa + Math.floor(k / 2) * SOFA + 0.27 + (k % 2) * 0.48 : arm + 0.25, z, how: 'sofa' });
   });

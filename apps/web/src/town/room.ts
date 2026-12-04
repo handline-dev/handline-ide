@@ -115,6 +115,8 @@ const SEATS = 4; // on two sofas side by side
 /** Where the second sofa of a row starts: a sofa takes three squares. */
 export const SOFA = sq(3);
 export const SOFA_ROW = sq(5);
+/** From a sofa's or an armchair's front edge back to the one sitting on it. */
+export const SOFA_SIT = 0.13;
 const PAIR = 2 * SOFA + sq(1); // from one pair of sofas in a row to the next
 export const DOOR_W = 0.55;
 export const DOOR_H = 0.95;
@@ -267,7 +269,7 @@ export function roomOf({
   if (!hq) {
     people.forEach((p, i) => {
       if (placeOf(p) !== 'sofa') return;
-      const z = LOUNGE + Math.floor(i / (SEATS * pairs)) * SOFA_ROW - 0.13;
+      const z = LOUNGE + Math.floor(i / (SEATS * pairs)) * SOFA_ROW - SOFA_SIT;
       const [g, k] = [Math.floor(i / SEATS) % pairs, i % SEATS];
       places.push({ person: p, x: lounge + g * PAIR + Math.floor(k / 2) * SOFA + 0.27 + (k % 2) * 0.48, z, how: 'sofa' });
     });
