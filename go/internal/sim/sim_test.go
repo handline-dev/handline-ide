@@ -259,3 +259,51 @@ func TestAHoldEndsWhenItsDeviceIsOffWhoeverHeldIt(t *testing.T) {
 		t.Errorf("shutting down an emulator that is gone = %v, held %v", err, held())
 	}
 }
+
+func TestABootThatLosesTheClaimSaysWhoHasItAndAFailedBootEndsItsClaim(t *testing.T) {
+	var shutdowns int
+	e := &Env{Home: t.TempDir(), Run: func(name string, args ...string) ([]byte, error) {
+		switch c := strings.Join(args, " "); {
+		case c == "simctl list devices available -j":
+			return []byte(`{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-2":[
+				{"udid":"QA","name":"Harbor QA","state":"Shutdown"}]}}`), nil
+		case c == "simctl bootstatus QA -b", c == "devices", c == "-list-avds":
+			return nil, nil
+		case c == "simctl shutdown QA":
+			shutdowns++
+			return nil, nil
+		case name == "xcodebuild":
+			return nil, errors.New("exit status 1")
+		}
+		t.Errorf("unexpected call %s %v", name, args)
+		return nil, errors.New("unexpected")
+	}}
+	if err := e.claim(&Booted{Platform: "ios", ID: "QA", Name: "Harbor QA", Agent: "a1", Booting: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Boot("a2", "Harbor QA"); err == nil || !strings.Contains(err.Error(), "in use by a1") {
+		t.Errorf("booting a device another boot has claimed = %v", err)
+	}
+	if _, err := e.Boot("a1", "Harbor QA"); err == nil || !strings.Contains(err.Error(), "still booting") {
+		t.Errorf("booting a device its own boot has claimed = %v", err)
+	}
+	if _, err := e.Pick("a2", "Harbor QA"); err == nil || !strings.Contains(err.Error(), "still booting") {
+		t.Errorf("picking a device still booting = %v", err)
+	}
+	if e.Reap("a1"); len(e.All()) != 1 || shutdowns != 0 {
+		t.Errorf("reaping an agent whose boot is still running: held %d, shut down %d times", len(e.All()), shutdowns)
+	}
+	e.forget(&Booted{Platform: "ios", ID: "QA"})
+	if _, err := e.Boot("a2", "Harbor QA"); err == nil || !strings.Contains(err.Error(), "Xcode") {
+		t.Errorf("a boot without Xcode = %v", err)
+	}
+	if len(e.All()) != 0 || shutdowns != 1 {
+		t.Errorf("after a failed boot: held %d, shut down %d times; want none held, shut down once", len(e.All()), shutdowns)
+	}
+	if err := e.save(&Booted{Platform: "ios", ID: "QA", Name: "Harbor QA", Agent: "gone", Booting: 1 << 30}); err != nil {
+		t.Fatal(err)
+	}
+	if e.List(); len(e.All()) != 0 {
+		t.Errorf("a claim whose boot is gone, on a device that is off, is still held")
+	}
+}

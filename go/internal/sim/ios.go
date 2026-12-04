@@ -52,8 +52,8 @@ func (i *ios) list() ([]Device, error) {
 	return ds, nil
 }
 
-func (i *ios) boot(d Device, agent string) (b *Booted, err error) {
-	b = &Booted{Platform: "ios", ID: d.ID, Name: d.Name, Agent: agent, Adopted: d.Booted}
+func (i *ios) boot(d Device, agent string) (_ *Booted, err error) {
+	b := &Booted{Platform: "ios", ID: d.ID, Name: d.Name, Agent: agent, Adopted: d.Booted}
 	var serve *exec.Cmd
 	defer func() {
 		if err == nil {
@@ -62,7 +62,7 @@ func (i *ios) boot(d Device, agent string) (b *Booted, err error) {
 		if serve != nil {
 			_ = serve.Process.Kill()
 		}
-		if !b.Adopted {
+		if !d.Booted {
 			_, _ = i.e.runOut("xcrun", "simctl", "shutdown", d.ID)
 		}
 	}()
