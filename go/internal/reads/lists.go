@@ -1,8 +1,7 @@
 package reads
 
 import (
-	"database/sql"
-
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -56,32 +55,15 @@ func (e *Env) teamGet(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	workspaces := []any{}
-	if err := eachRow(e.DB, "SELECT id, COALESCE(lead, 0) FROM workspaces WHERE id != ? ORDER BY name", func(id, lead int64) {
+	if err := db.EachPair(e.DB, "SELECT id, COALESCE(lead, 0) FROM workspaces WHERE id != ? ORDER BY name", []any{r.Workspace}, func(id, lead int64) {
 		var l any
 		if lead != 0 {
 			l = actor.Key(actor.Agent, lead)
 		}
 		k := actor.Key(actor.Workspace, id)
 		workspaces = append(workspaces, map[string]any{"key": k, "name": addr.Name(e.DB, r, k), "lead": l})
-	}, r.Workspace); err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	return map[string]any{"agents": agents, "people": people, "workspaces": workspaces}, nil
-}
-
-// eachRow calls f with each row of query's two integer columns.
-func eachRow(q *sql.DB, query string, f func(a, b int64), args ...any) error {
-	rows, err := q.Query(query, args...)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var a, b int64
-		if err := rows.Scan(&a, &b); err != nil {
-			return err
-		}
-		f(a, b)
-	}
-	return rows.Err()
 }

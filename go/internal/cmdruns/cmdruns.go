@@ -134,6 +134,39 @@ func All(q db.Q) ([]Run, error) { return read(q, prefix+"%") }
 // Of is the runs of message id, oldest start first.
 func Of(q db.Q, id int64) ([]Run, error) { return OfBlocks(q, Block{Message: id}) }
 
+// OfMessages is Of for each of messages ids that has runs, in one statement: every kept run is read by the key's index (few are kept,
+// and only for keep), where a LIKE per message scans the table.
+func OfMessages(q db.Q, ids []int64) (map[int64][]Run, error) {
+	out := map[int64][]Run{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	want := map[int64]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	rows, err := q.Query("SELECT name, COALESCE(value, '') FROM meta WHERE name >= ? AND name < ? ORDER BY name", prefix, "run;")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, value string
+		if err := rows.Scan(&name, &value); err != nil {
+			return nil, err
+		}
+		id, _, _ := strings.Cut(strings.TrimPrefix(name, prefix), ":")
+		n, err := strconv.ParseInt(id, 10, 64)
+		if r, ok := decode(name, value); ok && err == nil && want[n] {
+			out[n] = append(out[n], r)
+		}
+	}
+	for _, runs := range out {
+		sort.SliceStable(runs, func(i, j int) bool { return runs[i].Started < runs[j].Started })
+	}
+	return out, rows.Err()
+}
+
 // OfReply is the runs of reply item id, oldest start first.
 func OfReply(q db.Q, id int64) ([]Run, error) { return OfBlocks(q, Block{Message: id, Owner: ByReply}) }
 
