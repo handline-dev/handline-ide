@@ -80,6 +80,6 @@ describe('Settings > Notifications', () => {
   it('offers to allow the browser, and sends no test before it is allowed', async () => {
     await mount(<NotificationsTab />);
     expect(el.textContent).toContain('Allow notifications');
-    expect([...el.querySelectorAll('button')].find((b) => b.textContent === 'Send test notification')?.disabled).toBe(true);
+    expect([...el.querySelectorAll('button')].find((b) => b.textContent === 'Send')?.disabled).toBe(true);
   });
 });

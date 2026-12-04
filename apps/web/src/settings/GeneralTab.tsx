@@ -15,7 +15,7 @@ export function GeneralTab() {
     setOne.setAsync('undo_s', n).catch(() => undoSeconds.set(was));
   };
   return (
-    <SettingsPage keep="settings-general" title="General" note="This app.">
+    <SettingsPage keep="settings-general" title="General">
       <UpdatesBlock />
       <Block title="Undo">
         <Setting title="Seconds to undo">

@@ -19,8 +19,8 @@ export function SettingsBar({
   end?: ReactNode;
 }) {
   return (
-    <div className="flex w-full items-center gap-2">
-      <span className="flex min-w-0 flex-1 basis-0">
+    <div className="flex w-full flex-col items-start gap-1">
+      <span className="-ml-1 flex min-w-0">
         <button
           type="button"
           onClick={back}
@@ -30,11 +30,13 @@ export function SettingsBar({
           <span className="truncate">{backTo}</span>
         </button>
       </span>
-      <span className="flex min-w-0 shrink items-center gap-2 text-sm font-semibold text-fg">
-        {icon}
-        <span className="truncate">{title}</span>
+      <span className="flex w-full min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-xl font-semibold text-fg">
+          {icon}
+          <span className="truncate">{title}</span>
+        </span>
+        {end}
       </span>
-      <span className="flex min-w-0 flex-1 basis-0 justify-end">{end}</span>
     </div>
   );
 }

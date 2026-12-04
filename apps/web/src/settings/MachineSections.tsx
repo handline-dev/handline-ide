@@ -1,7 +1,7 @@
 import { pct } from '#src/format/count.ts';
 // The master's own Mac on its Devices page: resources, agents, shared runs and keep-awake. A refused write says why under its control.
 import { useNameOf } from '@handline/app-data';
-import { Bot, Coffee, Cpu, Gauge, HardDrive, MemoryStick, TriangleAlert, Zap } from 'lucide-react';
+import { Bot, Cpu, HardDrive, MemoryStick, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { bytesText, loadFull, LOW_DISK_BYTES, memoryLow } from '@handline/app-core';
 import { Block, Setting } from '#src/settings/Meter.tsx';
@@ -99,7 +99,7 @@ export function MachineSections() {
     <>
       <Block
         title="Resources"
-        icon={<Gauge size={16} />}
+
         note={`${r?.start_hold ? `Starts are held: ${r.start_hold}. ` : ''}Each bar is the share in use: amber from 60%, red from 85%.`}
       >
         {mc && r ? (
@@ -146,7 +146,7 @@ export function MachineSections() {
 
       <Block
         title="Agents"
-        icon={<Bot size={16} />}
+
         note={
           r
             ? `${m.agents.length} running, using ${Math.round(r.agents_total.cpu_pct)}% of one core and ${bytesText(r.agents_total.rss_bytes)} of memory.`
@@ -175,8 +175,8 @@ export function MachineSections() {
 
       <SharedRuns />
 
-      <Block title="Power" icon={<Zap size={16} />}>
-        <Setting title="Keep awake" icon={<Coffee size={14} />} note="Stops the Mac sleeping on its own. Closing the lid still sleeps it.">
+      <Block title="Power">
+        <Setting title="Keep awake" note="Stops the Mac sleeping on its own. Closing the lid still sleeps it.">
           <div className={m.pending === 'awake' ? 'opacity-50' : ''}>
             <Segmented
               label="Keep awake"

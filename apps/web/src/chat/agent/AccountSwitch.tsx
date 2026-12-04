@@ -92,8 +92,8 @@ export function MoveSteps({ agent }: { agent: string }) {
   );
 }
 
-/** While the agent waits at its limit: a card with the wait and the account with the most room to switch to now, the others in a list by
- * the room left in their tighter window; with no other account, the wait alone in one line. */
+/** While the agent waits at its limit: one line with the wait and the account with the most room to switch to now, the others in its
+ * menu by the room left in their tighter window; with no other account, the wait alone. */
 export function SwitchWait({ agent }: { agent: string }) {
   const label = useAccountLabel();
   const a = useSwitch(agent);
@@ -120,16 +120,11 @@ export function SwitchWait({ agent }: { agent: string }) {
           {wait}
         </div>
       )}
-      {/* The wait is not the end: whenever another account is there, the card offers it, with the wait as its line. */}
+      {/* The wait is not the end: whenever another account is there, the line offers it. */}
       {best && (
-        <div role="status" className="flex flex-col gap-2 rounded-lg border border-border p-3">
-          <div>
-            <div className="flex items-center gap-1.5 font-medium" title={offer?.title ? undefined : until}>
-              <Clock size={14} className="shrink-0" />
-              {offer?.title ?? wait}
-            </div>
-            {offer?.text && <div className="text-muted">{offer.text}</div>}
-          </div>
+        <div role="status" className="flex min-w-0 items-center gap-2 px-1" title={offer?.text ?? until}>
+          <Clock size={14} className="shrink-0 text-warning" />
+          <span className="min-w-0 flex-1 truncate text-muted">{offer?.title ?? wait}</span>
           <SwitchPick rows={rows} pending={switchNow.isPending} go={go} />
         </div>
       )}
@@ -146,7 +141,14 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
   return (
     <div className="flex items-center gap-2">
       <span ref={split} className="inline-flex">
-        <Button variant="primary" icon={<ArrowLeftRight />} className="rounded-r-none" disabled={pending} onClick={() => go(best.name)}>
+        <Button
+          variant="primary"
+          size="sm"
+          icon={<ArrowLeftRight />}
+          className="rounded-r-none"
+          disabled={pending}
+          onClick={() => go(best.name)}
+        >
           Switch to {label(best.name)}
           {best.room !== null && ` · ${best.room}% left`}
         </Button>
@@ -157,6 +159,7 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
           trigger={
             <Button
               variant="primary"
+              size="sm"
               icon={<ChevronDown />}
               className="rounded-l-none border-l border-accent-fg/30 px-1.5"
               disabled={pending}

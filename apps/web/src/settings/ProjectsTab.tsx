@@ -40,8 +40,8 @@ export function ProjectsTab() {
   const [editing, setEditing] = useState<string | null>(null);
   const keep = useKeepPlace([editing, mode]);
   return (
-    <SettingsPage keep="settings-projects" title="Projects">
-      <Block title="Your projects" note={open.length ? undefined : 'None yet.'}>
+    <SettingsPage keep="settings-projects" title="Folders">
+      <Block title="Your folders" note={open.length ? undefined : 'None yet.'}>
         {open.map((r) => (
           <div key={r.path} data-repo={r.path} className="flex flex-col gap-2">
             <div className="flex items-center gap-3 text-sm">
@@ -70,7 +70,7 @@ export function ProjectsTab() {
       </Block>
       <WorktreeSleep />
       {found.length > 0 && !noGit && (
-        <Block title="Found on this Mac" note="Git folders near your home. Add one to start an agent in it.">
+        <Block title="Found on this Mac">
           {found.map((f) => (
             <div key={f.path} data-found={f.path} className="flex items-center gap-3 text-sm">
               <FolderGit2 size={14} className="shrink-0 text-muted" />

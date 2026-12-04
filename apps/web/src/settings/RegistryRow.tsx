@@ -1,11 +1,12 @@
 // One setting of the registry (settings.list) as a flat row: its name, its control by kind, and at the right either how many agents
 // differ (opening their list) or a lock when agents cannot loosen it on their own.
 import { useNameOf, useWrite, why, type ReadResult } from '@handline/app-data';
-import { Check, ChevronDown, ChevronRight, Lock, Minus, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Input, Select } from '#src/ui/Field.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { Mark } from '#src/ui/Face.tsx';
+import { Toggle } from '#src/ui/Toggle.tsx';
 
 export type SettingItem = NonNullable<ReadResult<'settings.list'>['data']>['settings'][number];
 
@@ -80,8 +81,9 @@ export function RegistryRow({
       {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
     </button>
   ) : s.widens ? (
-    <span title="Locked for agents" className="text-muted">
-      <Lock size={14} aria-label="Locked for agents" />
+    <span className="flex items-center gap-1 text-xs text-muted">
+      <Lock size={12} aria-hidden />
+      Agents can't change
     </span>
   ) : undefined;
   return (
@@ -98,20 +100,7 @@ export function RegistryRow({
 function Control({ s, choices, busy, put }: { s: SettingItem; choices?: string[]; busy: boolean; put: (v: unknown) => void }) {
   if (s.kind === 'bool') {
     const on = s.value === true;
-    return (
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={s.label}
-        disabled={busy}
-        onClick={() => put(!on)}
-        className={`flex items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'text-success' : 'text-muted'}`}
-      >
-        {on ? <Check size={14} /> : <Minus size={14} />}
-        {on ? 'On' : 'Off'}
-      </button>
-    );
+    return <Toggle label={s.label} on={on} disabled={busy} onChange={(v) => put(v)} />;
   }
   const list = s.kind === 'choice' ? (s.choices ?? []) : choices;
   if (list) {

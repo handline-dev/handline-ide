@@ -18,7 +18,6 @@ import { InCluster, spaceOf, splitSpace, useJoined, type Joined } from '#src/con
 import { ClusterWord } from '#src/connection/ClusterWord.tsx';
 import { useRef, useState, type ReactNode, type DragEvent } from 'react';
 import { LayoutGroup, motion } from 'framer-motion';
-import { CircleHelp } from 'lucide-react';
 import { spring } from '#src/motion.ts';
 import { activityOf, holdLine, ordered, splitPinned, waitsOf } from '#src/layout/agentList.ts';
 import { WaitsLine, WaitsMark } from '#src/ui/WaitsOn.tsx';
@@ -185,10 +184,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
   // A section's new order goes first in nav.order; the rest of the order stays as it was.
   const reorder = (names: string[]) => change({ order: [...names, ...nav.order.filter((n) => !names.includes(n))] });
   const all = useWithSeats(ordered(list.data?.agents ?? [], nav.order));
-  // An agent waiting on the person rises to Needs you at the top while it waits, and goes back to its place after.
-  const needs = joined ? [] : all.filter((a) => activityOf(a) === 'you');
-  const calm = all.filter((a) => !needs.includes(a));
-  const { pinned, rest } = joined ? { pinned: [], rest: calm } : splitPinned(calm, nav.pins);
+  const { pinned, rest } = joined ? { pinned: [], rest: all } : splitPinned(all, nav.pins);
   // A section per workspace. With none, one Agents section still holds New agent, the loading rows and a dropped pin.
   const directory = useDirectory();
   const groups = byWorkspace(directory, rest);
@@ -197,11 +193,6 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
   return (
     // A filter shows its rows at once: a new group id and key draw them in place, with no slide from where they were.
     <LayoutGroup key={JSON.stringify(filters)} id={JSON.stringify(filters)}>
-      {needs.length > 0 && (
-        <Section title="Needs you" icon={<CircleHelp size={12} />}>
-          <AgentRows agents={needs} pick={pick} onMove={() => {}} />
-        </Section>
-      )}
       {pinned.length > 0 && (
         <Section title="Pinned" icon={<Pin size={12} />} accepts={(name) => !nav.pins.includes(name)} onAgentDrop={togglePin}>
           <AgentRows

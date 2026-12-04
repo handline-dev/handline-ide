@@ -16,14 +16,16 @@ export const STEP_LEFT = css([222, 210, 194]);
 export const STEP_DONE = css([72, 150, 92]);
 /** The confetti thrown for a finished task: the steps' green and four bright ones. */
 export const CONFETTI = [STEP_DONE, css([240, 176, 48]), css([226, 84, 96]), css([84, 148, 232]), css([168, 104, 216])];
-/** The window of an agent stopped on a fault: a dim red glow, not the warm yellow of one at work. */
+/** The lit window of an agent at work: the green of the app's working mark (--color-working). */
+export const WORKING_GLOW: RGB = [84, 184, 112];
+/** The window of an agent stopped on a fault: a dim red glow, the app's fault mark (--color-fault). */
 export const STOPPED_GLOW: RGB = [208, 72, 64];
 /** The legend's marks: a lit and a dark window, the window of one stopped, and a building nobody works in. */
 /** What a standing person's shadow multiplies the floor by, each 0-1. */
 export const SHADOW: RGB = [209 / 255, 204 / 255, 214 / 255];
 /** The lawn an office stands on, round its picture. */
 export const LAWN = css([118, 176, 96]);
-export const SWATCH = { lit: css([255, 214, 112]), dark: css([76, 88, 106]), stopped: css(STOPPED_GLOW), empty: css([168, 168, 168]) };
+export const SWATCH = { lit: css(WORKING_GLOW), dark: css([76, 88, 106]), stopped: css(STOPPED_GLOW), empty: css([168, 168, 168]) };
 /** A building's name on its dark sign. */
 export const SIGN_INK = css([244, 239, 226]);
 /** A sign's plate, drawn over the building's own where the city is shown too small for a name to fit that one. */
@@ -52,7 +54,7 @@ export const KIND_COLOUR: Record<Kind, RGB> = {
   walk: [196, 200, 206],
   grass: [104, 168, 84],
   lane: [236, 236, 228],
-  lit: [255, 214, 112],
+  lit: WORKING_GLOW,
   win: [76, 88, 106],
   trunk: [120, 84, 56],
   leaf: [84, 150, 70],

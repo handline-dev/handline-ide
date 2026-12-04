@@ -2,7 +2,6 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import { AccountHistory } from '#src/usage/AccountHistory.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
-import { Segmented } from '#src/ui/Segmented.tsx';
 // Settings > Accounts: one card per account, its row Usage's, opened in place; several stay open and which is kept.
 import { ClaudeNotice } from '#src/settings/AiLogin.tsx';
 import { AccountFacts } from '#src/usage/AccountFacts.tsx';
@@ -21,6 +20,7 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
 import { Refs } from '#src/ui/refs.tsx';
+import { Toggle } from '#src/ui/Toggle.tsx';
 
 /** Whether the daemon places and moves agents across the accounts (auto, the default) or leaves them where the person put them, waiting
  * at a wall for its reset (manual): the daemon's account_split setting. */
@@ -28,11 +28,19 @@ function SplitSetting() {
   const settings = useSettings();
   const save = useSetOne();
   const manual = (settings.data?.values as Record<string, unknown> | undefined)?.account_split === 'manual';
-  return <AutoManual name="Split work" manual={manual} ready={settings.isSuccess} save={save} pick={(v) => save.set('account_split', v)} />;
+  return (
+    <AutoSwitch
+      name="Split work across accounts"
+      manual={manual}
+      ready={settings.isSuccess}
+      save={save}
+      pick={(v) => save.set('account_split', v)}
+    />
+  );
 }
 
-/** A setting of two choices, Auto and Manual: its name and the two. */
-function AutoManual({
+/** A setting of two choices, Auto and Manual, as a switch that is on for Auto. */
+function AutoSwitch({
   name,
   manual,
   ready,
@@ -55,19 +63,10 @@ function AutoManual({
           </p>
         )}
       </div>
-      <Segmented
-        label={name}
-        value={manual ? 'manual' : 'auto'}
-        options={MODES}
-        word={(v) => (v === 'auto' ? 'Auto' : 'Manual')}
-        disabled={!ready || save.isPending}
-        onChange={pick}
-      />
+      <Toggle label={name} on={!manual} disabled={!ready || save.isPending} onChange={(on) => pick(on ? 'auto' : 'manual')} />
     </section>
   );
 }
-
-const MODES = ['auto', 'manual'] as const;
 
 /** `focus`: an account whose card opens and scrolls into view. */
 export function AccountsTab({ focus }: { focus?: string }) {
@@ -93,7 +92,8 @@ export function AccountsTab({ focus }: { focus?: string }) {
     <ScrollFade keep="accounts" className="min-h-0 flex-1">
       <Page>
         <div className="flex flex-col gap-4 pb-8 pt-3">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-end justify-between gap-4">
+            <h1 className="text-xl font-semibold text-fg">Accounts</h1>
             <ClaudeNotice />
             <span className="flex-1" />
             <AddAccount names={accounts.map((a) => a.name)} onAdded={openAdded} />

@@ -1,9 +1,10 @@
-// Help: the keys, and what the town's windows, marks and places mean. A tab of its own in the IDE, a town window in the town, opened from
+// Help: what the marks mean in the IDE and the town, the keys, and the town's places. A tab of its own in the IDE, a town window in the town, opened from
 // the sidebar's foot or the city's help post.
 import type { ReactNode } from 'react';
 import { PALETTE_KEYS } from '#src/palette/Palette.tsx';
 import { SWATCH } from '#src/town/palette.ts';
 import { MAIL_BUBBLE } from '#src/town/people.ts';
+import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { MAC } from '#src/ui/keys.ts';
 import { Page } from '#src/ui/Page.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -34,24 +35,34 @@ const TOWN: [ReactNode, string][] = [
   [keys('←', '↑', '→', '↓'), 'Walk'],
   [keys('W', 'A', 'S', 'D'), 'Walk'],
   [keys('M'), 'Whole town'],
-  [keys('/'), 'Find a team or person'],
+  [keys('/'), 'Find a workspace or person'],
 ];
+/** A state's IDE mark, then the town's sign of it where the town has one: the two share the state's colour. */
+const both = (ide: ReactNode, town?: ReactNode) => (
+  <span className="flex items-center gap-2">
+    {ide}
+    {town}
+  </span>
+);
 const MARKS: [ReactNode, string][] = [
-  [square(SWATCH.lit), 'Working'],
-  [square(SWATCH.dark), 'Idle'],
-  [square(SWATCH.stopped), 'Stopped'],
+  [both(<ActivityIcon act="working" />, square(SWATCH.lit)), 'Working'],
+  [both(<ActivityIcon act="waking" />), 'Starting'],
+  [both(<ActivityIcon act="you" />, pill('var(--color-waiting)', '!')), 'Waiting for you'],
+  [both(<ActivityIcon act="held" />), 'Waiting on another task'],
+  [both(<ActivityIcon act="error" />, square(SWATCH.stopped)), 'Stopped on a fault'],
+  [both(<ActivityIcon act="resting" />, square(SWATCH.dark)), 'Idle'],
+  [both(<ActivityIcon act="asleep" />), 'Asleep'],
   [square(SWATCH.empty), 'Nobody at work'],
-  [pill('var(--warning)', '!'), 'Waiting for you'],
-  [pill('var(--danger)', '1'), 'Decisions, unread messages'],
+  [pill('var(--color-danger)', '1'), 'Decisions, unread messages'],
   [<img src={MAIL_BUBBLE} alt="" className="size-4 [image-rendering:pixelated]" />, 'Wrote to you, unread'],
 ];
 const PLACES: [string, string][] = [
   ['Your HQ', 'Pinned agents, your desk'],
-  ['Mail', 'Unread messages'],
+  ['Requests', 'Unread messages'],
   ['Tasks', 'All tasks'],
   ['Settings', 'Accounts, agents, devices'],
-  ['Office board', 'Team page'],
-  ['+ New team', 'Add a team'],
+  ['Office board', 'Workspace page'],
+  ['+ New workspace', 'Add a workspace'],
 ];
 const APP: [ReactNode, string][] = [
   ...(PALETTE_KEYS ? [[keys(PALETTE_KEYS), 'Search'] as [ReactNode, string]] : []),
@@ -78,10 +89,10 @@ export function Help() {
   return (
     <ScrollFade keep="help" className="min-h-0 flex-1">
       <Page>
-        <Section title="In the town" rows={TOWN} />
         <Section title="Marks" rows={MARKS} />
-        <Section title="Places" rows={PLACES.map(([place, word]) => [<span className="font-medium">{place}</span>, word])} />
         <Section title="In the IDE" rows={APP} />
+        <Section title="In the town" rows={TOWN} />
+        <Section title="Places" rows={PLACES.map(([place, word]) => [<span className="font-medium">{place}</span>, word])} />
       </Page>
     </ScrollFade>
   );

@@ -91,11 +91,8 @@ export function WorktreeSleep() {
   const save = useSetOne();
   if (!values) return null;
   return (
-    <Block title="Every project">
-      <Setting
-        title="Delete an agent's worktree when it sleeps"
-        note="Its changes are committed on its branch first. A folder with untracked files is kept. The next wake makes it again."
-      >
+    <Block title="Every folder">
+      <Setting title="Delete an agent's worktree when it sleeps">
         <Toggle
           label="Delete an agent's worktree when it sleeps"
           on={values.worktree_remove_on_sleep === true}

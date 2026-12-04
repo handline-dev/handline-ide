@@ -18,6 +18,7 @@ import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/sh
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
+import { foldTurn, GroupRow } from '#src/requests/GroupRow.tsx';
 import type { DecidedWarning } from '#src/requests/DecidedRows.tsx';
 import { Decided } from '#src/requests/Decided.tsx';
 import { Section } from '#src/requests/Sections.tsx';
@@ -195,7 +196,15 @@ function Requests({ all }: { all: AllRequests }) {
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}
             {r.loaded && (
               <Section title="Your turn" rows={rows.turn} count={turnCount} empty="Nothing waits on you.">
-                {r.turn.map((p) => line(p))}
+                {foldTurn(r.turn).map((f) =>
+                  'one' in f ? (
+                    line(f.one)
+                  ) : (
+                    <GroupRow key={`group:${f.kind}`} kind={f.kind} rows={f.rows.map((y) => y.p)}>
+                      {f.rows.map((y) => line(y))}
+                    </GroupRow>
+                  ),
+                )}
               </Section>
             )}
             {r.loaded && (
@@ -270,7 +279,7 @@ function Requests({ all }: { all: AllRequests }) {
           ) : chosen && isProposal(chosen.p) ? (
             <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />
           ) : shown !== null ? (
-            <TaskTab key={`${shownIn}/${shown}`} id={shown} />
+            <TaskTab key={`${shownIn}/${shown}`} id={shown} request={{ ask: chosen?.p.ask ?? null }} />
           ) : (
             r.loaded && <p className="m-auto text-sm text-muted">No task to show.</p>
           )}

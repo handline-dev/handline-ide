@@ -33,7 +33,6 @@
   "apps/web/src/requests/RequestsTab.tsx": ["Requests did not load.", "No task to show."],
   "apps/web/src/requests/RowMenu.tsx": ["Nothing to do to all of these"],
   "apps/web/src/settings/AgentContext.tsx": ["Nothing yet."],
-  "apps/web/src/settings/AgentPage.tsx": ["Who it is, what it remembers and learned, and what it may do."],
   "apps/web/src/settings/DevicePage.tsx": ["No agent stays here.", "Not heard from yet."],
   "apps/web/src/settings/DevicesTab.tsx": ["Devices did not load."],
   "apps/web/src/settings/MachineSections.tsx": ["The daemon has not reported the machine yet.", "No agent is running."],
@@ -61,7 +60,6 @@
   "apps/web/src/tools/PlanGraph.tsx": ["A → B: B starts after A is merged"],
   "apps/web/src/tools/StorySub.tsx": ["Lines marked on the left changed since version"],
   "apps/web/src/tools/TaskCode.tsx": ["The changes did not load.", "No commits on this task yet."],
-  "apps/web/src/tools/TaskComment.tsx": ["your answer and the turn back · Send it empty to give it back with no answer"],
   "apps/web/src/tools/TaskDiff.tsx": ["Pick two different versions."],
   "apps/web/src/tools/TaskPull.tsx": ["This task closes when it merges."],
   "apps/web/src/tools/TaskSpend.tsx": [

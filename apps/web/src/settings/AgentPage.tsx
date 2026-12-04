@@ -30,15 +30,8 @@ const SHOWN = 8;
 export function AgentPage({ agent }: { agent: string }) {
   const device = useAgentDevice(agent);
   return (
-    <SettingsPage
-      keep={`settings-agent-${agent}`}
-      note={
-        <>
-          Who it is, what it remembers and learned, and what it may do.
-          {device && <DeviceLine device={device} />}
-        </>
-      }
-    >
+    <SettingsPage keep={`settings-agent-${agent}`}>
+      {device && <DeviceLine device={device} />}
       <Role agent={agent} />
       <Memory agent={agent} />
       <Lessons agent={agent} />

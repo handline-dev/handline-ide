@@ -9,7 +9,7 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { APP_LOCALE } from '@handline/app-core';
-import { ArchiveX, BatteryCharging, ChevronRight, Download, Link2, Plus, RefreshCw, Timer, Zap } from 'lucide-react';
+import { ArchiveX, ChevronRight, Download, Link2, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AgentPlacement } from '#src/settings/AgentPlacement.tsx';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
@@ -27,9 +27,6 @@ import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { confirm } from '#src/ui/modal.tsx';
-import { Segmented } from '#src/ui/Segmented.tsx';
-
-const BUILD_MODES = ['auto', 'manual'] as const;
 
 type Devices = ReturnType<typeof useDevices>;
 
@@ -87,8 +84,8 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
 /** What holds for every lent device: the battery switch, Auto or Manual for the master's build, and under Expert the reclaim time. */
 function AllDevices({ q }: { q: Devices }) {
   return (
-    <Block title="Every lent device" icon={<Zap size={16} />}>
-      <Setting title="Turn off on battery" icon={<BatteryCharging size={14} />} note="Back to Run when plugged in again.">
+    <Block title="Every lent device">
+      <Setting title="Turn off on battery" note="Back to Run when plugged in again.">
         <Toggle
           label="Turn off on battery"
           on={q.battery}
@@ -96,17 +93,16 @@ function AllDevices({ q }: { q: Devices }) {
           onChange={(on) => void q.setBattery(on).catch(refused)}
         />
       </Setting>
-      <Setting title="Take the master's build" icon={<RefreshCw size={14} />} note="A lent Mac on another build restarts on the master's.">
-        <Segmented
+      <Setting title="Take the master's build" note="A lent Mac on another build restarts on the master's.">
+        <Toggle
           label="Take the master's build"
-          value={q.buildAuto ? 'auto' : 'manual'}
-          options={BUILD_MODES}
-          word={(m) => (m === 'auto' ? 'Auto' : 'Manual')}
-          onChange={(m) => q.pending === null && (m === 'auto') !== q.buildAuto && void q.setBuildAuto(m === 'auto').catch(refused)}
+          on={q.buildAuto}
+          disabled={q.pending !== null}
+          onChange={(on) => void q.setBuildAuto(on).catch(refused)}
         />
       </Setting>
       <Expert>
-        <Setting title="Hand work over after offline for" icon={<Timer size={14} />}>
+        <Setting title="Hand work over after offline for">
           <span className="flex items-center gap-2 text-sm">
             <NumberStepper
               value={Math.round(q.reclaimS / 60)}

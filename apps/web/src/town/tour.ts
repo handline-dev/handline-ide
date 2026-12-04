@@ -64,5 +64,5 @@ export const STOPS: Stop[] = [
 /** The office a new team starts as: its lead alone at its desk. */
 export function previewOf(): House {
   const first: Person = { key: `${PREVIEW}:lead`, name: 'lead', activity: 'resting', doing: null, queue: 0, cached: true };
-  return { key: PREVIEW, name: 'New team', lead: first, people: [first], working: 0, decisions: [] };
+  return { key: PREVIEW, name: 'New workspace', lead: first, people: [first], working: 0, decisions: [] };
 }

@@ -28,7 +28,7 @@ import type { Gesture } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goToTurnOf } from '#src/tools/TaskTurn.ts';
-import { WARN, WARN_WORD } from '#src/requests/warnings.ts';
+import { alertWords, WARN, WARN_WORD } from '#src/requests/warnings.ts';
 import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
 import { Holds } from '#src/requests/Holds.tsx';
@@ -220,7 +220,7 @@ function Line({
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex min-w-0 items-baseline gap-2">
-                  <span className="truncate text-fg">{title}</span>
+                  <span className={`text-fg ${peek ? 'line-clamp-3 break-words' : 'truncate'}`}>{title}</span>
                   {who && <span className="shrink-0 text-muted">{who}</span>}
                   {wait && <span className="ml-auto shrink-0 pl-3 text-xs text-muted tabular-nums">{wait}</span>}
                 </span>
@@ -341,7 +341,7 @@ export function TurnLine({
       word={word}
       onPick={onPick}
       chosen={chosen}
-      title={proposal ? proposalTitle(proposal, nameOf) : refs(p.title)}
+      title={proposal ? proposalTitle(proposal, nameOf) : (peek && p.warning && alertWords(p.warning, nameOf)) || refs(p.title)}
       icon={full ? subjectIcon(p) : turnIcon(p)}
       {...(full && {
         lead: leadOf(p),
@@ -353,15 +353,17 @@ export function TurnLine({
       meta={
         full
           ? fullMeta()
-          : [
-              until ? `back ${until}` : ASK[p.kind],
-              daemon ? 'daemon' : nameOf(p.agent!),
-              p.task !== null && `T${p.task}`,
-              p.ask && preview(p.ask),
-              ago(p.last_at),
-            ]
-              .filter(Boolean)
-              .join(' · ')
+          : peek && p.warning
+            ? ago(p.last_at)
+            : [
+                until ? `back ${until}` : ASK[p.kind],
+                daemon ? 'daemon' : nameOf(p.agent!),
+                p.task !== null && `T${p.task}`,
+                p.ask && preview(p.ask),
+                ago(p.last_at),
+              ]
+                .filter(Boolean)
+                .join(' · ')
       }
       opens={opens}
       here={opens ? undefined : () => openSettings({ cluster })}

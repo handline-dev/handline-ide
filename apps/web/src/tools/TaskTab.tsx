@@ -43,8 +43,9 @@ import { useTabState } from '#src/persist/tabState.ts';
 const CLOSED = ['done', 'discarded'];
 
 /** One task, opened from a T-number: its face as in the chat, a line of facts, why it waits, the brief, sub-tasks and result, then
- * its activity (comments and changes in one list) and a box to comment in, the chat's own. */
-export function TaskTab({ id }: { id: number }) {
+ * its activity (comments and changes in one list) and a box to comment in, the chat's own. As Requests' detail (`request`), the
+ * question asked takes the place of the facts, which the task page keeps. */
+export function TaskTab({ id, request }: { id: number; request?: { ask: string | null } }) {
   const q = useRead('task.get', { task: id });
   const leases = useLeaseWaits();
   const me = useMe();
@@ -129,24 +130,27 @@ export function TaskTab({ id }: { id: number }) {
             <Page className="flex flex-col gap-6 pt-2 pb-4 text-base text-fg">
               <header className="flex flex-col gap-3">
                 <ChangeSize task={t.id} />
-                <p className="text-xs text-muted">
-                  Reports to {isPerson(t.asker, me) ? 'you' : nameOf(t.asker)} · <span title={t.created}>created {ago(t.created)}</span>
-                  {open && chain && <> · {chain}</>}
-                  {t.done && (
-                    <>
-                      {' '}
-                      · <span title={t.done}>closed {ago(t.done)}</span>
-                    </>
-                  )}
-                  {t.parent && (
-                    <>
-                      {' '}
-                      · under <TaskLink id={t.parent} title={t.parent_title ?? undefined} />
-                    </>
-                  )}
-                </p>
+                {request?.ask && <Markdown text={request.ask} />}
+                {!request && (
+                  <p className="text-xs text-muted">
+                    Reports to {isPerson(t.asker, me) ? 'you' : nameOf(t.asker)} · <span title={t.created}>created {ago(t.created)}</span>
+                    {open && chain && <> · {chain}</>}
+                    {t.done && (
+                      <>
+                        {' '}
+                        · <span title={t.done}>closed {ago(t.done)}</span>
+                      </>
+                    )}
+                    {t.parent && (
+                      <>
+                        {' '}
+                        · under <TaskLink id={t.parent} title={t.parent_title ?? undefined} />
+                      </>
+                    )}
+                  </p>
+                )}
                 <TaskAlongside task={t.id} holder={t.to ?? undefined} open={open} />
-                <Fields t={t} open={open} />
+                {!request && <Fields t={t} open={open} />}
                 <TaskPull t={t} />
                 {/* The founder's turn is its row in Activity; up here only why the task waits on someone else. */}
                 {/* A draft only the founder can run says so, as a turn of his would. */}

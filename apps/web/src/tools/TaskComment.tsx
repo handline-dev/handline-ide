@@ -214,12 +214,7 @@ export function CommentBox({
         locked={back.pending}
         focusOn={picked ?? (typing || undefined)}
         above={
-          answering ? (
-            <span className="flex items-center gap-1.5 text-xs text-muted">
-              <CornerDownRight size={14} className="shrink-0" />
-              Sending gives <Who k={turn.by} /> your answer and the turn back · Send it empty to give it back with no answer
-            </span>
-          ) : !picked ? (
+          answering ? null : !picked ? (
             t.to && <WakeLine agent={t.to} />
           ) : (
             <div role="status" className="-ml-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">

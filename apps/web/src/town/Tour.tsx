@@ -27,7 +27,7 @@ export function Tour({ onDone, onMade }: { onDone: () => void; onMade: (name: st
           <div className="h-full bg-accent transition-all" style={{ width: `${((at + 1) / (STOPS.length + 1)) * 100}%` }} />
         </div>
         <div className="mt-auto flex flex-col gap-2">
-          <h2 className="text-lg font-medium">{last ? 'Make your team' : stop.title}</h2>
+          <h2 className="text-lg font-medium">{last ? 'Make your workspace' : stop.title}</h2>
           <p className="text-sm text-muted">{last ? 'It starts with a lead.' : stop.text}</p>
         </div>
         {last && !team.made && (
@@ -48,7 +48,7 @@ export function Tour({ onDone, onMade }: { onDone: () => void; onMade: (name: st
         {team.made ? (
           <OperationProgress
             operation={team.made.operation}
-            failed="The team was not made."
+            failed="The workspace was not made."
             onDone={() => onMade(team.made!.name)}
             close={onDone}
           />

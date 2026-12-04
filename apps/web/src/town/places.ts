@@ -24,7 +24,7 @@ export function usePlaces() {
   const unread = unreadCount(agents);
   const signs: Record<string, Sign> = {
     [HALL]: { ...blank, name: 'Settings' },
-    [MAIL]: { ...blank, name: 'Mail', decisions: unread, action: true },
+    [MAIL]: { ...blank, name: 'Requests', decisions: unread, action: true },
     [BOARD]: { ...blank, name: 'Tasks', action: true },
     [HELP]: { ...blank, name: 'Help', action: true },
   };

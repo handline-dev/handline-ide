@@ -28,7 +28,7 @@ import type { Spot } from '#src/town/walk.ts';
 export type { Sign };
 
 /** The building site's sign: what a click on it does. */
-const SITE_SIGN: Sign = { name: '+ New team', short: '+', sub: '', decisions: 0, waiting: 0, stopped: 0, more: 0, action: true };
+const SITE_SIGN: Sign = { name: '+ New workspace', short: '+', sub: '', decisions: 0, waiting: 0, stopped: 0, more: 0, action: true };
 /** How long after the click that asks for it the form that adds a team opens. */
 const FORM_MS = 250;
 
@@ -155,7 +155,7 @@ export function CityView({
   const addTeam = () => {
     clearTimeout(opening.current);
     opening.current = window.setTimeout(
-      () => void newWorkspace('New team').then((name) => name && afterModals(() => onMade(name))),
+      () => void newWorkspace('New workspace').then((name) => name && afterModals(() => onMade(name))),
       FORM_MS,
     );
   };
@@ -222,7 +222,7 @@ export function CityView({
           viewBox={`0 0 ${drawn.w} ${drawn.h}`}
           className="relative"
           role="img"
-          aria-label="Your team as a city"
+          aria-label="Your workspaces as a city"
         >
           <rect width={drawn.w} height={drawn.h} fill="transparent" onClick={walkToFloor} />
           <Signs

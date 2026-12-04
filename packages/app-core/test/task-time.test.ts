@@ -42,7 +42,7 @@ test('orders the segments by time and adds them up with their shares', () => {
 });
 test('totals the kinds the task spent time in, working first', () => {
   assert.deepEqual(timeView(segments).totals, [
-    { label: 'working', word: 'Working', seconds: 3 * 3600 },
+    { label: 'working', word: 'Doing', seconds: 3 * 3600 },
     { label: 'founder', word: 'Needs you', seconds: 1800 },
     { label: 'queued', word: 'Waiting to start', seconds: 3600 },
   ]);
@@ -81,6 +81,6 @@ test('a wait says its own word; only a wait on a task or an agent keeps the daem
   );
 });
 test('words a stretch with no reason by its kind, and an empty task has nothing', () => {
-  assert.equal(timeView(segments).rows[1].text, 'working');
+  assert.equal(timeView(segments).rows[1].text, 'doing');
   assert.deepEqual(timeView([]), { rows: [], totals: [], seconds: 0 });
 });

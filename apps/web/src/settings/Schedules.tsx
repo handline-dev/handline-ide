@@ -23,7 +23,7 @@ const REFRESH_MS = 30_000;
 /** Settings › Schedules: every agent's. */
 export function SchedulesTab() {
   return (
-    <SettingsPage keep="settings-schedules" title="Schedules" note="Messages Handline sends an agent at set times.">
+    <SettingsPage keep="settings-schedules" title="Schedules">
       <Schedules />
     </SettingsPage>
   );

@@ -1,5 +1,5 @@
-// Settings > Devices, under the device rows: where each agent's next session starts (node.status placement), with Auto or Manual
-// (agent_placement). Manual adds a device menu per agent; a pin is agent.set device, and Auto in the menu clears it.
+// Settings > Devices, under the device rows: where each agent's next session starts (node.status placement), with a switch for
+// automatic placement (agent_placement). Manual adds a device menu per agent; a pin is agent.set device, and Auto in the menu clears it.
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { useNameOf, useRead } from '@handline/app-data';
 import { ChevronDown, PinOff, Weight } from 'lucide-react';
@@ -7,9 +7,7 @@ import { KIND_ICON } from '#src/settings/DeviceControls.tsx';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { FaceName } from '#src/ui/Face.tsx';
-import { Segmented } from '#src/ui/Segmented.tsx';
-
-const MODES = ['auto', 'manual'] as const;
+import { Toggle } from '#src/ui/Toggle.tsx';
 
 /** Nothing on a single Mac, where every agent runs here. `rows` are the device rows above, for each node's icon. */
 export function AgentPlacement({ rows }: { rows: DeviceRow[] }) {
@@ -36,16 +34,15 @@ export function AgentPlacement({ rows }: { rows: DeviceRow[] }) {
     <section className="flex flex-col gap-2" aria-label="Where agents run">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm text-muted">Where agents run</h2>
-        <Segmented
-          label="Where agents run"
-          value={placement.mode}
-          options={MODES}
-          word={(m) => (m === 'auto' ? 'Auto' : 'Manual')}
-          disabled={settings.isPending}
-          onChange={(m) => {
-            if (m !== placement.mode) settings.set('agent_placement', m);
-          }}
-        />
+        <span className="flex items-center gap-2 text-sm text-fg">
+          Place automatically
+          <Toggle
+            label="Place agents automatically"
+            on={placement.mode === 'auto'}
+            disabled={settings.isPending}
+            onChange={(on) => settings.set('agent_placement', on ? 'auto' : 'manual')}
+          />
+        </span>
       </div>
       <div className="divide-y divide-border rounded-lg border border-border">
         {placement.agents.map((a) => {

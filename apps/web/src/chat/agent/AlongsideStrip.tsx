@@ -1,6 +1,7 @@
 // The work an agent runs beside its own right now, held at the top of its chat box while it runs: one row per task, which opens the
 // task's page. It leaves when the work ends; the chat keeps the task's card as the record.
 import { ChevronRight } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { runningAlongside } from '@handline/app-core';
 import { useAgents, useChat, useTask } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
@@ -17,11 +18,12 @@ export const alongsideMark = (t: Lookable | undefined) => {
   return { working: s === STATE.doing, s };
 };
 
-function Row({ task, at, who, now }: Running & { now: number }) {
+function Row({ task, at, who, now, onWorking }: Running & { now: number; onWorking?: (task: number, on: boolean) => void }) {
   const t = useTask(task).data;
   const title = t?.title;
   const open = useOpenable(taskOf(task));
   const { working, s } = alongsideMark(t);
+  useEffect(() => onWorking?.(task, working), [onWorking, task, working]);
   return (
     <button
       type="button"
@@ -55,13 +57,34 @@ export function useAlongside(agent: string): Running[] {
 /** `who` marks whether the agent itself or one of its sub-agents works it, where both show. */
 export type Running = { task: number; at: string; who?: 'main' | 'sub' };
 
-/** `ruled`: a line under the list, where the chat box's own rows follow it. */
+/** `ruled`: a line under the list, where the chat box's own rows follow it; there the list shows one row, the task being worked (else
+ *  the first), and the rest behind "N more". */
 export function AlongsideStrip({ running, ruled = true }: { running: Running[]; ruled?: boolean }) {
   const now = useNow();
+  const [all, setAll] = useState(false);
+  const [working, setWorking] = useState<ReadonlySet<number>>(new Set());
+  const onWorking = useCallback(
+    (task: number, on: boolean) =>
+      setWorking((w) => (w.has(task) === on ? w : new Set(on ? [...w, task] : [...w].filter((x) => x !== task)))),
+    [],
+  );
+  const lead = running.find((r) => working.has(r.task)) ?? running[0];
+  const folded = ruled && !all;
+  const more = folded ? running.length - 1 : 0;
   return (
     <div aria-label="Working alongside" className={`flex flex-col ${ruled ? 'border-b border-border pb-1' : ''}`}>
       {running.map((r) => (
-        <Row key={r.task} {...r} now={now} />
+        // Folded rows stay mounted, hidden, so each still says whether its task is being worked.
+        <div key={r.task} className={`min-w-0 items-center gap-1 ${folded && r !== lead ? 'hidden' : 'flex'}`}>
+          <div className="min-w-0 flex-1">
+            <Row {...r} now={now} onWorking={onWorking} />
+          </div>
+          {r === lead && more > 0 && (
+            <button type="button" onClick={() => setAll(true)} className="h-6 shrink-0 rounded-md px-1.5 text-xs text-muted hover:bg-hover">
+              {more} more
+            </button>
+          )}
+        </div>
       ))}
     </div>
   );

@@ -10,7 +10,7 @@ export type TimeLabel = 'working' | 'founder' | 'task' | 'agent' | 'account' | '
 export const TIME_LABELS: readonly TimeLabel[] = ['working', 'founder', 'task', 'agent', 'account', 'waiting', 'queued', 'starting'];
 
 const WORD: Record<TimeLabel, string> = {
-  working: 'Working',
+  working: 'Doing',
   founder: 'Needs you',
   task: 'Blocked',
   agent: 'Waiting on an agent',

@@ -2,7 +2,7 @@ import { pct } from '#src/format/count.ts';
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents, load and cap.
 import { useNameOf, useServes } from '@handline/app-data';
 import { bytesText } from '@handline/app-core';
-import { BatteryMedium, Bot, Cpu, Ellipsis, Gauge, MemoryStick, Plug, TriangleAlert } from 'lucide-react';
+import { BatteryMedium, Bot, Cpu, Ellipsis, MemoryStick, Plug, TriangleAlert } from 'lucide-react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { MachineSections } from '#src/settings/MachineSections.tsx';
 import { confirmMakeMaster } from '#src/connection/master.tsx';
@@ -21,7 +21,7 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 function AgentsHere({ row }: { row: DeviceRow }) {
   const nameOf = useNameOf();
   return (
-    <Block title="Agents here" icon={<Bot size={16} />}>
+    <Block title="Agents here">
       {row.agents.length === 0 && <p className="text-sm text-muted">No agent stays here.</p>}
       {row.agents.map((a) => (
         <div key={a} className="flex items-center gap-2 text-sm">
@@ -55,7 +55,7 @@ function Resources({ row, q }: { row: DeviceRow; q: Devices }) {
   const mem = load ? pct(used, load.ram_total) : 0;
   const own = row.node?.memory_max_gb ?? 0;
   return (
-    <Block title="Resources" icon={<Gauge size={16} />}>
+    <Block title="Resources">
       {load ? (
         <>
           <div className="flex items-center gap-3 text-sm" data-resource="CPU">
@@ -84,7 +84,7 @@ function Resources({ row, q }: { row: DeviceRow; q: Devices }) {
       ) : (
         <p className="text-sm text-muted">Not heard from yet.</p>
       )}
-      <Setting title="Agents may use up to" icon={<MemoryStick size={14} />}>
+      <Setting title="Agents may use up to">
         <span className="flex items-center gap-2 text-sm">
           <NumberStepper
             value={own}

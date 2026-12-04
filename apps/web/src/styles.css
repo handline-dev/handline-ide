@@ -22,6 +22,11 @@
   --color-danger: var(--danger);
   --color-warning: var(--warning);
   --color-success: var(--success);
+  /* An agent's state, one colour each wherever it shows (the IDE marks, the Help legend; the town's windows match them in palette.ts). */
+  --color-working: var(--success);
+  --color-waiting: var(--warning);
+  --color-fault: var(--danger);
+  --color-idle: var(--muted);
   /* The terminal: dark in both schemes, as the shared palette has it. */
   --color-term-bg: var(--term-bg);
   --color-term-ink: var(--term-ink);

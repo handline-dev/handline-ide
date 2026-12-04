@@ -1,7 +1,7 @@
 // The Updates block of Settings > General: the running version, the channel the installed app follows and where it reads it, and the update when one is ready.
 import { UPDATE_CHANNELS, type ShellUpdate, type UpdateChannel as Channel } from '@handline/app-core';
 import { useRead } from '@handline/app-data';
-import { Download, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { shell } from '#src/shell.ts';
@@ -70,7 +70,7 @@ export function UpdatesBlock() {
   const restartLabel = offered(u) ? 'Update' : 'Restart to update';
   const actLabel = ready ? restartLabel : u?.fix === 'move' ? 'Move' : 'Try again';
   return (
-    <Block title="Updates" icon={<Download size={16} />}>
+    <Block title="Updates">
       <Setting
         title={`Handline ${version}${channel ? ` · ${WORD[channel]}` : ''}`}
         note={app?.source ? shortSource(app.source) : undefined}

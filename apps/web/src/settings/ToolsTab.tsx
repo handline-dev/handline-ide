@@ -33,7 +33,7 @@ export function ToolsTab() {
     <SettingsPage
       keep="settings-tools"
       title="Tools"
-      note="What agents run on, and whether it is installed."
+
       action={
         <Button disabled={status.isFetching} onClick={() => void status.refetch()}>
           Check again

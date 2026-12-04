@@ -123,7 +123,7 @@ function Tasks({
   const now = useNow(60_000 * 10);
   const groups =
     show === 'mine'
-      ? [{ title: 'In progress', items: items.filter((t) => !onHold(t, now)) }]
+      ? [{ title: 'Doing', items: items.filter((t) => !onHold(t, now)) }]
       : show === 'own' || show === 'holds'
         ? GROUPS.reduce<{ title: string; items: At[] }[]>((out, g) => {
             const taken = new Set(out.flatMap((o) => o.items));
