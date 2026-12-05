@@ -7,7 +7,7 @@ import { BOARD, HALL, HELP, MAIL } from '#src/town/city.ts';
 import type { Sign } from '#src/town/Signs.tsx';
 import type { Live } from '#src/town/street.ts';
 
-const blank = { sub: '', decisions: 0, waiting: 0, stopped: 0, more: 0 };
+const blank = { sub: '', decisions: 0, more: 0 };
 
 /** What each place opens: Settings over the town, or the kind of tab it shows in the town's windows, with its title. */
 const OPENS: Record<string, { opens: string; title: string } | 'settings'> = {

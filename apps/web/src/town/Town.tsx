@@ -111,8 +111,6 @@ export function TownTab() {
         sub: `All ${town.decisions.length} decisions`,
         // What waits for the founder is on its screen (WaitsBoard.tsx), not as a count.
         decisions: 0,
-        waiting: 0,
-        stopped: 0,
         more: 0,
       },
     };
@@ -123,8 +121,6 @@ export function TownTab() {
         page: workspaceOf(h.key),
         sub: statusOf(h),
         decisions: h.decisions.length,
-        waiting: h.people.filter((p) => p.activity === 'you').length,
-        stopped: h.people.filter((p) => p.activity === 'error').length,
         more: lot ? Math.max(0, h.people.length - seatsOf(lot.w)) : 0,
       };
     }

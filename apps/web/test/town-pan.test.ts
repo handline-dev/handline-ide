@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followedOf, followOf, leaned, roomFit } from '#src/town/pan.ts';
+import { followedOf, followOf, leaned, litFrame, roomFit } from '#src/town/pan.ts';
 import { aimOf, xAt } from '#src/town/aim.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { fittedRoom } from '#src/town/fit.ts';
@@ -27,6 +27,33 @@ describe('roomFit', () => {
     expect(wide.scale).toBeCloseTo(0.9);
     expect(wide.mid).toEqual([300, 200]);
     expect(roomFit(shape, [400, 3000]).scale).toBeCloseTo(0.9);
+  });
+});
+
+describe('litFrame', () => {
+  // A room 200 wide at its back (y 50), 400 at its front (y 350): every row is inside the walls only between x 200 and 400.
+  const shape: Shape = { top: 50, bottom: 350, side: (y) => (y < 200 ? [200, 400] : [100, 500]) };
+  const frame = (lit: { x: number; y: number; w: number; h: number }, fit = 1) => litFrame({ shape, lit, pane: [300, 300], fit, pad: 10 });
+  const edges = ({ scale, mid }: { scale: number; mid: readonly [number, number] }) => {
+    const half = 150 / scale;
+    return { left: mid[0] - half, right: mid[0] + half, top: mid[1] - half, bottom: mid[1] + half };
+  };
+
+  it('comes 1.7 times closer, the view inside the walls where it fits there', () => {
+    const corner = frame({ x: 240, y: 90, w: 20, h: 20 });
+    expect(corner.scale).toBeCloseTo(1.7);
+    // Its view, 176 wide, stops at the back wall and the inner wall rather than show the lawn past them.
+    expect(edges(corner).left).toBeCloseTo(200);
+    expect(edges(corner).top).toBeCloseTo(50);
+  });
+
+  it('comes less close for a lit box too big for that, and keeps the whole lit box clear of the edge', () => {
+    const tall = frame({ x: 290, y: 60, w: 20, h: 280 }, 0.5);
+    expect(tall.scale).toBeCloseTo((300 - 48) / 300);
+    // Near the bottom-left corner, outside the inner walls: the lit box wins.
+    const low = edges(frame({ x: 110, y: 320, w: 20, h: 20 }));
+    expect(low.left).toBeLessThan(110 - 10);
+    expect(low.bottom).toBeGreaterThan(340 + 10);
   });
 });
 

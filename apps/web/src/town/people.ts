@@ -105,6 +105,12 @@ const JOIN_ROW = 0;
 /** That figure's columns in its walking-down cell, in sheet pixels, measured on the sheet. */
 const JOIN_SPAN = [24, 126] as const;
 
+/** A figure's `box` (its whole sheet cell) narrowed to the columns its figure takes, as measured on the plainest one. */
+export const figureSpan = (box: Box): Box => {
+  const [l, r] = JOIN_SPAN.map((c) => (c / SHEET.cell[0]) * box.w);
+  return { ...box, x: box.x + l, w: r - l };
+};
+
 /** What lies flat on the floor, under a standing person's feet. */
 export const FLAT = new Set(['floor', 'baseboard', 'rug', 'road', 'walk', 'grass', 'lane']);
 

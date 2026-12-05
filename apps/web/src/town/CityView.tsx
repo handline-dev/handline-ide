@@ -28,7 +28,7 @@ import type { Spot } from '#src/town/walk.ts';
 export type { Sign };
 
 /** The building site's sign: what a click on it does. */
-const SITE_SIGN: Sign = { name: '+ New workspace', short: '+', sub: '', decisions: 0, waiting: 0, stopped: 0, more: 0, action: true };
+const SITE_SIGN: Sign = { name: '+ New workspace', short: '+', sub: '', decisions: 0, more: 0, action: true };
 /** How long after the click that asks for it the form that adds a team opens. */
 const FORM_MS = 250;
 
