@@ -109,8 +109,10 @@ func decode(name, value string) (Run, bool) {
 	return r, true
 }
 
-func read(q db.Q, where string, args ...any) ([]Run, error) {
-	rows, err := q.Query("SELECT name, COALESCE(value, '') FROM meta WHERE name LIKE ? ORDER BY name", append([]any{where}, args...)...)
+// read is the kept runs whose key starts with from, read by the key's index as a range (a LIKE scans the whole table).
+func read(q db.Q, from string) ([]Run, error) {
+	to := from[:len(from)-1] + string(from[len(from)-1]+1)
+	rows, err := q.Query("SELECT name, COALESCE(value, '') FROM meta WHERE name >= ? AND name < ? ORDER BY name", from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +131,7 @@ func read(q db.Q, where string, args ...any) ([]Run, error) {
 }
 
 // All is every kept run.
-func All(q db.Q) ([]Run, error) { return read(q, prefix+"%") }
+func All(q db.Q) ([]Run, error) { return read(q, prefix) }
 
 // Of is the runs of message id, oldest start first.
 func Of(q db.Q, id int64) ([]Run, error) { return OfBlocks(q, Block{Message: id}) }
@@ -181,17 +183,17 @@ func OfProposalRun(q db.Q, id int64) (Run, bool, error) {
 
 // OfBlocks is the runs of every block of b's message or reply item, oldest start first.
 func OfBlocks(q db.Q, b Block) ([]Run, error) {
-	out, err := read(q, prefix+b.owner()+":%")
+	out, err := read(q, prefix+b.owner()+":")
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Started < out[j].Started })
 	return out, err
 }
 
 // Replies is the runs of every reply item that has one, by item id, each oldest start first.
 func Replies(q db.Q) (map[int64][]Run, error) {
-	all, err := read(q, prefix+"r%")
+	all, err := read(q, prefix+"r")
 	out := map[int64][]Run{}
 	for _, r := range all {
-		if b, ok := ParseBlock(r.Block); ok { // the LIKE has kept only reply blocks
+		if b, ok := ParseBlock(r.Block); ok { // the range has kept only reply blocks
 			out[b.Message] = append(out[b.Message], r)
 		}
 	}
