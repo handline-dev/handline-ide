@@ -127,6 +127,7 @@ const rules: Record<string, Rule> = {
   },
   'proposal.raised': proposalChanged,
   'proposal.settled': proposalChanged,
+  'proposal.run': proposalChanged,
   'device.paired': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'device.revoked': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'devices.list') }),
   'people.changed': ({ qc, d }) => reread(qc, { queryKey: qk.resource(d, 'people.list') }),
@@ -149,8 +150,10 @@ function proposalChanged({ qc, d }: Ctx, e: WireEvent) {
   const p = data<{ proposal: Proposal }>(e).proposal;
   // A run asked on a task is a row of that task's timeline.
   if (p.task) reread(qc, { queryKey: qk.task(d, p.task) });
+  // An event leaves out a running run's window lines (the stream is kept): its lists are read again for them.
+  const running = p.run?.state === 'running';
   for (const [key] of qc.getQueriesData({ queryKey: qk.hrs(d) })) {
-    if (key.length === qk.hrs(d).length)
+    if (!running && key.length === qk.hrs(d).length)
       edit<{ proposals: Proposal[] }>({
         qc,
         key,

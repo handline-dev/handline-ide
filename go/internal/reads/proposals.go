@@ -212,6 +212,9 @@ func (e *Env) instructionNow(agent, part string) (string, bool) {
 	return text, err == nil
 }
 
+// RunTailRows is how many of a running run's last lines its read carries.
+const RunTailRows = 3
+
 // runView is a run proposal's run: its command, cwd and risk marks, and once the approve started it, the run.
 func (e *Env) runView(p proposal) map[string]any {
 	command, cwd := p.runCommand()
@@ -228,6 +231,11 @@ func (e *Env) runView(p proposal) map[string]any {
 		}
 		if r.Exit != nil {
 			v["exit"] = *r.Exit
+		}
+		if r.State == "running" && e.RunNow != nil {
+			if now, ok := e.RunNow(r.Terminal, RunTailRows); ok {
+				v["tail"], v["input"] = now.Tail, now.Input
+			}
 		}
 	}
 	return v

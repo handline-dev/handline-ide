@@ -74,6 +74,13 @@ func (d dynamic) RunOutput(handle string, rows int) []string {
 	return nil
 }
 
+func (d dynamic) RunNow(handle string, rows int) (RunNow, bool) {
+	if h, ok := d.cur().(RunWatcher); ok {
+		return h.RunNow(handle, rows)
+	}
+	return RunNow{}, false
+}
+
 // PaneAgenter is a host that stamps a pane with the agent it was opened for.
 type PaneAgenter interface {
 	PaneAgent(handle string) (string, bool)

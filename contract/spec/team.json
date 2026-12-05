@@ -232,6 +232,17 @@
        "exit": {
         "type": "integer",
         "description": "The exit status once done or failed."
+       },
+       "tail": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "While running: the last 1-3 non-blank lines its window shows, read no further down than the cursor's row, and that row only while it is a quiet prompt, so text typed there is not read while it is typed (a prompt that does not echo, sudo's, never shows it). Absent once it ended, when the host cannot say, and in every proposals event. Text from a command: draw it as text."
+       },
+       "input": {
+        "type": "boolean",
+        "description": "While running: true when the window waits for typing (the cursor stands after a prompt's text, such as sudo's Password:, and nothing was printed for 2 s). Absent with tail."
        }
       },
       "required": [

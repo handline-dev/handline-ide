@@ -51,3 +51,15 @@ type Attacher interface{ AttachCommand() []string }
 
 // Focuser is a host that can bring a terminal to the front; false when it could not.
 type Focuser interface{ Focus(handle string) bool }
+
+// RunNow is what a running run's window shows now: Tail its last non-blank rows down to the cursor's row, and Input whether it waits for
+// typing (the cursor after a prompt's text, and nothing printed for a while).
+type RunNow struct {
+	Tail  []string
+	Input bool
+}
+
+// RunWatcher reads a running run's window as it is now; ok is false when the host cannot say.
+type RunWatcher interface {
+	RunNow(handle string, rows int) (RunNow, bool)
+}

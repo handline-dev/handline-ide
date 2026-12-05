@@ -257,6 +257,9 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
   "proposal.settled": [
     "proposal"
   ],
+  "proposal.run": [
+    "proposal"
+  ],
   "prefs.changed": [
     "nav"
   ],

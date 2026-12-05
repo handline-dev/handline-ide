@@ -175,6 +175,32 @@ func liveTmux(t *testing.T, sock string, file *string) {
 	}
 	tm.CloseTerminal(failed, true)
 
+	// A run at a prompt that does not echo (sudo's) waits for typing once quiet, and what is typed there is never read.
+	const keepDone, tab = true, true
+	asks, why := tm.CreateRun(dir, "ann-run", "ann", "9:2@1", "echo one; printf Password:; stty -echo; read x; stty echo; sleep 60", keepDone)
+	if asks == "" {
+		t.Fatal(why)
+	}
+	waits := func() term.RunNow {
+		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+			if now, ok := tm.(term.RunWatcher).RunNow(asks, 3); ok && now.Input {
+				return now
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the run never waited for typing")
+			}
+		}
+	}
+	if now := waits(); strings.Join(now.Tail, "|") != "one|Password:" {
+		t.Fatalf("the run's tail: %q", now.Tail)
+	}
+	tm.SendBytes(asks, []byte("s3cret"))
+	time.Sleep(300 * time.Millisecond)
+	if now := waits(); strings.Contains(strings.Join(now.Tail, "|"), "s3cret") {
+		t.Fatalf("typed text read: %q", now.Tail)
+	}
+	tm.CloseTerminal(asks, tab)
+
 	// A command a signal ended has no exit status in tmux: it reads as a shell would say it, 128 plus the signal, never as 0.
 	killed, why := tm.CreateRun(dir, "ann-run", "ann", "9:1@1", "sleep 60", true)
 	if killed == "" {

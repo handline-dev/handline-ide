@@ -51,6 +51,14 @@ func (e *Env) Tail(handle string, rows int) []string {
 	return nil
 }
 
+// RunNow is what a running run's window shows now (term.RunWatcher); ok false when the host cannot say.
+func (e *Env) RunNow(handle string, rows int) (term.RunNow, bool) {
+	if r, ok := e.Backend().(term.RunWatcher); ok {
+		return r.RunNow(handle, rows)
+	}
+	return term.RunNow{}, false
+}
+
 // shellOf is the agent a shell pane was opened beside, "" for any other pane.
 func (e *Env) shellOf(handle string) string {
 	if s, ok := e.shells(); ok {

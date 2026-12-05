@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/reads"
 )
 
@@ -165,5 +168,75 @@ func TestAProposalsTitleNamesItsAgent(t *testing.T) {
 	h.Scan(d, emit)
 	if got := proposalRows(t, l); len(got) != 1 || *got[0].Title != "retire @bob" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestARunningRunsLastLinesAndItsWaitForTypingAreToldAsTheyMove(t *testing.T) {
+	d, l := rig(t)
+	home := t.TempDir()
+	putProposal(t, home, "0000000c", "applied", 100, 110, "")
+	path := filepath.Join(home, "proposals", "0000000c.yaml")
+	body, _ := os.ReadFile(path)
+	run := strings.Replace(string(body), "kind: retire", "kind: run", 1) + "set.command: '\"sudo true\"'\nset.cwd: /tmp\n"
+	if err := os.WriteFile(path, []byte(run), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := cmdruns.Start(d, cmdruns.ProposalBlock(0xc), "%9", "old", "sudo true", 111)
+	if err != nil {
+		t.Fatal(err)
+	}
+	screen := term.RunNow{Tail: []string{"==> Installing"}}
+	asked := ""
+	runNow := func(handle string, rows int) (term.RunNow, bool) { asked = fmt.Sprint(handle, " ", rows); return screen, true }
+	h := &Proposals{Reads: &reads.Env{DB: d, Home: home, RunNow: runNow}, RunEvery: time.Nanosecond}
+	emit := func(e stream.Entry) (*stream.Event, error) { return l.Append(e) }
+	scan := func() {
+		t.Helper()
+		if err := h.Scan(d, emit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if h.Pending() {
+		t.Fatal("nothing looked at yet")
+	}
+	scan()
+	if !h.Pending() || asked != "%9 3" {
+		t.Fatalf("a running run's window is looked at again: %v %q", h.Pending(), asked)
+	}
+	scan()
+	if got := proposalRows(t, l); len(got) != 0 {
+		t.Fatalf("the window did not move: %+v", got)
+	}
+	screen = term.RunNow{Tail: []string{"==> Installing", "Password:"}, Input: true}
+	scan()
+	got := proposalRows(t, l)
+	var data map[string]map[string]any
+	if len(got) != 1 || got[0].Type != "proposal.run" || json.Unmarshal(got[0].Data, &data) != nil {
+		t.Fatalf("%+v", got)
+	}
+	// the event leaves the lines out, as the stream is kept; the read carries them
+	if run, _ := data["proposal"]["run"].(map[string]any); run["tail"] != nil || run["input"] != true || run["state"] != "running" {
+		t.Fatalf("%v", run)
+	}
+	if run, _ := h.Reads.ProposalList()[0]["run"].(map[string]any); fmt.Sprint(run["tail"]) != "[==> Installing Password:]" {
+		t.Fatalf("%v", run)
+	}
+	// a look the host could not answer moves nothing
+	failing := h.Reads.RunNow
+	h.Reads.RunNow = func(string, int) (term.RunNow, bool) { return term.RunNow{}, false }
+	scan()
+	h.Reads.RunNow = failing
+	scan()
+	if got := proposalRows(t, l); len(got) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	// ended: told as a settle, with no window lines, and nothing is looked at any more
+	if err := cmdruns.Replaced(d, r, term.PaneRun{Dead: true, DeadTime: 120}, 120, nil); err != nil {
+		t.Fatal(err)
+	}
+	scan()
+	got = proposalRows(t, l)
+	if len(got) != 2 || got[1].Type != "proposal.settled" || strings.Contains(string(got[1].Data), "tail") || h.Pending() {
+		t.Fatalf("%+v %s", got, got[len(got)-1].Data)
 	}
 }

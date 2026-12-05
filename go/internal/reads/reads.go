@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/kit/actor"
@@ -93,6 +94,8 @@ type Env struct {
 	Claude string
 	// Installs is each tool's install window tools.install keeps, by its tool (termchan.Env.Installs); nil shows none.
 	Installs func() map[string]termchan.ToolInstall
+	// RunNow is what a running run's window shows now (termchan.Env.RunNow); nil shows none.
+	RunNow func(handle string, rows int) (term.RunNow, bool)
 	// HealthClock keeps since when DaemonStatus.health has had its level, shared by every server of the daemon; nil is since the start.
 	HealthClock *HealthClock
 	// KeepAwake is whether the daemon holds the sleep lock now, and since when (DaemonStatus.keep_awake); nil reads as not held.

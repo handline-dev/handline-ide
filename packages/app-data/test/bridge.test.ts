@@ -127,6 +127,11 @@ describe('tasks and inbox', () => {
     expect(stale(qk.task(D, 7))).toBe(true);
     expect(stale(qk.task(D, 8))).toBe(false);
   });
+  it('a running run reads its proposal list again for its window lines, which no event carries', () => {
+    qc.setQueryData(qk.hrs(D), { proposals: [] });
+    apply('proposal.run', { proposal: { id: 'a', kind: 'run', run: { state: 'running' } } }, { topic: 'proposals' });
+    expect(stale(qk.hrs(D))).toBe(true);
+  });
   it("task.changed reads that task's history again, and only that task's", () => {
     qc.setQueryData(qk.taskHistory(D, 7), { task: 7, rows: [] });
     qc.setQueryData(qk.taskHistory(D, 8), { task: 8, rows: [] });

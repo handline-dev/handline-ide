@@ -209,6 +209,13 @@ func (m *Machines) RunOutput(handle string, rows int) []string {
 	return nil
 }
 
+func (m *Machines) RunNow(handle string, rows int) (RunNow, bool) {
+	if l, ok := m.Local.(RunWatcher); ok && !m.isRemote(handle) {
+		return l.RunNow(handle, rows)
+	}
+	return RunNow{}, false
+}
+
 // Shells and runs open on this machine: they are the founder's, beside the daemon.
 
 func (m *Machines) CreateShell(cwd, title, agent string) (string, string) {

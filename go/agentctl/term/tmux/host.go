@@ -2,6 +2,7 @@ package tmux
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -178,6 +179,87 @@ func (t Tmux) RunOutput(handle string, rows int) []string {
 		lines = dropBlankFoot(lines[:n-1])
 	}
 	return lines[max(len(lines)-rows, 0):]
+}
+
+// inputQuiet is how long a window at a prompt prints nothing before it is taken as waiting for typing, in tmux's whole seconds.
+const inputQuiet = 2
+
+// RunNow is one tmux call, so the cursor and the rows are of the same moment. Rows below the cursor are never read, and the cursor's own
+// row only while it is a quiet prompt: what is typed there with echo on is not read while it is typed. A prompt that does not echo
+// (sudo's) shows nothing typed; one that echoes shows it once the typing pauses for inputQuiet, and every program shows what it prints.
+func (t Tmux) RunNow(handle string, rows int) (term.RunNow, bool) {
+	if !paneRE.MatchString(handle) {
+		return term.RunNow{}, false
+	}
+	code, out, _ := t.tmux(tmuxTimeout, "", "display-message", "-p", "-t", handle, "#{cursor_x} #{cursor_y} #{pane_height} #{window_activity} #{pane_dead}",
+		";", "capture-pane", "-p", "-t", handle, "-S", "-"+strconv.Itoa(max(rows, 1)))
+	head, body, _ := strings.Cut(out, "\n")
+	n := digits(strings.Fields(head), 5)
+	if code != 0 || n == nil {
+		return term.RunNow{}, false
+	}
+	lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRightFunc(lines[i], unicode.IsSpace)
+	}
+	if n[4] == 1 { // ended since it was listed: the window's foot is tmux's line, and nothing waits
+		lines = dropBlankFoot(lines)
+		if k := len(lines); k > 0 && endedLine.MatchString(lines[k-1]) {
+			lines = lines[:k-1]
+		}
+		return term.RunNow{Tail: lastRows(lines, rows)}, true
+	}
+	cursor := len(lines) - n[2] + n[1] // the capture is the history asked for, then the whole screen
+	if cursor < 0 || cursor >= len(lines) {
+		return term.RunNow{}, false
+	}
+	return runNow(lines[:cursor+1], n[0], time.Now().Unix()-int64(n[3]) >= inputQuiet, rows), true
+}
+
+// runNow is the last rows non-blank lines of a window read down to its cursor's row (the last line), and whether it waits for typing: the
+// cursor stands after its row's text and the window was quiet. A progress line that stalls without a newline reads as waiting too.
+func runNow(lines []string, cursorX int, quiet bool, rows int) term.RunNow {
+	k := len(lines) - 1
+	input := k >= 0 && lines[k] != "" && quiet && cursorX >= cells(lines[k])
+	if !input && k >= 0 {
+		lines = lines[:k]
+	}
+	return term.RunNow{Tail: lastRows(lines, rows), Input: input}
+}
+
+// lastRows is the last rows non-blank lines, oldest first.
+func lastRows(lines []string, rows int) []string {
+	out := []string{}
+	for i := len(lines) - 1; i >= 0 && len(out) < rows; i-- {
+		if lines[i] != "" {
+			out = append(out, lines[i])
+		}
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// cells is how many columns s takes on a terminal: a wide character (CJK, Hangul, full-width forms, most emoji) takes two.
+func cells(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if wide(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// wide is whether r is in the East Asian wide or full-width blocks, or the emoji ones.
+func wide(r rune) bool {
+	for _, b := range [][2]rune{{0x1100, 0x115F}, {0x2E80, 0xA4CF}, {0xAC00, 0xD7A3}, {0xF900, 0xFAFF}, {0xFE30, 0xFE4F}, {0xFF00, 0xFF60},
+		{0xFFE0, 0xFFE6}, {0x1F300, 0x1F64F}, {0x1F900, 0x1F9FF}, {0x20000, 0x3FFFD}} {
+		if r >= b[0] && r <= b[1] {
+			return true
+		}
+	}
+	return false
 }
 
 func dropBlankFoot(lines []string) []string {

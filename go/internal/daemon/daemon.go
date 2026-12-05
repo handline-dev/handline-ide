@@ -580,7 +580,7 @@ func Start(cfg Config) (*Daemon, error) {
 		}
 		w = &watcher.Watcher{DB: db, Emit: emit, Log: cfg.Log, Signature: func() string { return proposalSignature() + "/" + watcher.ForYouSignature(db) },
 			Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
-				&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},
+				&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home, RunNow: d.runNow}},
 				&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{}, &watcher.Office{},
 				&watcher.Chat{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery}, Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log}}}
 		w.Scan()
@@ -968,6 +968,7 @@ func (d *Daemon) readsEnv() reads.Env {
 	if d.logins != nil {
 		renv.Login = d.logins.Of
 	}
+	renv.RunNow = d.runNow
 	if d.tchan != nil {
 		renv.Installs = d.tchan.Installs
 	}
@@ -1231,6 +1232,14 @@ func (d *Daemon) paneTail(handle string, rows int) []string {
 		return nil
 	}
 	return d.tchan.Tail(handle, rows)
+}
+
+// runNow is what a running run's window shows now (reads.Env.RunNow); ok false when it cannot say.
+func (d *Daemon) runNow(handle string, rows int) (term.RunNow, bool) {
+	if d.tchan == nil {
+		return term.RunNow{}, false
+	}
+	return d.tchan.RunNow(handle, rows)
 }
 
 // ensureOwner is the first start's owner, and the check that it is actor.OwnerKey, the key phase 1 writes for the person: a home whose
