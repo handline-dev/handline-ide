@@ -65,7 +65,7 @@ export function Section({
   // Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves.
   const heading = (
     <div className="group @container flex h-7 items-center justify-between gap-2 px-2">
-      <h2 className="flex min-w-28 items-center gap-1.5 text-xs font-medium text-muted">
+      <h2 className="flex min-w-20 items-center gap-1.5 text-xs font-medium text-muted">
         {icon}
         {opens ? <TitleLink opens={opens} title={title} ownMenu={!!around} /> : <span className="truncate">{title}</span>}
         {onFold && (
@@ -80,12 +80,12 @@ export function Section({
             {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
           </button>
         )}
-        {action && (
-          <span className="flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-            {action}
-          </span>
-        )}
       </h2>
+      {action && (
+        <span className="flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+          {action}
+        </span>
+      )}
       {word}
       {marks}
     </div>
@@ -94,9 +94,9 @@ export function Section({
     // It moves with the same spring as its rows, so a heading never runs ahead of them; a removed one closes up instead of vanishing.
     <motion.section
       layout="position"
-      exit={{ height: 0, opacity: 0, paddingTop: 0, paddingBottom: 0 }}
+      exit={{ height: 0, opacity: 0, paddingTop: 0, paddingBottom: 0, overflow: 'hidden' }}
       transition={spring}
-      className={`-mx-2 flex flex-col overflow-hidden border-t border-border px-2 pt-1 pb-1 transition-colors ${take.over ? 'bg-selected' : ''}`}
+      className={`-mx-2 flex flex-col border-t border-border px-2 pt-1 pb-1 transition-colors ${take.over ? 'bg-selected' : ''}`}
       {...take.handlers}
     >
       {around ? around(heading) : heading}

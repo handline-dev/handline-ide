@@ -157,6 +157,22 @@ test('workspace.set renames by key or name while its agents run, and keeps the k
   client.close();
 });
 
+test('workspace.set keeps an icon and tint, and "" and -1 clear them', async () => {
+  const { client } = setup();
+  await client.start();
+  const ws = await named(client, 'handline');
+  await client.call('workspace.set', { workspace: ws.key, icon: 'rocket', tint: 2, request_id: 'wl-1' });
+  const set = await named(client, 'handline');
+  assert.equal(set.icon, 'rocket');
+  assert.equal(set.tint, 2);
+  await client.call('workspace.set', { workspace: ws.key, icon: '', tint: -1, request_id: 'wl-2' });
+  const cleared = await named(client, 'handline');
+  assert.equal(cleared.icon, undefined);
+  assert.equal(cleared.tint, undefined);
+  await assert.rejects(client.call('workspace.set', { workspace: ws.key, tint: 6, request_id: 'wl-3' }), refusedWith('bad_request'));
+  client.close();
+});
+
 test('workspace.delete refuses held work, then closes a running agent, retires every agent and the workspace goes', async () => {
   const { client, daemon } = setup();
   await client.start();

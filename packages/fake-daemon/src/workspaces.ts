@@ -75,6 +75,8 @@ export class FakeWorkspaces {
   private folders = new Map<string, string>();
   private added = new Map<string, string[]>(SEEDED_ADDED);
   private modes = new Map<string, Workspace['session_mode']>();
+  /** Each segment's kept icon and tint, as workspace.set leaves them. */
+  private looks = new Map<string, { icon?: string; tint?: number }>();
   /** The folder each agent works in, when it is not its workspace's default. */
   private works = new Map<string, string>();
   /** Segments whose lead is being made: their name and folder are taken before the lead is registered. */
@@ -95,7 +97,7 @@ export class FakeWorkspaces {
     const seats = new Set([...this.host.sessions].filter(([, s]) => s.fx.view?.hired_from).map(([k]) => k));
     // A workspace being made is listed at once, as the daemon's row is written before its lead starts.
     const keys = [...this.host.sessions.keys(), ...this.unborn()];
-    return workspacesOf({
+    const all = workspacesOf({
       agents: keys,
       seats,
       names: this.names,
@@ -104,6 +106,7 @@ export class FakeWorkspaces {
       plain: (f) => this.plain.has(f),
       modes: this.modes,
     });
+    return all.map((w) => ({ ...w, ...this.looks.get([...this.segments()].find((s) => (this.names.get(s) ?? s) === w.name) ?? '') }));
   }
 
   /** The segments still starting: one whose lead is registered is no longer, so its lead can go as any lead does. */
@@ -270,6 +273,7 @@ export class FakeWorkspaces {
     const add = p.add_folder as string | undefined;
     const gone = p.remove_folder as string | undefined;
     const mode = p.session_mode as Workspace['session_mode'] | undefined;
+    if (p.icon !== undefined || p.tint !== undefined) return this.setLook({ seg, name: ws.name }, p, ok);
     if (p.name === undefined && !add && !gone && !mode)
       throw invalidParams('name, add_folder, remove_folder or session_mode says what changes', 'name');
     if (mode !== undefined && mode !== 'terminal' && mode !== 'chat')
@@ -313,6 +317,20 @@ export class FakeWorkspaces {
     }
     if (name !== ws.name || next !== paths || moding) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
     return ok(said.join(' ') || (add ? `${add} is a folder of ${ws.name} already.` : `${ws.name} runs in ${mode} mode already.`));
+  }
+
+  /** workspace.set's icon ("" for the letter) and tint (-1 for the key's colour). */
+  private setLook({ seg, name }: { seg: string; name: string }, p: Record<string, unknown>, ok: Ok) {
+    if (p.icon !== undefined && (typeof p.icon !== 'string' || !/^[a-z0-9-]{0,32}$/.test(p.icon)))
+      throw invalidParams('icon is lowercase letters, digits and -, up to 32', 'icon');
+    if (p.tint !== undefined && !(Number.isInteger(p.tint) && (p.tint as number) >= -1 && (p.tint as number) <= 5))
+      throw invalidParams('tint is -1 to 5', 'tint');
+    const look = { ...this.looks.get(seg) };
+    if (p.icon !== undefined) look.icon = p.icon || undefined;
+    if (p.tint !== undefined) look.tint = p.tint === -1 ? undefined : (p.tint as number);
+    this.looks.set(seg, look);
+    this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    return ok(`${name}'s icon is set.`);
   }
 
   /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. The fake has no turns to wait for. */

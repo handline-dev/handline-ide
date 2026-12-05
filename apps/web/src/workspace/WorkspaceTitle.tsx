@@ -8,6 +8,7 @@ import { useTakenNames } from '#src/workspace/NameStep.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useSelectWhen } from '#src/ui/guard.ts';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
+import { IconPicker } from '#src/workspace/IconPicker.tsx';
 import { WorkspaceMore } from '#src/workspace/WorkspaceMenu.tsx';
 
 export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
@@ -32,7 +33,19 @@ export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
   const text = 'h-9 min-w-0 rounded-md px-2 text-xl font-semibold';
   return (
     <div className="flex items-center gap-3">
-      <WorkspaceMark ws={ws} name={name} size={32} />
+      <IconPicker
+        ws={ws}
+        trigger={
+          <button
+            type="button"
+            aria-label="Change icon"
+            title="Change icon"
+            className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <WorkspaceMark ws={ws} name={name} size={32} />
+          </button>
+        }
+      />
       <div className="flex min-w-0 flex-1">
         {typed === null ? (
           <button

@@ -2,8 +2,8 @@
 import type { HeldWorktree } from '@handline/app-core';
 import { heldWords } from '@handline/app-core';
 import { classify, sentence, useAgents, useRead, useWrite } from '@handline/app-data';
-import { Ellipsis, GitBranch, Pencil, Plus, Settings, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Ellipsis, GitBranch, Pencil, Plus, Settings, Shapes, Trash2 } from 'lucide-react';
+import type { MouseEvent, ReactNode } from 'react';
 import { asName, checkName } from '#src/newTeam.ts';
 import { useTakenNames } from '#src/workspace/NameStep.tsx';
 import { openSettings } from '#src/settings/open.ts';
@@ -12,8 +12,9 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { ContextMenu, Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 import { confirm, prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { OpenItems } from '#src/layout/openable.tsx';
+import { OpenItems, useOpenable } from '#src/layout/openable.tsx';
 import { workspaceOf } from '#src/layout/kinds.tsx';
+import { askIcon } from '#src/workspace/IconPicker.tsx';
 
 /** A workspace's delete answer for worktrees that hold work. */
 type Answer = 'save' | 'force';
@@ -77,6 +78,11 @@ export function useWorkspaceActions(ws: string) {
 /** `onNew`: where the menu can add an agent to the workspace (the sidebar), it is the first item. */
 function Items({ ws, onNew }: { ws: string; onNew?: () => void }) {
   const a = useWorkspaceActions(ws);
+  const page = useOpenable(workspaceOf(ws), { menu: false });
+  const changeIcon = (e: MouseEvent) => {
+    page.onClick(e);
+    askIcon(ws);
+  };
   return (
     <>
       {onNew && (
@@ -89,6 +95,9 @@ function Items({ ws, onNew }: { ws: string; onNew?: () => void }) {
       )}
       <MenuItem icon={<Pencil size={14} />} onClick={a.rename}>
         Rename workspace…
+      </MenuItem>
+      <MenuItem icon={<Shapes size={14} />} onClick={changeIcon}>
+        Change icon…
       </MenuItem>
 
       <MenuItem icon={<Settings size={14} />} onClick={a.settings}>
