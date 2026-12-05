@@ -23,9 +23,6 @@ import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/pixelView.ts';
 
-export const BUBBLE = `${import.meta.env.BASE_URL}town/bubble.png`;
-/** The same bubble in blue with three dots: one with messages to the founder unread. */
-export const MAIL_BUBBLE = `${import.meta.env.BASE_URL}town/mail.png`;
 export const BUBBLE_PX = 19;
 /** The walking sheet, public/town/people-walk.png: a row per person, in the order of the sitting sheet, and nine columns: down, up and
  *  left, each standing, left foot, right foot (right is left mirrored). Every cell keeps one empty row under the feet. */

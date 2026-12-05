@@ -3,5 +3,5 @@ export { react } from '#eslint/react.js';
 export { test } from '#eslint/test.js';
 export { copyRule } from '#eslint/copy.js';
 export { limits } from '#eslint/limits.js';
-export { RELATIVE_CALL } from '#eslint/boundaries.js';
+export { RELATIVE_CALL, unit } from '#eslint/boundaries.js';
 export { READABILITY } from '#eslint/readability.js';

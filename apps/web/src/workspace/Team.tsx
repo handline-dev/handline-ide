@@ -7,7 +7,7 @@ import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { ActivityIcon, LABEL } from '#src/ui/activityIcon.tsx';
 import { useFigureRow } from '#src/ui/Face.tsx';
-import { Face as Figure } from '#src/town/face.tsx';
+import { Face as Figure } from '#src/town/mode.tsx';
 
 function Head({ who, size, dim }: { who: string; size: number; dim: boolean }) {
   const row = useFigureRow()(who);

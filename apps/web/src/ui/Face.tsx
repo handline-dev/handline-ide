@@ -7,8 +7,7 @@ import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { goAgent } from '#src/layout/openTab.tsx';
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
-import { Face as Figure } from '#src/town/face.tsx';
-import { figureRows } from '#src/town/sheet.ts';
+import { Face as Figure, figureRows } from '#src/town/mode.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 
 const DOT: Record<Activity, string> = {

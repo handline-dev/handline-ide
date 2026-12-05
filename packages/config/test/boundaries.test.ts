@@ -37,6 +37,14 @@ const bad: [string, string, string][] = [
   ['React Query in an app', 'apps/web/src/zz.ts', "import '@tanstack/react-query';\n"],
   ['the fake daemon in app source', 'apps/web/src/zz.ts', "import '@handline/fake-daemon/daemon';\n"],
   ['one app from another', 'apps/electron/src/zz.ts', "import '@handline/web';\n"],
+  ['a town file past its entry', 'apps/web/src/zz.ts', "import '#src/town/Town.tsx';\n"],
+  ['a work screen town does not list', 'apps/web/src/town/zz.ts', "import '#src/tools/RunPlan.tsx';\n"],
+  ['a listed file with more after its name', 'apps/web/src/town/zz.ts', "import '#src/Workspace.tsx.bak';\n"],
+  ['React Query in town', 'apps/web/src/town/zz.ts', "import '@tanstack/react-query';\n"],
+  ['a town file past its entry by import()', 'apps/web/src/zz.ts', "void import('#src/town/Town.tsx');\n"],
+  ['a town file past its entry from the layout', 'apps/web/src/layout/zz.ts', "void import('#src/town/Town.tsx');\n"],
+  ['an unlisted file by import() from town', 'apps/web/src/town/zz.ts', "void import('#src/tools/RunPlan.tsx');\n"],
+  ['the entry in other letters', 'apps/web/src/zz.ts', "import '#src/town/Mode.tsx';\n"],
 ];
 for (const [what, file, code] of bad) {
   test(`${what} is refused`, async () => {
@@ -50,6 +58,19 @@ const allowed: [string, string, string][] = [
   ['the fake daemon in a dev script', 'apps/electron/scripts/zz.ts', "import '@handline/fake-daemon';\n"],
   ['React in an app', 'apps/web/src/zz.ts', "import 'react';\n"],
   ['a #path inside the package', 'apps/web/test/zz.ts', "import '#src/zz.ts';\nvoid import('#src/zz.ts');\n"],
+  ['the town entry', 'apps/web/src/zz.ts', "import '#src/town/mode.tsx';\n"],
+  [
+    'what town lists, and its own files',
+    'apps/web/src/town/zz.ts',
+    "import '#src/ui/Button.tsx';\nimport '#src/Workspace.tsx';\nimport '#src/town/room.ts';\n",
+  ],
+  ['town files in a test', 'apps/web/test/zz.ts', "import '#src/town/room.ts';\n"],
+  ['the entry by import()', 'apps/web/src/zz.ts', "void import('#src/town/mode.tsx');\n"],
+  [
+    'its own and listed files by import() from town',
+    'apps/web/src/town/zz.ts',
+    "void import('#src/town/Town.tsx');\nvoid import('#src/ui/Button.tsx');\n",
+  ],
 ];
 for (const [what, file, code] of allowed) {
   test(`${what} is allowed`, async () => {

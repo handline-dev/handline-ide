@@ -48,3 +48,30 @@ export function boundaries(dir) {
   const exemptList = patterns.filter((p) => p !== NO_FAKE);
   return [{ rules: rule(patterns) }, ...(exempt.length ? [{ files: exempt, rules: rule(exemptList) }] : [])];
 }
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A unit folder of an app's src: the rest imports only its `entry`; it imports only the `may` folders (`ui/`) and files. Tests may
+ *  reach in. `imports` keeps the package's patterns (options are replaced); `calls` fence import() in the app's no-restricted-syntax. */
+export function unit(dir, { folder, entry, may }) {
+  const { paths, patterns } = restrictions(path.relative(repoRoot, dir));
+  const doors = [`${folder}/`, ...may].map((m) => (m.endsWith('/') ? escape(m) : `${escape(m)}$`));
+  const inside = {
+    regex: `^#src/(?!(${doors.join('|')}))`,
+    message: `${folder} imports from the rest of the app only what its list says (unit in eslint.config.js).`,
+  };
+  const outside = {
+    regex: `^#src/${escape(folder)}/(?!${escape(entry)}$)`,
+    message: `Import ${folder} only through src/${folder}/${entry}.`,
+  };
+  const rule = (extra) => ({ 'no-restricted-imports': ['error', { paths, patterns: [...patterns, { ...extra, caseSensitive: true }] }] });
+  // A selector's regex ends at the first slash, so a slash in it is written \x2F.
+  const call = ({ regex, message }) => ({ selector: `ImportExpression[source.value=/${regex.replaceAll('/', '\\x2F')}/]`, message });
+  return {
+    imports: [
+      { files: [`src/${folder}/**`], rules: rule(inside) },
+      { files: ['src/**'], ignores: [`src/${folder}/**`], rules: rule(outside) },
+    ],
+    calls: { inside: call(inside), outside: call(outside) },
+  };
+}

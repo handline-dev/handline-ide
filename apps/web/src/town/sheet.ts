@@ -1,5 +1,8 @@
 // The town's people sheet and which person each agent is, apart from the 3D room, so any screen can draw an agent's face cheaply.
 export const PEOPLE_SHEET = `${import.meta.env.BASE_URL}town/people.png`;
+/** A person's speech bubble, and the same bubble in blue with three dots: one with messages to the founder unread. */
+export const BUBBLE = `${import.meta.env.BASE_URL}town/bubble.png`;
+export const MAIL_BUBBLE = `${import.meta.env.BASE_URL}town/mail.png`;
 /** The sheet's cells: a row per person, a column per pose. */
 export const SHEET = { cell: [144, 240], size: [576, 6000], walk: 183 } as const;
 /** How many people the sheet holds: first each person in their own clothes, then heads in another's clothes. */

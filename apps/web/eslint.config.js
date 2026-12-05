@@ -1,4 +1,4 @@
-import { copyRule, react, READABILITY, RELATIVE_CALL, test } from '@handline/config/eslint';
+import { copyRule, react, READABILITY, RELATIVE_CALL, test, unit } from '@handline/config/eslint';
 
 // Colors come only from the theme roles in src/styles.css. Tailwind no longer has a palette, so a
 // palette class silently draws nothing; these rules turn that and every other way in into an error.
@@ -26,16 +26,50 @@ const rawPreview = {
   selector: 'CallExpression[callee.name=/^(withoutMarks|plainLine)$/]',
   message: 'Show stored text through usePreview (src/ui/refs.tsx) or Markdown, which write <@key> as names.',
 };
-const rules = (layout) => ({
-  files: layout ? ['src/layout/**/*.{ts,tsx}'] : ['src/**/*.{ts,tsx}'],
-  ...(layout ? {} : { ignores: ['src/layout/**'] }),
+// Town is a unit of its own (src/town/README.md): what it may import from the rest of the app.
+const town = unit(import.meta.dirname, {
+  folder: 'town',
+  entry: 'mode.tsx',
+  may: [
+    // the shared layers
+    'ui/',
+    'layout/',
+    'persist/',
+    'format/',
+    // the work screens' tab bars it floats, and the panels and actions it embeds
+    'Workspace.tsx',
+    'NewWorkspace.tsx',
+    'workspace/NameStep.tsx',
+    'NewAgent.tsx',
+    'AgentMenu.tsx',
+    'newTeam.ts',
+    'chat/agent/SetGoing.tsx',
+    'requests/data.ts',
+    'requests/rows.tsx',
+    'requests/shared.tsx',
+    'requests/words.ts',
+    'palette/Palette.tsx',
+    'palette/store.ts',
+    'settings/open.ts',
+    'onboarding/SetupCard.tsx',
+    'onboarding/firstTask.ts',
+    'connection/clusters.tsx',
+    'sidebar/Row.tsx',
+  ],
+});
+
+// `part`: src/layout, src/town, or the rest of src; each takes its own import() fence from the town unit.
+const rules = (part) => ({
+  files: part === 'rest' ? ['src/**/*.{ts,tsx}'] : [`src/${part}/**/*.{ts,tsx}`],
+  ...(part === 'rest' ? { ignores: ['src/layout/**', 'src/town/**'] } : {}),
   rules: {
     'no-restricted-syntax': [
       'error',
       RELATIVE_CALL,
+      part === 'town' ? town.calls.inside : town.calls.outside,
       ...READABILITY,
       ...openOutsideOpenable,
-      ...(layout ? [] : [openTabCall]),
+      ...(part === 'layout' ? [] : [openTabCall]),
       rawPreview,
       // An expand button keeps its place when what it opens grows: it spreads useKeepPlace's keep (src/ui/Disclosure.tsx). A role (a
       // combobox's list) is not content opened in place.
@@ -55,4 +89,4 @@ const rules = (layout) => ({
 // Screen text is a label, never a sentence (docs/copy.md); the strings that already are one are listed in the config package's copy-baseline.json.
 const copy = { files: ['src/**/*.tsx'], plugins: { handline: { rules: { copy: copyRule } } }, rules: { 'handline/copy': 'error' } };
 
-export default [...react(import.meta.dirname), rules(false), rules(true), copy, ...test];
+export default [...react(import.meta.dirname), ...town.imports, rules('rest'), rules('town'), rules('layout'), copy, ...test];

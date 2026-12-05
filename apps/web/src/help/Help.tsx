@@ -2,8 +2,7 @@
 // the sidebar's foot or the city's help post.
 import type { ReactNode } from 'react';
 import { PALETTE_KEYS } from '#src/palette/Palette.tsx';
-import { SWATCH } from '#src/town/palette.ts';
-import { MAIL_BUBBLE } from '#src/town/people.ts';
+import { MAIL_BUBBLE, SWATCH } from '#src/town/mode.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
 import { MAC } from '#src/ui/keys.ts';
 import { Page } from '#src/ui/Page.tsx';

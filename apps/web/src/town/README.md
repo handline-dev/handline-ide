@@ -1,0 +1,20 @@
+# Town
+
+Town is a unit of its own inside the web app, so it can grow without touching the work screens. `unit` in
+`packages/config/eslint/boundaries.js` enforces both directions, with the list in `apps/web/eslint.config.js`, for `import` and `import()` alike.
+
+- **Into Town:** the rest of the app imports only `src/town/mode.tsx`. It gives Town mode and the light pieces other screens draw: an
+  agent's face (`Face`, `figureRows`) and the help page's marks (`SWATCH`, `MAIL_BUBBLE`). Tests may import any Town file.
+- **Out of Town:** Town imports, from the rest of `src`, only:
+  - the shared layers, whole: `ui/`, `layout/`, `persist/`, `format/`;
+  - the work screens' tab bars it floats (`Workspace.tsx`) and the panels and actions it embeds, file by file: new workspace and its
+    taken names, new agent, the agent menu, an agent's start button, the requests rows and data, the palette, opening settings, the setup card,
+    clusters and the sidebar's row.
+
+  A new need is a new line in that list, so the review sees it. Packages (`@handline/*`) are open to Town as to any app file.
+
+- **Loading:** `mode.tsx` loads the rest of Town (`Town.tsx` and all it imports, `three` among them) as its own chunk the first time
+  Town mode shows, so the IDE never fetches it. Only `history.ts` loads with the app, so Town's place in the browser's history keeps
+  step while Town is not shown.
+- **A folder, not a package:** Town draws the app's tab bars, panels and layout, and a package may not import an app. A package
+  would first need those moved into packages of their own, which is more than the seam saves.
