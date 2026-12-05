@@ -532,6 +532,7 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		m.Log("  %s: starts a fresh session for its next task, unrelated to the one it closed", agent)
 		row = must(db.GetAgentState(m.Q, agent))
 	}
+	var forced *closedMove // a person's move of the closed agent, written at the launch as the daemon's own are
 	if owed := m.moveOwed(agent, row); movedTo == "" && owed != nil {
 		// A person moved it while it was closed: the session goes with it (carried) and the handoff record is the fallback.
 		to, _ := owed["to"].(string)
@@ -542,15 +543,12 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 		if row.ResumeSession.String != "" {
 			m.recordUnlessKept(agent, row.ResumeSession.String, "moved with no handoff")
 		}
-		movedID, _ := must2(db.LastEventID(m.Q, agent, "moved_account"))
-		if owedID, _ := must2(db.LastEventID(m.Q, agent, MoveOwedKind)); movedID < owedID {
-			// Once per move, not on every retry of a wake that fails after it.
-			if m.carried(agent, row.ResumeSession.String) == "" {
-				check(db.ForgetResume(m.Q, agent))
-			}
-			m.recordMove(agent, row.Account.String, to, "forced", m.moveReason("forced", row.Account.String))
+		if m.carried(agent, row.ResumeSession.String) == "" {
+			check(db.ForgetResume(m.Q, agent))
 		}
+		from := row.Account.String
 		row, movedTo, moveWhy = must(db.GetAgentState(m.Q, agent)), to, "You were moved"
+		forced = &closedMove{from, "forced", m.moveReason("forced", from)}
 	}
 	// `hl launch` refuses at the 5h wall, and the daemon can read that before it types anything. Trying anyway would spend the wake
 	// timeout to be told what we already knew, and count a streak against an agent whose only problem rolls over by itself. The account
@@ -559,6 +557,9 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	session := row.ResumeSession.String
 	rehomed := false
 	moveFrom, moveReason := "", "" // moveReason: the moved_account reason of a move this wake makes
+	if forced != nil {
+		moveFrom, moveReason = forced.from, forced.reason
+	}
 	if movedTo == "" && !warm && session != "" && m.cachePast(agent, session, m.now()) && !m.Launch.ManualSplit(agent) {
 		// Past its cache's life the agent is on no account: it goes to the one whose unused week runs out soonest that has room (a clear
 		// gain, else it stays), its own included, taking the session along (so ignore_cache_expiry, which only keeps the session, does not hold it).
@@ -651,7 +652,14 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 			wt = desk
 		}
 	}
-	c := closed2{force, warm, cause, restartedBy, movedTo, moveFrom, moveReason, moveWhy, o.Stopped, o.Applying}
+	trigger := "" // the moved_account trigger of a move this wake makes, written at the launch
+	switch {
+	case forced != nil:
+		trigger = forced.trigger
+	case moveFrom != "":
+		trigger = "pinned"
+	}
+	c := closed2{force, warm, cause, restartedBy, movedTo, moveFrom, trigger, moveReason, moveWhy, o.Stopped, o.Applying}
 	return m.launchClosed(agent, row, wt, session, c)
 }
 
@@ -690,8 +698,9 @@ func (m *Manager) holdSlot(agent, acct string) {
 }
 
 // recordMove writes a move this wake makes, once the launch on `to` has happened: a wake that gives up before it has moved nobody.
-func (m *Manager) recordMove(agent, from, to, trigger, reason string) {
-	m.movedAccount(agent, from, to, trigger, reason)
+// more carries resumed: whether that launch resumed the session, so the conversation went along.
+func (m *Manager) recordMove(agent, from, to, trigger, reason string, more ...db.KV) {
+	m.movedAccount(agent, from, to, trigger, reason, more...)
 	m.Agents.MeasureBegin(m.Q, agent, to)
 }
 
@@ -699,6 +708,16 @@ func (m *Manager) recordMove(agent, from, to, trigger, reason string) {
 func (m *Manager) movedAccount(agent, from, to, trigger, reason string, more ...db.KV) {
 	kv := append([]db.KV{{K: "from", V: from}, {K: "to", V: to}, {K: "trigger", V: trigger}, {K: "reason", V: reason}}, more...)
 	must(db.AddEvent(m.Q, agent, "moved_account", kv...))
+}
+
+// resumedSince is whether a wake launched after the wake event lastWake resumed the agent's session.
+func (m *Manager) resumedSince(agent string, lastWake int64) bool {
+	id, p, ok := must3(db.LastEvent(m.Q, agent, "wake"))
+	if !ok || id <= lastWake {
+		return false
+	}
+	s, _ := p["resumed_session"].(string)
+	return s != ""
 }
 
 // moveFailed is the chat's line for a move that will not happen; it is not tried again.
@@ -728,11 +747,14 @@ func clip300(s string) string {
 	return s
 }
 
+type closedMove struct{ from, trigger, reason string }
+
 type closed2 struct {
 	force, warm        bool
 	cause, restartedBy string
 	movedTo            string
-	movedFrom          string // set when moveElsewhere moved it: its moved_account is written at the launch
+	movedFrom          string
+	moveTrigger        string // set when this wake moved it: its moved_account is written at the launch
 	moveReason         string // that moved_account's reason
 	moveWhy            string // WakePromptIn.MoveWhy
 	stopped            string // WakePromptIn.Stopped
@@ -848,7 +870,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 				return "", m.Launch.NoRoom(agent) // a resume with nowhere to go (its workspace's accounts rule)
 			}
 		}
-		if c.movedFrom != "" {
+		if c.moveTrigger == "pinned" {
 			return slot, "" // held by moveElsewhere
 		}
 		check(holdOn(m.Q, agent, slot))
@@ -971,8 +993,8 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 	if left.why != "" {
 		m.startedElsewhere(agent, left)
 	}
-	if c.movedFrom != "" {
-		m.recordMove(agent, c.movedFrom, c.movedTo, "pinned", c.moveReason)
+	if c.moveTrigger != "" {
+		m.recordMove(agent, c.movedFrom, c.movedTo, c.moveTrigger, c.moveReason, db.KV{K: "resumed", V: resumed})
 	}
 	// A relaunch is where claude shows its folder-trust screen - on a moved agent the new account has never trusted this folder - and the
 	// wake prompt waits behind it. Until it is past, the agent is not woken.

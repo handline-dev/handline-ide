@@ -249,22 +249,34 @@ export function MoveLine({
   const m = moved;
   const open = () =>
     void openModal((close) => (
-      <ModalFrame title={`Moved to ${label(m.to)}`} onClose={() => close()}>
+      <ModalFrame title="Account move" onClose={() => close()}>
         <div className="flex flex-col gap-6 pb-1">
           <Facts
             rows={[
-              ['By', m.cause === 'manual' ? 'You' : 'Handline'],
+              [
+                'Accounts',
+                <span className="inline-flex items-center gap-2">
+                  {m.from ? <AccountName name={m.from} /> : '—'}
+                  <ArrowRight aria-label="to" className="size-3.5 text-muted" />
+                  <AccountName name={m.to} />
+                </span>,
+              ],
               ['Why', m.reason || 'Not recorded'],
-              ['From', m.from ? <AccountName name={m.from} /> : '—'],
-              ['To', <AccountName name={m.to} />],
-              ['When', new Date(at).toLocaleString(APP_LOCALE)],
+              ['When', new Date(at).toLocaleString(APP_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })],
+              ...(m.resumed ? [['Session', 'Conversation kept'] satisfies [string, string]] : []),
             ]}
           />
-          {(note !== undefined || !m.note_written) && <HandoffLines text={note ?? null} folded={false} />}
+          {(note !== undefined || !(m.note_written || m.resumed)) && <HandoffLines text={note ?? null} folded={false} />}
         </div>
       </ModalFrame>
     ));
-  return <SessionLine at={at} why={`Moved to ${label(m.to)}${m.note_written ? '' : ' · no handoff note'}`} onOpen={open} />;
+  return <SessionLine at={at} why={`Moved to ${label(m.to)}${moveNote(m)}`} onOpen={open} />;
+}
+
+/** What the move line adds: a resumed session kept the conversation; a fresh one without the agent's note started from the daemon's record. */
+function moveNote(m: NonNullable<TranscriptItem['account_moved']>): string {
+  if (m.resumed) return ' · conversation kept';
+  return m.note_written ? '' : ' · no handoff note';
 }
 
 /** A kept move that could not run, as a card that does not end there: the account with the most room to move to now, the others in its menu. */
