@@ -1,7 +1,7 @@
 // Package sim is what hl sim does: boot an iOS Simulator or an Android emulator, install and launch an app, read what is on the screen,
 // tap, swipe, type, press a button, rotate, take a screenshot, and shut down. iOS is driven by a small XCUITest bundle built from the
 // sources in driver/ with Xcode's own tools on first use (the same public API a UI test uses, so nothing is installed beyond Xcode);
-// Android by adb. A device an agent booted is recorded under the home so the daemon can shut it down when the agent's session ends.
+// Android by adb. A device an agent booted is recorded under the home so the daemon can shut it down once the agent stops or retires.
 package sim
 
 import (
@@ -33,7 +33,7 @@ type Booted struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Agent    string `json:"agent"`
-	Adopted  bool   `json:"adopted,omitempty"` // it was running before: left running when the session ends
+	Adopted  bool   `json:"adopted,omitempty"` // it was running before: left running when the agent stops
 	Port     int    `json:"port,omitempty"`    // the iOS driver's port
 	Serve    int    `json:"serve,omitempty"`   // the process running the iOS driver
 	Serial   string `json:"serial,omitempty"`  // the adb serial
@@ -184,12 +184,14 @@ func (e *Env) Pick(agent, want string) (*Booted, error) {
 	return nil, fmt.Errorf("you have %d devices (%s): name one with --device", len(mine), strings.Join(names, ", "))
 }
 
-// Reap shuts down the devices agent booted, when its session ends; one that was running before it came is left as it was.
-func (e *Env) Reap(agent string) {
+// Reap shuts down the devices agent booted; one that was running before it came is left as it was, and one watched says a person is
+// looking at stays held.
+func (e *Env) Reap(agent string, watched func(*Booted) bool) {
 	for _, b := range e.All() {
-		if b.Agent == agent && !b.booting() {
-			_ = e.Shutdown(b)
+		if b.Agent != agent || b.booting() || (watched != nil && watched(b)) {
+			continue
 		}
+		_ = e.Shutdown(b)
 	}
 }
 

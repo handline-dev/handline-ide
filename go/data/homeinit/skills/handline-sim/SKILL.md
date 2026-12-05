@@ -7,7 +7,7 @@ description: Drive an iOS Simulator or an Android emulator with hl sim: boot a d
 
 The same commands drive iOS and Android.
 
-1. `hl sim list` shows the devices and which are in use. `hl sim boot <name>` takes one and waits until it can be driven (the first iOS boot builds a small driver with Xcode, about a minute). It shuts down when your session ends, or `hl sim shutdown`.
+1. `hl sim list` shows the devices and which are in use. `hl sim boot <name>` takes one and waits until it can be driven (the first iOS boot builds a small driver with Xcode, about a minute). It stays across a restart and shuts down when you stop, or `hl sim shutdown`.
 2. `hl sim install <.app or .apk>`, then `hl sim launch <bundle id | package>`; the app launched last is the one the next commands act in.
 3. `hl sim tree` prints the screen: type, "label", #id, =value and `@x,y WxH` (`--json` for all of it).
 4. `hl sim tap --label "General"` (or `--id`, or `--text` for part of a label or id) taps the first enabled match; `hl sim tap <x> <y>` a point. Run `tree` again after: the screen changed.

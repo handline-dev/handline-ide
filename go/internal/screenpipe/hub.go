@@ -264,6 +264,22 @@ func (h *Hub) Closed(agent, source string) {
 	}
 }
 
+// Watched is whether a person watches agent's source now.
+func (h *Hub) Watched(agent, source string) bool {
+	if h == nil {
+		return false
+	}
+	h.mu.Lock()
+	ch := h.chans[key{agent, source}]
+	h.mu.Unlock()
+	if ch == nil {
+		return false
+	}
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	return len(ch.watchers) > 0
+}
+
 func (h *Hub) closed(k key) {
 	h.mu.Lock()
 	h.init()

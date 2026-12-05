@@ -98,7 +98,7 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 			}
 			return fail(err)
 		}
-		fmt.Printf("booted %s (%s); it shuts down when your session ends, or hl sim shutdown\n", b.Name, b.Platform)
+		fmt.Printf("booted %s (%s); it stays across a restart and shuts down when you stop, or hl sim shutdown\n", b.Name, b.Platform)
 		return 0, true
 	}
 	want, _ := p.opt("--device")

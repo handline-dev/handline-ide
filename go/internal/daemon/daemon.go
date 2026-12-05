@@ -50,7 +50,6 @@ import (
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sessionrpc"
-	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/internal/watcher"
@@ -419,10 +418,6 @@ func Start(cfg Config) (*Daemon, error) {
 		// A hold lasts the turn; a session's end also ends the commands' leases its hl use processes did not give back.
 		if kind == "SessionEnd" {
 			d.leases.ReleaseAgent(agent, "", false, "the session ended")
-			go func() {
-				(&sim.Env{Home: cfg.Home}).Reap(agent) // the simulators and emulators it booted
-				d.screens.Closed(agent, sim.Source)
-			}()
 		} else {
 			d.leases.ReleaseAgent(agent, "", true, "the turn ended")
 		}
@@ -635,6 +630,8 @@ func Start(cfg Config) (*Daemon, error) {
 	go d.healthLoop()
 	d.wg.Add(1)
 	go d.tallyLoop()
+	d.wg.Add(1)
+	go d.devicesLoop()
 	d.wg.Add(1)
 	go func() { // the runners' copy of the shared skills, commands and subagents
 		defer d.wg.Done()
