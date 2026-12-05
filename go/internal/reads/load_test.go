@@ -3,6 +3,7 @@ package reads
 import (
 	"testing"
 
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -60,5 +61,47 @@ func TestLoadGetIsNullBeforeTheFirstSampleAndRefusesABadWindow(t *testing.T) {
 		if _, err := e.loadGet(nil, p); err == nil {
 			t.Errorf("%v accepted", p)
 		}
+	}
+}
+
+// A temp's processes show in the row of the agent it was hired from, so each agent is listed once.
+func TestLoadGetCountsATempUnderItsAgent(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	addAgent(t, e, "temp", "")
+	bob, temp := teamtest.Key(t, e.Home, "bob"), teamtest.Key(t, e.Home, "temp")
+	run(t, e, "UPDATE agents SET hired_from = ? WHERE 'a' || id = ?", bob, temp)
+	e.Load = func() (procload.View, bool) {
+		return procload.View{Agents: []procload.AgentUse{
+			{Agent: temp, Use: procload.Use{CPU: 300, RSS: 1, Processes: 4}, Env: 4, Top: []procload.Proc{{PID: 7, Agent: temp, CPU: 300}}},
+			{Agent: "a99", Use: procload.Use{CPU: 200, Processes: 1}},
+			{Agent: bob, Use: procload.Use{CPU: 50, RSS: 2, Processes: 2}, Tree: 2, Top: []procload.Proc{{PID: 8, Agent: bob, CPU: 50}}},
+		}, Processes: []procload.Proc{{PID: 7, Agent: temp, CPU: 300}, {PID: 8, Agent: bob, CPU: 50}}}, true
+	}
+	got, err := e.loadGet(nil, map[string]any{"agent": bob})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := got.(map[string]any)
+	agents := out["agents"].([]any)
+	if len(agents) != 1 {
+		t.Fatalf("%v", agents)
+	}
+	a := agents[0].(map[string]any)
+	if a["cpu_pct"] != 350.0 || a["rss_bytes"] != int64(3) || a["processes"] != 6 || a["found_by_env"] != 4 || a["found_by_tree"] != 2 ||
+		len(a["top"].([]any)) != 2 || a["top"].([]any)[0].(map[string]any)["agent"] != bob {
+		t.Fatalf("%v", a)
+	}
+	if procs := out["processes"].([]any); len(procs) != 2 || procs[0].(map[string]any)["agent"] != bob {
+		t.Fatalf("%v", procs)
+	}
+	byTemp, _ := e.loadGet(nil, map[string]any{"agent": temp})
+	if rows := byTemp.(map[string]any)["agents"].([]any); len(rows) != 1 || rows[0].(map[string]any)["agent"] != bob {
+		t.Fatalf("asked by the temp: %v", rows)
+	}
+	all, _ := e.loadGet(nil, map[string]any{})
+	if rows := all.(map[string]any)["agents"].([]any); len(rows) != 2 || rows[0].(map[string]any)["agent"] != bob {
+		t.Fatalf("each agent once, heaviest first: %v", rows)
 	}
 }

@@ -48,9 +48,9 @@ type Config struct {
 	Turns *turns.Tracker
 	// DiskFree is the free and total bytes of the volume holding a path, for the disk watch; nil is statfs. Tests give a low one.
 	DiskFree func(path string) (free, total int64, err error)
-	// Machine is the machine's latest measure for the load gate (sysres.Sampler.LatestMachine); nil checks only the agent cap.
+	// Machine is the machine's latest measure for the load gate (procload.Tracker.LatestMachine); nil checks only the agent cap.
 	Machine func() *sysres.Machine
-	// AgentsMemory is when the agents' memory was last read and each agent's resident bytes (sysres.Sampler.AgentsMemory), for the
+	// AgentsMemory is when the agents' memory was last read and each agent's resident bytes (procload.Tracker.AgentsMemory), for the
 	// founder's cap on it (agents_memory_max_gb); nil leaves the cap unchecked.
 	AgentsMemory func() (at int64, rss map[string]int64)
 	// Servers is the TCP servers an agent's processes listen on (procload.Tracker.ServersOf); nil is none.

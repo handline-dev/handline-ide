@@ -240,8 +240,8 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 	var err error
 	if node == d.nodes.Self {
 		v.Version, v.UpdateTo = d.nodes.Version, d.masterUpdateTo()
-		if d.res != nil {
-			if m := d.res.LatestMachine(); m != nil {
+		if d.load != nil {
+			if m := d.load.LatestMachine(); m != nil {
 				v.CPU = devices.Percent(m.Load1, float64(m.Cores))
 				v.Mem = devices.Percent(float64(m.RAMTotal-m.RAMFree), float64(m.RAMTotal))
 			}

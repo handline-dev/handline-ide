@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/handline/handline/go/scheduler/sysres"
+	"github.com/handline/handline/go/scheduler/procload"
 )
 
 // A daemon that samples serves load.get with its own process in it, and writes the minute rows to its database.
@@ -18,7 +18,7 @@ func TestLoadGetIsServedByADaemonThatSamples(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	d, err := Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), SocketFile: filepath.Join(dir, "d.sock"), Auth: fakeAuth{key: "k"},
-		Resources: &sysres.Sampler{Home: dir}, Log: t.Logf})
+		Load: &procload.Tracker{Home: dir}, Log: t.Logf})
 	if err != nil {
 		if strings.Contains(err.Error(), "operation not permitted") {
 			t.Skipf("this environment will not bind a socket: %v", err)
@@ -40,7 +40,7 @@ func TestLoadGetIsServedByADaemonThatSamples(t *testing.T) {
 	}
 }
 
-// The local socket's server is made at Start; it must already hold the sampler, or daemon.status has no resources there.
+// The local socket's server is made at Start; it must already hold the tracker, or daemon.status has no resources there.
 func TestDaemonStatusOnTheLocalSocketCarriesResources(t *testing.T) {
 	dir, err := os.MkdirTemp("", "hl")
 	if err != nil {
@@ -48,7 +48,7 @@ func TestDaemonStatusOnTheLocalSocketCarriesResources(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	d, err := Start(Config{Home: dir, DBFile: filepath.Join(dir, "db.sqlite"), SocketFile: filepath.Join(dir, "d.sock"), Auth: fakeAuth{key: "k"},
-		Resources: &sysres.Sampler{Home: dir}})
+		Load: &procload.Tracker{Home: dir}})
 	if err != nil {
 		if strings.Contains(err.Error(), "operation not permitted") {
 			t.Skipf("this environment will not bind a socket: %v", err)

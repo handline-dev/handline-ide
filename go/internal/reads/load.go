@@ -3,6 +3,7 @@ package reads
 import (
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 )
@@ -30,6 +31,17 @@ func (e *Env) loadGet(_ *rpc.Conn, params map[string]any) (any, error) {
 	v, ok := e.Load()
 	if !ok {
 		return nil, nil
+	}
+	if e.DB != nil { // a temp's processes count in the row of the agent it stands for; load_minutes keeps the temp's own
+		hired, err := team.Temps(e.DB)
+		if err != nil {
+			return nil, err
+		}
+		v = v.Under(hired)
+		if agent != nil && hired[*agent] != "" {
+			o := hired[*agent]
+			agent = &o
+		}
 	}
 	out := loadView(v, agent)
 	if minutes != nil && *minutes > 0 && e.LoadSeries != nil {

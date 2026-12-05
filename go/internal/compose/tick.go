@@ -813,7 +813,7 @@ func diskWarnFloor(gb int) int64 {
 // memoryCooldown is how long after a close for memory the next reading must be taken: the closed session's processes take a moment to go.
 const memoryCooldown = 60
 
-// tickMemory is tick.Memory: the founder's cap on the agents' memory over the sampler's readings.
+// tickMemory is tick.Memory: the founder's cap on the agents' memory over the process tracker's readings.
 type tickMemory struct {
 	m        *lifecycle.Manager
 	home     string

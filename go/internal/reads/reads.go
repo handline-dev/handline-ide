@@ -51,13 +51,13 @@ type Env struct {
 	LoginState func(account string) (loggedIn, known bool)
 	// Issues is the two newest open issues of the GitHub repo of a git folder, as {number, title}; nil asks gh.
 	Issues func(ctx context.Context, dir string) ([]any, error)
-	// Resources is the latest measure of what the machine and each agent use (sysres.Sampler.Latest); nil serves none.
+	// Resources is the latest measure of what the machine and each agent use (procload.Tracker.Resources); nil serves none.
 	Resources func() map[string]any
 	// Load is the latest sample of every process and whose it is (procload.Tracker.View); LoadSeries is each agent's minutes since a time.
 	// nil serves none.
 	Load       func() (procload.View, bool)
 	LoadSeries func(from int64) (map[string][]procload.Point, error)
-	// Machine is the latest measure of the machine alone (sysres.Sampler.LatestMachine), for whether new starts are held; nil says none.
+	// Machine is the latest measure of the machine alone (procload.Tracker.LatestMachine), for whether new starts are held; nil says none.
 	Machine func() *sysres.Machine
 	// NodeProjects is a runner's workspaces' repos there, as node.status shows them (projects.Syncer.Of); nil shows none.
 	NodeProjects func(node string) []any

@@ -12,6 +12,8 @@ type Raw struct {
 	PID, PPID int
 	RSS       int64   // resident bytes
 	CPUSecs   float64 // CPU time used since the process began
+	Reaped    float64 // CPU time of the children it has reaped, theirs and their own reaped children's
+	Rusage    bool    // CPUSecs and Reaped are the kernel's rusage; false leaves CPUSecs ps's and Reaped 0 (another user's process)
 	Start     int64   // epoch seconds the process began
 	Cmd       string
 }
@@ -25,7 +27,19 @@ func psTable() ([]Raw, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseTable(string(out), time.Local), nil
+	rows := parseTable(string(out), time.Local)
+	kept := rows[:0]
+	for _, r := range rows {
+		own, reaped, ok, gone := cpuTimes(r.PID)
+		if gone { // ended since ps: left for the next sample to find gone, so its reaper's reading is not taken against a partial one
+			continue
+		}
+		if ok {
+			r.CPUSecs, r.Reaped, r.Rusage = own, reaped, true
+		}
+		kept = append(kept, r)
+	}
+	return kept, nil
 }
 
 // parseTable reads `ps -axo pid=,ppid=,rss=,time=,lstart=,command=`; a line that does not parse is skipped.

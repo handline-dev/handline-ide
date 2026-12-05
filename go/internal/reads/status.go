@@ -107,7 +107,7 @@ func (e *Env) machineNeeds() []any {
 	return out
 }
 
-// resources is the latest measure for daemon.status: null until the sampler has measured, or on a daemon that does not.
+// resources is the latest measure for daemon.status: null until the process tracker has sampled, or on a daemon that does not.
 func (e *Env) resources() map[string]any {
 	if e.Resources == nil {
 		return nil
