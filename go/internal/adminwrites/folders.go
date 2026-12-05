@@ -47,22 +47,35 @@ func (e *Env) folderInit(c *rpc.Conn, p map[string]any) (any, error) {
 	if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
 		return nil, refused(path+" is already a git repository", "state")
 	}
-	if home := paths.UserHome(); home != "" && isOrAbove(path, home) {
-		return nil, refused(path+" holds the home folder: choose a project folder inside it", "state")
-	}
 	if r := gitrun.Run(path, "rev-parse", "--show-toplevel"); r.RC == 0 {
 		return nil, refused(fmt.Sprintf("%s is inside the git repository %s", path, strings.TrimSpace(r.Stdout)), "state")
 	}
+	branch, why := Init(c, path)
+	if why != "" {
+		return nil, refused(path+": "+why, "state")
+	}
+	return wrote(c, fmt.Sprintf("%s is a git repository on %s with a first commit", path, branch), map[string]any{"path": path})
+}
+
+// Init makes path, a folder in no git repository, one: git init and a first commit of what it holds, secrets excluded. It waits for git,
+// and the caller hanging up stops it. All or nothing: the .git made is removed when it fails. why says why not; the home folder and the
+// folders above it are refused, and so is a folder holding a .git already (a broken one: git says no repository), which is not this call's.
+func Init(c *rpc.Conn, path string) (branch, why string) {
+	if _, err := os.Lstat(filepath.Join(path, ".git")); !errors.Is(err, os.ErrNotExist) {
+		return "", "it holds a .git already that git reads as no repository: repair or remove it"
+	}
+	if home := paths.UserHome(); home != "" && isOrAbove(path, home) {
+		return "", "it holds the home folder: choose a project folder inside it"
+	}
 	ctx, cancel := callContext(c, initLimit)
 	defer cancel()
-	branch, why := firstCommit(ctx, path)
+	branch, why = firstCommit(ctx, path)
 	if why != "" {
 		if err := os.RemoveAll(filepath.Join(path, ".git")); err != nil {
 			why += "; its .git could not be removed: " + err.Error()
 		}
-		return nil, refused(path+": "+why, "state")
 	}
-	return wrote(c, fmt.Sprintf("%s is a git repository on %s with a first commit", path, branch), map[string]any{"path": path})
+	return branch, why
 }
 
 // firstCommit runs git init and commits what the folder holds, secrets excluded; it answers the branch, or why it failed.
