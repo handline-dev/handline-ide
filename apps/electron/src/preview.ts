@@ -4,9 +4,12 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   ipcMain,
+  Menu,
   screen,
   session,
+  shell,
   webContents,
   type IpcMainInvokeEvent,
   type WebContents,
@@ -22,6 +25,7 @@ import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followHost } from '#src/web-hold.ts';
 import { WebTabs } from '#src/web-tabs.ts';
 import { saveInto } from '#src/web-download.ts';
+import { ChromeFollower, type Item } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 
 const PARTITION = 'persist:preview';
@@ -102,6 +106,16 @@ async function setSize({
   return { ok: true };
 }
 
+/** The page's menu, over the window that holds it. */
+function popup(page: { hostWebContents: WebContents | null }, items: Item[]): void {
+  const template = items.map((i) =>
+    i === 'separator' ? { type: 'separator' as const } : { label: i.label, enabled: i.enabled ?? true, click: i.run },
+  );
+  const host = page.hostWebContents;
+  const window = host ? BrowserWindow.fromWebContents(host) : null;
+  Menu.buildFromTemplate(template).popup(window ? { window } : {});
+}
+
 /** A web tab's page as drawn now, for the person to mark: the page is named by its id, and must be one this window holds. */
 export async function capturePage(
   e: IpcMainInvokeEvent,
@@ -126,6 +140,16 @@ export function handlePreview(origin: string, client: DaemonClient): void {
   let window: WebContents | null = null; // the app window that serves web tabs, which the daemon's notices go on to
   const forward = (n: ShellWebTabNotice) => void (window && !window.isDestroyed() && window.send(CHANNELS.webTabNotice, n));
   const sizes = new TabSizes();
+  const endpoints = new PageEndpoints({ sized: (page, size) => sized(page as WebContents, size) });
+  const chrome = new ChromeFollower({
+    acting: (p) => endpoints.acting(p) || tabs.watchInput(p),
+    elsewhere: (tab) => tabs.elsewhere(tab),
+    openTab: (tab, url) => forward({ kind: 'webtab_open_link', tab, url }),
+    popup: (page, items) => popup(page as WebContents, items),
+    openExternal: (url) => void shell.openExternal(url).catch(() => undefined),
+    copyText: (text) => clipboard.writeText(text),
+    mac: process.platform === 'darwin',
+  });
   const sized = async (page: WebContents, size: Size | null) => {
     const tab = sizes.tabOf(page);
     if (!tab) throw new Error('the page is not a tab now');
@@ -134,10 +158,13 @@ export function handlePreview(origin: string, client: DaemonClient): void {
   };
   const tabs = new WebTabs(origin, {
     page: (id) => webContents.fromId(id),
-    endpoints: new PageEndpoints({ sized: (page, size) => sized(page as WebContents, size) }),
+    endpoints,
     call: (method, params) => client.call(method, params),
     forward,
-    shown: (tab, page) => void sizes.show(tab, page as WebContents | null),
+    shown: (tab, page) => {
+      void sizes.show(tab, page as WebContents | null);
+      chrome.shown(tab, page as WebContents | null);
+    },
     scale: (page) => {
       const host = page.hostWebContents as WebContents | null;
       const win = host && BrowserWindow.fromWebContents(host);

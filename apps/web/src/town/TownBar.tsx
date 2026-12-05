@@ -33,12 +33,7 @@ export function TownBar({ children }: { children: ReactNode }) {
         style={{ height: CONTROLS_STRIP, paddingLeft: 'calc(16px + var(--lights-w, 0px))' }}
       >
         <span className="app-no-drag flex items-center gap-0.5">
-          <IconButton
-            label="Back"
-            disabled={!back}
-            className="disabled:pointer-events-none disabled:opacity-40"
-            onClick={() => history.back()}
-          >
+          <IconButton label="Back" disabled={!back} onClick={() => history.back()}>
             <ChevronLeft size={16} />
           </IconButton>
           <IconButton label="Forward" onClick={() => history.forward()}>

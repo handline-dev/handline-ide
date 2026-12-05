@@ -89,6 +89,17 @@ export class WebTabs {
     for (const tab of driven) void this.rotate(tab); // the agent's endpoint ends with the daemon's word that it has the tab
   }
 
+  /** Whether the tab's input comes from elsewhere: an agent drives it and the person here has not taken it with a press here (a
+   * watch's take is a person on another device). */
+  elsewhere(tab: string): boolean {
+    return this.users.has(tab) && !this.mine.has(tab);
+  }
+
+  /** Whether the input event the page fires now is a watch's. */
+  watchInput(page: { id: number }): boolean {
+    return this.watches.remote(page);
+  }
+
   /** The person pressed or typed somewhere in the app other than `page` (null: the app window itself): every tab their own press
    * holds elsewhere goes back to its agent, its typed password fields emptied by the daemon. A refusal is told to the window, and the
    * hold stays until the next press outside. A watch's hold is the watch's to end. */

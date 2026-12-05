@@ -5,8 +5,6 @@ import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 
-const OFF = 'disabled:pointer-events-none disabled:opacity-40';
-
 export function CityControls({
   level,
   onStep,
@@ -28,10 +26,10 @@ export function CityControls({
         {whole ? 'Follow me' : 'Whole town'}
       </Button>
       <span className="mx-0.5 h-4 w-px bg-border" />
-      <IconButton label="Zoom out" className={OFF} disabled={whole} onClick={() => onStep(-1)}>
+      <IconButton label="Zoom out" disabled={whole} onClick={() => onStep(-1)}>
         <Minus size={16} />
       </IconButton>
-      <IconButton label="Zoom in" className={OFF} disabled={level === 1} onClick={() => onStep(1)}>
+      <IconButton label="Zoom in" disabled={level === 1} onClick={() => onStep(1)}>
         <Plus size={16} />
       </IconButton>
     </div>

@@ -411,3 +411,21 @@ body[data-layer='still'] .layer-drag {
 .hljs-attribute {
   color: var(--code-type);
 }
+
+/* A web tab's page loading: a short bar sliding along under its address bar. */
+@keyframes page-loading {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
+}
+.page-loading {
+  animation: page-loading 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-loading {
+    animation: none;
+  }
+}

@@ -30,6 +30,7 @@ function setup() {
   (page as unknown as { executeJavaScript: (c: string) => Promise<void> }).executeJavaScript = async (c) => void scripts.push(c);
   const pictured = { on: 0, off: 0 };
   const inputs: unknown[] = [];
+  const byWatch: boolean[] = []; // whether each input the page fires is told apart as a watch's
   Object.assign(page, {
     beginFrameSubscription: () => void pictured.on++,
     endFrameSubscription: () => void pictured.off++,
@@ -41,6 +42,7 @@ function setup() {
     }),
     sendInputEvent: (e: { type: string }) => {
       inputs.push(e);
+      byWatch.push(tabs.watchInput(page));
       emit(e.type.startsWith('key') ? 'before-input-event' : 'before-mouse-event', e);
     },
     insertText: async (text: string) => void inputs.push({ text }),
@@ -71,6 +73,7 @@ function setup() {
     scripts,
     pictured,
     inputs,
+    byWatch,
     told,
     listeners: () => [...on.values()].reduce((n, x) => n + x.size, 0),
   };
@@ -152,8 +155,10 @@ test("the person's press or key on a driven page holds the agent once until they
   t.emit('before-input-event', { type: 'keyDown' });
   assert.equal(held(), 0, 'no agent drives it');
   assert.equal(t.scripts.length, 1, 'a key of the person marks the field it lands in, driven or not');
+  assert.equal(t.tabs.elsewhere('w1'), false, 'no agent drives it: its menu is the person here');
   t.tabs.notice({ kind: 'webtab_user', tab: 'w1', agent: 'gp.ann' });
   await tick();
+  assert.equal(t.tabs.elsewhere('w1'), true, 'an agent drives it');
   t.agentActs.on = true;
   t.emit('before-mouse-event', { type: 'mouseDown' });
   t.emit('before-input-event', { type: 'keyDown' });
@@ -166,6 +171,7 @@ test("the person's press or key on a driven page holds the agent once until they
   t.emit('before-mouse-event', { type: 'mouseDown' });
   await tick();
   assert.equal(held(), 1, 'told once while held');
+  assert.equal(t.tabs.elsewhere('w1'), false, 'the person here took it');
   assert.ok(t.forwarded.includes('webtab_held'), 'the window is told');
   assert.deepEqual(t.served.slice(servedBefore), ['drop', 'serve'], 'the page is served anew: the agent connection ends');
   const given = () => t.calls.filter(([m]) => m === 'webtab.continue').length;
@@ -175,6 +181,7 @@ test("the person's press or key on a driven page holds the agent once until they
   await tick();
   assert.equal(given(), 1, 'a press in the app window gives the page back');
   assert.deepEqual(t.forwarded.slice(-1), ['webtab_resumed']);
+  assert.equal(t.tabs.elsewhere('w1'), true, 'given back to the agent');
   t.tabs.outside(null);
   await tick();
   assert.equal(given(), 1, 'nothing is held now');
@@ -274,6 +281,7 @@ test("a watched tab is pictured until the watch ends; a watch's take pauses it a
   t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: 'Ron' });
   await tick();
   assert.equal(t.served.length, n + 2, 'once');
+  assert.equal(t.tabs.elsewhere('w1'), true, 'a watch holds it: a right-click here opens no menu');
   t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'mouse', action: 'down', x: 5.4, y: 6, button: 'left', clicks: 1 } });
   t.tabs.notice({ kind: 'webtab_input', tab: 'w1', event: { kind: 'text', text: 'pw' } });
   t.tabs.notice({ kind: 'webtab_holder', tab: 'w1', name: null });
@@ -285,6 +293,8 @@ test("a watched tab is pictured until the watch ends; a watch's take pauses it a
     { text: 'pw' },
   ]);
   assert.equal(t.calls.filter(([m]) => m === 'webtab.held').length, 0, 'the watch holder is held already');
+  assert.ok(t.byWatch.length > 0 && t.byWatch.every(Boolean), "a watch's input is told apart, so the page's menu and keys skip it");
+  assert.equal(t.tabs.watchInput({ id: 3 }), false, 'and only while it is sent');
   assert.equal(t.scripts.length, 2, 'the pasted text and the key mark the password field they land in');
   assert.ok(!t.forwarded.includes('webtab_watch') && !t.forwarded.includes('webtab_input'), 'the window is not told');
   assert.equal(t.forwarded.filter((k) => k === 'webtab_holder').length, 3, 'who holds it is shown in the window');

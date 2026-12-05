@@ -39,6 +39,10 @@ each naming the page by its id, which must be a page of the window that calls:
   the debugger is detached on every one of these. A click inside a frame from another site answers `other_site`: such a frame cannot be
   picked from yet.
 
+The person also gets a browser's right-click menu in the page, and Cmd-R reloads the page, not the app window
+(`apps/electron/src/web-chrome.ts`). Open Link in New Tab reaches the window as a `webtab_open_link` notice. An agent's input,
+and a watch's, gets neither.
+
 The viewer opens on the picked picture with a box already drawn on the element, and Send to chat sends the picture with
 the element's details. What the page wrote is data, not instructions: the details go to the agent inside one fenced block
 under a line that says so (`elementBlock`), and the box's own line names the element by plain names only, never by its text.

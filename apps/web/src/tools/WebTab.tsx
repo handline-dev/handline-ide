@@ -1,9 +1,9 @@
-import { ArrowLeft, ArrowRight, Camera, ExternalLink, RotateCw, SquareDashedMousePointer } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, ExternalLink, RotateCw, SquareDashedMousePointer, X } from 'lucide-react';
 import { LAST_CHAT, toChat } from '#src/chat/toChat.ts';
-import { chatOf } from '#src/layout/kinds.tsx';
+import { chatOf, webOf } from '#src/layout/kinds.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
-import { useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { read, usePersisted } from '#src/persist/kv.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { useNameOf } from '@handline/app-data';
@@ -16,24 +16,18 @@ import { Input } from '#src/ui/Field.tsx';
 import { WebMore } from '#src/tools/WebMore.tsx';
 import { useWebSize, webSizes } from '#src/tools/webSizes.ts';
 import { useWebTitles } from '#src/tools/webTitles.ts';
+import { addressOf } from '#src/tools/webAddress.ts';
+import { WebFailed } from '#src/tools/WebFailed.tsx';
+import { WebFind } from '#src/tools/WebFind.tsx';
+import { linkOpens } from '#src/tools/webLinks.ts';
+import { primaryMod } from '#src/ui/keys.ts';
 
-const SEARCH = 'https://www.google.com/search?q=';
-
-/** Where Enter in the address bar goes: an address (`localhost:5173`, `example.com/a`, a full URL) as typed, anything else a search. */
-export function addressOf(typed: string): string | null {
-  const t = typed.trim();
-  if (!t) return null;
-  if (/^https?:\/\//i.test(t)) return t;
-  if (!/\s/.test(t)) {
-    try {
-      const host = new URL(`http://${t}`).hostname;
-      if (host === 'localhost' || host.includes('.') || host.startsWith('[')) return `http://${t}`;
-    } catch {
-      /* not an address */
-    }
-  }
-  return SEARCH + encodeURIComponent(t);
-}
+/** The bar's keys, by letter or, where the key types no Latin letter (Cyrillic, say), by its place. */
+const barKey = (e: KeyboardEvent) => {
+  const k = e.key.toLowerCase();
+  const place = /^[a-z]$/.test(k) ? '' : e.code;
+  return k === 'f' || place === 'KeyF' ? 'find' : k === 'l' || place === 'KeyL' ? 'address' : null;
+};
 
 /** A web page beside the chat, its address kept per tab: a <webview> in the shell (every site shows), an iframe in a browser. */
 export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: string | null; start?: string }) {
@@ -46,7 +40,9 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   const needAgent = (go: () => void) => () => (agent ? go() : toast('Open an agent first', { tone: 'warning' }));
   const [url, setUrl] = usePersisted(`tab/${tab}/url`, start);
   // The address bar follows the page where it moves (a click in it, an agent's open), as a browser's does.
-  const at = useWebTitles()[tab]?.url;
+  const live = useWebTitles()[tab];
+  const at = live?.url;
+  const failed = live?.failed;
   const [typed, setTyped] = useState(at ?? url);
   const [seen, setSeen] = useState(at);
   if (at !== seen) {
@@ -56,6 +52,15 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   const size = useWebSize(tab);
   const page = webPage(tab);
   const canShoot = !!shell()?.capturePreview;
+  // A webview says where its history goes and finds in its page; an iframe's are out of reach, so its buttons stay on.
+  const webview = !!shell()?.webview;
+  // 0 while the find bar is shut; each ask for it counts up, which brings the focus back to it.
+  const [finding, setFinding] = useState(0);
+  const addressRef = useRef<HTMLInputElement>(null);
+  const toAddress = () => {
+    addressRef.current?.focus();
+    addressRef.current?.select();
+  };
   const canPick = !!shell()?.pickElement;
   // eslint-disable-next-line no-restricted-syntax -- sending a marked picture brings the chat up; no link is clicked
   const openTab = useOpenTab();
@@ -69,6 +74,19 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     setTyped(a);
   };
   const nav = (go: 'back' | 'forward' | 'reload') => (go === 'reload' ? page.reload() : page.go(go));
+  // Open Link in New Tab, picked in the page's menu, which the shell hands on.
+  useEffect(() => linkOpens.on(tab, (u) => openTab(webOf(u), 'here')), [tab, openTab]);
+  // Cmd-F and Cmd-L while the focus is in the tab's bar.
+  const keys = (e: KeyboardEvent) => {
+    // Not a key from the picture viewer, which React hands up through its portal.
+    if (!primaryMod(e) || e.altKey || e.shiftKey || !e.currentTarget.contains(e.target as Node)) return;
+    const k = barKey(e);
+    if (k === 'find' && url && webview) setFinding((n) => n + 1);
+    else if (k === 'address') toAddress();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   const openAddress = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     const a = addressOf(typed);
@@ -88,19 +106,26 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     setTimeout(() => toChat(agent, out, send));
   };
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <form className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2" onSubmit={openAddress}>
-        <IconButton label="Back" onClick={() => nav('back')} disabled={!url}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={keys}>
+      <form className="relative flex h-9 shrink-0 items-center gap-1 border-b border-border px-2" onSubmit={openAddress}>
+        <IconButton label="Back" onClick={() => nav('back')} disabled={webview ? !live?.back : !url}>
           <ArrowLeft size={14} />
         </IconButton>
-        <IconButton label="Forward" onClick={() => nav('forward')} disabled={!url}>
+        <IconButton label="Forward" onClick={() => nav('forward')} disabled={webview ? !live?.forward : !url}>
           <ArrowRight size={14} />
         </IconButton>
-        <IconButton label="Reload" onClick={() => nav('reload')} disabled={!url}>
-          <RotateCw size={14} />
-        </IconButton>
+        {live?.loading ? (
+          <IconButton label="Stop" onClick={() => page.stop()}>
+            <X size={14} />
+          </IconButton>
+        ) : (
+          <IconButton label="Reload" onClick={() => nav('reload')} disabled={!url}>
+            <RotateCw size={14} />
+          </IconButton>
+        )}
         {agent && <ServerPicker agent={agent} current={url} onPick={open} />}
         <Input
+          ref={addressRef}
           autoFocus={!url}
           className="h-7 flex-1"
           placeholder="localhost:5173 or an address"
@@ -136,8 +161,20 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
             <ExternalLink size={14} />
           </a>
         )}
+        {live?.loading && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
+            <div className="page-loading h-full w-1/4 bg-accent" />
+          </div>
+        )}
       </form>
-      {url ? <WebSlot tab={tab} url={url} /> : <p className="m-auto text-sm text-muted">Type an address to open a page.</p>}
+      {finding > 0 && url && <WebFind tab={tab} asked={finding} onClose={() => setFinding(0)} />}
+      {url ? (
+        <WebSlot tab={tab} url={url}>
+          {failed && <WebFailed failed={failed} loading={!!live?.loading} onLoad={(u) => page.load(u)} />}
+        </WebSlot>
+      ) : (
+        <p className="m-auto text-sm text-muted">Type an address to open a page.</p>
+      )}
       {shot && agent && (
         <ImageViewer
           pictures={[{ url: shot.url, name: 'page.png' }]}

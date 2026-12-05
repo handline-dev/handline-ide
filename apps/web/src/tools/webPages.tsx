@@ -1,13 +1,15 @@
 // A web tab's page lives in one layer over the app, not in its tab, so moving the tab does not reload it: it follows its tab's slot
 // box each frame, hides while no slot shows it, and goes once no layout has the tab (sweepTabState). An agent's tab opens at once.
 import { listeners } from '#src/persist/store.ts';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { WebDrive } from '#src/tools/WebDrive.tsx';
 import { guardFocus, hiding, keptClosing, webAgents } from '#src/tools/webAgents.ts';
 import { newId } from '#src/layout/tree.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
+import { followLive } from '#src/tools/webLive.ts';
+import { linkOpens } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 /** What the app calls on a <webview> (Electron's element). */
@@ -15,6 +17,9 @@ type Webview = HTMLElement & {
   goBack(): void;
   goForward(): void;
   reload(): void;
+  stop(): void;
+  findInPage(text: string, o: { forward: boolean; findNext: boolean }): number;
+  stopFindInPage(action: 'clearSelection'): void;
   loadURL(url: string): Promise<void>;
   getURL(): string;
   getWebContentsId(): number;
@@ -71,6 +76,28 @@ export function webPage(tab: string) {
         changed();
       }
     },
+    /** Stops the page loading. */
+    stop() {
+      if (WEBVIEW) (el() as Webview | null)?.stop();
+    },
+    /** Finds `text` in the page: a fresh search from where it is, else the next or previous match; its count comes to onFound.
+     * Electron's findNext is true for a fresh search, not for the next match. */
+    find(text: string, o: { forward: boolean; fresh: boolean }) {
+      if (WEBVIEW && text) (el() as Webview | null)?.findInPage(text, { forward: o.forward, findNext: o.fresh });
+    },
+    stopFind() {
+      if (WEBVIEW) (el() as Webview | null)?.stopFindInPage('clearSelection');
+    },
+    /** Calls back with the active match and the count, as each find goes; the answer stops it. */
+    onFound(cb: (active: number, count: number) => void): () => void {
+      const w = el();
+      const on = (e: Event) => {
+        const r = (e as Event & { result: { activeMatchOrdinal: number; matches: number } }).result;
+        cb(r.activeMatchOrdinal, r.matches);
+      };
+      w?.addEventListener('found-in-page', on);
+      return () => w?.removeEventListener('found-in-page', on);
+    },
     /** Where the page is now, which moves as the person clicks in it; null for an iframe or a webview not loaded yet. */
     at(): string | null {
       try {
@@ -98,7 +125,7 @@ export function webPage(tab: string) {
 }
 
 /** Where the tab's page shows: an empty box its page is laid over. */
-export function WebSlot({ tab, url }: { tab: string; url: string }) {
+export function WebSlot({ tab, url, children }: { tab: string; url: string; children?: ReactNode }) {
   useEffect(() => {
     const p = pages.get(tab);
     if (p?.asked !== url) {
@@ -116,7 +143,12 @@ export function WebSlot({ tab, url }: { tab: string; url: string }) {
         (slots.get(tab) ?? []).filter((b) => b !== box),
       );
   };
-  return <div ref={ref} className="min-h-0 flex-1 bg-bg" />;
+  // What it holds shows only where its page is hidden (a load that failed).
+  return (
+    <div ref={ref} className="min-h-0 flex-1 bg-bg">
+      {children}
+    </div>
+  );
 }
 
 /** The box a page is drawn in: its slot, or a set size centred in it, cut to the slot where it is larger. */
@@ -141,11 +173,14 @@ function place() {
       ?.filter((b) => b.isConnected)
       .at(-1);
     const r = slot?.getBoundingClientRect();
+    // A page whose load failed is hidden, so its slot shows why in place of the webview's blank page.
+    const failed = !!webTitles.peek(tab)?.failed;
     const shown = !!r && r.width > 0 && r.height > 0;
+    const seen = shown && !failed;
     const s = webAgents.get();
     const driven = !!s.tabs[tab]?.agent || s.kept.some((k) => k.tab === tab);
     const size = webSizes.get(tab);
-    const key = shown ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height}` : `off,${driven}`;
+    const key = shown ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height},${failed}` : `off,${driven}`;
     if (last.get(tab) === key) continue;
     last.set(tab, key);
     // A page never laid over a slot has the webview's default box, too small to use: it gets the agent's size or UNLAID.
@@ -153,11 +188,11 @@ function place() {
     const b = shown ? sized(r, size) : unlaid ? { left: 0, top: 0, ...(size ?? UNLAID) } : null;
     const box = b ? { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` } : {};
     const edge = { outline: size && shown ? '1px solid var(--color-border)' : '' };
-    Object.assign(el.style, { ...hiding({ shown, driven }), pointerEvents: shown && !dragging ? 'auto' : 'none', ...box, ...edge });
+    Object.assign(el.style, { ...hiding({ shown: seen, driven }), pointerEvents: seen && !dragging ? 'auto' : 'none', ...box, ...edge });
     if (shown && WEBVIEW) webSizes.pane(tab, r.width, r.height);
     else if (b && WEBVIEW) webSizes.pane(tab, b.width, b.height);
     const m = marks.get(tab);
-    if (m) Object.assign(m.style, { display: shown ? 'block' : 'none', ...box });
+    if (m) Object.assign(m.style, { display: seen ? 'block' : 'none', ...box });
   }
 }
 
@@ -259,6 +294,10 @@ function Laid({ page: { tab, url, reload } }: { page: Page }) {
     return () => void (els.get(tab) === el && els.delete(tab) && last.delete(tab));
   };
   useEffect(() => (WEBVIEW ? tellShell(tab) : undefined), [tab]);
+  useEffect(() => {
+    const el = WEBVIEW ? els.get(tab) : undefined;
+    return el ? followLive(tab, el) : undefined;
+  }, [tab]);
   const markRef = (m: HTMLDivElement | null) => {
     if (!m) return;
     marks.set(tab, m);
@@ -314,6 +353,7 @@ function serveAgents() {
     else if (n.kind === 'webtab_download')
       toast(n.ok ? `Downloaded ${n.name}` : `Download failed: ${n.name}`, n.ok ? {} : { tone: 'warning' });
     else if (n.kind === 'webtab_resume_failed') toast(n.message || 'Could not give the page back', { tone: 'warning' });
+    else if (n.kind === 'webtab_open_link') linkOpens.emit(n);
     else webAgents.apply(n);
   });
   void sh.webTabsReady().catch(() => undefined);
