@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -210,13 +211,14 @@ func TestTheLoopEndsForARestartWhenDevModeFindsAChangedExecutableThatStarts(t *t
 	p, _, _, _ := wired(t)
 	exe := filepath.Join(t.TempDir(), "handlined")
 	os.WriteFile(exe, []byte("old"), 0o755)
-	clock := time.Unix(1_800_000_000, 0)
+	var clock atomic.Int64 // the usage read beside the loop reads it too
+	clock.Store(1_800_000_000)
 	cfg := cfgOf(p)
-	cfg.Now = func() time.Time { return clock }
+	cfg.Now = func() time.Time { return time.Unix(clock.Load(), 0) }
 	tk := p.Tick(cfg, TickConfig{Stop: make(chan struct{})})
 	tk.dev.Exe, tk.dev.Check = exe, func(string) error { return nil }
 	tk.dev.Baseline()
-	tk.Loop.Sleep = func(time.Duration) bool { clock = clock.Add(31 * time.Second); return true }
+	tk.Loop.Sleep = func(time.Duration) bool { clock.Add(31); return true }
 	os.WriteFile(paths.ConfigFile(p.home), []byte("dev_mode: true\n"), 0o644)
 	os.WriteFile(exe, []byte("a new build"), 0o755) // another size: a changed executable
 	select {

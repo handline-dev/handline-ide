@@ -122,7 +122,8 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		cancel()
 	}()
 	poller := newPoller(ctx, cfg, uenv, q)
-	pollUsage := func(db.Q) error { poller.Tick(ctx); return nil }
+	p.polls = append(p.polls, poller)
+	pollUsage := func(db.Q) error { poller.Start(ctx); return nil }
 	t := &tick.Tick{Q: q, Log: logLine, Now: now,
 		Host:      tickHost{p: p, terminals: tc.Terminals},
 		Usage:     tu,
