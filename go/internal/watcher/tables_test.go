@@ -211,7 +211,7 @@ func TestEachDetectorTouchesOnlyTheTablesItNames(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is not Tabled", x.det.Name())
 		}
-		for _, tb := range touchedBy(t, x.det, x.db).tables {
+		for _, tb := range countedTables(t, x.db, touchedBy(t, x.det, x.db).queries) {
 			if !slices.Contains(named.Tables(), tb) {
 				t.Errorf("%s reads %s and does not name it (names %v)", x.det.Name(), tb, named.Tables())
 			}
@@ -294,5 +294,104 @@ func mutateWatched(t *testing.T, d *sql.DB) {
 		if _, err := d.Exec(q); err != nil {
 			t.Fatalf("%v: %s", err, q)
 		}
+	}
+}
+
+func TestTheTokenLogsOffsetsLeaveMetasCountAlone(t *testing.T) {
+	d, _ := rig(t)
+	count := func() (n int64) {
+		if err := d.QueryRow("SELECT n FROM table_changes WHERE name = 'meta'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count()
+	if _, err := d.Exec("INSERT INTO meta(name, value, updated) VALUES('tokenoffsets:a', '{}', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec("UPDATE meta SET value = '{\"x\":1}' WHERE name = 'tokenoffsets:a'"); err != nil {
+		t.Fatal(err)
+	}
+	if count() != before {
+		t.Fatal("an offset moved meta's count")
+	}
+	if _, err := d.Exec("INSERT INTO meta(name, value, updated) VALUES('run:x', '{}', 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if count() != before+1 {
+		t.Fatal("a run did not move meta's count")
+	}
+}
+
+// onePass is one of Chat's passes alone, as a detector.
+type onePass struct {
+	c *Chat
+	i int
+}
+
+func (o onePass) Name() string                    { return fmt.Sprintf("chat pass %d", o.i) }
+func (o onePass) Scan(q *sql.DB, emit Emit) error { return o.c.passes()[o.i].run(q, emit) }
+func (o onePass) Tables() []string                { return o.c.passes()[o.i].tables }
+
+// A pass that reads a table it does not name would not run when only that table changes.
+func TestEachChatPassTouchesOnlyTheTablesItNames(t *testing.T) {
+	for i, p := range (&Chat{}).passes() {
+		if p.tables == nil {
+			continue // runs on any of Chat's
+		}
+		all := detectorsOver(t)
+		x := all[len(all)-1]
+		c := x.det.(*Chat)
+		for _, tb := range countedTables(t, x.db, touchedBy(t, onePass{c, i}, x.db).queries) {
+			if !slices.Contains(p.tables, tb) {
+				t.Errorf("chat pass %d reads %s and does not name it (names %v)", i, tb, p.tables)
+			}
+		}
+	}
+}
+
+// countedTables is the tables the statements read whose changes are counted: a detector's own stream cursor moves no count.
+func countedTables(t *testing.T, d *sql.DB, qs []recorded) []string {
+	t.Helper()
+	seen := map[string]bool{}
+	for _, q := range qs {
+		if strings.Contains(fmt.Sprint(q.args...), "stream:") {
+			continue
+		}
+		for _, tb := range tablesOf(t, d, q) {
+			if tb != "table_changes" && tb != "sqlite_sequence" {
+				seen[tb] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for tb := range seen {
+		out = append(out, tb)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Once Chat has looked, a move of one table runs only the passes that read it.
+func TestAMoveOfOneTableRunsOnlyTheChatPassesThatReadIt(t *testing.T) {
+	all := detectorsOver(t)
+	x := all[len(all)-1]
+	emit := func(stream.Entry) (*stream.Event, error) { return nil, nil }
+	if err := x.det.Scan(x.db, emit); err != nil {
+		t.Fatal(err)
+	}
+	recorder.Lock()
+	recorder.on, recorder.queries = true, nil
+	recorder.Unlock()
+	err := x.det.(Passes).ScanMoved(x.db, emit, func(table string) bool { return table == "agent_view" })
+	recorder.Lock()
+	recorder.on = false
+	qs := recorder.queries
+	recorder.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countedTables(t, x.db, qs); !slices.Equal(got, []string{"agent_view"}) {
+		t.Fatalf("a move of agent_view read %v", got)
 	}
 }
