@@ -25,10 +25,14 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 		b, _ := json.Marshal(v)
 		return string(b)
 	}
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at, icon, tint) VALUES(6, 'lab', '', 0, 'rocket', 0)")
 	ws := got(func() (any, error) { return e.workspacesList(nil, nil) })
 	// next_lead: the oldest agent there but the lead, who leads it once the lead is retired
-	if want := `{"key":"w5","lead":"a7","next_lead":"a9","name":"shop","folder":"/p","added_folders":["/q"],` +
-		`"folders":[{"path":"/p","name":"p","git":false,"default":true},{"path":"/q","name":"q","git":false,"default":false}],"session_mode":"terminal"}`; !sameJSON(ws, `{"workspaces":[`+want+`]}`) {
+	want := `{"key":"w5","lead":"a7","next_lead":"a9","name":"shop","folder":"/p","added_folders":["/q"],` +
+		`"folders":[{"path":"/p","name":"p","git":false,"default":true},{"path":"/q","name":"q","git":false,"default":false}],"session_mode":"terminal"}`
+	// icon and tint only while set, a tint of 0 included
+	lab := `{"key":"w6","lead":null,"next_lead":null,"name":"lab","folder":"","added_folders":[],"folders":[],"session_mode":"terminal","icon":"rocket","tint":0}`
+	if !sameJSON(ws, `{"workspaces":[`+want+`,`+lab+`]}`) {
 		t.Errorf("workspaces.list %s", ws)
 	}
 	people := got(func() (any, error) { return e.peopleList(nil, nil) })

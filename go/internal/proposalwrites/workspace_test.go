@@ -1,6 +1,8 @@
 package proposalwrites
 
 import (
+	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -302,5 +304,39 @@ func TestWorkspaceSetSetsItsSessionMode(t *testing.T) {
 	}
 	if m := r.call("workspace.set", `{"workspace":"bob","session_mode":"tty","request_id":"m2"}`); m["error"] == nil || mode() != "terminal" {
 		t.Fatalf("%v %q", m, mode())
+	}
+}
+
+// workspace.set sets the icon and tint a workspace is drawn with and clears them; workspaces.list gives them only while set.
+func TestWorkspaceSetSetsAndClearsItsIcon(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bobWithKid(t, r)
+	look := func() (icon string, tint sql.NullInt64) {
+		if err := r.db.QueryRow("SELECT icon, tint FROM workspaces WHERE name = 'bob'").Scan(&icon, &tint); err != nil {
+			t.Fatal(err)
+		}
+		return icon, tint
+	}
+	if m := r.call("workspace.set", `{"workspace":"bob","icon":"rocket","tint":3,"request_id":"i1"}`); m["result"] == nil {
+		t.Fatalf("%v", m)
+	}
+	if icon, tint := look(); icon != "rocket" || tint != (sql.NullInt64{Int64: 3, Valid: true}) {
+		t.Fatalf("set: %q %v", icon, tint)
+	}
+	if m := r.call("workspace.set", `{"workspace":"bob","icon":"rocket","tint":3,"request_id":"i3"}`); fmt.Sprint(m["result"]) != "map[accepted:true said:]" {
+		t.Fatalf("the same look is no change: %v", m)
+	}
+	for _, bad := range []string{`"icon":"Rocket"`, `"icon":"a b"`, `"icon":7`, `"tint":6`, `"tint":-2`, `"tint":1.5`, `"tint":"2"`} {
+		field := strings.Split(strings.Trim(bad, `"`), `"`)[0]
+		if m := r.call("workspace.set", `{"workspace":"bob",`+bad+`,"request_id":"b"}`); !strings.Contains(fmt.Sprint(m["error"]), "field:"+field) {
+			t.Fatalf("%s: %v", bad, m)
+		}
+	}
+	if m := r.call("workspace.set", `{"workspace":"bob","icon":"","tint":-1,"request_id":"i2"}`); m["result"] == nil {
+		t.Fatalf("%v", m)
+	}
+	if icon, tint := look(); icon != "" || tint.Valid {
+		t.Fatalf("cleared: %q %v", icon, tint)
 	}
 }

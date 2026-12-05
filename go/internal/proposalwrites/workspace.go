@@ -1,6 +1,7 @@
 package proposalwrites
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -57,7 +58,7 @@ func (e *Env) workspaceOf(params map[string]any) (workspaceAt, error) {
 	return w, rows.Err()
 }
 
-// workspaceSet is workspace.set: a workspace's name, and a folder added to it or taken from it. Its agents keep their keys, folders and
+// workspaceSet is workspace.set: a workspace's name, a folder added to it or taken from it, how its sessions run, and its icon and tint. Its agents keep their keys, folders and
 // sessions; a folder one of them works in is not taken.
 func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
 	w, err := e.workspaceOf(params)
@@ -78,8 +79,20 @@ func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		*f.v = s
 	}
-	if name == "" && add == "" && remove == "" && mode == "" {
-		return nil, rpc.BadRequestError("name, add_folder, remove_folder or session_mode says what changes", "name", rpc.InvalidParams)
+	icon, setIcon := params["icon"].(string)
+	if params["icon"] != nil && (!setIcon || icon != "" && !team.WorkspaceIcon.MatchString(icon)) {
+		return nil, rpc.BadRequestError("icon is lowercase letters, digits and -, up to 32, or \"\"", "icon", rpc.InvalidParams)
+	}
+	tint, setTint := -1, params["tint"] != nil
+	if setTint {
+		n, ok := rpc.AsInt(params["tint"])
+		if !ok || n < -1 || n >= team.WorkspaceTints {
+			return nil, rpc.BadRequestError(fmt.Sprintf("tint is a whole number from -1 to %d", team.WorkspaceTints-1), "tint", rpc.InvalidParams)
+		}
+		tint = int(n)
+	}
+	if name == "" && add == "" && remove == "" && mode == "" && !setIcon && !setTint {
+		return nil, rpc.BadRequestError("name, add_folder, remove_folder, session_mode, icon or tint says what changes", "name", rpc.InvalidParams)
 	}
 	if mode != "" && !slices.Contains(team.SessionModes, mode) {
 		return nil, rpc.BadRequestError("session_mode is one of "+strings.Join(team.SessionModes, ", "), "session_mode", rpc.InvalidParams)
@@ -127,6 +140,22 @@ func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
 				}
 				if changed {
 					said = append(said, "its sessions run in "+mode+" mode unless an agent says")
+				}
+			}
+			if setIcon {
+				if changed, err := r.SetWorkspaceIcon(w.key, icon); err != nil {
+					return err
+				} else if changed {
+					said = append(said, "it is drawn with "+cmp.Or(icon, "its letter"))
+				}
+			}
+			if setTint {
+				if changed, err := r.SetWorkspaceTint(w.key, tint); err != nil {
+					return err
+				} else if changed && tint < 0 {
+					said = append(said, "its tint is picked from its key")
+				} else if changed {
+					said = append(said, fmt.Sprintf("its tint is %d", tint))
 				}
 			}
 			return nil
