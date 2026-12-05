@@ -19,8 +19,38 @@ const Key = db.PauseKey
 // Prefix starts every reason Why gives. It starts with loadgate.HeldPrefix, so a caller that tells a hold from a failure sees one.
 const Prefix = loadgate.HeldPrefix + "new work is paused"
 
-// IsPaused is whether why is a reason Why gave.
+// IsPaused is whether why is the pause's reason (Text).
 func IsPaused(why string) bool { return strings.HasPrefix(why, Prefix) }
+
+// NoDeviceOn is the reason every start waits while each machine of the cluster is switched Off.
+const NoDeviceOn = loadgate.HeldPrefix + "every device is Off. It starts when a device is switched On."
+
+// NowhereOn starts the reason an agent waits while no machine that is On can take its session.
+const NowhereOn = loadgate.HeldPrefix + "no device that is On can take it"
+
+// HoldsAll is whether why holds even a person's message and a force start: nothing could run it.
+func HoldsAll(why string) bool {
+	return strings.HasPrefix(why, NoDeviceOn) || strings.HasPrefix(why, NowhereOn)
+}
+
+// Why starts are held everywhere (StartsHeld): the hold (daemon.pause), or no device On.
+const (
+	HeldByHold     = "hold"
+	HeldNoDeviceOn = "no_device_on"
+)
+
+// StartsHeld is why no new work starts anywhere at now, and its reason; "" for both when work can start. A read that fails holds
+// nothing: the switch must never be what stalls work.
+func StartsHeld(q db.Q, now time.Time) (code, why string) {
+	if why := Why(q, now); why != "" {
+		return HeldByHold, why
+	}
+	var off bool
+	if q.QueryRow("SELECT EXISTS (SELECT 1 FROM nodes) AND NOT EXISTS (SELECT 1 FROM nodes WHERE working = 1)").Scan(&off) == nil && off {
+		return HeldNoDeviceOn, NoDeviceOn
+	}
+	return "", ""
+}
 
 // State is a pause (db.Pause).
 type State = db.Pause

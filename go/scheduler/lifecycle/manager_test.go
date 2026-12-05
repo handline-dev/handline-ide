@@ -144,6 +144,7 @@ type fakeSpawn struct {
 	trusted            []string
 	ok                 bool
 	err                error
+	said               string // what StartIn and SpawnWith say, instead of their own words
 	// gone are worktrees no longer there
 	gone map[string]bool
 }
@@ -158,11 +159,17 @@ func (f *fakeSpawn) Trust(agent, wt string) { f.trusted = append(f.trusted, agen
 func (f *fakeSpawn) StartIn(agent, wt, cmd string) (bool, string, error) {
 	f.startedIn = append(f.startedIn, agent+"@"+wt)
 	f.cmds = append(f.cmds, cmd)
+	if f.said != "" {
+		return f.ok, f.said, f.err
+	}
 	return f.ok, "start-in said", f.err
 }
 func (f *fakeSpawn) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error) {
 	f.spawned = append(f.spawned, agent+"@"+repo)
 	f.cmds = append(f.cmds, "why "+o.Why)
+	if f.said != "" {
+		return f.ok, f.said, f.err
+	}
 	return f.ok, "spawn said\nmore", f.err
 }
 

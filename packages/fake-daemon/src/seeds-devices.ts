@@ -1,5 +1,5 @@
-// Lent machines for Settings › Devices: a Mac on Run with an agent and one it cannot run (its app a release newer than the master's), a server on Pause, a Mac on another build, a Mac
-// offline since a while ago, and another Mac on Off. The master's own Mac stays first, with the seeded phones after.
+// Machines for Settings › Devices: a Mac On with an agent and one it cannot run (its app a release newer than the master's), a server Off, a Mac on another build, a Mac
+// offline since a while ago, and another Mac Off. The master's own Mac stays first, with the seeded phones after.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { holdPlaced } from '#src/heldon.ts';
 
@@ -14,7 +14,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       id: 'd-studio',
       name: 'Studio',
       kind: 'mac',
-      lending: 'run',
+      on: true,
       agents: ['handline.term-build'],
       lent: {
         load: { cores: 12, load1: 4.6, ram_total: 64 * GB, ram_free: 29 * GB, agents_rss: 9 * GB },
@@ -27,19 +27,19 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       id: 'd-build',
       name: 'build-server',
       kind: 'server',
-      lending: 'pause',
+      on: false,
       lent: { load: { cores: 32, load1: 1.2, ram_total: 128 * GB, ram_free: 100 * GB, agents_rss: 0 } },
     });
-    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', lending: 'run', lent: { version: '1a2b3c4' } });
+    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4' } });
     d.admin.lend({
       id: 'd-mini',
       name: 'old-mini',
       kind: 'mac',
-      lending: 'run',
+      on: true,
       connected: false,
       lent: { online: false, last_seen: ago(48) },
     });
-    d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', lending: 'off' });
+    d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
     holdPlaced(d);
   },
 };

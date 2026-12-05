@@ -3,6 +3,7 @@ package compose
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
@@ -78,6 +79,9 @@ func (c controls) ForceStart(agent string) (bool, string, error) {
 	why := c.lc.Gate.Held(agent)
 	if pause.IsPaused(why) {
 		return false, "New work is paused, and a force start does not pass it: resume new work, or send " + addr.Ref(agent) + " a message, which goes.", nil
+	}
+	if pause.HoldsAll(why) {
+		return false, "A force start does not pass this: " + strings.TrimPrefix(why, loadgate.HeldPrefix), nil
 	}
 	row, err := db.GetAgentState(m.Q, agent)
 	if err != nil {

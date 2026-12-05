@@ -150,12 +150,12 @@ export class Clusters {
     return this.run({ id, home, port, joined: j });
   }
 
-  /** Sets this Mac to Run in that cluster, through the shell's connection to its master (a join's Let it run agents on this Mac). */
+  /** Switches this Mac On in that cluster, through the shell's connection to its master (a join's Let it run agents on this Mac). */
   async lend(id: string): Promise<void> {
     const l = this.live.get(id);
     if (!l) throw new Error('this Mac has not joined that cluster');
     if (l.link.state !== 'open') await opened(l);
-    await l.link.call('device.set', { device: l.joined.master.device, lending: 'run', request_id: `join-run-${id}` });
+    await l.link.call('device.set', { device: l.joined.master.device, on: true, request_id: `join-run-${id}` });
   }
 
   /** Leaves a cluster: Off there, so its agents here hand over, then this Mac's device revoked, the engine stopped and its home
@@ -171,7 +171,7 @@ export class Clusters {
       // The revoke ends this very connection, and a call on a lost one waits for a reconnect that never comes: closing it fails the call.
       l.link.onState((s) => s !== 'open' && l.link.close());
       const device = l.joined.master.device;
-      await l.link.call('device.set', { device, lending: 'off', request_id: `leave-off-${id}` }).catch(() => undefined);
+      await l.link.call('device.set', { device, on: false, request_id: `leave-off-${id}` }).catch(() => undefined);
       await l.link.call('device.revoke', { device, request_id: `leave-revoke-${id}` }).catch(() => undefined);
     }
     l.link.close();

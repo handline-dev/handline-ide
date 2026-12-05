@@ -306,7 +306,7 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if n := needs("worker"); n == nil || n.Kind != "start_failed" || n.Title != "Won't start" || n.Text != "Could not start: the repo is no git checkout." || n.Detail != "the repo is no git checkout" {
 		t.Fatalf("starts that failed: a reason the card has no words for is said as it is: %+v", n)
 	}
-	if _, err := d.Exec("INSERT INTO nodes(id, name, joined_at, lending) VALUES('cbe5b4619359618b', 'MacBook Air', 1, 'run')"); err != nil {
+	if _, err := d.Exec("INSERT INTO nodes(id, name, joined_at, working) VALUES('cbe5b4619359618b', 'MacBook Air', 1, 1)"); err != nil {
 		t.Fatal(err)
 	}
 	for why, text := range map[string]string{

@@ -83,21 +83,16 @@
       ],
       "description": "The client its last hello named (hello's client); null before one. Absent on a daemon that does not serve it."
      },
-     "lending": {
+     "on": {
       "oneOf": [
        {
-        "type": "string",
-        "enum": [
-         "run",
-         "pause",
-         "off"
-        ]
+        "type": "boolean"
        },
        {
         "type": "null"
        }
       ],
-      "description": "A mac's or a server's Run \u00b7 Pause \u00b7 Off (device.set): run starts new work on that machine, pause starts nothing new and lets what runs there finish, off is not lent. null for a phone or a browser. Absent on a daemon that does not serve it."
+      "description": "A mac's or a server's switch (device.set): true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. null for a phone or a browser. Absent on a daemon that does not serve it."
      },
      "copy": {
       "oneOf": [
@@ -272,13 +267,37 @@
       "type": "boolean",
       "description": "The master hears from it now; always true for the master's own row."
      },
-     "lending": {
-      "type": "string",
-      "enum": [
-       "run",
-       "pause"
-      ],
-      "description": "run: the master starts new work there; pause: it starts nothing new there and what runs finishes. The master's own row is always run; a machine on off is not listed."
+     "on": {
+      "type": "boolean",
+      "description": "Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included."
+     },
+     "blockers": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "login",
+          "project",
+          "cli",
+          "version"
+         ],
+         "description": "What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master."
+        },
+        "text": {
+         "type": "string",
+         "description": "The words shown under the machine's row."
+        }
+       },
+       "required": [
+        "kind",
+        "text"
+       ],
+       "additionalProperties": false
+      },
+      "description": "What stops it taking work beyond its switch and its link, from its newest heartbeat; empty for the master's own machine and for one not heard from yet."
      },
      "projects": {
       "type": "array",
@@ -500,7 +519,8 @@
      "master",
      "self",
      "online",
-     "lending"
+     "on",
+     "blockers"
     ],
     "additionalProperties": false
    }
@@ -691,7 +711,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row, on off."
+      "description": "The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row, On."
      }
     },
     {
@@ -796,7 +816,7 @@
   },
   {
    "name": "device.set",
-   "summary": "Set a lent machine's Run \u00b7 Pause \u00b7 Off and its own memory cap.",
+   "summary": "Switch a machine of the cluster On or Off, and set its own memory cap.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -807,15 +827,11 @@
      }
     },
     {
-     "name": "lending",
+     "name": "on",
      "required": false,
      "schema": {
-      "type": "string",
-      "enum": [
-       "run",
-       "pause",
-       "off"
-      ]
+      "type": "boolean",
+      "description": "true switches the machine On, false Off."
      }
     },
     {
@@ -868,7 +884,7 @@
     "person",
     "kind"
    ],
-   "description": "Only the device's own person sets it; anyone else is refused, gate `person`. A device that is no mac or server that joined is refused, gate `kind`. run lists the machine in node.status and lets the master start work there; pause lists it as paused and the master starts nothing new there; off takes it out of node.status. A device.changed event is sent on the devices topic, and the nodes feed changes. It takes lending, memory_max_gb or both."
+   "description": "Only the device's own person sets it; anyone else is refused, gate `person`. A device that is no mac or server that joined is refused, gate `kind`. on true lets the master start work there; false starts nothing new there, a turn in progress finishes and the agent's next turn starts on another machine that is On. The master's own machine is set the same way, by its person. Every machine may be Off: DaemonStatus.starts_held then says no_device_on. A device.changed event is sent on the devices topic, and the nodes feed changes. It takes on, memory_max_gb or both."
   },
   {
    "name": "device.update",
@@ -1303,7 +1319,7 @@
     "feed": "nodes"
    },
    "x-since": 1,
-   "description": "The master's own machine and the machines lent to it on run or pause (device.set)."
+   "description": "Every machine of the cluster, On or Off (device.set), the master's own first."
   },
   {
    "name": "node.forward",

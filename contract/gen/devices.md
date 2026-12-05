@@ -9,7 +9,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.pair` | member | yes | `name?`, `ttl_s?`, `person?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link}` | `refused` | network | decided: pair |
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `replaces?`, `request_id` | `Accepted & {token, device}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: revoke |
-| `device.set` | member | yes | `device`, `lending?`, `memory_max_gb?`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind | decided: set |
+| `device.set` | member | yes | `device`, `on?`, `memory_max_gb?`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind | decided: set |
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
 | `devices.update_all` | agent | yes | `request_id` | `{updated, refused}` | `refused` | build | decided: update all |
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?` | `object` | `refused`, `bad_request` | app | not cached |
@@ -47,7 +47,7 @@ Cancel a device and close its connections at once. Cancels the device's token. I
 
 ### `device.set`
 
-Set a lent machine's Run · Pause · Off and its own memory cap. Only the device's own person sets it; anyone else is refused, gate `person`. A device that is no mac or server that joined is refused, gate `kind`. run lists the machine in node.status and lets the master start work there; pause lists it as paused and the master starts nothing new there; off takes it out of node.status. A device.changed event is sent on the devices topic, and the nodes feed changes. It takes lending, memory_max_gb or both.
+Switch a machine of the cluster On or Off, and set its own memory cap. Only the device's own person sets it; anyone else is refused, gate `person`. A device that is no mac or server that joined is refused, gate `kind`. on true lets the master start work there; false starts nothing new there, a turn in progress finishes and the agent's next turn starts on another machine that is On. The master's own machine is set the same way, by its person. Every machine may be Off: DaemonStatus.starts_held then says no_device_on. A device.changed event is sent on the devices topic, and the nodes feed changes. It takes on, memory_max_gb or both.
 
 ### `device.update`
 
@@ -71,7 +71,7 @@ A paired device gives the push token its OS gave it. Called by the paired device
 
 ### `node.status`
 
-The machines of this master, its own first. Read only. The master's own machine and the machines lent to it on run or pause (device.set).
+The machines of this master, its own first. Read only. Every machine of the cluster, On or Off (device.set), the master's own first.
 
 ### `node.forward`
 

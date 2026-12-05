@@ -55,6 +55,7 @@ func (e *Env) StatusHealth(srv *rpc.Server) (map[string]any, Health, error) {
 		"inbox":         map[string]any{"unread": len(items)},
 		"resources":     e.resources(),
 		"paused":        e.paused(),
+		"starts_held":   e.startsHeld(),
 		"machine":       e.machine(),
 		"keep_awake":    e.KeepAwakeView(),
 		"week_left_pct": e.WeekLeftPct(time.Now().Unix()),
@@ -91,6 +92,14 @@ func (e *Env) paused() any {
 		until = ts(p.Until)
 	}
 	return map[string]any{"since": ts(p.Since), "until": until, "machine": e.machine()}
+}
+
+// startsHeld is DaemonStatus.starts_held: why no new work starts anywhere (pause.StartsHeld), nil when it can.
+func (e *Env) startsHeld() any {
+	if code, _ := pause.StartsHeld(e.DB, time.Now()); code != "" {
+		return code
+	}
+	return nil
 }
 
 // machine is DaemonStatus.machine: the machine this daemon runs on, by its node id.

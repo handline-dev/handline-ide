@@ -15,7 +15,7 @@ test('a devices event reaches a client that follows devices with other topics, a
   await client.subscribe(['devices']);
   await client.call('workspace.create', { name: 'garden', folder: '~/code/garden/src', request_id: 'dt-1' });
   await until(() => seen.some((e) => e.topic === 'operations' && e.cursor > 0), 'operations');
-  await client.call('device.set', { device: 'd1', lending: 'pause', request_id: 'dt-2' });
+  await client.call('device.set', { device: 'd1', on: false, request_id: 'dt-2' });
   await until(() => seen.some((e) => e.topic === 'devices' && e.type === 'device.changed'), 'device.changed');
   client.close();
 });

@@ -12,6 +12,8 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
+	"github.com/handline/handline/go/kit/storetest"
+	"github.com/handline/handline/go/scheduler/pause"
 )
 
 const gb = int64(1) << 30
@@ -26,12 +28,12 @@ func heavy(t *testing.T, p *Placer, key, shape string, hours int64) {
 
 // start is a session's start for agent whose terminal opens where it was placed.
 func start(p *Placer, agent string) string {
-	node := p.Where(agent)
+	node, _ := p.Where(agent)
 	p.Placed(agent, true)
 	return node
 }
 
-// two is a master m0 with two runners on Run, r1 and r2, both holding the shop workspace, and the agent a1 (bob) of shop.
+// two is a master m0 with two runners On, r1 and r2, both holding the shop workspace, and the agent a1 (bob) of shop.
 func two(t *testing.T) (*Placer, func(node string, free int64, sessions int, programs ...string)) {
 	t.Helper()
 	d, err := store.Open(filepath.Join(t.TempDir(), "board.db"))
@@ -42,7 +44,7 @@ func two(t *testing.T) (*Placer, func(node string, free int64, sessions int, pro
 	for _, q := range []string{
 		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '/shop', 1)",
 		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'bob', 'p1', 1)",
-		"INSERT INTO nodes(id, name, joined_at, lending) VALUES('m0', 'mac', 1, 'run'), ('r1', 'one', 2, 'run'), ('r2', 'two', 3, 'run')",
+		"INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'mac', 1, 1), ('r1', 'one', 2, 1), ('r2', 'two', 3, 1)",
 	} {
 		if _, err := d.Exec(q); err != nil {
 			t.Fatal(err)
@@ -69,7 +71,7 @@ func two(t *testing.T) (*Placer, func(node string, free int64, sessions int, pro
 	return p, hear
 }
 
-// A heavy agent lands on the runner with the most room; its next session stays there; when that one is full or on Pause it moves to the
+// A heavy agent lands on the runner with the most room; its next session stays there; when that one is full or Off it moves to the
 // other and stays there afterwards.
 func TestAHeavyAgentStaysOnItsRunnerWhileItHasRoom(t *testing.T) {
 	p, hear := two(t)
@@ -92,9 +94,9 @@ func TestAHeavyAgentStaysOnItsRunnerWhileItHasRoom(t *testing.T) {
 	if got := start(p, "bob"); got != "r1" {
 		t.Fatalf("after the move it went to %q, not stayed on r1", got)
 	}
-	p.DB.Exec("UPDATE nodes SET lending = 'pause' WHERE id = 'r1'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
 	if got := start(p, "bob"); got != "r2" {
-		t.Fatalf("with r1 on Pause it went to %q", got)
+		t.Fatalf("with r1 Off it went to %q", got)
 	}
 }
 
@@ -130,7 +132,7 @@ func TestWithNoRoomElsewhereItStaysHere(t *testing.T) {
 	if got := start(p, "bob"); got != "r2" {
 		t.Fatalf("with room it went to %q", got)
 	}
-	p.DB.Exec("UPDATE nodes SET lending = 'off' WHERE id != 'm0'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id != 'm0'")
 	if got := start(p, "bob"); got != "" {
 		t.Fatalf("it went to %q", got)
 	}
@@ -138,10 +140,45 @@ func TestWithNoRoomElsewhereItStaysHere(t *testing.T) {
 	if p.DB.QueryRow("SELECT node FROM agent_state WHERE agent = 'a1'").Scan(&node); node != "m0" {
 		t.Fatalf("started here, its machine is %q", node)
 	}
-	p.DB.Exec("UPDATE nodes SET lending = 'run'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1")
 	p.DB.Exec("INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(2, 1, 'ann', 'p1', 1)")
 	if got := start(p, "ann"); got != "" {
 		t.Fatalf("a light agent moved to %q though here has room", got)
+	}
+}
+
+// With this machine Off, a light agent starts on a runner that is On as a heavy one does, and one pinned here goes there too; with none
+// that can take it, it starts nowhere: Where says why, as Held does, and holds no slot.
+func TestWithThisMachineOffAnAgentStartsElsewhereOrNowhere(t *testing.T) {
+	p, _ := two(t)
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'm0'")
+	if got := start(p, "bob"); got != "r2" {
+		t.Fatalf("a light agent with this machine Off went to %q, not r2 with the most room", got)
+	}
+	storetest.Exec(t, p.DB, "UPDATE agents SET device = 'm0' WHERE id = 1")
+	p.Manual = func() bool { return true }
+	if got := start(p, "bob"); got != "r2" {
+		t.Fatalf("pinned here, this machine Off: %q", got)
+	}
+	if why := p.Held("bob"); why != "" {
+		t.Fatalf("held with r1 and r2 On: %q", why)
+	}
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0")
+	node, held := p.Where("bob")
+	if node != "" || !strings.HasPrefix(held, pause.NowhereOn) || !strings.Contains(held, "one: it is set to Off") || p.Held("bob") != held {
+		t.Fatalf("every machine Off: %q, held %q, Held %q", node, held, p.Held("bob"))
+	}
+	if p.reserved["m0"] != 0 || p.picked["a1"].node != "" {
+		t.Fatalf("a start held nowhere kept a slot: %v %v", p.reserved, p.picked)
+	}
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET terminal = 'm0:%1' WHERE agent = 'a1'")
+	if why := p.Held("bob"); why != "" || p.CanStart("bob") {
+		t.Fatalf("with a session up its work goes to it: held %q", why)
+	}
+	storetest.Exec(t, p.DB, "UPDATE agent_state SET terminal = NULL WHERE agent = 'a1'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1 WHERE id = 'm0'")
+	if got := start(p, "bob"); got != "" || p.Held("bob") != "" {
+		t.Fatalf("this machine On again: %q", got)
 	}
 }
 
@@ -151,7 +188,7 @@ func TestAPickHoldsItsSlotAndIsKeptOnlyOnceItsTerminalOpens(t *testing.T) {
 	p, _ := two(t)
 	heavy(t, p, "a1", "check.sh", 3)
 	heavy(t, p, "a2", "check.sh", 3)
-	if got := p.Where("bob"); got != "r2" {
+	if got, _ := p.Where("bob"); got != "r2" {
 		t.Fatalf("bob went to %q", got)
 	}
 	p.Placed("bob", false)
@@ -162,10 +199,10 @@ func TestAPickHoldsItsSlotAndIsKeptOnlyOnceItsTerminalOpens(t *testing.T) {
 	}
 	p.DB.Exec("INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(2, 1, 'ann', 'p1', 1)")
 	p.DB.Exec("INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('x', 'r2', '%1', 1)")
-	if got := p.Where("bob"); got != "r2" { // the last of r2's two slots, held while it opens
+	if got, _ := p.Where("bob"); got != "r2" { // the last of r2's two slots, held while it opens
 		t.Fatalf("bob went to %q", got)
 	}
-	if got := p.Where("ann"); got != "r1" {
+	if got, _ := p.Where("ann"); got != "r1" {
 		t.Fatalf("ann took %q while bob's start held r2's last slot", got)
 	}
 }
@@ -248,11 +285,11 @@ func TestAPinnedAgentOnManualStartsOnItsDevice(t *testing.T) {
 	if st, _ := p.Status("bob"); st.Why != "pinned to one" || st.Pin != "r1" {
 		t.Fatalf("%+v", st)
 	}
-	p.DB.Exec("UPDATE nodes SET lending = 'off' WHERE id = 'r1'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
 	if got := p.Next("bob"); got != "" {
 		t.Fatalf("pinned to r1 on Off, it went to %q", got)
 	}
-	p.DB.Exec("UPDATE nodes SET lending = 'run' WHERE id = 'r1'")
+	storetest.Exec(t, p.DB, "UPDATE nodes SET working = 1 WHERE id = 'r1'")
 	manual = false
 	if got := start(p, "bob"); got != "" {
 		t.Fatalf("on Auto the light agent went to %q", got)

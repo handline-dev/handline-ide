@@ -316,6 +316,7 @@ func Start(cfg Config) (*Daemon, error) {
 		return nil, err
 	}
 	d.nodes.BatterySwitch = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BatteryKey, false) }
+	d.nodes.BatterySwitched = d.pauseChanged // On lets what no device On held go at once; either way the status says it
 	d.nodes.BuildAuto = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BuildAutoKey, true) }
 	if exe, err := os.Executable(); err == nil { // a runner of this platform on another version is handed this build
 		if d.nodes.Build, err = nodes.OpenBuild(paths.Resolved(exe)); err != nil {
@@ -523,6 +524,10 @@ func Start(cfg Config) (*Daemon, error) {
 			}
 		}
 		d.dev.Update, d.dev.Machine = d.updateDevice, d.machineView
+		d.dev.Switched = func(node string) {
+			d.personSwitched(node)
+			d.pauseChanged(true) // a machine switched On lets what no device On held go at once
+		}
 		d.dev.MakeMaster = func(device string) error {
 			var node string
 			if err := db.QueryRow("SELECT id FROM nodes WHERE device = ?", device).Scan(&node); errors.Is(err, sql.ErrNoRows) {
@@ -857,7 +862,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { chatwrites.Register(s, d.env(), d.teller()) },
 		func(s *rpc.Server) { filerw.Register(s, d.files) },
 		func(s *rpc.Server) { d.hooks.Register(s) },
-		func(s *rpc.Server) { pausewrites.Register(s, nil, d.pauseChanged) },
+		func(s *rpc.Server) { pausewrites.Register(s, nil, d.nodes.Self, d.pauseChanged, d.personSwitched) },
 		func(s *rpc.Server) { (&screen.Env{DB: d.db, Home: d.cfg.Home}).Register(s) },
 		func(s *rpc.Server) { landok.Register(s, d.db, d.cfg.Home) },
 		func(s *rpc.Server) { d.screens.Register(s) },
@@ -945,6 +950,7 @@ func (d *Daemon) readsEnv() reads.Env {
 				b.Battery, b.Version, ok
 		}
 		renv.NodeNewest = d.newestVersion
+		renv.NodeBlockers = func(node string, clis, failed []string) any { return d.nodes.Blockers(node, clis, failed) }
 		renv.NodeApp = func(node string) any {
 			if b, _, ok := d.nodes.Heard(node); ok && b.App != nil {
 				return map[string]any{"version": b.App.Version, "ready": b.App.Ready}

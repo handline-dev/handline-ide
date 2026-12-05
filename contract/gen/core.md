@@ -69,7 +69,7 @@ Pause new work: from now no new turn of an agent starts and the daemon starts no
 
 ### `daemon.resume`
 
-End a pause (daemon.pause): held work starts at the next tick. Accepted, and changes nothing, when not paused.
+End a pause (daemon.pause): held work starts at the next tick. While no machine is On it also switches one On: the caller's, or the master's own for a phone or a browser. Accepted, and changes nothing, when not paused and a machine is On.
 
 ### `lease.take`
 

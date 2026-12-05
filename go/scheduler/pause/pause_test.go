@@ -58,3 +58,32 @@ func TestTheReasonIsAHoldAndSaysUntilWhen(t *testing.T) {
 		t.Fatal("the load's reason reads as a pause")
 	}
 }
+
+// Starts are held everywhere by the hold first, then by every machine being Off; a board with no machine yet holds nothing. Only the
+// no-machine reasons hold a person's message too.
+func TestStartsAreHeldByTheHoldOrByEveryMachineOff(t *testing.T) {
+	q := storetest.Open(t)
+	at := time.Unix(1000, 0)
+	if code, why := StartsHeld(q, at); code != "" || why != "" {
+		t.Fatalf("no machine yet: %q %q", code, why)
+	}
+	if _, err := q.Exec("INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'main', 1, 0), ('r1', 'box', 2, 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := StartsHeld(q, at); code != "" {
+		t.Fatalf("one machine On: %q", code)
+	}
+	storetest.Exec(t, q, "UPDATE nodes SET working = 0")
+	if code, why := StartsHeld(q, at); code != HeldNoDeviceOn || why != NoDeviceOn || !HoldsAll(why) || IsPaused(why) {
+		t.Fatalf("every machine Off: %q %q", code, why)
+	}
+	if _, err := Set(q, at, 0); err != nil {
+		t.Fatal(err)
+	}
+	if code, why := StartsHeld(q, at); code != HeldByHold || !IsPaused(why) || HoldsAll(why) {
+		t.Fatalf("the hold, every machine Off: %q %q", code, why)
+	}
+	if !HoldsAll(NowhereOn + ": this machine is set to Off.") {
+		t.Fatal("no machine On that can take it passes a person's message")
+	}
+}

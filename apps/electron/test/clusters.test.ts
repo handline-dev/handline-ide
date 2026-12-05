@@ -151,7 +151,7 @@ test("Let it run agents on this Mac sets this Mac to Run there, through the shel
   const c = new Clusters(w.d);
   const got = await c.join({ link: LINK });
   await c.lend(got.id);
-  assert.deepEqual(w.links[0].calls, [['device.set', { device: 'dev1', lending: 'run', request_id: `join-run-${got.id}` }]]);
+  assert.deepEqual(w.links[0].calls, [['device.set', { device: 'dev1', on: true, request_id: `join-run-${got.id}` }]]);
   await assert.rejects(c.lend('ffff0000'), /not joined/);
 });
 
@@ -189,7 +189,7 @@ test('leave sets this Mac Off there, revokes its device, stops the engine and re
   const home = engineHome(w.d.home, id);
   await c.leave(id);
   assert.deepEqual(w.links[0].calls, [
-    ['device.set', { device: 'dev1', lending: 'off', request_id: `leave-off-${id}` }],
+    ['device.set', { device: 'dev1', on: false, request_id: `leave-off-${id}` }],
     ['device.revoke', { device: 'dev1', request_id: `leave-revoke-${id}` }],
   ]);
   assert.equal(w.engines[0].state, 'stopped');

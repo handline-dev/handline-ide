@@ -31,8 +31,8 @@ type Env struct {
 	// FreshHeld is whether request rid, a task for agent, waits for the new session agent starts before it (the cost pilot's
 	// fresh_after_task). Nil is never.
 	FreshHeld func(q db.Q, agent string, rid int64) (bool, error)
-	// Paused is the founder's pause of new work (package pause), "" when there is none; nil is never. It holds a message an agent or the
-	// daemon sends to an agent not mid-turn: told, it would start a turn.
+	// Paused is why new work starts nowhere (package pause: the hold, or no device On), "" when it can; nil is never. It holds a message
+	// an agent or the daemon sends to an agent not mid-turn: told, it would start a turn.
 	Paused func() string
 	// ActNow has work the pause let through go on at once, not at the next tick; nil leaves it to the tick.
 	ActNow func(agents ...string)

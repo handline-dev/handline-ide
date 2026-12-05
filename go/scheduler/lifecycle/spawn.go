@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
+	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
@@ -280,6 +281,9 @@ func (s *Spawns) StartIn(agent, worktree, cmd string) (bool, string, error) {
 	}
 	s.Trust(agent, worktree)
 	handle, why := s.Host.OpenTerminal(cmd, worktree, agent, agent)
+	if handle == "" && pause.HoldsAll(why) { // no machine that is On can take it: a wait, not a failed start
+		return false, why, nil
+	}
 	if handle == "" && why != "" {
 		return false, fmt.Sprintf("%s: could not start in %s: %s", addr.Ref(agent), worktree, why), nil
 	}
@@ -339,6 +343,9 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 	wt := t.Path
 	s.Trust(agent, wt)
 	handle, failed := s.Host.OpenTerminal(cmd, wt, agent, agent)
+	if handle == "" && pause.HoldsAll(failed) { // a wait, not a failed start: the next try takes this desk again
+		return false, failed, nil
+	}
 	if handle == "" && failed != "" {
 		return false, fmt.Sprintf("worktree %s is ready, but starting the agent failed: %s", wt, failed), nil
 	}

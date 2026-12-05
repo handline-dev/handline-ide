@@ -63,12 +63,16 @@ type Registry struct {
 	UpdateWait time.Duration
 	// ChannelWait is how long SetAppChannel waits for a heartbeat that shows the app on the pick; 0 is DefaultChannelWait.
 	ChannelWait time.Duration
-	// BatterySwitch, when set, is whether the battery switch is on (BatteryKey): a runner whose heartbeat says it went on battery is set
-	// to Off, and back to Run when plugged in again.
+	// BatterySwitch, when set, is whether the battery switch is on (BatteryKey): a runner whose heartbeat says it went on battery is
+	// switched Off, and back On when plugged in again.
 	BatterySwitch func() bool
+	// BatterySwitched, when set, is told the battery switch turned a machine On (true) or Off.
+	BatterySwitched func(on bool)
 	// Placer, when set, picks the machine each session opens on (package placement).
 	Placer interface {
-		Where(agent string) string
+		Where(agent string) (node, held string)
+		Held(agent string) string
+		CanStart(agent string) bool
 		Placed(agent string, ok bool)
 		Next(agent string) string
 	}
@@ -96,7 +100,7 @@ type Registry struct {
 	chanAsks map[string]*channelAsk     // by node, the update channel asked of its Mac app (SetAppChannel), until a heartbeat shows it
 	updMu    sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
 	started  time.Time
-	mute     map[string]time.Time // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
+	mute     map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
 	clock    atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
 
 	refOnce sync.Once

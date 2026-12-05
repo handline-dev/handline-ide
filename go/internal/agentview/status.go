@@ -33,8 +33,12 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 		}
 		return e.LoadHeld(agent)
 	}
-	// held is the status of work the load holds, or the founder's pause (reason paused, until when it ends by itself).
+	// held is the status of work the load holds, or the founder's pause or no machine On that can take it (reason paused, until when it
+	// ends by itself): a machine switched On lets the latter go at once.
 	held := func(why string) status.Status {
+		if pause.HoldsAll(why) {
+			return at(status.Waiting, status.Paused, why)
+		}
 		if !pause.IsPaused(why) {
 			return at(status.Waiting, status.Load, why)
 		}

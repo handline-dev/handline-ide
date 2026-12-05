@@ -59,7 +59,7 @@ func TestARunnerGetsEveryWorkspacesRepoWhenItLinksAndWhenOneIsAdded(t *testing.T
 	shop, notes := workspace("shop", true), workspace("notes", false)
 
 	home, node, m := joinRunner(t, master)
-	if _, err := master.db.Exec("UPDATE nodes SET lending = 'run' WHERE id = ?", node); err != nil { // node.status lists a machine on run
+	if _, err := master.db.Exec("UPDATE nodes SET working = 1 WHERE id = ?", node); err != nil { // node.status lists a machine on run
 		t.Fatal(err)
 	}
 	start := func() *runner.Runner {
