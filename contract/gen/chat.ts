@@ -192,6 +192,8 @@ export type TranscriptItem = {
     cause: string;
     /** Whether the agent's handoff note was in when the move began; false means the next session starts from the daemon's own record. */
     note_written: boolean;
+    /** Whether the launch on the new account resumed the session, so the conversation went along and no note was needed. */
+    resumed: boolean;
     /** Why it moved: one sentence for a person, with the numbers that decided it. */
     reason: string;
   };

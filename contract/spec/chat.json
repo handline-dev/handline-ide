@@ -719,6 +719,10 @@
         "type": "boolean",
         "description": "Whether the agent's handoff note was in when the move began; false means the next session starts from the daemon's own record."
        },
+       "resumed": {
+        "type": "boolean",
+        "description": "Whether the launch on the new account resumed the session, so the conversation went along and no note was needed."
+       },
        "reason": {
         "type": "string",
         "description": "Why it moved: one sentence for a person, with the numbers that decided it."
@@ -729,6 +733,7 @@
        "to",
        "cause",
        "note_written",
+       "resumed",
        "reason"
       ]
      },
