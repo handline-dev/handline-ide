@@ -35,15 +35,16 @@ export type Drawn = {
 /** The city laid out: `at` the camera standing across from x (clamped to the city). */
 export type Town = {
   room: CityRoom;
-  /** The picture's size and its shaders' lift, the same from anywhere (view.ts). */
-  frame: Pick<View, 'w' | 'h' | 'lift'>;
+  /** The picture's size, its shaders' lift and where its middle-depth points are, the same from anywhere (view.ts). */
+  frame: Pick<View, 'w' | 'h' | 'lift' | 'middle'>;
   /** What of the city hides the founder: its canvases drawn again with each drawing (CityCanvas.tsx). */
   cover: Cover<HTMLCanvasElement>;
   /** The doors that swing. */
   doors: Hinged[];
   start: number;
-  eyeOf: (x: number) => number;
   at: (eye: number) => Drawn;
+  /** The camera standing across from `eye`: where the city's ground is in the picture and where a point on the ground is drawn. */
+  look: (eye: number) => Pick<Drawn, 'shape'> & Pick<View, 'toPixel'>;
 };
 
 /** The city laid out again only when its layout, its windows, its cars or its mailbox's flag change. */
@@ -62,7 +63,7 @@ function townOf(city: City, cars: number, live: Live): Town {
   const { meta } = metaOf(room.blocks);
   const solid = footprints(room.blocks);
   const floor = floorOf({ w: room.w, d: room.d, solid, ...WALK.grid });
-  const { w, h, lift } = viewOf(room);
+  const { w, h, lift, middle } = viewOf(room);
   // A doorway's spot is in the building's front, so the founder walks to the nearest it can stand on.
   const doors = room.doors.map((d) => ({
     ...d,
@@ -70,10 +71,10 @@ function townOf(city: City, cars: number, live: Live): Town {
     leaves: leavesOf(room.blocks, `${DOOR}:${d.key}`, 'left'),
   }));
   const tagged = room.blocks.filter((b) => b.tag);
-  const eyeOf = (x: number) => Math.max(0, Math.min(room.w, x));
+  const start = Math.max(0, Math.min(room.w, room.entry[0]));
   let last: { eye: number; drawn: Drawn } | null = null;
   // The camera moves only across, so how high the city reaches in the picture is worked out once.
-  const highest = highestOf(viewOf({ ...room, eye: eyeOf(room.entry[0]) }).toPixel, room.blocks);
+  const highest = highestOf(viewOf({ ...room, eye: start }).toPixel, room.blocks);
   const at = (eye: number): Drawn => {
     if (last?.eye === eye) return last.drawn;
     const view = viewOf({ ...room, eye });
@@ -93,7 +94,11 @@ function townOf(city: City, cars: number, live: Live): Town {
   };
   const cover = { ...coverCanvases(w, h), ...flagsOf(meta) };
   const hinged = doors.flatMap((d) => (d.leaves ? [{ tag: `${DOOR}:${d.key}`, leaves: d.leaves }] : []));
-  return { room, frame: { w, h, lift }, cover, doors: hinged, start: eyeOf(room.entry[0]), eyeOf, at };
+  const look = (eye: number) => {
+    const { toPixel } = viewOf({ ...room, eye });
+    return { toPixel, shape: shapeOf({ toPixel, w: room.w, d: room.d, highest }) };
+  };
+  return { room, frame: { w, h, lift, middle }, cover, doors: hinged, start, at, look };
 }
 
 /** The top of whatever of `blocks` stands highest in the picture: the same from anywhere the camera stands across it. */

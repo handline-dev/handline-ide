@@ -1,7 +1,7 @@
 // The city, drawn like the offices (street.ts, live.ts). The wheel, corner buttons and M zoom (camera.tsx). A click on a building
 // walks the founder in, on the street walks there; a double click, or any with the whole town in view, stands it at the door at once.
 // The building site adds a workspace; the town's places (places.ts) open Settings, the mail, the board or Help; the HQ's screen, Requests.
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { afterModals } from '#src/ui/backCloses.ts';
@@ -62,7 +62,7 @@ export function CityView({
   const townPlaces = usePlaces();
   const { show } = useTownShown();
   const town = useCity(city, cars, townPlaces.live);
-  // The camera stands across from the founder: drawn from where it stands now, from by the door before the founder is out.
+  // Drawn from where the camera stands now (useCamera), from by the door before it is placed.
   const [eye, setEye] = useState<number | null>(null);
   const drawn = town.at(eye ?? town.start);
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
@@ -124,18 +124,20 @@ export function CityView({
       }),
     [founder, drawn],
   );
-  const now = useFounder(founder, (me) => (me ? town.eyeOf(me.at[0]) : town.start));
-  if (now !== eye) setEye(now);
   // The whole town is the city's ground in the pane, the lawn round it left to run past the pane's edges.
   const [x0, x1] = drawn.shape.side(drawn.shape.bottom);
   const { camera, level, scale, can, whole } = useCamera({
     founder,
-    ground: walk,
     size: [Math.ceil(x1 - x0), Math.ceil(drawn.shape.bottom - drawn.shape.top)],
     pane: [pw, ph],
-    shape: drawn.shape,
+    look: town.look,
+    middle: town.frame.middle,
+    span: [0, town.room.w],
     close: NEAR_PX / CITY_PERSON_PX,
   });
+  // The camera stands across from what the pane's middle shows, wherever the founder is.
+  const aimed = useSyncExternalStore(camera.subscribe, camera.eye);
+  if (aimed !== null && aimed !== eye) setEye(aimed);
   useWheelZoom(pane, camera);
   useCityKeys({ find: openPalette, toggle: () => can && camera.toggle() });
   const swung = drawn.doors.find((d) => d.key === swing?.key);
