@@ -79,8 +79,14 @@ func (e *Env) carry(prop *Prop, p HeldPorts) error {
 		return err // given up since it was listed
 	}
 	waiting := strings.Split(prop.str("waiting_on"), ",")
+	watched := slices.Clone(waiting)
+	for _, it := range stepsOf(prop) { // one the change retires that started after the hold is closed too
+		if a := it.str("agent"); it.kind() == "retire" && !slices.Contains(watched, a) {
+			watched = append(watched, a)
+		}
+	}
 	running, interrupted := false, false
-	for _, a := range waiting {
+	for _, a := range watched {
 		if a == "" || !p.Alive(a) {
 			continue
 		}

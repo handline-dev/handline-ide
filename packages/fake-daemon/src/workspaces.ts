@@ -194,15 +194,6 @@ export class FakeWorkspaces {
 
   private agentsOf = (seg: string) => [...this.host.sessions.keys()].filter((k) => segment(k) === seg);
 
-  private busy(seg: string): void {
-    const open = this.agentsOf(seg).filter((k) => this.host.sessions.get(k)!.open);
-    if (open.length)
-      throw refused({
-        gate: 'state',
-        reason: `${open.join(', ')} ${open.length === 1 ? 'has a session' : 'have sessions'} running: close them first.`,
-      });
-  }
-
   /** workspace.create: the checkout the folder is in, then agent.create's operation for its lead. Another workspace's folder fails it.
    * No name: the folder's, else "workspace", the first free; no folder: a new one ~/Handline/<name>. A role and base given are the
    * lead's first versions, by the caller. */
@@ -309,12 +300,11 @@ export class FakeWorkspaces {
     return ok(said.join(' ') || (add ? `${add} is a folder of ${ws.name} already.` : `${ws.name} runs in ${mode} mode already.`));
   }
 
-  /** workspace.delete: every agent retired, the lead last, or nothing at all. */
+  /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. The fake has no turns to wait for. */
   private remove(p: Record<string, unknown>, ok: Ok, actor: Actor) {
     const { seg, ws } = this.find(p.workspace);
     if (p.worktree !== undefined && p.worktree !== 'save' && p.worktree !== 'force')
       throw invalidParams('worktree is save or force', 'worktree');
-    this.busy(seg);
     const agents = this.agentsOf(seg);
     const held = agents.flatMap((a) => this.host.held.get(a) ?? []);
     if (held.length && !p.worktree)

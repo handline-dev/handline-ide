@@ -427,7 +427,7 @@ describe('a decided write, against the fake daemon with latency and a refusal', 
 });
 
 describe('workspace writes, against the fake daemon', () => {
-  it('a rename shows in the directory, and a delete with an agent running is refused with the reason', async () => {
+  it('a rename shows in the directory, and a delete with an agent running closes it and the workspace goes', async () => {
     const { store, daemon } = await connected();
     const v = probe(() => ({ dir: useDirectory(), rename: useWrite('workspace.set'), remove: useWrite('workspace.delete') }));
     await mount(store, v.node);
@@ -437,8 +437,8 @@ describe('workspace writes, against the fake daemon', () => {
     await until(() => v.get().dir.workspaces.some((w) => w.name === 'hl'), 'the new name');
     daemon.sessions.get(ARCH)!.open = true;
     act(() => v.get().remove.mutate({ workspace: 'hl' }));
-    await until(() => v.get().remove.isError, 'the refusal');
-    expect(store.error).toMatch(/handline.architect has a session running/);
+    await until(() => !v.get().dir.workspaces.some((w) => w.name === 'hl'), 'the workspace gone');
+    expect(v.get().remove.isError).toBe(false);
   });
 });
 

@@ -204,17 +204,22 @@ func done(ok bool, said string, err error) (map[string]any, error) {
 
 func callOf(c *rpc.Conn) Call { return Call{Person: c.Caller.Allows("member"), By: c.Caller.Actor()} }
 
+// endsOnly are the methods that only end a session or a turn: served while the workspace is being deleted, which may be waiting on that turn.
+var endsOnly = map[string]bool{"session.stop": true, "session.interrupt": true}
+
 // run runs fn(agent) and records its result as the effect of this request_id; fn takes whatever lock it needs itself.
 func (e *Env) run(c *rpc.Conn, name string, params map[string]any, fn func(call Call, agent string) (map[string]any, error)) (any, error) {
 	agent, err := e.agent(params)
 	if err != nil {
 		return nil, err
 	}
-	release, err := e.useWorkspace(agent)
-	if err != nil {
-		return nil, err
+	if !endsOnly[name] {
+		release, err := e.useWorkspace(agent)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
 	}
-	defer release()
 	result, err := fn(callOf(c), agent)
 	if err != nil {
 		return nil, err
