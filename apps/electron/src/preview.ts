@@ -25,7 +25,7 @@ import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followHost } from '#src/web-hold.ts';
 import { WebTabs } from '#src/web-tabs.ts';
 import { onlyDownloading, saveInto } from '#src/web-download.ts';
-import { ChromeFollower, zoomed, type Item, type WebAct } from '#src/web-chrome.ts';
+import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 
 const PARTITION = 'persist:preview';
@@ -209,7 +209,6 @@ export function handlePreview(origin: string, client: DaemonClient): (act: WebAc
     const win = BrowserWindow.getFocusedWindow()?.webContents;
     if (!win) return;
     if (win.id === window?.id && chrome.act(act, how)) return;
-    // Not a tab's page: zoom is the window's own, as the menu's zoom roles had it.
-    if (act === 'zoom-in' || act === 'zoom-out' || act === 'zoom-reset') win.setZoomLevel(zoomed(win.getZoomLevel(), act));
+    windowAct(win, act);
   };
 }

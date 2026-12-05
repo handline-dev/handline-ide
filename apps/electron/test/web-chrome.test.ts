@@ -5,6 +5,7 @@ import {
   followChrome,
   menuItems,
   reloadKey,
+  windowAct,
   zoomed,
   type ChromeDeps,
   type ChromePage,
@@ -292,4 +293,25 @@ test('zoom steps as the menu roles did, and Actual Size goes back to none', () =
   assert.equal(zoomed(0, 'zoom-in'), 0.5);
   assert.equal(zoomed(-1, 'zoom-out'), -1.5);
   assert.equal(zoomed(3, 'zoom-reset'), 0);
+});
+
+test('outside a tab, Back and Forward move the app window through its history and zoom is its own', () => {
+  const did: string[] = [];
+  const s = { back: true, forward: false, zoom: 0 };
+  const win = {
+    navigationHistory: {
+      canGoBack: () => s.back,
+      canGoForward: () => s.forward,
+      goBack: () => did.push('back'),
+      goForward: () => did.push('forward'),
+    },
+    getZoomLevel: () => s.zoom,
+    setZoomLevel: (z: number) => void (s.zoom = z),
+  };
+  windowAct(win, 'back');
+  windowAct(win, 'forward');
+  windowAct(win, 'zoom-in');
+  windowAct(win, 'find');
+  assert.deepEqual(did, ['back']);
+  assert.equal(s.zoom, 0.5);
 });

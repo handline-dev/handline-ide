@@ -45,6 +45,7 @@ import { bundleAt } from '#src/bundle.ts';
 import { readBuildSha } from '#src/build-id.ts';
 import { removeOldService } from '#src/old-service.ts';
 import { cliState, keepCliLinked, linkCli } from '#src/cli.ts';
+import { followGestures } from '#src/history-gestures.ts';
 
 const env = (k: string) => process.env[`HANDLINE_${k}`];
 /** The same rule the daemon uses: the environment's, else ~/.handline. */
@@ -419,6 +420,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       const frame = background ? null : savedFrame();
       win = createWindow({ origin, onReady: show, frame, icon: APP_ICON, background });
       if (!background) keepPlace(win);
+      followGestures(win, webAct);
       await win.loadURL(`${web.url}?daemon=${encodeURIComponent(ws)}${background ? '' : savedRoute()}`);
     };
     links.serve(

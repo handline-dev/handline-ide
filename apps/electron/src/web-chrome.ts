@@ -73,6 +73,17 @@ export type BarAct = Extract<WebAct, 'find' | 'address'>;
 export const zoomed = (level: number, act: Extract<WebAct, `zoom-${string}`>): number =>
   act === 'zoom-reset' ? 0 : level + (act === 'zoom-in' ? 0.5 : -0.5);
 
+type AppWindow = Pick<ChromePage, 'navigationHistory' | 'getZoomLevel' | 'setZoomLevel'>;
+/** A browser act outside any tab's page: Back and Forward move through the app's own history, zoom is the window's. */
+export function windowAct(win: AppWindow, act: WebAct): void {
+  const h = win.navigationHistory;
+  if (act === 'back') {
+    if (h.canGoBack()) h.goBack();
+  } else if (act === 'forward') {
+    if (h.canGoForward()) h.goForward();
+  } else if (act === 'zoom-in' || act === 'zoom-out' || act === 'zoom-reset') win.setZoomLevel(zoomed(win.getZoomLevel(), act));
+}
+
 export interface ChromeDeps {
   /** Whether the page's input now is an agent's (web-endpoint.ts marks it around its own input calls) or a watch's. */
   acting(page: { id: number }): boolean;

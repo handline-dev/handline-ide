@@ -37,6 +37,18 @@ export function Navigations() {
       }),
     [],
   );
+  useEffect(() => {
+    if (!shell()) return;
+    // A mouse's back and forward buttons, which the browser handles itself but the app's window does not.
+    const side = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      if (e.button === 3) history.back();
+      else history.forward();
+    };
+    window.addEventListener('mouseup', side);
+    return () => window.removeEventListener('mouseup', side);
+  }, []);
   return null;
 }
 
