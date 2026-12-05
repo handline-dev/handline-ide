@@ -558,16 +558,30 @@ func (e *Env) TellCommentSkipping(q db.Q, tid, mid int64, by, what, text, to str
 		}
 		who := addr.For(q, r.Agent, by)
 		line := commentLine(tid, mid, what, who, text)
-		if r.Agent == along {
-			line += fmt.Sprintf("\nYour temp holds T%d and answers this; it is for you to know.", tid)
+		switch {
+		case what == "added" && actor.IsPerson(by) && must(db.TempAtWorkOn(q, r.Agent, tid)):
+			line += fmt.Sprintf("\nThe founder asks this on T%d, which your temp holds. Your temp is told too and its answer comes to you; "+
+				"answer the founder in one comment on T%d.", tid, tid)
+		case r.Agent == along:
+			line += fmt.Sprintf("\nYour temp holds T%d; it is for you to know.", tid)
 		}
 		if ready && r.Agent == row.Acting {
 			line += fmt.Sprintf("\nT%d stays Ready for %s: answer in a comment, or hand it off again with the change they asked for to replace the Ready; only their Approve or Send back moves it on", tid, who)
 		}
-		rid := e.typeSay(q, r.Agent, line, "task comment")
-		e.linkCommentTell(q, mid, r.Agent, rid)
+		e.sayLinked(q, r.Agent, line, mid)
 	}
 	return nil
+}
+
+// sayLinked is a comment's tell to reader, kept as its tell of comment mid before it is typed, so what it is typed with can read the link.
+func (e *Env) sayLinked(q db.Q, reader, line string, mid int64) {
+	if actor.IsPerson(reader) {
+		return
+	}
+	to := must(paths.Reaches(q, reader))
+	rid := e.queueSay(q, to, line)
+	e.linkCommentTell(q, mid, reader, rid)
+	e.Push(q, to, rid)
 }
 
 // readyBelow is whether row is Ready for the founder (by) now; then the agent below their turn is made its holder, which answers their comment.

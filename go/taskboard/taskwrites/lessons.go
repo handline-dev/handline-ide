@@ -110,29 +110,29 @@ func lessonAdd(c *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tid, err := taskID(p)
-	if err != nil {
-		return nil, err
-	}
 	me := c.Caller.Actor()
 	founder, err := aboutFounder(p)
 	if err != nil {
 		return nil, err
+	}
+	var tid int64
+	if v, given := p["task"]; given && v != nil || !founder {
+		if tid, err = taskID(p); err != nil {
+			return nil, err
+		}
+		if tid <= 0 {
+			return nil, badParam("task is a task number", "task")
+		}
 	}
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		agent, err := whose(tx, me, founder)
 		if err != nil {
 			return nil, err
 		}
-		t, err := getTask(tx, tid)
-		if err != nil {
-			return nil, err
-		}
-		if t == nil {
-			return nil, refusal(fmt.Sprintf("no task T%d", tid))
-		}
-		if t.Owner != me && t.Acting != me {
-			return nil, refusal(fmt.Sprintf("T%d is not your task: keep a lesson on a task you work", tid))
+		if tid != 0 {
+			if err := lessonTaskIsMine(tx, tid, me); err != nil {
+				return nil, err
+			}
 		}
 		if founder {
 			if s, err = cited(tx, p, s, me, agent); err != nil {
@@ -152,6 +152,26 @@ func lessonAdd(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		return accepted(fmt.Sprintf("Lesson %d kept: %s", id, next), map[string]any{"id": id}), nil
 	})
+}
+
+// lessonTaskIsMine refuses a lesson on task tid unless me owns or holds it, itself or through a temp of its own, an idle one included.
+func lessonTaskIsMine(tx *sql.Tx, tid int64, me string) error {
+	t, err := getTask(tx, tid)
+	if err != nil {
+		return err
+	}
+	if t == nil {
+		return refusal(fmt.Sprintf("no task T%d", tid))
+	}
+	for _, k := range []string{t.Owner, t.Acting} {
+		if k == me {
+			return nil
+		}
+		if from, err := paths.HiredFrom(tx, k); err != nil || from == me && from != "" {
+			return err
+		}
+	}
+	return refusal(fmt.Sprintf("T%d is not your task: keep a lesson on a task you or your temp work", tid))
 }
 
 func lessonMerge(c *rpc.Conn, p map[string]any) (any, error) {

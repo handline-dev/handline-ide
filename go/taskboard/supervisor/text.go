@@ -38,7 +38,8 @@ func emptyBody(q db.Q, r *db.Request) string {
 }
 
 // AnswerVerb is how the agent answers what it was just told: a task is handed on or finished; the founder is answered through hl;
-// another agent's request by a reply that names it; a say or a report asks nothing.
+// another agent's request by a reply that names it; the founder's comment on a task the agent's temp holds by a comment there; any other
+// say or a report asks nothing.
 func answerVerb(q db.Q, head *db.Request) string { return must(states.AnswerVerb(q, head)) }
 
 // foldedNotices are the notices the next typed delivery to the agent carries; the caller marks them shown once the send went through.

@@ -64,7 +64,13 @@ func noteToAgent(tx *sql.Tx, tell Teller, store *attachments.Store, files []atta
 		if asked == "" {
 			asked = later
 		}
-		if n.asked, err = tell.SeatNote(tx, seat, origin, SeatNoteLine(tid, asked, body)); err != nil {
+		line := SeatNoteLine(tid, asked, body)
+		if waits, err := db.SeatAskOpen(tx, origin, tid); err != nil {
+			return nil, "", err
+		} else if waits {
+			line = SeatAnswerLine(tid, asked, body)
+		}
+		if n.asked, err = tell.SeatNote(tx, seat, origin, line); err != nil {
 			return nil, "", err
 		}
 	}
@@ -116,13 +122,22 @@ func SeatAskLine(tid int64, origin, asked, question string) string {
 
 // SeatNoteLine is what an agent is told of a note its seat on task tid wrote there with no turn it can take: the words, then what to do.
 func SeatNoteLine(tid int64, asked, words string) string {
+	return seatNoteText(tid, asked, words, fmt.Sprintf("If it asks something, answer your temp with a comment on T%d. "+
+		"Write on T%d yourself only what the founder must hear or decide.", tid, tid))
+}
+
+// SeatAnswerLine is SeatNoteLine while a comment of the founder's on task tid waits for the agent's answer.
+func SeatAnswerLine(tid int64, asked, words string) string {
+	return seatNoteText(tid, asked, words, fmt.Sprintf("Answer the founder on T%d in one comment: `hl task comment T%d add \"...\"`.", tid, tid))
+}
+
+func seatNoteText(tid int64, asked, words, then string) string {
 	to := ""
 	if actor.IsPerson(asked) {
 		to = " for the founder"
 	}
-	return fmt.Sprintf("Your temp on T%d writes on it%s; it reaches you only, and the founder sees none of it:\n\n%s\n\n"+
-		"If it asks something, answer your temp with a comment on T%d. Write on T%d yourself only what the founder must hear or decide.",
-		tid, to, textsafe.Lines(words), tid, tid)
+	return fmt.Sprintf("Your temp on T%d writes on it%s; it reaches you only, and the founder sees none of it:\n\n%s\n\n%s",
+		tid, to, textsafe.Lines(words), then)
 }
 
 // seatTurn is where a turn `by` puts on task tid goes, and what it is typed: to and ask unchanged, but a seat at work asking a person on a

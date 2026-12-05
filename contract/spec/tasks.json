@@ -6182,9 +6182,10 @@
     },
     {
      "name": "task",
-     "required": true,
+     "required": false,
      "schema": {
-      "type": "integer"
+      "type": "integer",
+      "description": "The task it was learned on, one the caller or its temp owns or holds; left out only with about founder and said, by an agent that has no task to name."
      }
     },
     {

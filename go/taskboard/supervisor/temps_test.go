@@ -26,6 +26,8 @@ func (f *fakeTemps) Hire(agent string, tid int64, note string) string {
 	}
 	seat := f.r.seat(agent, tid)
 	f.r.agentUp(seat)
+	_, err := db.AddEvent(f.r.DB, agent, db.HiredEventKind, db.KV{K: "seat", V: seat}, db.KV{K: "task_id", V: tid})
+	f.r.must(err)
 	f.r.must(taskwrites.HandOffAsDaemon(f.r.DB, f.r.home, f.r.Env, tid, seat, note))
 	f.hired = append(f.hired, seat)
 	return seat
@@ -203,8 +205,8 @@ func TestTheAgentsCommentOnItsSeatsTaskReachesTheSeatAsTheFoundersDoes(t *testin
 	if len(r.term.typed) != 3 || len(r.term.modes) != 3 || r.term.modes[0] != r.term.modes[1] {
 		t.Fatalf("typed %q as %v: the agent's comment and the founder's go the same way", r.term.typed, r.term.modes)
 	}
-	if said := r.says(r.k("alice")); len(said) != 1 || !strings.Contains(said[0], "keep the old link") || !strings.Contains(said[0], "for you to know") {
-		t.Fatalf("alice was told %q: the founder's comment, to know, and not her own", said)
+	if said := r.says(r.k("alice")); len(said) != 1 || !strings.Contains(said[0], "keep the old link") || !strings.Contains(said[0], "answer the founder in one comment on T") {
+		t.Fatalf("alice was told %q: the founder's comment, to answer, and not her own", said)
 	}
 }
 

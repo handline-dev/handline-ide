@@ -1206,7 +1206,8 @@ export interface TasksMethods {
   "lesson.add": { params: {
   /** The lesson: one line of plain text, at most 500 bytes. */
   text: string;
-  task: number;
+  /** The task it was learned on, one the caller or its temp owns or holds; left out only with about founder and said, by an agent that has no task to name. */
+  task?: number;
   /** founder: a lesson about the caller's owner (their preferences, kept under their key), which the launch prompt of every agent they own carries; absent: the caller's own. */
   about?: "founder";
   /** With about: the founder's own words it comes from, one of their comments (its number) or messages (msg_<hash>); named after the text as `(the founder, comment N)`. Required with about. */

@@ -38,7 +38,7 @@ func ModeOf(cfg map[string]any) string {
 
 // The events a hire and a leave add, under the key of the agent the seat is of: lines in its chat.
 const (
-	HiredEvent = "agent.hired"
+	HiredEvent = db.HiredEventKind
 	LeftEvent  = "agent.left"
 )
 

@@ -44,7 +44,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.redo` | owner | yes | `task`, `note`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Send back |
 | `task.plan_ask` | member | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for a plan |
 | `task.core_ask` | member | yes | `task`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for core logic |
-| `lesson.add` | agent (only agent) | yes | `text`, `task`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `not_found`, `bad_request` |  | not from the app |
+| `lesson.add` | agent (only agent) | yes | `text`, `task?`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `lesson.merge` | agent (only agent) | yes | `ids`, `text`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `bad_request` |  | not from the app |
 | `lessons.list` | agent |  | `agent?` | `{agent, items, bytes, cap}` |  |  | not cached |
 | `lesson.remove` | owner | yes | `id`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: remove a lesson |

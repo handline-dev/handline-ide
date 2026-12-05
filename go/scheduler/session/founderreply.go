@@ -44,18 +44,18 @@ const founderNudgeKey, founderDeferKey = "founder_nudge:", "founder_nudge_deferr
 
 // NoteFounderNudged marks the founder's message rid as nudged; false when it already was.
 func (e *Env) NoteFounderNudged(agent string, rid int64) (bool, error) {
-	return e.noteFounder(agent, FounderNudgeKind, founderNudgeKey, rid)
+	return e.noteFounder(agent, FounderNudgeKind, founderNudgeKey, "request_id", rid)
 }
 
 // NoteFounderDeferred marks the founder's message rid as deferred; false when it already was.
 func (e *Env) NoteFounderDeferred(agent string, rid int64) (bool, error) {
-	return e.noteFounder(agent, FounderDeferKind, founderDeferKey, rid)
+	return e.noteFounder(agent, FounderDeferKind, founderDeferKey, "request_id", rid)
 }
 
-// noteFounder adds the kind event for rid once, by its key; false when it already was.
-func (e *Env) noteFounder(agent, kind, key string, rid int64) (bool, error) {
-	id, err := db.AddEventDeduped(e.DB, agent, kind, fmt.Sprintf("%s%d", key, rid), db.KV{K: "request_id", V: rid})
-	return id != 0, err
+// noteFounder adds the kind event for the founder's message or comment id (its field) once, by its key; false when it already was.
+func (e *Env) noteFounder(agent, kind, key, field string, id int64) (bool, error) {
+	eid, err := db.AddEventDeduped(e.DB, agent, kind, fmt.Sprintf("%s%d", key, id), db.KV{K: field, V: id})
+	return eid != 0, err
 }
 
 // FounderNudgeText is the feedback the Stop hook gives for holding the agent.
@@ -78,8 +78,11 @@ func (e *Env) FounderNudge(agent string, raw map[string]any) (out string) {
 		return ""
 	}
 	rid, err := e.UnansweredFounder(agent)
-	if err != nil || rid == 0 {
+	if err != nil {
 		return ""
+	}
+	if rid == 0 {
+		return e.seatAskNudge(agent, raw)
 	}
 	if pausedForOwnWork(raw) {
 		if first, err := e.NoteFounderDeferred(agent, rid); err != nil || first {
@@ -98,4 +101,31 @@ func pausedForOwnWork(raw map[string]any) bool {
 	tasks, _ := raw["background_tasks"].([]any)
 	crons, _ := raw["session_crons"].([]any)
 	return len(tasks) > 0 || len(crons) > 0
+}
+
+// SeatAskNudgeKind marks a founder's comment on a task the agent's temp holds as nudged; SeatAskDeferKind, as put off by a paused Stop.
+const SeatAskNudgeKind, SeatAskDeferKind = "seat_ask_nudged", "seat_ask_nudge_deferred"
+
+// SeatAskNudgeText is the feedback the Stop hook gives for holding the agent over the founder's comment on task tid.
+func SeatAskNudgeText(tid int64) string {
+	return fmt.Sprintf("The founder's comment on T%d has no answer from you: answer it in one comment on T%d, then stop.", tid, tid)
+}
+
+// seatAskNudge holds the agent once per comment for the founder's comment on a task its temp holds that waits for its answer
+// (db.UnansweredSeatAsk); a paused Stop puts it off once, as FounderNudge does.
+func (e *Env) seatAskNudge(agent string, raw map[string]any) string {
+	nudged, deferred := "seat_ask_nudge:"+agent+":", "seat_ask_deferred:"+agent+":"
+	tid, mid, err := db.UnansweredSeatAsk(e.DB, agent, nudged)
+	if err != nil || mid == 0 {
+		return ""
+	}
+	if pausedForOwnWork(raw) {
+		if first, err := e.noteFounder(agent, SeatAskDeferKind, deferred, "comment", mid); err != nil || first {
+			return ""
+		}
+	}
+	if first, err := e.noteFounder(agent, SeatAskNudgeKind, nudged, "comment", mid); err != nil || !first {
+		return ""
+	}
+	return SeatAskNudgeText(tid)
 }

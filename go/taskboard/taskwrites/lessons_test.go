@@ -188,3 +188,33 @@ func TestAPersonsRuleListsItsCountAndQuote(t *testing.T) {
 		t.Errorf("an agent's own lesson: %s", got)
 	}
 }
+
+// An agent keeps a lesson on a task its temp owns or holds, an idle temp included, and a lesson about the founder without a task.
+func TestALessonOnItsTempsTaskOrOnNoTask(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/worker", "gp/temp", "gp/other")
+	worker, temp, other := teamtest.Key(t, home, "gp/worker"), teamtest.Key(t, home, "gp/temp"), teamtest.Key(t, home, "gp/other")
+	founder, err := addr.OwnerOf(d, worker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, d, fmt.Sprintf("UPDATE agents SET hired_from = %q WHERE 'a' || id = %q", worker, temp))
+	exec(t, d, fmt.Sprintf("INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'the temp''s', %q, 'gp', 1)", temp))
+	exec(t, d, fmt.Sprintf("INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, %q, 'in Korean, please', 1)", founder))
+	as := lessonCaller(t, d)
+	if r := as(worker, "lesson.add", `"text":"say what is left out","task":1,`); errText(r) != "" {
+		t.Fatalf("on the idle temp's task: %v", r)
+	}
+	if got := errText(as(other, "lesson.add", `"text":"x","task":1,`)); !strings.Contains(got, "not your task") {
+		t.Errorf("another agent's temp's task: %q", got)
+	}
+	if r := as(worker, "lesson.add", `"text":"write in Korean","about":"founder","said":7,`); errText(r) != "" {
+		t.Fatalf("no task, the founder's words cited: %v", r)
+	}
+	if got := errText(as(worker, "lesson.add", `"text":"x","task":0,`)); !strings.Contains(got, "task is a task number") {
+		t.Errorf("task 0: %q", got)
+	}
+	if got := errText(as(worker, "lesson.add", `"text":"x",`)); !strings.Contains(got, "task") {
+		t.Errorf("an own lesson with no task: %q", got)
+	}
+}

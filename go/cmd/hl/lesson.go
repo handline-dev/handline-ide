@@ -9,7 +9,8 @@ import (
 )
 
 // lesson keeps, merges and lists what an agent learned: `hl lesson add "<text>" --task T<n>`, `hl lesson merge <ids> "<text>"`,
-// `hl lesson list [agent]`; with `--about founder --said <comment|msg>`, add and merge the founder's preferences.
+// `hl lesson list [agent]`; with `--about founder --said <comment|msg>`, add and merge the founder's preferences, --task left out by an
+// agent that holds none.
 func lesson(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) == 0 {
 		return 0, false
@@ -20,16 +21,18 @@ func lesson(c *hlclient.Client, args []string) (int, bool) {
 		if !ok || len(p.pos) != 1 {
 			return 0, false
 		}
-		v, given := p.opt("--task")
-		tid, ok := taskRef(v)
-		if !given || !ok {
-			return wrongArgs("--task T<n> names the task it was learned on")
-		}
 		params, ok := about(p)
 		if !ok {
 			return wrongArgs("--about founder takes --said <comment number|msg_<hash>>: the founder's own words it comes from")
 		}
-		params["text"], params["task"] = p.pos[0], tid
+		if v, given := p.opt("--task"); given || params["said"] == nil {
+			tid, ok := taskRef(v)
+			if !ok {
+				return wrongArgs("--task T<n> names the task it was learned on; a lesson about the founder may name their words with --said alone")
+			}
+			params["task"] = tid
+		}
+		params["text"] = p.pos[0]
 		c.NoteVerbChain([]string{"lesson", "add"})
 		if !asking(c, "keep a lesson") {
 			return 1, true
