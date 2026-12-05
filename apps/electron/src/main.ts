@@ -426,13 +426,15 @@ if (!app.requestSingleInstanceLock({ background })) {
     askBeforeQuit(own, settings);
     // The window opens at once and shows the daemon starting; the page reconnects once it answers. At login there is no window.
     const opening = login.hidden() || background ? Promise.resolve() : openWindow();
+    const tellToken = () => {
+      const fresh = own.freshToken();
+      if (fresh !== null && win && !win.isDestroyed()) win.webContents.send(CHANNELS.deviceToken, fresh, own.pairFailure());
+    };
+    own.onLatePair(tellToken);
     void own
       .ready()
       // Also after a failed start: a page that loaded while the token was pending is always told.
-      .finally(() => {
-        const fresh = own.freshToken();
-        if (fresh !== null && win && !win.isDestroyed()) win.webContents.send(CHANNELS.deviceToken, fresh, own.pairFailure());
-      })
+      .finally(tellToken)
       .then(() => opening)
       .then(() => (background ? openWindow() : undefined))
       .then(() => following?.start());
