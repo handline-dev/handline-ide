@@ -72,7 +72,7 @@ func TestWorkspaceCreateRefusesBeforeAnyOperation(t *testing.T) {
 	}
 }
 
-// While its workspace is being deleted, no agent is started or added there.
+// While its workspace is being deleted, no agent is started or added there; a session there can still be stopped, which the delete may wait on.
 func TestNothingStartsInAWorkspaceBeingDeleted(t *testing.T) {
 	r, _, c := createRig(t)
 	release, ok := wslock.Delete(r.e.Home, paths.WorkspaceKey(r.e.Home, "ann"))
@@ -89,6 +89,9 @@ func TestNothingStartsInAWorkspaceBeingDeleted(t *testing.T) {
 	}
 	if len(r.ctl.calls) != 0 {
 		t.Fatalf("%v", r.ctl.calls)
+	}
+	if m := c.call("session.stop", map[string]any{"agent": "ann", "mode": "close", "request_id": rid("x3")}); m["error"] != nil || len(r.ctl.calls) != 1 {
+		t.Fatalf("session.stop: %v, %v", m, r.ctl.calls)
 	}
 }
 

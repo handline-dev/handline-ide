@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/worktreeprune"
@@ -180,7 +179,7 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	release, held := wslock.Delete(e.Home, w.key) // before the checks: no agent is added or started in it from here on
 	if !held {
-		return nil, rpc.Refused(w.name+" has an agent being created or started just now: try again once it is.", "state", "")
+		return nil, rpc.Refused(w.name+" has an agent being created or started, or is being deleted, just now: try again once that is done.", "state", "")
 	}
 	defer release()
 	live, ok := map[string]bool(nil), false
@@ -193,11 +192,8 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 	var running []string
 	for _, a := range w.agents {
 		if live[a] {
-			running = append(running, addr.Ref(a))
+			running = append(running, a)
 		}
-	}
-	if len(running) > 0 {
-		return nil, rpc.Refused(fmt.Sprintf("%s has sessions running (%s): stop them first. Nothing was deleted.", w.name, strings.Join(running, ", ")), "state", "")
 	}
 	if choice == "" {
 		if err := e.refuseHeldWork(w.agents...); err != nil {
@@ -215,9 +211,10 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, rpc.Refused(refused+" Nothing was deleted.", "worktree", "")
 		}
 	}
-	prop := &Prop{}
-	prop.set("kind", bundle)
-	prop.set("id", fmt.Sprintf("ws-%s-%d", w.key, time.Now().UnixNano()))
+	prop, err := newProp(bundle, "workspace "+w.name, c.Caller.Actor(), "workspace "+w.name+" deleted by the founder")
+	if err != nil {
+		return nil, err
+	}
 	for i, a := range w.agents { // the lead last, so none of the others is made lead on the way
 		prop.set(fmt.Sprintf("i%d.kind", i), "retire")
 		prop.set(fmt.Sprintf("i%d.agent", i), a)
@@ -239,12 +236,35 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 			return map[string]any{"accepted": true, "said": "workspace " + w.name + " is deleted"}, nil
 		})
 	}
+	deleted := func(ok bool, said string) (any, error) {
+		if ok {
+			said = "workspace " + w.name + " is deleted; its project folder is left as it was.\n" + said
+		}
+		return e.retired(c, ok, said)
+	}
+	if len(running) > 0 {
+		// Held as the founder's approved change, as agent.retire holds one: SweepHeld closes each session at its prompt and deletes the
+		// workspace once none runs.
+		if err := e.recordDecision(prop.id(), "approved", prop.subject()); err != nil {
+			return nil, err
+		}
+		got, done := e.await(prop.id())
+		defer done()
+		if err := e.hold(prop, running); err != nil {
+			return nil, err
+		}
+		if o, ended := e.waitHeld(prop.id(), got, c.Done(), e.Wait); ended {
+			return deleted(o.ok, o.said)
+		}
+		refs := make([]string, len(running))
+		for i, a := range running {
+			refs[i] = addr.Ref(a)
+		}
+		return nil, rpc.Refused(fmt.Sprintf("%s still in a turn, so nothing was deleted; delete %s again once it ends.", strings.Join(refs, ", "), w.name), "state", "")
+	}
 	ok, said, err := e.run(prop)
 	if err != nil {
 		return nil, err
 	}
-	if ok {
-		said = "workspace " + w.name + " is deleted; its project folder is left as it was.\n" + said
-	}
-	return e.retired(c, ok, said)
+	return deleted(ok, said)
 }

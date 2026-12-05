@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
@@ -114,17 +115,60 @@ func TestWorkspaceDeleteRetiresEveryAgentLeadLastAndLeavesTheProjectFolder(t *te
 	}
 }
 
-// Nothing is deleted while one of its agents runs, or holds work with no answer for it.
+// A session at its prompt is closed and the workspace deleted; one in a turn is waited for, never cut.
+func TestWorkspaceDeleteClosesASessionAtItsPromptAndWaitsForATurn(t *testing.T) {
+	t.Parallel()
+	for _, atPrompt := range []bool{true, false} {
+		r := newRig(t)
+		bob, kid := bobWithKid(t, r)
+		var closed []string
+		m := r.heldCall("workspace.delete", `{"workspace":"bob","request_id":"d1"}`, "bob/kid", func(sweep func(bool)) {
+			if atPrompt {
+				r.e.SweepHeld(HeldPorts{Alive: func(a string) bool { return !slices.Contains(closed, a) }, Idle: func(string) bool { return true },
+					Close: func(a string) (bool, string) { closed = append(closed, a); return true, "" },
+					Start: func(a string) (bool, string) { t.Errorf("%s started again", a); return true, "" }})
+			} else {
+				sweep(false)
+			}
+			if workspaceCount(r, "bob") != 1 {
+				t.Error("bob stays until no session of it runs")
+			}
+			sweep(true)
+		})
+		if res, _ := m["result"].(map[string]any); res == nil || !strings.HasPrefix(res["said"].(string), "workspace bob is deleted") {
+			t.Fatalf("at prompt %v: the outcome: %v", atPrompt, m)
+		}
+		// bob had no session at the call and started during the wait: it is closed too.
+		if atPrompt != slices.Equal(closed, []string{kid, bob}) {
+			t.Fatalf("at prompt %v: closed %v", atPrompt, closed)
+		}
+		if workspaceCount(r, "bob") != 0 || slices.Contains(paths.ListAgents(r.home), kid) {
+			t.Fatalf("at prompt %v: deleted: %v", atPrompt, paths.ListAgents(r.home))
+		}
+	}
+}
+
+// A turn that outlasts the limit refuses the delete, and nothing is deleted then or by a later sweep.
+func TestWorkspaceDeleteWhoseTurnOutlastsTheLimitDeletesNothing(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bob, kid := bobWithKid(t, r)
+	r.e.Wait = 500 * time.Millisecond
+	m := r.heldCall("workspace.delete", `{"workspace":"bob","request_id":"d1"}`, "bob/kid", func(sweep func(bool)) { sweep(false) })
+	if gate(m) != "state" || !strings.Contains(refusalOf(m), "still in a turn, so nothing was deleted") {
+		t.Fatalf("%v", m)
+	}
+	r.sweepNoneRunning()
+	if everyone := paths.ListAgents(r.home); !slices.Contains(everyone, bob) || !slices.Contains(everyone, kid) || workspaceCount(r, "bob") != 1 {
+		t.Fatalf("nothing was deleted: %v", everyone)
+	}
+}
+
+// Nothing is deleted while one of its agents holds work with no answer for it.
 func TestWorkspaceDeleteRefusesWithNothingDone(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bob, kid := bobWithKid(t, r)
-	r.setLive("bob/kid", true)
-	m := r.call("workspace.delete", `{"workspace":"bob","request_id":"d1"}`)
-	if gate(m) != "state" || !strings.Contains(refusalOf(m), "stop them first") {
-		t.Fatalf("a running session: %v", m)
-	}
-	r.setLive("bob/kid", false)
 	bobsWorktrees(t, r)
 	if g := gate(r.call("workspace.delete", `{"workspace":"bob","request_id":"d2"}`)); g != "dirty" {
 		t.Fatalf("work with no answer: gate %q", g)
