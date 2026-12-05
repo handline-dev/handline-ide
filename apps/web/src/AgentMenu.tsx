@@ -21,9 +21,8 @@ const askWorktree = (name: string, held: HeldWorktree[], run: (a: WorktreeAnswer
     title: `${name} has work in its worktree`,
     description: `${name} has ${heldWords(held)}. Nothing is deleted until you pick.`,
     choices: [
-      { value: 'force', label: 'Delete and lose the files', variant: 'danger' },
-      { value: 'keep', label: 'Delete, keep the worktree' },
-      { value: 'save', label: 'Save to a branch, then delete', variant: 'primary', icon: <GitBranch />, autoFocus: true },
+      { value: 'force', label: 'Discard and delete', variant: 'danger', icon: <Trash2 /> },
+      { value: 'save', label: 'Save and delete', variant: 'primary', icon: <GitBranch />, autoFocus: true },
     ],
     run,
   });

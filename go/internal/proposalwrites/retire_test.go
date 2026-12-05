@@ -262,12 +262,13 @@ func TestTheFoundersAnswerIsCarriedOutForAWorktreeThatHoldsWork(t *testing.T) {
 			}
 		})
 	}
-	t.Run("keep", func(t *testing.T) {
+	t.Run("keep is not an answer", func(t *testing.T) {
 		r := newRig(t)
-		bob := r.who("bob")
+		r.who("bob")
 		_, wt, _ := bobsWorktrees(t, r)
 		m := r.call("agent.retire", `{"agent":"bob","worktree":"keep","request_id":"w1"}`)
-		if e, _ := m["error"].(map[string]any); e == nil || !strings.Contains(e["message"].(string), wt["ahead"]+" holds work (ahead is not merged into main) and is kept, as asked, so "+addr.Ref(bob)+" is not deleted") {
+		e, _ := m["error"].(map[string]any)
+		if d, _ := e["data"].(map[string]any); e == nil || d["field"] != "worktree" || !strings.Contains(e["message"].(string), "worktree is save or force, not keep") {
 			t.Fatalf("%v", m)
 		}
 		assertNotRetired(t, r, wt)
@@ -290,7 +291,7 @@ func TestARetireInAMasterRepositoryJudgesItsWorktreesAgainstMaster(t *testing.T)
 		t.Fatalf("%q", msg)
 	}
 	m = r.call("agent.retire", `{"agent":"bob","worktree":"keep","request_id":"m1"}`)
-	if e, _ := m["error"].(map[string]any); e == nil || !strings.Contains(e["message"].(string), "holds work (ahead is not merged into master)") {
+	if e, _ := m["error"].(map[string]any); e == nil || !strings.Contains(e["message"].(string), "worktree is save or force") {
 		t.Fatalf("%v", m)
 	}
 	m = r.call("agent.retire", `{"agent":"bob","worktree":"force","request_id":"m2"}`)

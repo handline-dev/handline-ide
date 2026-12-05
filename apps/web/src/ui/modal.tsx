@@ -204,7 +204,7 @@ export function ModalFrame({
       </div>
       {/* The body scrolls with its bar showing, its padding inside it, so it scrolls to the frame's edge. */}
       {children && <ScrollFade className={`scrollbar-auto min-h-0 px-4 pt-3 text-sm ${footer ? '' : 'pb-4'}`}>{children}</ScrollFade>}
-      {footer && <div className="flex justify-end gap-2 p-4">{footer}</div>}
+      {footer && <div className="flex flex-wrap justify-end gap-2 p-4">{footer}</div>}
       {!footer && !children && <div className="h-4" />}
     </Dialog.Popup>
   );

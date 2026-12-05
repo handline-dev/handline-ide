@@ -45,8 +45,6 @@ func (e *Env) leaving(agent string, mine []string, choice string) (plans []leave
 		case why == "":
 			plans = append(plans, leave{wt, all[0].Path, ""})
 		case why == "not a checkout" || why == "an agent works in it":
-		case worktreeprune.HoldsWork(why) && choice == worktreeprune.Keep:
-			return nil, fmt.Sprintf("%s holds work (%s) and is kept, as asked, so %s is not deleted.", path, why, addr.Ref(agent)), nil
 		case worktreeprune.HoldsWork(why) && choice == worktreeprune.Force:
 			plans = append(plans, leave{wt, all[0].Path, choice})
 		case worktreeprune.HoldsWork(why) && choice == worktreeprune.Save:

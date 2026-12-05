@@ -149,7 +149,6 @@ func WhyKept(wt Worktree, agents map[string]bool, here string) string {
 
 // The answers for a worktree that holds work, as agent.retire takes them (worktree).
 const (
-	Keep  = "keep"  // it stays
 	Save  = "save"  // what is left goes to a rescue branch, then it is removed
 	Force = "force" // it is removed with whatever it holds; its branch stays
 )

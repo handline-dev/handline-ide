@@ -1,7 +1,7 @@
 // What the worktree pages count. Pure.
 
 /** What a retire does with a worktree that holds work, as agent.retire's worktree takes it. */
-export type WorktreeAnswer = 'keep' | 'save' | 'force';
+export type WorktreeAnswer = 'save' | 'force';
 
 /** A worktree that holds work, as the daemon's dirty refusal lists it. */
 export type HeldWorktree = { path: string; files_changed: number; commits_ahead: number };
@@ -31,7 +31,6 @@ export const heldFromData = (data: Record<string, unknown> | undefined): HeldWor
 /** The line after Delete agent went through with this answer for its worktree. */
 export const deleteSaid = (a: WorktreeAnswer, agent: string): string =>
   ({
-    keep: `${agent} deleted; its worktree stays`,
     save: `${agent} deleted; its work is saved to a rescue branch`,
     force: `${agent} deleted; its worktree removed with its files`,
   })[a];

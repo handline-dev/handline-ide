@@ -34,8 +34,8 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, rpc.Refused("could not confirm whether "+agent+" has a session running just now - try again in a moment.", "state", "")
 	}
 	choice, _ := params["worktree"].(string)
-	if v, has := params["worktree"]; has && choice != worktreeprune.Keep && choice != worktreeprune.Save && choice != worktreeprune.Force {
-		return nil, rpc.BadRequestError(fmt.Sprintf("worktree is keep, save or force, not %v", v), "worktree", rpc.InvalidParams)
+	if v, has := params["worktree"]; has && choice != worktreeprune.Save && choice != worktreeprune.Force {
+		return nil, rpc.BadRequestError(fmt.Sprintf("worktree is save or force, not %v", v), "worktree", rpc.InvalidParams)
 	}
 	if choice == "" {
 		if err := e.refuseHeldWork(agent); err != nil {
