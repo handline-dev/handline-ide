@@ -27,7 +27,7 @@ export type Win = { root: Node; w: number };
 export type Windows = { left: Win | null; right: Win | null; max: Side | null; near: string | null };
 
 /** A window's width when it opens, and the least it is dragged to. */
-export const WIN_W = 400;
+export const WIN_W = 480;
 export const WIN_MIN = 280;
 /** The most of the town's width one window is dragged to. */
 export const WIN_MOST = 2 / 3;

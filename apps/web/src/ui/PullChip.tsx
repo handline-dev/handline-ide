@@ -20,12 +20,12 @@ export function PullChip({ pr }: { pr: WorktreePR }) {
       target="_blank"
       rel="noreferrer"
       title={`Pull request #${pr.number}: ${line.text}. Opens on GitHub.`}
-      className="-mx-1 flex min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-xs outline-none hover:bg-hover/30 focus-visible:ring-2 focus-visible:ring-accent"
+      className="-mx-1 flex h-5 min-w-0 flex-wrap content-start items-center gap-x-1 overflow-hidden rounded-md px-1 py-0.5 text-xs outline-none hover:bg-hover/30 focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <GitPullRequest size={13} className={`shrink-0 ${PULL_TONE[line.tone]}`} />
+      <GitPullRequest size={13} className={`h-4 shrink-0 ${PULL_TONE[line.tone]}`} />
       <span className="shrink-0 text-fg tabular-nums">#{pr.number}</span>
-      {/* In a narrow row the words give way before the number does; the mark keeps their tone. */}
-      <span className={`truncate ${PULL_TONE[line.tone]}`}>{line.text}</span>
+      {/* In a narrow row the words leave whole, wrapping out of sight, rather than being cut; the mark keeps their tone. */}
+      <span className={`whitespace-nowrap ${PULL_TONE[line.tone]}`}>{line.text}</span>
     </a>
   );
 }

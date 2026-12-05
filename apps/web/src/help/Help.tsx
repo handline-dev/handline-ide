@@ -46,13 +46,13 @@ const both = (ide: ReactNode, town?: ReactNode) => (
 const MARKS: [ReactNode, string][] = [
   [both(<ActivityIcon act="working" />, square(SWATCH.lit)), 'Working'],
   [both(<ActivityIcon act="waking" />), 'Starting'],
-  [both(<ActivityIcon act="you" />, pill('var(--color-waiting)', '!')), 'Waiting for you'],
+  [both(<ActivityIcon act="you" />), 'Waiting for you'],
   [both(<ActivityIcon act="held" />), 'Waiting on another task'],
   [both(<ActivityIcon act="error" />, square(SWATCH.stopped)), 'Stopped on a fault'],
   [both(<ActivityIcon act="resting" />, square(SWATCH.dark)), 'Idle'],
   [both(<ActivityIcon act="asleep" />), 'Asleep'],
   [square(SWATCH.empty), 'Nobody at work'],
-  [pill('var(--color-danger)', '1'), 'Decisions, unread messages'],
+  [pill('var(--color-danger)', '1'), 'Your turn, unread messages'],
   [<img src={MAIL_BUBBLE} alt="" className="size-4 [image-rendering:pixelated]" />, 'Wrote to you, unread'],
 ];
 const PLACES: [string, string][] = [

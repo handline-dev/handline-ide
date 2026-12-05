@@ -15,7 +15,7 @@ import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts'
 import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
-import { followOf, roomFit, useFollow, type Lean } from '#src/town/pan.ts';
+import { followOf, litFrame, roomFit, useFollow, type Lean } from '#src/town/pan.ts';
 import type { Pair, Shape } from '#src/town/zoom.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
 import { pickLayout } from '#src/town/LayoutPick.tsx';
@@ -31,12 +31,10 @@ import { hasMeeting } from '#src/town/plan.ts';
 import { Aimed, FloorCursor, Leaning, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
+import { SPOT_PAD } from '#src/town/lit.ts';
 
 /** What a team's board opens: its page. The HQ has none. */
 const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
-
-/** How much closer than its whole picture an example office is shown while something in it is lit. */
-const FOCUS = 2.2;
 
 /** The pane's size, kept as it resizes. */
 function useSize(): [React.RefObject<HTMLDivElement | null>, [number, number]] {
@@ -119,7 +117,7 @@ function InRoom({
   usePlaced(crowd, drawn.stage);
   const { zoom, step } = useOfficeZoom(pane);
   // An example office's room fills its pane; a team's is drawn at one size whatever the pane.
-  const room = demo && pw > 0 && drawn.w > 0 ? roomFit(drawn.shape, [pw, ph]) : null;
+  const room = demo && pw > 0 && ph > 0 && drawn.w > 0 ? roomFit(drawn.shape, [pw, ph]) : null;
   const fit = room?.scale ?? OFFICE_SCALE;
   const cursor = useFloorCursor(drawn.ground);
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
@@ -132,10 +130,11 @@ function InRoom({
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
   const lit = useSpot({ drawn, founder, spot, walk: !demo });
-  // In an example office, what is lit is brought up close, FOCUS times its whole picture's fit, in the pane's middle.
-  const close = room && lit ? Math.max(fit, FOCUS * Math.min(pw / drawn.w, ph / drawn.h)) : fit;
-  const scale = close * zoom;
-  const focus: Pair | null = lit && room ? [lit.x + lit.w / 2, lit.y + lit.h / 2] : (room?.mid ?? null);
+  // In an example office, what is lit is brought up close, the view kept inside the walls.
+  const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD }) : null;
+  // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
+  const scale = near ? near.scale : fit * zoom;
+  const focus: Pair | null = near?.mid ?? room?.mid ?? null;
   // Come in by the door, the founder faces into the room while it swings shut.
   useEffect(() => {
     if (cameIn) founder.turn('up');
@@ -231,7 +230,7 @@ function InRoom({
           </>
         )}
       </Followed>
-      <ZoomButtons zoom={zoom} step={step} />
+      {!near && <ZoomButtons zoom={zoom} step={step} />}
       {!demo && (
         <NearWindow
           founder={founder}

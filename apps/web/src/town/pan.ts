@@ -24,10 +24,39 @@ const ROOM_SHARE = 0.9;
 
 /** The scale at which the room (`shape`, its grounds left out) fills the pane to ROOM_SHARE, and the room's middle in picture pixels. */
 export function roomFit(shape: Shape, [pw, ph]: Pair): { scale: number; mid: Pair } {
+  const r = roomBox(shape);
+  return { scale: ROOM_SHARE * Math.min(pw / r.w, ph / r.h), mid: [r.x + r.w / 2, r.y + r.h / 2] };
+}
+
+/** How much closer than the room's fit a lit thing of an example office is shown, and the screen pixels kept between it and the view's edge. */
+const LIT_ZOOM = 1.7;
+const LIT_EDGE = 24;
+
+/** The room's box in picture pixels, its grounds left out: all of it, or (`inner`) only where every row is inside the walls. */
+function roomBox(shape: Shape, { inner = false } = {}) {
   const [top, bottom] = [shape.side(shape.top), shape.side(shape.bottom)];
-  const [left, right] = [Math.min(top[0], bottom[0]), Math.max(top[1], bottom[1])];
-  const scale = ROOM_SHARE * Math.min(pw / (right - left), ph / (shape.bottom - shape.top));
-  return { scale, mid: [(left + right) / 2, (shape.top + shape.bottom) / 2] };
+  const [min, max] = inner ? [Math.max, Math.min] : [Math.min, Math.max];
+  const [left, right] = [min(top[0], bottom[0]), max(top[1], bottom[1])];
+  return { x: left, y: shape.top, w: right - left, h: shape.bottom - shape.top };
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/** An example office with `lit` lit (`pad` picture pixels round it): LIT_ZOOM times the room's `fit`, less when the lit box would not fit,
+ *  and the picture pixel to hold in the pane's middle, so the view shows only the room and the whole lit box, clear of the edge. */
+export function litFrame({ shape, lit, pane: [pw, ph], fit, pad }: { shape: Shape; lit: Box; pane: Pair; fit: number; pad: number }) {
+  const room = roomBox(shape, { inner: true });
+  const fits = Math.min((pw - 2 * LIT_EDGE) / (lit.w + 2 * pad), (ph - 2 * LIT_EDGE) / (lit.h + 2 * pad));
+  const scale = Math.max(fit, Math.min(fit * LIT_ZOOM, fits));
+  const margin = pad + LIT_EDGE / scale;
+  /** Along one axis: the lit span `[at, at + size]`, the room's `[from, from + len]`, and the view's length. */
+  const hold = ([at, size]: Pair, [from, len]: Pair, view: number) => {
+    const inRoom = view >= len ? from + len / 2 : Math.min(Math.max(at + size / 2, from + view / 2), from + len - view / 2);
+    const [lo, hi] = [at + size + margin - view / 2, at - margin + view / 2];
+    return lo > hi ? at + size / 2 : Math.min(Math.max(inRoom, lo), hi);
+  };
+  const mid: Pair = [hold([lit.x, lit.w], [room.x, room.w], pw / scale), hold([lit.y, lit.h], [room.y, room.h], ph / scale)];
+  return { scale, mid };
 }
 
 /** `shape` as the picture leans by `d` (`Lean`): each row moved across by as much. */

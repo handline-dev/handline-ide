@@ -4,6 +4,7 @@
 import type { MouseEvent } from 'react';
 import { useFounder, type Founder, type Ground } from '#src/town/founder.tsx';
 import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
+import { isPlace } from '#src/town/places.ts';
 import type { Box } from '#src/town/people.ts';
 import { badgeWidth, platesOf, tagFont, type Measure, type Plate, type Post } from '#src/town/signs.ts';
 import type { Door } from '#src/town/street.ts';
@@ -14,23 +15,21 @@ export type Sign = {
   name: string;
   short?: string;
   sub: string;
+  /** Its share of Your turn. */
   decisions: number;
-  waiting: number;
-  stopped: number;
   more: number;
   action?: boolean;
   /** What a click on the sign opens: the team's workspace page. */
   page?: string;
 };
-/** A count beside a sign; `fault` is drawn as a warning triangle, the others as pills. */
-type Mark = { key: string; text: string; fill: string; fault?: boolean };
+/** A count beside a sign, as a pill. */
+type Mark = { key: string; text: string; fill: string };
 
-/** A building's counts in the order drawn: decisions, agents waiting, agents stopped on a fault, agents past its windows. */
+/** A building's counts in the order drawn: its share of Your turn, then its agents past its windows. A stopped agent shows as its red
+ *  window, so its sign does not repeat it. */
 const marksOf = (sign: Sign): Mark[] =>
   [
     sign.decisions > 0 && { key: 'decisions', text: String(sign.decisions), fill: 'var(--danger)' },
-    sign.waiting > 0 && { key: 'waiting', text: `!${sign.waiting > 1 ? sign.waiting : ''}`, fill: 'var(--warning)' },
-    sign.stopped > 0 && { key: 'stopped', text: '!', fill: 'var(--danger)', fault: true },
     sign.more > 0 && { key: 'more', text: `+${sign.more}`, fill: 'var(--muted)' },
   ].filter((m) => m !== false);
 
@@ -65,7 +64,9 @@ export function Signs({
   /** A sign with a page clicked. */
   onPage: (page: string, title: string) => void;
 }) {
-  const posts = doors.flatMap((d): Post[] => {
+  // Zoomed out, the HQ's places (Help, Unread, Tasks, Settings) show no plate: theirs would pile on each other by the HQ's own.
+  const plated = scale >= 1 ? doors : doors.filter((d) => !isPlace(d.key));
+  const posts = plated.flatMap((d): Post[] => {
     const [s, house, box] = [signs[d.key], boxes.get(`house:${d.key}`), boxes.get(`sign:${d.key}`)];
     if (!s || !house || !box) return [];
     const [roof, marks] = [boxes.get(`eave:${d.key}`)?.y, marksOf(s).map((m) => m.text)];
@@ -174,23 +175,13 @@ function Board({ plate, marks, action }: { plate: Plate; marks: Mark[]; action: 
   );
 }
 
-/** A badge, its left end `left` along the row and its middle on the row's line: a pill, or for a fault a warning triangle, the shape an
- *  office puts over one stopped, so it is not taken for the red count of decisions. */
-const Badge = ({ left, mark: { text, fill, fault } }: { left: number; mark: Mark }) => {
+/** A badge, its left end `left` along the row and its middle on the row's line: a pill. */
+const Badge = ({ left, mark: { text, fill } }: { left: number; mark: Mark }) => {
   const w = badgeWidth(text);
-  const mid = left + w / 2;
-  const triangle = `M${mid} -7.5L${mid + 8.5} 6.5H${mid - 8.5}Z`;
   return (
     <>
-      {fault ? (
-        <>
-          <path d={triangle} fill="var(--bg)" stroke="var(--bg)" strokeWidth={4.5} strokeLinejoin="round" />
-          <path d={triangle} fill={fill} stroke={fill} strokeWidth={2} strokeLinejoin="round" />
-        </>
-      ) : (
-        <rect x={left} y={-8} width={w} height={16} rx={8} fill={fill} stroke="var(--bg)" strokeWidth={1.5} />
-      )}
-      <text x={mid} y={fault ? 5 : 3.5} textAnchor="middle" fontSize={10} fontWeight={700} fill="var(--accent-fg)">
+      <rect x={left} y={-8} width={w} height={16} rx={8} fill={fill} stroke="var(--bg)" strokeWidth={1.5} />
+      <text x={left + w / 2} y={3.5} textAnchor="middle" fontSize={10} fontWeight={700} fill="var(--accent-fg)">
         {text}
       </text>
     </>

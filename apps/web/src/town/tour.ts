@@ -13,11 +13,13 @@ const person = ({
   activity,
   doing,
   queue = 0,
+  steps = null,
 }: {
   key: string;
   activity: Activity;
   doing: string | null;
   queue?: number;
+  steps?: Person['steps'];
 }): Person => ({
   key: `${DEMO}:${key}`,
   name: key,
@@ -25,13 +27,14 @@ const person = ({
   doing,
   queue,
   cached: false,
+  steps,
   motion: motionOf(activity, doing),
 });
 
 const lead = person({ key: 'lead', activity: 'working', doing: 'Edit plan.md', queue: 2 });
 const people = [
   lead,
-  person({ key: 'builder', activity: 'working', doing: 'Bash pnpm test', queue: 1 }),
+  person({ key: 'builder', activity: 'working', doing: 'Bash pnpm test', queue: 1, steps: { done: 2, total: 5 } }),
   person({ key: 'writer', activity: 'you', doing: null }),
   person({ key: 'checker', activity: 'working', doing: 'Read app.tsx' }),
   person({ key: 'scout', activity: 'resting', doing: null }),
@@ -55,7 +58,7 @@ export type Stop = { title: string; text: string; spot: string | null };
 
 export const STOPS: Stop[] = [
   { title: 'Welcome to your town', text: 'Take a tour of a demo office.', spot: null },
-  { title: 'Working', text: 'builder’s screen shows what it is doing now.', spot: `${DEMO}:builder` },
+  { title: 'Working', text: 'builder is on a task. The bar shows its steps done.', spot: `${DEMO}:builder` },
   { title: 'Waiting for you', text: 'writer needs your answer. Click it to open its chat.', spot: `${DEMO}:writer` },
   { title: 'Idle', text: 'With nothing to do, scout rests on the sofa.', spot: `${DEMO}:scout` },
   { title: 'Your desk', text: 'Decisions waiting on you land here.', spot: 'mine' },

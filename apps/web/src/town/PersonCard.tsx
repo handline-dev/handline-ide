@@ -123,7 +123,6 @@ export function PersonCard({
       {changed && <ChangesLine person={p} row={changed} />}
       {device && <DeviceLine device={device} />}
       {kind && <p className="text-xs text-muted">{kind}</p>}
-      <p className="border-t border-border pt-1.5 text-xs text-muted">Click to chat · right-click for more</p>
     </div>
   );
 }
