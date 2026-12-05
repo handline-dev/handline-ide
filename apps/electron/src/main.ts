@@ -367,7 +367,8 @@ if (!app.requestSingleInstanceLock({ background })) {
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => win?.webContents);
     void clusters.start();
     // The shell's own calls (an agent's worktree, the badge).
-    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel });
+    let lookNow: () => void = () => undefined; // the release check, once it started below
+    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, look: () => lookNow() });
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: () => win, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;
@@ -444,6 +445,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     app.on('quit', () => clearInterval(checking));
     const ahead = { get: () => current.downloadAhead === true, set: saveDownloadAhead(settings, current) };
     const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), channel, ahead: ahead.get });
+    lookNow = pkg.look;
     handleUpdateChannel({ origin, pkg, channel, ahead });
 
     const desk = new Desk(client, deskPorts({ own, background, win: () => win, page, show }), () => clusters.masters());

@@ -44,6 +44,16 @@ test("device.update has a Mac on another build take the master's: its lack goes,
   client.close();
 });
 
+test("the cluster's newest is a lent Mac app's release newer than the master's, and the master's row updates to it", async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'devices');
+  await client.start();
+  assert.equal(((await client.call('node.status', {})) as { newest: string }).newest, '0.44.0');
+  const { devices } = (await client.call('devices.list', {})) as { devices: { master?: boolean; update_to: string | null }[] };
+  assert.equal(devices.find((d) => d.master)!.update_to, '0.44.0');
+  client.close();
+});
+
 test('the placement setting and an agent.set send nodes.changed, as node.status shows both', async () => {
   const { client } = setup();
   await client.start();

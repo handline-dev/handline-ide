@@ -190,6 +190,9 @@ func TestAnUpdateAnswersOnceAHeartbeatHandsItOver(t *testing.T) {
 	if got := r2.UpdateTo(runner.Beat{Version: "v0", Platform: runner.Platform()}); got != "v1" {
 		t.Fatalf("the master's platform on another build: %q", got)
 	}
+	if got := r2.UpdateTo(runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.3", Ready: "0.4"}}); got != "" {
+		t.Fatalf("the master's build, its engine following the master: %q", got)
+	}
 }
 
 // waitHanded waits until n Updates of n1 wait for a hand-over.

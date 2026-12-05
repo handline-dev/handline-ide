@@ -71,6 +71,8 @@ type Env struct {
 	// NodeApp is the Mac app around a runner (a cluster engine's), as its newest heartbeat says (version, and ready when a newer one is
 	// downloaded), nil for none; nil shows none.
 	NodeApp func(node string) any
+	// NodeNewest is the newest Handline version known in the cluster when newer than the master's build, "" otherwise; nil knows none.
+	NodeNewest func() string
 	// MacApps is a device's Mac app as it reported itself (the update channel it uses and its build's own), false when none is open
 	// there; nil knows none.
 	MacApps func(node string) (settingsreg.MacApp, bool)

@@ -52,12 +52,13 @@ function pickIn(own: 'stable' | null = 'stable') {
   return { file, channel: new ChannelPick(file, file.read(), own) };
 }
 
-test('the app says its version and ready one at connect and when the ready one changes; it installs only the ready version, once its answer is written', async () => {
+test('the app says its version and ready one at connect and when the ready one changes; it installs only the ready version, once its answer is written, and checks its channel for another', async () => {
   let restarts = 0;
+  let looks = 0;
   const atAnswer: number[] = [];
   const d = fakeDaemon(() => atAnswer.push(restarts));
   const flow = new UpdateFlow();
-  serveAppState(d.client, { version: '0.42.1', flow, channel: pickIn().channel });
+  serveAppState(d.client, { version: '0.42.1', flow, channel: pickIn().channel, look: () => looks++ });
   await d.client.start();
   await settle();
   flow.ready({ restart: () => restarts++, version: '0.43.0' });
@@ -67,8 +68,10 @@ test('the app says its version and ready one at connect and when the ready one c
     { version: '0.42.1', ready: '', channel: 'stable', own: 'stable' },
     { version: '0.42.1', ready: '0.43.0', channel: 'stable', own: 'stable' },
   ]);
-  const wrong = await d.ask('app.update', { version: '0.44.0' });
-  assert.match(String((wrong.error as { message: string }).message), /0\.44\.0 is not the version ready here \(0\.43\.0\)/);
+  const other = await d.ask('app.update', { version: '0.44.0' });
+  assert.deepEqual(other.result, { checking: true });
+  assert.equal(looks, 1, 'a version not ready here has the app check its channel now');
+  assert.equal(restarts, 0);
   const right = await d.ask('app.update', { version: '0.43.0' });
   assert.deepEqual(right.result, {});
   await settle();
@@ -82,7 +85,7 @@ test('the app says its version and ready one at connect and when the ready one c
 test("a channel the daemon sets (setting.set's app.set_channel) is kept, is what the update reads, and is told back", async () => {
   const d = fakeDaemon();
   const { file, channel } = pickIn();
-  serveAppState(d.client, { version: '0.42.1', flow: new UpdateFlow(), channel });
+  serveAppState(d.client, { version: '0.42.1', flow: new UpdateFlow(), channel, look: () => undefined });
   await d.client.start();
   await settle();
   const set = await d.ask('app.set_channel', { channel: 'nightly' });
@@ -103,11 +106,13 @@ test("a channel the daemon sets (setting.set's app.set_channel) is kept, is what
   d.client.close();
 
   const checkout = fakeDaemon();
-  serveAppState(checkout.client, { version: '0.42.1', flow: new UpdateFlow(), channel: pickIn(null).channel });
+  serveAppState(checkout.client, { version: '0.42.1', flow: new UpdateFlow(), channel: pickIn(null).channel, look: () => undefined });
   await checkout.client.start();
   await settle();
   const none = await checkout.ask('app.set_channel', { channel: 'nightly' });
   assert.match(String((none.error as { message: string }).message), /reads no updates/);
+  const noUpdate = await checkout.ask('app.update', { version: '0.43.0' });
+  assert.match(String((noUpdate.error as { message: string }).message), /reads no updates/);
   assert.deepEqual(checkout.states, [{ version: '0.42.1', ready: '', channel: '', own: '' }]);
   checkout.client.close();
 });

@@ -1,7 +1,27 @@
 // The fake daemon's devices.list rows with the load and version a real daemon fills in.
 
-/** devices.list: the master's own machine first, and each machine's agents, load and version as the daemon fills them in. */
-export function listed(devices: Record<string, unknown>[]): Record<string, unknown>[] {
+/** The fake master's release, on its own devices.list row. */
+export const MASTER_RELEASE = '0.43.0';
+
+const nums = (v: string) => (v.split('+')[0] ?? '').split('.').map(Number);
+const newer = (a: string, b: string) => {
+  const [x, y] = [nums(a), nums(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+};
+
+/** node.status newest: the highest version a lent row's app runs or has ready when newer than the master's release, '' otherwise. */
+export function newestOf(nodes: Record<string, unknown>[]): string {
+  const known = nodes.flatMap((n) => {
+    const app = n.app as { version: string; ready: string } | null | undefined;
+    return app ? [app.version, app.ready].filter((v) => /^\d+(\.\d+)+$/.test(v)) : [];
+  });
+  return known.reduce((top, v) => (newer(v, top || MASTER_RELEASE) ? v : top), '');
+}
+
+/** devices.list: the master's own machine first, and each machine's agents, load and version as the daemon fills them in; the master's
+ * Update installs newest. */
+export function listed(devices: Record<string, unknown>[], newest = ''): Record<string, unknown>[] {
   const load = (i: number, version: string, update_to: string | null) => ({
     online: true,
     agents: { working: [5, 2, 0, 1][i % 4], total: [12, 6, 3, 4][i % 4] },
@@ -20,7 +40,7 @@ export function listed(devices: Record<string, unknown>[]): Record<string, unkno
     connected: true,
     kind: 'mac',
     master: true,
-    ...load(0, '0.43.0', null),
+    ...load(0, MASTER_RELEASE, newest || null),
   };
   return [
     master,
