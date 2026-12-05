@@ -58,22 +58,20 @@ describe('litFrame', () => {
 });
 
 describe('followOf with the room', () => {
-  // The room takes x 100..500 and y 50..350 of a 600 by 400 picture: the lawn round it never shows.
+  // The room takes x 100..500 and y 50..350 of a 600 by 400 picture.
   const shape: Shape = { top: 50, bottom: 350, side: () => [100, 500] };
   const at = (spot: [number, number] | null, scale = 1, pane: [number, number] = [200, 100]) =>
     followOf({ spot, size: [600, 400], pane, scale, shape });
 
-  it('keeps the founder in the middle away from the walls, and the room filling the pane at them', () => {
+  it('keeps the founder in the middle, at the walls too', () => {
     expect(at([300, 200])).toEqual([-200, -150]);
-    // At the door at the front, the room's front edge sits on the pane's bottom, not the lawn below it.
-    expect(at([300, 340])).toEqual([-200, -250]);
-    expect(at([120, 60])).toEqual([-100, -50]);
-    expect(at([300, 200], 2)).toEqual([-500, -350]);
-    expect(at([300, 340], 2)).toEqual([-500, -600]);
+    expect(at([300, 340])).toEqual([-200, -290]);
+    expect(at([120, 60])).toEqual([-20, -10]);
+    expect(at([300, 340], 2)).toEqual([-500, -630]);
+    expect(at([300, 340], 1, [1000, 800])).toEqual([200, 60]);
   });
 
-  it('puts a room smaller than the pane in its middle, and the room in the middle before the founder is in it', () => {
-    expect(at([300, 340], 1, [1000, 800])).toEqual([200, 200]);
+  it('puts the room in the middle of a bigger pane before the founder is in it', () => {
     expect(at(null, 1, [1000, 800])).toEqual([200, 200]);
   });
 
@@ -105,29 +103,25 @@ describe('followedOf: one camera for where the room sits and the angle', () => {
     const view = viewOf({ ...room, eye: room.w / 2 });
     const lean = { eye: room.w / 2, w: room.w, side: view.side, middle: view.middle };
     const shape = roomShape(view.toPixel, room, highestOn(view.toPixel, room));
-    const at = (x: number, pane: [number, number], scale = 1) =>
-      followedOf({ x, spot: view.toPixel(x, 0, room.d / 2), size: [view.w, view.h], pane, scale, lean, shape });
+    const at = (x: number, pane: [number, number], z = room.d / 2) =>
+      followedOf({ x, spot: view.toPixel(x, 0, z), size: [view.w, view.h], pane, scale: 1, lean, shape });
     return { room, view, at };
   };
 
-  it('keeps the camera and the room still while the founder walks across a room narrower than the pane', () => {
-    const { room, at } = office(4);
-    const pane: [number, number] = [4000, 3000];
-    const first = at(0.5, pane);
-    for (const x of [1, room.w / 2, room.w - 0.5]) expect(at(x, pane)).toEqual(first);
-    expect(first.eye).toBeCloseTo(room.w / 2, 1);
-  });
-
-  it('in a wider room stands across from the pane middle, the founder there, and stops with the room at both walls', () => {
-    const { room, view, at } = office(35);
-    const pane: [number, number] = [900, 700];
-    const middle = at(room.w / 2, pane);
-    expect(middle.eye).toBeCloseTo(room.w / 2, 1);
-    expect(xAt({ middle: view.middle, o: middle.o[0], px: pane[0] / 2, scale: 1 })).toBeCloseTo(middle.eye, 1);
-    for (const end of [0.3, room.w - 0.3]) {
-      const [a, b] = [at(end, pane), at(end + (end < 1 ? 0.5 : -0.5), pane)];
-      expect(a).toEqual(b);
-      expect(xAt({ middle: view.middle, o: a.o[0], px: pane[0] / 2, scale: 1 })).toBeCloseTo(a.eye, 1);
+  it('keeps the founder in the middle wherever it walks, the camera standing across from it', () => {
+    for (const [n, pane] of [
+      [4, [4000, 3000]],
+      [35, [900, 700]],
+    ] as const) {
+      const { room, view, at } = office(n);
+      for (const [x, z] of [0.3, room.w / 2, room.w - 0.3].flatMap((x) => [0.3, room.d / 2, room.d - 0.3].map((z) => [x, z]))) {
+        const got = at(x, [...pane], z);
+        const spot = view.toPixel(x, 0, z);
+        const seen = spot[0] + (got.eye - room.w / 2) * (view.side[0] + view.side[1] * spot[1]);
+        expect(got.o[0] + seen).toBeCloseTo(pane[0] / 2, -0.5);
+        expect(got.o[1] + spot[1]).toBeCloseTo(pane[1] / 2, -0.5);
+        expect(xAt({ middle: view.middle, o: got.o[0], px: pane[0] / 2, scale: 1 })).toBeCloseTo(got.eye, 1);
+      }
     }
   });
 });

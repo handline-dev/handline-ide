@@ -8,6 +8,7 @@ import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
 import { SLAB } from '#src/town/room.ts';
 import { Lawn } from '#src/town/Lawn.tsx';
+import { LAWN } from '#src/town/palette.ts';
 import type { Way } from '#src/town/door.tsx';
 import { useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
@@ -310,6 +311,8 @@ function Followed(props: {
     <div
       ref={pane}
       className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+      // The founder held in the middle at a wall sees past the grounds: the lawn goes on there.
+      style={props.still ? undefined : { backgroundColor: LAWN }}
       // Focus going to something out of view scrolls even a pane that hides its overflow; only the walk moves the view.
       onScroll={pinScroll}
     >
