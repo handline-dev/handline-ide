@@ -12,6 +12,7 @@ import (
 
 	_ "github.com/handline/handline/go/agentctl/agent/vendors"
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/cmdruns"
@@ -604,5 +605,21 @@ func TestAToolCallIsSaidAgainWhenItStopsRunning(t *testing.T) {
 	}
 	if c.Pending() {
 		t.Fatal("nothing runs: no look is pending")
+	}
+}
+
+// The task events cursor moves past the events of other kinds too, so a look reads from the newest event on.
+func TestTheTaskEventsCursorMovesPastOtherKinds(t *testing.T) {
+	r := newChatRig(t)
+	c := r.chat()
+	r.scan(c)
+	exec(t, r.d, "INSERT INTO events(ts, agent, kind, payload) VALUES(9, 'bob', 'login_expired', '{}')")
+	r.scan(c)
+	var top, at int64
+	if err := r.d.QueryRow("SELECT MAX(id) FROM events").Scan(&top); err != nil {
+		t.Fatal(err)
+	}
+	if at, _ = db.Cursor(r.d, chatEvents); at != top {
+		t.Fatalf("cursor %d, newest event %d", at, top)
 	}
 }

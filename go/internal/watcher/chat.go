@@ -54,14 +54,55 @@ type Chat struct {
 
 func (*Chat) Name() string { return "chat" }
 
-func (*Chat) Tables() []string {
-	return []string{"agent_view", "agents", "comment_tells", "cursors", "events", "meta", "operations", "people", "prompt_blocks", "requests", "session_starts", "task_comments", "task_requests", "task_turns", "tasks"}
+// chatPass is one of Chat's passes: it runs when one of its tables moved (any of Chat's, with none of its own), while pending says so, or
+// on a look that runs everything.
+type chatPass struct {
+	tables  []string
+	pending func() bool // nil: never
+	run     func(q *sql.DB, emit Emit) error
 }
 
-// Pending is whether a command run was still running at the last look and the terminal host is asked: its window ends without a write. So
-// is a ! line waiting for its output, which reaches the transcript and no table, and a running tool call, whose result does too.
+// passes are in their order: runs before requests, so the message a run said is then the one requests last saw; the working states before
+// the tools, which read the agents whose turn runs.
+func (c *Chat) passes() []chatPass {
+	return []chatPass{
+		{tables: []string{"meta", "requests", "events", "agents", "people", "operations", "comment_tells", "tasks", "task_requests", "task_comments",
+			"task_turns"}, pending: func() bool { return c.running && c.Panes != nil }, run: c.runs},
+		{tables: []string{"requests", "meta", "events", "agents", "people", "operations", "comment_tells", "tasks", "task_requests", "task_comments",
+			"task_turns"}, run: c.requests},
+		{tables: []string{"events", "tasks", "task_comments", "task_turns", "task_requests", "requests", "agents", "people"}, run: c.taskEvents},
+		{tables: []string{"prompt_blocks"}, run: c.prompts},
+		{tables: []string{"session_starts"}, run: c.sessions},
+		{tables: []string{"requests"}, pending: func() bool { return c.bashOpen }, run: c.bash},
+		{tables: []string{"agent_view"}, run: c.workingStates},
+		// The tools reach no table: their pass runs on any move of the others (at most every toolsEvery) and while a call ran.
+		{pending: func() bool { return len(c.toolsOn) > 0 }, run: func(_ *sql.DB, emit Emit) error { return c.tools(emit) }},
+	}
+}
+
+func (c *Chat) Tables() []string {
+	var out []string
+	for _, p := range c.passes() {
+		for _, t := range p.tables {
+			if !slices.Contains(out, t) {
+				out = append(out, t)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Pending is whether a pass has work no table announces: a command run still running at the last look while the terminal host is asked
+// (its window ends without a write), a ! line waiting for its output, which reaches the transcript and no table, and an agent whose turn
+// runs or a tool call that ran at the last look, whose result does too.
 func (c *Chat) Pending() bool {
-	return (c.running && c.Panes != nil) || c.bashOpen || len(c.toolsOn) > 0
+	for _, p := range c.passes() {
+		if p.pending != nil && p.pending() {
+			return true
+		}
+	}
+	return false
 }
 
 func encoded(v any) string {
@@ -76,29 +117,24 @@ func (c *Chat) say(emit Emit, typ, agent string, data any) error {
 	return err
 }
 
-func (c *Chat) Scan(q *sql.DB, emit Emit) error {
-	if err := c.runs(q, emit); err != nil { // before requests: the message it said is then the one requests last saw
-		return err
+func (c *Chat) Scan(q *sql.DB, emit Emit) error { return c.ScanMoved(q, emit, nil) }
+
+// ScanMoved runs the passes a change reaches: those with a table moved says moved, and the pending ones; a nil moved runs them all.
+func (c *Chat) ScanMoved(q *sql.DB, emit Emit, moved func(table string) bool) error {
+	anyMoved := moved == nil || slices.ContainsFunc(c.Tables(), moved)
+	for _, p := range c.passes() {
+		reached := anyMoved
+		if p.tables != nil && moved != nil {
+			reached = slices.ContainsFunc(p.tables, moved)
+		}
+		if !reached && (p.pending == nil || !p.pending()) {
+			continue
+		}
+		if err := p.run(q, emit); err != nil {
+			return err
+		}
 	}
-	if err := c.requests(q, emit); err != nil {
-		return err
-	}
-	if err := c.taskEvents(q, emit); err != nil {
-		return err
-	}
-	if err := c.prompts(q, emit); err != nil {
-		return err
-	}
-	if err := c.sessions(q, emit); err != nil {
-		return err
-	}
-	if err := c.bash(q, emit); err != nil {
-		return err
-	}
-	if err := c.workingStates(q, emit); err != nil {
-		return err
-	}
-	return c.tools(emit)
+	return nil
 }
 
 // toolsEvery is how often the tools pass reads: while a call runs, the watcher looks every tick and a result reaches no table.
@@ -350,8 +386,15 @@ func (c *Chat) taskEvents(q *sql.DB, emit Emit) error {
 	if err != nil {
 		return err
 	}
+	var top int64
+	if err := q.QueryRow("SELECT COALESCE(MAX(id), 0) FROM events").Scan(&top); err != nil {
+		return err
+	}
+	if top <= seen {
+		return nil
+	}
 	kinds := reads.ChatTaskKinds()
-	args := []any{seen}
+	args := []any{seen, top}
 	marks := ""
 	for i, k := range kinds {
 		if i > 0 {
@@ -360,7 +403,8 @@ func (c *Chat) taskEvents(q *sql.DB, emit Emit) error {
 		marks += "?"
 		args = append(args, k)
 	}
-	ids, err := db.IDs(q, "SELECT id FROM events WHERE id > ? AND kind IN ("+marks+") ORDER BY id", args...)
+	// +kind: the rows after the cursor by id, not every row of each kind by the kind's index.
+	ids, err := db.IDs(q, "SELECT id FROM events WHERE id > ? AND id <= ? AND +kind IN ("+marks+") ORDER BY id", args...)
 	if err != nil {
 		return err
 	}
@@ -378,7 +422,7 @@ func (c *Chat) taskEvents(q *sql.DB, emit Emit) error {
 			return err
 		}
 	}
-	return nil
+	return db.SetCursor(q, chatEvents, top) // past the rows of other kinds too, so the next look starts after them
 }
 
 func (c *Chat) prompts(q *sql.DB, emit Emit) error {

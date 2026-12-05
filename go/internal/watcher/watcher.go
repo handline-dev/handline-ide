@@ -39,6 +39,11 @@ type Tabled interface {
 	Tables() []string
 }
 
+// Passes is a Tabled detector made of passes over tables of their own: once it has run, a look runs only the passes whose tables moved.
+type Passes interface {
+	ScanMoved(q *sql.DB, emit Emit, moved func(table string) bool) error
+}
+
 // Pending is a detector with work the database does not announce (a window that may have ended): it is run on every tick while it says so.
 type Pending interface {
 	Pending() bool
@@ -99,7 +104,14 @@ func (w *Watcher) scanMoved(ctx context.Context, conn *sql.Conn, all bool) {
 		if !run {
 			continue
 		}
-		if err := d.Scan(w.DB, w.Emit); err != nil {
+		scan := d.Scan
+		if p, ok := d.(Passes); ok && !all && w.counted[d] != nil {
+			before := w.counted[d]
+			scan = func(q *sql.DB, emit Emit) error {
+				return p.ScanMoved(q, emit, func(table string) bool { n, ok := counts[table]; return !ok || before[table] != n })
+			}
+		}
+		if err := scan(w.DB, w.Emit); err != nil {
 			w.Log("  stream: %s: %v", d.Name(), err) // its counts stay as they were: the next look runs it again
 		} else {
 			w.counted[d] = at
