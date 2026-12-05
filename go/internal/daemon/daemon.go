@@ -140,6 +140,9 @@ type Config struct {
 	// Screens, when set, is the screen pipeline shared with the agent views (their open sources); the daemon gives it the sources, the
 	// runners and the telling. Nil makes one.
 	Screens *screenpipe.Hub
+	// WebTabs, when set, is the desktop app's web tabs shared with the held changes the tick applies (a retire lets go of its tab). Nil
+	// makes them.
+	WebTabs *webtab.Tabs
 	// Context is the model id and context figures of an agent on an account (agent.strip). Nil leaves them null.
 	Context func(agent, account string) (string, *int, *int64, int)
 	// Delivery is what the supervisor knows of why a queued line waits (a chat line's sending_reason). Nil leaves out the reasons that need it.
@@ -414,7 +417,6 @@ func Start(cfg Config) (*Daemon, error) {
 		if kind == "SessionEnd" {
 			d.leases.ReleaseAgent(agent, "", false, "the session ended")
 			go func() {
-				d.webtabs.Release(agent)               // before the slow part: its next session may open one
 				(&sim.Env{Home: cfg.Home}).Reap(agent) // the simulators and emulators it booted
 				d.screens.Closed(agent, sim.Source)
 			}()
@@ -464,7 +466,10 @@ func Start(cfg Config) (*Daemon, error) {
 		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)
 	}}
 	d.tchan.Holds = d.holds
-	d.webtabs = webtab.New()
+	d.webtabs = cfg.WebTabs
+	if d.webtabs == nil {
+		d.webtabs = webtab.New()
+	}
 	d.screens = d.screenHub()
 	d.webtabs.Hooks = webtab.Hooks{
 		Remote: func(agent string) bool { return d.screens.Node != nil && d.screens.Node(agent) != "" },
@@ -762,7 +767,7 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	env := d.env()
 	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: rd.ProposalView,
-		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, SetAppChannel: d.setAppChannel}
+		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, SetAppChannel: d.setAppChannel, Gone: d.webtabs.Gone}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}

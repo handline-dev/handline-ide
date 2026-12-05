@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -507,14 +508,18 @@ func TestRetiringAnAgentIsRefusedWhileASeatIsAtWorkAndTakesItsIdleSeats(t *testi
 		}
 		seats = append(seats, s)
 	}
+	var goneMu sync.Mutex
+	var gone []string // told once committed, so the daemon lets go of their web tabs
+	r.e.Gone = func(a string) { goneMu.Lock(); gone = append(gone, a); goneMu.Unlock() }
+	told := func() []string { goneMu.Lock(); defer goneMu.Unlock(); return slices.Sorted(slices.Values(gone)) }
 	if err := team.SetHiredFor(r.db, seats[1], 7); err != nil {
 		t.Fatal(err)
 	}
 	if msg := refusal(t, r.call("agent.retire", `{"agent":"`+kid+`","request_id":"r2"}`)); !strings.Contains(msg, "has seats at work ("+seats[1]+" on T7)") {
 		t.Fatal(msg)
 	}
-	if got, _ := team.TempsOf(r.db, kid); len(got) != 2 || !slices.Contains(paths.ListAgents(r.home), kid) {
-		t.Fatalf("a refusal removed nothing: seats %v", got)
+	if got, _ := team.TempsOf(r.db, kid); len(got) != 2 || !slices.Contains(paths.ListAgents(r.home), kid) || len(told()) != 0 {
+		t.Fatalf("a refusal removed nothing: seats %v, gone %v", got, told())
 	}
 
 	if err := team.SetHiredFor(r.db, seats[1], 0); err != nil {
@@ -525,7 +530,7 @@ func TestRetiringAnAgentIsRefusedWhileASeatIsAtWorkAndTakesItsIdleSeats(t *testi
 	}
 	var rows int
 	r.db.QueryRow("SELECT COUNT(*) FROM agents WHERE hired_from = ?", kid).Scan(&rows)
-	if rows != 0 {
-		t.Fatalf("its idle seats go with it: %d left", rows)
+	if want := slices.Sorted(slices.Values(append([]string{kid}, seats...))); rows != 0 || !slices.Equal(told(), want) {
+		t.Fatalf("its idle seats go with it: %d left, gone %v, want %v", rows, told(), want)
 	}
 }

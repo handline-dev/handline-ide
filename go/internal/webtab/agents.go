@@ -512,7 +512,8 @@ func (t *Tabs) list(c *rpc.Conn, _ map[string]any) (any, error) {
 	return map[string]any{"served": served, "tabs": append(append([]any{}, mineFirst...), rest...)}, nil
 }
 
-// Release lets go of agent's tab, closing it when it was opened for the agent: its hl browser close, or its session's end.
+// Release lets go of agent's tab, closing it when it was opened for the agent: its hl browser close. A session's end keeps it, as the
+// agent's next session takes it up again (Mine).
 func (t *Tabs) Release(agent string) {
 	tab, _, ok := t.Mine(agent)
 	if !ok {
@@ -525,6 +526,34 @@ func (t *Tabs) Release(agent string) {
 	if by == agent {
 		t.tell("webtab_close", map[string]any{"tab": tab})
 	}
+}
+
+// Gone lets go of a retired agent's tab, and of its name on the tabs opened for it. One opened for it closes, unless a person holds or
+// watches its page: then it stays open, nobody's.
+func (t *Tabs) Gone(agent string) {
+	t.mu.Lock()
+	for id, a := range t.byAgent {
+		if a == agent && t.users[id] != agent {
+			delete(t.byAgent, id)
+		}
+	}
+	tab := t.mineLocked(agent)
+	if tab == "" {
+		t.mu.Unlock()
+		return
+	}
+	shut := t.byAgent[tab] == agent && !t.taken[tab] && t.watches[agent] == nil
+	delete(t.byAgent, tab)
+	delete(t.users, tab)
+	delete(t.pending, tab)
+	delete(t.taken, tab)
+	t.tellLocked("webtab_user", map[string]any{"tab": tab, "agent": nil})
+	if shut {
+		t.tellLocked("webtab_close", map[string]any{"tab": tab})
+	}
+	t.broadcast()
+	t.mu.Unlock()
+	t.left(agent)
 }
 
 func (t *Tabs) release(c *rpc.Conn, _ map[string]any) (any, error) {

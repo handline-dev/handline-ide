@@ -56,6 +56,8 @@ type Config struct {
 	Servers func(agent string) []procload.Server
 	// Screens is an agent's open screen sources (screenpipe.Hub.Sources); nil is none.
 	Screens func(agent string) []any
+	// Gone is told an agent the tick's held retire removed (webtab.Tabs.Gone); nil tells nobody.
+	Gone func(agent string)
 	// NotifiedNeedsYou has an unanswered prompt that Claude Code's Notification hook reports raise the needs-you card.
 	NotifiedNeedsYou bool
 	// FounderTyped has the founder's own messages typed at a terminal agent as its person's prompt (supervisor.Env.FounderTyped); needs

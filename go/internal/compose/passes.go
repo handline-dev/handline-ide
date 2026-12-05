@@ -44,7 +44,7 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 		Ask: func(title, body string, tags ...string) (int64, error) {
 			return taskwrites.AskFounder(lc.Env.DB, lc.Env, title, body, tags...)
 		},
-		ProposalView: (&reads.Env{DB: lc.Env.DB, Home: cfg.Home}).ProposalView}
+		ProposalView: (&reads.Env{DB: lc.Env.DB, Home: cfg.Home}).ProposalView, Gone: cfg.Gone}
 	if lc.Env.Observer != nil {
 		held.Live = lc.Env.Observer.LiveSessions
 	}
