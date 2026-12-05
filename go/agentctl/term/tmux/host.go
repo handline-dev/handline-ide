@@ -125,11 +125,8 @@ func signalNumber(name string) int {
 func (t Tmux) PaneRuns() map[string]term.PaneRun {
 	code, out, err := t.tmux(tmuxTimeout, "", "list-panes", "-a", "-F", "#{pane_id}\t#{"+RunOption+"}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_dead_time}\t#{pane_dead_signal}")
 	if code != 0 {
-		low := strings.ToLower(err)
-		for _, m := range noServer {
-			if strings.Contains(low, m) {
-				return map[string]term.PaneRun{}
-			}
+		if noServerSays(err) {
+			return map[string]term.PaneRun{}
 		}
 		return nil
 	}
@@ -192,16 +189,8 @@ func dropBlankFoot(lines []string) []string {
 
 // PaneShell is the agent a shell pane was opened beside; "" for any other pane, known false when tmux cannot say.
 func (t Tmux) PaneShell(handle string) (agent string, known bool) {
-	return t.paneOption(handle, ShellOption)
-}
-
-// paneOption is the pane's value of a tmux pane option, known false when tmux cannot say.
-func (t Tmux) paneOption(handle, option string) (string, bool) {
-	if !paneRE.MatchString(handle) {
-		return "", false
-	}
-	code, out, _ := t.tmux(tmuxTimeout, "", "display-message", "-p", "-t", handle, "#{"+option+"}")
-	return strings.TrimSpace(out), code == 0
+	f, ok := t.fact(handle)
+	return f.shell, ok
 }
 
 // newPane opens a window in cwd that runs shellCmd (the default shell when empty) and answers its pane's handle.
@@ -261,18 +250,12 @@ func (t Tmux) RespawnTerminal(handle string) (bool, string) {
 
 // PaneAgent is the agent the daemon stamped the pane with; "" for a pane it did not open for an agent, known false when tmux cannot say.
 func (t Tmux) PaneAgent(handle string) (agent string, known bool) {
-	return t.paneOption(handle, AgentOption)
+	f, ok := t.fact(handle)
+	return f.agent, ok
 }
 
 // PanePid is the pid of the process the pane runs (its shell); 0 when tmux cannot say.
 func (t Tmux) PanePid(handle string) int {
-	if !paneRE.MatchString(handle) {
-		return 0
-	}
-	code, out, _ := t.tmux(tmuxTimeout, "", "display-message", "-p", "-t", handle, "#{pane_pid}")
-	pid, err := strconv.Atoi(strings.TrimSpace(out))
-	if code != 0 || err != nil {
-		return 0
-	}
-	return pid
+	f, _ := t.fact(handle)
+	return f.pid
 }

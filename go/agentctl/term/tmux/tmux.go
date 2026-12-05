@@ -56,29 +56,26 @@ func (Tmux) Name() string { return "tmux" }
 // tmux runs one tmux command on t's server. -u: a program started with no UTF-8 locale (a daemon an app launches has no LANG) gets tmux's
 // output with every tab and character past ASCII drawn as "_", which no reader here can split or read.
 func (t Tmux) tmux(timeout time.Duration, stdin string, args ...string) (int, string, string) {
+	if len(args) > 0 && mutating[args[0]] {
+		m := t.memo()
+		m.drop()
+		defer m.drop() // a read that ran beside the change is not kept either
+	}
 	return run(timeout, stdin, "tmux", append([]string{"-u", "-L", t.Socket}, args...)...)
 }
 
 func (Tmux) Available() bool { _, err := exec.LookPath("tmux"); return err == nil }
 
 func (t Tmux) ListTerminals() map[string]bool {
-	code, out, err := t.tmux(tmuxTimeout, "", "list-panes", "-a", "-F", "#{pane_id}")
-	if code == 0 {
-		set := map[string]bool{}
-		for _, p := range strings.Fields(out) {
-			if paneRE.MatchString(p) {
-				set[p] = true
-			}
-		}
-		return set
+	facts := t.panes(true)
+	if facts == nil {
+		return nil
 	}
-	low := strings.ToLower(err)
-	for _, m := range noServer {
-		if strings.Contains(low, m) {
-			return map[string]bool{} // a server that is not running has no terminals: that is an answer
-		}
+	set := make(map[string]bool, len(facts))
+	for h := range facts {
+		set[h] = true
 	}
-	return nil
+	return set
 }
 
 // ReadScreen is the bottom limit rows of the pane. The rows below the last drawn one are dropped, so the bottom of Tail is the

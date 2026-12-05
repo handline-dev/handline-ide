@@ -149,8 +149,8 @@ func agentPlace(home string, q *sql.DB, a string, panePid func(handle string) in
 	}
 	alive := lock.Alive
 	if root := panePid(st.Terminal.String); root > 0 {
-		if parent := parents(); parent != nil {
-			alive = func(pid int) bool { return lock.Alive(pid) && under(parent, pid, root) }
+		if mine := within(root); mine != nil {
+			alive = func(pid int) bool { return lock.Alive(pid) && mine(pid) }
 		}
 	}
 	return agent.Place{Config: config, Cwd: cwd, Alive: alive}, nil

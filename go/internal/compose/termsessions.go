@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/handline/handline/go/agentctl/peerinbox"
@@ -18,6 +19,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/peer"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -171,15 +173,8 @@ func (w rowWorktrees) shared(agent, wt string) bool {
 // inPane is whether a process runs inside the terminal handle; known false when the host cannot name the pane's process or the process
 // table cannot be read.
 func (p *Parts) inPane(handle string) (mine func(pid int) bool, known bool) {
-	root := p.panePid(handle)
-	if root <= 0 {
-		return nil, false
-	}
-	parent := parents()
-	if parent == nil {
-		return nil, false
-	}
-	return func(pid int) bool { return under(parent, pid, root) }, true
+	mine = within(p.panePid(handle))
+	return mine, mine != nil
 }
 
 // sessionIn is the running session whose working directory is wt and, given mine, whose process is the agent's own; of several the newest
@@ -270,14 +265,10 @@ func (t termRun) Session(agent string) (int, string) {
 
 func (termRun) PidGone(pid int) bool { return !lock.Alive(pid) }
 
-// PidStart reads the process's start time from ps; 0 when it cannot be read.
+// PidStart is the process's start time, in unix seconds, from the kernel; 0 when it cannot be read.
 func (termRun) PidStart(pid int) int64 {
-	out, err := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)).Output()
-	if err != nil {
-		return 0
-	}
-	t, err := time.ParseInLocation("Mon Jan _2 15:04:05 2006", strings.Join(strings.Fields(string(out)), " "), time.Local)
-	if err != nil {
+	t, ok := peer.Started(pid)
+	if !ok {
 		return 0
 	}
 	return t.Unix()
@@ -289,7 +280,7 @@ func (t termRun) PaneHolds(handle string, pid int) (bool, bool) {
 	if panePid <= 0 {
 		return false, false
 	}
-	parent := parents()
+	parent := parents(pid, panePid)
 	if parent == nil {
 		return false, false
 	}
@@ -299,8 +290,83 @@ func (t termRun) PaneHolds(handle string, pid int) (bool, bool) {
 	return under(parent, pid, panePid), true
 }
 
-// parents is the process table, pid to its parent's pid; nil when ps cannot be read.
-func parents() map[int]int {
+// procs is the process table a tick holds (holdProcs): read once, and read again when a process asked about is not in it.
+var procs struct {
+	sync.Mutex
+	holds int
+	table map[int]int
+	at    time.Time
+}
+
+// procsHeldFor is how long a hold keeps one table: a tick that waits long reads it again.
+const procsHeldFor = 3 * time.Second
+
+// holdProcs keeps the process table parents reads until release.
+func holdProcs() (release func()) {
+	procs.Lock()
+	procs.holds++
+	procs.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			procs.Lock()
+			if procs.holds--; procs.holds == 0 {
+				procs.table = nil
+			}
+			procs.Unlock()
+		})
+	}
+}
+
+// parents is the process table, pid to its parent's pid, listing each of pids when they run; nil when ps cannot be read.
+func parents(pids ...int) map[int]int {
+	procs.Lock()
+	if t := procs.table; t != nil && time.Since(procs.at) < procsHeldFor && lists(t, pids) {
+		procs.Unlock()
+		return t
+	}
+	procs.Unlock()
+	t := readParents()
+	if t != nil {
+		procs.Lock()
+		if procs.holds > 0 {
+			procs.table, procs.at = t, time.Now()
+		}
+		procs.Unlock()
+	}
+	return t
+}
+
+// within is whether a process runs under root, as the process table says (read again for a process it does not list yet); nil when root
+// is no process or the table cannot be read.
+func within(root int) func(pid int) bool {
+	if root <= 0 {
+		return nil
+	}
+	parent := parents(root)
+	if parent == nil {
+		return nil
+	}
+	return func(pid int) bool {
+		if _, ok := parent[pid]; !ok {
+			if t := parents(pid, root); t != nil {
+				parent = t
+			}
+		}
+		return under(parent, pid, root)
+	}
+}
+
+func lists(t map[int]int, pids []int) bool {
+	for _, pid := range pids {
+		if _, ok := t[pid]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func readParents() map[int]int {
 	table, err := exec.Command("ps", "-axo", "pid=,ppid=").Output()
 	if err != nil {
 		return nil

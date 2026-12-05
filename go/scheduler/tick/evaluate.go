@@ -44,6 +44,9 @@ type Tick struct {
 	OffMachine func(agent string) string
 	// View stores an agent's view at once, after SuperviseNow; nil leaves it to the next agent-view pass.
 	View func(agent string)
+	// Hold keeps what the tick reads of the machine (its terminals, its process table) for one Run, so its phases share one read; nil
+	// holds nothing.
+	Hold func() (release func())
 
 	said, saidClose map[string]string
 	memOver         bool // this tick's reading of the agents' memory is over the cap and not yet acted on
@@ -609,6 +612,9 @@ func (t *Tick) Run() (Result, error) {
 	t.init()
 	began := time.Now()
 	defer func() { t.logSlow(time.Since(began)) }()
+	if t.Hold != nil {
+		defer t.Hold()()
+	}
 	now := t.Now()
 	var actions []string
 	q := t.Q
