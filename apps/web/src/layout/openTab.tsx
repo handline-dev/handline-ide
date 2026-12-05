@@ -3,19 +3,16 @@ import { MAC } from '#src/ui/keys.ts';
 // split down). What an element does to ask for one is openable.tsx.
 import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 
-export type How = 'here' | 'side' | 'below';
+export type How = 'here' | 'tab' | 'side' | 'below';
 export type Open = (opens: string, how?: How, id?: string) => void;
 
-/** How a click or key asks to open; 'here' is what a plain click does where it is. */
-export type Gesture = How | 'tab';
+/** How a click or key asks to open; 'here' is what a plain click does where it is: the shown tab goes there, as a browser's does. */
+export type Gesture = How;
 
 /** The app's one scheme: Cmd (Ctrl off the Mac) or a middle click opens a new tab, Option (Alt) beside; else here. Below is only
  * in the menu. */
 export const howOf = (e: MouseEvent | KeyboardEvent): Gesture =>
   e.metaKey || e.ctrlKey || ('button' in e && e.button === 1) ? 'tab' : e.altKey ? 'side' : 'here';
-
-/** In a pane a new tab is a plain open. */
-export const inPane = (g: Gesture): How => (g === 'tab' ? 'here' : g);
 
 /** The shortcut a menu shows beside a way to open. */
 export const SHORTCUT: Partial<Record<Gesture, string>> = { tab: MAC ? '⌘ click' : 'Ctrl click', side: MAC ? '⌥ click' : 'Alt click' };

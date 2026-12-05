@@ -63,7 +63,7 @@ export function panes(node: Node): Pane[] {
 }
 export const findPane = (root: Node, id: string) => panes(root).find((p) => p.id === id);
 
-/** Where a sidebar pick of `opens` goes from pane `from`: its shown tab follows the link, unless that tab is `kept` (a Web tab),
+/** Where a sidebar pick of `opens` goes from pane `from`: its shown tab follows the link, unless that tab is `kept` (a live one),
  *  which a pick never replaces: then the nearest pane showing a chat follows it, else a new tab opens in `from`. */
 export function pickInto({
   root,
@@ -169,8 +169,8 @@ function onPane(root: Node, id: string, f: (p: Pane) => Node | null): Node {
 
 /** Where a tab opened from pane `from` goes: here, a tab in that pane; beside, a tab in the pane after it, or a new split to its
  * right when it is the last; below, a new split under it. */
-export function whereTo(root: Node, from: string, how: 'here' | 'side' | 'below'): Target {
-  if (how === 'here') return { pane: from };
+export function whereTo(root: Node, from: string, how: 'here' | 'tab' | 'side' | 'below'): Target {
+  if (how === 'here' || how === 'tab') return { pane: from };
   if (how === 'below') return { pane: from, edge: 'down' };
   const all = panes(root);
   const next = all[all.findIndex((p) => p.id === from) + 1];

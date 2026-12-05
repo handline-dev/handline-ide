@@ -4,7 +4,7 @@ import { useOpensHere } from '#src/connection/clusters.tsx';
 import { Menu as M } from '@base-ui/react/menu';
 import { Copy, ExternalLink, PanelBottom, PanelRight, SquareArrowOutUpRight } from 'lucide-react';
 import { useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { howOf, inPane, useOpenTab, type Gesture } from '#src/layout/openTab.tsx';
+import { howOf, useOpenTab, type Gesture } from '#src/layout/openTab.tsx';
 import { openItems, type OpenItem } from '#src/layout/openItems.ts';
 import { copy } from '#src/ui/copy.ts';
 import { startTabDrag } from '#src/ui/dnd.tsx';
@@ -29,7 +29,7 @@ function useGo(opens: string | null, { onOpen, focus, here }: Options) {
     focus?.();
     onOpen?.(how);
     if (here && (how === 'here' || !opens)) here();
-    else if (opens) openTab(opens, inPane(how));
+    else if (opens) openTab(opens, how);
   };
 }
 

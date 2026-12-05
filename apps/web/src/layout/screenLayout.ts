@@ -74,7 +74,14 @@ export function carryIn(opens: string, space: string | null): string {
   return named === asked.agent ? opens : spaceOf(cluster, named);
 }
 const PAGES = new Set(pages.map((p) => p.kind));
-const pickKind = (opens?: string) => (isWebTab(opens) ? 'kept' : splitSpace(opens ?? '').agent.startsWith('chat:') ? 'chat' : 'other');
+/** A tab a click never replaces, for what runs in it: a Web page, a terminal, an agent's screen. */
+export const isLiveTab = (opens?: string) => {
+  if (isWebTab(opens)) return true;
+  const inner = splitSpace(opens ?? '').agent;
+  const kind = ownedBy(inner)?.kind ?? inner;
+  return kind === 'shell' || kind === 'newshell' || kind === 'screen' || kind.startsWith('shell:');
+};
+const pickKind = (opens?: string) => (isLiveTab(opens) ? 'kept' : splitSpace(opens ?? '').agent.startsWith('chat:') ? 'chat' : 'other');
 
 /** Layout changes that move the person somewhere: each is a step that Back and Forward walk. Closing, splitting, moving and resizing are not. */
 export const MOVES = new Set<Action['type']>(['select', 'open', 'show', 'choose', 'navigate']);

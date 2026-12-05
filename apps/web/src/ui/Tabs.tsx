@@ -1,5 +1,5 @@
 import { useEscape } from '#src/ui/useEscape.ts';
-import { howOf, inPane, type How } from '#src/layout/openTab.tsx';
+import { howOf, type How } from '#src/layout/openTab.tsx';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { clickPick, dragged, noPick, type Pick } from '#src/ui/tabPick.ts';
@@ -8,7 +8,8 @@ import { useSpringOpen } from '#src/ui/springOpen.ts';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
 import { ContextMenu, Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
 
-const paneOf = (e: Parameters<typeof howOf>[0]) => inPane(howOf(e));
+/** The + menu always adds a tab: a plain pick is a new tab, not the shown one replaced. */
+const paneOf = (e: Parameters<typeof howOf>[0]): How => (howOf(e) === 'here' ? 'tab' : howOf(e));
 
 /** `closable: false` pins a tab: no close button, and onClose is never called for it. `dot`: what marks it right of its label. */
 /** `label`: what the tab shows when it is not its plain `title` (a joined cluster's tab, named with that cluster's names). */

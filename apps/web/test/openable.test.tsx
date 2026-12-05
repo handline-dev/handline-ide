@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaneOpen, type How } from '#src/layout/openTab.tsx';
 import { openItems } from '#src/layout/openItems.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { initial, panes, reduce, whereTo } from '#src/layout/tree.ts';
+import { initial, panes, reduce, whereTo, type Action } from '#src/layout/tree.ts';
+import { openFrom } from '#src/Workspace.tsx';
 import { HOLD, useSpringOpen } from '#src/ui/springOpen.ts';
 
 let root: Root;
@@ -64,9 +65,9 @@ describe('useOpenable', () => {
     out.current.onClick(mouse({ altKey: true }));
     expect(here).toHaveBeenCalledOnce();
     expect(opened).toEqual([
-      ['task:1', 'here'],
-      ['task:1', 'here'],
-      ['task:1', 'here'],
+      ['task:1', 'tab'],
+      ['task:1', 'tab'],
+      ['task:1', 'tab'],
       ['task:1', 'side'],
     ]);
   });
@@ -81,7 +82,7 @@ describe('useOpenable', () => {
     out.current.onKeyDown(key('div'));
     expect(opened).toEqual([
       ['diff', 'side'],
-      ['diff', 'here'],
+      ['diff', 'tab'],
       ['diff', 'here'],
     ]);
   });
@@ -142,6 +143,24 @@ describe('spring-open', () => {
     expect(open).not.toHaveBeenCalled();
     expect(out.current.props['data-spring']).toBeUndefined();
     vi.useRealTimers();
+  });
+});
+
+describe('openFrom', () => {
+  const run = (shown: string, bare: string, how: How) => {
+    const root = initial(shown, shown);
+    const acts: Action[] = [];
+    const ctx = { root, agent: null, dispatch: (a: Action) => acts.push(a), nameOf: (k: string) => k, focus: () => {} };
+    openFrom(ctx, { from: panes(root)[0].id, bare, how });
+    return acts[0]?.type;
+  };
+  it('a plain click takes the shown tab; a new tab only by Cmd, or from or to a live tab', () => {
+    expect(run('tasks', 'task:1', 'here')).toBe('navigate');
+    expect(run('tasks', 'task:1', 'tab')).toBe('open');
+    expect(run('web:https://a.b', 'task:1', 'here')).toBe('open');
+    expect(run('newshell', 'task:1', 'here')).toBe('open');
+    expect(run('tasks', 'screen|bob', 'here')).toBe('open');
+    expect(run('tasks', 'tasks', 'here')).toBe('show');
   });
 });
 

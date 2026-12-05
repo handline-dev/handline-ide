@@ -17,7 +17,7 @@ import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
 import { dotOf } from '#src/layout/TabDot.tsx';
 import { isWebTab, useWebTabCloses, WebTabIcon } from '#src/layout/webTabsHere.tsx';
 import { useWebTitles, webLabel } from '#src/tools/webTitles.ts';
-import { agentOf, carryIn } from '#src/layout/screenLayout.ts';
+import { agentOf, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
 import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocus.ts';
 import { PANE_BODY, PaneGrip, type GripProps } from '#src/layout/paneGrip.tsx';
@@ -65,10 +65,20 @@ export function openFrom(
   const title = labelOf(opens, nameOf);
   // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
   const at =
-    how === 'here' || ownedBy(opens)?.kind === 'screen' ? panes(root).find((p) => p.tabs.some((t) => t.opens === opens)) : undefined;
+    how === 'here' || how === 'tab' || ownedBy(opens)?.kind === 'screen'
+      ? panes(root).find((p) => p.tabs.some((t) => t.opens === opens))
+      : undefined;
   if (at) {
     dispatch({ type: 'show', opens, title });
     return focus(at.id);
+  }
+  // A plain click takes the shown tab there, as a browser's does, unless that tab or the target is live (isLiveTab) or pinned.
+  const p = panes(root).find((x) => x.id === from);
+  const shown = p?.tabs.find((t) => t.id === p.active);
+  const replaceable = !!shown && shown.closable !== false && !isLiveTab(shown.opens) && !isLiveTab(opens);
+  if (how === 'here' && !id && replaceable) {
+    dispatch({ type: 'navigate', pane: from, opens, title });
+    return focus(from);
   }
   dispatch({ type: 'open', opens, title, to: whereTo(root, from, how), ...(id ? { id } : {}) });
 }
