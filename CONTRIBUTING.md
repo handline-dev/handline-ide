@@ -28,6 +28,8 @@ request without it is not merged.
 - Commit messages, code comments and docs say what changed and why, in words. They carry no
   personal data (emails, real names, home paths, tokens) and no ids from a private tracker or chat.
   `tools/localrefs.py` shows what would be refused.
+- `pnpm install` sets up the git hooks and merge drivers. [mergiraf](https://mergiraf.org) is optional
+  (`brew install mergiraf`): with it, a rebase settles Go and TypeScript conflicts that only touch structure.
 - English everywhere in the repository.
 - The [LICENSE](LICENSE) covers the whole repository; a file needs no license header.
 

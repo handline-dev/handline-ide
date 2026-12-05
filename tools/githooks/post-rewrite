@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# After a rebase, the tip's generated files are made again from its merged sources and folded into the tip, so a conflict the
+# generated merge driver settled by keeping one side (.gitattributes merge=generated) ends as the generator's own output. A commit
+# before the tip keeps the side the driver kept. An amend is skipped: this hook makes one.
+[ "$1" = rebase ] || exit 0
+cat >/dev/null
+top="$(git rev-parse --show-toplevel)" || exit 0
+cd "$top" || exit 0
+[ -f contract/generate.py ] || exit 0
+command -v python3 >/dev/null || exit 0
+# Tracked edits not in the tip would go into it: leave those to the person.
+[ -z "$(git status --porcelain --untracked-files=no)" ] || exit 0
+python3 contract/generate.py --check 2>/dev/null && exit 0
+if ! python3 contract/generate.py; then
+    echo "post-rewrite: python3 contract/generate.py failed; the tip's generated contract files are stale" >&2
+    exit 0
+fi
+git add -u && git add -- contract/gen packages/app-data/src/generated || exit 0
+git diff --cached --quiet && exit 0
+git commit --amend --no-edit --no-verify --quiet || exit 0
+echo "post-rewrite: the tip's generated contract files were made again from its spec (python3 contract/generate.py) and amended into it"

@@ -2,3 +2,16 @@
 go/conformance-missing.txt merge=union
 go/conformance-needvar.txt merge=union
 go/conformance-fakes-skip.txt merge=union
+
+# Hand-written code merges by its syntax tree (tools/merge-structural.sh); generated files take a line merge or else keep our
+# side, and the post-rewrite hook makes them again from the merged spec. The last matching line wins: generated lines go last.
+*.go merge=structural
+*.ts merge=structural
+*.tsx merge=structural
+contract/spec/*.json merge=structural
+contract/protocol.md merge=generated
+contract/protocol.ts merge=generated
+contract/gen/* merge=generated
+go/protocol/rpc/methods_gen.go merge=generated
+go/internal/office/catalog_gen.go merge=generated
+packages/app-data/src/generated/* merge=generated

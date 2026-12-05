@@ -7,7 +7,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "prepare": "git config --worktree core.hooksPath tools/githooks 2>/dev/null || git config core.hooksPath tools/githooks 2>/dev/null || true",
+    "prepare": "bash tools/git-setup.sh || true",
     "app": "node apps/electron/follow-start.ts",
     "test": "turbo test",
     "typecheck": "turbo typecheck",
