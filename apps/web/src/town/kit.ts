@@ -1,5 +1,6 @@
 // Furniture from the CC0 Kenney Furniture Kit (models.gen.ts), drawn through the office's own 3D-to-pixel pass, each piece one part.
 import { MODELS } from '#src/town/models.gen.ts';
+import { piece } from '#src/town/pieces.ts';
 import { sq, WALL_T, type Put } from '#src/town/room.ts';
 
 type RGB = [number, number, number];
@@ -56,7 +57,7 @@ function model({
 /** Where kit() puts a model: on the squares from the edge (x, z), `size` squares across and deep. */
 export type KitAt = { put: Put; name: string; x: number; z: number; size: [number, number]; tall: number; y?: number; back?: boolean };
 
-export function kit({ put, name, x, z, size: [cols, rows], tall, y, back }: KitAt) {
+function placed({ put, name, x, z, size: [cols, rows], tall, y, back }: KitAt) {
   const [w, h, d] = sizeOf(name);
   const behind = back ? WALL_T / 2 : GAP;
   const s = Math.min(tall / h, (sq(cols) - 2 * GAP) / w, (sq(rows) - behind - GAP) / d);
@@ -64,15 +65,16 @@ export function kit({ put, name, x, z, size: [cols, rows], tall, y, back }: KitA
   model({ put, name, at, s, solid: !y, part: `${name}:${x.toFixed(2)},${z.toFixed(2)}` });
   return { at, s };
 }
+export const kit = piece('kit', (at: KitAt) => void placed(at));
 
 /** Each open bookcase's shelves, in its model's units: the heights books stand at. */
 const SHELVES: Record<string, number[]> = { bookcaseOpen: [0.13, 0.37, 0.61], bookcaseOpenLow: [0.13, 0.4] };
 
 /** An open bookcase as kit() puts it, with books on its shelves, a row or two each, a little apart from shelf to shelf. */
-export function bookcase(place: KitAt) {
-  const { at: corner, s } = kit(place);
+export const bookcase = piece('kitBookcase', (place: KitAt) => {
+  const { at: corner, s } = placed(place);
   SHELVES[place.name].forEach((y, k) => {
     for (const from of k % 2 ? [0.12] : [0.03, 0.22])
       model({ put: place.put, name: 'books', at: [corner[0] + from * s, corner[1] + y * s, corner[2] + 0.03 * s], s, solid: false });
   });
-}
+});

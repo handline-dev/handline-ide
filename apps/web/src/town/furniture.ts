@@ -1,7 +1,8 @@
 // The office's furniture, built from boxes and cylinders as the city is (street.ts). A piece stands with its left front corner at (x, z)
 // and reaches right along x and back along -z, facing the camera; a plant is centred on (x, z). The boxes of one piece are one part,
 // outlined only around the whole, and a piece's `tag` names it for the pixels that show it.
-import type { Put } from '#src/town/room.ts';
+import { piece } from '#src/town/pieces.ts';
+import { SOFA_SIT, type Put } from '#src/town/room.ts';
 
 type RGB = [number, number, number];
 
@@ -128,7 +129,7 @@ export function keyboard({ put, x, z, y, mouse }: { put: Put; x: number; z: numb
 
 /** A plant in a round white pot centred on (x, z) at height y, `size` metres tall: a short trunk under a round crown of leaf clumps, the
  *  lower ones darker. */
-export function plant({ put, x, z, y, size }: { put: Put; x: number; z: number; y: number; size: number }) {
+export const plant = piece('plant', function plant({ put, x, z, y, size }: { put: Put; x: number; z: number; y: number; size: number }) {
   const part = `plant:${x},${z},${y}`;
   const r = size * 0.14;
   const pot = size * 0.32;
@@ -157,7 +158,7 @@ export function plant({ put, x, z, y, size }: { put: Put; x: number; z: number; 
       round: 'y',
     });
   }
-}
+});
 
 const BARK: RGB = [120, 86, 60];
 const CLUMPS: [number, number, number, number, number, 0 | 1 | 2][] = [
@@ -174,25 +175,45 @@ const CLUMPS: [number, number, number, number, number, 0 | 1 | 2][] = [
 
 /** A two-seat sofa 0.98 m wide facing the camera: a base on short wooden feet, two seat cushions with a seam between, a slim back and arms
  *  rolled over at the top. */
-export function sofa({ put, x, z, fabric = [104, 160, 150] }: { put: Put; x: number; z: number; fabric?: RGB }) {
-  const part = `sofa:${x},${z}`;
-  const roll = fabric.map((c) => Math.min(255, c + 12)) as RGB;
-  put({ from: [x, 0.04, z - 0.41], to: [x + 0.98, 0.2, z], kind: 'thing', part, colour: fabric, solid: true });
-  for (const fx of [x + 0.03, x + 0.91])
-    for (const fz of [z - 0.38, z - 0.07])
-      put({ from: [fx, 0, fz], to: [fx + 0.04, 0.04, fz + 0.04], kind: 'thing', part, colour: [120, 80, 50] });
-  put({ from: [x, 0.2, z - 0.41], to: [x + 0.98, 0.4, z - 0.35], kind: 'thing', part, colour: fabric });
-  put({ from: [x, 0.38, z - 0.41], to: [x + 0.98, 0.42, z - 0.35], kind: 'thing', part, colour: roll, round: 'x' });
-  for (const ax of [x, x + 0.86]) {
-    put({ from: [ax, 0.2, z - 0.41], to: [ax + 0.12, 0.3, z], kind: 'thing', part, colour: fabric });
-    put({ from: [ax, 0.24, z - 0.41], to: [ax + 0.12, 0.36, z], kind: 'thing', part, colour: roll, round: 'z' });
-  }
-  for (const sx of [x + 0.12, x + 0.495])
-    put({ from: [sx, 0.2, z - 0.35], to: [sx + 0.36, 0.28, z - 0.01], kind: 'thing', part, colour: roll });
-}
+export const sofa = piece(
+  'sofa',
+  function sofa({
+    put,
+    x,
+    z,
+    fabric = [104, 160, 150],
+    seat,
+  }: {
+    put: Put;
+    x: number;
+    z: number;
+    fabric?: RGB;
+    /** Its first seat's place among a lounge's seats. */
+    seat?: number;
+  }) {
+    const part = `sofa:${x},${z}`;
+    put.ctx?.seats?.push(
+      { x: x + 0.27, z: z - SOFA_SIT, order: seat },
+      { x: x + 0.75, z: z - SOFA_SIT, order: seat === undefined ? undefined : seat + 1 },
+    );
+    const roll = fabric.map((c) => Math.min(255, c + 12)) as RGB;
+    put({ from: [x, 0.04, z - 0.41], to: [x + 0.98, 0.2, z], kind: 'thing', part, colour: fabric, solid: true });
+    for (const fx of [x + 0.03, x + 0.91])
+      for (const fz of [z - 0.38, z - 0.07])
+        put({ from: [fx, 0, fz], to: [fx + 0.04, 0.04, fz + 0.04], kind: 'thing', part, colour: [120, 80, 50] });
+    put({ from: [x, 0.2, z - 0.41], to: [x + 0.98, 0.4, z - 0.35], kind: 'thing', part, colour: fabric });
+    put({ from: [x, 0.38, z - 0.41], to: [x + 0.98, 0.42, z - 0.35], kind: 'thing', part, colour: roll, round: 'x' });
+    for (const ax of [x, x + 0.86]) {
+      put({ from: [ax, 0.2, z - 0.41], to: [ax + 0.12, 0.3, z], kind: 'thing', part, colour: fabric });
+      put({ from: [ax, 0.24, z - 0.41], to: [ax + 0.12, 0.36, z], kind: 'thing', part, colour: roll, round: 'z' });
+    }
+    for (const sx of [x + 0.12, x + 0.495])
+      put({ from: [sx, 0.2, z - 0.35], to: [sx + 0.36, 0.28, z - 0.01], kind: 'thing', part, colour: roll });
+  },
+);
 
 /** A low coffee table, its top 0.66 by 0.4 m, on four legs, with a shelf under. */
-export function coffeeTable(put: Put, x: number, z: number) {
+export const coffeeTable = piece('coffeeTable', function coffeeTable({ put, x, z }: { put: Put; x: number; z: number }) {
   const part = `table:${x},${z}`;
   const [x0, x1, z0, z1] = [x, x + 0.66, z - 0.4, z];
   put({ from: [x0, 0.2, z0], to: [x1, 0.23, z1], kind: 'thing', part, colour: [200, 142, 88], solid: true });
@@ -200,17 +221,24 @@ export function coffeeTable(put: Put, x: number, z: number) {
     for (const lz of [z0 + 0.02, z1 - 0.06])
       put({ from: [lx, 0, lz], to: [lx + 0.04, 0.2, lz + 0.04], kind: 'thing', part, colour: [150, 100, 62] });
   put({ from: [x0 + 0.05, 0.06, z0 + 0.05], to: [x1 - 0.05, 0.08, z1 - 0.05], kind: 'thing', part, colour: [176, 122, 76] });
-}
+});
+
+/** A rug or tiles on the floor from (x0, z0) to (x1, z1). */
+export const carpet = piece(
+  'floor',
+  ({ put, x0, z0, x1, z1, colour }: { put: Put; x0: number; z0: number; x1: number; z1: number; colour: RGB }) =>
+    put({ from: [x0, 0, z0], to: [x1, 0.006, z1], kind: 'rug', colour }),
+);
 
 /** A rug 1.57 by 0.92 m lying flat, a darker band round its middle. */
-export function rug(put: Put, x: number, z: number) {
+export const rug = piece('rug', function rug({ put, x, z }: { put: Put; x: number; z: number }) {
   put({ from: [x, 0, z - 0.92], to: [x + 1.57, 0.006, z], kind: 'rug' });
   put({ from: [x + 0.12, 0.006, z - 0.8], to: [x + 1.45, 0.008, z - 0.12], kind: 'rug', colour: [226, 210, 184] });
   put({ from: [x + 0.2, 0.008, z - 0.72], to: [x + 1.37, 0.01, z - 0.2], kind: 'rug' });
-}
+});
 
 /** An open bookcase 0.4 m wide and 0.88 m tall against the wall, three shelves of books of every colour and height. */
-export function bookcase(put: Put, x: number, z: number) {
+export const bookcase = piece('bookcase', function bookcase({ put, x, z }: { put: Put; x: number; z: number }) {
   const part = `bookcase:${x},${z}`;
   const [x1, z0, t] = [x + 0.4, z - 0.25, 0.03];
   put({ from: [x, 0, z0], to: [x1, t, z], kind: 'thing', part, colour: WOOD, solid: true });
@@ -229,10 +257,10 @@ export function bookcase(put: Put, x: number, z: number) {
       bx += w + 0.004;
     }
   });
-}
+});
 
 /** A kitchen cabinet 0.43 m wide and 0.45 m tall: a body, a darker counter over it, two doors with handles. */
-export function cabinet(put: Put, x: number, z: number) {
+export const cabinet = piece('cabinet', function cabinet({ put, x, z }: { put: Put; x: number; z: number }) {
   const part = `cabinet:${x},${z}`;
   put({ from: [x, 0, z - 0.45], to: [x + 0.43, 0.42, z - 0.02], kind: 'thing', part, colour: [236, 224, 206], solid: true });
   put({ from: [x - 0.01, 0.42, z - 0.46], to: [x + 0.44, 0.45, z + 0.01], kind: 'thing', part, colour: [196, 168, 132] });
@@ -241,15 +269,18 @@ export function cabinet(put: Put, x: number, z: number) {
     const hx = dx === x + 0.02 ? dx + 0.15 : dx + 0.02;
     put({ from: [hx, 0.26, z], to: [hx + 0.02, 0.34, z + 0.015], kind: 'thing', part, colour: [150, 150, 160] });
   }
-}
+});
 
 /** A red espresso machine at height y: its body at the back, a steel top, the head over a drip tray and a white cup in front of it. */
-export function coffeeMachine({ put, x, z, y }: { put: Put; x: number; z: number; y: number }) {
-  const part = `coffee:${x},${z}`;
-  const red: RGB = [196, 64, 56];
-  put({ from: [x, y, z - 0.24], to: [x + 0.19, y + 0.17, z - 0.1], kind: 'thing', part, colour: red });
-  put({ from: [x, y + 0.17, z - 0.24], to: [x + 0.19, y + 0.19, z - 0.1], kind: 'thing', part, colour: STEEL });
-  put({ from: [x + 0.03, y + 0.11, z - 0.1], to: [x + 0.16, y + 0.15, z - 0.05], kind: 'thing', part, colour: red });
-  put({ from: [x + 0.01, y, z - 0.1], to: [x + 0.18, y + 0.02, z], kind: 'thing', part, colour: STEEL });
-  put({ from: [x + 0.065, y + 0.02, z - 0.06], to: [x + 0.125, y + 0.08, z], kind: 'thing', colour: [244, 242, 236], round: 'y' });
-}
+export const coffeeMachine = piece(
+  'coffeeMachine',
+  function coffeeMachine({ put, x, z, y }: { put: Put; x: number; z: number; y: number }) {
+    const part = `coffee:${x},${z}`;
+    const red: RGB = [196, 64, 56];
+    put({ from: [x, y, z - 0.24], to: [x + 0.19, y + 0.17, z - 0.1], kind: 'thing', part, colour: red });
+    put({ from: [x, y + 0.17, z - 0.24], to: [x + 0.19, y + 0.19, z - 0.1], kind: 'thing', part, colour: STEEL });
+    put({ from: [x + 0.03, y + 0.11, z - 0.1], to: [x + 0.16, y + 0.15, z - 0.05], kind: 'thing', part, colour: red });
+    put({ from: [x + 0.01, y, z - 0.1], to: [x + 0.18, y + 0.02, z], kind: 'thing', part, colour: STEEL });
+    put({ from: [x + 0.065, y + 0.02, z - 0.06], to: [x + 0.125, y + 0.08, z], kind: 'thing', colour: [244, 242, 236], round: 'y' });
+  },
+);

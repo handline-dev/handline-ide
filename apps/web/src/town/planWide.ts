@@ -3,6 +3,7 @@
 // Only a row's last room takes what the row lacks of the longest, so little floor stands bare.
 import * as F from '#src/town/furniture.ts';
 import * as G from '#src/town/furnish.ts';
+import { makingOf, type Context } from '#src/town/pieces.ts';
 import { layoutOf, type Colours, type Layout } from '#src/town/layout.ts';
 import type { House, Person } from '#src/town/model.ts';
 import {
@@ -14,7 +15,6 @@ import {
   HALL,
   LOUNGE_TOP,
   PITCH,
-  rug,
   SEATS,
   shell,
   SIDE,
@@ -24,6 +24,7 @@ import {
 import { bookcase, kit, type KitAt } from '#src/town/kit.ts';
 import { placeOf } from '#src/town/steady.ts';
 import {
+  crew,
   DOOR_W,
   FRONT,
   onSquare,
@@ -120,7 +121,7 @@ export function planWide({
   layout?: Layout;
   rows?: number;
 }): Room {
-  const people = house.lead ? [house.lead, ...house.people.filter((p) => p !== house.lead)] : house.people;
+  const people = crew(house);
   const kinds = rowsOf(people.length, rows);
   rows = kinds.length;
   const w = Math.max(...kinds.map(span));
@@ -129,7 +130,8 @@ export function planWide({
   const floor = rows === 1 ? pitch : (rows - 1) * pitch + ROOM_D;
   const d = floor + FRONT;
   const places: Place[] = [];
-  const { blocks, put } = pen();
+  const ctx: Context = { people, dark, places, decisions: house.decisions.length };
+  const { blocks, put } = pen(ctx, { record: true });
   let door = 0;
   const teams: { x: number; z: number; desks: number }[] = [];
   let lounges = 0;
@@ -145,7 +147,7 @@ export function planWide({
       if (box.kind === 'hall') {
         if (r === rows - 1) {
           door = onSquare(x + box.w / 2) - DOOR_W / 2;
-          rug({ put, x0: x + 0.15, z0: floor - 0.6, x1: x + box.w - 0.15, z1: d, colour: TILE });
+          F.carpet({ put, x0: x + 0.15, z0: floor - 0.6, x1: x + box.w - 0.15, z1: d, colour: TILE });
         }
       } else {
         // A row between two corridors has its back wall on the one behind it.
@@ -181,10 +183,11 @@ export function planWide({
     const x = teams[t].x + SIDE + Math.floor(i / 2) * PITCH;
     return i % 2 ? { x, z: teams[t].z + POD } : { x, z: teams[t].z + POD - SQUARE, down: true };
   };
-  desks({ put, places, people, spot, dark });
-  founderDesk({ put, places, people, at: { door, floor, decisions: house.decisions.length } });
-  const all = [...shell(w, d, door), ...blocks];
-  return { w, d, wallH: WALL_H, people, blocks: all, places, entry: [door + DOOR_W / 2, d - SQUARE / 2] };
+  desks({ put, people, spot });
+  founderDesk({ put, at: { door, floor } });
+  const box = shell(w, d, door);
+  const made = makingOf(put, box);
+  return { w, d, wallH: WALL_H, people, blocks: [...box, ...blocks], places, entry: [door + DOOR_W / 2, d - SQUARE / 2], made };
 }
 
 /** What stands in a room of `kind` at x, its top at z, w wide; `k`, which of its kind it is. A team room's desks come after (desks).
@@ -208,7 +211,7 @@ function furnish({
   const { kind, x, z, w, front, doorway } = at;
   const cols = Math.round(w / SQUARE);
   const back = ROOM_D / SQUARE - 1;
-  const piece = ({
+  const place = ({
     name,
     col,
     row,
@@ -230,47 +233,47 @@ function furnish({
     if (open) draw({ put, name, x: x0, z: z + sq(row), size, tall, back: row === 0, y });
   };
   if (kind === 'team') {
-    rug({ put, x0: x + 0.2, z0: z + 0.45, x1: x + w - 0.2, z1: z + ROOM_D - 0.15, colour: colours.rugs[k % colours.rugs.length] });
-    piece({ name: 'bookcaseOpenLow', col: 0, row: 0, size: [2, 1], tall: 0.55, draw: bookcase });
-    piece({ name: 'pottedPlant', col: -1, row: 0, size: [1, 1], tall: 0.9 });
+    F.carpet({ put, x0: x + 0.2, z0: z + 0.45, x1: x + w - 0.2, z1: z + ROOM_D - 0.15, colour: colours.rugs[k % colours.rugs.length] });
+    place({ name: 'bookcaseOpenLow', col: 0, row: 0, size: [2, 1], tall: 0.55, draw: bookcase });
+    place({ name: 'pottedPlant', col: -1, row: 0, size: [1, 1], tall: 0.9 });
     if (front) {
-      piece({ name: 'trashcan', col: 0, row: back, size: [1, 1], tall: 0.3 });
-      piece({ name: 'plantSmall2', col: -1, row: back, size: [1, 1], tall: 0.55 });
+      place({ name: 'trashcan', col: 0, row: back, size: [1, 1], tall: 0.3 });
+      place({ name: 'plantSmall2', col: -1, row: back, size: [1, 1], tall: 0.55 });
     }
   } else if (kind === 'meeting') {
-    rug({ put, x0: x + 0.3, z0: z + 0.45, x1: x + w - 0.3, z1: z + ROOM_D - 0.2, colour: colours.meeting });
+    F.carpet({ put, x0: x + 0.3, z0: z + 0.45, x1: x + w - 0.3, z1: z + ROOM_D - 0.2, colour: colours.meeting });
     G.table({ put, x: x + (w - sq(5)) / 2, z: z + sq(5), len: sq(5), deep: 0.6, per: 3 });
     // The screen on the back wall, centred over the table (on half squares then, in an odd width), or beside the doorway when that is there.
     const tv = doorway === undefined ? cols / 2 - 1 : Math.floor((doorway - DOORWAY / 2 - x) / SQUARE + 1e-6) - 2;
-    piece({ name: 'sideTable', col: tv, row: 0, size: [2, 1], tall: 0.4 });
-    piece({ name: 'televisionModern', col: tv, row: 0, size: [2, 1], tall: 0.5, y: 0.4 });
-    piece({ name: 'pottedPlant', col: 0, row: 0, size: [1, 1], tall: 0.9 });
-    piece({ name: 'pottedPlant', col: -1, row: 0, size: [1, 1], tall: 0.9 });
+    place({ name: 'sideTable', col: tv, row: 0, size: [2, 1], tall: 0.4 });
+    place({ name: 'televisionModern', col: tv, row: 0, size: [2, 1], tall: 0.5, y: 0.4 });
+    place({ name: 'pottedPlant', col: 0, row: 0, size: [1, 1], tall: 0.9 });
+    place({ name: 'pottedPlant', col: -1, row: 0, size: [1, 1], tall: 0.9 });
   } else if (kind === 'kitchen') {
-    rug({ put, x0: x, z0: z, x1: x + w, z1: z + ROOM_D, colour: TILE });
+    F.carpet({ put, x0: x, z0: z, x1: x + w, z1: z + ROOM_D, colour: TILE });
     G.counter({ put, x: x + sq(1), z: z + sq(1) + 0.02, len: sq(5) });
     // On the counter's top, clear of its fruit bowl, sink and kettle.
-    piece({ name: 'kitchenCoffeeMachine', col: 2, row: 0, size: [1, 1], tall: 0.3, y: 0.45 });
-    piece({ name: 'kitchenMicrowave', col: 3, row: 0, size: [1, 1], tall: 0.25, y: 0.45 });
-    G.fridge(put, x + sq(7), z + sq(1) + 0.02);
-    G.cooler(put, x + w - sq(1) + 0.08, z + sq(1) - 0.05);
+    place({ name: 'kitchenCoffeeMachine', col: 2, row: 0, size: [1, 1], tall: 0.3, y: 0.45 });
+    place({ name: 'kitchenMicrowave', col: 3, row: 0, size: [1, 1], tall: 0.25, y: 0.45 });
+    G.fridge({ put, x: x + sq(7), z: z + sq(1) + 0.02 });
+    G.cooler({ put, x: x + w - sq(1) + 0.08, z: z + sq(1) - 0.05 });
     G.table({ put, x: x + sq(2), z: z + sq(6), len: sq(4), deep: 0.55, per: 2 });
     G.table({ put, x: x + sq(7), z: z + sq(6), len: sq(4), deep: 0.55, per: 2 });
-    if (front) piece({ name: 'plantSmall2', col: 0, row: back, size: [1, 1], tall: 0.55 });
+    if (front) place({ name: 'plantSmall2', col: 0, row: back, size: [1, 1], tall: 0.55 });
   } else if (kind === 'lounge') {
     loungeGroup({ put, places, people, x, z, colours, k });
-    piece({ name: 'pottedPlant', col: 0, row: 0, size: [1, 1], tall: 0.9 });
-    piece({ name: 'bookcaseOpen', col: 2, row: 0, size: [2, 1], tall: 1.0, draw: bookcase });
+    place({ name: 'pottedPlant', col: 0, row: 0, size: [1, 1], tall: 0.9 });
+    place({ name: 'bookcaseOpen', col: 2, row: 0, size: [2, 1], tall: 1.0, draw: bookcase });
     // Between the second sofa and the armchair.
-    piece({ name: 'lampRoundFloor', col: 7, row: LOUNGE_TOP / SQUARE, size: [1, 1], tall: 1.1 });
+    place({ name: 'lampRoundFloor', col: 7, row: LOUNGE_TOP / SQUARE, size: [1, 1], tall: 1.1 });
     if (front) {
       // Before the sofas, a corner for two: armchairs either side of a low glass table.
-      piece({ name: 'loungeChairRelax', col: 1, row: back - 1, size: [1, 2], tall: 0.5 });
-      piece({ name: 'tableCoffeeGlass', col: 2, row: back - 1, size: [2, 2], tall: 0.25 });
-      piece({ name: 'loungeChairRelax', col: 4, row: back - 1, size: [1, 2], tall: 0.5 });
-      piece({ name: 'pottedPlant', col: -1, row: back, size: [1, 1], tall: 0.9 });
+      place({ name: 'loungeChairRelax', col: 1, row: back - 1, size: [1, 2], tall: 0.5 });
+      place({ name: 'tableCoffeeGlass', col: 2, row: back - 1, size: [2, 2], tall: 0.25 });
+      place({ name: 'loungeChairRelax', col: 4, row: back - 1, size: [1, 2], tall: 0.5 });
+      place({ name: 'pottedPlant', col: -1, row: back, size: [1, 1], tall: 0.9 });
     }
-  } else if (kind === 'hall' && front) piece({ name: 'coatRackStanding', col: 0, row: back, size: [1, 1], tall: 1.1 });
+  } else if (kind === 'hall' && front) place({ name: 'coatRackStanding', col: 0, row: back, size: [1, 1], tall: 1.1 });
 }
 
 /** The `k`th group of a lounge, SEATS seats, at x with its top at z, ROOM_D deep: two sofas and an armchair on a rug, a coffee table before
@@ -292,12 +295,12 @@ function loungeGroup({
   colours: Colours;
   k: number;
 }) {
-  rug({ put, x0: x + 0.2, z0: z + 0.4, x1: x + WIDTH.lounge - 0.2, z1: z + ROOM_D - 0.15, colour: colours.lounge });
+  F.carpet({ put, x0: x + 0.2, z0: z + 0.4, x1: x + WIDTH.lounge - 0.2, z1: z + ROOM_D - 0.15, colour: colours.lounge });
   const [sofa, arm, sz] = [x + sq(1), x + sq(8), z + LOUNGE_TOP + sq(1)];
-  F.sofa({ put, x: sofa, z: sz, fabric: colours.sofa });
-  F.sofa({ put, x: sofa + SOFA, z: sz, fabric: colours.sofa });
-  G.armchair({ put, x: arm, z: sz, colour: colours.sofa });
-  F.coffeeTable(put, sofa + sq(2), sz + sq(2));
+  F.sofa({ put, x: sofa, z: sz, fabric: colours.sofa, seat: k * SEATS });
+  F.sofa({ put, x: sofa + SOFA, z: sz, fabric: colours.sofa, seat: k * SEATS + 2 });
+  G.armchair({ put, x: arm, z: sz, colour: colours.sofa, seat: k * SEATS + 4 });
+  F.coffeeTable({ put, x: sofa + sq(2), z: sz + sq(2) });
   // Four on the two sofas, the fifth in the armchair.
   people.forEach((p, i) => {
     const s = i - k * SEATS;
