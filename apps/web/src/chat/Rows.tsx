@@ -64,7 +64,7 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const taskIds = [...new Set(rows.flatMap((r) => ('events' in r ? r.events.map((e) => Number(e.id.slice(1))) : [])))].sort(
     (a, b) => a - b,
   );
-  const tasksRead = useTasks({ ids: taskIds }, { enabled: taskIds.length > 0 });
+  const tasksRead = useTasks({ ids: taskIds }, { enabled: taskIds.length > 0, keepRows: true });
   return {
     entries,
     /** What each ! line ran and printed, by its message. */
@@ -73,7 +73,7 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     /** The top record is held back until the line above it is read: a skeleton stands in for it. */
     held,
     tasks: tasksRead.data?.items ?? null,
-    /** The cards' tasks are read (or there are none): until then the chat waits behind its skeleton. */
+    /** The cards' tasks were read once (or there are none): only the first read hides the chat; a later one keeps the last answer. */
     cardsReady: taskIds.length === 0 || !!tasksRead.data,
     /** The words of each loaded message, for the line above a reply. */
     words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),

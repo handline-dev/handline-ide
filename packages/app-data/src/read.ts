@@ -105,7 +105,8 @@ export function useUnread(): InboxItem[] {
   const items = useInbox().data?.items;
   return useMemo(() => (items ?? []).filter((i) => !i.read), [items]);
 }
-export const useTasks = (filter: CallParams<'tasks.list'> = {}, opts: { enabled?: boolean } = {}) => useRead('tasks.list', filter, opts);
+export const useTasks = (filter: CallParams<'tasks.list'> = {}, opts: { enabled?: boolean; keepRows?: boolean } = {}) =>
+  useRead('tasks.list', filter, opts);
 
 export const useAgentStrip = (agent: string) => useRead('agent.strip', { agent }, { enabled: agent !== '' });
 export const useTask = (task: number, opts: { enabled?: boolean } = {}) => useRead('task.get', { task }, opts);
