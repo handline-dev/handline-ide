@@ -4,6 +4,8 @@ import {
   chatView,
   holdTopRecord,
   drawsNothing,
+  dropFirstSession,
+  noMessageYet,
   foldBash,
   joinRuns,
   mergeRestarts,
@@ -41,7 +43,7 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
   const proposals = useProposals().data?.proposals;
   const runs = (proposals ?? NO_RUNS).filter((p) => p.kind === 'run' && p.requested_by === agent);
   const view = chatView(source, agent, { asked: runs, steps: true });
-  const { entries, bash } = foldBash(view.entries);
+  const { entries, bash } = foldBash(dropFirstSession(view.entries, { older: view.older }));
   const turns = foldTurns(entries.map(askAsStep));
   const tasked = onePerTask(taskRuns({ entries: turns, agent, me, nameOf, live }));
   const quiet = (r: (typeof tasked)[number]) => !('events' in r) && r.kind !== 'record' && drawsNothing(r);
@@ -70,6 +72,8 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     /** What each ! line ran and printed, by its message. */
     bash,
     rows,
+    /** Nothing said yet in this chat: it opens on its headline. */
+    opening: !view.older && noMessageYet(entries),
     /** The top record is held back until the line above it is read: a skeleton stands in for it. */
     held,
     tasks: tasksRead.data?.items ?? null,

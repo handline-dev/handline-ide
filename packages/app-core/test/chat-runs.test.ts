@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
 import {
   drawsNothing,
+  dropFirstSession,
+  noMessageYet,
   foldsInRun,
   joinRuns,
   knownUpTo,
@@ -192,4 +194,23 @@ test("the agent's say about a task it opened is a line of that task's card; a re
   assert.equal(cards(rows)[0].events[1].said, 'bob takes it\nmore');
   const last = rows.at(-1)!;
   assert.ok('kind' in last && last.kind === 'message');
+});
+
+test('a first start draws no session line; a later one, or one under unread lines, keeps it', () => {
+  const s = (id: number) => item(id, { text: '', session: { cause: 'launch' } } as Partial<TranscriptItem>);
+  assert.deepEqual(
+    dropFirstSession([s(1), msg(2, {})], { older: false }).map((e) => e.id),
+    [2],
+  );
+  assert.deepEqual(
+    dropFirstSession([s(1), msg(2, {})], { older: true }).map((e) => e.id),
+    [1, 2],
+  );
+  assert.deepEqual(
+    dropFirstSession([msg(1, {}), s(2)], { older: false }).map((e) => e.id),
+    [1, 2],
+  );
+  assert.equal(noMessageYet([s(1)]), true);
+  assert.equal(noMessageYet([s(1), msg(2, {})]), false);
+  assert.equal(noMessageYet([s(1), item(2, {})]), false);
 });

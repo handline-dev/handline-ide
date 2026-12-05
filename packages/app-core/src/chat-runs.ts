@@ -236,3 +236,15 @@ export function knownUpTo(rows: ChatRow[], entries: TimelineEntry[], before: str
   for (let i = at.length - 1; i >= 0; i--) if (Math.min(...at[i].map((k) => pos.get(k) ?? Infinity)) <= was) return i;
   return -1;
 }
+
+/** A session line with nothing drawn above it marks no boundary: a chat's first start shows none. Kept while older lines are unread. */
+export function dropFirstSession(entries: TimelineEntry[], { older }: { older: boolean }): TimelineEntry[] {
+  if (older) return entries;
+  const first = entries.findIndex((e) => !drawsNothing(e) && !(e.kind === 'item' && e.item.session));
+  const head = first < 0 ? entries.length : first;
+  return entries.filter((e, i) => i >= head || !(e.kind === 'item' && e.item.session));
+}
+
+/** Nothing drawn yet but session lines: the chat shows its opening headline. */
+export const noMessageYet = (entries: readonly TimelineEntry[]): boolean =>
+  entries.every((e) => drawsNothing(e) || (e.kind === 'item' && !!e.item.session));

@@ -29,6 +29,7 @@ import type { Reply } from '#src/chat/ChatLine.tsx';
 import { ChatRows, useChatRows } from '#src/chat/Rows.tsx';
 import { CornerDownRight, FoldVertical, Monitor, Square, SquareTerminal, X } from 'lucide-react';
 import { ChatSkeleton } from '#src/chat/ChatSkeleton.tsx';
+import { Opening } from '#src/chat/Opening.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
 import { AlongsideStrip, useAlongside } from '#src/chat/agent/AlongsideStrip.tsx';
 import { MarkReply } from '#src/chat/MessageImages.tsx';
@@ -262,6 +263,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
       >
         {/* At least as tall as the view, its lines at the bottom: a short chat sits on the box, as a messenger's does. */}
         <div ref={content} className="flex min-h-full flex-col justify-end py-4">
+          {lines.opening && <Opening agent={agent} />}
           <Page className="flex flex-col">
             {/* Near the top (400px out), the older page is read; useChatScroll keeps the line in view where it was. */}
             {chat.hasOlder && <div ref={top} aria-hidden className="h-px" />}
