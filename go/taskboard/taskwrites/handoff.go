@@ -295,6 +295,11 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 // handOff routes task tid to `to` in tx and, once the ask is allowed, moves it (moveTask). A refusal is the error; asked.OK false is a denied
 // ask, whose writes stand. The caller runs asked.After and tell.HandedOver after the commit.
 func handOff(tx *sql.Tx, tell Teller, tid int64, by, to, note string, agents []string, system bool) (Handover, *Asked, error) {
+	return handOffTold(tx, tell, tid, by, to, note, note, agents, system)
+}
+
+// handOffTold is handOff whose delivery says told where handOff says the note.
+func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, agents []string, system bool) (Handover, *Asked, error) {
 	t, err := getTask(tx, tid)
 	if err != nil {
 		return Handover{}, nil, err
@@ -317,7 +322,7 @@ func handOff(tx *sql.Tx, tell Teller, tid int64, by, to, note string, agents []s
 		return Handover{}, nil, fmt.Errorf("task.handoff needs the supervisor to route its ask")
 	}
 	h := Handover{Task: tid, By: by, From: t.Acting, To: to, Title: t.Title}
-	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: to, Kind: "task", System: system, Body: fmt.Sprintf("T%d handed to you by %s: %s\n\n%s", tid, addr.Ref(by), t.Title, note),
+	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: to, Kind: "task", System: system, Body: fmt.Sprintf("T%d handed to you by %s: %s\n\n%s", tid, addr.Ref(by), t.Title, told),
 		Within: func(rid int64) error {
 			h.RID = rid
 			return moveTask(tx, tell, &h, note)

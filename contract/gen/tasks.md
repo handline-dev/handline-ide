@@ -23,7 +23,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.seen` | member | yes | `task`, `upto?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: mark seen |
 | `requests.pending` | member |  | none | `{answer, comments} & ReadCursor` |  |  | `requests-pending`, fed by tasks |
 | `requests.view` | member |  | `decided_limit?` | `{turn, alerts, later, decided, decided_more, counts}` |  |  | `requests-view`, fed by for_you |
-| `task.comment.add` | agent | yes | `task`, `text`, `now?`, `reply?`, `turn?`, `done?`, `later?`, `files?`, `request_id` | `Accepted & {comment}` | `refused`, `not_found`, `bad_request` |  | authored: add comment |
+| `task.comment.add` | agent | yes | `task`, `text`, `now?`, `reply?`, `turn?`, `done?`, `owner?`, `later?`, `files?`, `request_id` | `Accepted & {comment}` | `refused`, `not_found`, `bad_request` |  | authored: add comment |
 | `task.comment.recipients` | agent |  | `task`, `text`, `now?` | `{recipients}` | `not_found`, `bad_request` |  | `comment-recipients`, fed by tasks |
 | `task.comment.edit` | agent | yes | `task`, `comment`, `text`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: edit comment |
 | `task.comment.delete` | agent | yes | `task`, `comment`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: delete comment |

@@ -46,3 +46,38 @@ func TestAFounderCommentShowsWhereItsTellStandsForEachReader(t *testing.T) {
 		t.Fatal("only the founder's comments show readers")
 	}
 }
+
+// A founder's comment shows whom it went to: a tell sent on by a later move of the task from one that reached its reader is left out, and
+// one sent on from a tell that never reached its reader shows in its place.
+func TestAFounderCommentsReadersLeaveOutTheTellsALaterMoveSentOn(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "bob", "")
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'a', 'bob', 'p1', 1)")
+	run(t, e, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(1, 1, 'p1', 'hi', 1), (2, 1, 'p1', 'later', 2)")
+	run(t, e, "INSERT INTO requests(id, ts, requester, target, body, state, kind, notice, landed_at) VALUES"+
+		"(1, 1, 'p1', 'a', 'b', 'landed', 'task', 0, 100),"+ // reached a
+		"(2, 1, 'p1', 'b', 'b', 'landed', 'task', 0, 100),"+ // sent on from 1: b is not whom it went to
+		"(3, 1, 'p1', 'c', 'b', 'landed', 'task', 0, 100),"+ // sent on from 2: neither is c
+		"(4, 1, 'p1', 'd', 'b', 'withdrawn', 'task', 0, NULL),"+ // moved before it reached d
+		"(5, 1, 'p1', 'e', 'b', 'landed', 'task', 0, 100)") // sent on from 4: the comment went to e
+	run(t, e, "INSERT INTO comment_tells(comment_id, reader, request_id) VALUES(1, 'a', 1), (1, 'b', 2), (1, 'c', 3), (2, 'd', 4), (2, 'e', 5)")
+	run(t, e, "INSERT INTO events(ts, agent, kind, payload) VALUES"+
+		`(1, '', 'task_forward', '{"task_id":1,"request_id":2,"carries":"resend","from":1}'),`+
+		`(1, '', 'task_forward', '{"task_id":1,"request_id":3,"carries":"resend","from":2}'),`+
+		`(1, '', 'task_forward', '{"task_id":1,"request_id":5,"carries":"resend","from":4}')`)
+	got, err := e.taskGet(nil, nums(map[string]any{"task": 1}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var who []string
+	for _, c := range got.(map[string]any)["comments"].([]any) {
+		for _, r := range c.(map[string]any)["readers"].([]any) {
+			who = append(who, r.(map[string]any)["agent"].(string))
+		}
+		who = append(who, "|")
+	}
+	if fmt.Sprint(who) != "[a | e |]" {
+		t.Fatalf("%v", who)
+	}
+}
