@@ -70,11 +70,33 @@ const holdsHome = (f: string) => f === '/' || f === HOME || HOME.startsWith(`${f
 
 const notFound = (message: string, what: string) => new Failure('not_found', message, { what });
 
+const ICON = /^[a-z0-9-]{1,32}$/;
+const TINTS = 6;
+type Look = { icon?: string; tint?: number };
+
+/** workspace.set's icon and tint, checked as the daemon does: absent or null is no change. */
+function lookOf(p: Record<string, unknown>): Look {
+  const look: Look = {};
+  if (p.icon != null) {
+    if (typeof p.icon !== 'string' || (p.icon !== '' && !ICON.test(p.icon)))
+      throw invalidParams('icon is lowercase letters, digits and -, up to 32, or ""', 'icon');
+    look.icon = p.icon;
+  }
+  if (p.tint != null) {
+    const t = p.tint as number;
+    if (!Number.isInteger(t) || t < -1 || t >= TINTS) throw invalidParams(`tint is a whole number from -1 to ${TINTS - 1}`, 'tint');
+    look.tint = t;
+  }
+  return look;
+}
+
 export class FakeWorkspaces {
   private names = new Map<string, string>();
   private folders = new Map<string, string>();
   private added = new Map<string, string[]>(SEEDED_ADDED);
   private modes = new Map<string, Workspace['session_mode']>();
+  private icons = new Map<string, string>();
+  private tints = new Map<string, number>();
   /** The folder each agent works in, when it is not its workspace's default. */
   private works = new Map<string, string>();
   /** Segments whose lead is being made: their name and folder are taken before the lead is registered. */
@@ -103,6 +125,8 @@ export class FakeWorkspaces {
       added: this.added,
       plain: (f) => this.plain.has(f),
       modes: this.modes,
+      icons: this.icons,
+      tints: this.tints,
     });
   }
 
@@ -270,8 +294,10 @@ export class FakeWorkspaces {
     const add = p.add_folder as string | undefined;
     const gone = p.remove_folder as string | undefined;
     const mode = p.session_mode as Workspace['session_mode'] | undefined;
-    if (p.name === undefined && !add && !gone && !mode)
-      throw invalidParams('name, add_folder, remove_folder or session_mode says what changes', 'name');
+    const look = lookOf(p);
+    const parts = [p.name, add || undefined, gone || undefined, mode, look.icon, look.tint];
+    if (parts.every((v) => v === undefined))
+      throw invalidParams('name, add_folder, remove_folder, session_mode, icon or tint says what changes', 'name');
     if (mode !== undefined && mode !== 'terminal' && mode !== 'chat')
       throw invalidParams('session_mode is one of terminal, chat', 'session_mode');
     const name = p.name === undefined ? ws.name : this.checkName(p.name, ws.name);
@@ -311,8 +337,31 @@ export class FakeWorkspaces {
       this.folders.set(seg, next[0] ?? '');
       this.added.set(seg, next.slice(1));
     }
-    if (name !== ws.name || next !== paths || moding) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
-    return ok(said.join(' ') || (add ? `${add} is a folder of ${ws.name} already.` : `${ws.name} runs in ${mode} mode already.`));
+    const drawn = this.draw(seg, look, said);
+    if (name !== ws.name || next !== paths || moding || drawn) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    const already = add
+      ? `${add} is a folder of ${ws.name} already.`
+      : mode
+        ? `${ws.name} runs in ${mode} mode already.`
+        : `${ws.name} is drawn so already.`;
+    return ok(said.join(' ') || already);
+  }
+
+  /** workspace.set's icon and tint for segment seg, each said when it changes: "" and -1 draw it from its letter and key again. */
+  private draw(seg: string, { icon, tint }: Look, said: string[]): boolean {
+    const newIcon = icon !== undefined && icon !== (this.icons.get(seg) ?? '');
+    if (newIcon) {
+      if (icon) this.icons.set(seg, icon);
+      else this.icons.delete(seg);
+      said.push(`It is drawn with ${icon || 'its letter'}.`);
+    }
+    const newTint = tint !== undefined && tint !== (this.tints.get(seg) ?? -1);
+    if (newTint) {
+      if (tint >= 0) this.tints.set(seg, tint);
+      else this.tints.delete(seg);
+      said.push(tint >= 0 ? `Its tint is ${tint}.` : 'Its tint is picked from its key.');
+    }
+    return newIcon || newTint;
   }
 
   /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. The fake has no turns to wait for. */
@@ -334,6 +383,8 @@ export class FakeWorkspaces {
     this.folders.delete(seg);
     this.added.delete(seg);
     this.modes.delete(seg);
+    this.icons.delete(seg);
+    this.tints.delete(seg);
     for (const a of agents) this.works.delete(a);
     this.starting.delete(seg);
     this.host.emit('workspaces', 'workspaces.changed', { data: {} });
