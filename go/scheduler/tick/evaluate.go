@@ -622,7 +622,8 @@ func (t *Tick) Run() (Result, error) {
 	// Before anything is decided on what we believe, check what is true.
 	t.timed("reconcile", func() { t.Reconcile.Sweep(q, &actions) })
 
-	// And what is true includes the two readings every decision below is made on. Both are pulls (D11), so they happen here.
+	// And what is true includes the two readings every decision below is made on. Both are pulls (D11), so they start here; the usage
+	// read runs beside the loop and its reading counts from the tick after it lands.
 	var snapErr error
 	t.timed("snapshots", func() { snapErr = t.Sweeps.CollectSnapshot(q) })
 	if snapErr != nil {

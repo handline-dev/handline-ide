@@ -57,6 +57,7 @@ func TestTheGoTickOwnsTheUsagePollAndDropsTheRowOfAGoneAgent(t *testing.T) {
 	}
 }
 
+// The read runs beside the tick: Wait waits for it.
 func TestTheGoTickAsksADueAccountForItsUsage(t *testing.T) {
 	p, _, _ := ownersRig(t)
 	cfg := cfgOf(p)
@@ -65,6 +66,7 @@ func TestTheGoTickAsksADueAccountForItsUsage(t *testing.T) {
 	if _, err := tk.Tick.Run(); err != nil {
 		t.Fatal(err)
 	}
+	p.Wait()
 	if _, err := os.Stat(paths.StatusFile(p.home, teamtest.Account(t, p.home, "a1"))); err != nil {
 		t.Fatalf("account a1 was not read: %v", err)
 	}

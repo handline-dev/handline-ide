@@ -125,7 +125,7 @@ type Reconciler interface {
 type Sweeps struct {
 	BlockedSweep    func(q db.Q, now int64)
 	CollectSnapshot func(q db.Q) error
-	PollUsage       func(q db.Q) error
+	PollUsage       func(q db.Q) error // starts a read and returns: it does not wait on one
 	RelinkAccounts  func() (map[string][]string, error)
 }
 

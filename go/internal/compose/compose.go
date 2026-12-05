@@ -5,6 +5,7 @@ package compose
 
 import (
 	"database/sql"
+	"github.com/handline/handline/go/accounts/usagepoll"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -84,13 +85,17 @@ type Parts struct {
 	view     atomic.Pointer[agentview.Env] // the tick's too; a move reached over RPC may ask for it first
 	awake    *keepawake.Holder
 	plans    []*subscriptions.Env // each tick's subscriptions pass, whose plan question runs off it
+	polls    []*usagepoll.Poller  // each tick's usage read, which runs off it
 	acts     *tick.Acts           // agents the tick loop supervises at once between ticks (ActNow)
 }
 
-// Wait returns once the heal steps still running off the tick have ended: the daemon closes the database only after.
+// Wait returns once the heal steps and usage reads still running off the tick have ended: the daemon closes the database only after.
 func (p *Parts) Wait() {
 	if p.healer != nil {
 		p.healer.Wait()
+	}
+	for _, u := range p.polls {
+		u.Wait()
 	}
 }
 

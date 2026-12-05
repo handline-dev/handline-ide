@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -33,6 +35,9 @@ type Poller struct {
 	// Now is unix seconds; nil is the wall clock.
 	Now func() int64
 	Log func(format string, args ...any)
+
+	running  atomic.Bool
+	inFlight sync.WaitGroup
 }
 
 func (p *Poller) logf(format string, args ...any) {
@@ -47,6 +52,24 @@ func (p *Poller) now() int64 {
 	}
 	return time.Now().Unix()
 }
+
+// Start runs a Tick in the background unless one still runs, and returns at once: a reading is a CLI process and a network round trip
+// (seconds; a recovery's real turn, minutes), which the daemon's loop does not wait on. Its decisions read the readings recorded by then.
+func (p *Poller) Start(ctx context.Context) (started bool) {
+	if !p.running.CompareAndSwap(false, true) {
+		return false
+	}
+	p.inFlight.Add(1)
+	go func() {
+		defer p.inFlight.Done()
+		defer p.running.Store(false)
+		p.Tick(ctx)
+	}()
+	return true
+}
+
+// Wait returns once the read Start began has ended: the daemon closes the database only after.
+func (p *Poller) Wait() { p.inFlight.Wait() }
 
 // Tick asks at most one account for a reading that succeeds. An account the founder asked to read (AskRead) goes first, then the oldest
 // reading: with one success per tick a fixed order let the accounts early in the list take every slot whenever ticks ran slow, and the

@@ -307,3 +307,37 @@ func TestAnAskedAccountNotLoggedInIsNotRead(t *testing.T) {
 		t.Errorf("asked %v, ask kept %v", r.m.asked, askedNow(t, r, "a"))
 	}
 }
+
+type heldReader struct {
+	in, out chan struct{}
+}
+
+func (h heldReader) Read(context.Context, string) (*usage.Reading, bool) {
+	h.in <- struct{}{}
+	<-h.out
+	return nil, false
+}
+
+// A read runs beside the loop: Start returns while it is in flight, and no second one starts until it ends.
+func TestStartReturnsAtOnceAndRunsOneReadAtATime(t *testing.T) {
+	r := newRig(t, "a")
+	h := heldReader{in: make(chan struct{}), out: make(chan struct{})}
+	r.p.Meter = h
+	r.p.Recover = func(string) (bool, string) { return false, "" }
+	AskRead(r.db, "a", now)
+	if !r.p.Start(context.Background()) {
+		t.Fatal("not started")
+	}
+	<-h.in
+	if r.p.Start(context.Background()) {
+		t.Fatal("a second read started while one runs")
+	}
+	close(h.out)
+	r.p.Wait()
+	AskRead(r.db, "a", now)
+	if !r.p.Start(context.Background()) {
+		t.Fatal("not started again after the read ended")
+	}
+	<-h.in
+	r.p.Wait()
+}
