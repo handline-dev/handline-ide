@@ -47,6 +47,8 @@ type Tick struct {
 	// Hold keeps what the tick reads of the machine (its terminals, its process table) for one Run, so its phases share one read; nil
 	// holds nothing.
 	Hold func() (release func())
+	// Load is the machine's load average now, named on a slow tick; nil or 0 names none.
+	Load func() float64
 
 	said, saidClose map[string]string
 	memOver         bool // this tick's reading of the agents' memory is over the cap and not yet acted on
@@ -610,8 +612,8 @@ func (t *Tick) guarded(name string, f func() error) {
 // Run is one tick.
 func (t *Tick) Run() (Result, error) {
 	t.init()
-	began := time.Now()
-	defer func() { t.logSlow(time.Since(began)) }()
+	began, cpu := time.Now(), processCPU()
+	defer func() { t.logSlow(time.Since(began), processCPU()-cpu) }()
 	if t.Hold != nil {
 		defer t.Hold()()
 	}

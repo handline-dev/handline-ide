@@ -17,18 +17,20 @@ func TestASlowTickNamesItsLongestStagesAndAFastOneSaysNothing(t *testing.T) {
 		t.Fatalf("spans %+v", tk.spans)
 	}
 	tk.spans = []span{{"agent-view", 150 * time.Millisecond}, {"observe", 900 * time.Millisecond}, {"reconcile", 20 * time.Millisecond}}
-	tk.logSlow(500 * time.Millisecond)
+	tk.logSlow(500*time.Millisecond, 0)
 	if len(logged) != 0 || len(tk.spans) != 0 {
 		t.Fatalf("a quick tick logs nothing and clears its stages: %v %v", logged, tk.spans)
 	}
 	tk.spans = []span{{"agent-view", 150 * time.Millisecond}, {"observe", 900 * time.Millisecond}, {"reconcile", 20 * time.Millisecond}}
-	tk.logSlow(1200 * time.Millisecond)
-	if len(logged) != 1 || !strings.Contains(logged[0], "slow tick: 1200ms (observe 900ms, agent-view 150ms)") {
-		t.Fatalf("the stages that took 100ms or more, longest first: %v", logged)
+	tk.Load = func() float64 { return 12.34 }
+	tk.logSlow(1200*time.Millisecond, 300*time.Millisecond)
+	if len(logged) != 1 || !strings.Contains(logged[0], "slow tick: 1200ms (observe 900ms, agent-view 150ms; daemon cpu 25%, load 12.3)") {
+		t.Fatalf("the stages that took 100ms or more, longest first, then the daemon's cpu and the machine's load: %v", logged)
 	}
+	tk.Load = nil
 	tk.spans = []span{{"observe", 20 * time.Millisecond}}
-	tk.logSlow(1500 * time.Millisecond)
-	if len(logged) != 2 || !strings.Contains(logged[1], "slow tick: 1500ms (no stage over 100ms)") {
+	tk.logSlow(1500*time.Millisecond, 0)
+	if len(logged) != 2 || !strings.Contains(logged[1], "slow tick: 1500ms (no stage over 100ms; daemon cpu 0%)") {
 		t.Fatalf("a slow tick with no long stage says so: %v", logged)
 	}
 }
