@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"runtime"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/contracttest"
+	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/pairsock"
 	"github.com/handline/handline/go/protocol/sessiontoken"
@@ -237,9 +239,9 @@ func TestEachMethodHasItsDeadline(t *testing.T) {
 		"hello": Quick, "progress.get": Quick, "tasks.list": Quick, "task.get": Quick, "chat.search": Quick, "settings.get": Quick,
 		"task.done": Quick, "task.new": Quick, "task.comment.add": Quick, "inbox.queue": Quick, "hook.record": Quick, "a.method.not.yet.known": Quick,
 		"session.wake": Timeout, "session.start": Timeout, "session.restart": Timeout, "session.stop": Timeout, "session.park": Timeout,
-		"agent.create": Timeout, "agent.retire": Timeout, "agent.move": Timeout, "agent.switch_now": Timeout, "agent.unstall": Timeout, "agent.force_start": Timeout,
-		"account.wake": Timeout, "say": Timeout, "chat.send": Timeout, "chat.send_now": Timeout, "folder.init": Timeout, "folder.clone": Timeout,
-		"workspace.create": Timeout, "workspace.delete": Timeout,
+		"agent.move": Timeout, "agent.switch_now": Timeout, "account.wake": Timeout, "say": Timeout, "folder.init": Timeout, "folder.clone": Timeout,
+		"agent.create": Held, "agent.retire": Held, "agent.rename": Held, "agent.unstall": Held, "agent.force_start": Held, "chat.send": Held,
+		"chat.send_now": Held, "workspace.create": Held, "workspace.delete": Held, "proposal.decide": Held, "proposal.apply_now": Held,
 	} {
 		if got := DeadlineOf(method); got != want {
 			t.Errorf("%s: %v, want %v", method, got, want)
@@ -282,6 +284,15 @@ func TestACallIsGivenItsMethodsDeadlineAndAClientsOwnWins(t *testing.T) {
 	}
 }
 
+// A call that waits up to outcome.Limit hears the daemon's refusal past the limit, not its own timeout.
+func TestAHeldCallOutlastsTheDaemonsWait(t *testing.T) {
+	for method := range held {
+		if DeadlineOf(method) <= outcome.Limit {
+			t.Errorf("%s: hl waits %v, the daemon up to %v", method, DeadlineOf(method), outcome.Limit)
+		}
+	}
+}
+
 func TestEverySlowMethodIsAMethodTheDaemonServes(t *testing.T) {
 	var spec struct {
 		Methods []struct{ Name string } `json:"methods"`
@@ -293,11 +304,19 @@ func TestEverySlowMethodIsAMethodTheDaemonServes(t *testing.T) {
 	for _, m := range spec.Methods {
 		served[m.Name] = true
 	}
-	for method := range slow {
+	for method := range union(slow, held) {
 		if !served[method] {
-			t.Errorf("%s is in slow but the contract has no such method: renamed, it would fall to the %v deadline", method, Quick)
+			t.Errorf("%s has its own deadline but the contract has no such method: renamed, it would fall to the %v deadline", method, Quick)
 		}
 	}
+}
+
+func union(sets ...map[string]bool) map[string]bool {
+	all := map[string]bool{}
+	for _, s := range sets {
+		maps.Copy(all, s)
+	}
+	return all
 }
 
 func TestAVerbChainNoteRidesOnTheNextHelloOnce(t *testing.T) {

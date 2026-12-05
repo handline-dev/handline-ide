@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/internal/outcome"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
@@ -30,7 +31,10 @@ const (
 	// running as a daemon that is down.
 	Timeout = 480 * time.Second
 	// Quick is the deadline of every other call: a read or a write that only touches the daemon's own store.
-	Quick     = 60 * time.Second
+	Quick = 60 * time.Second
+	// Held is the deadline of a call that answers only once its effect ended, which the daemon waits for up to outcome.Limit: past
+	// that limit the daemon answers why, so the caller must not hang up first.
+	Held      = outcome.Limit + time.Minute
 	founderNS = "founder-keys"
 )
 
@@ -88,20 +92,28 @@ const (
 	handover    = 3 * time.Second
 )
 
-// slow are the methods that start, wake or stop a session (or the daemon), or wait for git or another machine, before they answer; the rest are Quick.
-var slow = func() map[string]bool {
+// slow are the methods that start, wake or stop a session (or the daemon), or wait for git or another machine, before they answer.
+var slow = set("session.start", "session.wake", "session.restart", "session.stop", "session.park", "agent.move", "agent.switch_now",
+	"account.wake", "say", "folder.init", "folder.clone", "node.promote", "device.update", "devices.update_all", "setting.set")
+
+// held are the methods that wait up to outcome.Limit for their outcome before they answer. The rest are Quick.
+var held = set("agent.create", "workspace.create", "agent.force_start", "agent.unstall", "agent.retire", "agent.rename",
+	"workspace.delete", "proposal.decide", "proposal.apply_now", "chat.send", "chat.send_now")
+
+func set(names ...string) map[string]bool {
 	m := map[string]bool{}
-	for _, name := range []string{"session.start", "session.wake", "session.restart", "session.stop", "session.park",
-		"agent.create", "agent.retire", "agent.move", "agent.switch_now", "agent.unstall", "agent.force_start",
-		"account.wake", "say", "chat.send", "chat.send_now", "folder.init", "folder.clone", "workspace.create", "workspace.delete", "node.promote",
-		"device.update", "devices.update_all", "setting.set"} {
+	for _, name := range names {
 		m[name] = true
 	}
 	return m
-}()
+}
 
-// DeadlineOf is how long a call to method may take: Timeout for the ones that start, wake or stop a session, Quick for the rest.
+// DeadlineOf is how long a call to method may take: Held for the ones that wait for their outcome, Timeout for the ones that start,
+// wake or stop a session, Quick for the rest.
 func DeadlineOf(method string) time.Duration {
+	if held[method] {
+		return Held
+	}
 	if slow[method] {
 		return Timeout
 	}
