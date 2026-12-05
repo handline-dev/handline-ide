@@ -9,6 +9,8 @@ import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { useCluster } from '#src/connection/clusters.tsx';
+import { goneKey, useGoneAlerts } from '#src/requests/gone.tsx';
 
 /** A proposal's Allow (Run for a command) or Deny; a step-down offer's Yes or Not now; a daemon warning's dismiss, kept by the daemon while its cause
  *  lasts; else a dismiss until tomorrow 09:00 (Later). An Allow names the subject proposal.list showed; one the daemon refuses as
@@ -16,6 +18,8 @@ import { toast } from '#src/ui/toast.tsx';
 export function TurnQuick({ p }: { p: PendingRequest }) {
   const act = useRowActions();
   const dismiss = useWrite('warning.dismiss');
+  const cluster = useCluster();
+  const { hide, show } = useGoneAlerts();
   if (p.source === 'proposal' && p.id) return <ProposalAnswers id={Number(p.id)} />;
   if (p.warning?.kind === 'review' && p.id) return <ReviewOffer id={p.id} warning={p.warning} />;
   if (p.source === 'machine' && p.id) {
@@ -29,16 +33,16 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
           <Settings size={14} />
         </IconButton>
       );
-    const dismissTurn = () =>
-      dismiss.mutate(
-        { id },
-        {
-          onError: (e) => {
-            const s = why(e);
-            if (s) toast(`Did not dismiss: ${s}`, { tone: 'warning' });
-          },
-        },
-      );
+    const dismissTurn = () => {
+      const key = goneKey(cluster, id);
+      hide([key]);
+      // The row unmounts at once, so the refusal is read from the promise, not a mutate callback.
+      void dismiss.mutateAsync({ id }).catch((e: unknown) => {
+        show([key]);
+        const s = why(e);
+        if (s) toast(`Did not dismiss: ${s}`, { tone: 'warning' });
+      });
+    };
     return (
       <>
         <IconButton label="Dismiss" disabled={dismiss.isPending} onClick={dismissTurn}>

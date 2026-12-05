@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { goneKey, useGoneAlerts } from '#src/requests/gone.tsx';
 
 type Clearers = Map<string, () => Promise<unknown>>;
 
@@ -17,12 +18,16 @@ export function clearable(p: PendingRequest): string | null {
 export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> }) {
   const clearers = useRef<Clearers>(new Map());
   const [busy, setBusy] = useState(false);
+  const { hide, show } = useGoneAlerts();
   if (![...byCluster.values()].some((ids) => ids.length > 0)) return null;
   const clear = async () => {
     setBusy(true);
+    const keys = [...byCluster].flatMap(([cluster, ids]) => ids.map((id) => goneKey(cluster, id)));
+    hide(keys);
     const done = await Promise.allSettled([...clearers.current.values()].map((c) => c()));
     setBusy(false);
     const failed = done.find((d) => d.status === 'rejected');
+    if (failed) show(keys);
     if (failed) toast(`Did not dismiss: ${why(failed.reason) || 'try again'}`, { tone: 'warning' });
   };
   return (
