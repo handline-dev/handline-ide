@@ -7,6 +7,8 @@ tools/test-go.sh          # only go test ./...
 tools/test-go.sh --gates  # what is not a package's test: go.mod tidy, dupl, a cgo-free build, the conformance fixtures
 tools/check.sh main   # what a change needs: nothing for docs; otherwise the app checks, the contract, the Go tests of the packages the change reaches (all for go.mod, migrations, contract/, tools/) and the gates
 HANDLINE_GO_RACE=1 tools/test-go.sh   # the Go suite with go test -race, run on the exact sha before a Go change lands
+tools/check-go-lint.sh    # golangci-lint (go/.golangci.yml) on the packages the change touches, failing only on lines it adds or edits; --count lists every finding
+tools/check-go-dupl.sh --list   # Go code copied: dupl's clone groups, then whole functions declared again (tools/golint/samefunc)
 ```
 
 `HANDLINE_LIVE=1 tools/live-e2e.sh` drives a real Claude Code through a test daemon on a scratch home and prints how

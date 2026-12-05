@@ -1,0 +1,42 @@
+# golangci-lint over every Go module under go/: tools/check-go-lint.sh. It passes --new-from-merge-base, so only the lines a change
+# adds or edits are held to this; what main already has does not fail. Limits are the app's (packages/config/eslint/limits.js).
+version: "2"
+linters:
+  default: none
+  enable: [bodyclose, errcheck, errorlint, funlen, gocritic, gocyclo, govet, ineffassign, nestif, noctx, revive, rowserrcheck,
+    sqlclosecheck, staticcheck, unparam, unused]
+  settings:
+    funlen:
+      lines: 120 # functionLines
+      statements: -1
+      ignore-comments: true
+    gocyclo:
+      min-complexity: 30
+    nestif:
+      min-complexity: 5
+    revive:
+      rules:
+        - name: max-control-nesting
+          arguments: [4] # depth
+        - name: file-length-limit
+          arguments: [{ max: 400, skipComments: true, skipBlankLines: true }] # fileLines
+    gocritic:
+      disable-all: true
+      enabled-checks: [ruleguard]
+      settings:
+        ruleguard:
+          failOn: all
+          rules: ${config-path}/ruleguard/rules.go
+  exclusions:
+    generated: strict
+    presets: [std-error-handling, common-false-positives]
+    rules:
+      - path: _test\.go
+        linters: [noctx]
+      - path: _test\.go
+        linters: [revive]
+        text: file-length-limit
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false

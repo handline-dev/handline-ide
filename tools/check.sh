@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every check CI runs, as named groups; CI's jobs only set up and call `tools/check.sh --group <name>`, so local green is CI green.
-# Usage: tools/check.sh [--group apps|files|go|contract|fakes|secrets|app-smoke] [--shard <go-shard.sh name>] [--plan] [<base>]
+# Usage: tools/check.sh [--group apps|files|go|go-lint|contract|fakes|secrets|app-smoke] [--shard <go-shard.sh name>] [--plan] [<base>]
 # (base: origin/main when it exists, else main). The last line is `check.sh: PASS` or `check.sh: FAIL <groups>`.
 # A local run with no group does the quick checks first (files, lint of the changed files, duplicate code, layers) and stops there when one
 # fails, before the long suites; CHECK_ALL=1 runs everything anyway.
@@ -22,7 +22,7 @@ done
 if [ $# -ge 1 ]; then base="$1"
 elif git rev-parse --verify -q origin/main >/dev/null; then base=origin/main
 else base=main; fi
-case "$group" in ""|apps|files|go|contract|fakes|secrets|app-smoke) ;; *) echo "tools/check.sh: no group '$group'" >&2; exit 2 ;; esac
+case "$group" in ""|apps|files|go|go-lint|contract|fakes|secrets|app-smoke) ;; *) echo "tools/check.sh: no group '$group'" >&2; exit 2 ;; esac
 needs_node() { [ -d node_modules ] || { echo "tools/check.sh: no node_modules for the $1 checks: run  pnpm install --frozen-lockfile" >&2; return 1; }; }
 # A step's output only when it fails.
 quiet() { local out; out="$("$@" 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }; }
@@ -62,7 +62,7 @@ fi
 
 want() { [ -z "$group" ] || [ "$group" = "$1" ]; }
 # A Go group has nothing to run for a change that is not Go.
-golike() { [ "$kind" = go ] && { want go || want contract || want fakes; }; }
+golike() { [ "$kind" = go ] && { want go || want go-lint || want contract || want fakes; }; }
 gotest() {
     if [ -n "${GITHUB_ACTIONS:-}" ]; then tools/leakcheck.py run --dir "$RUNNER_TEMP/hlc" tools/test-go.sh "$@"
     else tools/test-go.sh "$@"; fi
@@ -94,6 +94,7 @@ quick_lint() {
 }
 quick_go() {
     local r=0
+    group_golint || r=1
     tools/check-go-dupl.sh || r=1
     gotest ./internal/layers || r=1
     return "$r"
@@ -144,6 +145,9 @@ group_go() {
     [ -z "$pkgs" ] || gotest $pkgs || r=1
     return "$r"
 }
+
+# golangci-lint on the packages the change touches, holding only its own lines (go/.golangci.yml).
+group_golint() { [ -z "$base" ] || tools/check-go-lint.sh "$base"; }
 
 group_contract() {
     local r=0
@@ -202,6 +206,8 @@ if [ ${#failed[@]} != 0 ] && [ -z "$group" ] && [ -z "${CHECK_ALL:-}" ]; then
 else
     [ "$kind" = go ] && want apps && { group_apps || fail apps; }
     if [ "$kind" = docs ] && [ -z "$group" ]; then echo "documentation only: the suite is not run" >&2; fi
+    # A local run with no group linted in the quick checks.
+    [ "$kind" = go ] && want go-lint && [ -n "$group${CHECK_ALL:-}${GITHUB_ACTIONS:-}" ] && { group_golint || fail go-lint; }
     [ "$kind" = go ] && want contract && { group_contract || fail contract; }
     [ "$kind" = go ] && want go && { group_go || fail go; }
     [ "$kind" = go ] && want fakes && { group_fakes || fail fakes; }

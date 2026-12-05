@@ -73,6 +73,7 @@ if [ -z "$fakes" ]; then
     "$here/check-go-tidy.sh" || exit 1
     for m in $nested; do "$here/check-go-tidy.sh" "$here/../go/$m" || exit 1; done
     "$here/check-go-dupl.sh" || exit 1
+    GOWORK=off go -C "$here/golint" test ./samefunc || exit 1
     CGO_ENABLED=0 go build -o /dev/null ./cmd/handlined || exit 1
     # Each nested module builds alone, with no workspace to lend it another module's packages; so does the daemon, through its replaces.
     for m in $nested; do (cd "$m" && GOWORK=off CGO_ENABLED=0 go build ./... && GOWORK=off go vet ./...) || exit 1; done

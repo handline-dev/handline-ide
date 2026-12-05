@@ -12,6 +12,7 @@ require (
 	github.com/handline/handline/go/protocol v0.0.0
 	github.com/handline/handline/go/scheduler v0.0.0
 	github.com/handline/handline/go/taskboard v0.0.0
+	github.com/quasilyte/go-ruleguard/dsl v0.3.23
 	github.com/superfly/ltx v0.5.2
 	golang.org/x/sys v0.48.0
 	modernc.org/sqlite v1.54.0

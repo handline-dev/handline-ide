@@ -6,6 +6,7 @@
 #   tools/check-go-dupl.sh [module dir]   (default go/)
 #   tools/check-go-dupl.sh --list [dir]   the clone groups, most copied lines first: the cleanup queue
 here="$(cd "$(dirname "$0")" && pwd)"
+godir="$(cd "$here/../go" && pwd)"
 TOKENS=50
 CODE_MAX=20
 TESTS_MAX=28
@@ -23,6 +24,7 @@ TASKBOARD_CODE_MAX=0
 TASKBOARD_TESTS_MAX=6
 SCHEDULER_CODE_MAX=0
 SCHEDULER_TESTS_MAX=2
+SAMEFUNC_MAX=69
 
 list=
 [ "${1:-}" = "--list" ] && { list=1; shift; }
@@ -48,6 +50,7 @@ if [ -n "$list" ]; then
             /^  / { split($1, a, ":"); split(a[2], r, ","); if (n++) extra += r[2] - r[1] + 1; where = where (where ? " " : "") $1 }
             END { flush() }'
     done | sort -t "$(printf '\t')" -k1,1nr -k4,4 | awk -F '\t' '{ printf "%3d. %d lines, %d copies (%s): %s\n", NR, $1, $2, $3, $4 }'
+    GOWORK=off go -C "$here/golint" run ./samefunc "$godir" | sed "s|$godir/||g" | sort -rn
     exit 0
 fi
 
@@ -67,4 +70,18 @@ for scope in "" agentctl kit protocol data accounts taskboard scheduler; do for 
         rc=1
     fi
 done; done
+# A helper of a few tokens is under dupl's floor (at 25 tokens it finds 1200 fragments and still misses most such helpers), so
+# tools/golint/samefunc finds a function declared again with the same signature and body, across every module and the tests
+# aside; its extra copies may not number more than SAMEFUNC_MAX, nor fewer, the same way.
+same="$(GOWORK=off go -C "$here/golint" run ./samefunc "$godir")" || { echo "FAIL  samefunc did not run" >&2; exit 1; }
+same="${same//$godir\//}"
+n="$(awk 'NF { n += $1 - 1 } END { print n + 0 }' <<<"$same")"
+if [ "$n" -gt "$SAMEFUNC_MAX" ]; then
+    echo "FAIL  Go code: $n extra copies of a whole function, more than the $SAMEFUNC_MAX allowed: a new copy. Share it instead:" >&2
+    echo "$same" >&2
+    rc=1
+elif [ "$n" -lt "$SAMEFUNC_MAX" ]; then
+    echo "FAIL  Go code: $n extra copies of a whole function, fewer than $SAMEFUNC_MAX: set SAMEFUNC_MAX=$n in tools/check-go-dupl.sh, so the bar stays here" >&2
+    rc=1
+fi
 exit "$rc"
