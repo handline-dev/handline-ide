@@ -288,6 +288,13 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	out["session_open"] = team.SessionModeNow(row, func(string) bool { return false }) != ""
+	if out["session_open"] == true {
+		if unused, err := db.LaunchUnprompted(e.DB, name); err != nil {
+			return nil, err
+		} else if unused {
+			out["session_unprompted"] = true
+		}
+	}
 	if out["input_holders"], err = e.inputHolders(name); err != nil {
 		return nil, err
 	}

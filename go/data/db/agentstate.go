@@ -475,6 +475,35 @@ func LaunchSession(q Q, agent string) (string, error) {
 	return id.String, err
 }
 
+// NeverPrompted is whether the agent's session began as an empty conversation (its hook said startup or clear) and no prompt came after:
+// it has no conversation to hand off and no cache to lose.
+func NeverPrompted(q Q, agent, session string) (bool, error) {
+	var start int64
+	var source sql.NullString
+	err := q.QueryRow("SELECT id, json_extract(payload, '$.source') FROM events WHERE agent = ? AND kind = 'SessionStart' AND json_valid(payload) "+
+		"AND json_extract(payload, '$.session_id') = ? ORDER BY id DESC LIMIT 1", agent, session).Scan(&start, &source)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil || (source.String != "startup" && source.String != "clear") {
+		return false, err
+	}
+	// A prompt's hook can be recorded before the start's, whose hook does more first: one naming the session counts wherever it is.
+	var n int
+	err = q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = ? AND kind = 'UserPromptSubmit' AND (id > ? OR json_valid(payload) "+
+		"AND json_extract(payload, '$.session_id') = ?)", agent, start, session).Scan(&n)
+	return n == 0, err
+}
+
+// LaunchUnprompted is NeverPrompted of the session of the agent's latest launch.
+func LaunchUnprompted(q Q, agent string) (bool, error) {
+	sid, err := LaunchSession(q, agent)
+	if err != nil || sid == "" {
+		return false, err
+	}
+	return NeverPrompted(q, agent, sid)
+}
+
 // NoWorktree is the event of a start that found no worktree to start in (its make or checkout failed): making it is over.
 const NoWorktree = "no_worktree"
 

@@ -18,8 +18,13 @@ export function restartWords(c: Change) {
   };
 }
 
-/** The agent's model and effort, in the message box: a menu changes either. A new model for a live session first asks how it
- * says it will hand off and start anew (a confirm); any other change applies from its next session, and "Apply now" restarts it to take it at once. */
+/** Whether a change asks first: only a session with a conversation to hand off; one never prompted starts again at once. */
+export function asksFirst(d: { session_open: boolean; session_unprompted?: boolean }) {
+  return d.session_open && !d.session_unprompted;
+}
+
+/** The agent's model and effort, in the message box: a menu changes either. A live session that has had a prompt first asks (a confirm),
+ * as it will hand off and start anew; "Apply now" restarts it to take a waiting change at once. */
 export function ModelChip({ agent }: { agent: string }) {
   const detail = useAgentDetail(agent).data;
   const set = useWrite('agent.set', agent);
@@ -36,9 +41,8 @@ export function ModelChip({ agent }: { agent: string }) {
   const models = [...new Set([...(options?.models ?? []), ...(model ? [model] : [])])];
   const versions: Record<string, string> = options?.model_versions ?? {};
   const change = (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => set.mutate({ agent, values });
-  // A live session takes a new model or effort with a handoff and a new conversation: it says so first.
   const pick = async (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => {
-    if (!detail.session_open) return change(values);
+    if (!asksFirst(detail)) return change(values);
     const w = restartWords(values);
     if (await confirm({ title: w.title, message: w.message, confirmText: w.confirm })) change(values);
   };
