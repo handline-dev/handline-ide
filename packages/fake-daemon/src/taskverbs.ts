@@ -53,7 +53,11 @@ export class TaskVerbs extends TaskComments {
       this.turnPush({ task: p.task, comment: id, ask: String(p.text).trim(), agent: agent ? person : '' });
     else if (op === 'add' && !agent && !this.find(p.task).review?.ready && this.find(p.task).turns?.at(-1)?.agent === FOUNDER) {
       const named = this.named(p.text, person);
-      if (named.length === 0 || named.includes(this.find(p.task).turns!.at(-1)!.by)) this.turnPop(p);
+      if (p.owner || named.length === 0 || named.includes(this.find(p.task).turns!.at(-1)!.by)) {
+        this.turnPop(p);
+        const t = this.find(p.task);
+        if (typeof p.owner === 'string' && p.owner && !t.turns?.length) this.change(t, { acting: p.owner }); // the new assignee, not the one below
+      }
     }
     return id;
   }
