@@ -1,5 +1,5 @@
-// The lawn an office or the city stands on, under its picture, fading into the page round the grounds' edge (yard.ts YARD), where the
-// grounds' last pieces stand.
+// The lawn an office or the city stands on, under its picture, fading round the grounds' edge (yard.ts YARD), where the grounds' last
+// pieces stand: into the page, or into the lawn a walked office's pane is filled with (Inside.tsx).
 import { LAWN } from '#src/town/palette.ts';
 import { YARD } from '#src/town/yard.ts';
 

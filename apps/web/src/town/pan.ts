@@ -1,12 +1,12 @@
-// The office keeps the founder in the middle of the view as it walks, the room filling the view: the camera never shows past the room's
-// edges, and a room smaller than the view sits in its middle, the camera still. A window opening over the town does not move it.
+// The office keeps the founder in the middle of the view as it walks, at the room's walls too; before the founder is in, the room sits
+// in the view's middle. A window opening over the town does not move it.
 import { useSyncExternalStore } from 'react';
 import type { Founder } from '#src/town/founder.tsx';
 import { inPane, type Pair, type Shape } from '#src/town/zoom.ts';
 import { aimOf, type Middle } from '#src/town/aim.ts';
 
-/** The room's top left in the pane, in whole pixels: the founder's `spot` (picture pixels) in the pane's middle, moved the least so the
- *  room (`shape`) fills the pane; the room in the middle before the founder is in it. */
+/** The room's top left in the pane, in whole pixels: the founder's `spot` (picture pixels) in the pane's middle; before the founder is
+ *  in, the room (`shape`) held in the pane as it fits. */
 export function followOf(at: Parameters<typeof placeOf>[0]): Pair {
   const [ox, oy] = placeOf(at);
   return [Math.round(ox), Math.round(oy)];
@@ -16,7 +16,7 @@ export function followOf(at: Parameters<typeof placeOf>[0]): Pair {
 function placeOf({ spot, size, pane, scale, shape }: { spot: Pair | null; size: Pair; pane: Pair; scale: number; shape?: Shape }): Pair {
   const [x, y] = spot ? [spot[0] * scale, spot[1] * scale] : [(size[0] * scale) / 2, (size[1] * scale) / 2];
   const centred: Pair = [pane[0] / 2 - x, pane[1] / 2 - y];
-  return shape ? inPane({ o: centred, size, pane, scale, shape }) : centred;
+  return shape && !spot ? inPane({ o: centred, size, pane, scale, shape }) : centred;
 }
 
 /** How much of the pane an example office's room takes, its grounds going on past the edges. */
@@ -74,7 +74,7 @@ export const leaned = (shape: Shape, side: Pair, d: number): Shape => ({
 export type Lean = { eye: number; w: number; side: Pair; middle: Middle };
 
 /** Where the room sits in the pane and where the camera stands across, for the founder at `x` metres across and `spot` on the picture
- *  (null before it is in): one camera decides both (aim.ts), so while the room stands still in the pane the angle does too. */
+ *  (null before it is in): one camera decides both (aim.ts), so the angle moves only as the room does. */
 export function followedOf({
   x,
   spot,
@@ -118,7 +118,7 @@ export function useFollow({
   pane: Pair;
   scale: number;
   lean: Lean | null;
-  /** What of the picture is the room, which fills the pane. */
+  /** What of the picture is the room, held in the pane before the founder is in it. */
   shape?: Shape;
 }) {
   const at = useSyncExternalStore(founder.subscribe, () => {
