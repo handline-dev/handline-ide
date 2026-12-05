@@ -180,7 +180,7 @@ export function CommentBox({
     return ids.map((id) => ({ id, name: known.find((a) => a.id === id)?.name ?? '' }));
   };
   const send = (body: string, ids: string[] = []) => {
-    // The comment first, then the handover: the new owner finds it waiting.
+    // One write: with a new assignee the daemon moves the task and tells the comment to it, never to the one it leaves.
     // An answer to a comment that asked the founder ends the wait: the open asks are closed with it.
     const answers = reply?.text.includes(`<@${me}>`) ? openAsks(t, me).map((r) => r.id) : [];
     onSent();
@@ -189,11 +189,16 @@ export function CommentBox({
         task: t.id,
         text: withImages(toRefs(dir, body), uploads(ids)),
         ...(reply?.id != null ? { reply: reply.id } : {}),
+        ...(to ? { owner: to } : {}),
       },
       {
-        onError: failed('Comment did not go'),
+        // Refused, the box gets its words and its assignee back.
+        onError: (e) => {
+          failed('Comment did not go')(e);
+          setDraft((d) => d || body);
+          if (to) setTo(to);
+        },
         onSuccess: () => {
-          if (to) edit.mutate({ task: t.id, owner: to }, { onError: failed('Assignee did not change') });
           if (answers.length) read.mutate({ ids: answers });
         },
       },

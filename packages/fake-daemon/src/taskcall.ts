@@ -126,6 +126,7 @@ export function taskCall({
       case 'task.comment.add':
         if (typeof p.done === 'string' && p.done.trim() && (p.turn === undefined || p.turn === 'human'))
           throw invalidParams('done goes with a turn to an agent: a review whose pass closes the task', 'done');
+        if (typeof p.owner === 'string' && p.owner) tasks.edit({ task: p.task, owner: p.owner }, agent);
         return ok('Comment added.', { comment: tasks.comment({ p, op: 'add', person, agent }) });
       default:
         throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });

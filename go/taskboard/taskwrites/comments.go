@@ -232,6 +232,10 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		case later != "" && actor.IsPerson(c.Caller.Actor()):
 			return nil, badParam("later is an agent's step for a person", "later")
 		}
+		owner, err := ownerParam(p, home, to != "" || evidence != "" || later != "")
+		if err != nil {
+			return nil, err
+		}
 		store := attachments.New(home)
 		files, err := store.AddFiles(c.Server().DB, home, c.Caller.Actor(), c.Caller.Role == "owner", paths) // read before the write: a video is large
 		if err != nil {
@@ -242,6 +246,7 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		var pushed Handover
 		var asked *Asked    // the turn the comment hands over, when it carries one
 		var noted *seatNote // a seat's comment, gone to its agent instead
+		var given assigned  // the new assignee the comment goes with
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			if ok, err := hasTask(tx, tid); err != nil || !ok {
 				if err != nil {
@@ -274,6 +279,9 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			if origin, err := seatAgent(tx, c.Caller.Actor(), tid); err != nil {
 				return nil, err
 			} else if origin != "" { // a seat at work speaks on its task only through its agent
+				if owner != "" {
+					return nil, refusal("a temp gives its task to no one with a comment: its words go to the agent it stands in for")
+				}
 				told := body
 				if lines := store.FileLines(files); lines != "" {
 					told += "\n" + lines
@@ -337,20 +345,14 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 					switch {
 					case err != nil:
 						return nil, err
-					case ready && to != "":
+					case ready && (to != "" || owner != ""):
 						return nil, refusal(readyRefusal(tid))
 					case to != "":
 						return nil, refusal(fmt.Sprintf("T%d waits on you: answer with a comment and no turn, and it goes back to the agent that asked", tid))
-					case !ready && !asksOthers(tx, home, tid, me, body, turns):
-						outcome := db.TurnPass // a turn holding a done or handoff goes on by a pass; a comment sends it back
-						if top := turns[len(turns)-1]; top.OnPass == db.TurnOnPassFinish || top.OnPass == db.TurnOnPassHandoff {
-							outcome = db.TurnSendBack
-						}
-						p, err := popTurn(tx, home, tell, tid, c.Caller.Actor(), outcome, body, mid)
-						if err != nil {
+					case !ready && (owner != "" || !asksOthers(tx, home, tid, me, body, turns)):
+						if given.passed, popped, err = endTurn(tx, home, tell, tid, me, body, mid, owner, turns); err != nil {
 							return nil, err
 						}
-						popped = &p
 					}
 				}
 			}
@@ -358,6 +360,12 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				return nil, err
 			}
 			said := fmt.Sprintf("comment %d added to T%d", mid, tid)
+			if owner != "" {
+				if err := given.assign(tx, tell, home, tid, c.Caller.Actor(), owner, body, mid); err != nil {
+					return nil, err
+				}
+				said += given.said
+			}
 			if later != "" {
 				said += fmt.Sprintf(", a later step for %s: keep working; your done or handoff brings every open one to them at once", addr.Ref(later))
 			}
@@ -402,6 +410,12 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			return out, err
 		}
 		var skip []string // agents another delivery already carries the comment to
+		if err == nil && tell != nil && owner != "" {
+			var tail string
+			if skip, tail = given.after(tell); tail != "" {
+				out["said"] = out["said"].(string) + "\n" + tail
+			}
+		}
 		if err == nil && asked != nil && !asked.Reask && tell != nil {
 			pushed.After = asked.After
 			if tail := tell.HandedOver(pushed); tail != "" {

@@ -4738,6 +4738,14 @@
      }
     },
     {
+     "name": "owner",
+     "required": false,
+     "schema": {
+      "$ref": "#/components/schemas/Who",
+      "description": "Give the task to this agent with the comment, in the same transaction, as task.edit owner does. The comment is told to the new assignee and to the agents it names, never to the one it leaves. The founder's comment that passes their turn hands the task to this agent instead of the one below the turn, the comment carried by that delivery. A refused move refuses the comment too. Refused with turn, done or later, and from a temp at work on the task."
+     }
+    },
+    {
      "name": "later",
      "required": false,
      "schema": {

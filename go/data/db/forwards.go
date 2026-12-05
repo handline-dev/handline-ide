@@ -47,3 +47,9 @@ func CommentAuthors(q Q, rid int64) ([]string, error) {
 	}
 	return out, rows.Err()
 }
+
+// ResentFrom is SQL for the request that request id col was sent again from (ForwardResend), NULL for one that is not a resend.
+func ResentFrom(col string) string {
+	return "(SELECT json_extract(payload, '$.from') FROM events WHERE kind = 'task_forward' AND " + eventRequest + " = " + col +
+		" AND json_extract(payload, '$.carries') = '" + ForwardResend + "' LIMIT 1)"
+}

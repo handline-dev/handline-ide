@@ -1082,15 +1082,26 @@ func commentJSON(q db.Q, m row, parts func(string) []any, store *attachments.Sto
 
 // commentReaders is where the tell of comment mid stands for each reader it reached or may yet: read (with when), held for the reader's next digest
 // (since when), or sent and not yet read (when it was sent). A tell typed at once counts as read when it landed in the agent's session;
-// a held one when the agent opens it with hl read (MarkReadBy).
+// a held one when the agent opens it with hl read (MarkReadBy). A tell the task's later move sent on from one that reached its reader is not
+// whom the comment went to, and is left out.
 func commentReaders(q db.Q, mid int64) ([]any, error) {
-	rows, err := query(q, "SELECT t.reader, t.request_id, r.read_at, r.delivered_at, r.typed_at, r.landed_at, r.send_now, r.notice "+
-		"FROM comment_tells t JOIN requests r ON r.id = t.request_id WHERE t.comment_id = ? AND NOT "+db.NeverReached("r.")+" ORDER BY t.rowid", mid)
+	rows, err := query(q, "SELECT t.reader, t.request_id, r.read_at, r.delivered_at, r.typed_at, r.landed_at, r.send_now, r.notice, "+
+		db.NeverReached("r.")+" AS never, "+db.ResentFrom("t.request_id")+" AS resent_from "+
+		"FROM comment_tells t JOIN requests r ON r.id = t.request_id WHERE t.comment_id = ? ORDER BY t.rowid", mid)
 	if err != nil {
 		return nil, err
 	}
 	var out []any
+	covered := map[int64]bool{} // the tells that reached their reader, or were sent on from one that did
 	for _, r := range rows {
+		if covered[r.i("resent_from")] {
+			covered[r.i("request_id")] = true
+			continue
+		}
+		if r.i("never") != 0 {
+			continue
+		}
+		covered[r.i("request_id")] = true
 		one := map[string]any{"agent": r.str("reader"), "request": r.i("request_id"), "at": nil}
 		switch {
 		case r.set("read_at"):
