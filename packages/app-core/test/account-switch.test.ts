@@ -71,17 +71,15 @@ test("a move's three steps: the phase's step is now, those before done, those af
     m.steps.map((s) => `${s.state}:${s.name}`),
     ['done:Finish turn', 'now:Close on alpha', 'next:Start on sigma'],
   );
-  assert.equal(
-    moveSteps({ phase: 'saving', from: 'alpha', to: null, waits: 'the turn to end' })!.steps[0].name,
-    'Finish turn after this turn',
-  );
+  assert.equal(moveSteps({ phase: 'saving', from: 'alpha', to: null, waits: 'the turn to end' })!.steps[0].name, 'Finish this turn');
+  assert.equal(moveSteps({ phase: 'saving', from: 'alpha', to: null, waits: 'its handoff note' })!.steps[0].name, 'Write the handoff note');
   assert.equal(moveSteps({ phase: 'waiting', from: 'alpha', to: null }), null);
 });
 
 test('a move held on background work names the job and how long it has waited, and can be moved now', () => {
   const m = moveSteps({ phase: 'saving', from: 'alpha', to: null, waits: 'background: xcodebuild test' })!;
   const now = Date.parse('2026-11-28T03:34:20Z');
-  assert.equal(`${m.steps[m.at].name} · ${stepWaited('2026-11-28T03:00:00Z', now)}`, 'Finish turn after xcodebuild test ends · 34m');
+  assert.equal(`${m.steps[m.at].name} · ${stepWaited('2026-11-28T03:00:00Z', now)}`, 'Wait for xcodebuild test to end · 34m');
   assert.equal(m.background, true);
   assert.equal(moveSteps({ phase: 'saving', from: 'alpha', to: null, waits: 'the turn to end' })!.background, false);
   assert.equal(stepWaited('2026-11-28T03:34:08Z', now), '12s');

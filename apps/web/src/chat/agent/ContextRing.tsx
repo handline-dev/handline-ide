@@ -4,6 +4,7 @@ import { FoldVertical } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { CardAction, MenuFact } from '#src/chat/agent/menuParts.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
+import { Ring } from '#src/ui/Ring.tsx';
 import { useNow } from '#src/format/time.ts';
 import { COMPACTING_WORDS, useCompactNow, useCompacting } from '#src/chat/agent/compaction.ts';
 
@@ -29,8 +30,6 @@ export function ContextRing({ agent }: { agent: string }) {
   if (pct == null) return null;
   const over = point != null && used != null && used > point;
   const cache = detail.cache_until ? Math.round((Date.parse(detail.cache_until) - now) / 60_000) : null;
-  const r = 6;
-  const round = 2 * Math.PI * r;
   return (
     <HoverCard
       pin
@@ -40,20 +39,7 @@ export function ContextRing({ agent }: { agent: string }) {
           type="button"
           className="flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"
         >
-          <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
-            <circle cx="8" cy="8" r={r} fill="none" strokeWidth="2" className="stroke-border" />
-            <circle
-              cx="8"
-              cy="8"
-              r={r}
-              fill="none"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeDasharray={round}
-              strokeDashoffset={round * (1 - Math.min(100, pct) / 100)}
-              className={over ? 'stroke-warning' : 'stroke-muted'}
-            />
-          </svg>
+          <Ring value={Math.min(100, pct) / 100} tone={over ? 'warning' : 'muted'} />
           <span className={`tabular-nums ${over ? 'text-warning' : ''}`}>{`${Math.round(pct)}%`}</span>
         </button>
       }

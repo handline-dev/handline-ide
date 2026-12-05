@@ -1,5 +1,5 @@
 import { SessionLine } from '#src/chat/SessionLine.tsx';
-import { Spinner } from '#src/ui/Loading.tsx';
+import { Ring } from '#src/ui/Ring.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import {
   APP_LOCALE,
@@ -15,7 +15,7 @@ import {
 } from '@handline/app-core';
 import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
-import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Circle, Clock, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Clock, TriangleAlert } from 'lucide-react';
 import { clock, useNow } from '#src/format/time.ts';
 import { useRef } from 'react';
 import { Facts, HandoffLines } from '#src/chat/CompactionLine.tsx';
@@ -35,7 +35,7 @@ export function useSwitchLock(agent: string): string | null {
   return s ? switchWords(labelSwitch(s, label)) : null;
 }
 
-/** A move under way as its three steps, the current one with how long it has waited; narrow, the title and the current step alone.
+/** A move under way as one ring, a third per finished step, and its title; the current step and how long it has waited on hover.
  * Held on background work, Move now ends the work and moves. Null for a wait. */
 export function MoveSteps({ agent }: { agent: string }) {
   const s = useSwitch(agent)?.account_switch;
@@ -44,37 +44,20 @@ export function MoveSteps({ agent }: { agent: string }) {
   const label = useAccountLabel();
   const m = s ? moveSteps(labelSwitch(s, label)) : null;
   if (!s || !m) return null;
-  const took = <span className="shrink-0 tabular-nums">· {stepWaited(s.since, tick)}</span>;
-  const now = m.steps[m.at];
+  const n = m.steps.length;
+  const step = `${m.at + 1}/${n} ${m.steps[m.at].name} · ${stepWaited(s.since, tick)}`;
   const moveAgentNow = () =>
     moveNow.mutate(
       { agent, request_id: uuid() },
       { onError: (e) => toast(`Did not move now: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' }) },
     );
   return (
-    <span role="status" className="@container flex min-w-0 flex-1 items-center gap-2 text-xs text-muted">
-      <span className="shrink-0 font-medium text-fg">{m.title}</span>
-      <span className="hidden min-w-0 items-center gap-1.5 @xl:flex">
-        {m.steps.map((st, i) => (
-          <span key={st.name} className={`flex items-center gap-1 ${st.state === 'now' ? 'min-w-0 text-fg' : 'shrink-0'}`}>
-            {i > 0 && <span aria-hidden>—</span>}
-            {st.state === 'done' ? (
-              <Check size={12} className="shrink-0 text-success" aria-label="done" />
-            ) : st.state === 'now' ? (
-              <Spinner size={12} label="now" />
-            ) : (
-              <Circle size={12} className="shrink-0" aria-label="next" />
-            )}
-            <span className="min-w-0 truncate">{st.name}</span>
-            {st.state === 'now' && took}
-          </span>
-        ))}
-      </span>
-      <span className="flex min-w-0 items-center gap-1 @xl:hidden">
-        <span className="min-w-0 truncate">
-          · {m.at + 1}/{m.steps.length} {now.name}
+    <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
+      <span role="status" title={step} aria-label={`${m.title}: ${step}`} className="flex min-w-0 items-center gap-2">
+        <span className="grid size-4 shrink-0 place-items-center">
+          <Ring value={m.at / n} faint={1 / n} />
         </span>
-        {took}
+        <span className="min-w-0 truncate">{m.title}</span>
       </span>
       {m.background && (
         <button

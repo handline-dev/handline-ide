@@ -59,7 +59,7 @@ export function FootRow({
   restart,
   move,
 }: {
-  /** A move under way, drawn as its steps in place of the restart's words. */
+  /** A move under way, drawn as its ring in place of the restart's words. */
   move?: ReactNode;
   busy: boolean;
   hold: ReturnType<typeof useHoldLine>;
@@ -73,10 +73,7 @@ export function FootRow({
           <span className="min-w-0 truncate">{hold.line}</span>
         </span>
       ) : move ? (
-        <span className="flex items-center gap-2">
-          <Dots />
-          {move}
-        </span>
+        move
       ) : (
         <span className="flex items-center gap-2">
           <Dots />

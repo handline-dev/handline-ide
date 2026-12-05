@@ -30,11 +30,7 @@ export function moveSteps(s: { phase: SwitchPhase; from: string; to: string | nu
 } | null {
   const at = ORDER.indexOf(s.phase as (typeof ORDER)[number]);
   if (at < 0) return null;
-  const names = [
-    s.waits ? `Finish turn ${waitsWords(s.waits)}` : 'Finish turn',
-    `Close on ${s.from}`,
-    `Start on ${s.to ?? 'the new account'}`,
-  ];
+  const names = [s.waits ? firstStep(s.waits) : 'Finish turn', `Close on ${s.from}`, `Start on ${s.to ?? 'the new account'}`];
   return {
     title: s.to ? `Moving to ${s.to}` : 'Moving to another account',
     steps: names.map((name, i) => ({ name, state: i < at ? 'done' : i === at ? 'now' : 'next' })),
@@ -49,6 +45,16 @@ export const stepWaited = (since: string, now = Date.now()): string => shortSpan
 /** What a saving switch waits for, from the daemon's words: the turn to end, its handoff note, or background: <jobs>. */
 const waitsWords = (w: string): string =>
   w === 'the turn to end' ? 'after this turn' : w.startsWith('background: ') ? `after ${w.slice(12)} ends` : `after ${w}`;
+
+/** The first step in a person's words, from what the daemon waits for. */
+const firstStep = (w: string): string =>
+  w === 'the turn to end'
+    ? 'Finish this turn'
+    : w === 'its handoff note'
+      ? 'Write the handoff note'
+      : w.startsWith('background: ')
+        ? `Wait for ${w.slice(12)} to end`
+        : `Wait for ${w}`;
 
 /** The wait's line: "Waiting for alpha to reset · 5m left"; the clock time it resets at is the line's hover. */
 export const waitLine = (from: string, until: string | null, now = Date.now()): string =>
