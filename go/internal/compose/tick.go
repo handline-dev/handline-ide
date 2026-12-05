@@ -152,6 +152,14 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 	if cfg.AgentsMemory != nil {
 		t.Memory = &tickMemory{m: lc.Manager, home: home, read: cfg.AgentsMemory}
 	}
+	if cfg.Machine != nil {
+		t.Load = func() float64 {
+			if m := cfg.Machine(); m != nil {
+				return m.Load1
+			}
+			return 0
+		}
+	}
 	t.View = view.RefreshOne
 	t.Hold = func() func() {
 		panes, procs := lc.term.Hold(), holdProcs()

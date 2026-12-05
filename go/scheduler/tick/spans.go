@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -35,8 +36,10 @@ func (t *Tick) timed(name string, f func()) {
 	t.spans = append(t.spans, span{name, took})
 }
 
-// logSlow names the slowest stages when the tick took long, longest first, and clears them for the next tick (their room is kept).
-func (t *Tick) logSlow(total time.Duration) {
+// logSlow names the slowest stages when the tick took long, longest first, and clears them for the next tick (their room is kept). It
+// also says how much CPU the whole daemon spent in that time and the machine's load: a slow tick on little CPU under a high load was
+// starved by the machine, one on little CPU under a low load waited inside the daemon.
+func (t *Tick) logSlow(total, cpu time.Duration) {
 	defer func() { t.spans = t.spans[:0] }()
 	if total < SlowTickMs*time.Millisecond {
 		return
@@ -51,5 +54,20 @@ func (t *Tick) logSlow(total time.Duration) {
 	if len(parts) == 0 {
 		parts = append(parts, fmt.Sprintf("no stage over %dms", SlowStageMs))
 	}
-	t.logf("  slow tick: %dms (%s)", total.Milliseconds(), strings.Join(parts, ", "))
+	machine := fmt.Sprintf("daemon cpu %d%%", cpu*100/total)
+	if t.Load != nil {
+		if load := t.Load(); load > 0 { // 0 is no reading yet
+			machine += fmt.Sprintf(", load %.1f", load)
+		}
+	}
+	t.logf("  slow tick: %dms (%s; %s)", total.Milliseconds(), strings.Join(parts, ", "), machine)
+}
+
+// processCPU is the CPU time this process has used, user and system.
+func processCPU() time.Duration {
+	var ru syscall.Rusage
+	if syscall.Getrusage(syscall.RUSAGE_SELF, &ru) != nil {
+		return 0
+	}
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
 }
