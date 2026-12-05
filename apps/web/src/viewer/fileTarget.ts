@@ -1,0 +1,28 @@
+// What a `file:` link names: its path, the line it points at, and which view shows it. Pure.
+
+/** A link's path and, when it ends in `:<line>` (or `:<line>:<column>`), that line. */
+export type FileLink = { path: string; line?: number };
+
+export function parseFileLink(raw: string): FileLink {
+  const g = /^(?<path>.*?):(?<line>\d+)(?::\d+)?$/.exec(raw)?.groups;
+  const line = g ? Number(g.line) : 0;
+  return g && line > 0 ? { path: g.path, line } : { path: raw };
+}
+
+export const isMarkdownPath = (path: string) => /\.(md|markdown)$/i.test(path);
+
+/** Files that are never text, so no read is spent on them. */
+const BINARY =
+  /\.(png|jpe?g|gif|webp|bmp|ico|icns|pdf|zip|gz|tgz|bz2|xz|7z|rar|jar|wasm|exe|dll|so|dylib|o|a|class|pyc|woff2?|ttf|otf|mp3|mp4|mov|webm|wav|sqlite|db)$/i;
+export const isBinaryPath = (path: string) => BINARY.test(path);
+
+/** A path split for a header: its folder, with a trailing `/`, and its file name. */
+export function splitPath(path: string): { dir: string; name: string } {
+  const i = path.lastIndexOf('/');
+  return { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
+}
+
+/** The tracked files that end with `rel`, so a link written from another folder (a module's own root) still finds its file. */
+export function endingWith(paths: string[], rel: string): string[] {
+  return paths.filter((p) => p !== rel && p.endsWith(`/${rel}`));
+}

@@ -1,6 +1,8 @@
 import { baseName } from '#src/format/path.ts';
+import { isMarkdownPath, parseFileLink } from '#src/viewer/fileTarget.ts';
 import {
   CircleHelp,
+  FileCode,
   FileDiff,
   FileText,
   Globe,
@@ -135,7 +137,10 @@ const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
     return { label: host, icon: kinds.web.icon };
   }
   const file = opened(kind, 'file');
-  if (file) return { label: baseName(file), icon: kinds.markdown.icon };
+  if (file) {
+    const { path } = parseFileLink(file);
+    return { label: baseName(path), icon: isMarkdownPath(path) ? kinds.markdown.icon : <FileCode size={14} /> };
+  }
   const hr = opened(kind, 'proposal');
   if (hr) return { label: `HR ${hr}`, icon: kinds.markdown.icon };
   if (opened(kind, 'offer')) return { label: 'Review offer', icon: kinds.markdown.icon };

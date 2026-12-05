@@ -1,5 +1,6 @@
 // What a right-click on anything that opens a tab offers, from what it opens. Pure.
 import { opened } from '#src/layout/kinds.tsx';
+import { parseFileLink } from '#src/viewer/fileTarget.ts';
 import { SHORTCUT } from '#src/layout/openTab.tsx';
 
 export type OpenItem =
@@ -20,6 +21,6 @@ export function openItems(opens: string): OpenItem[] {
   const url = opened(opens, 'web');
   if (url) items.push({ id: 'copy', label: 'Copy link', text: url, name: 'the link' }, { id: 'browser', label: 'Open in browser', url });
   const file = opened(opens, 'file');
-  if (file) items.push({ id: 'copy', label: 'Copy path', text: file, name: 'the path' });
+  if (file) items.push({ id: 'copy', label: 'Copy path', text: parseFileLink(file).path, name: 'the path' });
   return items;
 }

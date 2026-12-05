@@ -274,7 +274,7 @@ const LINKS = new RegExp(
 function linkOf(s: string): string | null {
   if (/^T\d{2,}$/.test(s)) return taskOfId(s);
   if (/^https?:\/\//i.test(s)) return webOf(s);
-  if (new RegExp(`^${PATH}$`).test(s)) return fileOf(s.replace(/:\d+$/, ''));
+  if (new RegExp(`^${PATH}$`).test(s)) return fileOf(s);
   return null;
 }
 

@@ -11,6 +11,7 @@ import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { ReviewOfferView } from '#src/requests/ReviewOfferView.tsx';
 import { AgentPage } from '#src/settings/AgentPage.tsx';
 import { DocTab } from '#src/tools/DocTab.tsx';
+import { FileTab } from '#src/viewer/FileTab.tsx';
 import { MarkdownTab } from '#src/tools/MarkdownTab.tsx';
 import { PlanTab } from '#src/tools/Story.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
@@ -60,7 +61,7 @@ export function TabBody({
             </TabRoute.Provider>
           )}
           {current?.opens?.startsWith('code:') && <CodeTab key={current.opens} id={Number(current.opens.slice(5))} />}
-          {shown?.startsWith('file:') && who && <MarkdownTab key={current!.id} agent={who} tab={current!.id} start={shown.slice(5)} />}
+          {shown?.startsWith('file:') && <FileTab key={current!.id} agent={who ?? null} tab={current!.id} link={shown.slice(5)} />}
           {current?.opens?.startsWith('text:') && <TextTab key={current.opens} id={current.opens.slice(5)} />}
           {current?.opens?.startsWith('proposal:') && <ProposalView key={current.opens} id={Number(current.opens.slice(9))} />}
           {current?.opens?.startsWith('offer:') && <ReviewOfferView key={current.opens} {...offerRoute(current.opens)} />}

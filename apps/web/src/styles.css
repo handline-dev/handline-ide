@@ -258,6 +258,111 @@ body {
   transition: background 1s;
 }
 
+/* The read-only code view (viewer/CodeView): line numbers, the highlighter's colours (below) and the line a link points at. */
+.code-view .cm-editor {
+  height: 100%;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  &.cm-focused {
+    outline: none;
+  }
+}
+.code-view .cm-scroller {
+  font-family: ui-monospace, monospace;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+.code-view .cm-gutters {
+  background: var(--color-bg);
+  border-right: 1px solid var(--color-border);
+  color: var(--color-muted);
+}
+.code-view .cm-lineNumbers .cm-gutterElement {
+  padding: 0 0.75rem 0 1rem;
+}
+.code-view .cm-activeLineGutter {
+  background: var(--color-surface);
+  color: var(--color-fg);
+}
+.code-view .cm-cursor {
+  border-left-color: var(--color-fg);
+}
+.code-view .cm-selectionBackground,
+.code-view .cm-focused .cm-selectionBackground {
+  background: var(--color-selected) !important;
+}
+.code-view .cm-code-target {
+  background: color-mix(in oklch, var(--color-warning) 14%, transparent);
+}
+.code-view .cm-selectionMatch {
+  background: color-mix(in oklch, var(--color-accent) 14%, transparent);
+}
+
+/* Find (⌘F) in the code view and the Markdown editor: CodeMirror's panel in the app's look. */
+:is(.code-view, .md-editor) .cm-panels {
+  background: var(--color-surface);
+  color: var(--color-fg);
+  border-color: var(--color-border);
+  font-family: inherit;
+  font-size: var(--text-xs);
+}
+:is(.code-view, .md-editor) .cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 2rem 0.375rem 0.75rem;
+  & input,
+  & button,
+  & label {
+    margin: 0;
+    font-size: inherit;
+  }
+  & .cm-textfield {
+    height: 1.5rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+    color: var(--color-fg);
+    &:focus {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -1px;
+    }
+  }
+  & .cm-button {
+    height: 1.5rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+    background-image: none;
+    color: var(--color-fg);
+    &:hover {
+      background: var(--color-hover);
+    }
+  }
+  & label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--color-muted);
+  }
+  & button[name='close'] {
+    top: 0.375rem;
+    right: 0.5rem;
+    color: var(--color-muted);
+    font-size: 1rem;
+  }
+}
+:is(.code-view, .md-editor) .cm-searchMatch {
+  background: color-mix(in oklch, var(--color-warning) 28%, transparent);
+  outline: none;
+}
+:is(.code-view, .md-editor) .cm-searchMatch-selected {
+  background: color-mix(in oklch, var(--color-accent) 30%, transparent);
+}
+
 /* The starting mark: the asleep ring, turning slowly. */
 .spin-slow {
   animation: ring-turn 3s linear infinite;

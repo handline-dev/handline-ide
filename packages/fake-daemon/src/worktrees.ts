@@ -5,6 +5,7 @@ import type { PullUnavailable, RecentFolder, Repo, Worktree } from '@handline/co
 import { Failure, invalidParams, refused } from '#src/errors.ts';
 import { AGENTS } from '#src/fixtures.ts';
 import { FakeDesks } from '#src/desks.ts';
+import { MAIN_TSX } from '#src/sample-files.ts';
 
 /** The methods this answers. */
 const WORKTREES =
@@ -210,6 +211,7 @@ export class FakeWorktrees {
   files = new Map<string, { text: string; mtime: string }>([
     ['handline.architect:docs/big.md', { text: 'a'.repeat((1 << 20) + 10), mtime: '2026-10-17T09:00:00Z' }],
     ['handline.architect:docs/notes.md', { text: '# Notes\n\n- the File tab\n', mtime: '2026-10-17T09:00:00Z' }],
+    ['handline.architect:src/app/Main.tsx', { text: MAIN_TSX, mtime: '2026-10-17T09:00:00Z' }], // local-ref-ok: the fake's own agent
   ]);
 
   /** What files.list sees of each agent's worktree: git's tracked and untracked files, the ignored ones already left out. */

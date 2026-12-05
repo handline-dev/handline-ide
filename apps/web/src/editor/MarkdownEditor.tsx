@@ -5,11 +5,13 @@ import { collab, getClientID, getSyncedVersion, receiveUpdates, sendableUpdates,
 import type { ChangeSet as WireChangeSet } from '@handline/client';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { searchKeymap } from '@codemirror/search';
 import { ChangeSet, EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, keymap, placeholder, type DecorationSet } from '@codemirror/view';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { toggleWrap } from '#src/editor/commands.ts';
 import { diffChanges } from '#src/editor/diff.ts';
+import { find } from '#src/editor/find.ts';
 import { livePreview, setRich } from '#src/editor/livePreview.ts';
 import { keptScroll } from '#src/ui/keptScroll.ts';
 import { uuid } from '#src/ui/uuid.ts';
@@ -256,7 +258,7 @@ export function MarkdownEditor({
   return <div ref={host} className="md-editor min-h-0 flex-1 overflow-hidden" />;
 }
 
-/** The editor's parts: collab from `version` as `me`, its own undo, Markdown with the live preview, and the keys. */
+/** The editor's parts: collab from `version` as `me`, its own undo, Markdown with the live preview, find (⌘F), and the keys. */
 function editorExtensions({
   hint,
   version,
@@ -278,6 +280,7 @@ function editorExtensions({
     flashes,
     placeholder(hint),
     EditorView.lineWrapping,
+    find,
     keymap.of([
       {
         key: 'Mod-b',
@@ -302,6 +305,7 @@ function editorExtensions({
         },
         preventDefault: true,
       },
+      ...searchKeymap,
       ...historyKeymap,
       ...defaultKeymap,
       indentWithTab,
