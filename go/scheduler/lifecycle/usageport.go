@@ -18,8 +18,14 @@ func (u *UsageAdapter) ShortBlock() int { return usage.ShortBlock }
 func (u *UsageAdapter) LongBlock() int  { return usage.LongBlock }
 
 // Read is the account's usage status as launch uses it.
-func (u *UsageAdapter) Read(acct string) AccountStatus {
-	st := u.Env.Read(acct)
+func (u *UsageAdapter) Read(acct string) AccountStatus { return u.statusOf(acct, u.Env.Read(acct)) }
+
+// ReadAs is Read as it applies to agent's model.
+func (u *UsageAdapter) ReadAs(acct, agent string) AccountStatus {
+	return u.statusOf(acct, u.Env.ReadAs(acct, agent))
+}
+
+func (u *UsageAdapter) statusOf(acct string, st *usage.AccountStatus) AccountStatus {
 	out := AccountStatus{Exists: st.Exists, Stale: st.Stale(), AgeS: st.AgeS(), ShortTrusted: st.ShortTrusted(), LongTrusted: st.LongTrusted(),
 		ShortLabel: st.Short.Label(), LongLabel: st.Long.Label(), ShortReset: st.Short.Reset, LongReset: st.Long.Reset, Unmetered: st.Unmetered,
 		Paused: u.Env.PausedWhy(acct) != ""}
@@ -64,7 +70,7 @@ func (u *UsageAdapter) PickReasons(candidates []string, agent string) []usage.Re
 
 // Admit is the Fits tier of verdict.Admit for the account.
 func (u *UsageAdapter) Admit(acct, agent, vendor string) verdict.Admission {
-	return u.Env.FitAdmission(acct, vendor)
+	return u.Env.FitAdmission(acct, agent, vendor)
 }
 
 // Urgency is usage.Urgency of the account.

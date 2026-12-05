@@ -223,3 +223,37 @@ func TestReadKeepsExtraUsageInMajorUnits(t *testing.T) {
 		}
 	}
 }
+
+// model_scoped as the live answer has it on an account with a Fable allowance; [] on one without; absent when nothing is known.
+func TestReadKeepsEachModelsWeeklyWindow(t *testing.T) {
+	for name, c := range map[string]struct {
+		scoped any
+		want   string
+	}{
+		"a fable window": {[]any{map[string]any{"display_name": "Fable", "utilization": 1.6, "resets_at": "2026-12-12T02:00:00.06+00:00"},
+			map[string]any{"display_name": "", "utilization": 9.0}}, "[{Fable {10080 2 1797040800}}]"},
+		"none":   {[]any{}, "[]"},
+		"absent": {nil, "nil"},
+	} {
+		resp := answer(34.6, 39.0, "")
+		if c.scoped != nil {
+			resp["rate_limits"].(map[string]any)["model_scoped"] = c.scoped
+		}
+		m, _ := meterWith(t, &fakeCLI{resp: resp}, nil)
+		r, _ := m.Read(context.Background(), "a")
+		got := "nil"
+		if r.Models != nil {
+			got = "["
+			for i, w := range r.Models {
+				if i > 0 {
+					got += " "
+				}
+				got += fmt.Sprintf("{%s {%d %d %d}}", w.Name, w.Minutes, *w.Pct, w.Reset)
+			}
+			got += "]"
+		}
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}

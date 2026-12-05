@@ -119,7 +119,8 @@ func (u fakeUsage) Read(acct string) AccountStatus {
 	}
 	return u.st
 }
-func (fakeUsage) ShortBlock() int { return 95 }
+func (u fakeUsage) ReadAs(acct, _ string) AccountStatus { return u.Read(acct) }
+func (fakeUsage) ShortBlock() int                       { return 95 }
 func (u fakeUsage) Label(acct string) string {
 	if n, ok := u.names[acct]; ok {
 		return n

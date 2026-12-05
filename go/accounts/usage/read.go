@@ -123,6 +123,64 @@ func WindowsOf(raw map[string]any) (short, long AcctWindow) {
 	return short, long
 }
 
+// modelWindowsOf is the record's windows kept for one model family.
+func modelWindowsOf(raw map[string]any) []AcctWindow {
+	list, _ := raw["model_windows"].([]any)
+	var out []AcctWindow
+	for _, e := range list {
+		m, _ := e.(map[string]any)
+		name, _ := m["name"].(string)
+		if _, ok := isInt(m["minutes"]); !ok || name == "" {
+			continue
+		}
+		w := acctWindowOf(m)
+		w.Name = name
+		out = append(out, w)
+	}
+	return out
+}
+
+// ForModel is the reading as it applies to an agent running model: where the account keeps a weekly window of the model's own family
+// that is trusted and fuller than the account's week, that window stands as its longest, so its wall and its reset are the ones the
+// agent meets. It only ever adds a wall: a model window with room never makes an unknown week known.
+func (s *AccountStatus) ForModel(model string) *AccountStatus {
+	family, _, _ := strings.Cut(Family(model), "[")
+	if family == "" {
+		return s
+	}
+	for _, w := range s.Models {
+		if !strings.EqualFold(w.Name, family) {
+			continue
+		}
+		as := *s
+		as.Long = w
+		p, week := as.LongTrusted(), s.LongTrusted()
+		if p != nil && (week == nil && *p >= LongBlock || week != nil && *p > *week) {
+			s.Long = w
+		}
+		return s
+	}
+	return s
+}
+
+// ReadAs is the account's reading as it applies to agent: ForModel of the model its settings name.
+func (e *Env) ReadAs(acct, agent string) *AccountStatus {
+	return e.Read(acct).ForModel(e.modelOf(agent))
+}
+
+// modelOf is the model agent's settings name, "" for none or unreadable settings.
+func (e *Env) modelOf(agent string) string {
+	if agent == "" {
+		return ""
+	}
+	cfg, err := e.agentConfig(agent)
+	if err != nil {
+		return ""
+	}
+	_, model, _ := team.Parts(cfg)
+	return model
+}
+
 // Read is the reading of an account's own status file.
 func (e *Env) Read(acct string) *AccountStatus {
 	return e.ReadFile(acct, paths.StatusFile(e.Home, acct))
@@ -161,6 +219,7 @@ func (e *Env) ReadFile(acct, path string) *AccountStatus {
 	}
 	st.Raw = raw
 	st.Short, st.Long = WindowsOf(raw)
+	st.Models = modelWindowsOf(raw)
 	st.CtxPct = asPct(raw["ctx_pct"])
 	// The snapshot's own field is the raw usage breakdown, not a total: its counts summed, nil when nothing was written,
 	// never 0. A bare number is read as it is.
@@ -211,7 +270,7 @@ func (e *Env) ReadForAgent(agent, account string) *AccountStatus {
 	if account == "" {
 		return &AccountStatus{Clock: e.now, Short: AcctWindow{Readable: true}, Long: AcctWindow{Readable: true}}
 	}
-	st := e.Read(account)
+	st := e.ReadAs(account, agent)
 	own := e.ReadFile(account, paths.AgentStatusFile(e.Home, agent))
 	if _, err := os.Stat(paths.AgentStatusFile(e.Home, agent)); err != nil || own.Error != "" || own.Stale() {
 		st.CtxPct, st.CtxUsed, st.SessionID, st.Transcript, st.ModelID = nil, nil, "", "", ""
