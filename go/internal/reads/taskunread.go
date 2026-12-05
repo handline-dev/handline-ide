@@ -39,7 +39,7 @@ func (e *Env) unreadBy(where string, args ...any) (map[int64]unread, error) {
 	if err != nil || len(rows) == 0 {
 		return map[int64]unread{}, err
 	}
-	hide, err := loadTempTalk(e.DB)
+	hide, err := e.tempTalk()
 	if err != nil {
 		return nil, err
 	}

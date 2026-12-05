@@ -108,6 +108,23 @@ type Env struct {
 	// Views, when set, keeps the agents' view fields between reads (ViewCache); every Env of one daemon shares one.
 	Views   *ViewCache
 	samples *usage.SampleCache // the outlook's usage_samples, held between reads
+	once    *readOnce          // what one answer reads more than once (oneAnswer)
+}
+
+// readOnce keeps, for one answer, the parts its pieces each read: the founder's warnings, the proposals and the temps' talk.
+type readOnce struct {
+	warnings  []founderWarning
+	warned    bool
+	proposals []proposal
+	proposed  bool
+	temps     *tempTalk
+}
+
+// oneAnswer is e for the reads of one answer: a part two of its pieces read is read once.
+func (e *Env) oneAnswer() *Env {
+	f := *e
+	f.once = &readOnce{}
+	return &f
 }
 
 // person is whose the reads are: Person, else the owner.

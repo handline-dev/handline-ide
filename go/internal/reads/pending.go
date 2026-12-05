@@ -70,7 +70,7 @@ func (e *Env) pending(withComments bool, forYou []map[string]any) (*pendingRows,
 	if err != nil {
 		return nil, err
 	}
-	hide, err := loadTempTalk(e.DB)
+	hide, err := e.tempTalk()
 	if err != nil {
 		return nil, err
 	}

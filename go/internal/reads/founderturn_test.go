@@ -416,3 +416,24 @@ func TestAFounderNoticeStaysUntilItsTaskMovesOrItsAgentIsMended(t *testing.T) {
 		t.Errorf("it stayed once the repo was fixed: %v", r)
 	}
 }
+
+// One answer reads the founder's warnings once for all its pieces; the next answer reads them anew.
+func TestOneAnswerReadsTheWarningsOnce(t *testing.T) {
+	e := testEnv(t)
+	note := func(agent string) {
+		t.Helper()
+		if err := db.NoteFounderNotice(e.DB, db.FounderNotice{Agent: agent, Reason: "x", Text: agent + " needs you", At: 200}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note("amy")
+	one := e.oneAnswer()
+	first, _ := one.founderWarnings()
+	note("bob")
+	if again, _ := one.founderWarnings(); len(again) != len(first) {
+		t.Fatalf("read again within one answer: %d then %d", len(first), len(again))
+	}
+	if next, _ := e.oneAnswer().founderWarnings(); len(next) != len(first)+1 {
+		t.Fatalf("the next answer kept the old read: %d", len(next))
+	}
+}

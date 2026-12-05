@@ -910,7 +910,7 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	var hide tempTalk // a person's view leaves out the talk between an agent and its own temps
 	if !agent {
-		if hide, err = loadTempTalk(e.DB); err != nil {
+		if hide, err = e.tempTalk(); err != nil {
 			return nil, err
 		}
 		comments = slices.DeleteFunc(comments, func(m row) bool { return hide.comment(m.i("id"), m.str("author"), m.str("body")) })
