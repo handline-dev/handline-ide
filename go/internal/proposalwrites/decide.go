@@ -47,6 +47,8 @@ type Env struct {
 	// SetAppChannel has a device's Mac app use an update channel ("" its build's own) and returns once it does, or early once stop is
 	// closed; nil refuses it.
 	SetAppChannel func(node, pick string, stop <-chan struct{}) error
+	// Gone is told an agent key once its retire is committed, to let go of what it held outside the database; nil tells nobody.
+	Gone func(agent string)
 }
 
 func (e *Env) logf(format string, args ...any) {

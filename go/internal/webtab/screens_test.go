@@ -21,8 +21,8 @@ func TestABrowserLeavesTheScreensWithItsWebTab(t *testing.T) {
 		"the app drops it": func(t *testing.T, _, w *peer, _ *Tabs, _ string) {
 			result(t, w.call("webtab.drop", `"tab":"t1","request_id":"d"`))
 		},
-		"the app is gone":  func(_ *testing.T, _, w *peer, _ *Tabs, _ string) { w.cl.Close() },
-		"the session ends": func(_ *testing.T, _, _ *peer, tabs *Tabs, ann string) { tabs.Release(ann) },
+		"the app is gone":   func(_ *testing.T, _, w *peer, _ *Tabs, _ string) { w.cl.Close() },
+		"the agent retires": func(_ *testing.T, _, _ *peer, tabs *Tabs, ann string) { tabs.Gone(ann) },
 	}
 	for name, road := range roads {
 		for _, ownRuns := range []bool{false, true} {

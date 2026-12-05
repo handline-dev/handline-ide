@@ -31,6 +31,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sessionrpc"
+	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
@@ -106,12 +107,15 @@ func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
 	cfg.OnPrompts = parts.SetPrompts
 }
 
-// shareLoad has the daemon and the agent views read one process tracker: the daemon serves its load, the views carry its servers.
+// shareLoad has the daemon and the agent views read one process tracker: the daemon serves its load, the views carry its servers. The
+// daemon's web tabs are the tick's too, whose held retire lets go of a tab.
 func shareLoad(cfg *daemon.Config, ccfg *compose.Config) {
 	cfg.Load = &procload.Tracker{Home: ccfg.Home, Log: func(s string) { log.Print(s) }}
 	ccfg.Servers = cfg.Load.ServersOf
 	cfg.Screens = &screenpipe.Hub{}
 	ccfg.Screens = cfg.Screens.Sources
+	cfg.WebTabs = webtab.New()
+	ccfg.Gone = cfg.WebTabs.Gone
 }
 
 func main() {

@@ -183,7 +183,7 @@ func (e *Env) doRetire(p step) (bool, string, error) {
 	if refused != "" {
 		return false, refused, nil
 	}
-	dest, refused, err := e.removeAgent(p.tx, name, label, p.id())
+	dest, refused, err := e.removeAgent(p, name, label)
 	if err != nil || refused != "" {
 		return false, refused + cleared, err
 	}
@@ -191,9 +191,10 @@ func (e *Env) doRetire(p step) (bool, string, error) {
 }
 
 // removeAgent is an agent's rows going, once its worktrees are cleared: its turns go back to the agents below them, its row, scheduling
-// row and settings go, and its folder is archived as label (uniq telling two of a day apart). name is its key. refused is the roster's
+// row and settings go, and its folder is archived as label (the step's id telling two of a day apart). name is its key. refused is the roster's
 // refusal, with nothing changed.
-func (e *Env) removeAgent(tx *sql.Tx, name, label, uniq string) (dest, refused string, err error) {
+func (e *Env) removeAgent(p step, name, label string) (dest, refused string, err error) {
+	tx, uniq := p.tx, p.id()
 	seats, err := team.TempsOf(tx, name)
 	if err != nil {
 		return "", "", err
@@ -214,7 +215,7 @@ func (e *Env) removeAgent(tx *sql.Tx, name, label, uniq string) (dest, refused s
 		if err != nil {
 			return "", "", err
 		}
-		if _, refused, err := e.removeAgent(tx, s, seatLabel, uniq); err != nil || refused != "" {
+		if _, refused, err := e.removeAgent(p, s, seatLabel); err != nil || refused != "" {
 			return "", refused, err
 		}
 	}
@@ -253,6 +254,9 @@ func (e *Env) removeAgent(tx *sql.Tx, name, label, uniq string) (dest, refused s
 		if err := os.Rename(src, dest); err != nil {
 			return "", "", err
 		}
+	}
+	if e.Gone != nil {
+		p.later(func() string { e.Gone(name); return "" })
 	}
 	if err := paths.RemoveCacheDir(e.Home, name); err != nil { // the folder is archived already: a cache left behind does not undo that
 		e.logf("  %s: its build caches were not removed: %v", name, err)
