@@ -41,3 +41,17 @@ test('agent.retire of a lead hands its workspace to next_lead, and its seats go 
   assert.deepEqual([(await farm())?.lead, (await farm())?.next_lead], ['farm.c', null]);
   client.close();
 });
+
+test('agent.retire answers a worktree that is not save or force with bad_request and retires nothing', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const name = [...daemon.sessions.keys()].find((k) => k.endsWith('.auditor'))!;
+  daemon.sessions.get(name)!.open = false;
+  daemon.held.set(name, [{ path: '/w', files_changed: 1, commits_ahead: 0 }]);
+  await assert.rejects(
+    client.call('agent.retire', { agent: name, worktree: 'keep' as 'save', request_id: 'ret-k' }),
+    (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'worktree',
+  );
+  assert.ok(daemon.sessions.has(name));
+  client.close();
+});

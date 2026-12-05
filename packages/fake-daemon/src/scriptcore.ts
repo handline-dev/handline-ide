@@ -4,7 +4,7 @@ import type { Actor, Caller, Notifications, Prompt, Timestamp, Topic } from '@ha
 import { FakeProposals } from '#src/proposals.ts';
 import { Timeline } from '#src/timeline.ts';
 import { BANNER, PROMPT_LINES } from '#src/fixtures.ts';
-import { badRequest, refused } from '#src/errors.ts';
+import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { outputFor, snapshotOf } from '#src/bytes.ts';
 import { row, tid, view, visible, type Session, type TaskCounter } from '#src/session.ts';
 
@@ -216,6 +216,8 @@ export class ScriptCore {
         gate: 'state',
         reason: `${name} has a session running. Close it first: an agent is not retired under a running session.`,
       });
+    if (worktree !== undefined && worktree !== 'save' && worktree !== 'force')
+      throw invalidParams(`worktree is save or force, not ${worktree}`, 'worktree');
     const held = this.held.get(name);
     if (held && !worktree)
       throw refused({ gate: 'dirty', reason: `${name} has work in its worktree.`, hint: undefined, data: { worktrees: held } });

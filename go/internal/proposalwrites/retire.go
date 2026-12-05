@@ -97,7 +97,7 @@ func (e *Env) retired(c *rpc.Conn, ok bool, said string) (any, error) {
 }
 
 // refuseHeldWork refuses a retire the founder asked for while a worktree of the agents holds work and they gave no answer for it: the
-// app asks them there and then, and calls again with worktree (save or force; keep leaves the worktree, and so the agent). Nothing is
+// app asks them there and then, and calls again with worktree (save or force). Nothing is
 // retired. gate dirty, with each worktree's path and what it holds.
 func (e *Env) refuseHeldWork(agents ...string) error {
 	var list []any

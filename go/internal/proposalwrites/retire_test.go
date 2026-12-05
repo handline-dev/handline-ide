@@ -225,7 +225,7 @@ func TestTheFoundersRetireIsRefusedWhileAWorktreeHoldsWorkWithNoAnswer(t *testin
 }
 
 // With an answer the retire goes on: its worktrees go first, a merged, clean one with its branch, one that holds work saved to a rescue
-// branch or forced away as answered, and one another agent shares is left alone. keep leaves the worktree, so the agent stays too.
+// branch or forced away as answered, and one another agent shares is left alone.
 // Nothing is put to the founder as a task.
 func TestTheFoundersAnswerIsCarriedOutForAWorktreeThatHoldsWork(t *testing.T) {
 	t.Parallel()
