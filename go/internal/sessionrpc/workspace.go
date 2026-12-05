@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
@@ -22,7 +23,7 @@ import (
 
 const workspaceCreateKind = "workspace.create"
 
-// workspaceCreate is workspace.create: a workspace on a folder (the top of its git checkout, or a plain folder) and its lead, started there, as one
+// workspaceCreate is workspace.create: a workspace on a folder (the top of its git checkout, or a plain folder made one) and its lead, started there, as one
 // operation like agent.create's. What can be told at once (the name, the folder, a workspace of that name) is refused before any
 // operation starts; the rest is the operation's. A name not given comes from the folder's (else "workspace"), the first one free; a
 // folder not given is made under paths.Projects, named as the workspace.
@@ -53,9 +54,9 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		texts[part] = t
 	}
-	top := ""
+	top, git := "", false
 	if folder != "" {
-		if top, _, err = team.Folder(folder); err != nil {
+		if top, git, err = team.Folder(folder); err != nil {
 			if team.IsRefusal(err) {
 				return nil, notFound("folder", folder, err.Error())
 			}
@@ -86,6 +87,14 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, err
 		}
 	}
+	if !git { // an agent starts only in a git checkout
+		if _, why := adminwrites.Init(c, top); why != "" {
+			if made {
+				os.Remove(top) // best effort: a folder left behind is only an empty one
+			}
+			return nil, rpc.Refused(top+" could not be made a git checkout: "+why, "state", "")
+		}
+	}
 	by := c.Caller.Actor()     // read here: the operation runs beside the connection, which a later hello changes
 	var registered atomic.Bool // set beside this call, which a timed-out wait leaves running
 	res, err := e.operate(c, workspaceCreateKind, name, top, "", func() error {
@@ -102,8 +111,11 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		return nil
 	})
-	if err != nil && made && !registered.Load() {
-		os.Remove(top) // the empty folder this call made, as nothing took it; Remove takes no folder with anything in it
+	if err != nil && !git && !registered.Load() { // undo what this call did to a folder nothing took; best effort
+		os.RemoveAll(filepath.Join(top, ".git"))
+		if made {
+			os.Remove(top) // Remove takes no folder with anything else in it
+		}
 	}
 	return res, err
 }

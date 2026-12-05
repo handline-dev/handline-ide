@@ -92,12 +92,38 @@ func TestNothingStartsInAWorkspaceBeingDeleted(t *testing.T) {
 	}
 }
 
-// A plain folder is a workspace's folder as it is: its lead starts there.
+// A plain folder is made a git checkout, as its lead can start only in one; a folder that cannot be one is refused before any operation.
 func TestWorkspaceCreateOnAPlainFolder(t *testing.T) {
-	r, _, c := createRig(t)
+	r, sn, c := createRig(t)
 	plain := t.TempDir()
+	if err := os.WriteFile(filepath.Join(plain, "notes.md"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	result(t, c.call("workspace.create", map[string]any{"name": "notes", "folder": plain, "request_id": rid("wp")}))
 	startedByKey(t, r, "notes", filepath.Clean(plain))
+	if why := team.CheckoutProblem(plain); why != "" {
+		t.Fatalf("the plain folder %s", why)
+	}
+	if res := gitrun.Run(plain, "ls-files"); res.Stdout != "notes.md\n" {
+		t.Fatalf("its first commit holds what it held: %q", res.Stdout)
+	}
+	starts, told := len(r.ctl.calls), len(sn.got)
+	broken := t.TempDir()
+	if err := os.WriteFile(filepath.Join(broken, ".git"), []byte("gitdir: /nowhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.call("workspace.create", map[string]any{"name": "broken", "folder": broken, "request_id": rid("wb")}); refused(m) != "state" {
+		t.Fatalf("a folder with a .git git cannot read: %v", m)
+	}
+	if b, err := os.ReadFile(filepath.Join(broken, ".git")); err != nil || string(b) != "gitdir: /nowhere\n" {
+		t.Fatalf("its .git was changed: %q %v", b, err)
+	}
+	if m := c.call("workspace.create", map[string]any{"name": "home", "folder": paths.UserHome(), "request_id": rid("wh")}); refused(m) != "state" {
+		t.Fatalf("the home folder: %v", m)
+	}
+	if team.IsGit(paths.UserHome()) || len(r.ctl.calls) != starts || len(sn.got) != told {
+		t.Fatalf("the home folder was made a checkout, or an operation started: %v %v", r.ctl.calls, sn.got)
+	}
 }
 
 // With no folder the daemon makes ~/Handline/<name>; with no name the name comes from the folder, else "workspace", the first free.
@@ -106,6 +132,9 @@ func TestWorkspaceCreateFillsWhatIsLeftOut(t *testing.T) {
 	result(t, c.call("workspace.create", map[string]any{"request_id": rid("wd1")}))
 	made := filepath.Join(paths.Projects(), "workspace")
 	startedByKey(t, r, "workspace", made)
+	if why := team.CheckoutProblem(made); why != "" {
+		t.Fatalf("the folder made %s", why)
+	}
 	if err := os.MkdirAll(filepath.Join(paths.Projects(), "workspace-2", "kept"), 0o755); err != nil {
 		t.Fatal(err)
 	}
