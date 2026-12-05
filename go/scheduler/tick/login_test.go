@@ -271,18 +271,21 @@ func TestANoRoomRowLeavesOnceNoAgentIsOnTheAccount(t *testing.T) {
 
 func refusedWorld(t *testing.T) (*Tick, *world) {
 	tk, w, _ := loginWorld(t, false, false)
-	tk.Login.Refused = func(_ db.Q, agent, acct string) string { return "cannot run m without usage credits" }
+	tk.Login.Refused = func(_ db.Q, agent, acct string) string { return "m" }
 	return tk, w
 }
 
 func TestWithNoAccountThatCanRunItsModelTheAgentIsHeldWithThatReasonNotParked(t *testing.T) {
 	tk, w := refusedWorld(t)
-	w.movePlan = ""
+	w.movePlan, w.noMove = "", "b: cannot run m without usage credits"
 	actions := supervise(tk, "a")
 	row, _ := db.GetAgentState(tk.Q, "a")
 	if w.did("handoff a credits") || row.State != states.Stalled || !strings.Contains(row.Detail.String, "cannot run m without usage credits on acct") ||
 		!has(actions, "a: STALLED, cannot run m without usage credits on acct") || len(noRooms(t, tk)) != 0 {
 		t.Fatalf("%v %v %+v %v", w.calls, actions, row, noRooms(t, tk))
+	}
+	if f := row.StallFacts(); f["cause"] != CreditsStall || f["model"] != "m" || f["account"] != "acct" || f["why"] != w.noMove {
+		t.Fatalf("the hold keeps no facts for its card: %v", f)
 	}
 }
 

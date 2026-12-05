@@ -9,6 +9,10 @@ import (
 	"github.com/handline/handline/go/data/team"
 )
 
+// CreditsStall is the move off an account that cannot run the agent's model for want of usage credits, and the cause a hold for it keeps
+// in its facts when no account can.
+const CreditsStall = "credits"
+
 // loginStallWords is the sentence in the detail of the stall raised for an account that cannot be left. The stall's kind is verdict.StuckLogin;
 // the words are for people only.
 const loginStallWords = "no other account can take it"
@@ -37,8 +41,8 @@ type Login struct {
 	Ended func(acct string) string
 	// Paused is why the founder paused the account, "" while it is not: its agents leave it as they leave an ended one.
 	Paused func(acct string) string
-	// Refused is why acct cannot run agent's model ("cannot run <model> without usage credits"), "" when it can: the agent leaves it
-	// as it leaves a stalled one, for an account that can.
+	// Refused is agent's model when acct cannot run it for want of usage credits, "" when it can: the agent leaves the account as it
+	// leaves a stalled one, for an account that can.
 	Refused func(q db.Q, agent, acct string) string
 }
 
@@ -93,7 +97,7 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		word, why, kind = "paused", paused, "paused"
 	}
 	if refused != "" {
-		word, why, kind = refused, "the API refused its turn for want of usage credits", "credits"
+		word, why, kind = "cannot run "+refused+" without usage credits", "the API refused its turn for want of usage credits", CreditsStall
 	}
 	dest, noMove := t.Handoff.MovePlan(t.Q, agent, kind)
 	if dest == "" && paused != "" {
@@ -109,10 +113,12 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		// Nothing is waiting out a window here, so a retry loop would only fail again: the agent is shown as stopped, and the
 		// reconciler's lift releases it once the account's stall ends.
 		detail := fmt.Sprintf("%s on %s and %s (%s) - log %s in, or wake it, in the app's Accounts page", word, acct, loginStallWords, noMove, acct)
+		var facts map[string]string
 		if refused != "" {
 			detail = fmt.Sprintf("%s on %s and %s (%s)", word, acct, loginStallWords, noMove)
+			facts = map[string]string{"cause": CreditsStall, "model": refused, "account": acct, "why": noMove}
 		}
-		check(db.SetStalled(t.Q, agent, string(verdict.StuckLogin), cut(detail, 300), nil))
+		check(db.SetStalled(t.Q, agent, string(verdict.StuckLogin), cut(detail, 300), facts))
 		if refused == "" {
 			t.noRoom(acct, "login", noMove)
 		}

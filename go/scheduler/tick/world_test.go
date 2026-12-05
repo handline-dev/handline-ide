@@ -38,6 +38,7 @@ type world struct {
 	triggers    bool // TriggersApply
 	movable     map[string]bool
 	movePlan    string
+	noMove      string // why MovePlan found nowhere, with movePlan ""
 	moved       bool
 	performOK   bool
 	compactWait bool
@@ -179,7 +180,7 @@ type wHandoff struct {
 func (h wHandoff) SettleOwedClear(db.Q, string) bool              { return false }
 func (h wHandoff) RunPendingMove(db.Q, string) bool               { return false }
 func (h wHandoff) Movable(kind string) bool                       { return h.w.movable[kind] }
-func (h wHandoff) MovePlan(db.Q, string, string) (string, string) { return h.w.movePlan, "" }
+func (h wHandoff) MovePlan(db.Q, string, string) (string, string) { return h.w.movePlan, h.w.noMove }
 func (h wHandoff) MoveToRoom(db.Q, string, Trigger) bool          { h.w.call("moveroom"); return h.w.moved }
 func (h wHandoff) PerformHandoff(_ db.Q, a string, t Trigger, dest string) bool {
 	h.w.call("handoff %s %s %s", a, t.Kind, dest)

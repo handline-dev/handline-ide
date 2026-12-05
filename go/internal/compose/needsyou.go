@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/scheduler/session"
+	"github.com/handline/handline/go/scheduler/tick"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
 
@@ -147,7 +148,7 @@ func answeredAt(q db.Q, agent string) int64 {
 	return at.Int64
 }
 
-// stallNeed is the card for a stall the daemon raised itself, one of five kinds: the title and the sentence under it are fixed here, from the
+// stallNeed is the card for a stall the daemon raised itself, one of six kinds: the title and the sentence under it are fixed here, from the
 // stalled row's detail, so the two paths that raise a dialog stall (the launch's and the sender's) say the same thing. nil for a stall it has no card for.
 func stallNeed(q db.Q, row *db.AgentState) *agentview.NeedsYou {
 	need := func(kind, title, text string) *agentview.NeedsYou {
@@ -180,6 +181,14 @@ func stallNeed(q db.Q, row *db.AgentState) *agentview.NeedsYou {
 		return failed("start_failed", "Won't start")
 	case verdict.StuckWake:
 		return failed("no_session", "Woke but didn't start")
+	case verdict.StuckLogin:
+		if facts["cause"] != tick.CreditsStall {
+			return nil
+		}
+		n := need("credits", "Its model can't run on any account",
+			facts["account"]+" has no usage credits for "+facts["model"]+", and no other account can take it.")
+		n.Detail = facts["why"]
+		return n
 	}
 	return nil
 }
