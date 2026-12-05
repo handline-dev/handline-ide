@@ -1,6 +1,7 @@
 package gitrun
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,11 +36,11 @@ func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 		t.Fatalf("no commit names the task: %+v %v", c, err)
 	}
 	tgit(t, dir, "checkout", "-q", "-b", "work")
+	tgit(t, dir, "commit", "-q", "--allow-empty", "-m", "other (T70)") // local-ref-ok: a fixture id
 	write(t, dir, "apps/a.tsx", lines(9, "a")+"b\n")
 	write(t, dir, "apps/new.tsx", "n\n")
 	tgit(t, dir, "rm", "-q", "apps/gone.tsx")
 	tgit(t, dir, "commit", "-q", "-m", "part (T7)")
-	tgit(t, dir, "commit", "-q", "--allow-empty", "-m", "other (T70)")
 	c, err := TaskChange(dir, 7)
 	if err != nil || c.ID == "" || c.Tip != tgit(t, dir, "rev-parse", "work") || c.Branch != "work" {
 		t.Fatalf("%+v %v", c, err)
@@ -83,6 +84,48 @@ func TestATasksChangeIsItsBranchOverItsMergeBase(t *testing.T) {
 	}
 	if old, err := ChangeAt(dir, c.Tip); err != nil || old.ID != c.ID {
 		t.Fatalf("the first version read again: %+v %v", old, err)
+	}
+}
+
+// A later task's branch stacked on a task's own holds its commits too and is newer, but its change is not the task's: the task's change
+// is its own branch with an unnamed fix on top, else its newest commit; the stacked task's change is still its whole branch.
+func TestATasksChangeSkipsAnotherTasksBranchStackedOnIt(t *testing.T) {
+	dir := repo(t)
+	write(t, dir, "seed.txt", "s\n")
+	tgit(t, dir, "commit", "-q", "-m", "seed")
+	at := func(minute int) { t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("2026-01-01T10:%02d:00Z", minute)) }
+	tgit(t, dir, "checkout", "-q", "-b", "own")
+	at(1)
+	write(t, dir, "a.txt", "a\n")
+	tgit(t, dir, "commit", "-q", "-m", "a (T7)")
+	named := tgit(t, dir, "rev-parse", "HEAD")
+	at(2)
+	write(t, dir, "a.txt", "a2\n")
+	tgit(t, dir, "commit", "-q", "-m", "review fix")
+	tgit(t, dir, "checkout", "-q", "-b", "stacked")
+	at(3)
+	write(t, dir, "b.txt", "b\n")
+	tgit(t, dir, "commit", "-q", "-m", "b (T8)")
+
+	paths := func(c Change) string {
+		var out []string
+		for _, f := range c.Files {
+			out = append(out, f.Path)
+		}
+		return strings.Join(out, " ")
+	}
+	if c, err := TaskChange(dir, 7); err != nil || c.Branch != "own" || c.Tip != tgit(t, dir, "rev-parse", "own") || paths(c) != "a.txt" {
+		t.Fatalf("the task's own branch: %+v %v", c, err)
+	}
+	if c, err := TaskChange(dir, 8); err != nil || c.Branch != "stacked" || paths(c) != "a.txt b.txt" {
+		t.Fatalf("the stacked task: %+v %v", c, err)
+	}
+	tgit(t, dir, "branch", "-q", "-D", "own")
+	if c, err := TaskChange(dir, 8); err != nil || c.Branch != "stacked" || paths(c) != "a.txt b.txt" {
+		t.Fatalf("the stacked task alone: %+v %v", c, err)
+	}
+	if c, err := TaskChange(dir, 7); err != nil || c.Branch != "" || c.Tip != named || paths(c) != "a.txt" {
+		t.Fatalf("no own branch left: %+v %v", c, err)
 	}
 }
 
