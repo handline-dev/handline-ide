@@ -150,6 +150,9 @@ var Defs = []Def{
 	num(team.ScreenFixLinesKey, "Lines a screen fix may change", "Review", both, 0, int64(team.ScreenFixLines)),
 	rule(team.RuleLandBy, "Land by", "Review", Text),
 	widens(rule(team.RuleLandCheck, "Land check", "Review", Text), Any),
+	// No office_arrange is the narrowest (only the founder), so any change of either widens.
+	widens(choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...), Any),
+	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),
 	num(team.LandedDeadlineKey, "Watch a pull request for", "Review", only, 1, int64(team.LandedDeadlineS)),
 	// Screen capture
 	widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, false), Off),

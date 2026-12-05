@@ -37,6 +37,7 @@ import (
 	"github.com/handline/handline/go/internal/hooks"
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/nodes"
+	"github.com/handline/handline/go/internal/office"
 	"github.com/handline/handline/go/internal/pausewrites"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/prefs"
@@ -573,7 +574,7 @@ func Start(cfg Config) (*Daemon, error) {
 		w = &watcher.Watcher{DB: db, Emit: emit, Log: cfg.Log, Signature: func() string { return proposalSignature() + "/" + watcher.ForYouSignature(db) },
 			Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 				&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},
-				&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{},
+				&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{}, &watcher.Office{},
 				&watcher.Chat{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery}, Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log}}}
 		w.Scan()
 	}
@@ -850,6 +851,7 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { prompts.Register(s, d.prompts) },
 		func(s *rpc.Server) {
 			prefs.Register(s, d.cfg.Home)
+			office.Register(s, d.cfg.Home)
 			warnings := &reads.Env{DB: d.db, Home: d.cfg.Home}
 			prefs.RegisterDismiss(s, warnings.WarningSinces, warnings.WarningAbout)
 		},

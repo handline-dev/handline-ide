@@ -40,7 +40,8 @@ UNION ALL SELECT json_extract(payload, '$.task_id'), json_extract(payload, '$.no
 const briefFilesHeld = `SELECT l.task_id, m.value FROM task_requests l JOIN meta m ON m.name = 'attachments:' || l.request_id
 	WHERE l.rowid = (SELECT MIN(f.rowid) FROM task_requests f WHERE f.task_id = l.task_id)`
 
-// Held is kept from now while a task naming it (or a comment file) is open, else from when the last such task closed.
+// Held is kept from now while a task naming it (or a comment file) is open or it hangs in an office, else from when the last such task
+// closed or the office change that took it down was made (an undo may hang it again).
 func Held(q db.Q, now int64) (map[string]int64, error) {
 	held := map[string]int64{}
 	err := heldBy(q, now, taskTexts, func(text string) []string {
@@ -53,6 +54,9 @@ func Held(q db.Q, now int64) (map[string]int64, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := officeHeld(q, now, held); err != nil {
+		return nil, err
+	}
 	return held, heldBy(q, now, commentFilesHeld+" UNION ALL "+briefFilesHeld, func(files string) []string {
 		var infos []Info
 		json.Unmarshal([]byte(files), &infos)
@@ -62,6 +66,29 @@ func Held(q db.Q, now int64) (map[string]int64, error) {
 		}
 		return ids
 	}, held)
+}
+
+// officePins is each file or picture hanging in an office, held from now, and each one an office change took down, held from that change.
+const officePins = `SELECT json_extract(p.value, '$.ref'), ? FROM office_layouts o, json_each(o.layout, '$.pieces') x, json_each(x.value, '$.pins') p
+	WHERE o.layout IS NOT NULL AND json_extract(p.value, '$.kind') IN ('file', 'picture')
+UNION ALL SELECT json_extract(p.value, '$.ref'), c.at FROM office_changes c, json_each(c.touched) t, json_each(t.value, '$.before.pins') p
+	WHERE json_extract(p.value, '$.kind') IN ('file', 'picture')`
+
+func officeHeld(q db.Q, now int64, held map[string]int64) error {
+	rows, err := q.Query(officePins, now)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var from int64
+		if err := rows.Scan(&id, &from); err != nil {
+			return err
+		}
+		held[id] = max(held[id], from)
+	}
+	return rows.Err()
 }
 
 func heldBy(q db.Q, now int64, rowsOf string, ids func(string) []string, held map[string]int64) error {
@@ -96,30 +123,40 @@ func (s *Store) Check(q db.Q, text, was, field string, agent bool) ([]string, er
 	for _, r := range Refs(was) {
 		kept[r.ID] = true
 	}
-	var named map[string]bool
 	var ids []string
 	for _, r := range refs {
-		if kept[r.ID] {
-			continue
+		if !kept[r.ID] {
+			kept[r.ID] = true
+			ids = append(ids, r.ID)
 		}
-		kept[r.ID] = true
-		if err := s.checkID(r.ID, field); err != nil {
-			return nil, err
+	}
+	if err := s.Usable(q, ids, field, agent); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+// Usable is whether a write may name each of ids in field: finished and still kept, and for an agent one a task or a message
+// already names.
+func (s *Store) Usable(q db.Q, ids []string, field string, agent bool) error {
+	var named map[string]bool
+	for _, id := range ids {
+		if err := s.checkID(id, field); err != nil {
+			return err
 		}
 		if agent {
 			if named == nil {
 				var err error
 				if named, err = Named(q); err != nil {
-					return nil, err
+					return err
 				}
 			}
-			if !named[r.ID] {
-				return nil, rpc.Refused(fmt.Sprintf("attachment:%s is named by no task or message: an agent may name only an image one already shows", r.ID), "role", "")
+			if !named[id] {
+				return rpc.Refused(fmt.Sprintf("attachment:%s is named by no task or message: an agent may name only an image one already shows", id), "role", "")
 			}
 		}
-		ids = append(ids, r.ID)
 	}
-	return ids, nil
+	return nil
 }
 
 func (s *Store) ClaimText(q db.Q, text, was, field string, agent bool) error {
@@ -149,7 +186,7 @@ func (s *Store) checkID(id, field string) error {
 	return err
 }
 
-// Named is every image a task or a message names: what an agent may pass on.
+// Named is every image a task or a message names, or an office holds or held: what an agent may pass on.
 func Named(q db.Q) (map[string]bool, error) {
 	held, err := Held(q, 0)
 	if err != nil {

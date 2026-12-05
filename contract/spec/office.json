@@ -1,0 +1,1392 @@
+{
+ "x-office-catalog": {
+  "description": "What can be put in an office (the town map editor): each kind the piece the app draws (apps/web/src/town/pieces.ts) with these arguments, and its footprints there, solid what one walks round and bounds all of it. A placed piece keeps the arguments and stands where its shift of whole squares moves it. seat: a desk, numbered after the others. holds: what can hang on it.",
+  "square": 0.367,
+  "kinds": [
+   {
+    "id": "desk",
+    "piece": "desk",
+    "label": "Desk",
+    "group": "Desks",
+    "args": {
+     "x": 0,
+     "z": 0.73,
+     "seat": 0
+    },
+    "solid": [
+     {
+      "x0": 0,
+      "z0": 0.34,
+      "x1": 0.734,
+      "z1": 0.73
+     },
+     {
+      "x0": 0.225,
+      "z0": 0.76,
+      "x1": 0.51,
+      "z1": 1.01
+     }
+    ],
+    "bounds": {
+     "x0": 0,
+     "z0": 0.34,
+     "x1": 0.734,
+     "z1": 1.04
+    },
+    "seat": true
+   },
+   {
+    "id": "sofa",
+    "piece": "sofa",
+    "label": "Sofa",
+    "group": "Lounge",
+    "args": {
+     "x": 0,
+     "z": 0.8
+    },
+    "solid": [
+     {
+      "x0": 0,
+      "z0": 0.39,
+      "x1": 0.98,
+      "z1": 0.8
+     }
+    ],
+    "bounds": {
+     "x0": 0,
+     "z0": 0.39,
+     "x1": 0.98,
+     "z1": 0.8
+    }
+   },
+   {
+    "id": "armchair",
+    "piece": "armchair",
+    "label": "Armchair",
+    "group": "Lounge",
+    "args": {
+     "x": 0,
+     "z": 0.8,
+     "colour": [
+      104,
+      160,
+      150
+     ]
+    },
+    "solid": [
+     {
+      "x0": 0,
+      "z0": 0.38,
+      "x1": 0.5,
+      "z1": 0.8
+     }
+    ],
+    "bounds": {
+     "x0": 0,
+     "z0": 0.38,
+     "x1": 0.5,
+     "z1": 0.8
+    }
+   },
+   {
+    "id": "coffeeTable",
+    "piece": "coffeeTable",
+    "label": "Coffee table",
+    "group": "Lounge",
+    "args": {
+     "x": 0,
+     "z": 0.6
+    },
+    "solid": [
+     {
+      "x0": 0,
+      "z0": 0.2,
+      "x1": 0.66,
+      "z1": 0.6
+     }
+    ],
+    "bounds": {
+     "x0": 0,
+     "z0": 0.2,
+     "x1": 0.66,
+     "z1": 0.6
+    }
+   },
+   {
+    "id": "rug",
+    "piece": "rug",
+    "label": "Rug",
+    "group": "Lounge",
+    "args": {
+     "x": 0,
+     "z": 1
+    },
+    "solid": [],
+    "bounds": {
+     "x0": 0,
+     "z0": 0.08,
+     "x1": 1.57,
+     "z1": 1
+    }
+   },
+   {
+    "id": "table",
+    "piece": "table",
+    "label": "Table",
+    "group": "Lounge",
+    "args": {
+     "x": 0,
+     "z": 0.6,
+     "len": 1.468,
+     "deep": 0.55,
+     "per": 2
+    },
+    "solid": [
+     {
+      "x0": 0.237,
+      "z0": -0.13,
+      "x1": 0.497,
+      "z1": 0.11
+     },
+     {
+      "x0": 0.971,
+      "z0": -0.13,
+      "x1": 1.231,
+      "z1": 0.11
+     },
+     {
+      "x0": 0,
+      "z0": 0.05,
+      "x1": 1.468,
+      "z1": 0.6
+     },
+     {
+      "x0": 0.237,
+      "z0": 0.56,
+      "x1": 0.497,
+      "z1": 0.8
+     },
+     {
+      "x0": 0.971,
+      "z0": 0.56,
+      "x1": 1.231,
+      "z1": 0.8
+     }
+    ],
+    "bounds": {
+     "x0": 0,
+     "z0": -0.13,
+     "x1": 1.468,
+     "z1": 0.8
+    }
+   },
+   {
+    "id": "bookcase",
+    "piece": "bookcase",
+    "label": "Bookcase",
+    "group": "Storage",
+    "args": {
+     "x": 0.05,
+     "z": 0.32
+    },
+    "solid": [
+     {
+      "x0": 0.05,
+      "z0": 0.07,
+      "x1": 0.45,
+      "z1": 0.32
+     }
+    ],
+    "bounds": {
+     "x0": 0.05,
+     "z0": 0.07,
+     "x1": 0.45,
+     "z1": 0.32
+    }
+   },
+   {
+    "id": "cabinet",
+    "piece": "cabinet",
+    "label": "Cabinet",
+    "group": "Storage",
+    "args": {
+     "x": 0,
+     "z": 0.47
+    },
+    "solid": [
+     {
+      "x0": 0,
+      "z0": 0.02,
+      "x1": 0.43,
+      "z1": 0.45
+     }
+    ],
+    "bounds": {
+     "x0": -0.01,
+     "z0": 0.01,
+     "x1": 0.44,
+     "z1": 0.485
+    }
+   },
+   {
+    "id": "lowShelf",
+    "piece": "lowShelf",
+    "label": "Low shelf",
+    "group": "Storage",
+    "args": {
+     "x": 0,
+     "z": 0.27
+    },
+    "solid": [
+     {
+      "x0": 0,
+      "z0": 0.01,
+      "x1": 0.7,
+      "z1": 0.27
+     }
+    ],
+    "bounds": {
+     "x0": 0,
+     "z0": 0.01,
+     "x1": 0.7,
+     "z1": 0.27
+    }
+   },
+   {
+    "id": "lowBookcase",
+    "piece": "kitBookcase",
+    "label": "Low bookcase",
+    "group": "Storage",
+    "args": {
+     "name": "bookcaseOpenLow",
+     "x": 0,
+     "z": 0,
+     "size": [
+      2,
+      1
+     ],
+     "tall": 0.55,
+     "back": true
+    },
+    "solid": [
+     {
+      "x0": 0.1694,
+      "z0": 0.06,
+      "x1": 0.5646,
+      "z1": 0.307
+     }
+    ],
+    "bounds": {
+     "x0": 0.1694,
+     "z0": 0.06,
+     "x1": 0.5646,
+     "z1": 0.307
+    }
+   },
+   {
+    "id": "fridge",
+    "piece": "fridge",
+    "label": "Fridge",
+    "group": "Kitchen",
+    "args": {
+     "x": 0,
+     "z": 0.6
+    },
+    "solid": [
+     {
+      "x0": 0,
+      "z0": 0.2,
+      "x1": 0.42,
+      "z1": 0.6
+     }
+    ],
+    "bounds": {
+     "x0": 0,
+     "z0": 0.2,
+     "x1": 0.42,
+     "z1": 0.62
+    }
+   },
+   {
+    "id": "cooler",
+    "piece": "cooler",
+    "label": "Water cooler",
+    "group": "Kitchen",
+    "args": {
+     "x": 0.08,
+     "z": 0.3
+    },
+    "solid": [
+     {
+      "x0": 0.08,
+      "z0": 0.1,
+      "x1": 0.28,
+      "z1": 0.3
+     }
+    ],
+    "bounds": {
+     "x0": 0.08,
+     "z0": 0.1,
+     "x1": 0.28,
+     "z1": 0.3
+    }
+   },
+   {
+    "id": "printer",
+    "piece": "printer",
+    "label": "Printer",
+    "group": "Kitchen",
+    "args": {
+     "x": 0,
+     "z": 0.5
+    },
+    "solid": [
+     {
+      "x0": 0,
+      "z0": 0.2,
+      "x1": 0.45,
+      "z1": 0.5
+     }
+    ],
+    "bounds": {
+     "x0": 0,
+     "z0": 0.2,
+     "x1": 0.45,
+     "z1": 0.54
+    }
+   },
+   {
+    "id": "plant",
+    "piece": "kit",
+    "label": "Plant",
+    "group": "Plants",
+    "args": {
+     "name": "pottedPlant",
+     "x": 0,
+     "z": 0,
+     "size": [
+      1,
+      1
+     ],
+     "tall": 0.9
+    },
+    "solid": [
+     {
+      "x0": 0.0753,
+      "z0": 0.06,
+      "x1": 0.2917,
+      "z1": 0.307
+     },
+     {
+      "x0": 0.0753,
+      "z0": 0.06,
+      "x1": 0.2917,
+      "z1": 0.307
+     },
+     {
+      "x0": 0.0753,
+      "z0": 0.06,
+      "x1": 0.2917,
+      "z1": 0.307
+     }
+    ],
+    "bounds": {
+     "x0": 0.0753,
+     "z0": 0.06,
+     "x1": 0.2917,
+     "z1": 0.307
+    }
+   },
+   {
+    "id": "smallPlant",
+    "piece": "kit",
+    "label": "Small plant",
+    "group": "Plants",
+    "args": {
+     "name": "plantSmall2",
+     "x": 0,
+     "z": 0,
+     "size": [
+      1,
+      1
+     ],
+     "tall": 0.55
+    },
+    "solid": [
+     {
+      "x0": 0.06,
+      "z0": 0.06,
+      "x1": 0.307,
+      "z1": 0.307
+     },
+     {
+      "x0": 0.06,
+      "z0": 0.06,
+      "x1": 0.307,
+      "z1": 0.307
+     }
+    ],
+    "bounds": {
+     "x0": 0.06,
+     "z0": 0.06,
+     "x1": 0.307,
+     "z1": 0.307
+    }
+   },
+   {
+    "id": "coatRack",
+    "piece": "kit",
+    "label": "Coat rack",
+    "group": "Plants",
+    "args": {
+     "name": "coatRackStanding",
+     "x": 0,
+     "z": 0,
+     "size": [
+      1,
+      1
+     ],
+     "tall": 1.1
+    },
+    "solid": [
+     {
+      "x0": 0.06,
+      "z0": 0.06,
+      "x1": 0.307,
+      "z1": 0.307
+     }
+    ],
+    "bounds": {
+     "x0": 0.06,
+     "z0": 0.06,
+     "x1": 0.307,
+     "z1": 0.307
+    }
+   },
+   {
+    "id": "bin",
+    "piece": "kit",
+    "label": "Bin",
+    "group": "Plants",
+    "args": {
+     "name": "trashcan",
+     "x": 0,
+     "z": 0,
+     "size": [
+      1,
+      1
+     ],
+     "tall": 0.3
+    },
+    "solid": [
+     {
+      "x0": 0.1106,
+      "z0": 0.1015,
+      "x1": 0.2564,
+      "z1": 0.2655
+     },
+     {
+      "x0": 0.1106,
+      "z0": 0.1015,
+      "x1": 0.2564,
+      "z1": 0.2655
+     }
+    ],
+    "bounds": {
+     "x0": 0.1106,
+     "z0": 0.1015,
+     "x1": 0.2564,
+     "z1": 0.2655
+    }
+   },
+   {
+    "id": "board",
+    "piece": "board",
+    "label": "Board",
+    "group": "Hang things",
+    "args": {
+     "x": 0.05,
+     "z": 0.2
+    },
+    "solid": [
+     {
+      "x0": 0.05,
+      "z0": 0.17,
+      "x1": 0.09,
+      "z1": 0.23
+     },
+     {
+      "x0": 0.51,
+      "z0": 0.17,
+      "x1": 0.55,
+      "z1": 0.23
+     }
+    ],
+    "bounds": {
+     "x0": 0.05,
+     "z0": 0.17,
+     "x1": 0.55,
+     "z1": 0.24
+    },
+    "holds": [
+     "file",
+     "picture",
+     "link",
+     "page"
+    ]
+   },
+   {
+    "id": "easel",
+    "piece": "easel",
+    "label": "Easel",
+    "group": "Hang things",
+    "args": {
+     "x": 0.05,
+     "z": 0.25
+    },
+    "solid": [
+     {
+      "x0": 0.07,
+      "z0": 0.23,
+      "x1": 0.1,
+      "z1": 0.26
+     },
+     {
+      "x0": 0.35,
+      "z0": 0.23,
+      "x1": 0.38,
+      "z1": 0.26
+     },
+     {
+      "x0": 0.21,
+      "z0": 0.05,
+      "x1": 0.24,
+      "z1": 0.08
+     }
+    ],
+    "bounds": {
+     "x0": 0.05,
+     "z0": 0.05,
+     "x1": 0.41,
+     "z1": 0.31
+    },
+    "holds": [
+     "picture"
+    ]
+   },
+   {
+    "id": "screen",
+    "piece": "screen",
+    "label": "Screen",
+    "group": "Hang things",
+    "args": {
+     "x": 0.05,
+     "z": 0.2
+    },
+    "solid": [
+     {
+      "x0": 0.2,
+      "z0": 0.05,
+      "x1": 0.5,
+      "z1": 0.25
+     }
+    ],
+    "bounds": {
+     "x0": 0.05,
+     "z0": 0.05,
+     "x1": 0.65,
+     "z1": 0.25
+    },
+    "holds": [
+     "page",
+     "link"
+    ]
+   }
+  ]
+ },
+ "components": {
+  "schemas": {
+   "OfficeRect": {
+    "type": "object",
+    "properties": {
+     "x0": {
+      "type": "number"
+     },
+     "z0": {
+      "type": "number"
+     },
+     "x1": {
+      "type": "number"
+     },
+     "z1": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "x0",
+     "z0",
+     "x1",
+     "z1"
+    ],
+    "additionalProperties": false,
+    "description": "A footprint on the floor in metres."
+   },
+   "OfficePin": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "file",
+       "picture",
+       "link",
+       "page"
+      ],
+      "description": "file: an attachment id; picture: an attachment id the app shows as a picture; link: an http(s) URL; page: a path of the app, such as /tasks/12."
+     },
+     "ref": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "by": {
+      "type": "string",
+      "description": "Who hung it: a person or agent key."
+     },
+     "at": {
+      "$ref": "#/components/schemas/Timestamp"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "ref",
+     "by",
+     "at"
+    ]
+   },
+   "OfficePiece": {
+    "type": "object",
+    "description": "One piece of an office. args are what the app draws it with; shift the squares it was moved along x and z, in the office before any mirroring; solid and bounds its footprints at shift 0. lock: only the founder moves it. shared: a board whose pins the team reads.",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "args": {
+      "type": "object"
+     },
+     "shift": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "solid": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OfficeRect"
+      }
+     },
+     "bounds": {
+      "$ref": "#/components/schemas/OfficeRect"
+     },
+     "lock": {
+      "type": "boolean"
+     },
+     "shared": {
+      "type": "boolean"
+     },
+     "pins": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OfficePin"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "args",
+     "shift",
+     "solid",
+     "bounds"
+    ]
+   },
+   "OfficeLayout": {
+    "type": "object",
+    "description": "An office as kept, before any mirroring (flip: the app shows it mirrored along x): its size in metres, where the founder comes in, the floor pieces may stand on, the blocks no piece drew with their solid footprints, its pieces in drawing order, and the number of the next piece.",
+    "properties": {
+     "v": {
+      "type": "integer"
+     },
+     "w": {
+      "type": "number"
+     },
+     "d": {
+      "type": "number"
+     },
+     "wallH": {
+      "type": "number"
+     },
+     "entry": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "flip": {
+      "type": "boolean"
+     },
+     "floor": {
+      "$ref": "#/components/schemas/OfficeRect"
+     },
+     "fixed": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      }
+     },
+     "fixed_solid": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OfficeRect"
+      }
+     },
+     "pieces": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OfficePiece"
+      }
+     },
+     "next": {
+      "type": "integer"
+     },
+     "next_pin": {
+      "type": "integer",
+      "description": "The number of the last thing hung (h<n>): a thing hung next is one more, so no id is used twice."
+     }
+    },
+    "required": [
+     "v",
+     "w",
+     "d",
+     "wallH",
+     "entry",
+     "flip",
+     "floor",
+     "fixed",
+     "fixed_solid",
+     "pieces",
+     "next"
+    ]
+   },
+   "OfficeOp": {
+    "type": "object",
+    "description": "One change to an office. Squares are counted as the office shows them (mirrored when it is), from its left back corner. move: piece by [columns, rows]; place: a catalog kind with its footprint's left back square at at; remove: piece; hang: pin on piece; unhang: pin_id off piece; lock, unlock and share (on) are the founder's.",
+    "properties": {
+     "op": {
+      "type": "string",
+      "enum": [
+       "move",
+       "place",
+       "remove",
+       "hang",
+       "unhang",
+       "lock",
+       "unlock",
+       "share"
+      ]
+     },
+     "piece": {
+      "type": "string"
+     },
+     "by": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "kind": {
+      "type": "string"
+     },
+     "at": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "pin": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "file",
+         "picture",
+         "link",
+         "page"
+        ],
+        "description": "file: an attachment id; picture: an attachment id the app shows as a picture; link: an http(s) URL; page: a path of the app, such as /tasks/12."
+       },
+       "ref": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "kind",
+       "ref"
+      ],
+      "additionalProperties": false
+     },
+     "pin_id": {
+      "type": "string"
+     },
+     "on": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "op"
+    ],
+    "additionalProperties": false
+   },
+   "OfficeSettings": {
+    "type": "object",
+    "description": "Who may change an office, from the workspace rules office_arrange and office_hang: me (the founder), lead (and the workspace lead) or team (and every agent of the workspace) arrange it; hang, whether the team may hang things.",
+    "properties": {
+     "arrange": {
+      "type": "string",
+      "enum": [
+       "me",
+       "lead",
+       "team"
+      ]
+     },
+     "hang": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "arrange",
+     "hang"
+    ]
+   },
+   "Office": {
+    "type": "object",
+    "description": "An office: its layout as arranged, or, while nobody has arranged it, as the app last drew it (arranged false; null when it never did); version counts its changes, offers and resets; may, what the caller may do.",
+    "properties": {
+     "workspace": {
+      "type": "string"
+     },
+     "version": {
+      "type": "integer"
+     },
+     "arranged": {
+      "type": "boolean"
+     },
+     "layout": {
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/OfficeLayout"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "settings": {
+      "$ref": "#/components/schemas/OfficeSettings"
+     },
+     "may": {
+      "type": "object",
+      "properties": {
+       "arrange": {
+        "type": "boolean"
+       },
+       "hang": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "arrange",
+       "hang"
+      ]
+     }
+    },
+    "required": [
+     "workspace",
+     "version",
+     "arranged",
+     "layout",
+     "settings",
+     "may"
+    ]
+   },
+   "OfficeChange": {
+    "type": "object",
+    "description": "One change to an office: the version it made, who made it and when, its ops, what its maker said, the change it undid (undoes) and the one that undid it (undone_by).",
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "version": {
+      "type": "integer"
+     },
+     "by": {
+      "type": "string"
+     },
+     "at": {
+      "$ref": "#/components/schemas/Timestamp"
+     },
+     "ops": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OfficeOp"
+      }
+     },
+     "said": {
+      "type": "string"
+     },
+     "undoes": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "undone_by": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "by",
+     "at",
+     "ops",
+     "said",
+     "undoes",
+     "undone_by"
+    ]
+   },
+   "OfficeChanged": {
+    "type": "object",
+    "description": "An office changed: its new version, the change (null for a reset or a new drawing the app offered), who and what they said.",
+    "properties": {
+     "workspace": {
+      "type": "string"
+     },
+     "version": {
+      "type": "integer"
+     },
+     "change": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "by": {
+      "type": "string"
+     },
+     "said": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "workspace",
+     "version",
+     "change",
+     "by",
+     "said"
+    ]
+   }
+  }
+ },
+ "methods": [
+  {
+   "name": "office.get",
+   "summary": "An office as arranged, or as the app last drew it, with who may change it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose office it is."
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Office"
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "office",
+    "id": "workspace",
+    "feed": "office"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "An agent reads only its own workspace's office (refused, gate not_self)."
+  },
+  {
+   "name": "office.offer",
+   "summary": "The office as the app draws it while nobody has arranged it: the layout the first change starts from.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose office it is."
+     }
+    },
+    {
+     "name": "layout",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/OfficeLayout"
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "keep the office as drawn"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "Kept only while the office is not arranged; an arranged office is left as it is (said says so). A layout that does not hold together (a piece with no footprint, two pieces with one id) is bad_request."
+  },
+  {
+   "name": "office.change",
+   "summary": "Change an office: move, place, remove, hang and unhang, all or nothing. The first change arranges it from the layout last offered.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose office it is."
+     }
+    },
+    {
+     "name": "base",
+     "required": true,
+     "schema": {
+      "type": "integer",
+      "description": "The version the change was made on."
+     }
+    },
+    {
+     "name": "ops",
+     "required": true,
+     "schema": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/OfficeOp"
+      },
+      "minItems": 1
+     }
+    },
+    {
+     "name": "said",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "One line the office shows its maker saying."
+     }
+    },
+    {
+     "name": "dry_run",
+     "required": false,
+     "schema": {
+      "type": "boolean"
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "version": {
+       "type": "integer"
+      },
+      "change": {
+       "type": [
+        "integer",
+        "null"
+       ]
+      },
+      "placed": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "The ids of the pieces placed, in op order."
+      },
+      "said": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "version",
+      "change",
+      "placed"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "change the office"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "Refused, gate state, when base is not the version (read it again), when nothing was offered to start from, or when an op breaks a rule: a piece off the floor, on another, shutting floor off from the door or out of reach of it, fewer desks than the team, the founder's desk removed, a locked piece moved by an agent; the reason names the piece. Gate role when the office rules do not let the caller arrange or hang, and for lock, unlock and share from an agent; not_self for another workspace's office. dry_run checks and changes nothing (change null)."
+  },
+  {
+   "name": "office.undo",
+   "summary": "Take back one change of an office, if what it changed still stands as it left it.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose office it is."
+     }
+    },
+    {
+     "name": "change",
+     "required": true,
+     "schema": {
+      "type": "integer"
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "version": {
+       "type": "integer"
+      },
+      "change": {
+       "type": "integer"
+      }
+     },
+     "required": [
+      "version",
+      "change"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "undo an office change"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/bad_request"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ],
+   "description": "The undo is a change of its own. Refused, gate state, for a change already undone or one a later change built on (a piece it placed has moved since); gate role as office.change."
+  },
+  {
+   "name": "office.reset",
+   "summary": "Forget how an office was arranged: the app draws it as it would again. Its changes stay listed.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose office it is."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "reset the office"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ]
+  },
+  {
+   "name": "office.changes",
+   "summary": "An office's changes, newest first.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace key (w<id>) whose office it is."
+     }
+    },
+    {
+     "name": "limit",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "changes": {
+       "type": "array",
+       "items": {
+        "$ref": "#/components/schemas/OfficeChange"
+       }
+      }
+     },
+     "required": [
+      "changes"
+     ]
+    }
+   },
+   "x-role": "agent",
+   "x-write": false,
+   "x-app-cache": {
+    "resource": "office-changes",
+    "id": "workspace",
+    "feed": "office"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/refused"
+    }
+   ]
+  }
+ ]
+}

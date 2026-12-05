@@ -8,4 +8,6 @@ export const RULE_NAMES: Record<string, string> = {
   review_required: 'Review required',
   land_by: 'Lands by',
   land_check: 'Check before landing',
+  office_arrange: 'Who else arranges the office',
+  office_hang: 'Team hangs things in the office',
 };

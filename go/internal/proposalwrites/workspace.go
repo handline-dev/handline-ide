@@ -232,7 +232,7 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 				return nil, err
 			}
 			if n, _ := res.RowsAffected(); n > 0 {
-				if err := team.ClearRules(tx, w.id); err != nil {
+				if err := team.ClearWorkspace(tx, w.id); err != nil {
 					return nil, err
 				}
 			}

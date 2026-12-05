@@ -97,14 +97,19 @@ export function drawPiece(put: Put, p: Piece, square: number) {
   }
 }
 
-/** `made` drawn again onto `put`: the fixed blocks with each piece in its place among them. */
+/** `made` drawn again onto `put`: the fixed blocks with each piece in its place among them. Returns where each piece's blocks are in
+ *  `put.blocks`, from and to. */
 export function redraw(put: Put, made: Pick<Making, 'fixed'> & { pieces: (Piece & { at?: number })[] }, square: number) {
   let next = 0;
+  const spans: [number, number][] = [];
   for (const p of made.pieces) {
     const at = p.at ?? next;
     put.blocks.push(...made.fixed.slice(next, Math.max(next, at)));
     next = Math.max(next, at);
+    const from = put.blocks.length;
     drawPiece(put, p, square);
+    spans.push([from, put.blocks.length]);
   }
   put.blocks.push(...made.fixed.slice(next));
+  return spans;
 }

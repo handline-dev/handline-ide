@@ -4,6 +4,7 @@
 import '#src/town/desks.ts';
 import '#src/town/furnish.ts';
 import '#src/town/furniture.ts';
+import '#src/town/hang.ts';
 import '#src/town/kit.ts';
 import { mirrored } from '#src/town/layout.ts';
 import type { House } from '#src/town/model.ts';

@@ -39,6 +39,8 @@ export const reads = {
   "inbox.get": { resource: "inbox-item", id: "id", feed: "inbox" },
   "devices.list": { resource: "devices", feed: "devices" },
   "node.status": { resource: "nodes", feed: "nodes" },
+  "office.get": { resource: "office", id: "workspace", feed: "office" },
+  "office.changes": { resource: "office-changes", id: "workspace", feed: "office" },
   "repos.list": { resource: "repos" },
   "repos.recent": { resource: "recent_repos" },
   "repo.facts": { resource: "repo_facts" },
@@ -266,5 +268,12 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
     "kind",
     "id",
     "count"
+  ],
+  "office.changed": [
+    "workspace",
+    "version",
+    "change",
+    "by",
+    "said"
   ]
 };

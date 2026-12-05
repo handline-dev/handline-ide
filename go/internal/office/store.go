@@ -1,0 +1,219 @@
+package office
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/handline/handline/go/data/db"
+)
+
+// row is an office as kept: its version, the version it was last reset at, its layout as arranged (nil while nobody arranged it) and
+// as last offered.
+type row struct {
+	version, reset  int64
+	layout, offered *Layout
+}
+
+func decode(raw sql.NullString) (*Layout, error) {
+	if !raw.Valid {
+		return nil, nil
+	}
+	var l Layout
+	if err := json.Unmarshal([]byte(raw.String), &l); err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
+
+// load is workspace ws's office, the zero row when nothing is kept for it.
+func load(q db.Q, ws int64) (row, error) {
+	var r row
+	var layout, offered sql.NullString
+	err := q.QueryRow("SELECT version, reset, layout, offered FROM office_layouts WHERE workspace = ?", ws).Scan(&r.version, &r.reset, &layout, &offered)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, nil
+	}
+	if err != nil {
+		return r, err
+	}
+	if r.layout, err = decode(layout); err != nil {
+		return r, err
+	}
+	r.offered, err = decode(offered)
+	return r, err
+}
+
+// saveOffer keeps l as what ws's office starts from, at the next version when the office was kept before: a change made from an
+// earlier offer named pieces that may now be others.
+func saveOffer(q db.Q, ws int64, l *Layout, by string, at int64) error {
+	b, err := json.Marshal(l)
+	if err != nil {
+		return err
+	}
+	_, err = q.Exec(`INSERT INTO office_layouts(workspace, offered, by, at) VALUES(?, ?, ?, ?) ON CONFLICT(workspace) DO UPDATE
+		SET offered = excluded.offered, version = version + 1, change = NULL, by = excluded.by, said = '', at = excluded.at`, ws, string(b), by, at)
+	return err
+}
+
+// record is one change kept: who made it, when, what they sent, what they said, and what each piece was and became.
+type record struct {
+	by, said string
+	at       int64
+	ops      []Op
+	touched  []Touch
+	undoes   *int64
+}
+
+// commit keeps l (nil: as the app would draw it again) as ws's office at the next version, with the change rec that made it, and
+// returns that version and the change's id (0 for a reset, which is no change).
+func commit(q db.Q, ws int64, l *Layout, rec record, reset bool) (int64, int64, error) {
+	var layout any
+	if l != nil {
+		b, err := json.Marshal(l)
+		if err != nil {
+			return 0, 0, err
+		}
+		layout = string(b)
+	}
+	if _, err := q.Exec("INSERT INTO office_layouts(workspace) VALUES(?) ON CONFLICT(workspace) DO NOTHING", ws); err != nil {
+		return 0, 0, err
+	}
+	var version int64
+	if err := q.QueryRow(`UPDATE office_layouts SET version = version + 1, layout = ?, reset = CASE WHEN ? THEN version + 1 ELSE reset END
+		WHERE workspace = ? RETURNING version`, layout, reset, ws).Scan(&version); err != nil {
+		return 0, 0, err
+	}
+	var id int64
+	if !reset {
+		ops, _ := json.Marshal(rec.ops)
+		touched, _ := json.Marshal(rec.touched)
+		res, err := q.Exec("INSERT INTO office_changes(workspace, version, by, at, ops, touched, said, undoes) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+			ws, version, rec.by, rec.at, string(ops), string(touched), rec.said, rec.undoes)
+		if err != nil {
+			return 0, 0, err
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return 0, 0, err
+		}
+		if rec.undoes != nil {
+			if _, err := q.Exec("UPDATE office_changes SET undone_by = ? WHERE id = ?", id, *rec.undoes); err != nil {
+				return 0, 0, err
+			}
+		}
+	}
+	var change any
+	if id != 0 {
+		change = id
+	}
+	_, err := q.Exec(`UPDATE office_layouts SET change = ?, by = ?, said = ?, at = ? WHERE workspace = ?`, change, rec.by, rec.said, rec.at, ws)
+	return version, id, err
+}
+
+// made is a change as kept: who made it, the version it made, what each piece it touched was and became, and the change that undid
+// it (0: none).
+type made struct {
+	by      string
+	version int64
+	touched []Touch
+	undone  int64
+}
+
+// kept is change id of ws.
+func kept(q db.Q, ws, id int64) (made, error) {
+	var m made
+	var raw string
+	var undone sql.NullInt64
+	err := q.QueryRow("SELECT by, version, touched, undone_by FROM office_changes WHERE id = ? AND workspace = ?", id, ws).
+		Scan(&m.by, &m.version, &raw, &undone)
+	if err != nil {
+		return m, err
+	}
+	m.undone = undone.Int64
+	return m, json.Unmarshal([]byte(raw), &m.touched)
+}
+
+// changes is ws's last limit changes, newest first (contract OfficeChange).
+func changes(q db.Q, ws int64, limit int) ([]map[string]any, error) {
+	rows, err := q.Query("SELECT id, version, by, at, ops, said, undoes, undone_by FROM office_changes WHERE workspace = ? ORDER BY id DESC LIMIT ?",
+		ws, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []map[string]any{}
+	for rows.Next() {
+		var id, version, at int64
+		var by, ops, said string
+		var undoes, undone sql.NullInt64
+		if err := rows.Scan(&id, &version, &by, &at, &ops, &said, &undoes, &undone); err != nil {
+			return nil, err
+		}
+		var list []any
+		_ = json.Unmarshal([]byte(ops), &list)
+		out = append(out, map[string]any{"id": id, "version": version, "by": by, "at": time.Unix(at, 0).UTC().Format(time.RFC3339),
+			"ops": list, "said": said, "undoes": nullable(undoes), "undone_by": nullable(undone)})
+	}
+	return out, rows.Err()
+}
+
+func nullable(n sql.NullInt64) any {
+	if n.Valid {
+		return n.Int64
+	}
+	return nil
+}
+
+// valid is why l does not hold together as an office, "" when it does.
+func valid(l *Layout) string {
+	finite := func(vs ...float64) bool {
+		for _, v := range vs {
+			if math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > 1000 {
+				return false
+			}
+		}
+		return true
+	}
+	rect := func(r Rect) bool { return finite(r.X0, r.Z0, r.X1, r.Z1) && r.X0 <= r.X1 && r.Z0 <= r.Z1 }
+	switch {
+	case l.V != 1:
+		return fmt.Sprintf("layout.v is 1, not %d", l.V)
+	case !finite(l.W, l.D, l.WallH, l.Entry[0], l.Entry[1]) || l.W <= 0 || l.D <= 0:
+		return "layout.w and layout.d are a room's size in metres"
+	case !rect(l.Floor) || !(Rect{l.Entry[0], l.Entry[1], l.Entry[0], l.Entry[1]}).within(Rect{0, 0, l.W, l.D}):
+		return "layout.floor and layout.entry lie in the room"
+	case len(l.Fixed) == 0 || !json.Valid(l.Fixed) || l.Fixed[0] != '[':
+		return "layout.fixed is a list of blocks"
+	}
+	for _, r := range l.FixedSolid {
+		if !rect(r) {
+			return "layout.fixed_solid holds footprints"
+		}
+	}
+	ids := map[string]bool{}
+	for _, p := range l.Pieces {
+		var n int
+		switch {
+		case p.ID == "" || ids[p.ID] || p.Kind == "":
+			return "each piece has an id of its own and a kind"
+		case !json.Valid(p.Args) || !strings.HasPrefix(string(p.Args), "{"):
+			return p.ID + ": args is an object"
+		case !rect(p.Bounds):
+			return p.ID + ": bounds is a footprint"
+		}
+		for _, r := range p.Solid {
+			if !rect(r) {
+				return p.ID + ": solid holds footprints"
+			}
+		}
+		if _, err := fmt.Sscanf(p.ID, "p%d", &n); err == nil && n > l.Next {
+			return "layout.next is below a piece's number"
+		}
+		ids[p.ID] = true
+	}
+	return ""
+}

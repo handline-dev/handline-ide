@@ -143,8 +143,8 @@ func detectorsOver(t *testing.T) []struct {
 		func(e *reads.Env) Detector { return &Tasks{Reads: e} }, func(e *reads.Env) Detector { return &Agents{Reads: e} },
 		func(e *reads.Env) Detector { return &Notifications{Reads: e} }, func(e *reads.Env) Detector { return &Inbox{Reads: e} },
 		func(e *reads.Env) Detector { return &ForYou{Reads: e} }, func(*reads.Env) Detector { return &Prefs{} },
-		func(e *reads.Env) Detector { return &Proposals{Reads: e} },
-		func(e *reads.Env) Detector { return &Chat{Reads: e} },
+		func(e *reads.Env) Detector { return &Proposals{Reads: e} }, func(*reads.Env) Detector { return &Office{} },
+		func(e *reads.Env) Detector { return &Chat{Reads: e} }, // last: the chat pass test takes it from the end
 	} {
 		path := filepath.Join(t.TempDir(), "db.sqlite")
 		seed, err := store.Open(path)

@@ -529,3 +529,22 @@ func TestAnImageOrPdfEndingIsKeptOnlyForBytesThatAreThat(t *testing.T) {
 		}
 	}
 }
+
+func TestAPictureHangingInAnOfficeIsHeldAndOneTakenDownIsHeldFromThen(t *testing.T) {
+	s, _, q := testStore(t)
+	up := putAll(t, s, q, "o.png", "image/png", pngOf(2, 2), 1000)
+	down := putAll(t, s, q, "d.png", "image/png", pngOf(3, 3), 1000)
+	pin := func(id string) string { return `{"id":"h1","kind":"picture","ref":"` + id + `","by":"p1","at":"x"}` }
+	for _, stmt := range []string{
+		`INSERT INTO office_layouts(workspace, version, layout) VALUES(7, 2, '{"pieces":[{"id":"p1","pins":[` + pin(up.ID) + `,{"id":"h2","kind":"link","ref":"https://a","by":"p1","at":"x"}]}]}')`,
+		`INSERT INTO office_changes(workspace, version, by, at, ops, touched, said) VALUES(7, 2, 'p1', 40, '[]', '[{"id":"p2","index":1,"before":{"id":"p2","pins":[` + pin(down.ID) + `]},"after":null}]', '')`,
+	} {
+		if _, err := q.Exec(stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	held, err := Held(q, 99)
+	if err != nil || len(held) != 2 || held[up.ID] != 99 || held[down.ID] != 40 {
+		t.Fatalf("held %v %v: want the hanging picture from now and the one taken down from its change", held, err)
+	}
+}

@@ -21,6 +21,7 @@ SPECS = HERE / "spec"
 GEN = HERE / "gen"
 APP_GEN = HERE.parent / "packages" / "app-data" / "src" / "generated"
 GO_TABLE = HERE.parent / "go" / "protocol" / "rpc" / "methods_gen.go"
+GO_OFFICE = HERE.parent / "go" / "internal" / "office" / "catalog_gen.go"
 HEADER = "Generated from contract/spec/ by contract/generate.py; do not edit."
 
 
@@ -208,6 +209,10 @@ def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> s
     if "x-looks" in part:
         lk = part["x-looks"]
         out += [f"/** {lk['description']} */", f"export const LOOKS = {{ count: {lk['count']}, ownClothes: {lk['own_clothes']} }} as const;", ""]
+    if "x-office-catalog" in part:
+        oc = part["x-office-catalog"]
+        out += [f"/** {oc['description']} */", f"export const OFFICE_SQUARE = {oc['square']};",
+                "export const OFFICE_CATALOG = ["] + [f"  {json.dumps(k)}," for k in oc["kinds"]] + ["] as const;", ""]
     imports: dict[str, set[str]] = {}
     for name in refs(part) | {"Role", "Topic"}:
         if owner[name] != group:
@@ -399,12 +404,34 @@ def gen_go(spec: dict) -> str:
     return "\n".join(o)
 
 
+def gen_office_go(spec: dict) -> str:
+    """go/internal/office/catalog_gen.go: the catalog (x-office-catalog) the daemon places pieces from."""
+    oc = spec["x-office-catalog"]
+    rect = lambda r: f"{{{r['x0']}, {r['z0']}, {r['x1']}, {r['z1']}}}"
+    o = [f"// Code generated from contract/spec/ by contract/generate.py; DO NOT EDIT.", "", "package office", "",
+         "// Square is a floor square's side in metres.", f"const Square = {oc['square']}", "",
+         "// Kinds is what can be put in an office (contract x-office-catalog), by id.", "var Kinds = map[string]Kind{"]
+    width = max(len(json.dumps(k["id"])) + 1 for k in oc["kinds"])
+    for k in oc["kinds"]:
+        fields = [f"Piece: {json.dumps(k['piece'])}", f"Label: {json.dumps(k['label'])}", f"Group: {json.dumps(k['group'])}",
+                  f"Args: {json.dumps(json.dumps(k['args'], separators=(',', ':')))}",
+                  "Solid: []Rect{" + ", ".join(rect(r) for r in k["solid"]) + "}", f"Bounds: Rect{rect(k['bounds'])}"]
+        if k.get("holds"):
+            fields.append("Holds: []string{" + ", ".join(json.dumps(h) for h in k["holds"]) + "}")
+        if k.get("seat"):
+            fields.append("Seat: true")
+        o.append(f"\t{(json.dumps(k['id']) + ':').ljust(width)} {{{', '.join(fields)}}},")
+    o += ["}", ""]
+    return "\n".join(o)
+
+
 def outputs() -> dict[Path, str]:
     groups = parts()
     spec = join(groups)
     check_app(spec)
     owner = {name: g for g, p in groups.items() for name in p.get("components", {}).get("schemas", {})}
-    out = {HERE / "protocol.ts": gen_index_ts(groups), HERE / "protocol.md": gen_md(spec, groups), GO_TABLE: gen_go(spec)}
+    out = {HERE / "protocol.ts": gen_index_ts(groups), HERE / "protocol.md": gen_md(spec, groups), GO_TABLE: gen_go(spec),
+           GO_OFFICE: gen_office_go(spec)}
     for g, p in groups.items():
         out[GEN / f"{g}.ts"] = gen_group_ts(g, p, owner, spec)
         out[GEN / f"{g}.md"] = gen_group_md(g, p, spec)

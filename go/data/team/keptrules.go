@@ -25,7 +25,12 @@ const (
 	RuleReviewRequired = "review_required"
 	RuleLandBy         = "land_by"
 	RuleLandCheck      = "land_check"
+	RuleOfficeArrange  = "office_arrange"
+	RuleOfficeHang     = "office_hang"
 )
+
+// OfficeArrangers is who office_arrange lets arrange the office besides the founder, fewest first.
+var OfficeArrangers = []string{"lead", "team"}
 
 // MachineRules is the workspace number of the machine default, and MachineName its name in a rules proposal.
 const (
@@ -38,7 +43,8 @@ const (
 var ModeOrder = []string{"plan", "default", "acceptEdits", "auto"}
 
 // ruleOrder is the order rules are listed and rendered in.
-var ruleOrder = []string{RuleAccounts, RuleAgentCap, RuleToolsDeny, RuleModeMax, RuleReviewRequired, RuleLandBy, RuleLandCheck}
+var ruleOrder = []string{RuleAccounts, RuleAgentCap, RuleToolsDeny, RuleModeMax, RuleReviewRequired, RuleLandBy, RuleLandCheck,
+	RuleOfficeArrange, RuleOfficeHang}
 
 // atNextStart are the rules a running session keeps until its next start.
 var atNextStart = []string{RuleToolsDeny, RuleModeMax}
@@ -105,13 +111,17 @@ func ParseRule(key string, v any) (any, error) {
 			return nil, fmt.Errorf("%s is text, empty for no rule", key)
 		}
 		return strings.TrimSpace(s), nil
-	case key == RuleModeMax:
+	case key == RuleModeMax || key == RuleOfficeArrange:
+		choices := ModeOrder
+		if key == RuleOfficeArrange {
+			choices = OfficeArrangers
+		}
 		s, ok := v.(string)
-		if !ok || s != "" && !slices.Contains(ModeOrder, s) {
-			return nil, fmt.Errorf("%s is one of %s, or empty for no rule", key, strings.Join(ModeOrder, ", "))
+		if !ok || s != "" && !slices.Contains(choices, s) {
+			return nil, fmt.Errorf("%s is one of %s, or empty for no rule", key, strings.Join(choices, ", "))
 		}
 		return s, nil
-	default: // review_required
+	default: // review_required, office_hang
 		b, ok := v.(bool)
 		if !ok {
 			return nil, fmt.Errorf("%s is true or false", key)
@@ -127,7 +137,7 @@ func RuleFromText(key, text string) any {
 		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
 			return n
 		}
-	case RuleReviewRequired:
+	case RuleReviewRequired, RuleOfficeHang:
 		switch text {
 		case "true":
 			return true
@@ -204,10 +214,14 @@ func ClearRule(q db.Q, ws int64, key string) error {
 	return err
 }
 
-// ClearRules takes every rule off ws: the workspace is gone.
-func ClearRules(q db.Q, ws int64) error {
-	_, err := q.Exec("DELETE FROM workspace_settings WHERE workspace = ?", ws)
-	return err
+// ClearWorkspace takes away what is kept for ws, which is gone: its rules and its office.
+func ClearWorkspace(q db.Q, ws int64) error {
+	for _, table := range []string{"workspace_settings", "office_layouts", "office_changes"} {
+		if _, err := q.Exec("DELETE FROM "+table+" WHERE workspace = ?", ws); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // KeptRules is every rule set for ws or on the machine, ws's beating the machine's, in rule order. A value set to no rule is in it too:
