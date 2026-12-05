@@ -158,7 +158,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     ask(921, 'handline.auditor', 700);
     ask(922, 'handline.term-build', 500);
     ask(923, 'handline.tools', 500);
-    setTimeout(() => ask(924, 'handline.new-builder', 500), 8000);
+    setTimeout(() => ask(924, 'handline.new-builder', 500), 8000).unref(); // local-ref-ok: a fixture agent name
   },
 
   /** Two more proposals: one applying, held for the agent's running turn, and one the founder asked for themself (`requested_by` human). */
