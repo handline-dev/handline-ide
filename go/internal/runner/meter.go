@@ -77,7 +77,7 @@ func (r *Runner) MeterOne(ctx context.Context) {
 	}
 	var due []string
 	at := map[string]int64{}
-	for _, a := range loggedInAccounts(r.cfg.Home) {
+	for _, a := range loggedInAccounts(r.cfg.AccountsHome) {
 		m := r.meters.by[a.Name]
 		if m == nil || m.email != a.Email { // logged in as another email: nothing known of it
 			m = &metered{email: a.Email}

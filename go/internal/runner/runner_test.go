@@ -1,7 +1,9 @@
 package runner
 
 import (
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -141,5 +143,28 @@ func TestAHeartbeatCarriesTheMachinesCores(t *testing.T) {
 	load, _ := r.Beat()["load"].(map[string]any)
 	if cores, _ := load["cores"].(float64); cores < 1 {
 		t.Fatalf("load %v", load)
+	}
+}
+
+// A runner whose logins are another home's names that home's logged-in account folders, its own having none, and reads that home's
+// board only through a read-only handle: a board it would otherwise migrate is left as it was.
+func TestARunnerNamesTheLoginsOfItsAccountsHomeAndLeavesItsBoardAlone(t *testing.T) {
+	logins := t.TempDir()
+	cfg := filepath.Join(logins, "accounts", "c1", ".claude")
+	if os.MkdirAll(cfg, 0o755) != nil || os.WriteFile(filepath.Join(cfg, ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"a@example.com"}}`), 0o644) != nil ||
+		os.WriteFile(filepath.Join(logins, "db.sqlite"), nil, 0o644) != nil {
+		t.Fatal("could not write the accounts home")
+	}
+	r, err := Start(Config{Home: t.TempDir(), AccountsHome: logins, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	got, _ := json.Marshal(r.Beat()["accounts"])
+	if want := `[{"dir":"accounts/c1/.claude","email":"a@example.com","name":"c1"}]`; string(got) != want {
+		t.Fatalf("accounts %s, want %s", got, want)
+	}
+	if st, err := os.Stat(filepath.Join(logins, "db.sqlite")); err != nil || st.Size() != 0 {
+		t.Fatalf("the accounts home's board was written: %v %v", st, err)
 	}
 }

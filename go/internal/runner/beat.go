@@ -282,10 +282,11 @@ func (r *Runner) snapshot(folder string) (string, error) {
 	return r.gitEnv(env, "-C", folder, "commit-tree", tree, "-p", "HEAD", "-m", "Left on this machine when its session was taken back")
 }
 
-// accounts is this machine's Claude account folders with the email each is logged in as, its config dir and its reading: a runner keeps no
-// accounts table, so a folder under accounts/ or accounts/.unregistered/ (a name) is an account when its .claude.json names one.
+// accounts is this machine's Claude account folders (AccountsHome's) with the email each is logged in as, its config dir and its reading: a
+// runner keeps no accounts table, so a folder under accounts/ or accounts/.unregistered/ (a name) is an account when its .claude.json
+// names one.
 func (r *Runner) accounts() []BeatAccount {
-	out := loggedInAccounts(r.cfg.Home)
+	out := loggedInAccounts(r.cfg.AccountsHome)
 	for i := range out {
 		out[i].Reading, out[i].LoginFailed = r.reading(out[i].Name, out[i].Email)
 	}
@@ -355,7 +356,7 @@ func (r *Runner) has() Has {
 			h.CLIs = append(h.CLIs, v)
 		}
 	}
-	h.MCP = mcpPrograms(r.cfg.Home)
+	h.MCP = mcpPrograms(r.cfg.AccountsHome)
 	if out, err := exec.Command("xcode-select", "-p").Output(); err == nil && strings.TrimSpace(string(out)) != "" {
 		h.Xcode = true
 		if out, err := exec.Command("xcrun", "simctl", "list", "devices", "available").Output(); err == nil {

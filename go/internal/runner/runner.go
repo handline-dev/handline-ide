@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -68,8 +69,11 @@ type Config struct {
 	Tokens  Tokens
 	HL      string // the hl its hooks call; paths.HlExe when empty
 	Log     func(format string, args ...any)
-	// Accounts is this machine's Claude accounts, whose transcripts' calls the master counts (node.tokens); nil is the home's account
-	// folders logged in to one (a runner keeps no accounts table).
+	// AccountsHome is the home whose account folders hold this machine's Claude logins, "" for Home: a cluster engine on a Mac uses the
+	// Mac's own, by path, so each stays logged in (a login is keyed by its folder's path).
+	AccountsHome string
+	// Accounts is this machine's Claude accounts, whose transcripts' calls the master counts (node.tokens); nil is AccountsHome's
+	// account folders logged in to one (a runner keeps no accounts table).
 	Accounts func() []string
 	// Battery is whether the machine runs on its battery now, which each heartbeat says; nil reads the Mac's power source.
 	Battery func() bool
@@ -167,8 +171,11 @@ func Start(cfg Config) (*Runner, error) {
 	if cfg.HL == "" {
 		cfg.HL = paths.HlExe()
 	}
+	if cfg.AccountsHome == "" {
+		cfg.AccountsHome = cfg.Home
+	}
 	if cfg.Accounts == nil {
-		cfg.Accounts = func() []string { return loggedIn(cfg.Home) }
+		cfg.Accounts = func() []string { return loggedIn(cfg.AccountsHome) }
 	}
 	if cfg.Battery == nil {
 		cfg.Battery = machineOnBattery
@@ -200,6 +207,9 @@ func Start(cfg Config) (*Runner, error) {
 	r.turns.OnEnd(r.sessionPid, nil)
 	r.turns.OnChange(r.tellTurn)
 	r.hooks = &hooks.Recorder{Home: cfg.Home, Log: cfg.Log, Turns: r.turns, Forward: r.sendHook}
+	if cfg.AccountsHome != cfg.Home {
+		lendLogins(cfg.AccountsHome)
+	}
 	if cfg.Socket != "" {
 		os.Remove(cfg.Socket)
 		old := syscall.Umask(0o177) // the socket is never open to others, not even before the chmod
@@ -662,7 +672,7 @@ func (r *Runner) respawn(handle string) (any, error) {
 }
 
 // launch is hl launch's session.launch_prepare: the master builds the launch for this home and sends the files it starts with, which are
-// written here before hl execs what it answered.
+// written here before hl execs what it answered. An account folder it names is AccountsHome's.
 func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, error) {
 	got, err := l.Call("node.launch", map[string]any{"agent": agent, "params": params}, hlclient.DeadlineOf("session.launch_prepare"))
 	if err != nil {
@@ -711,7 +721,10 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 	r.sendMu.Lock()
 	r.sent[agent] = homefiles.Stamps(r.cfg.Home, r.agentFiles(dir)...) // what came down is what the master has
 	r.sendMu.Unlock()
-	out := map[string]any{"argv": got["argv"], "env": got["env"], "warnings": got["warnings"]}
+	logins := func(v any) any {
+		return homefiles.Swap(v, paths.AccountsDir(r.cfg.Home), paths.AccountsDir(r.cfg.AccountsHome))
+	}
+	out := map[string]any{"argv": logins(got["argv"]), "env": logins(got["env"]), "warnings": got["warnings"]}
 	if h, ok := got["hold"].(map[string]any); ok { // a Chat session: its holder serves under this home's chat folder
 		sock, _ := h["socket"].(string)
 		if sock != paths.ChatSocket(r.cfg.Home, agent) {
@@ -719,6 +732,10 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		}
 		if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 			return nil, err
+		}
+		if init, ok := h["init"]; ok {
+			h = maps.Clone(h)
+			h["init"] = logins(init)
 		}
 		out["hold"] = h
 	}
@@ -949,7 +966,7 @@ func TokensFile(home string) string { return filepath.Join(home, "token-offsets.
 // lost; one sent twice counts once there (token_calls is keyed by session and request).
 func (r *Runner) sendTokens() {
 	defer r.wg.Done()
-	u := &usage.Env{Home: r.cfg.Home}
+	u := &usage.Env{Home: r.cfg.AccountsHome}
 	for {
 		select {
 		case <-r.stop:

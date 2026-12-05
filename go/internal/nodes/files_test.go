@@ -3,13 +3,15 @@ package nodes
 import (
 	"reflect"
 	"testing"
+
+	"github.com/handline/handline/go/internal/homefiles"
 )
 
 // A path under the master's home is the same path under the runner's, in every text of an answer; a path that only starts like the
 // home, or holds it inside, is left alone. The attachments a text names are found, a sentence's last stop not taken for part of the path.
 func TestPathsUnderTheMastersHomeAreTheRunnersAndAttachmentsAreFound(t *testing.T) {
-	got := swapAll(map[string]any{"a": "/m/home/agents/k/memory and /m/homework", "b": []any{"/m/home", 3}}, "/m/home", "/r/h")
-	want := map[string]any{"a": "/r/h/agents/k/memory and /m/homework", "b": []any{"/r/h", 3}}
+	got := homefiles.Swap(map[string]any{"a": "/m/hm/agents/k/memory and /m/hmwork", "b": []any{"/m/hm", 3}}, "/m/hm", "/r/h")
+	want := map[string]any{"a": "/r/h/agents/k/memory and /m/hmwork", "b": []any{"/r/h", 3}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v", got)
 	}

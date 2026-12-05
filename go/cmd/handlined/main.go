@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -167,7 +168,7 @@ func main() {
 			}
 			return d
 		}
-		if exe, again := runRunner(homeDir, *db, *sock, *claude, m, door, *exitWithStdin); again {
+		if exe, again := runRunner(homeDir, accountsHome(), *db, *sock, *claude, m, door, *exitWithStdin); again {
 			startAgain(exe)
 		}
 		return
@@ -369,9 +370,23 @@ func leaveAgentSession() string {
 	return agent
 }
 
+// accountsHome is HANDLINE_ACCOUNTS_HOME, the home whose account folders a runner's sessions log in with when not its own: a cluster
+// engine uses its Mac's own logins. A variable, not a flag: a runner starting again on an older master build keeps its arguments.
+func accountsHome() string {
+	h, _ := paths.Getenv("ACCOUNTS_HOME")
+	if h == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(h); err == nil {
+		return abs
+	}
+	return h
+}
+
 // runRunner is a home that joined a master: runner mode, which keeps no board. The board it ran alone on is set aside first, unchanged.
-// door is where it would serve as master. again is true when it must start again on exe: "" (made the master), or the master's build.
-func runRunner(home, dbFile, sock, claude string, m joined.Master, door func() *runner.Door, exitWithStdin bool) (exe string, again bool) {
+// door is where it would serve as master; accounts is the home whose logins it uses ("" for its own). again is true when it must start
+// again on exe: "" (made the master), or the master's build.
+func runRunner(home, accounts, dbFile, sock, claude string, m joined.Master, door func() *runner.Door, exitWithStdin bool) (exe string, again bool) {
 	single := lock.TakeSingleton(home, "daemon")
 	if single == nil {
 		log.Fatalf("handlined: another daemon holds this home: not starting a second")
@@ -396,9 +411,9 @@ func runRunner(home, dbFile, sock, claude string, m joined.Master, door func() *
 	}
 	var meter runner.Meter
 	if claude != "" {
-		meter = &usagepoll.Meter{Home: home, Claude: claude}
+		meter = &usagepoll.Meter{Home: cmp.Or(accounts, home), Claude: claude}
 	}
-	r, err := runner.Start(runner.Config{Home: home, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: meter,
+	r, err := runner.Start(runner.Config{Home: home, AccountsHome: accounts, Socket: sock, Sha: version.Sha, Master: m, Term: tm, Log: log.Printf, Meter: meter,
 		DBFile: dbFile, Door: door})
 	if err != nil {
 		log.Fatalf("handlined: runner: %v", err)

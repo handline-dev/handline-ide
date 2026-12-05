@@ -59,8 +59,8 @@ type BeatSession struct {
 	Pushed string `json:"pushed,omitempty"`
 }
 
-// BeatAccount is a Claude account folder on the runner, with the email it is logged in as, its config dir (relative to the home), its
-// newest usage reading, and whether its login was refused even after a real turn.
+// BeatAccount is a Claude account folder on the runner, with the email it is logged in as, its config dir (relative to the home whose
+// logins it uses, Config.AccountsHome), its newest usage reading, and whether its login was refused even after a real turn.
 type BeatAccount struct {
 	Name        string       `json:"name"`
 	Email       string       `json:"email"`

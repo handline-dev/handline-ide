@@ -361,15 +361,17 @@ export interface EngineOpts {
   root: string;
   home: string;
   listen: string | undefined;
-  /** This Mac's own home: the engine serves the network_addresses chosen there, read live, never copied into its own. */
+  /** This Mac's own home: the engine serves the network_addresses chosen there, read live, never copied into its own, and its sessions
+   * log in with the account folders there, by path (a login is keyed by its folder's path). */
   ownHome: string;
 }
 
-/** The engine's command: its home, its door once made the master, and the addresses this Mac's own daemon was told to serve. */
+/** The engine's command: its home, this Mac's own logins, its door once made the master, and the addresses this Mac's own daemon was
+ * told to serve. */
 export function engineCmd(o: EngineOpts, pathVar: string): Cmd {
   return {
     file: o.env('HANDLINED') ?? `${o.root}/go/handlined`,
     args: ['-home', o.home, ...(o.listen ? ['-listen', o.listen, '-addresses-home', o.ownHome] : [])],
-    env: engineEnv(o.home, pathVar),
+    env: { ...engineEnv(o.home, pathVar), HANDLINE_ACCOUNTS_HOME: path.resolve(o.ownHome) },
   };
 }

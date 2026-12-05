@@ -162,7 +162,7 @@ func (n nextOn) Where(agent string) string { return n[agent] }
 func (nextOn) Placed(string, bool)         {}
 func (n nextOn) Next(agent string) string  { return n[agent] }
 
-// A wake leaves a runner set to Off or Pause, or where none of the agent's accounts can start, at once; one with no link only once it has
+// A wake leaves a runner set to Off or Pause, or where none of the agent's accounts can start (no login there at all said so), at once; one with no link only once it has
 // been away past LeaveAfter. Release drops the agent's session there.
 func TestAWakeLeavesARunnerForLastingReasonsAndAnUnlinkedOneOnlyPastTheWait(t *testing.T) {
 	r := registry(t)
@@ -190,8 +190,12 @@ func TestAWakeLeavesARunnerForLastingReasonsAndAnUnlinkedOneOnlyPastTheWait(t *t
 	r.links = map[string]*rpc.Conn{"n1": nil}
 	r.mu.Unlock()
 	r.StartsOn = func(agent, node string) bool { return false }
+	if why, _ := r.LeaveFor("bob", "n1"); why != NoLogin {
+		t.Fatalf("no login there at all: %q", why)
+	}
+	r.Hear("n1", runner.Beat{Version: "v1", Accounts: []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}}, now)
 	if why, _ := r.LeaveFor("bob", "n1"); why != "none of its accounts can start there" {
-		t.Fatalf("no account there: %q", why)
+		t.Fatalf("no account of bob's there: %q", why)
 	}
 	r.StartsOn = func(agent, node string) bool { return true }
 	if why, wait := r.LeaveFor("bob", "n1"); why != "" || wait {
