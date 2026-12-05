@@ -63,7 +63,7 @@ function Folded({
   return [
     ...parts.map((p) =>
       p.every((i) => i.kind === 'reply') ? null : folds(p[0]) ? (
-        <StepGroup key={p[0].id} items={p} rows={<Rows items={p} under={under} extra={extra} />} live={p === last ? live : undefined} />
+        <StepGroup key={p[0].id} items={p} rows={rowList(p, under, extra)} live={p === last ? live : undefined} />
       ) : (
         <Rows key={p[0].id} items={p} under={under} extra={extra} />
       ),
@@ -81,6 +81,11 @@ function Rows({
   under: Map<number, TranscriptItem[]>;
   extra?: Map<number, ReactNode[]>;
 }) {
+  return rowList(items, under, extra);
+}
+
+/** Each row keyed by its step, so an open group can tell a row added from one already there. */
+function rowList(items: TranscriptItem[], under: Map<number, TranscriptItem[]>, extra: Map<number, ReactNode[]>) {
   return items.flatMap((i) => [
     ...(extra.get(i.id) ?? []),
     i.kind === 'reply' ? <Said key={i.id} text={i.text} /> : <StepRow key={i.id} i={i} kids={under.get(i.id) ?? []} under={under} />,

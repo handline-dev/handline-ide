@@ -1,6 +1,8 @@
 // The one way to open and close content in place: what opens grows below the button, and the button stays where it was pressed, in
 // whatever scrolls around it. Lint refuses an aria-expanded element that does not spread useKeepPlace's `keep` (eslint.config.js).
+import { AnimatePresence } from 'framer-motion';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Grow } from '#src/ui/Grow.tsx';
 
 const scrollerOf = (el: Element | null): Element | null => {
   for (let n = el?.parentElement; n; n = n.parentElement) if (/(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n;
@@ -64,7 +66,7 @@ export function Disclosure({
       >
         {summary(open)}
       </button>
-      {open && children}
+      <AnimatePresence initial={false}>{open && <Grow key="open">{children}</Grow>}</AnimatePresence>
     </div>
   );
 }

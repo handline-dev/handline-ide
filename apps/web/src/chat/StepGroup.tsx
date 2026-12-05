@@ -3,7 +3,8 @@ import { DiffCount } from '#src/ui/DiffCount.tsx';
 import type { TranscriptItem } from '@handline/client';
 import { askedOf } from '@handline/app-core';
 import { ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Grow, GrowList } from '#src/ui/Grow.tsx';
 import { Disclosure } from '#src/ui/Disclosure.tsx';
 import { count } from '#src/format/count.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -121,23 +122,27 @@ export function LiveLine({ words, minutes }: { words: string; minutes: string })
 export function StepGroup({ items, rows, live }: { items: TranscriptItem[]; rows: ReactNode; live?: string }) {
   const add = items.reduce((s, i) => s + (i.added ?? 0), 0);
   const del = items.reduce((s, i) => s + (i.removed ?? 0), 0);
+  // A group that comes while its turn runs grows in; one drawn from history, or an older page landing above, just shows.
+  const [appear] = useState(!!live);
   return (
-    <Disclosure
-      stick
-      className="flex min-w-0 items-center gap-2 py-1 text-left text-muted hover:text-fg"
-      summary={(open) => (
-        <>
-          {live && <Spinner />}
-          <span className="min-w-0 truncate">{live ? running(summary(items)) : summary(items)}</span>
-          <DiffCount added={add} deleted={del} />
-          {live && <span className="shrink-0 tabular-nums">· {live}</span>}
-          <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
-        </>
-      )}
-    >
-      <div className="mt-1 flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border [&>*]:px-3 [&>*]:py-1.5">
-        {rows}
-      </div>
-    </Disclosure>
+    <Grow appear={appear}>
+      <Disclosure
+        stick
+        className="flex min-w-0 items-center gap-2 py-1 text-left text-muted hover:text-fg"
+        summary={(open) => (
+          <>
+            {live && <Spinner />}
+            <span className="min-w-0 truncate">{live ? running(summary(items)) : summary(items)}</span>
+            <DiffCount added={add} deleted={del} />
+            {live && <span className="shrink-0 tabular-nums">· {live}</span>}
+            <ChevronRight size={14} className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
+          </>
+        )}
+      >
+        <div className="mt-1 flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
+          <GrowList rowClassName="px-3 py-1.5">{rows}</GrowList>
+        </div>
+      </Disclosure>
+    </Grow>
   );
 }
