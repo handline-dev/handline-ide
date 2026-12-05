@@ -20,7 +20,7 @@ const causes: Record<string, string> = {
   crash_recovery: 'recovered from a crash',
   handoff: 'context was getting full',
   idle_close: 'cache expired',
-  launch: 'first start',
+  launch: 'launched',
   move: 'moved to another account',
   restart: 'restarted',
   settings_applied: 'settings changed',
