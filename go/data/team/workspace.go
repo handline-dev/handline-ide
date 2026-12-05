@@ -1,10 +1,12 @@
 package team
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -322,6 +324,45 @@ func (r *Roster) SetWorkspaceSessionMode(ws, mode string) (changed bool, err err
 		return false, err
 	}
 	res, err := r.DB.Exec("UPDATE workspaces SET session_mode = ? WHERE id = ? AND session_mode != ?", mode, id, mode)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// WorkspaceIcon is the shape of an icon name the app draws a workspace with; the app owns the list of names.
+var WorkspaceIcon = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+
+// WorkspaceTints is how many colours the app draws a workspace in: a tint is 0 to WorkspaceTints-1.
+const WorkspaceTints = 6
+
+// SetWorkspaceIcon draws workspace ws (its key) with icon, a WorkspaceIcon name, or its letter again for "". changed is false when it
+// was so already.
+func (r *Roster) SetWorkspaceIcon(ws, icon string) (changed bool, err error) {
+	if icon != "" && !WorkspaceIcon.MatchString(icon) {
+		return false, refuse("icon is lowercase letters, digits and -, up to 32")
+	}
+	return r.setWorkspace(ws, "UPDATE workspaces SET icon = ?1 WHERE id = ?2 AND icon != ?1", icon)
+}
+
+// SetWorkspaceTint draws workspace ws (its key) in colour tint, 0 to WorkspaceTints-1, or in the one picked from its key again for
+// -1. changed is false when it was so already.
+func (r *Roster) SetWorkspaceTint(ws string, tint int) (changed bool, err error) {
+	if tint < -1 || tint >= WorkspaceTints {
+		return false, refuse("tint is -1 to %d", WorkspaceTints-1)
+	}
+	v := sql.NullInt64{Int64: int64(tint), Valid: tint >= 0}
+	return r.setWorkspace(ws, "UPDATE workspaces SET tint = ?1 WHERE id = ?2 AND tint IS NOT ?1", v)
+}
+
+// setWorkspace runs update on workspace ws (its key), with v as ?1 and its id as ?2; it says whether a row changed.
+func (r *Roster) setWorkspace(ws, update string, v any) (bool, error) {
+	id, err := r.workspaceID(ws)
+	if err != nil {
+		return false, err
+	}
+	res, err := r.DB.Exec(update, v, id)
 	if err != nil {
 		return false, err
 	}

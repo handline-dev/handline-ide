@@ -157,6 +157,10 @@ export type Workspace = {
   folders: WorkspaceFolder[];
   /** How its agents' sessions run unless an agent's own session_mode says: terminal or chat; chat for a new workspace. */
   session_mode: "terminal" | "chat";
+  /** The name of the icon the app draws it with, from the app's own list; absent when it is drawn with its letter. */
+  icon?: string;
+  /** The colour the app draws it in, 0 to 5; absent when the colour is picked from its key. */
+  tint?: number;
 };
 
 /** A kept rule in force for a workspace (docs/design/people-workspaces.md "Workspace rules"): its value, and whether the workspace or the machine default sets it. */
@@ -250,6 +254,10 @@ export interface TeamMethods {
   remove_folder?: string;
   /** How its agents' sessions run unless an agent says. A running session that then runs the other way is moved between turns: closed at its prompt and resumed in the same conversation. The same mode is no change. */
   session_mode?: "terminal" | "chat";
+  /** The icon to draw it with: a name from the app's list, lowercase letters, digits and -, up to 32 (the daemon checks only that shape). "" draws its letter again. */
+  icon?: string;
+  /** The colour to draw it in, 0 to 5; -1 picks it from its key again. */
+  tint?: number;
   request_id: RequestId;
 }; result: Accepted };
   "workspace.delete": { params: {
