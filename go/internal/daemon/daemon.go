@@ -154,6 +154,9 @@ type Config struct {
 	Session func() *sessionrpc.Env
 	// PromptChanged is told an agent whose prompt row opened or went, so its stored view follows the card at once. Nil leaves it to the tick.
 	PromptChanged func(agent string)
+	// Held is the session calls a held roster change is carried by, false before the tick is built: a call waiting on one carries it
+	// itself, not only the tick. Nil leaves it to the tick.
+	Held func() (proposalwrites.HeldPorts, bool)
 	// OnPrompts is given the prompt code once it is built, so a Chat agent's asks are raised and answered through it. Nil gives it nobody.
 	OnPrompts func(*prompts.Env)
 	// OnOpen is given the database once it is open, for the parts built before it was (the supervisor's ports, the tick), and the
@@ -767,7 +770,7 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	env := d.env()
 	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: rd.ProposalView,
-		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, SetAppChannel: d.setAppChannel, Gone: d.webtabs.Gone}
+		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, SetAppChannel: d.setAppChannel, Gone: d.webtabs.Gone, Held: d.cfg.Held}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}
@@ -900,7 +903,7 @@ func (d *Daemon) typing() *sessionrpc.Env {
 	if d.cfg.Terminal != nil {
 		t = term.New(d.cfg.Terminal, screens)
 	}
-	t.Chat = chatterm.New(d.cfg.Home, t, d.cfg.ChatPort, func(h string) string { a, _ := dbpkg.AgentOfTerminal(d.db, h); return a })
+	t.Chat = chatterm.New(d.cfg.Home, t, d.cfg.ChatPort, func(h string) string { a, _ := dbpkg.AgentOfTerminal(d.db, h); return a }, nil)
 	env := &sessionrpc.Env{DB: d.db, Home: d.cfg.Home, Holds: d.holds, Term: t, Marker: d.tchan.Marker,
 		Wall: func(agent string) string { why, _ := d.env().WallReason(d.db, agent, nil); return why }}
 	if d.cfg.Turns != nil {

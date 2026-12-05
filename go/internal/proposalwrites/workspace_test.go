@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -338,5 +339,60 @@ func TestWorkspaceSetSetsAndClearsItsIcon(t *testing.T) {
 	}
 	if icon, tint := look(); icon != "" || tint.Valid {
 		t.Fatalf("cleared: %q %v", icon, tint)
+	}
+}
+
+// A delete whose agent sits at its prompt (a Chat session never prompted) closes it and answers deleted within the call, with no tick.
+func TestWorkspaceDeleteClosesAnIdleSessionWithinTheCall(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	bob, kid := bobWithKid(t, r)
+	const live = true
+	r.setLive("bob/kid", live)
+	var mu sync.Mutex
+	var closed []string
+	r.e.Held = func() (HeldPorts, bool) {
+		return HeldPorts{
+			Alive: func(a string) bool { mu.Lock(); defer mu.Unlock(); return a == kid && !slices.Contains(closed, a) },
+			Idle:  func(string) bool { return true },
+			Close: func(a string) (bool, string) {
+				mu.Lock()
+				defer mu.Unlock()
+				closed = append(closed, a)
+				return true, ""
+			},
+			Start: func(a string) (bool, string) { t.Errorf("%s started again", a); return true, "" },
+		}, true
+	}
+	m := r.call("workspace.delete", `{"workspace":"bob","request_id":"d1"}`)
+	if res, _ := m["result"].(map[string]any); res == nil || !strings.HasPrefix(res["said"].(string), "workspace bob is deleted") {
+		t.Fatalf("%v", m)
+	}
+	if !slices.Equal(closed, []string{kid}) || workspaceCount(r, "bob") != 0 || slices.Contains(paths.ListAgents(r.home), bob) {
+		t.Fatalf("closed %v, left %v", closed, paths.ListAgents(r.home))
+	}
+}
+
+// A held change given up because its caller left says so, not that the agent's turn ran too long.
+func TestAHeldChangeWhoseCallerLeftSaysSo(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	prop, err := newProp("retire", r.who("bob"), "founder", "retired by the founder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.e.hold(prop, []string{r.who("bob")}); err != nil {
+		t.Fatal(err)
+	}
+	got, done := r.e.await(prop.id())
+	defer done()
+	left := make(chan struct{})
+	close(left)
+	if _, ended := r.e.waitHeld(prop.id(), got, left, time.Minute); ended {
+		t.Fatal("nothing ended it")
+	}
+	r.e.Say.Wait()
+	if told := strings.Join(r.told("bob"), "\n"); !strings.Contains(told, "the call that asked for it ended") || strings.Contains(told, "did not end the turn") {
+		t.Fatalf("%s", told)
 	}
 }

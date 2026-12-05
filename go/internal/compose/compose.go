@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/internal/heal"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -89,6 +90,15 @@ type Parts struct {
 	plans    []*subscriptions.Env // each tick's subscriptions pass, whose plan question runs off it
 	polls    []*usagepoll.Poller  // each tick's usage read, which runs off it
 	acts     *tick.Acts           // agents the tick loop supervises at once between ticks (ActNow)
+	held     atomic.Pointer[proposalwrites.HeldPorts] // the tick's session calls for a held roster change, once Tick has built them
+}
+
+// HeldPorts are the session calls that carry a held roster change (proposalwrites.Env.Held); false before the tick is built.
+func (p *Parts) HeldPorts() (proposalwrites.HeldPorts, bool) {
+	if h := p.held.Load(); h != nil {
+		return *h, true
+	}
+	return proposalwrites.HeldPorts{}, false
 }
 
 // Wait returns once the heal steps and usage reads still running off the tick have ended: the daemon closes the database only after.
