@@ -32,8 +32,8 @@ func (p *Parts) newMover(m *lifecycle.Manager, uenv *usage.Env, env *supervisor.
 			}
 			return r.Account, r.Source, true
 		},
-		Windows: func(acct string) lifecycle.Windows {
-			st := uenv.Read(acct)
+		Windows: func(acct, agent string) lifecycle.Windows {
+			st := uenv.ReadAs(acct, agent)
 			return lifecycle.Windows{ShortReset: st.Short.Reset, LongReset: st.Long.Reset, ShortS: float64(st.Short.Minutes * 60)}
 		},
 		ColdStartPct: func(q db.Q) *float64 {

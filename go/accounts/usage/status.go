@@ -52,10 +52,17 @@ type AcctWindow struct {
 	Lost bool
 	// Readable is false when the window is missing or unreadable (NaN, a string, a bool); an explicit null is readable.
 	Readable bool
+	// Name is the model family a window kept for one family is for (Fable), "" for the account's own.
+	Name string
 }
 
-// Label is the window's length as a person says it: 300 -> 5h, 10080 -> 7d.
-func (w AcctWindow) Label() string { return WindowLabel(w.Minutes) }
+// Label is the window's length as a person says it: 300 -> 5h, 10080 -> 7d; a model family's window is named for it, Fable 7d.
+func (w AcctWindow) Label() string {
+	if w.Name != "" {
+		return w.Name + " " + WindowLabel(w.Minutes)
+	}
+	return WindowLabel(w.Minutes)
+}
 
 // WindowLabel is a window of this many minutes as a person says it: 5h, 7d, 90m, or "?" for none.
 func WindowLabel(minutes int) string {
@@ -79,6 +86,8 @@ type AccountStatus struct {
 	Error     string // "" none
 
 	Short, Long AcctWindow
+	// Models is the weekly windows kept for one model family apart from the account's own (AcctWindow.Name names it).
+	Models      []AcctWindow
 	CtxPct      *int
 	CtxUsed     *int64
 	CostUSD     *float64

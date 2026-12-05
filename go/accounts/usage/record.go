@@ -92,6 +92,21 @@ func recordFile(path string, r Reading, onlyNewer bool) bool {
 	}
 	snap["windows"] = out
 	snap["extra"] = r.Extra.Map()
+	if r.Models != nil { // a reading that names none leaves the last one standing
+		models := make([]any, 0, len(r.Models))
+		for _, m := range r.Models {
+			var pct, reset any
+			if m.Pct != nil {
+				pct = *m.Pct
+			}
+			if m.Reset != 0 {
+				reset = m.Reset
+			}
+			models = append(models, map[string]any{"name": m.Name, "minutes": m.Minutes, "used_percent": pct, "resets_at": reset,
+				"observed_at": r.At})
+		}
+		snap["model_windows"] = models
+	}
 	// Without collected_at the account fails closed as stale before its figures are read.
 	snap["collected_at"] = r.At
 	snap["rl_source"] = "api"

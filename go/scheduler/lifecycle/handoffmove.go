@@ -78,7 +78,7 @@ type Windows struct {
 type MoveEnv struct {
 	// Reading is which account the agent's usage is landing on and how that is known ("recorded", "reported" or "assumed").
 	Reading func(q db.Q, agent string) (account, source string, ok bool)
-	Windows func(acct string) Windows
+	Windows func(acct, agent string) Windows
 	// ColdStartPct is the median share of the short window a fresh session's first turn has cost lately, nil when too few were measured.
 	ColdStartPct func(q db.Q) *float64
 	// AtLimit is when the agent's last turn ended on a usage limit, ok false when it did not.
@@ -167,7 +167,7 @@ func (v *Mover) plan(agent, kind string, starting bool) (dest, why string, rooml
 		return "", "no account is recorded for it", false
 	}
 	now := m.now()
-	w := v.E.Windows(here)
+	w := v.E.Windows(here, agent)
 	reset := w.ShortReset
 	if kind == "usage_7d" {
 		reset = w.LongReset
@@ -206,7 +206,7 @@ func (v *Mover) moveExclude(agent, here string) map[string]string {
 	m := v.M
 	exclude := map[string]string{here: "the account it is at the wall on"}
 	if left := lastLeft(m.Q, agent); left != "" && left != here {
-		if r := v.E.Windows(left).ShortReset; r > m.now() {
+		if r := v.E.Windows(left, agent).ShortReset; r > m.now() {
 			exclude[left] = "the account it just left, until it resets"
 		}
 	}
@@ -722,7 +722,7 @@ func (v *Mover) park(agent string, t HandoffTrigger, hid string, ok, cleared, re
 	case shortRetry:
 		wake = now + states.AssumedAccountRecheckS
 	case usageTrigger(t.Kind) || t.Kind == states.ByHandMark:
-		w := v.E.Windows(acct)
+		w := v.E.Windows(acct, agent)
 		wake = v.E.WakeAfter(t.Kind, w.ShortReset, w.LongReset, now)
 	default:
 		// Not a wall: the context is handled by the close, but the wake is still what hands the agent its record back.
@@ -781,7 +781,7 @@ func (v *Mover) ResumeHandoff(row db.HandoffRow) (err error) {
 	case shortRetry:
 		wake = now + states.AssumedAccountRecheckS
 	case usageTrigger(kind) || kind == states.ByHandMark:
-		w := v.E.Windows(acct)
+		w := v.E.Windows(acct, agent)
 		wake = v.E.WakeAfter(kind, w.ShortReset, w.LongReset, now)
 	default:
 		wake = now

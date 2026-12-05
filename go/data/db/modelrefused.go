@@ -6,7 +6,8 @@ import (
 )
 
 // refusedPrefix keys an account that refused a model for want of usage credits: model_refused:<model>/<account>, valued with when.
-// It stands until a turn of that model succeeds on the account or a person wakes the account.
+// It stands until a turn of that model succeeds on the account, a person wakes the account, or the account's own weekly window for
+// the model's family rolls over after it.
 const refusedPrefix = "model_refused:"
 
 func refusedKey(model, acct string) string { return refusedPrefix + model + "/" + acct }
@@ -54,6 +55,29 @@ func HasRefusals(q Q, acct string) (bool, error) {
 		}
 	}
 	return false, err
+}
+
+// RefusalsOn is the models acct refused and when each was kept.
+func RefusalsOn(q Q, acct string) (map[string]int64, error) {
+	names, err := MetaNames(q, refusedPrefix)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, n := range names {
+		model, ok := strings.CutSuffix(strings.TrimPrefix(n, refusedPrefix), "/"+acct)
+		if !ok {
+			continue
+		}
+		v, _, err := Meta(q, n)
+		if err != nil {
+			return nil, err
+		}
+		if at, err := strconv.ParseInt(v, 10, 64); err == nil {
+			out[model] = at
+		}
+	}
+	return out, nil
 }
 
 // RefusedBy is the accounts that cannot run model without usage credits.

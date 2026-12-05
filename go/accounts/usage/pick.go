@@ -340,10 +340,10 @@ func wallFact(st *AccountStatus) string {
 // Unfit is why a session should not be started here, when what is known says so ("" otherwise): its wall.
 func Unfit(st *AccountStatus) string { return wallFact(st) }
 
-// FitAdmission is verdict.Admit's Fits tier for one account: not this vendor's, then what is known of its reading. The pick's own
-// tiers are left to Pick.
-func (e *Env) FitAdmission(acct, vendor string) verdict.Admission {
-	return verdict.Admit(verdict.Account{NotFor: e.NotFor(acct, vendor), Assignable: true, Wall: wallFact(e.Read(acct))})
+// FitAdmission is verdict.Admit's Fits tier for one account and agent: not this vendor's, then what is known of its reading as it
+// applies to the agent's model. The pick's own tiers are left to Pick.
+func (e *Env) FitAdmission(acct, agent, vendor string) verdict.Admission {
+	return verdict.Admit(verdict.Account{NotFor: e.NotFor(acct, vendor), Assignable: true, Wall: wallFact(e.ReadAs(acct, agent))})
 }
 
 // AccountVerdict is whether a session may start on this account and the sentence for it. ranked is Pick's reasons for this account's
@@ -473,7 +473,8 @@ type PickOpts struct {
 func (e *Env) Pick(q db.Q, o PickOpts) (string, []Reason, error) {
 	read := o.ReadStatus
 	if read == nil {
-		read = e.Read
+		model := e.modelOf(o.Agent)
+		read = func(acct string) *AccountStatus { return e.Read(acct).ForModel(model) }
 	}
 	names := o.Candidates
 	if names == nil {
@@ -718,7 +719,7 @@ func startFill(st *AccountStatus, active int) *int {
 // StartFit is Pick's test of one account for agent's start: why it is not a first choice (startUnfit), "" when it is, and its room
 // under its nearer wall. A move ranks by it as a new start does, so the tick does not move the agent off again at once.
 func (e *Env) StartFit(acct, agent string, ld *Load) (string, int) {
-	st := e.Read(acct)
+	st := e.ReadAs(acct, agent)
 	active := 0
 	if ld != nil {
 		active = ld.Active
