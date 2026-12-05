@@ -110,7 +110,7 @@ func TestTheReconcilerReleasesAStalledAgentOnceAStopLiftsTheStall(t *testing.T) 
 	if _, err := d.Exec("UPDATE agent_state SET account = 'acct' WHERE agent = 'a'"); err != nil {
 		t.Fatal(err)
 	}
-	lift := liftLogin(accounts)
+	lift := liftLogin(accounts, func(db.Q, string, string) bool { return false })
 	var actions []string
 	row, _ := db.GetAgentState(d, "a")
 	if lift(d, "a", row, &actions); len(actions) != 0 {
@@ -122,5 +122,53 @@ func TestTheReconcilerReleasesAStalledAgentOnceAStopLiftsTheStall(t *testing.T) 
 	}
 	if row, _ = db.GetAgentState(d, "a"); row.State != states.Idle {
 		t.Fatalf("%+v", row)
+	}
+}
+
+// An agent held because its account cannot run its model stays held until a turn of the model ends well there or another account has
+// room for it.
+func TestAnAgentHeldOnAModelItsAccountRefusesIsLiftedOnlyWhenItCanGoOn(t *testing.T) {
+	t.Setenv("HANDLINE_TEST_ROOT", t.TempDir())
+	t.Setenv("HANDLINE_AGENT", "")
+	d, accounts, _ := stallWorld(t)
+	model := "m1"
+	if _, err := team.NewRoster(accounts.Home).Register("t/a", team.RegisterOpts{Model: &model}); err != nil {
+		t.Fatal(err)
+	}
+	hold := func() *db.AgentState {
+		t.Helper()
+		if err := db.SetStalled(d, "a", string(verdict.StuckLogin), "cannot run m1 without usage credits on acct", nil); err != nil {
+			t.Fatal(err)
+		}
+		row, _ := db.GetAgentState(d, "a")
+		return row
+	}
+	row := hold()
+	d.Exec("UPDATE agent_state SET account = 'acct' WHERE agent = 'a'")
+	if err := team.RefuseModelOf(d, accounts.Home, "a", "acct", 100); err != nil {
+		t.Fatal(err)
+	}
+	if got := loginPorts(accounts, nil, nil).Refused(d, "a", "acct"); got != "cannot run m1 without usage credits" {
+		t.Fatalf("%q", got)
+	}
+	room := false
+	lift := liftLogin(accounts, func(db.Q, string, string) bool { return room })
+	var actions []string
+	if lift(d, "a", row, &actions); len(actions) != 0 {
+		t.Fatalf("lifted while refused with nowhere to go: %v", actions)
+	}
+	room = true
+	if lift(d, "a", row, &actions); len(actions) != 1 {
+		t.Fatalf("another account has room: %v", actions)
+	}
+	row, room, actions = hold(), false, nil
+	if err := team.ModelWorked(d, accounts.Home, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.RefusedBy(d, model); got["acct"] {
+		t.Fatalf("a turn that ended well kept it: %v", got)
+	}
+	if lift(d, "a", row, &actions); len(actions) != 1 {
+		t.Fatalf("%v", actions)
 	}
 }

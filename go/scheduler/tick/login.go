@@ -37,10 +37,13 @@ type Login struct {
 	Ended func(acct string) string
 	// Paused is why the founder paused the account, "" while it is not: its agents leave it as they leave an ended one.
 	Paused func(acct string) string
+	// Refused is why acct cannot run agent's model ("cannot run <model> without usage credits"), "" when it can: the agent leaves it
+	// as it leaves a stalled one, for an account that can.
+	Refused func(q db.Q, agent, acct string) string
 }
 
-// loginExpired moves an agent with a live session off a stalled, ended or paused account, level-triggered on the account's stall or
-// end. True when the agent was dealt with and the tick has nothing more to do for it.
+// loginExpired moves an agent with a live session off a stalled, ended or paused account, or one that cannot run its model,
+// level-triggered on the account's stall or end. True when the agent was dealt with and the tick has nothing more to do for it.
 func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actions *[]string) bool {
 	l := t.Login
 	if l.Stalled == nil || acct == "" || row == nil || closedAt(row) || !t.Host.SessionAlive(agent) ||
@@ -55,7 +58,11 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 	if !stalled && ended == "" && l.Paused != nil {
 		paused = l.Paused(acct)
 	}
-	if !stalled && ended == "" && paused == "" {
+	refused := ""
+	if !stalled && ended == "" && paused == "" && l.Refused != nil && row.State != states.Running { // a running turn says it can
+		refused = l.Refused(t.Q, agent, acct)
+	}
+	if !stalled && ended == "" && paused == "" && refused == "" {
 		var details string
 		var at int64
 		var failed bool
@@ -85,6 +92,9 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 	if paused != "" {
 		word, why, kind = "paused", paused, "paused"
 	}
+	if refused != "" {
+		word, why, kind = refused, "the API refused its turn for want of usage credits", "credits"
+	}
 	dest, noMove := t.Handoff.MovePlan(t.Q, agent, kind)
 	if dest == "" && paused != "" {
 		t.noRoom(acct, "paused", noMove)
@@ -99,8 +109,13 @@ func (t *Tick) loginExpired(agent string, row *db.AgentState, acct string, actio
 		// Nothing is waiting out a window here, so a retry loop would only fail again: the agent is shown as stopped, and the
 		// reconciler's lift releases it once the account's stall ends.
 		detail := fmt.Sprintf("%s on %s and %s (%s) - log %s in, or wake it, in the app's Accounts page", word, acct, loginStallWords, noMove, acct)
+		if refused != "" {
+			detail = fmt.Sprintf("%s on %s and %s (%s)", word, acct, loginStallWords, noMove)
+		}
 		check(db.SetStalled(t.Q, agent, string(verdict.StuckLogin), cut(detail, 300), nil))
-		t.noRoom(acct, "login", noMove)
+		if refused == "" {
+			t.noRoom(acct, "login", noMove)
+		}
 		*actions = append(*actions, fmt.Sprintf("%s: STALLED, %s on %s", agent, word, acct))
 		t.logf("  %s: %s", agent, detail)
 		return true

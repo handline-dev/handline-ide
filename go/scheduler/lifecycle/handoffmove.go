@@ -20,20 +20,29 @@ const (
 	LoginTrigger  = "login"
 	EndedTrigger  = "ended"
 	PausedTrigger = "paused"
-	ClearWaitS    = 300
+	// CreditsTrigger is an account that refused the agent's model for want of usage credits.
+	CreditsTrigger = "credits"
+	ClearWaitS     = 300
 )
 
 // MovableTrigger is whether a trigger of this kind may be answered by a move to another account: a usage wall, a person's order,
 // a login that expired, a subscription that ended or a pause.
 func MovableTrigger(kind string) bool {
 	return kind == "usage" || kind == "usage_7d" || kind == states.EarlyUsageTrigger || kind == "forced" || kind == LoginTrigger ||
-		kind == EndedTrigger || kind == PausedTrigger
+		kind == EndedTrigger || kind == PausedTrigger || kind == CreditsTrigger
 }
 
 // outTrigger is a move off an account that cannot be used: no stay-or-move weighing and no minimum interval between handoffs.
 func outTrigger(kind string) bool {
-	return kind == LoginTrigger || kind == EndedTrigger || kind == PausedTrigger
+	return kind == LoginTrigger || kind == EndedTrigger || kind == PausedTrigger || kind == CreditsTrigger
 }
+
+// failedTrigger is an account whose turn has already failed: nothing to wait for and no note to ask, since no turn can run there.
+func failedTrigger(kind string) bool { return kind == LoginTrigger || kind == CreditsTrigger }
+
+// keepsConversation is a handoff whose next session resumes the conversation, wherever it starts: one cut off by its account, not by
+// its context.
+func keepsConversation(kind string) bool { return usageTrigger(kind) || kind == CreditsTrigger }
 
 func usageTrigger(kind string) bool { return kind == "usage" || kind == "usage_7d" }
 
@@ -231,7 +240,7 @@ func (v *Mover) closeFor(agent, kind string) (bool, string) {
 	m := v.M
 	here := m.Agents.CurrentAccount(m.Q, agent)
 	st := m.Status.ReadForAgent(agent, here)
-	if !usageTrigger(kind) || st.SessionID == "" || m.carried(agent, st.SessionID) == "" {
+	if !keepsConversation(kind) || st.SessionID == "" || m.carried(agent, st.SessionID) == "" {
 		ok, why := m.endForMove(agent, st)
 		if ok {
 			m.afterFreshClose(agent)
@@ -398,7 +407,7 @@ func (v *Mover) CompactWaits(agent string) (waits bool, err error) {
 // login is over at once. Sooner than that a person or the agent may be mid-turn.
 func (v *Mover) turnOverAtLimit(agent, kind string, now int64) bool {
 	stoppedAt, stopped := v.E.AtLimit(v.M.Q, agent)
-	return kind == LoginTrigger || (stopped && now-stoppedAt >= states.LimitSettleS) ||
+	return failedTrigger(kind) || (stopped && now-stoppedAt >= states.LimitSettleS) ||
 		((usageTrigger(kind) || kind == "forced") && v.E.LimitDialogOpen(agent))
 }
 
@@ -457,7 +466,7 @@ func (v *Mover) performHandoff(agent string, t HandoffTrigger, dest string) (boo
 	}
 	// The agent writes its own part of the record first, one turn while its cache is warm. A person's order is not held for it, and a
 	// session at the wall cannot take a turn.
-	if t.Kind != "forced" && t.Kind != LoginTrigger && !settled && v.E.NoteHold(m.Q, agent, noteKind, now) {
+	if t.Kind != "forced" && !failedTrigger(t.Kind) && !settled && v.E.NoteHold(m.Q, agent, noteKind, now) {
 		v.log("  %s: %s fired - waiting for its handoff note", agent, t.Kind)
 		check(db.MarkNoteWait(m.Q, agent, t.Kind, now))
 		v.deferredSaving(agent, t.Kind, dest, "its handoff note")

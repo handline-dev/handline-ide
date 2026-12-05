@@ -121,9 +121,29 @@ func slimTasks(list []any) []any {
 	return out
 }
 
+// creditsRequired is a StopFailure the API refused because the account has no usage credits for the model: Claude Code reports it as
+// rate_limit, but no window's reset lifts it. Read from the error body's error_code field.
+func creditsRequired(raw map[string]any) bool {
+	d, _ := raw["error_details"].(string)
+	if raw["error"] != "rate_limit" || d == "" {
+		return false
+	}
+	var body struct {
+		Error struct {
+			Details struct {
+				ErrorCode string `json:"error_code"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	if i := strings.IndexByte(d, '{'); i >= 0 && json.Unmarshal([]byte(d[i:]), &body) == nil {
+		return body.Error.Details.ErrorCode == verdict.CreditsRequired
+	}
+	return strings.Contains(strings.ReplaceAll(d, " ", ""), `"error_code":"`+verdict.CreditsRequired+`"`) // a body cut short
+}
+
 // limitReason is the usage limit a StopFailure ended on, read from its error field only, never from text.
 func limitReason(raw map[string]any) (string, bool) {
-	if raw["error"] != "rate_limit" {
+	if raw["error"] != "rate_limit" || creditsRequired(raw) {
 		return "", false
 	}
 	text := "rate_limit"
@@ -203,6 +223,9 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 	if event == "StopFailure" {
 		if text, ok := limitReason(raw); ok {
 			payload["limit"], payload["limit_source"] = text, "payload.error"
+		}
+		if creditsRequired(raw) {
+			payload["error_code"] = verdict.CreditsRequired
 		}
 	}
 	if event == "PermissionRequest" {
@@ -349,7 +372,9 @@ func markActivity(tx *sql.Tx, agent, event string, payload map[string]any) error
 			return setState(tx, agent, rowstate.Idle, "at its usage limit: "+cut(fmt.Sprint(payload["limit"]), 80))
 		}
 		detail := "its turn ended on an error"
-		if e, ok := payload["error"].(string); ok && e != "" {
+		if payload["error_code"] == verdict.CreditsRequired {
+			detail += ": its account has no usage credits for its model"
+		} else if e, ok := payload["error"].(string); ok && e != "" {
 			detail += ": " + cut(e, 80)
 		}
 		return setState(tx, agent, rowstate.Idle, detail)

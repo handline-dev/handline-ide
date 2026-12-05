@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/reads"
@@ -346,6 +347,20 @@ func TestAccountWakeEndsTheStallAndSaysTheFailuresBeforeItAreOld(t *testing.T) {
 	r.e.DB.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'account_woken' AND account = 'main'").Scan(&n)
 	if accounts.Stalled("main") != nil || n != 1 {
 		t.Fatalf("still stalled, or %d account_woken events", n)
+	}
+}
+
+func TestAccountWakeForgetsTheModelsItRefused(t *testing.T) {
+	r := newRig(t)
+	os.MkdirAll(filepath.Join(teamtest.AccountDir(t, r.home, "main"), ".claude"), 0o755)
+	if err := db.RefuseModel(r.e.DB, "main", "m1", 1); err != nil {
+		t.Fatal(err)
+	}
+	if res := r.result(r.one("account.wake", `{"account":"main","request_id":"u1"}`)); res["said"] != "main: STALLED -> usable" {
+		t.Fatalf("%v", res)
+	}
+	if got, _ := db.RefusedBy(r.e.DB, "m1"); got["main"] {
+		t.Fatalf("still refused: %v", got)
 	}
 }
 

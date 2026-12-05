@@ -42,6 +42,7 @@ func TestEachMoveSaysWhyWithItsNumbers(t *testing.T) {
 		{states.EarlyUsageTrigger, "spent", "spent's weekly limit was at 98%, so it moved before running out (resets 11-24 09:30)."},
 		{LoginTrigger, "delta", "delta's login expired."},
 		{PausedTrigger, "delta", "delta was paused."},
+		{CreditsTrigger, "delta", "delta cannot run its model without usage credits."},
 		{"usage", "unread", "unread's 5-hour limit was reached."},
 	} {
 		if got := m.moveReason(c.trigger, c.from); got != c.want {

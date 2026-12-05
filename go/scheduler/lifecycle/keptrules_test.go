@@ -211,3 +211,39 @@ func TestRoomBesideAnAgentCountsTheAgent(t *testing.T) {
 		t.Fatal("room with no account to start on")
 	}
 }
+
+// An account that refused the agent's model for want of usage credits is no place for it: every pick leaves it out, with that reason.
+func TestAnAccountThatCannotRunTheAgentsModelIsLeftOutOfEveryPick(t *testing.T) {
+	r, keys, _ := keptRig(t)
+	shop, lab := keys["shop"], keys["lab"]
+	teamtest.Set(t, r.l.Home, "shop", "model", "m1")
+	teamtest.Set(t, r.l.Home, "lab", "model", "m2")
+	if err := db.RefuseModel(r.l.Q, "a", "m1", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.l.FindRoom(shop); got != "b" {
+		t.Fatalf("the refusing account was picked: %q", got)
+	}
+	if got := r.l.FindRoom(lab); got != "a" {
+		t.Fatalf("another model keeps it: %q", got)
+	}
+	if got, _ := r.l.RoomElsewhere(r.l.Q, shop, map[string]string{"b": ""}, false); got != "c" {
+		t.Fatalf("a move: %q", got)
+	}
+	r.l.Ports.CurrentAccount = func(db.Q, string) string { return "a" }
+	if got := r.l.ChooseAccount(shop, true, ""); got != "b" {
+		t.Fatalf("a resume on it starts on one that can: %q", got)
+	}
+	row := &db.AgentState{Agent: shop, ClosedAt: sql.NullInt64{Int64: 5, Valid: true}}
+	if got := r.l.RoomPastFit(r.l.Q, shop, row, "a"); got != "cannot run m1 without usage credits" {
+		t.Fatalf("a person's switch: %q", got)
+	}
+	for _, a := range []string{"b", "c"} {
+		if err := db.RefuseModel(r.l.Q, a, "m1", 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := r.l.FindRoom(shop); got != "" {
+		t.Fatalf("none can: %q", got)
+	}
+}

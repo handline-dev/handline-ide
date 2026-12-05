@@ -234,13 +234,14 @@ func (l *Launcher) StartsOn(agent, node string) bool {
 
 func (l *Launcher) mayStartOn(m machine, agent string) []string {
 	allowed, _ := l.accountsRule(agent)
+	refused, _ := l.modelRefused(agent)
 	var out []string
 	for _, a := range paths.ListAccounts(l.Home) {
 		loggedIn := m.dirs[a] != ""
 		if m.node == "" {
 			loggedIn = l.Ports.Accounts.MayStart(a)
 		}
-		if loggedIn && (allowed == nil || slices.Contains(allowed, a)) {
+		if loggedIn && (allowed == nil || slices.Contains(allowed, a)) && !refused[a] {
 			out = append(out, a)
 		}
 	}
@@ -256,10 +257,22 @@ func (l *Launcher) accountsRule(agent string) ([]string, *team.KeptRule) {
 	return r.Value.([]string), r
 }
 
-// leftOut is how agent's workspace's accounts rule leaves acct out, "" when it does not or acct is "".
+// modelRefused is the accounts that cannot run agent's model without usage credits, and the words for it. One that cannot be read is none.
+func (l *Launcher) modelRefused(agent string) (map[string]bool, string) {
+	accts, why, err := team.RefusedAccounts(l.Q, l.Roster, agent)
+	if err != nil {
+		l.warn("model refusals: not read for %s: %v", agent, err)
+	}
+	return accts, why
+}
+
+// leftOut is how agent's workspace's accounts rule leaves acct out, or that acct cannot run its model; "" when neither or acct is "".
 func (l *Launcher) leftOut(agent, acct string) string {
 	if acct == "" {
 		return ""
+	}
+	if refused, why := l.modelRefused(agent); refused[acct] {
+		return why
 	}
 	allowed, rule := l.accountsRule(agent)
 	if allowed == nil || slices.Contains(allowed, acct) {
