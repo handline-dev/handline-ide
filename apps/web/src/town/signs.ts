@@ -66,17 +66,24 @@ export function cut({ name, room, font, measure = rough }: { name: string; room:
 /** Every sign at `scale`. Zoomed out, a plate and its badges together sit over the middle of the building. */
 export function platesOf(posts: Post[], scale: number, measure: Measure = rough): Plate[] {
   if (scale >= 1)
-    return posts.map(({ key, box, name }) => ({
-      ...box,
-      key,
-      drawn: true,
-      name,
-      sub: null,
-      font: DRAWN,
-      subFont: DRAWN,
-      line: box.y + box.h / 2,
-      marks: { x: box.x + box.w + 3, y: box.y + box.h / 2, scale: 1 },
-    }));
+    // A name wider than its drawn sign gets a plate as wide as it, so its badges start past its last letter.
+    return posts.map(({ key, box, name }) => {
+      const w = Math.max(box.w, measure(name) * DRAWN + 2 * DRAWN * 0.55);
+      const x = box.x + (box.w - w) / 2;
+      return {
+        ...box,
+        x,
+        w,
+        key,
+        drawn: true,
+        name,
+        sub: null,
+        font: DRAWN,
+        subFont: DRAWN,
+        line: box.y + box.h / 2,
+        marks: { x: x + w + 3, y: box.y + box.h / 2, scale: 1 },
+      };
+    });
   const font = signFont(scale);
   const subFont = font * 0.85;
   const [pad, row, gap, k] = [font * 0.55, font * 1.5, 2 / scale, badgeScale(scale)];

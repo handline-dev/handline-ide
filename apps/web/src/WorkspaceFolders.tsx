@@ -8,8 +8,16 @@ import { Input } from '#src/ui/Field.tsx';
 import { shell } from '#src/shell.ts';
 
 /** The last row of a folder list: Add folder, by the system's folder chooser (a typed path in a browser). `onAdded` hears the path once
- * the workspace has it. A row, not a form, so it can sit inside another form. */
-export function AddFolder({ wsKey, onAdded }: { wsKey: string; onAdded?: (path: string) => void }) {
+ * the workspace has it. A row, not a form, so it can sit inside another form; `row` is its button's size and look in its list. */
+export function AddFolder({
+  wsKey,
+  onAdded,
+  row = 'h-9 px-3 hover:bg-hover focus-visible:bg-hover',
+}: {
+  wsKey: string;
+  onAdded?: (path: string) => void;
+  row?: string;
+}) {
   const set = useWrite('workspace.set');
   const [typing, setTyping] = useState<string | null>(null);
   const send = (path: string) =>
@@ -43,7 +51,7 @@ export function AddFolder({ wsKey, onAdded }: { wsKey: string; onAdded?: (path: 
           type="button"
           onClick={() => void add()}
           disabled={set.isPending}
-          className="flex h-9 items-center gap-2 px-3 text-left text-sm text-muted outline-none hover:bg-hover hover:text-fg focus-visible:bg-hover"
+          className={`flex items-center gap-2 text-left text-sm text-muted outline-none hover:text-fg ${row}`}
         >
           <FolderPlus size={14} className="shrink-0" />
           {set.isPending ? 'Adding…' : 'Add folder'}
@@ -91,29 +99,27 @@ export function Folders({ wsKey }: { wsKey: string }) {
     agents.filter((a) => a.workspace === wsKey && (a.folder ?? (isDefault ? path : null)) === path);
   if (!ws) return null;
   return (
-    <div className="flex flex-col gap-3 pb-4 text-sm">
-      <div className="flex flex-col overflow-hidden rounded-md border border-border">
-        {ws.folders.map((d) => {
-          const here = workingIn(d.path, d.default);
-          return (
-            <div key={d.path} title={d.path} className="group flex h-9 items-center gap-2 border-b border-border px-3">
-              <FolderName folder={d} />
-              <span className="min-w-0 flex-1 truncate text-right text-xs text-muted">{here.map((a) => nameOf(a.key)).join(', ')}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${d.name}`}
-                disabled={here.length > 0 || set.isPending}
-                onClick={() => set.mutate({ workspace: ws.key, remove_folder: d.path })}
-                className="grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:invisible"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          );
-        })}
-        <AddFolder wsKey={ws.key} />
-      </div>
-      {!!set.error && <p className="text-danger">{why(set.error)}</p>}
+    <div className="flex flex-col text-sm">
+      {ws.folders.map((d) => {
+        const here = workingIn(d.path, d.default);
+        return (
+          <div key={d.path} title={d.path} className="group flex min-h-11 items-center gap-2 border-b border-border py-1.5">
+            <FolderName folder={d} />
+            <span className="min-w-0 flex-1 truncate text-right text-xs text-muted">{here.map((a) => nameOf(a.key)).join(', ')}</span>
+            <button
+              type="button"
+              aria-label={`Remove ${d.name}`}
+              disabled={here.length > 0 || set.isPending}
+              onClick={() => set.mutate({ workspace: ws.key, remove_folder: d.path })}
+              className="grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 outline-none group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:invisible"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        );
+      })}
+      <AddFolder wsKey={ws.key} row="min-h-11 border-b border-border focus-visible:text-fg" />
+      {!!set.error && <p className="pt-1 text-danger">{why(set.error)}</p>}
     </div>
   );
 }

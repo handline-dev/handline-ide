@@ -25,6 +25,17 @@ export function followOf({
   return [Math.round(ox), Math.round(oy)];
 }
 
+/** How much of the pane an example office's room takes, its grounds going on past the edges. */
+const ROOM_SHARE = 0.9;
+
+/** The scale at which the room (`shape`, its grounds left out) fills the pane to ROOM_SHARE, and the room's middle in picture pixels. */
+export function roomFit(shape: Shape, [pw, ph]: Pair): { scale: number; mid: Pair } {
+  const [top, bottom] = [shape.side(shape.top), shape.side(shape.bottom)];
+  const [left, right] = [Math.min(top[0], bottom[0]), Math.max(top[1], bottom[1])];
+  const scale = ROOM_SHARE * Math.min(pw / (right - left), ph / (shape.bottom - shape.top));
+  return { scale, mid: [(left + right) / 2, (shape.top + shape.bottom) / 2] };
+}
+
 /** `shape` as the picture leans by `d` (`Lean`): each row moved across by as much. */
 export const leaned = (shape: Shape, side: Pair, d: number): Shape => ({
   ...shape,

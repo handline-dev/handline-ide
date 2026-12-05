@@ -306,13 +306,13 @@ const stopAt = ({ key, x, z, half, row }: { key: string; x: number; z: number; h
   return { key, at, in: at, out: at, x0: x - half, x1: x + half, front: z, row };
 };
 
-/** On the HQ's pavement, its front at z = `front`, from x0 to x1: the help post and the mailbox left of its door; and the notice board
- *  on the town hall's, past the HQ's right end. */
+/** On the HQ's pavement, its front at z = `front`, from x0 to x1: the help post left of its door and the mailbox right of it, so their
+ *  signs and the mailbox's count stand clear of each other; and the notice board on the town hall's, past the HQ's right end. */
 function hqPavement({ put, span: [x0, x1], front, live }: { put: Put; span: [number, number]; front: number; live: Live }): Door[] {
   const mid = (x0 + x1) / 2;
   const z = front + 0.85;
   // The board stands before the town hall's right end, clear of its door.
-  const [help, mail, board] = [mid - 1.7, mid - 0.95, x1 + 3.5];
+  const [help, mail, board] = [mid - 1.2, mid + 1.1, x1 + 3.5];
   helpPost({ put, key: HELP, at: [help, z], y: CURB });
   mailbox({ put, key: MAIL, at: [mail, z], y: CURB, flag: live.mail });
   noticeBoard({ put, key: BOARD, at: [board, z], y: CURB });

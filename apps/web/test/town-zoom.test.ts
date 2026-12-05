@@ -186,6 +186,14 @@ describe('the signs at a scale', () => {
     expect(p.marks).toEqual({ x: 73, y: 204.5, scale: 1 });
   });
 
+  it('widen a drawn sign its name overflows in the close-up, about its middle, its badges past the name', () => {
+    const [p] = platesOf([post({ i: 0, name: 'a much longer name', sub: '', marks: ['2'] })], 1);
+    const text = 'a much longer name'.length * 0.6 * p.font;
+    expect(p.w).toBeGreaterThan(text);
+    expect(p.x + p.w / 2).toBeCloseTo(50);
+    expect(p.marks.x).toBeCloseTo(p.x + p.w + 3);
+  });
+
   it('show the line under the name where there is room for it', () => {
     const plates = platesOf([post({ i: 0, name: 'alpha', sub: 'Lights off' }), post({ i: 2, name: 'gamma', sub: 'Lights off' })], 0.8);
     expect(plates.map((p) => p.sub)).toEqual(['Lights off', 'Lights off']);

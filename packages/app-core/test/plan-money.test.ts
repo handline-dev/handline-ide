@@ -25,9 +25,9 @@ test('the top line names usage credits only when some were spent', () => {
 
 test("an account's usage-credit line: on with spend, on at $0, no limit, off", () => {
   const on = { on: true, cap: 50, spent: 12.4, currency: 'USD' };
-  assert.deepEqual(creditsLine(on), { text: 'Usage credits · $12.40 spent this month · limit $50.00', spent: true });
-  assert.deepEqual(creditsLine({ ...on, spent: 0 }), { text: 'Usage credits · $0.00 spent this month · limit $50.00', spent: false });
-  assert.equal(creditsLine({ ...on, cap: null })?.text, 'Usage credits · $12.40 spent this month · no limit');
+  assert.deepEqual(creditsLine(on), { text: 'Usage credits $12.40 of $50.00 this month', spent: true });
+  assert.deepEqual(creditsLine({ ...on, spent: 0 }), { text: 'Usage credits $0.00 of $50.00 this month', spent: false });
+  assert.equal(creditsLine({ ...on, cap: null })?.text, 'Usage credits $12.40 this month, no limit');
   assert.equal(creditsLine({ ...on, on: false }), null);
   assert.equal(creditsLine(null), null);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followOf, leaned } from '#src/town/pan.ts';
+import { followOf, leaned, roomFit } from '#src/town/pan.ts';
 import type { Shape } from '#src/town/zoom.ts';
 import { zoomBy } from '#src/town/officeView.tsx';
 
@@ -11,6 +11,17 @@ describe('followOf', () => {
     expect(followOf({ spot: [300, 200], size: [600, 400], pane: [200, 100], scale: 2 })).toEqual([-500, -350]);
     expect(followOf({ spot: [10, 10], size: [100, 50], pane: [200, 100], scale: 1 })).toEqual([90, 40]);
     expect(followOf({ spot: null, size: [600, 400], pane: [200, 100], scale: 1 })).toEqual([-200, -150]);
+  });
+});
+
+describe('roomFit', () => {
+  it("fits the room's widest row and its height to most of the pane, the grounds left out, and names its middle", () => {
+    // A room seen in perspective: 200 wide at its back (y 50), 400 at its front (y 350).
+    const shape: Shape = { top: 50, bottom: 350, side: (y) => (y < 200 ? [200, 400] : [100, 500]) };
+    const wide = roomFit(shape, [1000, 300]);
+    expect(wide.scale).toBeCloseTo(0.9);
+    expect(wide.mid).toEqual([300, 200]);
+    expect(roomFit(shape, [400, 3000]).scale).toBeCloseTo(0.9);
   });
 });
 

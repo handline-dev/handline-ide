@@ -43,8 +43,8 @@ export function ProjectsTab() {
     <SettingsPage keep="settings-projects" title="Folders">
       <Block title="Your folders" note={open.length ? undefined : 'None yet.'}>
         {open.map((r) => (
-          <div key={r.path} data-repo={r.path} className="flex flex-col gap-2">
-            <div className="flex items-center gap-3 text-sm">
+          <div key={r.path} data-repo={r.path} className="flex flex-col gap-2 border-b border-border py-1.5">
+            <div className="flex min-h-8 items-center gap-3 text-sm">
               <FolderGit2 size={14} className="shrink-0 text-muted" />
               <span className="font-medium text-fg">{r.name}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-muted">{r.path}</span>
@@ -72,7 +72,7 @@ export function ProjectsTab() {
       {found.length > 0 && !noGit && (
         <Block title="Found on this Mac">
           {found.map((f) => (
-            <div key={f.path} data-found={f.path} className="flex items-center gap-3 text-sm">
+            <div key={f.path} data-found={f.path} className="flex min-h-11 items-center gap-3 border-b border-border py-1.5 text-sm">
               <FolderGit2 size={14} className="shrink-0 text-muted" />
               <span className="font-medium text-fg">{f.name}</span>
               <span className="min-w-0 flex-1 truncate text-xs text-muted">{f.path}</span>
