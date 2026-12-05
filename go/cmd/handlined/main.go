@@ -39,7 +39,6 @@ import (
 	"github.com/handline/handline/go/kit/version"
 	"github.com/handline/handline/go/protocol/sessiontoken"
 	"github.com/handline/handline/go/scheduler/procload"
-	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
@@ -109,11 +108,12 @@ func fromParts(cfg *daemon.Config, parts *compose.Parts, ccfg *compose.Config) {
 	cfg.Held = parts.HeldPorts
 }
 
-// shareLoad has the daemon and the agent views read one process tracker: the daemon serves its load, the views carry its servers. The
+// shareLoad has the daemon and the agent views read one process tracker: the daemon serves its load, the views carry its servers, and
+// the load gate and the memory cap read its machine and each agent's memory. The
 // daemon's web tabs are the tick's too, whose held retire lets go of a tab.
 func shareLoad(cfg *daemon.Config, ccfg *compose.Config) {
 	cfg.Load = &procload.Tracker{Home: ccfg.Home, Log: func(s string) { log.Print(s) }}
-	ccfg.Servers = cfg.Load.ServersOf
+	ccfg.Servers, ccfg.Machine, ccfg.AgentsMemory = cfg.Load.ServersOf, cfg.Load.LatestMachine, cfg.Load.AgentsMemory
 	cfg.Screens = &screenpipe.Hub{}
 	ccfg.Screens = cfg.Screens.Sources
 	cfg.WebTabs = webtab.New()
@@ -208,8 +208,6 @@ func main() {
 		if tracker != nil {
 			ccfg.Turns = tracker
 		}
-		cfg.Resources = &sysres.Sampler{Home: homeDir, Log: func(s string) { log.Print(s) }}
-		ccfg.Machine, ccfg.AgentsMemory = cfg.Resources.LatestMachine, cfg.Resources.AgentsMemory
 		shareLoad(&cfg, &ccfg)
 		parts := compose.New(ccfg)
 		fromParts(&cfg, parts, &ccfg)

@@ -101,10 +101,8 @@ func (r *Runner) Beat() map[string]any {
 	r.mu.Lock()
 	b.BuildRefused = r.refusedBuild[r.cfg.Master.Version]
 	sessions := make(map[string]session, len(r.sessions))
-	panes := make(map[string]int, len(r.sessions))
 	for a, s := range r.sessions {
 		sessions[a] = s
-		panes[a] = s.Pid
 	}
 	check := r.check
 	r.mu.Unlock()
@@ -114,9 +112,8 @@ func (r *Runner) Beat() map[string]any {
 			b.Has.Programs = append(b.Has.Programs, prog)
 		}
 	}
-	sampler := &sysres.Sampler{Home: r.cfg.Home, Panes: func() map[string]int { return panes }}
-	if sampler.Sample(0) == nil {
-		_, rss := sampler.AgentsMemory()
+	if r.procs.Sample(time.Now().Unix()) == nil {
+		_, rss := r.procs.AgentsMemory()
 		for _, n := range rss {
 			b.Load.AgentsRSS += n
 		}
@@ -423,4 +420,15 @@ func toParams(v any) map[string]any {
 	var p map[string]any
 	json.Unmarshal(b, &p)
 	return p
+}
+
+// panes is each session's pane process here, the root of its agent's processes.
+func (r *Runner) panes() map[string]int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	panes := make(map[string]int, len(r.sessions))
+	for a, s := range r.sessions {
+		panes[a] = s.Pid
+	}
+	return panes
 }

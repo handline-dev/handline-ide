@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
+	"github.com/handline/handline/go/scheduler/procload"
 	"maps"
 	"net"
 	"os"
@@ -101,6 +102,7 @@ type Runner struct {
 	beatNow  chan struct{} // the link came up: a heartbeat goes at once
 	check    []string      // the programs the master asks whether this machine has
 	hasKept  hasKept
+	procs    *procload.Tracker // every process here and whose it is, sampled at each heartbeat for the agents' memory
 
 	mu       sync.Mutex
 	link     *rpc.Link                             // nil while the master is not reached
@@ -187,6 +189,7 @@ func Start(cfg Config) (*Runner, error) {
 		pushers: map[string]*pusher{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
 		refusedBuild: map[string]string{}, again: make(chan struct{})}
+	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Listen: func() ([]procload.Listener, error) { return nil, nil }} // memory only: no lsof
 	control := termchan.NewControlLink(cfg.Control, true)
 	r.streams = termchan.NewStreams(func() *termchan.ControlLink { return control })
 	screens := cfg.Screens

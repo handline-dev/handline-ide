@@ -58,7 +58,13 @@ func TestTheProcessesNoAgentOwnsAreHandlinesOrTheRest(t *testing.T) {
 	}
 	tr := tracker(&rows, map[int]string{200: "bob"}, map[string]int{"alice": 100})
 	tr.Self, tr.App = 60, app
-	if err := tr.Sample(101); err != nil { // every process is 100s old: its CPU time is its percent
+	if err := tr.Sample(101); err != nil {
+		t.Fatal(err)
+	}
+	for i := range rows { // its CPU seconds become its percent over the next 5s
+		rows[i].CPUSecs += rows[i].CPUSecs / 20
+	}
+	if err := tr.Sample(106); err != nil {
 		t.Fatal(err)
 	}
 	v, _ := tr.View()
@@ -87,7 +93,7 @@ func TestTheProcessesNoAgentOwnsAreHandlinesOrTheRest(t *testing.T) {
 	}
 	rows = slices.DeleteFunc(rows, func(r Raw) bool { return r.PID == 100 || r.PID == 101 }) // alice stops: no pane is left
 	tr.App = ""                                                                              // and the daemon is known as the app's child
-	if err := tr.Sample(106); err != nil {
+	if err := tr.Sample(111); err != nil {
 		t.Fatal(err)
 	}
 	v, _ = tr.View()
@@ -134,8 +140,8 @@ func TestCPUIsTheChangeInCPUTimeOverTheTime(t *testing.T) {
 	tr := tracker(&rows, map[int]string{1000: "a"}, nil)
 	tr.Sample(1000)
 	v, _ := tr.View()
-	if got := find(v, 1000).CPU; got < 49.9 || got > 50.1 { // new: 50s over its 100s of life
-		t.Errorf("first sample %v, want 50", got)
+	if got := find(v, 1000).CPU; got != 0 { // the first sample has nothing to compare with
+		t.Errorf("first sample %v, want 0", got)
 	}
 	rows[0].CPUSecs = 55 // 5s of CPU in 5s: one core
 	tr.Sample(1005)

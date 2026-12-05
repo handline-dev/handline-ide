@@ -133,9 +133,8 @@ type Config struct {
 	Watch bool
 	// HealthEvery is how often DaemonStatus.health is looked at for a change to tell; 0 is healthEvery.
 	HealthEvery time.Duration
-	// Resources, when set, is the sampler shared with the load gate, run whether or not Watch is; nil makes one for Watch.
-	Resources *sysres.Sampler
-	// Load, when set, is the process tracker shared with the agent views (its servers); the daemon gives it the database and the panes. Nil makes one for Watch.
+	// Load, when set, is the process tracker shared with the agent views (its servers) and the load gate (its machine), run whether or
+	// not Watch is; the daemon gives it the database and the panes. Nil makes one for Watch.
 	Load *procload.Tracker
 	// Screens, when set, is the screen pipeline shared with the agent views (their open sources); the daemon gives it the sources, the
 	// runners and the telling. Nil makes one.
@@ -197,7 +196,6 @@ type Daemon struct {
 	tchan     *termchan.Env     // the terminal channel and the input hold
 	screens   *screenpipe.Hub   // the agents' screen sources, watched and held
 	webtabs   *webtab.Tabs      // the desktop app's web tabs an agent can drive
-	res       *sysres.Sampler   // what the machine and each agent use; nil when the daemon does not watch
 	placer    *placement.Placer // the machine each session opens on
 	load      *procload.Tracker // every process and whose it is; nil when the daemon does not watch
 	leases    *leases.Manager   // the port leases and the shared runs' turns
@@ -547,12 +545,7 @@ func Start(cfg Config) (*Daemon, error) {
 	if d.logins != nil { // a login's state moving is an account.changed on the accounts topic
 		d.logins.Changed = d.accountChanged
 	}
-	if cfg.Watch || cfg.Resources != nil { // made before the servers that read them; started below
-		d.res = cfg.Resources
-		if d.res == nil {
-			d.res = &sysres.Sampler{Home: cfg.Home, Log: func(s string) { cfg.Log("%s", s) }}
-		}
-		d.res.Panes = d.agentPanes
+	if cfg.Watch || cfg.Load != nil { // made before the servers that read them; started below
 		d.load = cfg.Load
 		if d.load == nil {
 			d.load = &procload.Tracker{Home: cfg.Home, Log: func(s string) { cfg.Log("%s", s) }}
@@ -663,13 +656,8 @@ func Start(cfg Config) (*Daemon, error) {
 			w.Run(d.stop)
 		}()
 	}
-	// The sampler only reads: it runs for the load gate (Resources) even where the watcher does not.
-	if cfg.Watch || cfg.Resources != nil {
-		d.wg.Add(1)
-		go func() {
-			defer d.wg.Done()
-			d.res.Run(d.stop)
-		}()
+	// The tracker only reads: it runs for the load gate (Load) even where the watcher does not.
+	if d.load != nil {
 		d.wg.Add(1)
 		go func() {
 			defer d.wg.Done()
@@ -966,11 +954,8 @@ func (d *Daemon) readsEnv() reads.Env {
 		renv.NodePlacement = func(agent string) (any, error) { return d.placer.Status(agent) }
 		renv.NodeManual = d.placer.Manual
 	}
-	if d.res != nil {
-		renv.Resources = d.res.Latest
-		renv.Machine = d.res.LatestMachine
-	}
 	if d.load != nil {
+		renv.Resources, renv.Machine = d.load.Resources, d.load.LatestMachine
 		renv.Load, renv.LoadSeries = d.load.View, d.load.Series
 	}
 	if d.logins != nil {
@@ -1312,12 +1297,12 @@ func (d *Daemon) room() (placement.Room, error) {
 		Scan(&r.Sessions); err != nil {
 		return r, err
 	}
-	if d.res != nil {
-		_, rss := d.res.AgentsMemory()
+	if d.load != nil {
+		_, rss := d.load.AgentsMemory()
 		for _, n := range rss {
 			r.AgentsRSS += n
 		}
-		if m := d.res.LatestMachine(); m != nil {
+		if m := d.load.LatestMachine(); m != nil {
 			r.RAMFree = m.RAMFree
 		}
 	}

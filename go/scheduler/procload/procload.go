@@ -1,7 +1,7 @@
 // Package procload knows every process on the machine and whose it is: the agent that started it, found by the HANDLINE_AGENT in the
 // process's environment (which survives a child that daemonizes and is reparented to init) or, failing that, by an ancestor that is
 // the agent's terminal pane or already owned. A process no agent owns is Handline's own (the daemon, the app and their descendants) or
-// the rest of the machine's. It samples each process's CPU (the change in CPU time over the time between two samples) and memory, keeps the last Keep of samples in memory, rolls each agent up by the minute into the database for a week, and
+// the rest of the machine's. It samples each process's CPU (the change in its CPU time and its reaped children's between two samples, see cpu) and memory, keeps the last Keep of samples in memory, rolls each agent up by the minute into the database for a week, and
 // serves it as one read. It also reads the listening sockets every ListenEvery seconds and gives each agent the servers it holds. It only reads: no limit is applied from here.
 package procload
 
@@ -65,9 +65,12 @@ type key struct {
 	start int64
 }
 
+// cpuMark is a process's CPU reading at a sample: its own time, plus its reaped children's when rusage read it.
 type cpuMark struct {
-	secs float64
-	at   int64
+	secs   float64
+	at     int64
+	rusage bool
+	ppid   int
 }
 
 type sample struct {
@@ -316,27 +319,9 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		if o.agent != "" {
 			t.sticky[k] = o.agent
 		}
-		cpu := 0.0
-		if prev, ok := t.marks[k]; ok && now > prev.at {
-			cpu = (r.CPUSecs - prev.secs) / float64(now-prev.at) * 100
-		} else if !ok {
-			age := now - r.Start
-			if age < 1 {
-				age = 1
-			}
-			cpu = r.CPUSecs / float64(age) * 100
-		}
-		if cpu < 0 {
-			cpu = 0
-		}
-		t.marks[k] = cpuMark{r.CPUSecs, now}
-		out = append(out, Proc{PID: r.PID, PPID: r.PPID, Agent: o.agent, Via: o.via, Cmd: r.Cmd, Start: r.Start, CPU: cpu, RSS: r.RSS, At: now})
+		out = append(out, Proc{PID: r.PID, PPID: r.PPID, Agent: o.agent, Via: o.via, Cmd: r.Cmd, Start: r.Start, RSS: r.RSS, At: now})
 	}
-	for k := range t.marks {
-		if !live[k] {
-			delete(t.marks, k)
-		}
-	}
+	t.cpu(rows, out, live, now)
 	for k := range t.owners {
 		if !live[k] {
 			delete(t.owners, k)
@@ -353,6 +338,63 @@ func (t *Tracker) attribute(rows []Raw, panes map[string]int, now int64) []Proc 
 		}
 	}
 	return out
+}
+
+// cpu sets each process's CPU since the last sample from its reading, its own CPU time plus its reaped children's: the change of a
+// process seen at both, all of a process begun since, less the last reading of each process gone since from the live ancestor that
+// reaped it, whose reading now holds all of it. A program that began and ended between two samples so counts for whoever ran it. It
+// keeps the readings of the processes in rows and forgets the rest.
+func (t *Tracker) cpu(rows []Raw, out []Proc, live map[key]bool, now int64) {
+	secs := make([]float64, len(rows))
+	at := make(map[int]int, len(rows)) // pid -> its row
+	for i := range rows {
+		r := &rows[i]
+		at[r.PID] = i
+		reading := r.CPUSecs + r.Reaped
+		prev, ok := t.marks[key{r.PID, r.Start}]
+		switch {
+		case ok && prev.rusage == r.Rusage && now > prev.at:
+			secs[i] = reading - prev.secs
+		case !ok && t.samples > 0 && r.Start >= t.at && now > t.at:
+			secs[i] = reading
+		}
+	}
+	gone := map[int]cpuMark{}
+	began := map[int]int64{}
+	for k, m := range t.marks {
+		if !live[k] {
+			gone[k.pid], began[k.pid] = m, k.start
+		}
+	}
+	for pid, m := range gone {
+		up := m.ppid
+		for depth := 0; depth < 64; depth++ {
+			if g, ok := gone[up]; ok && g.ppid != up {
+				up = g.ppid // it ended too: its own reaper holds both
+				continue
+			}
+			break
+		}
+		if i, ok := at[up]; ok && up > 1 && rows[i].Rusage && rows[i].Start <= began[pid] {
+			secs[i] -= m.secs
+		}
+	}
+	for k := range t.marks {
+		if !live[k] {
+			delete(t.marks, k)
+		}
+	}
+	for i := range rows {
+		r := &rows[i]
+		since := now - t.at
+		if prev, ok := t.marks[key{r.PID, r.Start}]; ok {
+			since = now - prev.at
+		}
+		if since > 0 && secs[i] > 0 {
+			out[i].CPU = secs[i] / float64(since) * 100
+		}
+		t.marks[key{r.PID, r.Start}] = cpuMark{secs: r.CPUSecs + r.Reaped, at: now, rusage: r.Rusage, ppid: r.PPID}
+	}
 }
 
 // markOwn marks the processes no agent owns that are Handline's: the daemon, the parent of an agent's pane (the terminal server, which
@@ -597,16 +639,7 @@ func (t *Tracker) View() (View, bool) {
 	for _, g := range group {
 		v.Agents = append(v.Agents, *g)
 	}
-	sort.Slice(v.Agents, func(i, j int) bool {
-		a, b := v.Agents[i], v.Agents[j]
-		if a.CPU != b.CPU {
-			return a.CPU > b.CPU
-		}
-		if a.RSS != b.RSS {
-			return a.RSS > b.RSS
-		}
-		return a.Agent < b.Agent
-	})
+	sortAgents(v.Agents)
 	return v, true
 }
 
