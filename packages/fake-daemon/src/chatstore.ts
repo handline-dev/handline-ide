@@ -42,9 +42,9 @@ export class ChatStore {
 
   protected emit: Emit;
   protected now: () => string;
-  protected sessions: Map<string, { structured?: boolean; state: string }>;
+  protected sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>;
 
-  constructor(emit: Emit, now: () => string, sessions: Map<string, { structured?: boolean; state: string }>) {
+  constructor(emit: Emit, now: () => string, sessions: Map<string, { structured?: boolean; state: string; unprompted?: boolean }>) {
     this.emit = (type, agent, data) => emit(type, agent, type === 'chat.transcript' ? lean(data as TranscriptItem) : data);
     this.now = now;
     this.sessions = sessions;

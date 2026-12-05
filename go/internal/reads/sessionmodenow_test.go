@@ -74,3 +74,52 @@ func TestAgentGetCwdIsItsWorktreeOrTheHomeFolder(t *testing.T) {
 		t.Fatalf("%v %q", err, cwd)
 	}
 }
+
+// agent.get says session_unprompted while the open session began as an empty conversation and took no prompt: the app then changes
+// its model or effort without a confirm. A prompt, or a resumed start, leaves the key out.
+func TestAgentGetSaysAnOpenSessionNeverPrompted(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	addAgent(t, e, "w", "")
+	w := teamtest.Key(t, e.Home, "w")
+	get := func() map[string]any {
+		t.Helper()
+		got, err := e.agentGet(nil, map[string]any{"agent": w})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	event := func(kind, payload string) {
+		t.Helper()
+		if _, err := e.DB.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(1, ?, ?, ?)", w, kind, payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.DB.Exec("INSERT INTO agent_state(agent, state, updated, terminal) VALUES(?, 'idle', 1, 't1')", w); err != nil {
+		t.Fatal(err)
+	}
+	event("launching", "{}")
+	event("SessionStart", `{"session_id": "s1", "source": "startup"}`)
+	if got := get(); got["session_unprompted"] != true {
+		t.Fatalf("fresh start: %v", got["session_unprompted"])
+	}
+	if _, err := e.DB.Exec("UPDATE agent_state SET closed_at = 5 WHERE agent = ?", w); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := get()["session_unprompted"]; has {
+		t.Fatal("told for a closed session")
+	}
+	if _, err := e.DB.Exec("UPDATE agent_state SET closed_at = NULL WHERE agent = ?", w); err != nil {
+		t.Fatal(err)
+	}
+	event("UserPromptSubmit", `{"session_id": "s1"}`)
+	if _, has := get()["session_unprompted"]; has {
+		t.Fatal("told after a prompt")
+	}
+	event("launching", "{}")
+	event("SessionStart", `{"session_id": "s2", "source": "resume"}`)
+	if _, has := get()["session_unprompted"]; has {
+		t.Fatal("told for a resumed start")
+	}
+}

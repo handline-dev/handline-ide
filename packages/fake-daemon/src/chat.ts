@@ -21,6 +21,7 @@ export class FakeChat extends ChatStore {
     const open = this.sessions.get(agent)?.state !== 'parked';
     const delivery = deliveryOf(p);
     const s = this.sessions.get(agent);
+    if (s) s.unprompted = false;
     const receipt = s?.structured
       ? {
           state: this.thread(agent).working.turn_running && delivery === 'queue' ? ('queued' as const) : ('sent' as const),

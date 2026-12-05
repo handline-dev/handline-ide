@@ -124,6 +124,7 @@ export class ScriptCore {
 
   submit(s: Session, actor: Actor) {
     const text = s.buffer;
+    if (text) s.unprompted = false; // an empty Enter sends no prompt
     this.edit(s, () => {
       const line = `> ${text}`;
       if (s.composing) s.lines[s.lines.length - 1] = line;
@@ -261,6 +262,7 @@ export class ScriptCore {
     if (s.open) throw refused({ gate: 'state', reason: 'the session is already open' });
     if (wake && !s.sessionId) throw refused({ gate: 'state', reason: 'there is no closed session to resume' });
     s.open = true;
+    s.unprompted = !s.sessionId;
     s.hasTerminal = !s.structured;
     s.sessionId ??= `s-${s.fx.name}-${++s.counter}`;
     // A seeded status (off, stopped) was the closed session's: the new one's comes from its state.
