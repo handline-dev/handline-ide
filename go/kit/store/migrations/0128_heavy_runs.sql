@@ -1,3 +1,4 @@
+-- additive
 -- heavy_runs: each heavy command an agent (its key) ran in the last 7 days (session.HeavyShape), by its shape only, never its text;
 -- ended is when it ended, seconds how long it ran, job a background shell's id (kept once), NULL for a call timed by its hooks.
 CREATE TABLE heavy_runs (

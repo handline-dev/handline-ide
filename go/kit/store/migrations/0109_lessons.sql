@@ -1,3 +1,4 @@
+-- additive
 -- lessons: what each agent learned (from a Redo), carried in its launch prompt. A row is never deleted: a removal or a merge marks it,
 -- with who and when, and a merged row names the lesson it went into.
 CREATE TABLE lessons (

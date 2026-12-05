@@ -200,17 +200,16 @@ func TestLearnedEnoughIsTenInARow(t *testing.T) {
 // level among them is the one that counts.
 func TestTheKindOfWorkIsReadFromTheChangedFiles(t *testing.T) {
 	for p, want := range map[string]string{
-		"contract/spec/agents.json":             WorkContract,
-		"go/kit/store/migrations/0117_x.sql":    WorkContract,
-		"go/kit/store/migrations/manifest.json": WorkContract,
-		"tools/store_schema.sql":                WorkContract,
-		"apps/web/src/settings/AgentPage.tsx":   WorkScreen,
-		"packages/app-data/src/read.ts":         WorkScreen,
-		"go/data/db/reviewlevel.go":             WorkDaemon,
-		"tools/check.sh":                        WorkDaemon,
-		"docs/design/turns.md":                  WorkDocs,
-		"AGENTS.md":                             WorkDocs,
-		"go/README.md":                          WorkDocs,
+		"contract/spec/agents.json":           WorkContract,
+		"go/kit/store/migrations/0117_x.sql":  WorkContract,
+		"tools/store_schema.sql":              WorkContract,
+		"apps/web/src/settings/AgentPage.tsx": WorkScreen,
+		"packages/app-data/src/read.ts":       WorkScreen,
+		"go/data/db/reviewlevel.go":           WorkDaemon,
+		"tools/check.sh":                      WorkDaemon,
+		"docs/design/turns.md":                WorkDocs,
+		"AGENTS.md":                           WorkDocs,
+		"go/README.md":                        WorkDocs,
 	} {
 		if got := WorkOf(p); got != want {
 			t.Errorf("%s: %s, want %s", p, got, want)

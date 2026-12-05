@@ -1,3 +1,4 @@
+-- additive
 -- nodes: the machines of this master, its own first. id is the machine's node id (<home>/node_id); person is whose machine it is;
 -- master_number is the master it belongs to, 1 until masters can change.
 CREATE TABLE nodes (

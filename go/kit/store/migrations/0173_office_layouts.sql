@@ -1,3 +1,4 @@
+-- additive
 -- office_layouts: a team office as arranged in the town (go/internal/office). workspace is a workspaces id; layout is the arranged
 -- layout as JSON (contract OfficeLayout), NULL while nobody arranged it; offered the layout the app last drew for it then, which the
 -- first change starts from; version counts its changes, offers and resets, and reset is the version of the last reset, which no change

@@ -1,3 +1,4 @@
+-- additive
 -- pr_comments_told: the comments people wrote on a task's pull request that its holder was told, each once (watch.Comment.Key, which
 -- names a comment, a review's words or a line comment of a review).
 CREATE TABLE pr_comments_told (

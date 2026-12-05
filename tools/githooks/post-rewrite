@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# After a rebase, the tip's generated files are made again from its merged sources and folded into the tip, so a conflict the
+# After a rebase, a migration step the branch added that shares a number with main's is renumbered (tools/go_schema.py --renumber), and
+# the tip's generated files are made again from its merged sources and folded into the tip, so a conflict the
 # generated merge driver settled by keeping one side (.gitattributes merge=generated) ends as the generator's own output. A commit
 # before the tip keeps the side the driver kept. An amend is skipped: this hook makes one.
 [ "$1" = rebase ] || exit 0
+# stdin is "<old> <new>" per rewritten commit, the first one first: the parent of the first new one is what the branch sits on.
+first="$(head -n 1 | cut -d ' ' -f 2)"
 cat >/dev/null
 top="$(git rev-parse --show-toplevel)" || exit 0
 cd "$top" || exit 0
-[ -f contract/generate.py ] || exit 0
 command -v python3 >/dev/null || exit 0
 # Tracked edits not in the tip would go into it: leave those to the person.
 [ -z "$(git status --porcelain --untracked-files=no)" ] || exit 0
+# A migration step the branch added that took a number main took too moves after main's steps.
+if [ -f tools/go_schema.py ] && onto="$(git rev-parse -q --verify "$first^" 2>/dev/null)"; then
+    moved="$(python3 tools/go_schema.py --renumber --base "$onto" 2>/dev/null | paste -sd ';' -)"
+    if [ -n "$moved" ] && git commit --amend --no-edit --no-verify --quiet; then
+        echo "post-rewrite: migration steps moved after main's and amended into the tip: $moved"
+    fi
+fi
+[ -f contract/generate.py ] || exit 0
 python3 contract/generate.py --check 2>/dev/null && exit 0
 if ! python3 contract/generate.py; then
     echo "post-rewrite: python3 contract/generate.py failed; the tip's generated contract files are stale" >&2

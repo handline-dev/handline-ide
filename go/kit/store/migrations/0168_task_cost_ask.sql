@@ -1,3 +1,4 @@
+-- additive
 -- tasks.cost_reason: its holder's one line on why the task costs far above its usual. agents.cost_ask_times: this agent's own times-usual
 -- line past which its holder is asked that, over the global setting.
 ALTER TABLE tasks ADD COLUMN cost_reason TEXT;

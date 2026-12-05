@@ -106,7 +106,7 @@ func marks(t *testing.T, db *sql.DB) map[int]int {
 	return out
 }
 
-// wantMarks is each step's additive mark as the manifest says it.
+// wantMarks is each step's additive mark as its file says it.
 func wantMarks() map[int]int {
 	ms, _ := migrations()
 	want := map[int]int{}
@@ -145,6 +145,27 @@ func TestAStepIsStampedWithWhetherItIsAdditive(t *testing.T) {
 		if got[v] != a {
 			t.Fatalf("marks %v, want %v", got, want)
 		}
+	}
+}
+
+// The steps are the files: by number, named from the file name, additive by the mark on the first line and only by it.
+func TestTheStepsAreReadFromTheFilesAndTheirMarks(t *testing.T) {
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, _ := migrationFiles.ReadDir("migrations")
+	if len(ms) != len(files) || ms[0].version != baseVersion || ms[0].name != baseName || ms[0].additive {
+		t.Fatalf("%d steps of %d files, first %+v", len(ms), len(files), ms[0])
+	}
+	for i, m := range ms {
+		marked := strings.HasPrefix(m.sql, "-- additive\n")
+		if m.version != baseVersion+i || m.additive != marked {
+			t.Fatalf("step %d: %d_%s additive %v, marked %v", i, m.version, m.name, m.additive, marked)
+		}
+	}
+	if ms[1].name != "leases" || !ms[1].additive || ms[6].name != "drop_reports_to" || ms[6].additive {
+		t.Fatalf("101 %+v, 106 %+v", ms[1].name, ms[6].name)
 	}
 }
 
