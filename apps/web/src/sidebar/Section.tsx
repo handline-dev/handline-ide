@@ -91,8 +91,12 @@ export function Section({
     </div>
   );
   return (
-    <section
-      className={`-mx-2 flex flex-col border-t border-border px-2 pt-1 pb-1 transition-colors ${take.over ? 'bg-selected' : ''}`}
+    // It moves with the same spring as its rows, so a heading never runs ahead of them; a removed one closes up instead of vanishing.
+    <motion.section
+      layout="position"
+      exit={{ height: 0, opacity: 0, paddingTop: 0, paddingBottom: 0 }}
+      transition={spring}
+      className={`-mx-2 flex flex-col overflow-hidden border-t border-border px-2 pt-1 pb-1 transition-colors ${take.over ? 'bg-selected' : ''}`}
       {...take.handlers}
     >
       {around ? around(heading) : heading}
@@ -111,6 +115,6 @@ export function Section({
           </motion.div>
         )}
       </AnimatePresence>
-    </section>
+    </motion.section>
   );
 }
