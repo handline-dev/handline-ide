@@ -5,7 +5,6 @@ package store
 import (
 	"database/sql"
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -43,33 +42,36 @@ type migration struct {
 	sql      string
 }
 
-// migrations are the steps manifest.json lists (tools/go_schema.py checks the files agree with it).
+// additiveMark is an additive step's first line: a step that only adds, so code one step behind may still use the database.
+const additiveMark = "-- additive"
+
+// migrations are the steps in migrations/, one NNNN_name.sql file each, by number: the base first, then one number after another
+// (tools/go_schema.py checks the same).
 func migrations() ([]migration, error) {
-	raw, err := migrationFiles.ReadFile("migrations/manifest.json")
+	entries, err := migrationFiles.ReadDir("migrations")
 	if err != nil {
 		return nil, err
 	}
-	var steps []struct {
-		Version  int    `json:"version"`
-		Name     string `json:"name"`
-		Additive bool   `json:"additive"`
-	}
-	if err := json.Unmarshal(raw, &steps); err != nil {
-		return nil, fmt.Errorf("migrations/manifest.json: %w", err)
-	}
-	if len(steps) == 0 || steps[0].Version != baseVersion || steps[0].Name != baseName {
-		return nil, fmt.Errorf("migrations/manifest.json: the first step is %d_%s", baseVersion, baseName)
-	}
 	var out []migration
-	for i, st := range steps {
-		if st.Version != baseVersion+i {
-			return nil, fmt.Errorf("migrations/manifest.json: step %d is numbered %d", baseVersion+i, st.Version)
+	for _, e := range entries { // ReadDir sorts by name, and the zero-padded number leads the name
+		file := e.Name()
+		num, name, ok := strings.Cut(strings.TrimSuffix(file, ".sql"), "_")
+		version, err := strconv.Atoi(num)
+		if !strings.HasSuffix(file, ".sql") || !ok || err != nil || len(num) != 4 || strings.Trim(num, "0123456789") != "" || name == "" {
+			return nil, fmt.Errorf("migrations/%s: a step is named NNNN_name.sql", file)
 		}
-		body, err := migrationFiles.ReadFile(fmt.Sprintf("migrations/%04d_%s.sql", st.Version, st.Name))
+		if want := baseVersion + len(out); version != want {
+			return nil, fmt.Errorf("migrations/%s: step %d is numbered %d", file, want, version)
+		}
+		body, err := migrationFiles.ReadFile("migrations/" + file)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, migration{st.Version, st.Name, st.Additive, string(body)})
+		first, _, _ := strings.Cut(string(body), "\n")
+		out = append(out, migration{version, name, strings.TrimRight(first, "\r") == additiveMark, string(body)})
+	}
+	if len(out) == 0 || out[0].name != baseName {
+		return nil, fmt.Errorf("migrations: the first step is %d_%s", baseVersion, baseName)
 	}
 	return out, nil
 }

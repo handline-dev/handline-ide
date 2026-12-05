@@ -7,7 +7,7 @@ module of this repo; the daemon at `go/` requires it with a `replace` to this fo
 |---|---|
 | `paths` | The Handline home's layout, the live-home guard, the tmux server name and the scratch root |
 | `protected` | What only the founder may say, kept where no agent can write it |
-| `store` | Opens the daemon's sqlite database and brings its schema up (the base and later steps, with their manifest) |
+| `store` | Opens the daemon's sqlite database and brings its schema up (the base and later steps, one numbered file each) |
 | `actor`, `addr`, `names` | The keys that name a who (`p1`, `a17`) and the owner at first start; the words people type turned into keys and back; the rules for workspace names, agent names and handles |
 | `joined` | The master a home joined (`hl device join`), kept in the protected store |
 | `yamlcompat`, `textsafe`, `timefmt`, `words` | the YAML subset the config files use, text with no terminal controls, times as shown, a place (3rd), a list (a, b and c) and a shell line (xcodebuild test) as a sentence says them |

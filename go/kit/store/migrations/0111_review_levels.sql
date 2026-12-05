@@ -1,3 +1,4 @@
+-- additive
 -- review_levels: how much of an agent's story work the founder looks at (every, one_in_three, auto); the newest row is the level now,
 -- none is every. Each change is a row with who, when and why (set, or a Redo with its task).
 CREATE TABLE review_levels (

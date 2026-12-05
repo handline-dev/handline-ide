@@ -1,3 +1,4 @@
+-- additive
 -- worktree_folders: the desks of a project, the worktree folders agents take when they start and give back when their session closes.
 -- holder is the agent working in it now (NULL: free); last_agent and last_used who had it last and when; pinned_to an agent key or
 -- 'founder', and nobody else takes it. agent_state.worktree stays the folder an agent holds or last held.

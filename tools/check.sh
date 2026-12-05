@@ -103,7 +103,7 @@ quick_go() {
 group_files() {
     needs_node file || return 1
     local r=0 pretty
-    quiet python3 -m unittest tools/test_pr_checks.py tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_app.py tools/test_leakcheck.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_merge_drivers.py || r=1
+    quiet python3 -m unittest tools/test_pr_checks.py tools/test_check_hl_commands.py tools/test_go_modules.py tools/test_app.py tools/test_leakcheck.py tools/test_gocache_prune.py tools/test_check_guard.py tools/test_release_notes.py tools/test_localrefs.py tools/test_merge_drivers.py tools/test_go_schema.py || r=1
     python3 tools/check_hl_commands.py || r=1
     node tools/ui-copy-check.mjs || r=1
     [ -n "$base" ] || return "$r"

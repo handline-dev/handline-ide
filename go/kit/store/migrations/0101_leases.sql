@@ -1,3 +1,4 @@
+-- additive
 -- leases: the simulator and browser leases held now (go/scheduler/leases), so a restart keeps them. workspace is the holder's
 -- workspace key when it was granted; pid is the hl use process a command runs under, 0 for a hold.
 CREATE TABLE leases (

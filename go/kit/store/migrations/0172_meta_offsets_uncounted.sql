@@ -1,3 +1,4 @@
+-- additive
 -- The token log's read offsets (tokenoffsets:<account>) move on every tick and no watcher reads them: they leave meta's count alone, so a
 -- detector that names meta runs when something it reads changed.
 DROP TRIGGER tc_meta_i;

@@ -1,3 +1,4 @@
+-- additive
 -- An agent's newest event of a kind (db.LastEvent and the like) is found by seeking, not by walking back through all its events.
 CREATE INDEX events_agent_kind_id ON events(agent, kind, id);
 -- review_levels is counted: an agents.list row carries its agent's review level, so the agents watcher names it.

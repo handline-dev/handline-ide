@@ -1,3 +1,4 @@
+-- additive
 -- instructions: an agent's role and standing context and a workspace's rules, one row per version, newest in force. owner is the agent's
 -- or the workspace's key, part is role, base or rules. actor is who wrote it (an agent, a person, "imported", "Handline"),
 -- approver who OK'd it ('' for none); the text before is the row before it.
