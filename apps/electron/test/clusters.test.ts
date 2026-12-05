@@ -317,12 +317,13 @@ test('while this Mac is being made the master, Leave and a second promote are re
   assert.equal(c.list()[0].master, true);
 });
 
-test("an engine listens where this Mac's daemon does, on its own port, and serves the addresses chosen in this Mac's own home", () => {
+test("an engine logs in with this Mac's own account folders, listens where this Mac's daemon does, on its own port, and serves the addresses chosen in this Mac's own home", () => {
   const o = { env: () => undefined, root: '/app', home: '/u/.handline-clusters/abcd0123', ownHome: '/u/.handline' };
   const cmd = engineCmd({ ...o, listen: '100.64.0.2:50100' }, '/usr/bin');
   assert.equal(cmd.file, '/app/go/handlined');
   assert.deepEqual(cmd.args, ['-home', o.home, '-listen', '100.64.0.2:50100', '-addresses-home', '/u/.handline']);
   assert.equal(cmd.env!.HANDLINE_HOME, o.home);
+  assert.equal(cmd.env!.HANDLINE_ACCOUNTS_HOME, '/u/.handline');
   assert.deepEqual(engineCmd({ ...o, listen: undefined }, '/usr/bin').args, ['-home', o.home]); // kept without a port: no door
 });
 

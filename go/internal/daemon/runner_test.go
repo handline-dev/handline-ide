@@ -572,6 +572,47 @@ func TestARunnersAccountUsageCountsOnTheMaster(t *testing.T) {
 	}
 }
 
+// A runner whose logins are another home's (a cluster engine using its Mac's own) names that home's logged-in account in its heartbeat,
+// though its own home has none, and a session launched there on it is given that home's folder of the account, the one it is logged in
+// by.
+func TestARunnerUsesTheLoginsOfItsAccountsHome(t *testing.T) {
+	logins := t.TempDir()
+	master, node, rhome, hl, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.AccountsHome, c.Accounts = logins, nil })
+	dir, err := team.AccountConfigDir(logins, "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.MkdirAll(dir, 0o755) != nil || os.WriteFile(filepath.Join(dir, ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"a@example.com"}}`), 0o644) != nil {
+		t.Fatal("could not log alpha in")
+	}
+	if err := r.SendBeat(); err != nil {
+		t.Fatal(err)
+	}
+	at := master.nodes.Accounts(node)["alpha"]
+	if at == "" {
+		t.Fatalf("the master has no alpha on the runner: %v", master.nodes.Accounts(node))
+	}
+	master.nodes.Launch = func(n, agent string, params map[string]any) (*nodes.Launched, error) {
+		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", "echo cfg=$CLAUDE_CONFIG_DIR; sleep 60"}, Env: []string{"CLAUDE_CONFIG_DIR=" + at}}, nil
+	}
+	rn, _ := master.nodes.Runner(node)
+	handle, err := rn.Open("bob", rhome, hl+" launch bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var screen string
+	for end := time.Now().Add(hangWait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		const plain = false
+		rows, _ := rn.Screen(handle, 40, plain)
+		if screen = strings.Join(rows, "\n"); strings.Contains(screen, "cfg=/") {
+			break
+		}
+	}
+	if !strings.Contains(screen, "cfg="+dir) {
+		t.Fatalf("the session was not given the account's folder %s: %q", dir, screen)
+	}
+}
+
 // Shared items far bigger than one message (a skill of many files, one file past the limit) reach a runner in pieces over the link it
 // keeps: none ends the link, which a single message past the limit does, again at each relink.
 func TestSharedItemsPastOneMessageReachARunnerAndItsLinkHolds(t *testing.T) {

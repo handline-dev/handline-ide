@@ -324,8 +324,10 @@ func (p *Placer) lacks(node string, n need, l Limits) string {
 		if p.Linked != nil && !p.Linked(node) {
 			return "it is not linked to this master"
 		}
-		if p.Reg.StartsOn != nil && n.agent != "" && !p.Reg.StartsOn(n.agent, node) {
-			return "none of its accounts can start there"
+		if n.agent != "" {
+			if why := p.Reg.AccountsWhy(n.agent, node); why != "" {
+				return why
+			}
 		}
 		if p.Holds == nil || !p.Holds(node, n.workspace) {
 			return "its project is not there"

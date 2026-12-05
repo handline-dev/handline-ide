@@ -79,49 +79,8 @@ func (r *Registry) runnerHome(node string) (string, error) {
 	return home, nil
 }
 
-// swap is s with every path under from made the same path under to: from as a whole path, not the tail of a longer one.
-func swap(s, from, to string) string { return swapAll(s, from, to).(string) }
-
-// swapAll is v with swap applied to every text in it.
-func swapAll(v any, from, to string) any {
-	if from == "" || from == to {
-		return v
-	}
-	re := regexp.MustCompile(`(^|[^\w./-])` + regexp.QuoteMeta(from) + `(/|[^\w-]|$)`)
-	one := func(s string) string {
-		if !strings.Contains(s, from) {
-			return s
-		}
-		return re.ReplaceAllStringFunc(s, func(m string) string { return strings.Replace(m, from, to, 1) })
-	}
-	var walk func(any) any
-	walk = func(v any) any {
-		switch x := v.(type) {
-		case string:
-			return one(x)
-		case []any:
-			out := make([]any, len(x))
-			for i, e := range x {
-				out[i] = walk(e)
-			}
-			return out
-		case []string:
-			out := make([]string, len(x))
-			for i, e := range x {
-				out[i] = one(e)
-			}
-			return out
-		case map[string]any:
-			out := make(map[string]any, len(x))
-			for k, e := range x {
-				out[one(k)] = walk(e)
-			}
-			return out
-		}
-		return v
-	}
-	return walk(v)
-}
+// swap is s with every path under from made the same path under to (homefiles.Swap).
+func swap(s, from, to string) string { return homefiles.Swap(s, from, to).(string) }
 
 // attachmentRefs are the files under the master's attachments folder that text names; a path that climbs out of it is none.
 func (r *Registry) attachmentRefs(text string) []string {
@@ -222,7 +181,7 @@ func (r *Registry) answerFor(node, home string, res any) any {
 	if err := r.sendNamed(node, v); err != nil {
 		r.log("  attachments not sent to node %s: %v", node, err)
 	}
-	return swapAll(v, r.Home, home)
+	return homefiles.Swap(v, r.Home, home)
 }
 
 func (r *Registry) log(format string, a ...any) {
@@ -423,10 +382,10 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := r.sendFiles(node, files, nil); err != nil { // ahead of the answer, in messages the link takes
 		return nil, err
 	}
-	out := map[string]any{"argv": swapAll(got.Argv, r.Home, home), "env": swapAll(got.Env, r.Home, home),
-		"warnings": swapAll(got.Warnings, r.Home, home), "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir}
+	out := map[string]any{"argv": homefiles.Swap(got.Argv, r.Home, home), "env": homefiles.Swap(got.Env, r.Home, home),
+		"warnings": homefiles.Swap(got.Warnings, r.Home, home), "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir}
 	if h := got.Hold; h != nil {
-		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": swapAll(h.Init, r.Home, home), "secret": h.Secret}
+		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": homefiles.Swap(h.Init, r.Home, home), "secret": h.Secret}
 	}
 	return out, nil
 }

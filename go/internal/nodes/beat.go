@@ -102,6 +102,23 @@ func (r *Registry) Accounts(node string) map[string]string {
 	return out
 }
 
+// NoLogin is why no agent starts on a runner whose heartbeat names no Claude login: the words the app shows.
+const NoLogin = "no Claude login on this Mac"
+
+// AccountsWhy is why none of agent's accounts can start on node (StartsOn), "" when one can.
+func (r *Registry) AccountsWhy(agent, node string) string {
+	if r.StartsOn == nil || r.StartsOn(agent, node) {
+		return ""
+	}
+	r.mu.Lock()
+	h, heard := r.beats[node]
+	r.mu.Unlock()
+	if heard && len(h.beat.Accounts) == 0 {
+		return NoLogin
+	}
+	return "none of its accounts can start there"
+}
+
 // LoggedIn is, by board account, the runners whose newest heartbeat names it logged in (its login not refused), by node id.
 func (r *Registry) LoggedIn() map[string][]string {
 	r.mu.Lock()
@@ -529,8 +546,8 @@ func (r *Registry) LeaveFor(agent, node string) (why string, wait bool) {
 		}
 		return "it is offline", false
 	}
-	if r.StartsOn != nil && !r.StartsOn(agent, node) {
-		return "none of its accounts can start there", false
+	if why := r.AccountsWhy(agent, node); why != "" {
+		return why, false
 	}
 	if why := r.Takes(node); why != "" {
 		return why, false

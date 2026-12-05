@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/handline/handline/go/kit/atomicfile"
@@ -343,4 +344,46 @@ func Changed(was, now map[string]Stamp) (changed, gone []string) {
 		}
 	}
 	return changed, gone
+}
+
+// Swap is v with every path under from in its texts (a string, or one in a list or map) made the same path under to: from as a whole
+// path, not the tail of a longer one.
+func Swap(v any, from, to string) any {
+	if from == "" || from == to {
+		return v
+	}
+	re := regexp.MustCompile(`(^|[^\w./-])` + regexp.QuoteMeta(from) + `(/|[^\w-]|$)`)
+	one := func(s string) string {
+		if !strings.Contains(s, from) {
+			return s
+		}
+		return re.ReplaceAllStringFunc(s, func(m string) string { return strings.Replace(m, from, to, 1) })
+	}
+	var walk func(any) any
+	walk = func(v any) any {
+		switch x := v.(type) {
+		case string:
+			return one(x)
+		case []any:
+			out := make([]any, len(x))
+			for i, e := range x {
+				out[i] = walk(e)
+			}
+			return out
+		case []string:
+			out := make([]string, len(x))
+			for i, e := range x {
+				out[i] = one(e)
+			}
+			return out
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, e := range x {
+				out[one(k)] = walk(e)
+			}
+			return out
+		}
+		return v
+	}
+	return walk(v)
 }
