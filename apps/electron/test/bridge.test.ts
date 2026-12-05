@@ -174,12 +174,15 @@ test('follow and the update check only from the window', async () => {
     pairAgain: async () => ({ token: 't', failure: null }),
     restartDaemon: async () => undefined,
     follow: () => ({ sha: 'abc1234', state: 'available', next: 'def5678' }),
-    check: async () => void seen.push('check'),
+    check: async () => {
+      seen.push('check');
+      return 'none' as const;
+    },
   });
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
   assert.deepEqual(c.follow(top), { ok: true, following: true, sha: 'abc1234', state: 'available', next: 'def5678' });
   assert.equal(c.follow(evil).ok, false);
-  assert.deepEqual(await c.checkUpdate(top), { ok: true });
+  assert.deepEqual(await c.checkUpdate(top), { ok: true, found: 'none' });
   assert.equal((await c.checkUpdate(evil)).ok, false);
   assert.deepEqual(seen, ['check']);
 });
@@ -366,7 +369,7 @@ test('the page asks for the app build and restarts the daemon only from the wind
       throw new Error('build-go.sh: undefined: x');
     },
     follow: () => null,
-    check: async () => undefined,
+    check: async () => null,
   });
   const win = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
   const frame = { senderFrame: { url: `${ORIGIN}/`, parent: {} } };

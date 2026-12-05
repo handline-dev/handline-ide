@@ -28,6 +28,13 @@ export const RESTART_WINDOW_MS = 60_000;
 export const KILL_WAIT_MS = 5_000;
 /** How often the app looks whether its daemon still answers. */
 export const WATCH_MS = 2_000;
+/** How long a started daemon that is still alive gets to answer before it is said to have failed; it is still looked at after. */
+export const ANSWER_LIMIT_MS = 120_000;
+
+/** Why the process a spawn started has exited; null while it runs. */
+export type Exited = () => string | null;
+
+const NOT_ANSWERED = 'the daemon is running but has not answered for 2 minutes';
 
 export interface OwnerDeps {
   /** Whether something answers on the daemon's socket. */
@@ -46,15 +53,15 @@ export interface OwnerDeps {
    * it, with its pid, when it cannot. */
   stopLeftovers(): Promise<void>;
   /** Starts the daemon on its own: it is not the app's child to wait on, and it keeps running when the app quits. */
-  spawn(cmd: Cmd): void;
+  spawn(cmd: Cmd): Exited;
+  /** The home joined a master: its daemon is a runner, which runs its master's build and has no loopback door. */
+  joined?(): boolean;
   /** A function when the command needs something looked up at spawn time; it throws the reason the daemon cannot start. */
   daemon: Cmd | (() => Promise<Cmd>);
   wait(ms: number): Promise<void>;
   now(): number;
   /** The build the app is; null (a run with no build stamp) adopts any daemon that answers. */
   build: string | null;
-  /** How long a started daemon gets to answer, in polls of 250 ms. */
-  polls?: number;
   /** A dev run on a home whose daemon is someone else's to run (hl dev, a prototype beside the installed app): it is adopted whatever
    * its build, and never started, stopped or replaced. */
   attachOnly?: boolean;
@@ -71,6 +78,8 @@ export class Owner {
   private busy: Promise<void> | null = null;
   private restartedAt = -Infinity;
   private watching = false;
+  /** The last daemon this owner started, while it may still be the one on the socket. */
+  private exited: Exited | null = null;
   private closed = false;
   private listeners: (() => void)[] = [];
 
@@ -104,9 +113,15 @@ export class Owner {
         await this.d.stopLeftovers();
         await this.bringUp();
       } catch (e) {
-        this.set('failed', e instanceof Error ? e.message : String(e));
+        this.failed(e);
       }
     });
+  }
+
+  /** A failure is looked at again by the watch: a daemon that answers later is running. */
+  private failed(e: unknown): void {
+    this.set('failed', e instanceof Error ? e.message : String(e));
+    this.watch();
   }
 
   private async bringUp(): Promise<void> {
@@ -125,18 +140,23 @@ export class Owner {
       for (let waited = 0; waited < STOP_LIMIT_MS && !(await this.d.socketUp()); waited += 250) await this.d.wait(250);
       pid = await this.d.holder();
     }
-    if (await this.d.socketUp()) {
-      const theirs = await this.d.daemonBuild();
-      // One whose loopback door does not answer would leave the window loading: it is replaced like one of another build.
-      if ((!this.d.build || !theirs || mismatch(theirs, this.d.build) === null) && (await this.doorUp())) {
-        this.came = 'adopted';
-        this.set('running');
-        this.watch();
-        return;
-      }
+    if ((await this.d.socketUp()) && (await this.adoptable())) {
+      this.came = 'adopted';
+      this.exited = null;
+      this.set('running');
+      this.watch();
+      return;
     }
     if (pid !== null) await this.stopHolder(pid, 'the daemon already running on this home');
     await this.spawnUp();
+  }
+
+  /** Whether the daemon answering may be kept. One whose loopback door does not answer would leave the window loading: it is replaced
+   * like one of another build. A runner has none and runs its master's build, so it is kept as it is. */
+  private async adoptable(): Promise<boolean> {
+    if (this.d.joined?.()) return true;
+    const theirs = await this.d.daemonBuild();
+    return (!this.d.build || !theirs || mismatch(theirs, this.d.build) === null) && (await this.doorUp());
   }
 
   private doorUp(): Promise<boolean> {
@@ -151,18 +171,22 @@ export class Owner {
     if (!(await this.holderGone(pid, KILL_WAIT_MS))) throw new Error(`${what} (pid ${pid}) did not stop, even when killed`);
   }
 
+  /** Waits for the daemon it starts while that one runs: one that exits first fails at once with its own last line. */
   private async spawnUp(cmd: Cmd | (() => Promise<Cmd>) = this.d.daemon): Promise<void> {
-    this.d.spawn(typeof cmd === 'function' ? await cmd() : cmd);
-    for (let i = 0; i < (this.d.polls ?? 120); i++) {
+    const exited = (this.exited = this.d.spawn(typeof cmd === 'function' ? await cmd() : cmd));
+    const since = this.d.now();
+    for (;;) {
       if (await this.d.socketUp()) {
         this.came = 'started';
         this.set('running');
         this.watch();
         return;
       }
+      const why = exited();
+      if (why !== null) throw new Error(why);
+      if (this.d.now() - since >= ANSWER_LIMIT_MS) throw new Error(NOT_ANSWERED);
       await this.d.wait(250);
     }
-    throw new Error('the daemon did not answer in time');
   }
 
   /** Starts the daemon again on this app's build (the tray's Restart daemon), or with another command (a listener that moves). */
@@ -175,7 +199,7 @@ export class Owner {
         this.d.daemon = cmd;
         await this.spawnUp(cmd);
       } catch (e) {
-        this.set('failed', e instanceof Error ? e.message : String(e));
+        this.failed(e);
       }
     });
   }
@@ -212,6 +236,10 @@ export class Owner {
       while (!this.closed) {
         await this.d.wait(WATCH_MS);
         if (this.closed) return;
+        if (this.state === 'failed' && !this.busy) {
+          await this.recover();
+          continue;
+        }
         if (this.state !== 'running' || this.busy || (await this.d.socketUp())) {
           hungSince = null;
           continue;
@@ -230,7 +258,7 @@ export class Owner {
               await this.stopHolder(pid, 'the daemon');
               await this.spawnUp();
             } catch (e) {
-              this.set('failed', e instanceof Error ? e.message : String(e));
+              this.failed(e);
             }
           });
           continue;
@@ -246,10 +274,22 @@ export class Owner {
         this.restartedAt = this.d.now();
         await this.one(async () => {
           this.set('starting');
-          await this.spawnUp().catch((e: Error) => this.set('failed', e.message));
+          await this.spawnUp().catch((e: unknown) => this.failed(e));
         });
       }
     })();
+  }
+
+  /** A failed daemon that answers now (it was slow, or something else started it) is running; one started that exited since says why. */
+  private async recover(): Promise<void> {
+    if ((await this.d.socketUp()) && (await this.adoptable())) {
+      if (this.state !== 'failed' || this.busy) return;
+      this.came = this.exited?.() === null ? 'started' : 'adopted';
+      this.set('running');
+      return;
+    }
+    const why = this.exited?.() ?? null;
+    if (why !== null && this.reason === NOT_ANSWERED && this.state === 'failed' && !this.busy) this.set('failed', why);
   }
 
   /** Whether `pid` no longer holds the lock within `ms` (another holder counts: that pid is gone, and may be reused). */
@@ -260,6 +300,21 @@ export class Owner {
     }
     return (await this.d.holder()) !== pid;
   }
+}
+
+/** Why a started daemon exited, from what it wrote to the log since it started: its own last line (a Go log line's prefix dropped), else
+ * its exit code or signal. The app's own lines there are not the daemon's. */
+export function exitReason(logged: string, code: number | null, signal: string | null): string {
+  const bare = `the daemon exited (${code !== null ? `code ${code}` : (signal ?? 'no code')})`;
+  if (signal) return bare; // killed: its last line is not why
+  const lines = logged.split('\n');
+  const panic = lines.find((l) => l.startsWith('panic: '));
+  if (panic) return panic;
+  const own = lines
+    .filter((l) => l && !/^\s/.test(l) && !/^goroutine \d+ |\.go:\d+/.test(l))
+    .map((l) => l.replace(/^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}(\.\d+)? (handlined: )?/, '').trim())
+    .filter((l) => l && !/^\S+ app: /.test(l));
+  return own.at(-1) ?? bare;
 }
 
 /** The claude the daemon runs: the named one (CLAUDE), else the first executable `claude` on the login shell's PATH, then on the app's own.

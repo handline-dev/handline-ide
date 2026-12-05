@@ -118,14 +118,32 @@ export function ModalHost() {
         <Dialog.Portal>
           {/* Back closes it as Esc would; one that must be answered stays. */}
           <Layer open={e.open} onBack={() => (e.options.dismissible === false ? undefined : void close(e.id, undefined))} />
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-          <Dialog.Viewport className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>
-            {wrap(e.scope, e.node)}
-          </Dialog.Viewport>
+          <Backdrop narrow={narrow}>{wrap(e.scope, e.node)}</Backdrop>
         </Dialog.Portal>
       </Dialog.Root>
     );
   });
+}
+
+function Backdrop({ narrow, children }: { narrow: boolean; children: ReactNode }) {
+  return (
+    <>
+      <Dialog.Backdrop className="fixed inset-0 z-50 bg-fg/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+      <Dialog.Viewport className={`fixed inset-0 z-50 flex items-center justify-center ${narrow ? '' : 'p-4'}`}>{children}</Dialog.Viewport>
+    </>
+  );
+}
+
+/** A modal open while it is mounted, answered only by its own buttons: for a page drawn before the app's ModalHost exists. */
+export function StandingModal({ children }: { children: ReactNode }) {
+  const narrow = useNarrow();
+  return (
+    <Dialog.Root open disablePointerDismissal>
+      <Dialog.Portal>
+        <Backdrop narrow={narrow}>{children}</Backdrop>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
 }
 
 const widths = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-2xl', wide: 'max-w-5xl' };

@@ -1,6 +1,7 @@
 // The installed app's own update: reads its channel's update file for its architecture and the notes on the channel's newest release,
 // offers a newer build (update-flow.ts), then downloads, checks, prepares and swaps the app (swap.ts). Kept behind PkgUpdater so
 // electron-updater can replace it once there is a Developer ID (Squirrel.Mac refuses an ad-hoc signed update).
+import type { UpdateLooked } from '@handline/app-core';
 import { Ahead } from '#src/pkg-ahead.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 
@@ -183,6 +184,23 @@ export class SelfUpdater implements PkgUpdater {
     if (!this.going) this.ahead.cancel();
   }
 
+  /** A person pressed Update with none offered: the release is read now and a newer build installed at once, skipped or not, with no
+   * idle question (they are there); says what came of it. A release file that names no build is a failed look, not none. */
+  async lookNow(): Promise<UpdateLooked> {
+    if (this.going || this.flow.view.phase === 'preparing') return 'installing';
+    try {
+      const at = await this.locate();
+      if (!at) return 'none';
+      const latest = parseLatest(await this.ports.text(`${this.base()}/${at.file}`));
+      if (!latest) return 'failed';
+      if (!this.isNext(latest)) return 'none';
+      void this.install(latest);
+      return 'installing';
+    } catch {
+      return 'failed';
+    }
+  }
+
   async check(): Promise<void> {
     this.flow.remind();
     if (!this.going) this.ahead.dropStale();
@@ -212,10 +230,13 @@ export class SelfUpdater implements PkgUpdater {
     const at = await this.locate();
     if (!at) return null;
     const latest = parseLatest(await this.ports.text(`${this.base()}/${at.file}`));
-    // Another channel's builds are not ordered with this one's (Canary's numbers run ahead of Stable's): any other version is the update.
+    return latest && this.isNext(latest) ? latest : null;
+  }
+
+  /** Another channel's builds are not ordered with this one's (Canary's numbers run ahead of Stable's): any other version is the update. */
+  private isNext(latest: Latest): boolean {
     const current = this.ports.current();
-    const next = this.switched() ? latest?.version !== current : latest && isNewer(latest.version, current);
-    return latest && next ? latest : null;
+    return this.switched() ? latest.version !== current : isNewer(latest.version, current);
   }
 
   /** The notes are told when they can be read; an update with none is still offered. */

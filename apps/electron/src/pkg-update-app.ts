@@ -1,4 +1,5 @@
 // The installed app's update in Electron terms: the network, the files and the restart behind PkgPorts (pkg-update.ts).
+import type { UpdateLooked } from '@handline/app-core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, ipcMain } from 'electron';
@@ -82,12 +83,14 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
  * release of the channel picked, else the build's own. `channel` is the one in use and `source` the release last read, null for a build with no update address (a checkout); `look` checks at once. */
 export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolean>; channel: ChannelPick; ahead: () => boolean }): {
   look: () => void;
+  /** A person's look: what it found, null for a build with no release to read. */
+  check: () => Promise<UpdateLooked | null>;
   aheadOff: () => void;
   channel: () => UpdateChannel | null;
   source: () => string | null;
 } {
   const pkg = packagedRelease(app.getAppPath());
-  if (!pkg) return { look: () => undefined, aheadOff: () => undefined, channel: () => null, source: () => null };
+  if (!pkg) return { look: () => undefined, check: async () => null, aheadOff: () => undefined, channel: () => null, source: () => null };
   sweepSwap();
   const built = pkg.channel;
   const channel = () => o.channel.picked() ?? built;
@@ -115,6 +118,7 @@ export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolea
   });
   return {
     look,
+    check: () => updater.lookNow(),
     aheadOff: () => updater.aheadOff(),
     channel,
     source: () => updater.source() || `https://github.com/${pkg.repo}/releases`,

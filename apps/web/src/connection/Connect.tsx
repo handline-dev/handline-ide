@@ -1,7 +1,5 @@
-import { Play, RotateCw } from 'lucide-react';
-import { Spinner } from '#src/ui/Loading.tsx';
 // Opens the daemon: a listener that wants a device token gets the pairing screen until this browser holds one.
-import { Store, tokenView, type ShellDaemon } from '@handline/app-core';
+import { Store, tokenView } from '@handline/app-core';
 import { shell } from '#src/shell.ts';
 import { DataProvider } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';
@@ -10,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type R
 import { browserStorage, daemonUrl } from '#src/connection/daemon.ts';
 import { forgetToken, loadToken, needsToken, rememberCluster, tokenRefused } from '#src/connection/pairing.ts';
 import { Pair } from '#src/connection/Pair.tsx';
-import { Button } from '#src/ui/Button.tsx';
+import { Stopped, useShellDaemon } from '#src/connection/Stopped.tsx';
 import { doorUrl, Machines, masterConnect } from '#src/connection/cluster.ts';
 import { JoinedClusters } from '#src/connection/clusters.tsx';
 import { noteRetries } from '#src/connection/retryNote.ts';
@@ -108,13 +106,30 @@ export function Connect({ children }: { children: ReactNode }) {
     () => store.unreachable,
   );
 
-  // Refused before it starts: the reason alone, as nothing will be tried.
-  if (off) return <Stopped text={error ?? failure ?? ''} />;
   const view = tokenView({ needsToken: needsToken(url), token, inShell: !!shell(), shellSaidNone });
-  if (view === 'wait') return <AppSkeleton />;
+  const notApp = off || view === 'failed' || (!!error && store.served.size === 0);
+  const daemon = useShellDaemon({ reloadWhenUp: notApp, staleWhenRunning: off && !!failure });
+  // The desktop app's daemon is still starting: the frame, with what it does, and never an error.
+  const starting = daemon?.state === 'starting' && (
+    <AppSkeleton>
+      <Stopped text="Starting Handline…" daemon={daemon} waiting />
+    </AppSkeleton>
+  );
+  // In the desktop app a failure sits where the start's spinner was, on the frame.
+  const framed = (node: ReactNode) => (daemon ? <AppSkeleton>{node}</AppSkeleton> : node);
+  // Refused before it starts: the reason alone, as nothing will be tried.
+  if (off) return starting || framed(<Stopped text={error ?? failure ?? ''} daemon={daemon} />);
+  if (view === 'wait') return starting || <AppSkeleton />;
   if (view === 'failed')
     return (
-      <Stopped text={`Can't connect this window to Handline on this Mac${pairFailure ? `: ${pairFailure}` : ''}`} onRetry={pairAgain} />
+      starting ||
+      framed(
+        <Stopped
+          text={`Can't connect this window to Handline on this Mac${pairFailure ? `: ${pairFailure}` : ''}`}
+          daemon={daemon}
+          onRetry={pairAgain}
+        />,
+      )
     );
   if (view === 'pair') return <Pair url={url} storage={storage} lost={lost} onPaired={setToken} />;
   return (
@@ -123,10 +138,20 @@ export function Connect({ children }: { children: ReactNode }) {
     <DaemonProvider store={store} where={url} connect>
       {error && store.served.size === 0 && unreachable ? (
         <AppSkeleton>
-          <Stopped text={master.several ? `Can't reach the master${master.name ? `, ${master.name}` : ''}.` : error} waiting />
+          <Stopped
+            text={
+              daemon?.state === 'starting'
+                ? 'Starting Handline…'
+                : master.several
+                  ? `Can't reach the master${master.name ? `, ${master.name}` : ''}.`
+                  : error
+            }
+            daemon={daemon}
+            waiting
+          />
         </AppSkeleton>
       ) : error && store.served.size === 0 ? (
-        <Stopped text={error} />
+        <Stopped text={error} daemon={daemon} />
       ) : (
         <DataProvider daemonId={url}>
           <KeepMachines seen={seen} />
@@ -177,47 +202,6 @@ function AppSkeleton({ children }: { children?: ReactNode }) {
         </div>
       </div>
       <div className="h-7 shrink-0 animate-pulse border-t border-border bg-surface" />
-    </div>
-  );
-}
-
-/** In place of the app when it will not connect: why, and Try again when the desktop app can start its daemon. */
-/** `waiting`: it is still trying, so the words are not an error's. */
-function Stopped({ text, waiting = false, onRetry }: { text: string; waiting?: boolean; onRetry?: () => void }) {
-  const [daemon, setDaemon] = useState<ShellDaemon | null>(null);
-  useEffect(() => shell()?.onDaemon?.(setDaemon), []);
-  const [tried, setTried] = useState(false);
-  useEffect(() => {
-    if (tried && daemon?.state === 'running') location.reload();
-  }, [tried, daemon?.state]);
-  const failed = daemon?.state === 'failed';
-  const startDaemon = () => {
-    setTried(true);
-    void shell()?.startDaemon?.();
-  };
-  return (
-    <div role="alert" className="mx-auto flex max-w-sm flex-col gap-3 rounded-lg border border-border bg-bg px-4 py-3 text-sm shadow-sm">
-      {failed && <h1 className="text-lg font-semibold text-fg">Handline could not start</h1>}
-      {waiting && !failed ? (
-        // Still trying: what it does now, with the spinner every wait in the app turns.
-        <p className="flex items-center gap-2 text-muted">
-          <Spinner />
-          {text}
-        </p>
-      ) : (
-        <p className="text-danger">{failed && daemon.reason ? daemon.reason : text}</p>
-      )}
-      {failed && daemon.canStart && (
-        <Button variant="primary" icon={<Play />} className="w-fit" onClick={startDaemon}>
-          Try again
-        </Button>
-      )}
-      {onRetry && !failed && (
-        <Button variant="primary" icon={<RotateCw />} className="w-fit" onClick={onRetry}>
-          Try again
-        </Button>
-      )}
-      {tried && daemon?.state === 'starting' && <p className="text-muted">Starting…</p>}
     </div>
   );
 }

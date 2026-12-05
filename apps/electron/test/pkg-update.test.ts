@@ -294,6 +294,33 @@ test('the same version, a busy app or a failed fetch offers nothing, and nothing
   assert.ok(!busy.calls.some((c) => c.startsWith('download')));
 });
 
+test('a look a person asks for installs at once, busy app or skipped version; none at the same version; failed on a failed fetch', async () => {
+  const busy = rig({ idle: false });
+  busy.flow.ready({ restart: () => undefined, version: '0.1.42' });
+  busy.flow.act('skip');
+  assert.equal(await busy.u.lookNow(), 'installing');
+  assert.equal(await busy.u.lookNow(), 'installing');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(busy.calls.filter((c) => c.startsWith('swap')).length, 1);
+  assert.equal(await rig({ current: '0.1.42' }).u.lookNow(), 'none');
+  const down = new SelfUpdater({
+    ports: rigPorts(),
+    flow: new UpdateFlow(),
+    where: () => ({ channel: 'https://example.org/dl/', switched: false }),
+    find: async () => {
+      throw new Error('offline');
+    },
+  });
+  assert.equal(await down.lookNow(), 'failed');
+  const torn = new SelfUpdater({
+    ports: { ...rigPorts(), text: async () => 'version: 0.1.42\n' },
+    flow: new UpdateFlow(),
+    where: () => ({ channel: 'https://example.org/dl/', switched: false }),
+    find: async (base) => ({ base, file: 'latest-mac.yml' }),
+  });
+  assert.equal(await torn.lookNow(), 'failed');
+});
+
 test('a download that does not match its checksum fails the update and says so; nothing is unpacked', async () => {
   const r = rig({ sum: 'WRONG' });
   await r.u.check();
