@@ -761,8 +761,8 @@ func (c tickConfig) MoveBeforePct() int {
 	return c.set.PercentOr(usage.MoveBeforeKey, usage.MoveBeforeDefault)
 }
 
-// releaseWorktreeLocks lets go of every lock a session that is gone took (worktreelock.Release), over each linked worktree of the
-// repositories the agents work in, read from the repository: a retired agent's is let go too, and so is one whose folder was deleted.
+// releaseWorktreeLocks lets go of every lock a session that is gone took (worktreelock.Sweep), over each linked worktree of the
+// repositories the agents work in, each repository listed once: a retired agent's is let go too, and so is one whose folder was deleted.
 func releaseWorktreeLocks(q db.Q, home string) error {
 	rows, err := db.AllAgentStates(q)
 	if err != nil {
@@ -778,15 +778,12 @@ func releaseWorktreeLocks(q db.Q, home string) error {
 	}
 	seen := map[string]bool{}
 	for _, repo := range repos {
-		if repo == "" || seen[repo] {
+		if repo == "" || seen[resolvedDir(repo)] {
 			continue
 		}
-		seen[repo] = true
-		for _, linked := range worktreelock.Linked(repo) {
-			if !seen["wt:"+linked] {
-				seen["wt:"+linked] = true
-				_, _ = worktreelock.Release(repo, linked, worktreelock.Running) // a repo that is no checkout has none to let go
-			}
+		seen[resolvedDir(repo)] = true
+		for _, wt := range worktreelock.Sweep(repo, worktreelock.Running) { // a repo that is no checkout has none to let go
+			seen[resolvedDir(wt)] = true // its other worktrees are this repository again
 		}
 	}
 	return nil

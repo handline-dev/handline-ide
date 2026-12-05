@@ -81,9 +81,15 @@ func TestARunningAgentsWorktreeIsLockedAndLetGoOnceItsProcessIsGone(t *testing.T
 	if done, _ := Release(main, wt, alive); !done {
 		t.Fatal("a reused pid kept a gone session's lock")
 	}
-	if got := Linked(main); len(got) != 1 || canonical(got[0]) != canonical(wt) {
-		t.Fatalf("linked worktrees: %v", got)
+	Hold(wt, "shop.sea", 100, 6, alive)
+	if got := Sweep(main, alive); len(got) != 2 || canonical(got[1]) != canonical(wt) || lockText(t, wt) != "" {
+		t.Fatalf("worktrees %v, lock %q", got, lockText(t, wt))
 	}
+	Hold(wt, "shop.sea", 100, 7, alive)
+	if Sweep(wt, alive); lockText(t, wt) == "" {
+		t.Fatal("a sweep let go of a running session's lock")
+	}
+	git(t, main, "worktree", "unlock", wt)
 	if err := Hold(main, "shop.sea", 100, 7, alive); err != nil {
 		t.Fatalf("the main worktree is left as it is: %v", err)
 	}
@@ -107,7 +113,7 @@ func TestALockOnADeletedWorktreeIsLetGoFromTheRepository(t *testing.T) {
 	if done, err := Release(main, wt, alive); !done || err != nil {
 		t.Fatalf("not let go: %v %v", done, err)
 	}
-	if r := gitrun.Run(main, "worktree", "prune"); r.RC != 0 || len(Linked(main)) != 0 {
-		t.Fatalf("the gone worktree is not pruned: %v", Linked(main))
+	if r := gitrun.Run(main, "worktree", "prune"); r.RC != 0 || len(Sweep(main, alive)) != 1 {
+		t.Fatalf("the gone worktree is not pruned: %v", Sweep(main, alive))
 	}
 }
