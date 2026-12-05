@@ -280,6 +280,8 @@ export type CommandRun = {
   exit?: number;
   /** Seconds from start to end; only when state is done or failed. */
   seconds?: number;
+  /** Only for the run of a person's `!` message (chat.send), once it ended with a status: the last 200 rows of its window, at most 20000 characters (the end kept), so the card shows them after the window is gone. */
+  output?: string;
 };
 
 /** Lines added to and removed from one text part since the session before: every non-blank line, in order, up to 32 KiB over all of a start's parts. */
@@ -375,6 +377,8 @@ export interface ChatMethods {
 }; result: Accepted & {
     request: number;
     receipt?: Receipt;
+    /** Only for a `!` message: the window its command runs in, as terminal.attach takes it. */
+    terminal?: string;
   } };
   "chat.send_now": { params: {
   /** A ChatMessage.id still in state queued. */

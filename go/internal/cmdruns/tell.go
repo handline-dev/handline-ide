@@ -46,18 +46,34 @@ func Told(q db.Q, r Run, tail []string) string {
 	default:
 		from += " of " + db.MsgName(q, b.Message)
 	}
-	command := textsafe.Oneline(r.Command)
-	if rs := []rune(command); len(rs) > maxCommand {
-		command = string(rs[:maxCommand]) + "…"
-	}
+	command := shownCommand(r.Command)
 	if r.Exit == nil {
 		return fmt.Sprintf("The run of %s was stopped: its window was closed before the command ended. Command: %s", from, command)
 	}
-	line := fmt.Sprintf("The run of %s ended with exit %d after %ds. Command: %s", from, *r.Exit, r.Seconds(), command)
+	return withRows(fmt.Sprintf("The run of %s ended with exit %d after %ds. Command: %s", from, *r.Exit, r.Seconds(), command), tail)
+}
+
+// shownCommand is a run's command on one line, cut at maxCommand.
+func shownCommand(c string) string {
+	c = textsafe.Oneline(c)
+	if rs := []rune(c); len(rs) > maxCommand {
+		c = string(rs[:maxCommand]) + "…"
+	}
+	return c
+}
+
+// tailText is the window's last rows, their end kept up to maxTail.
+func tailText(tail []string) string {
 	out := textsafe.Lines(strings.Join(tail, "\n"))
 	if rs := []rune(out); len(rs) > maxTail {
 		out = "…" + string(rs[len(rs)-maxTail:])
 	}
+	return out
+}
+
+// withRows is line, then the window's last rows.
+func withRows(line string, tail []string) string {
+	out := tailText(tail)
 	if strings.TrimSpace(out) == "" {
 		return line + "\nIts window showed nothing."
 	}

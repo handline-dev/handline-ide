@@ -565,7 +565,7 @@ func TestARunThatEndsIsToldToItsAgentWithItsExitAndLastRows(t *testing.T) {
 	if strings.Join(told, "\n--\n") != strings.Join(want, "\n--\n") {
 		t.Fatalf("told:\n%s", strings.Join(told, "\n--\n"))
 	}
-	if strings.Join(read, ",") != "%4/40" {
+	if strings.Join(read, ",") != "%4/200" {
 		t.Fatalf("the rows read: %v", read)
 	}
 	if want := fmt.Sprintf(`  run r1000:1 stopped: window %%5, run tag %q; the host listed [%%4=%s %%6=%s]`, reply.Tag(), failed.Tag(), unowned.Tag()); strings.Join(logged, "\n") != want {

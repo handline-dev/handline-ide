@@ -348,13 +348,17 @@ func replyItemOf(t transcript.Reply, runs []cmdruns.Run) map[string]any {
 	return item
 }
 
-// runMaps is a message's runs as ChatMessage.runs: seconds and exit only for a run that ended with a status.
+// runMaps is a message's runs as ChatMessage.runs: seconds and exit only for a run that ended with a status, output only for a person's
+// command that ended.
 func runMaps(runs []cmdruns.Run) []any {
 	out := make([]any, 0, len(runs))
 	for _, r := range runs {
 		m := map[string]any{"block": r.Block, "terminal": r.Terminal, "started_at": ts(r.Started), "state": r.State}
 		if r.Exit != nil {
 			m["exit"], m["seconds"] = *r.Exit, r.Seconds()
+		}
+		if r.Output != "" {
+			m["output"] = r.Output
 		}
 		out = append(out, m)
 	}

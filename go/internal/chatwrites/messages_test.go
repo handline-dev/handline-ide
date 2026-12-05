@@ -237,9 +237,8 @@ func TestAFounderMessageToAnAgentClosesACommentAskOnlyAsAReplyToIt(t *testing.T)
 	first, second, other := ask("alice"), ask("alice"), ask("bob")
 	firstComment := r.count("SELECT comment_id FROM requests WHERE id = ?", first)
 	r.result(r.one(s, "chat.send", `{"agent":"alice","body":"unrelated","request_id":"f1"}`))
-	r.result(r.one(s, "chat.send", `{"agent":"alice","body":"!ls","request_id":"f2"}`))
 	if !open(first) || !open(second) || !open(other) {
-		t.Fatal("a message that replies to no ask, and a ! line, close nothing")
+		t.Fatal("a message that replies to no ask closes nothing")
 	}
 	r.result(r.one(s, "chat.send", fmt.Sprintf(`{"agent":"alice","body":"yes","parent":%d,"request_id":"f3"}`, first)))
 	if open(first) || r.count("SELECT COUNT(*) FROM requests WHERE id = ? AND state = 'landed'", first) != 1 {

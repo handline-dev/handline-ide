@@ -66,7 +66,7 @@ func (e *Env) tellBatch(q db.Q, agent string, batch []*db.Request, depth int, ah
 	folded := foldedNotices(q, agent)
 	var text string
 	if len(live) == 1 {
-		text = tellText(q, live[0], depth, aheadOf, parked, folded, e.imageLines(q, live[0]))
+		text = tellText(q, live[0], depth, aheadOf, parked, folded, e.imageLines(q, live[0]), e.carried(q, live[0]))
 	} else {
 		text = batchText(q, live, folded, aheadOf)
 	}
@@ -119,10 +119,10 @@ func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, told func(sessio
 	if head := e.untoldHead(q, agent); head != nil {
 		depth := must(db.QueueDepth(q, agent))
 		folded := foldedNotices(q, agent)
-		text := tellText(q, head, depth, nil, false, folded, e.imageLines(q, head))
+		text := tellText(q, head, depth, nil, notParked, folded, e.imageLines(q, head), e.carried(q, head))
 		typed := e.typedRow(q, head)
-		if typed && !strings.HasPrefix(head.Body, "!") { // the founder's words as his prompt, as the landing sweep looks for them
-			folded, text = nil, founderText(q, head, e.imageLines(q, head))
+		if typed { // the founder's words as his prompt, as the landing sweep looks for them
+			folded, text = nil, founderText(q, head, e.imageLines(q, head), e.carried(q, head))
 		}
 		return e.arrivalLine(q, agent, text, requestOp(head.ID)), func(session string, settled bool) (err error) {
 			defer Catch(&err)
@@ -130,9 +130,8 @@ func (e *Env) WaitingPrompt(q db.Q, agent string) (text string, told func(sessio
 				session = e.liveSession(q, agent)
 			}
 			e.recordTold(q, agent, head, depth, session, nil, false)
-			// A say stays queued for the landing sweep, unless nothing will show it: a launch held at a screen, or a founder's ! line,
-			// which the wake wraps and the sweep looks for bare.
-			if head.Kind.String == "say" && (settled || typed && strings.HasPrefix(head.Body, "!")) {
+			// A say stays queued for the landing sweep, unless nothing will show it: a launch held at a screen.
+			if head.Kind.String == "say" && settled {
 				e.FinishSay(q, head)
 			}
 			check(db.MarkNoticesShown(q, requestIDs(folded), session))

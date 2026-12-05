@@ -200,7 +200,7 @@ func TestARunWhoseTellFailedIsStillRunningAndToldNextTime(t *testing.T) {
 	r, _ := Start(q, Block{Message: 4, N: 0}, "%1", "bob", "make", 1000)
 	panes := map[string]term.PaneRun{"%1": {Tag: r.Tag(), Dead: true, Status: 0, DeadTime: 1002}}
 	var told []string
-	tell := func(r Run) func(db.Q) error {
+	tell := func(r *Run) func(db.Q) error {
 		return func(tx db.Q) error {
 			if _, err := tx.Exec("INSERT INTO meta(name, value, updated) VALUES('told', ?, 0)", r.State); err != nil {
 				return err
@@ -242,7 +242,7 @@ func TestTheEndOfARunStartedAgainSinceItWasReadIsDropped(t *testing.T) {
 	old, _ := Start(q, Block{Message: 4, N: 0}, "%1", "bob", "make", 1000)
 	Start(q, Block{Message: 4, N: 0}, "%2", "bob", "make", 1001)
 	old.State, old.Ended = "stopped", 1002
-	tell := func(Run) func(db.Q) error {
+	tell := func(*Run) func(db.Q) error {
 		return func(tx db.Q) error {
 			_, err := tx.Exec("INSERT INTO meta(name, value, updated) VALUES('told', '', 0)")
 			return err
@@ -272,7 +272,7 @@ func TestARunReplacedByARerunIsNotToldAndTheTellReadsOutsideTheLock(t *testing.T
 		t.Fatal(err)
 	}
 	var told []string
-	tell := func(r Run) func(db.Q) error {
+	tell := func(r *Run) func(db.Q) error {
 		if _, err := q.Exec("INSERT INTO meta(name, value, updated) VALUES('read', '', 0)"); err != nil {
 			t.Errorf("the read waited on the write lock: %v", err)
 		}

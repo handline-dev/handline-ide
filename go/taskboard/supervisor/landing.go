@@ -134,7 +134,7 @@ func (e *Env) shownIn(q db.Q, row *db.Request, transcript string, whole bool) bo
 	if !e.typedRow(q, row) {
 		return ShownIn(transcript, row.Ref, whole)
 	}
-	text := founderText(q, row, e.imageLines(q, row))
+	text := founderText(q, row, e.imageLines(q, row), e.carried(q, row))
 	if e.ShowsTyped == nil {
 		return false
 	}

@@ -316,7 +316,7 @@ func (c *Chat) runs(q *sql.DB, emit Emit) error {
 		var panes map[string]term.PaneRun
 		host := func() map[string]term.PaneRun { panes = c.Panes(); return panes }
 		tell := cmdruns.Telling(c.Tail)
-		ended := func(r cmdruns.Run) func(db.Q) error {
+		ended := func(r *cmdruns.Run) func(db.Q) error {
 			if r.State == "stopped" && c.Log != nil {
 				listed := make([]string, 0, len(panes))
 				for h, p := range panes {

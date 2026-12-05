@@ -29,7 +29,7 @@ func TestASayIsTypedWithItsLines(t *testing.T) {
 	out, err := r.Say(r.DB, SayIn{Target: r.k(("bob")), Body: "Done:\n\n- one\x07\n- two\n", Requester: r.k(("alice"))})
 	r.must(err)
 	head := mustReq(r, out.RID)
-	if got := r.ids(tellText(r.DB, head, 1, nil, false, nil, "")); !strings.HasPrefix(r.named(got), "#1 from alice/lead, waiting for you:\nDone:\n\n- one\n- two\n`hl read #1`") {
+	if got := r.ids(tellText(r.DB, head, 1, nil, notParked, nil, "", "")); !strings.HasPrefix(r.named(got), "#1 from alice/lead, waiting for you:\nDone:\n\n- one\n- two\n`hl read #1`") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -42,7 +42,7 @@ func TestAHandoffNoteIsTypedWithItsLinesAndTheTitleOnItsOwn(t *testing.T) {
 		"check it":              "T1 handed to you. Note: check it Title: write the docs\n",
 	} {
 		head := mustReq(r, r.ask(r.k("alice"), r.k(("bob")), "T1 handed to you by alice: write the docs\n\n"+note, "task"))
-		if got := tellText(r.DB, head, 1, nil, false, nil, ""); !strings.Contains(r.named(got), "waiting for you:\n"+want) {
+		if got := tellText(r.DB, head, 1, nil, notParked, nil, "", ""); !strings.Contains(r.named(got), "waiting for you:\n"+want) {
 			t.Errorf("%q", got)
 		}
 	}
@@ -389,7 +389,7 @@ func TestADeliveryNamesAgentsNotTheirKeys(t *testing.T) {
 	r.agentUp(r.k("bob"))
 	out, err := r.Say(r.DB, SayIn{Target: r.k("bob"), Body: "ask " + addr.Ref(r.k("alice")) + " first", Requester: r.k("alice")})
 	r.must(err)
-	got := forReader(r.DB, r.k("bob"), tellText(r.DB, mustReq(r, out.RID), 1, nil, false, nil, "")) // as it is sent
+	got := forReader(r.DB, r.k("bob"), tellText(r.DB, mustReq(r, out.RID), 1, nil, notParked, nil, "", "")) // as it is sent
 	if keyRe := regexp.MustCompile(`\ba[0-9]+\b`); keyRe.MatchString(got) || !strings.Contains(got, " from alice/lead, waiting for you:\nask @alice/lead first") {
 		t.Fatalf("%q", got)
 	}

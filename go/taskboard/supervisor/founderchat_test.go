@@ -13,7 +13,6 @@ import (
 	"github.com/handline/handline/go/agentctl/peerinbox"
 	"github.com/handline/handline/go/agentctl/peerport"
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/states"
 )
 
 // typedRig is peerRig with the founder's words typed at bob: a copy of what TypeIn was given, in order.
@@ -94,27 +93,6 @@ func TestTheFoundersQuoteIsTypedAboveTheReply(t *testing.T) {
 	eventually(t, func() bool { return len(typed()) == 1 })
 	if want := "(in reply to " + db.MsgName(r.DB, parent) + ": #566 merge please)\n> the checks are green\n\nwhich checks?"; typed()[0] != want {
 		t.Fatalf("typed %q, want %q", typed()[0], want)
-	}
-}
-
-// A message that starts with ! is typed exactly as written, even as a reply to an agent mid-turn: the reference line would push the ! off
-// the front, and the temp line after it would be run as part of the command.
-func TestABangMessageIsTypedAsWrittenEvenAsAReply(t *testing.T) {
-	r, _, typed := typedRig(t)
-	r.Temps = &fakeTemps{r: r}
-	r.must(db.SetAgentState(r.DB, r.k("bob"), states.Running, 0, ""))
-	parent := r.ask(r.k("bob"), r.k(("human")), "#566 merge please", "say")
-	out, err := r.Ask(r.DB, AskIn{Target: r.k(("bob")), Body: "!git status", Requester: r.k(("human")), Kind: "say", ParentID: parent})
-	r.must(err)
-	out.Finish()
-	r.must(db.MarkFounderAuthored(r.DB, out.RID))
-	r.must(db.SetQuote(r.DB, out.RID, "merge please"))
-	if got, err := r.TellNow(r.DB, out.RID); err != nil || got != "sent" {
-		t.Fatalf("%q %v", got, err)
-	}
-	eventually(t, func() bool { return len(typed()) == 1 })
-	if typed()[0] != "!git status" {
-		t.Fatalf("typed %q", typed()[0])
 	}
 }
 
@@ -212,7 +190,7 @@ func TestAWakeThatNoTranscriptWillShowLandsTheFoundersLineAtOnce(t *testing.T) {
 	for _, c := range []struct {
 		body    string
 		settled bool
-	}{{"!git status", false}, {"are you there?", true}} {
+	}{{"are you there?", true}} {
 		r, _, _ := typedRig(t)
 		db.SetAccount(r.DB, r.k("bob"), "acct", "recorded")
 		tr := filepath.Join(r.home, "s1.jsonl")
@@ -235,5 +213,23 @@ func TestAWakeThatNoTranscriptWillShowLandsTheFoundersLineAtOnce(t *testing.T) {
 		if row, _ := db.GetRequest(r.DB, rid); row.State != db.Landed || !row.LandedAt.Valid {
 			t.Fatalf("%q settled=%v is owed again: %+v", c.body, c.settled, row)
 		}
+	}
+}
+
+// The founder's commands that ended before his message ride above his words, typed or said; an agent's message carries none.
+func TestTheFoundersEndedCommandsRideAboveHisNextMessage(t *testing.T) {
+	r := newRig(t)
+	bob := r.k("bob")
+	ran := "Before this, the founder ran in your worktree: `git pull`, exit 0"
+	r.Carried = func(db.Q, int64) (string, error) { return ran, nil }
+	row := mustReq(r, r.founderSays(bob, "rebase now"))
+	if got := founderText(r.DB, row, "", r.carried(r.DB, row)); got != ran+"\n\nrebase now" {
+		t.Fatalf("typed %q", got)
+	}
+	if got := tellText(r.DB, row, 1, nil, notParked, nil, "", r.carried(r.DB, row)); !strings.Contains(got, ran+"\n\nrebase now") {
+		t.Fatalf("said %q", got)
+	}
+	if got := r.carried(r.DB, mustReq(r, r.ask(r.k("alice"), bob, "hi", "say"))); got != "" {
+		t.Fatalf("an agent's message carries %q", got)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/kit/addr"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
@@ -27,9 +28,10 @@ import (
 )
 
 // Register adds the chat writes to the server's table.
-// tell is what follows a task the writes open or settle once it has committed.
-func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller) {
-	w := &writes{e, tell, attachments.New(e.Home)}
+// tell is what follows a task the writes open or settle once it has committed; runs is the terminal host's side of the founder's `!`
+// messages (nil: none).
+func Register(s *rpc.Server, e *supervisor.Env, tell taskwrites.Teller, runs Runner) {
+	w := &writes{e, tell, attachments.New(e.Home), runs}
 	s.Register("chat.send", rpc.Method{Waits: true, Handler: w.send, Refresh: w.refreshSend})
 	s.Register("chat.send_now", rpc.Method{Waits: true, Handler: w.sendNow})
 	s.Register("chat.cancel", rpc.Method{Handler: w.cancel})
@@ -45,6 +47,7 @@ type writes struct {
 	e      *supervisor.Env
 	tell   taskwrites.Teller
 	images *attachments.Store
+	runs   Runner
 }
 
 func badParam(message, field string) *rpc.Error {
@@ -288,6 +291,14 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 		return w.sendTask(c, agent, body, task)
 	}
 	body = strings.TrimSpace(textsafe.Text(body))
+	if cmdruns.IsCommand(body) && c.Caller.Role == "owner" { // a command runs on the daemon's machine: the founder's, as shell.open
+		return w.sendCommand(c, p, agent, body)
+	}
+	if w.runs != nil && actor.IsPerson(c.Caller.Actor()) {
+		if err := w.runs.SettleRuns(); err != nil { // a command that just ended rides on this message, not a later one
+			return nil, err
+		}
+	}
 	var act func(rid int64)
 	var receipt map[string]any
 	if w.e.StructuredAgent(agent) {
@@ -314,6 +325,9 @@ func (w *writes) send(c *rpc.Conn, p map[string]any) (any, error) {
 			// The connection proved the founder (the founder key, or a paired device): these are the founder's own words.
 			if err == nil && res.OK && res.Request != 0 && c.Caller.Role == "owner" {
 				err = db.MarkFounderAuthored(tx, res.Request)
+			}
+			if err == nil && res.OK && res.Request != 0 && actor.IsPerson(c.Caller.Actor()) {
+				err = cmdruns.Carry(tx, agent, res.Request)
 			}
 			return res, map[string]any{"request": res.Request}, err
 		}

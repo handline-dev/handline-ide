@@ -79,6 +79,9 @@ type Run struct {
 	Ended    int64  `json:"ended,omitempty"`
 	State    string `json:"state"`
 	Exit     *int   `json:"exit,omitempty"`
+	// Output and Carried are a founder's command's (bang.go): its window's last rows once it ended, and the message that carries its end.
+	Output  string `json:"output,omitempty"`
+	Carried int64  `json:"carried,omitempty"`
 }
 
 // Tag is what the window carries to tell it from a later pane with the same id.
@@ -207,7 +210,7 @@ func Replies(q db.Q) (map[int64][]Run, error) {
 // is another pane now (stopped). The host is asked after the rows are read: StartRun opens a run's window before writing its row. An
 // answer of nil is "could not ask": nothing ends. Rows that ended long ago are dropped. The write ended returns for each run it ends
 // stands or falls with that end; a run started again since it was read is left alone.
-func Settle(d *sql.DB, host func() map[string]term.PaneRun, now int64, ended func(r Run) func(db.Q) error) error {
+func Settle(d *sql.DB, host func() map[string]term.PaneRun, now int64, ended Ended) error {
 	runs, err := All(d)
 	if err != nil {
 		return err
@@ -260,7 +263,7 @@ func over(r Run, p term.PaneRun, now int64) Run {
 
 // Replaced ends running run r before its window p is closed for a rerun: a command that has ended is told as Settle tells it, and one
 // still running is stopped by the rerun the agent or the person asked for, untold.
-func Replaced(d *sql.DB, r Run, p term.PaneRun, now int64, ended func(Run) func(db.Q) error) error {
+func Replaced(d *sql.DB, r Run, p term.PaneRun, now int64, ended Ended) error {
 	if p.Dead {
 		return end(d, over(r, p, now), now, ended)
 	}
@@ -268,23 +271,38 @@ func Replaced(d *sql.DB, r Run, p term.PaneRun, now int64, ended func(Run) func(
 	return end(d, r, now, nil)
 }
 
-// Telling is the ended hook that tells a run's agent how it ended, with the last rows tail reads of its window; tail nil reads none.
-func Telling(tail func(handle string, rows int) []string) func(Run) func(db.Q) error {
-	return func(r Run) func(db.Q) error {
+// Ended is the hook run at a run's end, before the store's write lock is taken: the write it returns runs in the transaction that ends r, and
+// what it sets on r is kept.
+type Ended func(r *Run) func(db.Q) error
+
+// Telling is the ended hook that tells a run's agent how it ended, with the last rows tail reads of its window; tail nil reads none. A
+// founder's command is not told: it keeps its rows, and his next message carries its end (Carry).
+func Telling(tail func(handle string, rows int) []string) Ended {
+	return func(r *Run) func(db.Q) error {
 		var rows []string
 		if r.Agent != "" && r.Exit != nil && tail != nil {
-			rows = tail(r.Terminal, TailRows)
+			rows = tail(r.Terminal, OutputRows)
 		}
-		return func(tx db.Q) error { return Tell(tx, r, rows) }
+		return func(tx db.Q) error {
+			who, err := commandBy(tx, *r)
+			if err != nil {
+				return err
+			}
+			if who != "" {
+				r.Output = kept(rows)
+				return nil
+			}
+			return Tell(tx, *r, rows[max(len(rows)-TailRows, 0):])
+		}
 	}
 }
 
 // end writes r's end, with what ended adds, if its row is still the running run r was read as. ended is called before Begin: the store
 // takes the write lock at Begin, and ended may read the host (a window's last rows).
-func end(d *sql.DB, r Run, now int64, ended func(Run) func(db.Q) error) error {
+func end(d *sql.DB, r Run, now int64, ended Ended) error {
 	var write func(db.Q) error
 	if ended != nil {
-		write = ended(r)
+		write = ended(&r)
 	}
 	tx, err := d.Begin()
 	if err != nil {

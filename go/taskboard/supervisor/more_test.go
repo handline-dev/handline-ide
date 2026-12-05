@@ -91,19 +91,19 @@ func TestTheTextsOfAReply(t *testing.T) {
 	if got := r.ids(inReplyTo(r.DB, head)); got != "in reply to #"+itoa(q)+": first line of the question" {
 		t.Fatalf("%q", got)
 	}
-	if got := r.ids(tellText(r.DB, head, 1, nil, false, nil, "")); !strings.HasPrefix(r.named(got), "#2 from bob/lead (in reply to #1: first line of the question), waiting for you:\nthe answer\n") {
+	if got := r.ids(tellText(r.DB, head, 1, nil, notParked, nil, "", "")); !strings.HasPrefix(r.named(got), "#2 from bob/lead (in reply to #1: first line of the question), waiting for you:\nthe answer\n") {
 		t.Fatalf("%q", got)
 	}
 	r.must(db.SetQuote(r.DB, out.RID, "first line"))
-	if got := r.ids(tellText(r.DB, mustReq(r, out.RID), 1, nil, false, nil, "")); !strings.HasPrefix(r.named(got), "#2 from bob/lead (in reply to #1: first line of the question), waiting for you:\n> first line\n\nthe answer\n") {
+	if got := r.ids(tellText(r.DB, mustReq(r, out.RID), 1, nil, notParked, nil, "", "")); !strings.HasPrefix(r.named(got), "#2 from bob/lead (in reply to #1: first line of the question), waiting for you:\n> first line\n\nthe answer\n") {
 		t.Fatalf("the quote goes above the words: %q", got)
 	}
 	// parked and send-now tails
 	other := mustReq(r, r.ask(r.k("alice"), r.k(("bob")), "x", "ask"))
-	if got := r.ids(tellText(r.DB, other, 2, head, true, nil, "")); !strings.Contains(r.named(got), "[Queued behind #2, which is still open: the next task comes when you hand it on or finish it.]") {
+	if got := r.ids(tellText(r.DB, other, 2, head, isParked, nil, "", "")); !strings.Contains(r.named(got), "[Queued behind #2, which is still open: the next task comes when you hand it on or finish it.]") {
 		t.Fatalf("%q", got)
 	}
-	if got := r.ids(tellText(r.DB, other, 1, head, false, nil, "")); !strings.Contains(r.named(got), "[Sent now, ahead of #2, which is still open.]") {
+	if got := r.ids(tellText(r.DB, other, 1, head, notParked, nil, "", "")); !strings.Contains(r.named(got), "[Sent now, ahead of #2, which is still open.]") {
 		t.Fatalf("%q", got)
 	}
 	if states.MoreWaiting("ask", 2) != "2 more waiting - the next comes when you answer this one." || states.MoreWaiting("say", 3) != "" || states.MoreWaiting("task", 0) != "" {
@@ -122,25 +122,25 @@ func TestTheImagesFollowTheBodyAfterTheCut(t *testing.T) {
 	r.agentUp(r.k("bob"))
 	head := mustReq(r, r.ask(r.k("alice"), r.k(("bob")), strings.Repeat("w", 500), "say"))
 	lines := "[image 1: /h/attachments/a.png (image/png, 3 KB)]\n[image 2: /h/attachments/b.jpg (image/jpeg, 9 KB)]"
-	got := tellText(r.DB, head, 1, nil, false, nil, lines)
+	got := tellText(r.DB, head, 1, nil, notParked, nil, lines, "")
 	if !strings.Contains(got, strings.Repeat("w", 400)+"…\n"+lines+"\n") {
 		t.Fatalf("%q", got)
 	}
-	if got := tellText(r.DB, head, 1, nil, false, nil, ""); strings.Contains(r.named(got), "[image") {
+	if got := tellText(r.DB, head, 1, nil, notParked, nil, "", ""); strings.Contains(r.named(got), "[image") {
 		t.Fatalf("%q", got)
 	}
 	tid, err := db.NewTask(r.DB, "write the docs", r.k(("bob")), r.k(("alice")), 0, db.DefaultPriority, "", 0, "")
 	r.must(err)
 	bare := r.ask(r.k("alice"), r.k(("bob")), "", "task")
 	r.must(db.LinkRequest(r.DB, tid, bare))
-	if got := tellText(r.DB, mustReq(r, bare), 1, nil, false, nil, ""); strings.Contains(r.named(got), "(empty)") || !strings.Contains(r.named(got), "Title: write the docs") {
+	if got := tellText(r.DB, mustReq(r, bare), 1, nil, notParked, nil, "", ""); strings.Contains(r.named(got), "(empty)") || !strings.Contains(r.named(got), "Title: write the docs") {
 		t.Fatalf("a task with no body shows its title: %q", got)
 	}
 	if got := batchText(r.DB, []*db.Request{mustReq(r, bare)}, nil, nil); strings.Contains(r.named(got), "(empty)") || !strings.Contains(r.named(got), "Title: write the docs") {
 		t.Fatalf("%q", got)
 	}
 	empty := mustReq(r, r.ask(r.k("alice"), r.k(("bob")), "", "say"))
-	if got := tellText(r.DB, empty, 1, nil, false, nil, lines); strings.Contains(r.named(got), "(empty)") || !strings.Contains(r.named(got), "waiting for you:\n"+lines) {
+	if got := tellText(r.DB, empty, 1, nil, notParked, nil, lines, ""); strings.Contains(r.named(got), "(empty)") || !strings.Contains(r.named(got), "waiting for you:\n"+lines) {
 		t.Fatalf("%q", got)
 	}
 }

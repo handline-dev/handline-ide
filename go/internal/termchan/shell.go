@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/kit/paths"
@@ -107,13 +108,9 @@ func (e *Env) shellOpen(_ *rpc.Conn, params map[string]any) (any, error) {
 			return nil, notFound("no reply "+id+" of "+name, "item", id)
 		}
 	}
-	var recorded sql.NullString
-	if err := e.DB.QueryRow("SELECT worktree FROM agent_state WHERE agent = ?", name).Scan(&recorded); err != nil && err != sql.ErrNoRows {
+	cwd, err := worktreeOf(e.DB, name)
+	if err != nil {
 		return nil, err
-	}
-	cwd := worktreepaths.WorktreePath(recorded.String)
-	if cwd == "" {
-		return nil, notFound(name+" has no worktree to open a shell in", "worktree", name)
 	}
 	var handle string
 	if running {
@@ -175,22 +172,70 @@ func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block) (string,
 	if err := e.underShellLimit(host, agent, ended); err != nil {
 		return "", err
 	}
+	handle, _, err := e.createRun(e.DB, host, agent, cwd, command, block)
+	return handle, err
+}
+
+// RunBeside readies a person's `!` message's window beside agent, in its worktree: the worktree, the host and the shells limit are read
+// here, before the transaction that writes the message, so the store's write lock waits only on the window's creation (open). open runs
+// command for block, a block no run had, and records the run in q; undo closes the window when that transaction does not commit. No
+// runStart: nothing else can start a block of a message not yet written.
+func (e *Env) RunBeside(agent string) (open func(q db.Q, command string, block cmdruns.Block) (string, func(), error), err error) {
+	cwd, err := worktreeOf(e.DB, agent)
+	if err != nil {
+		return nil, err
+	}
+	host, err := e.shellHost()
+	if err != nil {
+		return nil, err
+	}
+	if err := e.underShellLimit(host, agent, e.PaneRuns()); err != nil {
+		return nil, err
+	}
+	return func(q db.Q, command string, block cmdruns.Block) (string, func(), error) {
+		return e.createRun(q, host, agent, cwd, command, block)
+	}, nil
+}
+
+// SettleRuns ends the runs whose windows are done, as the watcher's pass does: a person's message then carries a command that just ended.
+func (e *Env) SettleRuns() error {
+	return cmdruns.Settle(e.DB, e.PaneRuns, cmdruns.Now(), cmdruns.Telling(e.Tail))
+}
+
+// createRun opens the run's window and writes its row in q; a row that cannot be written closes the window.
+func (e *Env) createRun(q db.Q, host term.Shells, agent, cwd, command string, block cmdruns.Block) (string, func(), error) {
 	runner, can := host.(term.Runs)
 	if !can {
-		return "", rpc.Refused("the terminal host ("+e.Backend().Name()+") cannot run a command", "unsupported", "")
+		return "", nil, rpc.Refused("the terminal host ("+e.Backend().Name()+") cannot run a command", "unsupported", "")
 	}
 	started := cmdruns.Now()
 	handle, why := runner.CreateRun(cwd, agent+"-run", agent, cmdruns.Run{Block: block.String(), Started: started}.Tag(), command, true)
 	if handle == "" {
-		return "", rpc.Refused("no shell was opened: "+why, "state", "")
+		return "", nil, rpc.Refused("no shell was opened: "+why, "state", "")
 	}
-	if _, err := cmdruns.Start(e.DB, block, handle, agent, command, started); err != nil {
-		if h, ok := host.(term.Host); ok { // a window with no row would run again at the next approve
+	undo := func() {
+		if h, ok := host.(term.Host); ok { // a window with no row is no run: nothing would settle it
 			h.CloseTerminal(handle, true)
 		}
+	}
+	if _, err := cmdruns.Start(q, block, handle, agent, command, started); err != nil {
+		undo()
+		return "", nil, err
+	}
+	return handle, undo, nil
+}
+
+// worktreeOf is the worktree agent's windows open in, or why there is none.
+func worktreeOf(q db.Q, agent string) (string, error) {
+	var recorded sql.NullString
+	if err := q.QueryRow("SELECT worktree FROM agent_state WHERE agent = ?", agent).Scan(&recorded); err != nil && err != sql.ErrNoRows {
 		return "", err
 	}
-	return handle, nil
+	cwd := worktreepaths.WorktreePath(recorded.String)
+	if cwd == "" {
+		return "", notFound(agent+" has no worktree to open a shell in", "worktree", agent)
+	}
+	return cwd, nil
 }
 
 // openShell opens a plain shell beside agent in cwd.

@@ -41,7 +41,7 @@ func TestRunDeliversAStorysSubTaskWithItsPlan(t *testing.T) {
 	if !strings.HasPrefix(sent.Body, strings.TrimSpace(brief)+"\n\n") || !strings.HasSuffix(sent.Body, want) {
 		t.Fatalf("%q", sent.Body)
 	}
-	if got := tellText(r.DB, sent, 1, nil, false, nil, ""); !strings.Contains(got, want) {
+	if got := tellText(r.DB, sent, 1, nil, notParked, nil, "", ""); !strings.Contains(got, want) {
 		t.Fatalf("the plan was cut off the typed delivery: %q", got)
 	}
 

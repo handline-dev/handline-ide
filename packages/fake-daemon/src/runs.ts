@@ -3,6 +3,7 @@
 import type { CommandRun } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
 import type { FakeChat } from '#src/chat.ts';
+import type { Session } from '#src/session.ts';
 
 export interface RunParams {
   command: string;
@@ -80,4 +81,51 @@ export function stopRun(chat: FakeChat, terminal: string): void {
   if (r) chat.changeItem(r.agent, r.item, { runs: stop(r.item.runs) });
   const m = chat.running(terminal);
   if (m) chat.change(m, { runs: stop(m.runs) });
+}
+
+/** Whether a person's chat.send body is a `!` command: it starts with `!`, and not as a Markdown image. */
+export const isCommand = (body: unknown): body is string =>
+  typeof body === 'string' && body.trim().startsWith('!') && !/^!\[[^\]\n]*\]\(/.test(body.trim());
+
+/** The rows a fake `!` command prints, one per tick, before it ends with exit 0. */
+const COMMAND_ROWS = (command: string) => [`$ ${command}`, 'step 1 of 3', 'step 2 of 3', 'step 3 of 3', 'ok'];
+
+/** A person's `!` message (chat.send): kept, never delivered, its command run at once in a window of its own beside the agent that prints
+ * a few rows over the next ticks, then ends with exit 0 and keeps them as the run's output. */
+export function sendCommand({
+  chat,
+  script,
+  shell,
+  agent,
+  p,
+  person,
+  now,
+}: {
+  chat: FakeChat;
+  script: { shellCount: number; shells: Map<string, Session>; write(s: Session, line: string): void };
+  shell: Session;
+  agent: string;
+  p: Record<string, unknown>;
+  person: string;
+  now: () => string;
+}): { request: number; terminal: string } {
+  for (const k of ['attachments', 'refs', 'quote', 'parent', 'parent_item'])
+    if (p[k] !== undefined && p[k] !== null) throw invalidParams(`a ! command is sent alone, with no ${k}`, k);
+  const body = String(p.body).trim();
+  const command = body.slice(1).trim();
+  if (!command || command.length > 4000) throw invalidParams('a ! command is 1 to 4000 characters after the !', 'body');
+  const request = chat.seed(agent, { body, from: person, to: agent, delivered_at: null, typed_at: null });
+  const terminal = `%sh${++script.shellCount}`;
+  const window: Session = { ...shell, handle: terminal, lines: [], hasTerminal: true, open: false };
+  script.shells.set(terminal, window);
+  const m = chat.find(request);
+  const run: CommandRun = { block: `${request}:1000`, terminal, started_at: now(), state: 'running' };
+  chat.change(m, { runs: [run] });
+  const rows = COMMAND_ROWS(command);
+  for (const r of rows) chat.later(() => script.write(window, r));
+  chat.later(() => {
+    if (m.runs?.[0]?.state !== 'running') return; // its window was closed first
+    chat.change(m, { runs: [{ ...run, state: 'done', exit: 0, seconds: rows.length, output: rows.join('\n') }] });
+  });
+  return { request, terminal };
 }

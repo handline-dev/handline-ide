@@ -839,7 +839,13 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 				return err
 			})
 		},
-		func(s *rpc.Server) { chatwrites.Register(s, d.env(), d.teller()) },
+		func(s *rpc.Server) {
+			var runs chatwrites.Runner
+			if d.tchan != nil {
+				runs = d.tchan
+			}
+			chatwrites.Register(s, d.env(), d.teller(), runs)
+		},
 		func(s *rpc.Server) { filerw.Register(s, d.files) },
 		func(s *rpc.Server) { d.hooks.Register(s) },
 		func(s *rpc.Server) { pausewrites.Register(s, nil, d.pauseChanged) },

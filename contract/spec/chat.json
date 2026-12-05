@@ -998,6 +998,10 @@
       "type": "integer",
       "minimum": 0,
       "description": "Seconds from start to end; only when state is done or failed."
+     },
+     "output": {
+      "type": "string",
+      "description": "Only for the run of a person's `!` message (chat.send), once it ended with a status: the last 200 rows of its window, at most 20000 characters (the end kept), so the card shows them after the window is gone."
      }
     },
     "required": [
@@ -1444,7 +1448,7 @@
   },
   {
    "name": "chat.send",
-   "summary": "A message to an agent through the daemon's delivery (queued, typed, landed); needs no input hold. With parent, a reply to a message. To a structured agent the request_id is the operation id and the result carries a receipt. From a person (the founder or a member device), to a terminal agent, which takes the person's words mid-turn too, the call answers once the message is typed into its session; other calls on the connection are answered meanwhile. Not typed within 10 minutes, it is taken back (withdrawn) and the call is refused (gate state), and a retry does not send it again. The one exception is a message to a structured agent: its receipt is already the outcome, written or queued behind the turn running there, which the app shows as a queued bubble that chat.send_now and chat.cancel act on; that call answers at once and the message is never withdrawn. An agent's call (hl say, hl reply) answers once the message is written, and it is queued until the target takes it. A message that opens a task answers once the task is written; telling the agent is delivery.",
+   "summary": "A message to an agent through the daemon's delivery (queued, typed, landed); needs no input hold. With parent, a reply to a message. To a structured agent the request_id is the operation id and the result carries a receipt. From a person (the founder or a member device), to a terminal agent, which takes the person's words mid-turn too, the call answers once the message is typed into its session; other calls on the connection are answered meanwhile. Not typed within 10 minutes, it is taken back (withdrawn) and the call is refused (gate state), and a retry does not send it again. The one exception is a message to a structured agent: its receipt is already the outcome, written or queued behind the turn running there, which the app shows as a queued bubble that chat.send_now and chat.cancel act on; that call answers at once and the message is never withdrawn. An agent's call (hl say, hl reply) answers once the message is written, and it is queued until the target takes it. A message that opens a task answers once the task is written; telling the agent is delivery. The founder's (owner's) message whose body starts with `!` (not a Markdown image) is a command, not words; a member's is words: it is kept as a message (landed) but never delivered to the agent, and its command (the body after the `!`, trimmed) starts at once, whatever the agent is doing, in a window of its own beside the agent in its worktree, as shell.open with block \"<message id>:1000\" would. The call answers once the window is open, with `terminal`; the run is in the message's `runs`. A refusal (no worktree, a host that cannot run, the shells limit) keeps nothing. With attachments, refs, a named image, quote, parent or parent_item it is bad_request. Its agent is not told how it ended: the founder's next message to that agent carries, above its words, each such run of that agent that ended since and no message carried yet (`Before this, the founder ran in your worktree: `<command>`, exit N` and its last 40 rows inside <bash-stdout> tags, or `stopped`), each run once.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1568,6 +1572,10 @@
         },
         "receipt": {
          "$ref": "#/components/schemas/Receipt"
+        },
+        "terminal": {
+         "type": "string",
+         "description": "Only for a `!` message: the window its command runs in, as terminal.attach takes it."
         }
        },
        "required": [

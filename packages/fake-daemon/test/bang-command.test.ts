@@ -1,0 +1,18 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from '#src/helpers.ts';
+
+test("a person's ! message runs in a window of its own: rows stream into it, then the run ends with them as its output", async () => {
+  const { daemon, client } = setup();
+  await client.start();
+  const agent = [...daemon.sessions.keys()][0];
+  const sent = await client.call('chat.send', { agent, body: '!make test', request_id: 'b1' });
+  const run = async () => (await client.call('chat.messages', { agent })).messages.find((m) => m.id === sent.request)?.runs?.[0];
+  assert.equal((await run())?.state, 'running');
+  assert.equal((await run())?.terminal, sent.terminal);
+  daemon.settle();
+  const ended = await run();
+  assert.equal(ended?.state, 'done');
+  assert.match(ended?.output ?? '', /^\$ make test\n[\s\S]*ok$/);
+  assert.equal(daemon.sessions.get(agent)!.received.length, 0, 'never typed at the agent');
+});

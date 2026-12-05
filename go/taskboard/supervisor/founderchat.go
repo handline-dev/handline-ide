@@ -62,18 +62,26 @@ func (e *Env) sayingNow(rid int64) bool {
 	return e.saying[rid]
 }
 
-// founderText is what is typed for a founder's message: the message it replies to, when it is a reply, and the words it quotes, then the
-// words as written, then the paths of its pictures. A message that starts with `!` is a command typed as written: no reference line or
-// quote, so the `!` stays first.
-func founderText(q db.Q, row *db.Request, images string) string {
-	if strings.HasPrefix(row.Body, "!") {
-		return strings.TrimSpace(strings.TrimSpace(textsafe.Lines(row.Body)) + "\n" + images)
-	}
+// founderText is what is typed for a founder's message: above it (his commands it carries, Env.carried), then the message it replies to,
+// when it is a reply, and the words it quotes, then the words as written, then the paths of its pictures.
+func founderText(q db.Q, row *db.Request, images, above string) string {
 	reply := inReplyTo(q, row)
 	if reply != "" {
 		reply = "(" + reply + ")\n"
 	}
-	return strings.TrimSpace(reply + quoted(row) + strings.TrimSpace(textsafe.Lines(row.Body)) + "\n" + images)
+	return strings.TrimSpace(above + reply + quoted(row) + strings.TrimSpace(textsafe.Lines(row.Body)) + "\n" + images)
+}
+
+// carried is how the founder's commands run since his last message ended (Env.Carried) and a blank line, for above the words of r; ""
+// with none.
+func (e *Env) carried(q db.Q, r *db.Request) string {
+	if e.Carried == nil || !actor.IsPerson(r.Requester) {
+		return ""
+	}
+	if text := must(e.Carried(q, r.ID)); text != "" {
+		return text + "\n\n"
+	}
+	return ""
 }
 
 // quoted is the words of its parent a message quotes as a > block and a blank line, for above its body; "" with no quote.

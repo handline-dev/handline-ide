@@ -35,6 +35,7 @@ type rig struct {
 	db   *sql.DB
 	home string
 	env  *supervisor.Env
+	runs Runner
 }
 
 func newRig(t *testing.T) *rig {
@@ -47,7 +48,7 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { d.Close() })
 	teamtest.Seed(t, home, "alice", "bob")
 	env := &supervisor.Env{DB: d, Home: home, Log: func(string, ...any) {}, Ports: supervisor.Ports{Evaluate: fakeEval{}}}
-	return &rig{t, d, home, env}
+	return &rig{t, d, home, env, nil}
 }
 
 // server serves as agent, named as teamtest names it ("" for the founder), the way the daemon does: a who word becomes its key.
@@ -57,7 +58,7 @@ func (r *rig) server(agent string) *rpc.Server {
 	}
 	s := rpc.NewServer(auth{agent}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB, s.Names = r.db, teamtest.DB(r.t, r.home)
-	Register(s, r.env, r.env)
+	Register(s, r.env, r.env, r.runs)
 	return s
 }
 

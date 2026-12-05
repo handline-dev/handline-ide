@@ -160,7 +160,7 @@ func TestASeatsCommentIsANoteToItsAgentWithItsFiles(t *testing.T) {
 	long := strings.Repeat("n", 500) + "END"
 	r.turnCall(seat, "task.comment.add", fmt.Sprintf(`{"task":%d,"text":%q,"request_id":"c1b"}`, second, long))
 	r.must(r.DB.QueryRow("SELECT id FROM requests WHERE target = ? AND requester = ? AND kind = 'say' ORDER BY id DESC LIMIT 1", alice, seat).Scan(&rid))
-	if got := tellText(r.DB, mustReq(r, rid), 1, nil, false, nil, ""); !strings.Contains(got, "nEND") {
+	if got := tellText(r.DB, mustReq(r, rid), 1, nil, notParked, nil, "", ""); !strings.Contains(got, "nEND") {
 		t.Fatalf("a long note was cut:\n%s", got)
 	}
 	r.must(r.DB.QueryRow("SELECT id FROM requests WHERE target = ? AND requester = ? AND kind = 'say' ORDER BY id LIMIT 1", alice, seat).Scan(&rid))
@@ -312,7 +312,7 @@ func TestASeatsLongQuestionReachesItsAgentWholeWithPassAndBack(t *testing.T) {
 	var rid int64
 	r.must(r.DB.QueryRow(`SELECT q.id FROM requests q JOIN task_requests l ON l.request_id = q.id WHERE q.target = ? AND l.task_id = ? ORDER BY q.id DESC LIMIT 1`,
 		alice, second).Scan(&rid))
-	got := tellText(r.DB, mustReq(r, rid), 1, nil, false, nil, "")
+	got := tellText(r.DB, mustReq(r, rid), 1, nil, notParked, nil, "", "")
 	for _, want := range []string{"rEND", fmt.Sprintf("`hl task pass T%d", second), "--turn human", fmt.Sprintf("`hl task back T%d", second)} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("alice's delivery lacks %q:\n%s", want, got)

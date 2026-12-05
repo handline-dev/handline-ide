@@ -107,6 +107,11 @@ export class ChatStore {
     return { ...m, tasks: [...m.tasks] };
   }
 
+  /** Queues a scripted step, run by a later tick. */
+  later(step: () => void): void {
+    this.steps.push(step);
+  }
+
   /** Adds a message without events: history that was there before any client connected. */
   seed(agent: string, m: Partial<ChatMessage> & { body: string; from: string; to: string }): number {
     const at = m.at ?? this.now();

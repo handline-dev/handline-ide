@@ -151,7 +151,7 @@ func TestTheExportedReadersAnswerTheirValueWhenNothingFails(t *testing.T) {
 		!strings.Contains(v, "goes on the task it is about with `--turn human`") {
 		t.Fatalf("%q %v", v, err)
 	}
-	if v := tellText(r.DB, head, 1, nil, false, nil, ""); !strings.HasPrefix(r.ids(v), "#1 from alice/lead, waiting for you:\nq\n") {
+	if v := tellText(r.DB, head, 1, nil, notParked, nil, "", ""); !strings.HasPrefix(r.ids(v), "#1 from alice/lead, waiting for you:\nq\n") {
 		t.Fatalf("%q", v)
 	}
 	if v, err := r.EffectiveHead(r.DB, r.k(("bob"))); err != nil || v == nil || v.ID != rid {

@@ -32,6 +32,7 @@ export type { FakeProposals } from '#src/proposals.ts';
 import { Replies } from '#src/replies.ts';
 import { stamped } from '#src/resume.ts';
 import { byTerminal, newSession, type Session } from '#src/session.ts';
+import { isCommand, sendCommand } from '#src/runs.ts';
 import { EventLog } from '#src/eventlog.ts';
 import { coreCall, endInstall, hello, mayCall } from '#src/core.ts';
 import { moduleCall } from '#src/modules.ts';
@@ -302,6 +303,20 @@ export class FakeDaemon {
     const actor = this.actor(c);
     const agent = () => this.session(p.agent);
     const ok = (said: string, extra = {}) => ({ ...this.script.accepted(said), ...extra });
+    // The founder's ! message runs its command beside the agent and wakes nobody; a member's is words.
+    if (method === 'chat.send' && c.role === 'owner' && isCommand(p.body)) {
+      const s = agent();
+      const run = sendCommand({
+        chat: this.chat,
+        script: this.script,
+        shell: newSession(s.fx, this.iso()),
+        agent: s.fx.name,
+        p,
+        person: c.caller.key,
+        now: () => this.iso(),
+      });
+      return ok(`runs in window ${run.terminal}`, run);
+    }
     if (method === 'chat.send') {
       // A message to an agent with no open session starts one: nobody wakes an agent by hand.
       const s = agent();

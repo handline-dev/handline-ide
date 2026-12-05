@@ -85,7 +85,7 @@ func TestTheFoundersTurnFreesTheAgentsSlotAndTheirCommentGivesItBack(t *testing.
 	if back != "T1 댓글 1 질문에 대표님 댓글 2: now "+strings.Repeat("x", 500) {
 		t.Fatalf("%q", back)
 	}
-	if got := tellText(r.DB, mustReq(r, rid), 1, nil, false, nil, ""); !strings.Contains(got, back) || strings.Contains(got, "beta now") || strings.Contains(got, "comment 2") {
+	if got := tellText(r.DB, mustReq(r, rid), 1, nil, notParked, nil, "", ""); !strings.Contains(got, back) || strings.Contains(got, "beta now") || strings.Contains(got, "comment 2") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -110,7 +110,7 @@ func TestAReviewTurnClosesTheTaskOnAPassAndASendBackReturnsItWithTheNote(t *test
 	}
 	var rid int64
 	r.must(r.DB.QueryRow(r.sql("SELECT id FROM requests WHERE target = 'alice' AND kind = 'task' ORDER BY id DESC LIMIT 1")).Scan(&rid))
-	if got := tellText(r.DB, mustReq(r, rid), 1, nil, false, nil, ""); strings.Count(got, "review the parser") != 1 {
+	if got := tellText(r.DB, mustReq(r, rid), 1, nil, notParked, nil, "", ""); strings.Count(got, "review the parser") != 1 {
 		t.Fatalf("the comment is not in alice's delivery once:\n%s", got)
 	}
 	if v, err := states.AnswerVerb(r.DB, mustReq(r, rid)); err != nil || !strings.Contains(v, "closes it as done") || !strings.Contains(v, "hl task back") {

@@ -112,9 +112,15 @@ func splitLines(s string) []string {
 	return lines
 }
 
+// isParked and notParked name tellText's parked: whether the receiver is parked.
+const (
+	isParked  = true
+	notParked = false
+)
+
 // tellText is the message that tells an agent about head, as typed. aheadOf is the head a "send now" request is jumping, or with parked
 // the open head the task is queued behind. folded is foldedNotices, carried on the same line.
-func tellText(q db.Q, head *db.Request, depth int, aheadOf *db.Request, parked bool, folded []*db.Request, images string) string {
+func tellText(q db.Q, head *db.Request, depth int, aheadOf *db.Request, parked bool, folded []*db.Request, images, above string) string {
 	more := depth - 1
 	var shown string
 	tid, _, title, note, isHandoff := states.HandoffParts(head.Body)
@@ -153,7 +159,7 @@ func tellText(q db.Q, head *db.Request, depth int, aheadOf *db.Request, parked b
 		if !whole && utf8.RuneCountInString(body) > 400 {
 			shown = string([]rune(body)[:400]) + "…"
 		}
-		shown = quoted(head) + shown
+		shown = above + quoted(head) + shown
 		if images != "" { // after the cut: the paths are what the agent needs
 			shown = strings.TrimSpace(shown + "\n" + images)
 		}
