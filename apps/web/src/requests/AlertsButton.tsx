@@ -5,6 +5,7 @@ import { useState, type RefObject } from 'react';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { ServiceRow, useServiceDown } from '#src/requests/ServiceRow.tsx';
 import { useAllRequests } from '#src/requests/shared.tsx';
+import { ClearAlerts, clearable } from '#src/requests/ClearAlerts.tsx';
 
 /** The bar's bell, drawn only while something about the machine is wrong (a stopped service, a full disk, a login, a stall): its number,
  * red with the service down; a click lists them, each answered in its row. Questions to the founder are Requests, in the sidebar. */
@@ -13,6 +14,7 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
   const all = useAllRequests() ?? [];
   const down = useServiceDown();
   const rows = all.flatMap((a) => a.data.alerts.map((p) => ({ cluster: a.cluster, p })));
+  const byCluster = new Map(all.map((a) => [a.cluster, a.data.alerts.flatMap((p) => clearable(p) ?? [])]));
   const count = rows.length + (down ? 1 : 0);
   if (count === 0) return null;
   return (
@@ -30,7 +32,10 @@ export function AlertsButton({ bar }: { bar: RefObject<HTMLDivElement | null> })
       }
     >
       <div className="flex w-80 flex-col text-sm">
-        <p className="px-2 pt-1 pb-1 text-xs font-medium text-muted">Alerts</p>
+        <div className="flex items-center justify-between pr-1 pl-2">
+          <p className="py-1 text-xs font-medium text-muted">Alerts</p>
+          <ClearAlerts byCluster={byCluster} />
+        </div>
         {down && <ServiceRow />}
         {rows.map(({ cluster, p }) => (
           <InCluster key={`${cluster}/${p.source}:${p.id ?? p.task}`} id={cluster}>
