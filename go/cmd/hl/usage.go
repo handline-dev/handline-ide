@@ -104,6 +104,12 @@ var usages = map[string][2]string{
 	"workspace delete": {`hl workspace delete <workspace> [--worktree save|force] (retires its agents, lead last; the project folder stays)`, `hl workspace delete shop --worktree save`},
 	"dev":              {`hl dev cluster up|down|status [--runners N] [--worktree PATH]`, `hl dev cluster up --runners 2`},
 	"dev cluster":      {`hl dev cluster up|down|status [--runners N] [--worktree PATH]`, `hl dev cluster up --runners 2`},
+	"office":           {`hl office [show|kinds|history|place|move|remove|hang|unhang|undo] ...   (show and history take --json; a change takes --say "<why>" and --dry-run; the founder adds --workspace w<n>)`, `hl office show`},
+	"office place":     {`hl office place <kind> <column>,<row>   (hl office kinds lists the kinds; squares count from 1,1 at the left back corner)`, `hl office place plant 1,4 --say "a plant by the window"`},
+	"office move":      {`hl office move <piece> <left|right|back|front> [squares] ...`, `hl office move p3 right 2 back 1`},
+	"office hang":      {`hl office hang <piece> <link|page|file|picture> <ref> [--title "<title>"]`, `hl office hang p7 page /tasks --title "Our board" --say "the task board where everyone sees it"`},
+	"office unhang":    {`hl office unhang <piece> <pin>`, `hl office unhang p7 h2`},
+	"office undo":      {`hl office undo <change>   (hl office history numbers the changes)`, `hl office undo 12`},
 }
 
 // usageOf is the form and example for args to verb: its subverb's when it has one, else its own.

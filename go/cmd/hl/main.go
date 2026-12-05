@@ -29,6 +29,7 @@ var commands = map[string]command{
 	"desk":      desk,
 	"load":      loadCmd,
 	"node":      nodeCmd,
+	"office":    officeCmd,
 	"prefs":     prefs,
 	"progress":  progress,
 	"read":      read,
