@@ -48,7 +48,8 @@ export type House = {
   decisions: Decision[];
   hq?: boolean;
 };
-export type Town = { houses: House[]; decisions: Decision[] };
+/** `loose`: the agents of no workspace, who stand at the HQ. */
+export type Town = { houses: House[]; decisions: Decision[]; loose: Person[] };
 
 /** What the town shows a person doing: working too while it rests at its prompt and its subagents or background commands run; a
  *  Monitor watch is waiting, not work. One with no session or waiting for a time rests: its prompt cache alone says whether it stays at its desk. */
@@ -116,5 +117,7 @@ export function townOf({
       decisions: decisions.filter((d) => d.house === w.key),
     };
   });
-  return { houses, decisions };
+  const known = new Set(workspaces.map((w) => w.key));
+  const loose = agents.filter((a) => !known.has(a.workspace)).map((a) => personOf(a, now, ''));
+  return { houses, decisions, loose };
 }

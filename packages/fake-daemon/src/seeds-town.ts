@@ -179,4 +179,13 @@ export const TOWN_SEEDS: Record<string, Seed> = {
     });
     talk(d, 'billing');
   },
+  /** An agent of no workspace, idle at its prompt: Town stands it at the HQ. */
+  'no-workspace': (d) => {
+    const base = AGENTS.find((a) => a.name === inOffice('auditor'))!;
+    const name = inOffice('scout');
+    d.sessions.set(
+      name,
+      newSession({ ...base, name, state: 'idle', wall: false, task: null, view: { workspace: '' } }, new Date().toISOString()),
+    );
+  },
 };

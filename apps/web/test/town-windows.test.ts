@@ -6,6 +6,7 @@ import {
   WIN_MOST,
   WIN_W,
   chatsShown,
+  closedIn,
   focusIn,
   holdsOpen,
   kept,
@@ -196,5 +197,55 @@ describe('the nearby tab', () => {
     const saved = run(NONE, show('tasks', 'left'));
     const back = withNear(saved, w);
     expect([opens(back.left?.root), nearOpens(back)]).toEqual([[['tasks']], 'chat:ui']);
+  });
+});
+
+describe('reopening a close', () => {
+  const close = (w: Windows, side: 'left' | 'right'): WindowAction => {
+    const p = first(w[side]!.root);
+    return { type: 'tree', action: { type: 'closeTab', pane: p.id, tab: p.active } };
+  };
+  const closeAndKeep = (w: Windows, side: 'left' | 'right') => {
+    const a = close(w, side);
+    return { gone: closedIn(w, a)!, after: reduceWindows(w, a) };
+  };
+
+  it('puts a tab back in its window, and a window whose last tab closed back in its place at its width', () => {
+    const one = run(NONE, show('chat:api', 'left'));
+    const two = run(one, { type: 'show', opens: 'tasks', title: 'tasks', pane: first(one.left!.root).id });
+    const tab = closeAndKeep(two, 'left');
+    expect(opens(tab.after.left?.root)).toEqual([['chat:api']]);
+    expect(opens(run(tab.after, { type: 'reopen', closed: tab.gone }).left?.root)).toEqual([['chat:api', 'tasks']]);
+
+    const pair = run(NONE, show('chat:api', 'left'), show('chat:web', 'right'), { type: 'width', side: 'left', w: 520 });
+    const win = closeAndKeep(pair, 'left');
+    expect(win.after.left).toBeNull();
+    const back = run(win.after, { type: 'reopen', closed: win.gone });
+    expect([opens(back.left?.root), back.left?.w, opens(back.right?.root)]).toEqual([[['chat:api']], 520, [['chat:web']]]);
+  });
+
+  it('brings up a closed tab opened again since, and opens a closed nearby tab as a tab of its own', () => {
+    const w = run(NONE, show('chat:api', 'left'));
+    const { gone, after } = closeAndKeep(w, 'left');
+    const again = run(after, show('chat:api', 'right'));
+    expect(opens(run(again, { type: 'reopen', closed: gone }).right?.root)).toEqual([['chat:api']]);
+
+    const near = closeAndKeep(run(NONE, { type: 'near', opens: 'tasks', title: 'Tasks' }), 'right');
+    const back = run(near.after, { type: 'reopen', closed: near.gone });
+    expect([opens(back.right?.root), back.near]).toEqual([[['tasks']], null]);
+    // Asked back while the nearby tab shows it, it is kept when the founder walks on.
+    const shownNear = run(near.after, { type: 'near', opens: 'tasks', title: 'Tasks' }, { type: 'reopen', closed: near.gone });
+    expect(opens(run(shownNear, { type: 'near', opens: null, title: '' }).right?.root)).toEqual([['tasks']]);
+  });
+
+  it('opens a window closed whole again in one go, its tabs in their order', () => {
+    const one = run(NONE, show('chat:a', 'left'));
+    const pane = first(one.left!.root).id;
+    const three = run(one, ...['chat:b', 'chat:c'].map((o): WindowAction => ({ type: 'show', opens: o, title: o, pane })));
+    const shut: WindowAction = { type: 'closeTabs', pane, tabs: first(three.left!.root).tabs.map((t) => t.id) };
+    const gone = closedIn(three, shut)!;
+    expect(run(three, shut).left).toBeNull();
+    const back = run(three, shut, { type: 'reopen', closed: gone });
+    expect(opens(back.left?.root)).toEqual([['chat:a', 'chat:b', 'chat:c']]);
   });
 });

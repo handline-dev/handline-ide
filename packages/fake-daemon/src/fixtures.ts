@@ -44,6 +44,7 @@ export interface AgentFixture {
       | 'hired_from'
       | 'held_on'
       | 'screens'
+      | 'workspace'
     >
   >;
 }

@@ -8,9 +8,10 @@ import { useRequests } from '#src/requests/data.ts';
 import { townOf, type House } from '#src/town/model.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
 import { setTownGo, townGo } from '#src/town/goto.ts';
-import { chatOf, labelOf, opened } from '#src/layout/kinds.tsx';
+import { chatOf, labelOf, opened, workspaceOf } from '#src/layout/kinds.tsx';
 import { useGoesOver } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
+import { askFocus } from '#src/chat/focusAsked.ts';
 import { lastPlace, stepTown, useTownHistory } from '#src/town/history.ts';
 import { kept, NONE, withNear, type Windows } from '#src/town/windows.ts';
 import { Face } from '#src/town/face.tsx';
@@ -59,27 +60,28 @@ export function TownTab() {
     setPicked(p.house);
     setWindows((v) => withNear(p.windows, v));
   });
-  // A person's chat tab shows their face, as drawn in their office.
-  const rows = useMemo(() => new Map(town.houses.flatMap((h) => [...figuresOf(h.people)])), [town.houses]);
-  const iconFor = (opens: string | undefined) => {
-    const row = opens?.startsWith('chat:') ? rows.get(opens.slice(5)) : undefined;
-    return row === undefined ? undefined : <Face row={row} />;
-  };
   const houseOf = (key: string) => town.houses.find((h) => h.key === key);
   const pins = useNav().nav.pins;
   const hq = useMemo((): House => {
-    const people = town.houses.flatMap((h) => h.people);
-    const pinned = pins.flatMap((k) => people.filter((p) => p.key === k));
+    const everyone = [...town.houses.flatMap((h) => h.people), ...town.loose];
+    const pinned = pins.flatMap((k) => everyone.filter((p) => p.key === k));
+    const people = [...pinned, ...town.loose.filter((p) => !pins.includes(p.key))];
     return {
       key: HQ,
       name: 'Your HQ',
       lead: null,
-      people: pinned,
-      working: pinned.filter((p) => p.activity === 'working').length,
+      people,
+      working: people.filter((p) => p.activity === 'working').length,
       decisions: town.decisions,
       hq: true,
     };
   }, [town, pins]);
+  // A person's chat tab shows their face, as drawn in their office; one of no workspace, as drawn in the HQ.
+  const rows = useMemo(() => new Map([hq.people, ...town.houses.map((h) => h.people)].flatMap((p) => [...figuresOf(p)])), [hq, town]);
+  const iconFor = (opens: string | undefined) => {
+    const row = opens?.startsWith('chat:') ? rows.get(opens.slice(5)) : undefined;
+    return row === undefined ? undefined : <Face row={row} />;
+  };
   const house = picked === HQ ? hq : picked ? houseOf(picked) : undefined;
   const working = town.houses.reduce((n, h) => n + h.working, 0);
   // The founder comes back out of a house at its own door; the city first shown starts at the HQ.
@@ -99,6 +101,7 @@ export function TownTab() {
   useEffect(() => {
     if (!made || !fresh?.lead || went.current === made) return;
     went.current = made;
+    askFocus(fresh.lead.key);
     townGo(fresh.key, fresh.lead);
   }, [made, fresh]);
   const signs = useMemo(() => {
@@ -117,6 +120,7 @@ export function TownTab() {
       const lot = city.lots.find((l) => l.key === h.key);
       out[h.key] = {
         name: h.name,
+        page: workspaceOf(h.key),
         sub: statusOf(h),
         decisions: h.decisions.length,
         waiting: h.people.filter((p) => p.activity === 'you').length,
@@ -141,7 +145,7 @@ export function TownTab() {
       <TownBar>
         <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
           <GoTo
-            houses={workspaces && agents ? town.houses : null}
+            houses={workspaces && agents ? [...town.houses, hq] : null}
             enter={enter}
             out={() => {
               stepTown();

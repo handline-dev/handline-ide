@@ -2,6 +2,7 @@
 // town. Each is a layout tree of the app's own (layout/tree.ts); this file only moves tabs between the two and drops one with nothing
 // open left. Pure, for the tests.
 import {
+  closedBy,
   dropTabs,
   holds,
   initial,
@@ -9,7 +10,9 @@ import {
   panes,
   placeTabs,
   reduce,
+  reopen,
   type Action,
+  type Closed,
   type Node,
   type Pane,
   type Tab,
@@ -46,7 +49,14 @@ export type WindowAction =
   /** Makes the window at `side` as big as the town, or none. */
   | { type: 'max'; side: Side | null }
   /** What the founder stands beside, in the nearby tab, or none: the tab goes. */
-  | { type: 'near'; opens: string | null; title: string };
+  | { type: 'near'; opens: string | null; title: string }
+  /** Closes these tabs of a pane at once (a window's Close), so they open again together. */
+  | { type: 'closeTabs'; pane: string; tabs: string[] }
+  /** Opens a close again (closedIn): in its window while it is there, else in a window of its own at its side. */
+  | { type: 'reopen'; closed: ClosedWin };
+
+/** Tabs a close took, from the window at `side`, `w` px wide then. */
+export type ClosedWin = { side: Side; w: number; closed: Closed };
 
 export const NONE: Windows = { left: null, right: null, max: null, near: null };
 
@@ -206,6 +216,10 @@ function change(w: Windows, a: WindowAction): Windows {
     }
     case 'max':
       return { ...w, max: a.side && w[a.side] ? a.side : null };
+    case 'closeTabs':
+      return onTree(w, a.pane, (n) => dropTabs(n, new Set(a.tabs)));
+    case 'reopen':
+      return reopenIn(w, a.closed);
     case 'near': {
       const at = w.near ? whereTab(w, w.near) : undefined;
       const gone = at ? prune({ ...onTree(w, at.pane.id, (n) => dropTabs(n, new Set([w.near!]))), near: null }) : { ...w, near: null };
@@ -219,6 +233,43 @@ function change(w: Windows, a: WindowAction): Windows {
       return { ...back, near: pane.tabs[0].id };
     }
   }
+}
+
+/** What `a` closes in `w`, or null. */
+export function closedIn(w: Windows, a: WindowAction): ClosedWin | null {
+  if (a.type === 'closeTabs') return closedTabs(w, a.pane, a.tabs);
+  if (a.type !== 'tree' || (a.action.type !== 'closeTab' && a.action.type !== 'closePane')) return null;
+  const side = sideHolding(w, a.action.pane);
+  if (!side) return null;
+  const win = w[side]!;
+  const closed = closedBy(win.root, reduce(win.root, a.action), a.action);
+  return closed && { side, w: win.w, closed };
+}
+
+/** The tabs `ids` of pane `pane` as one close; a terminal, whose shell goes with it, is not kept. */
+function closedTabs(w: Windows, pane: string, ids: string[]): ClosedWin | null {
+  const side = sideHolding(w, pane);
+  const p = allPanes(w).find((x) => x.id === pane);
+  const tabs = (p?.tabs ?? [])
+    .map((tab, index) => ({ tab, index }))
+    .filter(({ tab }) => ids.includes(tab.id) && tab.opens && !tab.opens.startsWith('shell:'));
+  return side && tabs.length ? { side, w: w[side]!.w, closed: { pane, tabs } } : null;
+}
+
+/** `w` with a close opened again: what is open already comes up where it is; the rest goes back where it stood in its window, or into a
+ *  window of its own at its side when that window is gone. */
+function reopenIn(w: Windows, c: ClosedWin): Windows {
+  const open = c.closed.tabs.filter(({ tab }) => holdsOpen(w, tab.opens!));
+  const near = nearOpens(w);
+  const up = open.reduce((v, { tab }) => change(v, { type: 'show', opens: tab.opens!, title: tab.title }), w);
+  // Asked back, the nearby tab showing it is kept from now on.
+  const shown = near && open.some(({ tab }) => tab.opens === near) ? { ...up, near: null } : up;
+  const tabs = c.closed.tabs.filter((t) => !open.includes(t));
+  if (!tabs.length) return shown;
+  const there = shown[c.side];
+  if (there) return { ...shown, [c.side]: { ...there, root: reopen(there.root, { ...c.closed, tabs }, last(there.root).id) } };
+  const pane: Pane = { kind: 'pane', id: newId(), tabs: tabs.map((t) => t.tab), active: tabs[0].tab.id };
+  return into(shown, { pane, side: c.side, wide: c.w });
 }
 
 /** Tabs moved from a pane of one window to a pane of the other. */

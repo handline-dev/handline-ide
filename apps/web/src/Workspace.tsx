@@ -1,7 +1,5 @@
-import { letterOf } from '@handline/app-core';
-import { MAC, primaryMod } from '#src/ui/keys.ts';
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
-import { useTabKeys } from '#src/layout/tabKeys.ts';
+import { isCloseChord, isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
 import { useAgents, useNameOf, useWrite } from '@handline/app-data';
 import { PaneFocused, setShownWorkspace, type How } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
@@ -84,16 +82,6 @@ export function openFrom(
   }
   dispatch({ type: 'open', opens, title, to: withRoom(whereTo(root, from, how), fitsOnScreen), ...(id ? { id } : {}) });
 }
-
-/** Cmd+W on a Mac, Ctrl+W elsewhere; in a terminal there Ctrl+W deletes a word, so it is Ctrl+Shift+W. */
-function isCloseChord(e: KeyboardEvent): boolean {
-  if (letterOf(e) !== 'w' || e.altKey) return false;
-  if (MAC) return e.metaKey && !e.ctrlKey && !e.shiftKey;
-  const inTerminal = e.target instanceof HTMLElement && !!e.target.closest('.xterm');
-  return e.ctrlKey && !e.metaKey && e.shiftKey === inTerminal;
-}
-/** Cmd+Shift+T on a Mac, Ctrl+Shift+T elsewhere: Reopen Closed Tab. */
-const isReopenChord = (e: KeyboardEvent) => letterOf(e) === 't' && e.shiftKey && !e.altKey && primaryMod(e);
 
 /** One pane: its tab bar (a drop there inserts at the line) and its body (a drop at an edge splits there,
  * in the middle merges). */

@@ -233,6 +233,7 @@ export function CityView({
             boxes={drawn.boxes}
             scale={scale}
             onPick={pick}
+            onPage={show}
           />
           {waitsBox && scale >= 1 && <WaitsBoard box={waitsBox} scale={scale} onOpen={openRequests} />}
           {scale < 1 ? (
