@@ -1,3 +1,4 @@
+import { textDiff, type TextLine } from '@handline/app-core';
 import { useNameOf } from '@handline/app-data';
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
@@ -12,39 +13,40 @@ export interface Version {
   by: string;
 }
 
-export type Line = { text: string; kind: 'same' | 'del' | 'add' };
-
-/** Line by line, as a plain-text diff: what stayed, what went, what came, in the order of the new text. */
-export function diffLines(a: string, b: string): Line[] {
-  const x = a.split('\n');
-  const y = b.split('\n');
-  const lcs = Array.from({ length: x.length + 1 }, () => new Array<number>(y.length + 1).fill(0));
-  for (let i = x.length - 1; i >= 0; i--)
-    for (let j = y.length - 1; j >= 0; j--) lcs[i][j] = x[i] === y[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-  const out: Line[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < x.length || j < y.length) {
-    if (i < x.length && j < y.length && x[i] === y[j]) {
-      out.push({ kind: 'same', text: x[i++] });
-      j++;
-    } else if (j >= y.length || (i < x.length && lcs[i + 1][j] >= lcs[i][j + 1])) out.push({ kind: 'del', text: x[i++] });
-    else out.push({ kind: 'add', text: y[j++] });
-  }
-  return out;
-}
-
 const MARK = { same: ' ', del: '-', add: '+' } as const;
 const TONE = { same: 'text-fg', del: 'bg-danger/10 text-danger', add: 'bg-success/10 text-success' } as const;
 
-/** Diff lines drawn: removed in red with a minus, added in green with a plus, unchanged plain. */
-export function DiffLines({ lines }: { lines: Line[] }) {
+/** The words of an edited line that changed, a shade stronger than the line. */
+const WORD = { same: '', del: 'rounded-sm bg-danger/20', add: 'rounded-sm bg-success/20' } as const;
+
+/** A line's text with the words that changed marked. */
+function Words({ line }: { line: TextLine }) {
+  if (!line.spans?.length) return line.text || ' ';
+  let at = 0;
+  const parts = line.spans.flatMap(([from, to], k) => {
+    const before = line.text.slice(at, from);
+    at = to;
+    return [
+      before,
+      <mark key={k} className={`text-inherit ${WORD[line.kind]}`}>
+        {line.text.slice(from, to)}
+      </mark>,
+    ];
+  });
+  return [...parts, line.text.slice(at)];
+}
+
+/** Diff lines drawn: removed in red with a minus, added in green with a plus, unchanged plain; in an edited line the changed words
+ *  stand out. */
+export function DiffLines({ lines }: { lines: TextLine[] }) {
   return lines.map((l, k) => (
     <span key={k} className={`flex whitespace-pre-wrap ${TONE[l.kind]}`}>
       <span aria-hidden className="w-7 shrink-0 text-center select-none">
         {MARK[l.kind]}
       </span>
-      <span className="min-w-0 flex-1 pr-3">{l.text || ' '}</span>
+      <span className="min-w-0 flex-1 pr-3">
+        <Words line={l} />
+      </span>
     </span>
   ));
 }
@@ -78,7 +80,7 @@ function History({ versions }: { versions: Version[] }) {
         {from === to ? (
           <span className="px-3 py-2 font-sans text-sm text-muted">Pick two different versions.</span>
         ) : (
-          <DiffLines lines={diffLines(versions[from].text, versions[to].text)} />
+          <DiffLines lines={textDiff(versions[from].text, versions[to].text)} />
         )}
       </div>
     </div>

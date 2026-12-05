@@ -2,19 +2,19 @@
 import { useRequests } from '#src/requests/data.ts';
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { Refs } from '#src/ui/refs.tsx';
-import { plainRefs, proposalTitle } from '@handline/app-core';
+import { plainRefs, proposalTitle, textDiff, type TextLine } from '@handline/app-core';
 import { useDirectory, useNameOf, useProposals } from '@handline/app-data';
 import { TurnQuick } from '#src/requests/TurnQuick.tsx';
 import { ago } from '#src/format/time.ts';
 import { ChangeRows } from '#src/requests/ChangeRows.tsx';
-import { DiffLines, diffLines, type Line } from '#src/tools/TaskDiff.tsx';
+import { DiffLines } from '#src/tools/TaskDiff.tsx';
 
 /** Changed lines with two unchanged lines around each; a longer unchanged run reads as one line saying how many it hides. */
-function folded(lines: Line[]): (Line | { hidden: number })[] {
+function folded(lines: TextLine[]): (TextLine | { hidden: number })[] {
   const changed = (i: number) => lines.slice(Math.max(0, i - 2), i + 3).some((l) => l.kind !== 'same');
   // A lone unchanged line between two kept ones is drawn: its fold line would take the same room.
   const near = lines.map((_, i) => changed(i) || (i > 0 && i < lines.length - 1 && changed(i - 1) && changed(i + 1)));
-  const out: (Line | { hidden: number })[] = [];
+  const out: (TextLine | { hidden: number })[] = [];
   lines.forEach((l, i) => {
     if (near[i]) return out.push(l);
     const last = out.at(-1);
@@ -27,7 +27,7 @@ function folded(lines: Line[]): (Line | { hidden: number })[] {
 export function TextDiff({ before, after }: { before: string; after: string }) {
   return (
     <div className="flex flex-col overflow-hidden rounded-md border border-border font-mono text-xs leading-6">
-      {folded(diffLines(before, after)).map((l, k) =>
+      {folded(textDiff(before, after)).map((l, k) =>
         'hidden' in l ? (
           <span key={k} className="bg-muted/10 px-3 font-sans text-muted">
             {l.hidden} unchanged {l.hidden === 1 ? 'line' : 'lines'}

@@ -1,7 +1,18 @@
 // The lines of one file's diff, each with its number, and the comments a person writes on them: a + at a line's left (always there on a
 // touch screen or a narrow window, on hover elsewhere) opens a one-line box under the line, Shift-click or a drag takes a range, and Enter
 // keeps the comment as a draft under its line. Nothing is sent from here.
-import { anchorOf, lineLabel, placedRow, rowRef, type DiffFile, type DiffRow, type LineComment } from '@handline/app-core';
+import {
+  anchorOf,
+  escapeHtml,
+  lineLabel,
+  markHtml,
+  placedRow,
+  rowRef,
+  wordSpans,
+  type DiffFile,
+  type DiffRow,
+  type LineComment,
+} from '@handline/app-core';
 import { Plus, X } from 'lucide-react';
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from 'react';
 import type { LineDrafts } from '#src/changes/lineDrafts.ts';
@@ -25,6 +36,11 @@ const TONE: Record<DiffRow['kind'], string> = {
   meta: 'text-muted',
 };
 const SIGN: Partial<Record<DiffRow['kind'], string>> = { add: '+', del: '-', ctx: ' ' };
+/** The words of an edited line that changed, a shade stronger than the line. */
+const WORD: Partial<Record<DiffRow['kind'], string>> = {
+  add: 'rounded-sm bg-success/25 text-inherit',
+  del: 'rounded-sm bg-danger/25 text-inherit',
+};
 const GUTTER = 'mr-3 inline-block w-12 bg-bg pr-2 text-right text-muted tabular-nums select-none';
 /** A block among the lines that is not code: a comment, its box, a note. It is as wide as the scroll area, not as its longest line. */
 const ACROSS = 'font-sans text-sm whitespace-normal';
@@ -186,10 +202,16 @@ export function Rows({
   /** The box a comment is typed in, drawn under the last picked row. */
   box: React.ReactNode;
 }) {
-  // Coloured once per file, not on each drag move or keystroke.
+  // Coloured once per file, not on each drag move or keystroke; in an edited line the words that changed are marked over the colours.
   const coloured = useMemo(() => {
     const lang = langOf(file.path);
-    return file.rows.map((r) => (SIGN[r.kind] ? lineHtml(r.text, lang) : null));
+    const words = wordSpans(file.rows);
+    return file.rows.map((r, i) => {
+      if (!SIGN[r.kind]) return null;
+      const html = lineHtml(r.text, lang);
+      const spans = words[i];
+      return spans?.length ? markHtml(html ?? escapeHtml(r.text), spans, WORD[r.kind] ?? '') : html;
+    });
   }, [file]);
   const area = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
