@@ -24,8 +24,11 @@ export interface TrayActions {
   copy(text: string): void;
 }
 
-/** What the menu-bar icon shows: nothing extra, a red dot (items wait on the person), a blue up-arrow badge (an update is ready) or the yellow icon (trouble). */
+/** What the menu-bar icon shows: nothing extra, a dot (items wait on the person), an up-arrow badge (an update is ready) or a "!" badge (trouble). */
 export type TrayIcon = 'plain' | 'turn' | 'update' | 'trouble';
+
+/** Every state is a template image, so macOS tints it for the bar's own brightness, which follows the wallpaper and no app can read. */
+export const trayImageFile = (icon: TrayIcon): string => (icon === 'plain' ? 'trayTemplate.png' : `tray-${icon}Template.png`);
 
 /** The update flow as the tray reads it: a ready update is a blue up-arrow badge and a Restart to update item, a failed one trouble. */
 export interface TrayUpdate {

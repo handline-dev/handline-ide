@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Tray } from 'electron';
 import { type ShellDaemon } from '@handline/app-core';
 import { PROTOCOL } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
@@ -36,6 +36,7 @@ import {
   type TrayIcon,
   type TrayUpdate,
   type TrayView,
+  trayImageFile,
 } from '#src/tray.ts';
 
 /** The menu bar icon; a run that does not draw one gets a stand-in that draws nothing. */
@@ -46,15 +47,11 @@ function makeTray(draws: boolean): Tray {
   return tray;
 }
 
-/** The menu-bar icon. The plain one is a template image (its 2x file is picked up on a Retina screen), so macOS tints it for a light or a dark bar; one with a mark has a colour of its own, so it is drawn for the bar's brightness. */
 function trayImage(kind: TrayIcon): Electron.NativeImage {
-  const dir = path.join(import.meta.dirname, '../assets');
-  if (kind === 'plain') {
-    const img = nativeImage.createFromPath(path.join(dir, 'trayTemplate.png'));
-    img.setTemplateImage(true);
-    return img;
-  }
-  return nativeImage.createFromPath(path.join(dir, `tray-${kind}-${nativeTheme.shouldUseDarkColors ? 'dark' : 'light'}.png`));
+  const file = path.join(import.meta.dirname, '../assets', trayImageFile(kind));
+  const img = nativeImage.createFromPath(file);
+  img.setTemplateImage(true);
+  return img;
 }
 
 const daemonLogPath = () => path.join(app.getPath('userData'), 'daemon.log');

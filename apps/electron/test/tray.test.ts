@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { statusLine, trayIcon, trayMenu, type TrayActions, type TrayFollow, type TrayView } from '#src/tray.ts';
+import { statusLine, trayIcon, trayImageFile, trayMenu, type TrayActions, type TrayFollow, type TrayView } from '#src/tray.ts';
 
 const calls: string[] = [];
 const actions: TrayActions = {
@@ -58,7 +58,7 @@ test('Open at login is a checkbox that turns the setting the other way', () => {
   assert.deepEqual(calls.splice(0), ['login false', 'login true']);
 });
 
-test('trouble names itself first, with the yellow icon: a down daemon opens the app, a failed update tries again', () => {
+test('trouble names itself first, with the "!" badge: a down daemon opens the app, a failed update tries again', () => {
   for (const [s, v, label, call] of [
     ['stopped', view(), 'Handline is stopped', 'open'],
     ['failed', view(), 'Handline failed to start', 'open'],
@@ -73,7 +73,7 @@ test('trouble names itself first, with the yellow icon: a down daemon opens the 
   }
 });
 
-test('items waiting on the person add Your turn, which opens the Inbox, and a red dot', () => {
+test('items waiting on the person add Your turn, which opens the Inbox, and a dot', () => {
   assert.ok(labels('running', view({ unread: 3 })).includes('Your turn · 3'));
   assert.ok(labels('running', view({ unread: 250 })).includes('Your turn · 99+'));
   trayMenu('running', actions, view({ unread: 3 })).find((i) => i.label === 'Your turn · 3')!.click!();
@@ -81,7 +81,7 @@ test('items waiting on the person add Your turn, which opens the Inbox, and a re
   assert.equal(trayIcon('running', view({ unread: 3 })), 'turn');
 });
 
-test('a ready (or put-off) update is a blue dot and Restart to update under Open, which restarts', () => {
+test('a ready (or put-off) update is an up-arrow badge and Restart to update under Open, which restarts', () => {
   for (const phase of ['ready', 'later'] as const) {
     const v = view({ update: upd(phase) });
     assert.equal(trayIcon('running', v), 'update');
@@ -111,4 +111,8 @@ test('Option adds the daemon’s address and build and the commit, which copy on
 
 test('the menu has no update channel: it is picked in Settings', () => {
   assert.equal(labels('running').includes('Update channel'), false);
+});
+
+test('every icon is a template image file, whatever the theme, so macOS tints it for the bar', () => {
+  for (const icon of ['plain', 'turn', 'update', 'trouble'] as const) assert.match(trayImageFile(icon), /Template\.png$/);
 });
