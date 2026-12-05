@@ -341,3 +341,28 @@ func (t *Term) Missing() string {
 	}
 	return "the " + t.Backend.Name() + " terminal host is not available"
 }
+
+// Holder is a host that can keep its list of panes for a stretch of reads (one tick); see Term.Hold.
+type Holder interface{ Hold() (release func()) }
+
+func (d dynamic) Hold() func() {
+	if h, ok := d.cur().(Holder); ok {
+		return h.Hold()
+	}
+	return func() {}
+}
+
+func (m *Machines) Hold() func() {
+	if h, ok := m.Local.(Holder); ok {
+		return h.Hold()
+	}
+	return func() {}
+}
+
+// Hold has every read of this machine's panes share one listing until release, except across a pane opened, ended or changed here.
+func (t *Term) Hold() (release func()) {
+	if h, ok := t.Backend.(Holder); ok {
+		return h.Hold()
+	}
+	return func() {}
+}

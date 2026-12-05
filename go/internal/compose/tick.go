@@ -149,6 +149,10 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		t.Memory = &tickMemory{m: lc.Manager, home: home, read: cfg.AgentsMemory}
 	}
 	t.View = view.RefreshOne
+	t.Hold = func() func() {
+		panes, procs := lc.term.Hold(), holdProcs()
+		return func() { panes(); procs() }
+	}
 	t.Passes = append(p.passes(cfg, t), agentViewPass(view))
 	if tc.Terminals {
 		strays := &dangling.Sweep{Q: q, Home: home, Ports: danglingPorts{p: p}, Log: cfg.Log}

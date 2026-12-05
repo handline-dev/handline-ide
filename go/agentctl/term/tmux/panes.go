@@ -14,11 +14,8 @@ const paneFormat = "#{session_name}\t#{window_index}\t#{window_name}\t#{pane_id}
 func (t Tmux) ListPanes() ([]term.Pane, bool) {
 	code, out, err := t.tmux(tmuxTimeout, "", "list-panes", "-a", "-F", paneFormat)
 	if code != 0 {
-		low := strings.ToLower(err)
-		for _, m := range noServer {
-			if strings.Contains(low, m) {
-				return []term.Pane{}, true
-			}
+		if noServerSays(err) {
+			return []term.Pane{}, true
 		}
 		return nil, false
 	}

@@ -39,19 +39,15 @@ func (d danglingPorts) PaneAgent(handle string) (string, bool) { return d.p.LC.t
 
 // PaneSession is the live session, in any account's session files, whose process runs inside the pane.
 func (d danglingPorts) PaneSession(handle string) (int, bool) {
-	panePid := d.p.LC.term.PanePid(handle)
-	if panePid <= 0 {
-		return 0, false
-	}
-	parent := parents()
-	if parent == nil {
+	mine := within(d.p.LC.term.PanePid(handle))
+	if mine == nil {
 		return 0, false
 	}
 	for _, dir := range d.configDirs() {
 		files, _ := filepath.Glob(filepath.Join(dir, "sessions", "*.json"))
 		for _, f := range files {
 			pid, err := strconv.Atoi(strings.TrimSuffix(filepath.Base(f), ".json"))
-			if err == nil && pid > 0 && lock.Alive(pid) && under(parent, pid, panePid) {
+			if err == nil && pid > 0 && lock.Alive(pid) && mine(pid) {
 				return pid, true
 			}
 		}
