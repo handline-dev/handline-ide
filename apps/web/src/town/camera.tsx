@@ -4,25 +4,38 @@ import { chorded } from '@handline/app-core';
 import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
 import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
+import { aimOf, type Middle } from '#src/town/aim.ts';
 
-/** What the view is of: the picture's size, the pane's, the founder's spot in the picture, if it is there, what of the picture is
- *  drawn on, and the close-up's scale. */
-type Scene = { size: Pair; pane: Pair; spot: () => Pair | null; shape?: Shape; close: number };
+/** How the picture changes as the camera moves across (aim.ts): where its middle-depth points are, the camera's `span` (metres), and
+ *  for a camera at an x the founder's spot, if it is there, and what of the picture is drawn on. */
+export type Aim = { middle: Middle; span: Pair; at: (eye: number) => { spot: Pair | null; shape: Shape } };
 
-let kept: { level: number; o: Pair } = { level: 1, o: [0, 0] };
+/** What the view is of: the picture's size, the pane's, the camera's aim, and the close-up's scale. */
+type Scene = { size: Pair; pane: Pair; aim: Aim; close: number };
+
+let kept: { level: number; o: Pair; eye: number | null } = { level: 1, o: [0, 0], eye: null };
 /** How long a step by a button or a key takes to ease to its level. */
 const EASE_MS = 150;
 
 function cameraOf() {
   const all = new Set<() => void>();
-  const s = { ...kept, scene: null as Scene | null, at: `${Math.round(kept.o[0])},${Math.round(kept.o[1])}` };
-  /** Rests the picture where it belongs now; tells whoever follows it when it moved, or when `changed` already. */
+  const s = { ...kept, scene: null as Scene | null, at: '' };
+  /** Rests the picture where it belongs now, the camera across from the pane's middle; tells whoever follows it when it moved, or when
+   *  `changed` already. */
   const rest = (changed = false) => {
     const v = s.scene;
     if (!v) return;
-    s.o = settle({ o: s.o, spot: v.spot(), level: s.level, size: v.size, pane: v.pane, shape: v.shape, close: v.close });
-    kept = { level: s.level, o: s.o };
-    const at = `${Math.round(s.o[0])},${Math.round(s.o[1])}`;
+    const { level, o: was } = s;
+    const place = (eye: number) => {
+      const { spot, shape } = v.aim.at(eye);
+      return settle({ o: was, spot, level, size: v.size, pane: v.pane, shape, close: v.close });
+    };
+    const scale = scaleAt(level, rangeOf(v.size, v.pane, v.close));
+    const from = s.eye ?? (v.aim.span[0] + v.aim.span[1]) / 2;
+    const aimed = aimOf({ place, middle: v.aim.middle, pane: v.pane[0], scale, span: v.aim.span, from });
+    [s.o, s.eye] = [aimed.o, aimed.eye];
+    kept = { level: s.level, o: s.o, eye: s.eye };
+    const at = `${Math.round(s.o[0])},${Math.round(s.o[1])},${s.eye}`;
     if (at === s.at && !changed) return;
     s.at = at;
     all.forEach((l) => l());
@@ -67,8 +80,10 @@ function cameraOf() {
       return () => void all.delete(l);
     },
     level: () => s.level,
-    /** The picture's top left in the pane, in whole pixels, as "x,y". */
+    /** The picture's top left in the pane, in whole pixels, as "x,y", and where the camera stands across, as ",eye". */
     at: () => s.at,
+    /** Where the camera stands across, in metres; null before the view is first placed. */
+    eye: () => s.eye,
     look: (scene: Scene) => {
       s.scene = scene;
       rest(true);
@@ -90,40 +105,40 @@ function cameraOf() {
 
 export type Camera = ReturnType<typeof cameraOf>;
 
-/** The view of a picture of `size` in `pane` with the founder on `ground`, what is drawn on it filling the pane (`shape`): the camera, its
- *  level (0 the whole town, 1 the close-up), the scale to draw at, and whether there is anything to zoom. */
+/** The view of a picture of `size` in `pane` with the founder in it: `look` says, for a camera standing across from an x, where a point
+ *  on the ground is drawn and what of the picture is drawn on, which fills the pane. The camera, its level (0 the whole town, 1 the
+ *  close-up), the scale to draw at, and whether there is anything to zoom. */
 export function useCamera({
   founder,
-  ground,
   size: [w, h],
   pane: [pw, ph],
-  shape,
+  look,
+  middle,
+  span,
   close,
 }: {
   founder: Founder;
-  ground: Ground;
   size: Pair;
   pane: Pair;
-  shape?: Shape;
+  look: (eye: number) => { toPixel: Ground['toPixel']; shape: Shape };
+  middle: Middle;
+  span: Pair;
   /** The close-up's scale. */
   close: number;
 }) {
   const [camera] = useState(cameraOf);
+  const [m0, m1, s0, s1] = [...middle, ...span];
   useLayoutEffect(() => {
     // A pane not yet measured has no middle to keep the founder near.
     if (pw <= 0 || ph <= 0) return;
-    camera.look({
-      size: [w, h],
-      pane: [pw, ph],
-      spot: () => {
-        const me = founder.get();
-        return me ? ground.toPixel(me.at[0], 0, me.at[1]) : null;
-      },
-      shape,
-      close,
-    });
+    const at = (eye: number) => {
+      const { toPixel, shape } = look(eye);
+      const me = founder.get();
+      return { spot: me ? toPixel(me.at[0], 0, me.at[1]) : null, shape };
+    };
+    camera.look({ size: [w, h], pane: [pw, ph], aim: { middle: [m0, m1], span: [s0, s1], at }, close });
     return founder.subscribe(camera.moved);
-  }, [camera, founder, ground, w, h, pw, ph, shape, close]);
+  }, [camera, founder, look, m0, m1, s0, s1, w, h, pw, ph, close]);
   useEffect(() => camera.leave, [camera]);
   const level = useSyncExternalStore(camera.subscribe, camera.level);
   const range = rangeOf([w, h], [pw, ph], close);

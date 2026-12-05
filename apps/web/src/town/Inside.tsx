@@ -10,7 +10,7 @@ import { SEE_THROUGH } from '#src/town/palette.ts';
 import { SLAB } from '#src/town/room.ts';
 import { Lawn } from '#src/town/Lawn.tsx';
 import type { Way } from '#src/town/door.tsx';
-import { useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
+import { useWalker, type Founder } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
@@ -131,14 +131,11 @@ function InRoom({
     const entry = drawn.ground.entry;
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
-  // The camera stands across from the founder: drawn from the place nearest it, the one by the door before the founder is in.
-  const now = useFounder(founder, (me) => (me ? stopOf(drawn, me.at[0]) : drawn.stops.start));
   const lit = useSpot({ drawn, founder, spot, walk: !demo });
   // In an example office, what is lit is brought up close, FOCUS times its whole picture's fit, in the pane's middle.
   const close = room && lit ? Math.max(fit, FOCUS * Math.min(pw / drawn.w, ph / drawn.h)) : fit;
   const scale = close * zoom;
   const focus: Pair | null = lit && room ? [lit.x + lit.w / 2, lit.y + lit.h / 2] : (room?.mid ?? null);
-  useEffect(() => office.go(now), [office, now]);
   // Come in by the door, the founder faces into the room while it swings shut.
   useEffect(() => {
     if (cameIn) founder.turn('up');
@@ -192,6 +189,8 @@ function InRoom({
         scale={scale}
         still={demo}
         focus={focus}
+        // The room is drawn from the place nearest where the camera stands.
+        onEye={(eye) => office.go(stopOf(drawn, eye))}
       >
         {pw > 0 && (
           <>
@@ -283,6 +282,8 @@ function Followed(props: {
   still?: boolean;
   /** With `still`, the picture pixel held in the pane's middle instead. */
   focus?: Pair | null;
+  /** Where the camera stands across, in metres, as it moves. */
+  onEye?: (eye: number) => void;
   children: ReactNode;
 }) {
   const { pane, founder, room, size, scale } = props;
@@ -298,6 +299,11 @@ function Followed(props: {
   const { at, d } = props.still
     ? { at: followOf({ spot: props.focus ?? null, size: room ? [room.w, room.h] : [0, 0], pane: size, scale }), d: 0 }
     : followed;
+  const { onEye, still } = props;
+  const eye = followed.eye;
+  useEffect(() => {
+    if (!still && room && size[0] > 0) onEye?.(eye);
+  }, [still, room, size, eye, onEye]);
   // The rows lean across as the camera moves on: a + b y pixels per metre (view.ts), here in screen pixels.
   const [a, b] = room?.lean.side ?? [0, 0];
   const lean = useMemo(() => ({ skew: d * b, shift: d * a * scale }), [a, b, d, scale]);

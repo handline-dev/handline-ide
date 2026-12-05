@@ -23,10 +23,12 @@ export type View = {
   w: number;
   h: number;
   toPixel: (x: number, y: number, z: number) => [number, number];
-  /** How far a point on the floor at picture row y moves across, in pixels, for each metre the camera moves right: a + b y. A row of the
-   *  floor is one depth, and the nearer it is the more it moves; a point above the floor moves as its row's floor, near enough for a
-   *  camera within a metre of where the picture was drawn from. */
+  /** How far a point on the floor at picture row y moves across the picture, in pixels, for each metre the camera moves right: a + b y.
+   *  The middle depth stays put; a row nearer moves one way, a row farther the other, and a point above the floor moves as its row's
+   *  floor, near enough for a camera within a metre of where the picture was drawn from. */
   side: [number, number];
+  /** Picture pixel x of a point at the room's middle depth, `a + b x`: the same wherever the camera stands across (aim.ts). */
+  middle: [number, number];
 };
 
 /** The camera on a room and the picture's size: whole pixels, the room and its walls inside with a small margin. */
@@ -90,10 +92,13 @@ export function viewOf(room: Pick<Room, 'w' | 'd' | 'wallH' | 'eye' | 'eyes' | '
     const [rx, ry] = raw(x, y, z);
     return [s * rx + ox, oy - s * ry];
   };
-  const across = (z: number) => -s / -new Vector3(centre.x, 0, z).applyMatrix4(view).z;
+  const a0 = toPixel(0, 0, room.d / 2)[0];
+  const middle: [number, number] = [a0, toPixel(1, 0, room.d / 2)[0] - a0];
+  // A row moves as the camera would see it, less the middle depth's move, which the picture's frame takes back.
+  const across = (z: number) => middle[1] - s / -new Vector3(centre.x, 0, z).applyMatrix4(view).z;
   const [y0, y1] = [toPixel(centre.x, 0, 0)[1], toPixel(centre.x, 0, room.d)[1]];
   const b = (across(room.d) - across(0)) / (y1 - y0);
-  return { camera, lift, w, h, toPixel, side: [across(0) - b * y0, b] };
+  return { camera, lift, w, h, toPixel, side: [across(0) - b * y0, b], middle };
 }
 
 /** The vertex shader's ending that does the same sum as `toPixel`; it needs `transformed` and a `uLift` uniform. */

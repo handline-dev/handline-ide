@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { followOf, leaned, roomFit } from '#src/town/pan.ts';
+import { followedOf, followOf, leaned, roomFit } from '#src/town/pan.ts';
+import { aimOf, xAt } from '#src/town/aim.ts';
+import type { House, Person } from '#src/town/model.ts';
+import { fittedRoom } from '#src/town/fit.ts';
+import { viewOf } from '#src/town/view.ts';
+import { highestOn, roomShape } from '#src/town/officeShape.ts';
 import type { Shape } from '#src/town/zoom.ts';
 import { zoomBy } from '#src/town/officeView.tsx';
 
@@ -59,5 +64,63 @@ describe('zoomBy', () => {
     expect(zoomBy(1.8, 2)).toBe(2);
     expect(zoomBy(0.4, 0.5)).toBe(0.3);
     expect(zoomBy(Number.NaN, 1)).toBe(1);
+  });
+});
+
+describe('followedOf: one camera for where the room sits and the angle', () => {
+  const person = (key: string): Person => ({ key, name: key, activity: 'working', doing: null, queue: 0, cached: false });
+  /** A team's office of `n`, drawn from its middle, as the page shows it. */
+  const office = (n: number) => {
+    const people = Array.from({ length: n }, (_, i) => person(`p${i}`));
+    const house: House = { key: 'w', name: 'w', lead: people[0], people, working: 0, decisions: [] };
+    const room = { ...fittedRoom({ house, dark: new Set(), density: 'roomy' }), eyes: [0, 0] as [number, number] };
+    room.eyes = [0, room.w];
+    const view = viewOf({ ...room, eye: room.w / 2 });
+    const lean = { eye: room.w / 2, w: room.w, side: view.side, middle: view.middle };
+    const shape = roomShape(view.toPixel, room, highestOn(view.toPixel, room));
+    const at = (x: number, pane: [number, number], scale = 1) =>
+      followedOf({ x, spot: view.toPixel(x, 0, room.d / 2), size: [view.w, view.h], pane, scale, lean, shape });
+    return { room, view, at };
+  };
+
+  it('keeps the camera and the room still while the founder walks across a room narrower than the pane', () => {
+    const { room, at } = office(4);
+    const pane: [number, number] = [4000, 3000];
+    const first = at(0.5, pane);
+    for (const x of [1, room.w / 2, room.w - 0.5]) expect(at(x, pane)).toEqual(first);
+    expect(first.eye).toBeCloseTo(room.w / 2, 1);
+  });
+
+  it('in a wider room stands across from the pane middle, the founder there, and stops with the room at both walls', () => {
+    const { room, view, at } = office(35);
+    const pane: [number, number] = [900, 700];
+    const middle = at(room.w / 2, pane);
+    expect(middle.eye).toBeCloseTo(room.w / 2, 1);
+    expect(xAt({ middle: view.middle, o: middle.o[0], px: pane[0] / 2, scale: 1 })).toBeCloseTo(middle.eye, 1);
+    for (const end of [0.3, room.w - 0.3]) {
+      const [a, b] = [at(end, pane), at(end + (end < 1 ? 0.5 : -0.5), pane)];
+      expect(a).toEqual(b);
+      expect(xAt({ middle: view.middle, o: a.o[0], px: pane[0] / 2, scale: 1 })).toBeCloseTo(a.eye, 1);
+    }
+  });
+});
+
+describe('aimOf', () => {
+  it('finds the camera that stands across from the pane middle where the picture sits, held to its span', () => {
+    // The picture sits so a point at 10 + 0.1 eye metres is in the middle: the camera there is at 10 / 0.9.
+    const middle: [number, number] = [0, 100];
+    const place = (eye: number): [number, number] => [500 - (10 + 0.1 * eye) * 100, 0];
+    const { eye } = aimOf({ place, middle, pane: 1000, scale: 1, span: [0, 20], from: 0 });
+    expect(eye).toBeCloseTo(10 / 0.9, 3);
+    expect(aimOf({ place, middle, pane: 1000, scale: 1, span: [0, 5], from: 0 }).eye).toBe(5);
+  });
+
+  it('stays in its span starting next to its end, and keeps the nearer camera when the picture does not move with it', () => {
+    const middle: [number, number] = [0, 100];
+    const place = (eye: number): [number, number] => [500 - (10 + 0.1 * eye) * 100, 0];
+    expect(aimOf({ place, middle, pane: 1000, scale: 1, span: [0, 5], from: 4.5 }).eye).toBe(5);
+    const still = (): [number, number] => [500 - 3 * 100, 0];
+    expect(aimOf({ place: still, middle, pane: 1000, scale: 1, span: [0, 20], from: 0 }).eye).toBe(3);
+    expect(aimOf({ place: still, middle, pane: 1000, scale: 1, span: [0, 0], from: 0 }).eye).toBe(0);
   });
 });

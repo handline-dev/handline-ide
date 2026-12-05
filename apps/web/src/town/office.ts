@@ -202,7 +202,7 @@ function drawnOf(plan: Plan, shot: Shot, wall: Pick<Front, 'swing' | 'picture' |
     front: { ...wall, canvas: shot.wall, door: shot.door, top: shot.top, people: shot.people },
     stage: plan.stage,
     lit: { screens: shot.screens, atlas: shot.atlas, ids: shot.id, flags: plan.flags },
-    lean: { eye: shot.eye, w: frame.w, side: seen.side },
+    lean: { eye: shot.eye, w: frame.w, side: seen.side, middle: seen.middle },
     cover,
     shape: roomShape(seen.toPixel, frame, plan.highest),
     stops: { start: plan.start, last: plan.last },
