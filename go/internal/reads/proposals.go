@@ -58,6 +58,16 @@ func (p proposal) waits() bool {
 
 // proposals is every proposal file under proposals/ that reads as one: one that does not parse, or is not a proposal, is left out.
 func (e *Env) proposals() []proposal {
+	if e.once == nil {
+		return e.readProposals()
+	}
+	if !e.once.proposed {
+		e.once.proposals, e.once.proposed = e.readProposals(), true
+	}
+	return slices.Clone(e.once.proposals)
+}
+
+func (e *Env) readProposals() []proposal {
 	files, _ := filepath.Glob(filepath.Join(e.Home, "proposals", "*.yaml"))
 	sort.Strings(files)
 	var out []proposal

@@ -33,6 +33,9 @@ type founderWarning struct {
 
 // founderWarnings is PendingWarning's rows, less those the founder dismissed (warning.dismiss).
 func (e *Env) founderWarnings() ([]founderWarning, error) {
+	if e.once != nil && e.once.warned {
+		return slices.Clone(e.once.warnings), nil
+	}
 	all, err := e.allFounderWarnings()
 	if err != nil {
 		return nil, err
@@ -41,7 +44,11 @@ func (e *Env) founderWarnings() ([]founderWarning, error) {
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(all, func(w founderWarning) bool { return hidden(dismissed, w) }), nil
+	out := slices.DeleteFunc(all, func(w founderWarning) bool { return hidden(dismissed, w) })
+	if e.once != nil {
+		e.once.warnings, e.once.warned = slices.Clone(out), true
+	}
+	return out, nil
 }
 
 // hidden is whether the founder's dismissal of w, kept in dismissed by id, hides it now.

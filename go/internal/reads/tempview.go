@@ -13,6 +13,18 @@ type tempTalk struct {
 	shown map[int64]bool    // comments put before a person: a Ready's, or one a turn to a person carries
 }
 
+// tempTalk is loadTempTalk, read once for one answer (oneAnswer). Its maps are only read.
+func (e *Env) tempTalk() (tempTalk, error) {
+	if e.once != nil && e.once.temps != nil {
+		return *e.once.temps, nil
+	}
+	t, err := loadTempTalk(e.DB)
+	if err == nil && e.once != nil {
+		e.once.temps = &t
+	}
+	return t, err
+}
+
 func loadTempTalk(q db.Q) (tempTalk, error) {
 	m, err := team.Temps(q)
 	if err != nil || len(m) == 0 {

@@ -30,7 +30,7 @@ func (e *Env) requestsView(_ *rpc.Conn, params map[string]any) (any, error) {
 		}
 		limit = n
 	}
-	return e.view(limit, nil, false)
+	return e.oneAnswer().view(limit, nil, false)
 }
 
 // view is requests.view from the for_you items (nil: read them). light reads the decided tasks as their bare rows,
@@ -253,7 +253,7 @@ func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all
 // RequestsViewKey is a digest of what requests.view answers the person from the for_you items, for the for_you watch: the light view,
 // whose decided tasks are their bare rows, changes whenever the view does.
 func (e *Env) RequestsViewKey(forYou []map[string]any) (string, error) {
-	v, err := e.view(decidedPage, forYou, true)
+	v, err := e.oneAnswer().view(decidedPage, forYou, true)
 	if err != nil {
 		return "", err
 	}
