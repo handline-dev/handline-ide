@@ -34,7 +34,7 @@ function Card({ a, lead }: { a: Agent; lead: boolean }) {
           {lead && <Crown size={12} className="shrink-0 text-warning" aria-label="Lead" />}
           <span className="truncate">{nameOf(a.key)}</span>
         </span>
-        <span className="flex items-center gap-1 text-xs text-muted">
+        <span className="flex items-center gap-1 truncate text-xs text-muted">
           <ActivityIcon act={act} />
           {LABEL[act]}
         </span>
