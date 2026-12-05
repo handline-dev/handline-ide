@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // An agent runs, looks at and presses a separate test instance of this worktree's desktop app, never the user's window: it has its own
 // scratch home, data folder, free ports (never 9333) and a DevTools port only it knows. Clicks are the page's own (DevTools input).
-// Usage: app.mjs start [--fake [--cluster[=offline]] | --attach HOME ADDR] [--no-build] | shot [--out FILE] [--width W] | click <css | x,y> | drag <from> <to> (a press, moves, a release) | type "<text>" | text <css> | eval "<js>"
-//   | drag-check (clickable things whose middle is an `-webkit-app-region: drag` area)
-//   | overflow [width ...] (what runs past the window's right edge at each width; default 480 768 1280) | status | stop [--all]
+// Usage: app.mjs start [--fake [--cluster[=offline]] | --attach HOME ADDR] [--no-build] | shot [--out FILE] [--width W] | click <css | x,y> | hover <css | x,y>
+//   | key "<Meta+Shift+t>" | drag <from> <to> (a press, moves, a release) | type "<text>" | text <css> | eval "<js>"
+//   | drag-check (clickable things on a drag area) | overflow [width ...] (what runs past the right edge; default 480 768 1280) | status | stop [--all]
 // --attach HOME ADDR: the app adopts the daemon already running on HOME and listening on ADDR (hl dev cluster's master), never stopping it.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -291,6 +291,31 @@ const commands = {
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
       await cdp(s, 'Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
     console.log(`clicked ${Math.round(x)},${Math.round(y)}`);
+  },
+  async hover() {
+    const s = need();
+    const [target] = positional();
+    if (!target) die('usage: node tools/app.mjs hover <css | x,y>');
+    const { x, y } = await pointOf(s, target);
+    await cdp(s, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    console.log(`over ${Math.round(x)},${Math.round(y)}`);
+  },
+  /** A key with its modifiers, as `Meta+Shift+t`: down and up, as the keyboard sends it. */
+  async key() {
+    const s = need();
+    const [chord] = positional();
+    if (!chord) die('usage: node tools/app.mjs key "<Meta+Shift+t>"');
+    const parts = chord.split('+');
+    const key = parts.pop();
+    const bits = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+    const modifiers = parts.reduce((n, m) => n | (bits[m] ?? 0), 0);
+    const letter = /^[a-z]$/i.test(key);
+    const code = letter ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key;
+    const shown = letter && parts.includes('Shift') ? key.toUpperCase() : key;
+    const keyCode = letter ? key.toUpperCase().charCodeAt(0) : undefined;
+    for (const type of ['rawKeyDown', 'keyUp'])
+      await cdp(s, 'Input.dispatchKeyEvent', { type, modifiers, key: shown, code, windowsVirtualKeyCode: keyCode });
+    console.log(`pressed ${chord}`);
   },
   async drag() {
     const s = need();
