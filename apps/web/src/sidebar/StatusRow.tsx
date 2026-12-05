@@ -146,10 +146,11 @@ function KeepAwakeButton({ s, busy, bar }: { s: ReturnType<typeof useStatusRow>;
 
 const STATE: Record<Mode, string> = { run: 'Running', pause: 'Paused', off: 'Off' };
 
+// @sort-keys
 const MODE_LINE: Record<Mode, string> = {
-  run: 'Agents start new work here.',
-  pause: 'Nothing new starts here; what runs finishes.',
   off: OFF_TEXT,
+  pause: 'Nothing new starts here; what runs finishes.',
+  run: 'Agents start new work here.',
 };
 
 /** This device's Run · Pause · Off: the pause icon, lit while paused or off; a click opens the three choices. Off asks first. */

@@ -1,14 +1,15 @@
 // Syntax colour for a line of code, by the language its file name says. The colours are the theme's --code-* tokens (styles.css).
 import hljs from 'highlight.js/lib/common';
 
+// @sort-keys
 const BY_EXT: Record<string, string> = {
-  mjs: 'javascript',
   cjs: 'javascript',
-  mts: 'typescript',
   cts: 'typescript',
-  tsx: 'typescript',
-  jsx: 'javascript',
   h: 'c',
+  jsx: 'javascript',
+  mjs: 'javascript',
+  mts: 'typescript',
+  tsx: 'typescript',
 };
 
 /** The language a path's file is written in, or undefined when none is known. */

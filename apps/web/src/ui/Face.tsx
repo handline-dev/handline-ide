@@ -10,14 +10,15 @@ import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { Face as Figure, figureRows } from '#src/town/mode.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 
+// @sort-keys
 const DOT: Record<Activity, string> = {
-  working: 'bg-success',
-  waking: 'bg-success animate-pulse',
-  resting: 'bg-muted',
   asleep: 'border-2 border-muted bg-bg',
-  you: 'bg-warning',
-  held: 'bg-muted',
   error: 'bg-danger',
+  held: 'bg-muted',
+  resting: 'bg-muted',
+  waking: 'bg-success animate-pulse',
+  working: 'bg-success',
+  you: 'bg-warning',
 };
 const WORD: Record<Activity, string> = {
   working: 'Working',

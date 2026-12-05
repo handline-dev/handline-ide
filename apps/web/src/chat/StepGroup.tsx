@@ -12,31 +12,33 @@ import { Spinner } from '#src/ui/Loading.tsx';
 /** What folds: a tool call, thinking, and the agent's own text, which is no message: it shows only as a faint row of an open group. */
 export const folds = (i: TranscriptItem) => i.kind === 'thinking' || i.kind === 'reply' || i.kind === 'tool';
 
+// @sort-keys
 const VERB: Record<string, string> = {
-  Bash: 'ran',
-  Read: 'read',
-  Edit: 'edited',
-  MultiEdit: 'edited',
-  Write: 'wrote',
-  Grep: 'searched',
-  Glob: 'searched',
-  TaskStop: 'stopped',
-  KillShell: 'stopped',
   Agent: 'delegated',
+  Bash: 'ran',
+  Edit: 'edited',
+  Glob: 'searched',
+  Grep: 'searched',
+  KillShell: 'stopped',
+  MultiEdit: 'edited',
+  Read: 'read',
   Task: 'delegated',
+  TaskStop: 'stopped',
   WebFetch: 'opened',
   WebSearch: 'looked up',
+  Write: 'wrote',
 };
+// @sort-keys
 const PAST: Record<string, string> = {
+  'looked up': 'Searched the web',
+  delegated: 'Asked a helper agent',
+  edited: 'Edited',
+  opened: 'Opened a web page',
   ran: 'Ran',
   read: 'Read',
-  edited: 'Edited',
-  wrote: 'Wrote',
   searched: 'Searched',
   stopped: 'Stopped a background job',
-  delegated: 'Asked a helper agent',
-  opened: 'Opened a web page',
-  'looked up': 'Searched the web',
+  wrote: 'Wrote',
 };
 const file = (t: string) => t.split('/').at(-1) ?? t;
 /** A step as a reader says it, when its call gave no description: the file's own name, not its path; a search's words in quotes; a

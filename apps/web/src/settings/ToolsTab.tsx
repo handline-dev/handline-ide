@@ -7,10 +7,11 @@ import { AI_VENDORS, BASE_TOOLS } from '#src/onboarding/data/steps.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { canInstall, InstallButton, Installing } from '#src/install/install.tsx';
 
+// @sort-keys
 const FOR: Record<string, string> = {
-  git: 'Version control. Every agent works on its own branch.',
   claude: 'Claude Code, which runs the agents.',
   codex: 'Codex, which can run agents too.',
+  git: 'Version control. Every agent works on its own branch.',
 };
 
 export function ToolsTab() {

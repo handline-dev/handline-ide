@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
+import annotation from 'eslint-plugin-annotation';
 import { boundaries } from '#eslint/boundaries.js';
 import { limits } from '#eslint/limits.js';
 import { readable } from '#eslint/readable.js';
@@ -25,11 +26,14 @@ export const base = (dir) => [
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     languageOptions: { parserOptions: { projectService: true } },
-    plugins: { readable },
+    plugins: { readable, annotation },
     rules: {
       'readable/group-index': 'error',
       'readable/handler-lines': 'error',
       'readable/comment-lines': 'error',
+      'annotation/sort': 'error',
+      'annotation/sort-keys': 'error',
+      'annotation/unique': 'error',
       'max-lines': ['error', { max: limits.fileLines, ...skip }],
       'max-lines-per-function': ['error', { max: limits.functionLines, IIFEs: true, ...skip }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true }],

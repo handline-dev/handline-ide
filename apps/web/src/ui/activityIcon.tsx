@@ -5,14 +5,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 /** Every mark's circle is the same size, so the rows line up whichever state they show. */
 const SIZE = 14;
 
+// @sort-keys
 export const LABEL: Record<Activity, string> = {
-  working: 'Working',
-  waking: 'Starting',
   asleep: 'Asleep',
-  you: 'Needs you',
-  held: 'Waiting',
   error: 'Needs attention',
+  held: 'Waiting',
   resting: 'On',
+  waking: 'Starting',
+  working: 'Working',
+  you: 'Needs you',
 };
 
 /** An agent's mark, in the sidebar row and at its chat's top: red only for a real fault; a wait by design is a calm clock. */

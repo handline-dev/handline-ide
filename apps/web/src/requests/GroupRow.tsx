@@ -8,15 +8,16 @@ import { Button } from '#src/ui/Button.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 
+// @sort-keys
 const LABEL: Record<string, string> = {
-  run: 'Run a command',
-  settings: 'Change settings',
-  retire: 'Retire agents',
   add: 'Add agents',
+  context: 'Change context',
+  retire: 'Retire agents',
   rules: 'Change rules',
+  run: 'Run a command',
   sandbox: 'Let agents reach a site',
   schedule: 'Schedule messages',
-  context: 'Change context',
+  settings: 'Change settings',
 };
 
 /** The kind a proposal row folds by; none for any other row, and for a bundle, whose changes differ. */

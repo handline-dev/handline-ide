@@ -33,13 +33,14 @@ import { usePreview, useRefs } from '#src/ui/refs.tsx';
 import { spring } from '#src/motion.ts';
 import { Holds } from '#src/requests/Holds.tsx';
 
+// @sort-keys
 const KIND: Record<PendingRequest['kind'], typeof HardDrive> = {
   allow: ShieldQuestion,
-  decide: Signpost,
   ask: MessageCircleQuestion,
-  warning: MailWarning,
   comment: MessageSquare,
+  decide: Signpost,
   note: MessageSquare,
+  warning: MailWarning,
 };
 
 /** What kind of thing waits on the founder, at a glance; the word in the grey line says it too. */
@@ -60,13 +61,14 @@ function subjectIcon(p: PendingRequest): ReactNode {
   return turnIcon(p);
 }
 
+// @sort-keys
 const ASK: Record<PendingRequest['kind'], string> = {
   allow: 'Allow?',
-  decide: 'Decide',
   ask: 'Question',
-  warning: 'Warning',
   comment: 'New comments',
+  decide: 'Decide',
   note: 'Note',
+  warning: 'Warning',
 };
 
 // The box sits at the row's left: over the icon on hover, and while rows are picked in a gap that opens beside it.

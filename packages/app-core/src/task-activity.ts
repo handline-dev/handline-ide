@@ -33,15 +33,16 @@ export interface ActivityItem {
   proposal?: Entry['proposal'];
 }
 
+// @sort-keys
 const STATE_WORD: Record<string, string> = {
-  opened: 'opened it',
+  blocked: 'blocked it',
+  discarded: 'discarded it',
   doing: 'started it',
   done: 'marked it done',
-  discarded: 'discarded it',
-  queued: 'queued it',
   draft: 'moved it back to draft',
+  opened: 'opened it',
+  queued: 'queued it',
   review: 'reported it',
-  blocked: 'blocked it',
 };
 
 /** "handline.pc marked it done" from a state entry whose text is `from -> to`. */

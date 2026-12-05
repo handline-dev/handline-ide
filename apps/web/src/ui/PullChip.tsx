@@ -4,11 +4,12 @@ import { pullChip, pullUnavailableText, type PullTone } from '@handline/app-core
 import type { PullUnavailable, WorktreePR } from '@handline/client';
 import { GitPullRequest } from 'lucide-react';
 
+// @sort-keys
 export const PULL_TONE: Record<PullTone, string> = {
-  good: 'text-success',
   bad: 'text-danger',
-  wait: 'text-warning',
+  good: 'text-success',
   quiet: 'text-muted',
+  wait: 'text-warning',
 };
 
 /** The pull request of a branch (worktrees.list's `pr`): `#901 2 checks failing`. A click opens it on GitHub. */

@@ -13,18 +13,19 @@ import { names, write } from '#src/persist/kv.ts';
 import { textKey } from '#src/tools/TextTab.tsx';
 
 /** Why a conversation began or restarted, as the line says it; a word the daemon adds later shows as it is. */
+// @sort-keys
 const causes: Record<string, string> = {
-  wake: '', // a wake gives no reason; an expired cache is recorded as idle_close or fresh close
-  launch: 'first start',
-  start: 'new work arrived',
-  restart: 'restarted',
   'fresh close': 'cache expired',
-  idle_close: 'cache expired',
-  move: 'moved to another account',
-  handoff: 'context was getting full',
   context_full: 'context was full',
-  settings_applied: 'settings changed',
   crash_recovery: 'recovered from a crash',
+  handoff: 'context was getting full',
+  idle_close: 'cache expired',
+  launch: 'first start',
+  move: 'moved to another account',
+  restart: 'restarted',
+  settings_applied: 'settings changed',
+  start: 'new work arrived',
+  wake: '', // a wake gives no reason; an expired cache is recorded as idle_close or fresh close
 };
 const causeWords = (cause?: string) => (cause ? (causes[cause] ?? cause.replaceAll('_', ' ')) : null);
 

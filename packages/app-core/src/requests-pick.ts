@@ -9,13 +9,14 @@ export const turnRow = (p: PendingRequest): Picked => ({ key: turnKey(p), p });
 /** Which rows can be picked together: proposals (Allow or Deny) apart from everything else, so a pick holds one kind. */
 export const pickGroup = (x: Picked): 'proposal' | 'other' => (x.p?.source === 'proposal' && x.p.id ? 'proposal' : 'other');
 
+// @sort-keys
 const NOUN: Record<PendingRequest['kind'], string> = {
   allow: 'permission',
-  decide: 'decision',
   ask: 'question',
-  warning: 'warning',
   comment: 'comment',
+  decide: 'decision',
   note: 'note',
+  warning: 'warning',
 };
 const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 /** Turns counted by their kind, "3 questions"; turns of several kinds are "items". */

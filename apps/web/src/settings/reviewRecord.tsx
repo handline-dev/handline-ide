@@ -8,19 +8,21 @@ import { useOpenable } from '#src/layout/openable.tsx';
 export type Rung = Methods['agent.review']['result']['ladder'][number];
 export type Level = Rung['level'];
 export type Work = Rung['work'];
+// @sort-keys
 export const LEVEL_WORD: Record<Level, string> = {
   every: 'Every',
-  one_in_two: '1 in 2',
-  one_in_three: '1 in 3',
-  one_in_five: '1 in 5',
   never: 'None',
+  one_in_five: '1 in 5',
+  one_in_three: '1 in 3',
+  one_in_two: '1 in 2',
 };
 export const LEVELS: Level[] = ['every', 'one_in_two', 'one_in_three', 'one_in_five', 'never'];
+// @sort-keys
 export const WORK_WORD: Record<Work, string> = {
   contract: 'Contract and data',
-  screen: 'Screen',
   daemon: 'Daemon',
   docs: 'Docs and cleanup',
+  screen: 'Screen',
 };
 export const WORK_ICON: Record<Work, typeof Database> = { contract: Database, screen: AppWindow, daemon: Server, docs: FileText };
 /** First-look OKs in a row that offer one step less. */

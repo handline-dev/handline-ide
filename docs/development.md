@@ -17,6 +17,11 @@ fast the event stream showed each step. It spends tokens on the account named in
 
 `tools/prune_worktrees.py` lists the worktrees of this repository that are done with, and why each other one stays; `--remove` removes them.
 
+## Sorted lists
+
+Put `// @sort-keys` above an object, or `// @sort` above an array, whose order means nothing (a lookup map, a registry); lint
+keeps it sorted and `--fix` sorts it, so two branches adding to it touch different lines. Leave a list whose order shows on screen.
+
 ## React Compiler
 
 The web app builds with the React Compiler, and lint holds the Rules of React it relies on (`packages/config/eslint/react.js`, the
