@@ -1,7 +1,6 @@
 // What keeps this Mac's daemon running for the app, in Electron terms: the daemon started on its own, the tray, its two questions, and
 // the device token the app pairs for itself. The logic is in owner.ts, tray.ts, ask.ts and pair.ts, which a test drives; this file only
 // connects them to Electron.
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,17 +11,9 @@ import { unixSocketTransport } from '@handline/client-node';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { Link, type Settings } from '#src/mode.ts';
 import { engineCmd, type Engine, type EngineOpts } from '#src/clusters.ts';
-import {
-  commands,
-  daemonEnv,
-  daemonPath,
-  detachedSpawn,
-  markPathTimedOut,
-  Owner,
-  pathTimedOut,
-  resolveClaude,
-  type Cmd,
-} from '#src/owner.ts';
+import { commands, daemonPath, Owner, pathTimedOut, resolveClaude, type Cmd } from '#src/owner.ts';
+import { joinedOf } from '#src/joined.ts';
+import { LatePair, spawnDetached } from '#src/own-spawn.ts';
 import { answers, lockHolder, stopLeftovers } from '#src/leftovers.ts';
 import { ensureToken, founderKeyFile, once, TokenFile, type PairDeps } from '#src/pair.ts';
 import { grant } from '#src/grant.ts';
@@ -77,15 +68,6 @@ const executable = (file: string): boolean => {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Starts the daemon on its own: a session of its own (detached), nothing on its stdin and its output in daemon.log, and not waited on,
- * so it keeps running when the app quits. */
-function spawnDetached(cmd: Cmd, log: number, home: string): void {
-  markPathTimedOut(home, { timedOut: !!cmd.pathTimedOut });
-  const p = spawn(cmd.file, cmd.args, { ...detachedSpawn(log), env: cmd.env ?? daemonEnv(process.env, cmd.path) });
-  p.on('error', (e) => fs.writeSync(log, `${new Date().toISOString()} app: the daemon did not start: ${e.message}\n`));
-  p.unref();
-}
-
 /** The build the daemon on the socket says it is, from a plain hello; null when it does not answer. */
 async function daemonBuild(socket: string): Promise<string | null> {
   try {
@@ -132,6 +114,8 @@ export interface Own {
   working(): number | null;
   /** Brings this Mac's daemon up and pairs; resolves with the address the listener ended up on. */
   ready(): Promise<string | undefined>;
+  /** Calls `f` after a pairing made once a daemon that was not up when ready() ended came up. */
+  onLatePair(f: () => void): void;
   /** What the tray says about the daemon; its version is set once the shell's own connection says hello. */
   link: Link;
   /** Starts this Mac's daemon again on the app's build (a checkout builds it first); rejects with the reason. */
@@ -231,7 +215,8 @@ const signals = {
  * when it exits), of whatever build answers: a runner runs its master's build. `listen` is where it serves once made the master (a
  * runner does not listen). */
 export function engineDaemon(o: EngineOpts & { loginPath: () => Promise<LoginPath> }): Engine {
-  const log = fs.openSync(path.join(o.home, 'daemon.log'), 'a');
+  const logFile = path.join(o.home, 'daemon.log');
+  const log = fs.openSync(logFile, 'a');
   const socket = path.join(o.home, 'daemon.sock');
   const owner = new Owner({
     socketUp: () => answers(socket),
@@ -239,7 +224,7 @@ export function engineDaemon(o: EngineOpts & { loginPath: () => Promise<LoginPat
     holder: () => lockHolder(o.home),
     ...signals,
     stopLeftovers: async () => undefined,
-    spawn: (cmd) => spawnDetached(cmd, log, o.home),
+    spawn: (cmd) => spawnDetached(cmd, { log, logFile }, o.home),
     daemon: async () => engineCmd(o, daemonPath((await o.loginPath()).path, process.env.PATH)),
     wait: sleep,
     now: () => Date.now(),
@@ -313,6 +298,7 @@ type OwnOptions = {
 
 export function ownDaemon(o: OwnOptions): Own {
   const log = fs.openSync(daemonLogPath(), 'a');
+  const userHome = os.homedir();
   // HANDLINE_ATTACH=1: a dev run on a home whose daemon is not this app's to start or stop (hl dev beside the installed app).
   const attachOnly = o.env('ATTACH') === '1';
   const mine = !attachOnly;
@@ -325,7 +311,8 @@ export function ownDaemon(o: OwnOptions): Own {
     holder: () => lockHolder(o.home),
     ...signals,
     stopLeftovers: () => stopLeftovers(o.home, o.listen),
-    spawn: (cmd) => spawnDetached(cmd, log, o.home),
+    spawn: (cmd) => spawnDetached(cmd, { log, logFile: daemonLogPath() }, o.home),
+    joined: () => joinedOf(userHome, o.home) !== null,
     daemon: () => daemonCmd(o),
     wait: sleep,
     now: () => Date.now(),
@@ -360,12 +347,18 @@ export function ownDaemon(o: OwnOptions): Own {
   let token: string | null = tokens.read()?.token ?? null;
   let ownHost: string | null = null;
   let failure: string | null = null;
-  let settled = false; // ready() has ended: the token is what it will be
+  let settled = false; // ready() has ended: the token is what it will be, unless the daemon comes up later
+  const late = new LatePair(
+    owner,
+    () => settled && !!o.listen,
+    () => pair(false).then(() => token !== null),
+  );
+  late.on(() => link.set('connected', { address: o.listen ?? null }));
   let given: string | null | undefined; // the token the page last read; it reads once per load
   ipcMain.on(CHANNELS.token, (e) => {
     if (!fromWindow(e, o.origin)) return void (e.returnValue = null);
     given = token;
-    e.returnValue = grant({ token, ownHost, owner, pending: !settled, pairFailure: failure });
+    e.returnValue = grant({ token, ownHost, owner, pending: !settled || late.pairing, pairFailure: failure });
   });
   const pairing = localPairing(o.home, o.socket);
   return {
@@ -396,6 +389,7 @@ export function ownDaemon(o: OwnOptions): Own {
     startDaemon: () => void owner.start(),
     stopDaemon: () => stopOwn(owner, mine),
     running: () => mine && owner.state === 'running',
+    onLatePair: (f) => late.on(f),
     async ready() {
       try {
         return await bringUp();
@@ -410,6 +404,7 @@ export function ownDaemon(o: OwnOptions): Own {
     ownHost = onTailnet(o.listen) ? o.listen.split(':')[0] : null; // named even when nothing started: the page shows the reason (grant)
     if (owner.state !== 'running') return o.listen;
     await pair(false);
+    late.paired = true;
     link.set('connected', { address: o.listen });
     return o.listen;
   }

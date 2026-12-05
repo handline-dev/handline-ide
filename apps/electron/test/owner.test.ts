@@ -12,7 +12,9 @@ import {
   portHolder,
   resolveClaude,
   daemonPath,
+  exitReason,
   markPathTimedOut,
+  ANSWER_LIMIT_MS,
   pathTimedOut,
   KILL_WAIT_MS,
   RESTART_WINDOW_MS,
@@ -42,13 +44,20 @@ function rig(
     doorUp?: () => Promise<boolean>;
     attachOnly?: boolean;
     unkillable?: boolean;
+    /** A spawned daemon exits at once with this reason, never answering. */
+    exitsWith?: string;
+    /** A spawned daemon answers only this long after it starts. */
+    answersAfter?: number;
+    joined?: boolean;
   } = {},
 ) {
   const spawned: Cmd[] = [];
   const stopped: number[] = [];
   const killed: number[] = [];
   const clock = { now: 1_000_000 };
+  const slow: (() => unknown)[] = [];
   const settle = () => {
+    for (const f of slow) f();
     if (w.stoppedAt !== undefined && w.exitsAfter !== null && clock.now >= w.stoppedAt + w.exitsAfter) {
       w.pid = null;
       w.answers = false;
@@ -79,8 +88,17 @@ function rig(
     },
     spawn: (cmd) => {
       spawned.push(cmd);
+      if (over.exitsWith) return () => over.exitsWith!;
       Object.assign(w, { pid: 500 + spawned.length, answers: !over.neverUp, build: over.appBuild ?? 'aaaa111', exitsAfter: 250 });
+      if (over.answersAfter) {
+        const at = clock.now + over.answersAfter;
+        w.answers = false;
+        const settleSlow = () => clock.now >= at && Object.assign(w, { answers: true });
+        slow.push(settleSlow);
+      }
+      return () => null;
     },
+    joined: over.joined ? () => true : undefined,
     daemon: DAEMON,
     wait: async (ms) => {
       clock.now += ms;
@@ -90,7 +108,6 @@ function rig(
     build: over.appBuild === undefined ? 'aaaa111' : over.appBuild,
     doorUp: over.doorUp,
     attachOnly: over.attachOnly,
-    polls: 5,
   });
   return { owner, spawned, stopped, killed, clock, w };
 }
@@ -141,6 +158,7 @@ test('a lock holder that does not answer within the stop limit is stopped and re
 
   const stuck = rig({ pid: 42, answers: false, build: null, exitsAfter: null }, { unkillable: true });
   await stuck.owner.start();
+  stuck.owner.close();
   assert.equal(stuck.owner.state, 'failed');
   assert.match(stuck.owner.reason, /pid 42\) did not stop, even when killed/);
   assert.ok(stuck.clock.now - 1_000_000 >= 2 * STOP_LIMIT_MS + KILL_WAIT_MS);
@@ -217,12 +235,98 @@ test('Restart daemon stops the one running and starts it again, also with anothe
 test('a daemon that never answers, or an old gateway that would not stop, is a failure with a reason', async () => {
   const silent = rig({ pid: null, answers: false, build: null, exitsAfter: 0 }, { neverUp: true });
   await silent.owner.start();
+  silent.owner.close();
   assert.equal(silent.owner.state, 'failed');
-  assert.match(silent.owner.reason, /did not answer in time/);
+  assert.match(silent.owner.reason, /running but has not answered for 2 minutes/);
+  assert.ok(silent.clock.now - 1_000_000 >= ANSWER_LIMIT_MS);
   const stuck = rig({ pid: null, answers: false, build: null, exitsAfter: 0 }, { gatewayStays: true });
   await stuck.owner.start();
+  stuck.owner.close();
   assert.match(stuck.owner.reason, /old gateway .* would not stop/);
   assert.deepEqual(stuck.spawned, []);
+});
+
+test('a daemon that exits before it answers fails at once, with its own reason', async () => {
+  const why = 'schema: the board is at schema version 133, newer than the 131 this code knows';
+  const r = rig({ pid: null, answers: false, build: null, exitsAfter: 0 }, { exitsWith: why });
+  let failedAt = 0;
+  r.owner.onChange(() => r.owner.state === 'failed' && (failedAt = r.clock.now));
+  await r.owner.start();
+  r.owner.close();
+  assert.equal(r.owner.state, 'failed');
+  assert.equal(r.owner.reason, why);
+  assert.equal(failedAt, 1_000_000, 'no wait for an answer');
+});
+
+test('a daemon slow to answer, past 30 s, still ends running with no failure on the way', async () => {
+  const r = rig({ pid: null, answers: false, build: null, exitsAfter: 0 }, { answersAfter: 45_000 });
+  const states: string[] = [];
+  r.owner.onChange(() => states.push(r.owner.state));
+  await r.owner.start();
+  r.owner.close();
+  assert.deepEqual(states, ['starting', 'running']);
+  assert.equal(r.owner.came, 'started');
+});
+
+test('a failed daemon that answers later is running by itself, and watched', async () => {
+  const r = rig({ pid: null, answers: false, build: null, exitsAfter: 0 }, { answersAfter: ANSWER_LIMIT_MS + 30_000 });
+  await r.owner.start();
+  assert.equal(r.owner.state, 'failed');
+  await until(() => r.owner.state === 'running');
+  assert.equal(r.owner.came, 'started');
+  Object.assign(r.w, { pid: null, answers: false }); // it exits: the watch starts it again
+  await until(() => r.spawned.length === 2);
+  r.owner.close();
+});
+
+test('a failed replace does not keep the daemon it meant to replace, however it answers', async () => {
+  const r = rig({ pid: 42, answers: true, build: 'bbbb222', exitsAfter: null }, { unkillable: true });
+  r.owner.onChange(() => r.owner.state === 'failed' && Object.assign(r.w, { answers: true })); // the old one answers again
+  await r.owner.start();
+  assert.equal(r.owner.state, 'failed');
+  for (let i = 0; i < 50; i++) await new Promise((res) => setImmediate(res));
+  r.owner.close();
+  assert.equal(r.owner.state, 'failed');
+});
+
+test('a slow daemon that exits after the 2-minute failure says its own reason then', async () => {
+  const why = { now: null as string | null };
+  const r = rig({ pid: null, answers: false, build: null, exitsAfter: 0 }, { neverUp: true });
+  const d = (r.owner as unknown as { d: { spawn: (c: Cmd) => () => string | null } }).d;
+  const spawn = d.spawn;
+  d.spawn = (c) => {
+    spawn(c);
+    return () => why.now;
+  };
+  await r.owner.start();
+  assert.match(r.owner.reason, /not answered for 2 minutes/);
+  why.now = 'store: disk full';
+  Object.assign(r.w, { pid: null });
+  await until(() => r.owner.reason === 'store: disk full');
+  r.owner.close();
+  assert.equal(r.owner.state, 'failed');
+});
+
+test('a joined home’s runner is adopted whatever its build, with no loopback door', async () => {
+  const r = rig({ pid: 42, answers: true, build: 'bbbb222', exitsAfter: 0 }, { joined: true, doorUp: async () => false });
+  await r.owner.start();
+  r.owner.close();
+  assert.equal(r.owner.came, 'adopted');
+  assert.deepEqual([r.stopped, r.spawned], [[], []]);
+});
+
+test('exitReason: the daemon’s own last line, its time dropped and the app’s lines skipped; else its code or signal', () => {
+  const logged = [
+    '2026/11/25 15:40:19 handlined: schema: newer than this code knows',
+    '2026-11-25T06:40:20.000Z app: the daemon is starting',
+    '',
+  ].join('\n');
+  assert.equal(exitReason(logged, 1, null), 'schema: newer than this code knows');
+  assert.equal(exitReason('', 2, null), 'the daemon exited (code 2)');
+  assert.equal(exitReason('2026-11-25T06:40:20.000Z app: x\n', null, 'SIGKILL'), 'the daemon exited (SIGKILL)');
+  assert.equal(exitReason('2026/01/01 00:00:00 handlined: listening\n', null, 'SIGKILL'), 'the daemon exited (SIGKILL)');
+  const panic = 'panic: nil map\n\ngoroutine 1 [running]:\nmain.main()\n\t/src/main.go:12 +0x1d\nexit status 2\n';
+  assert.equal(exitReason(panic, 2, null), 'panic: nil map');
 });
 
 test('a run with no build stamp adopts whatever answers', async () => {
@@ -326,6 +430,7 @@ test('attach only (a dev run): whatever answers is adopted, whatever its build; 
     attachOnly: true,
   });
   await none.start();
+  none.close();
   assert.equal(none.state, 'failed');
   assert.match(none.reason, /only attaches/);
 });
