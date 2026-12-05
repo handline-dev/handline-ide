@@ -233,6 +233,7 @@ var Defs = []Def{
 	// General
 	ranged(field("look", "Look", "General", Int, nil), 0, rpc.Looks-1),
 	ranged(cfg(UndoKey, "Undo", "General", only, Int, int64(UndoS)), 0, UndoMax),
+	checked(cfg(team.ProjectsKey, "New project folder", "General", only, Text, nil), "folder"),
 	{Key: UpdateChannelKey, Label: "Update channel", Group: "General", Scopes: mac, Kind: Choice, Choices: UpdateChannels, store: storeApp},
 }
 

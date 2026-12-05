@@ -491,6 +491,8 @@ export type SettingsValues = {
   screencapture_via_handline?: boolean;
   /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). */
   undo_s?: number;
+  /** The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders. */
+  projects_folder?: string;
 };
 
 /** settings.set's changes: any of SettingsValues' keys; null removes one. */
@@ -619,6 +621,8 @@ export type SettingsChanges = {
   default_effort_codex?: ("low" | "medium" | "high" | "xhigh" | "max") | null;
   /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). null removes the key (back to the default). */
   undo_s?: number | null;
+  /** An absolute folder path; anything else is bad_request naming projects_folder. null removes the key (back to ~/Handline). */
+  projects_folder?: string | null;
 };
 
 /** One method as a daemon lists it: its role and whether this caller may call it. */

@@ -4,3 +4,6 @@ export const baseName = (path: string) =>
     .replace(/[\\/]+$/, '')
     .split(/[\\/]/)
     .pop() || path;
+
+/** A path with this Mac user's home folder written as ~. */
+export const tilde = (path: string) => path.replace(/^\/Users\/(?!Shared(?:\/|$))[^/]+/, '~');

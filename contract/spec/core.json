@@ -2747,6 +2747,10 @@
       "maximum": 30,
       "default": 5,
       "description": "Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses)."
+     },
+     "projects_folder": {
+      "type": "string",
+      "description": "The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders."
      }
     },
     "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are account.set; per-agent keys are agent.set and schedule.*; a key marked Per agent also takes `agent` in settings.set."
@@ -3465,6 +3469,17 @@
        }
       ],
       "description": "Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). null removes the key (back to the default)."
+     },
+     "projects_folder": {
+      "oneOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "An absolute folder path; anything else is bad_request naming projects_folder. null removes the key (back to ~/Handline)."
      }
     },
     "description": "settings.set's changes: any of SettingsValues' keys; null removes one."

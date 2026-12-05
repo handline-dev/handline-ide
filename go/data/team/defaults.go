@@ -2,6 +2,7 @@ package team
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -124,3 +125,17 @@ func config(home string) map[string]any {
 	m, _ := v.(map[string]any)
 	return m
 }
+
+// ProjectsKey is config.yaml's name for the folder a new workspace's or a clone's folder is made in when none is given.
+const ProjectsKey = "projects_folder"
+
+// ProjectsOf is that folder under cfg: projects_folder when it is an absolute path on one line, else paths.Projects.
+func ProjectsOf(cfg map[string]any) string {
+	if s, ok := cfg[ProjectsKey].(string); ok && filepath.IsAbs(s) && !textsafe.HasUnsafe(s) {
+		return filepath.Clean(s)
+	}
+	return paths.Projects()
+}
+
+// Projects is ProjectsOf home's config.yaml.
+func Projects(home string) string { return ProjectsOf(config(home)) }

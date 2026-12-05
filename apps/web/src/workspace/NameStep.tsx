@@ -1,12 +1,15 @@
 // The second step of Add workspace: its name, offered from the tile, the folder or the repository, and where it works; Create makes it.
 import { useDirectory, useRead, useWrite, why } from '@handline/app-data';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft, FolderOpen, Plus } from 'lucide-react';
+import { IconButton } from '#src/ui/IconButton.tsx';
 import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 import { asName, checkName, createParams, freeName, takenNames } from '#src/newTeam.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { useSelectWhen } from '#src/ui/guard.ts';
+import { tilde } from '#src/format/path.ts';
+import { useProjectsFolder } from '#src/workspace/projectsFolder.ts';
 
 /** A team about to be made: its tile's icon and word, the name offered, and its folder or its lead's role. */
 export type Draft = { icon: ReactNode; word?: string; base: string; folder?: string; role?: string };
@@ -25,8 +28,6 @@ export function useTakenNames(own?: string): string[] {
     people,
   );
 }
-
-const homeFolder = (name: string) => `~/Handline/${name || '…'}`;
 
 /** Watches the create; closes with the workspace once its lead is in the agent list, so its chat can open. A lead that did not start
  *  leaves the workspace made: it opens all the same and a toast says why; a create that made nothing says why under the name. */
@@ -58,6 +59,7 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
   const creating = useCreating(operation, check.name, onMade);
   const busy = create.isPending || !!creating.step;
   const box = useSelectWhen<HTMLInputElement>(true);
+  const parent = useProjectsFolder();
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy || check.error) return;
@@ -72,7 +74,7 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
   const said = typed.trim() && check.name !== typed.trim() && !check.error ? `Saved as ${check.name}` : undefined;
   const error = creating.failed ?? (create.error ? why(create.error) : typed ? check.error : undefined);
   return (
-    <form className="flex flex-col gap-4 pb-4" onSubmit={submit}>
+    <form className="flex flex-col gap-4" onSubmit={submit}>
       <Field label="Name" hint={said} error={error}>
         <Input
           autoFocus
@@ -87,8 +89,13 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
         {draft.icon}
         <span className="min-w-0 truncate" title={draft.folder}>
           {draft.word && `${draft.word} · `}
-          {draft.folder ?? homeFolder(check.name)}
+          {draft.folder ?? (parent.folder && `${tilde(parent.folder)}/${check.name || '…'}`)}
         </span>
+        {!draft.folder && (
+          <IconButton label="Change folder" disabled={busy || !parent.folder} onClick={() => void parent.change()}>
+            <FolderOpen size={14} />
+          </IconButton>
+        )}
       </div>
       <div className="flex items-center gap-2">
         <Button icon={<ArrowLeft />} disabled={busy} onClick={onBack}>

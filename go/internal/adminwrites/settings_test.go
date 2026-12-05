@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/contracttest"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/taskboard/handoff"
@@ -92,6 +93,17 @@ func TestSettingsChangesNamesEverySettingSettingsSetTakes(t *testing.T) {
 		}
 		if _, ok := values[key]; !ok {
 			t.Errorf("SettingsChanges names %s, SettingsValues has no value for it", key)
+		}
+	}
+}
+
+func TestProjectsFolderTakesOnlyAnAbsolutePath(t *testing.T) {
+	if v, err := settingValue(team.ProjectsKey, "/Volumes/Work/code/"); err != nil || v != "/Volumes/Work/code" {
+		t.Errorf("an absolute path is kept, cleaned: %v %v", v, err)
+	}
+	for _, bad := range []any{"code", "", "/a\nb", 3} {
+		if _, err := settingValue(team.ProjectsKey, bad); err == nil {
+			t.Errorf("%q is refused", bad)
 		}
 	}
 }
