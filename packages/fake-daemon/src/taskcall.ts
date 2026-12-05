@@ -1,6 +1,7 @@
 // The fake daemon's task methods: which ones it serves and how one call is answered by the store.
 import { Failure, invalidParams, refused, storeFailure } from '#src/errors.ts';
 import { discardAll } from '#src/discardbatch.ts';
+import { FOUNDER } from '#src/founder.ts';
 import { timeOf } from '#src/history.ts';
 import { changesOf } from '#src/taskchanges.ts';
 import { prOf } from '#src/taskpr.ts';
@@ -126,7 +127,14 @@ export function taskCall({
       case 'task.comment.add':
         if (typeof p.done === 'string' && p.done.trim() && (p.turn === undefined || p.turn === 'human'))
           throw invalidParams('done goes with a turn to an agent: a review whose pass closes the task', 'done');
-        if (typeof p.owner === 'string' && p.owner) tasks.edit({ task: p.task, owner: p.owner }, agent);
+        if (typeof p.owner === 'string' && p.owner) {
+          const given = (k: string) => String(p[k] ?? '').trim() !== '';
+          if (given('turn') || given('done') || given('later')) throw invalidParams('owner goes with no turn, done or later', 'owner');
+          const t = tasks.find(p.task);
+          if (!agent && t.review?.ready && t.turns?.at(-1)?.agent === FOUNDER)
+            throw new TaskFailure('refused', `T${t.id} is Ready for you: answer it with Approve or Send back`);
+          tasks.edit({ task: p.task, owner: p.owner }, agent);
+        }
         return ok('Comment added.', { comment: tasks.comment({ p, op: 'add', person, agent }) });
       default:
         throw refused({ gate: 'unsupported', reason: `the fake daemon does not serve ${method}` });
