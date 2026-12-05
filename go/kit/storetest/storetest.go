@@ -100,3 +100,13 @@ func Main(m *testing.M, blank []string, onStart func()) {
 	os.RemoveAll(root)
 	os.Exit(code)
 }
+
+// Exec runs q on d, failing the test when it fails.
+func Exec(t testing.TB, d interface {
+	Exec(string, ...any) (sql.Result, error)
+}, q string) {
+	t.Helper()
+	if _, err := d.Exec(q); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -97,13 +97,13 @@ func (s *MemStore) SetClient(id, client string) error {
 	return nil
 }
 
-// SetNode keeps only the lending: a MemStore has no node rows to hold a memory cap.
+// SetNode keeps only the switch: a MemStore has no node rows to hold a memory cap.
 func (s *MemStore) SetNode(id, person string, n NodeSet) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d, ok := s.byID[id]
-	if ok = ok && d.Node != "" && d.Person == person; ok && n.Lending != "" {
-		d.Lending = n.Lending
+	if ok = ok && d.Node != "" && d.Person == person; ok && n.On != nil {
+		d.On = *n.On
 		s.byID[id] = d
 	}
 	return ok, nil

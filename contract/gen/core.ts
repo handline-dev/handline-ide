@@ -195,6 +195,8 @@ export type DaemonStatus = {
   vendors?: VendorStatus[];
   /** Null when new work is not paused; absent on a daemon that does not serve it. */
   paused?: DaemonPause | null;
+  /** Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause); no_device_on, every machine is switched Off (device.set). A waiting agent's status names the same reason. Absent on a daemon that does not serve it. */
+  starts_held?: ("hold" | "no_device_on") | null;
   /** Absent on a daemon that does not serve it. */
   health?: DaemonHealth;
   /** Percent of the accounts' week left, as stats.outlook budget.left_pct (each account weighed by its weekly plan budget, unmetered and fee-0 ones left out, a passed reset counting as unused), at two places; null when no account counts. Absent on a daemon that does not serve it. A client shows it through the one left-percent rounding every left number uses. */

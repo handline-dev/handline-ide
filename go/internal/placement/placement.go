@@ -4,6 +4,7 @@
 package placement
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/agentload"
+	"github.com/handline/handline/go/scheduler/pause"
 )
 
 // Key is the setting that says how agents are placed: Auto (the default) places them by load, Manual starts a pinned agent (agents.device)
@@ -87,8 +89,9 @@ type need struct {
 	load      agentload.Load
 }
 
-// Where is the runner agent's session opens on, "" for this machine (term.Machines.Where). The pick holds a slot there until Placed.
-func (p *Placer) Where(agent string) string {
+// Where is the runner agent's session opens on, "" for this machine (term.Machines.Where), or held: why it opens nowhere, as no machine
+// that is On can take it. The pick holds a slot there until Placed.
+func (p *Placer) Where(agent string) (node, held string) {
 	key, n, err := p.agentNeed(agent) // read before the lock: a load read is not quick
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -96,25 +99,74 @@ func (p *Placer) Where(agent string) string {
 		p.reserved, p.picked = map[string]int{}, map[string]picking{}
 	}
 	p.release(agent) // a pick before it whose terminal never said
-	node, why := p.Reg.Self, ""
+	node, why, nowhere := p.Reg.Self, "", false
 	if err == nil {
-		node, why, err = p.pick(key, n)
+		node, why, nowhere, err = p.pick(key, n)
 	}
-	if err != nil {
+	switch {
+	case err != nil && p.Reg.Takes(p.Reg.Self) != "":
+		p.log("placement: %s: %v - this machine is Off, so it starts nowhere", agent, err)
+		return "", heldText("where it starts could not be read")
+	case err != nil:
 		p.log("placement: %s: %v - it starts here", agent, err)
 		node = p.Reg.Self
-	} else if why != "" {
+	case nowhere:
+		p.log("placement: %s: %s - it starts nowhere", agent, why)
+		return "", heldText(why)
+	case why != "":
 		p.log("placement: %s: %s (%s)", agent, why, p.name(node))
 	}
 	p.reserved[node]++
 	p.picked[agent] = picking{node}
 	if node == p.Reg.Self {
-		return ""
+		return "", ""
 	}
-	return node
+	return node, ""
 }
 
-// Next is the runner agent's next session would open on now, "" for this machine; it holds nothing (nodes.Registry.DeviceOf).
+// Held is why agent's next session can start on no machine now (pause.NowhereOn and placement's reason), "" when one can take it or
+// it has a session already, which its work goes to. Only this machine being Off can hold it.
+func (p *Placer) Held(agent string) string {
+	if p.Reg.Takes(p.Reg.Self) == "" {
+		return ""
+	}
+	key, err := paths.AgentKeyIn(p.DB, agent)
+	if err != nil || key == "" {
+		return ""
+	}
+	var terminal sql.NullString
+	if p.DB.QueryRowContext(context.Background(), "SELECT terminal FROM agent_state WHERE agent = ?", key).Scan(&terminal) == nil &&
+		terminal.String != "" {
+		return ""
+	}
+	return p.nowhere(agent)
+}
+
+// CanStart is whether a machine that is On can take agent's next session now (nodes.Registry.OffMachine asks it before a handover).
+func (p *Placer) CanStart(agent string) bool { return p.nowhere(agent) == "" }
+
+// nowhere is Held's reason, asked whatever sessions agent has.
+func (p *Placer) nowhere(agent string) string {
+	key, n, err := p.agentNeed(agent)
+	if err != nil || key == "" {
+		return ""
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if got, had := p.picked[agent]; had { // as Status: without the agent's own pick
+		p.reserved[got.node]--
+		defer func() { p.reserved[got.node]++ }()
+	}
+	_, why, nowhere, err := p.pick(key, n)
+	if err != nil || !nowhere {
+		return ""
+	}
+	return heldText(why)
+}
+
+func heldText(why string) string { return pause.NowhereOn + ": " + why + "." }
+
+// Next is the runner agent's next session would open on now, "" for this machine (or nowhere); it holds nothing (nodes.Registry.DeviceOf).
 func (p *Placer) Next(agent string) string {
 	pl, err := p.Status(agent)
 	if err != nil {
@@ -153,7 +205,7 @@ func (p *Placer) Status(agent string) (Placement, error) {
 		p.reserved[got.node]--
 		defer func() { p.reserved[got.node]++ }()
 	}
-	pl.Device, pl.Why, err = p.pick(key, n)
+	pl.Device, pl.Why, _, err = p.pick(key, n)
 	return pl, err
 }
 
@@ -195,60 +247,71 @@ func (p *Placer) release(agent string) {
 	}
 }
 
-// pick is the machine for agent's next session and why it is placed so ("" when it stays here as a light agent does).
-func (p *Placer) pick(key string, n need) (node string, why string, err error) {
+// pick is the machine for agent's next session and why it is placed so ("" when it stays here as a light agent does). held is that no
+// machine can take it: this one is Off and no other that is On can.
+func (p *Placer) pick(key string, n need) (node string, why string, held bool, err error) {
 	if key == "" {
-		return p.Reg.Self, "", nil // not on the roster: as before runners, here
+		return p.Reg.Self, "", false, nil // not on the roster: as before runners, here
 	}
 	var current sql.NullString
 	if err := p.DB.QueryRow("SELECT node FROM agent_state WHERE agent = ?", key).Scan(&current); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", "", err
+		return "", "", false, err
 	}
 	l := p.Limits()
-	if n.pin != "" && p.Manual != nil && p.Manual() {
-		if n.pin == p.Reg.Self {
-			return p.Reg.Self, "", nil
+	selfOff := p.Reg.Takes(p.Reg.Self) != ""
+	switch {
+	case n.pin != "" && p.Manual != nil && p.Manual():
+		if n.pin == p.Reg.Self && !selfOff {
+			return p.Reg.Self, "", false, nil
 		}
 		lacks := p.lacks(n.pin, n, l)
 		if lacks == "" {
-			return n.pin, "pinned to " + p.name(n.pin), nil
+			return n.pin, "pinned to " + p.name(n.pin), false, nil
 		}
-		return p.Reg.Self, fmt.Sprintf("pinned to %s, which cannot take it now (%s), so it starts here", p.name(n.pin), lacks), nil
-	}
-	if !n.heavy {
-		if lacks := p.lacks(p.Reg.Self, n, l); lacks == "" {
-			return p.Reg.Self, "", nil
-		} else {
-			why = "this machine is " + lacks
+		why = fmt.Sprintf("pinned to %s, which cannot take it now (%s)", p.name(n.pin), lacks)
+		if !selfOff {
+			return p.Reg.Self, why + ", so it starts here", false, nil
 		}
-	} else {
+	case selfOff:
+		why = "this machine is set to Off"
+	case !n.heavy:
+		lacks := p.lacks(p.Reg.Self, n, l)
+		if lacks == "" {
+			return p.Reg.Self, "", false, nil
+		}
+		why = "this machine is " + lacks
+	default:
 		why = "heavy: " + heavyWhy(n.load)
 		if current.String != "" && current.String != p.Reg.Self {
 			lacks := p.lacks(current.String, n, l)
 			if lacks == "" {
-				return current.String, why, nil // a heavy agent stays on its lent device while it can
+				return current.String, why, false, nil // a heavy agent stays on its device while it can
 			}
 			why += "; leaves " + p.name(current.String) + ": " + lacks
 		}
 	}
-	best, kept := p.best(n, l, n.heavy)
-	if best == "" { // nowhere else fits: this machine, which waits or starts as today
+	best, kept := p.best(n, l, n.heavy || selfOff)
+	if best == "" {
 		if kept == "" {
-			kept = "no device is lent"
+			kept = "no other device is On"
 		}
-		return p.Reg.Self, why + "; " + kept + ", so it stays here", nil
+		if selfOff { // nowhere fits and this machine is Off: it waits
+			return p.Reg.Self, why + "; " + kept, true, nil
+		}
+		return p.Reg.Self, why + "; " + kept + ", so it stays here", false, nil // this machine, which waits or starts as today
 	}
-	return best, why, nil
+	return best, why, false, nil
 }
 
-// best is the device with the most room that can take a session needing n, a lent one only when lent; one that has the programs the
-// agent's heavy commands ran comes first. kept is why a lent device could not, one that takes work first ("" when none is lent).
-func (p *Placer) best(n need, l Limits, lent bool) (best, kept string) {
+// best is the device with the most room that can take a session needing n, another than this one only when others; one that has the
+// programs the agent's heavy commands ran comes first. kept is why another device could not, one that takes work first ("" when there is
+// none).
+func (p *Placer) best(n need, l Limits, others bool) (best, kept string) {
 	want := usedPrograms(n.load)
 	room, used := int64(-1), -1
 	keptTakes := false
 	for _, d := range p.machines() {
-		if d == p.Reg.Self && lent {
+		if d == p.Reg.Self && others {
 			continue
 		}
 		if lacks := p.lacks(d, n, l); lacks != "" {
@@ -317,10 +380,10 @@ func (p *Placer) Lacks(agent, node string) string {
 
 // lacks is the first reason node cannot take a session that needs n under l, "" when it can.
 func (p *Placer) lacks(node string, n need, l Limits) string {
+	if why := p.Reg.Takes(node); why != "" {
+		return why
+	}
 	if node != p.Reg.Self {
-		if why := p.Reg.Takes(node); why != "" {
-			return why
-		}
 		if p.Linked != nil && !p.Linked(node) {
 			return "it is not linked to this master"
 		}

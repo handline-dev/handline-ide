@@ -144,10 +144,12 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, rpc.BadRequestError("device is a string", "device", rpc.InvalidParams)
 		}
 		var n NodeSet
-		if v, has := p["lending"]; has {
-			if n.Lending, _ = v.(string); !Lendings[n.Lending] {
-				return nil, rpc.BadRequestError("lending is run, pause or off", "lending", rpc.InvalidParams)
+		if v, has := p["on"]; has {
+			on, ok := v.(bool)
+			if !ok {
+				return nil, rpc.BadRequestError("on is true or false", "on", rpc.InvalidParams)
 			}
+			n.On = &on
 		}
 		if v, has := p["memory_max_gb"]; has {
 			var gb int64 // null: back to agents_memory_max_gb
@@ -160,8 +162,8 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			}
 			n.MemoryMaxGB = &gb
 		}
-		if n.Lending == "" && n.MemoryMaxGB == nil {
-			return nil, rpc.BadRequestError("device.set takes lending, memory_max_gb or both", "device", rpc.InvalidParams)
+		if n.On == nil && n.MemoryMaxGB == nil {
+			return nil, rpc.BadRequestError("device.set takes on, memory_max_gb or both", "device", rpc.InvalidParams)
 		}
 		if m == nil {
 			return nil, rpc.NotFoundError("no such device: " + id)
@@ -171,13 +173,16 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, err
 		}
 		var what []string
-		if n.Lending != "" {
-			what = append(what, "set to "+n.Lending)
+		if n.On != nil {
+			what = append(what, map[bool]string{true: "switched On", false: "switched Off"}[*n.On])
 		}
 		if n.MemoryMaxGB != nil {
 			what = append(what, "memory cap changed")
 		}
 		emit("device.changed", m.Row(d), c.Caller.ActorInfo(), d.Name+" "+strings.Join(what, ", "))
+		if n.On != nil && m.Switched != nil {
+			m.Switched(d.Node)
+		}
 		return map[string]any{"accepted": true}, nil
 	}})
 	registerUpdate(s, m)

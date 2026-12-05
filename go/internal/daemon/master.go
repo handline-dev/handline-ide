@@ -182,7 +182,7 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("UPDATE nodes SET master_number = MAX(master_number, ?), lending = 'run' WHERE id = ?", p.Number, self); err != nil {
+	if _, err := tx.ExecContext(context.Background(), "UPDATE nodes SET master_number = MAX(master_number, ?) WHERE id = ?", p.Number, self); err != nil {
 		return err
 	}
 	type held struct{ agent, handle string }

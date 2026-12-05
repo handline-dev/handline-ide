@@ -80,11 +80,11 @@ func (h *localHost) PanePid(string) int { return 99 }
 func TestMachinesRoutesEachCallByItsHandle(t *testing.T) {
 	local := &localHost{fakeHost{screenAt: func(int) []string { return []string{"local"} }}}
 	remote := &fakeRemote{screen: []string{"on box"}}
-	m := &term.Machines{Local: local, Remote: remote, Where: func(agent string) string {
+	m := &term.Machines{Local: local, Remote: remote, Where: func(agent string) (string, string) {
 		if agent == "bob" {
-			return "box"
+			return "box", ""
 		}
-		return ""
+		return "", ""
 	}}
 	tm := term.New(m, claudecode.ScreenFor)
 

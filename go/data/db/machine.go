@@ -19,8 +19,8 @@ func NodeID(home string, q Q) (string, error) {
 // KeepOwnNode writes this machine's row in nodes: its owner (the first owner person), name and last_seen now; joined_at stays what the
 // first write gave it.
 func KeepOwnNode(q Q, id, name string, now int64) error {
-	_, err := q.Exec(`INSERT INTO nodes(id, person, name, joined_at, last_seen, lending)
-		VALUES(?, (SELECT MIN(id) FROM people WHERE role = 'owner'), ?, ?, ?, 'run')
+	_, err := q.Exec(`INSERT INTO nodes(id, person, name, joined_at, last_seen)
+		VALUES(?, (SELECT MIN(id) FROM people WHERE role = 'owner'), ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen`,
 		id, name, now, now)
 	return err

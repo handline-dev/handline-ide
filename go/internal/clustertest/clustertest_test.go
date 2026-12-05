@@ -39,7 +39,7 @@ func TestAMasterAndARunnerStartJoined(t *testing.T) {
 			row = r
 		}
 	}
-	if len(nodes) != 2 || row["lending"] != "run" || row["person"] == nil {
+	if len(nodes) != 2 || row["on"] != true || row["person"] == nil {
 		t.Fatalf("listed: %v", nodes)
 	}
 	if _, err := os.Stat(protected.RootUnder(filepath.Join(filepath.Dir(r.Home), "user"), r.Home)); err != nil {

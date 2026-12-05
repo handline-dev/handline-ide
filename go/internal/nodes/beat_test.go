@@ -12,6 +12,7 @@ import (
 
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/store"
+	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -23,7 +24,7 @@ func registry(t *testing.T) *Registry {
 	}
 	t.Cleanup(func() { d.Close() })
 	for _, q := range []string{
-		"INSERT INTO nodes(id, name, joined_at, lending) VALUES('n1', 'box', 1, 'run')",
+		"INSERT INTO nodes(id, name, joined_at, working) VALUES('n1', 'box', 1, 1)",
 		"INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES('bob', 'n1', '%1', 1)",
 		"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, sent_at) VALUES(1, 'one', 'bob', 'p1', 1, 'p1', 1)",
 		"INSERT INTO agent_state(agent, state, updated, current_task) VALUES('bob', 'RUNNING', 1, 1)",
@@ -37,19 +38,25 @@ func registry(t *testing.T) *Registry {
 	return r
 }
 
-// An agent whose machine its person set to Off is named with that machine, so the tick hands it over; on Run or Pause it is not.
-func TestOffMachineIsTheMachineSetToOff(t *testing.T) {
+// An agent whose machine its person switched Off is named with that machine while another is On, so the tick hands it over to go on
+// there; with none On it stays. An agent with no runner session runs on the master's own machine, which is switched the same way.
+func TestOffMachineIsTheMachineSwitchedOffWhileAnotherIsOn(t *testing.T) {
 	r := registry(t)
+	r.Self = "m0"
 	if got := r.OffMachine("bob"); got != "" {
-		t.Fatalf("on run: %q", got)
+		t.Fatalf("on: %q", got)
 	}
-	r.DB.Exec("UPDATE nodes SET lending = 'pause' WHERE id = 'n1'")
+	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
 	if got := r.OffMachine("bob"); got != "" {
-		t.Fatalf("on pause: %q", got)
+		t.Fatalf("off, and no other machine On: %q", got)
 	}
-	r.DB.Exec("UPDATE nodes SET lending = 'off' WHERE id = 'n1'")
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'main', 1, 1)")
 	if got := r.OffMachine("bob"); got != "box" || r.OffMachine("ann") != "" {
-		t.Fatalf("on off: %q", got)
+		t.Fatalf("off, the master's own On: %q", got)
+	}
+	storetest.Exec(t, r.DB, "UPDATE nodes SET working = CASE id WHEN 'm0' THEN 0 ELSE 1 END")
+	if got := r.OffMachine("ann"); got != "main" || r.OffMachine("bob") != "" {
+		t.Fatalf("the master's own off, box On: %q", got)
 	}
 }
 
@@ -74,8 +81,9 @@ func TestARevokedRunnersSessionsAreTakenBackAtOnce(t *testing.T) {
 	}
 }
 
-// What a runner says decides whether it takes a new session: heard within 60 s, on the master's version, and on Run.
-func TestTakesNeedsAHeartbeatTheVersionAndRun(t *testing.T) {
+// What a runner says decides whether it takes a new session: heard within 60 s, on the master's version, and On. The master's own
+// machine takes one while it is On.
+func TestTakesNeedsAHeartbeatTheVersionAndOn(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
@@ -91,9 +99,27 @@ func TestTakesNeedsAHeartbeatTheVersionAndRun(t *testing.T) {
 		t.Fatalf("another version: %q", why)
 	}
 	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1"}}
-	r.DB.Exec("UPDATE nodes SET lending = 'pause' WHERE id = 'n1'")
-	if why := r.Takes("n1"); !strings.Contains(why, "pause") {
-		t.Fatalf("on pause: %q", why)
+	if why := r.Takes("n1"); why != "" {
+		t.Fatalf("heard, on the master's version, On: %q", why)
+	}
+	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
+	if why := r.Takes("n1"); why != SetOff {
+		t.Fatalf("off: %q", why)
+	}
+	r.Self = "m0"
+	if why := r.Takes("m0"); why != "" {
+		t.Fatalf("the master's own, no row yet: %q", why)
+	}
+	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'main', 1, 0)")
+	if why := r.Takes("m0"); why != SetOff {
+		t.Fatalf("the master's own, off: %q", why)
+	}
+	r.DB.Close()
+	if why := r.Takes("m0"); why != "" {
+		t.Fatalf("the master's own, unread: %q", why)
+	}
+	if why := r.Takes("n1"); why == "" {
+		t.Fatal("a runner, unread, takes work")
 	}
 }
 
@@ -115,7 +141,7 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 		return b, nil
 	}
 	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(1, 'Ron', 'owner', 0), (2, 'Kim', 'member', 0)",
-		"UPDATE nodes SET person = 1 WHERE id = 'n1'", "INSERT INTO nodes(id, name, joined_at, lending, person) VALUES('n2', 'two', 1, 'run', 1), ('n3', 'kims', 1, 'run', 2)"} {
+		"UPDATE nodes SET person = 1 WHERE id = 'n1'", "INSERT INTO nodes(id, name, joined_at, working, person) VALUES('n2', 'two', 1, 1, 1), ('n3', 'kims', 1, 1, 2)"} {
 		if _, err := r.DB.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -158,11 +184,13 @@ func TestARunnersAccountsAreTheBoardsByEmail(t *testing.T) {
 // nextOn places each agent on its machine.
 type nextOn map[string]string
 
-func (n nextOn) Where(agent string) string { return n[agent] }
-func (nextOn) Placed(string, bool)         {}
-func (n nextOn) Next(agent string) string  { return n[agent] }
+func (n nextOn) Where(agent string) (string, string) { return n[agent], "" }
+func (nextOn) Held(string) string                    { return "" }
+func (nextOn) CanStart(string) bool                  { return true }
+func (nextOn) Placed(string, bool)                   {}
+func (n nextOn) Next(agent string) string            { return n[agent] }
 
-// A wake leaves a runner set to Off or Pause, or where none of the agent's accounts can start (no login there at all said so), at once; one with no link only once it has
+// A wake leaves a runner switched Off, or where none of the agent's accounts can start (no login there at all said so), at once; one with no link only once it has
 // been away past LeaveAfter. Release drops the agent's session there.
 func TestAWakeLeavesARunnerForLastingReasonsAndAnUnlinkedOneOnlyPastTheWait(t *testing.T) {
 	r := registry(t)
@@ -180,11 +208,11 @@ func TestAWakeLeavesARunnerForLastingReasonsAndAnUnlinkedOneOnlyPastTheWait(t *t
 	if why, _ := r.LeaveFor("bob", "n1"); why != "it is offline" {
 		t.Fatalf("away past the wait: %q", why)
 	}
-	r.DB.Exec("UPDATE nodes SET lending = 'off' WHERE id = 'n1'")
-	if why, _ := r.LeaveFor("bob", "n1"); why != "it is set to off" {
-		t.Fatalf("set to off: %q", why)
+	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
+	if why, _ := r.LeaveFor("bob", "n1"); why != SetOff {
+		t.Fatalf("switched off: %q", why)
 	}
-	r.DB.Exec("UPDATE nodes SET lending = 'run' WHERE id = 'n1'")
+	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 1 WHERE id = 'n1'")
 	r.SetClock(func() time.Time { return now })
 	r.mu.Lock()
 	r.links = map[string]*rpc.Conn{"n1": nil}
@@ -252,7 +280,7 @@ func TestTerminalsAskOnlyRunnersHoldingSessionsAndNeverAnOfflineOne(t *testing.T
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
-	if _, err := r.DB.Exec("INSERT INTO nodes(id, name, joined_at, lending) VALUES('n2', 'idle', 1, 'off')"); err != nil {
+	if _, err := r.DB.Exec("INSERT INTO nodes(id, name, joined_at, working) VALUES('n2', 'idle', 1, 0)"); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()

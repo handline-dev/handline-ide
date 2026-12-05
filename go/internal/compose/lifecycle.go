@@ -171,6 +171,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		return false
 	}
 	launcher.Ports.WaitingFor = waiting
+	startsHeld := func() string { _, why := pause.StartsHeld(q, nowOf(cfg.Now)()); return why }
 	gate := &loadgate.Gate{Limits: func() loadgate.Limits { return loadgate.LimitsOf(usage.LoadConfig(home)) },
 		// A read that fails counts none mid-turn, which holds nothing: the gate must never be what stalls work.
 		Active: func() int {
@@ -181,7 +182,15 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 			}
 			return n
 		}, Machine: cfg.Machine, Now: cfg.Now,
-		Paused: func() string { return pause.Why(q, nowOf(cfg.Now)()) }}
+		Paused: func(agent string) string {
+			if why := startsHeld(); why != "" {
+				return why
+			}
+			if cfg.Nodes != nil && cfg.Nodes.Placer != nil {
+				return cfg.Nodes.Placer.Held(agent)
+			}
+			return ""
+		}}
 	// The start and delivery paths hold work with the ceiling on it; the agent view shows the hold as it stands (gate.Held).
 	forWork := func(agent string) string {
 		return gate.ForWork(agent, func(why string) {
@@ -192,7 +201,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		})
 	}
 	lc.Env.LoadHeld = forWork
-	lc.Env.Paused = gate.Paused
+	lc.Env.Paused = startsHeld
 	freshCfg := tickConfig{roster: roster, set: settings}
 	lc.Env.FreshHeld = func(q db.Q, agent string, rid int64) (bool, error) {
 		return tick.FreshHeld(q, freshCfg, agent, rid, lifecycle.TriggersApply)

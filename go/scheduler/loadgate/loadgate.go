@@ -98,14 +98,14 @@ func Held(l Limits, active int, m *sysres.Machine) string {
 const PassFor = 2 * time.Minute
 
 // Gate is Held over the machine as it stands. Limits, Active and Machine are read at each ask; Machine may be nil (no measure).
-// Paused, when set, is the founder's pause (package pause): a reason it gives holds every start, before any pass or limit, and with no
-// ceiling.
+// Paused, when set, is what holds agent's start whatever the load (package pause: the hold, no device On, or none On that can take it): a
+// reason it gives holds the start, before any pass or limit, and with no ceiling.
 type Gate struct {
 	Limits  func() Limits
 	Active  func() int
 	Machine func() *sysres.Machine
 	Now     func() time.Time
-	Paused  func() string
+	Paused  func(agent string) string
 
 	mu     sync.Mutex
 	passed map[string]time.Time
@@ -124,7 +124,7 @@ func (g *Gate) Held(agent string) string {
 	if g == nil {
 		return ""
 	}
-	if why := g.paused(); why != "" {
+	if why := g.paused(agent); why != "" {
 		return why
 	}
 	g.mu.Lock()
@@ -140,11 +140,11 @@ func (g *Gate) Held(agent string) string {
 	return Held(g.Limits(), g.Active(), m)
 }
 
-func (g *Gate) paused() string {
+func (g *Gate) paused(agent string) string {
 	if g.Paused == nil {
 		return ""
 	}
-	return g.Paused()
+	return g.Paused(agent)
 }
 
 // Ceiling is the longest the load holds an agent's waiting work: past it the work goes once, as a force start would.
@@ -157,7 +157,7 @@ func (g *Gate) ForWork(agent string, onCeiling func(why string)) string {
 	if g == nil {
 		return ""
 	}
-	if why := g.paused(); why != "" {
+	if why := g.paused(agent); why != "" {
 		g.Forget(agent) // the load's clock starts over once the pause ends
 		return why
 	}

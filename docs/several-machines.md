@@ -1,4 +1,4 @@
-# Several machines: one master, lent machines
+# Several machines: one master and its machines
 
 The **master** is the one daemon that keeps the board and decides. A **runner** is a machine lent to the master: it runs
 the agents the master sends it and keeps nothing of the board. The master's own machine runs agents too. A **person**
@@ -29,27 +29,41 @@ master.
 | Its leases (ports and shared runs), from its own pools | that runner, shown in its heartbeat |
 | Keep a copy of the board, a second or two behind | each of the owner's runners |
 
-## 1. Lending a machine
+## 1. Machines of the cluster
 
 1. A machine joins with the link from Connect a device: the Mac app's Join with a link, or `hl device join <link>` on a
-   machine without the app. It belongs to the person whose code it redeemed and comes in on **Off**. In the Mac app a
-   joined cluster runs in an engine of its own (a daemon in runner mode, in a home of its own) beside this Mac's daemon,
-   which keeps its board. A machine joined with `hl device join` sets its own board aside, unchanged and not merged.
-2. **Run · Pause · Off**, on a Mac's or a server's row, set only by that device's person. Run lends the machine; Pause
-   starts nothing new there; Off also ends its sessions: each agent finishes its turn, writes its handoff and goes on on
-   another device.
-3. **Accounts:** a runner uses the Claude accounts logged in on it; the master's logins are never copied. An account
+   machine without the app. It belongs to the person whose code it redeemed and comes in **On**, with no choice to make.
+   In the Mac app a joined cluster runs in an engine of its own (a daemon in runner mode, in a home of its own) beside
+   this Mac's daemon, which keeps its board. A machine joined with `hl device join` sets its own board aside, unchanged
+   and not merged. A phone or a browser joins too, and has no switch.
+2. **On · Off**, one switch per Mac or server, the master's own machine included, set only by that device's person
+   (`device.set`). On takes new work. Off starts nothing new there: a turn in progress finishes, and the agent's next
+   turn starts on another machine that is On, as a new session from its handoff. With the master's own machine Off its
+   agents start on the other machines, and it keeps the board. Its work is taken back only when its device is revoked, its
+   person leaves the cluster, or it stays offline past the reclaim time (section 3).
+3. **Starts held:** every machine may be Off. The daemon alone decides whether work can start anywhere and says why
+   not in one place, `daemon.status` `starts_held`: `hold` while new work is paused (`daemon.pause`, the owner's), or
+   `no_device_on` while every machine is Off. A waiting agent's status gives the same reason, and with no machine On
+   even a person's message waits, since nothing could run it. An agent no machine that is On can take (this machine Off,
+   the others lacking what it needs) waits with placement's reason. The hold keeps each machine's switch;
+   `daemon.resume` while no machine is On also switches one On: the caller's, or the master's own from a phone or a
+   browser.
+4. **What stops a machine:** `node.status` lists every machine, On or Off, and under each what stops it taking work
+   (`blockers`, from its newest heartbeat): no Claude login there, a workspace's repo that failed to clone, an agent CLI
+   the team runs that is not installed, another Handline version than the master's.
+5. **Accounts:** a runner uses the Claude accounts logged in on it; the master's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count.
-4. **Heartbeat:** a runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time:
+6. **Heartbeat:** a runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time:
    its load, its accounts with their newest usage readings and sessions, the sessions it runs, what it has (agent CLIs,
    the programs it is asked about, Xcode and simulators) and its Handline version. A runner on another version takes no
    work. One of the master's OS and architecture takes the master's own build (`node.build.read`, sha256 checked) and
    starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).
-5. **Projects:** the runner clones each workspace's repo from its remote. A workspace with no remote runs only on the
+7. **Projects:** the runner clones each workspace's repo from its remote. A workspace with no remote runs only on the
    machine that holds its folder.
-6. **How much it lends:** a memory cap per device (`agents_memory_max_gb` on the master, the device's own cap on a lent
+8. **How much it gives:** a memory cap per device (`agents_memory_max_gb` on the master, the device's own cap on a lent
    one). A device at its cap starts nothing new.
-7. **Battery:** with `node_battery_switch` on, a Mac taken off power goes from Run to Off, and back when plugged in.
+9. **Battery:** with `node_battery_switch` on, a Mac taken off power is switched Off, and back On when plugged in, unless
+   its person switched it meanwhile.
 
 ## 2. Agents and sessions
 
@@ -63,7 +77,7 @@ app attaches to a runner's terminal through the master, which relays the bytes.
 - **Offline:** 60 s without a heartbeat. Nothing new starts there.
 - **Reclaim:** after `node_reclaim_s` offline (30 minutes by default), the master takes back every task in progress on
   that runner. Each goes back to its queue with a comment naming the branch's last pushed commit, and starts elsewhere.
-  Off and a revoked device are reclaimed at once.
+  A revoked device, and a machine whose person leaves the cluster, are reclaimed at once.
 - **Return:** sessions the runner still holds for reclaimed tasks are stopped, and any uncommitted or unpushed work in
   their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed, so nothing is lost and nothing runs twice.
 
@@ -93,7 +107,7 @@ person has their own devices. A turn that waits on a person names that person.
 ## 6. What the app reads
 
 `node.status` and the `nodes` topic (the master, each runner with its person, online or offline, load, accounts,
-sessions, its copy's lag); a device's Run · Pause · Off, memory cap and the battery switch; each agent's device and why
+sessions, its copy's lag); each machine's On · Off, what stops it taking work, its memory cap and the battery switch; why starts are held (`daemon.status` `starts_held`); each agent's device and why
 it is there; `node.promote`; the master number on every reply.
 
 ## 7. Placement by load (`go/internal/placement`)

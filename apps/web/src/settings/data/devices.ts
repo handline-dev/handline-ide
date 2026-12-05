@@ -138,8 +138,9 @@ export function deviceRows({
   for (const d of sorted) {
     const runner = RUNNER_KINDS.has(d.kind ?? '');
     const node = runner ? (nodes.find((n) => !n.self && n.device === d.id) ?? null) : null;
-    // node.status lists a lent machine on Run or Pause and leaves it out on Off; its feed is live, devices.list's is not (useOwnMac).
-    const mode: Mode | null = runner ? (node?.lending ?? 'off') : null;
+    // node.status lists every machine, On or Off; its feed is live, devices.list's is not (useOwnMac).
+    const switched: Mode = node?.on ? 'run' : 'off';
+    const mode: Mode | null = runner ? switched : null;
     const online = node ? node.online : d.connected;
     const behind = !!node?.online && !!node.version && !!self?.version && node.version !== self.version;
     rows.push({
@@ -227,7 +228,7 @@ export function useDevices() {
         ? Promise.reject(new Error('The master always runs.'))
         : row.master
           ? pauseMaster(mode === 'pause')
-          : set.mutateAsync({ device: row.id, lending: mode }),
+          : set.mutateAsync({ device: row.id, on: mode === 'run' }),
     ).then(() => {});
   return {
     loading: list.isPending || nodes.isPending || status.isPending,

@@ -389,8 +389,7 @@ func (c *Cluster) Stop() error {
 	return errors.Join(errs...)
 }
 
-// join joins r to the master: a pairing link from the master, `hl device join` on r, Run set by the device's person (the master's
-// founder, who made the code), and r restarted, which sets its own board aside. It waits for the master to list r.
+// join joins r to the master: a pairing link from the master, `hl device join` on r, which joins On, and r restarted, which sets its own board aside. It waits for the master to list r.
 func (c *Cluster) join(r *Node) error {
 	got, err := c.Master.Call("device.pair", map[string]any{"name": r.Name, "request_id": "cluster-pair-" + r.Name})
 	if err != nil {
@@ -400,13 +399,8 @@ func (c *Cluster) join(r *Node) error {
 	if out, err := r.Hl("device", "join", link); err != nil {
 		return fmt.Errorf("hl device join: %v: %s", err, out)
 	}
-	m, ok := joined.OfStore(r.store())
-	if !ok {
+	if _, ok := joined.OfStore(r.store()); !ok {
 		return errors.New("hl device join kept no credential")
-	}
-	if _, err := c.Master.Call("device.set", map[string]any{"device": m.Device, "lending": "run",
-		"request_id": "cluster-run-" + r.Name}); err != nil {
-		return fmt.Errorf("device.set run: %w", err)
 	}
 	if err := r.Restart(); err != nil {
 		return err

@@ -12,32 +12,44 @@ import (
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/protocol/devices"
 )
 
-// joinAs trades a code for a token as a lending machine: kind and node as hl device join gives them.
+// joinAs trades a code for a token as a machine joining: kind and node as hl device join gives them.
 func joinAs(t *testing.T, d *Daemon, code, name, kind, node string) map[string]any {
 	t.Helper()
 	return dialNet(t, d).ask(`{"jsonrpc":"2.0","id":1,"method":"device.redeem","params":{"code":"` + code + `","name":"` + name +
 		`","kind":"` + kind + `","node":"` + node + `","request_id":"r-` + name + `"}}`)
 }
 
-func lent(t *testing.T, c *wsClient) map[string]string {
+// machines is node.status' machines that joined (the master's own left out) as their person and switch.
+func machines(t *testing.T, c *wsClient) map[string]string {
 	t.Helper()
 	r := c.ask(`{"jsonrpc":"2.0","id":5,"method":"node.status","params":{}}`)["result"].(map[string]any)
 	out := map[string]string{}
 	for _, n := range r["nodes"].([]any)[1:] { // the first is the master's own
 		row := n.(map[string]any)
-		out[row["id"].(string)] = row["person"].(string) + " " + row["lending"].(string)
+		out[row["id"].(string)] = fmt.Sprintf("%s %v", row["person"], row["on"])
 	}
 	return out
 }
 
-func set(c *wsClient, device, lending string) map[string]any {
-	return c.ask(`{"jsonrpc":"2.0","id":6,"method":"device.set","params":{"device":"` + device + `","lending":"` + lending +
-		`","request_id":"set-` + device + `-` + lending + `"}}`)
+// The switch's two values, for set.
+const (
+	switchOn  = true
+	switchOff = false
+)
+
+func set(c *wsClient, device string, on bool) map[string]any {
+	return c.ask(fmt.Sprintf(`{"jsonrpc":"2.0","id":6,"method":"device.set","params":{"device":"%s","on":%v,"request_id":"set-%s-%v"}}`,
+		device, on, device, on))
 }
 
-func TestAJoinedMachineIsItsPersonsDeviceOnOffAndOnlyTheyRunPauseOrTakeItBack(t *testing.T) {
+func startsHeld(c *wsClient) any {
+	return c.ask(`{"jsonrpc":"2.0","id":7,"method":"daemon.status","params":{}}`)["result"].(map[string]any)["starts_held"]
+}
+
+func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *testing.T) {
 	d := startNet(t)
 	if _, err := d.db.Exec("INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'owner', 0)"); err != nil {
 		t.Fatal(err)
@@ -54,33 +66,49 @@ func TestAJoinedMachineIsItsPersonsDeviceOnOffAndOnlyTheyRunPauseOrTakeItBack(t 
 	owner := helloAs(t, d, box["token"].(string))
 	list := owner.ask(`{"jsonrpc":"2.0","id":2,"method":"devices.list","params":{}}`)["result"].(map[string]any)["devices"].([]any)
 	for _, v := range list {
-		if dev := v.(map[string]any); dev["lending"] != "off" {
-			t.Fatalf("a joined machine is not on Off: %v", dev)
+		if dev := v.(map[string]any); dev["on"] != true && dev["master"] != true {
+			t.Fatalf("a joined machine is not On: %v", dev)
 		}
 	}
-	if got := lent(t, owner); len(got) != 0 {
-		t.Fatalf("a machine on Off is listed: %v", got)
+	if got := machines(t, owner); got["n-box"] != "p1 true" || got["n-mia"] != "p2 true" {
+		t.Fatalf("joined On: %v", got)
 	}
-
-	for _, step := range []struct{ lending, want string }{{"run", "p1 run"}, {"pause", "p1 pause"}} {
-		if r := set(owner, box["device"].(string), step.lending); r["result"] == nil {
-			t.Fatalf("%s: %v", step.lending, r)
-		}
-		if got := lent(t, owner); got["n-box"] != step.want || len(got) != 1 {
-			t.Fatalf("%s: %v", step.lending, got)
-		}
+	if r := set(owner, box["device"].(string), switchOff); r["result"] == nil {
+		t.Fatalf("off: %v", r)
 	}
-	if r := set(owner, mia["device"].(string), "run"); gate(r) != "person" {
-		t.Fatalf("another person set Mia's machine: %v", r)
+	if got := machines(t, owner); got["n-box"] != "p1 false" || len(got) != 2 {
+		t.Fatalf("an Off machine is listed as Off: %v", got)
 	}
-	if r := set(helloAs(t, d, mia["token"].(string)), mia["device"].(string), "run"); r["result"] == nil {
-		t.Fatalf("Mia cannot run her own machine: %v", r)
+	if r := set(owner, mia["device"].(string), switchOff); gate(r) != "person" {
+		t.Fatalf("another person switched Mia's machine: %v", r)
 	}
-	if got := lent(t, owner); got["n-mia"] != "p2 run" {
-		t.Fatalf("%v", got)
+	miaC := helloAs(t, d, mia["token"].(string))
+	if r := set(miaC, mia["device"].(string), switchOff); r["result"] == nil {
+		t.Fatalf("Mia cannot switch her own machine: %v", r)
 	}
-	if r := set(owner, box["device"].(string), "off"); r["result"] == nil || lent(t, owner)["n-box"] != "" {
-		t.Fatalf("Off kept it listed: %v %v", r, lent(t, owner))
+	if startsHeld(owner) != nil {
+		t.Fatal("starts held while the master's own machine is On")
+	}
+	_, own, err := devices.EnsureOwn(d.db, d.nodes.Self, "main", "mac", "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := set(owner, own, switchOff); r["result"] == nil {
+		t.Fatalf("the master's own machine is not switched by its person: %v", r)
+	}
+	if got := startsHeld(owner); got != "no_device_on" {
+		t.Fatalf("every machine Off: starts_held %v", got)
+	}
+	r = miaC.ask(`{"jsonrpc":"2.0","id":8,"method":"daemon.resume","params":{"request_id":"resume-1"}}`)
+	if said, _ := r["result"].(map[string]any)["said"].(string); !strings.Contains(said, "mia-mac is switched On") {
+		t.Fatalf("a resume with no machine On does not switch the caller's: %v", r)
+	}
+	r = owner.ask(`{"jsonrpc":"2.0","id":8,"method":"daemon.resume","params":{"request_id":"resume-2"}}`)
+	if said, _ := r["result"].(map[string]any)["said"].(string); said != "New work was not paused." {
+		t.Fatalf("a second resume, one machine On: %v", r)
+	}
+	if got := machines(t, owner); got["n-box"] != "p1 false" || got["n-mia"] != "p2 true" || startsHeld(owner) != nil {
+		t.Fatalf("after the resume: %v", got)
 	}
 
 	again, _, _ := d.dev.Pair(time.Minute)
@@ -158,10 +186,9 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	if kept, ok := joined.Of(home); !ok || kept != m || m.Addr != d.NetworkAddr() || !d.dev.Know(m.Token) {
 		t.Fatalf("%+v %v", kept, ok)
 	}
-	var lending string
-	d.db.QueryRow("SELECT lending FROM nodes WHERE device = ?", m.Device).Scan(&lending)
-	if lending != "off" {
-		t.Fatalf("joined on %q", lending)
+	var on bool
+	if err := d.db.QueryRow("SELECT working FROM nodes WHERE device = ?", m.Device).Scan(&on); err != nil || !on {
+		t.Fatal("joined Off")
 	}
 }
 
@@ -186,7 +213,6 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsOwnMemoryCap(t *testing.T) {
 		return c.ask(`{"jsonrpc":"2.0","id":7,"method":"device.set","params":{"device":"` + dev + `","memory_max_gb":` + v +
 			`,"request_id":"mem-` + v + `"}}`)
 	}
-	set(c, dev, "run")
 	if r := row("n-box"); r["device"] != dev || r["memory_max_gb"] != nil || r["load"] != nil || r["battery"] != nil {
 		t.Fatalf("the lent machine's row: %v", r)
 	}
@@ -197,7 +223,7 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsOwnMemoryCap(t *testing.T) {
 	if r := row("n-box"); r["battery"] != true || fmt.Sprint(r["load"]) != "map[agents_rss:2.147483648e+09 cores:8 load1:1.5 ram_free:4.294967296e+09 ram_total:1.7179869184e+10]" {
 		t.Fatalf("after a heartbeat: load %v, battery %v", r["load"], r["battery"])
 	}
-	if r := setMem("6"); r["result"] == nil || row("n-box")["memory_max_gb"] != float64(6) || row("n-box")["lending"] != "run" {
+	if r := setMem("6"); r["result"] == nil || row("n-box")["memory_max_gb"] != float64(6) || row("n-box")["on"] != true {
 		t.Fatalf("memory_max_gb 6: %v %v", r, row("n-box"))
 	}
 	if r := setMem("0"); r["error"] == nil {
@@ -239,7 +265,7 @@ func TestDeviceSetMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.
 		}
 	}
 	c.ws.WriteMessage(websocket.TextMessage, []byte(`{"jsonrpc":"2.0","id":21,"method":"device.set","params":{"device":"`+dev+
-		`","lending":"run","request_id":"set-run"}}`))
+		`","on":false,"request_id":"set-off"}}`))
 	// device.changed is live; nodes.changed comes from the watcher's next look at the board. That each comes once is
 	// TestASubscribeReplacesTheConnectionsSubscriptionsItCovers's (data/stream).
 	seen := map[string]int{}

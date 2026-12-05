@@ -81,6 +81,9 @@ type Env struct {
 	NodeSetAside func(node string) any
 	// NodeLoggedIn is, by account, the runners whose newest heartbeat names it logged in (nodes.Registry.LoggedIn); nil names none.
 	NodeLoggedIn func() map[string][]string
+	// NodeBlockers is what stops a machine taking work (nodes.Registry.Blockers), given the agent CLIs the roster runs and the names of
+	// the workspaces that failed to clone there; nil shows none.
+	NodeBlockers func(node string, clis, failed []string) any
 	// NodeLacks is why an agent cannot start on a machine now (placement.Placer.Lacks), "" when it can; nil shows none.
 	NodeLacks func(agent, node string) string
 	// NodePlacement is where an agent's next session starts and why (placement.Placer.Status); NodeManual whether placement is Manual.

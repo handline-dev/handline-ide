@@ -29,8 +29,9 @@ type Remote interface {
 // A runner answers Backend and Host only: its pane's pid, stamped agent, shells and runs answer "cannot say".
 type Machines struct {
 	Local  Backend
-	Remote Remote                    // nil: no runners
-	Where  func(agent string) string // the runner agent's terminal opens on; "" (or a nil Where) is this machine
+	Remote Remote // nil: no runners
+	// Where is the runner agent's terminal opens on, "" (or a nil Where) for this machine, or held: why it opens on none.
+	Where func(agent string) (node, held string)
 	// Placed, when set, is told whether the terminal Where placed opened.
 	Placed func(agent string, ok bool)
 }
@@ -131,9 +132,12 @@ func (m *Machines) WaitIdle(handle string, timeoutMs int, turn func([]string) bo
 }
 
 func (m *Machines) CreateTerminal(command, cwd, title, agent string) (handle, why string) {
-	node := ""
+	node, held := "", ""
 	if m.Where != nil && m.Remote != nil {
-		node = m.Where(agent)
+		node, held = m.Where(agent)
+		if held != "" {
+			return "", held
+		}
 		if m.Placed != nil {
 			defer func() { m.Placed(agent, handle != "") }()
 		}

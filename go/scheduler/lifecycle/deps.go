@@ -264,7 +264,7 @@ func (m *Manager) loadHeld(agent string) string {
 		return ""
 	}
 	head := m.personHead(agent)
-	if head == nil {
+	if head == nil || pause.HoldsAll(why) { // with no device On that can take it, nothing could run a person's turn either
 		return why
 	}
 	if pause.IsPaused(why) { // a person's turn passes the pause

@@ -19,8 +19,8 @@ export type Device = {
   current?: boolean;
   /** The client its last hello named (hello's client); null before one. Absent on a daemon that does not serve it. */
   client?: string | null;
-  /** A mac's or a server's Run · Pause · Off (device.set): run starts new work on that machine, pause starts nothing new and lets what runs there finish, off is not lent. null for a phone or a browser. Absent on a daemon that does not serve it. */
-  lending?: ("run" | "pause" | "off") | null;
+  /** A mac's or a server's switch (device.set): true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. null for a phone or a browser. Absent on a daemon that does not serve it. */
+  on?: boolean | null;
   /** The runner's copy of the board: when it last held all of the master's; null for a runner that keeps none (another person's, or one that has not pulled). Not on the master's own row. */
   copy?: {
     matched_at: Timestamp;
@@ -69,8 +69,15 @@ export type Node = {
   self: boolean;
   /** The master hears from it now; always true for the master's own row. */
   online: boolean;
-  /** run: the master starts new work there; pause: it starts nothing new there and what runs finishes. The master's own row is always run; a machine on off is not listed. */
-  lending: "run" | "pause";
+  /** Its switch: true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. Every machine is listed, On or Off, the master's own included. */
+  on: boolean;
+  /** What stops it taking work beyond its switch and its link, from its newest heartbeat; empty for the master's own machine and for one not heard from yet. */
+  blockers: {
+    /** What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master. */
+    kind: "login" | "project" | "cli" | "version";
+    /** The words shown under the machine's row. */
+    text: string;
+  }[];
   /** Each workspace's repo on this lent machine, cloned from its remote when the machine links and when a workspace is added. Not on the master's own row, nor on a machine not linked since the master started. */
   projects?: {
     /** The workspace's key. */
@@ -153,7 +160,7 @@ export interface DevicesMethods {
   name: string;
   /** What the client is: ios, android, web, desktop, or mac or server for a machine that lends itself, kept as Device.kind. Any other value is kept as null, so a newer client still pairs. */
   kind?: string;
-  /** The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row, on off. */
+  /** The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row, On. */
   node?: string;
   replaces?: string;
   request_id: RequestId;
@@ -167,7 +174,8 @@ export interface DevicesMethods {
 }; result: Accepted };
   "device.set": { params: {
   device: string;
-  lending?: "run" | "pause" | "off";
+  /** true switches the machine On, false Off. */
+  on?: boolean;
   memory_max_gb?: number | null;
   request_id: RequestId;
 }; result: Accepted };

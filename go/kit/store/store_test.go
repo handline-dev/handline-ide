@@ -414,3 +414,36 @@ func TestABoardADaemonServesIsMigratedOnlyByThatDaemon(t *testing.T) {
 		f.Close()
 	}
 }
+
+// A machine on Run is On after the switch's step; one on Pause or Off is Off.
+func TestRunIsOnAndPauseAndOffAreOff(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ms, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var step migration
+	for _, m := range ms {
+		if m.version == 175 {
+			step = m
+		}
+	}
+	for _, q := range []string{
+		"ALTER TABLE nodes DROP COLUMN working", // the board as it was before the step
+		"ALTER TABLE nodes ADD COLUMN lending TEXT NOT NULL DEFAULT 'off' CHECK (lending IN ('run', 'pause', 'off'))",
+		"INSERT INTO nodes(id, name, joined_at, lending) VALUES('a', 'a', 1, 'run'), ('b', 'b', 1, 'pause'), ('c', 'c', 1, 'off')",
+		step.sql,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got string
+	if err := db.QueryRow("SELECT group_concat(id || working, ' ') FROM (SELECT id, working FROM nodes ORDER BY id)").Scan(&got); err != nil || got != "a1 b0 c0" {
+		t.Fatalf("%q %v", got, err)
+	}
+}

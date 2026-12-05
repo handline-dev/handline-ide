@@ -11,7 +11,7 @@ func rpcAs(c *wsClient, method, params string) map[string]any {
 
 // The owner invites Kim and pairs her first device; it acts as a member: it sees only Kim's devices, pairs and lends a machine of Kim's
 // own, and is refused what is the owner's. A role change closes her connections, the founder stays an owner, and removing Kim closes
-// her connections, ends her token, her machine's lending and any code made for her, and keeps her in people.list as removed.
+// her connections, ends her token, takes her machine out of the cluster, ends any code made for her, and keeps her in people.list as removed.
 func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
 	d := startNet(t)
 	code, _, _ := d.dev.Pair(time.Minute)
@@ -48,11 +48,11 @@ func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
 
 	mine := rpcAs(kim, "device.pair", `{"request_id":"kim-pair"}`)["result"].(map[string]any)
 	box := joinAs(t, d, mine["code"].(string), "kim-box", "server", "n-kim")["result"].(map[string]any)
-	if r := set(kim, box["device"].(string), "run"); r["result"] == nil {
-		t.Fatalf("Kim cannot run her machine: %v", r)
+	if r := set(kim, box["device"].(string), switchOn); r["result"] == nil {
+		t.Fatalf("Kim cannot switch her machine On: %v", r)
 	}
-	if got := lent(t, owner); got["n-kim"] != kimKey+" run" {
-		t.Fatalf("lent: %v", got)
+	if got := machines(t, owner); got["n-kim"] != kimKey+" true" {
+		t.Fatalf("machines: %v", got)
 	}
 
 	if r := rpcAs(owner, "person.set_role", `{"person":"p1","role":"member","request_id":"demote"}`); gate(r) != "last_owner" {
@@ -78,8 +78,8 @@ func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
 	if r := again.ask(`{"jsonrpc":"2.0","id":"h","method":"hello","params":{"client":"t","protocol":1,"token":"` + kimDev["token"].(string) + `"}}`); r["result"] != nil {
 		t.Fatalf("Kim's token still logs in: %v", r)
 	}
-	if got := lent(t, owner); got["n-kim"] != "" {
-		t.Fatalf("Kim's machine is still lent: %v", got)
+	if got := machines(t, owner); got["n-kim"] != "" {
+		t.Fatalf("Kim's machine is still in the cluster: %v", got)
 	}
 	people := rpcAs(owner, "people.list", `{}`)["result"].(map[string]any)["people"].([]any)
 	if len(people) != 2 || people[1].(map[string]any)["removed"] != true || people[1].(map[string]any)["display_name"] != "Kim" {

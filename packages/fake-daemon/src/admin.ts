@@ -107,13 +107,13 @@ export class FakeAdmin {
   private lent = new Map<string, { node: string; row: Lent }>();
   /** A seed's cluster name. */
   rename = (name: string) => void (this.values.cluster_name = name);
-  /** hello's and node.status's cluster: its name and machines, the master's own and those lent on Run or Pause. */
+  /** hello's and node.status's cluster: its name and machines, the master's own and every one that joined, On or Off. */
   cluster = (at: Timestamp) => ({ name: String(this.values.cluster_name), machines: 1 + this.lentNodes(at).length });
-  /** node.status's rows of the machines lent on Run or Pause: a device with a node. */
+  /** node.status's rows of the machines that joined, On or Off: a device with a node. */
   lentNodes = (at: Timestamp): Record<string, unknown>[] =>
     this.devices.flatMap((d) => {
       const n = this.lent.get(d.id);
-      if (!n || (d.lending !== 'run' && d.lending !== 'pause')) return [];
+      if (!n) return [];
       const version = n.row.version ?? MASTER_VERSION;
       // On another build it takes no agent (one lack shown here): Auto has it starting again on the master's, Manual leaves it to Update.
       const behind = `it runs Handline ${version}, not the master's ${MASTER_VERSION}`;
@@ -140,7 +140,8 @@ export class FakeAdmin {
           master: false,
           self: false,
           online: true,
-          lending: d.lending,
+          on: d.on === true,
+          blockers: [],
           device: d.id,
           memory_max_gb: this.memoryMax.get(d.id) ?? null,
           load: null,
@@ -153,16 +154,8 @@ export class FakeAdmin {
     });
   /** Agents placed on a lent machine (the seed's), by agent key: its node id. Any other stays on the master's own. */
   readonly placed = new Map<string, string>();
-  /** A seed's lent machine: a mac or server device on `lending`, and what its node row says beyond the defaults. */
-  lend(d: {
-    id: string;
-    name: string;
-    kind: 'mac' | 'server';
-    lending: 'run' | 'pause' | 'off';
-    connected?: boolean;
-    lent?: Lent;
-    agents?: string[];
-  }) {
+  /** A seed's machine: a mac or server device switched `on` or off, and what its node row says beyond the defaults. */
+  lend(d: { id: string; name: string; kind: 'mac' | 'server'; on: boolean; connected?: boolean; lent?: Lent; agents?: string[] }) {
     const at = this.now();
     this.devices.push({
       id: d.id,
@@ -174,7 +167,7 @@ export class FakeAdmin {
       push: false,
       kind: d.kind,
       person: OWNER,
-      lending: d.lending,
+      on: d.on,
     });
     this.lent.set(d.id, { node: `n-${d.id}`, row: d.lent ?? {} });
     for (const a of d.agents ?? []) this.placed.set(a, `n-${d.id}`);
@@ -283,7 +276,7 @@ export class FakeAdmin {
       case 'device.set': {
         const dev = this.devices.find((d) => d.id === p.device);
         if (!dev) throw badRequest('no such device', 'device');
-        if (p.lending !== undefined) Object.assign(dev, { lending: p.lending });
+        if (typeof p.on === 'boolean') Object.assign(dev, { on: p.on });
         if (p.memory_max_gb === null) this.memoryMax.delete(dev.id);
         else if (p.memory_max_gb !== undefined) {
           const gb = p.memory_max_gb;
