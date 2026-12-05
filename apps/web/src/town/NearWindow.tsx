@@ -113,7 +113,7 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
           <X size={14} />
         </IconButton>
       </div>
-      <div className="relative flex min-h-0 flex-1">
+      <div className="@container relative flex min-h-0 flex-1">
         <TabBody
           tab={tab}
           cluster={cluster}

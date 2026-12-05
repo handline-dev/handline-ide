@@ -242,7 +242,7 @@ function PaneView({
           />
         )}
       </div>
-      <div ref={body} {...{ [PANE_BODY]: pane.id }} className="relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
+      <div ref={body} {...{ [PANE_BODY]: pane.id }} className="@container relative flex min-h-0 min-w-0 flex-1 bg-bg" {...onBody.handlers}>
         <PaneFocused.Provider value={!quiet && (focused || root.kind === 'pane')}>
           <TabBody
             tab={current}

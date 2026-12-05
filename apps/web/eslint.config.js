@@ -7,6 +7,9 @@ const paletteClass = String.raw`\b(bg|text|border|ring|outline|fill|stroke|from|
 // Any arbitrary value (w-[13px], text-[15px], rounded-[3px]) steps outside the tokens. State variants
 // (data-[open]:, aria-[...]:) select, they set no value, so they stay allowed.
 const arbitraryValue = String.raw`(^|\s|:)-?(?!(group-|peer-)?(data|aria|has|supports|not|in)-\[)[a-z][\w-]*-\[`;
+// A page lives in a pane, so it sizes by the pane (an @container, then @sm: @md: ...), never the window (sm: md: ...).
+const viewport = String.raw`(^|\s)(sm|md|lg|xl|2xl):`;
+const viewportMessage = 'Size by the pane with container queries (@sm:, @md: ... under an @container), not the window.';
 const message = 'Use a design token from src/styles.css (color role, text-*, rounded-*) or a component in src/ui.';
 // An element that opens a tab takes its click, drag and right-click from useOpenable (src/layout/openable.tsx), so every one of them
 // opens the same ways. This catches the usual slip, openTab or startTabDrag called in an element's own handler.
@@ -82,6 +85,8 @@ const rules = (part) => ({
         { selector: `Literal[value=/${re}/]`, message },
         { selector: `TemplateElement[value.raw=/${re}/]`, message },
       ]),
+      { selector: `Literal[value=/${viewport}/]`, message: viewportMessage },
+      { selector: `TemplateElement[value.raw=/${viewport}/]`, message: viewportMessage },
     ],
   },
 });

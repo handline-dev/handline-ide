@@ -126,6 +126,7 @@ function Start({ close }: { close: Close<Made> }) {
       : setStep('type');
   return (
     <div className="flex flex-col gap-3 pb-4">
+      {/* eslint-disable-next-line no-restricted-syntax -- a modal over the window, never in a pane */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {STARTERS.map((s) => (
           <button

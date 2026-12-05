@@ -46,7 +46,7 @@ function Card({ a, lead }: { a: Agent; lead: boolean }) {
 
 export function Team({ agents, lead }: { agents: readonly Agent[]; lead?: string }) {
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 @xl:grid-cols-3 @4xl:grid-cols-4">
       {agents.map((a) => (
         <Card key={a.key} a={a} lead={a.key === lead} />
       ))}

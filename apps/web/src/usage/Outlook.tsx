@@ -75,7 +75,7 @@ export function Outlook({ labels, focus, onAll }: { labels: Labels; focus?: stri
       {!view && !q.isError && <div className="h-60 animate-pulse rounded-md bg-surface" />}
       {view &&
         (mine?.five_hour ? (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 @2xl:grid-cols-2">
             <FivePlot five={mine} now={view.o.now} />
             <Plot o={view.o} lost={view.lost} labels={labels} />
           </div>

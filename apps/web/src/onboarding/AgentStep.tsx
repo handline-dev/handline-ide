@@ -54,6 +54,7 @@ export function AgentStep() {
     >
       {folder && (
         <>
+          {/* eslint-disable-next-line no-restricted-syntax -- onboarding fills the window, never a pane */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {cards.map((c, i) => {
               const pickCard = () => {

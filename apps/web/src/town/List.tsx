@@ -20,6 +20,7 @@ export const usePictureShown = picture.useValue;
 export function ShapeButton() {
   const shown = usePictureShown();
   return (
+    // eslint-disable-next-line no-restricted-syntax -- shown by the phone's own width
     <span className="app-no-drag sm:hidden">
       <IconButton label={shown ? 'Show list' : 'Show picture'} onClick={() => picture.set(!shown)}>
         {shown ? <List size={16} /> : <MapIcon size={16} />}
