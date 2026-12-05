@@ -122,7 +122,7 @@ test('a folder another workspace has fails the operation, and the name stays fre
   const op = await client.call('operation.get', { operation: r.operation });
   assert.deepEqual(
     [op.message, op.result],
-    ['/Users/me/code/garden is the folder of workspace garden', { agent: 'garden-two', registered: false }],
+    ['/Users/me/code/garden is the folder of workspace garden', { agent: 'garden-two/lead', registered: false }],
   );
   assert.equal(daemon.sessions.has('garden-two'), false);
   const seeded = await client.call('workspace.create', { name: 'again', folder: '/work/handline', request_id: 'wc-3' });

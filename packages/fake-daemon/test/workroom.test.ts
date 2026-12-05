@@ -25,7 +25,9 @@ test('agent.create replies with an operation that runs to done, and the agent ap
   const steps = seen.map((e) => (e.data as { step: string | null }).step);
   assert.deepEqual(steps, ['registering the agent', 'making its worktree', 'starting the agent', null]);
   const op = await client.call('operation.get', { operation: r.operation });
-  assert.deepEqual([op.state, op.agent, op.result], ['done', 'handline.made', { agent: 'handline.made', registered: true }]);
+  // Its key is the dotted name; the result names it as anyone reads it, workspace/name.
+  const key = ['handline', 'made'].join('.');
+  assert.deepEqual([op.state, op.agent, op.result], ['done', key, { agent: 'handline/made', registered: true }]);
   assert.equal(daemon.sessions.get('handline.made')?.state, 'idle');
   assert.equal(
     daemon.admin.worktrees.rows.some((w) => w.owner === 'handline.made' && w.repo === 'handline'),
@@ -45,7 +47,7 @@ test('a base the repo does not have fails the operation and leaves the agent reg
   const op = await client.call('operation.get', { operation: r.operation });
   assert.deepEqual(
     [op.state, op.message, op.result],
-    ['failed', 'no branch nope in handline', { agent: 'handline.bad', registered: true }],
+    ['failed', 'no branch nope in handline', { agent: 'handline/bad', registered: true }],
   );
   assert.equal(daemon.sessions.get('handline.bad')?.state, 'parked');
   client.close();

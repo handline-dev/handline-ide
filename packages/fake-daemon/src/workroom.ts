@@ -3,6 +3,7 @@
 import type { AgentOptions, Operation, Repo, Timestamp } from '@handline/contract';
 import { AGENTS, type AgentFixture } from '#src/fixtures.ts';
 import { Failure, invalidParams, refused } from '#src/errors.ts';
+import { identOf, segment } from '#src/names.ts';
 import { newSession, view, type Session, type TaskCounter } from '#src/session.ts';
 import { EFFORTS } from '#src/settings-defaults.ts';
 import type { FakeWorktrees } from '#src/worktrees.ts';
@@ -33,6 +34,9 @@ const ROLE_NOTES: Record<string, string> = {
 const DEFAULT_ROLE = 'Helps with anything in this workspace.';
 const STEPS = ['registering the agent', 'making its worktree', 'starting the agent'];
 const METHODS = /^(agent\.create|agent\.options|operation\.get)$/;
+
+/** The made agent as the daemon's result names it: workspace/name, never by its key. */
+const madeName = (key: string) => `${segment(key)}/${identOf(key).name}`;
 
 export class FakeWork {
   /** How long each step of agent.create takes; a test that wants to see a step sets it. */
@@ -161,21 +165,25 @@ export class FakeWork {
     };
     report({ step: STEPS[0] });
     await this.wait();
-    if (fails) return report({ state: 'failed', message: fails, result: { agent: fx.name, registered: false } });
+    if (fails) return report({ state: 'failed', message: fails, result: { agent: madeName(fx.name), registered: false } });
     const s = newSession(fx, this.now());
     this.host.sessions.set(fx.name, s);
     this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(s, this.host.tasks) });
     report({ steps_done: 1, step: STEPS[1] });
     await this.wait();
     if (base !== repo.default_branch)
-      return report({ state: 'failed', message: `no branch ${base} in ${repo.name}`, result: { agent: fx.name, registered: true } });
+      return report({
+        state: 'failed',
+        message: `no branch ${base} in ${repo.name}`,
+        result: { agent: madeName(fx.name), registered: true },
+      });
     if (fx.branch) this.addRow(fx, repo);
     report({ steps_done: 2, step: STEPS[2] });
     await this.wait();
     const up = newSession({ ...fx, state: 'idle', session: `s-${fx.name}` }, this.now());
     this.host.sessions.set(fx.name, up);
     this.host.emit('agents', 'agent.changed', { agent: fx.name, data: view(up, this.host.tasks) });
-    report({ state: 'done', steps_done: 3, step: null, message: null, result: { agent: fx.name, registered: true } });
+    report({ state: 'done', steps_done: 3, step: null, message: null, result: { agent: madeName(fx.name), registered: true } });
   }
 
   /** The worktree the operation made: a row of worktrees.list. */
