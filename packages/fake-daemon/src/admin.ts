@@ -1,6 +1,6 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
-import { listed } from '#src/deviceload.ts';
+import { listed, newestOf } from '#src/deviceload.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import type { ConnectionAddresses, Device, Outlook, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
@@ -27,6 +27,8 @@ export type Lent = Partial<{
   lacks: { agent: string; why: string }[];
   /** Its Handline version, the master's (MASTER_VERSION) when left out. */
   version: string;
+  /** The Mac app around it: its version and the newer one ready ('' for none). */
+  app: { version: string; ready: string } | null;
 }>;
 
 /** The fake master's Handline version, on its own node.status row. */
@@ -254,8 +256,10 @@ export class FakeAdmin {
           cursor: 2,
           gap: false,
         };
-      case 'devices.list':
-        return { devices: listed(this.devices) };
+      case 'devices.list': {
+        const lent = this.lentNodes(this.now());
+        return { devices: listed(this.devices, newestOf(lent)) };
+      }
       case 'answer.add':
         this.add(p);
         return accepted('Added.');

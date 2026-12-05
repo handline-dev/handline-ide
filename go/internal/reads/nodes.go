@@ -87,8 +87,12 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		nodes = append(nodes, row)
 	}
+	newest := ""
+	if e.NodeNewest != nil {
+		newest = e.NodeNewest()
+	}
 	out := map[string]any{"master": map[string]any{"id": self, "number": number}, "nodes": nodes,
-		"cluster": map[string]any{"name": ClusterName(e.DB), "machines": len(nodes)}}
+		"cluster": map[string]any{"name": ClusterName(e.DB), "machines": len(nodes)}, "newest": newest}
 	if e.NodePlacement != nil && e.NodeManual != nil {
 		agents := []any{}
 		for _, a := range e.listAgents() {

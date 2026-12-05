@@ -46,7 +46,7 @@ export type Device = {
   mem_pct?: number | null;
   /** A machine's Handline version: the master's own, a lent machine's from its newest heartbeat (null before its first since the master started). null for a phone or a browser. */
   version?: string | null;
-  /** The version the device's Update (device.update) installs: for a lent machine the master's build when it can take it, else the version its Mac app has ready; for the master's own machine the version its Mac app has ready (app.state). null when it runs the newest it can take, and for a phone or a browser. */
+  /** The version the device's Update (device.update) installs: for a lent machine on another build the master's build when it can take it, else the version its Mac app has ready; for the master's own machine the cluster's newest (node.status newest), else the version its Mac app has ready. null when it runs the newest it can take, for a lent machine on the master's build (its engine follows the master), and for a phone or a browser. */
   update_to?: string | null;
 };
 
@@ -219,6 +219,8 @@ export interface DevicesMethods {
     };
     nodes: Node[];
     cluster: Cluster;
+    /** The newest Handline version known anywhere in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app has ready (app.state) and each one the app of a lent Mac online on the same update channel runs or has ready (its node's app). The master's own row's Update installs it. */
+    newest: string;
     /** Where each agent's next session starts and why (docs/several-machines.md section 7). Absent on a daemon that does not place agents. */
     placement?: {
       /** The agent_placement setting. */

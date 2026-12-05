@@ -302,6 +302,7 @@ func Start(cfg Config) (*Daemon, error) {
 	}
 	d.nodes = nodes.New(db, cfg.Home)
 	d.nodes.Log = cfg.Log
+	d.app.log = cfg.Log
 	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
 	d.nodes.Gate = &d.master.writes
 	if err := d.readNumber(); err != nil {
@@ -935,6 +936,7 @@ func (d *Daemon) readsEnv() reads.Env {
 			return map[string]any{"cores": l.Cores, "load1": l.Load1, "ram_total": l.RAMTotal, "ram_free": l.RAMFree, "agents_rss": l.AgentsRSS},
 				b.Battery, b.Version, ok
 		}
+		renv.NodeNewest = d.newestVersion
 		renv.NodeApp = func(node string) any {
 			if b, _, ok := d.nodes.Heard(node); ok && b.App != nil {
 				return map[string]any{"version": b.App.Version, "ready": b.App.Ready}

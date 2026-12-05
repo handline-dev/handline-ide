@@ -15,7 +15,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
-| `node.status` | agent |  | none | `{master, nodes, cluster, placement}` |  |  | `nodes`, fed by nodes |
+| `node.status` | agent |  | none | `{master, nodes, cluster, newest, placement}` |  |  | `nodes`, fed by nodes |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
@@ -59,7 +59,7 @@ Update every machine of the cluster that has an update: the page's Update all. d
 
 ### `app.state`
 
-The Mac app tells its own daemon the version it runs, the one it has ready, and the update channel it uses. Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: the master's own row's update_to is ready, and its device.update calls app.update {version} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or refuses when it has another one ready or its update is not ready to install. The channel and own are this machine's update_channel in settings.list device (value and default); setting.set of it calls app.set_channel {channel} on that connection (null for the build's own), which the app answers with {channel} once it saved it, and then tells app.state again.
+The Mac app tells its own daemon the version it runs, the one it has ready, and the update channel it uses. Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: its ready counts toward the cluster's newest (node.status newest), and the master's own row's device.update calls app.update {version: that newest} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or, when it has not got that version ready, with {checking: true} once it began to check its channel: the daemon then calls app.update again when an app.state on the same channel says that version (or a newer one) is ready. It refuses when its update is not ready to install or it reads no updates. The channel and own are this machine's update_channel in settings.list device (value and default); setting.set of it calls app.set_channel {channel} on that connection (null for the build's own), which the app answers with {channel} once it saved it, and then tells app.state again.
 
 ### `device.make_master`
 

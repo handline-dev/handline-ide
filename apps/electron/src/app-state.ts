@@ -1,11 +1,15 @@
 // This app on its own daemon's connection: app.state says what it runs, has ready and reads; app.update installs the ready version
-// once its answer is written (a failed install is the update's own notice); app.set_channel is setting.set of this Mac's channel.
+// once its answer is written (a failed install is the update's own notice), and of a version not ready here checks the channel now,
+// the daemon asking again once it is ready; app.set_channel is setting.set of this Mac's channel.
 import type { DaemonClient } from '@handline/client';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { askedChannel, type ChannelPick } from '#src/channel-pick.ts';
 
 /** Serves the app's state, app.update and app.set_channel on client, which it returns. */
-export function serveAppState(client: DaemonClient, a: { version: string; flow: UpdateFlow; channel: ChannelPick }): DaemonClient {
+export function serveAppState(
+  client: DaemonClient,
+  a: { version: string; flow: UpdateFlow; channel: ChannelPick; look: () => void },
+): DaemonClient {
   let told: string | null = null;
   const tell = (again: boolean) => {
     const state = { version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '' };
@@ -27,7 +31,12 @@ export function serveAppState(client: DaemonClient, a: { version: string; flow: 
   client.served.set('app.update', (p, after) => {
     const version = (p as { version?: unknown }).version;
     const ready = a.flow.readyVersion;
-    if (!ready || version !== ready) throw new Error(`${String(version)} is not the version ready here (${ready || 'none'})`);
+    if (typeof version !== 'string' || !version) throw new Error('version is the version to install');
+    if (version !== ready) {
+      if (!a.channel.own) throw new Error('this build reads no updates');
+      a.look();
+      return { checking: true };
+    }
     if (a.flow.view.phase !== 'ready' && a.flow.view.phase !== 'later') throw new Error(`the update is ${a.flow.view.phase} now`);
     after(() => a.flow.act('restart'));
     return {};

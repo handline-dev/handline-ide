@@ -1,4 +1,4 @@
-// Lent machines for Settings › Devices: a Mac on Run with an agent and one it cannot run, a server on Pause, a Mac on another build, a Mac
+// Lent machines for Settings › Devices: a Mac on Run with an agent and one it cannot run (its app a release newer than the master's), a server on Pause, a Mac on another build, a Mac
 // offline since a while ago, and another Mac on Off. The master's own Mac stays first, with the seeded phones after.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { holdPlaced } from '#src/heldon.ts';
@@ -20,6 +20,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
         load: { cores: 12, load1: 4.6, ram_total: 64 * GB, ram_free: 29 * GB, agents_rss: 9 * GB },
         battery: false,
         lacks: [{ agent: 'handline.auditor', why: 'its project is not there' }],
+        app: { version: '0.44.0', ready: '' },
       },
     });
     d.admin.lend({

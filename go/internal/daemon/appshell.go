@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -22,7 +23,9 @@ type appShell struct {
 	ready   string
 	channel string
 	own     string
+	want    string        // the version an Update asked for before the app had it ready: installed once it is
 	wait    time.Duration // how long app.update may take to answer; 0 is appUpdateWait
+	log     func(format string, a ...any)
 }
 
 // appUpdateWait bounds the shell's answer to app.update, which it gives before it starts again.
@@ -44,16 +47,30 @@ func (a *appShell) register(s *rpc.Server) {
 		root := c.Root()
 		a.mu.Lock()
 		first := a.conn != root
+		if channel != a.channel { // the version asked for was another channel's
+			a.want = ""
+		}
 		a.conn, a.version, a.ready, a.channel, a.own = root, version, ready, channel, own
+		install := a.want != "" && (ready == a.want || nodes.Newer(ready, a.want))
+		if install {
+			a.want = ""
+		}
 		a.mu.Unlock()
 		if first {
 			root.OnClose(func() { // an app gone has nothing to install
 				a.mu.Lock()
 				if a.conn == root {
-					a.conn, a.ready, a.channel, a.own = nil, "", "", ""
+					a.conn, a.ready, a.channel, a.own, a.want = nil, "", "", "", ""
 				}
 				a.mu.Unlock()
 			})
+		}
+		if install { // after this answer: the app answers app.update on the connection this call holds
+			go func() {
+				if err := a.install(root, ready); err != nil && a.log != nil {
+					a.log("app: the update asked for was not installed: %v", err)
+				}
+			}()
 		}
 		return map[string]any{}, nil
 	}})
@@ -113,27 +130,73 @@ func (a *appShell) setChannel(pick string) error {
 	return nil
 }
 
-// update asks the app to install the version it has ready and returns its answer, which it gives before it starts again.
-func (a *appShell) update() error {
+// update asks the app to install to, the cluster's newest version, and returns its answer, which it gives before it starts again. An
+// app without to ready is asked for it all the same, which has it check its channel now; to is then installed once the app says it
+// has it ready (app.state).
+func (a *appShell) update(to string) error {
 	a.mu.Lock()
-	conn, ready, wait := a.conn, a.ready, a.wait
+	conn, ready := a.conn, a.ready
+	later := conn != nil && to != "" && to != ready
+	if later {
+		a.want = to
+	}
 	a.mu.Unlock()
-	if conn == nil {
+	switch {
+	case conn == nil:
 		return rpc.Refused("the Mac app is not open on this machine", "app", "")
-	}
-	if ready == "" {
+	case to == "":
 		return rpc.Refused("it runs the newest version", "build", "")
+	case later:
+		err := a.install(conn, to)
+		if err != nil { // refused, as an app that checks no channel on it does: nothing is left to install later
+			a.mu.Lock()
+			if a.want == to {
+				a.want = ""
+			}
+			a.mu.Unlock()
+		}
+		return err
 	}
+	return a.install(conn, ready)
+}
+
+// install is app.update of version on conn, with the app's answer as a refusal when it gave none.
+func (a *appShell) install(conn *rpc.Conn, version string) error {
+	a.mu.Lock()
+	wait := a.wait
+	a.mu.Unlock()
 	if wait <= 0 {
 		wait = appUpdateWait
 	}
-	if _, err := conn.Call("app.update", map[string]any{"version": ready}, wait); err != nil {
+	if _, err := conn.Call("app.update", map[string]any{"version": version}, wait); err != nil {
 		if re, ok := errors.AsType[*rpc.Error](err); ok {
 			err = errors.New(re.Message)
 		}
-		return rpc.Refused("the Mac app did not install "+ready+": "+err.Error(), "app", "")
+		return rpc.Refused("the Mac app did not install "+version+": "+err.Error(), "app", "")
 	}
 	return nil
+}
+
+// newestVersion is the newest Handline version known in the cluster when newer than the master's build, "" otherwise: the one this
+// Mac's app has ready, and each one an online lent Mac's app on the same channel runs or has ready.
+func (d *Daemon) newestVersion() string {
+	newest := ""
+	app, _ := d.app.macApp()
+	for _, v := range append(d.nodes.AppVersions(app.Channel), d.app.readyVersion()) {
+		if nodes.Newer(v, d.nodes.Version) && (newest == "" || nodes.Newer(v, newest)) {
+			newest = v
+		}
+	}
+	return newest
+}
+
+// masterUpdateTo is the version the master's own Update installs: the cluster's newest, else what its app has ready (another
+// channel's, picked since, may be numbered lower than this build).
+func (d *Daemon) masterUpdateTo() string {
+	if v := d.newestVersion(); v != "" {
+		return v
+	}
+	return d.app.readyVersion()
 }
 
 // updateDevice is device.update: the master's own machine through its Mac app, a lent one through its heartbeat.
@@ -145,7 +208,7 @@ func (d *Daemon) updateDevice(device string) error {
 		return err
 	}
 	if node == d.nodes.Self {
-		return d.app.update()
+		return d.app.update(d.masterUpdateTo())
 	}
 	return d.nodes.UpdateNode(node)
 }
@@ -176,7 +239,7 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 	v := &devices.Machine{Online: d.nodes.Online(node)}
 	var err error
 	if node == d.nodes.Self {
-		v.Version, v.UpdateTo = d.nodes.Version, d.app.readyVersion()
+		v.Version, v.UpdateTo = d.nodes.Version, d.masterUpdateTo()
 		if d.res != nil {
 			if m := d.res.LatestMachine(); m != nil {
 				v.CPU = devices.Percent(m.Load1, float64(m.Cores))

@@ -206,7 +206,7 @@
         "type": "null"
        }
       ],
-      "description": "The version the device's Update (device.update) installs: for a lent machine the master's build when it can take it, else the version its Mac app has ready; for the master's own machine the version its Mac app has ready (app.state). null when it runs the newest it can take, and for a phone or a browser."
+      "description": "The version the device's Update (device.update) installs: for a lent machine on another build the master's build when it can take it, else the version its Mac app has ready; for the master's own machine the cluster's newest (node.status newest), else the version its Mac app has ready. null when it runs the newest it can take, for a lent machine on the master's build (its engine follows the master), and for a phone or a browser."
      }
     },
     "required": [
@@ -1065,7 +1065,7 @@
    "x-gates": [
     "app"
    ],
-   "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: the master's own row's update_to is ready, and its device.update calls app.update {version} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or refuses when it has another one ready or its update is not ready to install. The channel and own are this machine's update_channel in settings.list device (value and default); setting.set of it calls app.set_channel {channel} on that connection (null for the build's own), which the app answers with {channel} once it saved it, and then tells app.state again."
+   "description": "Only the founder's Mac app (hello client electron) on this machine's socket, gate `app`; sent at each connect and each change of its update. The daemon keeps the newest in memory, with that connection, until it ends: its ready counts toward the cluster's newest (node.status newest), and the master's own row's device.update calls app.update {version: that newest} on that connection, which the app answers once it starts installing that version (a failed install is its own update notice, and its next app.state has none ready), or, when it has not got that version ready, with {checking: true} once it began to check its channel: the daemon then calls app.update again when an app.state on the same channel says that version (or a newer one) is ready. It refuses when its update is not ready to install or it reads no updates. The channel and own are this machine's update_channel in settings.list device (value and default); setting.set of it calls app.set_channel {channel} on that connection (null for the build's own), which the app answers with {channel} once it saved it, and then tells app.state again."
   },
   {
    "name": "device.make_master",
@@ -1220,6 +1220,10 @@
       "cluster": {
        "$ref": "#/components/schemas/Cluster"
       },
+      "newest": {
+       "type": "string",
+       "description": "The newest Handline version known anywhere in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app has ready (app.state) and each one the app of a lent Mac online on the same update channel runs or has ready (its node's app). The master's own row's Update installs it."
+      },
       "placement": {
        "type": "object",
        "description": "Where each agent's next session starts and why (docs/several-machines.md section 7). Absent on a daemon that does not place agents.",
@@ -1287,7 +1291,8 @@
      "required": [
       "master",
       "nodes",
-      "cluster"
+      "cluster",
+      "newest"
      ]
     }
    },

@@ -10,6 +10,7 @@ import type { ReviewLevel, ReviewWork } from '#src/tasks.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
 import { assignLooks } from '#src/looks.ts';
+import { newestOf } from '#src/deviceload.ts';
 import { OWNER, PEOPLE } from '#src/names.ts';
 import { subscribeTopics } from '#src/resume.ts';
 import { detail, loadReply, newSession, statusReply, view, type Session, type TaskCounter } from '#src/session.ts';
@@ -152,6 +153,7 @@ export function coreCall({
         master: { id: own.id, number: 1 },
         nodes,
         cluster: d.admin.cluster(at),
+        newest: newestOf(nodes),
         placement: { mode: manual ? 'manual' : 'auto', agents },
       };
     }
