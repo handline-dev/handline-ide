@@ -24,7 +24,7 @@ function Typed({ go, close }: { go: (folder: string) => void; close: Close<strin
     if (ready) go(folder.trim());
   };
   return (
-    <form className="flex flex-col gap-3 pb-4" onSubmit={submitFolder}>
+    <form className="flex flex-col gap-3" onSubmit={submitFolder}>
       <Field label="Folder">
         <Input autoFocus value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/path/to/folder" />
       </Field>
@@ -48,7 +48,7 @@ function Clone({ go, close }: { go: (folder: string) => void; close: Close<strin
     if (ready) clone.mutate({ url: url.trim() }, { onSuccess: (r) => go((r as { path: string }).path) });
   };
   return (
-    <form className="flex flex-col gap-3 pb-4" onSubmit={submitClone}>
+    <form className="flex flex-col gap-3" onSubmit={submitClone}>
       <Field label="Repository address">
         <Input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/you/project.git" />
       </Field>
@@ -125,7 +125,7 @@ function Start({ close }: { close: Close<Made> }) {
         )
       : setStep('type');
   return (
-    <div className="flex flex-col gap-3 pb-4">
+    <div className="flex flex-col gap-3">
       {/* eslint-disable-next-line no-restricted-syntax -- a modal over the window, never in a pane */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {STARTERS.map((s) => (

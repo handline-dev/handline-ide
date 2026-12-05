@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -33,6 +34,7 @@ const (
 	ports  = "lo-hi"
 	model  = "model"
 	effort = "effort"
+	folder = "folder"
 )
 
 // HostsMax is how many hosts network_addresses may name.
@@ -128,6 +130,10 @@ func settingValue(key string, v any) (any, error) {
 		if s, ok := v.(string); ok && slices.Contains(team.ValidEffort, s) {
 			return s, nil
 		}
+	case folder:
+		if s, ok := v.(string); ok && filepath.IsAbs(s) && !textsafe.HasUnsafe(s) {
+			return filepath.Clean(s), nil
+		}
 	case cname:
 		if n, ok := clusterName(v); ok {
 			return n, nil
@@ -143,10 +149,11 @@ func settingValue(key string, v any) (any, error) {
 		}
 	}
 	what := map[string]string{settingsreg.Bool: "true or false", line: fmt.Sprintf("one line of text, at most %d characters", LineMax),
-		cname: fmt.Sprintf("a name of 1 to %d characters on one line", ClusterNameMax),
-		hosts: fmt.Sprintf("a list of at most %d different hosts from connection.addresses", HostsMax),
-		ports: "a range of ports like 4000-4999, from 1 to 65535",
-		model: fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", team.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", "),
+		cname:  fmt.Sprintf("a name of 1 to %d characters on one line", ClusterNameMax),
+		hosts:  fmt.Sprintf("a list of at most %d different hosts from connection.addresses", HostsMax),
+		folder: "an absolute folder path",
+		ports:  "a range of ports like 4000-4999, from 1 to 65535",
+		model:  fmt.Sprintf("a model name of at most %d characters, no spaces, not starting with -", team.ModelMax), effort: "one of " + strings.Join(team.ValidEffort, ", "),
 		settingsreg.Choice: orList(d.Choices), settingsreg.Int: wholeNumber(d.Min, d.Max)}[kind]
 	if kind == cname { // a cluster always has a name
 		return nil, badParam(fmt.Sprintf("%s is %s", key, what), key)

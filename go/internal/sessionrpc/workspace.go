@@ -26,7 +26,7 @@ const workspaceCreateKind = "workspace.create"
 // workspaceCreate is workspace.create: a workspace on a folder (the top of its git checkout, or a plain folder made one) and its lead, started there, as one
 // operation like agent.create's. What can be told at once (the name, the folder, a workspace of that name) is refused before any
 // operation starts; the rest is the operation's. A name not given comes from the folder's (else "workspace"), the first one free; a
-// folder not given is made under paths.Projects, named as the workspace.
+// folder not given is made under team.Projects, named as the workspace.
 func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	name, err := createText(params, "name", false)
 	if err != nil {
@@ -148,11 +148,11 @@ func (e *Env) leadTexts(ws string, texts map[string]string, who string) error {
 	return tx.Commit()
 }
 
-// madeFolder is a new workspace's folder under paths.Projects: <name>, or <name>-2 and so on past one that holds anything or is
+// madeFolder is a new workspace's folder under team.Projects: <name>, or <name>-2 and so on past one that holds anything or is
 // a workspace's folder already; made says it was made here. Projects inside a git checkout is refused: the checkout's top would be
 // the workspace's folder, not the one made.
 func (e *Env) madeFolder(name string) (top string, made bool, err error) {
-	projects := paths.Projects()
+	projects := team.Projects(e.Home)
 	if projects == "" {
 		return "", false, bad("this Mac user has no home folder to make a workspace's folder in: give folder", "folder")
 	}

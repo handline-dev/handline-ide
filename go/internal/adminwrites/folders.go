@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -146,7 +147,7 @@ func (e *Env) folderClone(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	if !given {
-		name, projects := repoName(src), paths.Projects()
+		name, projects := repoName(src), team.Projects(e.Home)
 		if name == "" {
 			return nil, badParam("url ends in no repository name to call its folder: give path", "url")
 		}

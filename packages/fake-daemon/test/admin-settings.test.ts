@@ -16,6 +16,7 @@ const KEYS = [
   'notice_digest_s',
   'token_prices',
   'input_hold_idle_s',
+  'projects_folder',
   'handoff_prompt',
   'push_prompt_asked',
   'push_task_done',
