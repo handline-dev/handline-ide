@@ -7,15 +7,17 @@ import { type IconFor } from '#src/Workspace.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { useOpensOver } from '#src/layout/openTab.tsx';
 import { PANE_PLACE } from '#src/layout/paneGrip.tsx';
-import { type Action } from '#src/layout/tree.ts';
+import { CLOSED_KEPT, type Action } from '#src/layout/tree.ts';
 import { DROP_AREA, halfAt, isTabDrag, readTabDrag, showBox } from '#src/ui/dnd.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useEscape } from '#src/ui/useEscape.ts';
 import { FloatWindow } from '#src/town/FloatWindow.tsx';
 import { stepTown } from '#src/town/history.ts';
 import { SheetWindow, useWidth, useWindowGrip } from '#src/town/windowGrip.tsx';
+import { useLooseKeys } from '#src/town/windowKeys.ts';
 import { MOVES as STEPS } from '#src/layout/screenLayout.ts';
 import {
+  closedIn,
   GAP,
   WIN_MIN,
   WIN_MOST,
@@ -30,6 +32,7 @@ import {
   sheetOf,
   SIDES,
   widthsIn,
+  type ClosedWin,
   type Moving,
   type Side,
   type WindowAction,
@@ -90,16 +93,29 @@ export function TownWindows({
   const { width, narrow } = useWidth(area, () => setW(sheetOf));
   // Where the town was last pressed: a window opened by that press goes to the place on the other side.
   const pressed = useRef<Side>('left');
+  // What closed lately, newest last, for Cmd+Shift+T: not a place, so Back and Forward leave it as it is.
+  const [closed, setClosed] = useState<ClosedWin[]>([]);
   const act = (a: WindowAction) => {
     const asked = a.type === 'tree' ? a.action : a;
     // Bringing something up is a step Back returns from, as on the main screen; moving and resizing windows is not.
-    if (a.type === 'show' || STEPS.has(asked.type as Action['type'])) stepTown();
+    if (a.type === 'show' || a.type === 'reopen' || STEPS.has(asked.type as Action['type'])) stepTown();
+    const gone = closedIn(w, a);
+    if (gone) setClosed((c) => [...c, gone].slice(-CLOSED_KEPT));
     setW((v) => reduceWindows(v, a));
     // The keys follow what is brought up, and a tab picked by key keeps them in its pane.
     if (asked.type === 'show' || asked.type === 'open') setWant(asked.opens);
     if (asked.type === 'select') setFocus(asked.pane);
   };
   useEscape(() => act({ type: 'max', side: null }), { on: !!w.max && !narrow });
+  const reopen = () => {
+    const last = closed.at(-1);
+    if (!last) return;
+    setClosed((c) => c.slice(0, -1));
+    act({ type: 'reopen', closed: last });
+    const first = last.closed.tabs[0]?.tab.opens;
+    if (first) setWant(first);
+  };
+  useLooseKeys({ w, act, reopen, on: !focus });
   const rect = () => area.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 1, 1);
   const wides = widthsIn(width, w);
   /** The most a window's edge is dragged to: WIN_MOST of the town, and never onto the other window. */
@@ -165,7 +181,9 @@ export function TownWindows({
         <div {...{ [PANE_PLACE]: SCENE }} className="relative flex min-h-0 min-w-0 flex-1" {...sceneDrop.handlers}>
           {children}
         </div>
-        {sheet && <SheetWindow win={sheet} focus={focus} onFocus={setFocus} dispatch={tree} iconFor={iconFor} grip={grip} />}
+        {sheet && (
+          <SheetWindow win={sheet} focus={focus} onFocus={setFocus} dispatch={tree} reopen={reopen} iconFor={iconFor} grip={grip} />
+        )}
         <AnimatePresence>
           {!narrow &&
             SIDES.map((side) => {
@@ -182,6 +200,7 @@ export function TownWindows({
                   focus={focus}
                   onFocus={setFocus}
                   dispatch={tree}
+                  reopen={reopen}
                   iconFor={iconFor}
                   grip={grip}
                   onWidth={(px) => act({ type: 'width', side, w: px })}

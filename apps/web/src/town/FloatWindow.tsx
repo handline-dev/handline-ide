@@ -15,6 +15,7 @@ export function FloatWindow({
   focus,
   onFocus,
   dispatch,
+  reopen,
   iconFor,
   grip,
   onWidth,
@@ -29,6 +30,8 @@ export function FloatWindow({
   focus: string;
   onFocus: (pane: string) => void;
   dispatch: Dispatch;
+  /** Opens the town's last close again. */
+  reopen: () => void;
   iconFor: IconFor;
   grip: Grip;
   onWidth: (w: number) => void;
@@ -53,7 +56,7 @@ export function FloatWindow({
         focus={focus}
         onFocus={onFocus}
         dispatch={dispatch}
-        reopenClosed={() => {}}
+        reopenClosed={reopen}
         quiet={!holds(win.root, focus)}
         iconFor={iconFor}
         grip={grip}

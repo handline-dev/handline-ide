@@ -1,6 +1,7 @@
-// What the city shows over each building (signs.ts lays it out for the scale): the whole building to click, its name on its sign, and
-// its counts beside it. Zoomed out, the name and the counts keep their size on screen, on a plate on the roof's edge, and the founder
-// carries a tag that can be found among the roofs. The building site's sign is an action: a plate in the accent colour at any scale.
+// What the city shows over each building (signs.ts lays it out for the scale): the whole building to click in, its sign to open its page,
+// its counts beside it. Zoomed out, name and counts keep their size on screen on a plate at the roof's edge, and the founder carries a
+// tag. The building site's sign is an action: a plate in the accent colour at any scale.
+import type { MouseEvent } from 'react';
 import { useFounder, type Founder, type Ground } from '#src/town/founder.tsx';
 import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
 import type { Box } from '#src/town/people.ts';
@@ -18,6 +19,8 @@ export type Sign = {
   stopped: number;
   more: number;
   action?: boolean;
+  /** What a click on the sign opens: the team's workspace page. */
+  page?: string;
 };
 /** A count beside a sign; `fault` is drawn as a warning triangle, the others as pills. */
 type Mark = { key: string; text: string; fill: string; fault?: boolean };
@@ -51,6 +54,7 @@ export function Signs({
   boxes,
   scale,
   onPick,
+  onPage,
 }: {
   doors: Door[];
   signs: Record<string, Sign>;
@@ -58,6 +62,8 @@ export function Signs({
   scale: number;
   /** A building clicked; `twice` on the second click of a double click. */
   onPick: (door: Door, o: { twice: boolean }) => void;
+  /** A sign with a page clicked. */
+  onPage: (page: string, title: string) => void;
 }) {
   const posts = doors.flatMap((d): Post[] => {
     const [s, house, box] = [signs[d.key], boxes.get(`house:${d.key}`), boxes.get(`sign:${d.key}`)];
@@ -71,6 +77,7 @@ export function Signs({
     const house = boxes.get(`house:${d.key}`);
     const plate = plates.get(d.key);
     if (!s || !house) return null;
+    const page = s.page;
     return (
       <g
         key={d.key}
@@ -91,9 +98,36 @@ export function Signs({
           className="group-hover:stroke-accent"
         />
         {plate && <Board plate={plate} marks={marksOf(s)} action={!!s.action} />}
+        {plate && page && <PageSpot plate={plate} onOpen={() => onPage(page, s.name)} />}
       </g>
     );
   });
+}
+
+/** Over a sign with a page: the click that opens it, kept from the building's own. */
+function PageSpot({ plate, onOpen }: { plate: Plate; onOpen: () => void }) {
+  const stop = (e: MouseEvent) => e.stopPropagation();
+  // A double click's second click opens nothing more.
+  const open = (e: MouseEvent) => {
+    stop(e);
+    if (e.detail < 2) onOpen();
+  };
+  return (
+    <rect
+      x={plate.x}
+      y={plate.y}
+      width={plate.w}
+      height={plate.h}
+      rx={plate.font * 0.25}
+      fill="transparent"
+      className="hover:stroke-accent"
+      strokeWidth={plate.font * 0.12}
+      onClick={open}
+      onDoubleClick={stop}
+    >
+      <title>Open page</title>
+    </rect>
+  );
 }
 
 /** A sign: its plate where the building's own is too small or it is an action, its name, the line under it, and its badges in a row

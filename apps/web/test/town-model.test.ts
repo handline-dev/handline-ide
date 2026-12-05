@@ -23,6 +23,16 @@ describe('townOf', () => {
     expect(t.decisions.map((d) => d.task)).toEqual([1, 2, 3]);
   });
 
+  it('keeps the agents of no workspace apart, for the HQ', () => {
+    const t = townOf({
+      workspaces: [ws('w1', 'core', 'a1')],
+      agents: [agent({ key: 'a1', name: 'lead', workspace: 'w1' }), agent({ key: 'a2', name: 'solo', workspace: '' })],
+      turn: [],
+    });
+    expect(t.houses[0].people.map((p) => p.name)).toEqual(['lead']);
+    expect(t.loose.map((p) => [p.name, p.team])).toEqual([['solo', '']]);
+  });
+
   it('knows the task each one holds, and why one on hold or stopped waits', () => {
     const status = (state: string, reason: string, text: string) => ({ state, reason, text, until: null, since: '', tasks: [] });
     const on = (key: string, more: object) => ({ ...agent({ key, name: key, workspace: 'w' }), ...more });

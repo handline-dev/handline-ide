@@ -1,13 +1,21 @@
-// The card that opens while the pointer rests on a person or its desk in an office (Targets.tsx): who it is and in which team, its role,
-// its state in words with the app's own mark, what it does now and how far along, what waits behind that, and what it runs on and
-// how full its context is (the bag by its desk).
-import { useAgentStrip } from '@handline/app-data';
+// The card that opens while the pointer rests on a person or its desk in an office (Targets.tsx): who it is, its state, what it does and
+// on what, and what the sidebar's agent card adds (tasks beside its own, device, jobs), with its branch's changes to open in a window.
+import { useAgentStrip, useRead } from '@handline/app-data';
+import type { AgentView, Worktree } from '@handline/client';
+import { ChevronRight, GitBranch } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { JobList } from '#src/chat/agent/BackgroundItem.tsx';
+import { withAgent } from '#src/layout/kinds.tsx';
+import { DeviceLine } from '#src/settings/DeviceControls.tsx';
+import { useAgentDevice } from '#src/settings/data/devices.ts';
+import { BesideList, useWithSeats } from '#src/sidebar/Beside.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { Linked } from '#src/ui/Markdown.tsx';
 import { Face } from '#src/town/face.tsx';
 import { kindOf, stepsOf, waitingOf } from '#src/town/marks.ts';
 import { WORDS, type Person } from '#src/town/model.ts';
+import { useTownShown } from '#src/town/Windows.tsx';
 
 /** How far along the person's task is, as the office bar counts it, and what waits behind it, in one quiet line; nothing when there is neither. */
 function Progress({ person }: { person: Person }) {
@@ -17,15 +25,61 @@ function Progress({ person }: { person: Person }) {
   return parts.length ? <p className="text-xs text-muted tabular-nums">{parts.join(' · ')}</p> : null;
 }
 
-/** `row`: its figure on the people sheet, for its face; `action`: what gets it going when it is stopped, on hold or asleep. */
-export function PersonCard({ person: p, row, action }: { person: Person; row: number | undefined; action?: ReactNode }) {
+/** The agent's own worktree while it has changed files, read only while `on` (the pointer rests on it). */
+export function useChanged(agent: string, on: boolean): Worktree | undefined {
+  const path = useRead('agent.get', { agent }, { enabled: on }).data?.worktree?.path;
+  const list = useRead('worktrees.list', { owner: agent }, { enabled: on && !!path }).data;
+  const row = list?.worktrees.find((w) => w.path === path);
+  return row?.changed.length ? row : undefined;
+}
+
+/** Its branch and how much it changed; a click opens its Changes in a Town window. */
+function ChangesLine({ person, row }: { person: Person; row: Worktree }) {
+  const { show } = useTownShown();
+  const added = row.changed.reduce((n, f) => n + f.added, 0);
+  const deleted = row.changed.reduce((n, f) => n + f.deleted, 0);
+  return (
+    <button
+      type="button"
+      title="Open changes"
+      onClick={() => show(withAgent('diff', person.key), `Changes · ${person.name}`)}
+      className="-mx-1 flex min-w-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-xs text-muted outline-none hover:bg-hover hover:text-fg focus-visible:bg-hover"
+    >
+      <GitBranch size={12} className="shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-left">{row.branch}</span>
+      <DiffCount added={added} deleted={deleted} />
+      <ChevronRight size={14} className="shrink-0" aria-hidden />
+    </button>
+  );
+}
+
+/** `row`: its figure on the people sheet, for its face; `action`: what gets it going when it is stopped, on hold or asleep; `agent`: its
+ *  row in agents.list, for its seats, device and jobs; `changed`: its worktree while it has changes. */
+export function PersonCard({
+  person: p,
+  row,
+  action,
+  agent,
+  changed,
+}: {
+  person: Person;
+  row: number | undefined;
+  action?: ReactNode;
+  agent?: AgentView;
+  changed?: Worktree;
+}) {
   const doing = p.doing?.trim();
   // The reason only for one on hold or stopped, and only when it says more than the state's own word.
   const stuck = p.activity === 'held' || p.activity === 'error';
   const why = stuck && p.why?.trim() !== WORDS[p.activity] ? p.why?.trim() : null;
   const kind = kindOf(p, useAgentStrip(p.key).data?.ctx_used);
+  const [merged] = useWithSeats(agent ? [agent] : []);
+  const device = useAgentDevice(p.key);
+  const jobs = agent?.background ?? [];
+  // With tasks beside its own, their list names its own too, in place of the line of what it does.
+  const beside = !!merged?.beside?.length;
   return (
-    <div className="flex w-64 flex-col gap-2 p-2 text-sm">
+    <div className="flex w-72 flex-col gap-2 p-2 text-sm">
       <div className="flex items-center gap-2.5">
         {row !== undefined && <Face row={row} size={40} whole />}
         <div className="flex min-w-0 flex-col">
@@ -49,12 +103,25 @@ export function PersonCard({ person: p, row, action }: { person: Person; row: nu
         </span>
       </div>
       {action && <div className="flex">{action}</div>}
-      {doing && (
-        <p className="line-clamp-2">
-          <Linked text={doing} />
-        </p>
+      {beside && merged ? (
+        <div className="-mx-1 [&>div]:w-auto">
+          <BesideList agent={merged} />
+        </div>
+      ) : (
+        doing && (
+          <p className="line-clamp-2">
+            <Linked text={doing} />
+          </p>
+        )
       )}
       <Progress person={p} />
+      {jobs.length > 0 && (
+        <div className="-mx-2">
+          <JobList jobs={jobs} />
+        </div>
+      )}
+      {changed && <ChangesLine person={p} row={changed} />}
+      {device && <DeviceLine device={device} />}
       {kind && <p className="text-xs text-muted">{kind}</p>}
       <p className="border-t border-border pt-1.5 text-xs text-muted">Click to chat · right-click for more</p>
     </div>

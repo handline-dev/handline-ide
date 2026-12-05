@@ -57,7 +57,7 @@ export function useWindowGrip({
     const side = sideOf(w, pane.id) ?? 'right';
     const big = w.max === side;
     const first = w[side] && panes(w[side].root)[0].id === pane.id;
-    const close = () => pane.tabs.forEach((t) => act({ type: 'tree', action: { type: 'closeTab', pane: pane.id, tab: t.id } }));
+    const close = () => act({ type: 'closeTabs', pane: pane.id, tabs: pane.tabs.map((t) => t.id) });
     const sizeIt = () => act({ type: 'max', side: big ? null : side });
     const onDrop = (drop: Parameters<ReturnType<Grip>['onDrop']>[0], at: At) => {
       if (!drop) return;
@@ -107,6 +107,7 @@ export function SheetWindow(props: {
   focus: string;
   onFocus: (pane: string) => void;
   dispatch: Dispatch;
+  reopen: () => void;
   iconFor: IconFor;
   grip: Grip;
 }) {
@@ -119,7 +120,7 @@ export function SheetWindow(props: {
         focus={focus}
         onFocus={props.onFocus}
         dispatch={props.dispatch}
-        reopenClosed={() => {}}
+        reopenClosed={props.reopen}
         quiet={!holds(win.root, focus)}
         iconFor={props.iconFor}
         grip={props.grip}

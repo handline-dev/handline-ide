@@ -8,10 +8,12 @@ import { Plus } from 'lucide-react';
 import { useState, type CSSProperties, type MouseEvent } from 'react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
+import { askFocus } from '#src/chat/focusAsked.ts';
 import { chatOf, withAgent, workspaceOf } from '#src/layout/kinds.tsx';
 import { SetGoingButton, useSetGoing } from '#src/chat/agent/SetGoing.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { floatingSurface } from '#src/ui/Popover.tsx';
+import { afterModals } from '#src/ui/backCloses.ts';
 import { useFounder, type Founder } from '#src/town/founder.tsx';
 import { usePapersTip } from '#src/town/Marks.tsx';
 import { tipOf } from '#src/town/marks.ts';
@@ -19,7 +21,8 @@ import type { House, Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
 import { type Box } from '#src/town/people.ts';
 import { figuresOf } from '#src/town/sheet.ts';
-import { PersonCard } from '#src/town/PersonCard.tsx';
+import { PersonCard, useChanged } from '#src/town/PersonCard.tsx';
+import { useWithSeats } from '#src/sidebar/Beside.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 
@@ -44,6 +47,7 @@ function PersonTarget({
   quiet,
   onShow,
   onTerminal,
+  beside,
 }: {
   person: Person;
   agent: AgentView | undefined;
@@ -55,14 +59,17 @@ function PersonTarget({
   onShow: (pin: boolean) => void;
   /** Opens its terminal in the town's windows. */
   onTerminal: () => void;
+  /** Its card lists tasks run beside its own, each a button. */
+  beside: boolean;
 }) {
   // The pointer has rested on it; and, clicked or right-clicked, its card stays shut until the pointer has left. Both end the moment the
   // pointer leaves, so a card never opens late, under the next click; a card with a button keeps open while the pointer crosses to it.
   const [resting, setResting] = useState(false);
   const [used, setUsed] = useState(false);
   const going = useSetGoing(person.key);
+  const changed = useChanged(person.key, resting);
   // A card with a button or a task to open takes the pointer, so the pointer can cross to it.
-  const takes = !!going || /\bT\d{2,}\b/.test(`${person.why ?? ''} ${person.doing ?? ''}`);
+  const takes = !!going || !!changed || beside || /\bT\d{2,}\b/.test(`${person.why ?? ''} ${person.doing ?? ''}`);
   const open = resting && !quiet && !used;
   const endRest = () => {
     // A card that shows with a button is closed by its own leave, so the pointer can cross to it; any other rest ends here.
@@ -102,6 +109,8 @@ function PersonTarget({
             <PersonCard
               person={person}
               row={row}
+              agent={agent}
+              changed={changed}
               action={going && <SetGoingButton agent={person.key} going={going} terminal={{ onClick: onTerminal }} />}
             />
           </P.Popup>
@@ -141,12 +150,15 @@ export function Targets({
   // While the founder walks, by the keys or to where a click sent it, the pointer is not looking at anyone.
   const walking = useFounder(founder, (me) => !!me?.moving);
   const agents = useAgents().data?.agents;
+  // Who has tasks beside its own, as its card draws them: once for the office, not per person.
+  const merged = useWithSeats(agents ?? []);
+  const besides = new Set(merged.filter((a) => a.beside?.length).map((a) => a.key));
   const workspaces = useRead('workspaces.list', {}).data?.workspaces ?? [];
   const workspace = workspaces.find((w) => w.key === house.key);
   const { nav, addPin } = useNav();
-  // Who the HQ's dotted person can bring in: every agent not pinned yet, the last to change first.
+  // Who the HQ's dotted person can bring in: every agent not pinned yet and not standing there already, the last to change first.
   const unpinned = (agents ?? [])
-    .filter((a) => !nav.pins.includes(a.key))
+    .filter((a) => !nav.pins.includes(a.key) && !house.people.some((p) => p.key === a.key))
     .sort((a, b) => Date.parse(b.state_since) - Date.parse(a.state_since));
   const teamOf = (key: string) => {
     const ws = unpinned.find((a) => a.key === key)?.workspace;
@@ -180,6 +192,7 @@ export function Targets({
         quiet={walking}
         onShow={showPerson}
         onTerminal={() => show(withAgent('shell', person.key), `Terminal · ${person.name}`)}
+        beside={besides.has(person.key)}
       />
     );
   };
@@ -198,7 +211,12 @@ export function Targets({
   const hireAgent = () => {
     if (!hire || !workspace) return;
     founder.go(hire.at, () => founder.turn('right'));
-    void newAgent(workspace);
+    // Made, its chat comes up ready to type in, as the sidebar's add does: once the form's Back step is off, which would undo it.
+    void newAgent(workspace).then((key) => {
+      if (!key) return;
+      askFocus(key);
+      afterModals(() => show(chatOf(key), 'Chat'));
+    });
   };
   return (
     <div className="pointer-events-none absolute inset-0">

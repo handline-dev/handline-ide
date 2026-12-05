@@ -1,4 +1,4 @@
-import { onlyMods } from '@handline/app-core';
+import { letterOf, onlyMods } from '@handline/app-core';
 import { MAC, primaryMod } from '#src/ui/keys.ts';
 // The keys that move between a pane's tabs, as browsers and editors have them. Pure: the key and the pane give the tab to show.
 import { useEffect } from 'react';
@@ -47,3 +47,13 @@ export function useTabKeys(
     return () => removeEventListener('keydown', step, { capture: true });
   });
 }
+
+/** Cmd+W on a Mac, Ctrl+W elsewhere; in a terminal there Ctrl+W deletes a word, so it is Ctrl+Shift+W. */
+export function isCloseChord(e: KeyboardEvent): boolean {
+  if (letterOf(e) !== 'w' || e.altKey) return false;
+  if (MAC) return e.metaKey && !e.ctrlKey && !e.shiftKey;
+  const inTerminal = e.target instanceof HTMLElement && !!e.target.closest('.xterm');
+  return e.ctrlKey && !e.metaKey && e.shiftKey === inTerminal;
+}
+/** Cmd+Shift+T on a Mac, Ctrl+Shift+T elsewhere: Reopen Closed Tab. */
+export const isReopenChord = (e: KeyboardEvent) => letterOf(e) === 't' && e.shiftKey && !e.altKey && primaryMod(e);
