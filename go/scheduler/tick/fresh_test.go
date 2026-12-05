@@ -195,9 +195,8 @@ func TestANextTaskRelatedToTheOneClosedGoesOnInTheSameSession(t *testing.T) {
 		},
 		"begun in this session": func(tk *Tick) (int64, int64) {
 			next := taskOf(t, tk, "a", 0, 0)
-			if _, err := tk.Q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(8000, 'a', 'task_begin', json_object('task_id', ?))", next); err != nil {
-				t.Fatal(err)
-			}
+			sessionStart(t, tk, 7_000, freshStart)
+			workedOn(t, tk, "a", "task_begin", next, 8_000)
 			return taskOf(t, tk, "a", 9_000, 0), next
 		},
 	}
@@ -345,5 +344,107 @@ func TestAClosedAgentIsOwedAFreshStartUntilASessionBegins(t *testing.T) {
 	}
 	if owed, _ := FreshOwed(tk.Q, tk.Config, "a"); owed {
 		t.Fatal("still owed once a session began")
+	}
+}
+
+const (
+	freshStart   = false
+	resumedStart = true
+	toldIt       = true
+)
+
+// sessionStart records a's session start at at; resumed is freshStart or resumedStart.
+func sessionStart(t *testing.T, tk *Tick, at int64, resumed bool) {
+	t.Helper()
+	_, err := tk.Q.Exec("INSERT INTO session_starts(agent, ts, cause, resumed, text, prompt) VALUES('a', ?, 'wake', ?, '', '')", at, resumed)
+	if err == nil {
+		_, err = tk.Q.Exec("INSERT INTO events(ts, agent, kind) VALUES(?, 'a', 'SessionStart')", at)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func workedOn(t *testing.T, tk *Tick, agent, kind string, tid, at int64) {
+	t.Helper()
+	if _, err := tk.Q.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, json_object('task_id', ?))", at, agent, kind, tid); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// answered queues requester's answer on task tid to a.
+func answered(t *testing.T, tk *Tick, requester string, tid int64) {
+	t.Helper()
+	rid, err := db.AddRequest(tk.Q, db.NewRequest{Requester: requester, Target: "a", Body: "yes", Kind: "task"})
+	if err == nil {
+		err = db.LinkRequest(tk.Q, tid, rid)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The session filed a task from a message and asked on it, closed another, and the founder answers: the answer reaches that session.
+func TestAnAnswerOnATaskTheSessionWorkedGoesToThatSession(t *testing.T) {
+	cases := map[string]struct {
+		set  func(tk *Tick, next int64)
+		want bool
+	}{
+		"filed and asked on": {func(tk *Tick, next int64) {
+			workedOn(t, tk, "a", "task_request", next, 2_000)
+			workedOn(t, tk, "a", "task_turn_push", next, 2_100)
+		}, false},
+		"filed, then a resume": {func(tk *Tick, next int64) {
+			workedOn(t, tk, "a", "task_request", next, 2_000)
+			sessionStart(t, tk, 5_000, resumedStart)
+		}, false},
+		"opened by it":    {func(tk *Tick, next int64) { workedOn(t, tk, "a", "task_new", next, 2_000) }, false},
+		"started by it":   {func(tk *Tick, next int64) { workedOn(t, tk, "a", "task_start", next, 2_000) }, false},
+		"handed on by it": {func(tk *Tick, next int64) { handedOn(t, tk, "a", next, 2_000) }, false},
+		"never touched":   {func(tk *Tick, next int64) {}, true},
+		"worked before this session's fresh start": {func(tk *Tick, next int64) {
+			workedOn(t, tk, "a", "comment_add", next, 500)
+		}, true},
+		"named only by the daemon or another agent": {func(tk *Tick, next int64) {
+			workedOn(t, tk, "a", "task_unblocked", next, 2_000)
+			workedOn(t, tk, "b", "comment_add", next, 2_000)
+		}, true},
+	}
+	for name, c := range cases {
+		tk, w := freshWorld(t)
+		sessionStart(t, tk, 1_000, freshStart)
+		next := taskOf(t, tk, "a", 0, 0)
+		c.set(tk, next)
+		taskOf(t, tk, "a", 9_000, 0)
+		answered(t, tk, actor.OwnerKey, next)
+		row, err := db.GetAgentState(tk.Q, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		due := FreshDue(tk.Q, tk.Config, "a", row)
+		held, err := freshHeld(tk)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if supervise(tk, "a"); due != c.want || held != c.want || w.did("handoff a task_done") != c.want {
+			t.Errorf("%s: due %v, held %v, calls %v, want %v", name, due, held, w.calls, c.want)
+		}
+	}
+}
+
+// An agent's request on a task the session worked is told at once, though the agent works another task now.
+func TestARequestOnATaskTheSessionWorkedIsNotHeldBehindTheTaskInProgress(t *testing.T) {
+	for _, worked := range []bool{true, false} {
+		tk, _ := freshWorld(t)
+		sessionStart(t, tk, 1_000, freshStart)
+		current(t, tk, "a", taskOf(t, tk, "a", 0, 0), toldIt)
+		other := taskOf(t, tk, "a", 0, 0)
+		if worked {
+			workedOn(t, tk, "a", "comment_add", other, 2_000)
+		}
+		answered(t, tk, "lead", other)
+		if held, err := freshHeld(tk); err != nil || held == worked {
+			t.Errorf("worked %v: held %v (%v)", worked, held, err)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package tick
 
 import (
+	"cmp"
 	"database/sql"
 
 	"github.com/handline/handline/go/data/db"
@@ -226,8 +227,7 @@ func (c *CostPilot) Fold(t *Tick, agent string, now int64, st Status) (bool, str
 
 // FreshDue is whether this agent is owed a fresh session before its next task: its switch is on (its own, else config.yaml's), its
 // session is open, it closed a task (done, or handed on) since its last session began or was handed off, it has no task in progress, and
-// the task at the head of its queue is unrelated to the one it closed. Related is the same task, the same parent, one the other's
-// parent, or one this session already began. A task that only waits (blocked, or on another's turn) is not in progress. A level read
+// the task at the head of its queue is not the session's (sessionsTask). A task that only waits (blocked, or on another's turn) is not in progress. A level read
 // from the record, never an edge: due on every tick until a handoff or a new session comes after the close; the delivery holds the head
 // while it is due (FreshHeld), so the task goes to the new session.
 func FreshDue(q db.Q, cfg Config, agent string, row *db.AgentState) bool {
@@ -254,9 +254,7 @@ func freshOwed(q db.Q, cfg Config, agent string) bool {
 		return false
 	}
 	check(err)
-	var began sql.NullInt64 // the later of the last handoff and the last session start
-	check(q.QueryRow("SELECT MAX(at) FROM (SELECT MAX(updated) AS at FROM handoff WHERE agent = ? "+
-		"UNION ALL SELECT MAX(ts) FROM events WHERE agent = ? AND kind = 'SessionStart')", agent, agent).Scan(&began))
+	began := sessionBegan(q, agent)
 	if began.Valid && closed <= began.Int64 {
 		return false
 	}
@@ -271,12 +269,35 @@ func freshOwed(q db.Q, cfg Config, agent string) bool {
 	if last.Valid {
 		prev = must(db.GetTask(q, last.Int64))
 	}
+	from := sessionFrom(q, agent, cmp.Or(began.Int64, closed))
 	for _, next := range must(db.TasksForRequest(q, head.ID)) {
-		if next.Acting == agent && !related(prev, next) && !must(db.BegunSince(q, next.ID, began.Int64)) {
+		if next.Acting == agent && !sessionsTask(q, agent, prev, next, from) {
 			return true
 		}
 	}
 	return false
+}
+
+// sessionBegan is the later of agent's last handoff and its last session start, a resume included.
+func sessionBegan(q db.Q, agent string) (began sql.NullInt64) {
+	check(q.QueryRow("SELECT MAX(at) FROM (SELECT MAX(updated) AS at FROM handoff WHERE agent = ? "+
+		"UNION ALL SELECT MAX(ts) FROM events WHERE agent = ? AND kind = 'SessionStart')", agent, agent).Scan(&began))
+	return began
+}
+
+// sessionFrom is when agent's conversation began: its last fresh start, as a resume keeps the conversation; fallback when none is kept.
+func sessionFrom(q db.Q, agent string, fallback int64) int64 {
+	var at sql.NullInt64
+	check(q.QueryRow("SELECT MAX(ts) FROM session_starts WHERE agent = ? AND resumed = 0", agent).Scan(&at))
+	if at.Valid {
+		return at.Int64
+	}
+	return fallback
+}
+
+// sessionsTask is whether next is work of agent's session, which began at from: related to task prev, or worked by agent since from.
+func sessionsTask(q db.Q, agent string, prev, next *db.Task, from int64) bool {
+	return related(prev, next) || must(db.WorkedSince(q, agent, next.ID, from))
 }
 
 // FreshHeld is whether the delivery holds request rid, a task told to agent, for a fresh session: FreshDue, or the agent works a task now
@@ -294,7 +315,7 @@ func FreshHeld(q db.Q, cfg Config, agent string, rid int64, applies func(*db.Age
 	return held, err
 }
 
-// behindUnrelatedWork: agent's current task is in progress and rid carries a task of agent's unrelated to it. A person's request (the
+// behindUnrelatedWork: agent's current task is in progress and rid carries a task of agent's that is not the session's (sessionsTask). A person's request (the
 // founder's answer on a task) is never held behind it. It lasts while the session is open: a closed agent holding its task resumes and is
 // told.
 func behindUnrelatedWork(q db.Q, agent string, rid int64) bool {
@@ -306,8 +327,9 @@ func behindUnrelatedWork(q db.Q, agent string, rid int64) bool {
 	}
 	tid, _ := must2(db.CurrentTask(q, agent))
 	cur := must(db.GetTask(q, tid))
+	from := sessionFrom(q, agent, sessionBegan(q, agent).Int64)
 	for _, next := range must(db.TasksForRequest(q, rid)) {
-		if next.Acting == agent && !related(cur, next) {
+		if next.Acting == agent && !sessionsTask(q, agent, cur, next, from) {
 			return true
 		}
 	}

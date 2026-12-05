@@ -48,10 +48,18 @@ func InHand(q Q, agent string, tid int64) (bool, error) {
 	return n > 0, err
 }
 
-// BegunSince is whether the task was begun (task_begin, task_self_start) at since or later.
-func BegunSince(q Q, tid, since int64) (bool, error) {
+// sessionTaskKinds are the events an agent writes under its own key that name a task it worked: filed, started, commented, turned, readied,
+// blocked, edited, handed a seat or marked done. The ones the daemon writes under the owner's key (task_unblocked, released_at_done,
+// task_end_told) are not among them.
+const sessionTaskKinds = "'task_new', 'task_request', 'task_start', 'task_begin', 'task_self_start', 'comment_add', 'task_turn_push', 'task_turn_ask', 'task_ready', " +
+	"'block_task', 'edit_task', 'agent.hired', 'mark_task_done'"
+
+// WorkedSince is whether agent worked task tid at since or later: an event of sessionTaskKinds naming it under agent's key, or a
+// handoff of it with agent as the sender.
+func WorkedSince(q Q, agent string, tid, since int64) (bool, error) {
 	var one int
-	err := q.QueryRow("SELECT 1 FROM events WHERE kind IN ('task_begin', 'task_self_start') AND "+eventTask+" = ? AND ts >= ? LIMIT 1", tid, since).Scan(&one)
+	err := q.QueryRow("SELECT 1 FROM events WHERE ts >= ?3 AND "+eventTask+" = ?2 AND (agent = ?1 AND kind IN ("+sessionTaskKinds+") "+
+		"OR kind = 'task_handoff' AND json_extract(payload, '$.from') = ?1) LIMIT 1", agent, tid, since).Scan(&one)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
