@@ -71,20 +71,35 @@ func TestAgentRetireOfALeadMakesTheOldestOtherAgentTheLead(t *testing.T) {
 // retire is held: during runs once it is, with sweep carrying the held retire with bob's session ended (ended) or running.
 func (r *rig) retireHeld(params string, during func(sweep func(ended bool))) map[string]any {
 	r.t.Helper()
-	r.setLive("bob", true) // read by the call before it holds the retire, never after
+	return r.heldCall("agent.retire", params, "bob", during)
+}
+
+// sweepNoneRunning carries every held change with no session running.
+func (r *rig) sweepNoneRunning() {
+	if err := r.e.SweepHeld(HeldPorts{Alive: func(string) bool { return false }, Idle: func(string) bool { return true },
+		Close: func(string) (bool, string) { return true, "" }, Start: func(string) (bool, string) { return true, "" }}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// heldCall is retireHeld for any call that holds a change while running's session runs in a turn.
+func (r *rig) heldCall(method, params, running string, during func(sweep func(ended bool))) map[string]any {
+	r.t.Helper()
+	const live = true
+	r.setLive(running, live) // read by the call before it holds the change, never after
 	got := make(chan map[string]any, 1)
-	go func() { got <- r.call("agent.retire", params) }()
+	go func() { got <- r.call(method, params) }()
 	for deadline := time.Now().Add(10 * time.Second); ; {
 		if held := r.e.listing(); len(held) == 1 && held[0].str("state") == "applying" {
 			break
 		}
 		select {
 		case m := <-got:
-			r.t.Fatalf("answered before the retire was held: %v", m)
+			r.t.Fatalf("answered before the change was held: %v", m)
 		case <-time.After(10 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			r.t.Fatal("the retire was never held")
+			r.t.Fatal("the change was never held")
 		}
 	}
 	sweep := func(ended bool) {
@@ -136,8 +151,7 @@ func TestARetireWhoseTurnOutlastsTheLimitIsRefusedAndDropped(t *testing.T) {
 	if r.state(pid) != "withdrawn" {
 		t.Fatalf("given up, not left held: %s", r.state(pid))
 	}
-	r.e.SweepHeld(HeldPorts{Alive: func(string) bool { return false }, Idle: func(string) bool { return true },
-		Close: func(string) (bool, string) { return true, "" }, Start: func(string) (bool, string) { return true, "" }})
+	r.sweepNoneRunning()
 	if !strings.Contains(r.rosterText(), "  bob: {}") || r.state(pid) != "withdrawn" {
 		t.Fatalf("a later sweep retired bob: %s\n%s", r.state(pid), r.rosterText())
 	}

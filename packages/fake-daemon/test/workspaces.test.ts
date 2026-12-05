@@ -157,15 +157,13 @@ test('workspace.set renames by key or name while its agents run, and keeps the k
   client.close();
 });
 
-test('workspace.delete refuses a running agent and held work, then retires every agent and the workspace goes', async () => {
+test('workspace.delete refuses held work, then closes a running agent, retires every agent and the workspace goes', async () => {
   const { client, daemon } = setup();
   await client.start();
   await client.call('workspace.create', { name: 'garden', folder: '/Users/me/code/garden', request_id: 'wc-1' });
   await until(() => daemon.sessions.get('garden')?.state === 'idle', 'lead up');
   const lead = daemon.sessions.get('garden')!;
   lead.open = true;
-  await assert.rejects(client.call('workspace.delete', { workspace: 'garden', request_id: 'wd-1' }), refusedWith('refused', 'state'));
-  lead.open = false;
   daemon.held.set('garden', [{ path: '/Users/me/code/garden.garden', files_changed: 2, commits_ahead: 1 }]);
   await assert.rejects(client.call('workspace.delete', { workspace: 'garden', request_id: 'wd-2' }), refusedWith('refused', 'dirty'));
   await assert.rejects(
