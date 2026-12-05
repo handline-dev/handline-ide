@@ -104,7 +104,7 @@ func TestADeviceIsPickedByNameOrAsTheAgentsOnlyOne(t *testing.T) {
 	}
 }
 
-func TestASessionsEndShutsDownWhatItBootedAndLeavesWhatItFound(t *testing.T) {
+func TestReapShutsDownWhatTheAgentBootedAndLeavesWhatItFound(t *testing.T) {
 	var calls []string
 	e := &Env{Home: t.TempDir(), Run: func(name string, args ...string) ([]byte, error) {
 		calls = append(calls, name+" "+strings.Join(args, " "))
@@ -128,7 +128,7 @@ func TestASessionsEndShutsDownWhatItBootedAndLeavesWhatItFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("ANDROID_HOME", sdk)
-	e.Reap("a")
+	e.Reap("a", nil)
 	if left := e.All(); len(left) != 1 || left[0].Agent != "b" {
 		t.Errorf("left after a's session = %v", left)
 	}
@@ -290,7 +290,7 @@ func TestABootThatLosesTheClaimSaysWhoHasItAndAFailedBootEndsItsClaim(t *testing
 	if _, err := e.Pick("a2", "Harbor QA"); err == nil || !strings.Contains(err.Error(), "still booting") {
 		t.Errorf("picking a device still booting = %v", err)
 	}
-	if e.Reap("a1"); len(e.All()) != 1 || shutdowns != 0 {
+	if e.Reap("a1", nil); len(e.All()) != 1 || shutdowns != 0 {
 		t.Errorf("reaping an agent whose boot is still running: held %d, shut down %d times", len(e.All()), shutdowns)
 	}
 	e.forget(&Booted{Platform: "ios", ID: "QA"})
@@ -305,5 +305,22 @@ func TestABootThatLosesTheClaimSaysWhoHasItAndAFailedBootEndsItsClaim(t *testing
 	}
 	if e.List(); len(e.All()) != 0 {
 		t.Errorf("a claim whose boot is gone, on a device that is off, is still held")
+	}
+}
+
+// A device a person is watching stays held by its agent.
+func TestReapKeepsAWatchedDevice(t *testing.T) {
+	var calls []string
+	e := &Env{Home: t.TempDir(), Run: func(name string, args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		return nil, nil
+	}}
+	b := &Booted{Platform: "ios", ID: "QA", Name: "Harbor QA", Agent: "a"}
+	if err := e.save(b); err != nil {
+		t.Fatal(err)
+	}
+	e.Reap("a", func(got *Booted) bool { return got.ID == "QA" })
+	if len(e.All()) != 1 || len(calls) != 0 {
+		t.Fatalf("a watched device: held %d, calls %v", len(e.All()), calls)
 	}
 }

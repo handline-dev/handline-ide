@@ -270,7 +270,13 @@ func TestAttachAnswersTheCurrentFrameAndASourceSendsOnlyWhileWatched(t *testing.
 		e["data"].(map[string]any)["what"] != "source" {
 		t.Fatalf("an agent with no browser open: %v", e)
 	}
+	if w.hub.Watched("a1", "browser") {
+		t.Fatal("watched before an attach")
+	}
 	snap := result(t, c.call("screen.attach", page))
+	if !w.hub.Watched("a1", "browser") || w.hub.Watched("a1", "sim") {
+		t.Fatal("an attach is a watch of its source alone")
+	}
 	frame, _ := snap["frame"].(map[string]any)
 	if frame == nil || frame["data"] != "Zmlyc3Q=" || frame["width"] != float64(1280) || snap["seq"] != float64(1) {
 		t.Fatalf("the attach's frame: %v", snap)
@@ -293,6 +299,9 @@ func TestAttachAnswersTheCurrentFrameAndASourceSendsOnlyWhileWatched(t *testing.
 	}
 	other.cl.Close() // a hang-up is a detach
 	stopsOnce(t, w.src, "the source kept sending with nobody watching")
+	if w.hub.Watched("a1", "browser") {
+		t.Error("watched with nobody watching")
+	}
 	result(t, c.call("screen.attach", page))
 	if started, _, _ := w.src.counts(); started != 2 {
 		t.Errorf("a watcher after nobody did started nothing: %d starts", started)
