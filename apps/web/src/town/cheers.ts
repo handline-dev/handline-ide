@@ -1,4 +1,4 @@
-// An agent whose task is finished while its office is on screen celebrates for a few seconds (figures.tsx hops it, Cheer.tsx throws the
+// An agent whose task is finished while its office is on screen celebrates for a few seconds (spritePass.ts hops it, Cheer.tsx throws the
 // confetti). Which task counts is a plain sum (`finishedWork`); the store keeps who cheers now outside React, as the pops do, so React
 // draws only when a cheer starts or ends.
 import type { Task } from '@handline/client';

@@ -46,7 +46,7 @@ uniform float scale;
 uniform float ratio;
 uniform vec2 lean;
 uniform float height;
-uniform float pad;
+uniform vec2 origin;
 uniform float alpha;
 uniform int shadows;
 uniform vec4 shadow[${SHADOWS}];
@@ -81,8 +81,8 @@ void screen(ivec2 p, ivec2 r) {
   }
 }
 void main() {
-  // The canvas pixel in layout pixels, top-down, from the picture's left edge, then in the picture's pixels.
-  vec2 at = vec2(gl_FragCoord.x, height - gl_FragCoord.y) / ratio - vec2(pad, 0.0);
+  // The canvas pixel in layout pixels, top-down, from the picture's top left, then in the picture's pixels.
+  vec2 at = vec2(gl_FragCoord.x, height - gl_FragCoord.y) / ratio + origin;
   ivec2 p = ivec2(floor(at / scale));
   if (p.x < 0 || p.y < 0 || p.x >= int(size.x) || p.y >= int(size.y)) { colour = vec4(0.0); return; }
   colour = texelFetch(picture, texel(p), 0);
@@ -98,13 +98,13 @@ void main() {
 }`;
 
 /** What a copy shows and how: the `picture` (`size` pixels) drawn `scale` times as big on a canvas `ratio` canvas pixels to a layout pixel
- *  reaching `pad` layout pixels past it each side; what was placed leans by `lean`; the whole `alpha` see-through. */
+ *  whose top left is layout pixel `origin` of the picture; what was placed leans by `lean`; the whole `alpha` see-through. */
 export type Copy = {
   picture: WebGLTexture | null;
   size: [number, number];
   scale: number;
   ratio: number;
-  pad: number;
+  origin: [number, number];
   lean: LeanBy;
   alpha?: number;
   /** Only these picture rows (from the top, the last left out), the rest of the canvas left as it is. */
@@ -138,7 +138,7 @@ export function copyPassOf(gl: WebGL2RenderingContext) {
     gl.uniform1f(where('ratio'), (copy.ratio * w0) / gl.canvas.width);
     gl.uniform2f(where('lean'), copy.lean.skew, copy.lean.shift);
     gl.uniform1f(where('height'), h0);
-    gl.uniform1f(where('pad'), copy.pad);
+    gl.uniform2f(where('origin'), ...copy.origin);
     gl.uniform1f(where('alpha'), copy.alpha ?? 1);
     const kept = (copy.shadows ?? []).slice(0, SHADOWS);
     gl.uniform1i(where('shadows'), kept.length);

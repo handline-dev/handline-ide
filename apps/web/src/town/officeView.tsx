@@ -11,7 +11,6 @@ import { usePersisted } from '#src/persist/kv.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { notMine, type Ground } from '#src/town/founder.tsx';
-import type { Box } from '#src/town/people.ts';
 import { freeAt, tileMiddle, type Spot } from '#src/town/walk.ts';
 
 /** How far out and in the office zooms, as a share of its default size (Cast.tsx OFFICE_SCALE). */
@@ -106,26 +105,20 @@ export const Leaning = createContext<LeanBy>({ skew: 0, shift: 0 });
 export const Aimed = createContext<number | null>(null);
 
 /** Where a canvas drawn at the screen's pixels over a picture `w` by `h` layout pixels goes: room either side for the rows the lean
- *  moves out, in steps so the canvas is seldom made again, and the page's lean on it undone (its own is drawn into it). With `part`, only
- *  that part of the picture (layout pixels), as leant. */
-export function useLeant(w: number, h: number, part?: Box) {
+ *  moves out, in steps so the canvas is seldom made again, and the page's lean on it undone (its own is drawn into it). */
+export function useLeant(w: number, h: number) {
   const lean = useContext(Leaning);
   const reach = Math.max(Math.abs(lean.shift), Math.abs(lean.skew * h + lean.shift));
   const pad = PAD_STEP * Math.ceil((reach + 2) / PAD_STEP);
-  const across = (y: number) => lean.skew * y + lean.shift;
-  const [x0, y0] = part ? [Math.floor(part.x + Math.min(across(part.y), across(part.y + part.h))), Math.floor(part.y)] : [-pad, 0];
-  // A part's canvas keeps its size as it moves, so it is not made again.
-  const [vw, vh] = part
-    ? [Math.ceil(part.w + Math.abs(across(part.y + part.h) - across(part.y))) + 1, Math.ceil(part.h) + 1]
-    : [w + 2 * pad, h];
+  const [vw, vh] = [w + 2 * pad, h];
   const ratio = ratioFor(vw, vh, window.devicePixelRatio || 1);
   const style = {
-    left: x0,
-    top: y0,
+    left: -pad,
+    top: 0,
     width: vw,
     height: vh,
     imageRendering: 'pixelated',
-    transform: `matrix(1, 0, ${-lean.skew}, 1, ${-lean.shift - lean.skew * y0}, 0)`,
+    transform: `matrix(1, 0, ${-lean.skew}, 1, ${-lean.shift}, 0)`,
   } as const;
-  return { lean, pad, ratio, style, at: [x0, y0] as [number, number], view: [vw, vh] as [number, number] };
+  return { lean, pad, ratio, style };
 }

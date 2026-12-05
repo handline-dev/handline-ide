@@ -309,7 +309,7 @@ const useMe = (f: Founder) => useSyncExternalStore(f.subscribe, f.get);
 /** The founder's box on the picture standing at (x, z) on `ground`. */
 export const founderBox = (ground: Ground, at: Spot): Box => boxOn(ground, LOOKS[lookNow()].sheet, at);
 
-/** The founder as drawn with the people (figures.tsx), in the frame for its facing and stride, `look` picked; none while it is nowhere. */
+/** The founder as drawn with the people (spritePass.ts), in the frame for its facing and stride, `look` picked; none while it is nowhere. */
 export function founderSprite(me: Walker | null, ground: Ground, look: Look): Sprite | null {
   if (!me) return null;
   const col = COL[me.facing] + (me.moving ? WALK[Math.floor(me.walked / ground.stride) % 4] : 0);

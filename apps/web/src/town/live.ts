@@ -1,5 +1,5 @@
 // A room drawn live: its scene built once, then drawn again by the graphics card wherever the camera stands and shaded into pixel art
-// there, onto a canvas. Nothing is kept per camera place, and nothing is read back.
+// there, into textures the page's canvas is drawn from (officeGL.ts, cityGL.ts). Nothing is kept per camera place, and nothing is read back.
 import * as THREE from 'three';
 import { WALLS, type Room } from '#src/town/room.ts';
 import { sceneOf, targetOf, type DoorTurn, type Geometry, type Meta, type Pass } from '#src/town/scene3d.ts';
@@ -66,33 +66,14 @@ const SHADE = /* glsl */ `
     gl_FragColor = vec4(rim ? min(col * 1.18, vec3(1.0)) : col, 1.0);
   }`;
 
-/** The last copy onto the canvas. */
-const COPY = /* glsl */ `
-  uniform sampler2D tShaded;
-  void main() { gl_FragColor = texelFetch(tShaded, ivec2(gl_FragCoord.xy), 0); }`;
-
-/** The info pass's object id (`uWhich` 0) or depth (1) as a 24-bit number in the colour, for a picture of colours only to carry (cover.ts
- *  reads it back on the graphics card). Depth is in 1/1024 m; where nothing is drawn, the farthest. */
-const PACK = /* glsl */ `
-  uniform sampler2D tInfo;
-  uniform int uWhich;
-  void main() {
-    vec4 me = texelFetch(tInfo, ivec2(gl_FragCoord.xy), 0);
-    float id = floor(me.r + 0.5);
-    float v = uWhich == 0 ? id : id == 0.0 ? 16777215.0 : floor(clamp(me.g * 1024.0 + 0.5, 0.0, 16777215.0));
-    gl_FragColor = vec4(floor(v / 65536.0), mod(floor(v / 256.0), 256.0), mod(v, 256.0), 255.0) / 255.0;
-  }`;
-
 export type Live = {
   /** What each object id in the drawing is. */
   meta: Meta[];
   /** Has the graphics card compile every program a drawing through `view` takes, without waiting on it, while still `wanted`; resolves
    *  once they are ready or no longer wanted. */
   compile: (view: View, wanted: () => boolean) => Promise<void>;
-  /** Draws the room through `view`, onto the renderer's canvas when it shows it. */
+  /** Draws the room through `view`. */
   draw: (view: View) => void;
-  /** The last drawing's object ids and depths onto `id` and `depth`, packed in their colours (PACK): copied, nothing read back. */
-  packTo: (id: HTMLCanvasElement, depth: HTMLCanvasElement) => void;
   /** The last drawing, shaded, and its object ids and depths (the info pass), each a texture on the renderer, rows from the bottom. */
   shaded: THREE.Texture;
   info: THREE.Texture;
@@ -231,14 +212,13 @@ async function compiled({
 }
 
 /** A room's `geometry` (scene3d.ts geometryOf) drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift`
- *  (view.ts), shown on the renderer's canvas when `show`; `doors` can swing. `room`: its blocks, for where a door swings and where a
+ *  (view.ts); `doors` can swing. `room`: its blocks, for where a door swings and where a
  *  picture under it joins. */
 export function liveOf({
   renderer,
   room,
   geometry,
   view: { w, h, lift },
-  show,
   doors = [],
   targets: given,
 }: {
@@ -246,7 +226,6 @@ export function liveOf({
   room: Pick<Room, 'blocks'>;
   geometry: Geometry;
   view: Pick<View, 'w' | 'h' | 'lift'>;
-  show: boolean;
   doors?: Hinged[];
   /** Where it draws, kept by whoever gave them; its own when left out. */
   targets?: Targets;
@@ -267,8 +246,6 @@ export function liveOf({
     uDoor: { value: 0 },
     uDoorway: { value: new THREE.Vector4() },
   });
-  const copy = flatOf(COPY, { tShaded: { value: targets.shaded.texture } });
-  const pack = flatOf(PACK, { tInfo: { value: targets.info.texture }, uWhich: { value: 0 } });
   const flat = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading);
   quad.frustumCulled = false;
@@ -309,32 +286,13 @@ export function liveOf({
     }
     quad.material = shading;
     pass(targets.shaded, flat, still);
-    if (!show) return;
-    quad.material = copy;
-    pass(null, flat, still);
   };
 
-  /** Onto the renderer's own canvas at the picture's size: the shaded drawing, or with `which` its ids (0) or depths (1) packed. */
-  const onCanvas = (which?: number) => {
-    renderer.setSize(w, h, KEEP_CSS_SIZE);
-    quad.material = which === undefined ? copy : pack;
-    pack.uniforms.uWhich.value = which ?? 0;
-    pass(null, flat, still);
-    return renderer.domElement;
-  };
-  // Straight after the drawing, before the page shows it, the renderer's canvas still holds it.
-  const packTo = (id: HTMLCanvasElement, depth: HTMLCanvasElement) => {
-    for (const [which, canvas] of [id, depth].entries()) canvas.getContext('2d')?.drawImage(onCanvas(which), 0, 0);
-    // A shown drawing goes back on its canvas.
-    if (show) onCanvas();
-  };
   const dispose = () => {
     built.dispose();
     if (!given) disposeTargets(targets);
     tFlags.dispose();
     shading.dispose();
-    copy.dispose();
-    pack.dispose();
     quad.geometry.dispose();
   };
   const under = { info: targets.info.texture, flags: tFlags };
@@ -345,13 +303,12 @@ export function liveOf({
     }
   };
   const compile = (view: View, wanted: () => boolean) =>
-    compiled({ renderer, built, camera: view.camera, flat: { scene: flat, quad, still }, shaders: [shading, copy, pack], wanted });
+    compiled({ renderer, built, camera: view.camera, flat: { scene: flat, quad, still }, shaders: [shading], wanted });
   return {
     meta: built.meta,
     compile,
     clip,
     draw,
-    packTo,
     shaded: targets.shaded.texture,
     info: targets.info.texture,
     under,

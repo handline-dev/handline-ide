@@ -49,9 +49,9 @@ export function buildsOf({ renderer, gone, shown }: { renderer: THREE.WebGLRende
     const view = viewOf({ ...plan.frame, eye });
     const size = { w: view.w, h: view.h, lift: view.lift };
     const targets = targetsFor(view.w, view.h);
-    const inside = liveOf({ renderer, room: { blocks: [] }, geometry: plan.inside, view: size, show: false, targets: targets.inside });
+    const inside = liveOf({ renderer, room: { blocks: [] }, geometry: plan.inside, view: size, targets: targets.inside });
     const { geometry, blocks, doors } = plan.front;
-    const front = liveOf({ renderer, room: { blocks }, geometry, view: size, show: false, doors, targets: targets.front });
+    const front = liveOf({ renderer, room: { blocks }, geometry, view: size, doors, targets: targets.front });
     front.join(inside.under);
     const flags = dataTextureOf(gl, plan.flags, FLAGS_W);
     const made: Built = { plan, inside, front, flags, targets, view, eye: null, swing: null, rows: null };

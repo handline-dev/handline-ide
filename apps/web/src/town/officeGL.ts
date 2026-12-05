@@ -73,12 +73,18 @@ function paint({
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
-  const at = { size: [b.view.w, b.view.h] as [number, number], scale: look.scale, ratio: look.ratio, pad: look.pad, lean: look.lean };
+  const at = {
+    size: [b.view.w, b.view.h] as [number, number],
+    scale: look.scale,
+    ratio: look.ratio,
+    origin: [-look.pad, 0] as [number, number],
+    lean: look.lean,
+  };
   const info = textureOf(renderer, b.inside.info);
   const screens = { info, flags: b.flags, glow: SCREEN_LIT, list: look.screens };
   copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.shadows, shade: SHADOW, screens });
   const room = { info, flags: b.flags, tags: b.plan.tags };
-  const moving = people.draw({ sprites: look.sprites, room, frame: { ...at, origin: [-at.pad, 0] }, now: Date.now() });
+  const moving = people.draw({ sprites: look.sprites, room, frame: at, now: Date.now() });
   const rows = look.wallRows;
   if (rows) copy.draw({ ...at, picture: textureOf(renderer, b.front.shaded), alpha: wallAlpha, rows });
   // three.js takes no VAO bound as its own, so none is left bound.

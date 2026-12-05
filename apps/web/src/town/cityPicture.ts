@@ -14,7 +14,7 @@ import { floorOf, nearestFree } from '#src/town/walk.ts';
 import { viewOf, type View } from '#src/town/view.ts';
 import { yardOf } from '#src/town/yard.ts';
 import type { Pair, Shape } from '#src/town/zoom.ts';
-import { coverCanvases, flagsOf, type Cover } from '#src/town/cover.ts';
+import { flagsOf, type Flags } from '#src/town/cover.ts';
 
 const WALK = { ...PACE, grid: { cell: 0.1, body: 0.15, top: 0 } };
 
@@ -37,8 +37,8 @@ export type Town = {
   room: CityRoom;
   /** The picture's size, its shaders' lift and where its middle-depth points are, the same from anywhere (view.ts). */
   frame: Pick<View, 'w' | 'h' | 'lift' | 'middle'>;
-  /** What of the city hides the founder: its canvases drawn again with each drawing (CityCanvas.tsx). */
-  cover: Cover<HTMLCanvasElement>;
+  /** What each of the city's objects is, for what of it hides the founder (spritePass.ts). */
+  cover: Flags;
   /** The doors that swing. */
   doors: Hinged[];
   start: number;
@@ -92,7 +92,7 @@ function townOf(city: City, cars: number, live: Live): Town {
     last = { eye, drawn };
     return drawn;
   };
-  const cover = { ...coverCanvases(w, h), ...flagsOf(meta) };
+  const cover = flagsOf(meta);
   const hinged = doors.flatMap((d) => (d.leaves ? [{ tag: `${DOOR}:${d.key}`, leaves: d.leaves }] : []));
   const look = (eye: number) => {
     const { toPixel } = viewOf({ ...room, eye });
