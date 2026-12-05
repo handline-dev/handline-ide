@@ -3,7 +3,8 @@ import { moveIfMisplaced } from '#src/app-place.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, dialog, ipcMain, session, shell, type BrowserWindow } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { setMinSize } from '#src/window-min.ts';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { drawsTray, inBackground } from '#src/background.ts';
@@ -394,6 +395,9 @@ if (!app.requestSingleInstanceLock({ background })) {
     handleCli(origin, own);
     ipcMain.handle(CHANNELS.screen, (e, arg) => page.screen(e, arg));
     ipcMain.handle(CHANNELS.unsent, (e, arg) => page.setUnsent(e, arg));
+    ipcMain.handle(CHANNELS.minSize, (e, arg) =>
+      setMinSize({ e, origin, arg, apply: (w, h) => BrowserWindow.fromWebContents(e.sender)?.setMinimumSize(w, h) }),
+    );
     const webAct = handlePreview(origin, client);
     handleDevices(origin);
     handleFounderCalls(origin, client, app.getPath('temp'));

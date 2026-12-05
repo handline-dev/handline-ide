@@ -103,6 +103,8 @@ export interface ShellApi {
   screen(s: { agent: string | null }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** True while a restart would lose something. */
   unsent(on: boolean): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** The least size the window may be resized to, so the layout's panes keep their minimum. Absent from a shell without windows. */
+  minSize?(s: { width: number; height: number }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Open a path a message holds in the default app, or reveal it when it is something that runs. Absent in a shell that lacks it. */
   openPath?(a: {
     path: string;

@@ -10,6 +10,7 @@ import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
 export const CHANNELS = {
   screen: 'handline:screen',
   unsent: 'handline:unsent',
+  minSize: 'handline:minSize',
   navigate: 'handline:navigate',
   fullScreen: 'handline:full-screen',
   deviceToken: 'handline:device-token',

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { MenuAt } from '#src/ui/Menu.tsx';
 import { halfAt, hideZone, showBox, showZone, zoneAt, type Zone } from '#src/ui/dnd.tsx';
 import { DRAG_SLOP } from '#src/ui/dragSlop.ts';
+import { fitsOnScreen } from '#src/layout/paneMin.ts';
 
 /** On a pane's body: its id. */
 export const PANE_BODY = 'data-pane-body';
@@ -19,7 +20,7 @@ export function dropAt({ x, y }: At): { el: HTMLElement; drop: PaneDrop } | null
   const el = document.elementFromPoint(x, y)?.closest<HTMLElement>(`[${PANE_BODY}],[${PANE_PLACE}]`);
   if (!el) return null;
   const pane = el.getAttribute(PANE_BODY);
-  if (pane) return { el, drop: { pane, zone: zoneAt({ clientX: x, clientY: y }, el) } };
+  if (pane) return { el, drop: { pane, zone: zoneAt({ clientX: x, clientY: y }, el, (side) => fitsOnScreen(pane, side)) } };
   return { el, drop: { place: el.getAttribute(PANE_PLACE) ?? '', half: halfAt({ clientX: x }, el) } };
 }
 
