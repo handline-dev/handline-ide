@@ -727,6 +727,35 @@
         }
        ],
        "description": "The ref `base` measured against, e.g. origin/main; null when against is head."
+      },
+      "files": {
+       "type": "array",
+       "description": "Every file the diff covers, in its order, with git's numstat counts for the same comparison (an untracked file's lines all added); it lists a file the size cap cut from `diff` too.",
+       "items": {
+        "type": "object",
+        "properties": {
+         "path": {
+          "type": "string",
+          "description": "The path after the change."
+         },
+         "added": {
+          "type": "integer"
+         },
+         "deleted": {
+          "type": "integer"
+         },
+         "binary": {
+          "type": "boolean",
+          "description": "A binary file: it counts no lines."
+         }
+        },
+        "required": [
+         "path",
+         "added",
+         "deleted",
+         "binary"
+        ]
+       }
       }
      },
      "required": [
@@ -735,7 +764,8 @@
       "diff",
       "truncated",
       "against",
-      "base_ref"
+      "base_ref",
+      "files"
      ]
     }
    },

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { diffFiles, diffSections, lineNumbersHold, unquotePath, type DiffRow } from '#src/diff-lines.ts';
+import { countedFiles, diffFiles, diffSections, lineNumbersHold, unquotePath, type DiffRow } from '#src/diff-lines.ts';
 
 const text = (...lines: string[]) => lines.join('\n') + '\n';
 /** A row as `kind old new text`, a missing number as `-`. */
@@ -236,4 +236,31 @@ test("a merge's combined diff is shown and not numbered; text before the first f
   assert.deepEqual([f.path, f.combined, lineNumbersHold(f)], ['both.txt', true, false]);
   assert.deepEqual(f.rows.map(said), ['hunk - - @@@ -1,2 -1,2 +1,3 @@@', 'meta - -   same', 'meta - - --- theirs', 'meta - - ++ours']);
   assert.deepEqual(diffFiles(''), []);
+});
+
+test('countedFiles: each counted file with its lines, a note only where the cap cut it, a path counted twice is one file', () => {
+  const diff = text('diff --git a/a.txt b/a.txt', '--- a/a.txt', '+++ b/a.txt', '@@ -1 +1 @@', '-x', '+y');
+  const one = (path: string, added: number, deleted: number) => ({ path, added, deleted, binary: false });
+  const cut = countedFiles({ diff, truncated: true, files: [one('a.txt', 1, 1), one('b.txt', 3, 0)] });
+  assert.deepEqual(
+    cut.files.map((f) => [f.path, f.rows.at(-1)?.text]),
+    [
+      ['a.txt', 'y'],
+      ['b.txt', 'Left out: the diff is too long to show.'],
+    ],
+  );
+  // Not cut: a counted path the diff lacks is not said to be cut off (a path the two git runs write differently).
+  const whole = countedFiles({ diff, truncated: false, files: [one('a.txt', 1, 1), one('caf\uFFFD.txt', 1, 0)] });
+  assert.deepEqual(
+    whole.files.map((f) => f.path),
+    ['a.txt'],
+  );
+  const twice = countedFiles({ diff, truncated: false, files: [one('a.txt', 0, 4), one('a.txt', 2, 0)] });
+  assert.equal(twice.files.length, 1);
+  assert.deepEqual(twice.counts.get('a.txt'), { added: 2, deleted: 4 });
+  // A file only the diff has comes after the counted ones.
+  assert.deepEqual(
+    countedFiles({ diff, truncated: false, files: [] }).files.map((f) => f.path),
+    ['a.txt'],
+  );
 });

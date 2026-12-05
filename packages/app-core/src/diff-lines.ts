@@ -229,3 +229,44 @@ export function diffFiles(diff: string, { truncated = false }: { truncated?: boo
   }
   return [...by.values()];
 }
+
+/** A file the diff has no lines of, shown as one note in their place. */
+export const noted = (path: string, note: string): DiffFile => ({
+  path,
+  status: 'modified',
+  binary: false,
+  rows: [{ kind: 'meta', text: note }],
+  sections: 1,
+  cut: false,
+  combined: false,
+});
+
+/** One file of a diff as git's numstat counts it. */
+export interface CountedFile {
+  path: string;
+  added: number;
+  deleted: number;
+  binary: boolean;
+}
+
+const leftOut = (c: CountedFile) => noted(c.path, c.binary ? 'A binary file.' : 'Left out: the diff is too long to show.');
+
+/** A diff's files with their counts, for the reader: the counted ones in their order, each with its lines, or a note where the size cap
+ *  cut it out; then any only the diff has (its git run and the count's are a moment apart). A path counted twice (a file untracked
+ *  after its removal was staged) is one file with its counts summed. */
+export function countedFiles(d: { diff: string; truncated: boolean; files: readonly CountedFile[] }): {
+  files: DiffFile[];
+  counts: Map<string, { added: number; deleted: number }>;
+} {
+  const drawn = new Map(diffFiles(d.diff, { truncated: d.truncated }).map((f) => [f.path, f]));
+  const counts = new Map<string, { added: number; deleted: number }>();
+  const files: DiffFile[] = [];
+  for (const c of d.files) {
+    const had = counts.get(c.path);
+    counts.set(c.path, { added: (had?.added ?? 0) + c.added, deleted: (had?.deleted ?? 0) + c.deleted });
+    const f = had ? undefined : (drawn.get(c.path) ?? (d.truncated ? leftOut(c) : undefined));
+    if (f) files.push(f);
+  }
+  for (const f of drawn.values()) if (!counts.has(f.path)) files.push(f);
+  return { files, counts };
+}

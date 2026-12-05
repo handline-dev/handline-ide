@@ -7,17 +7,6 @@ import { Box, boxHint, Draft, Rows, rowUnder, type Commenting, type Picked } fro
 import { useTabState } from '#src/persist/tabState.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
-/** A file the diff has no lines of, shown as one note in their place. */
-export const noted = (path: string, note: string): DiffFile => ({
-  path,
-  status: 'modified',
-  binary: false,
-  rows: [{ kind: 'meta', text: note }],
-  sections: 1,
-  cut: false,
-  combined: false,
-});
-
 /** Why a file's lines carry no numbers, said where its first line would be. */
 function unnumbered(file: DiffFile): string {
   if (file.combined) return "A merge's combined diff: its lines are not numbered. A comment here is on the whole file.";

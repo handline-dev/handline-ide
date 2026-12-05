@@ -330,10 +330,14 @@ export class FakeWorktrees {
         const row = this.rows.find((w) => w.path === p.path)!;
         const files = row.changed.filter((c) => (p.file === undefined ? c.status !== '?' : c.path === p.file));
         const against = p.against === 'base' ? 'base' : 'head';
+        const diffs = files.map(unified);
+        // Counted from the lines drawn, as git's numstat counts the diff it prints.
+        const count = (d: string, sign: string) => d.split('\n').filter((l) => l.startsWith(sign) && !l.startsWith(sign.repeat(3))).length;
         return {
           path: p.path,
           file: p.file ?? null,
-          diff: files.map(unified).join(''),
+          files: files.map((c, i) => ({ path: c.path, added: count(diffs[i], '+'), deleted: count(diffs[i], '-'), binary: false })),
+          diff: diffs.join(''),
           truncated: false,
           against,
           base_ref: against === 'base' ? `origin/${row.base}` : null,

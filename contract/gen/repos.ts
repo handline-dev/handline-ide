@@ -127,6 +127,15 @@ export interface ReposMethods {
     against: "head" | "base";
     /** The ref `base` measured against, e.g. origin/main; null when against is head. */
     base_ref: string | null;
+    /** Every file the diff covers, in its order, with git's numstat counts for the same comparison (an untracked file's lines all added); it lists a file the size cap cut from `diff` too. */
+    files: {
+      /** The path after the change. */
+      path: string;
+      added: number;
+      deleted: number;
+      /** A binary file: it counts no lines. */
+      binary: boolean;
+    }[];
   } };
   "desks.list": { params: {
   repo?: string;

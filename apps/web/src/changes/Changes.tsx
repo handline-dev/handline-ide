@@ -1,7 +1,7 @@
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
 import { useAgentDetail, useRead, useWorktrees } from '@handline/app-data';
-import { diffFiles } from '@handline/app-core';
+import { countedFiles } from '@handline/app-core';
 import { GitBranch } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { useFocused } from '#src/layout/focus.ts';
@@ -16,6 +16,8 @@ import { PullChip, PullsUnavailable } from '#src/ui/PullChip.tsx';
 /** The agent's worktree changes against its base: the branch, each changed file with its lines added and removed, and the diff
  * under it, folded per file. A line or a file takes a comment; the comments wait as drafts and go to the agent's chat as one message. */
 const AGAINST = ['head', 'base'] as const;
+/** How often the diff is read again while the tab shows, so an agent's edits come in as it makes them. */
+const AGAIN_MS = 10_000;
 
 export function Changes({ agent }: { agent: string }) {
   const detail = useAgentDetail(agent).data;
@@ -23,13 +25,12 @@ export function Changes({ agent }: { agent: string }) {
   const row = useWorktrees({ owner: agent }).data?.worktrees.find((w) => w.path === path);
   // Why the branch shows no pull request, when it is the daemon's gh that cannot be used.
   const noPulls = useWorktrees({ owner: agent }).data?.prs_unavailable;
-  const worktreeChanged = row?.changed ?? [];
   // The branch the worktree merges into, as its row names it: main in most repos, master or another where the repo says so.
   const base = row?.base || 'main';
   const [against, setAgainst] = useTabState<'head' | 'base'>('against', 'base');
   // The files folded shut; the rest are open. A fold drops the paths no longer in the diff, so the list never outgrows it.
   const [shut, setShut] = useTabState<string[]>('shut', []);
-  const diff = useRead('worktree.diff', { path, against }, { enabled: path !== '' });
+  const diff = useRead('worktree.diff', { path, against }, { enabled: path !== '', refetchMs: AGAIN_MS });
   const drafts = useLineDrafts(agentPlace(agent));
   const box = useRef<HTMLDivElement>(null);
   // A file asked for from the branch card comes to the top of the view, opened.
@@ -41,14 +42,15 @@ export function Changes({ agent }: { agent: string }) {
     [setShut],
   );
   useFocused({ kind: 'diff', scope: agent, ready: !!diff.data, show });
-  const files = diff.data ? diffFiles(diff.data.diff, { truncated: diff.data.truncated }) : [];
+  const { files, counts } = diff.data
+    ? countedFiles(diff.data)
+    : { files: [], counts: new Map<string, { added: number; deleted: number }>() };
   // The diff served says what it was taken against: with no base to measure from it is the uncommitted work.
   const commenting = { drafts, view: diff.data?.against ?? against };
   // The worktree changes under the drafts: one whose line is not there as written any more is marked, and sent on its file.
   useMovedMarked(drafts, commenting.view, diff.data ? files : null);
   if (!detail) return <p className="p-4 text-sm text-muted">Loading…</p>;
   if (!detail.worktree) return <p className="p-4 text-sm text-muted">This agent has no worktree.</p>;
-  const counts = new Map(worktreeChanged.map((f) => [f.path, f]));
   return (
     // No top fade: the file index and the file headers stick there.
     <ScrollFade keep={`changes:${agent}`} fadeTop={false} className="min-h-0 flex-1">
@@ -58,7 +60,7 @@ export function Changes({ agent }: { agent: string }) {
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
           <GitBranch size={14} />
           <span className="text-fg">{detail.worktree.branch}</span>
-          <span>{`${worktreeChanged.length} ${worktreeChanged.length === 1 ? 'file' : 'files'} changed`}</span>
+          {diff.data && <span>{`${files.length} ${files.length === 1 ? 'file' : 'files'} changed`}</span>}
           {row?.pr && <PullChip pr={row.pr} />}
           <span className="flex-1" />
           <Segmented

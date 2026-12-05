@@ -154,17 +154,8 @@ func changed(path string) ([]any, int) {
 	}
 	counts := map[string][2]int64{}
 	if ok, stat := git(path, "diff", "--numstat", "-z", "--no-ext-diff", "HEAD"); ok {
-		parts := strings.Split(stat, "\x00")
-		for i := 0; i < len(parts); i++ {
-			head := parts[i]
-			a, rest, _ := strings.Cut(head, "\t")
-			d, name, _ := strings.Cut(rest, "\t")
-			if name == "" && i+2 < len(parts) && strings.Count(head, "\t") == 2 {
-				name, i = parts[i+2], i+2
-			}
-			if head != "" {
-				counts[name] = [2]int64{countOf(a), countOf(d)}
-			}
+		for _, f := range numstatZ(stat) {
+			counts[f.path] = [2]int64{f.added, f.deleted}
 		}
 	}
 	rows, total := []any{}, 0
@@ -301,19 +292,25 @@ func untrackedDiff(file string) []string {
 	return []string{"-c", plainPaths, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", os.DevNull, file}
 }
 
-// untrackedDiffs are the new-file diffs of the files git does not track and does not ignore, as the per-file diff shows one.
-func untrackedDiffs(root string) string {
+// untrackedDiffs are the new-file diffs of the files git does not track and does not ignore, as the per-file diff shows one, and each
+// one's counts; past the size cap a file is counted but no longer diffed.
+func untrackedDiffs(root string) (string, []fileCount) {
 	ok, list := git(root, "ls-files", "--others", "--exclude-standard", "-z")
 	if !ok {
-		return ""
+		return "", nil
 	}
 	var out strings.Builder
+	var counts []fileCount
 	for i, file := range strings.Split(list, "\x00") {
-		if file == "" || i >= maxChanged || out.Len() > maxDiffChars {
+		if file == "" || i >= maxChanged {
 			break
 		}
 		st, err := os.Lstat(filepath.Join(root, file))
 		if err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		counts = append(counts, untrackedCount(root, file))
+		if out.Len() > maxDiffChars {
 			continue
 		}
 		if left := maxDiffChars - out.Len(); st.Size() > int64(left) { // git would read all of it before the cap cuts in
@@ -323,7 +320,13 @@ func untrackedDiffs(root string) string {
 		_, d := git(root, untrackedDiff(file)...)
 		out.WriteString(d)
 	}
-	return out.String()
+	return out.String(), counts
+}
+
+// numstatOf is the counts of the files `git diff` with args shows, in its order.
+func numstatOf(root string, args ...string) []fileCount {
+	_, stat := git(root, append([]string{"-c", plainPaths, "diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv"}, args...)...)
+	return numstatZ(stat)
 }
 
 func (e *Env) reposList(_ *rpc.Conn, _ map[string]any) (any, error) {
@@ -437,20 +440,26 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	args = append(args, from)
+	pick := []string{from}
 	if hasFile {
 		args = append(args, "--", file)
+		pick = append(pick, "--", file)
 	}
 	_, out := git(root, args...)
+	files := numstatOf(root, pick...)
 	if hasFile && out == "" {
 		full := filepath.Join(root, file)
 		if st, err := os.Lstat(full); err == nil && st.Mode().IsRegular() {
 			if tracked, _ := git(root, "ls-files", "--error-unmatch", "--", file); !tracked {
 				_, out = git(root, untrackedDiff(file)...)
+				files = append(files, untrackedCount(root, file))
 			}
 		}
 	}
 	if !hasFile {
-		out += untrackedDiffs(root)
+		d, counts := untrackedDiffs(root)
+		out += d
+		files = append(files, counts...)
 	}
 	shown, truncated := out, false
 	if len(out) > maxDiffChars {
@@ -462,7 +471,8 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 	if hasFile {
 		fileOut = file
 	}
-	return map[string]any{"path": path, "file": fileOut, "diff": shown, "truncated": truncated, "against": against, "base_ref": baseRef}, nil
+	return map[string]any{"path": path, "file": fileOut, "diff": shown, "truncated": truncated, "against": against, "base_ref": baseRef,
+		"files": countRows(files)}, nil
 }
 
 // branchDiff is worktree.diff of a worktree deleted while its agent sleeps: nothing is uncommitted, so against head is empty, and
@@ -476,14 +486,15 @@ func (e *Env) branchDiff(path, root, agent, file string, hasFile bool, against s
 	if hasFile {
 		fileOut = file
 	}
-	out, baseRef := "", any(nil)
+	out, baseRef, files := "", any(nil), []fileCount(nil)
 	if against == "base" {
 		if ref, mb := baseMergeBase(repo, branch); mb != "" {
-			args := []string{"diff", "--no-ext-diff", "--no-textconv", "--no-color", mb, branch}
+			pick := []string{mb, branch}
 			if hasFile {
-				args = append(args, "--", file)
+				pick = append(pick, "--", file)
 			}
-			_, out = git(repo, args...)
+			_, out = git(repo, append([]string{"-c", plainPaths, "diff", "--no-ext-diff", "--no-textconv", "--no-color"}, pick...)...)
+			files = numstatOf(repo, pick...)
 			baseRef = ref
 		} else {
 			against = "head"
@@ -493,7 +504,8 @@ func (e *Env) branchDiff(path, root, agent, file string, hasFile bool, against s
 	if r := []rune(out); len(r) > maxDiffChars {
 		out, truncated = string(r[:maxDiffChars]), true
 	}
-	return map[string]any{"path": path, "file": fileOut, "diff": out, "truncated": truncated, "against": against, "base_ref": baseRef}, nil
+	return map[string]any{"path": path, "file": fileOut, "diff": out, "truncated": truncated, "against": against, "base_ref": baseRef,
+		"files": countRows(files)}, nil
 }
 
 // sleeper is the agent whose worktree root is, as the pool records it; "" for none.
