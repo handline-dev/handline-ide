@@ -661,6 +661,10 @@ func planLines(t obj) []string {
 		switch {
 		case r["ready"] == true:
 			line = fmt.Sprintf("Ready for the founder since %s (comment %d): Approve hands it to %s", stamp(r["at"]), num(r, "comment"), str(r, "land_by"))
+		case r["ok"] == true && r["auto"] == true:
+			line = "Approved without the founder (a fix to a screen): it goes to " + str(r, "land_by") + " to merge"
+		case r["ok"] == true && num(r, "ok_from") > 0:
+			line = fmt.Sprintf("Approved from the founder's comment %d: it goes to %s to merge", num(r, "ok_from"), str(r, "land_by"))
 		case r["ok"] == true:
 			line = "Approved by the founder: it goes to " + str(r, "land_by") + " to merge"
 		}

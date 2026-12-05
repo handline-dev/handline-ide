@@ -352,6 +352,22 @@ func TestTaskShowPrintsThePlanAndWhereItsAsksStand(t *testing.T) {
 	}
 }
 
+func TestTaskShowSaysWhoApprovedIt(t *testing.T) {
+	for _, c := range []struct {
+		review obj
+		want   string
+	}{
+		{obj{"ok": true, "auto": true, "land_by": "m"}, "Approved without the founder (a fix to a screen): it goes to m to merge"},
+		{obj{"ok": true, "ok_from": float64(12), "land_by": "m"}, "Approved from the founder's comment 12: it goes to m to merge"},
+		{obj{"ok": true, "land_by": "m", "redo": float64(1)}, "Approved by the founder: it goes to m to merge; sent back 1×"},
+	} {
+		got := strings.Join(planLines(obj{"review": c.review}), "\n")
+		if got != "\n"+c.want {
+			t.Errorf("%v: got %q, want %q", c.review, got, c.want)
+		}
+	}
+}
+
 func TestTaskShowOpensWithWhereItStandsNow(t *testing.T) {
 	comment := func(id float64, author string) obj { return obj{"id": id, "author": author, "text": "x"} }
 	open := obj{"id": float64(7), "title": "t", "to": "w", "acting": "human",
