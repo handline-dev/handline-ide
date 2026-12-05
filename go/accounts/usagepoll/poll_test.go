@@ -341,3 +341,59 @@ func TestStartReturnsAtOnceAndRunsOneReadAtATime(t *testing.T) {
 	<-h.in
 	r.p.Wait()
 }
+
+func withFable(r *usage.Reading, pct int, reset int64) *usage.Reading {
+	r.Models = []usage.ModelWindow{{Name: "Fable", ReadingWindow: usage.ReadingWindow{Minutes: 10080, Pct: pc(pct), Reset: reset}}}
+	return r
+}
+
+// The status file keeps each model's window, and an agent of that model meets it as its week when it is fuller; another model does not.
+func TestAModelsWindowIsTheWeekOfAnAgentOfThatModel(t *testing.T) {
+	r := newRig(t, "a")
+	r.m.give["a"] = withFable(reading("a", 35, 39, now+3600), 100, now+9000)
+	r.p.Tick(context.Background())
+	if st := r.p.Env.Read("a").ForModel("claude-fable-5-2"); st.LongTrusted() == nil || *st.LongTrusted() != 100 ||
+		st.Long.Reset != now+9000 || st.Long.Label() != "Fable 7d" {
+		t.Errorf("fable agent's week %+v", st.Long)
+	}
+	if st := r.p.Env.Read("a").ForModel("opus"); *st.LongTrusted() != 39 {
+		t.Errorf("opus agent's week %+v", st.Long)
+	}
+	// A reading that names no model windows leaves the last ones standing.
+	r.m.give["a"] = reading("a", 36, 40, now+3600)
+	if err := AskRead(r.db, "a", now); err != nil {
+		t.Fatal(err)
+	}
+	r.p.Tick(context.Background())
+	if st := r.p.Env.Read("a"); *st.Short.Pct != 36 || len(st.Models) != 1 || *st.Models[0].Pct != 100 {
+		t.Errorf("models after a reading with none %+v", st.Models)
+	}
+}
+
+// A refusal of a model is forgotten once the account's window for its family has rolled over since, and only then.
+func TestARefusalLiftsOnceTheModelsWindowRollsOver(t *testing.T) {
+	r := newRig(t, "a")
+	week := int64(10080 * 60)
+	if err := db.RefuseModel(r.db, "a", "fable", now-100); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name  string
+		pct   int
+		reset int64
+		kept  bool
+	}{
+		{"the window it was refused in", 100, now - 100 + week - 10, true},
+		{"a new window still full", 100, now - 50 + week, true},
+		{"a new window with room", 0, now - 50 + week, false},
+	} {
+		r.m.give["a"] = withFable(reading("a", 35, 39, now+3600), c.pct, c.reset)
+		if err := AskRead(r.db, "a", now); err != nil {
+			t.Fatal(err)
+		}
+		r.p.Tick(context.Background())
+		if refused, _ := db.RefusedBy(r.db, "fable"); refused["a"] != c.kept {
+			t.Errorf("%s: refused %v, want %v", c.name, refused["a"], c.kept)
+		}
+	}
+}

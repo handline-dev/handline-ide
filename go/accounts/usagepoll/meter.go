@@ -191,9 +191,7 @@ func parseUsage(acct string, resp map[string]any, at int64) (*usage.Reading, err
 	}{{"five_hour", FiveHourMinutes}, {"seven_day", SevenDayMinutes}} {
 		m, _ := limits[w.key].(map[string]any)
 		rw := usage.ReadingWindow{Minutes: w.minutes}
-		if v, ok := m["utilization"].(float64); ok && !math.IsNaN(v) {
-			p := int(math.Max(0, math.Min(100, math.Floor(v+0.5))))
-			rw.Pct = &p
+		if rw.Pct = pctOf(m["utilization"]); rw.Pct != nil {
 			any_ = true
 		}
 		reset, err := resetOf(m["resets_at"])
@@ -207,7 +205,39 @@ func parseUsage(acct string, resp map[string]any, at int64) (*usage.Reading, err
 		return nil, fmt.Errorf("the answer has no figure in either window")
 	}
 	r.Extra = extraOf(limits["extra_usage"])
+	r.Models = modelsOf(limits["model_scoped"])
 	return r, nil
+}
+
+// modelsOf reads rate_limits.model_scoped by allowlist: each model family's weekly window, its name, figure and reset. Absent is
+// nil (nothing known); an entry with no name or an unreadable reset is left out.
+func modelsOf(v any) []usage.ModelWindow {
+	list, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := []usage.ModelWindow{}
+	for _, e := range list {
+		m, _ := e.(map[string]any)
+		name, _ := m["display_name"].(string)
+		reset, err := resetOf(m["resets_at"])
+		if strings.TrimSpace(name) == "" || err != nil {
+			continue
+		}
+		out = append(out, usage.ModelWindow{Name: strings.TrimSpace(name),
+			ReadingWindow: usage.ReadingWindow{Minutes: SevenDayMinutes, Pct: pctOf(m["utilization"]), Reset: reset}})
+	}
+	return out
+}
+
+// pctOf is a utilization as a whole percent held to 0-100, nil when it is no number.
+func pctOf(v any) *int {
+	f, ok := v.(float64)
+	if !ok || math.IsNaN(f) {
+		return nil
+	}
+	p := int(math.Max(0, math.Min(100, math.Floor(f+0.5))))
+	return &p
 }
 
 // extraOf reads rate_limits.extra_usage by allowlist: on, the monthly cap, spent this billing month and the currency. Amounts come in

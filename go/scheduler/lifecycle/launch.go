@@ -56,6 +56,8 @@ type AccountStatus struct {
 // UsagePort is the accounts' usage status and load as launch reads them.
 type UsagePort interface {
 	Read(acct string) AccountStatus
+	// ReadAs is Read as it applies to agent: a weekly window the account keeps for agent's model family, when fuller, as its longest.
+	ReadAs(acct, agent string) AccountStatus
 	ShortBlock() int
 	LongBlock() int
 	// PickAccount is the best of the candidates for agent (bootstrap: a never-run account is a real place to go; live refresh: this is
@@ -431,19 +433,22 @@ type WakeWait struct {
 	Rule       *team.KeptRule
 }
 
-// wall is the window this account is walled behind, the shortest first: an account walled on both reports the shortest one's rollover,
-// and once that passes it is refused again on the longest still standing.
-func (l *Launcher) wall(acct string, assumed bool) *WakeWait {
-	w := l.wallOf(acct, assumed)
+// wall is the window this account is walled behind for agent, the shortest first: an account walled on both reports the shortest one's
+// rollover, and once that passes it is refused again on the longest still standing.
+func (l *Launcher) wall(acct, agent string, assumed bool) *WakeWait {
+	w := l.wallOf(acct, agent, assumed)
 	if w != nil {
 		w.Label = l.Ports.Usage.Label(acct)
 	}
 	return w
 }
 
+// measured is assumed false: a wall read from the usage as measured, with no turn assumed on top.
+const measured = false
+
 // wallOf is wall with no name looked up, for a caller that keeps only one of many.
-func (l *Launcher) wallOf(acct string, assumed bool) *WakeWait {
-	st := l.Ports.Usage.Read(acct)
+func (l *Launcher) wallOf(acct, agent string, assumed bool) *WakeWait {
+	st := l.Ports.Usage.ReadAs(acct, agent)
 	if st.ShortTrusted != nil && *st.ShortTrusted >= l.Ports.Usage.ShortBlock() {
 		return &WakeWait{Account: acct, Pct: *st.ShortTrusted, Reset: st.ShortReset, Assumed: assumed, Window: st.ShortLabel}
 	}
@@ -639,7 +644,7 @@ func (l *Launcher) freesFirst(m machine, agent string) *WakeWait {
 		if l.Ports.Usage.NotFor(a, vendor) {
 			continue
 		}
-		w := l.wallOf(a, false)
+		w := l.wallOf(a, agent, measured)
 		if w == nil {
 			w = l.pausedOf(a, false)
 		}
@@ -715,7 +720,7 @@ func (l *Launcher) WakeWait(q db.Q, agent string, row *db.AgentState) *WakeWait 
 		if !ok {
 			return nil
 		}
-		if w := l.wall(acct, source == "assumed"); w != nil {
+		if w := l.wall(acct, agent, source == "assumed"); w != nil {
 			return w
 		}
 		return l.paused(acct, source == "assumed")

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -263,23 +264,50 @@ func (p *Poller) pollAccount(ctx context.Context, acct string, now int64) bool {
 	p.succeeded(acct, now)
 	usage.Record(p.Home, *r)
 	p.logf("  usage: %s: %s - %s", acct, why, Describe(r))
+	p.liftRefusals(acct, r)
 	return true
 }
 
-// Describe is the reading as one line for a log: each window by length, shortest first.
+// liftRefusals forgets that acct refused a model once the account's own weekly window for that model's family has rolled over since:
+// the refusal was that window used up, and a new window has room.
+func (p *Poller) liftRefusals(acct string, r *usage.Reading) {
+	if len(r.Models) == 0 {
+		return
+	}
+	refused, err := db.RefusalsOn(p.DB, acct)
+	if err != nil {
+		return
+	}
+	for model, at := range refused {
+		for _, w := range r.Models {
+			began := w.Reset - int64(w.Minutes)*60
+			if !strings.EqualFold(w.Name, usage.Family(model)) || w.Reset == 0 || began <= at || w.Pct == nil ||
+				*w.Pct >= usage.LongBlock {
+				continue
+			}
+			if db.ClearRefusals(p.DB, acct, model) == nil {
+				p.logf("  usage: %s: its %s window rolled over - it may run %s again", acct, w.Name, model)
+			}
+		}
+	}
+}
+
+// Describe is the reading as one line for a log: each window by length, shortest first, then each model's own.
 func Describe(r *usage.Reading) string {
 	ws := append([]usage.ReadingWindow(nil), r.Windows...)
 	sort.SliceStable(ws, func(i, j int) bool { return ws[i].Minutes < ws[j].Minutes })
-	s := ""
-	for i, w := range ws {
-		if i > 0 {
-			s += " "
+	var parts []string
+	figure := func(label string, pct *int) string {
+		if pct == nil {
+			return label + " ?"
 		}
-		if w.Pct == nil {
-			s += fmt.Sprintf("%s ?", usage.WindowLabel(w.Minutes))
-		} else {
-			s += fmt.Sprintf("%s %d%%", usage.WindowLabel(w.Minutes), *w.Pct)
-		}
+		return fmt.Sprintf("%s %d%%", label, *pct)
 	}
-	return s
+	for _, w := range ws {
+		parts = append(parts, figure(usage.WindowLabel(w.Minutes), w.Pct))
+	}
+	for _, m := range r.Models {
+		parts = append(parts, figure(m.Name+" "+usage.WindowLabel(m.Minutes), m.Pct))
+	}
+	return strings.Join(parts, " ")
 }

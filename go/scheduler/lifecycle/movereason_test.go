@@ -99,10 +99,10 @@ func TestAWaitNamesItsAccount(t *testing.T) {
 	pct := 99
 	l := &Launcher{Ports: LaunchPorts{Usage: fakeUsage{names: map[string]string{"gamma": "Work"}, by: map[string]AccountStatus{
 		"gamma": {ShortTrusted: &pct, ShortLabel: "5h"}, "delta": {ShortTrusted: &pct, ShortLabel: "5h"}, "held": {Paused: true}}}}}
-	if w := l.wall("gamma", false); w == nil || w.Account != "gamma" || w.Name() != "Work" {
+	if w := l.wall("gamma", "", measured); w == nil || w.Account != "gamma" || w.Name() != "Work" {
 		t.Errorf("named wall: %+v", w)
 	}
-	if w := l.wall("delta", false); w == nil || w.Name() != "delta" {
+	if w := l.wall("delta", "", measured); w == nil || w.Name() != "delta" {
 		t.Errorf("wall with no name: %+v", w)
 	}
 	if w := l.paused("held", false); w == nil || w.Name() != "held" {

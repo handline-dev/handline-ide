@@ -66,7 +66,7 @@ func newMoveRigOn(m *Manager, l *moveLaunch) *moveRig {
 	rig := &moveRig{m: m, l: l}
 	rig.v = &Mover{M: m, E: MoveEnv{
 		Reading:         func(db.Q, string) (string, string, bool) { return "acct", "recorded", true },
-		Windows:         func(string) Windows { return Windows{} },
+		Windows:         func(string, string) Windows { return Windows{} },
 		ColdStartPct:    func(db.Q) *float64 { return nil },
 		AtLimit:         func(db.Q, string) (int64, bool) { return 0, false },
 		NoteHold:        func(db.Q, string, string, int64) bool { return false },
@@ -137,11 +137,11 @@ func TestAWakeWaitsOnItsWallOnlyForAResetWithinThePromptCachesLife(t *testing.T)
 	}
 	g := rig()
 	// Nothing is queued for it: only the wake asks for it. 50m is past the 39m default and within the measured T.
-	g.v.E.Windows = func(string) Windows { return at(g, 50*60) }
+	g.v.E.Windows = func(string, string) Windows { return at(g, 50*60) }
 	if dest, why, _ := g.v.MovePlan("a", "usage", true); dest != "" || !strings.HasSuffix(why, "cheaper to wait") {
 		t.Fatalf("a reset within the cache's life is waited for: %q %q", dest, why)
 	}
-	g.v.E.Windows = func(string) Windows { return at(g, 90*60) }
+	g.v.E.Windows = func(string, string) Windows { return at(g, 90*60) }
 	if dest, why, _ := g.v.MovePlan("a", "usage", true); dest != "beta" {
 		t.Fatalf("past it, the wake moves at once, though the cold start costs more: %q %q", dest, why)
 	}
@@ -152,7 +152,7 @@ func TestAWakeWaitsOnItsWallOnlyForAResetWithinThePromptCachesLife(t *testing.T)
 	for _, end := range []string{"Stop", "StopFailure"} {
 		g := rig()
 		db.AddEventAt(g.m.Q, g.m.now()-20*60, "a", end)
-		g.v.E.Windows = func(string) Windows { return at(g, 50*60) }
+		g.v.E.Windows = func(string, string) Windows { return at(g, 50*60) }
 		if dest, why, _ := g.v.MovePlan("a", "usage", true); dest != "beta" {
 			t.Fatalf("after a %s, a session whose cache is cold by the reset waited: %q %q", end, dest, why)
 		}
@@ -162,7 +162,7 @@ func TestAWakeWaitsOnItsWallOnlyForAResetWithinThePromptCachesLife(t *testing.T)
 func TestAMoveLeavesOutTheAccountItIsAtAndTheOneItJustLeftUntilItResets(t *testing.T) {
 	g := newTermMoveRig(t)
 	db.AddEvent(g.m.Q, "a", "moved_account", db.KV{K: "from", V: "gamma"}, db.KV{K: "to", V: "acct"})
-	g.v.E.Windows = func(acct string) Windows {
+	g.v.E.Windows = func(acct, _ string) Windows {
 		if acct == "gamma" {
 			return Windows{ShortReset: g.m.now() + 600}
 		}
@@ -178,7 +178,7 @@ func TestAMoveLeavesOutTheAccountItIsAtAndTheOneItJustLeftUntilItResets(t *testi
 		t.Fatalf("the account it just left was a candidate: %v", g.l.excluded)
 	}
 	// once that account has reset it is a place to go again
-	g.v.E.Windows = func(string) Windows { return Windows{} }
+	g.v.E.Windows = func(string, string) Windows { return Windows{} }
 	g.v.MovePlan("a", "usage", false)
 	if _, left := g.l.excluded["gamma"]; left {
 		t.Fatalf("still excluded after its reset: %v", g.l.excluded)
