@@ -21,6 +21,22 @@ import (
 	"github.com/handline/handline/go/scheduler/pause"
 )
 
+// A start no machine that is On can take is a wait: it counts toward no stall.
+func TestStartForWorkHeldByNoMachineOnIsNoFailedStart(t *testing.T) {
+	m, _, _ := newManager(t)
+	m.Spawn.(*fakeSpawn).said = pause.NowhereOn + ": this machine is set to Off."
+	m.Agents = fakeAgents{repo: "/repo"}
+	_, _ = db.AddPending(m.Q, "a", "x", 1)
+	for range states.MaxFailedAttempts + 1 {
+		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+pause.NowhereOn) {
+			t.Fatalf("%q %v", said, err)
+		}
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); row != nil && (row.WakeFailures != 0 || row.State == states.Stalled) {
+		t.Fatalf("%+v", row)
+	}
+}
+
 func TestStartForWorkNeedsARepoARoomAndCountsFailuresUntilItStalls(t *testing.T) {
 	m, _, _ := newManager(t)
 	sp := m.Spawn.(*fakeSpawn)
@@ -1125,6 +1141,24 @@ func TestAFreshWakeGoesAtOnce(t *testing.T) {
 	}
 }
 
+// A wake no machine that is On can take lets its account slot go (wake_dropped answers a waiting start) and counts no failure.
+func TestAWakeHeldByNoMachineOnDropsItsSlot(t *testing.T) {
+	m, d, _ := newManager(t)
+	d.waitingMsg, d.tookPrompt = "hi", true
+	m.Spawn.(*fakeSpawn).said = pause.NowhereOn + ": this machine is set to Off."
+	_ = db.SetTerminal(m.Q, "a", "", "/wt")
+	_ = db.SetClosed(m.Q, "a", "sess-1")
+	if ok, said, _ := m.WakeAgentLocked("a", WakeOpts{Force: true}); ok || !strings.Contains(said, pause.NowhereOn) {
+		t.Fatalf("%v %q", ok, said)
+	}
+	var dropped, failed int
+	_ = m.Q.QueryRow("SELECT COUNT(*) FILTER (WHERE kind = 'wake_dropped'), COUNT(*) FILTER (WHERE kind = 'wake_failed') FROM events WHERE agent = 'a'").
+		Scan(&dropped, &failed)
+	if row, _ := db.GetAgentState(m.Q, "a"); dropped != 1 || failed != 0 || row.WakeFailures != 0 {
+		t.Fatalf("dropped %d, failed %d, %+v", dropped, failed, row)
+	}
+}
+
 // Nothing waiting for it: a full session is not woken to start fresh.
 func TestAClosedFullSessionIsNotWokenForNothing(t *testing.T) {
 	m, d, tm := newManager(t)
@@ -1174,6 +1208,18 @@ func TestThePauseHoldsAnAgentsMessageButNotAPersonsAndRecordsNoLoadPass(t *testi
 	m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'load_limit_passed'").Scan(&n)
 	if n != 0 {
 		t.Fatal("a pause recorded a load pass")
+	}
+}
+
+// With no machine On that could run it, even the founder's message does not start the agent.
+func TestNoMachineOnHoldsEvenAPersonsMessage(t *testing.T) {
+	m, d, _ := newManager(t)
+	m.LoadHeld = func(string) string { return pause.NoDeviceOn }
+	m.Agents = fakeAgents{repo: "/repo"}
+	sp := m.Spawn.(*fakeSpawn)
+	d.head = &db.Request{ID: 8, TS: m.now(), Requester: actor.OwnerKey, Target: "harbor"}
+	if said, _ := m.StartForWork("harbor"); !strings.Contains(said, "every device is Off") || len(sp.spawned)+len(sp.startedIn) != 0 {
+		t.Fatalf("the founder's message started an agent with every machine Off: %q", said)
 	}
 }
 

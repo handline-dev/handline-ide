@@ -9,16 +9,16 @@ import (
 	"github.com/handline/handline/go/kit/version"
 )
 
-func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenTheMachinesOnRunOrPause(t *testing.T) {
+func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnOrOff(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	id, err := db.NodeID(e.Home, e.DB)
 	if err != nil {
 		t.Fatal(err)
 	}
-	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, lending) VALUES('aaaa', 1, 'box', 50, 'pause')") // sorts first by id, joined first
-	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, lending, door, door_fp) VALUES('bbbb', 1, 'run', 60, 'run', '10.0.0.2:7777', 'ab')")
-	run(t, e, "INSERT INTO nodes(id, person, name, joined_at) VALUES('cccc', 1, 'off', 40)")
+	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working) VALUES('aaaa', 1, 'box', 50, 0)") // sorts first by id, joined first
+	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working, door, door_fp) VALUES('bbbb', 1, 'run', 60, 1, '10.0.0.2:7777', 'ab')")
+	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working) VALUES('cccc', 1, 'off', 70, 0)")
 	if err := db.KeepOwnNode(e.DB, id, "mac", 100); err != nil {
 		t.Fatal(err)
 	}
@@ -29,10 +29,11 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenTheMachinesOnRu
 	b, _ := json.Marshal(v)
 	none := `"device":null,"memory_max_gb":null,"load":null,"battery":null,"set_aside":null,"version":null,"app":null`
 	self := `"device":null,"memory_max_gb":null,"load":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null`
-	want := `{"cluster":{"machines":3,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
-		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"lending":"run","door":null,` + self + `},` +
-		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"lending":"pause","door":null,` + none + `},` +
-		`{"id":"bbbb","person":"p1","name":"run","joined_at":"1970-01-01T00:01:00Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"lending":"run","door":{"addr":"10.0.0.2:7777","fp":"ab"},` + none + `}]}`
+	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
+		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
+		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none + `},` +
+		`{"id":"bbbb","person":"p1","name":"run","joined_at":"1970-01-01T00:01:00Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":true,"blockers":[],"door":{"addr":"10.0.0.2:7777","fp":"ab"},` + none + `},` +
+		`{"id":"cccc","person":"p1","name":"off","joined_at":"1970-01-01T00:01:10Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none + `}]}`
 	if !sameJSON(string(b), want) {
 		t.Fatalf("%s", b)
 	}
@@ -47,7 +48,7 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenTheMachinesOnRu
 			Version *string `json:"version"`
 		} `json:"nodes"`
 	}
-	if json.Unmarshal(b, &got) != nil || len(got.Nodes) != 3 || got.Nodes[1].Version != nil || got.Nodes[2].Version == nil || *got.Nodes[2].Version != "older1" {
+	if json.Unmarshal(b, &got) != nil || len(got.Nodes) != 4 || got.Nodes[1].Version != nil || got.Nodes[2].Version == nil || *got.Nodes[2].Version != "older1" {
 		t.Fatalf("a runner's version is its heartbeat's: %s", b)
 	}
 	e.NodeApp = func(node string) any {
@@ -60,5 +61,29 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenTheMachinesOnRu
 	b, _ = json.Marshal(v)
 	if !strings.Contains(string(b), `"app":{"ready":"0.1.17","version":"0.1.16"}`) {
 		t.Fatalf("a runner's Mac app is its heartbeat's: %s", b)
+	}
+}
+
+// node.status puts each machine's blockers on its row, given the names of the workspaces whose clone failed there.
+func TestNodeStatusGivesEachMachineItsBlockers(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(4, 'shop', '/shop', 1)")
+	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working) VALUES('bbbb', 1, 'box', 60, 0)")
+	e.NodeProjects = func(string) []any {
+		return []any{map[string]any{"workspace": "w4", "state": "failed"}, map[string]any{"workspace": "w5", "state": "cloned"}}
+	}
+	var failed []string
+	e.NodeBlockers = func(node string, _, f []string) any {
+		failed = f
+		return []map[string]string{{"kind": "project", "text": node}}
+	}
+	v, err := e.nodeStatus(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(v)
+	if !strings.Contains(string(b), `"blockers":[{"kind":"project","text":"bbbb"}]`) || len(failed) != 1 || failed[0] != "shop" {
+		t.Fatalf("failed %v: %s", failed, b)
 	}
 }

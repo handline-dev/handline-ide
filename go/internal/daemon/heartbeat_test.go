@@ -208,15 +208,19 @@ func TestARunnerOnAnotherVersionTakesNoWork(t *testing.T) {
 	}
 }
 
-// With the battery switch on, a runner that goes on battery is set to Off and back to Run once plugged in; one its person set to
-// Off stays Off when plugged in.
+// With the battery switch on, a runner that goes on battery is switched Off and back On once plugged in; one its person switched since
+// stays as they set it when plugged in.
 func TestTheBatterySwitchTurnsARunnerOffOnBatteryAndBackOnPower(t *testing.T) {
 	var battery atomic.Bool
 	master, node, _, _, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.Battery = battery.Load })
-	lending := func() string {
-		var l string
-		master.db.QueryRow("SELECT lending FROM nodes WHERE id = ?", node).Scan(&l)
-		return l
+	var told atomic.Int32
+	master.nodes.BatterySwitched = func(bool) { told.Add(1) }
+	on := func() bool {
+		var on bool
+		if err := master.db.QueryRow("SELECT working FROM nodes WHERE id = ?", node).Scan(&on); err != nil {
+			t.Fatal(err)
+		}
+		return on
 	}
 	beat := func() {
 		t.Helper()
@@ -226,29 +230,34 @@ func TestTheBatterySwitchTurnsARunnerOffOnBatteryAndBackOnPower(t *testing.T) {
 	}
 	battery.Store(true)
 	beat()
-	if lending() != "run" {
-		t.Fatalf("the switch is off by default, yet unplugged it is %s", lending())
+	if !on() {
+		t.Fatal("the switch is off by default, yet unplugged it is Off")
 	}
 	battery.Store(false)
 	beat()
 	os.WriteFile(filepath.Join(master.cfg.Home, "config.yaml"), []byte(nodes.BatteryKey+": true\n"), 0o644)
 	battery.Store(true)
 	beat()
-	if lending() != "off" {
-		t.Fatalf("unplugged with the switch on, it is %s", lending())
+	if on() {
+		t.Fatal("unplugged with the switch on, it is On")
 	}
 	battery.Store(false)
 	beat()
-	if lending() != "run" {
-		t.Fatalf("plugged in again, it is %s", lending())
+	if !on() {
+		t.Fatal("plugged in again, it is Off")
+	}
+	if told.Load() != 2 {
+		t.Fatalf("the daemon was told %d switches, not Off and On", told.Load())
 	}
 	battery.Store(true)
 	beat()
-	master.db.Exec("UPDATE nodes SET lending = 'pause' WHERE id = ?", node) // its person's own choice since
+	if err := master.nodes.PersonSwitched(node); err != nil { // its person's own choice since: Off
+		t.Fatal(err)
+	}
 	battery.Store(false)
 	beat()
-	if lending() != "pause" {
-		t.Fatalf("plugged in, its person's Pause became %s", lending())
+	if on() {
+		t.Fatal("plugged in, its person's Off became On")
 	}
 }
 

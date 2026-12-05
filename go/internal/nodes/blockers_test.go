@@ -1,0 +1,33 @@
+package nodes
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/internal/runner"
+)
+
+// A runner's blockers come from its newest heartbeat: no login, a failed clone, a missing agent CLI, another version. None before its
+// first heartbeat, nor for the master's own machine.
+func TestBlockersSayWhatStopsAMachineTakingWork(t *testing.T) {
+	r := registry(t)
+	r.Self = "m0"
+	if got := r.Blockers("n1", []string{"claude"}, nil); len(got) != 0 {
+		t.Fatalf("not heard yet: %v", got)
+	}
+	r.Hear("n1", runner.Beat{Version: "v0"}, time.Now())
+	want := []Blocker{{BlockLogin, "No Claude login"}, {BlockProject, "shop not cloned"}, {BlockCLI, "codex not installed"},
+		{BlockVersion, "Other version"}}
+	if got := r.Blockers("n1", []string{"codex"}, []string{"shop"}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v", got)
+	}
+	r.Hear("n1", runner.Beat{Version: "v1", Has: runner.Has{CLIs: []string{"codex"}},
+		Accounts: []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}}, time.Now())
+	if got := r.Blockers("n1", []string{"codex"}, nil); len(got) != 0 {
+		t.Fatalf("logged in, on the master's version, with codex: %v", got)
+	}
+	if got := r.Blockers("m0", []string{"codex"}, []string{"shop"}); len(got) != 0 {
+		t.Fatalf("the master's own: %v", got)
+	}
+}

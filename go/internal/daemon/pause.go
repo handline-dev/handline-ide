@@ -27,6 +27,13 @@ func (d *Daemon) pauseChanged(lifted bool) {
 	d.armPause()
 }
 
+// personSwitched is told a person switched node On or Off: the battery switch no longer puts it back On.
+func (d *Daemon) personSwitched(node string) {
+	if err := d.nodes.PersonSwitched(node); err != nil {
+		d.nodes.Log("nodes: %s: %v", node, err)
+	}
+}
+
 // pauseLifted has the agents the pause may have held start or take their work now, not at the next tick: those whose views say it held
 // them, and those with work not yet told (held since the last view was stored).
 func (d *Daemon) pauseLifted() {

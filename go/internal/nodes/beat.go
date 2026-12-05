@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -22,7 +23,7 @@ const (
 	OfflineAfter = 60 * time.Second
 	ReclaimKey   = "node_reclaim_s"
 	ReclaimS     = 30 * 60
-	// BatteryKey is the battery switch: a Mac whose heartbeat says it went on battery is set to Off, and back to Run when it is
+	// BatteryKey is the battery switch: a Mac whose heartbeat says it went on battery is switched Off, and back On when it is
 	// plugged in again. Off by default.
 	BatteryKey = "node_battery_switch"
 )
@@ -166,17 +167,36 @@ func (r *Registry) Online(node string) bool {
 	return ok && r.Now().Sub(at) <= OfflineAfter
 }
 
-// Takes is "" when a new session may open on node now, else why not: it is offline, on another Handline version than the master, or
-// its person set it to Pause or Off.
+// SetOff is why a machine set to Off takes no new session.
+const SetOff = "it is set to Off"
+
+// IsOn is whether node's switch is On. The master's own machine with no row yet is On.
+func (r *Registry) IsOn(node string) (bool, error) {
+	var on bool
+	err := r.DB.QueryRowContext(context.Background(), "SELECT working FROM nodes WHERE id = ?", node).Scan(&on)
+	if errors.Is(err, sql.ErrNoRows) && node == r.Self {
+		return true, nil
+	}
+	return on, err
+}
+
+// Takes is "" when a new session may open on node now, else why not: its person set it to Off, or it is offline or on another Handline
+// version than the master.
 func (r *Registry) Takes(node string) string {
+	on, err := r.IsOn(node)
+	if err != nil && node == r.Self { // a failed read holds nothing
+		return ""
+	}
+	if err != nil {
+		return "it is not a machine of this master"
+	}
 	if node == r.Self {
+		if !on {
+			return SetOff
+		}
 		return ""
 	}
 	b, _, _ := r.Heard(node)
-	var lending string
-	if err := r.DB.QueryRow("SELECT lending FROM nodes WHERE id = ?", node).Scan(&lending); err != nil {
-		return "it is not a machine of this master"
-	}
 	switch {
 	case !r.Online(node):
 		return "it is offline"
@@ -188,8 +208,8 @@ func (r *Registry) Takes(node string) string {
 		return fmt.Sprintf("it runs Handline %s, not the master's %s: it is starting again on the master's build", short(b.Version), short(r.Version))
 	case r.Version != "" && b.Version != r.Version:
 		return fmt.Sprintf("it runs Handline %s, not the master's %s: update to take work", short(b.Version), short(r.Version))
-	case lending != "run":
-		return "it is set to " + lending
+	case !on:
+		return SetOff
 	}
 	return ""
 }
@@ -470,22 +490,25 @@ func (r *Registry) accountHere(node, account string) (board string, named bool) 
 	return "", false
 }
 
-// battery is the battery switch, when it is on: node gone on battery is set to Off from Run, and back to Run once plugged in, unless its
-// person set it otherwise meanwhile. That the switch set it is kept on the board (the battery_off:<node> cursor), so a restart keeps it.
+// batteryMark, with a node id after it, is the cursor kept while the battery switch has that machine Off.
+const batteryMark = "battery_off:"
+
+// battery is the battery switch, when it is on: node gone on battery is switched Off from On, and back On once plugged in, unless its
+// person switched it meanwhile. That the switch set it is kept on the board (the battery_off:<node> cursor), so a restart keeps it.
 func (r *Registry) battery(node string, on bool) error {
 	if r.BatterySwitch == nil || !r.BatterySwitch() {
 		return nil
 	}
-	mark := "battery_off:" + node
-	from, to := "run", "off"
+	mark := batteryMark + node
+	from, to := 1, 0
 	if !on {
 		switched, err := db.Cursor(r.DB, mark)
 		if err != nil || switched == 0 {
 			return err
 		}
-		from, to = "off", "run"
+		from, to = 0, 1
 	}
-	res, err := r.DB.Exec("UPDATE nodes SET lending = ? WHERE id = ? AND lending = ? AND device IS NOT NULL", to, node, from)
+	res, err := r.DB.ExecContext(context.Background(), "UPDATE nodes SET working = ? WHERE id = ? AND working = ? AND device IS NOT NULL", to, node, from)
 	if err != nil {
 		return err
 	}
@@ -497,44 +520,76 @@ func (r *Registry) battery(node string, on bool) error {
 		err = db.ClearCursor(r.DB, mark)
 	}
 	if n > 0 {
-		r.log("nodes: %s: on %s, so set to %s", node, map[bool]string{true: "battery", false: "power"}[on], to)
+		r.log("nodes: %s: on %s, so switched %s", node, map[bool]string{true: "battery", false: "power"}[on], map[int]string{0: "Off", 1: "On"}[to])
+		if r.BatterySwitched != nil {
+			r.BatterySwitched(to == 1)
+		}
 	}
 	return err
 }
 
-// OffMachine is the name of the machine agent's session runs on when its person set it to Off, "" when it runs on none such.
+// PersonSwitched is told that node's person switched it: the battery switch no longer puts it back On when plugged in.
+func (r *Registry) PersonSwitched(node string) error { return db.ClearCursor(r.DB, batteryMark+node) }
+
+// OffMachine is the name of the machine agent's open session runs on (this one when no runner holds it) when its person switched it Off
+// and a machine that is On can take its next session (placement says so), so the session can go on there; "" otherwise.
 func (r *Registry) OffMachine(agent string) string {
-	rs, err := r.DB.Query("SELECT s.agent, n.name FROM node_sessions s JOIN nodes n ON n.id = s.node WHERE n.lending = 'off'")
+	var off int
+	if r.DB.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM nodes WHERE working = 0").Scan(&off) != nil || off == 0 {
+		return "" // the common case, read once: every machine On
+	}
+	node, err := r.runsOn(agent)
 	if err != nil {
 		return ""
 	}
+	if on, err := r.IsOn(node); err != nil || on {
+		return ""
+	}
+	var name string
+	var others int
+	if r.DB.QueryRowContext(context.Background(), "SELECT (SELECT name FROM nodes WHERE id = ?), (SELECT COUNT(*) FROM nodes WHERE working = 1 AND id != ?)",
+		node, node).Scan(&name, &others) != nil || others == 0 {
+		return ""
+	}
+	if r.Placer != nil && !r.Placer.CanStart(agent) {
+		return ""
+	}
+	return name
+}
+
+// runsOn is the machine agent's session runs on: the runner whose node_sessions row names it (by name or key), else this one.
+func (r *Registry) runsOn(agent string) (string, error) {
+	rs, err := r.DB.QueryContext(context.Background(), "SELECT agent, node FROM node_sessions")
+	if err != nil {
+		return "", err
+	}
 	defer rs.Close()
 	for rs.Next() {
-		var a, name string
-		if rs.Scan(&a, &name) == nil && (a == agent || r.local != nil && r.local().AgentCaller(a).Key == agent) {
-			return name
+		var a, node string
+		if rs.Scan(&a, &node) == nil && (a == agent || r.local != nil && r.local().AgentCaller(a).Key == agent) {
+			return node, nil
 		}
 	}
-	return ""
+	return r.Self, rs.Err()
 }
 
 // LeaveAfter is how long a closed agent's runner may be away (no link) before a wake starts the agent elsewhere: a master that just
 // started, a runner asleep a moment or one taking the master's new build comes back with the agent's conversation.
 const LeaveAfter = 2 * time.Minute
 
-// LeaveFor is why a wake should start a closed agent elsewhere than node now, "" when not (yet), and for this machine. Its person set
-// it to Pause or Off, or none of the agent's accounts can start there, at once; a runner with no link, only once it has been away past
+// LeaveFor is why a wake should start a closed agent elsewhere than node now, "" when not (yet), and for this machine. Its person switched
+// it Off, or none of the agent's accounts can start there, at once; a runner with no link, only once it has been away past
 // LeaveAfter. Wait is whether node cannot start it now though it is not left yet.
 func (r *Registry) LeaveFor(agent, node string) (why string, wait bool) {
 	if node == "" || node == r.Self {
 		return "", false
 	}
-	var lending string
-	if err := r.DB.QueryRow("SELECT lending FROM nodes WHERE id = ?", node).Scan(&lending); err != nil {
+	on, err := r.IsOn(node)
+	if err != nil {
 		return "it is not a machine of this master", false
 	}
-	if lending != "run" {
-		return "it is set to " + lending, false
+	if !on {
+		return SetOff, false
 	}
 	if !r.IsLinked(node) {
 		_, at, ok := r.Heard(node)

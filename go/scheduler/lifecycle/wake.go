@@ -15,6 +15,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/scheduler/pause"
 )
 
 var shellSafe = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
@@ -255,6 +256,10 @@ func (m *Manager) StartForWork(agent string) (said string, err error) {
 	// A start that could not be tried (git cannot run, no descriptors) is no failed start of the agent's own: it is not counted.
 	check(err)
 	first := strings.SplitN(said, "\n", 2)[0]
+	if !ok && pause.HoldsAll(said) {
+		m.Log("  %s: %s", agent, first)
+		return fmt.Sprintf("%s: waits - %s", addr.Ref(agent), first), nil
+	}
 	if ok {
 		check(db.ResetCounter(m.Q, agent, "wake_failures"))
 		check(db.ResetCounter(m.Q, agent, "failed_attempts"))
@@ -986,6 +991,10 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 				continue
 			}
 		}
+	}
+	if !ok && pause.HoldsAll(why) { // no machine that is On can take it: it waits, and no failure is counted
+		m.wakeDropped(agent, why)
+		return false, why
 	}
 	if !ok {
 		return false, m.wakeFailed(agent, session, why, took, foreign)

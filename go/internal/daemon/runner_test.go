@@ -152,11 +152,11 @@ func TestALaunchForAnAgentOnARunnerOpensItsTerminalThere(t *testing.T) {
 	master, node, home, _ := masterAndRunner(t)
 	t.Cleanup(func() { exec.Command("tmux", "-L", paths.TmuxSocket(master.cfg.Home), "kill-server").Run() })
 	tm := term.New(&term.Machines{Local: agenthost.Tmux(master.cfg.Home), Remote: master.nodes.Terminals(),
-		Where: func(agent string) string {
+		Where: func(agent string) (string, string) {
 			if agent == "bob" {
-				return node
+				return node, ""
 			}
-			return ""
+			return "", ""
 		}}, claudecode.ScreenFor)
 	spawns := &lifecycle.Spawns{Q: master.db, Host: spawnHost{tm}, Delivery: noSession{}}
 	ok, said, err := spawns.StartIn("bob", home, "echo launched-$((40+2))")
@@ -420,7 +420,7 @@ func joinRunner(t *testing.T, master *Daemon) (home, node string, m joined.Maste
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { joined.Forget(home) })
-	if _, err := master.db.Exec("UPDATE nodes SET lending = 'run' WHERE id = ?", node); err != nil { // lent: it takes sessions
+	if _, err := master.db.Exec("UPDATE nodes SET working = 1 WHERE id = ?", node); err != nil { // lent: it takes sessions
 		t.Fatal(err)
 	}
 	return home, node, m

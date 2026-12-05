@@ -147,7 +147,7 @@ func TestThePauseHoldsEveryStartPastAPassAndStartsNoCeilingClock(t *testing.T) {
 	now := time.Unix(1000, 0)
 	paused := "Waiting: new work is paused."
 	g := &Gate{Limits: func() Limits { return Limits{} }, Active: func() int { return 0 }, Now: func() time.Time { return now },
-		Paused: func() string { return paused }}
+		Paused: func(string) string { return paused }}
 	g.Pass("bob")
 	if got := g.Held("bob"); got != paused {
 		t.Fatalf("a pass or an idle machine let it past the pause: %q", got)
@@ -173,7 +173,7 @@ func TestAPauseLongerThanTheCeilingDoesNotLetLoadHeldWorkGoAfterIt(t *testing.T)
 	now := time.Unix(1000, 0)
 	paused := ""
 	g := &Gate{Limits: func() Limits { return Limits{Agents: 1} }, Active: func() int { return 1 }, Now: func() time.Time { return now },
-		Paused: func() string { return paused }}
+		Paused: func(string) string { return paused }}
 	passed := false
 	onCeiling := func(string) { passed = true }
 	if g.ForWork("bob", onCeiling) == "" {

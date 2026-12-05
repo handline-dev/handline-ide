@@ -44,11 +44,8 @@ type Device struct {
 	Person   string // the person's key it belongs to: whose pairing code it redeemed; "" for the owner's
 	Role     string // that person's role, owner or member; "" read as owner
 	Node     string // a mac's or a server's node id, the machine it lends; "" for a phone or a browser
-	Lending  string // the node's run, pause or off; "" with no node
+	On       bool   // its machine's switch: On takes new work, Off starts nothing new there; false with no node
 }
-
-// Lendings are the states a lent machine is in: run starts new work there, pause lets what runs finish, off is not lent.
-var Lendings = map[string]bool{"run": true, "pause": true, "off": true}
 
 // ErrNoPerson is a redeem of a code made for a person who has been removed since.
 var ErrNoPerson = errors.New("the person this code was made for has been removed")
@@ -124,8 +121,11 @@ type Manager struct {
 	DoorFor func(host string) (d Door, ok bool)
 	// Changed, when set, is told that the hosts in demand may have changed: a code was used or a device revoked.
 	Changed func()
-	// Self is the master's own node id: its own device (EnsureOwn) is listed as master and not set or revoked, as no one paired it.
+	// Self is the master's own node id: its own device (EnsureOwn) is listed as master and not revoked, as no one paired it.
 	Self string
+	// Switched, when set, is told that its person switched the machine node On or Off (device.set): whether new work can start anywhere
+	// may have changed.
+	Switched func(node string)
 	// Machine, when set, is the load and version of the machine a device lends (its node id), nil when it has no node row.
 	Machine func(node string) *Machine
 }
@@ -261,7 +261,7 @@ func pairingRefused() *rpc.Error {
 }
 
 // Redeem trades a code for a device token, once, on the local socket. kind is what the client says it is, "" for nothing; node is a
-// mac's or a server's node id, whose node row the device makes on Off. remote is the caller's host: wrong tries are counted per host.
+// mac's or a server's node id, whose node row the device makes On. remote is the caller's host: wrong tries are counted per host.
 func (m *Manager) Redeem(c, name, kind, node, remote string) (token string, d Device, err error) {
 	token, d, _, _, err = m.RedeemReplacing(Redeeming{Code: c, Name: name, Kind: kind, Node: node, Remote: remote})
 	return token, d, err
@@ -318,9 +318,7 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 	}
 	token = "hld_" + random(32)
 	d = Device{ID: "dev_" + random(6), Name: r.Name, Created: now.Unix(), Address: live.host, Kind: r.Kind, Person: live.person, Node: r.Node}
-	if r.Node != "" {
-		d.Lending = "off"
-	}
+	d.On = r.Node != "" // a machine joins On
 	if replaced, err = m.store.AddReplacing(d, hashOf(token), r.Replaces); errors.Is(err, ErrAlreadyJoined) {
 		return "", Device{}, "", false, rpc.Refused(err.Error(), "already_joined", "")
 	} else if errors.Is(err, ErrNoPerson) {
@@ -463,14 +461,14 @@ func (m *Manager) RevokeAllOf(person string) error {
 // MemoryMaxGB is the largest memory cap device.set takes, in GB.
 const MemoryMaxGB = 1 << 20
 
-// NodeSet is a change to a lent machine's node row: Lending its run, pause or off ("" keeps it), MemoryMaxGB its cap on the agents'
-// memory in GB (nil keeps it, 0 puts it back to the master's agents_memory_max_gb).
+// NodeSet is a change to a machine's node row: On its switch (nil keeps it), MemoryMaxGB its cap on the agents' memory in GB (nil keeps
+// it, 0 puts it back to the master's agents_memory_max_gb).
 type NodeSet struct {
-	Lending     string
+	On          *bool
 	MemoryMaxGB *int64
 }
 
-// SetNode changes a lent machine's node row, for its own person only (person is the caller's key).
+// SetNode changes a machine's node row, the master's own included, for its own person only (person is the caller's key).
 func (m *Manager) SetNode(id, person string, n NodeSet) (Device, error) {
 	ds, err := m.store.List()
 	if err != nil {
@@ -480,8 +478,8 @@ func (m *Manager) SetNode(id, person string, n NodeSet) (Device, error) {
 		if d.ID != id {
 			continue
 		}
-		if d.Node == "" || d.Node == m.Self {
-			return Device{}, rpc.Refused("only a Mac or a server that joined has Run, Pause and Off", "kind", "")
+		if d.Node == "" {
+			return Device{}, rpc.Refused("only a Mac or a server of the cluster is switched On or Off", "kind", "")
 		}
 		if person == "" || person != d.Person {
 			return Device{}, rpc.Refused("only the person whose device it is sets it", "person", "")
@@ -491,8 +489,8 @@ func (m *Manager) SetNode(id, person string, n NodeSet) (Device, error) {
 		} else if !found {
 			break // revoked or given to another person since
 		}
-		if n.Lending != "" {
-			d.Lending = n.Lending
+		if n.On != nil {
+			d.On = *n.On
 		}
 		return d, nil
 	}
@@ -551,7 +549,15 @@ func (m *Manager) row(d Device) map[string]any {
 	}
 	return map[string]any{"id": d.ID, "name": d.Name, "role": role, "person": orNil(d.Person),
 		"created": time.Unix(d.Created, 0).UTC().Format("2006-01-02T15:04:05Z"), "last_seen": seen, "connected": len(m.conns[d.ID]) > 0,
-		"push": d.Push != nil, "kind": orNil(d.Kind), "client": orNil(d.Client), "current": false, "lending": orNil(d.Lending)}
+		"push": d.Push != nil, "kind": orNil(d.Kind), "client": orNil(d.Client), "current": false, "on": d.onOrNil()}
+}
+
+// onOrNil is the device's switch, nil for a phone or a browser, which has none.
+func (d Device) onOrNil() any {
+	if d.Node == "" {
+		return nil
+	}
+	return d.On
 }
 
 func orNil(s string) any {

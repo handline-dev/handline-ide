@@ -1,6 +1,7 @@
 package devices
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
@@ -10,7 +11,7 @@ import (
 // SQLStore keeps devices in the daemon's database, in the devices table. Revoking a device deletes its row, and its push token with it.
 type SQLStore struct{ DB *sql.DB }
 
-// Add stores a paired device as d.Person's, the owner's when it names none. A device with a node makes that machine's node row, on Off,
+// Add stores a paired device as d.Person's, the owner's when it names none. A device with a node makes that machine's node row, On,
 // in the same write; a node id the master already has is ErrAlreadyJoined.
 func (s SQLStore) Add(d Device, tokenHash string) error {
 	_, err := s.AddReplacing(d, tokenHash, "")
@@ -55,7 +56,7 @@ func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced b
 		if k != actor.Person {
 			return false, fmt.Errorf("the device's person %q is no person's key", person)
 		}
-		if _, err := tx.Exec("INSERT INTO nodes(id, person, name, joined_at, device, lending) VALUES(?, ?, ?, ?, ?, 'off')",
+		if _, err := tx.ExecContext(context.Background(), "INSERT INTO nodes(id, person, name, joined_at, device, working) VALUES(?, ?, ?, ?, ?, 1)",
 			d.Node, pid, d.Name, d.Created, d.ID); err != nil {
 			return false, err
 		}
@@ -74,9 +75,9 @@ func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced b
 	return replaced, tx.Commit()
 }
 
-// columns is a device with its node's id and lending, from devices LEFT JOIN nodes.
+// columns is a device with its node's id and switch, from devices LEFT JOIN nodes.
 const columns = "d.id, d.name, d.created, d.last_seen, d.push_platform, d.push_token, d.push_sandbox, COALESCE(d.address, ''), " +
-	"COALESCE(d.kind, ''), COALESCE(d.client, ''), d.person, COALESCE(n.id, ''), COALESCE(n.lending, ''), " +
+	"COALESCE(d.kind, ''), COALESCE(d.client, ''), d.person, COALESCE(n.id, ''), COALESCE(n.working, 0), " +
 	"COALESCE((SELECT role FROM people WHERE 'p' || people.id = d.person), '')"
 
 const from = " FROM devices d LEFT JOIN nodes n ON n.device = d.id"
@@ -87,7 +88,7 @@ func scan(r scanner) (Device, error) {
 	var d Device
 	var seen, sandbox sql.NullInt64
 	var platform, token sql.NullString
-	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.Lending, &d.Role); err != nil {
+	if err := r.Scan(&d.ID, &d.Name, &d.Created, &seen, &platform, &token, &sandbox, &d.Address, &d.Kind, &d.Client, &d.Person, &d.Node, &d.On, &d.Role); err != nil {
 		return Device{}, err
 	}
 	if seen.Valid {
@@ -145,9 +146,9 @@ func (s SQLStore) SetClient(id, client string) error {
 
 // SetNode changes the device's node row while the device is person's; false when it is not, or has none.
 func (s SQLStore) SetNode(id, person string, n NodeSet) (bool, error) {
-	var lending, memSet, mem any = nil, 0, nil
-	if n.Lending != "" {
-		lending = n.Lending
+	var on, memSet, mem any = nil, 0, nil
+	if n.On != nil {
+		on = *n.On
 	}
 	if n.MemoryMaxGB != nil {
 		memSet = 1
@@ -155,8 +156,8 @@ func (s SQLStore) SetNode(id, person string, n NodeSet) (bool, error) {
 			mem = *n.MemoryMaxGB
 		}
 	}
-	r, err := s.DB.Exec(`UPDATE nodes SET lending = COALESCE(?, lending), memory_max_gb = CASE WHEN ? THEN ? ELSE memory_max_gb END
-		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, lending, memSet, mem, id, person)
+	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), memory_max_gb = CASE WHEN ? THEN ? ELSE memory_max_gb END
+		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, memSet, mem, id, person)
 	if err != nil {
 		return false, err
 	}
