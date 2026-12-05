@@ -9,7 +9,7 @@ import { prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { APP_LOCALE } from '@handline/app-core';
-import { ArchiveX, ChevronRight, Download, Link2, Plus } from 'lucide-react';
+import { ArchiveX, Check, ChevronRight, Download, Link2, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AgentPlacement } from '#src/settings/AgentPlacement.tsx';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
@@ -155,15 +155,22 @@ export function DevicesTab({ open: start }: { open?: string }) {
         <Button icon={<Plus />} onClick={() => void openPairSheet()}>
           Connect a device
         </Button>
-        {behind && (
+        {q.newest || behind ? (
           <Button
             variant="primary"
             icon={<Download />}
             busy={all.isPending}
-            onClick={() => all.mutate({}, { onError: (e) => toast(`Update all failed: ${why(e)}`, { tone: 'warning' }) })}
+            onClick={() => all.mutate({}, { onError: (e) => toast(`Update failed: ${why(e)}`, { tone: 'warning' }) })}
           >
-            Update all
+            {q.newest ? `Update to ${q.newest.split('+')[0]}` : 'Update all'}
           </Button>
+        ) : (
+          q.rows.length > 0 && (
+            <span className="flex items-center gap-1 text-sm text-success">
+              <Check size={14} />
+              Latest
+            </span>
+          )
         )}
       </div>
       {q.loading && <ListLoading rows={3} label="Loading devices" />}

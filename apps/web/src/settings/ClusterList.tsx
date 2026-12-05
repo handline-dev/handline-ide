@@ -1,6 +1,6 @@
 // Settings > Cluster: the devices as one list with their load, this Mac first: agents working of all, CPU and memory as a bar and a
-// percent (amber with a warning mark over 80%), the version without its hash, and Update or Latest. A row opens its page.
-import { Check, ChevronRight, Crown, Download, TriangleAlert } from 'lucide-react';
+// percent (amber with a warning mark over 80%), the version without its hash, and Update when it is behind. A row opens its page.
+import { ChevronRight, Crown, Download, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import type { DeviceRow, Load } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
@@ -82,11 +82,6 @@ export function ClusterRow({
           <Button icon={<Download />} disabled={busy} busy={updating} onClick={press}>
             Update
           </Button>
-        ) : l?.version ? (
-          <span className="flex items-center gap-1 text-success">
-            <Check size={14} />
-            Latest
-          </span>
         ) : null}
         <ChevronRight size={14} className="shrink-0 text-muted" />
       </span>

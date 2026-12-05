@@ -233,6 +233,8 @@ export function useDevices() {
     loading: list.isPending || nodes.isPending || status.isPending,
     error: list.isError,
     rows,
+    /** The cluster's newest version when newer than the master's build, else ''. */
+    newest: nodes.data?.newest ?? '',
     pushPlatforms: list.data?.push_platforms ?? [],
     setMode,
     revoke: (id: string) => run(`revoke:${id}`, () => revoke.mutateAsync({ device: id })).then(() => {}),
