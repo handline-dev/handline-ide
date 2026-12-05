@@ -26,7 +26,7 @@ import { ChatTasks, TaskActivity } from '#src/chat/TaskActivity.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
 import { insideOf } from '#src/chat/InsideLine.tsx';
 import { TurnRecord } from '#src/chat/TurnRecord.tsx';
-import { spring } from '#src/motion.ts';
+import { fade } from '#src/motion.ts';
 
 const NO_EVENTS: TaskEvent[] = [];
 const NO_RUNS: Proposal[] = [];
@@ -109,7 +109,7 @@ export function ChatRows({
             data-id={r.key}
             initial={i <= known ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={spring}
+            transition={fade}
             className="flex"
           >
             <ChatTasks.Provider value={lines.tasks}>

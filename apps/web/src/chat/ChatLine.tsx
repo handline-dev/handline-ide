@@ -16,7 +16,7 @@ import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
 import { clock, useNow } from '#src/format/time.ts';
-import { spring } from '#src/motion.ts';
+import { fade as fadeIn } from '#src/motion.ts';
 import { CommandsOf } from '#src/chat/CommandBlock.tsx';
 
 /** One line of the chat: a compaction, or a message or reply (its pictures above its text) with copy and quote on hover. A line with neither draws nothing.
@@ -52,7 +52,7 @@ export function ChatLine({
 }) {
   const key = `${e.kind}:${e.id}`;
   if (drawsNothing(e)) return null;
-  const fade = { initial: fades ? { opacity: 0 } : (false as const), animate: { opacity: 1 }, transition: spring };
+  const fade = { initial: fades ? { opacity: 0 } : (false as const), animate: { opacity: 1 }, transition: fadeIn };
   if (e.kind === 'item' && e.item.session)
     return (
       <motion.div data-id={key} {...fade}>

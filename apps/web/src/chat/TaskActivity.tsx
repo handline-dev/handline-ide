@@ -1,6 +1,6 @@
 import { MessageSquare } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
 import { type TaskEvent } from '@handline/app-core';
 import { usePreview } from '#src/ui/refs.tsx';
@@ -36,19 +36,13 @@ export function TaskActivity({ events }: { events: TaskEvent[] }) {
   const touched = [...byTask.values()];
   return (
     <div className="mb-2 flex w-full min-w-0 flex-col items-start">
-      <motion.div
-        transition={spring}
-        // Already there when the chat opens, it just shows; a card that comes later fades in with its line (the stream's AnimatePresence).
-        initial={false}
-        style={{ maxWidth: 'min(100%, 37.5rem)' }}
-        className="overflow-hidden rounded-lg border border-border bg-bg text-sm"
-      >
+      <div style={{ maxWidth: 'min(100%, 37.5rem)' }} className="overflow-hidden rounded-lg border border-border bg-bg text-sm">
         <AnimatePresence initial={false}>
           {touched.map((t, i) => (
             <Row key={t.id} t={t} task={now.get(t.id)} ruled={i > 0} />
           ))}
         </AnimatePresence>
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -90,11 +84,7 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
         <span
           className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-md text-accent-fg transition-colors duration-500 motion-reduce:transition-none ${s?.tone ?? 'bg-surface'}`}
         >
-          {s && (
-            <Swap k={s.word}>
-              <s.icon size={12} strokeWidth={3} />
-            </Swap>
-          )}
+          {s && <s.icon size={12} strokeWidth={3} />}
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate">
@@ -103,10 +93,7 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
               {task?.title || last.title}
             </span>
           </div>
-          <div className="grid text-xs text-muted">
-            {/* Words change in place once the task is read; the first reading just shows. */}
-            {task ? <Swap k={line}>{shown}</Swap> : shown}
-          </div>
+          <div className="grid text-xs text-muted">{shown}</div>
         </div>
         {ats.length > 0 && (
           <time
@@ -119,27 +106,6 @@ function Row({ t, task, ruled }: { t: Touched; task?: Task; ruled: boolean }) {
         )}
       </button>
     </motion.div>
-  );
-}
-
-/** What it shows, changed in place: the old words slide up and out as the new come in under them; at once when motion is reduced. */
-function Swap({ k, children }: { k: string; children: ReactNode }) {
-  const still = useReducedMotion();
-  const t = still ? { duration: 0 } : spring;
-  return (
-    <AnimatePresence initial={false}>
-      <motion.span
-        key={k}
-        initial={{ opacity: 0, y: '60%' }}
-        animate={{ opacity: 1, y: 0 }}
-        // The old words leave quicker than the new come in, so the two hardly overlap.
-        exit={{ opacity: 0, y: '-60%', transition: still ? { duration: 0 } : { duration: 0.12 } }}
-        transition={t}
-        className="col-start-1 row-start-1 flex min-w-0"
-      >
-        {children}
-      </motion.span>
-    </AnimatePresence>
   );
 }
 

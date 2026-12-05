@@ -9,7 +9,7 @@ import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { clock } from '#src/format/time.ts';
 import { Ago } from '#src/ui/Ago.tsx';
-import { spring } from '#src/motion.ts';
+import { fade as fadeIn } from '#src/motion.ts';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { LiveLine, running, stepLine } from '#src/chat/StepGroup.tsx';
@@ -32,7 +32,7 @@ export function TurnRecord({ agent, r: all, fade, live }: { agent: string; r: Tu
       data-id={`record:${r.id}`}
       initial={fade ? { opacity: 0 } : false}
       animate={{ opacity: 1 }}
-      transition={spring}
+      transition={fadeIn}
       className="group flex flex-col items-start pb-3"
     >
       <div className="w-full max-w-150 text-sm">
