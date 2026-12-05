@@ -1,5 +1,6 @@
 // Seeds for the proposals and an agent's own handoff prompt.
 import type { FakeDaemon } from '#src/daemon.ts';
+import { newSession } from '#src/session.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -63,6 +64,31 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       task: 1684,
       created: new Date(Date.now() - 3600e3).toISOString(),
     });
+    // One still running, its window waiting on a prompt the command printed.
+    const arch = d.script.sessions.get(ARCH);
+    if (arch) {
+      const lines = ['$ brew install tmux', '==> Fetching dependencies for tmux: libevent, utf8proc', '==> Installing tmux', 'Password:'];
+      d.script.shells.set('%run1', {
+        ...newSession(arch.fx, new Date().toISOString()),
+        handle: '%run1',
+        lines,
+        hasTerminal: true,
+        open: false,
+      });
+      book.raise({
+        id: 914,
+        kind: 'run',
+        agent: ARCH,
+        title: `run in /work, with its output told to <@${ARCH}>`,
+        diff: 'run: brew install tmux\ncwd: /work',
+        run: { command: 'brew install tmux', cwd: '/work', risks: [], state: 'running', terminal: '%run1' },
+        requested_by: ARCH,
+        task: 1684,
+        state: 'approved',
+        created: new Date(Date.now() - 60e3).toISOString(),
+        settled: new Date().toISOString(),
+      });
+    }
     // Two it asked earlier on the same task, one that ran clean and one that failed.
     for (const [id, state, exit] of [
       [911, 'done', 0],

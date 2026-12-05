@@ -79,7 +79,7 @@ export function CommandRunBar({
 }
 
 /** A running command's terminal, opened the app's way. */
-function OpenTerminal({ terminal }: { terminal: string }) {
+export function OpenTerminal({ terminal }: { terminal: string }) {
   return (
     <Button variant="ghost" size="sm" {...useOpenable(shellOf(terminal))}>
       <SquareTerminal size={14} />
