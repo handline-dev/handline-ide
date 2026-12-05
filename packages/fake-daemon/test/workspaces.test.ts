@@ -241,3 +241,38 @@ test('a workspace holds several folders, git or plain, and agent.create puts an 
   assert.equal((await named(client, 'handline')).folders.length, 3);
   client.close();
 });
+
+test('workspace.set takes icon or tint alone, lists them while set, clears them with "" and -1, and refuses a bad shape', async () => {
+  const { client } = setup();
+  await client.start();
+  let changed = 0;
+  client.onEvent((e) => e.type === 'workspaces.changed' && changed++);
+  await client.subscribe(['workspaces']);
+  const look = async () => {
+    const ws = await named(client, 'handline');
+    return [ws.icon, ws.tint];
+  };
+  const set = (p: Record<string, unknown>, id: string) => client.call('workspace.set', { workspace: 'handline', ...p, request_id: id });
+  assert.deepEqual(await look(), [undefined, undefined]);
+  await set({ icon: 'rocket-2' }, 'wl-1');
+  await set({ tint: 0 }, 'wl-2');
+  assert.deepEqual(await look(), ['rocket-2', 0]);
+  await until(() => changed === 2, 'workspaces.changed for each');
+  assert.match((await set({ icon: 'rocket-2', tint: 0 }, 'wl-3')).said ?? '', /drawn so already/);
+  await set({ icon: '', tint: -1 }, 'wl-4');
+  assert.deepEqual(await look(), [undefined, undefined]);
+  await until(() => changed === 3, 'workspaces.changed for the clear');
+  for (const [p, field] of [
+    [{ icon: 'Rocket' }, 'icon'],
+    [{ icon: 'a'.repeat(33) }, 'icon'],
+    [{ icon: 3 }, 'icon'],
+    [{ tint: 6 }, 'tint'],
+    [{ tint: -2 }, 'tint'],
+    [{ tint: 1.5 }, 'tint'],
+    [{ tint: '2' }, 'tint'],
+    [{ icon: null, tint: null }, 'name'],
+  ] as const)
+    await assert.rejects(set(p, `wl-bad-${field}`), (e: RpcError) => e.code === 'bad_request' && e.data?.field === field);
+  assert.equal(changed, 3);
+  client.close();
+});
