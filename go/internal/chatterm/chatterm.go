@@ -22,9 +22,10 @@ func Running(home, agent string) bool { return holder.Alive(paths.ChatSocket(hom
 
 // New is term.Chat for t: a terminal is headless while the agent stamped on it runs under a Chat holder. port is what reads the
 // holders' streams; nil, or a port not built yet, knows nothing of them. A runner's terminal is stamped there, not here: onRunner is
-// the agent whose terminal it is (a relay serves its holder here, package chatrelay).
-func New(home string, t *term.Term, port func() *chatport.Port, onRunner func(handle string) string) term.Chat {
-	return chatTerm{home: home, t: t, port: port, onRunner: onRunner}
+// the agent whose terminal it is (a relay serves its holder here, package chatrelay). status is what the agent's session file says
+// of its turn ("idle", "busy"; "" when none is read), asked while the stream has not said; nil asks nothing.
+func New(home string, t *term.Term, port func() *chatport.Port, onRunner func(handle string) string, status func(agent string) string) term.Chat {
+	return chatTerm{home: home, t: t, port: port, onRunner: onRunner, status: status}
 }
 
 type chatTerm struct {
@@ -32,6 +33,7 @@ type chatTerm struct {
 	t        *term.Term
 	port     func() *chatport.Port
 	onRunner func(handle string) string
+	status   func(agent string) string
 }
 
 func (c chatTerm) stream() *chatport.Port {
@@ -41,9 +43,21 @@ func (c chatTerm) stream() *chatport.Port {
 	return c.port()
 }
 
+// Idle is what the stream last said of the turn. A session never prompted, or one a restarted daemon has not heard a turn of yet, has
+// said nothing there: an idle session file, which the CLI keeps in every mode, says it is idle then. Any other file status leaves it
+// unknown, so the hooks are asked next.
 func (c chatTerm) Idle(handle string) (bool, bool) {
+	a := c.agent(handle)
 	if p := c.stream(); p != nil {
-		return p.Idle(c.agent(handle))
+		if idle, known := p.Idle(a); known {
+			return idle, true
+		}
+	}
+	if c.status == nil || a == "" {
+		return false, false
+	}
+	if c.status(a) == "idle" {
+		return true, true
 	}
 	return false, false
 }

@@ -49,6 +49,9 @@ type Env struct {
 	SetAppChannel func(node, pick string, stop <-chan struct{}) error
 	// Gone is told an agent key once its retire is committed, to let go of what it held outside the database; nil tells nobody.
 	Gone func(agent string)
+	// Held is the session calls a held change is carried by (the tick's), false before they exist: a call waiting on a held change
+	// carries it itself, so a session already at its prompt is closed within the call. Nil leaves it to the tick.
+	Held func() (HeldPorts, bool)
 }
 
 func (e *Env) logf(format string, args ...any) {

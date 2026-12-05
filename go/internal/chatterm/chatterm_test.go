@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/agent"
+	"github.com/handline/handline/go/agentctl/chatport"
 	"github.com/handline/handline/go/agentctl/holder"
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/kit/paths"
@@ -58,8 +59,27 @@ func TestARunnersTerminalIsHeadlessWhileItsAgentsHolderIsServed(t *testing.T) {
 	defer ln.Close()
 	os.WriteFile(holder.PidFile(sock), []byte(strconv.Itoa(os.Getpid())), 0o600)
 	asked := []string{}
-	c := New(home, term.New(stamped{}, nil), nil, func(h string) string { asked = append(asked, h); return "a7" })
+	c := New(home, term.New(stamped{}, nil), nil, func(h string) string { asked = append(asked, h); return "a7" }, nil)
 	if !c.Headless("n1:%3") || c.Headless("%3") || len(asked) != 1 {
 		t.Fatalf("headless: runner %v, here %v, asked %v", c.Headless("n1:%3"), c.Headless("%3"), asked)
+	}
+}
+
+// A session whose stream has said no turn (never prompted, or not heard since the daemon restarted) is read from its session file.
+func TestASessionTheStreamHasNotHeardIsReadFromItsSessionFile(t *testing.T) {
+	file := map[string]string{"a9": "idle"}
+	port := func() *chatport.Port { return &chatport.Port{} }
+	c := New(t.TempDir(), term.New(stamped{}, nil), port, nil, func(a string) string { return file[a] })
+	for _, s := range []struct {
+		status      string
+		idle, known bool
+	}{{"idle", true, true}, {"busy", false, false}, {"waiting", false, false}, {"", false, false}, {"unknown", false, false}} {
+		file["a9"] = s.status
+		if idle, known := c.Idle("%3"); idle != s.idle || known != s.known {
+			t.Errorf("%q: idle %v known %v", s.status, idle, known)
+		}
+	}
+	if _, known := New(t.TempDir(), term.New(stamped{}, nil), port, nil, nil).Idle("%3"); known {
+		t.Error("with no session file to read, the stream's silence stays unknown")
 	}
 }
