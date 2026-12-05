@@ -73,8 +73,8 @@ export function useChatRows(source: ChatSource, agent: string, live: TaskEvent[]
     /** The top record is held back until the line above it is read: a skeleton stands in for it. */
     held,
     tasks: tasksRead.data?.items ?? null,
-    /** The cards' tasks were read once (or there are none): only the first read hides the chat; a later one keeps the last answer. */
-    cardsReady: taskIds.length === 0 || !!tasksRead.data,
+    /** The cards' tasks were read once, failed, or there are none: only the first read hides the chat; a later one keeps the last answer. */
+    cardsReady: taskIds.length === 0 || !!tasksRead.data || tasksRead.isError,
     /** The words of each loaded message, for the line above a reply. */
     words: new Map(entries.flatMap((e) => (e.kind === 'message' ? [[e.message.id, e.message.body] as const] : []))),
     me,

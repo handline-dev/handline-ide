@@ -278,23 +278,30 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               </div>
             )}
             {/* Only lines after the last one known fade in: an older page lands as one still block. */}
-            {lines.cardsReady ? <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} /> : <ChatSkeleton />}
-            {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
-            <PromptCard agent={agent} />
-            <ProposalCards agent={agent} />
-            {/* The dots' row is always there, so turning them on or off does not move the chat. */}
-            {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
-            {!!view?.pending_move && <PendingMove agent={agent} />}
-            {!view?.pending_move && heldOff && <HeldCard agent={agent} />}
-            {!view?.pending_move && !heldOff && (
-              <FootRow
-                busy={busy && !liveInRow}
-                hold={hold}
-                restart={restart}
-                move={!compacting && switching ? <MoveSteps agent={agent} /> : undefined}
-              />
+            {/* What sits under the rows waits for them too, so the chat appears in one frame. */}
+            {!lines.cardsReady ? (
+              <ChatSkeleton />
+            ) : (
+              <>
+                <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} />
+                {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
+                <PromptCard agent={agent} />
+                <ProposalCards agent={agent} />
+                {/* The dots' row is always there, so turning them on or off does not move the chat. */}
+                {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
+                {!!view?.pending_move && <PendingMove agent={agent} />}
+                {!view?.pending_move && heldOff && <HeldCard agent={agent} />}
+                {!view?.pending_move && !heldOff && (
+                  <FootRow
+                    busy={busy && !liveInRow}
+                    hold={hold}
+                    restart={restart}
+                    move={!compacting && switching ? <MoveSteps agent={agent} /> : undefined}
+                  />
+                )}
+                <PauseCard agent={agent} />
+              </>
             )}
-            <PauseCard agent={agent} />
           </Page>
         </div>
       </div>
