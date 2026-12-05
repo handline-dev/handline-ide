@@ -1,6 +1,6 @@
 // The shell's side of window.handline (docs/electron-bridge.md): what the page last said, and the check each call passes.
 // Electron's own objects are injected, so this runs under node.
-import { PAGE_SETTINGS, type Fail, type ShellCluster, type ShellDaemon } from '@handline/app-core';
+import { PAGE_SETTINGS, type Fail, type ShellCluster, type ShellDaemon, type UpdateLooked } from '@handline/app-core';
 import type { Methods } from '@handline/client';
 import type { CliState } from '#src/cli.ts';
 import { UPDATE_ACTS, type UpdateAct, type UpdateView } from '#src/update-flow.ts';
@@ -115,8 +115,8 @@ export interface ConnectionDeps {
   build(): { sha: string | null; canRestart: boolean };
   /** Moves the daemon onto the app's build; rejects with the reason. */
   restartDaemon(): Promise<void>;
-  /** Looks at GitHub's main now; settles when the look is done. */
-  check(): Promise<void>;
+  /** Looks for a newer build now; settles when the look is done, with what an installed app's release look found. */
+  check(): Promise<UpdateLooked | null>;
   /** Pairs the app with its daemon again: the new token, or why not. */
   pairAgain(): Promise<{ token: string | null; failure: string | null }>;
 }
@@ -150,10 +150,10 @@ export class Connection {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
     return { ok: true as const, ...(await this.d.pairAgain()) };
   }
-  async checkUpdate(e: Sender): Promise<Reply> {
+  async checkUpdate(e: Sender): Promise<{ ok: true; found?: UpdateLooked } | Fail<'bad_request'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    await this.d.check();
-    return { ok: true };
+    const found = await this.d.check();
+    return found ? { ok: true, found } : { ok: true };
   }
 }
 

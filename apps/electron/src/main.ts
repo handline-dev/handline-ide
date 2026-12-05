@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { moveIfMisplaced } from '#src/app-place.ts';
+import type { UpdateLooked } from '@handline/app-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -156,14 +157,17 @@ function handleSettings(origin: string, client: DaemonClient): void {
   ipcMain.handle(CHANNELS.settingsSet, (e, arg) => s.set(e, arg));
 }
 
-function handleConnection(origin: string, own: Own, f?: Follower): void {
+function handleConnection(origin: string, own: Own, { f, release }: { f?: Follower; release: () => Promise<UpdateLooked | null> }): void {
   const c = new Connection(origin, {
     // Only when the build on disk is this one: a newer one (main moved) is the follow offer's to apply.
     build: () => ({ sha: runningBuild, canRestart: readBuildSha(import.meta.dirname) === runningBuild }),
     restartDaemon: () => own.restartDaemon(),
     pairAgain: () => own.pairAgain(),
     follow: () => (f ? { sha: f.sha, state: f.state, next: f.next?.sha ?? null } : null),
-    check: async () => void (await f?.look()),
+    check: async () => {
+      await f?.look();
+      return release();
+    },
   });
   ipcMain.handle(CHANNELS.build, (e) => c.build(e));
   ipcMain.handle(CHANNELS.restartDaemon, (e) => c.restartDaemon(e));
@@ -392,7 +396,9 @@ if (!app.requestSingleInstanceLock({ background })) {
       update: () => trayUpdate(flow),
       follow: f && (() => trayFollow(f)),
     });
-    handleConnection(origin, own, f);
+    // The release channel's updater starts later; a look before then finds nothing.
+    let lookRelease = async (): Promise<UpdateLooked | null> => null;
+    handleConnection(origin, own, { f, release: () => lookRelease() });
     handleCli(origin, own);
     ipcMain.handle(CHANNELS.screen, (e, arg) => page.screen(e, arg));
     ipcMain.handle(CHANNELS.unsent, (e, arg) => page.setUnsent(e, arg));
@@ -431,13 +437,15 @@ if (!app.requestSingleInstanceLock({ background })) {
     askBeforeQuit(own, settings);
     // The window opens at once and shows the daemon starting; the page reconnects once it answers. At login there is no window.
     const opening = login.hidden() || background ? Promise.resolve() : openWindow();
+    const tellToken = () => {
+      const fresh = own.freshToken();
+      if (fresh !== null && win && !win.isDestroyed()) win.webContents.send(CHANNELS.deviceToken, fresh, own.pairFailure());
+    };
+    own.onLatePair(tellToken);
     void own
       .ready()
       // Also after a failed start: a page that loaded while the token was pending is always told.
-      .finally(() => {
-        const fresh = own.freshToken();
-        if (fresh !== null && win && !win.isDestroyed()) win.webContents.send(CHANNELS.deviceToken, fresh, own.pairFailure());
-      })
+      .finally(tellToken)
       .then(() => opening)
       .then(() => (background ? openWindow() : undefined))
       .then(() => following?.start());
@@ -446,6 +454,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     const ahead = { get: () => current.downloadAhead === true, set: saveDownloadAhead(settings, current) };
     const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), channel, ahead: ahead.get });
     lookNow = pkg.look;
+    lookRelease = pkg.check;
     handleUpdateChannel({ origin, pkg, channel, ahead });
 
     const desk = new Desk(client, deskPorts({ own, background, win: () => win, page, show }), () => clusters.masters());

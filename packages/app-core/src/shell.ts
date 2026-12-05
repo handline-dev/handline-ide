@@ -57,6 +57,9 @@ export interface NavigateTo {
   event: string;
 }
 
+/** What a look for an update asked by a person came to: a newer build installing, none, or a look that failed. */
+export type UpdateLooked = 'installing' | 'none' | 'failed';
+
 /** Where an update is: preparing (with its step and how far along), ready, put off until later, or failed (with the reason). `version` and
  * `notes` are the offered update's version and what it changes, newest first, kept while it installs; empty when the source does not say. */
 export interface ShellUpdate {
@@ -204,8 +207,9 @@ export interface ShellApi {
   cli?(): Promise<{ ok: true; bundled: boolean; linked: boolean; link: string } | Fail<'bad_request'>>;
   /** Links the carried `hl` into ~/.local/bin; `cannot_link` says why not (another file is there). */
   linkCli?(): Promise<{ ok: true } | Fail<'bad_request' | 'cannot_link'>>;
-  /** Looks at GitHub's main now; the answer is `follow()` again. */
-  checkUpdate?(): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** Looks for a newer build now: main in a follow-main run (the answer is `follow()` again), the release in an installed app, which
+   * installs a newer build at once and says what it came to (UpdateLooked). */
+  checkUpdate?(): Promise<{ ok: true; found?: UpdateLooked } | Fail<'bad_request'>>;
   /** The update notice: where the update is, and its buttons. `onUpdate` is called now with the last state and on every change. */
   update?(): Promise<({ ok: true } & ShellUpdate) | Fail<'bad_request'>>;
   updateAct?(what: 'restart' | 'later' | 'retry' | 'skip' | 'details'): Promise<{ ok: true } | Fail<'bad_request'>>;
