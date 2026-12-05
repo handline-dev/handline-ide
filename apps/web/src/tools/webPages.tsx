@@ -12,6 +12,9 @@ import { followLive } from '#src/tools/webLive.ts';
 import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
 
+/** React drops a bare `allowpopups` on <webview>, and without it every new-window link, download ones too, does nothing. */
+const POPUPS: Record<string, string> = { allowpopups: '' };
+
 /** What the app calls on a <webview> (Electron's element). */
 type Webview = HTMLElement & {
   goBack(): void;
@@ -305,7 +308,7 @@ function Laid({ page: { tab, url, reload } }: { page: Page }) {
   };
   return WEBVIEW ? (
     <>
-      <webview ref={ref} src={url} partition="persist:preview" allowpopups style={STYLE} />
+      <webview ref={ref} src={url} partition="persist:preview" {...POPUPS} style={STYLE} />
       <div ref={markRef} style={MARKS}>
         <WebDrive tab={tab} />
       </div>

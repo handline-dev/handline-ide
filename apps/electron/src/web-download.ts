@@ -16,6 +16,7 @@ export function freeName(dir: string, name: string, taken: (path: string) => boo
 /** The part of a download (Electron's DownloadItem) this uses. */
 export interface Download {
   getFilename(): string;
+  getURL(): string;
   setSavePath(path: string): void;
   once(event: 'done', listener: (e: unknown, state: 'completed' | 'cancelled' | 'interrupted') => void): unknown;
 }
@@ -33,3 +34,15 @@ export function saveInto(dir: () => string, told: (name: string, ok: boolean) =>
     });
   };
 }
+
+/** The part of the page a download started from that this reads. */
+export interface Opener {
+  getType(): string;
+  getURL(): string;
+  navigationHistory: { canGoBack(): boolean };
+}
+
+/** Whether the page is a popup that opened only to download (a target=_blank link to a file): a browser closes it, as it shows
+ * nothing. */
+export const onlyDownloading = (page: Opener, item: Pick<Download, 'getURL'>): boolean =>
+  page.getType() === 'window' && ['', item.getURL()].includes(page.getURL()) && !page.navigationHistory.canGoBack();

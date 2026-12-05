@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DebugLeases } from '#src/debug-lease.ts';
 import { agentSize } from '#src/web-endpoint.ts';
-import { freeName, saveInto } from '#src/web-download.ts';
+import { freeName, onlyDownloading, saveInto } from '#src/web-download.ts';
 import { metrics, sizeOf, TabSizes, type SizedPage } from '#src/web-size.ts';
 
 function fakePage() {
@@ -117,6 +117,7 @@ test('a download takes a free name in the folder and says how it ended', () => {
     const item = {
       path: '',
       getFilename: () => 'r.csv',
+      getURL: () => 'https://x/r.csv',
       setSavePath: (p: string) => void (item.path = p),
       once: (_: 'done', f: typeof done) => void (done = f),
     };
@@ -127,4 +128,18 @@ test('a download takes a free name in the folder and says how it ended', () => {
   items[0].done('completed');
   items[1].done('cancelled');
   assert.deepEqual(told, ['r.csv true']);
+});
+
+test('a popup that opened only to download is closed; a page or a tab that downloads stays', () => {
+  const page = (type: string, url: string, { back = false } = {}) => ({
+    getType: () => type,
+    getURL: () => url,
+    navigationHistory: { canGoBack: () => back },
+  });
+  const item = { getURL: () => 'https://x/f.zip' };
+  assert.equal(onlyDownloading(page('window', 'https://x/f.zip'), item), true);
+  assert.equal(onlyDownloading(page('window', ''), item), true);
+  assert.equal(onlyDownloading(page('window', 'https://x/'), item), false);
+  assert.equal(onlyDownloading(page('window', 'https://x/f.zip', { back: true }), item), false);
+  assert.equal(onlyDownloading(page('webview', 'https://x/f.zip'), item), false);
 });

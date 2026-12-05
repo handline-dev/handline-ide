@@ -24,7 +24,7 @@ import { attachable, showable } from '#src/web-address.ts';
 import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followHost } from '#src/web-hold.ts';
 import { WebTabs } from '#src/web-tabs.ts';
-import { saveInto } from '#src/web-download.ts';
+import { onlyDownloading, saveInto } from '#src/web-download.ts';
 import { ChromeFollower, zoomed, type Item, type WebAct } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 
@@ -179,13 +179,14 @@ export function handlePreview(origin: string, client: DaemonClient): (act: WebAc
     page.page.openDevTools({ mode: 'detach' });
     return { ok: true };
   });
-  session.fromPartition(PARTITION).on(
-    'will-download',
-    saveInto(
-      () => app.getPath('downloads'),
-      (name, ok) => forward({ kind: 'webtab_download', name, ok }),
-    ),
+  const save = saveInto(
+    () => app.getPath('downloads'),
+    (name, ok) => forward({ kind: 'webtab_download', name, ok }),
   );
+  session.fromPartition(PARTITION).on('will-download', (e, item, page) => {
+    save(e, item);
+    if (page && onlyDownloading(page, item)) BrowserWindow.fromWebContents(page)?.close();
+  });
   ipcMain.handle(CHANNELS.webTab, (e, arg) => tabs.show(e, arg));
   ipcMain.handle(CHANNELS.webTabsReady, (e) => {
     const said = tabs.ready(e);
