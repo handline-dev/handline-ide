@@ -7,6 +7,26 @@ import { Box, boxHint, Draft, Rows, rowUnder, type Commenting, type Picked } fro
 import { useTabState } from '#src/persist/tabState.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
+const STATUS: Partial<Record<DiffFile['status'], { word: string; tone: string }>> = {
+  added: { word: 'New', tone: 'text-success' },
+  deleted: { word: 'Deleted', tone: 'text-danger' },
+};
+
+/** What happened to the file as a whole, beside its path; nothing for a file only edited. */
+function Status({ file }: { file: DiffFile }) {
+  const said = file.status === 'renamed' ? { word: `Renamed from ${file.oldPath ?? ''}`, tone: 'text-muted' } : STATUS[file.status];
+  return (
+    <>
+      {said && (
+        <span title={said.word} className={`max-w-64 shrink-0 truncate rounded-sm border border-border px-1.5 text-xs ${said.tone}`}>
+          {said.word}
+        </span>
+      )}
+      {file.binary && <span className="shrink-0 rounded-sm border border-border px-1.5 text-xs text-muted">Binary</span>}
+    </>
+  );
+}
+
 /** Why a file's lines carry no numbers, said where its first line would be. */
 function unnumbered(file: DiffFile): string {
   if (file.combined) return "A merge's combined diff: its lines are not numbered. A comment here is on the whole file.";
@@ -85,6 +105,7 @@ export function File({
         >
           {open ? <ChevronDown size={14} className="text-muted" /> : <ChevronRight size={14} className="text-muted" />}
           <span className="min-w-0 flex-1 truncate font-mono text-fg">{file.path}</span>
+          <Status file={file} />
           {!open && mine.length > 0 && <span className="shrink-0 text-xs text-accent">{commentCount(mine.length)}</span>}
           <DiffCount added={added} deleted={deleted} />
         </button>
