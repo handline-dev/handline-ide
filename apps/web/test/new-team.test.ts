@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createParams, freeName, STARTERS, takenNames } from '#src/newTeam.ts';
+import { asName, checkName, createParams, freeName, STARTERS, takenNames } from '#src/newTeam.ts';
 
 describe('freeName', () => {
   it('keeps a free name and numbers a taken one past every taken number', () => {
@@ -36,5 +36,18 @@ describe('takenNames', () => {
     const taken = takenNames([{ name: 'shop' }], [{ name: 'research' }], [{ handle: 'kim' }, { handle: null }]);
     expect(taken).toEqual(['shop', 'research', 'kim']);
     expect(freeName('research', taken)).toBe('research-2');
+  });
+});
+
+describe('asName and checkName', () => {
+  it('shows a typed name as it will be: lower case, spaces and underscores as dashes', () => {
+    expect(asName('My App_Two')).toBe('my-app-two');
+  });
+
+  it('makes a typed name one the daemon takes, and says why one cannot be used', () => {
+    expect(checkName('Mobile App!', [])).toEqual({ name: 'mobile-app', error: '' });
+    expect(checkName('2fast', [])).toEqual({ name: 'fast', error: '' });
+    expect(checkName('마케팅', []).error).toBe('Use letters a-z, digits and -');
+    expect(checkName('shop', ['shop'])).toEqual({ name: 'shop', error: 'shop is in use' });
   });
 });

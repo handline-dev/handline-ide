@@ -20,6 +20,7 @@ import { OpenMenuHost } from '#src/layout/openable.tsx';
 import { ToastHost } from '#src/ui/toast.tsx';
 import { Splitter } from '#src/ui/Splitter.tsx';
 import { useScreenLayout } from '#src/layout/screenLayout.ts';
+import { goneTabs, leftKeys } from '#src/layout/goneTabs.ts';
 import { Workspace } from '#src/Workspace.tsx';
 import { TownMode } from '#src/town/mode.tsx';
 import { inTown, useInTown } from '#src/layout/appMode.ts';
@@ -35,7 +36,7 @@ import '#src/theme.ts';
 import { trackShellInsets } from '#src/shellInsets.ts';
 import { MainSkeleton } from '#src/ui/AppSkeleton.tsx';
 import { installDragSlop } from '#src/ui/dragSlop.ts';
-import { useDirectoryReady } from '@handline/app-data';
+import { useDirectory, useDirectoryReady } from '@handline/app-data';
 
 const clampWidth = (px: number) => Math.min(sidebarWidth.max, Math.max(sidebarWidth.min, px));
 
@@ -52,6 +53,16 @@ function App() {
   const root = useRef<HTMLDivElement>(null);
   // Until the lists every name is read through arrive, bars stand where names will be: never a raw key.
   const ready = useDirectoryReady();
+  // A deleted agent's or workspace's tabs close, as its row leaves the sidebar.
+  const directory = useDirectory();
+  const listed = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const now = new Set([...directory.agents.map((a) => a.key), ...directory.workspaces.map((w) => w.key)]);
+    const tabs = goneTabs(layout, leftKeys(listed.current, now));
+    listed.current = now;
+    if (tabs.length) dispatch({ type: 'drop', tabs });
+  }, [ready, directory, layout, dispatch]);
   // A joined cluster's agent opens in its own cluster.
   const here = splitSpace(agent ?? '');
   // A cluster left while one of its agents was on screen: Requests instead.

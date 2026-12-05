@@ -40,10 +40,6 @@ export function useUnstall(agent: string) {
  * A worktree that holds work refuses it too (gate dirty, Failure.held) until the call says what to do with it. */
 export function useRetireAgent(agent: string) {
   const retire = useWrite('agent.retire', agent);
-  // The agent leaving closes the screen that asked, which would drop mutate's own callbacks: the promise still answers.
-  return (on?: VerbDone, worktree?: WorktreeAnswer) =>
-    void retire.mutateAsync({ agent, worktree }).then(
-      () => on?.onSuccess?.(),
-      (e: unknown) => on?.onError?.(e),
-    );
+  // A promise, not mutate's callbacks: the agent leaving closes the screen that asked.
+  return (worktree?: WorktreeAnswer) => retire.mutateAsync({ agent, worktree });
 }

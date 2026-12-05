@@ -85,7 +85,7 @@ function named(a: Action): string | null {
   if (a.type === 'move') return a.from;
   if (a.type === 'resize') return a.split;
   if (a.type === 'open') return a.to.pane;
-  if (a.type === 'show') return null;
+  if (a.type === 'show' || a.type === 'drop') return null;
   return a.pane;
 }
 

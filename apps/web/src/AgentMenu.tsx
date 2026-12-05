@@ -5,37 +5,28 @@ import type { AgentView } from '@handline/client';
 import { Copy, FolderOpen, GitBranch, Pencil, Pin, PinOff, Settings, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { OpenInItems, useOpenInApps } from '#src/AgentOpenIn.tsx';
-import { Button } from '#src/ui/Button.tsx';
+import { choose } from '#src/ui/choose.tsx';
 import { OpenItems, useOpenable } from '#src/layout/openable.tsx';
 import { agentSettingsOf } from '#src/layout/kinds.tsx';
 import { ContextMenu, MenuItem, MenuSeparator, SubMenu } from '#src/ui/Menu.tsx';
-import { confirm, ModalFrame, openModal, prompt } from '#src/ui/modal.tsx';
+import { confirm, prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { copy as copyTo } from '#src/ui/copy.ts';
 
 const copy = (text: string, what: string) => void copyTo(text, `the ${what}`, { say: true });
 
-/** A worktree that holds work: how to delete (the safe answer first), or undefined to keep the agent. */
-function askWorktree(name: string, held: HeldWorktree[]) {
-  return openModal<WorktreeAnswer>((close) => (
-    <ModalFrame
-      title={`${name} has work in its worktree`}
-      description={`${name} has ${heldWords(held)}. Nothing is deleted until you pick.`}
-      footer={
-        <>
-          <Button onClick={() => close()}>Cancel</Button>
-          <Button variant="danger" onClick={() => close('force')}>
-            Delete and lose the files
-          </Button>
-          <Button onClick={() => close('keep')}>Delete, keep the worktree</Button>
-          <Button variant="primary" icon={<GitBranch />} autoFocus onClick={() => close('save')}>
-            Save to a branch, then delete
-          </Button>
-        </>
-      }
-    />
-  ));
-}
+/** A worktree that holds work: how to delete (the safe answer first); each answer is the delete, its button turning until it is done. */
+const askWorktree = (name: string, held: HeldWorktree[], run: (a: WorktreeAnswer) => Promise<unknown>) =>
+  choose<WorktreeAnswer>({
+    title: `${name} has work in its worktree`,
+    description: `${name} has ${heldWords(held)}. Nothing is deleted until you pick.`,
+    choices: [
+      { value: 'force', label: 'Delete and lose the files', variant: 'danger' },
+      { value: 'keep', label: 'Delete, keep the worktree' },
+      { value: 'save', label: 'Save to a branch, then delete', variant: 'primary', icon: <GitBranch />, autoFocus: true },
+    ],
+    run,
+  });
 
 /** Right-click on an agent row: open it (as its click does, `onShow` for a plain open), pin, its settings tab, open in, delete. */
 export function AgentMenu({
@@ -64,7 +55,7 @@ export function AgentMenu({
   const seat = !!agent.hired_from;
   const rename = () =>
     void prompt({
-      title: `Rename ${word}`,
+      title: 'Rename agent',
       initial: word,
       submitText: 'Rename',
       icon: <Pencil size={14} />,
@@ -78,32 +69,27 @@ export function AgentMenu({
   // Asked here, while the row is on screen, so the menu opens with its apps already in it.
   const apps = useOpenInApps();
 
+  // The buttons turn until the daemon answers; a refusal over a worktree that holds work asks next what to do with that work.
   const remove = async () => {
-    if (
-      !(await confirm({
-        title: `Delete ${word}?`,
-        message: led
-          ? `Its terminal closes and it leaves the team. ${nameOf(led.next_lead!)} leads ${led.name} from then on.`
-          : 'Its terminal closes and it leaves the team.',
-        confirmText: 'Delete',
-        icon: <Trash2 size={14} />,
-        danger: true,
-      }))
-    )
-      return;
-    const attempt = (worktree?: WorktreeAnswer) =>
-      retire(
-        {
-          onSuccess: () => toast(worktree ? deleteSaid(worktree, word) : `${word} deleted.`),
-          onError: (e) => {
-            const f = classify(e);
-            if (f.kind === 'refused' && f.held?.length) void askWorktree(word, f.held).then((a) => a && attempt(a));
-            else toast(sentence(f), { tone: 'warning' });
-          },
-        },
-        worktree,
-      );
-    attempt();
+    let held: HeldWorktree[] = [];
+    const yes = await confirm({
+      title: `Delete the ${word} agent?`,
+      message: led
+        ? `Its terminal closes and it leaves the team. ${nameOf(led.next_lead!)} leads ${led.name} from then on.`
+        : 'Its terminal closes and it leaves the team.',
+      confirmText: 'Delete',
+      icon: <Trash2 size={14} />,
+      danger: true,
+      run: () =>
+        retire().catch((e: unknown) => {
+          const f = classify(e);
+          if (f.kind !== 'refused' || !f.held?.length) throw new Error(sentence(f));
+          held = f.held;
+        }),
+    });
+    if (!yes) return;
+    const answer = held.length ? await askWorktree(word, held, retire) : undefined;
+    if (!held.length || answer) toast(answer ? deleteSaid(answer, word) : `${word} deleted.`);
   };
 
   return (
@@ -117,7 +103,7 @@ export function AgentMenu({
           </MenuItem>
           {!seat && (
             <MenuItem icon={<Pencil size={14} />} disabled={renameTo.isPending} onClick={rename}>
-              Rename…
+              Rename agent…
             </MenuItem>
           )}
           <MenuItem icon={<Settings size={14} />} onClick={settings.onClick}>
@@ -138,7 +124,7 @@ export function AgentMenu({
           </SubMenu>
           <MenuSeparator />
           <MenuItem icon={<Trash2 size={14} />} danger onClick={() => void remove()}>
-            Delete {word}
+            Delete agent…
           </MenuItem>
         </>
       }

@@ -4,6 +4,9 @@ import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
+import { afterModals } from '#src/ui/backCloses.ts';
+import { askFocus } from '#src/chat/focusAsked.ts';
+import { WorkspaceContextMenu, WorkspaceMore } from '#src/workspace/WorkspaceMenu.tsx';
 import type { AgentView, Workspace } from '@handline/client';
 import { JobList } from '#src/chat/agent/BackgroundItem.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
@@ -29,6 +32,7 @@ import { SearchRow } from '#src/palette/SearchRow.tsx';
 import { FoldMarks, matchesFilter, UnreadList, useGroupFilters, type GroupFilter } from '#src/sidebar/Unread.tsx';
 import { AgentsHeading } from '#src/sidebar/AgentsHeading.tsx';
 import { drag, Section } from '#src/sidebar/Section.tsx';
+import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -125,7 +129,7 @@ function AgentRows({ agents, pick, onMove, here }: { agents: Merged[]; pick: Pic
       drop(agent.key, line?.after ?? false);
     };
     return (
-      <motion.div key={agent.key} layout="position" layoutId={`agent-row-${agent.key}`} transition={spring}>
+      <motion.div key={agent.key} data-agent={agent.key} layout="position" layoutId={`agent-row-${agent.key}`} transition={spring}>
         <DropArea
           className="relative flex flex-col"
           onDragStart={startDrag}
@@ -215,6 +219,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
           <Section
             key={workspace?.key ?? ''}
             title={workspace?.name ?? 'Agents'}
+            icon={workspace ? <WorkspaceMark ws={workspace.key} name={workspace.name} /> : undefined}
             // Dragging a pinned agent down here unpins it.
             accepts={(name) => nav.pins.includes(name)}
             onAgentDrop={togglePin}
@@ -224,11 +229,15 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
             marks={<FoldMarks agents={agents} filter={filter} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />}
             onFold={workspace ? () => apply(pressChevron({ folded, filter })) : undefined}
             opens={workspace ? workspaceOf(workspace.key) : undefined}
+            around={workspace && !joined ? (h) => <WorkspaceContextMenu ws={workspace.key}>{h}</WorkspaceContextMenu> : undefined}
             action={
               workspace && (
-                <IconButton label="New agent" onClick={() => onNew(workspace)}>
-                  <Plus size={14} />
-                </IconButton>
+                <span className="flex items-center">
+                  {!joined && <WorkspaceMore ws={workspace.key} />}
+                  <IconButton label="New agent" onClick={() => onNew(workspace)}>
+                    <Plus size={14} />
+                  </IconButton>
+                </span>
               )
             }
           >
@@ -299,6 +308,12 @@ export function Sidebar({
   const scroller = useRef<HTMLDivElement>(null);
   useKeptScroll(scroller, 'sidebar');
   const fade = useScrollFade(scroller);
+  // An agent just made: its chat opens ready to type in, and its row is brought into sight.
+  const openMade = (agent: string) => {
+    askFocus(agent);
+    onSelectAgent(agent);
+    setTimeout(() => scroller.current?.querySelector(`[data-agent="${CSS.escape(agent)}"]`)?.scrollIntoView({ block: 'center' }));
+  };
   return (
     <aside style={{ width }} className="flex min-h-0 flex-1 flex-col gap-4 bg-surface px-2 pb-2">
       <nav className="flex flex-col gap-0.5">
@@ -323,7 +338,7 @@ export function Sidebar({
           <>
             <Agents
               pick={{ shown: onScreen, here, onSelect: onSelectAgent }}
-              onNew={(ws) => void newAgent(ws).then((name) => name && onSelectAgent(name))}
+              onNew={(ws) => void newAgent(ws).then((name) => name && openMade(name))}
             />
             {joined.map((j) => (
               <JoinedAgents key={j.id} joined={j} pick={{ shown: onScreen, here, onSelect: onSelectAgent }} />
@@ -333,7 +348,7 @@ export function Sidebar({
         <div className="-mx-2 mt-1 border-t border-border">
           <button
             type="button"
-            onClick={() => void newWorkspace()}
+            onClick={() => void newWorkspace().then((made) => made && afterModals(() => openMade(made.lead)))}
             className="flex h-9 w-full items-center gap-1.5 px-4 text-left text-sm text-muted outline-none hover:text-fg focus-visible:text-fg"
           >
             <Plus size={14} />

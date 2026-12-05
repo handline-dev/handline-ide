@@ -9,6 +9,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useBackCloses } from '#src/ui/backCloses.ts';
 import { useNarrow } from '#src/ui/narrow.ts';
+import { guarded, useSelectWhen } from '#src/ui/guard.ts';
 
 /** A modal is a full-screen layer: nothing under it moves the window. */
 function Layer({ open, onBack }: { open: boolean; onBack: () => void }) {
@@ -210,9 +211,11 @@ export function confirm({
   /** The call the confirm makes: the window stays, its button turning, until the daemon answers; a refusal stays in it. */
   run?: () => Promise<unknown>;
 }): Promise<boolean> {
-  return openModal<boolean>((close) => <Confirm {...{ title, message, confirmText, cancelText, danger, icon, run }} close={close} />).then(
-    (v) => v === true,
-  );
+  const g = guarded(run);
+  return openModal<boolean>(
+    (close) => <Confirm {...{ title, message, confirmText, cancelText, danger, icon, run: g.run }} close={close} />,
+    g.options,
+  ).then((v) => v === true);
 }
 
 function Confirm({
@@ -243,7 +246,9 @@ function Confirm({
       size="sm"
       footer={
         <>
-          <Button onClick={() => close(false)}>{cancelText}</Button>
+          <Button disabled={call.busy} onClick={() => close(false)}>
+            {cancelText}
+          </Button>
           <Button
             {...(danger ? { variant: 'danger' as const, icon } : { variant: 'primary' as const, icon: icon ?? <Check /> })}
             autoFocus
@@ -295,8 +300,10 @@ function PromptBody({
   long,
   run,
   icon,
+  shape = (typed) => typed,
 }: {
   icon?: ReactNode;
+  shape?: (typed: string) => string;
   initial: string;
   placeholder?: string;
   submitText: string;
@@ -306,6 +313,7 @@ function PromptBody({
 }) {
   const [value, setValue] = useState(initial);
   const call = useAction();
+  const line = useSelectWhen<HTMLInputElement>(!long);
   // A second Enter while the call runs sends nothing more.
   const submit = () => {
     if (call.busy) return;
@@ -334,7 +342,14 @@ function PromptBody({
           className={`h-80 resize-none py-1.5 font-mono ${box}`}
         />
       ) : (
-        <input autoFocus value={value} placeholder={placeholder} onChange={(ev) => setValue(ev.target.value)} className={`h-8 ${box}`} />
+        <input
+          autoFocus
+          value={value}
+          placeholder={placeholder}
+          ref={line}
+          onChange={(ev) => setValue(shape(ev.target.value))}
+          className={`h-8 ${box}`}
+        />
       )}
       {!!call.error && (
         <p className="text-sm text-danger" role="alert">
@@ -342,7 +357,9 @@ function PromptBody({
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <Button onClick={() => close()}>{modalText.cancel}</Button>
+        <Button disabled={call.busy} onClick={() => close()}>
+          {modalText.cancel}
+        </Button>
         <Button type="submit" variant="primary" icon={icon ?? <Check />} busy={call.busy}>
           {submitText}
         </Button>
@@ -361,9 +378,12 @@ export function prompt({
   long = false,
   run,
   icon,
+  shape,
 }: {
   /** Drawn before the submit word, as confirm's. */
   icon?: ReactNode;
+  /** What a one-line answer becomes as it is typed, so the box shows what will be kept. */
+  shape?: (typed: string) => string;
   /** The call the answer makes: the button is busy while it runs, as confirm's; a refusal stays in the modal in words. */
   run?: (value: string) => Promise<unknown>;
   title: ReactNode;
@@ -374,9 +394,22 @@ export function prompt({
   /** A text of many lines: a wide box where Enter is a new line and Cmd-Enter submits. */
   long?: boolean;
 }): Promise<string | undefined> {
-  return openModal<string>((close) => (
-    <ModalFrame title={title} description={message} size={long ? 'xl' : 'sm'}>
-      <PromptBody initial={initial} placeholder={placeholder} submitText={submitText} close={close} long={long} run={run} icon={icon} />
-    </ModalFrame>
-  ));
+  const g = guarded(run);
+  return openModal<string>(
+    (close) => (
+      <ModalFrame title={title} description={message} size={long ? 'xl' : 'sm'}>
+        <PromptBody
+          initial={initial}
+          placeholder={placeholder}
+          submitText={submitText}
+          close={close}
+          long={long}
+          run={g.run}
+          icon={icon}
+          shape={shape}
+        />
+      </ModalFrame>
+    ),
+    g.options,
+  );
 }

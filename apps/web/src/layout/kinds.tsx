@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { workspaceIcon } from '#src/workspace/icon.tsx';
+import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 
 /** Every kind of tab: its title and icon, shown alike in the tab bar, the + menu and an Empty tab's picker. */
 /** `newTab`: a new tab offers it (the + menu, an Empty tab). `needs: 'agent'`: the kind shows one agent's thing, so a tab of it opens only from an agent's screen, naming it. */
@@ -118,7 +119,8 @@ export const opened = (
 ) => (kind.startsWith(`${prefix}:`) ? kind.slice(prefix.length + 1) : null);
 const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
   if (shellHandle(kind)) return kinds.newshell;
-  if (opened(kind, 'ws')) return kinds.workspace;
+  const ws = opened(kind, 'ws');
+  if (ws) return { ...kinds.workspace, icon: <WorkspaceMark ws={ws} /> };
   const task = opened(kind, 'task');
   if (task) return { label: `T${task}`, icon: kinds.tasks.icon };
   if (opened(kind, 'msg')) return { label: 'Message', icon: kinds.chat.icon };
@@ -181,7 +183,8 @@ export const sameNames = (opens: string[], nameOf: (key: string) => string) => {
 export const iconOf = (kind?: string): ReactNode => {
   if (!kind) return <Plus size={14} />;
   const joined = /^@[^/]+\/(?<opens>.+)$/.exec(kind)?.groups?.opens;
-  if (joined) return iconOf(joined);
+  // Another cluster's workspace is not in this one's list, so its mark has no letter to show.
+  if (joined) return opened(joined, 'ws') ? kinds.workspace.icon : iconOf(joined);
   const own = ownedBy(kind);
   if (own) return iconOf(own.kind);
   if (opened(kind, 'agent')) return kinds.settings.icon;

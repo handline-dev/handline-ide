@@ -31,6 +31,8 @@ export type Action =
   /** The pane's shown tab goes to `opens` instead, as a browser tab follows a link: a new tab in its place (its kept state stays behind). */
   | { type: 'navigate'; pane: string; opens: string; title: string }
   | { type: 'closeTab'; pane: string; tab: string }
+  /** Tabs of what is gone (a deleted agent or workspace): they leave as dropTabs drops them, with no reopen step. */
+  | { type: 'drop'; tabs: string[] }
   | { type: 'split'; pane: string; edge: Edge | 'four' }
   | { type: 'closePane'; pane: string }
   /** `tabs`: the tabs moved together, landing in their bar order; `tab` is the one shown after. */
@@ -205,6 +207,8 @@ function change(root: Node, action: Action): Node {
         const tab = { id: newId(), title: action.title, opens: action.opens };
         return { ...p, tabs: p.tabs.map((t) => (t.id === p.active ? tab : t)), active: tab.id };
       });
+    case 'drop':
+      return dropTabs(root, new Set(action.tabs));
     case 'closeTab': {
       const p = findPane(root, action.pane);
       const t = p?.tabs.find((x) => x.id === action.tab);

@@ -1,11 +1,14 @@
-// A workspace at a glance: its team with what each works on, and what waits on you; its folders and rules are in Settings > Workspaces.
+// A workspace at a glance: its name (renamed in place) and actions, its team with what each works on, and what waits on you; its folders
+// and rules are in Settings > Workspaces.
 import { useAgents, useRead } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import type { ReactNode } from 'react';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { PickProvider } from '#src/requests/RowMenu.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
+import { Page } from '#src/ui/Page.tsx';
 import { Team } from '#src/workspace/Team.tsx';
+import { WorkspaceTitle } from '#src/workspace/WorkspaceTitle.tsx';
 
 /** Needs you shows the oldest few; the rest are in Requests. */
 const SHOWN = 5;
@@ -66,9 +69,10 @@ export function WorkspacePage({ ws }: { ws: string }) {
   if (!name) return <p className="p-6 text-sm text-muted">This workspace is gone.</p>;
   return (
     <div className="h-full w-full overflow-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 pt-3 pb-8">
+      <Page className="flex flex-col gap-4 pt-3 pb-8">
+        <WorkspaceTitle ws={ws} name={name} />
         <Overview ws={ws} />
-      </div>
+      </Page>
     </div>
   );
 }

@@ -123,8 +123,9 @@ export function useScreenLayout() {
       const gone = closedBy(s.layout, after, action);
       const closed = gone ? [...(s.closed ?? []), gone].slice(-CLOSED_KEPT) : s.closed;
       // A closed tab's state and terminal are gone: Back must not bring it back as an empty shell.
-      const left =
-        action.type === 'closeTab' || action.type === 'closePane' ? tabsOf(s.layout).filter((id) => !tabsOf(after).includes(id)) : [];
+      const left = ['closeTab', 'closePane', 'drop'].includes(action.type)
+        ? tabsOf(s.layout).filter((id) => !tabsOf(after).includes(id))
+        : [];
       const focus = s.focus && !findPane(after, s.focus) ? (neighbourOf(s.layout, s.focus)?.id ?? s.focus) : s.focus;
       return { ...s, focus, closed, layout: after, shut: [...(s.shut ?? []), ...left].slice(-SHUT_KEPT) };
     });

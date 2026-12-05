@@ -19,6 +19,7 @@ import { MarkedChip, useBakeMarked, useSendOnAsk } from '#src/chat/marked.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { FolderChip, UploadChip, type Attachments } from '#src/chat/attachments.tsx';
 import { readDropped } from '#src/ui/fileDrop.tsx';
+import { takeFocus } from '#src/chat/focusAsked.ts';
 import { useFitHeight } from '#src/ui/useFitHeight.ts';
 import { useNameOf } from '@handline/app-data';
 
@@ -86,6 +87,9 @@ export function Composer({
   useEffect(() => {
     if (focusOn) box.current?.focus();
   }, [focusOn]);
+  useEffect(() => {
+    if (takeFocus(agent)) box.current?.focus();
+  }, [agent]);
   const suggest = useSuggest({ draft, setDraft, commands, first: mentionFirst, home: agent });
   const word = useNameOf()(agent);
   // A command keeps its `!` in the draft, first, whatever came before it; the box shows it as the chip.

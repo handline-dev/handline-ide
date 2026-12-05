@@ -8,7 +8,9 @@ import { DEMO_HOUSE, previewOf, STOPS } from '#src/town/tour.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { OperationProgress } from '#src/ui/OperationProgress.tsx';
 import { ICONS, useMakeTeam } from '#src/NewWorkspace.tsx';
-import { STARTERS } from '#src/newTeam.ts';
+import { checkName, freeName, STARTERS } from '#src/newTeam.ts';
+import { Field, Input } from '#src/ui/Field.tsx';
+import { useTakenNames } from '#src/workspace/NameStep.tsx';
 
 const noop = () => undefined;
 const PREVIEW_HOUSE = previewOf();
@@ -19,6 +21,13 @@ export function Tour({ onDone, onMade }: { onDone: () => void; onMade: (name: st
   const last = at === STOPS.length;
   const [kind, setKind] = useState(STARTERS[1]);
   const team = useMakeTeam();
+  const taken = useTakenNames();
+  const [typed, setTyped] = useState<string | null>(null);
+  const check = checkName(typed ?? freeName(kind.name, taken), taken);
+  const pickKind = (s: (typeof STARTERS)[number]) => {
+    setKind(s);
+    setTyped(null);
+  };
   const stop = STOPS[at];
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
@@ -36,7 +45,7 @@ export function Tour({ onDone, onMade }: { onDone: () => void; onMade: (name: st
               <button
                 key={s.word}
                 type="button"
-                onClick={() => setKind(s)}
+                onClick={() => pickKind(s)}
                 className={`flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-sm ${s === kind ? 'border-accent bg-accent/10' : 'border-border hover:bg-hover/30'}`}
               >
                 <span className="text-muted [&>svg]:size-5">{ICONS[s.word]}</span>
@@ -44,6 +53,11 @@ export function Tour({ onDone, onMade }: { onDone: () => void; onMade: (name: st
               </button>
             ))}
           </div>
+        )}
+        {last && !team.made && (
+          <Field label="Name" error={typed ? check.error : undefined}>
+            <Input value={typed ?? check.name} onChange={(e) => setTyped(e.target.value)} />
+          </Field>
         )}
         {team.made ? (
           <OperationProgress
@@ -60,8 +74,8 @@ export function Tour({ onDone, onMade }: { onDone: () => void; onMade: (name: st
                 icon={<ArrowRight />}
                 iconEnd
                 size="lg"
-                disabled={!team.ready}
-                onClick={() => team.make(kind.name, { role: kind.role })}
+                disabled={!team.ready || !!check.error}
+                onClick={() => team.make(check.name, { role: kind.role })}
               >
                 Continue
               </Button>

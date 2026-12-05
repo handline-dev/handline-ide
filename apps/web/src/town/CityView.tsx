@@ -155,7 +155,7 @@ export function CityView({
   const addTeam = () => {
     clearTimeout(opening.current);
     opening.current = window.setTimeout(
-      () => void newWorkspace('New workspace').then((name) => name && afterModals(() => onMade(name))),
+      () => void newWorkspace('New workspace').then((made) => made && afterModals(() => onMade(made.name))),
       FORM_MS,
     );
   };

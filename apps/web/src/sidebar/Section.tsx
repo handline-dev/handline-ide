@@ -10,10 +10,11 @@ import { useDropTarget } from '#src/ui/dropTarget.tsx';
 /** The agent row being dragged and the section it came from; a drop reorders only within that section. */
 export const drag: { current: { name: string; group: string } | null } = { current: null };
 
-function TitleLink({ opens, title }: { opens: string; title: string }) {
-  const open = useOpenable(opens);
+/** `ownMenu`: the heading has a right-click menu of its own, which lists the open items itself. */
+function TitleLink({ opens, title, ownMenu }: { opens: string; title: string; ownMenu: boolean }) {
+  const open = useOpenable(opens, { menu: !ownMenu });
   return (
-    <button type="button" {...open} className="rounded-sm outline-none hover:text-fg focus-visible:text-fg">
+    <button type="button" {...open} className="min-w-0 truncate rounded-sm outline-none hover:text-fg focus-visible:text-fg">
       {title}
     </button>
   );
@@ -32,8 +33,11 @@ export function Section({
   opens,
   word,
   marks,
+  around,
   children,
 }: {
+  /** Wraps the heading: a right-click menu of what the section names. */
+  around?: (heading: ReactNode) => ReactNode;
   /** Drawn at the header's right: what waits inside. */
   marks?: ReactNode;
   title: string;
@@ -58,33 +62,36 @@ export function Section({
     accepts: () => !!drag.current && !!accepts?.(drag.current.name),
     onDrop: () => onAgentDrop?.(drag.current!.name),
   });
+  // Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves.
+  const heading = (
+    <div className="group @container flex h-7 items-center justify-between gap-2 pl-2">
+      <h2 className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted">
+        {onFold && (
+          <button
+            type="button"
+            aria-label={folded ? `Unfold ${title}` : `Fold ${title}`}
+            {...keep}
+            aria-expanded={!folded}
+            onClick={onFold}
+            className="-ml-1 shrink-0 rounded text-muted outline-none hover:text-fg focus-visible:text-fg"
+          >
+            {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+          </button>
+        )}
+        {icon}
+        {opens ? <TitleLink opens={opens} title={title} ownMenu={!!around} /> : <span className="truncate">{title}</span>}
+      </h2>
+      {word}
+      {marks}
+      <span className="shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">{action}</span>
+    </div>
+  );
   return (
     <section
       className={`-mx-2 flex flex-col border-t border-border px-2 pt-1 pb-1 transition-colors ${take.over ? 'bg-selected' : ''}`}
       {...take.handlers}
     >
-      {/* Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves. */}
-      <div className="group @container flex h-7 items-center justify-between gap-2 pl-2">
-        <h2 className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted">
-          {onFold && (
-            <button
-              type="button"
-              aria-label={folded ? `Unfold ${title}` : `Fold ${title}`}
-              {...keep}
-              aria-expanded={!folded}
-              onClick={onFold}
-              className="-ml-1 rounded text-muted outline-none hover:text-fg focus-visible:text-fg"
-            >
-              {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-            </button>
-          )}
-          {icon}
-          {opens ? <TitleLink opens={opens} title={title} /> : title}
-        </h2>
-        {word}
-        {marks}
-        <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">{action}</span>
-      </div>
+      {around ? around(heading) : heading}
       {/* Its rows open and close in the flow, so the sections below move with them. */}
       <AnimatePresence initial={false}>
         {(!folded || shows) && (

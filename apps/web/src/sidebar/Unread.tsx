@@ -147,7 +147,7 @@ export function FoldMarks({ agents, filter, onFilter }: { agents: AgentView[]; f
     </button>
   );
   return (
-    <span className="ml-auto flex min-w-0 items-center text-xs whitespace-nowrap text-muted tabular-nums">
+    <span className="ml-auto flex shrink-0 items-center text-xs whitespace-nowrap text-muted tabular-nums">
       {marks.map((m) => mark({ filter: m.act, n: m.n, icon: <ActivityIcon act={m.act} />, title: labels[m.act] }))}
       {unread > 0 && mark({ filter: 'unread', n: unread, icon: <MessageSquareDot size={14} />, title: 'Unread', tone: 'text-accent' })}
     </span>

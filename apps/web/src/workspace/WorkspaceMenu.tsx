@@ -1,0 +1,126 @@
+// A workspace's actions, the same wherever it is named: the sidebar's heading (right-click, or its … button) and its page's header.
+import type { HeldWorktree } from '@handline/app-core';
+import { heldWords } from '@handline/app-core';
+import { classify, sentence, useAgents, useRead, useWrite } from '@handline/app-data';
+import { Ellipsis, GitBranch, Pencil, Settings, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { asName, checkName } from '#src/newTeam.ts';
+import { useTakenNames } from '#src/workspace/NameStep.tsx';
+import { openSettings } from '#src/settings/open.ts';
+import { choose } from '#src/ui/choose.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { ContextMenu, Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
+import { confirm, prompt } from '#src/ui/modal.tsx';
+import { toast } from '#src/ui/toast.tsx';
+import { OpenItems } from '#src/layout/openable.tsx';
+import { workspaceOf } from '#src/layout/kinds.tsx';
+
+/** A workspace's delete answer for worktrees that hold work. */
+type Answer = 'save' | 'force';
+
+/** Work left in the team's worktrees: save it to branches or lose it; a workspace keeps none of its agents' worktrees. */
+const askWorktrees = (name: string, held: HeldWorktree[], run: (a: Answer) => Promise<unknown>) =>
+  choose<Answer>({
+    title: `${name} has work in its worktrees`,
+    description: `${heldWords(held)}. Nothing is deleted until you pick.`,
+    choices: [
+      { value: 'force', label: 'Delete and lose the files', variant: 'danger' },
+      { value: 'save', label: 'Save to branches, then delete', variant: 'primary', icon: <GitBranch />, autoFocus: true },
+    ],
+    run,
+  });
+
+const removed = (n: number) => (n === 1 ? 'Its agent is removed' : `Its ${n} agents are removed`);
+
+/** Rename, Settings and Delete of the workspace `ws`: each asks in a dialog, and a refusal says why there or in a toast. */
+export function useWorkspaceActions(ws: string) {
+  const name = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === ws)?.name ?? '';
+  const count = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws && !a.hired_from).length;
+  const taken = useTakenNames(ws);
+  const set = useWrite('workspace.set');
+  const remove = useWrite('workspace.delete');
+  const rename = () =>
+    void prompt({
+      title: 'Rename workspace',
+      initial: name,
+      submitText: 'Rename',
+      icon: <Pencil size={14} />,
+      shape: asName,
+      run: async (typed) => {
+        const check = checkName(typed, taken);
+        if (check.error) throw new Error(check.error);
+        if (check.name !== name) await set.mutateAsync({ workspace: ws, name: check.name });
+      },
+    });
+  const deleteWith = (worktree?: Answer) => remove.mutateAsync({ workspace: ws, ...(worktree ? { worktree } : {}) });
+  // The buttons turn until the daemon answers; a refusal over worktrees that hold work asks next what to do with that work.
+  const del = async () => {
+    let held: HeldWorktree[] = [];
+    const yes = await confirm({
+      title: `Delete the ${name} workspace?`,
+      message: `${removed(count)} with ${count === 1 ? 'its' : 'their'} worktrees; the project folder stays.`,
+      confirmText: 'Delete',
+      icon: <Trash2 size={14} />,
+      danger: true,
+      run: () =>
+        deleteWith().catch((e: unknown) => {
+          const f = classify(e);
+          if (f.kind !== 'refused' || !f.held?.length) throw new Error(sentence(f));
+          held = f.held;
+        }),
+    });
+    if (yes && (!held.length || (await askWorktrees(name, held, deleteWith)))) toast(`${name} deleted.`);
+  };
+  return { name, rename, settings: () => openSettings({ section: 'workspace', workspace: ws }), del };
+}
+
+function Items({ ws }: { ws: string }) {
+  const a = useWorkspaceActions(ws);
+  return (
+    <>
+      <MenuItem icon={<Pencil size={14} />} onClick={a.rename}>
+        Rename workspace…
+      </MenuItem>
+      <MenuItem icon={<Settings size={14} />} onClick={a.settings}>
+        Settings…
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem icon={<Trash2 size={14} />} danger onClick={() => void a.del()}>
+        Delete workspace…
+      </MenuItem>
+    </>
+  );
+}
+
+/** Right-click on what names the workspace opens its actions. */
+export function WorkspaceContextMenu({ ws, children }: { ws: string; children: ReactNode }) {
+  return (
+    <ContextMenu
+      items={
+        <>
+          <OpenItems opens={workspaceOf(ws)} />
+          <MenuSeparator />
+          <Items ws={ws} />
+        </>
+      }
+    >
+      {children}
+    </ContextMenu>
+  );
+}
+
+/** The … button that opens the same actions. */
+export function WorkspaceMore({ ws }: { ws: string }) {
+  return (
+    <Menu
+      align="end"
+      trigger={
+        <IconButton label="Workspace actions">
+          <Ellipsis size={14} />
+        </IconButton>
+      }
+    >
+      <Items ws={ws} />
+    </Menu>
+  );
+}
