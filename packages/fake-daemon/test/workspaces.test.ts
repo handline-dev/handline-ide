@@ -53,6 +53,34 @@ test('workspace.create with no folder makes ~/Handline/<name>; with no name it t
   client.close();
 });
 
+test('workspace.create makes a plain folder, given or new, a git checkout, and refuses the home folder', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const seen: Event[] = [];
+  client.onEvent((e) => e.topic === 'operations' && seen.push(e));
+  await client.subscribe(['operations']);
+  const gitOf = async (name: string) => (await named(client, name)).folders.map((f) => [f.path, f.git]);
+  await client.call('workspace.create', { name: 'fresh', request_id: 'wc-fresh' });
+  await client.call('workspace.create', { name: 'recipes', folder: '/Users/me/Documents/notes/', request_id: 'wc-plain' });
+  await until(() => seen.filter((e) => (e.data as { state: string }).state === 'done').length === 2, 'done');
+  assert.deepEqual(await gitOf('fresh'), [['/Users/me/Handline/fresh', true]]);
+  assert.deepEqual(await gitOf('recipes'), [['/Users/me/Documents/notes', true]]);
+  assert.deepEqual(
+    [daemon.sessions.get('recipes')?.fx.worktree, daemon.sessions.get('recipes')?.fx.branch],
+    ['/Users/me/Documents/notes.recipes', 'agent/recipes'],
+  );
+  // Another workspace's folder fails the operation and stays plain.
+  await client.call('workspace.create', { name: 'taken', folder: '/Users/me/Documents/recipe-site', request_id: 'wc-taken' });
+  await until(() => seen.filter((e) => (e.data as { state: string }).state === 'failed').length === 1, 'failed');
+  assert.ok((await gitOf('handline')).some(([p, git]) => p === '/Users/me/Documents/recipe-site' && !git));
+  for (const folder of ['~', '/Users', '/'])
+    await assert.rejects(
+      client.call('workspace.create', { name: 'home', folder, request_id: `wc-home-${folder}` }),
+      refusedWith('refused', 'state'),
+    );
+  client.close();
+});
+
 test('workspace.create refuses a bad name, a taken one and a missing folder, before any operation', async () => {
   const { client } = setup();
   await client.start();
