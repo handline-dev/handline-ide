@@ -10,7 +10,7 @@ import { TabBody } from '#src/layout/TabBody.tsx';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
 import { agentKind, choices, iconOf, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
 import { toast } from '#src/ui/toast.tsx';
-import { isOpen, panes, whereTo, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
+import { canSplit, isOpen, panes, whereTo, withRoom, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
 import { EmptyTab } from '#src/layout/EmptyTab.tsx';
 import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, zoneAt, showZone, showSlot, DROP_AREA } from '#src/ui/dnd.tsx';
 import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
@@ -21,6 +21,8 @@ import { agentOf, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
 import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocus.ts';
 import { PANE_BODY, PaneGrip, type GripProps } from '#src/layout/paneGrip.tsx';
+import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
+import { useSize } from '#src/ui/useSize.ts';
 
 export type Dispatch = (a: Action) => void;
 /** What a tab bar's handle does, per pane; a place with its own (the town) gives it, else the whole tab bar moves within the layout. */
@@ -80,7 +82,7 @@ export function openFrom(
     dispatch({ type: 'navigate', pane: from, opens, title });
     return focus(from);
   }
-  dispatch({ type: 'open', opens, title, to: whereTo(root, from, how), ...(id ? { id } : {}) });
+  dispatch({ type: 'open', opens, title, to: withRoom(whereTo(root, from, how), fitsOnScreen), ...(id ? { id } : {}) });
 }
 
 /** Cmd+W on a Mac, Ctrl+W elsewhere; in a terminal there Ctrl+W deletes a word, so it is Ctrl+Shift+W. */
@@ -123,6 +125,9 @@ function PaneView({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const size = useSize(section, (el) => ({ w: el.offsetWidth, h: el.offsetHeight }), { w: Infinity, h: Infinity });
+  const min = paneMin.useValue();
   const { tab: current, cluster: there } = tabIn(pane.tabs.find((t) => t.id === pane.active));
   // An agent's tab (its chat, terminal, changes) names it; another tab draws with the agent of the focused one.
   const who = agentOf(current?.opens) ?? agent;
@@ -173,13 +178,17 @@ function PaneView({
       if (!body.current) return;
       onFocus(pane.id); // the pane a tab is carried over is the one in focus
       if (bar.current && nearBar(e, body.current)) showSlot(bar.current, slotAt(e, bar.current).x);
-      else showZone(body.current, zoneAt(e, body.current));
+      else
+        showZone(
+          body.current,
+          zoneAt(e, body.current, (side) => fitsOnScreen(pane.id, side)),
+        );
     },
     onDrop: (e) => {
       if (!body.current) return;
       if (bar.current && nearBar(e, body.current))
         return dropTo(e, { pane: pane.id, index: slotAt(e, bar.current).index }, { root, agent: whoKey, dispatch, nameOf, focus: onFocus });
-      const z = zoneAt(e, body.current);
+      const z = zoneAt(e, body.current, (side) => fitsOnScreen(pane.id, side));
       dropTo(e, z === 'center' ? { pane: pane.id } : { pane: pane.id, edge: z }, { root, agent: whoKey, dispatch, nameOf, focus: onFocus });
     },
   });
@@ -188,6 +197,7 @@ function PaneView({
     pick(kind, (opens) => openFrom({ root, agent: whoKey, dispatch, nameOf, focus: onFocus }, { from: pane.id, bare: opens, how }));
   return (
     <section
+      ref={section}
       data-pane={pane.id}
       onPointerDownCapture={() => onFocus(pane.id)}
       onFocusCapture={() => onFocus(pane.id)}
@@ -219,6 +229,7 @@ function PaneView({
         {grip(pane).extra}
         {grip(pane).splits !== false && (
           <SplitButton
+            fits={(edge) => canSplit(size, edge, min)}
             onSplit={(edge) => dispatch({ type: 'split', pane: pane.id, edge })}
             onClose={
               root.kind === 'split'
@@ -296,6 +307,8 @@ export function Workspace({
     if (id) focusPane(id);
   }, [root, landed]);
   const gripOf = grip ?? gripIn(act);
+  const area = useRef<HTMLDivElement>(null);
+  useWindowMin(root, area, { on: !quiet && !grip });
   const render = (node: Node, { topLeft }: { topLeft: boolean }): ReactNode =>
     node.kind === 'pane' ? (
       <PaneView
@@ -370,7 +383,7 @@ export function Workspace({
       );
   });
   return (
-    <div {...{ [DROP_AREA]: '' }} className="flex min-h-0 min-w-0 flex-1">
+    <div ref={area} {...{ [DROP_AREA]: '' }} className="flex min-h-0 min-w-0 flex-1">
       {render(root, { topLeft: true })}
     </div>
   );

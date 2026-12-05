@@ -17,7 +17,7 @@ which the preload and the page both import.
 - `apps/web/src/shell.ts` holds the page's only reads of `window.handline`; views go through it. In a plain browser each
   call is absent and the page does without it.
 - The page tells the shell what only it knows: which agent is on screen (`screen`, so no notice for it) and whether a
-  restart would lose something (`unsent`). The shell tells the page where to go (`onNavigate`, from a notice's click or a
+  restart would lose something (`unsent`), and the least window size its panes fit in (`minSize`). The shell tells the page where to go (`onNavigate`, from a notice's click or a
   `handline://` link) and sends its state as it changes (`onUpdate`, `onDaemon`, `onClusters`, `onToken`, `onFullScreen`);
   each listener gets the last value at once.
 

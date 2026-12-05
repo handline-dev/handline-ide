@@ -26,8 +26,13 @@ export function readTabDrag(e: DragEvent): TabDrag | null {
 
 export type Zone = 'center' | 'left' | 'right' | 'up' | 'down';
 
-/** The outer quarter of each side is that side's zone; the rest is the center. */
-export function zoneAt(e: Pick<DragEvent, 'clientX' | 'clientY'>, el: HTMLElement): Zone {
+/** The outer quarter of each side is that side's zone; the rest is the center. A side `fits` refuses (no room for a new pane there)
+ *  is center too. */
+export function zoneAt(
+  e: Pick<DragEvent, 'clientX' | 'clientY'>,
+  el: HTMLElement,
+  fits: (side: Exclude<Zone, 'center'>) => boolean = () => true,
+): Zone {
   const r = el.getBoundingClientRect();
   const d = {
     left: (e.clientX - r.left) / r.width,
@@ -35,8 +40,8 @@ export function zoneAt(e: Pick<DragEvent, 'clientX' | 'clientY'>, el: HTMLElemen
     up: (e.clientY - r.top) / r.height,
     down: (r.bottom - e.clientY) / r.height,
   };
-  const [side, dist] = Object.entries(d).sort((x, y) => x[1] - y[1])[0];
-  return dist < 0.25 ? (side as Zone) : 'center';
+  const [side, dist] = Object.entries(d).sort((x, y) => x[1] - y[1])[0] as [Exclude<Zone, 'center'>, number];
+  return dist < 0.25 && fits(side) ? side : 'center';
 }
 
 /** How far below a tab bar a dragged tab still counts as on the bar, so a small wobble reorders instead of splitting the pane. */

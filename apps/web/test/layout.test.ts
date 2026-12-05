@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canSplit,
   closedBy,
   findPane,
   initial,
   neighbourOf,
   pane,
   panes,
+  minOf,
   pickInto,
   reduce,
   reopen,
+  shownRatio,
+  whereTo,
+  withRoom,
   type Action,
   type Node,
   type Pane,
 } from '#src/layout/tree.ts';
+import { zoneAt } from '#src/ui/dnd.tsx';
 
 /** A layout on a Chat tab, as a sidebar pick leaves it. */
 const initialChat = () => initial('chat', 'Chat');
@@ -166,11 +172,43 @@ describe('layout tree', () => {
     expect(panes(root).map(titles)).toEqual([['Chat'], ['handline']]);
   });
 
-  it('clamps a resize', () => {
+  it("draws a split no tighter than each side's minimum", () => {
+    const min = { w: 320, h: 200 };
     const p = only(initialChat());
     let root = run(p, { type: 'split', pane: p.id, edge: 'right' });
-    root = run(root, { type: 'resize', split: root.id, ratio: 0.99 });
-    expect(root.kind === 'split' && root.ratio).toBe(0.85);
+    const right = panes(root)[1].id;
+    root = run(root, { type: 'split', pane: right, edge: 'right' });
+    expect(minOf(root, min)).toEqual({ w: 962, h: 200 });
+    if (root.kind !== 'split') throw new Error('split');
+    expect(shownRatio({ ...root, ratio: 0.9 }, 1200, min)).toBeCloseTo(1 - 641 / 1200);
+    expect(shownRatio({ ...root, ratio: 0.05 }, 1200, min)).toBeCloseTo(320 / 1200);
+    expect(shownRatio({ ...root, ratio: 0.4 }, 1200, min)).toBe(0.4);
+    // No room for both: the sides share it by their minimums.
+    expect(shownRatio({ ...root, ratio: 0.5 }, 600, min)).toBeCloseTo(320 / 961);
+  });
+
+  it('splits only where both panes keep the minimum', () => {
+    const min = { w: 320, h: 200 };
+    expect(canSplit({ w: 640, h: 400 }, 'right', min)).toBe(false);
+    expect(canSplit({ w: 641, h: 400 }, 'left', min)).toBe(true);
+    expect(canSplit({ w: 641, h: 400 }, 'down', min)).toBe(false);
+    expect(canSplit({ w: 641, h: 400 }, 'four', min)).toBe(false);
+    expect(canSplit({ w: 641, h: 401 }, 'four', min)).toBe(true);
+  });
+
+  it('opens beside or below as a tab when the pane has no room', () => {
+    const p = only(initialChat());
+    expect(withRoom(whereTo(p, p.id, 'side'), () => false)).toEqual({ pane: p.id });
+    expect(withRoom(whereTo(p, p.id, 'below'), () => false)).toEqual({ pane: p.id });
+    expect(withRoom(whereTo(p, p.id, 'below'), () => true)).toEqual({ pane: p.id, edge: 'down' });
+  });
+
+  it('offers no drop zone at an edge without room', () => {
+    const r = { left: 0, right: 100, top: 0, bottom: 100, width: 100, height: 100 };
+    const el = { getBoundingClientRect: () => r } as HTMLElement;
+    const atLeft = { clientX: 5, clientY: 50 };
+    expect(zoneAt(atLeft, el)).toBe('left');
+    expect(zoneAt(atLeft, el, (side) => side !== 'left')).toBe('center');
   });
 });
 

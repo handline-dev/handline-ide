@@ -49,10 +49,44 @@ export const emptyPane = () => pane([emptyTab()]);
 export const initial = (opens?: string, title = ''): Node => (opens ? pane([{ id: newId(), title, opens }]) : emptyPane());
 
 const split = (axis: 'x' | 'y', a: Node, b: Node): Split => ({ kind: 'split', id: newId(), axis, ratio: 0.5, a, b });
-export const clampRatio = (r: number) => Math.min(0.85, Math.max(0.15, r));
+const unit = (r: number) => Math.min(1, Math.max(0, r));
 
-/** A divider moved by a key: one step of the whole toward `dir`. */
-export const stepRatio = (r: number, dir: -1 | 1) => clampRatio(r + dir * 0.05);
+/** A divider moved by a key: one step of the whole toward `dir`; the split drawing it keeps each side's minimum (shownRatio). */
+export const stepRatio = (r: number, dir: -1 | 1) => unit(r + dir * 0.05);
+
+/** A size in px: a pane's, or the least a part of the layout takes. */
+export type Size = { w: number; h: number };
+
+/** The least room `node` takes when each pane takes `min`: side by side the widths add up, stacked the heights, with the 1px divider. */
+export function minOf(node: Node, min: Size): Size {
+  if (node.kind === 'pane') return min;
+  const a = minOf(node.a, min);
+  const b = minOf(node.b, min);
+  return node.axis === 'x' ? { w: a.w + b.w + 1, h: Math.max(a.h, b.h) } : { w: Math.max(a.w, b.w), h: a.h + b.h + 1 };
+}
+
+/** The ratio `split` is drawn at in `size` px along its axis (less its divider): its own, moved only as far as keeps each side its minimum. With no room
+ *  for both, the sides share it in proportion to their minimums. */
+export function shownRatio(split: Split, size: number, min: Size): number {
+  const along = (n: Node) => (split.axis === 'x' ? minOf(n, min).w : minOf(n, min).h);
+  const a = along(split.a);
+  const b = along(split.b);
+  if (size <= 0) return split.ratio;
+  if (a + b >= size) return a / (a + b);
+  return Math.min(1 - b / size, Math.max(a / size, split.ratio));
+}
+
+/** `to`, or a tab in its pane when the new pane it asks for has no room there. */
+export const withRoom = (to: Target, fits: (pane: string, edge: Edge) => boolean): Target =>
+  to.edge && !fits(to.pane, to.edge) ? { pane: to.pane } : to;
+
+/** Whether a pane of `size` has room to split at `edge` into two panes of at least `min`; 'four' needs room both ways. */
+export function canSplit(size: Size, edge: Edge | 'four', min: Size): boolean {
+  const wide = size.w >= 2 * min.w + 1;
+  const tall = size.h >= 2 * min.h + 1;
+  if (edge === 'four') return wide && tall;
+  return edge === 'left' || edge === 'right' ? wide : tall;
+}
 
 /** Whether node `id` (a pane or a split) is in `root`. */
 export const holds = (root: Node, id: string): boolean =>
@@ -226,7 +260,7 @@ function change(root: Node, action: Action): Node {
       return root.kind === 'pane' ? root : onPane(root, action.pane, () => null);
     }
     case 'resize':
-      return edit(root, action.split, (n) => (n.kind === 'split' ? { ...n, ratio: clampRatio(action.ratio) } : n)) ?? root;
+      return edit(root, action.split, (n) => (n.kind === 'split' ? { ...n, ratio: unit(action.ratio) } : n)) ?? root;
     case 'move':
       return move({ root, from: action.from, ids: action.tabs ?? [action.tab], shown: action.tab, to: action.to });
   }

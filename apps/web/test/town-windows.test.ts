@@ -30,7 +30,8 @@ describe('divider keys', () => {
   it('step a twentieth of the whole, within the bounds', () => {
     expect(stepRatio(0.5, 1)).toBeCloseTo(0.55);
     expect(stepRatio(0.42, -1)).toBeCloseTo(0.37);
-    expect(stepRatio(0.84, 1)).toBeCloseTo(0.85);
+    expect(stepRatio(0.98, 1)).toBe(1);
+    expect(stepRatio(0.02, -1)).toBe(0);
   });
 });
 
