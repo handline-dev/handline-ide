@@ -229,15 +229,18 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
             marks={<FoldMarks agents={agents} filter={filter} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />}
             onFold={workspace ? () => apply(pressChevron({ folded, filter })) : undefined}
             opens={workspace ? workspaceOf(workspace.key) : undefined}
-            around={workspace && !joined ? (h) => <WorkspaceContextMenu ws={workspace.key}>{h}</WorkspaceContextMenu> : undefined}
+            around={
+              workspace && !joined
+                ? (h) => (
+                    <WorkspaceContextMenu ws={workspace.key} onNew={() => onNew(workspace)}>
+                      {h}
+                    </WorkspaceContextMenu>
+                  )
+                : undefined
+            }
             action={
               workspace && (
-                <span className="flex items-center">
-                  {!joined && <WorkspaceMore ws={workspace.key} />}
-                  <IconButton label="New agent" onClick={() => onNew(workspace)}>
-                    <Plus size={14} />
-                  </IconButton>
-                </span>
+                <span className="flex items-center">{!joined && <WorkspaceMore ws={workspace.key} onNew={() => onNew(workspace)} />}</span>
               )
             }
           >

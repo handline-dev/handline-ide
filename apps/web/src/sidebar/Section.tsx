@@ -66,6 +66,8 @@ export function Section({
   const heading = (
     <div className="group @container flex h-7 items-center justify-between gap-2 pl-2">
       <h2 className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted">
+        {icon}
+        {opens ? <TitleLink opens={opens} title={title} ownMenu={!!around} /> : <span className="truncate">{title}</span>}
         {onFold && (
           <button
             type="button"
@@ -73,13 +75,11 @@ export function Section({
             {...keep}
             aria-expanded={!folded}
             onClick={onFold}
-            className="-ml-1 shrink-0 rounded text-muted outline-none hover:text-fg focus-visible:text-fg"
+            className={`shrink-0 rounded text-muted ${folded ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'} outline-none hover:text-fg focus-visible:text-fg`}
           >
             {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
           </button>
         )}
-        {icon}
-        {opens ? <TitleLink opens={opens} title={title} ownMenu={!!around} /> : <span className="truncate">{title}</span>}
       </h2>
       {word}
       {marks}

@@ -2,7 +2,7 @@
 import type { HeldWorktree } from '@handline/app-core';
 import { heldWords } from '@handline/app-core';
 import { classify, sentence, useAgents, useRead, useWrite } from '@handline/app-data';
-import { Ellipsis, GitBranch, Pencil, Settings, Trash2 } from 'lucide-react';
+import { Ellipsis, GitBranch, Pencil, Plus, Settings, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { asName, checkName } from '#src/newTeam.ts';
 import { useTakenNames } from '#src/workspace/NameStep.tsx';
@@ -74,13 +74,23 @@ export function useWorkspaceActions(ws: string) {
   return { name, rename, settings: () => openSettings({ section: 'workspace', workspace: ws }), del };
 }
 
-function Items({ ws }: { ws: string }) {
+/** `onNew`: where the menu can add an agent to the workspace (the sidebar), it is the first item. */
+function Items({ ws, onNew }: { ws: string; onNew?: () => void }) {
   const a = useWorkspaceActions(ws);
   return (
     <>
+      {onNew && (
+        <>
+          <MenuItem icon={<Plus size={14} />} onClick={onNew}>
+            New agent…
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
       <MenuItem icon={<Pencil size={14} />} onClick={a.rename}>
         Rename workspace…
       </MenuItem>
+
       <MenuItem icon={<Settings size={14} />} onClick={a.settings}>
         Settings…
       </MenuItem>
@@ -93,14 +103,14 @@ function Items({ ws }: { ws: string }) {
 }
 
 /** Right-click on what names the workspace opens its actions. */
-export function WorkspaceContextMenu({ ws, children }: { ws: string; children: ReactNode }) {
+export function WorkspaceContextMenu({ ws, onNew, children }: { ws: string; onNew?: () => void; children: ReactNode }) {
   return (
     <ContextMenu
       items={
         <>
           <OpenItems opens={workspaceOf(ws)} />
           <MenuSeparator />
-          <Items ws={ws} />
+          <Items ws={ws} onNew={onNew} />
         </>
       }
     >
@@ -110,7 +120,7 @@ export function WorkspaceContextMenu({ ws, children }: { ws: string; children: R
 }
 
 /** The … button that opens the same actions. */
-export function WorkspaceMore({ ws }: { ws: string }) {
+export function WorkspaceMore({ ws, onNew }: { ws: string; onNew?: () => void }) {
   return (
     <Menu
       align="end"
@@ -120,7 +130,7 @@ export function WorkspaceMore({ ws }: { ws: string }) {
         </IconButton>
       }
     >
-      <Items ws={ws} />
+      <Items ws={ws} onNew={onNew} />
     </Menu>
   );
 }
