@@ -40,8 +40,8 @@ const msg = (over: Partial<ChatMessage>): ChatMessage => ({
 });
 const item = (over: Partial<TranscriptItem>): TranscriptItem => ({ id: 1, at: '2026-01-01T00:00:00Z', kind: 'reply', text: 'ok', ...over });
 
-test('a message sent during a restart and delivered to the new session reads below its session line', () => {
-  const sent = msg({ id: 2, at: '2026-01-01T00:01:00Z', delivered_at: '2026-01-01T00:03:00Z' });
+test('a message stays where it was sent, above a session that started before it was typed (a wake, or a message typed again after a compaction)', () => {
+  const sent = msg({ id: 2, at: '2026-01-01T00:01:00Z', delivered_at: '2026-01-01T00:03:00Z', typed_at: '2026-01-01T00:03:00Z' });
   const before = msg({ id: 1, at: '2026-01-01T00:00:00Z', delivered_at: '2026-01-01T00:00:01Z' });
   const session = item({
     id: 7,
@@ -49,24 +49,9 @@ test('a message sent during a restart and delivered to the new session reads bel
     kind: 'session',
     session: { id: 's', started: '2026-01-01T00:02:00Z', handoff: null },
   });
-  const out = timeline({ messages: [sent, before], items: [session] });
   assert.deepEqual(
-    out.map((e) => `${e.kind}${e.id}`),
-    ['message1', 'item7', 'message2'],
-  );
-});
-
-test('a message that wakes an agent reads below the new session line: it is typed after the start, though marked delivered before', () => {
-  const wake = msg({ id: 2, at: '2026-01-01T00:01:58Z', delivered_at: '2026-01-01T00:01:58Z', typed_at: '2026-01-01T00:02:01Z' });
-  const session = item({
-    id: 7,
-    at: '2026-01-01T00:02:00Z',
-    kind: 'session',
-    session: { id: 's', started: '2026-01-01T00:02:00Z', handoff: null },
-  });
-  assert.deepEqual(
-    timeline({ messages: [wake], items: [session] }).map((e) => `${e.kind}${e.id}`),
-    ['item7', 'message2'],
+    timeline({ messages: [sent, before], items: [session] }).map((e) => `${e.kind}${e.id}`),
+    ['message1', 'message2', 'item7'],
   );
 });
 
