@@ -177,6 +177,26 @@ func TestATerminalAgentOnAnExpiredLoginIsClosedByItsPaneAndRelaunchedFreshOnTheO
 	}
 }
 
+// A turn the account refused for want of usage credits failed at once: no note is asked, and the conversation, with the message that
+// turn never answered, is resumed on the other account and told to carry on.
+func TestAnAgentOnAnAccountThatCannotRunItsModelResumesItsConversationElsewhereAtOnce(t *testing.T) {
+	g := newTermMoveRig(t)
+	g.v.E.NoteHold = func(db.Q, string, string, int64) bool { return true }
+	if ok, err := g.v.PerformHandoff("a", HandoffTrigger{Kind: CreditsTrigger, Reason: "cannot run m on alpha"}, ""); !ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if len(g.pane.handles) != 1 || len(g.sp.cmds) != 1 || !strings.Contains(g.sp.cmds[0], "--resume sess-1") {
+		t.Fatalf("closed %v started %v", g.pane.handles, g.sp.cmds)
+	}
+	file := strings.Fields(strings.SplitN(g.sp.cmds[0], "--prompt-file ", 2)[1])[0]
+	if prompt, _ := os.ReadFile(file); !strings.Contains(string(prompt), "Carry on where you stopped.") {
+		t.Fatalf("not told to carry on: %q", prompt)
+	}
+	if row := g.row(t); row.Account.String != "beta" || isClosed(row) {
+		t.Fatalf("%+v", row)
+	}
+}
+
 func TestAnAgentOnAnEndedAccountFinishesItsTurnAndNoteBeforeItMoves(t *testing.T) {
 	g := newTermMoveRig(t)
 	ended := HandoffTrigger{Kind: EndedTrigger, Reason: "subscription ended on alpha"}
@@ -335,7 +355,7 @@ func TestAnOwedClearAtTheWallComesWhenItsMinutesAreUp(t *testing.T) {
 		g := newTermMoveRig(t)
 		now := g.m.now()
 		g.m.Now = func() int64 { return now } // the wake is checked against now+1000: a second ticking past the close would miss it
-		g.l.dest = "" // no account has room
+		g.l.dest = ""                         // no account has room
 		g.v.E.LimitDialogOpen = func(string) bool { return true }
 		g.run.status, g.run.bgIdle, g.d.owesNothing, g.bg = "busy", true, false, "npm test"
 		g.v.PerformHandoff("a", HandoffTrigger{Kind: "usage", Reason: "wall"}, "")
@@ -552,4 +572,3 @@ func TestAnEarlyMovePastBackgroundWorkWaitsForTheNote(t *testing.T) {
 		t.Fatal("did not move once the note was in")
 	}
 }
-

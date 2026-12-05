@@ -401,7 +401,7 @@ func TestWakePromptByCase(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	got, _ = m.WakePrompt("a", true, WakePromptIn{WallCut: true, MovedTo: "beta", Waiting: "msg"})
-	if got != "This conversation now runs on beta; your last turn stopped at the usage limit. Carry on where you stopped.\n\nmsg" {
+	if got != "This conversation now runs on beta; your last turn stopped on its account's limit. Carry on where you stopped.\n\nmsg" {
 		t.Fatalf("%q", got)
 	}
 	got, _ = m.WakePrompt("a", true, WakePromptIn{WallCut: true})

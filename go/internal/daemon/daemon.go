@@ -424,6 +424,12 @@ func Start(cfg Config) (*Daemon, error) {
 			if err := agentload.KeepBackground(db, agent, time.Now().Unix()); err != nil {
 				cfg.Log("load: %s's background shells: %v", agent, err)
 			}
+			if err := team.ModelWorked(db, cfg.Home, agent); err != nil {
+				cfg.Log("model refusals: %s's turn: %v", agent, err)
+			}
+		}
+		if kind == "StopFailure" {
+			noteRefusal(db, cfg.Home, agent, cfg.Log)
 		}
 	}
 	d.logins = newLogins(cfg)

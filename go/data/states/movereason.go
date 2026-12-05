@@ -18,6 +18,8 @@ func MovedWhy(trigger, from string) string {
 		return from + "'s subscription ended."
 	case "paused":
 		return from + " was paused."
+	case "credits":
+		return from + " cannot run its model without usage credits."
 	}
 	return "It moved off " + from + " when it started again."
 }

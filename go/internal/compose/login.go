@@ -39,8 +39,9 @@ func stalled(q db.Q, accounts team.Accounts, acct string) *team.Stall {
 // loginPorts is tick.Login over the account stalls, the month cycle's end and the events table.
 func loginPorts(accounts team.Accounts, ended, paused func(acct string) string) tick.Login {
 	return tick.Login{
-		Ended:  ended,
-		Paused: paused,
+		Ended:   ended,
+		Paused:  paused,
+		Refused: func(q db.Q, agent, acct string) string { return refusedOn(q, accounts.Home, agent, acct) },
 		Stalled: func(q db.Q, acct string) (string, string, bool) {
 			e := stalled(q, accounts, acct)
 			if e == nil {
@@ -76,14 +77,27 @@ func loginPorts(accounts team.Accounts, ended, paused func(acct string) string) 
 	}
 }
 
-// liftLogin releases an agent stalled with its account once the account's stall ends.
-func liftLogin(accounts team.Accounts) func(db.Q, string, *db.AgentState, *[]string) {
+// refusedOn is why acct cannot run agent's model, "" when it can or that cannot be read.
+func refusedOn(q db.Q, home, agent, acct string) string {
+	if has, err := db.HasRefusals(q, acct); err != nil || !has {
+		return ""
+	}
+	refused, why, err := team.RefusedAccounts(q, team.NewRosterOn(q, home), agent)
+	if err != nil || !refused[acct] {
+		return ""
+	}
+	return why
+}
+
+// liftLogin releases an agent stalled with its account once the account's stall ends. One held because its account cannot run its
+// model is released once that ends or another account has room for it (roomFor), and the tick moves it there.
+func liftLogin(accounts team.Accounts, roomFor func(q db.Q, agent, acct string) bool) func(db.Q, string, *db.AgentState, *[]string) {
 	return func(q db.Q, agent string, row *db.AgentState, actions *[]string) {
 		if row.State != states.Stalled || verdict.ParseStuckKind(row.StallKind.String) != verdict.StuckLogin {
 			return
 		}
 		acct, _ := team.CurrentAccount(q, agent)
-		if acct != "" && stalled(q, accounts, acct) != nil {
+		if acct != "" && (stalled(q, accounts, acct) != nil || refusedOn(q, accounts.Home, agent, acct) != "" && !roomFor(q, agent, acct)) {
 			return
 		}
 		if f, ok, _ := handoff.LastFailure(q, agent, acct); ok {

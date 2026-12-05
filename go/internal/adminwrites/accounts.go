@@ -166,18 +166,26 @@ func (e *Env) accountSet(c *rpc.Conn, p map[string]any) (any, error) {
 	return wrote(c, out, nil)
 }
 
-// accountWake is account.wake: a STALLED account's stall ends, so agents may be placed on it again and the agents stalled with it
-// are released (compose liftLogin), as session.wake clears a stalled agent. One that is not stalled is refused.
+// accountWake is account.wake: a STALLED account's stall ends, and what models it refused for want of usage credits is forgotten, so
+// agents may be placed on it again and the agents stalled with it are released (compose liftLogin), as session.wake clears a stalled
+// agent. One with neither is refused.
 func (e *Env) accountWake(c *rpc.Conn, p map[string]any) (any, error) {
 	acct, err := e.accountNamed(p)
 	if err != nil {
 		return nil, err
 	}
 	accounts := team.Accounts{Home: e.Home}
-	if accounts.Stalled(acct) == nil {
+	refusals, err := db.HasRefusals(e.DB, acct)
+	if err != nil {
+		return nil, refused(err.Error(), "")
+	}
+	if accounts.Stalled(acct) == nil && !refusals {
 		return nil, refused(acct+": not STALLED", "state")
 	}
 	accounts.ClearStall(acct)
+	if err := db.ClearRefusals(e.DB, acct, ""); err != nil {
+		return nil, refused(err.Error(), "")
+	}
 	// The failures before it say nothing of the account now (handoff.LastFailure).
 	if _, err := db.AddEventFor(e.DB, c.Caller.Actor(), acct, "account_woken", db.KV{K: "account", V: acct}); err != nil {
 		return nil, refused(err.Error(), "")

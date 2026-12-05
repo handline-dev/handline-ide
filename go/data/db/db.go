@@ -125,9 +125,9 @@ func SetMeta(q Q, name, value string) error {
 	return err
 }
 
-// MetaNames is the meta names that start with prefix.
+// MetaNames is the meta names that start with prefix, read by the name's index as a range.
 func MetaNames(q Q, prefix string) ([]string, error) {
-	rows, err := q.Query("SELECT name FROM meta WHERE substr(name, 1, ?) = ?", len([]rune(prefix)), prefix)
+	rows, err := q.Query("SELECT name FROM meta WHERE name >= ? AND name < ?", prefix, prefix+"\U0010FFFF")
 	if err != nil {
 		return nil, err
 	}

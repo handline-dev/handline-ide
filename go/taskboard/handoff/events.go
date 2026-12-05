@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/handline/handline/go/agentctl/verdict"
 	"github.com/handline/handline/go/data/db"
 )
 
@@ -31,6 +32,26 @@ func AtLimit(q db.Q, agent string) (map[string]any, error) {
 	}
 	data["at"] = ts
 	return data, nil
+}
+
+// CreditsRefused is the account and time of the StopFailure this agent's last turn ended on when the API refused its model for want of
+// usage credits (verdict.CreditsRequired); ok is false when its last turn ended otherwise or it has been prompted since.
+func CreditsRefused(q db.Q, agent string) (acct string, at int64, ok bool, err error) {
+	var kind string
+	var payload, account sql.NullString
+	err = q.QueryRow("SELECT kind, payload, account, ts FROM events WHERE agent = ? AND kind IN ('StopFailure', 'UserPromptSubmit') ORDER BY id DESC LIMIT 1",
+		agent).Scan(&kind, &payload, &account, &at)
+	if err == sql.ErrNoRows {
+		return "", 0, false, nil
+	}
+	if err != nil || kind != "StopFailure" || account.String == "" {
+		return "", 0, false, err
+	}
+	var data map[string]any
+	if !payload.Valid || json.Unmarshal([]byte(payload.String), &data) != nil || data["error_code"] != verdict.CreditsRequired {
+		return "", 0, false, nil
+	}
+	return account.String, at, true, nil
 }
 
 // RecordCommit is the git post-commit event: commit and diffstat, no model. The same commit is recorded once.

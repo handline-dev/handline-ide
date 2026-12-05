@@ -104,9 +104,12 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		WakeAgent: func(q db.Q, agent string) (bool, string, error) {
 			return lc.Manager.WakeAgent(agent, lifecycle.WakeOpts{})
 		},
-		QueuedOrIdle:     func(q db.Q, agent, why string) (string, error) { return tick.QueuedOrIdle(q, agent, why) },
-		RefreshView:      func(_ db.Q, agent string) { view.RefreshOne(agent) },
-		LiftLogin:        liftLogin(team.Accounts{Home: home}),
+		QueuedOrIdle: func(q db.Q, agent, why string) (string, error) { return tick.QueuedOrIdle(q, agent, why) },
+		RefreshView:  func(_ db.Q, agent string) { view.RefreshOne(agent) },
+		LiftLogin: liftLogin(team.Accounts{Home: home}, func(q db.Q, agent, acct string) bool {
+			to, _ := lc.Launch.RoomElsewhere(q, agent, map[string]string{acct: ""}, false)
+			return to != ""
+		}),
 		StillDrawn:       func(string) bool { return false },
 		ResumableSession: func(q db.Q, agent string) string { return p.resumableSession(q, agent, tu) },
 		Resolve: func(id int64, why string) error {

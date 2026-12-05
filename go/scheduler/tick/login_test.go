@@ -213,12 +213,15 @@ func pausedWorld(t *testing.T) (*Tick, *world) {
 	return tk, w
 }
 
-func TestAnAgentLeavesAPausedAccount(t *testing.T) {
-	tk, w := pausedWorld(t)
-	w.movePlan, w.performOK = "other", true
-	actions := supervise(tk, "a")
-	if !w.did("handoff a paused") || !has(actions, "a: handoff (paused)") || len(noRooms(t, tk)) != 0 {
-		t.Fatalf("%v %v %v", w.calls, actions, noRooms(t, tk))
+// An agent leaves a paused account, and once an account that cannot run its model, with no note to the founder.
+func TestAnAgentLeavesAPausedAccountOrOneThatCannotRunItsModel(t *testing.T) {
+	for kind, world := range map[string]func(*testing.T) (*Tick, *world){"paused": pausedWorld, "credits": refusedWorld} {
+		tk, w := world(t)
+		w.movePlan, w.performOK = "other", true
+		actions := supervise(tk, "a")
+		if !w.did("handoff a "+kind) || !has(actions, "a: handoff ("+kind+")") || len(noRooms(t, tk)) != 0 {
+			t.Fatalf("%s: %v %v %v", kind, w.calls, actions, noRooms(t, tk))
+		}
 	}
 }
 
@@ -263,5 +266,31 @@ func TestANoRoomRowLeavesOnceNoAgentIsOnTheAccount(t *testing.T) {
 	tk.Q.Exec("UPDATE agent_state SET account = 'other' WHERE agent = 'a'")
 	if err := tk.noRoomOver(); err != nil || len(noRooms(t, tk)) != 0 {
 		t.Fatalf("its open agents moved; a closed one left on it moves nowhere: %v %+v", err, noRooms(t, tk))
+	}
+}
+
+func refusedWorld(t *testing.T) (*Tick, *world) {
+	tk, w, _ := loginWorld(t, false, false)
+	tk.Login.Refused = func(_ db.Q, agent, acct string) string { return "cannot run m without usage credits" }
+	return tk, w
+}
+
+func TestWithNoAccountThatCanRunItsModelTheAgentIsHeldWithThatReasonNotParked(t *testing.T) {
+	tk, w := refusedWorld(t)
+	w.movePlan = ""
+	actions := supervise(tk, "a")
+	row, _ := db.GetAgentState(tk.Q, "a")
+	if w.did("handoff a credits") || row.State != states.Stalled || !strings.Contains(row.Detail.String, "cannot run m without usage credits on acct") ||
+		!has(actions, "a: STALLED, cannot run m without usage credits on acct") || len(noRooms(t, tk)) != 0 {
+		t.Fatalf("%v %v %+v %v", w.calls, actions, row, noRooms(t, tk))
+	}
+}
+
+func TestARunningTurnIsNotMovedForAnAccountsOldRefusal(t *testing.T) {
+	tk, w := refusedWorld(t)
+	setState(t, tk, "a", states.Running, 0)
+	w.movePlan = "other"
+	if supervise(tk, "a"); w.did("handoff a credits") {
+		t.Fatalf("%v", w.calls)
 	}
 }

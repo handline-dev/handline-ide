@@ -100,7 +100,7 @@ func (m *Manager) WakePrompt(agent string, resumed bool, in WakePromptIn) (text 
 		if in.MovedTo != "" {
 			where = "This conversation now runs on " + in.MovedTo
 		}
-		return joinNonEmpty(in.RestartNote, where+"; your last turn stopped at the usage limit. Carry on where you stopped.", stopped, in.Waiting), nil
+		return joinNonEmpty(in.RestartNote, where+"; your last turn stopped on its account's limit. Carry on where you stopped.", stopped, in.Waiting), nil
 	case resumed:
 		return joinNonEmpty(in.RestartNote, stopped, in.Waiting), nil
 	case in.MovedTo != "":
