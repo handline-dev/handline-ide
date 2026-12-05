@@ -182,6 +182,7 @@ export const CHAT_SEEDS: Record<string, Seed> = {
         to: 'beta',
         cause: 'manual',
         note_written: false,
+        resumed: true,
         reason: 'You moved it from alpha, at 92% of its 5-hour window, to beta.',
       },
     });

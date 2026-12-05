@@ -143,12 +143,13 @@ func ownItemOf(ev row) (map[string]any, bool) {
 			cause = "manual"
 		}
 		written, _ := p["note_written"].(bool)
+		resumed, _ := p["resumed"].(bool)
 		reason := text(p["reason"])
 		if reason == "" {
 			reason = states.MovedWhy(text(p["trigger"]), text(p["from"]))
 		}
 		return map[string]any{"id": id, "at": at, "kind": "account_moved", "account_moved": map[string]any{"from": text(p["from"]),
-			"to": text(p["to"]), "cause": cause, "note_written": written, "reason": reason}}, true
+			"to": text(p["to"]), "cause": cause, "note_written": written, "resumed": resumed, "reason": reason}}, true
 	case db.MoveFailedKind:
 		return map[string]any{"id": id, "at": at, "kind": "move_failed",
 			"move_failed": map[string]any{"to": text(p["to"]), "reason": text(p["reason"])}}, true

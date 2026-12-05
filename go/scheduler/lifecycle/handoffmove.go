@@ -324,6 +324,7 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 	// HANDOFF protects the session that just ended; it comes off before the wake so the new session's own first turn can set RUNNING.
 	check(db.SetParked(m.Q, agent, states.Queued, 0, string(verdict.ParkMoving), fmt.Sprintf("%s %s -> %s", states.MovingMark, m.name(here), m.name(there))))
 	m.Agents.MeasureBegin(m.Q, agent, there)
+	lastWake, _ := must2(db.LastEventID(m.Q, agent, "wake"))
 	woke, wakeWhy := m.wakeAgent(agent, WakeOpts{MovedTo: there, PastFit: pastFit, Person: pastFit, Stopped: stopped})
 	landed := must(db.GetAgentState(m.Q, agent))
 	if !woke && landed != nil && landed.State != states.Running && isClosed(landed) {
@@ -341,7 +342,8 @@ func (v *Mover) land(agent string, t HandoffTrigger, here, there, why, stopped s
 			check(db.ClearHandoff(m.Q, agent))
 		}
 	}
-	m.movedAccount(agent, here, there, t.Kind, m.moveReason(t.Kind, here), db.KV{K: "note_written", V: t.NoteWritten})
+	m.movedAccount(agent, here, there, t.Kind, m.moveReason(t.Kind, here), db.KV{K: "note_written", V: t.NoteWritten},
+		db.KV{K: "resumed", V: woke && m.resumedSince(agent, lastWake)})
 	v.log("  %s: moved %s -> %s (%s) - %s%s", agent, here, there, t.Kind, why, ifTrue(!woke && !hookRunning, " - but it was not handed its handoff: "+clip(wakeWhy, 80)))
 	return true, ""
 }

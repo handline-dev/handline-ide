@@ -338,6 +338,9 @@ func TestAMoveOfAContextPastTheResumeLimitStartsFresh(t *testing.T) {
 	if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume") {
 		t.Fatalf("fresh from the handoff: %v", tm.relaunched)
 	}
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["resumed"] != false {
+		t.Fatalf("the move says the conversation was not kept: %v %v", moved, p)
+	}
 }
 
 func TestAPersonsStartWithNowhereToGoKeepsTheWallAndSaysWhyItDidNotMove(t *testing.T) {
@@ -365,8 +368,8 @@ func TestADaemonWakeOnAWalledAccountAsksThePlanAsAStart(t *testing.T) {
 	if err != nil || !ok || !starting {
 		t.Fatalf("a warm restart asks the plan as a start, and follows it: %v %q %v %v", ok, said, err, starting)
 	}
-	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "b" {
-		t.Fatalf("%v %v", moved, p)
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "b" || p["resumed"] != true {
+		t.Fatalf("the move says the session went along: %v %v", moved, p)
 	}
 	if s, _ := db.GetSwitch(m.Q, "a"); s == nil || s.Phase != db.SwitchStarting || s.To != "b" {
 		t.Fatalf("a wake off the wall shows its start: %+v", s)
@@ -660,8 +663,8 @@ func TestAClosedAgentMovedByHandResumesOnTheNewAccountOnce(t *testing.T) {
 	if ok, said, err := m.WakeAgentLocked("a", WakeOpts{Force: true}); err != nil || !ok {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}
-	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "beta" || p["trigger"] != "forced" {
-		t.Fatalf("the move is on the record: %v %v", moved, p)
+	if _, p, moved, _ := db.LastEvent(m.Q, "a", "moved_account"); !moved || p["to"] != "beta" || p["trigger"] != "forced" || p["resumed"] != true {
+		t.Fatalf("the move is on the record, with the session gone along: %v %v", moved, p)
 	}
 	var n int
 	m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE agent = 'a' AND kind = 'moved_account'").Scan(&n)
@@ -1242,5 +1245,26 @@ func TestAWakeOwedAFreshSessionDoesNotResume(t *testing.T) {
 		if len(tm.relaunched) != 1 || strings.Contains(tm.relaunched[0], "--resume sess-1") != c.resumed {
 			t.Fatalf("%+v: %v", c, tm.relaunched)
 		}
+	}
+}
+
+// A usage move reads whether its own wake resumed: a wake from before the move, or a fresh one, is not a kept conversation.
+func TestResumedSinceReadsOnlyTheMovesOwnWake(t *testing.T) {
+	m, _, _ := newManager(t)
+	if m.resumedSince("a", 0) {
+		t.Fatal("no wake at all")
+	}
+	db.AddEvent(m.Q, "a", "wake", db.KV{K: "resumed_session", V: "sess-1"})
+	before, _, _ := db.LastEventID(m.Q, "a", "wake")
+	if m.resumedSince("a", before) {
+		t.Fatal("a wake before the move")
+	}
+	db.AddEvent(m.Q, "a", "wake", db.KV{K: "resumed_session", V: nil})
+	if m.resumedSince("a", before) {
+		t.Fatal("a fresh wake")
+	}
+	db.AddEvent(m.Q, "a", "wake", db.KV{K: "resumed_session", V: "sess-1"})
+	if !m.resumedSince("a", before) {
+		t.Fatal("the move's own resumed wake")
 	}
 }

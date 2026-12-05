@@ -280,7 +280,7 @@ export function MoveLine({
               ['When', new Date(at).toLocaleString(APP_LOCALE)],
             ]}
           />
-          {(note !== undefined || !m.note_written) && <HandoffLines text={note ?? null} folded={false} />}
+          {(note !== undefined || !(m.note_written || m.resumed)) && <HandoffLines text={note ?? null} folded={false} />}
         </div>
       </ModalFrame>
     ));
@@ -298,7 +298,7 @@ export function MoveLine({
       >
         <span className="flex items-center gap-1.5">
           <ArrowRightLeft size={14} />
-          {`Moved to ${label(m.to)}${m.note_written ? '' : ' · no handoff note'}`}
+          {`Moved to ${label(m.to)}${moveNote(m)}`}
         </span>
         <motion.time
           dateTime={at}
@@ -313,6 +313,12 @@ export function MoveLine({
       <div className="h-px flex-1 bg-border" />
     </div>
   );
+}
+
+/** What the move line adds: a resumed session kept the conversation; a fresh one without the agent's note started from the daemon's record. */
+function moveNote(m: NonNullable<TranscriptItem['account_moved']>): string {
+  if (m.resumed) return ' · conversation kept';
+  return m.note_written ? '' : ' · no handoff note';
 }
 
 /** A kept move that could not run, as a card that does not end there: the account with the most room to move to now, the others in its menu. */
