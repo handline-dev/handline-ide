@@ -1,5 +1,5 @@
 // A figure walking on a drawn room's floor (the founder, or an agent on its way somewhere): its frame from a sheet of walking frames, at
-// the screen's own resolution, drawn with the other people (figures.tsx) and hidden where the room stands nearer.
+// the screen's own resolution, drawn with the other people (spritePass.ts) and hidden where the room stands nearer.
 import type { Ground } from '#src/town/founder.tsx';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { OVER_CHAIR, type Box } from '#src/town/people.ts';

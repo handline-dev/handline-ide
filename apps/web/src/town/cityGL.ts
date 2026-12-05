@@ -1,0 +1,132 @@
+// The city drawn live on one canvas the size of its pane, by one graphics context: three.js draws the city from wherever the camera stands
+// (live.ts), then onto the canvas at the screen's pixels the city where the camera's framing puts it and the founder over it, hidden where
+// the city stands nearer (copyPass.ts, spritePass.ts), all from the same textures, nothing handed over or read back.
+import * as THREE from 'three';
+import type { Town } from '#src/town/cityPicture.ts';
+import { copyPassOf } from '#src/town/copyPass.ts';
+import { FLAGS_W, type Sprite } from '#src/town/cover.ts';
+import { dataTextureOf, textureOf } from '#src/town/gl.ts';
+import { liveOf, rendererOf, type Live } from '#src/town/live.ts';
+import { geometryOf } from '#src/town/scene3d.ts';
+import { spritePassOf } from '#src/town/spritePass.ts';
+import type { View } from '#src/town/view.ts';
+
+/** setSize leaves the canvas's CSS size alone. */
+const KEEP_CSS_SIZE = false;
+/** Every channel of the canvas is drawn. */
+const WRITE = true;
+/** The city is drawn from where the camera stands, so nothing on it leans. */
+const UPRIGHT = { skew: 0, shift: 0 };
+
+/** What the city's canvas shows: `town` seen through `view` with its door swung so (`swing`), its top left at `o` in the pane, drawn
+ *  `scale` times as big on a canvas of `canvas` pixels, `ratio` to a layout pixel; and `sprites` over it. */
+export type CityLook = {
+  town: Town;
+  view: View;
+  swing: Parameters<Live['swing']>[0];
+  o: [number, number];
+  scale: number;
+  ratio: number;
+  canvas: [number, number];
+  sprites: readonly Sprite[];
+};
+
+/** The city drawn by `renderer`: its scene, its objects' flags, and where the camera stood and the door was when last drawn. */
+type Built = { town: Town; live: Live; flags: WebGLTexture; view: View | null; swing: string | null };
+
+/** The city on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing. */
+export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
+  const renderer = rendererOf(1, 1, canvas);
+  // three.js only draws the city into textures, which take it unconverted.
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  let built: Built | null = null;
+  const drop = () => {
+    if (!built) return;
+    built.live.dispose();
+    gl.deleteTexture(built.flags);
+    built = null;
+  };
+  /** `town` made ready to draw, in place of the last. */
+  const build = (town: Town): Built => {
+    drop();
+    const { room, doors, frame, cover } = town;
+    const live = liveOf({ renderer, room, geometry: geometryOf(room, doors), view: frame, doors });
+    const flags = dataTextureOf(gl, cover.flags, FLAGS_W);
+    renderer.resetState();
+    return { town, live, flags, view: null, swing: null };
+  };
+  let [frame, gone, passes] = [0, false, false];
+  const onLost = () => {
+    gone = true;
+    lost();
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+  const copy = copyPassOf(gl);
+  const people = spritePassOf(gl, () => schedule());
+  void Promise.all([copy.ready, people.ready]).then(() => {
+    passes = true;
+    draw();
+  });
+  const look: Partial<CityLook> = { swing: null, sprites: [] };
+
+  const paint = ({ town, live, flags }: Built, { o, scale, ratio, canvas: [w, h], sprites }: CityLook) => {
+    if (gl.canvas.width !== w || gl.canvas.height !== h) renderer.setSize(w, h, KEEP_CSS_SIZE);
+    renderer.setRenderTarget(null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    for (const cap of [gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(cap);
+    gl.colorMask(WRITE, WRITE, WRITE, WRITE);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const at = { size: [town.frame.w, town.frame.h] as [number, number], scale, ratio, origin: [-o[0], -o[1]] as [number, number] };
+    copy.draw({ ...at, lean: UPRIGHT, picture: textureOf(renderer, live.shaded) });
+    const room = { info: textureOf(renderer, live.info), flags, tags: town.cover.tags };
+    const moving = people.draw({ sprites, room, frame: { ...at, lean: UPRIGHT }, now: Date.now() });
+    // three.js takes no VAO bound as its own, so none is left bound.
+    gl.bindVertexArray(null);
+    renderer.resetState();
+    return moving;
+  };
+
+  function draw() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    const { town, view } = look;
+    const placed = !!(look.o && look.scale && look.ratio && look.canvas);
+    const ready = passes && !gone;
+    if (!ready || !town || !view || !placed) return;
+    const b = built?.town === town ? built : (built = build(town));
+    const swing = JSON.stringify(look.swing);
+    if (b.view !== view || b.swing !== swing) {
+      b.live.swing(look.swing ?? null);
+      b.live.draw(view);
+      [b.view, b.swing] = [view, swing];
+    }
+    if (paint(b, look as CityLook)) schedule();
+  }
+  function schedule() {
+    if (!gone) frame ||= requestAnimationFrame(draw);
+  }
+
+  return {
+    /** Shows `change` at once, so the canvas moves in the same frame as what the page places over it. */
+    set: (change: Partial<CityLook>) => {
+      Object.assign(look, change);
+      draw();
+    },
+    dispose: () => {
+      canvas.removeEventListener('webglcontextlost', onLost);
+      gone = true;
+      cancelAnimationFrame(frame);
+      drop();
+      copy.dispose();
+      people.dispose();
+      renderer.dispose();
+      // Let go of the context itself: the page keeps only a few.
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+}
+export type CityGL = ReturnType<typeof cityGLOf>;

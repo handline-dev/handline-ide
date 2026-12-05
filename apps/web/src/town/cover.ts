@@ -1,5 +1,5 @@
-// What hides a person drawn on the graphics card (figures.tsx): the room's object ids and depths, packed in the colours of two canvases
-// (live.ts packTo), and what each object is; and each person's rule for which of the room's pixels stand in front of it.
+// What hides a person drawn on the graphics card (spritePass.ts): what each of the room's objects is, beside its drawing's ids and depths
+// (live.ts info); and each person's rule for which of the room's pixels stand in front of it.
 import type { Meta } from '#src/town/scene3d.ts';
 import { DOOR, WALLS } from '#src/town/room.ts';
 import { FLAT } from '#src/town/people.ts';
@@ -13,17 +13,8 @@ export const UNDER = IS.flat | IS.door;
 /** How many objects a row of the flags holds. */
 export const FLAGS_W = 1024;
 
-/** A picture the graphics card takes as it is: a canvas, or one handed over from the office's worker. */
-export type Pixels = HTMLCanvasElement | OffscreenCanvas | ImageBitmap;
-
-/** A drawing's ids and depths, `w` by `h` picture pixels, and per object id its flags and tag number (`flags`, RGBA rows FLAGS_W wide). */
-export type Cover<P extends Pixels = Pixels> = { id: P; depth: P; flags: Uint8Array; tags: ReadonlyMap<string, number> };
-
-/** Two canvases at the picture's size for packTo. */
-export const coverCanvases = (w: number, h: number) => {
-  const one = () => Object.assign(document.createElement('canvas'), { width: w, height: h });
-  return { id: one(), depth: one() };
-};
+/** Per object id its flags and tag number (`flags`, RGBA rows FLAGS_W wide), and the tags' numbers. */
+export type Flags = { flags: Uint8Array; tags: ReadonlyMap<string, number> };
 
 /** Each object's flags (R: IS bits) and tag number (G high, B low byte; 0 none), and the tags' numbers, from 1. */
 export function flagsOf(meta: readonly Meta[]): { flags: Uint8Array; tags: Map<string, number> } {

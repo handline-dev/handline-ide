@@ -1,58 +1,65 @@
-// The city's picture, drawn live (live.ts) again whenever the camera moves or a door swings, with its ids and depths packed onto the
-// canvases that hide the founder (cover.ts).
-import { useLayoutEffect, useRef } from 'react';
-import { DoorSwing, type Way } from '#src/town/door.tsx';
+// The city and the founder on one canvas over the pane (cityGL.ts), drawn again whenever the camera moves, the founder steps or a door
+// swings.
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { Camera } from '#src/town/camera.tsx';
+import { cityGLOf, type CityGL, type CityLook } from '#src/town/cityGL.ts';
 import type { Drawn, Town } from '#src/town/cityPicture.ts';
-import { liveOf, rendererOf, type Live } from '#src/town/live.ts';
-import { geometryOf } from '#src/town/scene3d.ts';
+import { DoorSwing, type Way } from '#src/town/door.tsx';
+import { useFounderSprite, type Founder, type Ground } from '#src/town/founder.tsx';
+import { ratioFor } from '#src/town/gl.ts';
 
 export function CityCanvas({
   town,
   drawn,
   swing,
   scale,
+  camera,
+  pane: [pw, ph],
+  founder,
+  ground,
 }: {
   town: Town;
   drawn: Drawn;
   /** The door tagged `tag` swinging `way`. */
   swing: { tag: string; way: Way; onDone: () => void } | null;
   scale: number;
+  camera: Camera;
+  pane: [number, number];
+  founder: Founder;
+  ground: Ground;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef<Live | null>(null);
-  /** The door swinging and how far, kept for a live drawing made again while it swings. */
-  const swung = useRef<Parameters<Live['swing']>[0]>(null);
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [gl, setGl] = useState<CityGL | null>(null);
+  // A graphics context the page took away is not given back: a new canvas gets a new one.
+  const [life, setLife] = useState(0);
   useLayoutEffect(() => {
-    if (!canvas.current) return;
-    const renderer = rendererOf(town.frame.w, town.frame.h, canvas.current);
-    const geometry = geometryOf(town.room, town.doors);
-    const made = liveOf({ renderer, room: town.room, geometry, view: town.frame, show: true, doors: town.doors });
-    made.swing(swung.current);
-    live.current = made;
-    return () => {
-      made.dispose();
-      renderer.dispose();
-      live.current = null;
-    };
-  }, [town]);
-  // Layout effects run in the tree's order, so the cover is drawn before the founder's (figures.tsx) takes it.
+    const made = ref.current && cityGLOf(ref.current, () => setLife((n) => n + 1));
+    setGl(made);
+    return () => made?.dispose();
+  }, [life]);
+  const [ox, oy] = useSyncExternalStore(camera.subscribe, camera.at).split(',').map(Number);
+  const { sprite } = useFounderSprite(founder, ground);
+  /** The door swinging and how far. */
+  const [swung, setSwung] = useState<CityLook['swing']>(null);
+  const ratio = ratioFor(pw, ph, window.devicePixelRatio || 1);
+  const [cw, ch] = [Math.round(pw * ratio), Math.round(ph * ratio)];
+  const placed = Number.isFinite(ox) && Number.isFinite(oy);
   useLayoutEffect(() => {
-    live.current?.draw(drawn.view);
-    live.current?.packTo(town.cover.id, town.cover.depth);
-  }, [town, drawn]);
-  const swingDoor = (angle: number | null) => {
-    swung.current = angle === null || !swing ? null : { tag: swing.tag, angle, out: false };
-    live.current?.swing(swung.current);
-    live.current?.draw(drawn.view);
-    live.current?.packTo(town.cover.id, town.cover.depth);
-  };
+    gl?.set({
+      town,
+      view: drawn.view,
+      swing: swung,
+      o: placed ? [ox, oy] : undefined,
+      scale,
+      ratio,
+      canvas: [cw, ch],
+      sprites: sprite ? [sprite] : [],
+    });
+  }, [gl, town, drawn, swung, placed, ox, oy, scale, ratio, cw, ch, sprite]);
+  const swingDoor = (angle: number | null) => setSwung(angle === null || !swing ? null : { tag: swing.tag, angle, out: false });
   return (
     <>
-      <canvas
-        ref={canvas}
-        className="absolute top-0 left-0"
-        style={{ width: town.frame.w * scale, height: town.frame.h * scale, imageRendering: 'pixelated' }}
-      />
+      <canvas key={life} ref={ref} className="pointer-events-none absolute top-0 left-0" style={{ width: pw, height: ph }} />
       {swing && <DoorSwing key={swing.tag} way={swing.way} onAngle={swingDoor} onDone={swing.onDone} />}
     </>
   );

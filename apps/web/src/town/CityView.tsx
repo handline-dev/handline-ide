@@ -15,7 +15,6 @@ import { CityCanvas } from '#src/town/CityCanvas.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 import { Lawn } from '#src/town/Lawn.tsx';
 import { FounderName, useFounder, useWalker, type Founder } from '#src/town/founder.tsx';
-import { FounderFigure } from '#src/town/figures.tsx';
 import type { Way } from '#src/town/door.tsx';
 import { DOOR, SLAB } from '#src/town/room.ts';
 import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
@@ -196,28 +195,34 @@ export function CityView({
         >
           <Lawn w={town.room.w} d={town.room.d} y={-SLAB} toPixel={drawn.view.toPixel} />
         </svg>
-        <CityCanvas
-          town={town}
-          drawn={drawn}
-          swing={
-            swung?.leaves && way
-              ? {
-                  tag: `${DOOR}:${swung.key}`,
-                  way,
-                  onDone: () => {
-                    if (way === 'shut') return swingTo(null);
-                    if (way !== 'open') return;
-                    swingTo({ key: swung.key, way: 'held' });
-                    // Sent somewhere else while it opened: the door shuts as it walks away.
-                    const me = founder.get();
-                    const from = swing?.from;
-                    if (me && from && Math.hypot(me.at[0] - from[0], me.at[1] - from[1]) < 0.05) walkIn(founder, swung);
-                  },
-                }
-              : null
-          }
-          scale={scale}
-        />
+      </Placed>
+      <CityCanvas
+        town={town}
+        drawn={drawn}
+        swing={
+          swung?.leaves && way
+            ? {
+                tag: `${DOOR}:${swung.key}`,
+                way,
+                onDone: () => {
+                  if (way === 'shut') return swingTo(null);
+                  if (way !== 'open') return;
+                  swingTo({ key: swung.key, way: 'held' });
+                  // Sent somewhere else while it opened: the door shuts as it walks away.
+                  const me = founder.get();
+                  const from = swing?.from;
+                  if (me && from && Math.hypot(me.at[0] - from[0], me.at[1] - from[1]) < 0.05) walkIn(founder, swung);
+                },
+              }
+            : null
+        }
+        scale={scale}
+        camera={camera}
+        pane={[pw, ph]}
+        founder={founder}
+        ground={walk}
+      />
+      <Placed camera={camera}>
         <svg
           width={drawn.w * scale}
           height={drawn.h * scale}
@@ -242,7 +247,6 @@ export function CityView({
             <FounderName founder={founder} ground={walk} text="You" scale={scale} />
           )}
         </svg>
-        <FounderFigure founder={founder} ground={walk} cover={town.cover} fresh={drawn} w={drawn.w} h={drawn.h} scale={scale} />
         <MyLook founder={founder} ground={walk} scale={scale} />
         {waitsBox && scale < 1 && (
           <svg
