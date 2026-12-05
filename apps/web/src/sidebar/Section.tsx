@@ -14,7 +14,7 @@ export const drag: { current: { name: string; group: string } | null } = { curre
 function TitleLink({ opens, title, ownMenu }: { opens: string; title: string; ownMenu: boolean }) {
   const open = useOpenable(opens, { menu: !ownMenu });
   return (
-    <button type="button" {...open} className="min-w-0 truncate rounded-sm outline-none hover:text-fg focus-visible:text-fg">
+    <button type="button" {...open} className="min-w-0 truncate rounded-sm text-left outline-none hover:text-fg focus-visible:text-fg">
       {title}
     </button>
   );
@@ -64,8 +64,8 @@ export function Section({
   });
   // Its buttons show while the pointer is on the heading or one has focus; their room is kept, so nothing moves.
   const heading = (
-    <div className="group @container flex h-7 items-center justify-between gap-2 pl-2">
-      <h2 className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted">
+    <div className="group @container flex h-7 items-center justify-between gap-2 px-2">
+      <h2 className="flex min-w-28 items-center gap-1.5 text-xs font-medium text-muted">
         {icon}
         {opens ? <TitleLink opens={opens} title={title} ownMenu={!!around} /> : <span className="truncate">{title}</span>}
         {onFold && (
@@ -80,10 +80,14 @@ export function Section({
             {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
           </button>
         )}
+        {action && (
+          <span className="flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+            {action}
+          </span>
+        )}
       </h2>
       {word}
       {marks}
-      <span className="shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">{action}</span>
     </div>
   );
   return (

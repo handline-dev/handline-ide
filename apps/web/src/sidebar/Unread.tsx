@@ -127,7 +127,10 @@ export function FoldMarks({ agents, filter, onFilter }: { agents: AgentView[]; f
     icon,
     title,
     tone = '',
+    narrow = '',
   }: {
+    /** Classes that hide it on a narrow heading, unless it is the one pressed. */
+    narrow?: string;
     filter: GroupFilter;
     n: number;
     icon: React.ReactNode;
@@ -140,7 +143,7 @@ export function FoldMarks({ agents, filter, onFilter }: { agents: AgentView[]; f
       title={title}
       aria-pressed={filter === f}
       onClick={() => onFilter(f)}
-      className={`flex h-5 items-center gap-1 rounded-md px-1.5 outline-none hover:text-fg focus-visible:text-fg ${filter === f ? 'bg-selected text-fg' : tone}`}
+      className={`flex h-5 items-center gap-1 rounded-md px-1 outline-none @[15rem]:px-1.5 hover:text-fg focus-visible:text-fg ${filter === f ? 'bg-selected text-fg' : `${tone} ${narrow}`}`}
     >
       {icon}
       {n}
@@ -148,10 +151,21 @@ export function FoldMarks({ agents, filter, onFilter }: { agents: AgentView[]; f
   );
   return (
     <span className="ml-auto flex shrink-0 items-center text-xs whitespace-nowrap text-muted tabular-nums">
-      {marks.map((m) => mark({ filter: m.act, n: m.n, icon: <ActivityIcon act={m.act} />, title: labels[m.act] }))}
-      {unread > 0 && mark({ filter: 'unread', n: unread, icon: <MessageSquareDot size={14} />, title: 'Unread', tone: 'text-accent' })}
+      {marks.map((m) => mark({ filter: m.act, n: m.n, icon: <ActivityIcon act={m.act} />, title: labels[m.act], narrow: giveWay[m.act] }))}
+      {unread > 0 &&
+        mark({
+          filter: 'unread',
+          n: unread,
+          icon: <MessageSquareDot size={14} />,
+          title: 'Unread',
+          tone: 'text-accent',
+          narrow: 'hidden @[13.5rem]:flex',
+        })}
     </span>
   );
 }
 
 const labels: Record<string, string> = { you: 'Needs you', error: 'Error', working: 'Working' };
+
+/** On a narrow heading the name keeps its room and the marks give way: Working first, then Unread; Needs you and Error stay. */
+const giveWay: Record<string, string> = { working: 'hidden @[16rem]:flex' };
