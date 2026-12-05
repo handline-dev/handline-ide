@@ -88,6 +88,34 @@ func TestEffectIsRecordedWithTheWriteAndAnswersARetryAfterTheReplyWasLost(t *tes
 	}
 }
 
+func TestAKeptReplyHoldsADigestOfTheParamsAndOneKeptWholeStillAnswersARetry(t *testing.T) {
+	c, db, ran := writeClient(t)
+	call := `{"jsonrpc":"2.0","id":2,"method":"test.effect","params":{"request_id":"d1","note":"a long hook payload"}}`
+	c.raw(t, call)
+	var kept string
+	if err := db.QueryRow("SELECT params FROM rpc_replies WHERE request_id = 'd1'").Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(kept, "sha256:") || strings.Contains(kept, "payload") {
+		t.Fatalf("the params are kept as a digest: %q", kept)
+	}
+	if r := c.raw(t, call)["result"].(map[string]any); r["replayed"] != true || *ran != 1 {
+		t.Fatalf("a retry replays: %v ran %d", r, *ran)
+	}
+	other := `{"jsonrpc":"2.0","id":3,"method":"test.effect","params":{"request_id":"d1","note":"another"}}`
+	if code, _ := errOf(t, c.raw(t, other)); code == 0 {
+		t.Fatal("other params under the same request id are another call")
+	}
+	// a reply kept by a daemon from before the digest holds the params whole
+	whole := `{"note": "a long hook payload"}`
+	if _, err := db.Exec("UPDATE rpc_replies SET params = ? WHERE request_id = 'd1'", whole); err != nil {
+		t.Fatal(err)
+	}
+	if r := c.raw(t, call)["result"].(map[string]any); r["replayed"] != true || *ran != 1 {
+		t.Fatalf("a retry of a reply kept whole replays: %v ran %d", r, *ran)
+	}
+}
+
 func TestAnEffectThatFailsLeavesNoRecordAndALaterRetryRunsAgain(t *testing.T) {
 	c, db, ran := writeClient(t)
 	if code, _ := errOf(t, c.raw(t, `{"jsonrpc":"2.0","id":2,"method":"test.effect","params":{"request_id":"r2","fail":true}}`)); code == 0 {

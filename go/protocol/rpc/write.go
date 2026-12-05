@@ -1,10 +1,13 @@
 package rpc
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +30,8 @@ func requestKey(actor, rid string) *sync.Mutex {
 	return &retryLocks[h.Sum32()%uint32(len(retryLocks))]
 }
 
+// paramsKey is a digest of the params without their request id: a retry is told apart by it, and a hook's payload of hundreds of
+// kilobytes is not written into the table that keeps it.
 func paramsKey(params map[string]any) string {
 	rest := make(map[string]any, len(params))
 	for k, v := range params {
@@ -34,7 +39,18 @@ func paramsKey(params map[string]any) string {
 			rest[k] = v
 		}
 	}
-	return jsontext.Spaced(rest, true, false)
+	const sortKeys, ensureASCII = true, false
+	return digest(jsontext.Spaced(rest, sortKeys, ensureASCII))
+}
+
+func digest(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// sameParams says whether kept, a reply's stored key, is key: a reply kept by a daemon from before the digest holds the params whole.
+func sameParams(kept, key string) bool {
+	return kept == key || (!strings.HasPrefix(kept, "sha256:") && digest(kept) == key)
 }
 
 func differentCall(rid string) *Error {
@@ -70,7 +86,7 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 		writer, rid, cutoff).Scan(&method, &kept, &reply)
 	switch {
 	case err == nil:
-		if method != name || kept != pkey {
+		if method != name || !sameParams(kept, pkey) {
 			return nil, differentCall(rid)
 		}
 		return replayed(c, m, reply)
