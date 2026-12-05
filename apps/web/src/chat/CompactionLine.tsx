@@ -1,11 +1,9 @@
 import { APP_LOCALE } from '@handline/app-core';
-import { Ago } from '#src/ui/Ago.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { motion } from 'framer-motion';
-import { ChevronRight, Clock, FileText, FoldVertical, RotateCw } from 'lucide-react';
+import { ChevronRight, Clock, FileText } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { spring } from '#src/motion.ts';
+import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import type { LineChange } from '@handline/client';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
@@ -78,34 +76,7 @@ export function CompactionLine({
   changed_lines?: LineChange[];
 }) {
   const why = causeWords(cause);
-  const [shown, setShown] = useState(false);
-  const hover = {
-    onPointerEnter: () => setShown(true),
-    onPointerLeave: () => setShown(false),
-    onFocus: () => setShown(true),
-    onBlur: () => setShown(false),
-  };
-  const box = 'flex flex-col items-center rounded-md px-2 py-0.5 transition-colors outline-none';
   const label = compactionLabel({ ...(cause ? { cause } : {}), ...(resumed ? { resumed } : {}), ...(changed ? { changed } : {}) });
-  const Icon = resumed ? RotateCw : FoldVertical;
-  // The summary it was given is there for whoever wants it: the label opens it, nothing else points at it.
-  const body = (
-    <>
-      <span className="flex items-center gap-1.5">
-        <Icon size={14} />
-        {label}
-      </span>
-      <motion.time
-        dateTime={at}
-        initial={false}
-        animate={shown ? { height: 'auto', opacity: 1 } : { height: 0, opacity: 0 }}
-        transition={spring}
-        className="overflow-hidden text-xs"
-      >
-        <Ago at={at} />
-      </motion.time>
-    </>
-  );
   const changes = changesOf(changed);
   const open = () =>
     void openModal((close) =>
@@ -120,28 +91,7 @@ export function CompactionLine({
       ),
     );
   const opens = resumed ? changes.length > 0 || note !== undefined : !!handoff;
-  return (
-    // On hover the time opens under the label, inside its hover box, from no height to its own. The row
-    // holds the open box's height (label 20 + time 16 + padding 4), so the chat never moves; all is centred in it.
-    <div className="-mt-2 mb-6 flex h-10 items-center gap-4 text-sm text-muted">
-      <div className="h-px flex-1 bg-border" />
-      {opens ? (
-        <button
-          type="button"
-          onClick={open}
-          {...hover}
-          className={`${box} hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent`}
-        >
-          {body}
-        </button>
-      ) : (
-        <div {...hover} className={box}>
-          {body}
-        </div>
-      )}
-      <div className="h-px flex-1 bg-border" />
-    </div>
-  );
+  return <SessionLine at={at} why={label} {...(opens ? { onOpen: open } : {})} />;
 }
 
 const FIRST = 8;

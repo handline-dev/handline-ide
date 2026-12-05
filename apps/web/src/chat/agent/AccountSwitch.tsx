@@ -1,3 +1,4 @@
+import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Refs } from '#src/ui/refs.tsx';
 import {
@@ -16,11 +17,8 @@ import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data
 import type { TranscriptItem } from '@handline/client';
 import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Circle, Clock, TriangleAlert } from 'lucide-react';
 import { clock, useNow } from '#src/format/time.ts';
-import { motion } from 'framer-motion';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Facts, HandoffLines } from '#src/chat/CompactionLine.tsx';
-import { spring } from '#src/motion.ts';
-import { Ago } from '#src/ui/Ago.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
@@ -262,7 +260,6 @@ export function MoveLine({
   /** The handoff note the session after the move started from: null when none was written, undefined when not loaded. */
   note?: string | null;
 }) {
-  const [shown, setShown] = useState(false);
   const label = useAccountLabel();
   // A move that did not run is something to see to: a card, as the chat's other holds are; a move that ran is a line between rules.
   if (!moved) return <MoveFailed agent={agent} at={at} failed={failed} />;
@@ -284,35 +281,7 @@ export function MoveLine({
         </div>
       </ModalFrame>
     ));
-  return (
-    <div className="-mt-2 mb-6 flex h-10 items-center gap-4 text-sm text-muted">
-      <div className="h-px flex-1 bg-border" />
-      <button
-        type="button"
-        onClick={open}
-        onPointerEnter={() => setShown(true)}
-        onPointerLeave={() => setShown(false)}
-        onFocus={() => setShown(true)}
-        onBlur={() => setShown(false)}
-        className="flex flex-col items-center rounded-md px-2 py-0.5 transition-colors outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent"
-      >
-        <span className="flex items-center gap-1.5">
-          <ArrowRightLeft size={14} />
-          {`Moved to ${label(m.to)}${m.note_written ? '' : ' · no handoff note'}`}
-        </span>
-        <motion.time
-          dateTime={at}
-          initial={false}
-          animate={shown ? { height: 'auto', opacity: 1 } : { height: 0, opacity: 0 }}
-          transition={spring}
-          className="overflow-hidden text-xs"
-        >
-          <Ago at={at} />
-        </motion.time>
-      </button>
-      <div className="h-px flex-1 bg-border" />
-    </div>
-  );
+  return <SessionLine at={at} why={`Moved to ${label(m.to)}${m.note_written ? '' : ' · no handoff note'}`} onOpen={open} />;
 }
 
 /** A kept move that could not run, as a card that does not end there: the account with the most room to move to now, the others in its menu. */
