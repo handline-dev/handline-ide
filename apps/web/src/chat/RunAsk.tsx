@@ -3,13 +3,17 @@
 import { commandSteps, runCommand, runOutcome, type RunOutcome } from '@handline/app-core';
 import type { Proposal } from '@handline/client';
 import { useRead } from '@handline/app-data';
+import { AnimatePresence, motion } from 'framer-motion';
+import { spring } from '#src/motion.ts';
 import { useStore } from '@handline/app-react';
 import { Ban, CircleCheck, CircleX, LoaderCircle, Minus } from 'lucide-react';
+import { OpenTerminal } from '#src/chat/CommandBlock.tsx';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { clock } from '#src/format/time.ts';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
+import { InlinePane } from '#src/tools/TerminalTab.tsx';
 
 const MARK: Record<RunOutcome['mark'], typeof Ban> = {
   ok: CircleCheck,
@@ -26,15 +30,16 @@ const TONE: Record<RunOutcome['mark'], string> = {
   other: 'text-muted',
 };
 
-export function RunAsk({ p, who, at }: { p: Proposal; who: string; at: string }) {
+/** `who` names the asker where several speak (a task page); its own chat leaves it out. */
+export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }) {
   const command = runCommand(p);
   const end = runOutcome(p);
   return (
     <div data-proposal={p.id} className="flex gap-2.5 pb-3">
-      <Face who={who} />
+      {who && <Face who={who} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <span className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <Name who={who} className="font-medium" />
+          {who && <Name who={who} className="font-medium" />}
           <span className="text-xs text-muted">
             {end ? 'Asked you to run' : 'Asks you to run'} ·{' '}
             <time dateTime={at} title={clock(at)}>
@@ -42,21 +47,39 @@ export function RunAsk({ p, who, at }: { p: Proposal; who: string; at: string })
             </time>
           </span>
         </span>
-        {end ? <Ended end={end} command={command} /> : <Waiting p={p} command={command} />}
+        {end ? <Ended end={end} command={command} terminal={p.run?.terminal} /> : <Waiting p={p} command={command} />}
       </div>
     </div>
   );
 }
 
-function Ended({ end, command }: { end: RunOutcome; command: string }) {
+function Ended({ end, command, terminal }: { end: RunOutcome; command: string; terminal?: string }) {
   const Mark = MARK[end.mark];
+  const live = end.mark === 'running' && terminal;
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-sm">
-      <span className="flex items-center gap-2">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
+      <span className="flex min-h-9 items-center gap-2 py-1 pr-1.5 pl-3">
         <Mark size={14} className={`shrink-0 ${TONE[end.mark]}`} />
-        <span className="text-fg">{end.word}</span>
+        <span className="shrink-0 text-fg">{end.word}</span>
+        <code className="min-w-0 flex-1 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-muted">{command}</code>
+        {live && <OpenTerminal terminal={terminal} />}
       </span>
-      <pre className="min-w-0 pl-5.5 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-muted">{commandSteps(command)}</pre>
+      <AnimatePresence initial={false}>
+        {live && (
+          <motion.div
+            key="term"
+            initial={{ height: 0 }}
+            animate={{ height: 'auto' }}
+            exit={{ height: 0 }}
+            transition={spring}
+            className="overflow-hidden"
+          >
+            <div className="flex h-40 min-w-0 flex-col border-t border-border">
+              <InlinePane handle={terminal} />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

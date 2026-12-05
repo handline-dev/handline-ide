@@ -73,16 +73,27 @@ export function PaneTab({ handle, label }: { handle: string; label: string }) {
   return <BytesTab agent="" label={label} shell={handle} detail={{ terminal: handle }} />;
 }
 
+/** A window shown small inside a card: it fits its font to the host's grid, never resizes it, and takes no focus on its own. */
+export function InlinePane({ handle }: { handle: string }) {
+  return (
+    <PaneFocused.Provider value={false}>
+      <BytesTab agent="" label="Terminal" shell={handle} detail={{ terminal: handle }} follows />
+    </PaneFocused.Provider>
+  );
+}
+
 /** `shell`: a shell's handle instead of the agent's own terminal. It has no input holder, so typing needs no take. */
 function BytesTab({
   agent,
   label,
   shell,
   detail,
+  follows = false,
 }: {
   agent: string;
   label?: string;
   shell?: string;
+  follows?: boolean; // follows the host's size and never sets it
   detail: Pick<AgentDetail, 'terminal'>;
 }) {
   const nameOf = useNameOf();
@@ -132,7 +143,7 @@ function BytesTab({
         otherHolds = false, // another person holds the input: they size the terminal and this pane only scales its font
         timer: ReturnType<typeof setTimeout> | undefined;
       /** The pane sizes the host unless another person holds the input: the one who holds, or anyone while nobody does. */
-      const sizes = () => holding || !otherHolds;
+      const sizes = () => !follows && (holding || !otherHolds);
       const sendSize = () => {
         const v = live.current?.view;
         const g = v && v.state === 'live' && sizes() ? gridToSend(pane.propose(), v, shell ? undefined : AGENT_MIN) : null;
@@ -256,7 +267,7 @@ function BytesTab({
       cancelled = true;
       cleanup();
     };
-  }, [store, agent, shell, key, hasTerminal, attempt, take, release]);
+  }, [store, agent, shell, key, hasTerminal, attempt, take, release, follows]);
 
   const skeleton = useSkeleton(hasTerminal && state === 'attaching' && !everLive);
   const note = !hasTerminal ? '' : state === 'failed' ? failure : NOTE[state];

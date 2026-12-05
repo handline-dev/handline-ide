@@ -117,7 +117,7 @@ export function ChatRows({
             </ChatTasks.Provider>
           </motion.div>
         ) : r.kind === 'proposal' ? (
-          <RunAsk key={`proposal:${r.id}`} p={r.proposal} who={agent} at={r.at} />
+          <RunAsk key={`proposal:${r.id}`} p={r.proposal} at={r.at} />
         ) : r.kind === 'record' && steps ? (
           <StepRows
             key={`record:${r.id}`}
