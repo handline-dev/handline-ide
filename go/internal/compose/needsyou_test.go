@@ -290,6 +290,18 @@ func TestADialogStallAndAnUnhealedAgentAreOneCardEachAndGoWhenTheirCauseDoes(t *
 	if n := needs("worker"); n == nil || n.Kind != "dialog" || n.Source != "daemon" || n.Title != "Stuck at a dialog" || n.Text != "A dialog came up while it was working, so messages can't reach it: the login dialog came back after 3 tries." {
 		t.Fatalf("a dialog Handline cannot get past is a dialog card too: %+v", n)
 	}
+	set("STALLED", "login", "authentication_failed on acct and no other account can take it (none)")
+	if n := needs("worker"); n != nil {
+		t.Fatalf("an expired login has its own warning, not this card: %+v", n)
+	}
+	if _, err := d.Exec(`UPDATE agent_state SET state = 'STALLED', stall_kind = 'login', detail = 'cannot run fable without usage credits on acct', ` +
+		`stall_args = '{"cause":"credits","model":"fable","account":"acct","why":"no account can take one more agent"}', updated = 1700 WHERE agent = 'worker'`); err != nil {
+		t.Fatal(err)
+	}
+	if n := needs("worker"); n == nil || n.Kind != "credits" || n.Source != "daemon" || n.Title != "Its model can't run on any account" ||
+		n.Text != "acct has no usage credits for fable, and no other account can take it." || n.Detail != "no account can take one more agent" {
+		t.Fatalf("a model no account can run is a card that says so: %+v", n)
+	}
 	set("STALLED", "start", "3 "+lifecycle.StartStall+": the repo is no git checkout", "why", "the repo is no git checkout")
 	if n := needs("worker"); n == nil || n.Kind != "start_failed" || n.Title != "Won't start" || n.Text != "Could not start: the repo is no git checkout." || n.Detail != "the repo is no git checkout" {
 		t.Fatalf("starts that failed: a reason the card has no words for is said as it is: %+v", n)

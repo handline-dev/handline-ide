@@ -77,16 +77,19 @@ func loginPorts(accounts team.Accounts, ended, paused func(acct string) string) 
 	}
 }
 
-// refusedOn is why acct cannot run agent's model, "" when it can or that cannot be read.
+// refusedOn is agent's model when acct cannot run it for want of usage credits, "" when it can or that cannot be read.
 func refusedOn(q db.Q, home, agent, acct string) string {
 	if has, err := db.HasRefusals(q, acct); err != nil || !has {
 		return ""
 	}
-	refused, why, err := team.RefusedAccounts(q, team.NewRosterOn(q, home), agent)
-	if err != nil || !refused[acct] {
+	model, err := team.NewRosterOn(q, home).Model(agent)
+	if err != nil || model == "" {
 		return ""
 	}
-	return why
+	if refused, err := db.RefusedBy(q, model); err != nil || !refused[acct] {
+		return ""
+	}
+	return model
 }
 
 // liftLogin releases an agent stalled with its account once the account's stall ends. One held because its account cannot run its

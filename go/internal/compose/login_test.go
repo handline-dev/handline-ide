@@ -148,7 +148,7 @@ func TestAnAgentHeldOnAModelItsAccountRefusesIsLiftedOnlyWhenItCanGoOn(t *testin
 	if err := team.RefuseModelOf(d, accounts.Home, "a", "acct", 100); err != nil {
 		t.Fatal(err)
 	}
-	if got := loginPorts(accounts, nil, nil).Refused(d, "a", "acct"); got != "cannot run m1 without usage credits" {
+	if got := loginPorts(accounts, nil, nil).Refused(d, "a", "acct"); got != "m1" {
 		t.Fatalf("%q", got)
 	}
 	room := false
