@@ -5,7 +5,8 @@ import type { Methods, SettingsChanges, WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
 
 /** A daemon notice to the app that serves web tabs, or the shell's own word on one: the person took it from an agent, gave it back
- * or could not, its size changed, a download in it ended, or a link in its menu was opened in a new tab. */
+ * or could not, its size changed, a download in it ended, a link in its menu was opened in a new tab, or a key in its page asked for
+ * the find bar or the address bar. */
 export type ShellWebTabNotice =
   | WebTabNotice
   | { kind: 'webtab_held'; tab: string }
@@ -13,7 +14,8 @@ export type ShellWebTabNotice =
   | { kind: 'webtab_resume_failed'; tab: string; message: string }
   | { kind: 'webtab_size'; tab: string; size: WebSize | null }
   | { kind: 'webtab_download'; name: string; ok: boolean }
-  | { kind: 'webtab_open_link'; tab: string; url: string };
+  | { kind: 'webtab_open_link'; tab: string; url: string }
+  | { kind: 'webtab_key'; tab: string; act: 'find' | 'address' };
 /** The size a web tab's page is laid out at, in CSS pixels. */
 export type WebSize = { width: number; height: number };
 

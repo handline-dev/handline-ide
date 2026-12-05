@@ -9,7 +9,7 @@ import { newId } from '#src/layout/tree.ts';
 import { webSizes } from '#src/tools/webSizes.ts';
 import { webTitles } from '#src/tools/webTitles.ts';
 import { followLive } from '#src/tools/webLive.ts';
-import { linkOpens } from '#src/tools/webLinks.ts';
+import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
 
 /** What the app calls on a <webview> (Electron's element). */
@@ -353,7 +353,8 @@ function serveAgents() {
     else if (n.kind === 'webtab_download')
       toast(n.ok ? `Downloaded ${n.name}` : `Download failed: ${n.name}`, n.ok ? {} : { tone: 'warning' });
     else if (n.kind === 'webtab_resume_failed') toast(n.message || 'Could not give the page back', { tone: 'warning' });
-    else if (n.kind === 'webtab_open_link') linkOpens.emit(n);
+    else if (n.kind === 'webtab_open_link') linkOpens.emit(n.tab, n.url);
+    else if (n.kind === 'webtab_key') barKeys.emit(n.tab, n.act);
     else webAgents.apply(n);
   });
   void sh.webTabsReady().catch(() => undefined);

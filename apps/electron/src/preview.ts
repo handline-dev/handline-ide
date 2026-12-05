@@ -25,7 +25,7 @@ import { PageEndpoints } from '#src/web-endpoint.ts';
 import { followHost } from '#src/web-hold.ts';
 import { WebTabs } from '#src/web-tabs.ts';
 import { saveInto } from '#src/web-download.ts';
-import { ChromeFollower, type Item } from '#src/web-chrome.ts';
+import { ChromeFollower, zoomed, type Item, type WebAct } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
 
 const PARTITION = 'persist:preview';
@@ -131,8 +131,8 @@ export async function capturePage(
 }
 
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
- * tab, which the daemon is told with the page's endpoint (web-tabs.ts). */
-export function handlePreview(origin: string, client: DaemonClient): void {
+ * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
+export function handlePreview(origin: string, client: DaemonClient): (act: WebAct, how: { byKey: boolean }) => void {
   const picker = new ElementPicker(origin, { page: (id) => webContents.fromId(id) });
   ipcMain.handle(CHANNELS.capturePreview, (e, id) => capturePage(e, origin, id));
   ipcMain.handle(CHANNELS.pickElement, (e, id) => picker.pick(e, id));
@@ -148,6 +148,7 @@ export function handlePreview(origin: string, client: DaemonClient): void {
     popup: (page, items) => popup(page as WebContents, items),
     openExternal: (url) => void shell.openExternal(url).catch(() => undefined),
     copyText: (text) => clipboard.writeText(text),
+    bar: (tab, act) => forward({ kind: 'webtab_key', tab, act }),
     mac: process.platform === 'darwin',
   });
   const sized = async (page: WebContents, size: Size | null) => {
@@ -192,6 +193,7 @@ export function handlePreview(origin: string, client: DaemonClient): void {
       window = e.sender;
       const w = e.sender;
       followHost(w, () => tabs.outside(null));
+      w.on('input-event', (_e, p) => chrome.press(w, p, { agent: false }));
       w.once('destroyed', () => {
         if (window !== w) return;
         window = null;
@@ -202,4 +204,11 @@ export function handlePreview(origin: string, client: DaemonClient): void {
   });
   client.webTab.add((n) => tabs.notice(n));
   client.onState((st) => (st === 'open' ? tabs.tellAll() : tabs.forget()));
+  return (act, how) => {
+    const win = BrowserWindow.getFocusedWindow()?.webContents;
+    if (!win) return;
+    if (win.id === window?.id && chrome.act(act, how)) return;
+    // Not a tab's page: zoom is the window's own, as the menu's zoom roles had it.
+    if (act === 'zoom-in' || act === 'zoom-out' || act === 'zoom-reset') win.setZoomLevel(zoomed(win.getZoomLevel(), act));
+  };
 }

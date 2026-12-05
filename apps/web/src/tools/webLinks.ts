@@ -1,16 +1,21 @@
-// Links the person opens in a new tab from a web tab's right-click menu: the shell sees the pick in the page, and the tab, which can
-// open tabs, carries it out.
-type Open = { tab: string; url: string };
-const listeners = new Set<(o: Open) => void>();
+// What the shell sees in a web tab's page and the tab carries out: a link the person opens in a new tab from the page's right-click
+// menu, and a browser key the page left alone that asks for the tab's find bar or address bar.
+type Listener<T> = (tab: string, v: T) => void;
 
-export const linkOpens = {
-  emit(o: Open) {
-    for (const f of listeners) f(o);
-  },
-  /** Calls back with each link opened from `tab`'s page; the answer stops it. */
-  on(tab: string, f: (url: string) => void): () => void {
-    const mine = (o: Open) => o.tab === tab && f(o.url);
-    listeners.add(mine);
-    return () => void listeners.delete(mine);
-  },
-};
+function perTab<T>() {
+  const listeners = new Set<Listener<T>>();
+  return {
+    emit(tab: string, v: T) {
+      for (const f of listeners) f(tab, v);
+    },
+    /** Calls back with each one from `tab`'s page; the answer stops it. */
+    on(tab: string, f: (v: T) => void): () => void {
+      const mine: Listener<T> = (t, v) => t === tab && f(v);
+      listeners.add(mine);
+      return () => void listeners.delete(mine);
+    },
+  };
+}
+
+export const linkOpens = perTab<string>();
+export const barKeys = perTab<'find' | 'address'>();

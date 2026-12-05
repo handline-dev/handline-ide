@@ -3,7 +3,7 @@ import { LAST_CHAT, toChat } from '#src/chat/toChat.ts';
 import { chatOf, webOf } from '#src/layout/kinds.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
-import { useEffect, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
 import { read, usePersisted } from '#src/persist/kv.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { useNameOf } from '@handline/app-data';
@@ -19,7 +19,7 @@ import { useWebTitles } from '#src/tools/webTitles.ts';
 import { addressOf } from '#src/tools/webAddress.ts';
 import { WebFailed } from '#src/tools/WebFailed.tsx';
 import { WebFind } from '#src/tools/WebFind.tsx';
-import { linkOpens } from '#src/tools/webLinks.ts';
+import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
 import { primaryMod } from '#src/ui/keys.ts';
 
 /** The bar's keys, by letter or, where the key types no Latin letter (Cyrillic, say), by its place. */
@@ -61,6 +61,11 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     addressRef.current?.focus();
     addressRef.current?.select();
   };
+  const bar = (k: 'find' | 'address') => {
+    if (k === 'address') toAddress();
+    else if (url && webview) setFinding((n) => n + 1);
+  };
+  const onBarKey = useEffectEvent(bar);
   const canPick = !!shell()?.pickElement;
   // eslint-disable-next-line no-restricted-syntax -- sending a marked picture brings the chat up; no link is clicked
   const openTab = useOpenTab();
@@ -76,14 +81,15 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   const nav = (go: 'back' | 'forward' | 'reload') => (go === 'reload' ? page.reload() : page.go(go));
   // Open Link in New Tab, picked in the page's menu, which the shell hands on.
   useEffect(() => linkOpens.on(tab, (u) => openTab(webOf(u), 'here')), [tab, openTab]);
+  // Cmd-F and Cmd-L the page left alone, which the shell hands on.
+  useEffect(() => barKeys.on(tab, onBarKey), [tab]);
   // Cmd-F and Cmd-L while the focus is in the tab's bar.
   const keys = (e: KeyboardEvent) => {
     // Not a key from the picture viewer, which React hands up through its portal.
     if (!primaryMod(e) || e.altKey || e.shiftKey || !e.currentTarget.contains(e.target as Node)) return;
     const k = barKey(e);
-    if (k === 'find' && url && webview) setFinding((n) => n + 1);
-    else if (k === 'address') toAddress();
-    else return;
+    if (!k) return;
+    bar(k);
     e.preventDefault();
     e.stopPropagation();
   };

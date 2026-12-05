@@ -394,7 +394,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     handleCli(origin, own);
     ipcMain.handle(CHANNELS.screen, (e, arg) => page.screen(e, arg));
     ipcMain.handle(CHANNELS.unsent, (e, arg) => page.setUnsent(e, arg));
-    handlePreview(origin, client);
+    const webAct = handlePreview(origin, client);
     handleDevices(origin);
     handleFounderCalls(origin, client, app.getPath('temp'));
     const composer = new Composer(origin, { env: editorEnv, tmp: app.getPath('temp') });
@@ -413,7 +413,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     links.serve(
       (url) => void openWindow().then(() => win?.webContents.send(CHANNELS.navigate, { screen: 'join', id: url, event: 'open-url' })),
     );
-    setMenu(openWindow, () => win?.webContents);
+    setMenu(openWindow, () => win?.webContents, webAct);
     // The app lives in the tray: closing the last window leaves it running.
     app.on('activate', () => void openWindow());
     app.on('window-all-closed', () => undefined);

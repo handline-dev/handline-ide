@@ -1,6 +1,6 @@
-// A person's right-click and reload keys in a web tab's page, as a browser's: the page's menu (copy and paste, a link, an image,
-// Inspect Element), and Cmd-R reloading the page, not the app window. An agent's input gets none of it: its keys reach the page as
-// sent, and its right-click opens no menu on the person's screen.
+// A person's right-click and browser keys in a web tab's page, as a browser's: the page's menu, Cmd-R reloading the page, not the app
+// window, and the keys the page leaves alone (find, address bar, back, forward, zoom), which reach the app menu only then. An agent's
+// input gets none of it: its keys reach the page as sent, and its right-click opens no menu on the person's screen.
 import { showable } from '#src/web-address.ts';
 
 /** The part of Electron's context-menu params this reads. */
@@ -14,6 +14,9 @@ export interface MenuParams {
   isEditable: boolean;
   editFlags: { canUndo: boolean; canRedo: boolean; canCut: boolean; canCopy: boolean; canPaste: boolean; canSelectAll: boolean };
 }
+
+/** The part of Electron's input-event input this reads. */
+export type Press = { type: string; key?: string; code?: string; modifiers?: string[] };
 
 /** The part of Electron's before-input-event input this reads. */
 export type KeyInput = { type: string; key?: string; code?: string; meta?: boolean; control?: boolean; alt?: boolean; shift?: boolean };
@@ -32,14 +35,43 @@ export interface ChromePage {
   inspectElement(x: number, y: number): void;
   reload(): void;
   reloadIgnoringCache(): void;
+  getZoomLevel(): number;
+  setZoomLevel(level: number): void;
   navigationHistory: { canGoBack(): boolean; canGoForward(): boolean; goBack(): void; goForward(): void };
   on(event: 'context-menu', listener: (e: unknown, p: MenuParams) => void): unknown;
   on(event: 'before-input-event', listener: (e: { preventDefault(): void }, input: KeyInput) => void): unknown;
+  on(event: 'input-event', listener: (e: unknown, input: Press) => void): unknown;
   removeListener(event: 'context-menu', listener: (e: unknown, p: MenuParams) => void): unknown;
   removeListener(event: 'before-input-event', listener: (e: { preventDefault(): void }, input: KeyInput) => void): unknown;
+  removeListener(event: 'input-event', listener: (e: unknown, input: Press) => void): unknown;
 }
 
 export type Item = { label: string; enabled?: boolean; run: () => void } | 'separator';
+
+/** A browser key's action (app-menu.ts): find in the page, the address bar, back and forward, zoom. */
+export type WebAct = 'find' | 'address' | 'back' | 'forward' | 'zoom-in' | 'zoom-out' | 'zoom-reset';
+/** The keys of each act's menu item, as keyOf names them. */
+const ACT_KEYS: Record<WebAct, string[]> = {
+  find: ['f'],
+  address: ['l'],
+  back: ['[', 'arrowleft'],
+  forward: [']', 'arrowright'],
+  'zoom-in': ['=', '+'],
+  'zoom-out': ['-'],
+  'zoom-reset': ['0'],
+};
+/** A key by its letter, or by its place where it types no Latin letter (Cyrillic, say). */
+const keyOf = (p: Press) => {
+  const k = (p.key ?? '').toLowerCase();
+  const place = /^Key[A-Z]$/.test(p.code ?? '') && !/^[a-z]$/.test(k) ? p.code!.slice(3).toLowerCase() : '';
+  return place || k;
+};
+/** The acts the tab's bar carries out, in the window. */
+export type BarAct = Extract<WebAct, 'find' | 'address'>;
+
+/** The zoom level after a zoom act, in the steps the app menu's own zoom took. */
+export const zoomed = (level: number, act: Extract<WebAct, `zoom-${string}`>): number =>
+  act === 'zoom-reset' ? 0 : level + (act === 'zoom-in' ? 0.5 : -0.5);
 
 export interface ChromeDeps {
   /** Whether the page's input now is an agent's (web-endpoint.ts marks it around its own input calls) or a watch's. */
@@ -53,6 +85,8 @@ export interface ChromeDeps {
   popup(page: ChromePage, items: Item[]): void;
   openExternal(url: string): void;
   copyText(text: string): void;
+  /** Hands find or the address bar to the tab's bar in the window. */
+  bar(tab: string, act: BarAct): void;
   mac: boolean;
 }
 
@@ -141,9 +175,18 @@ export function followChrome(tab: string, page: ChromePage, d: ChromeDeps): () =
   };
 }
 
-/** Follows each tab's page from when the tab shows it until it shows none or another. */
+type KeyDown = { id: number; agent: boolean; n: number };
+
+/** Follows each tab's page from when the tab shows it until it shows none or another, and where the person and the agents press. */
 export class ChromeFollower {
   private followed = new Map<string, { page: ChromePage; off: () => void }>();
+  /** Where the person last pressed a key or the mouse, a tab's page or the window: where a menu item clicked goes. Electron's focused
+   * page can be one the window has hidden since. */
+  private pressed: { id: number } | null = null;
+  /** Where each key last went down with Cmd, Ctrl or Alt, which every menu key has, and whose it was: a key the page left alone reaches
+   * the menu after a trip to the page, in which other keys may go down elsewhere. */
+  private keys = new Map<string, KeyDown>();
+  private n = 0;
   private d: ChromeDeps;
   constructor(d: ChromeDeps) {
     this.d = d;
@@ -153,6 +196,40 @@ export class ChromeFollower {
     if (was?.page === page) return;
     was?.off();
     this.followed.delete(tab);
-    if (page) this.followed.set(tab, { page, off: followChrome(tab, page, this.d) });
+    if (!page) return;
+    const stop = followChrome(tab, page, this.d);
+    const onPress = (_e: unknown, p: Press) => this.press(page, p, { agent: this.d.acting(page) });
+    page.on('input-event', onPress);
+    const off = () => {
+      stop();
+      if (!page.isDestroyed()) page.removeListener('input-event', onPress);
+    };
+    this.followed.set(tab, { page, off });
+  }
+
+  /** A press in a tab's page or in the window. */
+  press(target: { id: number }, p: Press, { agent }: { agent: boolean }): void {
+    const key = p.type === 'rawKeyDown' || p.type === 'keyDown';
+    const chord = p.modifiers?.some((m) => m === 'meta' || m === 'control' || m === 'alt');
+    if (key && chord) this.keys.set(keyOf(p), { id: target.id, agent, n: ++this.n });
+    if ((key || p.type === 'mouseDown') && !agent) this.pressed = { id: target.id };
+  }
+
+  /** A browser key the page it went to left alone (the app menu gets it only then), or the menu item clicked (byKey false), on the tab
+   * of that page. False when that is not a tab's page. */
+  act(act: WebAct, { byKey }: { byKey: boolean }): boolean {
+    const to = byKey
+      ? ACT_KEYS[act].map((k) => this.keys.get(k)).reduce((a, b) => ((b?.n ?? 0) > (a?.n ?? 0) ? b : a))
+      : this.pressed && { ...this.pressed, agent: false };
+    const tab = to ? [...this.followed].find(([, f]) => f.page.id === to.id)?.[0] : undefined;
+    if (!to || tab === undefined) return false;
+    if (to.agent || this.d.elsewhere(tab)) return true;
+    const page = this.followed.get(tab)!.page;
+    const h = page.navigationHistory;
+    if (act === 'find' || act === 'address') this.d.bar(tab, act);
+    else if (act === 'back') void (h.canGoBack() && h.goBack());
+    else if (act === 'forward') void (h.canGoForward() && h.goForward());
+    else page.setZoomLevel(zoomed(page.getZoomLevel(), act));
+    return true;
   }
 }

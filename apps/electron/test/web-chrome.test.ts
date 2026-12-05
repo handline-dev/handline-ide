@@ -5,14 +5,18 @@ import {
   followChrome,
   menuItems,
   reloadKey,
+  zoomed,
   type ChromeDeps,
   type ChromePage,
   type Item,
   type MenuParams,
+  type Press,
 } from '#src/web-chrome.ts';
 
 const MAC = { mac: true };
 const OFF_MAC = { mac: false };
+const KEY = { byKey: true };
+const CLICK = { byKey: false };
 const NO_EDIT = { canUndo: false, canRedo: false, canCut: false, canCopy: false, canPaste: false, canSelectAll: false };
 const params = (p: Partial<MenuParams> = {}): MenuParams => ({
   x: 10,
@@ -30,7 +34,7 @@ type Listener = (e: { preventDefault(): void }, arg: never) => void;
 function setup(over: Partial<ChromeDeps> = {}) {
   const did: string[] = [];
   const on = new Map<string, Listener>();
-  const s = { back: true, forward: false, destroyed: false, follows: 0 };
+  const s = { back: true, forward: false, destroyed: false, follows: 0, zoom: 0 };
   const page = {
     id: 7,
     isDestroyed: () => s.destroyed,
@@ -44,6 +48,8 @@ function setup(over: Partial<ChromeDeps> = {}) {
     inspectElement: (x: number, y: number) => void did.push(`inspect ${x},${y}`),
     reload: () => void did.push('reload'),
     reloadIgnoringCache: () => void did.push('hard-reload'),
+    getZoomLevel: () => s.zoom,
+    setZoomLevel: (z: number) => void (s.zoom = z),
     navigationHistory: {
       canGoBack: () => s.back,
       canGoForward: () => s.forward,
@@ -64,6 +70,7 @@ function setup(over: Partial<ChromeDeps> = {}) {
     popup: (_p, items) => void menus.push(items),
     openExternal: (url) => void did.push(`external ${url}`),
     copyText: (t) => void did.push(`copied ${t}`),
+    bar: (tab, act) => void did.push(`bar ${tab} ${act}`),
     mac: true,
     ...over,
   };
@@ -74,7 +81,8 @@ function setup(over: Partial<ChromeDeps> = {}) {
     return prevented;
   };
   const rightClick = (p: MenuParams) => on.get('context-menu')?.({ preventDefault: () => {} }, p as never);
-  return { did, s, page, menus, off, on, key, rightClick };
+  const press = (p: Press) => on.get('input-event')?.({ preventDefault: () => {} }, p as never);
+  return { did, s, page, menus, off, on, key, rightClick, press };
 }
 const labels = (items: Item[]) => items.map((i) => (i === 'separator' ? '-' : i.label + (i.enabled === false ? ' (off)' : '')));
 
@@ -158,6 +166,7 @@ function dOf(t: ReturnType<typeof setup>): ChromeDeps {
     popup: () => {},
     openExternal: (url) => void t.did.push(`external ${url}`),
     copyText: (text) => void t.did.push(`copied ${text}`),
+    bar: (tab, act) => void t.did.push(`bar ${tab} ${act}`),
     mac: true,
   };
 }
@@ -196,9 +205,91 @@ test('a tab is followed on the page it shows: a new page ends the old one, the s
   const f = new ChromeFollower(dOf(a));
   f.shown('tab1', a.page);
   f.shown('tab1', a.page);
-  assert.equal(a.s.follows, 4, 'its setup and the follower each listen once for the menu and the keys');
+  assert.equal(a.s.follows, 5, 'its setup listens once for the menu and the keys, the follower for those and the presses');
   f.shown('tab1', b.page);
   assert.equal(a.on.size, 0, 'the old page is no longer followed');
   f.shown('tab1', null);
   assert.equal(b.on.size, 0);
+});
+
+const keyDown = (key: string, code = '') => ({ type: 'rawKeyDown', key, code, modifiers: ['meta'] });
+const WINDOW = { id: 1 };
+
+test("a browser key the tab's page left alone acts on that tab: find and the address bar in its bar, back, forward, zoom", () => {
+  const t = setup();
+  const f = new ChromeFollower(dOf(t));
+  f.shown('tab1', t.page);
+  for (const k of ['f', 'l', '[', ']', '=', '-', '0']) t.press(keyDown(k));
+  for (const act of ['find', 'address', 'back', 'forward'] as const) assert.equal(f.act(act, KEY), true);
+  assert.deepEqual(t.did, ['bar tab1 find', 'bar tab1 address', 'back'], 'no forward: the page has no forward history');
+  f.act('zoom-in', KEY);
+  f.act('zoom-in', KEY);
+  assert.equal(t.s.zoom, 1);
+  f.act('zoom-out', KEY);
+  assert.equal(t.s.zoom, 0.5);
+  f.act('zoom-reset', KEY);
+  assert.equal(t.s.zoom, 0);
+  t.press(keyDown('ф', 'KeyA'));
+  t.press(keyDown('а', 'KeyF')); // a layout whose F key types no Latin letter
+  f.act('find', KEY);
+  assert.equal(t.did.at(-1), 'bar tab1 find');
+  f.shown('tab1', null);
+  assert.equal(f.act('back', KEY), false, 'a page no tab shows now is no tab');
+  assert.equal(t.on.has('input-event'), false, 'nor is it followed');
+});
+
+test("a key acts where it went down, not where later keys went; an agent's or a watch's key does nothing", () => {
+  const t = setup();
+  let agent = false;
+  const f = new ChromeFollower({ ...dOf(t), acting: () => agent });
+  f.shown('tab1', t.page);
+  assert.equal(f.act('back', KEY), false, 'no key yet');
+  t.press(keyDown('['));
+  f.press(WINDOW, keyDown('a'), { agent: false }); // pressed in the window while the page had the key
+  f.press(WINDOW, { type: 'rawKeyDown', key: '[' }, { agent: false }); // typed, with no Cmd: no menu key
+  f.act('back', KEY);
+  assert.deepEqual(t.did, ['back']);
+  f.press(WINDOW, keyDown('['), { agent: false });
+  assert.equal(f.act('back', KEY), false, "a key in the window is the window's");
+  agent = true;
+  t.press(keyDown('f'));
+  agent = false; // the mark ends with the input call, before the page answers that it left the key alone
+  assert.equal(f.act('find', KEY), true);
+  assert.deepEqual(t.did, ['back']);
+  t.press({ type: 'keyUp', key: 'f' });
+  f.act('find', KEY);
+  assert.deepEqual(t.did, ['back'], "a key-up is no one's new key");
+  t.press(keyDown('f'));
+  f.act('find', KEY);
+  assert.deepEqual(t.did, ['back', 'bar tab1 find']);
+});
+
+test("a menu item clicked acts where the person last pressed, never on a page an agent's press reached or a tab an agent drives", () => {
+  const t = setup();
+  let agent = false;
+  let elsewhere = false;
+  const f = new ChromeFollower({ ...dOf(t), acting: () => agent, elsewhere: () => elsewhere });
+  f.shown('tab1', t.page);
+  assert.equal(f.act('back', CLICK), false, 'no press yet');
+  t.press({ type: 'mouseDown' });
+  f.act('back', CLICK);
+  assert.deepEqual(t.did, ['back']);
+  f.press(WINDOW, { type: 'mouseDown' }, { agent: false }); // a click in the window hides the tab, which keeps Electron's focus
+  assert.equal(f.act('back', CLICK), false);
+  agent = true;
+  t.press({ type: 'mouseDown' });
+  agent = false;
+  assert.equal(f.act('back', CLICK), false, "an agent's click is not the person's focus");
+  t.press({ type: 'mouseDown' });
+  elsewhere = true;
+  assert.equal(f.act('back', CLICK), true);
+  t.press(keyDown('['));
+  assert.equal(f.act('back', KEY), true);
+  assert.deepEqual(t.did, ['back'], 'the tab an agent drives is not changed by the menu');
+});
+
+test('zoom steps as the menu roles did, and Actual Size goes back to none', () => {
+  assert.equal(zoomed(0, 'zoom-in'), 0.5);
+  assert.equal(zoomed(-1, 'zoom-out'), -1.5);
+  assert.equal(zoomed(3, 'zoom-reset'), 0);
 });
