@@ -23,7 +23,7 @@ const METHODS = /^(workspaces\.list|workspace\.(create|set|delete))$/;
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const HOME = '/Users/me';
 /** Folders that are there but in no git checkout: taken as plain folders (git false). Any other unknown folder is not_found. */
-const PLAIN_FOLDERS = [`${HOME}/Documents/recipe-site`];
+const PLAIN_FOLDERS = [`${HOME}/Documents/recipe-site`, `${HOME}/Documents/notes`];
 /** The seeded handline workspace holds a second repo and a plain folder beside its own. */
 const SEEDED_ADDED: [string, string[]][] = [['handline', ['/work/docs-site', PLAIN_FOLDERS[0]]]];
 
@@ -65,6 +65,9 @@ const nameFrom = (w: string) =>
     .slice(0, 32)
     .replace(/-+$/, '');
 
+/** The home folder or one above it: never made a git checkout. */
+const holdsHome = (f: string) => f === '/' || f === HOME || HOME.startsWith(`${f}/`);
+
 const notFound = (message: string, what: string) => new Failure('not_found', message, { what });
 
 export class FakeWorkspaces {
@@ -76,8 +79,10 @@ export class FakeWorkspaces {
   private works = new Map<string, string>();
   /** Segments whose lead is being made: their name and folder are taken before the lead is registered. */
   private starting = new Set<string>();
-  /** Plain folders: the seeded ones and those workspace.create made under ~/Handline. */
+  /** Plain folders: the seeded ones until workspace.create makes one a git checkout. */
   private plain = new Set(PLAIN_FOLDERS);
+  /** Folders workspace.create made git checkouts: a plain one given, or a new one under ~/Handline. */
+  private made = new Set<string>();
   private host: Host;
 
   constructor(host: Host) {
@@ -219,21 +224,31 @@ export class FakeWorkspaces {
     }
     let at: string | undefined;
     if (!blank(p.folder)) {
-      const folder = (p.folder as string).replace(/^~(?=\/|$)/, HOME);
+      const folder = (p.folder as string).replace(/^~(?=\/|$)/, HOME).replace(/(.)\/+$/, '$1');
       const { repos, recent } = this.host.admin.worktrees;
-      const top = [...repos, ...recent].find((r) => folder === r.path || folder.startsWith(`${r.path}/`))?.path;
-      at = top ?? (this.plain.has(folder) ? folder : undefined);
+      const top = [...repos, ...recent, ...[...this.made].map((path) => ({ path }))].find(
+        (r) => folder === r.path || folder.startsWith(`${r.path}/`),
+      )?.path;
+      at = top ?? (this.plain.has(folder) || holdsHome(folder) ? folder : undefined);
       if (!at) throw notFound(`${folder} is not a folder`, 'folder');
     }
     const name = blank(p.name) ? this.freeName(nameFrom(at?.split('/').pop() ?? '') || 'workspace') : this.checkName(p.name);
-    if (!at) {
-      at = `${HOME}/Handline/${name}`;
-      this.plain.add(at);
-    }
+    if (at && holdsHome(at))
+      throw refused({
+        gate: 'state',
+        reason: `${at} could not be made a git checkout: it holds the home folder: choose a project folder inside it`,
+      });
+    const fresh = !at || this.plain.has(at); // a plain folder, or a new one: made a git checkout, as its lead starts only in one
+    at ??= `${HOME}/Handline/${name}`;
     const repo = this.repoAt(at);
-    const segs = this.segments();
-    const other = [...this.folderOf()].find(([seg, f]) => f === repo.path && segs.has(seg))?.[0];
+    const nested = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+    // As the daemon's roster: a folder that is, is in or holds any folder of another workspace fails the operation.
+    const other = this.list().find((w) => w.folders.some((f) => nested(f.path, repo.path)))?.name;
     this.names.delete(name);
+    if (!other && fresh) {
+      this.plain.delete(at);
+      this.made.add(at);
+    }
     if (!other) this.starting.add(name);
     if (!other) this.folders.set(name, repo.path);
     if (!other) this.host.context.keep(name, texts, actor.name);
@@ -248,7 +263,7 @@ export class FakeWorkspaces {
       branch: `agent/${name}`,
       session: null,
     };
-    const fails = other && `${repo.path} is the folder of workspace ${this.names.get(other) ?? other}`;
+    const fails = other && `${repo.path} is the folder of workspace ${other}`;
     const id = this.host.work.launch({ kind: 'workspace.create', fx, base: repo.default_branch, repo, fails });
     // The daemon's workspaces table has the new row at once, and its watcher says so.
     if (!other) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
@@ -273,7 +288,7 @@ export class FakeWorkspaces {
     const adding = add !== undefined && !paths.includes(add);
     if (adding) {
       const { repos, recent } = this.host.admin.worktrees;
-      if (!PLAIN_FOLDERS.includes(add) && ![...repos, ...recent].some((r) => r.path === add))
+      if (!PLAIN_FOLDERS.includes(add) && !this.made.has(add) && ![...repos, ...recent].some((r) => r.path === add))
         throw refused({ gate: 'state', reason: `${add} is not a folder` });
       if (this.list().some((w) => w.key !== ws.key && w.folders.some((f) => f.path === add)))
         throw refused({ gate: 'state', reason: `${add} is another workspace's folder` });
