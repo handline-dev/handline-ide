@@ -1,53 +1,40 @@
-// An office's drawing (Inside.tsx shows it): the room, which the people are drawn into, and the front wall with its door laid over them.
-// A worker (office.worker.ts) lays it out and draws it when what it shows changes or the camera passes another place; the page only
-// shows the pictures it hands back, so a change never stalls a walk.
+// An office (Inside.tsx shows it): the room, which the people are drawn into, and the front wall with its door laid over them, drawn live
+// on the page (officeGL.ts) from geometry a worker (office.worker.ts) lays out when what it shows changes; the worker also says where the
+// people and tagged things fall as the camera passes each place, so a change never stalls a walk.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { keptAt, type Ground } from '#src/town/founder.tsx';
 import { groundOf, PACE } from '#src/town/ground.ts';
 import type { House } from '#src/town/model.ts';
 import { loadOf } from '#src/town/marks.ts';
 import type { Box, Cast } from '#src/town/people.ts';
-import type { Cover, Pixels } from '#src/town/cover.ts';
 import { SQUARE } from '#src/town/room.ts';
 import { nearestTile } from '#src/town/walk.ts';
 import type { Density } from '#src/town/fit.ts';
 import { viewOf } from '#src/town/view.ts';
 import type { Stage } from '#src/town/crowd.ts';
-import type { Lit } from '#src/town/monitors.tsx';
+import type { Screen } from '#src/town/monitors.tsx';
 import type { Lean } from '#src/town/pan.ts';
 import type { Shape } from '#src/town/zoom.ts';
 import { roomShape } from '#src/town/officeShape.ts';
-import { OPEN } from '#src/town/swing.ts';
-import { STOP, type Input, type Plan, type Shot, type Swing } from '#src/town/officeWork.ts';
+import { STOP, type Input, type Plan, type Shot } from '#src/town/officeWork.ts';
 import type { Answer, Ask } from '#src/town/office.worker.ts';
 
-/** The front wall's picture, the door's box, and for each pixel column the wall's topmost row (the picture's height where the wall is
- *  not); `people` when a seated person reaches into it. `swing` asks for it drawn again with the door turned `angle` radians open, toward
- *  the viewer when `out` (null shuts it); `picture` is the latest drawn, which `subscribe` hears arrive. */
-export type Front = {
-  canvas: Pixels;
-  door: Box | null;
-  top: Int32Array;
-  people: boolean;
-  swing: (to: Swing) => void;
-  picture: () => Pixels;
-  subscribe: (listen: () => void) => () => void;
-};
-/** `stage`: who sits where, for the people's walks (crowd.ts); `lit`: the working agents' screens, which move. */
+/** The front wall's door box, and for each pixel column the wall's topmost row (the picture's height where the wall is not); `people`
+ *  when a seated person reaches into it. */
+export type Front = { door: Box | null; top: Int32Array; people: boolean };
+/** `plan`: what the room is drawn from (officeGL.ts); `stage`: who sits where, for the people's walks (crowd.ts); `screens`: the working
+ *  agents' screens, which move. Where things fall is as seen from where the camera stood (`lean`). */
 export type Drawn = {
-  /** The room's picture, at its own size. */
-  room: Pixels;
+  plan: Plan;
   w: number;
   h: number;
   cast: Cast;
   ground: Ground;
   front: Front;
   stage: Stage;
-  lit: Lit;
-  /** Where the camera stood across the room, and how the picture leans as it moves on from there (pan.ts). */
+  screens: Screen[];
+  /** Where the camera stood across the room, and how what is placed leans as it moves on from there (pan.ts). */
   lean: Lean;
-  /** What of the room hides the people. */
-  cover: Cover;
   /** What of the picture is the room, its grounds left out: the camera keeps it filling the view (pan.ts). */
   shape: Shape;
   /** The place across from the door, where the camera stands before the founder is in, and the farthest place. */
@@ -78,13 +65,7 @@ function workerPort(): Port {
   if (shared) return shared;
   const worker = new Worker(new URL('./office.worker.ts', import.meta.url), { type: 'module' });
   const ears = new Map<number, (answer: Answer) => void>();
-  worker.onmessage = ({ data }: MessageEvent<Answer>) => {
-    const ear = ears.get(data.id);
-    if (ear) return ear(data);
-    // An office already gone: its pictures are not shown.
-    if ('shot' in data) [data.shot.room, data.shot.wall, data.shot.id, data.shot.depth, data.shot.atlas].forEach((p) => p.close());
-    if ('wall' in data) data.wall.close();
-  };
+  worker.onmessage = ({ data }: MessageEvent<Answer>) => ears.get(data.id)?.(data);
   worker.onerror = (e) => console.error('office worker', e.message);
   shared = {
     ask: (ask) => worker.postMessage(ask),
@@ -96,58 +77,34 @@ function workerPort(): Port {
   return shared;
 }
 
-/** How long a picture no longer shown is kept before it is let go, for whatever still holds it to move on to the new one. */
-const LET_GO_MS = 1000;
 let offices = 0;
 
-type Asked = { sig: string; stop: number | null; swing: Swing };
+type Asked = { sig: string; stop: number | null };
 
-/** An office drawn by the worker behind `port`, once `open`: `want` says what it shows, `go` from which place; `shown` is the latest
- *  drawing, null until the first arrives, and stays until the next, so the office never shows blank. `first`: how the door stands and
- *  where the camera is at first, so the first drawing shows them so. */
-export function officeStore(port: Port, first: { swing?: Swing; stop?: number | null } = {}) {
+/** An office laid out by the worker behind `port`, once `open`: `want` says what it shows, `go` from which place; `shown` is the latest,
+ *  null until the first arrives, and stays until the next, so the office never shows blank. `stop`: where the camera is at first. */
+export function officeStore(port: Port, first: { stop?: number | null } = {}) {
   const id = ++offices;
   let plan: Plan | null = null;
   let drawn: Drawn | null = null;
-  let wall: Pixels | null = null;
   let failed: string | null = null;
   let input: Input | null = null;
   let open = false;
-  let asked: Asked = { sig: '', stop: first.stop ?? null, swing: first.swing ?? null };
+  let asked: Asked = { sig: '', stop: first.stop ?? null };
   const heard = new Set<() => void>();
-  const walls = new Set<() => void>();
-  const letGo = (pictures: (Pixels | null | undefined)[]) =>
-    setTimeout(() => pictures.forEach((p) => p && 'close' in p && p.close()), LET_GO_MS);
-  const shownPictures = () => [drawn?.room, drawn?.cover.id, drawn?.cover.depth, drawn?.lit.atlas, drawn?.front.canvas, wall];
-  /** Asks for `next`, with what it is drawn from when `send.input`. */
+  /** Asks for `next`, with what it is laid out from when `send.input`. */
   const ask = (next: Partial<Asked>, send: { input?: boolean } = {}) => {
     asked = { ...asked, ...next };
     if (open) port.ask({ id, ...asked, input: (send.input && input) || undefined });
   };
-  const front = {
-    swing: (to: Swing) => {
-      if (JSON.stringify(to) !== JSON.stringify(asked.swing)) ask({ swing: to });
-    },
-    picture: () => wall!,
-    subscribe: (listen: () => void) => {
-      walls.add(listen);
-      return () => void walls.delete(listen);
-    },
-  };
   const hear = (answer: Answer) => {
     if ('failed' in answer) failed = answer.failed;
-    else if ('wall' in answer) {
-      letGo([wall]);
-      wall = answer.wall;
-    } else {
+    else {
       plan = answer.plan ?? plan;
       if (!plan) return;
-      letGo(shownPictures());
-      drawn = drawnOf(plan, answer.shot, front);
-      wall = drawn.front.canvas;
+      drawn = drawnOf(plan, answer.shot);
     }
-    if (!('wall' in answer)) for (const listen of heard) listen();
-    for (const listen of walls) listen();
+    for (const listen of heard) listen();
   };
   return {
     shown: () => drawn,
@@ -165,7 +122,7 @@ export function officeStore(port: Port, first: { swing?: Swing; stop?: number | 
       heard.add(listen);
       return () => void heard.delete(listen);
     },
-    /** Hears the worker and asks it for what is wanted; the returned close lets the office and its pictures go. */
+    /** Hears the worker and asks it for what is wanted; the returned close lets the office go. */
     open: () => {
       open = true;
       const unhear = port.hear(id, hear);
@@ -174,19 +131,17 @@ export function officeStore(port: Port, first: { swing?: Swing; stop?: number | 
         open = false;
         unhear();
         port.ask({ id, close: true });
-        letGo(shownPictures());
       };
     },
   };
 }
 export type Office = ReturnType<typeof officeStore>;
 
-/** The drawing the page shows from the worker's `shot`: the camera's helpers made again here from the plan's numbers. */
-function drawnOf(plan: Plan, shot: Shot, wall: Pick<Front, 'swing' | 'picture' | 'subscribe'>): Drawn {
+/** What the page shows from the worker's `shot`: the camera's helpers made again here from the plan's numbers. */
+function drawnOf(plan: Plan, shot: Shot): Drawn {
   const { frame, floor } = plan;
   const seen = viewOf({ ...frame, eye: shot.eye });
   const walk = groundOf(seen, frame, { ...PACE, tile: SQUARE, floor });
-  const cover = { id: shot.id, depth: shot.depth, flags: plan.flags, tags: plan.tags };
   // The way in is the free square nearest inside the door: the founder comes in on it and pushes the door open walking down from it.
   const ground = {
     ...walk,
@@ -194,16 +149,15 @@ function drawnOf(plan: Plan, shot: Shot, wall: Pick<Front, 'swing' | 'picture' |
     boxOf: (tag: string) => shot.boxes.get(tag) ?? null,
   };
   return {
-    room: shot.room,
+    plan,
     w: seen.w,
     h: seen.h,
     cast: shot.cast,
     ground,
-    front: { ...wall, canvas: shot.wall, door: shot.door, top: shot.top, people: shot.people },
+    front: { door: shot.door, top: shot.top, people: shot.people },
     stage: plan.stage,
-    lit: { screens: shot.screens, atlas: shot.atlas, ids: shot.id, flags: plan.flags },
+    screens: shot.screens,
     lean: { eye: shot.eye, w: frame.w, side: seen.side, middle: seen.middle },
-    cover,
     shape: roomShape(seen.toPixel, frame, plan.highest),
     stops: { start: plan.start, last: plan.last },
   };
@@ -216,19 +170,16 @@ export function useOffice({
   dark = '',
   density = 'roomy',
   layout = 0,
-  cameIn = false,
 }: {
   house: House;
   dark?: string;
   density?: Density;
   layout?: number;
-  /** The founder walked in by the door, which stands open at first. */
-  cameIn?: boolean;
 }): { office: Office; drawn: Drawn | null } {
   const [office] = useState(() => {
-    // The founder back where it stood before, the camera across from it; come in by the door, the door stands open.
+    // The founder back where it stood before, the camera across from it.
     const at = keptAt(house.key);
-    return officeStore(workerPort(), { swing: cameIn ? { angle: OPEN, out: false } : null, stop: at && Math.round(at[0] / STOP) });
+    return officeStore(workerPort(), { stop: at && Math.round(at[0] / STOP) });
   });
   useEffect(() => office.open(), [office]);
   useEffect(() => office.want({ house, dark, density, layout }), [office, house, dark, density, layout]);

@@ -152,13 +152,11 @@ export function metaOf(blocks: Room['blocks']): { meta: Meta[]; ids: number[] } 
 export const footprints = (blocks: Room['blocks']): Rect[] =>
   blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
 
-/** The room built for three.js: its blocks as one mesh with its material for each pass, what each object id is, and the sun with its
- *  shadows, for a camera whose shaders lift by `lift` (view.ts). One mesh is one draw a pass, however many blocks. */
-/** A model's part (models.gen.ts) stretched to fill a box of `size`, centred on the origin as a box is: the whole model's bounds fill
- *  the box, so its parts stay in place against each other. */
 /** Door `door` turned `angle` radians open, toward the viewer when `out`, drawn only in `doorway`. */
 export type DoorTurn = { door: number; angle: number; out: boolean; doorway: [number, number, number, number] };
 
+/** A model's part (models.gen.ts) stretched to fill a box of `size`, centred on the origin as a box is: the whole model's bounds fill
+ *  the box, so its parts stay in place against each other. */
 function modelOf([name, piece]: [string, number], size: [number, number, number]): THREE.BufferGeometry {
   const parts = MODELS[name] ?? [];
   const all = parts.flatMap((p) => p.tris);
@@ -176,32 +174,16 @@ function modelOf([name, piece]: [string, number], size: [number, number, number]
   return g;
 }
 
-export function sceneOf(room: Room, lift: number, doors: Hinged[] = []) {
-  const uLift = { value: lift };
-  const uSwing = { value: new THREE.Vector3() };
-  const uDoorway = { value: new THREE.Vector4() };
-  const scene = new THREE.Scene();
-  const light = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-  light.onBeforeCompile = (shader) => {
-    shader.uniforms.uLift = uLift;
-    shader.uniforms.uSwing = uSwing;
-    const turned = shader.vertexShader
-      .replace(
-        '#include <beginnormal_vertex>',
-        '#include <beginnormal_vertex>\nfloat tSwing = swingOf();\nobjectNormal = swung(objectNormal, tSwing, 0.0);',
-      )
-      .replace('#include <project_vertex>', `transformed = swung(transformed, tSwing, 1.0);\n${PROJECT_GLSL}\n${SHUT_DEPTH_GLSL}`);
-    shader.vertexShader = `uniform float uLift;\n${SWING_GLSL}\n${turned}`;
-    shader.uniforms.uDoorway = uDoorway;
-    shader.fragmentShader = `${SWUNG_GLSL}\n${shader.fragmentShader.replace('void main() {', 'void main() {\nswungOut();')}`;
-  };
-  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uDoorway } };
-  const mats: Record<Pass, THREE.Material> = {
-    base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
-    light,
-    info: new THREE.ShaderMaterial({ ...shader, fragmentShader: INFO_FRAGMENT }),
-  };
+/** A room's blocks as one geometry's attributes, plain arrays a worker can hand over: each block's position, normal, colour, top, glow,
+ *  pattern, object id and door; with what each object id is and how far the room reaches (for its sun's shadows). */
+export type Geometry = {
+  attributes: Record<string, { array: Float32Array; size: number }>;
+  meta: Meta[];
+  extent: { w: number; d: number };
+};
 
+/** `room`'s blocks merged into one geometry, `doors` hinged in it. */
+export function geometryOf(room: Pick<Room, 'blocks' | 'w' | 'd'>, doors: Hinged[] = []): Geometry {
   const { meta, ids } = metaOf(room.blocks);
   const hinges = hingesOf(room.blocks, doors);
   const parts = room.blocks.map((b, k) => {
@@ -239,6 +221,41 @@ export function sceneOf(room: Room, lift: number, doors: Hinged[] = []) {
   });
   const merged = mergeGeometries(parts) ?? new THREE.BufferGeometry();
   for (const g of parts) g.dispose();
+  const attributes: Geometry['attributes'] = {};
+  for (const [name, a] of Object.entries(merged.attributes)) attributes[name] = { array: a.array as Float32Array, size: a.itemSize };
+  return { attributes, meta, extent: { w: room.w, d: room.d } };
+}
+
+/** The room built for three.js from its geometry: one mesh with its material for each pass, and the sun with its shadows, for a camera
+ *  whose shaders lift by `lift` (view.ts). One mesh is one draw a pass, however many blocks. */
+export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
+  const uLift = { value: lift };
+  const uSwing = { value: new THREE.Vector3() };
+  const uDoorway = { value: new THREE.Vector4() };
+  const scene = new THREE.Scene();
+  const light = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  light.onBeforeCompile = (shader) => {
+    shader.uniforms.uLift = uLift;
+    shader.uniforms.uSwing = uSwing;
+    const turned = shader.vertexShader
+      .replace(
+        '#include <beginnormal_vertex>',
+        '#include <beginnormal_vertex>\nfloat tSwing = swingOf();\nobjectNormal = swung(objectNormal, tSwing, 0.0);',
+      )
+      .replace('#include <project_vertex>', `transformed = swung(transformed, tSwing, 1.0);\n${PROJECT_GLSL}\n${SHUT_DEPTH_GLSL}`);
+    shader.vertexShader = `uniform float uLift;\n${SWING_GLSL}\n${turned}`;
+    shader.uniforms.uDoorway = uDoorway;
+    shader.fragmentShader = `${SWUNG_GLSL}\n${shader.fragmentShader.replace('void main() {', 'void main() {\nswungOut();')}`;
+  };
+  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uDoorway } };
+  const mats: Record<Pass, THREE.Material> = {
+    base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
+    light,
+    info: new THREE.ShaderMaterial({ ...shader, fragmentShader: INFO_FRAGMENT }),
+  };
+
+  const merged = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(attributes)) merged.setAttribute(name, new THREE.BufferAttribute(a.array, a.size));
   const mesh = new THREE.Mesh(merged, mats.base);
   mesh.castShadow = mesh.receiveShadow = true;
   // The shaders move every point from where the camera would see it: the box three.js culls by is not where it is drawn.
@@ -246,11 +263,11 @@ export function sceneOf(room: Room, lift: number, doors: Hinged[] = []) {
   scene.add(mesh);
 
   const sun = new THREE.DirectionalLight(0xffffff, Math.PI); // Lambert divides by pi: the light buffer holds N·L
-  const middle = new THREE.Vector3(room.w / 2, 0, room.d / 2);
+  const middle = new THREE.Vector3(extent.w / 2, 0, extent.d / 2);
   sun.position.copy(middle).addScaledVector(SUN, -20);
   sun.target.position.copy(middle);
   sun.castShadow = true;
-  const r = Math.max(room.w, room.d);
+  const r = Math.max(extent.w, extent.d);
   Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 50 });
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0008;
@@ -274,7 +291,7 @@ export function sceneOf(room: Room, lift: number, doors: Hinged[] = []) {
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, solid: footprints(room.blocks), use, swing, dispose };
+  return { scene, meta, use, swing, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot

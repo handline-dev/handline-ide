@@ -21,7 +21,7 @@ import { PERSON_PX } from '#src/town/view.ts';
 import { figuresOf, SHEET } from '#src/town/sheet.ts';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
-import type { Shadow } from '#src/town/pixelView.ts';
+import type { Shadow } from '#src/town/gl.ts';
 
 export const BUBBLE_PX = 19;
 /** The walking sheet, public/town/people-walk.png: a row per person, in the order of the sitting sheet, and nine columns: down, up and

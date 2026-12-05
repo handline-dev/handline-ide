@@ -144,7 +144,7 @@ describe('whoever stands', () => {
   });
 });
 
-describe('an office drawn by the worker', () => {
+describe('an office laid out by the worker', () => {
   const portOf = () => {
     const asks: Ask[] = [];
     let ear: ((a: Answer) => void) | null = null;
@@ -160,7 +160,6 @@ describe('an office drawn by the worker', () => {
   const house = (activity: string) =>
     ({ key: 'h', decisions: [], people: [{ key: 'a', name: 'a', activity, queue: 0, cached: false }] }) as unknown as House;
   const input = (activity: string) => ({ house: house(activity), dark: '', density: 'roomy' as const, layout: 0 });
-  const picture = (name: string) => ({ name, width: 4, height: 3 }) as unknown as ImageBitmap;
   const floor = squaresOf({ w: 4, d: 4, solid: [], tile: 0.5 });
   const plan = {
     start: 2,
@@ -169,23 +168,20 @@ describe('an office drawn by the worker', () => {
     floor,
     stage: { seats: new Map(), door: {}, floor, people: [], layout: '4 0' },
     highest: 0,
+    inside: { attributes: {}, meta: [], extent: { w: 4, d: 4 } },
+    front: { geometry: { attributes: {}, meta: [], extent: { w: 4, d: 4 } }, blocks: [], doors: [] },
     flags: new Uint8Array(4),
     tags: new Map(),
   } as unknown as Plan;
   const shot = (eye: number) =>
     ({
       eye,
-      room: picture(`room ${eye}`),
-      wall: picture(`wall ${eye}`),
-      id: picture('id'),
-      depth: picture('depth'),
       cast: { figures: [] },
       boxes: new Map([['desk:a', { x: 1, y: 2, w: 3, h: 4 }]]),
       door: null,
       top: new Int32Array(4),
       people: false,
       screens: [],
-      atlas: picture('atlas'),
     }) as unknown as Shot;
 
   it('asks for what it shows only when that changes, and from where the camera stands', () => {
@@ -211,18 +207,18 @@ describe('an office drawn by the worker', () => {
     expect(asks.at(-1)).toMatchObject({ stop: 3, input: input('working') });
   });
 
-  it('starts with the door as it stands, and says why the worker could not draw it', () => {
+  it('starts where the camera stands, and says why the worker could not lay it out', () => {
     const { port, asks, answer } = portOf();
-    const office = officeStore(port, { swing: { angle: 1, out: false }, stop: 2 });
+    const office = officeStore(port, { stop: 2 });
     office.open();
     office.want(input('idle'));
-    expect(asks[0]).toMatchObject({ swing: { angle: 1, out: false }, stop: 2 });
+    expect(asks[0]).toMatchObject({ stop: 2 });
     answer({ failed: 'no room' });
     expect(office.failed()).toBe('no room');
     expect(office.shown()).toBeNull();
   });
 
-  it('shows nothing till a drawing with its plan arrives, then each drawing, keeping the plan between', () => {
+  it('shows nothing till a placing with its plan arrives, then each placing, keeping the plan between', () => {
     const { port, answer } = portOf();
     const office = officeStore(port);
     office.open();
@@ -232,30 +228,13 @@ describe('an office drawn by the worker', () => {
     expect(office.shown()).toBeNull();
     answer({ plan, shot: shot(2) });
     const first = office.shown()!;
-    expect(first.room).toEqual(picture('room 2'));
+    expect(first.plan).toBe(plan);
     expect(first.stops).toEqual({ start: 2, last: 4 });
     expect(first.ground.boxOf?.('desk:a')).toEqual({ x: 1, y: 2, w: 3, h: 4 });
     answer({ shot: shot(3) });
     expect(office.shown()!.lean.eye).toBe(3);
     expect(office.shown()!.stage).toBe(first.stage);
-    expect(heard).toBe(2);
-  });
-
-  it('shows the front wall as last drawn: by a drawing, or by the door turning', () => {
-    const { port, asks, answer } = portOf();
-    const office = officeStore(port);
-    office.open();
-    answer({ plan, shot: shot(2) });
-    const front = office.shown()!.front;
-    let heard = 0;
-    front.subscribe(() => heard++);
-    front.swing({ angle: 1, out: false });
-    front.swing({ angle: 1, out: false });
-    expect(asks.filter((a) => 'swing' in a && a.swing)).toHaveLength(1);
-    answer({ wall: picture('turned') });
-    expect(front.picture()).toEqual(picture('turned'));
-    answer({ shot: shot(3) });
-    expect(office.shown()!.front.picture()).toEqual(picture('wall 3'));
+    expect(office.shown()!.plan).toBe(plan);
     expect(heard).toBe(2);
   });
 });

@@ -3,7 +3,7 @@
 // drawn there, so the room shows through; a wall in front of the founder lets it show faintly.
 import { FLAGS_W, hopAt, type Cover, type Sprite } from '#src/town/cover.ts';
 import { CHEER_MS } from '#src/town/cheers.ts';
-import { programOf, type LeanBy } from '#src/town/pixelView.ts';
+import { programNow, type LeanBy } from '#src/town/gl.ts';
 import { SEE_THROUGH } from '#src/town/palette.ts';
 
 const VERTEX = `#version 300 es
@@ -89,7 +89,7 @@ export type SpriteView = {
 export function spriteViewOf(canvas: HTMLCanvasElement, loaded: () => void): SpriteView | null {
   const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
-  const program = programOf(gl, VERTEX, FRAGMENT);
+  const program = programNow(gl, VERTEX, FRAGMENT);
   const corners = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, corners);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -99,8 +99,8 @@ export function spriteViewOf(canvas: HTMLCanvasElement, loaded: () => void): Spr
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const where = (name: string) => gl.getUniformLocation(program, name);
-  const unit = (name: string, n: number) => gl.uniform1i(where(name), n);
-  for (const [n, name] of ['sheet', 'ids', 'depths', 'flags'].entries()) unit(name, n);
+  gl.useProgram(program);
+  for (const [n, name] of ['sheet', 'ids', 'depths', 'flags'].entries()) gl.uniform1i(where(name), n);
   /** A texture on unit `n`, each pixel its own value (`exact`) or smoothly scaled. */
   const textureOn = (n: number, { exact }: { exact: boolean }) => {
     const t = gl.createTexture();

@@ -2,7 +2,7 @@
 // there, onto a canvas. Nothing is kept per camera place, and nothing is read back.
 import * as THREE from 'three';
 import { WALLS, type Room } from '#src/town/room.ts';
-import { sceneOf, targetOf, type DoorTurn, type Meta, type Pass } from '#src/town/scene3d.ts';
+import { sceneOf, targetOf, type DoorTurn, type Geometry, type Meta, type Pass } from '#src/town/scene3d.ts';
 import { FLAT_KINDS } from '#src/town/shade.ts';
 import type { View } from '#src/town/view.ts';
 import { THROUGH } from '#src/town/palette.ts';
@@ -86,14 +86,16 @@ const PACK = /* glsl */ `
 export type Live = {
   /** What each object id in the drawing is. */
   meta: Meta[];
+  /** Has the graphics card compile every program a drawing through `view` takes, without waiting on it, while still `wanted`; resolves
+   *  once they are ready or no longer wanted. */
+  compile: (view: View, wanted: () => boolean) => Promise<void>;
   /** Draws the room through `view`, onto the renderer's canvas when it shows it. */
   draw: (view: View) => void;
   /** The last drawing's object ids and depths onto `id` and `depth`, packed in their colours (PACK): copied, nothing read back. */
   packTo: (id: HTMLCanvasElement, depth: HTMLCanvasElement) => void;
-  /** The last drawing taken off the renderer's OffscreenCanvas as a picture of its own: nothing copied, nothing read back. */
-  bitmap: () => ImageBitmap;
-  /** The last drawing's object ids and depths, packed as in packTo, taken off the same way. */
-  packed: () => { id: ImageBitmap; depth: ImageBitmap };
+  /** The last drawing, shaded, and its object ids and depths (the info pass), each a texture on the renderer, rows from the bottom. */
+  shaded: THREE.Texture;
+  info: THREE.Texture;
   /** This drawing's object ids and which are walls, for a picture drawn over it to join. */
   under: Under;
   /** Joins the walls of `under`, a picture of the same size drawn under this one, taking no line against them: its latest drawing, so
@@ -101,6 +103,8 @@ export type Live = {
   join: (under: Under) => void;
   /** The door tagged `tag` turned `angle` radians open (toward the viewer when `out`) from the next drawing on; null shuts every door. */
   swing: (to: Swing | null) => void;
+  /** Draws only picture rows `rows` (from the top, the last left out) from the next drawing on, the rest left clear; null all of them. */
+  clip: (rows: [number, number] | null) => void;
   dispose: () => void;
 };
 
@@ -138,7 +142,7 @@ function swingerOf({
   turn,
   uniforms,
 }: {
-  room: Room;
+  room: Pick<Room, 'blocks'>;
   h: number;
   doorOf: Map<string, number>;
   turn: (t: DoorTurn) => void;
@@ -179,29 +183,77 @@ function flagsOf(meta: Meta[], doorOf: Map<string, number>) {
   return texture;
 }
 
-/** `room` drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift` (view.ts), shown on the renderer's canvas
- *  when `show`; `doors` can swing. */
+/** What a room is drawn into, each pass's picture `w` by `h` pixels. Making them takes the graphics card a while: one whose room
+ *  changes but not its size keeps them. */
+export type Targets = Record<Pass | 'shaded', THREE.WebGLRenderTarget>;
+
+export const targetsOf = (w: number, h: number): Targets => ({
+  base: targetOf(w, h, THREE.UnsignedByteType),
+  light: targetOf(w, h, THREE.UnsignedByteType),
+  info: targetOf(w, h, THREE.FloatType),
+  shaded: targetOf(w, h, THREE.UnsignedByteType),
+});
+
+export function disposeTargets(targets: Targets) {
+  for (const t of Object.values(targets)) {
+    t.depthTexture?.dispose();
+    t.dispose();
+  }
+}
+
+/** Every program `built`'s passes through `camera` and the flat passes (`flat`, its `quad` taking each of `shaders`) take, compiled
+ *  without waiting on the graphics card, while still `wanted`. */
+async function compiled({
+  renderer,
+  built,
+  camera,
+  flat,
+  shaders,
+  wanted,
+}: {
+  renderer: THREE.WebGLRenderer;
+  built: ReturnType<typeof sceneOf>;
+  camera: THREE.Camera;
+  flat: { scene: THREE.Scene; quad: THREE.Mesh; still: THREE.Camera };
+  shaders: THREE.Material[];
+  wanted: () => boolean;
+}) {
+  for (const p of ['base', 'light', 'info'] as const) {
+    if (!wanted()) return;
+    built.use(p);
+    await renderer.compileAsync(built.scene, camera);
+  }
+  for (const m of shaders) {
+    if (!wanted()) return;
+    flat.quad.material = m;
+    await renderer.compileAsync(flat.scene, flat.still);
+  }
+}
+
+/** A room's `geometry` (scene3d.ts geometryOf) drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift`
+ *  (view.ts), shown on the renderer's canvas when `show`; `doors` can swing. `room`: its blocks, for where a door swings and where a
+ *  picture under it joins. */
 export function liveOf({
   renderer,
   room,
+  geometry,
   view: { w, h, lift },
   show,
   doors = [],
+  targets: given,
 }: {
   renderer: THREE.WebGLRenderer;
-  room: Room;
+  room: Pick<Room, 'blocks'>;
+  geometry: Geometry;
   view: Pick<View, 'w' | 'h' | 'lift'>;
   show: boolean;
   doors?: Hinged[];
+  /** Where it draws, kept by whoever gave them; its own when left out. */
+  targets?: Targets;
 }): Live {
-  const built = sceneOf(room, lift, doors);
+  const built = sceneOf(geometry, lift);
   const doorOf = new Map(doors.map((d, i) => [d.tag, i + 1]));
-  const targets: Record<Pass | 'shaded', THREE.WebGLRenderTarget> = {
-    base: targetOf(w, h, THREE.UnsignedByteType),
-    light: targetOf(w, h, THREE.UnsignedByteType),
-    info: targetOf(w, h, THREE.FloatType),
-    shaded: targetOf(w, h, THREE.UnsignedByteType),
-  };
+  const targets = given ?? targetsOf(w, h);
   const tFlags = flagsOf(built.meta, doorOf);
   const shading = flatOf(SHADE, {
     tBase: { value: targets.base.texture },
@@ -276,20 +328,9 @@ export function liveOf({
     // A shown drawing goes back on its canvas.
     if (show) onCanvas();
   };
-  const take = (which?: number) => {
-    const canvas: unknown = onCanvas(which);
-    if (!(canvas instanceof OffscreenCanvas)) throw new Error('only a renderer on an OffscreenCanvas hands its drawing over');
-    return canvas.transferToImageBitmap();
-  };
-  const bitmap = () => take();
-  const packed = () => ({ id: take(0), depth: take(1) });
-
   const dispose = () => {
     built.dispose();
-    for (const t of Object.values(targets)) {
-      t.depthTexture?.dispose();
-      t.dispose();
-    }
+    if (!given) disposeTargets(targets);
     tFlags.dispose();
     shading.dispose();
     copy.dispose();
@@ -297,5 +338,25 @@ export function liveOf({
     quad.geometry.dispose();
   };
   const under = { info: targets.info.texture, flags: tFlags };
-  return { meta: built.meta, draw, packTo, bitmap, packed, under, join, swing, dispose };
+  const clip = (rows: [number, number] | null) => {
+    for (const t of Object.values(targets)) {
+      t.scissorTest = !!rows;
+      if (rows) t.scissor.set(0, h - rows[1], w, rows[1] - rows[0]);
+    }
+  };
+  const compile = (view: View, wanted: () => boolean) =>
+    compiled({ renderer, built, camera: view.camera, flat: { scene: flat, quad, still }, shaders: [shading, copy, pack], wanted });
+  return {
+    meta: built.meta,
+    compile,
+    clip,
+    draw,
+    packTo,
+    shaded: targets.shaded.texture,
+    info: targets.info.texture,
+    under,
+    join,
+    swing,
+    dispose,
+  };
 }

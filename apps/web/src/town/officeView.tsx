@@ -2,19 +2,8 @@ import { chorded } from '@handline/app-core';
 // How near the office is shown and where a click on its floor would walk to: a smooth zoom kept in this browser, the wheel or a pinch over
 // the office and the + and − buttons at its bottom right; the square under the pointer that a click walks to.
 import { Minus, Plus } from 'lucide-react';
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type MouseEvent,
-  type RefObject,
-} from 'react';
-import { pixelViewOf, ratioFor, type LeanBy, type PixelView, type Shadow } from '#src/town/pixelView.ts';
-import { SHADOW } from '#src/town/palette.ts';
+import { createContext, useContext, useEffect, useState, type RefObject } from 'react';
+import { ratioFor, type LeanBy } from '#src/town/gl.ts';
 
 /** How much more room a picture's canvas takes at a time for its rows leaning out, in layout pixels. */
 const PAD_STEP = 32;
@@ -24,10 +13,6 @@ import { useTownShown } from '#src/town/Windows.tsx';
 import { notMine, type Ground } from '#src/town/founder.tsx';
 import type { Box } from '#src/town/people.ts';
 import { freeAt, tileMiddle, type Spot } from '#src/town/walk.ts';
-import { DoorSwing, type Way } from '#src/town/door.tsx';
-import type { Front } from '#src/town/office.ts';
-import { useScreens, type Lit } from '#src/town/monitors.tsx';
-import type { Pixels } from '#src/town/cover.ts';
 
 /** How far out and in the office zooms, as a share of its default size (Cast.tsx OFFICE_SCALE). */
 export const ZOOM = { min: 0.3, max: 2 } as const;
@@ -114,8 +99,11 @@ export function FloorCursor({ at }: { at: string | null }) {
   return <polygon points={at} className="pointer-events-none fill-accent/20 stroke-accent" strokeWidth={1} />;
 }
 
-/** How the office's rows lean as the walk moves the camera on (Inside.tsx Followed); its pictures draw the lean themselves. */
+/** How what was placed in the office leans as the walk moves the camera on from where it was placed (Inside.tsx Followed); its canvas
+ *  draws the lean itself. */
 export const Leaning = createContext<LeanBy>({ skew: 0, shift: 0 });
+/** Where the office's camera stands across, in metres, as it moves (Inside.tsx Followed); null before it is placed. */
+export const Aimed = createContext<number | null>(null);
 
 /** Where a canvas drawn at the screen's pixels over a picture `w` by `h` layout pixels goes: room either side for the rows the lean
  *  moves out, in steps so the canvas is seldom made again, and the page's lean on it undone (its own is drawn into it). With `part`, only
@@ -140,74 +128,4 @@ export function useLeant(w: number, h: number, part?: Box) {
     transform: `matrix(1, 0, ${-lean.skew}, 1, ${-lean.shift - lean.skew * y0}, 0)`,
   } as const;
   return { lean, pad, ratio, style, at: [x0, y0] as [number, number], view: [vw, vh] as [number, number] };
-}
-
-/** A drawing's canvas (`source`, at the picture's own size) shown `scale` times as big at the screen's pixels by the graphics card,
- *  nearest-neighbour: its own lean drawn into it, and the page's lean on it undone, so no step of the way blurs a pixel. `shadows` darken
- *  its floor; the working agents' screens (`lit`) move on it. */
-export function Picture({
-  source,
-  scale,
-  shadows,
-  lit,
-  onPoint,
-}: {
-  source: Pixels;
-  scale: number;
-  shadows?: readonly Shadow[];
-  lit?: Lit;
-  /** The pointer moving over it, leaving it or clicking, at that pixel of the picture. */
-  onPoint?: (what: 'move' | 'leave' | 'click', at: [number, number]) => void;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [view, setView] = useState<PixelView | null>(null);
-  useLayoutEffect(() => {
-    const made = ref.current && pixelViewOf(ref.current);
-    setView(made);
-    return () => made?.dispose();
-  }, []);
-  const { lean, pad, ratio, style } = useLeant(source.width * scale, source.height * scale);
-  useLayoutEffect(() => {
-    view?.show(source, shadows, SHADOW);
-    view?.lit(lit ?? null);
-  }, [view, source, shadows, lit]);
-  useLayoutEffect(() => view?.draw({ scale, ratio, lean, pad }), [view, source, shadows, lit, scale, ratio, lean, pad]);
-  useScreens(view, lit);
-  // Where the pointer is on the canvas, unleant, then back through the lean drawn into it to the picture's pixel.
-  const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {
-    const [x, y] = [e.nativeEvent.offsetX - pad, e.nativeEvent.offsetY];
-    return [(x - lean.skew * y - lean.shift) / scale, y / scale];
-  };
-  return (
-    <canvas
-      ref={ref}
-      className="absolute origin-top-left"
-      style={style}
-      onPointerMove={onPoint && ((e) => onPoint('move', at(e)))}
-      onPointerLeave={onPoint && ((e) => onPoint('leave', at(e)))}
-      onClick={onPoint && ((e) => onPoint('click', at(e)))}
-    />
-  );
-}
-
-/** The office's front wall, its door swinging `swing`: the worker draws it again at each step of the swing, shown as each arrives. */
-export function FrontWall({
-  front,
-  scale,
-  swing,
-  onDone,
-}: {
-  front: Front;
-  scale: number;
-  swing: { way: Way; out?: boolean } | null;
-  onDone: () => void;
-}) {
-  const picture = useSyncExternalStore(front.subscribe, front.picture);
-  const swingDoor = (angle: number | null) => front.swing(angle === null ? null : { angle, out: !!swing?.out });
-  return (
-    <>
-      <Picture source={picture} scale={scale} />
-      {front.door && swing && <DoorSwing way={swing.way} on={front} onAngle={swingDoor} onDone={onDone} />}
-    </>
-  );
 }

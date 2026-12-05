@@ -18,25 +18,24 @@ import { WALKERS } from '#src/town/look.ts';
 import type { Cheering } from '#src/town/cheers.ts';
 import { useLookIndex } from '#src/town/look.ts';
 import type { Sprite } from '#src/town/cover.ts';
-import { Figures } from '#src/town/figures.tsx';
+import { Figures } from '#src/town/OfficePicture.tsx';
 import { NEAR_PX, PERSON_PX } from '#src/town/view.ts';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
 /** Metres between the two feet frames. */
 const STRIDE = 0.16;
 
-/** Everyone in the office, the founder among them, back to front on one canvas (figures.tsx), each hidden where the room stands nearer. */
+/** Everyone in the office, the founder among them, back to front in the office's picture (OfficePicture.tsx), each hidden where the room
+ *  stands nearer. */
 export function People({
   drawn,
   founder,
   crowd,
-  scale,
   cheers,
 }: {
   drawn: Drawn;
   founder: Founder;
   crowd: Crowd;
-  scale: number;
   /** Those celebrating a finished task, who hop where they are. */
   cheers: Cheering;
 }) {
@@ -51,7 +50,7 @@ export function People({
   // Those up to `behind` are behind the founder.
   const behind = me ? items.filter((i) => i.z <= me.at[1]).length : 0;
   const sprites = [...items.slice(0, behind).map((i) => i.sprite), ...(mine ? [mine] : []), ...items.slice(behind).map((i) => i.sprite)];
-  return <Figures sprites={sprites} cover={drawn.cover} w={drawn.w} h={drawn.h} scale={scale} />;
+  return <Figures sprites={sprites} />;
 }
 
 /** The names under the people and the desks, over everyone, so nobody standing by a desk hides its name; and each walker's under its
