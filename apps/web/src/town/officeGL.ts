@@ -1,0 +1,188 @@
+// An office drawn live on its canvas by one graphics context: the room and its front wall drawn by three.js from wherever the camera
+// stands now (live.ts), then onto the canvas at the screen's pixels the room, the people standing in it and the front wall over them
+// (copyPass.ts, spritePass.ts), all from the same textures, nothing handed over or read back. Changes are drawn once a frame.
+import * as THREE from 'three';
+import type { Sprite } from '#src/town/cover.ts';
+import { buildsOf, type Built } from '#src/town/officeBuilds.ts';
+import { copyPassOf, type CopyPass } from '#src/town/copyPass.ts';
+import { textureOf, type LeanBy, type Shadow } from '#src/town/gl.ts';
+import { rendererOf } from '#src/town/live.ts';
+import type { ScreenAt } from '#src/town/monitors.tsx';
+import type { Plan, Swing } from '#src/town/officeWork.ts';
+import { SCREEN_LIT } from '#src/town/furniture.ts';
+import { SEE_THROUGH, SHADOW } from '#src/town/palette.ts';
+import { DOOR } from '#src/town/room.ts';
+import { spritePassOf, type SpritePass } from '#src/town/spritePass.ts';
+import { viewOf } from '#src/town/view.ts';
+
+/** setSize leaves the canvas's CSS size alone. */
+const KEEP_CSS_SIZE = false;
+/** Every channel of the canvas is drawn. */
+const WRITE = true;
+/** How long the front wall takes to go see-through or back, in ms. */
+const FADE_MS = 150;
+/** The room is drawn again each time the camera moves on by this part of a metre: its nearest rows move about a pixel for it. */
+const EYE_STEPS = 16;
+
+/** What the office's canvas shows: the room laid out by `plan`, the camera across from `eye` metres; drawn `scale` times as big on a
+ *  canvas of `canvas` pixels, `ratio` to a layout pixel and reaching `pad` layout pixels past the picture each side; what was placed
+ *  from where the camera stood before leans by `lean` (pan.ts). */
+export type Look = {
+  plan: Plan;
+  eye: number;
+  scale: number;
+  ratio: number;
+  pad: number;
+  canvas: [number, number];
+  lean: LeanBy;
+  shadows: readonly Shadow[];
+  screens: readonly ScreenAt[];
+  sprites: readonly Sprite[];
+  /** The door turned so; null shut. */
+  swing: Swing;
+  /** Someone reaches into the front wall, which then goes see-through. */
+  seeThrough: boolean;
+  /** The picture rows the front wall takes (from the top, the last left out); null none. */
+  wallRows: [number, number] | null;
+};
+
+/** `b` onto the renderer's canvas, at `look`'s size: the room, the people in it, the front wall over them, `wallAlpha` see-through. True
+ *  while one of the people still moves. */
+function paint({
+  gl,
+  renderer,
+  passes: { copy, people },
+  built: b,
+  look,
+  wallAlpha,
+}: {
+  gl: WebGL2RenderingContext;
+  renderer: THREE.WebGLRenderer;
+  passes: { copy: CopyPass; people: SpritePass };
+  built: Built;
+  look: Look;
+  wallAlpha: number;
+}) {
+  const [w, h] = look.canvas;
+  if (gl.canvas.width !== w || gl.canvas.height !== h) renderer.setSize(w, h, KEEP_CSS_SIZE);
+  renderer.setRenderTarget(null);
+  gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  for (const cap of [gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(cap);
+  gl.colorMask(WRITE, WRITE, WRITE, WRITE);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  const at = { size: [b.view.w, b.view.h] as [number, number], scale: look.scale, ratio: look.ratio, pad: look.pad, lean: look.lean };
+  const info = textureOf(renderer, b.inside.info);
+  const screens = { info, flags: b.flags, glow: SCREEN_LIT, list: look.screens };
+  copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.shadows, shade: SHADOW, screens });
+  const room = { info, flags: b.flags, tags: b.plan.tags };
+  const moving = people.draw({ sprites: look.sprites, room, frame: { ...at, origin: [-at.pad, 0] }, now: Date.now() });
+  const rows = look.wallRows;
+  if (rows) copy.draw({ ...at, picture: textureOf(renderer, b.front.shaded), alpha: wallAlpha, rows });
+  // three.js takes no VAO bound as its own, so none is left bound.
+  gl.bindVertexArray(null);
+  renderer.resetState();
+  return moving;
+}
+
+/** The office on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing. */
+export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
+  const renderer = rendererOf(1, 1, canvas);
+  // three.js only ever draws the office into pictures, which take it unconverted: its shaders compiled ahead are then the ones it draws with.
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  let [frame, gone] = [0, false];
+  const schedule = () => {
+    if (!gone) frame ||= requestAnimationFrame(draw);
+  };
+  const onLost = () => {
+    gone = true;
+    lost();
+  };
+  canvas.addEventListener('webglcontextlost', onLost);
+  const copy = copyPassOf(gl);
+  const people = spritePassOf(gl, schedule);
+  let passes = false;
+  void Promise.all([copy.ready, people.ready]).then(() => {
+    passes = true;
+    schedule();
+  });
+  const look: Partial<Look> = {
+    lean: { skew: 0, shift: 0 },
+    shadows: [],
+    screens: [],
+    sprites: [],
+    swing: null,
+    seeThrough: false,
+    wallRows: null,
+  };
+  const builds = buildsOf({ renderer, gone: () => gone, shown: schedule });
+  const wall = { alpha: 1, at: 0 };
+
+  /** The front wall's see-through, a step further toward where it is going; true while it is still on its way. */
+  const fade = (now: number) => {
+    const goal = look.seeThrough ? SEE_THROUGH : 1;
+    const step = (now - wall.at) / FADE_MS;
+    wall.at = now;
+    wall.alpha = wall.alpha < goal ? Math.min(goal, wall.alpha + step) : Math.max(goal, wall.alpha - step);
+    return wall.alpha !== goal;
+  };
+
+  /** `b`'s room and front wall drawn again by three.js where the camera, the door or the wall's rows moved. */
+  const drawRoom = (b: Built, eye: number) => {
+    const at = Math.round(eye * EYE_STEPS) / EYE_STEPS;
+    const moved = b.eye !== at;
+    if (moved) {
+      [b.view, b.eye] = [viewOf({ ...b.plan.frame, eye: at }), at];
+      b.inside.draw(b.view);
+    }
+    const [swing, rows] = [JSON.stringify(look.swing), JSON.stringify(look.wallRows)];
+    if (!moved && swing === b.swing && rows === b.rows) return;
+    b.front.swing(look.swing ? { tag: DOOR, ...look.swing } : null);
+    b.front.clip(look.wallRows ?? null);
+    b.front.draw(b.view);
+    [b.swing, b.rows] = [swing, rows];
+  };
+
+  /** Onto the canvas: the room, the people in it, the front wall over them. True while something on it still moves. */
+  const drawCanvas = (b: Built, now: number) => {
+    const fading = fade(now);
+    const moving = paint({ gl, renderer, passes: { copy, people }, built: b, look: look as Look, wallAlpha: wall.alpha });
+    return moving || fading;
+  };
+
+  function draw(now: number) {
+    frame = 0;
+    const { plan, eye, canvas: size } = look;
+    if (!plan || eye === undefined || !size) return;
+    builds.want(plan, eye);
+    const built = builds.built();
+    // The people, screens and wall rows are already placed for the new plan: the last drawing stays till its room is ready.
+    if (!built || !passes || built.plan !== plan) return;
+    drawRoom(built, eye);
+    if (drawCanvas(built, now)) schedule();
+  }
+
+  return {
+    /** Shows `change` from the next frame on. */
+    set: (change: Partial<Look>) => {
+      if (change.seeThrough !== undefined && change.seeThrough !== look.seeThrough) wall.at = performance.now();
+      Object.assign(look, change);
+      schedule();
+    },
+    dispose: () => {
+      canvas.removeEventListener('webglcontextlost', onLost);
+      gone = true;
+      cancelAnimationFrame(frame);
+      builds.dispose();
+      copy.dispose();
+      people.dispose();
+      renderer.dispose();
+      // Let go of the context itself: the page keeps only a few.
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+  };
+}
+export type OfficeGL = ReturnType<typeof officeGLOf>;

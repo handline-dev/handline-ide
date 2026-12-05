@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
 import type { Drawn, Town } from '#src/town/cityPicture.ts';
 import { liveOf, rendererOf, type Live } from '#src/town/live.ts';
+import { geometryOf } from '#src/town/scene3d.ts';
 
 export function CityCanvas({
   town,
@@ -24,7 +25,8 @@ export function CityCanvas({
   useLayoutEffect(() => {
     if (!canvas.current) return;
     const renderer = rendererOf(town.frame.w, town.frame.h, canvas.current);
-    const made = liveOf({ renderer, room: town.room, view: town.frame, show: true, doors: town.doors });
+    const geometry = geometryOf(town.room, town.doors);
+    const made = liveOf({ renderer, room: town.room, geometry, view: town.frame, show: true, doors: town.doors });
     made.swing(swung.current);
     live.current = made;
     return () => {

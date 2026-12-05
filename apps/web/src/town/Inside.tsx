@@ -6,7 +6,6 @@ import { workspaceOf } from '#src/layout/kinds.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
-import { SEE_THROUGH } from '#src/town/palette.ts';
 import { SLAB } from '#src/town/room.ts';
 import { Lawn } from '#src/town/Lawn.tsx';
 import type { Way } from '#src/town/door.tsx';
@@ -29,7 +28,8 @@ import { squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { FloorCursor, FrontWall, Leaning, Picture, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
+import { Aimed, FloorCursor, Leaning, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
+import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 
 /** What a team's board opens: its page. The HQ has none. */
@@ -76,7 +76,7 @@ export function Inside(props: Props) {
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const steady = useSteady(house);
   const desks = useToDesks(crowd);
-  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, cameIn: props.cameIn });
+  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <InBar side="left">
@@ -209,21 +209,17 @@ function InRoom({
                     toPixel={drawn.ground.toPixel}
                   />
                 </Layer>
-                <Picture source={drawn.room} scale={scale} shadows={drawn.cast.shadows} lit={drawn.lit} onPoint={pointAtRoom} />
-                <Layer drawn={drawn} scale={scale}>
-                  <FloorCursor at={cursor.at} />
-                  {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
-                </Layer>
-                <People drawn={drawn} founder={founder} crowd={crowd} scale={scale} cheers={cheers} />
-                <Layer drawn={drawn} scale={scale}>
-                  <Names drawn={drawn} crowd={crowd} scale={scale} />
-                </Layer>
-                <div
-                  className="pointer-events-none absolute inset-0"
-                  style={{ opacity: seeThrough ? SEE_THROUGH : 1, transition: 'opacity 150ms' }}
-                >
-                  <FrontWall front={drawn.front} scale={scale} swing={swing} onDone={shutDoor} />
-                </div>
+                <OfficePicture drawn={drawn} scale={scale} seeThrough={seeThrough} onPoint={pointAtRoom}>
+                  <Layer drawn={drawn} scale={scale}>
+                    <FloorCursor at={cursor.at} />
+                    {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
+                  </Layer>
+                  <People drawn={drawn} founder={founder} crowd={crowd} cheers={cheers} />
+                  <Layer drawn={drawn} scale={scale}>
+                    <Names drawn={drawn} crowd={crowd} scale={scale} />
+                  </Layer>
+                  {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
+                </OfficePicture>
                 <Layer drawn={drawn} scale={scale}>
                   <Bubbles drawn={drawn} crowd={crowd} />
                   <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
@@ -330,7 +326,9 @@ function Followed(props: {
             transition: props.still ? 'transform 400ms, width 400ms, height 400ms' : undefined,
           }}
         >
-          <Leaning.Provider value={lean}>{props.children}</Leaning.Provider>
+          <Leaning.Provider value={lean}>
+            <Aimed value={still ? room.lean.eye : eye}>{props.children}</Aimed>
+          </Leaning.Provider>
         </div>
       )}
     </div>

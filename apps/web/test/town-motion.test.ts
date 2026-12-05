@@ -3,7 +3,7 @@ import type { AgentView, Workspace } from '@handline/client';
 import type { Activity } from '#src/layout/agentList.ts';
 import { townOf } from '#src/town/model.ts';
 import { motionOf } from '#src/town/motion.ts';
-import { atlasOf, frameAt, painter, screenKind } from '#src/town/monitors.tsx';
+import { frameAt, framesOf, screenKind } from '#src/town/monitors.tsx';
 
 describe('motionOf', () => {
   it('reads while its newest call looks at things, and while it has called nothing yet', () => {
@@ -61,18 +61,12 @@ describe('townOf motion', () => {
 });
 
 describe('screens', () => {
-  it('lay each screen out in the atlas: its three kinds side by side, each its own width, frames under each other', () => {
-    const { strips, w, h } = atlasOf([
-      { x: 5, y: 5, w: 10, h: 4 },
-      { x: 40, y: 5, w: 6, h: 3 },
-    ]);
-    expect(strips.map((s) => [s.scroll.x, s.type.x, s.terminal.x])).toEqual([
-      [0, 10, 20],
-      [30, 36, 42],
-    ]);
-    expect(w).toBe(48);
-    expect(h).toBe(Math.max(...strips.flatMap((s, k) => Object.values(s).map((t) => t.frames * [4, 3][k]))));
-    expect(atlasOf([])).toEqual({ strips: [], w: 1, h: 1 });
+  it('run a line up at a time, or type a letter at a time, before starting over', () => {
+    expect([framesOf('scroll', 10), framesOf('terminal', 30)]).toEqual([12, 12]);
+    // Six lines of a screen 16 wide: each at least 3 letters, none past its width.
+    const typed = framesOf('type', 16);
+    expect(typed).toBeGreaterThanOrEqual(18);
+    expect(typed).toBeLessThanOrEqual(96);
   });
 
   it('show the frame of the moment, stepping at its kind pace and starting over', () => {
@@ -90,25 +84,5 @@ describe('screens', () => {
       'terminal',
       'scroll',
     ]);
-  });
-
-  it('type one letter a frame with the cursor after it, then move the lines up once the screen is full', () => {
-    const { frames, at } = painter('type', 16, 3);
-    const row = (f: number, y: number) => Array.from({ length: 16 }, (_, x) => at(f, x, y));
-    const cursorAt = (f: number, y: number) => row(f, y).indexOf('cursor');
-    expect([cursorAt(0, 0), cursorAt(1, 0), cursorAt(2, 0)]).toEqual([1, 2, 3]);
-    // Nothing after the cursor, and no ink on the blank row between lines.
-    expect(
-      row(2, 0)
-        .slice(4)
-        .every((p) => p === null),
-    ).toBe(true);
-    expect(row(5, 1).every((p) => p === null)).toBe(true);
-    // A screen two lines tall: the third line types on the bottom row, the second moved up to the top.
-    const first = Array.from({ length: frames }, (_, f) => f).find((f) => cursorAt(f, 2) === 1) ?? -1;
-    const third = Array.from({ length: frames }, (_, f) => f).filter((f) => cursorAt(f, 2) === 1)[1] ?? -1;
-    expect(first).toBeGreaterThan(0);
-    expect(cursorAt(third, 0)).toBe(-1);
-    expect(row(third, 0).some((p) => p === 'ink')).toBe(true);
   });
 });
