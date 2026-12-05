@@ -194,6 +194,8 @@ export type AgentDetail = AgentView & {
   session_id: string | null;
   /** A session is running. For a structured agent, its session is live (terminal is null). */
   session_open: boolean;
+  /** The open session began as a new conversation and has had no prompt yet: a changed model or effort starts it again at once, with no handoff note. Absent when false. */
+  session_unprompted?: boolean;
   /** The account the daemon would place a session start on, before session.start; account null with a reason when none can take work. */
   account_pick: {
     account: string | null;

@@ -268,3 +268,65 @@ func TestATeamRulesChangeAloneIsToldNotRestarted(t *testing.T) {
 		t.Fatalf("%v %v %+v", w.calls, told, o)
 	}
 }
+
+// startedAs records session s1's start as its hook says it, source startup for a new conversation or resume.
+func startedAs(t *testing.T, tk *Tick, source string) {
+	t.Helper()
+	if _, err := db.AddEvent(tk.Q, "a", "SessionStart", db.KV{K: "session_id", V: "s1"}, db.KV{K: "source", V: source}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func prompted(t *testing.T, tk *Tick) {
+	t.Helper()
+	if _, err := db.AddEvent(tk.Q, "a", "UserPromptSubmit", db.KV{K: "session_id", V: "s1"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A session never prompted has no conversation to hand off: a person's change starts it again at once, with no note asked and no wait
+// shown; once it has had a prompt, or when it resumed a conversation, the note comes first as before.
+func TestAnUnpromptedSessionTakesAChangeAtOnceWithoutAHandoff(t *testing.T) {
+	tk, w, a := settled(t)
+	byPerson(t, tk)
+	startedAs(t, tk, "startup")
+	w.hold = true
+	_ = a.Sweep(tk, 10_000)
+	if !w.did("restart fresh a by "+actor.OwnerKey+" for model (settings_applied)") || w.logged("handoff note") {
+		t.Fatalf("%v %v", w.calls, w.logs)
+	}
+	if o, _ := db.GetSettingsOwed(tk.Q, "a"); o != nil {
+		t.Fatalf("an unprompted restart was shown waiting: %+v", o)
+	}
+	for name, mutate := range map[string]func(tk *Tick){
+		"prompted":          func(tk *Tick) { startedAs(t, tk, "startup"); prompted(t, tk) },
+		"prompt hook first": func(tk *Tick) { prompted(t, tk); startedAs(t, tk, "startup") },
+		"resumed":           func(tk *Tick) { startedAs(t, tk, "resume") },
+	} {
+		tk, w, a := settled(t)
+		byPerson(t, tk)
+		mutate(tk)
+		w.hold = true
+		_ = a.Sweep(tk, 10_000)
+		if w.did("restart") || !w.logged("wait for its handoff note") {
+			t.Errorf("%s: %v %v", name, w.calls, w.logs)
+		}
+	}
+}
+
+// An unprompted session that cannot restart yet (mid-turn, or a restart that did not happen) is shown waiting like any other.
+func TestAnUnpromptedSessionNotRestartedIsShownWaiting(t *testing.T) {
+	for name, mutate := range map[string]func(tk *Tick, w *world){
+		"not idle":       func(tk *Tick, w *world) { w.idle = false },
+		"restart failed": func(tk *Tick, w *world) { w.restartOK, w.restartSaid = false, "mid-turn" },
+	} {
+		tk, w, a := settled(t)
+		byPerson(t, tk)
+		startedAs(t, tk, "clear")
+		mutate(tk, w)
+		_ = a.Sweep(tk, 10_000)
+		if o, _ := db.GetSettingsOwed(tk.Q, "a"); o == nil {
+			t.Errorf("%s: not shown waiting", name)
+		}
+	}
+}

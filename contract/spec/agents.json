@@ -790,6 +790,10 @@
         "type": "boolean",
         "description": "A session is running. For a structured agent, its session is live (terminal is null)."
        },
+       "session_unprompted": {
+        "type": "boolean",
+        "description": "The open session began as a new conversation and has had no prompt yet: a changed model or effort starts it again at once, with no handoff note. Absent when false."
+       },
        "account_pick": {
         "type": "object",
         "properties": {

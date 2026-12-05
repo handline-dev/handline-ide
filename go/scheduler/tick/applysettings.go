@@ -140,17 +140,25 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		check(db.SetSettingsOwed(t.Q, agent, names, now, false)) // a launch cannot give it: the next fresh start tries again
 		return
 	}
-	check(db.SetSettingsOwed(t.Q, agent, names, now, true)) // the agent view says the restart waits; the restart clears it
+	const restartWaits = true // the agent view says the restart waits; the restart clears it
+	waits := func() { check(db.SetSettingsOwed(t.Q, agent, names, now, restartWaits)) }
 	if busy || !t.Delivery.SessionPresent(agent) || !t.Host.SessionIdle(agent) {
+		waits()
 		return // mid-turn or waiting on a permission: the next tick asks again
 	}
 	st := t.Usage.ReadForAgent(agent, a.Ports.CurrentAccount(t.Q, agent))
 	if st.SessionID == "" {
+		waits()
 		return
+	}
+	// A session never prompted has nothing to hand off: it starts again at once, with no note asked and no wait shown.
+	unused := must(db.NeverPrompted(t.Q, agent, st.SessionID))
+	if !unused {
+		waits()
 	}
 	// A new conversation starts from the handoff: the agent is asked for its note first, as before any other fresh start, and the
 	// restart waits for it (for at most handoff.AskWaitS). The next tick tries again.
-	if t.Handoff.NoteHold(t.Q, agent, now) {
+	if !unused && t.Handoff.NoteHold(t.Q, agent, now) {
 		t.logf("  %s: changed settings (%s) wait for its handoff note before a new conversation", agent, strings.Join(names, ", "))
 		return
 	}
@@ -161,6 +169,7 @@ func (a *ApplySettings) apply(t *Tick, agent string, now int64) {
 		check(db.SetMeta(t.Q, db.SettingsByMeta(agent), ""))
 		t.logf("  %s: restarted to apply changed settings (%s), as a new conversation", agent, strings.Join(names, ", "))
 	} else {
+		waits()
 		t.logf("  %s: changed settings (%s) not applied yet - %s", agent, strings.Join(names, ", "), said)
 	}
 }
