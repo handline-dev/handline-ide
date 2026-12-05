@@ -1,5 +1,5 @@
 // Settings > Captures: the windows agents captured with hl screen, newest first; a row with its picture opens it.
-import { useRead, useReadScreenPicture, type ReadResult } from '@handline/app-data';
+import { useNameOf, useRead, useReadScreenPicture, type ReadResult } from '@handline/app-data';
 import { Camera, ImageOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ago, useNow } from '#src/format/time.ts';
@@ -12,12 +12,13 @@ type Row = NonNullable<ReadResult<'screen.history'>['data']>['captures'][number]
 
 function useShown() {
   const read = useReadScreenPicture();
+  const nameOf = useNameOf();
   const [shown, setShown] = useState<{ url: string; name: string } | null>(null);
   useEffect(() => () => void (shown && URL.revokeObjectURL(shown.url)), [shown]);
   const open = async (r: Row) => {
     try {
       const url = URL.createObjectURL(await read(r.id));
-      setShown({ url, name: `${r.app} by ${r.agent}` });
+      setShown({ url, name: `${r.app} by ${nameOf(r.agent)}` });
     } catch {
       toast('Picture failed', { tone: 'warning' });
     }
@@ -27,6 +28,7 @@ function useShown() {
 
 export function CapturesTab() {
   const history = useRead('screen.history', {});
+  const nameOf = useNameOf();
   const now = useNow();
   const { shown, open, close } = useShown();
   const rows = history.data?.captures ?? [];
@@ -60,7 +62,7 @@ export function CapturesTab() {
                 {r.title && <span className="text-muted"> · {r.title}</span>}
               </div>
               <div className="truncate text-xs text-muted">
-                {r.agent}
+                {nameOf(r.agent)}
                 {r.task > 0 && ` · T${r.task}`}
                 {!r.ok && ` · ${r.status}${r.reason ? `: ${r.reason}` : ''}`}
                 {r.ok && !r.has_picture && ' · file gone'}

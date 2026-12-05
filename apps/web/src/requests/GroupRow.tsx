@@ -5,6 +5,7 @@ import { Check, ChevronRight, Lightbulb, Play, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { useTabState } from '#src/persist/tabState.ts';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 
 const LABEL: Record<string, string> = {
@@ -49,8 +50,10 @@ export function foldTurn<T extends { p: PendingRequest; cluster: string }>(rows:
   return out;
 }
 
+const SHUT_AT_FIRST = false;
+
 export function GroupRow({ kind, rows, children }: { kind: string; rows: PendingRequest[]; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useTabState(`group-open:${kind}`, SHUT_AT_FIRST);
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
   const act = useRowActions();
   const keep = useKeepPlace(open);

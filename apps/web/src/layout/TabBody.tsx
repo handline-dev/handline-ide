@@ -3,6 +3,7 @@ import { Chat } from '#src/chat/Chat.tsx';
 import { LocatedTab } from '#src/chat/Located.tsx';
 import { Changes } from '#src/changes/Changes.tsx';
 import { TabScope } from '#src/connection/clusters.tsx';
+import { viewOf } from '#src/persist/tabState.ts';
 import { labelOf, mountKey, offerRoute, opened, ownedBy, planRoute, shellHandle } from '#src/layout/kinds.tsx';
 import { PaneOpen, TabRoute, type How } from '#src/layout/openTab.tsx';
 import { PageTab } from '#src/layout/pageTab.tsx';
@@ -43,7 +44,7 @@ export function TabBody({
   const shown = own?.kind ?? current?.opens;
   return (
     <Boundary key={`${current?.id}:${mountKey(current?.opens)}`} loading={null} failed={brokenView('This tab')}>
-      <TabScope id={current?.id ?? null} cluster={cluster}>
+      <TabScope view={viewOf(current, cluster)} cluster={cluster}>
         <PaneOpen.Provider value={onOpen}>
           {current?.opens?.startsWith('chat:') && <Chat key={current.opens} agent={current.opens.slice(5)} />}
           {shown === 'diff' && who && <Changes key={who} agent={who} />}
@@ -69,7 +70,7 @@ export function TabBody({
           <PageTab opens={current?.opens} />
           {opened(current?.opens ?? '', 'agent') && <AgentPage key={current!.opens} agent={opened(current!.opens!, 'agent')!} />}
           {opened(current?.opens ?? '', 'ws') && <WorkspacePage key={current!.opens} ws={opened(current!.opens!, 'ws')!} />}
-          {shown === 'tasks' && <TasksTab key={own ? who : undefined} agent={who ?? null} named={!!own} />}
+          {shown === 'tasks' && <TasksTab key={own ? who : undefined} agent={own ? who : null} named={!!own} />}
         </PaneOpen.Provider>
       </TabScope>
     </Boundary>

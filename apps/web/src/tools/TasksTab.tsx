@@ -112,6 +112,7 @@ function Tasks({
   setHeld: (b: boolean) => void;
 }) {
   const owner = agent && only ? agent : undefined;
+  const nameOf = useNameOf();
   const keep = useKeepPlace(held);
   const open = show === 'mine' || show === 'own' || show === 'holds';
   const q = got.find((g) => g.cluster === '')?.data;
@@ -148,7 +149,7 @@ function Tasks({
             ))}
             {agent && (
               <Chip on={only} onClick={() => setOnly(!only)}>
-                Assigned to {agent}
+                Assigned to {nameOf(agent)}
               </Chip>
             )}
           </div>

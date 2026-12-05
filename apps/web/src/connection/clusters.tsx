@@ -228,11 +228,11 @@ export function tabIn<T extends { opens?: string }>(tab: T | undefined): { tab: 
   return { tab: tab && cluster ? { ...tab, opens: agent } : tab, cluster };
 }
 
-/** A tab's body: its id (persist/tabState) and its cluster. */
-export function TabScope({ id, cluster, children }: { id: string | null; cluster: string; children: ReactNode }) {
+/** A tab's body: its view (persist/tabState) and its cluster. */
+export function TabScope({ view, cluster, children }: { view: string | null; cluster: string; children: ReactNode }) {
   return (
     <InCluster id={cluster}>
-      <TabId.Provider value={id}>{children}</TabId.Provider>
+      <TabId.Provider value={view}>{children}</TabId.Provider>
     </InCluster>
   );
 }

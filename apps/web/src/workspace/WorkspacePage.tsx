@@ -11,6 +11,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { Team } from '#src/workspace/Team.tsx';
+import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { WorkspaceTitle } from '#src/workspace/WorkspaceTitle.tsx';
 
 /** Needs you shows the oldest few; the rest are in Requests. */
@@ -83,11 +84,11 @@ export function WorkspacePage({ ws }: { ws: string }) {
   if (!list) return null;
   if (!w) return <p className="p-6 text-sm text-muted">This workspace is gone.</p>;
   return (
-    <div className="h-full w-full overflow-auto">
+    <ScrollFade keep={`ws:${ws}`} className="h-full w-full">
       <Page className="flex flex-col gap-4 pt-3 pb-8">
         <WorkspaceTitle ws={ws} name={w.name} />
         <Overview ws={w} />
       </Page>
-    </div>
+    </ScrollFade>
   );
 }

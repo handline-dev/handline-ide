@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { names, read, write } from '#src/persist/kv.ts';
-import { heldCount, strayTabNames, sweepTabState as sweepIds, TabId, tabIds, useTabState } from '#src/persist/tabState.ts';
+import { heldCount, strayTabNames, sweepTabState as sweepIds, TabId, tabIds, useTabState, viewOf } from '#src/persist/tabState.ts';
 import { initial, panes, reduce, type Action, type Node, type Pane } from '#src/layout/tree.ts';
 
 const run = (root: Node, ...actions: Action[]) => actions.reduce(reduce, root);
@@ -72,28 +72,27 @@ describe('tab state', () => {
     ]);
   });
 
-  it('a closed tab or pane takes what it held with it; a moved tab and one in another workspace keep theirs', async () => {
+  it('a page left for another in the same tab and opened again finds its state in the new tab', async () => {
     let root = workspace();
-    const other = workspace();
-    for (const r of [root, other]) for (const o of ['tasks', 'diff']) await (await draw(tabOf(r, o).t.id, { click: true })).gone();
-    expect(heldCount()).toBe(4);
     const tasks = tabOf(root, 'tasks');
-    root = run(root, { type: 'move', from: tasks.p.id, tab: tasks.t.id, to: { pane: panes(root)[0].id } });
-    const changes = tabOf(root, 'diff');
-    root = run(root, { type: 'closeTab', pane: changes.p.id, tab: changes.t.id });
-    sweep(root, other);
-    expect(heldCount()).toBe(3);
-    expect((await draw(tasks.t.id)).text).toBe('closed');
-    sweep(run(other, { type: 'closePane', pane: tabOf(other, 'tasks').p.id }));
-    expect(heldCount()).toBe(0);
+    await (await draw(viewOf(tasks.t, '')!, { click: true })).gone();
+    root = run(
+      root,
+      { type: 'select', pane: tasks.p.id, tab: tasks.t.id },
+      { type: 'navigate', pane: tasks.p.id, opens: 'requests', title: 'Requests' },
+    );
+    expect(tabOf(root, 'tasks')).toBeUndefined();
+    sweep(root);
+    root = run(root, { type: 'navigate', pane: tasks.p.id, opens: 'tasks', title: 'Tasks' });
+    const back = tabOf(root, 'tasks').t;
+    expect(back.id).not.toBe(tasks.t.id);
+    expect((await draw(viewOf(back, '')!)).text).toBe('closed');
+    expect((await draw(viewOf(back, 'other')!)).text).toBe('open');
   });
 
-  it('a hundred tabs opened, set and closed leave nothing held', async () => {
-    const before = heldCount();
-    for (let i = 0; i < 100; i++) await (await draw(`t${i}`, { click: true })).gone();
-    expect(heldCount()).toBe(before + 100);
-    sweep(workspace());
-    expect(heldCount()).toBe(before);
+  it('what is held stays bounded however many pages were opened', async () => {
+    for (let i = 0; i < 600; i++) await (await draw(`|task:${i}`, { click: true })).gone();
+    expect(heldCount()).toBe(500);
   });
 
   it('what a live tab keeps in storage stays; a gone tab takes its with it', () => {

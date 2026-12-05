@@ -33,6 +33,7 @@ import {
   type View,
   type Win,
 } from '#src/usage/UsageViews.tsx';
+import { useTabState } from '#src/persist/tabState.ts';
 import { usePersisted } from '#src/persist/kv.ts';
 
 /** The week left of all the accounts as a graph, then every account on one row: its windows, the agents on it, its login. An account asked for from
@@ -115,7 +116,7 @@ function AccountRows({
   // Why the daemon would not pick an account now (its week cap, an ended subscription); absent when it would.
   const notPicked = new Map(usage.flatMap((u) => (u.not_picked ? [[u.name, u.not_picked] as const] : [])));
   // The account whose settings are open under its row, as Settings > Accounts opens a row.
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useTabState<string | null>('account-open', null);
   const keep = useKeepPlace(open);
   return (
     <>
