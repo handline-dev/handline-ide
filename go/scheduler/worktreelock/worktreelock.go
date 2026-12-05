@@ -65,24 +65,43 @@ func lockOf(dir string) (top string, linked, locked bool, why string, err error)
 
 // entry is path's lock as repo lists its worktrees: read from the repository, so a worktree whose folder is gone still has one.
 func entry(repo, path string) (linked, locked bool, why string, err error) {
-	r := gitrun.Run(repo, "worktree", "list", "--porcelain")
-	if r.RC != 0 {
-		return false, false, "", fmt.Errorf("git worktree list: %s", strings.TrimSpace(r.Stderr))
+	list, err := listOf(repo)
+	if err != nil {
+		return false, false, "", err
 	}
-	for i, e := range strings.Split(strings.TrimSpace(r.Stdout), "\n\n") {
-		lines := strings.Split(e, "\n")
-		p, _ := strings.CutPrefix(lines[0], "worktree ")
-		if canonical(p) != canonical(path) {
-			continue
+	for i, w := range list {
+		if canonical(w.path) == canonical(path) {
+			return i > 0, w.locked, w.why, nil
 		}
-		for _, l := range lines[1:] {
-			if l == "locked" || strings.HasPrefix(l, "locked ") {
-				locked, why = true, strings.TrimPrefix(strings.TrimPrefix(l, "locked"), " ")
-			}
-		}
-		return i > 0, locked, why, nil
 	}
 	return false, false, "", nil
+}
+
+// worktree is one entry of `git worktree list`: the main worktree first.
+type worktree struct {
+	path   string
+	locked bool
+	why    string
+}
+
+func listOf(repo string) ([]worktree, error) {
+	r := gitrun.Run(repo, "worktree", "list", "--porcelain")
+	if r.RC != 0 {
+		return nil, fmt.Errorf("git worktree list: %s", strings.TrimSpace(r.Stderr))
+	}
+	var out []worktree
+	for _, e := range strings.Split(strings.TrimSpace(r.Stdout), "\n\n") {
+		lines := strings.Split(e, "\n")
+		w := worktree{}
+		w.path, _ = strings.CutPrefix(lines[0], "worktree ")
+		for _, l := range lines[1:] {
+			if l == "locked" || strings.HasPrefix(l, "locked ") {
+				w.locked, w.why = true, strings.TrimPrefix(strings.TrimPrefix(l, "locked"), " ")
+			}
+		}
+		out = append(out, w)
+	}
+	return out, nil
 }
 
 // Hold locks the worktree dir is in for agent's session, process pid started at started. A lock another session still holds is left
@@ -136,17 +155,21 @@ func Held(repo, path string, running func(int, int64) bool) string {
 	return ""
 }
 
-// Linked is every linked worktree of the repository dir is in: where a retired agent's lock may still stand.
-func Linked(dir string) []string {
-	r := gitrun.Run(dir, "worktree", "list", "--porcelain")
-	if r.RC != 0 {
+// Sweep lets go of every lock in repo's linked worktrees that a session that is gone left, from one listing, and answers every worktree
+// listed, the main one too: a caller walking several folders of one repository lists it once.
+func Sweep(repo string, running func(int, int64) bool) (listed []string) {
+	list, err := listOf(repo)
+	if err != nil {
 		return nil
 	}
-	var out []string
-	for i, entry := range strings.Split(strings.TrimSpace(r.Stdout), "\n\n") {
-		if path, ok := strings.CutPrefix(strings.SplitN(entry, "\n", 2)[0], "worktree "); ok && i > 0 {
-			out = append(out, path)
+	for i, w := range list {
+		listed = append(listed, w.path)
+		if i == 0 || !w.locked {
+			continue
+		}
+		if _, n, at, ok := holder(w.why); ok && !running(n, at) {
+			_, _ = Release(repo, w.path, running) // read again first: a launch may have taken it over since; one that fails is tried next sweep
 		}
 	}
-	return out
+	return listed
 }
