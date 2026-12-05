@@ -23,7 +23,7 @@ const task = {
 };
 
 test("the picker lists who acted most recent first, then the holder's and opener's workspaces by name, then the rest by name", () => {
-  const g = assignGroups(task, team, 'me');
+  const g = assignGroups(task, team, { me: 'me' });
   assert.deepEqual(
     g.map((x) => x.key),
     ['acted', 'near', 'rest'],
@@ -34,10 +34,12 @@ test("the picker lists who acted most recent first, then the holder's and opener
 });
 
 test('the holder, the viewer and the system never appear, and an empty group is left out', () => {
-  const all = assignGroups(task, [...team, { key: 'me', workspace: 'w2' }, { key: 'sys', workspace: 'w2' }], 'me').flatMap((g) => g.names);
+  const all = assignGroups(task, [...team, { key: 'me', workspace: 'w2' }, { key: 'sys', workspace: 'w2' }], { me: 'me' }).flatMap(
+    (g) => g.names,
+  );
   for (const n of ['pc', 'me', 'sys']) assert.ok(!all.includes(n));
   assert.deepEqual(
-    assignGroups({ ...task, events: [] }, [{ key: 'a', workspace: 'w9' }], 'me').map((g) => g.key),
+    assignGroups({ ...task, events: [] }, [{ key: 'a', workspace: 'w9' }], { me: 'me' }).map((g) => g.key),
     ['rest'],
   );
 });
@@ -48,7 +50,7 @@ test("the workspace's list is short: only the first few by name, the rest come a
     ...Array.from({ length: 10 }, (_, i) => ({ key: `k${String(i).padStart(2, '0')}`, workspace: 'w1' })),
   ];
   const t = { from: 'boss', to: 'boss', events: [] };
-  const g = assignGroups(t, many, 'me');
+  const g = assignGroups(t, many, { me: 'me' });
   assert.equal(g.find((x) => x.key === 'near')!.names.length, 6);
   assert.equal(g.find((x) => x.key === 'rest')!.label, 'Other teams');
   assert.equal(g.find((x) => x.key === 'rest')!.names.length, 4);
@@ -56,4 +58,13 @@ test("the workspace's list is short: only the first few by name, the rest come a
 
 test('the people a task names, latest first', () => {
   assert.deepEqual(involved(task), ['rev', 'mobile', 'human', 'pc', 'boss']);
+});
+
+test('a seat is never a choice: its work counts as its agent, and a task it holds marks its agent as the holder', () => {
+  const seats: Record<string, string> = { 'pc-2': 'pc', 'rev-2': 'rev' };
+  const held = { ...task, to: 'pc-2', events: [...task.events, { at: '2026-10-04T10:00:00Z', agent: 'rev-2', actor: null }] };
+  const g = assignGroups(held, team, { me: 'me', own: (k) => seats[k] ?? k });
+  const all = g.flatMap((x) => x.names);
+  for (const n of ['pc', 'pc-2', 'rev-2']) assert.ok(!all.includes(n));
+  assert.deepEqual(g[0].names, ['rev', 'mobile', 'boss']);
 });

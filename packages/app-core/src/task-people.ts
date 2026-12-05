@@ -37,12 +37,18 @@ export function involved(t: PeopleTask): string[] {
 export const NEAR_SHOWN = 6;
 
 /** The assign picker: who acted on the task (latest first), then a few agents of the holder's or opener's workspace by name, then the rest by name. */
-export function assignGroups(t: PeopleTask, agents: readonly PeopleAgent[], me: string): AssignGroup[] {
+/** `own` gives the agent a key stands for (a seat is its agent), so a seat is never a choice of its own. */
+export function assignGroups(
+  t: PeopleTask,
+  agents: readonly PeopleAgent[],
+  { me, own = (k) => k }: { me: string; own?: (k: string) => string },
+): AssignGroup[] {
+  const to = own(t.to);
   const all = agents.map((a) => a.key).filter((n) => n !== me && !SYSTEM.has(n));
-  const acted = involved(t).filter((n) => all.includes(n) && n !== t.to);
-  const left = all.filter((n) => !acted.includes(n) && n !== t.to);
+  const acted = [...new Set(involved(t).map(own))].filter((n) => all.includes(n) && n !== to);
+  const left = all.filter((n) => !acted.includes(n) && n !== to);
   const ws = new Map(agents.map((a) => [a.key, a.workspace]));
-  const home = new Set([ws.get(t.to), ws.get(t.from)]);
+  const home = new Set([ws.get(to), ws.get(own(t.from))]);
   const near = left
     .filter((n) => home.has(ws.get(n)))
     .sort((a, b) => a.localeCompare(b))

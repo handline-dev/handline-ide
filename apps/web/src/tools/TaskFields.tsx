@@ -1,7 +1,7 @@
 // A task's fields that can be changed: assignee, priority and time box, each a label and its value; the value opens its choices.
-import { assignGroups } from '@handline/app-core';
+import { assignGroups, ownerOf } from '@handline/app-core';
 import type { TaskDetail } from '@handline/client';
-import { useAgents, useNameOf, useWrite } from '@handline/app-data';
+import { useAgents, useDirectory, useNameOf, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { ChevronDown, Flag, Timer, User } from 'lucide-react';
 import { useState, type ComponentProps, type ReactElement, type ReactNode, type SubmitEvent } from 'react';
@@ -83,16 +83,19 @@ export function AssignPicker({ t, trigger, onPick }: { t: TaskDetail; trigger: R
   const me = useMe();
   const nameOf = useNameOf();
   const agents = useAgents().data?.agents ?? [];
-  const groups = assignGroups(t, agents, me);
+  const directory = useDirectory();
+  const own = (k: string) => ownerOf(directory, k);
+  const groups = assignGroups(t, agents, { me, own });
+  const to = own(t.to);
   const likely = groups.filter((g) => g.key !== 'rest').flatMap((g) => g.names);
   return (
     <NamePicker
       trigger={trigger}
-      everyone={[...new Set([...groups.flatMap((g) => g.names), me, t.to])]}
-      likely={[...new Set([...likely.slice(0, LIKELY - 2), me, t.to])]}
+      everyone={[...new Set([...groups.flatMap((g) => g.names), me, to])]}
+      likely={[...new Set([...likely.slice(0, LIKELY - 2), me, to])]}
       label={(n) => (n === me ? 'Me' : nameOf(n))}
       words={(n) => (n === me ? `${nameOf(n)} me` : nameOf(n))}
-      note={(n) => (n === t.to ? 'Now' : undefined)}
+      note={(n) => (n === to ? 'Now' : undefined)}
       onPick={onPick}
     />
   );
