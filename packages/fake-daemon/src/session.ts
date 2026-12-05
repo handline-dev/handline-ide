@@ -38,6 +38,7 @@ export interface Session {
   since: Timestamp;
   sessionId: string | null;
   open: boolean;
+  unprompted?: boolean; // opened as an empty conversation (not a resume) and no prompt since
   hasTerminal: boolean;
   lines: string[];
   seq: number;
@@ -158,6 +159,7 @@ export function detail(s: Session, tasks: TaskCounter, wsMode: 'terminal' | 'cha
     terminal: s.hasTerminal ? tid(s) : null,
     session_id: s.sessionId,
     session_open: s.open,
+    ...(s.open && s.unprompted && { session_unprompted: true }),
     input_holders: s.structured ? [] : [s.holder],
     account_pick: { account: s.fx.account, reason: 'fixture' },
     prompt: s.prompt,
