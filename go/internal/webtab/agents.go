@@ -321,6 +321,18 @@ func (t *Tabs) changedAgent(agent string) {
 	}
 }
 
+// Page is the address and title of the tab agent uses; ok is false when it uses none.
+func (t *Tabs) Page(agent string) (url, title string, ok bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	tab := t.mineLocked(agent)
+	if tab == "" {
+		return "", "", false
+	}
+	cur := t.tabs[tab]
+	return cur.URL, cur.Title, true
+}
+
 // Mine is the tab agent uses and its endpoint; ok is false when it uses none.
 func (t *Tabs) Mine(agent string) (tab, endpoint string, ok bool) {
 	t.mu.Lock()

@@ -98,6 +98,9 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 			}
 			return fail(err)
 		}
+		if shown {
+			_ = screenAct(c, sim.Source, "read", nil) // the view names the device now booted
+		}
 		fmt.Printf("booted %s (%s); it stays across a restart and shuts down when you stop, or hl sim shutdown\n", b.Name, b.Platform)
 		return 0, true
 	}
@@ -138,7 +141,9 @@ func simCmd(c *hlclient.Client, args []string) (int, bool) {
 			return 0, false
 		}
 		if err = act("launch", nil); err == nil {
-			err = e.Launch(b, p.pos[0])
+			if err = e.Launch(b, p.pos[0]); err == nil {
+				_ = act("read", nil) // the view names the app now launched
+			}
 		}
 	case "tree":
 		if len(p.pos) != 0 {

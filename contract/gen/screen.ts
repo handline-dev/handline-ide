@@ -2,8 +2,8 @@
 /* eslint-disable */
 import type { Accepted, RequestId, Role, Topic, Who, WriteKind } from './core.ts';
 
-/** A kind of screen an agent can have open: its browser (hl browser), or the iOS Simulator it booted last (hl sim), which takes a press and release as a tap or a swipe and typed keys and text as typing. Later kinds arrive on the same methods. */
-export type ScreenSource = "browser" | "sim";
+/** A kind of screen an agent can have open: its browser (hl browser), the iOS Simulator it booted last (hl sim), which takes a press and release as a tap or a swipe and typed keys and text as typing, or the window it captured last (hl screen), which is named in the agent view only and has no pictures to watch. Later kinds arrive on the same methods. */
+export type ScreenSource = "browser" | "sim" | "window";
 
 export type ScreenFrame = {
   /** Base64 of a JPEG. */

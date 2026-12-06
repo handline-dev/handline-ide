@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
 )
 
@@ -28,6 +29,24 @@ func (d *Daemon) devicesLoop() {
 		case <-t.C:
 		}
 		sweepDevices(d.db, &sim.Env{Home: d.cfg.Home}, d.screens, time.Now().Unix(), d.stop)
+		sweepWindows(d.db, d.screens)
+	}
+}
+
+// windowScreens is the screen hub's part that names the window each agent captured.
+type windowScreens interface {
+	Windows() []string
+	Closed(agent, source string)
+}
+
+// sweepWindows lets go of the window each agent captured once its session has closed: the window is its while the session runs.
+func sweepWindows(db *sql.DB, screens windowScreens) {
+	for _, agent := range screens.Windows() {
+		var closed sql.NullInt64
+		err := db.QueryRowContext(context.Background(), "SELECT closed_at FROM agent_state WHERE agent = ?", agent).Scan(&closed)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && closed.Int64 != 0 {
+			screens.Closed(agent, screenpipe.Window)
+		}
 	}
 }
 

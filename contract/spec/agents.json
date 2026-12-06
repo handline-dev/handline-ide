@@ -1499,6 +1499,30 @@
      "web_tab": {
       "type": "string",
       "description": "For source browser: the app's web tab the agent drives (webtab.use), absent when it drives its own browser."
+     },
+     "url": {
+      "type": "string",
+      "description": "For source browser: the address of the page the agent works in, in its own browser or its web tab; absent when not known, as for an agent on another machine."
+     },
+     "title": {
+      "type": "string",
+      "description": "For source browser: that page's title. For source window: the title of the window the agent captured last."
+     },
+     "platform": {
+      "type": "string",
+      "description": "For source sim: ios or android."
+     },
+     "device": {
+      "type": "string",
+      "description": "For source sim: the device's name."
+     },
+     "udid": {
+      "type": "string",
+      "description": "For source sim: the device's id, the simulator's UDID, or the Android device's serial or AVD name."
+     },
+     "app": {
+      "type": "string",
+      "description": "For source sim: the app the agent launched last on it, absent before one. For source window: the app that owns the window the agent captured last."
      }
     },
     "required": [

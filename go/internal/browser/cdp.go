@@ -115,6 +115,10 @@ type target struct {
 }
 
 func (b *Browser) endpoint(path, method string) (*http.Response, error) {
+	return b.endpointWithin(path, method, 5*time.Second)
+}
+
+func (b *Browser) endpointWithin(path, method string, within time.Duration) (*http.Response, error) {
 	base := fmt.Sprintf("http://127.0.0.1:%d", b.Port)
 	if b.Base != "" {
 		base = b.Base
@@ -123,7 +127,7 @@ func (b *Browser) endpoint(path, method string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: within}).Do(req)
 	if err != nil && b.Base != "" {
 		return nil, errNoPage // the error names the address, and the address holds the page's token
 	}

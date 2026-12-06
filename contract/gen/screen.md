@@ -35,7 +35,7 @@ A mouse, wheel, key or text event into the source, from its holder only. Refused
 
 ### `screen.act`
 
-An agent's own call before it uses its source (hl browser runs it before each verb, hl sim before each verb that acts): refused while a person holds it, otherwise shown to watchers. The caller is the agent itself. While a person or device holds the source every kind is refused, gate input_holder, with `<holder> has the page` (a device: `has the device`). Otherwise the source counts as open (close: no longer open) and as in use until 20 s after the agent's last call, which AgentView.screens carries. What the agent types is never sent, only the kind and the box. When the agent drives the app's web tab, every kind, the reading ones too, is also told to the app as webtab_look.
+An agent's own call before it uses its source (hl browser runs it before each verb, hl sim before each verb that acts): refused while a person holds it, otherwise shown to watchers. The caller is the agent itself. While a person or device holds the source every kind is refused, gate input_holder, with `<holder> has the page` (a device: `has the device`). Otherwise the source counts as open (close: no longer open) and as in use until 20 s after the agent's last call, which AgentView.screens carries. What the agent types is never sent, only the kind and the box. When the agent drives the app's web tab, every kind, the reading ones too, is also told to the app as webtab_look. Each call also reads again what the source shows (AgentView.screens' url, title, device and app) and sends agent.changed when it moved; hl sends a read after a verb that changes it without a page of its own telling (a tab switch, a boot, a launch).
 
 ### `screen.status`
 

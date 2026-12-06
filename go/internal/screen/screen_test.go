@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,9 +60,14 @@ func shot(e *Env, p map[string]any) (any, error) {
 
 func TestShotSavesTheWindowAndLeavesOneEvent(t *testing.T) {
 	e, ran := env(t, true, "")
+	var captured []string
+	e.Captured = func(agent, app, title string) { captured = append(captured, agent, app, title) }
 	got, err := shot(e, map[string]any{"agent": "a1", "app": "finder"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if want := []string{"a1", "Finder", got.(map[string]any)["title"].(string)}; !slices.Equal(captured, want) {
+		t.Errorf("captured %v, want %v", captured, want)
 	}
 	path := got.(map[string]any)["path"].(string)
 	if !strings.HasPrefix(path, filepath.Join(e.Home, "shots", "a1")) || !strings.HasSuffix(path, "Finder.png") {
@@ -114,6 +120,7 @@ func TestGlobalAndPerAgentBlockRefuseAndNameTheSetting(t *testing.T) {
 
 func TestDeniedSaysWhereToAllowIt(t *testing.T) {
 	e, _ := env(t, false, "")
+	e.Captured = func(string, string, string) { t.Error("a denied capture names no window") }
 	_, err := shot(e, map[string]any{"agent": "a1", "app": "Finder"})
 	if err == nil || !strings.Contains(err.Error(), Denied) {
 		t.Fatalf("err %v", err)

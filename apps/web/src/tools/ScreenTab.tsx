@@ -11,14 +11,14 @@ import { toast } from '#src/ui/toast.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
 
-const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator' };
+const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
-/** The sources the agent has open, the one in use first. A browser it drives in the app's Web tab shows there, not here. */
+/** The sources the agent has open, the one in use first. A browser it drives in the app's Web tab shows there, not here; a window has no pictures. */
 export function useScreens(agent: string) {
   // An agent's browser in a Web tab here is that tab, not a picture: its row may lag (no web_tab yet, or after a let go).
   const web = useSyncExternalStore(webAgents.subscribe, () => hasWebTab(webAgents.get(), agent));
   const list = (useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? []).filter(
-    (s) => !s.web_tab && !(web && s.source === 'browser'),
+    (s) => s.source !== 'window' && !s.web_tab && !(web && s.source === 'browser'),
   );
   return [...list].sort((a, b) => Number(b.in_use) - Number(a.in_use));
 }

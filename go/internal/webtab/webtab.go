@@ -113,7 +113,12 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 	openID, _ := p["open"].(string)
 	conn := c.Root()
 	t.mu.Lock()
+	was := t.tabs[id]
 	t.tabs[id] = Tab{ID: id, URL: address, Title: title, endpoint: endpoint, conn: conn}
+	moved := ""
+	if was.URL != address || was.Title != title {
+		moved = t.users[id]
+	}
 	first := !t.seen[conn]
 	t.seen[conn] = true
 	w, asked := t.waiting[openID]
@@ -129,6 +134,7 @@ func (t *Tabs) set(c *rpc.Conn, p map[string]any) (any, error) {
 	if first {
 		conn.OnClose(func() { t.dropConn(conn) })
 	}
+	t.changedAgent(moved)
 	return map[string]any{"accepted": true, "said": "web tab told"}, nil
 }
 

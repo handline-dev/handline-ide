@@ -43,6 +43,9 @@ const startWithin = 30 * time.Second
 func profile(dir string) string   { return filepath.Join(dir, "profile") }
 func stateFile(dir string) string { return filepath.Join(dir, "state.json") }
 
+// StateFile is where the browser in dir is recorded: written when one starts.
+func StateFile(dir string) string { return stateFile(dir) }
+
 // kept is the browser recorded in dir while its process is still that browser, answering or not; nil otherwise.
 func kept(dir string) *Browser {
 	b, err := os.ReadFile(stateFile(dir))

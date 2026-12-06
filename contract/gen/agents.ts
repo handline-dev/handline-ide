@@ -399,6 +399,18 @@ export type AgentScreen = {
   in_use: boolean;
   /** For source browser: the app's web tab the agent drives (webtab.use), absent when it drives its own browser. */
   web_tab?: string;
+  /** For source browser: the address of the page the agent works in, in its own browser or its web tab; absent when not known, as for an agent on another machine. */
+  url?: string;
+  /** For source browser: that page's title. For source window: the title of the window the agent captured last. */
+  title?: string;
+  /** For source sim: ios or android. */
+  platform?: string;
+  /** For source sim: the device's name. */
+  device?: string;
+  /** For source sim: the device's id, the simulator's UDID, or the Android device's serial or AVD name. */
+  udid?: string;
+  /** For source sim: the app the agent launched last on it, absent before one. For source window: the app that owns the window the agent captured last. */
+  app?: string;
 };
 
 export interface AgentsMethods {
