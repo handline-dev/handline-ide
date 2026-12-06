@@ -211,7 +211,19 @@ export class ScriptCore {
    * agent and its seats are gone. */
   retire(s: Session, actor: Actor, worktree?: string) {
     const name = s.fx.name;
-    if (s.open)
+    if (s.open && s.state === 'running')
+      return this.proposals.hold({
+        title: `retire ${name}`,
+        agent: name,
+        waiting: [name],
+        apply: () => this.retireNow(s, actor, worktree),
+      });
+    return this.retireNow(s, actor, worktree);
+  }
+
+  private retireNow(s: Session, actor: Actor, worktree?: string) {
+    const name = s.fx.name;
+    if (s.open && s.state !== 'running')
       throw refused({
         gate: 'state',
         reason: `${name} has a session running. Close it first: an agent is not retired under a running session.`,

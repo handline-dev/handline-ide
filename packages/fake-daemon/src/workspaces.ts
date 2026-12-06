@@ -8,11 +8,13 @@ import { identOf, PEOPLE, segment, workspacesOf } from '#src/names.ts';
 import type { Session } from '#src/session.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorktrees } from '#src/worktrees.ts';
+import type { FakeProposals } from '#src/proposals.ts';
 
 interface Host {
   sessions: Map<string, Session>;
   work: FakeWork;
   held: Map<string, unknown[]>;
+  proposals: Pick<FakeProposals, 'hold'>;
   admin: { worktrees: FakeWorktrees; projectsFolder(): string };
   context: { keep(agent: string, texts: Record<string, string>, by: string): unknown; texts: Map<string, unknown> };
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; data?: Record<string, unknown> }): void;
@@ -371,7 +373,8 @@ export class FakeWorkspaces {
     return newIcon || newTint;
   }
 
-  /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. The fake has no turns to wait for. */
+  /** workspace.delete: every agent retired, its open session closed, the lead last, or nothing at all. One with a turn running is held until
+   * proposal.apply_now or proposal.withdraw ends it. */
   private remove(p: Record<string, unknown>, ok: Ok, actor: Actor) {
     const { seg, ws } = this.find(p.workspace);
     if (p.worktree !== undefined && p.worktree !== 'save' && p.worktree !== 'force')
@@ -380,6 +383,18 @@ export class FakeWorkspaces {
     const held = agents.flatMap((a) => this.host.held.get(a) ?? []);
     if (held.length && !p.worktree)
       throw refused({ gate: 'dirty', reason: `${ws.name} has work in its worktrees.`, hint: undefined, data: { worktrees: held } });
+    const running = agents.filter((a) => this.host.sessions.get(a)?.state === 'running');
+    if (running.length)
+      return this.host.proposals.hold({
+        title: `workspace ${ws.name}`,
+        agent: `${agents.length} changes`,
+        waiting: running,
+        apply: () => this.drop({ seg, agents, ok, actor, name: ws.name }),
+      });
+    return this.drop({ seg, agents, ok, actor, name: ws.name });
+  }
+
+  private drop({ seg, agents, ok, actor, name }: { seg: string; agents: string[]; ok: Ok; actor: Actor; name: string }) {
     for (const a of agents.sort((x, y) => Number(x === seg) - Number(y === seg))) {
       this.host.sessions.delete(a);
       this.host.held.delete(a);
@@ -395,6 +410,6 @@ export class FakeWorkspaces {
     for (const a of agents) this.works.delete(a);
     this.starting.delete(seg);
     this.host.emit('workspaces', 'workspaces.changed', { data: {} });
-    return ok(`${ws.name} is deleted.`);
+    return ok(`${name} is deleted.`);
   }
 }

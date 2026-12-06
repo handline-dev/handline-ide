@@ -36,7 +36,9 @@ const removed = (n: number) => (n === 1 ? 'Its agent is removed' : `Its ${n} age
 /** Rename, Settings and Delete of the workspace `ws`: each asks in a dialog, and a refusal says why there or in a toast. */
 export function useWorkspaceActions(ws: string) {
   const name = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === ws)?.name ?? '';
-  const count = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws && !a.hired_from).length;
+  const all = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws);
+  const agents = all.map((a) => a.key);
+  const count = all.filter((a) => !a.hired_from).length;
   const taken = useTakenNames(ws);
   const set = useWrite('workspace.set');
   const remove = useWrite('workspace.delete');
@@ -63,6 +65,7 @@ export function useWorkspaceActions(ws: string) {
       confirmText: 'Delete',
       icon: <Trash2 size={14} />,
       danger: true,
+      held: { agents, stopText: 'Stop now and delete' },
       run: () =>
         deleteWith().catch((e: unknown) => {
           const f = classify(e);

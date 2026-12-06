@@ -25,7 +25,7 @@ import { Script } from '#src/script.ts';
 import { scriptHost } from '#src/scripthost.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { Knobs } from '#src/knobs.ts';
-import { UNKEPT, failBody, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
+import { Later, UNKEPT, failBody, type Body, type Conn, type FakeDaemonOptions } from '#src/conn.ts';
 
 export type { FakeDaemonOptions };
 export type { FakeProposals } from '#src/proposals.ts';
@@ -49,6 +49,9 @@ export class FakeDaemon {
   /** Puts a proposal in as an agent raised it (the proposals topic announces it); a demo or test uses this instead of reaching into the script. */
   raiseProposal(p: Parameters<Script['proposals']['raise']>[0]) {
     return this.script.proposals.raise(p);
+  }
+  get proposals() {
+    return this.script.proposals;
   }
   /** Worktrees that hold work, by agent: agent.retire is refused with gate dirty until the call answers for them. */
   get held() {
@@ -259,7 +262,17 @@ export class FakeDaemon {
     try {
       const no = c.helloed ? this.knobs.check(method) : undefined;
       if (no) throw no;
-      body = { result: stamped(method, this.log.head, () => this.withReplay(c, method, params)) };
+      const result = stamped(method, this.log.head, () => this.withReplay(c, method, params));
+      if (result instanceof Later) {
+        result.done.then(
+          (r) => this.reply(c, id, { result: r }),
+          (e: unknown) => {
+            this.reply(c, id, failBody(e instanceof Failure ? e : new Failure('internal', String(e))));
+          },
+        );
+        return;
+      }
+      body = { result };
     } catch (e) {
       if (!(e instanceof Failure)) throw e;
       body = failBody(e);

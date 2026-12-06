@@ -79,6 +79,7 @@ export function AgentMenu({
       confirmText: 'Delete',
       icon: <Trash2 size={14} />,
       danger: true,
+      held: { agents: [name], stopText: 'Stop now and delete' },
       run: () =>
         retire().catch((e: unknown) => {
           const f = classify(e);

@@ -1,7 +1,13 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as AppData from '@handline/app-data';
 import type * as Modal from '#src/ui/modal.tsx';
+
+vi.mock('@handline/app-data', async (orig) => ({
+  ...(await orig<typeof AppData>()),
+  useRead: () => ({ data: undefined }),
+}));
 
 // The modal store is module state: a fresh module per test keeps tests apart.
 let m: typeof Modal;

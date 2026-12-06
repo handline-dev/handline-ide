@@ -38,3 +38,11 @@ export type Body = { result?: unknown; error?: { code: number; message: string; 
 
 /** The error body a failure answers with. */
 export const failBody = (e: Failure): Body => ({ error: { code: e.rpc ?? RPC_CODES[e.code] ?? -32603, message: e.message, data: e.data } });
+
+/** A call that answers later, as the daemon's held changes do: the reply goes once `done` settles, a Failure as the error. */
+export class Later {
+  readonly done: Promise<unknown>;
+  constructor(done: Promise<unknown>) {
+    this.done = done;
+  }
+}
