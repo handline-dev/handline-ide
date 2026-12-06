@@ -120,3 +120,8 @@ export function SubMenu({ label, icon, children }: { label: ReactNode; icon?: Re
 export function MenuSeparator() {
   return <M.Separator className="my-1 h-px bg-border" />;
 }
+
+/** A menu's heading: what its items choose. */
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return <div className="truncate px-2 py-1 text-xs text-muted select-none">{children}</div>;
+}
