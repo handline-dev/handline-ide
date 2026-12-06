@@ -40,9 +40,9 @@ type Env struct {
 	Wait time.Duration
 	// Runs opens a run proposal's window; nil refuses its apply.
 	Runs Runs
-	// Settings reads settings by the registry, for setting.set and agent.set.
+	// Settings reads settings by the registry, for setting.set.
 	Settings settingsreg.Source
-	// ClusterSet is settings.set, which setting.set writes a config.yaml value or an agent's override through; nil refuses those.
+	// ClusterSet writes config.yaml values (adminwrites' SettingsSet): setting.set writes a config.yaml value or an agent's override through; nil refuses those.
 	ClusterSet func(c *rpc.Conn, params map[string]any) (any, error)
 	// AccountSet writes an account's row by AccountWrite's params and checks, and says what changed ("" for nothing); nil refuses account
 	// values.
@@ -68,10 +68,9 @@ func (e *Env) logf(format string, args ...any) {
 	}
 }
 
-// Register adds proposal.decide, agent.set, setting.set, proposal.withdraw, agent.retire, agent.rename, workspace.set, workspace.delete, workspace.rule.set and the secrets methods to the server's table.
+// Register adds proposal.decide, setting.set, proposal.withdraw, agent.retire, agent.rename, workspace.set, workspace.delete, workspace.rule.set and the secrets methods to the server's table.
 func Register(s *rpc.Server, e *Env) {
 	s.Register("proposal.decide", rpc.Method{Waits: true, Handler: e.decideMethod})
-	s.Register("agent.set", rpc.Method{Handler: e.agentSetMethod})
 	s.Register("setting.set", rpc.Method{Waits: true, Handler: e.settingSetMethod}) // a device's value waits for its Mac app
 	s.Register("proposal.propose", rpc.Method{Handler: e.proposeMethod})
 	s.Register("proposal.apply_now", rpc.Method{Waits: true, Handler: e.applyNowMethod})

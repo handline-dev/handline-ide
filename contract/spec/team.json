@@ -316,7 +316,7 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as agent.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: WorkspaceRule keys, each value as text (a list with commas, true or false), empty to clear it; what workspace.rule.set would refuse is refused."
+      "description": "settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: WorkspaceRule keys, each value as text (a list with commas, true or false), empty to clear it; what workspace.rule.set would refuse is refused."
      },
      "changes": {
       "type": "array",

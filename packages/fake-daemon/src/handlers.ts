@@ -4,7 +4,6 @@ import { badRequest, Failure, invalidParams, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import { coded, snapshotOf } from '#src/bytes.ts';
 import { Timeline } from '#src/timeline.ts';
-import { SETTINGS_HANDLERS } from '#src/settings.ts';
 import { withStructured } from '#src/structured-controls.ts';
 import type { FakeChat } from '#src/chat.ts';
 import { replyOf, runParams, startRun, stopRun } from '#src/runs.ts';
@@ -50,7 +49,6 @@ function formatOf(p: Record<string, unknown>): 'text' | 'bytes' | 'styled' {
 }
 
 const BASE: Record<string, (h: Call) => unknown> = {
-  ...SETTINGS_HANDLERS,
   ...PROPOSAL_HANDLERS,
   ...STRIP_HANDLERS,
   'team.get': ({ script }) => teamOf([...script.sessions.values()]),

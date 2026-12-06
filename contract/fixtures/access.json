@@ -544,11 +544,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "chat_refs_need_grant": true
-       },
+       "key": "chat_refs_need_grant",
+       "value": true,
        "request_id": "conf-acc-20"
       }
      },
@@ -640,11 +639,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 7,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "chat_refs_need_grant": false
-       },
+       "key": "chat_refs_need_grant",
+       "value": false,
        "request_id": "conf-acc-24"
       }
      },

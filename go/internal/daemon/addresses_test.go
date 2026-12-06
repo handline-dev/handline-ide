@@ -102,10 +102,14 @@ func call(t *testing.T, c *client, method, params string) map[string]any {
 
 func setAddresses(t *testing.T, c *client, list string) map[string]any {
 	t.Helper()
-	r := call(t, c, "settings.set", `{"changes":{"network_addresses":`+list+`}}`)
+	params := `{"key":"network_addresses","value":` + list + `}`
+	if list == "null" {
+		params = `{"key":"network_addresses","reset":true}`
+	}
+	r := call(t, c, "setting.set", params)
 	res, ok := r["result"].(map[string]any)
 	if !ok {
-		t.Fatalf("settings.set %s: %v", list, r)
+		t.Fatalf("setting.set %s: %v", list, r)
 	}
 	return res
 }
@@ -263,12 +267,12 @@ func sha256Of(b []byte) []byte { s := sha256.Sum256(b); return s[:] }
 func TestASettingNamingAHostThisMachineDoesNotHaveIsRefused(t *testing.T) {
 	d, c := startDoors(t, false)
 	serveOn(d, netAddress{Host: "192.168.0.5", Kind: kindLAN, IPs: []net.IP{net.ParseIP("192.168.0.5")}})
-	r := call(t, c, "settings.set", `{"changes":{"network_addresses":["10.9.9.9"]}}`)
+	r := call(t, c, "setting.set", `{"key":"network_addresses","value":["10.9.9.9"]}`)
 	if gate(r) != "address" || !strings.Contains(fmt.Sprint(r), "192.168.0.5") {
 		t.Fatalf("%v", r)
 	}
 	for _, bad := range []string{`"10.9.9.9"`, `["a","a"]`, `[""]`, `[1]`} {
-		if r := call(t, c, "settings.set", `{"changes":{"network_addresses":`+bad+`}}`); r["error"] == nil {
+		if r := call(t, c, "setting.set", `{"key":"network_addresses","value":`+bad+`}`); r["error"] == nil {
 			t.Fatalf("%s was taken: %v", bad, r)
 		}
 	}

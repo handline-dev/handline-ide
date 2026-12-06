@@ -367,7 +367,7 @@ export type Listener = {
 /** Chosen by the caller; unique per intended action. */
 export type RequestId = string;
 
-/** Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are agent.set and schedule.*; a key marked Per agent also takes `agent` in settings.set. */
+/** Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are setting.set at the agent and schedule.*; a key marked Per agent is also set at an agent. */
 export type SettingsValues = {
   /** Idle close, seconds; 0 never. The UI shows whole minutes. Per agent with `agent`. */
   park_timeout_s?: number;
@@ -495,7 +495,7 @@ export type SettingsValues = {
   projects_folder?: string;
 };
 
-/** settings.set's changes: any of SettingsValues' keys; null removes one. */
+/** The config.yaml settings setting.set writes, by key: any of SettingsValues' keys; null removes one. */
 export type SettingsChanges = {
   /** Idle close, seconds; 0 never. The UI shows whole minutes. Per agent with `agent`. null removes the key (back to the default). */
   park_timeout_s?: number | null;
@@ -1353,12 +1353,6 @@ export interface CoreMethods {
   /** Return that agent's own overrides in `overrides`. */
   agent?: Who;
 }; result: Settings };
-  "settings.set": { params: {
-  changes: SettingsChanges;
-  /** Write the per-agent override of: park_timeout_s, ignore_cache_expiry, bg_notice_s, bg_grace_s, bg_check_s, notice_digest_s, handoff_prompt, account_split, block_screen_capture, move_background_wait_s, compact_at_task_end, compact_now_stops_turn, no_silence_reminder, restart_reclaimed, fresh_after_task, lean_prompt, screen_fix_lines, cost_ask_times. Any other key with `agent` is bad_request. */
-  agent?: Who;
-  request_id: RequestId;
-}; result: Accepted };
   "settings.list": { params: {
   /** An agent's own values. */
   agent?: Who;
@@ -1515,7 +1509,6 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "subagent.start": { role: "agent", callers: ["agent"], write: true, since: 1 },
   "connection.addresses": { role: "owner", callers: null, write: false, since: 1 },
   "settings.get": { role: "owner", callers: null, write: false, since: 1 },
-  "settings.set": { role: "owner", callers: null, write: true, since: 1 },
   "settings.list": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "setting.set": { role: "agent", callers: ["agent", "member", "owner"], write: true, since: 1 },
   "secrets.list": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
@@ -1560,7 +1553,7 @@ export const CORE_APP_CACHE: { [K in "hello" | "whoami" | "subscribe" | "unsubsc
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "settings.set" | "setting.set" | "secret.set" | "secret.remove" | "warning.dismiss"]: { kind: WriteKind; label: string } | false } = {
+export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.set" | "run.remove" | "prefs.set" | "hook.record" | "subagent.start" | "setting.set" | "secret.set" | "secret.remove" | "warning.dismiss"]: { kind: WriteKind; label: string } | false } = {
   "daemon.pause": {"kind": "decided", "label": "pause new work"},
   "daemon.resume": {"kind": "decided", "label": "resume new work"},
   "run.set": {"kind": "decided", "label": "keep a shared run"},
@@ -1568,7 +1561,6 @@ export const CORE_APP_WRITES: { [K in "daemon.pause" | "daemon.resume" | "run.se
   "prefs.set": {"kind": "authored", "label": "save view preferences"},
   "hook.record": false,
   "subagent.start": false,
-  "settings.set": {"kind": "authored", "label": "save settings"},
   "setting.set": {"kind": "authored", "label": "save setting"},
   "secret.set": {"kind": "decided", "label": "save secret"},
   "secret.remove": {"kind": "decided", "label": "remove secret"},

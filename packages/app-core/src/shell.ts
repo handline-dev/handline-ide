@@ -262,11 +262,13 @@ export interface ShellApi {
   settingsGet?(a?: {
     agent?: string;
   }): Promise<{ ok: true; result: Methods['settings.get']['result'] } | Fail<'bad_request' | 'refused' | 'unavailable'>>;
-  /** settings.set the same way. */
-  settingsSet?(a: {
-    changes: PageSettings;
+  /** setting.set the same way, for one of the page's settings: a value sets it, reset puts back its default. */
+  settingsSet?<K extends keyof PageSettings>(a: {
+    key: K;
+    value?: NonNullable<PageSettings[K]>;
+    reset?: true;
     agent?: string;
-  }): Promise<{ ok: true; result: Methods['settings.set']['result'] } | Fail<'bad_request' | 'refused' | 'unavailable'>>;
+  }): Promise<{ ok: true; result: Methods['setting.set']['result'] } | Fail<'bad_request' | 'refused' | 'unavailable'>>;
   /** A notice was clicked. Returns the way to stop listening. */
   onNavigate(cb: (to: NavigateTo) => void): () => void;
 }

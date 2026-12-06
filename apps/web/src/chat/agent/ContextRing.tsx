@@ -1,5 +1,5 @@
 import { ago } from '@handline/app-core';
-import { useAgentDetail, useAgentStrip, useAgents, useServes, useWrite } from '@handline/app-data';
+import { useAgentDetail, useAgentStrip, useAgents, useServes } from '@handline/app-data';
 import { FoldVertical } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { CardAction, MenuFact } from '#src/chat/agent/menuParts.tsx';
@@ -7,6 +7,7 @@ import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { Ring } from '#src/ui/Ring.tsx';
 import { useNow } from '#src/format/time.ts';
 import { COMPACTING_WORDS, useCompactNow, useCompacting } from '#src/chat/agent/compaction.ts';
+import { useSetOne } from '#src/settings/data/setOne.ts';
 
 const COMPACT_K = [100, 150, 200, 300];
 const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
@@ -94,13 +95,13 @@ function ContextLine({ used, point, limit, over }: { used: number; point: number
 /** Where it compacts, as a setting: the usual points side by side, the one in force selected (another point in force gets its own
  * segment); a click sets it. Other… is always last: a click turns it into a field, set on Enter or on leaving it, Esc leaves. */
 function CompactAt({ agent, point }: { agent: string; point: number | null }) {
-  const set = useWrite('agent.set', agent);
-  const served = useServes('agent.set').served;
+  const one = useSetOne(agent);
+  const served = useServes('setting.set').served;
   const chosen = point ? point / 1000 : null;
   const custom = chosen != null && !COMPACT_K.includes(chosen);
   const [typed, setTyped] = useState<string | null>(null);
   if (!served) return null;
-  const apply = (k: number) => k !== chosen && set.mutate({ agent, values: { context_k: String(k) } });
+  const apply = (k: number) => k !== chosen && one.set('context_k', k, { agent });
   const take = () => {
     const k = Math.round(Number(typed));
     if (k >= 20 && k <= 2000) apply(k);

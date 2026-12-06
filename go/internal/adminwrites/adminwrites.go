@@ -32,7 +32,7 @@ type Env struct {
 	Network Network
 }
 
-// Network is the network listener as settings.set moves it.
+// Network is the network listener as a network_addresses change moves it.
 type Network interface {
 	// Known refuses a host this machine cannot be reached on, naming the ones it can.
 	Known(hosts []string) error
@@ -44,7 +44,6 @@ type Network interface {
 func Register(s *rpc.Server, e *Env) {
 	s.Register("folder.init", rpc.Method{Waits: true, Handler: e.folderInit})
 	s.Register("folder.clone", rpc.Method{Waits: true, Handler: e.folderClone})
-	s.Register("settings.set", rpc.Method{Handler: e.settingsSet})
 	s.Register("repo.set", rpc.Method{Handler: e.repoSet})
 	s.Register("account.wake", rpc.Method{Handler: e.accountWake})
 	s.Register("account.read_usage", rpc.Method{Handler: e.accountReadUsage})

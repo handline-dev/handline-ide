@@ -228,7 +228,7 @@ func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (
 	return deviceDone(c, node, d.Key, said)
 }
 
-// agentWrite writes an agent's own fields as agent.set does, and keeps who asked for the restart that applies them.
+// agentWrite writes an agent's own fields, and keeps who asked for the restart that applies them.
 func (e *Env) agentWrite(c *rpc.Conn, agent string, values map[string]string) (any, error) {
 	r := e.roster()
 	ok, said := r.SetValues(e.DB, agent, values, "", idleMinutes, idleClose{e, r})

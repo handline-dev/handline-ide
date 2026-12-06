@@ -17,7 +17,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.(get|set)$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
 
 /** What a seeded lent machine's node row says beyond the defaults. */
 export type Lent = Partial<{
@@ -41,7 +41,7 @@ export class FakeAdmin {
   private pairing: FakePairing;
   private on: boolean;
   private values: Settings['values'] = structuredClone(DEFAULTS);
-  private overrides = new Overrides();
+  readonly overrides = new Overrides();
   private devices: Device[] = [
     {
       id: 'd1',
@@ -196,10 +196,6 @@ export class FakeAdmin {
         return this.addresses();
       case 'settings.get':
         return this.overrides.read(this.settings(), p.agent);
-      case 'settings.set':
-        // With `agent`, that agent's own value.
-        if (!this.overrides.set(p.agent, p.changes)) this.set(p.changes ?? {});
-        return accepted('Saved.');
       case 'lease.get':
         return this.leases();
       case 'run.list':

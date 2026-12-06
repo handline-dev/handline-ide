@@ -36,8 +36,8 @@
    ]
   },
   {
-   "name": "settings.set.pace_target_over_100_is_bad_request",
-   "spec": "settings.set",
+   "name": "setting.set.config.pace_target_over_100_is_bad_request",
+   "spec": "setting.set",
    "about": "pace_target_pct is 50 to 100; nothing is written when it is refused.",
    "as": "founder",
    "steps": [
@@ -58,11 +58,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "pace_target_pct": 120
-       },
+       "key": "pace_target_pct",
+       "value": 120,
        "request_id": "conf-pace-1"
       }
      },
@@ -90,8 +89,8 @@
    ]
   },
   {
-   "name": "settings.set.pace_keys_set_and_null_resets_them",
-   "spec": "settings.set",
+   "name": "setting.set.config.pace_keys_set_and_null_resets_them",
+   "spec": "setting.set",
    "about": "pace_target_pct and pace_burst_pct are set, read back, then null puts them back to their defaults.",
    "as": "founder",
    "steps": [
@@ -111,14 +110,27 @@
     {
      "send": {
       "jsonrpc": "2.0",
-      "id": 2,
-      "method": "settings.set",
+      "id": 20,
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "pace_target_pct": 90,
-        "pace_burst_pct": 5
-       },
-       "request_id": "conf-pace-2"
+       "key": "pace_target_pct",
+       "value": 90,
+       "request_id": "conf-pace-2-0"
+      }
+     },
+     "result": {
+      "accepted": true
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 21,
+      "method": "setting.set",
+      "params": {
+       "key": "pace_burst_pct",
+       "value": 5,
+       "request_id": "conf-pace-2-1"
       }
      },
      "result": {
@@ -145,14 +157,27 @@
     {
      "send": {
       "jsonrpc": "2.0",
-      "id": 4,
-      "method": "settings.set",
+      "id": 40,
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "pace_target_pct": null,
-        "pace_burst_pct": null
-       },
-       "request_id": "conf-pace-3"
+       "key": "pace_target_pct",
+       "reset": true,
+       "request_id": "conf-pace-3-0"
+      }
+     },
+     "result": {
+      "accepted": true
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 41,
+      "method": "setting.set",
+      "params": {
+       "key": "pace_burst_pct",
+       "reset": true,
+       "request_id": "conf-pace-3-1"
       }
      },
      "result": {

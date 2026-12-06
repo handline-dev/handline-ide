@@ -53,7 +53,7 @@ func TestALentMacRunsTheMastersBuild(t *testing.T) {
 	c := Start(t, Opts{})
 	r := c.Runners[0]
 	kept := filepath.Join(runner.BuildDir(r.Home), "handlined")
-	if _, err := c.Master.Call("settings.set", map[string]any{"changes": map[string]any{"node_build_auto": false}, "request_id": "manual"}); err != nil {
+	if _, err := c.Master.Call("setting.set", map[string]any{"key": "node_build_auto", "value": false, "request_id": "manual"}); err != nil {
 		t.Fatal(err)
 	}
 	r.RunOn(BuildAs(t, "older1"))
@@ -84,7 +84,7 @@ func TestALentMacRunsTheMastersBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "the runner started on the kept build", func() bool { return runsOn(r, kept) })
-	if _, err := c.Master.Call("settings.set", map[string]any{"changes": map[string]any{"node_build_auto": true}, "request_id": "auto"}); err != nil {
+	if _, err := c.Master.Call("setting.set", map[string]any{"key": "node_build_auto", "value": true, "request_id": "auto"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.RemoveAll(runner.BuildDir(r.Home)); err != nil {

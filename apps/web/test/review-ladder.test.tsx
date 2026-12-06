@@ -8,7 +8,9 @@ const { calls, write, ok, ladder, settings } = vi.hoisted(() => {
   const write = (method: string) => {
     const send = (params: unknown) => {
       calls.push({ method, params });
-      if (method === 'agent.set') Object.assign(settings, (params as { values: object }).values);
+      const { key, value, agent } = params as { key: string; value: unknown; agent?: string };
+      const onOff = value ? 'on' : 'off';
+      if (method === 'setting.set' && agent) settings[key] = typeof value === 'boolean' ? onOff : String(value);
       return Promise.resolve({});
     };
     return { mutate: send, mutateAsync: send, isPending: false, error: null };
@@ -81,11 +83,11 @@ describe('the review ladder', () => {
 describe('the sandbox block', () => {
   const sw = (label: string) => document.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${label}"]`)!;
   const list = '2026-11-20 host pypi.org\n2026-11-21 cert\n2026-11-22 command pnpm install';
-  it('turns the sandbox on with agent.set, and lists nothing allowed until there is an entry', async () => {
+  it('turns the sandbox on with setting.set, and lists nothing allowed until there is an entry', async () => {
     await mount(<AgentPage agent="ui" />);
     expect(document.querySelector('[aria-label^="Stop allowing"]')).toBeNull();
     await act(async () => sw('Run in a sandbox').click());
-    expect(calls).toEqual([{ method: 'agent.set', params: { agent: 'ui', values: { sandbox: 'on' } } }]);
+    expect(calls).toEqual([{ method: 'setting.set', params: { key: 'sandbox', value: true, agent: 'ui' } }]);
   });
   it('lists each entry, and its x writes the list without that line, one entry per line', async () => {
     Object.assign(settings, { sandbox: 'on', sandbox_allow: `${list}\nnot an entry` });
@@ -99,8 +101,8 @@ describe('the sandbox block', () => {
       expect.stringMatching(/^pnpm installRuns outside the sandboxallowed /),
     ]);
     await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Stop allowing pypi.org"]')!.click());
-    expect(calls.map((c) => (c.params as { values: object }).values)).toEqual([
-      { sandbox_allow: '2026-11-21 cert\n2026-11-22 command pnpm install' },
+    expect(calls.map((c) => c.params)).toEqual([
+      { key: 'sandbox_allow', value: '2026-11-21 cert\n2026-11-22 command pnpm install', agent: 'ui' },
     ]);
   });
 });

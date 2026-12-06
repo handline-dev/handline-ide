@@ -267,28 +267,29 @@ test('settings: only get and set with checked arguments reach the daemon, and on
       calls.push(['get', agent]);
       return { values: {} } as never;
     },
-    set: async (changes, agent) => {
-      calls.push(['set', changes, agent]);
+    set: async (params) => {
+      calls.push(['set', params]);
       return { accepted: true } as never;
     },
   });
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
   assert.equal((await s.get(evil, {})).ok, false);
-  assert.equal((await s.set(evil, { changes: { park_timeout_s: 3 } })).ok, false);
+  assert.equal((await s.set(evil, { key: 'park_timeout_s', value: 3 })).ok, false);
   const badSet = [
     undefined,
     null,
     {},
-    { changes: {} },
-    { changes: [] },
-    { changes: { 'Bad Key': 1 } },
-    { changes: { dev_mode: true } }, // a daemon setting the page does not edit
-    { changes: { park_timeout_s: 3, input_hold_idle_s: 5 } },
-    { changes: { park_timeout_s: {} } },
-    { changes: { park_timeout_s: Infinity } },
-    { changes: { park_timeout_s: 3 }, method: 'agent.remove' },
-    { changes: { park_timeout_s: 3 }, agent: '' },
-    { changes: { park_timeout_s: 3 }, agent: 7 },
+    { key: 'Bad Key', value: 1 },
+    { key: 'dev_mode', value: true }, // a daemon setting the page does not edit
+    { key: 'park_timeout_s' },
+    { key: 'park_timeout_s', value: null },
+    { key: 'park_timeout_s', value: {} },
+    { key: 'park_timeout_s', value: Infinity },
+    { key: 'park_timeout_s', value: 3, reset: true },
+    { key: 'park_timeout_s', reset: false },
+    { key: 'park_timeout_s', value: 3, method: 'agent.remove' },
+    { key: 'park_timeout_s', value: 3, agent: '' },
+    { key: 'park_timeout_s', value: 3, agent: 7 },
   ];
   for (const a of badSet) assert.deepEqual({ ...(await s.set(top, a)), message: '' }, { ok: false, code: 'bad_request', message: '' });
   for (const a of [[], 'x', { agent: 7 }, { extra: 1 }])
@@ -296,11 +297,13 @@ test('settings: only get and set with checked arguments reach the daemon, and on
   assert.deepEqual(calls, []);
   assert.equal((await s.get(top, undefined)).ok, true);
   assert.equal((await s.get(top, { agent: 'a.b' })).ok, true);
-  assert.equal((await s.set(top, { changes: { park_timeout_s: 3, handoff_note: null }, agent: 'a.b' })).ok, true);
+  assert.equal((await s.set(top, { key: 'park_timeout_s', value: 3, agent: 'a.b' })).ok, true);
+  assert.equal((await s.set(top, { key: 'handoff_note', reset: true })).ok, true);
   assert.deepEqual(calls, [
     ['get', undefined],
     ['get', 'a.b'],
-    ['set', { park_timeout_s: 3, handoff_note: null }, 'a.b'],
+    ['set', { key: 'park_timeout_s', value: 3, agent: 'a.b' }],
+    ['set', { key: 'handoff_note', reset: true }],
   ]);
 });
 
@@ -308,7 +311,7 @@ test('settings: a daemon refusal comes back as a result, never a throw', async (
   const refuse = Object.assign(new Error('not allowed'), { code: 'refused' });
   const s = new Settings(ORIGIN, { get: () => Promise.reject(refuse), set: () => Promise.reject(new Error('down')) });
   assert.deepEqual(await s.get(top, {}), { ok: false, code: 'refused', message: 'not allowed' });
-  assert.deepEqual(await s.set(top, { changes: { park_timeout_s: 1 } }), { ok: false, code: 'unavailable', message: 'down' });
+  assert.deepEqual(await s.set(top, { key: 'park_timeout_s', value: 1 }), { ok: false, code: 'unavailable', message: 'down' });
 });
 
 test('the page sees and links the carried hl only from the window, and a refusal comes back as a sentence', () => {
@@ -338,10 +341,10 @@ test('settings: the status bar resource area keys reach the daemon', async () =>
     },
   });
   const changes = { keep_awake: 'on', load_per_core_pct: 200, ram_free_min_pct: 5 };
-  for (const [k, v] of Object.entries(changes)) assert.equal((await s.set(top, { changes: { [k]: v } })).ok, true, k);
+  for (const [key, value] of Object.entries(changes)) assert.equal((await s.set(top, { key, value })).ok, true, key);
   assert.deepEqual(
     sent,
-    Object.entries(changes).map(([k, v]) => ({ [k]: v })),
+    Object.entries(changes).map(([key, value]) => ({ key, value })),
   );
 });
 

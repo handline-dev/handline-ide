@@ -152,7 +152,7 @@ let doors: Doors | null = null;
 function handleSettings(origin: string, client: DaemonClient): void {
   const s = new Settings(origin, {
     get: (agent) => client.call('settings.get', { agent }),
-    set: (changes, agent) => client.call('settings.set', { changes, agent }),
+    set: (params) => client.call('setting.set', params),
   });
   ipcMain.handle(CHANNELS.settingsGet, (e, arg) => s.get(e, arg));
   ipcMain.handle(CHANNELS.settingsSet, (e, arg) => s.set(e, arg));

@@ -358,7 +358,6 @@ export class FakeDaemon {
         byTerminal: (id) => byTerminal(new Map([...this.sessions, ...this.script.shells]), id),
         iso: () => this.iso(),
       });
-      if (method === 'agent.set') this.emit('nodes', 'nodes.changed'); // its device places it
       return value;
     }
     return coreCall({ d: this, c, method, p, ok, agent });

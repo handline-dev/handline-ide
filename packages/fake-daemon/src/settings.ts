@@ -1,9 +1,13 @@
-// An agent's settings: agent.set.
+// An agent's settings, as setting.set writes them at an agent.
 import { LOOKS } from '@handline/contract';
 import { badRequest, refused } from '#src/errors.ts';
-import type { Call } from '#src/handlers.ts';
+import type { Actor } from '@handline/contract';
+import type { Conn } from '#src/conn.ts';
+import type { Script } from '#src/script.ts';
+import type { Session } from '#src/session.ts';
+import { regDefault } from '#src/settingsreg.ts';
 
-/** What a new session starts with: every value a string, as `hl agent set` takes it. */
+/** What a new session starts with: every value a string, as an agent's settings keep it. */
 export const defaultSettings = (model: string, effort: string): Record<string, string> => ({
   model,
   effort,
@@ -56,21 +60,17 @@ function check(key: string, v: unknown): string {
   return v;
 }
 
-export const SETTINGS_HANDLERS: Record<string, (h: Call) => unknown> = {
-  'agent.set': (h) => {
-    const { c, p, actor, script, agent } = h;
-    const s = agent();
-    const values = p.values as Record<string, unknown> | undefined;
-    if (!values || typeof values !== 'object' || !Object.keys(values).length)
-      throw badRequest('values names the settings to change', 'values');
-    const next = { ...s.settings };
-    for (const [k, v] of Object.entries(values)) {
-      if (c.caller.kind === 'agent' && !OWN_KEYS.has(k)) throw refused({ gate: 'role', reason: `${k} is the founder's to set` });
-      next[k] = check(k, v);
-    }
-    s.settings = next;
-    if (typeof values.model === 'string' && s.state !== 'running') s.fx.model = values.model; // a working agent takes it when the work ends
-    script.control({ s, actor, kind: 'agent.set', text: `${actor.name} set ${Object.keys(values).join(', ')}` });
-    return script.accepted('Saved.');
-  },
-};
+/** setting.set of an agent's own field (look aside, which the registry keeps): its settings keep it as text. */
+export function setAgentField(h: { s: Session; caller: Conn['caller']; actor: Actor; script: Script; key: string; value: unknown }): void {
+  const { s, caller, actor, script, key } = h;
+  if (caller.kind === 'agent' && !OWN_KEYS.has(key)) throw refused({ gate: 'founder', reason: `${key} is the founder's to set` });
+  const v = h.value === null ? (regDefault(key) ?? defaultSettings('', '')[key]) : h.value; // a reset: the registry's default
+  let text = String(v);
+  if (typeof v === 'boolean') text = v ? 'on' : 'off';
+  s.settings = { ...s.settings, [key]: check(key, text) };
+  if (key === 'model' && s.state !== 'running') s.fx.model = text; // a working agent takes it when the work ends
+  script.control({ s, actor, kind: 'setting.set', text: `${actor.name} set ${key}` });
+}
+
+/** An agent's own field, as setting.set takes it at an agent. */
+export const isAgentField = (key: string) => key !== 'look' && key in defaultSettings('', '');

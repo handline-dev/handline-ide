@@ -274,7 +274,7 @@ export type AgentSettingValues = {
   idle_close?: string;
   /** default follows the global switch. */
   handoff_note?: "default" | "on" | "off";
-  /** Why a key, not an is_off/back_on pair: it is already an agent setting (agents.sandbox_on, agent.set sandbox=on), read in AgentDetail.settings and written the same way as every other key. `on` takes effect at once (the key and the grant go now; a running session restarts on the next idle sweep). `off` needs the founder's grant. */
+  /** Why a key, not an is_off/back_on pair: it is already an agent setting (agents.sandbox_on, setting.set sandbox=on), read in AgentDetail.settings and written the same way as every other key. `on` takes effect at once (the key and the grant go now; a running session restarts on the next idle sweep). `off` needs the founder's grant. */
   sandbox?: "on" | "off";
   /** Permission mode. */
   mode?: "default" | "auto" | "acceptEdits" | "plan";
@@ -437,14 +437,6 @@ export interface AgentsMethods {
     more: boolean;
   } & ReadCursor };
   "agent.options": { params: { [key: string]: unknown }; result: AgentOptions };
-  "agent.set": { params: {
-  agent: Who;
-  values: AgentSettingValues;
-  speaker?: string;
-  /** The founder's comment that orders a widening change, on a task the caller holds (setting.set's comment). */
-  comment?: number;
-  request_id: RequestId;
-}; result: Accepted };
   "agent.move": { params: {
   agent: Who;
   account: string;
@@ -826,7 +818,6 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "agent.get": { role: "agent", callers: null, write: false, since: 1 },
   "agent.timeline": { role: "member", callers: null, write: false, since: 1 },
   "agent.options": { role: "member", callers: null, write: false, since: 1 },
-  "agent.set": { role: "agent", callers: ["agent", "owner"], write: true, since: 1 },
   "agent.move": { role: "agent", callers: null, write: true, since: 1 },
   "agent.move_cancel": { role: "owner", callers: null, write: true, since: 1 },
   "agent.move_now": { role: "owner", callers: null, write: true, since: 1 },
@@ -891,8 +882,7 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.time
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.set" | "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.restart_here" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.wake" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "session.input" | "session.keys" | "agent.job.stop" | "agent.jobs.stop" | "agent.open_terminal" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.revoke" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
-  "agent.set": {"kind": "authored", "label": "set"},
+export const AGENTS_APP_WRITES: { [K in "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.restart_here" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.wake" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "session.input" | "session.keys" | "agent.job.stop" | "agent.jobs.stop" | "agent.open_terminal" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.revoke" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
   "agent.move_now": {"kind": "decided", "label": "move now"},

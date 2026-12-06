@@ -1,4 +1,4 @@
-// Each agent's own values for the per-agent settings keys (settings.set with `agent`); null takes one back to the shared value.
+// Each agent's own values for the per-agent settings keys (setting.set at an agent); null takes one back to the shared value.
 export class Overrides {
   private byAgent = new Map<string, Record<string, unknown>>();
   of(agent: string): Record<string, unknown> {
@@ -8,7 +8,7 @@ export class Overrides {
   read<S extends object>(settings: S, agent: unknown): S {
     return typeof agent === 'string' ? { ...settings, overrides: this.of(agent) } : settings;
   }
-  /** settings.set: with `agent`, keeps the changes as its own and says so; without, leaves them to the shared values. */
+  /** A config.yaml value setting.set writes: with `agent`, keeps the changes as its own and says so; without, leaves them to the shared values. */
   set(agent: unknown, changes: unknown): boolean {
     if (typeof agent !== 'string') return false;
     const own: Record<string, unknown> = { ...this.of(agent), ...(changes as object) };

@@ -142,7 +142,7 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 }
 
 // proposalSettings asks the founder for settings of an agent: `hl propose settings <agent> <key>=<value> ... --why "..."`, a settings
-// proposal applied as agent.set once the founder OKs it. It is how an agent asks for a setting it may not change itself.
+// proposal applied once the founder OKs it. It is how an agent asks for a setting it may not change itself.
 func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--why"}, nil, nil)
 	if !ok || len(p.pos) < 2 {

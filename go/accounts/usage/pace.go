@@ -61,7 +61,7 @@ func WeekShare(st *AccountStatus, burn, longPerShort float64, haveRatio bool, no
 	return 1, true
 }
 
-// The pace line's config.yaml keys and defaults (settings.set): where the line ends in the week, and how far ahead of it is "ahead".
+// The pace line's config.yaml keys and defaults (setting.set): where the line ends in the week, and how far ahead of it is "ahead".
 const (
 	PaceTargetKey     = "pace_target_pct"
 	PaceBurstKey      = "pace_burst_pct"

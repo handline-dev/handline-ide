@@ -1,6 +1,6 @@
 // Every write method of the contract, once, with its kind and what it does to the cache.
 // A method in none of the four lists fails the guard test, so a new write is decided by a person before it ships.
-import { navOf, taskAfter, type PageSettings, type TaskEdit, type TaskVerb } from '@handline/app-core';
+import { navOf, taskAfter, type TaskEdit, type TaskVerb } from '@handline/app-core';
 import type { Account, InboxItem, Comment, NavPrefsChanges, Prefs, Proposal, Settings, SettingsList, Task } from '@handline/client';
 import { edit, provisionalId, upsert, type Ctx } from '#src/cache.ts';
 import { accountAfter } from '#src/account-after.ts';
@@ -148,6 +148,12 @@ const tasks: Record<string, Patch> = {
 
 // ---- inbox, settings, accounts ----
 
+/** A value as an agent's settings keep it: on or off, a number as text. */
+const fieldText = (v: unknown) => {
+  if (typeof v !== 'boolean') return String(v);
+  return v ? 'on' : 'off';
+};
+
 const inboxKeys = (d: string) => [qk.inboxes(d)];
 const markItems = (c: Ctx, ids: number[], patch: Partial<InboxItem>) =>
   edit<List<'items', InboxItem>>({
@@ -162,29 +168,9 @@ const settings: Record<string, Patch> = {
     touches: inboxKeys,
     patch: (c, p) => markItems(c, as<{ ids: number[] }>(p).ids, { read: true }),
   },
-  'agent.set': {
-    touches: (d, p) => [qk.agent(d, as<{ agent: string }>(p).agent)],
-    patch: (c, p) => {
-      const { agent, values } = as<{ agent: string; values: object }>(p);
-      edit<{ settings?: object }>({ qc: c.qc, key: qk.agent(c.d, agent), fn: (a) => ({ ...a, settings: { ...a.settings, ...values } }) });
-    },
-    // The strip's numbers (the context maximum among them) come from the settings but ride no event of their own: read them again.
-    reconcile: (c, p) => void c.qc.invalidateQueries({ queryKey: keyOf(c.d, 'agent.strip', { agent: as<{ agent: string }>(p).agent }) }),
-  },
   // A shared run's turns show on lease.get as well as run.list.
   'run.set': { touches: (d) => [qk.resource(d, 'run.list'), qk.resource(d, 'lease.get')] },
   'run.remove': { touches: (d) => [qk.resource(d, 'run.list'), qk.resource(d, 'lease.get')] },
-  'settings.set': {
-    // network_addresses moves the doors: the addresses are read again; the lease limits show on lease.get.
-    touches: (d) => [qk.resource(d, 'settings.get'), qk.resource(d, 'connection.addresses'), qk.resource(d, 'lease.get')],
-    // A per-agent override is not the shared value, so only the shared one is shown early; null is the default, which only the daemon knows.
-    patch: (c, p) => {
-      const { agent, changes } = as<{ agent?: string; changes: PageSettings }>(p);
-      const set = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== null));
-      if (!agent)
-        edit<Settings>({ qc: c.qc, key: qk.resource(c.d, 'settings.get'), fn: (s) => ({ ...s, values: { ...s.values, ...set } }) });
-    },
-  },
   // One setting at one scope: its own list shows the new value at once; a reset's default, and who differs, only the daemon knows.
   'setting.set': {
     touches: (d, p) => {
@@ -195,6 +181,9 @@ const settings: Record<string, Patch> = {
         ...(agent ? [qk.agent(d, agent)] : []),
         ...(account ? [qk.accounts(d)] : []),
         ...(key.startsWith('review.') ? [qk.allReviews(d), qk.agents(d)] : []),
+        // network_addresses moves the doors; the lease limits show on lease.get.
+        qk.resource(d, 'connection.addresses'),
+        qk.resource(d, 'lease.get'),
       ];
     },
     // An agent's strip numbers come from its settings but ride no event of their own: read them again.
@@ -211,6 +200,13 @@ const settings: Record<string, Patch> = {
           qc: c.qc,
           key: qk.accounts(c.d),
           fn: listOf('accounts', (l) => l.map((a) => (a.name === scope.account ? accountAfter(a, { [String(key)]: value }) : a))),
+        });
+      // An agent's own value shows at once on its detail, as the text its settings keep.
+      if (typeof scope.agent === 'string')
+        edit<{ settings?: object }>({
+          qc: c.qc,
+          key: qk.agent(c.d, scope.agent),
+          fn: (a) => ({ ...a, settings: { ...a.settings, [String(key)]: fieldText(value) } }),
         });
       // A cluster value also shows at once where settings.get is read.
       if (!Object.keys(scope).length)

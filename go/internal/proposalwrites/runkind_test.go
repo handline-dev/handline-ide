@@ -233,10 +233,10 @@ func TestASecondApproveThatRacedTheFirstLeavesItApplied(t *testing.T) {
 func TestAnAgentAsksForOneSandboxEntryAndTheFounderApprovesIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	if res := r.callAs("alice", "agent.set", `{"agent":"alice","values":{"sandbox_allow":"2026-11-26 cert"},"request_id":"own"}`); res["error"] == nil {
+	if res := r.setFields("alice", "alice", `{"sandbox_allow":"2026-11-26 cert"}`, "own"); res["error"] == nil {
 		t.Fatalf("an agent gave itself an allowance: %v", res)
 	}
-	if res := r.call("agent.set", `{"agent":"alice","values":{"sandbox_allow":"2026-11-01 cert"},"request_id":"first"}`); res["result"] == nil {
+	if res := r.setFields("", "alice", `{"sandbox_allow":"2026-11-01 cert"}`, "first"); res["result"] == nil {
 		t.Fatalf("%v", res)
 	}
 	for name, sets := range map[string]string{"a bad host": `{"kind":"host","value":"*"}`, "an unknown kind": `{"kind":"root","value":""}`,
@@ -310,7 +310,7 @@ func proposeEffortMax(t *testing.T, r *rig, sets, rid string) (int64, map[string
 func TestASettingsProposalLeavesOutWhatIsAlreadySo(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	if res := r.call("agent.set", `{"agent":"alice","values":{"model":"opus"},"request_id":"m"}`); res["result"] == nil {
+	if res := r.setFields("", "alice", `{"model":"opus"}`, "m"); res["result"] == nil {
 		t.Fatalf("%v", res)
 	}
 	n, v := proposeEffortMax(t, r, `{"effort":"max","model":"opus"}`, "so")
@@ -356,7 +356,7 @@ func TestAnEditedOrStaleSettingsProposalIsNotSet(t *testing.T) {
 	}
 	r := newRig(t)
 	n, v := proposeEffortMax(t, r, `{"effort":"max"}`, "stale")
-	if res := r.call("agent.set", `{"agent":"alice","values":{"effort":"high"},"request_id":"as"}`); res["result"] == nil {
+	if res := r.setFields("", "alice", `{"effort":"high"}`, "as"); res["result"] == nil {
 		t.Fatalf("%v", res)
 	}
 	if d := r.decide(n, "approve", fmt.Sprint(v["subject"]), "ds"); !strings.Contains(fmt.Sprint(d), "raise it again") {

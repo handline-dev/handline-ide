@@ -6,7 +6,7 @@ import { applySeeds } from '#src/seeds.ts';
 
 const AUD = 'handline.auditor'; // local-ref-ok, the seats-busy seed's agent
 
-test('agents.list gives each agent its own look and a seat the look of its agent; setting.set and agent.set change it in range, a reset gives one again', async () => {
+test('agents.list gives each agent its own look and a seat the look of its agent; setting.set changes it in range, a reset gives one again', async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'seats-busy');
   await client.start();
@@ -27,8 +27,8 @@ test('agents.list gives each agent its own look and a seat the look of its agent
   assert.deepEqual([(await row()).value, (await row()).differs], [null, false]);
   assert.equal(typeof (await looks()).get(AUD), 'number');
 
-  await client.call('agent.set', { agent: AUD, values: { look: '3' }, request_id: 'l4' } as never);
+  await client.call('setting.set', { key: 'look', agent: AUD, value: 3, request_id: 'l4' });
   assert.equal((await looks()).get(AUD), 3);
-  await assert.rejects(client.call('agent.set', { agent: AUD, values: { look: String(LOOKS.count) }, request_id: 'l5' } as never));
+  await assert.rejects(client.call('setting.set', { key: 'look', agent: AUD, value: LOOKS.count, request_id: 'l5' }));
   client.close();
 });

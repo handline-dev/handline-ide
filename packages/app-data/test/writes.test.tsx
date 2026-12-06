@@ -101,8 +101,8 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['task.comment.edit', { task: 7, comment: 1, text: 'changed' }, commentSeed, true],
   ['task.comment.delete', { task: 7, comment: 1 }, commentSeed, true],
   ['inbox.mark_read', { ids: [1] }, inboxSeed, true],
-  ['agent.set', { agent: 'a', values: { model: 'opus' } }, [[qk.agent(D, 'a'), { name: 'a', settings: { model: 'sonnet' } }]], true],
-  ['settings.set', { changes: { idle_close: '9' } }, settingsSeed, true],
+  ['setting.set', { key: 'model', agent: 'a', value: 'opus' }, [[qk.agent(D, 'a'), { name: 'a', settings: { model: 'sonnet' } }]], true],
+  ['setting.set', { key: 'idle_close', value: '9' }, settingsSeed, true],
   [
     'setting.set',
     { key: 'effort', agent: 'a', value: 'high' },
@@ -194,10 +194,10 @@ describe('writes', () => {
     const stub = stubClient(() => ({ accepted: true }));
     const store = openStore(stub);
     store.fail('old');
-    const w = probe(() => useWrite('agent.set'));
+    const w = probe(() => useWrite('setting.set'));
     const { qc } = await mount(store, w.node);
     qc.setQueryData(qk.agent(D, 'a'), { name: 'a', settings: { model: 'sonnet' } });
-    act(() => w.get().mutate({ agent: 'a', values: { model: 'opus' } }));
+    act(() => w.get().mutate({ key: 'model', agent: 'a', value: 'opus' }));
     await until(() => w.get().isSuccess, 'success');
     expect(qc.getQueryData<{ settings: { model: string } }>(qk.agent(D, 'a'))!.settings.model).toBe('opus');
     expect(store.error).toBeNull();
@@ -243,7 +243,7 @@ describe('writes', () => {
   it('a read the write cancelled for its guess is read again once the write settles, not before', async () => {
     const wait = deferred();
     const stub = stubClient(() => wait.promise);
-    const w = probe(() => useWrite('agent.set', 'a'));
+    const w = probe(() => useWrite('setting.set', 'a'));
     const { qc } = await mount(openStore(stub), w.node);
     const reads: boolean[] = [];
     let answered = false;
@@ -259,8 +259,8 @@ describe('writes', () => {
     const off = obs.subscribe(() => {});
     void obs.refetch();
     expect(reads).toEqual([false]);
-    act(() => w.get().mutate({ agent: 'a', values: { model: 'opus' } }));
-    await until(() => stub.count('agent.set') === 1, 'the call');
+    act(() => w.get().mutate({ key: 'model', agent: 'a', value: 'opus' }));
+    await until(() => stub.count('setting.set') === 1, 'the call');
     await sleep(10);
     expect(reads, 'no read while the write is out').toHaveLength(1);
     answered = true;

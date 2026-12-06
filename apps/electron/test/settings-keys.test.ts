@@ -15,13 +15,12 @@ test('the idle close and machine limit changes the Settings page writes pass the
       return { accepted: true } as never;
     },
   });
-  const changes: PageSettings[] = [
-    { park_timeout_s: 0 },
-    ...(['host_active_cap', 'load_per_core_pct', 'ram_free_min_pct'] as const).map((k) => ({ [k]: null })),
-    ...Object.keys(DEFAULT_LIMITS).map((k) => ({ [k]: 1 })),
-    { keep_awake: 'on' } as unknown as PageSettings,
+  const changes: { key: keyof PageSettings; value?: unknown; reset?: true }[] = [
+    { key: 'park_timeout_s', value: 0 },
+    ...(['host_active_cap', 'load_per_core_pct', 'ram_free_min_pct'] as const).map((key) => ({ key, reset: true as const })),
+    ...Object.keys(DEFAULT_LIMITS).map((key) => ({ key: key as keyof PageSettings, value: 1 })),
+    { key: 'keep_awake', value: 'on' },
   ];
-  for (const c of changes)
-    assert.deepEqual(await s.set(window, { changes: c }), { ok: true, result: { accepted: true } }, JSON.stringify(c));
+  for (const c of changes) assert.deepEqual(await s.set(window, c), { ok: true, result: { accepted: true } }, JSON.stringify(c));
   assert.equal(sent.length, changes.length);
 });

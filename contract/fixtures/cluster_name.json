@@ -2,8 +2,8 @@
  "fixtures": [
   {
    "name": "settings.cluster_name.renamed_and_never_cleared",
-   "spec": "settings.set",
-   "about": "Every cluster has a name: hello's capabilities and node.status give it with the machines, settings.get shows it; the owner renames it, trimmed, and node.status follows; null, a blank one or one over 40 characters is bad_request naming cluster_name. The name is put back at the end.",
+   "spec": "setting.set",
+   "about": "Every cluster has a name: hello's capabilities and node.status give it with the machines, settings.get shows it; the owner renames it, trimmed, and node.status follows; a reset is bad_request naming reset, a blank one or one over 40 characters bad_request naming cluster_name. The name is put back at the end.",
    "as": "founder",
    "steps": [
     {
@@ -64,11 +64,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 4,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "cluster_name": "  Conformance Lab "
-       },
+       "key": "cluster_name",
+       "value": "  Conformance Lab ",
        "request_id": "conf-cn-1"
       }
      },
@@ -91,11 +90,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 6,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "cluster_name": null
-       },
+       "key": "cluster_name",
+       "reset": true,
        "request_id": "conf-cn-2"
       }
      },
@@ -103,7 +101,7 @@
       "code": -32602,
       "data": {
        "code": "bad_request",
-       "field": "cluster_name"
+       "field": "reset"
       }
      }
     },
@@ -111,11 +109,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 7,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "cluster_name": "   "
-       },
+       "key": "cluster_name",
+       "value": "   ",
        "request_id": "conf-cn-3"
       }
      },
@@ -131,11 +128,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 8,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "cluster_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-       },
+       "key": "cluster_name",
+       "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
        "request_id": "conf-cn-4"
       }
      },
@@ -151,11 +147,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 9,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "cluster_name": "{{was}}"
-       },
+       "key": "cluster_name",
+       "value": "{{was}}",
        "request_id": "conf-cn-5"
       }
      },
@@ -171,47 +166,6 @@
      "result": {
       "values": {
        "cluster_name": "{{was}}"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "settings.cluster_name.an_agent_session_is_refused_by_role",
-   "spec": "settings.set",
-   "about": "Only the owner renames the cluster: an agent session's settings.set is refused, gate role.",
-   "as": "agent",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1,
-       "key": "{{founder_key}}"
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "settings.set",
-      "params": {
-       "changes": {
-        "cluster_name": "Agent Lab"
-       },
-       "request_id": "conf-cn-6"
-      }
-     },
-     "error": {
-      "code": -32002,
-      "data": {
-       "code": "refused",
-       "gate": "role"
       }
      }
     }

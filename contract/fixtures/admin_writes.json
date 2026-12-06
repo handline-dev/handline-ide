@@ -826,8 +826,8 @@
    ]
   },
   {
-   "name": "settings.set.an_unknown_setting_is_bad_request",
-   "spec": "settings.set",
+   "name": "setting.set.config.an_unknown_setting_is_bad_request",
+   "spec": "setting.set",
    "about": "Only the keys of SettingsValues are settings.",
    "as": "founder",
    "steps": [
@@ -848,11 +848,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "no_such_setting": 1
-       },
+       "key": "no_such_setting",
+       "value": 1,
        "request_id": "conf-w2-26"
       }
      },
@@ -860,15 +859,15 @@
       "code": -32602,
       "data": {
        "code": "bad_request",
-       "field": "changes"
+       "field": "key"
       }
      }
     }
    ]
   },
   {
-   "name": "settings.set.a_value_of_the_wrong_kind_is_bad_request",
-   "spec": "settings.set",
+   "name": "setting.set.config.a_value_of_the_wrong_kind_is_bad_request",
+   "spec": "setting.set",
    "about": "A key takes its own kind of value; nothing is written if any is refused.",
    "as": "founder",
    "steps": [
@@ -889,12 +888,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "input_hold_idle_s": 900,
-        "dev_mode": "yes"
-       },
+       "key": "dev_mode",
+       "value": "yes",
        "request_id": "conf-w2-27"
       }
      },
@@ -902,15 +899,15 @@
       "code": -32602,
       "data": {
        "code": "bad_request",
-       "field": "dev_mode"
+       "field": "value"
       }
      }
     }
    ]
   },
   {
-   "name": "settings.set.a_key_without_a_per_agent_value_is_bad_request",
-   "spec": "settings.set",
+   "name": "setting.set.config.a_key_without_a_per_agent_value_is_bad_request",
+   "spec": "setting.set",
    "about": "With `agent`, only the per-agent keys may be given.",
    "as": "founder",
    "steps": [
@@ -931,12 +928,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
+       "key": "input_hold_idle_s",
        "agent": "{{schedule_agent}}",
-       "changes": {
-        "input_hold_idle_s": 2
-       },
+       "value": 2,
        "request_id": "conf-w2-28"
       }
      },
@@ -944,55 +940,15 @@
       "code": -32602,
       "data": {
        "code": "bad_request",
-       "field": "changes"
+       "field": "agent"
       }
      }
     }
    ]
   },
   {
-   "name": "settings.set.is_refused_to_an_agent_session",
-   "spec": "settings.set",
-   "about": "Below the method's role: refused, gate role, nothing written.",
-   "as": "agent",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "settings.set",
-      "params": {
-       "changes": {
-        "input_hold_idle_s": 900
-       },
-       "request_id": "conf-w2-29"
-      }
-     },
-     "error": {
-      "code": -32002,
-      "data": {
-       "code": "refused",
-       "gate": "role"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "settings.set.sets_a_key_and_null_removes_it",
-   "spec": "settings.set",
+   "name": "setting.set.config.sets_a_key_and_null_removes_it",
+   "spec": "setting.set",
    "about": "A key is set, then null puts it back to its default.",
    "as": "founder",
    "steps": [
@@ -1013,11 +969,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "input_hold_idle_s": 900
-       },
+       "key": "input_hold_idle_s",
+       "value": 900,
        "request_id": "conf-w2-30"
       }
      },
@@ -1032,11 +987,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 3,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "input_hold_idle_s": null
-       },
+       "key": "input_hold_idle_s",
+       "reset": true,
        "request_id": "conf-w2-31"
       }
      },
@@ -1050,8 +1004,8 @@
    ]
   },
   {
-   "name": "settings.set.keep_awake_other_than_off_on_working_is_bad_request",
-   "spec": "settings.set",
+   "name": "setting.set.config.keep_awake_other_than_off_on_working_is_bad_request",
+   "spec": "setting.set",
    "about": "keep_awake takes off, on or working; nothing is written.",
    "as": "founder",
    "steps": [
@@ -1072,11 +1026,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "keep_awake": "always"
-       },
+       "key": "keep_awake",
+       "value": "always",
        "request_id": "conf-w2-ka1"
       }
      },
@@ -1091,8 +1044,8 @@
    ]
   },
   {
-   "name": "settings.set.keep_awake_and_disk_floor_are_set_and_null_resets_them",
-   "spec": "settings.set",
+   "name": "setting.set.config.keep_awake_and_disk_floor_are_set_and_null_resets_them",
+   "spec": "setting.set",
    "about": "The keep-awake mode and the free-disk floor are set, then null puts them back to their defaults; the floor reads 0 (off) on a fresh home, 20 once set, 7 once set again, and 0 again after null.",
    "as": "founder",
    "steps": [
@@ -1124,14 +1077,27 @@
     {
      "send": {
       "jsonrpc": "2.0",
-      "id": 3,
-      "method": "settings.set",
+      "id": 30,
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "keep_awake": "working",
-        "disk_free_min_gb": 20
-       },
-       "request_id": "conf-w2-ka2"
+       "key": "keep_awake",
+       "value": "working",
+       "request_id": "conf-w2-ka2-0"
+      }
+     },
+     "result": {
+      "accepted": true
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 31,
+      "method": "setting.set",
+      "params": {
+       "key": "disk_free_min_gb",
+       "value": 20,
+       "request_id": "conf-w2-ka2-1"
       }
      },
      "result": {
@@ -1157,11 +1123,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 5,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "disk_free_min_gb": 7
-       },
+       "key": "disk_free_min_gb",
+       "value": 7,
        "request_id": "conf-w2-ka2b"
       }
      },
@@ -1187,14 +1152,27 @@
     {
      "send": {
       "jsonrpc": "2.0",
-      "id": 7,
-      "method": "settings.set",
+      "id": 70,
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "keep_awake": null,
-        "disk_free_min_gb": null
-       },
-       "request_id": "conf-w2-ka3"
+       "key": "keep_awake",
+       "reset": true,
+       "request_id": "conf-w2-ka3-0"
+      }
+     },
+     "result": {
+      "accepted": true
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 71,
+      "method": "setting.set",
+      "params": {
+       "key": "disk_free_min_gb",
+       "reset": true,
+       "request_id": "conf-w2-ka3-1"
       }
      },
      "result": {

@@ -84,12 +84,12 @@ func TestSettingsChangesNamesEverySettingSettingsSetTakes(t *testing.T) {
 	values := spec.Components.Schemas["SettingsValues"].Properties
 	for _, d := range settingsreg.ConfigKeys() {
 		if key := d.ClusterKey(); changes[key] == nil {
-			t.Errorf("settings.set takes %s, SettingsChanges does not name it", key)
+			t.Errorf("SettingsSet takes %s, SettingsChanges does not name it", key)
 		}
 	}
 	for key := range changes {
 		if _, ok := settingOf(key); !ok && key != "token_prices" { // taken only as null, until config.yaml holds a nested value
-			t.Errorf("SettingsChanges names %s, settings.set refuses it", key)
+			t.Errorf("SettingsChanges names %s, SettingsSet refuses it", key)
 		}
 		if _, ok := values[key]; !ok {
 			t.Errorf("SettingsChanges names %s, SettingsValues has no value for it", key)

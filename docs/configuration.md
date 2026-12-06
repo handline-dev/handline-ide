@@ -71,7 +71,7 @@ edits in `agents/<key>/memory-use.json`.
 
 ## config.yaml settings
 
-Set these in the app's Settings page, or with `settings.set`; every key it takes, with its kind, is
+Set these in the app's Settings page, or with `hl settings set <key> <value>`; every key it takes, with its kind, is
 `settingKinds` in `go/internal/adminwrites/settings.go`. A time is in seconds. The ones marked "per
 agent" can also be set on one agent's row (the app's agent settings), which then wins over
 `config.yaml` for that agent. The most used:
@@ -104,7 +104,7 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `disk_free_min_gb` | 0 | Free disk under which the founder is warned; 0 warns at 10 GB. |
 | `review_flow` | off | A finished task that serves the founder is Ready for their look (see Review below). |
 | `screen_fix_lines` | 150 | Per agent. How many lines a screen change may change and still be a fix that goes on without the founder (see Review below). 0 sends every screen change to the founder. |
-| `landed_deadline_s` | 604800 | How long a gate that waits for a pull request to land (`hl task wait --until landed`) watches when no time box is given, before it times out and its task goes back to its holder. A week, where any other gate's is a day: a review can take days. Not in the Settings page: set it in `config.yaml` or with `settings.set`. |
+| `landed_deadline_s` | 604800 | How long a gate that waits for a pull request to land (`hl task wait --until landed`) watches when no time box is given, before it times out and its task goes back to its holder. A week, where any other gate's is a day: a review can take days. Not in the Settings page: set it in `config.yaml` or with `hl settings set landed_deadline_s <seconds>`. |
 | `agents_memory_max_gb` | 0 (off) | Over this much agent memory the longest-idle sessions close. |
 | `worktree_remove_on_sleep` | off | A closed agent's worktree is deleted after its tracked changes are committed on its branch; untracked files keep it. Its next wake makes it again at the same path and resumes. |
 | `port_range` | unset | Ports `hl use port` picks from, as `4000-4999` (1024 to 65535), given to the command as `$HL_PORT`; asks wait when all are held. Unset, any free port and none waits. |

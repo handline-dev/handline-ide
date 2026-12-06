@@ -62,11 +62,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 3,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "ram_free_min_pct": 100
-       },
+       "key": "ram_free_min_pct",
+       "value": 100,
        "request_id": "conf-ld-1"
       }
      },
@@ -90,11 +89,10 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 5,
-      "method": "settings.set",
+      "method": "setting.set",
       "params": {
-       "changes": {
-        "ram_free_min_pct": "{{ram_was}}"
-       },
+       "key": "ram_free_min_pct",
+       "value": "{{ram_was}}",
        "request_id": "conf-ld-3"
       }
      },

@@ -301,12 +301,12 @@ test('a push switch that is off holds back that notice only, from the next event
   await desk.start();
   daemon.emit('notifications', 'task_done', { agent: 'handline.pc', data: { task: 1 } });
   await until(() => log.notices.length === 1, 'a notice with every switch on');
-  await client.call('settings.set', { changes: { push_task_done: false } });
+  await client.call('setting.set', { key: 'push_task_done', value: false });
   daemon.emit('notifications', 'task_done', { agent: 'handline.pc', data: { task: 2 } });
   daemon.emit('notifications', 'stall', { agent: 'handline.pc' });
   await until(() => log.notices.length === 2, 'the stall');
   assert.deepEqual(log.notices, ['Task 1 done', 'handline.pc is stalled']);
-  await client.call('settings.set', { changes: { push_task_done: true } });
+  await client.call('setting.set', { key: 'push_task_done', value: true });
   daemon.emit('notifications', 'task_done', { agent: 'handline.pc', data: { task: 3 } });
   await until(() => log.notices.length === 3, 'the switch back on');
   desk.stop();
@@ -319,7 +319,8 @@ test('only while away holds back every notice while the window is focused, and s
   await client.start();
   const desk = new Desk(client, p);
   await desk.start();
-  await client.call('settings.set', { changes: { push_only_away: true, push_sound: false } });
+  await client.call('setting.set', { key: 'push_only_away', value: true });
+  await client.call('setting.set', { key: 'push_sound', value: false });
   log.screen = { focused: true, agent: 'handline.other' };
   daemon.emit('notifications', 'task_done', { agent: 'handline.pc', data: { task: 1 } });
   await flush();

@@ -56,7 +56,7 @@ test('workspace.create with no folder makes ~/Handline/<name>; with no name it t
 test('workspace.create and folder.clone make their folder under projects_folder, its trailing slash dropped', async () => {
   const { client } = setup();
   await client.start();
-  await client.call('settings.set', { changes: { projects_folder: '/Volumes/x/' } });
+  await client.call('setting.set', { key: 'projects_folder', value: '/Volumes/x/' });
   assert.equal((await client.call('settings.get', {})).values.projects_folder, '/Volumes/x');
   const done: Event[] = [];
   client.onEvent((e) => e.topic === 'operations' && (e.data as { state: string }).state === 'done' && done.push(e));

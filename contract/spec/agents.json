@@ -1102,7 +1102,7 @@
        "on",
        "off"
       ],
-      "description": "Why a key, not an is_off/back_on pair: it is already an agent setting (agents.sandbox_on, agent.set sandbox=on), read in AgentDetail.settings and written the same way as every other key. `on` takes effect at once (the key and the grant go now; a running session restarts on the next idle sweep). `off` needs the founder's grant."
+      "description": "Why a key, not an is_off/back_on pair: it is already an agent setting (agents.sandbox_on, setting.set sandbox=on), read in AgentDetail.settings and written the same way as every other key. `on` takes effect at once (the key and the grant go now; a running session restarts on the next idle sweep). `off` needs the founder's grant."
      },
      "mode": {
       "type": "string",
@@ -1749,80 +1749,6 @@
     "feed": null
    },
    "x-since": 1
-  },
-  {
-   "name": "agent.set",
-   "summary": "Change an agent's settings: an agent any of any agent's but a change that widens an agent's power (setting.set's rule), the founder any.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "agent",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/Who"
-     }
-    },
-    {
-     "name": "values",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/AgentSettingValues"
-     }
-    },
-    {
-     "name": "speaker",
-     "required": false,
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "comment",
-     "required": false,
-     "schema": {
-      "type": "integer",
-      "description": "The founder's comment that orders a widening change, on a task the caller holds (setting.set's comment)."
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "agent",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "authored",
-    "label": "set"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ],
-   "x-gates": [
-    "founder"
-   ],
-   "x-callers": [
-    "agent",
-    "owner"
-   ]
   },
   {
    "name": "agent.move",
