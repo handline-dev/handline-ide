@@ -1,6 +1,7 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
 import { listed, newestOf } from '#src/deviceload.ts';
+import { lacksOn, MASTER_VERSION } from '#src/nodelacks.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
@@ -24,6 +25,7 @@ export type Lent = Partial<{
   last_seen: Timestamp;
   load: { cores: number; cpu_pct: number; ram_total: number; ram_free: number; agents_rss: number };
   battery: boolean;
+  /** Why an agent of a workspace on it cannot start there, beyond the machine's own reasons. */
   lacks: { agent: string; why: string }[];
   blockers: { kind: 'login' | 'project' | 'cli' | 'version' | 'push'; text: string }[];
   /** Its Handline version, the master's (MASTER_VERSION) when left out. */
@@ -31,9 +33,6 @@ export type Lent = Partial<{
   /** The Mac app around it: its version and the newer one ready ('' for none). */
   app: { version: string; ready: string } | null;
 }>;
-
-/** The fake master's Handline version, on its own node.status row. */
-export const MASTER_VERSION = '5d6e7f8';
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
@@ -94,8 +93,23 @@ export class FakeAdmin {
   paused: { since: Timestamp; until: null; machine: { id: string; name: string } } | null = null;
 
   /** `on` false is a daemon that does not serve stats, settings or standing answers: it lists none of their methods. */
-  constructor({ now, on, host, pairing }: { now: () => Timestamp; on: boolean; host: PrefsHost; pairing: FakePairing }) {
+  /** The agents whose workspace is on a node: the only ones its node.status row lists a lack for. */
+  private agentsOn: (node: string) => string[];
+  constructor({
+    now,
+    on,
+    host,
+    pairing,
+    agentsOn,
+  }: {
+    now: () => Timestamp;
+    on: boolean;
+    host: PrefsHost;
+    pairing: FakePairing;
+    agentsOn: (node: string) => string[];
+  }) {
     this.pairing = pairing;
+    this.agentsOn = agentsOn;
     this.now = now;
     this.on = on;
     this.worktrees = new FakeWorktrees(on, () => this.projectsFolder());
@@ -123,20 +137,7 @@ export class FakeAdmin {
       const n = this.lent.get(d.id);
       if (!n) return [];
       const version = n.row.version ?? MASTER_VERSION;
-      // On another build it takes no agent (one lack shown here): Auto has it starting again on the master's, Manual leaves it to Update.
-      const behind = `it runs Handline ${version}, not the master's ${MASTER_VERSION}`;
-      const build =
-        version === MASTER_VERSION
-          ? []
-          : [
-              {
-                agent: AGENTS[0],
-                why:
-                  this.values.node_build_auto === false
-                    ? `${behind}: update to take work`
-                    : `${behind}: it is starting again on the master's build`,
-              },
-            ];
+      const lacks = lacksOn({ device: d, row: n.row, auto: this.values.node_build_auto !== false, agents: this.agentsOn(n.node) });
       return [
         {
           id: n.node,
@@ -156,14 +157,12 @@ export class FakeAdmin {
           battery: null,
           ...n.row,
           version,
-          lacks: [...build, ...(n.row.lacks ?? [])],
+          lacks,
         },
       ];
     });
-  /** Agents placed on a lent machine (the seed's), by agent key: its node id. Any other stays on the master's own. */
-  readonly placed = new Map<string, string>();
   /** A seed's machine: a mac or server device switched `on` or off, and what its node row says beyond the defaults. */
-  lend(d: { id: string; name: string; kind: 'mac' | 'server'; on: boolean; connected?: boolean; lent?: Lent; agents?: string[] }) {
+  lend(d: { id: string; name: string; kind: 'mac' | 'server'; on: boolean; connected?: boolean; lent?: Lent }) {
     const at = this.now();
     this.devices.push({
       id: d.id,
@@ -178,7 +177,6 @@ export class FakeAdmin {
       on: d.on,
     });
     this.lent.set(d.id, { node: `n-${d.id}`, row: d.lent ?? {} });
-    for (const a of d.agents ?? []) this.placed.set(a, `n-${d.id}`);
   }
   /** A device that just redeemed a code. */
   join = (d: Device) => void this.devices.push(d);

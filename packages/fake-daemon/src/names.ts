@@ -37,6 +37,7 @@ export function workspacesOf({
   modes = new Map(),
   icons = new Map(),
   tints = new Map(),
+  machines = new Map(),
 }: {
   agents: readonly string[];
   seats?: ReadonlySet<string>;
@@ -47,6 +48,7 @@ export function workspacesOf({
   modes?: ReadonlyMap<string, Workspace['session_mode']>;
   icons?: ReadonlyMap<string, string>;
   tints?: ReadonlyMap<string, number>;
+  machines?: ReadonlyMap<string, string>;
 }): Workspace[] {
   const segs = [...new Set(agents.map(segment))];
   return segs
@@ -65,7 +67,7 @@ export function workspacesOf({
         lead,
         next_lead: leads.find((a) => a !== lead) ?? null,
         session_mode: modes.get(seg) ?? 'chat',
-        machine: SELF_NODE,
+        machine: machines.get(seg) ?? SELF_NODE,
         ...(icons.get(seg) ? { icon: icons.get(seg) } : {}),
         ...(tints.has(seg) ? { tint: tints.get(seg) } : {}),
       };
