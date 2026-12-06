@@ -407,27 +407,27 @@ func TestAToolCallIsHeardWithoutAnEvent(t *testing.T) {
 	}
 }
 
-func TestAHeavyBashCallIsKeptByItsShapeAndAWeekOldOneGoes(t *testing.T) {
+func TestASimulatorBootIsKeptAndAWeekOldOneGoes(t *testing.T) {
 	h := testRecorder(t)
 	now := time.Now().Unix()
-	post := func(rid string, heavy map[string]any, at int64) {
+	post := func(rid, command string, at int64) {
 		t.Helper()
-		raw := map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": "tools/check.sh"}}
-		if heavy != nil {
-			raw[Heavy] = heavy
+		raw := map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": command}}
+		if command == "xcrun simctl boot x" {
+			raw[Simulator] = true
 		}
 		if err := Apply(h.DB, h.Home, "w", "PostToolUse", raw, rid, at); err != nil {
 			t.Fatal(err)
 		}
 	}
-	post("old", map[string]any{"shape": "check.sh", "seconds": json.Number("600")}, now-8*24*3600)
-	post("light", nil, now-20)
-	post("heavy", map[string]any{"shape": "check.sh", "seconds": json.Number("1200")}, now-10)
-	if n := count(t, h.DB, "SELECT COUNT(*) FROM heavy_runs WHERE agent = 'w' AND shape = 'check.sh' AND seconds = 1200 AND ended = ?", now-10); n != 1 {
-		t.Errorf("%d heavy runs kept", n)
+	post("old", "xcrun simctl boot x", now-8*24*3600)
+	post("other", "tools/check.sh", now-20)
+	post("boot", "xcrun simctl boot x", now-10)
+	if n := count(t, h.DB, "SELECT COUNT(*) FROM simulator_runs WHERE agent = 'w' AND ended = ?", now-10); n != 1 {
+		t.Errorf("%d boots kept", n)
 	}
-	if n := count(t, h.DB, "SELECT COUNT(*) FROM heavy_runs"); n != 1 {
-		t.Errorf("%d rows: the week-old one stayed or the light one was kept", n)
+	if n := count(t, h.DB, "SELECT COUNT(*) FROM simulator_runs"); n != 1 {
+		t.Errorf("%d rows: the week-old one stayed or a call that booted nothing was kept", n)
 	}
 }
 
