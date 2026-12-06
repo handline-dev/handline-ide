@@ -1,7 +1,8 @@
 // The fake daemon's own methods: the handshake, who is calling, the subscription, the status and the agents, pairing, pull requests.
 import { METHODS, PROTOCOL, ROLE_ORDER, type MethodName, type Role, type Timestamp, type Topic } from '@handline/contract';
 import type { FakeAccounts } from '#src/accounts.ts';
-import { MASTER_VERSION, type FakeAdmin } from '#src/admin.ts';
+import type { FakeAdmin } from '#src/admin.ts';
+import { MASTER_VERSION } from '#src/nodelacks.ts';
 import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
@@ -23,7 +24,7 @@ export interface CoreHost {
   readonly admin: FakeAdmin;
   readonly script: Script;
   readonly accounts: FakeAccounts;
-  readonly spaces: { folderFor(key: string): string | null; modeOf(key: string): 'terminal' | 'chat' };
+  readonly spaces: { folderFor(key: string): string | null; modeOf(key: string): 'terminal' | 'chat'; machineOf(key: string): string };
   readonly replyItems: boolean;
   readonly pairing: FakePairing;
   readonly log: EventLog;
@@ -127,7 +128,7 @@ export function coreCall({
             review_level: d.tasks.reviewSummary(v.key).level,
             review_work: d.tasks.reviewSummary(v.key).work,
             folder: d.spaces.folderFor(v.key),
-            node: d.admin.placed.get(v.key) ?? 'm-fake',
+            node: d.spaces.machineOf(v.key),
           })),
       };
     case 'people.list':

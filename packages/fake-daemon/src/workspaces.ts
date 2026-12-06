@@ -9,6 +9,7 @@ import type { Session } from '#src/session.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorktrees } from '#src/worktrees.ts';
 import type { FakeProposals } from '#src/proposals.ts';
+import { SELF_NODE } from '#src/usage.ts';
 
 interface Host {
   sessions: Map<string, Session>;
@@ -104,6 +105,8 @@ export class FakeWorkspaces {
   private modes = new Map<string, Workspace['session_mode']>();
   private icons = new Map<string, string>();
   private tints = new Map<string, number>();
+  /** The machine a workspace is on, by segment, when it is not the master's own. */
+  private machines = new Map<string, string>();
   /** The folder each agent works in, when it is not its workspace's default. */
   private works = new Map<string, string>();
   /** Segments whose lead is being made: their name and folder are taken before the lead is registered. */
@@ -134,6 +137,7 @@ export class FakeWorkspaces {
       modes: this.modes,
       icons: this.icons,
       tints: this.tints,
+      machines: this.machines,
     });
   }
 
@@ -142,6 +146,11 @@ export class FakeWorkspaces {
     for (const seg of this.starting) if (this.host.sessions.has(seg)) this.starting.delete(seg);
     return [...this.starting];
   }
+
+  /** A seed's workspace on a lent machine, by its node id. */
+  putOn = (seg: string, node: string) => void this.machines.set(seg, node);
+  /** The node agent key's sessions run on: its workspace's machine. */
+  machineOf = (key: string): string => this.machines.get(segment(key)) ?? SELF_NODE;
 
   /** The folder agent key works in: its own, else its workspace's default. */
   folderFor(key: string): string | null {
@@ -409,6 +418,7 @@ export class FakeWorkspaces {
     this.modes.delete(seg);
     this.icons.delete(seg);
     this.tints.delete(seg);
+    this.machines.delete(seg);
     for (const a of agents) this.works.delete(a);
     this.starting.delete(seg);
     this.host.emit('workspaces', 'workspaces.changed', { data: {} });

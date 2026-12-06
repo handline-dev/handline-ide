@@ -23,6 +23,7 @@ test('a devices event reaches a client that follows devices with other topics, a
 test("device.update has a Mac on another build take the master's: its lack goes, nodes changes, and a second Update is refused", async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
+  daemon.spaces.putOn('handline', 'n-d-laptop');
   await client.start();
   const seen: Event[] = [];
   client.onEvent((e) => seen.push(e));
@@ -33,7 +34,7 @@ test("device.update has a Mac on another build take the master's: its lack goes,
     };
     return r.nodes.find((n) => n.device === 'd-laptop')!;
   };
-  assert.match((await laptop()).lacks![0].why, /starting again on the master's build/);
+  assert.match((await laptop()).lacks![0].why, /^MacBook runs Handline .*: it is starting again on the master's build$/);
   await client.call('settings.set', { changes: { node_build_auto: false }, request_id: 'du-1' });
   assert.match((await laptop()).lacks![0].why, /update to take work/);
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');

@@ -103,7 +103,13 @@ export class FakeDaemon {
     this.serveBytes = opts.bytes ?? true;
     this.inbox = new FakeInbox(this, () => this.iso(), opts.inbox ?? true);
     this.accounts = new FakeAccounts(this, () => this.iso(), opts.accounts ?? true);
-    this.admin = new FakeAdmin({ now: () => this.iso(), on: opts.admin ?? true, host: this, pairing: this.pairing });
+    this.admin = new FakeAdmin({
+      now: () => this.iso(),
+      on: opts.admin ?? true,
+      host: this,
+      pairing: this.pairing,
+      agentsOn: (node) => [...this.sessions.keys()].filter((a) => this.spaces.machineOf(a) === node),
+    });
     this.chat = new FakeChat(
       (type, agent, data) => this.emit('chat', type, { agent, data: data as unknown as Record<string, unknown> }),
       () => this.iso(),

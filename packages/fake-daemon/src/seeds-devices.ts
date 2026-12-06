@@ -1,7 +1,11 @@
-// Machines for Settings › Devices: a Mac On with an agent and one it cannot run (its app a release newer than the master's), a server Off, a Mac on another build, a Mac
-// offline since a while ago, and another Mac Off. The master's own Mac stays first, with the seeded phones after.
+// Machines for Settings › Devices: a Mac On holding the site workspace, one of whose agents it cannot run (its app a release newer than the
+// master's), a server Off, a Mac on another build, a Mac offline since a while ago, and another Mac Off. The master's own Mac stays first,
+// with the seeded phones after.
 import type { FakeDaemon } from '#src/daemon.ts';
+import { AGENTS } from '#src/fixtures.ts';
 import { holdPlaced } from '#src/heldon.ts';
+import { newSession } from '#src/session.ts';
+import { RUNNER_NODE } from '#src/usage.ts';
 
 type Seed = (d: FakeDaemon) => void;
 
@@ -15,11 +19,10 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       name: 'Studio',
       kind: 'mac',
       on: true,
-      agents: ['handline.term-build'],
       lent: {
         load: { cores: 12, cpu_pct: 38, ram_total: 64 * GB, ram_free: 29 * GB, agents_rss: 9 * GB },
         battery: false,
-        lacks: [{ agent: 'handline.auditor', why: 'its project is not there' }],
+        lacks: [{ agent: 'site.docs', why: 'Studio: none of its accounts can start there' }],
         app: { version: '0.44.0', ready: '' },
       },
     });
@@ -40,6 +43,9 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       lent: { online: false, last_seen: ago(48) },
     });
     d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
+    for (const name of ['site', 'site.docs'])
+      d.sessions.set(name, newSession({ ...AGENTS[0], name, task: null, session: null, worktree: `/work/${name}`, branch: name }, d.iso()));
+    d.spaces.putOn('site', RUNNER_NODE);
     holdPlaced(d);
   },
   /** Three computers for the device list: this Mac On, an Air On whose last push failed, a Pro Off with no Claude login
