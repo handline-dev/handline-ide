@@ -197,7 +197,7 @@ func Start(cfg Config) (*Runner, error) {
 	if screens == nil {
 		screens = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": browser.Opener(cfg.Home), sim.Source: sim.Opener(cfg.Home)})
 	}
-	r.screens = &screenpipe.Streams{Open: screens}
+	r.screens = &screenpipe.Streams{Open: screens, Shut: screenpipe.ShutByKind(map[string]screenpipe.Shutter{"browser": browser.Shutter(cfg.Home), sim.Source: sim.Shutter(cfg.Home)})}
 	if b, err := os.ReadFile(StateFile(cfg.Home)); err == nil {
 		if err := json.Unmarshal(b, &r.sessions); err != nil {
 			return nil, fmt.Errorf("%s: %w", StateFile(cfg.Home), err)
@@ -489,6 +489,11 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return map[string]any{"accepted": true}, nil
 	case "runner.screen.release":
 		if err := r.screens.Release(str("agent"), str("source")); err != nil {
+			return nil, err
+		}
+		return map[string]any{"accepted": true}, nil
+	case "runner.screen.close":
+		if err := r.screens.Close(str("agent"), str("source")); err != nil {
 			return nil, err
 		}
 		return map[string]any{"accepted": true}, nil

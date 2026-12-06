@@ -9,6 +9,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `screen.detach` | member |  | `agent`, `source` | `object` | `bad_request` |  | not cached |
 | `screen.take` | owner | yes | `agent`, `source`, `force?`, `request_id` | `Accepted & {holder}` | `refused`, `bad_request` | role, input_holder, state | decided: take over |
 | `screen.give_back` | owner | yes | `agent`, `source`, `request_id` | `Accepted & {holder}` | `refused`, `bad_request` | role, input_holder | decided: return control |
+| `screen.close` | owner | yes | `agent`, `source`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state | decided: close |
 | `screen.input` | owner | yes | `agent`, `source`, `event`, `request_id` | `Accepted` | `refused`, `bad_request` | role, input_holder, state | uncached: key |
 | `screen.act` | agent |  | `source`, `kind`, `box?` | `Accepted` | `refused`, `bad_request` | role, input_holder | not cached |
 | `screen.status` | agent |  | `source` | `{holder, watchers, machine}` | `refused`, `bad_request` | role | not cached |
@@ -28,6 +29,10 @@ Become the one who drives the source; while you hold it the agent's own use of i
 ### `screen.give_back`
 
 Return the source to the agent. From the holder only; with no holder it is accepted and changes nothing. Before the agent may use the source again the daemon empties each password field the holder typed into and did not submit, since the agent can read the page. An agent whose use was refused while it was held is told one line: `<holder> gave the page back`.
+
+### `screen.close`
+
+Close one of an agent's screens: its browser, its devices or the window it captured. It answers once the screen is gone. browser: the agent's own browser closes, and the app's web tab it drives is let go of, closed when it was opened for it (webtab_close). sim: every device the agent booted shuts down, a device that was running before it was booted only let go of. window: it is forgotten; nothing shuts. A runner's agent's browser and devices close on the runner. Watchers are told screen_ended, a hold of it ends, and agent.changed drops it from AgentView.screens. One that is not open is accepted too. The agent's next hl browser or hl sim boot starts it again. While a person or device other than the caller holds it, it is refused, gate input_holder; one that could not be shut down is refused, gate state.
 
 ### `screen.input`
 

@@ -26,6 +26,13 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 		return own(agent, source)
 	}
 	h.Open = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": pages, sim.Source: sim.Opener(d.cfg.Home)})
+	shut := screenpipe.ShutByKind(map[string]screenpipe.Shutter{"browser": browser.Shutter(d.cfg.Home), sim.Source: sim.Shutter(d.cfg.Home)})
+	h.Shut = func(agent, source string) error {
+		if source == "browser" {
+			d.webtabs.Release(agent)
+		}
+		return shut(agent, source)
+	}
 	h.Own = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": own, sim.Source: sim.Opener(d.cfg.Home)})
 	h.WebTab = func(agent string) string { return d.webtabs.Tab(agent) }
 	h.About = d.screenAbout
