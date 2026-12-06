@@ -1,5 +1,6 @@
 // A figure walking on a drawn room's floor (the founder, or an agent on its way somewhere): its frame from a sheet of walking frames, at
 // the screen's own resolution, drawn with the other people (spritePass.ts) and hidden where the room stands nearer.
+import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { Ground } from '#src/town/founder.tsx';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { OVER_CHAIR, type Box } from '#src/town/people.ts';
@@ -48,13 +49,46 @@ export function walkerSprite(
   };
 }
 
-/** A walker's name under its feet at `at`, as each agent's name is. */
-export function WalkerName({ ground, at, text, size, halo }: { ground: Ground; at: Spot; text: string; size: number; halo: number }) {
-  const [fx, fy] = ground.toPixel(at[0], 0, at[1]);
+/** `children`, drawn about (0, 0), kept under a walker's feet on `ground`, moved at each step outside React renders: `at` says where it
+ *  stands now (null hides them), `follow` hears it move. */
+export function AtFeet({
+  ground,
+  at,
+  follow,
+  children,
+}: {
+  ground: Pick<Ground, 'toPixel'>;
+  at: () => Spot | null;
+  follow: (l: () => void) => () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<SVGGElement>(null);
+  const where = useEffectEvent(at);
+  useLayoutEffect(() => {
+    const put = () => {
+      const el = ref.current;
+      const p = where();
+      if (!el) return;
+      el.style.display = p ? '' : 'none';
+      if (!p) return;
+      const [x, y] = ground.toPixel(p[0], 0, p[1]);
+      el.setAttribute('transform', `translate(${x} ${y})`);
+    };
+    put();
+    return follow(put);
+  }, [ground, follow]);
+  return (
+    <g ref={ref} className="pointer-events-none">
+      {children}
+    </g>
+  );
+}
+
+/** A walker's name, to go under its feet (AtFeet), as each agent's name is. */
+export function WalkerName({ text, size, halo }: { text: string; size: number; halo: number }) {
   return (
     <text
-      x={fx}
-      y={fy + 1 + size}
+      y={1 + size}
       textAnchor="middle"
       fontSize={size}
       fontWeight={600}
@@ -62,7 +96,6 @@ export function WalkerName({ ground, at, text, size, halo }: { ground: Ground; a
       stroke={NAME_HALO}
       strokeWidth={halo}
       paintOrder="stroke"
-      className="pointer-events-none"
     >
       {text}
     </text>

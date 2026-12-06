@@ -5,11 +5,12 @@ import * as THREE from 'three';
 import type { Town } from '#src/town/cityPicture.ts';
 import { copyPassOf } from '#src/town/copyPass.ts';
 import { FLAGS_W, type Sprite } from '#src/town/cover.ts';
-import { dataTextureOf, textureOf } from '#src/town/gl.ts';
+import { dataTextureOf, soonOf, textureOf } from '#src/town/gl.ts';
 import { liveOf, rendererOf, type Live } from '#src/town/live.ts';
 import { geometryOf } from '#src/town/scene3d.ts';
 import { spritePassOf } from '#src/town/spritePass.ts';
 import type { View } from '#src/town/view.ts';
+import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** setSize leaves the canvas's CSS size alone. */
 const KEEP_CSS_SIZE = false;
@@ -91,7 +92,7 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   };
 
   function draw() {
-    cancelAnimationFrame(frame);
+    cancelFrame(frame);
     frame = 0;
     const { town, view } = look;
     const placed = !!(look.o && look.scale && look.ratio && look.canvas);
@@ -106,20 +107,26 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     }
     if (paint(b, look as CityLook)) schedule();
   }
+  const drawSoon = soonOf(draw, () => gone);
   function schedule() {
-    if (!gone) frame ||= requestAnimationFrame(draw);
+    // Its own animations step with the rest of the town, and are drawn with what that sets.
+    if (!gone)
+      frame ||= requestFrame(() => {
+        frame = 0;
+        drawSoon();
+      });
   }
 
   return {
-    /** Shows `change` at once, so the canvas moves in the same frame as what the page places over it. */
+    /** Shows `change` in this frame, so the canvas moves with what the page places over it. */
     set: (change: Partial<CityLook>) => {
       Object.assign(look, change);
-      draw();
+      drawSoon();
     },
     dispose: () => {
       canvas.removeEventListener('webglcontextlost', onLost);
       gone = true;
-      cancelAnimationFrame(frame);
+      cancelFrame(frame);
       drop();
       copy.dispose();
       people.dispose();

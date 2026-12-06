@@ -2,9 +2,9 @@
 // founder among them, all drawn back to front so whoever is nearer covers whoever is behind; the names under them; the bubbles of those
 // waiting for the founder.
 import { useRead } from '@handline/app-data';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { useMovers, type Crowd, type Mover } from '#src/town/crowd.ts';
-import { founderBox, useFounder, useFounderSprite, type Founder } from '#src/town/founder.tsx';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useWalking, type Crowd, type Mover, type Movers } from '#src/town/crowd.ts';
+import { founderBox, founderSprite, useFounder, type Founder, type Walker } from '#src/town/founder.tsx';
 import type { Door } from '#src/town/moves.ts';
 import { lineUp } from '#src/town/names.ts';
 import type { Drawn } from '#src/town/office.ts';
@@ -13,12 +13,12 @@ import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
 import { walkColumn, type Cast, type Figure } from '#src/town/people.ts';
 import { BUBBLE, MAIL_BUBBLE, PEOPLE_SHEET, SHEET } from '#src/town/sheet.ts';
 import { outlineDots } from '#src/town/outline.ts';
-import { boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
+import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
 import { WALKERS } from '#src/town/look.ts';
 import type { Cheering } from '#src/town/cheers.ts';
-import { useLookIndex } from '#src/town/look.ts';
+import { useLook, useLookIndex, type Look } from '#src/town/look.ts';
 import type { Sprite } from '#src/town/cover.ts';
-import { Figures } from '#src/town/OfficePicture.tsx';
+import { useOfficeGL } from '#src/town/OfficePicture.tsx';
 import { NEAR_PX, PERSON_PX } from '#src/town/view.ts';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
@@ -26,7 +26,7 @@ const PIXEL = { imageRendering: 'pixelated' } as const;
 const STRIDE = 0.16;
 
 /** Everyone in the office, the founder among them, back to front in the office's picture (OfficePicture.tsx), each hidden where the room
- *  stands nearer. */
+ *  stands nearer. Each step of a walk is drawn outside React renders, in the frame it was taken. Draws nothing on the page itself. */
 export function People({
   drawn,
   founder,
@@ -39,8 +39,21 @@ export function People({
   /** Those celebrating a finished task, who hop where they are. */
   cheers: Cheering;
 }) {
-  const movers = useMovers(crowd);
-  const { me, sprite: mine } = useFounderSprite(founder, drawn.ground);
+  const gl = useOfficeGL();
+  const look = useLook();
+  useLayoutEffect(() => {
+    if (!gl) return;
+    const put = () => gl.set({ sprites: castOf({ drawn, me: founder.get(), movers: crowd.get(), cheers, look }) });
+    put();
+    const offs = [founder.subscribe(put), crowd.subscribe(put)];
+    return () => offs.forEach((off) => off());
+  }, [gl, drawn, founder, crowd, cheers, look]);
+  return null;
+}
+
+/** Everyone's sprite, back to front: the seated, those walking and the founder (`me`) in `look`. */
+function castOf({ drawn, me, movers, cheers, look }: { drawn: Drawn; me: Walker | null; movers: Movers; cheers: Cheering; look: Look }) {
+  const mine = founderSprite(me, drawn.ground, look);
   const items = [
     ...drawn.cast.figures
       .filter((f) => !movers.has(f.person.key))
@@ -49,19 +62,18 @@ export function People({
   ].sort((a, b) => a.z - b.z);
   // Those up to `behind` are behind the founder.
   const behind = me ? items.filter((i) => i.z <= me.at[1]).length : 0;
-  const sprites = [...items.slice(0, behind).map((i) => i.sprite), ...(mine ? [mine] : []), ...items.slice(behind).map((i) => i.sprite)];
-  return <Figures sprites={sprites} />;
+  return [...items.slice(0, behind).map((i) => i.sprite), ...(mine ? [mine] : []), ...items.slice(behind).map((i) => i.sprite)];
 }
 
 /** The names under the people and the desks, over everyone, so nobody standing by a desk hides its name; and each walker's under its
- *  feet. */
+ *  feet, moved at each step. */
 export function Names({ drawn, crowd, scale }: { drawn: Drawn; crowd: Crowd; scale: number }) {
-  const movers = useMovers(crowd);
+  const walking = useWalking(crowd);
   const font = nameSize(scale);
   const { hire, mine } = drawn.cast;
   const labels = [
     ...drawn.cast.names
-      .filter((n) => !movers.has(n.person.key))
+      .filter((n) => !walking.has(n.person.key))
       .map((n) => ({
         item: { key: `name:${n.person.key}`, fill: NAME_INK },
         x: n.x,
@@ -74,8 +86,10 @@ export function Names({ drawn, crowd, scale }: { drawn: Drawn; crowd: Crowd; sca
     ...(mine ? [{ item: { key: 'you', fill: NAME_INK }, x: mine.name[0], y: mine.name[1], text: 'You' }] : []),
   ];
   return [
-    ...[...movers].map(([key, m]) => (
-      <WalkerName key={`walk:${key}`} ground={drawn.ground} at={m.at} text={m.name} size={font} halo={font * HALO} />
+    ...[...walking].map((key) => (
+      <AtFeet key={`walk:${key}`} ground={drawn.ground} at={() => crowd.get().get(key)?.at ?? null} follow={crowd.subscribe}>
+        <WalkerName text={crowd.get().get(key)?.name ?? key} size={font} halo={font * HALO} />
+      </AtFeet>
     )),
     ...lineUp(labels, font, (t) => textWidth(t, font)).map((l) => (
       <Label key={l.item.key} x={l.x} y={l.y} font={font} text={l.text} fill={l.item.fill} />
@@ -110,9 +124,9 @@ function figureSprite({ person, box, col, row, cut, rule }: Figure, cheer?: numb
 
 /** The bubbles over those waiting for the founder and those with mail for them, once they sit. */
 export function Bubbles({ drawn, crowd }: { drawn: Drawn; crowd: Crowd }) {
-  const movers = useMovers(crowd);
+  const walking = useWalking(crowd);
   return drawn.cast.bubbles
-    .filter((b) => !movers.has(b.key))
+    .filter((b) => !walking.has(b.key))
     .map((b) => (
       <image
         key={b.key}

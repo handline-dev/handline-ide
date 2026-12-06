@@ -2,7 +2,8 @@
 // its counts beside it. Zoomed out, name and counts keep their size on screen on a plate at the roof's edge, and the founder carries a
 // tag. The building site's sign is an action: a plate in the accent colour at any scale.
 import type { MouseEvent } from 'react';
-import { useFounder, type Founder, type Ground } from '#src/town/founder.tsx';
+import type { Founder, Ground } from '#src/town/founder.tsx';
+import { AtFeet } from '#src/town/walking.tsx';
 import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
 import { isPlace } from '#src/town/places.ts';
 import type { Box } from '#src/town/people.ts';
@@ -190,26 +191,14 @@ const Badge = ({ left, mark: { text, fill } }: { left: number; mark: Mark }) => 
 
 /** The founder's tag zoomed out, under its feet: as large on screen however small the founder is drawn. */
 export function YouTag({ founder, ground, scale }: { founder: Founder; ground: Ground; scale: number }) {
-  const at = useFounder(founder, (me) => (me ? ground.toPixel(me.at[0], 0, me.at[1]).map(Math.round).join(',') : null));
-  if (!at) return null;
-  const [x, y] = at.split(',').map(Number);
   const font = tagFont(scale);
   const [w, h] = [font * 2.7, font * 1.5];
   return (
-    <g className="pointer-events-none">
-      <rect
-        x={x - w / 2}
-        y={y + font * 0.2}
-        width={w}
-        height={h}
-        rx={h / 2}
-        fill="var(--accent)"
-        stroke="var(--bg)"
-        strokeWidth={font * 0.12}
-      />
-      <text x={x} y={y + font * 0.2 + h / 2 + font * 0.35} textAnchor="middle" fontSize={font} fontWeight={700} fill="var(--accent-fg)">
+    <AtFeet ground={ground} at={() => founder.get()?.at ?? null} follow={founder.subscribe}>
+      <rect x={-w / 2} y={font * 0.2} width={w} height={h} rx={h / 2} fill="var(--accent)" stroke="var(--bg)" strokeWidth={font * 0.12} />
+      <text y={font * 0.2 + h / 2 + font * 0.35} textAnchor="middle" fontSize={font} fontWeight={700} fill="var(--accent-fg)">
         You
       </text>
-    </g>
+    </AtFeet>
   );
 }

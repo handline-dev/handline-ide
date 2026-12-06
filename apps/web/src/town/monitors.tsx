@@ -4,6 +4,7 @@
 import { createContext, use, useLayoutEffect } from 'react';
 import type { Box } from '#src/town/people.ts';
 import type { Motion } from '#src/town/motion.ts';
+import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** What a screen shows while its agent works. */
 export type Kind = 'scroll' | 'type' | 'terminal';
@@ -61,9 +62,9 @@ export function useScreens(show: ((at: ScreenAt[]) => void) | null, screens: rea
         shown = key;
         show(at);
       }
-      if (!still && screens.length) frame = requestAnimationFrame(tick);
+      if (!still && screens.length) frame = requestFrame(tick);
     };
     tick();
-    return () => cancelAnimationFrame(frame);
+    return () => cancelFrame(frame);
   }, [show, screens, kinds]);
 }

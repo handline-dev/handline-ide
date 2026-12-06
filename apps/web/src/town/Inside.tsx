@@ -1,23 +1,23 @@
 // A workspace's office: a 3D room as pixel art (room.ts, fit.ts, scene3d.ts, people.ts), the view following the founder (founder.tsx).
 // A click on a person or its desk opens its chat; elsewhere it walks there. Standing beside a person, desk or papers opens its chat, tasks or decisions
 // in the nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
-import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
 import { SLAB } from '#src/town/room.ts';
 import { Lawn } from '#src/town/Lawn.tsx';
-import { LAWN } from '#src/town/palette.ts';
 import type { Way } from '#src/town/door.tsx';
-import { useWalker, type Founder } from '#src/town/founder.tsx';
+import { useWalker } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
 import { useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
-import { followOf, litFrame, roomFit, useFollow, type Lean } from '#src/town/pan.ts';
-import type { Pair, Shape } from '#src/town/zoom.ts';
+import { litFrame, roomFit } from '#src/town/pan.ts';
+import { Followed } from '#src/town/Followed.tsx';
+import type { Pair } from '#src/town/zoom.ts';
 import { RoomMenu, useDensity } from '#src/town/RoomMenu.tsx';
 import { pickLayout } from '#src/town/LayoutPick.tsx';
 import type { Density } from '#src/town/fit.ts';
@@ -29,7 +29,7 @@ import { squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
-import { Aimed, FloorCursor, Leaning, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
+import { FloorCursor, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD } from '#src/town/lit.ts';
@@ -189,7 +189,6 @@ function InRoom({
         scale={scale}
         still={demo}
         focus={focus}
-        // The room is drawn from the place nearest where the camera stands.
         onEye={(eye) => office.go(stopOf(drawn, eye))}
       >
         {pw > 0 && (
@@ -250,7 +249,6 @@ function Preview({ house, shown }: { house: House; shown: Density }) {
   return <Inside key={shown} house={copy} cameIn={false} onBack={() => undefined} demo shown={shown} />;
 }
 
-/** The picture pixel under the pointer, through the pane's pan and the picture's lean. */
 /** One layer of what is drawn over or under the office's pictures, in the pictures' own pixels; it takes no clicks. */
 function Layer({ drawn, scale, children }: { drawn: { w: number; h: number }; scale: number; children: ReactNode }) {
   return (
@@ -262,77 +260,5 @@ function Layer({ drawn, scale, children }: { drawn: { w: number; h: number }; sc
     >
       {children}
     </svg>
-  );
-}
-
-type Room = { w: number; h: number; toPixel: (x: number, y: number, z: number) => [number, number]; lean: Lean; shape: Shape };
-
-/** The pane, with the room placed where the founder's walk has it; only this draws again at each step. */
-function Followed(props: {
-  pane: React.RefObject<HTMLDivElement | null>;
-  founder: Founder;
-  room: Room | null;
-  size: [number, number];
-  scale: number;
-  /** The room held in the pane's middle, the camera not following: an example office, small enough to see whole. */
-  still?: boolean;
-  /** With `still`, the picture pixel held in the pane's middle instead. */
-  focus?: Pair | null;
-  /** Where the camera stands across, in metres, as it moves. */
-  onEye?: (eye: number) => void;
-  children: ReactNode;
-}) {
-  const { pane, founder, room, size, scale } = props;
-  const followed = useFollow({
-    founder,
-    toPixel: room?.toPixel ?? null,
-    size: room ? [room.w, room.h] : [0, 0],
-    pane: size,
-    scale,
-    lean: room?.lean ?? null,
-    shape: room?.shape,
-  });
-  const { at, d } = props.still
-    ? { at: followOf({ spot: props.focus ?? null, size: room ? [room.w, room.h] : [0, 0], pane: size, scale }), d: 0 }
-    : followed;
-  const { onEye, still } = props;
-  const eye = followed.eye;
-  useEffect(() => {
-    if (!still && room && size[0] > 0) onEye?.(eye);
-  }, [still, room, size, eye, onEye]);
-  // The rows lean across as the camera moves on: a + b y pixels per metre (view.ts), here in screen pixels.
-  const [a, b] = room?.lean.side ?? [0, 0];
-  const lean = useMemo(() => ({ skew: d * b, shift: d * a * scale }), [a, b, d, scale]);
-  const pinScroll = (e: UIEvent<HTMLDivElement>) => {
-    e.currentTarget.scrollLeft = 0;
-    e.currentTarget.scrollTop = 0;
-  };
-  return (
-    <div
-      ref={pane}
-      className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
-      // The founder held in the middle at a wall sees past the grounds: the lawn goes on there.
-      style={props.still ? undefined : { backgroundColor: LAWN }}
-      // Focus going to something out of view scrolls even a pane that hides its overflow; only the walk moves the view.
-      onScroll={pinScroll}
-    >
-      {/* Placed only once the pane is measured, so an example office's glide starts from where it belongs. */}
-      {room && size[0] > 0 && (
-        <div
-          className="absolute top-0 left-0 origin-top-left"
-          style={{
-            width: room.w * scale,
-            height: room.h * scale,
-            transform: `translate(${at[0]}px, ${at[1]}px) matrix(1, 0, ${lean.skew}, 1, ${lean.shift}, 0)`,
-            // An example office glides between what it shows; a walked one follows the founder at once.
-            transition: props.still ? 'transform 400ms, width 400ms, height 400ms' : undefined,
-          }}
-        >
-          <Leaning.Provider value={lean}>
-            <Aimed value={still ? room.lean.eye : eye}>{props.children}</Aimed>
-          </Leaning.Provider>
-        </div>
-      )}
-    </div>
   );
 }

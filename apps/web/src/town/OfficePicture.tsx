@@ -1,12 +1,12 @@
-// The office's canvas (officeGL.ts draws it): the room from where the camera stands now (Aimed), the people pushed onto it (Figures), the
+// The office's canvas (officeGL.ts draws it): the room from where the camera stands now (Followed.tsx), the people pushed onto it (Cast.tsx People), the
 // front wall over them with its door (OfficeDoor). Drawn at the screen's pixels, its own lean on what was placed drawn into it and the
-// page's lean on it undone (useLeant), so no step of the way blurs a pixel.
+// page's lean on it undone (leantOf), so no step of the way blurs a pixel.
 import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { officeGLOf, type OfficeGL } from '#src/town/officeGL.ts';
-import { Aimed, useLeant } from '#src/town/officeView.tsx';
+import { leantOf } from '#src/town/officeView.tsx';
+import { RoomPlacing } from '#src/town/Followed.tsx';
 import { useScreens } from '#src/town/monitors.tsx';
 import type { Drawn } from '#src/town/office.ts';
-import type { Sprite } from '#src/town/cover.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
 
 /** The office's drawing, for what is drawn into it. */
@@ -37,20 +37,31 @@ export function OfficePicture({
     setGl(made);
     return () => made?.dispose();
   }, [life]);
-  const eye = use(Aimed);
+  const placing = use(RoomPlacing);
   const { plan } = drawn;
-  const { lean, pad, ratio, style } = useLeant(drawn.w * scale, drawn.h * scale);
-  const canvas: [number, number] = [Math.round((drawn.w * scale + 2 * pad) * ratio), Math.round(drawn.h * scale * ratio)];
-  const [cw, ch] = canvas;
+  const [w, h] = [drawn.w * scale, drawn.h * scale];
+  // Each step of the walk leans the room on: the canvas follows it here, outside React renders, in the same frame as the room moves.
   useLayoutEffect(() => {
-    if (eye !== null) gl?.set({ plan, eye });
-  }, [gl, plan, eye]);
+    const el = ref.current;
+    if (!gl || !el || !placing) return;
+    const put = () => {
+      const p = placing.get();
+      if (!p) return;
+      const { pad, ratio, style, canvas } = leantOf(p.lean, w, h);
+      Object.assign(el.style, style);
+      gl.set({ plan, eye: p.eye, lean: p.lean, pad, ratio, canvas, scale });
+    };
+    put();
+    return placing.subscribe(put);
+  }, [gl, placing, plan, w, h, scale]);
   useLayoutEffect(() => {
-    gl?.set({ scale, ratio, pad, lean, canvas: [cw, ch], shadows: drawn.cast.shadows, seeThrough, wallRows: wallRowsOf(drawn) });
-  }, [gl, scale, ratio, pad, lean, cw, ch, drawn, seeThrough]);
+    gl?.set({ shadows: drawn.cast.shadows, seeThrough, wallRows: wallRowsOf(drawn) });
+  }, [gl, drawn, seeThrough]);
   useScreens(gl && ((screens) => gl.set({ screens })), drawn.screens);
   // Where the pointer is on the canvas, unleant, then back through the lean to the picture's pixel as placed.
   const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {
+    const lean = placing?.get()?.lean ?? { skew: 0, shift: 0 };
+    const { pad } = leantOf(lean, w, h);
     const [x, y] = [e.nativeEvent.offsetX - pad, e.nativeEvent.offsetY];
     return [(x - lean.skew * y - lean.shift) / scale, y / scale];
   };
@@ -60,7 +71,7 @@ export function OfficePicture({
         key={life}
         ref={ref}
         className="absolute origin-top-left"
-        style={style}
+        style={PIXELATED}
         onPointerMove={onPoint && ((e) => onPoint('move', at(e)))}
         onPointerLeave={onPoint && ((e) => onPoint('leave', at(e)))}
         onClick={onPoint && ((e) => onPoint('click', at(e)))}
@@ -69,6 +80,9 @@ export function OfficePicture({
     </Office>
   );
 }
+
+/** The canvas's own pixels kept sharp; where it sits is the placing's (leantOf). */
+const PIXELATED = { imageRendering: 'pixelated' } as const;
 
 /** Rows above the front wall's top a door swung into the room may still reach. */
 const DOOR_REACH = 24;
@@ -79,12 +93,8 @@ function wallRowsOf({ front: { top }, h }: Drawn): [number, number] | null {
   return highest >= h ? null : [Math.max(0, highest - DOOR_REACH), h];
 }
 
-/** The people, back to front, drawn into the office's picture. Draws nothing on the page itself. */
-export function Figures({ sprites }: { sprites: readonly Sprite[] }) {
-  const gl = use(Office);
-  useLayoutEffect(() => gl?.set({ sprites }), [gl, sprites]);
-  return null;
-}
+/** The office's drawing, for what is drawn into it; null before it is made. */
+export const useOfficeGL = () => use(Office);
 
 /** The front wall's door swinging `swing.way`, toward the viewer when `out`, drawn into the office's picture; `onDone` hears a swing end. */
 export function OfficeDoor({ swing, onDone }: { swing: { way: Way; out?: boolean } | null; onDone: () => void }) {

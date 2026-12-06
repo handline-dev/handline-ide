@@ -1,9 +1,8 @@
 // The office keeps the founder in the middle of the view as it walks, at the room's walls too; before the founder is in, the room sits
 // in the view's middle. A window opening over the town does not move it.
-import { useSyncExternalStore } from 'react';
-import type { Founder } from '#src/town/founder.tsx';
 import { inPane, type Pair, type Shape } from '#src/town/zoom.ts';
 import { aimOf, type Middle } from '#src/town/aim.ts';
+import type { LeanBy } from '#src/town/gl.ts';
 
 /** The room's top left in the pane, in whole pixels: the founder's `spot` (picture pixels) in the pane's middle; before the founder is
  *  in, the room (`shape`) held in the pane as it fits. */
@@ -101,33 +100,32 @@ export function followedOf({
   return { eye, o: [Math.round(o[0]), Math.round(o[1])] };
 }
 
-/** Where the room sits in the pane as the founder walks, where the camera stands across (`eye`, metres), and `d`, how far that is from
- *  where the picture was drawn from: the picture leans by it, each row moved across as the camera would see it. */
-export function useFollow({
-  founder,
-  toPixel,
-  size,
+/** A room drawn from `lean.eye`, `w` by `h` picture pixels, `toPixel` placing a floor point on it, `shape` what of it is the room. */
+export type Room = { w: number; h: number; toPixel: (x: number, y: number, z: number) => Pair; lean: Lean; shape: Shape };
+/** Where the room sits in the pane (`at`, its top left), where the camera stands across (`eye`, metres), and how what was placed leans
+ *  for it, in screen pixels: the rows move across as the camera moves on, a + b y pixels a metre (view.ts). */
+export type Placement = { at: Pair; eye: number; lean: LeanBy };
+
+/** Where `room`, drawn `scale` times as big, sits in `pane` with the founder standing at `me` (null before it is in); `still` holds `focus`
+ *  (or the room's middle) in the pane's middle instead, the camera where the room was drawn from. */
+export function placementOf({
+  me,
+  room,
   pane,
   scale,
-  lean,
-  shape,
+  still,
 }: {
-  founder: Founder;
-  toPixel: ((x: number, y: number, z: number) => Pair) | null;
-  size: Pair;
+  me: Pair | null;
+  room: Room;
   pane: Pair;
   scale: number;
-  lean: Lean | null;
-  /** What of the picture is the room, held in the pane before the founder is in it. */
-  shape?: Shape;
-}) {
-  const at = useSyncExternalStore(founder.subscribe, () => {
-    const me = founder.get();
-    const spot = me && toPixel ? toPixel(me.at[0], 0, me.at[1]) : null;
-    if (!lean) return [...followOf({ spot, size, pane, scale, shape }), 0, 0].join(',');
-    const { o, eye } = followedOf({ x: me?.at[0] ?? lean.eye, spot, size, pane, scale, lean, shape });
-    return [...o, eye - lean.eye, eye].join(',');
-  });
-  const [x, y, d, eye] = at.split(',').map(Number);
-  return { at: [x, y] as Pair, d, eye };
+  still?: { focus: Pair | null };
+}): Placement {
+  const size: Pair = [room.w, room.h];
+  if (still) return { at: followOf({ spot: still.focus, size, pane, scale }), eye: room.lean.eye, lean: { skew: 0, shift: 0 } };
+  const spot = me && room.toPixel(me[0], 0, me[1]);
+  const { o, eye } = followedOf({ x: me?.[0] ?? room.lean.eye, spot, size, pane, scale, lean: room.lean, shape: room.shape });
+  const d = eye - room.lean.eye;
+  const [a, b] = room.lean.side;
+  return { at: o, eye, lean: { skew: d * b, shift: d * a * scale } };
 }

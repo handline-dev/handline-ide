@@ -1,11 +1,11 @@
 // An office drawn live on its canvas by one graphics context: the room and its front wall drawn by three.js from wherever the camera
 // stands now (live.ts), then onto the canvas at the screen's pixels the room, the people standing in it and the front wall over them
-// (copyPass.ts, spritePass.ts), all from the same textures, nothing handed over or read back. Changes are drawn once a frame.
+// (copyPass.ts, spritePass.ts), all from the same textures, nothing handed over or read back. Changes are drawn before the next paint.
 import * as THREE from 'three';
 import type { Sprite } from '#src/town/cover.ts';
 import { buildsOf, type Built } from '#src/town/officeBuilds.ts';
 import { copyPassOf, type CopyPass } from '#src/town/copyPass.ts';
-import { textureOf, type LeanBy, type Shadow } from '#src/town/gl.ts';
+import { soonOf, textureOf, type LeanBy, type Shadow } from '#src/town/gl.ts';
 import { rendererOf } from '#src/town/live.ts';
 import type { ScreenAt } from '#src/town/monitors.tsx';
 import type { Plan, Swing } from '#src/town/officeWork.ts';
@@ -14,6 +14,7 @@ import { SEE_THROUGH, SHADOW } from '#src/town/palette.ts';
 import { DOOR } from '#src/town/room.ts';
 import { spritePassOf, type SpritePass } from '#src/town/spritePass.ts';
 import { viewOf } from '#src/town/view.ts';
+import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** setSize leaves the canvas's CSS size alone. */
 const KEEP_CSS_SIZE = false;
@@ -101,7 +102,12 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   const gl = renderer.getContext() as WebGL2RenderingContext;
   let [frame, gone] = [0, false];
   const schedule = () => {
-    if (!gone) frame ||= requestAnimationFrame(draw);
+    // Its own animations step with the rest of the town, and are drawn with what that sets.
+    if (!gone)
+      frame ||= requestFrame(() => {
+        frame = 0;
+        drawSoon();
+      });
   };
   const onLost = () => {
     gone = true;
@@ -160,6 +166,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   };
 
   function draw(now: number) {
+    cancelFrame(frame);
     frame = 0;
     const { plan, eye, canvas: size } = look;
     if (!plan || eye === undefined || !size) return;
@@ -171,17 +178,22 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     if (drawCanvas(built, now)) schedule();
   }
 
+  const drawSoon = soonOf(
+    () => draw(performance.now()),
+    () => gone,
+  );
+
   return {
-    /** Shows `change` from the next frame on. */
+    /** Shows `change` in this frame, so the canvas moves with the pane that places it. */
     set: (change: Partial<Look>) => {
       if (change.seeThrough !== undefined && change.seeThrough !== look.seeThrough) wall.at = performance.now();
       Object.assign(look, change);
-      schedule();
+      drawSoon();
     },
     dispose: () => {
       canvas.removeEventListener('webglcontextlost', onLost);
       gone = true;
-      cancelAnimationFrame(frame);
+      cancelFrame(frame);
       builds.dispose();
       copy.dispose();
       people.dispose();

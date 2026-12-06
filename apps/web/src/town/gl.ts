@@ -5,6 +5,20 @@ import type * as THREE from 'three';
 /** How rows lean: `skew` layout pixels across per pixel down and `shift` across at the top (pan.ts). */
 export type LeanBy = { skew: number; shift: number };
 
+/** `draw` once for every change made now, before the page paints: a step of a walk and a commit each set several things at a time, and
+ *  each is drawn in the frame it was made, with the page placed by it. Nothing while `gone`. */
+export function soonOf(draw: () => void, gone: () => boolean) {
+  let pending = false;
+  return () => {
+    if (pending || gone()) return;
+    pending = true;
+    queueMicrotask(() => {
+      pending = false;
+      if (!gone()) draw();
+    });
+  };
+}
+
 /** A soft dark oval on the floor: its middle and its two half widths, in picture pixels. */
 export type Shadow = { cx: number; cy: number; rx: number; ry: number };
 
