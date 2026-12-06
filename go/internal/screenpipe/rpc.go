@@ -285,6 +285,7 @@ func (h *Hub) act(c *rpc.Conn, params map[string]any) (any, error) {
 		h.opened(k)
 		h.use(k)
 	}
+	go h.Refresh(k.agent, k.source)
 	if h.Look != nil && k.source == "browser" && (box != nil || !slices.Contains(boxed[k.source], kind)) {
 		h.Look(k.agent, kind, box)
 	}

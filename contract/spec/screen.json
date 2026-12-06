@@ -5,9 +5,10 @@
     "type": "string",
     "enum": [
      "browser",
-     "sim"
+     "sim",
+     "window"
     ],
-    "description": "A kind of screen an agent can have open: its browser (hl browser), or the iOS Simulator it booted last (hl sim), which takes a press and release as a tap or a swipe and typed keys and text as typing. Later kinds arrive on the same methods."
+    "description": "A kind of screen an agent can have open: its browser (hl browser), the iOS Simulator it booted last (hl sim), which takes a press and release as a tap or a swipe and typed keys and text as typing, or the window it captured last (hl screen), which is named in the agent view only and has no pictures to watch. Later kinds arrive on the same methods."
    },
    "ScreenFrame": {
     "type": "object",
@@ -567,7 +568,7 @@
     "role",
     "input_holder"
    ],
-   "description": "The caller is the agent itself. While a person or device holds the source every kind is refused, gate input_holder, with `<holder> has the page` (a device: `has the device`). Otherwise the source counts as open (close: no longer open) and as in use until 20 s after the agent's last call, which AgentView.screens carries. What the agent types is never sent, only the kind and the box. When the agent drives the app's web tab, every kind, the reading ones too, is also told to the app as webtab_look."
+   "description": "The caller is the agent itself. While a person or device holds the source every kind is refused, gate input_holder, with `<holder> has the page` (a device: `has the device`). Otherwise the source counts as open (close: no longer open) and as in use until 20 s after the agent's last call, which AgentView.screens carries. What the agent types is never sent, only the kind and the box. When the agent drives the app's web tab, every kind, the reading ones too, is also told to the app as webtab_look. Each call also reads again what the source shows (AgentView.screens' url, title, device and app) and sends agent.changed when it moved; hl sends a read after a verb that changes it without a page of its own telling (a tab switch, a boot, a launch)."
   },
   {
    "name": "screen.status",

@@ -28,7 +28,11 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 	h.Open = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": pages, sim.Source: sim.Opener(d.cfg.Home)})
 	h.Own = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": own, sim.Source: sim.Opener(d.cfg.Home)})
 	h.WebTab = func(agent string) string { return d.webtabs.Tab(agent) }
-	h.Look = func(agent, kind string, box any) { d.webtabs.Look(agent, kind, box) }
+	h.About = d.screenAbout
+	h.Look = func(agent, kind string, box any) {
+		d.webtabs.Look(agent, kind, box)
+		d.pokePage(agent)
+	}
 	h.TabHolder = func(agent, name string) { d.webtabs.Holder(agent, name) }
 	h.Log = d.cfg.Log
 	if d.nodes != nil {

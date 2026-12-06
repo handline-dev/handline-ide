@@ -49,6 +49,8 @@ type Env struct {
 	Home string
 	Run  func(name string, args ...string) ([]byte, error)
 	Now  func() time.Time
+	// Captured is told each window an agent captured; nil tells no one.
+	Captured func(agent, app, title string)
 }
 
 // listScript lists the on-screen windows front to back (CoreGraphics through JXA, which every Mac has) and says whether screen recording
@@ -234,6 +236,9 @@ func (e *Env) shot(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, rpc.Refused(why, "", "")
 	}
 	note(*w, path, "ok", "")
+	if e.Captured != nil {
+		e.Captured(agent, w.App, w.Title)
+	}
 	return map[string]any{"path": path, "app": w.App, "title": w.Title, "window": w.ID}, nil
 }
 

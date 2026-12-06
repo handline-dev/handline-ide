@@ -100,8 +100,10 @@ type Tab struct {
 	Current    bool
 }
 
-func (b *Browser) pages() ([]target, error) {
-	resp, err := b.endpoint("/json/list", http.MethodGet)
+func (b *Browser) pages() ([]target, error) { return b.pagesWithin(5 * time.Second) }
+
+func (b *Browser) pagesWithin(within time.Duration) ([]target, error) {
+	resp, err := b.endpointWithin("/json/list", http.MethodGet, within)
 	if err != nil {
 		return nil, err
 	}

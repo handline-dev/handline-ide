@@ -97,3 +97,43 @@ func TestATabListOpensNoScreen(t *testing.T) {
 		t.Fatalf("screens after a tab list: %v", got)
 	}
 }
+
+// The page of the web tab an agent drives is named in its view: a move or a new title tells it, a set that changes neither does not.
+func TestAWebTabsPageMoveTellsItsAgentsView(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/ann")
+	ann := teamtest.Key(t, home, "gp/ann")
+	tabs := New()
+	hub := &screenpipe.Hub{WebTab: tabs.Tab}
+	var mu sync.Mutex
+	var told []string
+	tabs.Hooks = Hooks{Changed: func(agent string) { mu.Lock(); told = append(told, agent); mu.Unlock() }}
+	a, w := dialPeer(t, tabs, hubServer(d, hub, ann), "agent"), dialPeer(t, tabs, hubServer(d, hub, ""), "founder")
+	set := func(n int, url, title string) {
+		result(t, w.call("webtab.set", fmt.Sprintf(`"tab":"t1","url":%q,"title":%q,"endpoint":"http://127.0.0.1:%d/%s","request_id":"s%d"`,
+			url, title, 4100+n, token, n)))
+	}
+	result(t, w.call("webtab.serve", `"request_id":"s"`))
+	set(1, "about:blank", "")
+	got := make(chan map[string]any, 1)
+	go func() { got <- a.call("webtab.use", `"tab":"t1","request_id":"u"`) }()
+	w.notice("webtab_user")
+	set(2, "about:blank", "")
+	result(t, <-got)
+	mu.Lock()
+	told = nil
+	mu.Unlock()
+	set(3, "about:blank", "")
+	set(4, "https://a.test/", "A")
+	mu.Lock()
+	if !slices.Equal(told, []string{ann}) {
+		t.Errorf("told %v, want ann once: only the move tells", told)
+	}
+	mu.Unlock()
+	if url, title, ok := tabs.Page(ann); !ok || url != "https://a.test/" || title != "A" {
+		t.Errorf("the page: %q %q %v", url, title, ok)
+	}
+	if _, _, ok := tabs.Page("nobody"); ok {
+		t.Error("an agent with no tab has no page")
+	}
+}

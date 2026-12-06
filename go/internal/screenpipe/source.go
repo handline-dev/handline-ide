@@ -49,6 +49,9 @@ type Opener func(agent, source string) (Source, error)
 // Sources is every source kind there is: an agent's browser (hl browser) and its booted simulator (hl sim).
 var Sources = []string{"browser", "sim"}
 
+// Window is the native window an agent captured last (hl screen): it is named in its view, and has no pictures to watch.
+const Window = "window"
+
 // ByKind is one opener per source kind.
 func ByKind(open map[string]Opener) Opener {
 	return func(agent, source string) (Source, error) {

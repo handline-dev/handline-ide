@@ -1,6 +1,8 @@
 package screenpipe
 
 import (
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -37,19 +39,24 @@ type Hub struct {
 	TabHolder func(agent, name string)
 	// Look is told each act on a web tab's page, the reading kinds too, with the target's box or nil for the whole page; nil tells no one.
 	Look func(agent, kind string, box any)
+	// About is what the agent's source shows, as AgentView.screens names it: a browser's url and title, a device's platform, device,
+	// udid and app. It is asked off the hub's lock, each time a view is worked out, so it answers from memory; nil adds nothing.
+	About func(agent, source string) map[string]string
 	// InUse is how long a source is in use after an agent's action; 0 is DefaultInUse.
 	InUse time.Duration
 	// Now and After are the clock: After runs f once d has passed, and gives back what stops it. nil is the real one.
 	Now   func() time.Time
 	After func(d time.Duration, f func()) (stop func())
 
-	mu     sync.Mutex
-	chans  map[key]*channel
-	holds  map[key]*hold
-	used   map[key]time.Time
-	open   map[key]bool // a source of the agent's own that runs; the app's web tab it drives is WebTab's, never here
-	timers map[key]func()
-	conns  map[*rpc.Conn]map[key]bool
+	mu      sync.Mutex
+	chans   map[key]*channel
+	holds   map[key]*hold
+	used    map[key]time.Time
+	open    map[key]bool              // a source of the agent's own that runs; the app's web tab it drives is WebTab's, never here
+	told    map[key]map[string]string // what About said each source showed when the view was last worked out
+	windows map[string]*window
+	timers  map[key]func()
+	conns   map[*rpc.Conn]map[key]bool
 
 	// tabMu keeps TabHolder's calls in the order of the holds they tell.
 	tabMu sync.Mutex
@@ -141,6 +148,7 @@ func (h *Hub) init() {
 	if h.chans == nil {
 		h.chans, h.holds, h.used, h.open = map[key]*channel{}, map[key]*hold{}, map[key]time.Time{}, map[key]bool{}
 		h.timers, h.conns = map[key]func(){}, map[*rpc.Conn]map[key]bool{}
+		h.told, h.windows = map[key]map[string]string{}, map[string]*window{}
 	}
 }
 
@@ -283,8 +291,12 @@ func (h *Hub) Watched(agent, source string) bool {
 func (h *Hub) closed(k key) {
 	h.mu.Lock()
 	h.init()
-	was := h.open[k]
+	was := h.open[k] || k.source == Window && h.windows[k.agent] != nil
 	delete(h.open, k)
+	delete(h.told, k)
+	if k.source == Window {
+		delete(h.windows, k.agent)
+	}
 	h.mu.Unlock()
 	if was {
 		h.changed(k.agent)
@@ -312,15 +324,15 @@ func (h *Hub) inUseLocked(k key) bool {
 	return ok && h.now().Before(at.Add(h.inUse()))
 }
 
-// Sources is the agent's open sources and whether each is in use (AgentView.screens).
+// Sources is the agent's open sources, whether each is in use and what each shows (AgentView.screens).
 func (h *Hub) Sources(agent string) []any {
 	out := []any{}
 	if h == nil {
 		return out
 	}
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.init()
+	rows := []map[string]any{}
 	for _, s := range Sources {
 		k := key{agent, s}
 		tab := ""
@@ -332,8 +344,81 @@ func (h *Hub) Sources(agent string) []any {
 			if tab != "" {
 				row["web_tab"] = tab
 			}
-			out = append(out, row)
+			rows = append(rows, row)
 		}
 	}
+	if w := h.windows[agent]; w != nil {
+		rows = append(rows, map[string]any{"source": Window, "in_use": h.inUseLocked(key{agent, Window}), "app": w.app, "title": w.title})
+	}
+	h.mu.Unlock()
+	for _, row := range rows {
+		s, _ := row["source"].(string)
+		if s != Window {
+			about := h.about(agent, s)
+			h.mu.Lock()
+			h.told[key{agent, s}] = about
+			h.mu.Unlock()
+			for f, v := range about {
+				row[f] = v
+			}
+		}
+		out = append(out, row)
+	}
 	return out
+}
+
+// about is what About says agent's source shows, nil when nothing is known.
+func (h *Hub) about(agent, source string) map[string]string {
+	if h.About == nil {
+		return nil
+	}
+	return h.About(agent, source)
+}
+
+// Refresh tells the view when what the agent's source shows is no longer what it was last given: its page moved, or its device runs
+// another app.
+func (h *Hub) Refresh(agent, source string) {
+	if h == nil || h.About == nil {
+		return
+	}
+	about := h.about(agent, source)
+	k := key{agent, source}
+	h.mu.Lock()
+	h.init()
+	was, given := h.told[k]
+	h.mu.Unlock()
+	if !given || !maps.Equal(was, about) { // not given yet: a view being worked out may have read it before it moved
+		h.changed(agent)
+	}
+}
+
+// window is the window an agent captured last (hl screen).
+type window struct{ app, title string }
+
+// Captured is the agent's capture of a native window: it names the agent's window source, and marks it in use, until Closed.
+func (h *Hub) Captured(agent, app, title string) {
+	if h == nil {
+		return
+	}
+	k := key{agent, Window}
+	h.mu.Lock()
+	h.init()
+	was := h.windows[agent]
+	h.windows[agent] = &window{app, title}
+	inUse := h.inUseLocked(k)
+	h.mu.Unlock()
+	h.use(k) // tells the view when it was not in use
+	if inUse && (was == nil || *was != (window{app, title})) {
+		h.changed(agent)
+	}
+}
+
+// Windows is each agent with a window source.
+func (h *Hub) Windows() []string {
+	if h == nil {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Collect(maps.Keys(h.windows))
 }

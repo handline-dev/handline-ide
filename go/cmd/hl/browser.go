@@ -252,7 +252,11 @@ func browseIn(c *hlclient.Client, b *browser.Browser, err error, verb string, p 
 	}
 	switch verb { // what the browser does before the page is reached
 	case "tab":
-		if out, done, err := tabs(b, p); err != nil || done {
+		out, done, err := tabs(b, p)
+		if err == nil && len(p.pos) > 0 {
+			_ = act(c, "read", nil) // the page worked in may be another now: the view reads it again
+		}
+		if err != nil || done {
 			if err == nil {
 				fmt.Println(out)
 			}

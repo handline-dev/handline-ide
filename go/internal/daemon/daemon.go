@@ -193,6 +193,7 @@ type Daemon struct {
 	usageSeen map[string]string // the usage loop's own: each account's row as last told the accounts topic (usageKey); nil before the first look
 	tchan     *termchan.Env     // the terminal channel and the input hold
 	screens   *screenpipe.Hub   // the agents' screen sources, watched and held
+	pages     pageFollows       // the agents' own browsers followed for the page each is on
 	webtabs   *webtab.Tabs      // the desktop app's web tabs an agent can drive
 	placer    *placement.Placer // the machine each session opens on
 	load      *procload.Tracker // every process and whose it is; nil when the daemon does not watch
@@ -855,7 +856,9 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) { filerw.Register(s, d.files) },
 		func(s *rpc.Server) { d.hooks.Register(s) },
 		func(s *rpc.Server) { pausewrites.Register(s, nil, d.nodes.Self, d.pauseChanged, d.personSwitched) },
-		func(s *rpc.Server) { (&screen.Env{DB: d.db, Home: d.cfg.Home}).Register(s) },
+		func(s *rpc.Server) {
+			(&screen.Env{DB: d.db, Home: d.cfg.Home, Captured: d.screens.Captured}).Register(s)
+		},
 		func(s *rpc.Server) { landok.Register(s, d.db, d.cfg.Home) },
 		func(s *rpc.Server) { d.screens.Register(s) },
 		func(s *rpc.Server) { d.webtabs.Register(s) },
@@ -1190,6 +1193,7 @@ func (d *Daemon) close() {
 	if d.logins != nil {
 		d.logins.Close()
 	}
+	d.pages.stopAll()
 	d.wg.Wait()
 	if d.envMade != nil {
 		d.envMade.Wait()
