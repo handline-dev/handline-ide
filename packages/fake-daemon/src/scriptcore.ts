@@ -207,8 +207,8 @@ export class ScriptCore {
   /** Worktrees that hold work, by agent: agent.retire is refused (gate dirty) until the call answers for them. */
   readonly held = new Map<string, { path: string; files_changed: number; commits_ahead: number }[]>();
 
-  /** agent.retire: refused while the session is open, or while a worktree holds work and no answer came with the call; otherwise the
-   * agent and its seats are gone. */
+  /** agent.retire: held while a turn runs; refused while a worktree holds work and no answer came with the call; otherwise an idle open
+   * session is closed and the agent and its seats are gone. */
   retire(s: Session, actor: Actor, worktree?: string) {
     const name = s.fx.name;
     if (s.open && s.state === 'running')
@@ -223,11 +223,6 @@ export class ScriptCore {
 
   private retireNow(s: Session, actor: Actor, worktree?: string) {
     const name = s.fx.name;
-    if (s.open && s.state !== 'running')
-      throw refused({
-        gate: 'state',
-        reason: `${name} has a session running. Close it first: an agent is not retired under a running session.`,
-      });
     if (worktree !== undefined && worktree !== 'save' && worktree !== 'force')
       throw invalidParams(`worktree is save or force, not ${worktree}`, 'worktree');
     const held = this.held.get(name);
