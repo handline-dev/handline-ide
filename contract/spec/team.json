@@ -448,7 +448,7 @@
      },
      "icon": {
       "type": "string",
-      "description": "The name of the icon the app draws it with, from the app's own list; absent when it is drawn with its letter."
+      "description": "The name of the icon the app draws it with, from the app's own list, or an uploaded image as a png, jpeg or webp data URL; absent when it is drawn with its letter."
      },
      "tint": {
       "type": "integer",
@@ -1059,7 +1059,7 @@
      "required": false,
      "schema": {
       "type": "string",
-      "description": "The icon to draw it with: a name from the app's list, lowercase letters, digits and -, up to 32 (the daemon checks only that shape). \"\" draws its letter again."
+      "description": "The icon to draw it with: a name from the app's list, lowercase letters, digits and -, up to 32 (the daemon checks only that shape), or an image as a png, jpeg or webp data URL up to 32768 bytes. \"\" draws its letter again."
      }
     },
     {

@@ -71,6 +71,8 @@ const holdsHome = (f: string) => f === '/' || f === HOME || HOME.startsWith(`${f
 const notFound = (message: string, what: string) => new Failure('not_found', message, { what });
 
 const ICON = /^[a-z0-9-]{1,32}$/;
+const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+const IMAGE_MAX = 32 << 10;
 const TINTS = 6;
 type Look = { icon?: string; tint?: number };
 
@@ -78,8 +80,8 @@ type Look = { icon?: string; tint?: number };
 function lookOf(p: Record<string, unknown>): Look {
   const look: Look = {};
   if (p.icon != null) {
-    if (typeof p.icon !== 'string' || (p.icon !== '' && !ICON.test(p.icon)))
-      throw invalidParams('icon is lowercase letters, digits and -, up to 32, or ""', 'icon');
+    if (typeof p.icon !== 'string' || (p.icon !== '' && !ICON.test(p.icon) && !(p.icon.length <= IMAGE_MAX && IMAGE.test(p.icon))))
+      throw invalidParams('icon is a name of lowercase letters, digits and -, up to 32, a png, jpeg or webp data URL, or ""', 'icon');
     look.icon = p.icon;
   }
   if (p.tint != null) {

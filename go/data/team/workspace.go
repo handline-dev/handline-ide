@@ -337,11 +337,22 @@ var WorkspaceIcon = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 // WorkspaceTints is how many colours the app draws a workspace in: a tint is 0 to WorkspaceTints-1.
 const WorkspaceTints = 6
 
-// SetWorkspaceIcon draws workspace ws (its key) with icon, a WorkspaceIcon name, or its letter again for "". changed is false when it
-// was so already.
+// WorkspaceImage is an uploaded picture kept in place of an icon name: a small png, jpeg or webp data URL, so every device draws it.
+var WorkspaceImage = regexp.MustCompile(`^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$`)
+
+// WorkspaceImageMax is the longest WorkspaceImage kept, in bytes: a 64 px square fits well under it.
+const WorkspaceImageMax = 32 << 10
+
+// ValidWorkspaceIcon says whether icon is "", a WorkspaceIcon name or a WorkspaceImage within WorkspaceImageMax.
+func ValidWorkspaceIcon(icon string) bool {
+	return icon == "" || WorkspaceIcon.MatchString(icon) || len(icon) <= WorkspaceImageMax && WorkspaceImage.MatchString(icon)
+}
+
+// SetWorkspaceIcon draws workspace ws (its key) with icon, a WorkspaceIcon name or a WorkspaceImage, or its letter again for "".
+// changed is false when it was so already.
 func (r *Roster) SetWorkspaceIcon(ws, icon string) (changed bool, err error) {
-	if icon != "" && !WorkspaceIcon.MatchString(icon) {
-		return false, refuse("icon is lowercase letters, digits and -, up to 32")
+	if !ValidWorkspaceIcon(icon) {
+		return false, refuse("icon is a name of lowercase letters, digits and -, up to 32, or a png, jpeg or webp data URL up to %d bytes", WorkspaceImageMax)
 	}
 	return r.setWorkspace(ws, "UPDATE workspaces SET icon = ?1 WHERE id = ?2 AND icon != ?1", icon)
 }

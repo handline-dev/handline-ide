@@ -328,7 +328,15 @@ func TestWorkspaceSetSetsAndClearsItsIcon(t *testing.T) {
 	if m := r.call("workspace.set", `{"workspace":"bob","icon":"rocket","tint":3,"request_id":"i3"}`); fmt.Sprint(m["result"]) != "map[accepted:true said:]" {
 		t.Fatalf("the same look is no change: %v", m)
 	}
-	for _, bad := range []string{`"icon":"Rocket"`, `"icon":"a b"`, `"icon":7`, `"tint":6`, `"tint":-2`, `"tint":1.5`, `"tint":"2"`} {
+	img := "data:image/png;base64,iVBORw0KGgo="
+	if m := r.call("workspace.set", `{"workspace":"bob","icon":"`+img+`","request_id":"i4"}`); !strings.Contains(fmt.Sprint(m["result"]), "an uploaded image") {
+		t.Fatalf("image: %v", m)
+	}
+	if icon, _ := look(); icon != img {
+		t.Fatalf("image kept: %q", icon)
+	}
+	big := `"icon":"data:image/png;base64,` + strings.Repeat("A", team.WorkspaceImageMax) + `"`
+	for _, bad := range []string{`"icon":"Rocket"`, `"icon":"a b"`, `"icon":7`, `"icon":"data:image/svg+xml;base64,AA=="`, `"icon":"data:image/png;base64,<x>"`, big, `"tint":6`, `"tint":-2`, `"tint":1.5`, `"tint":"2"`} {
 		field := strings.Split(strings.Trim(bad, `"`), `"`)[0]
 		if m := r.call("workspace.set", `{"workspace":"bob",`+bad+`,"request_id":"b"}`); !strings.Contains(fmt.Sprint(m["error"]), "field:"+field) {
 			t.Fatalf("%s: %v", bad, m)
