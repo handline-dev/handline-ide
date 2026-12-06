@@ -3,7 +3,8 @@ import { useAgents, useNameOf, useScreen, useWrite, why } from '@handline/app-da
 import { useStore } from '@handline/app-react';
 import type { ScreenSource } from '@handline/client';
 import { Hand, Monitor, MousePointerClick, Undo2 } from 'lucide-react';
-import { useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
+import { pickScreen, usePickedScreen } from '#src/tools/screenPick.ts';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
@@ -11,7 +12,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
 
-const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
+export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
 /** The sources the agent has open, the one in use first. A browser it drives in the app's Web tab shows there, not here; a window has no pictures. */
 export function useScreens(agent: string) {
@@ -25,7 +26,7 @@ export function useScreens(agent: string) {
 
 export function ScreenTab({ agent }: { agent: string }) {
   const screens = useScreens(agent);
-  const [pick, setPick] = useState<ScreenSource | null>(null);
+  const pick = usePickedScreen(agent);
   const source = screens.find((s) => s.source === pick)?.source ?? screens[0]?.source ?? null;
   if (!source)
     return (
@@ -44,7 +45,13 @@ export function ScreenTab({ agent }: { agent: string }) {
       inUse={!!screens.find((s) => s.source === source)?.in_use}
       picker={
         screens.length > 1 && (
-          <Segmented label="Screen" value={source} options={screens.map((s) => s.source)} word={(s) => WORD[s]} onChange={setPick} />
+          <Segmented
+            label="Screen"
+            value={source}
+            options={screens.map((s) => s.source)}
+            word={(s) => WORD[s]}
+            onChange={(v) => pickScreen(agent, v)}
+          />
         )
       }
     />

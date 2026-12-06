@@ -1,0 +1,174 @@
+// Under the message box: what the agent is looking at (its browser, simulator, the window it captured), each a click away.
+import { useAgents, useRead, useReadScreenPicture, useWrite, why } from '@handline/app-data';
+import type { AgentScreen, ScreenSource } from '@handline/client';
+import { AppWindow, ChevronDown, Globe, LoaderCircle, Monitor, Smartphone, X } from 'lucide-react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { chip } from '#src/chat/agent/menuParts.tsx';
+import { useOpenable } from '#src/layout/openable.tsx';
+import { revealWebTab } from '#src/layout/webTabsHere.tsx';
+import { pickScreen } from '#src/tools/screenPick.ts';
+import { WORD } from '#src/tools/ScreenTab.tsx';
+import { Popover } from '#src/ui/Popover.tsx';
+import { IconButton } from '#src/ui/IconButton.tsx';
+import { toast } from '#src/ui/toast.tsx';
+import { uuid } from '#src/ui/uuid.ts';
+import { ImageViewer } from '#src/viewer/ImageViewer.tsx';
+
+const ICON: Record<ScreenSource, typeof Globe> = { browser: Globe, sim: Smartphone, window: AppWindow };
+
+const hostOf = (url?: string) => {
+  try {
+    return url ? new URL(url).host : '';
+  } catch {
+    return url ?? '';
+  }
+};
+
+/** A screen's own name: the page's title, the device, the window. */
+export function screenName(s: AgentScreen) {
+  if (s.source === 'browser') return s.title || hostOf(s.url) || WORD.browser;
+  if (s.source === 'sim') return [s.device, s.app].filter(Boolean).join(' · ') || WORD.sim;
+  return [s.app, s.title].filter(Boolean).join(' · ') || WORD.window;
+}
+
+export function ScreenJump({ agent }: { agent: string }) {
+  const screens = useAgents().data?.agents.find((a) => a.key === agent)?.screens ?? [];
+  const [open, setOpen] = useState(false);
+  const [capture, setCapture] = useState<string | null>(null);
+  const shown = capture && <LastCapture agent={agent} name={capture} onClose={() => setCapture(null)} />;
+  if (!screens.length) return shown || null;
+  if (screens.length === 1)
+    return (
+      <>
+        <Opener agent={agent} screen={screens[0]} onCapture={setCapture} className={chip} />
+        {shown}
+      </>
+    );
+  return (
+    <>
+      <Popover
+        side="top"
+        open={open}
+        onOpenChange={setOpen}
+        trigger={
+          <button type="button" className={chip}>
+            <Monitor size={13} className="shrink-0" />
+            <span>{screens.length} screens</span>
+            <ChevronDown size={13} className="shrink-0" />
+          </button>
+        }
+      >
+        <div className="-m-2 flex w-72 flex-col">
+          {screens.map((s) => (
+            <Opener
+              key={s.source}
+              agent={agent}
+              screen={s}
+              kind
+              onCapture={setCapture}
+              onOpened={() => setOpen(false)}
+              className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-sm px-2 text-left outline-none hover:bg-hover focus-visible:bg-hover"
+            />
+          ))}
+        </div>
+      </Popover>
+      {shown}
+    </>
+  );
+}
+
+/** One screen as a button: a click opens it here, Cmd-click in a new tab; a Web tab comes up where it is, a window shows its last capture. */
+function Opener({
+  agent,
+  screen,
+  kind = false,
+  onCapture,
+  onOpened,
+  className,
+}: {
+  agent: string;
+  screen: AgentScreen;
+  kind?: boolean;
+  onCapture: (name: string) => void;
+  onOpened?: () => void;
+  className: string;
+}) {
+  const Icon = ICON[screen.source];
+  const tab = useOpenable('screen', { focus: () => pickScreen(agent, screen.source), onOpen: () => onOpened?.() });
+  const props =
+    screen.source === 'window'
+      ? {
+          onClick: () => {
+            onCapture(screenName(screen));
+            onOpened?.();
+          },
+        }
+      : screen.web_tab
+        ? {
+            onClick: (e: MouseEvent) => {
+              e.preventDefault();
+              revealWebTab(screen.web_tab!);
+              onOpened?.();
+            },
+          }
+        : tab;
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      <button type="button" {...props} className={className} title={screen.url}>
+        <Icon size={13} className="shrink-0" />
+        {kind && <span className="shrink-0 font-medium text-fg">{WORD[screen.source]}</span>}
+        <span className="max-w-56 truncate">{screenName(screen)}</span>
+      </button>
+      <CloseScreen agent={agent} source={screen.source} />
+    </span>
+  );
+}
+
+/** Closes the screen: the agent's browser or device shuts, the window is forgotten. */
+function CloseScreen({ agent, source }: { agent: string; source: ScreenSource }) {
+  const close = useWrite('screen.close', agent);
+  const run = () =>
+    close.mutate({ agent, source, request_id: uuid() }, { onError: (e) => toast(why(e) || 'Did not close', { tone: 'warning' }) });
+  return (
+    <IconButton size="sm" label={`Close ${WORD[source]}`} disabled={close.isPending} onClick={run}>
+      {close.isPending ? <LoaderCircle size={12} className="animate-spin" /> : <X size={12} />}
+    </IconButton>
+  );
+}
+
+/** The newest picture the agent took with hl screen. */
+function LastCapture({ agent, name, onClose }: { agent: string; name: string; onClose: () => void }) {
+  const history = useRead('screen.history', { limit: 500 });
+  const read = useReadScreenPicture();
+  const [url, setUrl] = useState<string | null>(null);
+  const id = history.data?.captures.find((c) => c.agent === agent && c.has_picture)?.id;
+  useEffect(() => {
+    if (history.isError) {
+      toast('Captures failed', { tone: 'warning' });
+      return onClose();
+    }
+    if (!history.isSuccess) return;
+    if (!id) {
+      toast('No capture', { tone: 'warning' });
+      return onClose();
+    }
+    let made: string | null = null;
+    let gone = false;
+    read(id)
+      .then((b) => {
+        if (gone) return;
+        made = URL.createObjectURL(b);
+        setUrl(made);
+      })
+      .catch(() => {
+        if (gone) return;
+        toast('Picture failed', { tone: 'warning' });
+        onClose();
+      });
+    return () => {
+      gone = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [history.isSuccess, history.isError, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return url ? <ImageViewer pictures={[{ url, name }]} onClose={onClose} /> : (null as ReactNode);
+}
