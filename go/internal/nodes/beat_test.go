@@ -351,3 +351,26 @@ func TestASessionBeingOpenedIsOnItsRunnerAlready(t *testing.T) {
 		t.Fatalf("bob's kept session: %v", err)
 	}
 }
+
+// A runner's busy share is the mean of its minutes over the last hour, each minute the mean of its beats: a gap while it was offline
+// counts for nothing, and a minute over an hour old drops out.
+func TestARunnersBusyShareIsItsHourOfBeats(t *testing.T) {
+	r := registry(t)
+	t0 := time.Unix(1_000_020, 0)
+	if _, ok := r.BusyHour("n1", t0); ok {
+		t.Fatal("a share before any beat")
+	}
+	beat := func(at time.Time, pct float64) { r.Hear("n1", runner.Beat{Load: runner.Load{CPU: pct}}, at) }
+	beat(t0, 10)
+	beat(t0.Add(10*time.Second), 30) // same minute: 20
+	beat(t0.Add(40*time.Minute), 80) // offline in between
+	if got, _ := r.BusyHour("n1", t0.Add(40*time.Minute)); got != 50 {
+		t.Fatalf("share = %v, want 50", got)
+	}
+	if got, _ := r.BusyHour("n1", t0.Add(70*time.Minute)); got != 80 {
+		t.Fatalf("an hour on: share = %v, want 80", got)
+	}
+	if _, ok := r.BusyHour("n1", t0.Add(101*time.Minute)); ok {
+		t.Fatal("a share with no beat in the hour")
+	}
+}

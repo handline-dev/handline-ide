@@ -1,5 +1,5 @@
 // The device chip's list: All devices (the hold) on top, then each computer of the cluster with its switch, then Connect a device and the Cluster page.
-import { useServes } from '@handline/app-data';
+import { useRead, useServes } from '@handline/app-data';
 import { Layers, MoreHorizontal, Plus, Server } from 'lucide-react';
 import { KIND_ICON, OnSwitch, refused } from '#src/settings/DeviceControls.tsx';
 import { useDevices, useHold, useStartsHeld, type CpuLimit, type DeviceRow } from '#src/settings/data/devices.ts';
@@ -8,6 +8,7 @@ import { openSettings } from '#src/settings/open.ts';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
+import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 
 const FIX: Partial<Record<DeviceRow['blockers'][number]['kind'], { label: string; go: () => void }>> = {
   login: { label: 'Log in', go: () => openSettings({ section: 'accounts' }) },
@@ -66,17 +67,21 @@ export function DeviceList({ close }: { close: () => void }) {
 
 function Machine({ r, q, dim }: { r: DeviceRow; q: ReturnType<typeof useDevices>; dim: boolean }) {
   const Icon = KIND_ICON[r.kind ?? 'mac'];
-  const working = r.load?.agents?.working ?? 0;
   const limit = r.node?.cpu_limit_pct ?? null;
+  const busy = r.node?.cpu_hour_pct ?? null;
+  const projects = useRead('workspaces.list', {}).data?.workspaces.filter((w) => !!r.node && w.machine === r.node.id) ?? [];
   return (
     <div className={`flex flex-col gap-0.5 px-2 py-1.5 ${dim ? 'opacity-50' : ''}`}>
       <div className="flex items-center gap-2">
         <Icon size={14} className="shrink-0 text-muted" />
         <span className="truncate text-fg">{r.name}</span>
         {r.here && <span className="shrink-0 rounded border border-border px-1 text-xs text-muted">This Mac</span>}
-        {limit != null && <span className="shrink-0 text-xs text-muted tabular-nums">· CPU {limit}%</span>}
         <span className="flex-1" />
-        {working > 0 && <span className="shrink-0 text-xs text-muted tabular-nums">{working} working</span>}
+        {busy != null && (
+          <span title="Last hour" className="shrink-0 text-xs text-muted tabular-nums">
+            CPU {busy}%
+          </span>
+        )}
         {dim ? (
           <Toggle on={!!r.on} label={`${r.name}: On or Off`} disabled onChange={() => {}} />
         ) : (
@@ -84,6 +89,16 @@ function Machine({ r, q, dim }: { r: DeviceRow; q: ReturnType<typeof useDevices>
         )}
         <CpuMenu r={r} limit={limit} set={(pct) => void q.setCpuLimit(r, pct).catch(refused)} />
       </div>
+      {projects.length > 0 && (
+        <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 pl-6 text-xs text-muted">
+          {projects.map((w) => (
+            <span key={w.key} className="flex min-w-0 items-center gap-1">
+              <WorkspaceMark ws={w.key} name={w.name} />
+              <span className="truncate">{w.name}</span>
+            </span>
+          ))}
+        </span>
+      )}
       {r.blockers.map((b) => (
         <span key={b.kind} className="flex gap-2 pl-6 text-xs">
           <span className="text-warning">{b.text}</span>

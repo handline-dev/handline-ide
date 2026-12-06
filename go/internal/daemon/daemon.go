@@ -942,6 +942,15 @@ func (d *Daemon) readsEnv() reads.Env {
 					"agents_rss": l.AgentsRSS},
 				b.Battery, b.Version, ok
 		}
+		renv.NodeBusy = func(node string) (float64, bool) {
+			if node == d.nodes.Self {
+				if d.load == nil {
+					return 0, false
+				}
+				return d.load.BusyHour(time.Now().Unix())
+			}
+			return d.nodes.BusyHour(node, d.nodes.Now())
+		}
 		renv.NodeNewest = d.newestVersion
 		renv.NodeBlockers = func(node string, clis, failed []string) any { return d.nodes.Blockers(node, clis, failed) }
 		renv.NodeApp = func(node string) any {

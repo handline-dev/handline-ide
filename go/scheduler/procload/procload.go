@@ -127,6 +127,7 @@ type Tracker struct {
 	servers   map[string][]Server
 	ended     map[key]Proc
 	ring      []sample
+	hour      Hour // the whole machine's busy share, for BusyHour
 	machine   sysres.Machine
 	at        int64
 	acc       map[string]*minuteAcc
@@ -249,6 +250,13 @@ func (t *Tracker) Sample(now int64) error {
 		by[p.Agent] = u
 	}
 	t.ring = append(t.ring, sample{At: now, Machine: m, Agents: by})
+	if len(t.ring) >= 2 && m.Cores > 0 { // the first sample has no CPU yet
+		var all float64
+		for _, u := range by {
+			all += u.CPU
+		}
+		t.hour.Add(now, all/float64(m.Cores))
+	}
 	if over := len(t.ring) - int(Keep/Every); over > 0 {
 		t.ring = append(t.ring[:0:0], t.ring[over:]...)
 	}

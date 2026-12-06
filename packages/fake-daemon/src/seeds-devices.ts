@@ -65,5 +65,6 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       on: false,
       lent: { blockers: [{ kind: 'login', text: 'No Claude login' }] },
     });
+    d.spaces.putOn('handline', 'n-d-pro');
   },
 };

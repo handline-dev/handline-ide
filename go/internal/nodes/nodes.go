@@ -19,6 +19,7 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/procload"
 )
 
 // CallWait is how long the master waits for a runner's answer; ReadWait for a read the tick and the waits on a screen make many
@@ -91,6 +92,7 @@ type Registry struct {
 	streams  map[string]*stream     // by id
 	next     int
 	beats    map[string]heard           // each runner's newest heartbeat since this master started
+	busy     map[string]*procload.Hour  // each runner's busy share over the last hour, from its heartbeats
 	opening  map[string]map[string]bool // by node, the agents whose session Open is opening there now
 	updates  map[string]bool            // the nodes whose Update was asked (AskUpdate), until one runs the master's build
 	appAsks  map[string]string          // the app version each node's Update asked it to install, until its app has none ready
@@ -125,7 +127,7 @@ func (r *Registry) Now() time.Time {
 
 func New(db *sql.DB, home string) *Registry {
 	return &Registry{DB: db, Home: home, links: map[string]*rpc.Conn{}, homes: map[*rpc.Conn]string{}, shared: map[*rpc.Conn]bool{}, sending: map[string]*sync.Mutex{}, streams: map[string]*stream{},
-		beats: map[string]heard{}, mute: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, chanAsks: map[string]*channelAsk{}, opening: map[string]map[string]bool{}, started: time.Now()}
+		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, chanAsks: map[string]*channelAsk{}, opening: map[string]map[string]bool{}, started: time.Now()}
 }
 
 // Link keeps c as node's link, in place of any before it, until c ends, which ends every stream on it.
