@@ -2,7 +2,7 @@ import { clockOrDay } from '#src/format/time.ts';
 // A device's On/Off switch, its state as a shape and a word. Shared by the Cluster list, a device's page and the device list.
 import { Circle, CircleDot, Globe, Laptop, Loader, Server, Smartphone, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ago } from '@handline/app-core';
+import { ago, blocksTurnOn } from '@handline/app-core';
 import type { DeviceRow, State } from '#src/settings/data/devices.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { confirm } from '#src/ui/modal.tsx';
@@ -95,7 +95,7 @@ export function OnSwitch({
     <Toggle
       on={!!row.on}
       label={`${row.name}: On or Off`}
-      disabled={busy || !row.mine || (!row.on && row.blockers.length > 0) || (row.master && !row.load)}
+      disabled={busy || !row.mine || (!row.on && blocksTurnOn(row.blockers)) || (row.master && !row.load)}
       onChange={flip}
     />
   );

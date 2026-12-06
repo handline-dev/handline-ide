@@ -8,7 +8,7 @@ import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { ListLoading } from '#src/ui/Loading.tsx';
-import { APP_LOCALE } from '@handline/app-core';
+import { APP_LOCALE, blocksTurnOn } from '@handline/app-core';
 import { ArchiveX, Check, ChevronRight, Download, Link2, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AgentPlacement } from '#src/settings/AgentPlacement.tsx';
@@ -41,7 +41,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
               Turn off
             </MenuItem>
           ) : (
-            <MenuItem disabled={r.blockers.length > 0} onClick={() => void q.setOn(r, { on: true }).catch(refused)}>
+            <MenuItem disabled={blocksTurnOn(r.blockers)} onClick={() => void q.setOn(r, { on: true }).catch(refused)}>
               Turn on
             </MenuItem>
           )}
