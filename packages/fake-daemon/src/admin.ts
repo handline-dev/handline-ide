@@ -25,7 +25,7 @@ export type Lent = Partial<{
   load: { cores: number; cpu_pct: number; ram_total: number; ram_free: number; agents_rss: number };
   battery: boolean;
   lacks: { agent: string; why: string }[];
-  blockers: { kind: 'login' | 'project' | 'cli' | 'version'; text: string }[];
+  blockers: { kind: 'login' | 'project' | 'cli' | 'version' | 'push'; text: string }[];
   /** Its Handline version, the master's (MASTER_VERSION) when left out. */
   version: string;
   /** The Mac app around it: its version and the newer one ready ('' for none). */

@@ -73,8 +73,8 @@ export type Node = {
   on: boolean;
   /** What stops it taking work beyond its switch and its link, from its newest heartbeat; empty for the master's own machine and for one not heard from yet. */
   blockers: {
-    /** What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master. */
-    kind: "login" | "project" | "cli" | "version";
+    /** What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of an agent's branch failed (text names the repo and git's reason). */
+    kind: "login" | "project" | "cli" | "version" | "push";
     /** The words shown under the machine's row. */
     text: string;
   }[];

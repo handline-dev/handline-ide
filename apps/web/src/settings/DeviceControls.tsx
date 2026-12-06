@@ -134,12 +134,20 @@ export function confirmRevoke(rows: DeviceRow[], revoke: (id: string) => Promise
 }
 
 /** The device an agent is on, or that it is offline there and since when. */
-export function DeviceLine({ device }: { device: { name: string; online: boolean; since: string | null } }) {
+export function DeviceLine({ device }: { device: { name: string; online: boolean; since: string | null; push: string | null } }) {
   const Icon = device.online ? Laptop : TriangleAlert;
   return (
-    <span data-agent-device className={`flex items-center gap-1.5 text-xs ${device.online ? 'text-muted' : 'text-warning'}`}>
-      <Icon size={12} />
-      {device.online ? `On ${device.name}` : `Offline: ${device.name}${device.since ? ` since ${clockOrDay(device.since)}` : ''}`}
+    <span data-agent-device className="flex flex-col gap-0.5 text-xs">
+      <span className={`flex items-center gap-1.5 ${device.online ? 'text-muted' : 'text-warning'}`}>
+        <Icon size={12} />
+        {device.online ? `On ${device.name}` : `Offline: ${device.name}${device.since ? ` since ${clockOrDay(device.since)}` : ''}`}
+      </span>
+      {device.push && (
+        <span className="flex items-center gap-1.5 text-warning">
+          <TriangleAlert size={12} />
+          {device.push}
+        </span>
+      )}
     </span>
   );
 }
