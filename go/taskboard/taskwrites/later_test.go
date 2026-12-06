@@ -212,3 +212,42 @@ func TestASendBackAnswersTheLaterSteps(t *testing.T) {
 		t.Fatalf("the next done said %q", said)
 	}
 }
+
+// The agent that put the founder's turn on a task takes it back while it is unanswered, with a pass saying why; another agent cannot, and
+// once the founder has answered there is nothing to take back.
+func TestTheAgentThatAskedTheFounderTakesTheTurnBack(t *testing.T) {
+	t.Parallel()
+	sdb, run := laterEnv(t)
+	okSaid(t, run("worker", "a", "task.comment.add", `,"text":"approve again?","turn":"human"`))
+	if r := run("other", "o", "task.turn.pop", `,"outcome":"pass","note":"not mine"`); r["error"] == nil {
+		t.Fatal("another agent took the founder's turn off")
+	}
+	if r := run("worker", "n", "task.turn.pop", `,"outcome":"pass"`); r["error"] == nil {
+		t.Fatal("a take-back with no why passed")
+	}
+	if said := okSaid(t, run("worker", "p", "task.turn.pop", `,"outcome":"pass","note":"it already holds the OK"`)); said != "T1 is worker's turn again" {
+		t.Fatalf("the take-back said %q", said)
+	}
+	if count(t, sdb, "SELECT COUNT(*) FROM task_turns") != 0 || count(t, sdb, "SELECT COUNT(*) FROM task_comments WHERE body = 'it already holds the OK'") != 1 {
+		t.Fatal("the turn stayed on, or the why was not kept")
+	}
+	okSaid(t, run("worker", "b", "task.comment.add", `,"text":"one more question","turn":"human"`))
+	okSaid(t, run("human", "h", "task.turn.pop", `,"outcome":"pass"`))
+	if r := run("worker", "q", "task.turn.pop", `,"outcome":"pass","note":"too late"`); r["error"] == nil {
+		t.Fatal("a turn the founder answered was taken back again")
+	}
+}
+
+// A Ready's turn is the founder's verdict to give: the agent that made it cannot take it back.
+func TestAReadyIsNotTakenBack(t *testing.T) {
+	e := newScreenEnv(t)
+	e.task(1)
+	e.write("apps/web/src/new.tsx", 3)
+	e.commit(1)
+	if got := e.finish(1, noRecord); !strings.Contains(got, "is Ready for the founder") {
+		t.Fatal(got)
+	}
+	if got := errText(e.as(e.worker, "task.turn.pop", `"task":1,"outcome":"pass","note":"never mind",`)); !strings.Contains(got, "is Ready for") {
+		t.Fatalf("the take-back of a Ready: %q", got)
+	}
+}

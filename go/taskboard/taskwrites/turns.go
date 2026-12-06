@@ -149,6 +149,33 @@ func turnRefusal(t *task, tid int64, by string) string {
 	return ""
 }
 
+// takeBackRefusal is turnRefusal of a pop, which also lets the agent that put a person's turn on take it back while it is unanswered: a
+// pass with a note saying why, of a turn that runs nothing on its pass and is not a Ready's (which only the founder's verdict ends).
+func takeBackRefusal(tx *sql.Tx, t *task, tid int64, by, outcome, note string, turns []db.Turn) (string, error) {
+	why := turnRefusal(t, tid, by)
+	if why == "" || t == nil || t.done() || t.DiscardedBy.String != "" || len(turns) == 0 {
+		return why, nil
+	}
+	top := turns[len(turns)-1]
+	if !actor.IsPerson(top.Agent) || top.By != by {
+		return why, nil
+	}
+	ready, err := readyNow(tx, tid)
+	switch {
+	case err != nil:
+		return "", err
+	case ready:
+		return fmt.Sprintf("T%d is Ready for %s: only their Approve or Send back ends it", tid, addr.Ref(top.Agent)), nil
+	case outcome != db.TurnPass:
+		return fmt.Sprintf("T%d: you take back the turn you put on %s with a pass, not a send-back", tid, addr.Ref(top.Agent)), nil
+	case note == "":
+		return fmt.Sprintf("T%d: taking back the turn you put on %s says why in note", tid, addr.Ref(top.Agent)), nil
+	case top.OnPass != "":
+		return fmt.Sprintf("T%d: the turn you put on %s runs a step on its pass, so only their answer takes it off", tid, addr.Ref(top.Agent)), nil
+	}
+	return "", nil
+}
+
 // Popped is a pop that committed: the move back to the agent below, or the done a passing review closed the task with.
 type Popped struct {
 	Handover
@@ -258,17 +285,23 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 	if err != nil {
 		return Popped{}, err
 	}
-	if why := turnRefusal(t, tid, by); why != "" {
-		return Popped{}, refusal(why)
-	}
 	turns, err := db.Turns(tx, tid)
 	if err != nil {
 		return Popped{}, err
+	}
+	if why, err := takeBackRefusal(tx, t, tid, by, outcome, note, turns); err != nil || why != "" {
+		if err != nil {
+			return Popped{}, err
+		}
+		return Popped{}, refusal(why)
 	}
 	if len(turns) == 0 {
 		return Popped{}, refusal(fmt.Sprintf("T%d has no turn on it: %s acts on it as its owner", tid, addr.Ref(t.Owner)))
 	}
 	top := turns[len(turns)-1]
+	if by != actor.OwnerKey && by == top.By && actor.IsPerson(top.Agent) && told == "" {
+		told = fmt.Sprintf("T%d is your turn again: you took back the turn you put on %s", tid, addr.Ref(top.Agent))
+	}
 	base, err := stackBase(tx, t)
 	if err != nil {
 		return Popped{}, err

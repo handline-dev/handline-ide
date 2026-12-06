@@ -21,7 +21,8 @@ Waiting on the founder or on a reviewer therefore frees the owner's slot, and a 
   the task (`on_pass: "done"`), for review of finished work. Refused: `to` already in the stack or the owner, a fourth turn, an ended task.
 - `task.turn.pop {task, outcome, note?}` (`hl task pass T<n> ["<note>"]`, `hl task back T<n> "<note>"`): by acting or the founder.
   The one below gets the task at the front of its queue, with the note as a comment. A pass of an `on_pass: "done"` turn closes the task
-  through the usual done gates; if a gate refuses, the turn still comes off and the refusal is added to the note.
+  through the usual done gates; if a gate refuses, the turn still comes off and the refusal is added to the note. The agent that put a
+  person's turn on takes it back while it is unanswered: a pass with a note saying why, of a turn that runs nothing on its pass.
 - **The founder's turn** ends when the founder comments on the task (a pass, the comment its note). Reading it ends nothing. A founder
   comment while an agent is on top is a comment only.
 - The founder's turn is the task's one question slot: a new `--turn human` comment while it is on top moves the turn to that comment
