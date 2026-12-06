@@ -8,7 +8,7 @@ const PITCH = (57 * Math.PI) / 180;
 const LIFT = 1.5;
 const DISTANCE = 24; // metres from the room's middle: far enough that the perspective stays gentle
 /** How tall a standing person is in pixels, so the drawn people (about this tall in the sheet) need no resizing. */
-export const PERSON_PX = 136;
+export const PERSON_PX = 156;
 /** How tall a person of median height stands on screen at the default zoom, in an office and in the city, in layout pixels. */
 export const NEAR_PX = 70;
 const PERSON_M = 0.86;

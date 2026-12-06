@@ -26,6 +26,7 @@ const SHADE = /* glsl */ `
   const vec3 THROUGH = vec3(${THROUGH.map((c) => (c / 255).toFixed(4)).join(', ')});
   const vec3 TINT = vec3(0.93, 0.95, 1.05);
   const vec3 INK = vec3(0.04, 0.03, 0.06);
+  const int LINE = 4;
   vec3 normalOf(float p) {
     return vec3(floor(p / 65536.0), mod(floor(p / 256.0), 256.0), mod(p, 256.0)) / 255.0 * 2.0 - 1.0;
   }
@@ -45,8 +46,10 @@ const SHADE = /* glsl */ `
     bool outlined = f.r < 0.5;
     vec3 n = normalOf(me.b);
     bool rim = false;
-    for (int k = 0; k < 4; k++) {
-      ivec2 q = p + (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1));
+    for (int j = 0; j < 4 * LINE; j++) {
+      int k = j / LINE;
+      int d = j - k * LINE + 1;
+      ivec2 q = p + d * (k == 0 ? ivec2(1, 0) : k == 1 ? ivec2(-1, 0) : k == 2 ? ivec2(0, 1) : ivec2(0, -1));
       bool inside = q.x >= 0 && q.y >= 0 && q.x < uSize.x && q.y < uSize.y;
       vec4 o = inside ? texelFetch(tInfo, q, 0) : vec4(0.0);
       float o2 = floor(o.r + 0.5);
