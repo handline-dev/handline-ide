@@ -55,3 +55,41 @@ test('a move in an account usage is an account.changed with the usage fields and
   assert.equal(daemon.accounts.list().accounts.find((x) => x.name === 'alpha')?.assignable, false);
   client.close();
 });
+
+test('setting.set of an account cycle_end turns the month cycle on, and its reset turns it off with no last day', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const cycle = () => daemon.accounts.list().accounts.find((a) => a.name === 'alpha')!.cycle;
+  await client.call('setting.set', { account: 'alpha', key: 'cycle_end', value: '2026-12-20', request_id: 'c1' });
+  assert.deepEqual(cycle(), { on: true, end: '2026-12-20', end_is_default: false });
+  await client.call('setting.set', { account: 'alpha', key: 'cycle_end', reset: true, request_id: 'c2' });
+  assert.deepEqual(cycle(), { on: false, end: null, end_is_default: true });
+  client.close();
+});
+
+test('setting.set at an account refuses a value Go refuses as bad_request, and keeps a plan fee until its reset', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const bad = [
+    ['label', 'x'.repeat(41)],
+    ['label', 'two\nlines'],
+    ['cycle_end', '2026-02-30'],
+    ['cycle_end', 'soon'],
+    ['plan_fee', -1],
+    ['plan_fee', 100_001],
+    ['paused', 'yes'],
+  ] as const;
+  for (const [key, value] of bad) {
+    const out = (await client
+      .call('setting.set', { account: 'alpha', key, value, request_id: `b-${key}-${String(value)}` })
+      .catch((e: RpcError) => e)) as RpcError;
+    assert.equal((out.data as { code?: string }).code, 'bad_request', `${key}=${String(value)}`);
+  }
+  await client.call('setting.set', { account: 'alpha', key: 'plan_fee', value: 20.5, request_id: 'f1' });
+  assert.equal(daemon.accounts.planFee('alpha'), 20.5);
+  const outlook = await client.call('stats.outlook', { range: '7d' });
+  assert.equal(outlook.budget?.accounts.find((a) => a.account === 'alpha')?.fee_usd, 20.5);
+  await client.call('setting.set', { account: 'alpha', key: 'plan_fee', reset: true, request_id: 'f2' });
+  assert.equal(daemon.accounts.planFee('alpha'), null);
+  client.close();
+});

@@ -1,7 +1,7 @@
 // The fake daemon's usage numbers: stats.get and stats.outlook, made from the clock it is given.
 import type { Outlook, Stats, Timestamp } from '@handline/contract';
 import { badRequest } from '#src/errors.ts';
-import { budget, planCostPerDay } from '#src/usage-budget.ts';
+import { budget, planCostPerDay, type Fees } from '#src/usage-budget.ts';
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -179,7 +179,17 @@ function costPerDay(nowIso: Timestamp, range: Outlook['range']): Outlook['cost_p
   }));
 }
 
-export function outlookOf(nowIso: Timestamp, range: Outlook['range'], pick?: unknown): Outlook {
+export function outlookOf({
+  nowIso,
+  range,
+  pick,
+  fees,
+}: {
+  nowIso: Timestamp;
+  range: Outlook['range'];
+  pick?: unknown;
+  fees?: Fees;
+}): Outlook {
   if (!['12h', '24h', '3d', '7d', '14d', '30d'].includes(range)) throw badRequest(`no range ${range}`, 'range');
   const now = Date.parse(nowIso);
   const span = SPANS[range];
@@ -187,7 +197,7 @@ export function outlookOf(nowIso: Timestamp, range: Outlook['range'], pick?: unk
   const steps = 12;
   const step = Math.max(15 * 60_000, (head * 2) / 96);
   const at = (t: number) => new Date(t).toISOString();
-  const plan = budget();
+  const plan = budget(fees);
   // The week line weighs each account by its budget, as the title does, so at now it is the budget's left.
   const end = plan.left_pct ?? 50;
   const past = Array.from({ length: steps + 1 }, (_, i) => ({

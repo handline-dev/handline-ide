@@ -12,8 +12,12 @@ const ROWS: [account: string, plan: string, fee: number, used: number, five: boo
 ];
 const cents = (n: number) => Math.round(n * 100) / 100;
 
-export function budget(): NonNullable<Outlook['budget']> {
-  const accounts = ROWS.map(([account, plan, fee, used, five, extra]) => {
+/** The monthly fee set on an account (setting.set plan_fee), null for its plan's. */
+export type Fees = (account: string) => number | null;
+
+export function budget(fees?: Fees): NonNullable<Outlook['budget']> {
+  const accounts = ROWS.map(([account, plan, listed, used, five, extra]) => {
+    const fee = fees?.(account) ?? listed;
     const week = cents(fee * WEEK);
     const spent = cents((week * used) / 100);
     return {

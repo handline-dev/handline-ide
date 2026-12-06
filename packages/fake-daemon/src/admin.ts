@@ -3,10 +3,10 @@
 import { listed, newestOf } from '#src/deviceload.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
-import type { ConnectionAddresses, Device, Outlook, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
+import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { retroOf } from '#src/retro.ts';
-import { AGENTS, outlookOf, statsOf } from '#src/usage.ts';
+import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
 import { FakePrefs, type PrefsHost } from '#src/prefs.ts';
 import type { FakePairing } from '#src/pairing.ts';
@@ -191,8 +191,6 @@ export class FakeAdmin {
     switch (method) {
       case 'stats.get':
         return statsOf(this.now(), p.window === '7d' ? '7d' : '24h');
-      case 'stats.outlook':
-        return outlookOf(this.now(), String(p.range) as Outlook['range'], p.agent);
       case 'stats.retro':
         return retroOf(Number(p.task));
       case 'connection.addresses':

@@ -49,6 +49,8 @@ function paceOf(used: number, resetIn: number): NonNullable<Account['pace']> {
 
 export class FakeAccounts {
   private rows: Account[] = [];
+  /** The monthly fee set on an account (setting.set plan_fee); none: its plan's. */
+  private fees = new Map<string, number>();
   private host: Host;
   private now: () => Timestamp;
   private on: boolean;
@@ -185,22 +187,29 @@ export class FakeAccounts {
     }
   }
 
+  planFee(name: string): number | null {
+    return this.fees.get(name) ?? null;
+  }
+
   list(): { accounts: Account[] } {
     return { accounts: this.rows.map((r) => this.view(r)) };
   }
 
   set(p: Record<string, unknown>): void {
     const r = this.find(p.account);
-    if (typeof p.label === 'string') r.label = p.label || r.name;
+    if (typeof p.label === 'string') r.label = p.label.trim() || r.name;
     if (typeof p.recover === 'boolean') r.recover = p.recover;
     if (typeof p.paused === 'boolean') r.paused = p.paused;
     if (typeof p.cycle === 'boolean') r.cycle = { ...r.cycle, on: p.cycle };
-    if (p.cycle_end !== undefined)
-      r.cycle = {
-        on: p.cycle_end !== null || r.cycle.on,
-        end: (p.cycle_end as string | null) ?? null,
-        end_is_default: p.cycle_end === null,
-      };
+    // A last day turns the month cycle on, and taking it away turns it off, as a cycle with no last day never ends.
+    if (p.cycle_end !== undefined) {
+      const end = (p.cycle_end as string | null) ?? null;
+      r.cycle = { on: end !== null, end, end_is_default: end === null };
+    }
+    if (p.plan_fee !== undefined) {
+      if (p.plan_fee === null) this.fees.delete(r.name);
+      else this.fees.set(r.name, p.plan_fee as number);
+    }
     this.emit(this.view(r));
   }
 
