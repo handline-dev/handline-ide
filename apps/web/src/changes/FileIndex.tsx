@@ -33,7 +33,7 @@ export function FileIndex({
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Filter files"
-          className="h-7 rounded-md border border-border bg-bg px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="h-7 rounded-md border border-border bg-bg px-2 text-sm text-fg outline-none placeholder:text-muted focus:border-accent"
         />
       </div>
       <div className="flex flex-col gap-0.5 px-1 pb-2">
