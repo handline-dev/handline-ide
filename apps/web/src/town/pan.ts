@@ -125,7 +125,8 @@ export function placementOf({
   if (still) return { at: followOf({ spot: still.focus, size, pane, scale }), eye: room.lean.eye, lean: { skew: 0, shift: 0 } };
   const spot = me && room.toPixel(me[0], 0, me[1]);
   const { o, eye } = followedOf({ x: me?.[0] ?? room.lean.eye, spot, size, pane, scale, lean: room.lean, shape: room.shape });
-  const d = eye - room.lean.eye;
-  const [a, b] = room.lean.side;
-  return { at: o, eye, lean: { skew: d * b, shift: d * a * scale } };
+  return { at: o, eye, lean: leanBy(room.lean.side, eye - room.lean.eye, scale) };
 }
+
+/** How what was placed from a camera `d` metres back leans, drawn `scale` times as big, its rows moving `side` (view.ts) a metre. */
+export const leanBy = ([a, b]: Pair, d: number, scale: number): LeanBy => ({ skew: d * b, shift: d * a * scale });

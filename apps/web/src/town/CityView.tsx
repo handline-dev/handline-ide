@@ -10,7 +10,7 @@ import { SITE, type City } from '#src/town/city.ts';
 import { isPlace, usePlaces } from '#src/town/places.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { CityControls } from '#src/town/CityControls.tsx';
-import { useCity } from '#src/town/cityPicture.ts';
+import { stepOf, useCity } from '#src/town/cityPicture.ts';
 import { CityCanvas } from '#src/town/CityCanvas.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
 import { Lawn } from '#src/town/Lawn.tsx';
@@ -21,6 +21,7 @@ import { Signs, YouTag, type Sign } from '#src/town/Signs.tsx';
 import { CITY_PERSON_PX, HQ_SCREEN, type Door } from '#src/town/street.ts';
 import { WaitsBoard, WaitsPlate } from '#src/town/WaitsBoard.tsx';
 import { NEAR_PX } from '#src/town/view.ts';
+import { leanBy } from '#src/town/pan.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import type { Spot } from '#src/town/walk.ts';
 
@@ -61,7 +62,7 @@ export function CityView({
   const townPlaces = usePlaces();
   const { show } = useTownShown();
   const town = useCity(city, cars, townPlaces.live);
-  // Drawn from where the camera stands now (useCamera), from by the door before it is placed.
+  // Placed from the step of where the camera stands now (useCamera), from by the door before it is placed: in between it leans (Placed).
   const [eye, setEye] = useState<number | null>(null);
   const drawn = town.at(eye ?? town.start);
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
@@ -135,7 +136,7 @@ export function CityView({
     close: NEAR_PX / CITY_PERSON_PX,
   });
   // The camera stands across from what the pane's middle shows, wherever the founder is.
-  const aimed = useSyncExternalStore(camera.subscribe, camera.eye);
+  const aimed = useSyncExternalStore(camera.subscribe, () => stepOf(camera.eye(), town.room.w));
   if (aimed !== null && aimed !== eye) setEye(aimed);
   useWheelZoom(pane, camera);
   useCityKeys({ find: openPalette, toggle: () => can && camera.toggle() });
@@ -179,13 +180,20 @@ export function CityView({
   const places = [...drawn.doors, ...drawn.stops];
   const waitsBox = drawn.boxes.get(HQ_SCREEN);
   const openRequests = () => show('requests', 'Requests');
+  // Where the click is on the pane, then back through the camera's place and the lean to the picture's pixel as placed.
   const walkToFloor = (e: MouseEvent<SVGRectElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    founder.go(walk.toFloor((e.clientX - r.left) / scale, (e.clientY - r.top) / scale));
+    if (!pane) return;
+    const r = pane.getBoundingClientRect();
+    const [ox, oy] = camera.at().split(',').map(Number);
+    const k = camera.scale();
+    const { skew, shift } = leanBy(drawn.view.side, (camera.eye() ?? drawn.eye) - drawn.eye, k);
+    const [x, y] = [e.clientX - r.left + pane.scrollLeft - ox, e.clientY - r.top + pane.scrollTop - oy];
+    founder.go(walk.toFloor((x - skew * y - shift) / k, y / k));
   };
+  const from = { eye: drawn.eye, side: drawn.view.side };
   return (
     <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden">
-      <Placed camera={camera}>
+      <Placed camera={camera} from={from}>
         {/* Under the city's picture: it goes first. */}
         <svg
           width={drawn.w * scale}
@@ -216,13 +224,12 @@ export function CityView({
               }
             : null
         }
-        scale={scale}
         camera={camera}
         pane={[pw, ph]}
         founder={founder}
         ground={walk}
       />
-      <Placed camera={camera}>
+      <Placed camera={camera} from={from}>
         <svg
           width={drawn.w * scale}
           height={drawn.h * scale}

@@ -4,6 +4,9 @@ import { BOARD, cityOf, HALL, HELP, HQ, MAIL, ROAD, SITE, type City } from '#src
 import type { House, Person } from '#src/town/model.ts';
 import { STOPPED_GLOW } from '#src/town/palette.ts';
 import { cityRoom, U } from '#src/town/street.ts';
+import { stepOf } from '#src/town/cityPicture.ts';
+import { leanBy } from '#src/town/pan.ts';
+import { viewOf } from '#src/town/view.ts';
 
 const person = (key: string, activity: Activity): Person => ({ key, name: key, activity, doing: null, queue: 0, cached: false });
 const house = (key: string, acts: Activity[]): House => {
@@ -139,6 +142,39 @@ describe("the town's own places", () => {
       expect(z, key).toBeGreaterThan(hq.front);
       const solid = room.blocks.filter((b) => b.solid && covers(b, x, z));
       expect(solid, key).toHaveLength(0);
+    }
+  });
+});
+
+describe('what is placed over the city between steps', () => {
+  const city = cityOf([house('a', ['working', 'resting', 'working']), house('b', ['asleep', 'asleep'])], 1.6);
+  const built = cityRoom(city, 3);
+  const room = { ...built, eyes: [0, built.w] as [number, number] };
+
+  it('is placed from the step nearest the camera, in the city, none before the camera stands', () => {
+    expect(stepOf(3.24, room.w)).toBe(3);
+    expect(stepOf(3.26, room.w)).toBe(3.5);
+    expect(stepOf(-1, room.w)).toBe(0);
+    expect(stepOf(room.w + 1, room.w)).toBe(room.w);
+    expect(stepOf(null, room.w)).toBeNull();
+  });
+
+  it('leans a point on the ground to within a pixel of where the camera standing on draws it', () => {
+    const scale = 2;
+    for (const eye of [2.3, room.w / 2 + 0.2, room.w - 1.7]) {
+      const from = stepOf(eye, room.w)!;
+      const [placed, now] = [viewOf({ ...room, eye: from }), viewOf({ ...room, eye })];
+      const { skew, shift } = leanBy(placed.side, eye - from, scale);
+      for (const [x, z] of [
+        [from, 0.5],
+        [from - 3, room.d / 2],
+        [from + 4, room.d - 0.5],
+      ]) {
+        const [px, py] = placed.toPixel(x, 0, z).map((n) => n * scale);
+        const [wx, wy] = now.toPixel(x, 0, z).map((n) => n * scale);
+        expect(Math.abs(px + skew * py + shift - wx), `${eye} ${x} ${z}`).toBeLessThan(1);
+        expect(py).toBeCloseTo(wy);
+      }
     }
   });
 });
