@@ -1,5 +1,6 @@
 import { baseName } from '#src/format/path.ts';
 // Settings > Projects: the git folders agents work in, each with its worktree setup, and the ones found on this Mac. A project is listed once an agent works in it, so every way to add one starts an agent.
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useRead, useRepos, useWrite, why } from '@handline/app-data';
 import { Check, FolderGit2, Link, Plus } from 'lucide-react';
@@ -59,12 +60,10 @@ export function ProjectsTab() {
                 Setup…
               </Button>
             </div>
-            {editing === r.path && (
-              <>
-                <ProjectSetup repo={r} close={() => setEditing(null)} />
-                <ProjectWorktrees repo={r} />
-              </>
-            )}
+            <Unfold open={editing === r.path}>
+              <ProjectSetup repo={r} close={() => setEditing(null)} />
+              <ProjectWorktrees repo={r} />
+            </Unfold>
           </div>
         ))}
       </Block>

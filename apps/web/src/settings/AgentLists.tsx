@@ -1,4 +1,5 @@
 // An agent page's read-only lists: its MCP servers, its project rules (each with Show, the text under its row) and its schedules.
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useAgentContext, useRead } from '@handline/app-data';
 import { Clock, FileText, Plug } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -77,7 +78,9 @@ function Shown({
       >
         <span className="text-muted tabular-nums">{what}</span>
       </Row>
-      {open && <pre className="max-h-96 overflow-auto border-b border-border py-2 text-xs whitespace-pre-wrap text-fg">{children}</pre>}
+      <Unfold open={open}>
+        <pre className="max-h-96 overflow-auto border-b border-border py-2 text-xs whitespace-pre-wrap text-fg">{children}</pre>
+      </Unfold>
     </>
   );
 }

@@ -33,3 +33,8 @@ export function GrowList({ children, rowClassName }: { children: ReactNode; rowC
     </AnimatePresence>
   );
 }
+
+/** Content shown while `open`, growing in and shrinking out in place. */
+export function Unfold({ open, children, className }: { open: boolean; children: ReactNode; className?: string }) {
+  return <AnimatePresence initial={false}>{open && <Grow className={className}>{children}</Grow>}</AnimatePresence>;
+}

@@ -1,6 +1,7 @@
 // Settings > Cluster: its name, then every device in one list with its load and version (ClusterList), this Mac first; a row opens its
 // page. Under it, where agents run; at the foot, the battery switch, Auto or Manual for a lent Mac taking the master's build, and the
 // reclaim time.
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useServes, useSettings, useWrite, why } from '@handline/app-data';
 import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
@@ -181,7 +182,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
               Revoke all {old.length}
             </Button>
           </div>
-          {showOld && list(old)}
+          <Unfold open={showOld}>{list(old)}</Unfold>
         </div>
       )}
       <AgentPlacement rows={q.rows} />

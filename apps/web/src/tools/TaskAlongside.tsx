@@ -1,5 +1,6 @@
 // A task a seat of an agent holds or held is that agent's work beside its main task: the task page says why in one line, and folds what
 // the seat did (chat.transcript with task) into one Work row, its current step live under it while the task runs.
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useRead, useNameOf, useWorkTranscript } from '@handline/app-data';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -111,11 +112,9 @@ function Alongside({
             Work · {count(steps.length, 'step')}
             {took && took !== 'now' && ` · ${took}`}
           </button>
-          {unfolded && (
-            <div className="border-l border-border pl-4">
-              <StepRows agent={seat} items={items} />
-            </div>
-          )}
+          <Unfold open={unfolded} className="border-l border-border pl-4">
+            <StepRows agent={seat} items={items} />
+          </Unfold>
           {/* While it runs, what it does now in the agent's own words: one line that never wraps, so the page keeps its place. */}
           {open && !unfolded && step && (
             <p className="flex h-5 min-w-0 items-center gap-2 pl-5">

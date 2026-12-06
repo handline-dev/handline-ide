@@ -1,4 +1,5 @@
 import { Bar } from '#src/ui/Meter.tsx';
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { MachinesOf } from '#src/connection/PlaceWord.tsx';
 import { pct } from '#src/format/count.ts';
@@ -163,8 +164,8 @@ export function ByAgent({ win }: { win: Win }) {
                   <Ranked name={<span className="font-medium">{team}</span>} figures={figures(t)} fill={size(t) / top} />
                 </div>
               </button>
-              {open &&
-                t.agents
+              <Unfold open={open}>
+                {t.agents
                   .sort((x, y) => size(y) - size(x))
                   .map((a) => (
                     <div key={a.name} className="pl-5">
@@ -180,6 +181,7 @@ export function ByAgent({ win }: { win: Win }) {
                       />
                     </div>
                   ))}
+              </Unfold>
             </div>
           );
         })}
