@@ -8,6 +8,7 @@ import { useAllRequests, useTurnByNeed, useTurnCount } from '#src/requests/share
 import { leadOf } from '#src/requests/rows.tsx';
 import { YOUR_TURN } from '#src/requests/words.ts';
 import { useRefs } from '#src/ui/refs.tsx';
+import { DragSpot } from '#src/town/DragSpot.tsx';
 import { widthOf } from '#src/town/Marks.tsx';
 import { cutTo } from '#src/town/marks.ts';
 import { SCREEN_IDLE, SCREEN_PLATE, SIGN_INK } from '#src/town/palette.ts';
@@ -73,6 +74,7 @@ function Frame({ box, u, plate, scale, onOpen, children }: FrameProps) {
       <g className="pointer-events-none" transform={`translate(${box.x} ${box.y})`}>
         {children}
       </g>
+      <DragSpot box={box} opens="requests" title="Requests" />
     </g>
   );
 }

@@ -1,16 +1,17 @@
 // What takes a click or hover in an office's picture, as page elements over it (so a card and the app's menu can hang on them). A click
 // on a person or its desk opens its chat at once, with no walk; on papers, the founder's desk or the board the founder walks there and
-// the nearby window opens on arrival. Cmd-click docks what it opens on the right at once. Clicks between targets fall through to the floor.
+// the nearby window opens on arrival. Cmd-click docks it on the right, a drag opens it where let go; clicks between fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { useAgents, useNav, useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Plus } from 'lucide-react';
-import { useState, type CSSProperties, type MouseEvent } from 'react';
+import { useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { chatOf, withAgent, workspaceOf } from '#src/layout/kinds.tsx';
 import { SetGoingButton, useSetGoing } from '#src/chat/agent/SetGoing.tsx';
+import { dragsOpen } from '#src/ui/dnd.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { floatingSurface } from '#src/ui/Popover.tsx';
 import { afterModals } from '#src/ui/backCloses.ts';
@@ -80,6 +81,11 @@ function PersonTarget({
     setUsed(true);
     onShow(pinChord(e));
   };
+  const { onDragStart } = dragsOpen(chatOf(person.key), person.name);
+  const drag = (e: DragEvent) => {
+    setUsed(true);
+    onDragStart(e);
+  };
   const target = (
     <button
       type="button"
@@ -87,6 +93,8 @@ function PersonTarget({
       style={style}
       className={look(shown)}
       onClick={click}
+      draggable
+      onDragStart={drag}
       onContextMenu={() => setUsed(true)}
       onPointerLeave={endRest}
     />
@@ -229,6 +237,7 @@ export function Targets({
           style={at(mine)}
           className={look(shows(DESK.opens))}
           onClick={sitAtDesk}
+          {...dragsOpen(DESK.opens, DESK.title)}
         />
       )}
       {desks.map((d) => personAt(d, `desk-${d.person.key}`))}
@@ -246,12 +255,20 @@ export function Targets({
             style={at(p)}
             className={look(shows(`tasks|${p.person.key}`))}
             onClick={goToPapers}
+            {...dragsOpen(`tasks|${p.person.key}`, `Tasks · ${p.person.name}`)}
           />
         );
       })}
       {spots.map((s) => personAt(s, `at-${s.person.key}`))}
       {board && workspace && (
-        <button type="button" title={workspace.name} style={at(board)} className={lookOf(workspaceOf(workspace.key))} onClick={goToBoard} />
+        <button
+          type="button"
+          title={workspace.name}
+          style={at(board)}
+          className={lookOf(workspaceOf(workspace.key))}
+          onClick={goToBoard}
+          {...dragsOpen(workspaceOf(workspace.key), workspace.name)}
+        />
       )}
       {hire && workspace && (
         <button type="button" title={`Hire an agent for ${workspace.name}`} style={at(hire)} className={look(false)} onClick={hireAgent} />

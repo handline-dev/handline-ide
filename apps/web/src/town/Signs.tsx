@@ -4,6 +4,7 @@
 import type { MouseEvent } from 'react';
 import { useFounder, type Founder, type Ground } from '#src/town/founder.tsx';
 import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
+import { DragSpot } from '#src/town/DragSpot.tsx';
 import { isPlace } from '#src/town/places.ts';
 import type { Box } from '#src/town/people.ts';
 import { badgeWidth, platesOf, tagFont, type Measure, type Plate, type Post } from '#src/town/signs.ts';
@@ -21,6 +22,8 @@ export type Sign = {
   action?: boolean;
   /** What a click on the sign opens: the team's workspace page. */
   page?: string;
+  /** What the building opens dragged onto a tab bar or a half of the town, when not its page. */
+  drags?: string;
 };
 /** A count beside a sign, as a pill. */
 type Mark = { key: string; text: string; fill: string };
@@ -79,6 +82,7 @@ export function Signs({
     const plate = plates.get(d.key);
     if (!s || !house) return null;
     const page = s.page;
+    const drags = page ?? s.drags;
     return (
       <g
         key={d.key}
@@ -98,7 +102,9 @@ export function Signs({
           strokeWidth={1.5 / Math.min(1, scale)}
           className="group-hover:stroke-accent"
         />
+        {drags && <DragSpot box={house} opens={drags} title={s.name} />}
         {plate && <Board plate={plate} marks={marksOf(s)} action={!!s.action} />}
+        {plate && !page && drags && <DragSpot box={plate} opens={drags} title={s.name} />}
         {plate && page && <PageSpot plate={plate} onOpen={() => onPage(page, s.name)} />}
       </g>
     );
