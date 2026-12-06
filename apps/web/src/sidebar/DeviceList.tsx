@@ -1,6 +1,6 @@
-// The device chip's list: All devices (the hold) on top, then each computer of the cluster with its switch, then Connect a device.
+// The device chip's list: All devices (the hold) on top, then each computer of the cluster with its switch, then Connect a device and the Cluster page.
 import { useServes } from '@handline/app-data';
-import { Layers, MoreHorizontal, Plus } from 'lucide-react';
+import { Layers, MoreHorizontal, Plus, Server } from 'lucide-react';
 import { KIND_ICON, OnSwitch, refused } from '#src/settings/DeviceControls.tsx';
 import { useDevices, useHold, useStartsHeld, type CpuLimit, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Menu, MenuItem, MenuLabel } from '#src/ui/Menu.tsx';
@@ -22,6 +22,10 @@ export function DeviceList({ close }: { close: () => void }) {
   const connect = () => {
     close();
     void openPairSheet();
+  };
+  const openCluster = () => {
+    close();
+    openSettings({ section: 'devices' });
   };
   const flipAll = (on: boolean) =>
     on
@@ -47,6 +51,14 @@ export function DeviceList({ close }: { close: () => void }) {
       <button type="button" onClick={connect} className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-fg hover:bg-hover/30">
         <Plus size={14} className="shrink-0 text-muted" />
         Connect a device
+      </button>
+      <button
+        type="button"
+        onClick={openCluster}
+        className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-fg hover:bg-hover/30"
+      >
+        <Server size={14} className="shrink-0 text-muted" />
+        Cluster
       </button>
     </div>
   );
