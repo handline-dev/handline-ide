@@ -42,4 +42,15 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
     d.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
     holdPlaced(d);
   },
+  /** Three computers for the device list: this Mac On, an Air On, a Pro Off with no Claude login (HANDLINE_FAKE_SEEDS=cluster3). */
+  cluster3: (d) => {
+    d.admin.lend({ id: 'd-air', name: 'MacBook Air', kind: 'mac', on: true });
+    d.admin.lend({
+      id: 'd-pro',
+      name: 'MacBook Pro',
+      kind: 'mac',
+      on: false,
+      lent: { blockers: [{ kind: 'login', text: 'No Claude login' }] },
+    });
+  },
 };

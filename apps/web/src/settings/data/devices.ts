@@ -1,6 +1,5 @@
 // Settings > Devices: one list of every device, the master's own Mac first. A Mac's or a server's row joins its paired device (devices.list)
-// with its node (node.status: Run or Pause, online, what it lacks; no node is Off) and the agents that stay on it (agents.list node).
-// The master's own Mac has no paired device: its Pause is the daemon's pause, and it is never Off.
+// with its node (node.status: On or Off, online, what stops it) and the agents that stay on it (agents.list node).
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { read, write } from '#src/persist/kv.ts';
 import { createStore } from '#src/persist/store.ts';
@@ -18,24 +17,25 @@ export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.n
 /** Opens the master's own Mac in Devices, whatever its node id. */
 export const MASTER = 'master';
 
-export type Mode = 'run' | 'pause' | 'off';
-export const MODES: readonly Mode[] = ['run', 'pause', 'off'];
-/** One word per row: offline beats off beats paused beats running. A runner set to Run that the master has not heard yet is starting. */
-export type State = 'running' | 'paused' | 'off' | 'offline' | 'starting' | 'connected' | 'seen';
+/** One word per row: offline beats off beats on. A runner switched On that the master has not heard yet is starting. */
+export type State = 'on' | 'off' | 'offline' | 'starting' | 'connected' | 'seen';
 
 export type DeviceRow = {
   /** The paired device's id; the node id for the master's own Mac. */
   id: string;
   name: string;
   kind: NonNullable<Device['kind']> | null;
-  /** A Mac or a server: it can run agents, so it has Run · Pause · Off. */
+  /** A Mac or a server: it can run agents, so it has an On/Off switch. */
   runner: boolean;
   master: boolean;
   /** The device this app runs on. */
   here: boolean;
-  /** Its person is the caller: only they set its Run · Pause · Off. */
+  /** Its person is the caller: only they switch it. */
   mine: boolean;
-  mode: Mode | null;
+  /** Its switch; null for a device that runs nothing. */
+  on: boolean | null;
+  /** What stops it taking work (node.status blockers). */
+  blockers: Node['blockers'];
   state: State;
   /** When it was last heard: offline since, or last seen. */
   since: string | null;
@@ -83,9 +83,9 @@ export const canUpdate = (r: DeviceRow): boolean => r.mine && ((r.behind && !r.u
 
 const RUNNER_KINDS: ReadonlySet<string> = new Set(['mac', 'server']);
 
-function stateOf(mode: Mode, { online, heard }: { online: boolean; heard: boolean }): State {
-  if (!online) return mode !== 'off' && !heard ? 'starting' : 'offline';
-  return mode === 'off' ? 'off' : mode === 'pause' ? 'paused' : 'running';
+function stateOf(on: boolean, { online, heard }: { online: boolean; heard: boolean }): State {
+  if (!online) return on && !heard ? 'starting' : 'offline';
+  return on ? 'on' : 'off';
 }
 
 /** The rows, the master's own Mac first, then the device this app runs on, then connected, then the most recently seen. */
@@ -98,23 +98,24 @@ export function deviceRows({
   devices: Device[];
   nodes: Node[];
   agents: { key: string; node?: string | null }[];
-  opts: { me: string | null; here: string | null; paused: boolean; buildAuto?: boolean; now?: number };
+  opts: { me: string | null; here: string | null; buildAuto?: boolean; now?: number };
 }): DeviceRow[] {
   const on = (node: string) => agents.filter((a) => a.node === node).map((a) => a.key);
   const self = nodes.find((n) => n.self);
   const rows: DeviceRow[] = [];
   if (self) {
-    const mode: Mode = opts.paused ? 'pause' : 'run';
+    const master = devices.find((d) => d.master);
     rows.push({
-      id: self.id,
+      id: master?.id ?? self.id,
       name: self.name,
       kind: 'mac',
       runner: true,
       master: true,
       here: !devices.some((d) => d.id === opts.here),
       mine: self.person === opts.me,
-      mode,
-      state: stateOf(mode, { online: true, heard: true }),
+      on: self.on,
+      blockers: self.blockers,
+      state: stateOf(self.on, { online: true, heard: true }),
       since: self.last_seen,
       agents: on(self.id),
       lacks: [],
@@ -123,7 +124,7 @@ export function deviceRows({
       behind: false,
       updating: false,
       appReady: '',
-      load: loadOf(devices.find((d) => d.master)),
+      load: loadOf(master),
     });
   }
   // The master's own device is the node row above, and no row before node.status has it.
@@ -139,8 +140,7 @@ export function deviceRows({
     const runner = RUNNER_KINDS.has(d.kind ?? '');
     const node = runner ? (nodes.find((n) => !n.self && n.device === d.id) ?? null) : null;
     // node.status lists every machine, On or Off; its feed is live, devices.list's is not (useOwnMac).
-    const switched: Mode = node?.on ? 'run' : 'off';
-    const mode: Mode | null = runner ? switched : null;
+    const switched = runner ? !!node?.on : null;
     const online = node ? node.online : d.connected;
     const behind = !!node?.online && !!node.version && !!self?.version && node.version !== self.version;
     rows.push({
@@ -151,8 +151,10 @@ export function deviceRows({
       master: false,
       here: d.id === opts.here,
       mine: !!d.person && d.person === opts.me,
-      mode,
-      state: mode ? stateOf(mode, { online, heard: !!node?.last_seen || d.connected }) : d.connected ? 'connected' : 'seen',
+      on: switched,
+      blockers: node?.blockers ?? [],
+      state:
+        switched !== null ? stateOf(switched, { online, heard: !!node?.last_seen || d.connected }) : d.connected ? 'connected' : 'seen',
       since: node?.last_seen ?? d.last_seen,
       agents: node ? on(node.id) : [],
       lacks: node?.lacks ?? [],
@@ -167,30 +169,16 @@ export function deviceRows({
   return rows;
 }
 
-/** The master's own Mac is paused and resumed by the daemon's pause. */
-function useMasterPause() {
-  const pause = useWrite('daemon.pause');
-  const resume = useWrite('daemon.resume');
-  return (on: boolean) => (on ? pause : resume).mutateAsync({});
+/** daemon.status: why no new work starts anywhere (the hold, or no machine On), null when it can. */
+export function useStartsHeld() {
+  return useRead('daemon.status', {}).data?.starts_held ?? null;
 }
 
-/** The Mac this app's daemon runs on, for the status bar: node.status and the pause only, not devices.list, whose live topic the daemon
- * serves only on a stream of its own. */
-export function useOwnMac() {
-  const nodes = useRead('node.status', {});
-  const status = useRead('daemon.status', {});
-  const me = useHello()?.caller.key ?? null;
-  const pauseMaster = useMasterPause();
-  const { pending, run } = useKeyed();
-  const row = deviceRows({
-    devices: [],
-    nodes: nodes.data?.nodes ?? [],
-    agents: [],
-    opts: { me, here: null, paused: !!status.data?.paused },
-  }).find((r) => r.master);
-  const setMode = (mode: Mode) =>
-    mode === 'off' ? Promise.reject(new Error('The master always runs.')) : run('mode', () => pauseMaster(mode === 'pause')).then(() => {});
-  return { row: status.isPending ? undefined : row, setMode, pending };
+/** The hold on all devices: Off is daemon.pause, On daemon.resume (which also switches one machine On when none is). */
+export function useHold() {
+  const pause = useWrite('daemon.pause');
+  const resume = useWrite('daemon.resume');
+  return (hold: boolean) => (hold ? pause : resume).mutateAsync({});
 }
 
 export function useDevices() {
@@ -205,7 +193,6 @@ export function useDevices() {
   const update = useWrite('device.update');
   const makeMaster = useWrite('device.make_master');
   const cluster = useCluster();
-  const pauseMaster = useMasterPause();
   const settings = useRead('settings.get', {});
   const setSettings = useSetOne();
   const { pending, run } = useKeyed();
@@ -214,22 +201,10 @@ export function useDevices() {
     devices: list.data?.devices ?? [],
     nodes: nodes.data?.nodes ?? [],
     agents: agents.data?.agents ?? [],
-    opts: {
-      me,
-      here,
-      paused: !!status.data?.paused,
-      buildAuto: values?.node_build_auto,
-    },
+    opts: { me, here, buildAuto: values?.node_build_auto },
   });
-  /** The master's own Mac pauses and resumes the daemon; any other runner is device.set. */
-  const setMode = (row: DeviceRow, mode: Mode) =>
-    run(`mode:${row.id}`, () =>
-      row.master && mode === 'off'
-        ? Promise.reject(new Error('The master always runs.'))
-        : row.master
-          ? pauseMaster(mode === 'pause')
-          : set.mutateAsync({ device: row.id, on: mode === 'run' }),
-    ).then(() => {});
+  const setOn = (row: DeviceRow, { on }: { on: boolean }) =>
+    run(`on:${row.id}`, () => set.mutateAsync({ device: row.id, on })).then(() => {});
   return {
     loading: list.isPending || nodes.isPending || status.isPending,
     error: list.isError,
@@ -237,7 +212,9 @@ export function useDevices() {
     /** The cluster's newest version when newer than the master's build, else ''. */
     newest: nodes.data?.newest ?? '',
     pushPlatforms: list.data?.push_platforms ?? [],
-    setMode,
+    setOn,
+    /** How many machines are On: switching off the last one asks as All devices does. */
+    onCount: rows.filter((r) => r.on).length,
     revoke: (id: string) => run(`revoke:${id}`, () => revoke.mutateAsync({ device: id })).then(() => {}),
     /** The master's cap on its agents' memory, in GB, 0 off; a lent machine without its own cap is held to it too. */
     memoryMax: values?.agents_memory_max_gb ?? 0,

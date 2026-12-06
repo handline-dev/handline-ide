@@ -49,6 +49,8 @@ export interface ModuleHost {
   emit(topic: Topic, type: string, f?: { agent?: string; data?: Record<string, unknown> }): void;
   session(agent: unknown): Session;
   actor(c: Conn): Actor;
+  /** daemon.status as `c` reads it. */
+  status(c: Conn): Record<string, unknown>;
 }
 
 type Ok = (said: string, extra?: object) => object;
@@ -71,7 +73,7 @@ const AREAS: Area[] = [
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };
     return /^accounts?\./.test(method) ? { value: d.accounts.call(method, p, ok) } : null;
   },
-  ({ d, method, p, ok }) => {
+  ({ d, c, method, p, ok }) => {
     if (!d.admin.owns(method)) return null;
     const value = d.admin.call(method, p, ok);
     if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
@@ -83,6 +85,8 @@ const AREAS: Area[] = [
       p.changes !== null &&
       ['node_build_auto', 'agent_placement', 'cluster_name'].some((k) => k in (p.changes as object));
     if (method === 'device.set' || method === 'device.update' || (method === 'settings.set' && nodeKey)) d.emit('nodes', 'nodes.changed');
+    // starts_held follows the hold and the switches.
+    if (['daemon.pause', 'daemon.resume', 'device.set'].includes(method)) d.emit('status', 'status.changed', { data: d.status(c) });
     if (method === 'daemon.resume' || method === 'task.send_now') release(d, method === 'task.send_now' ? Number(p.task) : null);
     return { value };
   },

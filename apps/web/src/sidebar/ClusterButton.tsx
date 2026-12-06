@@ -1,42 +1,38 @@
-// The status bar's bottom-left: this device and how many clusters it joined. A click opens the Cluster page; with joined clusters a popover
-// lists them first, each opening its own Cluster page, with Leave.
-import { Laptop, MoreHorizontal, Network, TriangleAlert } from 'lucide-react';
-import { useState, type ReactNode, type RefObject } from 'react';
+// The status bar's bottom-left: this device and its state; a click opens the device list, with the clusters this Mac joined below it.
+import { Laptop, Layers, MoreHorizontal, Network, TriangleAlert } from 'lucide-react';
+import { useState, type RefObject } from 'react';
 import { InCluster, useClusterName, useJoined, useOnline, type Joined } from '#src/connection/clusters.tsx';
+import { useDevices, useStartsHeld } from '#src/settings/data/devices.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { shell } from '#src/shell.ts';
+import { DeviceList } from '#src/sidebar/DeviceList.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
 
-/** `host` is this device's name; `lead` what goes before it (the status dot). */
+/** `host` is this device's name; `dot` the status dot's colour while work can start here. */
 export function ClusterButton({
   host,
-  lead,
+  dot,
   bar,
   title,
 }: {
   host: string;
-  lead: ReactNode;
+  dot: string;
   bar: RefObject<HTMLDivElement | null>;
   title?: string;
 }) {
   const joined = useJoined();
+  const held = useStartsHeld();
+  const here = useDevices().rows.find((r) => r.here);
   const [open, setOpen] = useState(false);
-  const openCluster = (cluster = '') => {
-    setOpen(false);
-    openSettings({ section: 'devices', cluster });
-  };
+  const name = here?.name ?? host;
+  const off = !!held || here?.on === false;
   const chip = (
-    <button
-      type="button"
-      title={title}
-      className="flex min-w-0 items-center gap-2 text-left hover:text-fg"
-      onClick={joined.length ? undefined : () => openCluster()}
-    >
-      {lead}
-      <Laptop size={14} className="shrink-0" />
-      <span className="truncate">{host}</span>
+    <button type="button" title={title} className="flex min-w-0 items-center gap-2 text-left hover:text-fg">
+      <span aria-label={off ? 'off' : undefined} className={`size-2 shrink-0 rounded-full ${off ? 'bg-warning' : dot}`} />
+      {held ? <Layers size={14} className="shrink-0" /> : <Laptop size={14} className="shrink-0" />}
+      <span className="truncate">{held ? 'All devices off' : here?.on === false ? `${name} · Off` : name}</span>
       {joined.length > 0 && (
         <span className="flex shrink-0 items-center gap-1" aria-label={`${joined.length} joined`}>
           <Network size={12} />
@@ -45,36 +41,25 @@ export function ClusterButton({
       )}
     </button>
   );
-  if (joined.length === 0) return chip;
   return (
     <Popover side="top" align="start" corner={bar} open={open} onOpenChange={setOpen} trigger={chip}>
-      <div className="flex w-72 flex-col gap-0.5">
-        <button
-          type="button"
-          onClick={() => openCluster()}
-          className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-hover/30"
-        >
-          <OwnName />
-        </button>
-        {joined.map((j) => (
-          <InCluster key={j.id} id={j.id}>
-            <JoinedRow cluster={j} open={() => openCluster(j.id)} />
-          </InCluster>
-        ))}
-      </div>
+      <DeviceList close={() => setOpen(false)} />
+      {joined.length > 0 && (
+        <div className="mt-1 flex flex-col gap-0.5 border-t border-border pt-1">
+          {joined.map((j) => (
+            <InCluster key={j.id} id={j.id}>
+              <JoinedRow
+                cluster={j}
+                open={() => {
+                  setOpen(false);
+                  openSettings({ section: 'devices', cluster: j.id });
+                }}
+              />
+            </InCluster>
+          ))}
+        </div>
+      )}
     </Popover>
-  );
-}
-
-function OwnName() {
-  const said = useClusterName();
-  const Icon = (said?.machines ?? 1) > 1 ? Network : Laptop;
-  return (
-    <>
-      <Icon size={14} className="shrink-0 text-muted" />
-      <span className="truncate text-fg">{said?.name ?? 'This Mac'}</span>
-      {said && <span className="shrink-0 rounded border border-border px-1 text-xs text-muted">This Mac</span>}
-    </>
   );
 }
 
