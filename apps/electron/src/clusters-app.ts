@@ -105,7 +105,6 @@ export function serveClusters(o: {
             o.send(fakes);
             return c;
           },
-          lend: async () => undefined,
           leave: async (id) => {
             fakes = fakes.filter((c) => c.id !== id);
             o.send(fakes);
@@ -115,7 +114,6 @@ export function serveClusters(o: {
       : {
           list: () => clusters.list(),
           join: (i) => clusters.join(i),
-          lend: (id) => clusters.lend(id),
           leave: (id) => clusters.leave(id),
           promote: (id) => clusters.promote(id),
         },
