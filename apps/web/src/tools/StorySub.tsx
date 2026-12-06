@@ -138,7 +138,7 @@ export function DraftButtons({ t, children }: { t: TaskDetail; children?: ReactN
   const askCoreLogic = () =>
     void note({
       title: 'Ask for core logic',
-      hint: 'Which part, if any (optional)',
+      hint: 'Which part, if any',
       go: 'Ask',
       icon: <SendHorizontal />,
       required: false,

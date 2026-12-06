@@ -56,7 +56,7 @@ export function Verdict({ t, bare }: { t: TaskDetail; /** No "Finish this task?"
   const redo = () =>
     void note({
       title: redoLabel(n),
-      hint: 'Anything to add (optional)',
+      hint: 'Anything to add',
       go: 'Send back',
       icon: <Undo2 />,
       required: false,
