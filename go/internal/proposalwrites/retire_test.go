@@ -1,6 +1,7 @@
 package proposalwrites
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -533,5 +534,26 @@ func TestRetiringAnAgentIsRefusedWhileASeatIsAtWorkAndTakesItsIdleSeats(t *testi
 	r.db.QueryRow("SELECT COUNT(*) FROM agents WHERE hired_from = ?", kid).Scan(&rows)
 	if want := slices.Sorted(slices.Values(append([]string{kid}, seats...))); rows != 0 || !slices.Equal(told(), want) {
 		t.Fatalf("its idle seats go with it: %d left, gone %v, want %v", rows, told(), want)
+	}
+}
+
+// Withdrawing a held retire ends the waiting call at once, refused, and nothing is deleted then or later.
+func TestWithdrawingAHeldRetireEndsItsCallAndDeletesNothing(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	m := r.retireHeld(`{"agent":"bob","request_id":"h5"}`, func(func(bool)) {
+		pid := r.e.listing()[0].id()
+		n, _ := hexNum(pid)
+		if w := r.call("proposal.withdraw", fmt.Sprintf(`{"proposal":%d,"request_id":"w5"}`, n)); w["error"] != nil {
+			t.Errorf("a held change can be withdrawn: %v", w)
+		}
+	})
+	if msg := refusal(t, m); !strings.Contains(msg, "withdrawn, so nothing was changed") {
+		t.Fatalf("refused as withdrawn: %v", m)
+	}
+	pid := r.e.listing()[0].id()
+	r.sweepNoneRunning()
+	if !strings.Contains(r.rosterText(), "  bob: {}") || r.state(pid) != "withdrawn" {
+		t.Fatalf("a later sweep retired bob: %s\n%s", r.state(pid), r.rosterText())
 	}
 }
