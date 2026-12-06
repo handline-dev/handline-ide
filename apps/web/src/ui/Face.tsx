@@ -6,6 +6,7 @@ import { activityOf, type Activity } from '#src/layout/agentList.ts';
 import { chatOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { goAgent } from '#src/layout/openTab.tsx';
+import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { Face as Figure, figureRows } from '#src/town/mode.tsx';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
@@ -41,7 +42,9 @@ function useActivity(key: string): Activity | null {
 function AgentLink({ who: key, mine, className, children }: { who: string; mine: boolean; className: string; children: ReactNode }) {
   const who = useOwnerOf()(key);
   const agent = useAgents().data?.agents.some((a) => a.key === who) ?? false;
-  const open = useOpenable(agent && !mine ? chatOf(who) : null, { here: () => goAgent(who) });
+  // Gone to in the cluster the face is drawn in: a joined one's agent key carries it.
+  const cluster = useCluster();
+  const open = useOpenable(agent && !mine ? chatOf(who) : null, { here: () => goAgent(spaceOf(cluster, who)) });
   if (mine || !agent) return <span className={className}>{children}</span>;
   const openFace = (e: MouseEvent) => {
     e.stopPropagation();

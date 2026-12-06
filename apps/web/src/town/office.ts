@@ -164,21 +164,23 @@ function drawnOf(plan: Plan, shot: Shot): Drawn {
 }
 
 /** The office for what `house` shows, laid out again only when that changes, not on each poll; null until its first drawing arrives.
- *  `dark`: the keys, comma-joined, whose screens stay dark till they sit. */
+ *  `dark`: the keys, comma-joined, whose screens stay dark till they sit; `where`: the room's key where the founder's place is kept. */
 export function useOffice({
   house,
   dark = '',
   density = 'roomy',
   layout = 0,
+  where = house.key,
 }: {
   house: House;
   dark?: string;
   density?: Density;
   layout?: number;
+  where?: string;
 }): { office: Office; drawn: Drawn | null } {
   const [office] = useState(() => {
     // The founder back where it stood before, the camera across from it.
-    const at = keptAt(house.key);
+    const at = keptAt(where);
     return officeStore(workerPort(), { stop: at && Math.round(at[0] / STOP) });
   });
   useEffect(() => office.open(), [office]);

@@ -11,6 +11,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { WORDS, type House, type Person } from '#src/town/model.ts';
 import { teamLine } from '#src/town/rollcall.ts';
 import { useTownShown } from '#src/town/Windows.tsx';
+import { InHouse } from '#src/town/joined.tsx';
 
 const picture = createStore(false);
 /** Whether a phone's width shows the picture rather than the list. */
@@ -40,7 +41,9 @@ export function TownList({ houses }: { houses: readonly House[] }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">
       {houses.map((h) => (
-        <Team key={h.key} house={h} open={open.has(h.key)} onFlip={() => flip(h.key)} />
+        <InHouse key={h.key} house={h}>
+          {(own) => <Team house={own} open={open.has(h.key)} onFlip={() => flip(h.key)} />}
+        </InHouse>
       ))}
     </div>
   );

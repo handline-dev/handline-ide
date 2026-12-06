@@ -3,6 +3,8 @@
 // in the nearby window; the empty desk hires. Targets.tsx lays the clickables over the picture; Escape never leaves.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import { workspaceOf } from '#src/layout/kinds.tsx';
+import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
+import { HereWord } from '#src/connection/ClusterWord.tsx';
 import type { House } from '#src/town/model.ts';
 import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
@@ -69,13 +71,16 @@ export function Inside(props: Props) {
   const crowd = useCrowd();
   // One size whatever the room or the pane: a room smaller than the pane sits in its middle, a bigger one follows the founder. One walking
   // to its desk sits before its screen lights.
-  const [chosen, setDensity] = useDensity(house.key);
+  // What is kept of a room is kept by its cluster too: two clusters may each have a team of one key.
+  const cluster = useCluster();
+  const room = spaceOf(cluster, house.key);
+  const [chosen, setDensity] = useDensity(room);
   const density = demo ? (shown ?? 'wide') : chosen;
-  const [layout, reroll] = useLayout(house.key, density === 'roomy' && hasMeeting(house.people.length));
+  const [layout, reroll] = useLayout(room, density === 'roomy' && hasMeeting(house.people.length));
   // Where each sits holds steady through a moment's state, so nobody gets up and sits back down for it.
   const steady = useSteady(house);
   const desks = useToDesks(crowd);
-  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout });
+  const { office, drawn } = useOffice({ house: steady, dark: desks, density, layout, where: room });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <InBar side="left">
@@ -96,6 +101,7 @@ export function Inside(props: Props) {
             onReroll={reroll}
           />
         )}
+        <HereWord />
       </InBar>
       {/* Until the worker hands over the first drawing, the pane stays empty. */}
       {drawn ? <InRoom {...props} crowd={crowd} office={office} drawn={drawn} /> : <div className="relative flex min-h-0 flex-1" />}
@@ -126,7 +132,9 @@ function InRoom({
   const [swing, setSwing] = useState<{ way: Way; from?: FloorSpot; out?: boolean; crowd?: boolean } | null>(
     cameIn ? { way: 'shut' } : null,
   );
-  const founder = useWalker(drawn.ground, house.key, (at, dir, me) => {
+  const cluster = useCluster();
+  const kept = spaceOf(cluster, house.key);
+  const founder = useWalker(drawn.ground, kept, (at, dir, me) => {
     // A key pushing into the founder's own chair sits it down there, in from the square it stands on.
     const { mine } = drawn.cast;
     const tile = drawn.ground.tile;

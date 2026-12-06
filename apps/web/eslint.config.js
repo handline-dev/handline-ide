@@ -57,6 +57,7 @@ const town = unit(import.meta.dirname, {
     'onboarding/SetupCard.tsx',
     'onboarding/firstTask.ts',
     'connection/clusters.tsx',
+    'connection/ClusterWord.tsx',
     'sidebar/Row.tsx',
     // a new agent's chat ready to type in, and the parts of the sidebar's agent card a person's card shows
     'chat/focusAsked.ts',

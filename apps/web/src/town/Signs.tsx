@@ -21,6 +21,10 @@ export type Sign = {
   action?: boolean;
   /** What a click on the sign opens: the team's workspace page. */
   page?: string;
+  /** Another cluster's, while the town shows several: its name, as the sidebar marks its rows. */
+  place?: string;
+  /** Faded, building and sign: its cluster does not answer. */
+  dim?: boolean;
 };
 /** A count beside a sign, as a pill. */
 type Mark = { key: string; text: string; fill: string };
@@ -93,12 +97,18 @@ export function Signs({
           width={house.w + 2}
           height={house.h + 2}
           rx={2}
-          fill="transparent"
+          fill={s.dim ? 'var(--bg)' : 'transparent'}
+          fillOpacity={0.6}
           stroke="transparent"
           strokeWidth={1.5 / Math.min(1, scale)}
           className="group-hover:stroke-accent"
         />
-        {plate && <Board plate={plate} marks={marksOf(s)} action={!!s.action} />}
+        {plate && (
+          <g opacity={s.dim ? 0.4 : undefined}>
+            <Board plate={plate} marks={marksOf(s)} action={!!s.action} />
+            {s.place && <Place plate={plate} text={s.place} />}
+          </g>
+        )}
         {plate && page && <PageSpot plate={plate} onOpen={() => onPage(page, s.name)} />}
       </g>
     );
@@ -172,6 +182,19 @@ function Board({ plate, marks, action }: { plate: Plate; marks: Mark[]; action: 
         </g>
       </g>
     </>
+  );
+}
+
+/** Whose a building is, as a tag over the middle of its sign and over its counts when they sit there. */
+function Place({ plate, text }: { plate: Plate; text: string }) {
+  // Its letters a little smaller than the name's.
+  const k = (plate.font * 0.8) / 10;
+  const top = Math.min(plate.y, plate.marks.y - 8 * plate.marks.scale);
+  const [x, y] = [plate.x + plate.w / 2 - (badgeWidth(text) * k) / 2, top - 9 * k];
+  return (
+    <g className="pointer-events-none" transform={`translate(${x} ${y}) scale(${k})`}>
+      <Badge left={0} mark={{ key: 'place', text, fill: SIGN_PLATE }} />
+    </g>
   );
 }
 

@@ -9,7 +9,7 @@ Town is a unit of its own inside the web app, so it can grow without touching th
   - the shared layers, whole: `ui/`, `layout/`, `persist/`, `format/`;
   - the work screens' tab bars it floats (`Workspace.tsx`) and the panels and actions it embeds, file by file: new workspace and its
     taken names, new agent, the agent menu, an agent's start button, the requests rows and data, the palette, opening settings, the setup card,
-    clusters, the sidebar's row, a new chat's focus ask and the parts of the sidebar's agent card (tasks beside, device, jobs).
+    clusters and a cluster's word, the sidebar's row, a new chat's focus ask and the parts of the sidebar's agent card (tasks beside, device, jobs).
 
   A new need is a new line in that list, so the review sees it. Packages (`@handline/*`) are open to Town as to any app file.
 

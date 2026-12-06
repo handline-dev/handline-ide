@@ -4,6 +4,7 @@
 import { AnimatePresence } from 'framer-motion';
 import { createContext, useContext, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
 import { type IconFor } from '#src/Workspace.tsx';
+import { opensIn, splitSpace } from '#src/connection/clusters.tsx';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { useOpensOver } from '#src/layout/openTab.tsx';
 import { PANE_PLACE } from '#src/layout/paneGrip.tsx';
@@ -67,6 +68,24 @@ const TownShown = createContext<Shown>({
 });
 /** Opens a tab in the town's windows (a person clicked, the founder's desk), says what a tab bar shows now and whether it is a phone's. */
 export const useTownShown = () => useContext(TownShown);
+
+/** The town's windows as seen from a joined cluster's office: what it opens carries `@<cluster>/`, and the nearby tab reads bare while
+ *  it is this cluster's. */
+export function ShownIn({ cluster, children }: { cluster: string; children: ReactNode }) {
+  const up = useTownShown();
+  const at = (opens: string) => opensIn(cluster, opens);
+  const near = up.nearShows && splitSpace(up.nearShows);
+  const shown: Shown = {
+    ...up,
+    show: (opens, title) => up.show(at(opens), title),
+    pin: (opens, title) => up.pin(at(opens), title),
+    shows: (opens) => up.shows(at(opens)),
+    keeps: (opens) => up.keeps(at(opens)),
+    near: (opens, title) => up.near(opens && at(opens), title),
+    nearShows: near && near.cluster === cluster ? near.agent : null,
+  };
+  return <TownShown.Provider value={shown}>{children}</TownShown.Provider>;
+}
 
 type SetWindows = (next: Windows | ((v: Windows) => Windows)) => void;
 

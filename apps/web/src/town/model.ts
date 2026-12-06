@@ -47,6 +47,8 @@ export type House = {
   working: number;
   decisions: Decision[];
   hq?: boolean;
+  /** A joined cluster's id ('' or none for this board's): its own keys and its people's carry `@<cluster>/` (joined.tsx). */
+  cluster?: string;
 };
 /** `loose`: the agents of no workspace, who stand at the HQ. */
 export type Town = { houses: House[]; decisions: Decision[]; loose: Person[] };
