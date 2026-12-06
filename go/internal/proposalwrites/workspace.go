@@ -80,8 +80,8 @@ func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
 		*f.v = s
 	}
 	icon, setIcon := params["icon"].(string)
-	if params["icon"] != nil && (!setIcon || icon != "" && !team.WorkspaceIcon.MatchString(icon)) {
-		return nil, rpc.BadRequestError("icon is lowercase letters, digits and -, up to 32, or \"\"", "icon", rpc.InvalidParams)
+	if params["icon"] != nil && (!setIcon || !team.ValidWorkspaceIcon(icon)) {
+		return nil, rpc.BadRequestError(fmt.Sprintf("icon is a name of lowercase letters, digits and -, up to 32, a png, jpeg or webp data URL up to %d bytes, or \"\"", team.WorkspaceImageMax), "icon", rpc.InvalidParams)
 	}
 	tint, setTint := -1, params["tint"] != nil
 	if setTint {
@@ -146,7 +146,7 @@ func (e *Env) workspaceSet(c *rpc.Conn, params map[string]any) (any, error) {
 				if changed, err := r.SetWorkspaceIcon(w.key, icon); err != nil {
 					return err
 				} else if changed {
-					said = append(said, "it is drawn with "+cmp.Or(icon, "its letter"))
+					said = append(said, "it is drawn with "+iconWords(icon))
 				}
 			}
 			if setTint {
@@ -296,4 +296,12 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	return deleted(ok, said)
+}
+
+// iconWords names icon for a reply: an uploaded image is not repeated back.
+func iconWords(icon string) string {
+	if team.WorkspaceImage.MatchString(icon) {
+		return "an uploaded image"
+	}
+	return cmp.Or(icon, "its letter")
 }
