@@ -2,7 +2,7 @@
 // on what, and what the sidebar's agent card adds (tasks beside its own, device, jobs), with its branch's changes to open in a window.
 import { useAgentStrip, useRead } from '@handline/app-data';
 import type { AgentView, Worktree } from '@handline/client';
-import { ChevronRight, GitBranch } from 'lucide-react';
+import { ChevronRight, Cpu, GitBranch } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { JobList } from '#src/chat/agent/BackgroundItem.tsx';
 import { withAgent } from '#src/layout/kinds.tsx';
@@ -53,7 +53,7 @@ function ChangesLine({ person, row }: { person: Person; row: Worktree }) {
   );
 }
 
-/** `row`: its figure on the people sheet, for its face; `action`: what gets it going when it is stopped, on hold or asleep; `agent`: its
+/** `row`: its figure on the people sheet, for its face; `action`: what gets it going when it is stopped or on hold; `agent`: its
  *  row in agents.list, for its seats, device and jobs; `changed`: its worktree while it has changes. */
 export function PersonCard({
   person: p,
@@ -78,16 +78,31 @@ export function PersonCard({
   const jobs = agent?.background ?? [];
   // With tasks beside its own, their list names its own too, in place of the line of what it does.
   const beside = !!merged?.beside?.length;
+  const meta = changed || device || kind;
   return (
     <div className="flex w-72 flex-col gap-2 p-2 text-sm">
       <div className="flex items-center gap-2.5">
         {row !== undefined && <Face row={row} size={40} whole />}
         <div className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{p.name}</span>
-          {p.team && <span className="truncate text-xs text-muted">{p.team}</span>}
+          <span className="flex min-w-0 items-baseline gap-1.5">
+            <span className="truncate font-medium">{p.name}</span>
+            {p.team && <span className="truncate text-xs text-muted">{p.team}</span>}
+          </span>
+          {p.role && <span className="line-clamp-2 text-xs text-muted">{p.role}</span>}
         </div>
       </div>
-      {p.role && <p className="line-clamp-2 text-xs text-muted">{p.role}</p>}
+      {beside && merged ? (
+        <div className="-mx-1 [&>div]:w-auto">
+          <BesideList agent={merged} />
+        </div>
+      ) : (
+        doing && (
+          <p className="line-clamp-2">
+            <Linked text={doing} />
+          </p>
+        )
+      )}
+      <Progress person={p} />
       <div className="flex items-start gap-1.5">
         <span className="flex h-5 shrink-0 items-center">
           <ActivityIcon act={p.activity} />
@@ -103,26 +118,23 @@ export function PersonCard({
         </span>
       </div>
       {action && <div className="flex">{action}</div>}
-      {beside && merged ? (
-        <div className="-mx-1 [&>div]:w-auto">
-          <BesideList agent={merged} />
-        </div>
-      ) : (
-        doing && (
-          <p className="line-clamp-2">
-            <Linked text={doing} />
-          </p>
-        )
-      )}
-      <Progress person={p} />
       {jobs.length > 0 && (
         <div className="-mx-2">
           <JobList jobs={jobs} />
         </div>
       )}
-      {changed && <ChangesLine person={p} row={changed} />}
-      {device && <DeviceLine device={device} />}
-      {kind && <p className="text-xs text-muted">{kind}</p>}
+      {meta && (
+        <div className="flex flex-col gap-1 border-t border-border pt-2">
+          {changed && <ChangesLine person={p} row={changed} />}
+          {device && <DeviceLine device={device} />}
+          {kind && (
+            <span className="flex items-center gap-1.5 text-xs text-muted">
+              <Cpu size={12} className="shrink-0" />
+              {kind}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

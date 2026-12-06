@@ -68,7 +68,9 @@ function PersonTarget({
   // pointer leaves, so a card never opens late, under the next click; a card with a button keeps open while the pointer crosses to it.
   const [resting, setResting] = useState(false);
   const [used, setUsed] = useState(false);
-  const going = useSetGoing(person.key);
+  // No Wake here: an agent with no session starts on its next task.
+  const set = useSetGoing(person.key);
+  const going = set?.go === 'wake' ? null : set;
   const changed = useChanged(person.key, resting);
   // A card with a button or a task to open takes the pointer, so the pointer can cross to it.
   const takes = !!going || !!changed || beside || /\bT\d{2,}\b/.test(`${person.why ?? ''} ${person.doing ?? ''}`);
@@ -182,7 +184,9 @@ export function Targets({
   const office = useOfficeNow();
   useSpots(root, spotsOf, scale);
   const personAt = (s: Box & { person: Person }, id: string) => {
-    const person = house.people.find((p) => p.key === s.person.key) ?? s.person;
+    const found = house.people.find((p) => p.key === s.person.key) ?? s.person;
+    // Its card names its team only in an office not its own (the HQ).
+    const person = found.team === workspace?.name ? { ...found, team: undefined } : found;
     const opens = chatOf(person.key);
     // Its chat comes up where it is; nobody walks.
     const showPerson = (pin: boolean) => (pin ? keep : show)(opens, person.name);
