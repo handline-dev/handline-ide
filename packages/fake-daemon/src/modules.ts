@@ -1,7 +1,8 @@
 // Which area of the fake daemon answers a method: the first module that owns it. A new method goes in its area's file and, if it is a new
 // area, in the list here; daemon.ts is not touched.
 import { dayReport, pendingNow, requestsView } from '#src/requestsview.ts';
-import type { Actor, Role, Topic } from '@handline/contract';
+import type { Actor, Outlook, Role, Topic } from '@handline/contract';
+import { outlookOf } from '#src/usage.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAgentContext } from '#src/agentcontext.ts';
 import type { FakeAdmin } from '#src/admin.ts';
@@ -11,6 +12,7 @@ import type { Conn } from '#src/conn.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
 import { badRequest, invalidParams } from '#src/errors.ts';
+import { accountValue } from '#src/account-values.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
 import { restartHere } from '#src/heldon.ts';
@@ -82,23 +84,12 @@ function nodeSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
   return { value: reply };
 }
 
-/** What an account's value goes back to on a reset. */
-const ACCOUNT_DEFAULTS: Record<string, unknown> = {
-  label: '',
-  recover: true,
-  paused: false,
-  cycle: false,
-  cycle_end: null,
-  plan_fee: null,
-};
-
 /** setting.set of an account's own value or an agent's review level. */
 function rowSetting({ d, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'setting.set') return null;
   if (typeof p.account === 'string') {
     const key = String(p.key);
-    if (!(key in ACCOUNT_DEFAULTS)) throw badRequest(`${key} is not kept at an account`, 'key');
-    d.accounts.set({ account: p.account, [key]: p.reset === true ? ACCOUNT_DEFAULTS[key] : p.value });
+    d.accounts.set({ account: p.account, [key]: accountValue(key, p) });
     return { value: ok('Saved.') };
   }
   if (typeof p.key === 'string' && p.key.startsWith('review.')) {
@@ -118,7 +109,11 @@ const AREAS: Area[] = [
   },
   ({ d, c, method, p, ok }) => {
     if (!d.admin.owns(method)) return null;
-    const value = d.admin.call(method, p, ok);
+    // stats.outlook's budget reads each account's own fee.
+    const value =
+      method === 'stats.outlook'
+        ? outlookOf({ nowIso: d.iso(), range: String(p.range) as Outlook['range'], pick: p.agent, fees: (a) => d.accounts.planFee(a) })
+        : d.admin.call(method, p, ok);
     if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
     // These change node.status's rows.
