@@ -188,6 +188,15 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					}
 				}
 			}
+			held := ""
+			if screen.read && !toFounder && landBy == "" {
+				if held, err = okHeld(tx, tid, screen); err != nil {
+					return nil, err
+				}
+			}
+			if len(files) > 0 && held != "" {
+				return nil, badParam(held+": hand it off with no files", "files")
+			}
 			if len(files) > 0 && !toFounder && landBy == "" {
 				return nil, badParam("files go with a note the founder reads: a handoff to them, or a story's sub-task finished", "files")
 			}
@@ -262,6 +271,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					msg += "; it waits for them: " + notAuto
 				}
 				return accepted(msg, nil), nil
+			}
+			if held != "" {
+				return accepted(held+": "+msg, nil), nil
 			}
 			return accepted(fmt.Sprintf("T%d handed to %s: %s", tid, addr.Ref(to), msg), nil), nil
 		})

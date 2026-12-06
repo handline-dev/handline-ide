@@ -110,6 +110,12 @@ func (e *screenEnv) commit(id int) {
 	e.git("commit", "-q", "-m", fmt.Sprintf("part (T%d)", id))
 }
 
+// What finish hands off with: the record or not.
+const (
+	withRecord = true
+	noRecord   = false
+)
+
 // finish is the worker's handoff of task id to the lander: with the record (before and after pictures and the fresh-eyes answer) or
 // without; what the daemon said, or its refusal.
 func (e *screenEnv) finish(id int, record bool) string {
@@ -177,14 +183,19 @@ func TestAScreenChangeWaitsForAnOKThatHoldsOnlyForTheChangeOKd(t *testing.T) {
 		t.Fatalf("the founder's OK: %+v, held by %s", r, e.holder(1))
 	}
 
-	// main moves on and the branch is rebased with no line of it changed: the OK holds, and it goes as a plain handoff.
+	// main moves on and the branch is rebased with no line of it changed: the OK holds, and it goes as a plain handoff that says so; files,
+	// which only a note the founder reads carries, are refused saying the same.
 	e.back(1)
 	e.git("checkout", "-q", "main")
 	e.edit("go/a.go", 0, 1, "elsewhere")
 	e.git("commit", "-q", "-m", "elsewhere")
 	e.git("checkout", "-q", "t1")
 	e.git("rebase", "-q", "main")
-	if got := e.finish(1, false); !strings.HasPrefix(got, "T1 handed to") {
+	held := "T1's change already has the founder's OK (content " + shortID(r.Content) + " at " + shortID(r.Tip) + "): it goes to "
+	if got := e.finish(1, withRecord); !strings.HasPrefix(got, held) || !strings.Contains(got, "hand it off with no files") {
+		t.Fatalf("a clean rebase with files: %q", got)
+	}
+	if got := e.finish(1, noRecord); !strings.HasPrefix(got, held) {
 		t.Fatalf("a clean rebase: %q", got)
 	}
 

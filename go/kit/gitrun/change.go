@@ -284,6 +284,19 @@ func (c Change) RebaseOf(repo string, old Change) bool {
 	return m.RC == 0 && tree != "" && tree == strings.TrimSpace(Run(repo, "rev-parse", "--verify", "--quiet", c.Tip+"^{tree}").Stdout)
 }
 
+// KeptFrom is whether c is old rebased with none of its own lines changed: cleanly (RebaseOf), or with a conflict fix that only brings in,
+// or keeps its own line over, what main changed between their bases (KeepsBesides); false when main's change cannot be read.
+func (c Change) KeptFrom(repo string, old Change) bool {
+	if c.RebaseOf(repo, old) {
+		return true
+	}
+	if old.Base == "" || c.Base == "" || old.Base == c.Base {
+		return false
+	}
+	main, err := ChangeBetween(repo, old.Base, c.Base)
+	return err == nil && c.KeepsBesides(old, main)
+}
+
 // KeepsBesides is whether c is old rebased onto a moved base, its own lines as they were but for lines main, the change between the two
 // bases, added or removed. Each + or - line c has and old not is, by its text without the sign, a line main added; each old has and c not,
 // one main removed; each of main's lines taken once by the change's + lines and once by its - lines, from the same file first, and from

@@ -45,7 +45,8 @@ func (u Unapproved) Line() string {
 }
 
 // Find is each stretch of base..tip in repo that lands screen work no OK holds for. The commits are matched from the oldest: the longest
-// stretch from there whose change has an OK passes as one; else the commit alone passes when it has no screen work, and is Unapproved
+// stretch from there whose change has an OK, or is the OK'd change of a task its commits name kept through a rebase (gitrun.Change.KeptFrom,
+// as the handoff gate reads one), passes as one; else the commit alone passes when it has no screen work, and is Unapproved
 // when it has. The commits are those on tip's first-parent line: a merge is one step, the change it brings over its first parent.
 func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 	commits, err := gitrun.Commits(repo, base, tip, false)
@@ -55,10 +56,10 @@ func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 	if all, err := gitrun.ChangeBetween(repo, base, tip); err != nil || !Screen(all) {
 		return nil, err
 	}
-	points := append([]string{base}, shas(commits)...)
+	m := matcher{q: q, repo: repo, points: append([]string{base}, shas(commits)...), commits: commits, oked: map[int64]*gitrun.Change{}}
 	var out []Unapproved
 	for i := 0; i < len(commits); {
-		j, err := longestOK(q, repo, points, i)
+		j, err := m.longestOK(i)
 		if err != nil {
 			return nil, err
 		}
@@ -66,7 +67,7 @@ func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 			i = j
 			continue
 		}
-		u, err := judge(q, repo, points[i], commits[i:i+1])
+		u, err := judge(q, repo, m.points[i], commits[i:i+1])
 		if err != nil {
 			return nil, err
 		}
@@ -78,19 +79,69 @@ func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 	return out, nil
 }
 
+// matcher matches a push's commits to OKs; points are its base and then each commit's sha.
+type matcher struct {
+	q       db.Q
+	repo    string
+	points  []string
+	commits []gitrun.Commit
+	oked    map[int64]*gitrun.Change // a task's newest OK'd change, nil when it has none or it cannot be read
+}
+
 // longestOK is the end of the longest stretch from commit i, of at most MaxCommits commits, whose change an OK holds for; i when none
 // does.
-func longestOK(q db.Q, repo string, points []string, i int) (int, error) {
-	for j := min(len(points)-1, i+MaxCommits); j > i; j-- {
-		ch, err := gitrun.ChangeBetween(repo, points[i], points[j])
+func (m matcher) longestOK(i int) (int, error) {
+	for j := min(len(m.points)-1, i+MaxCommits); j > i; j-- {
+		ch, err := gitrun.ChangeBetween(m.repo, m.points[i], m.points[j])
 		if err != nil {
 			return 0, err
 		}
-		if tid, err := db.OKFor(q, ch.ID); err != nil || tid != 0 {
+		if tid, err := db.OKFor(m.q, ch.ID); err != nil || tid != 0 {
+			return j, err
+		}
+		if kept, err := m.kept(ch, m.commits[i:j]); err != nil || kept {
 			return j, err
 		}
 	}
 	return i, nil
+}
+
+// kept is whether ch is, kept through a rebase, the newest OK'd change of a task one of commits names: an OK with no Redo after it.
+func (m matcher) kept(ch gitrun.Change, commits []gitrun.Commit) (bool, error) {
+	var tasks []int64
+	for _, c := range commits {
+		for _, tid := range gitrun.NamedTasks(c.Subject) {
+			if !slices.Contains(tasks, tid) {
+				tasks = append(tasks, tid)
+			}
+		}
+	}
+	for _, tid := range tasks {
+		old, err := m.okedChange(tid)
+		if err != nil {
+			return false, err
+		}
+		if old != nil && ch.KeptFrom(m.repo, *old) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// okedChange is task tid's newest OK'd change as repo reads it now, nil when its newest verdict is no OK or that change cannot be read.
+func (m matcher) okedChange(tid int64) (*gitrun.Change, error) {
+	if old, seen := m.oked[tid]; seen {
+		return old, nil
+	}
+	m.oked[tid] = nil
+	r, err := db.TaskReview(m.q, tid)
+	if err != nil || r == nil || !r.OK || r.JudgedTip == "" {
+		return nil, err
+	}
+	if old, err := gitrun.ChangeAt(m.repo, r.JudgedTip); err == nil && old.ID != "" {
+		m.oked[tid] = &old
+	}
+	return m.oked[tid], nil
 }
 
 // judge is commits (from base) as one Unapproved when their change has screen work and no OK holds for it; nil otherwise.

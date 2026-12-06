@@ -33,8 +33,9 @@ func Register(s *rpc.Server, d *sql.DB, home string) {
 	}})
 }
 
-// Next is the refusal's last line: an OK is only ever given on a Ready, so the task goes back to the agent that made it.
-const Next = "an OK is pressed on a Ready: hand the task back to the agent who made it, to hand off again"
+// Next is the refusal's last line: the step that gets the change an OK, from its author's handoff, never an ask to the founder.
+const Next = "hand the task back to its author to rebase onto origin/main and hand off again: a rebase that keeps its own lines goes on " +
+	"with an automatic OK, anything else is Ready for the founder"
 
 // Gated is whether a workspace with rules holds the land gate: its land_check runs Command.
 func Gated(rules []team.KeptRule) bool {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/attachments"
@@ -29,8 +30,7 @@ type screenRead struct {
 	limit int64
 	why   string
 	okTip string
-	// kept: the change is the OK'd one rebased, cleanly or with its own lines as they were but for main's (gitrun.Change.RebaseOf,
-	// KeepsBesides), so that OK, whoever gave it, holds
+	// kept: the change is the OK'd one rebased, cleanly or with its own lines as they were but for main's (gitrun.Change.KeptFrom), so that OK, whoever gave it, holds
 	kept   bool
 	unread bool // the change could not be read: due, and no fix
 	// unnamed: no commit names the task, yet the agent's own worktree holds screen work not landed, which no OK could be bound to
@@ -130,23 +130,13 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	judged := ch.Files
 	if r, err := db.TaskReview(q, tid); err == nil && r != nil && r.OK && r.JudgedTip != "" && r.Judged != ch.ID {
 		if old, err := gitrun.ChangeAt(repo, r.JudgedTip); err == nil {
-			judged, s.okTip, s.kept = ch.Since(old), r.JudgedTip, ch.RebaseOf(repo, old) || keptBesidesMain(repo, ch, old)
+			judged, s.okTip, s.kept = ch.Since(old), r.JudgedTip, ch.KeptFrom(repo, old)
 		}
 	}
 	if s.screen {
 		s.fix, s.lines, s.why = screenFix(judged, s.limit)
 	}
 	return s
-}
-
-// keptBesidesMain is whether ch is old rebased with a conflict fix that only brings in, or keeps its own line over, what main changed
-// between their bases (gitrun.Change.KeepsBesides); false when main's change cannot be read.
-func keptBesidesMain(repo string, ch, old gitrun.Change) bool {
-	if old.Base == "" || ch.Base == "" || old.Base == ch.Base {
-		return false
-	}
-	main, err := gitrun.ChangeBetween(repo, old.Base, ch.Base)
-	return err == nil && ch.KeepsBesides(old, main)
 }
 
 // screenFix is whether files are a fix to a screen: each an edit of an existing non-test text file of the screen work, at most limit
@@ -265,4 +255,26 @@ func okNote(r *db.Review, evidence int64) string {
 		return fmt.Sprintf("Approved (%s). ", who)
 	}
 	return fmt.Sprintf("Approved (%s), at %s. ", who, shortID(r.Tip))
+}
+
+// okHeld is the line a finish handed to its land_by agent is told by when an OK already holds for its change, so no Ready comes; "" when
+// none does.
+func okHeld(q db.Q, tid int64, s screenRead) (string, error) {
+	if s.change.ID == "" {
+		return "", nil
+	}
+	r, err := db.TaskReview(q, tid)
+	if err != nil || r == nil || !r.OK || r.Judged != s.change.ID {
+		return "", err
+	}
+	landBy, err := landByOf(q, tid)
+	if err != nil || landBy == "" {
+		return "", err
+	}
+	who := "the founder's OK"
+	if r.Auto {
+		who = "an automatic OK"
+	}
+	return fmt.Sprintf("T%d's change already has %s (content %s at %s): it goes to %s as is", tid, who, shortID(r.Judged),
+		shortID(r.JudgedTip), addr.Ref(landBy)), nil
 }

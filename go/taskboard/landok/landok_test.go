@@ -141,6 +141,42 @@ func TestARebaseOntoANewerMainKeepsTheOK(t *testing.T) {
 	}
 }
 
+// The lander's own rebase onto a main that edited a line beside the change gives a new content id; the OK still holds unless the change's
+// own lines moved or the founder sent it back since.
+func TestARebaseOntoAMainThatEditedAContextLineKeepsTheOK(t *testing.T) {
+	e := newRepoEnv(t)
+	e.write("apps/web/src/a.tsx", "1\n2\n3\na\nb\nc\n")
+	base := e.commit("longer")
+	e.git("checkout", "-q", "-b", "work")
+	e.write("apps/web/src/a.tsx", "1\n2\n3\na\nB\nc\n")
+	oked := e.commit("the badge (T8)")
+	e.ok(8, base, oked)
+	e.git("checkout", "-q", "main")
+	e.write("apps/web/src/a.tsx", "1\n2\nthree\na\nb\nc\n")
+	main := e.commit("other work (T9)")
+	e.git("checkout", "-q", "work")
+	e.git("rebase", "-q", "main")
+	tip := e.git("rev-parse", "HEAD")
+	ch, _ := gitrun.ChangeBetween(e.repo, main, tip)
+	if held, err := db.OKFor(e.d, ch.ID); err != nil || ch.ID == "" || held != 0 {
+		t.Fatalf("content %q holds an OK by its id (%v); the case needs a new id", ch.ID, err)
+	}
+	if got := e.find(main, tip); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: the rebase moved only main's line", got)
+	}
+	e.write("apps/web/src/a.tsx", "1\n2\nthree\na\nBB\nc\n")
+	e.git("commit", "-q", "--amend", "--no-edit")
+	if got := e.find(main, e.git("rev-parse", "HEAD")); len(got) != 1 || got[0] != "[8]" {
+		t.Fatalf("found %v, want T8: its own line changed in the rebase", got)
+	}
+	if err := db.AddVerdict(e.d, 8, "p1", db.VerdictRedo, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.find(main, tip); len(got) != 1 || got[0] != "[8]" {
+		t.Fatalf("found %v, want T8 once the founder sent it back", got)
+	}
+}
+
 func TestOnlyScreenWorkNeedsAnOK(t *testing.T) {
 	e := newRepoEnv(t)
 	base := e.git("rev-parse", "HEAD")
