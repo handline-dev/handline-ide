@@ -167,6 +167,10 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 	if why, able := e.agentReason(q, agent, now); why != "" {
 		return why, e.ownerCause(q, agent), able, true
 	}
+	if row := stateOf(q, agent); !req.SendNow.Valid && row != nil && row.State == states.Running {
+		// Only a send-now task is typed mid-turn; any other waits for the turn's end, which is a queue, not a missed delivery.
+		return addr.Ref(agent) + " is mid-turn; it is told when the turn ends", "owner", false, true
+	}
 	return states.Ready, "owner", true, true
 }
 

@@ -232,6 +232,9 @@ func (e *Env) NoteHold(agent, why string, contestable bool) {
 	}
 }
 
+// notContestable is NoteHold's word for a reason the daemon itself holds to, which no state read can contradict.
+const notContestable = false
+
 // HeldFreshS is how long a recorded reason stays true without being renewed.
 const HeldFreshS = 30
 

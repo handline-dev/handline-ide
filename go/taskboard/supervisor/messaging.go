@@ -111,7 +111,9 @@ func (e *Env) TellNow(q db.Q, rid int64) (what string, err error) {
 	}
 	// A task handed on is marked send-now; it waits for a fresh session as a queued one does (DeliverQueued), mid-turn too.
 	if row.Kind.String == "task" && e.FreshHeld != nil && must(e.FreshHeld(q, agent, rid)) {
-		return "held for the fresh session that starts before it", nil
+		const why = "held for the fresh session that starts before it"
+		e.NoteHold(agent, why, notContestable) // renewed each tick mid-turn, where DeliverQueued does not run
+		return why, nil
 	}
 	if e.Paused != nil && !actor.IsPerson(row.Requester) {
 		if st := stateOf(q, agent); st == nil || st.State != states.Running {
