@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { count } from '#src/format/count.ts';
 import { ago, useNow } from '#src/format/time.ts';
 import { goAgent } from '#src/layout/openTab.tsx';
+import { spaceOf, useCluster } from '#src/connection/clusters.tsx';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { running, stepLine } from '#src/chat/StepGroup.tsx';
@@ -50,6 +51,7 @@ function Alongside({
   open: boolean;
 }) {
   const nameOf = useNameOf();
+  const cluster = useCluster();
   const now = useNow(open ? 1000 : null);
   const [unfolded, setUnfolded] = useState(false);
   const keep = useKeepPlace(unfolded);
@@ -60,7 +62,7 @@ function Alongside({
   const step = last?.kind === 'reply' ? undefined : last;
   const took = first && (open ? ago(first, now) : last && ago(first, Date.parse(last.at)));
   const who = (
-    <button type="button" onClick={() => goAgent(agent)} className="font-medium text-fg hover:underline">
+    <button type="button" onClick={() => goAgent(spaceOf(cluster, agent))} className="font-medium text-fg hover:underline">
       {nameOf(agent)}
     </button>
   );

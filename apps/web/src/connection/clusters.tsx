@@ -151,11 +151,12 @@ function Dim({ cluster, children }: { cluster: Joined; children: ReactNode }) {
   return useOnline(cluster) ? children : <div className="opacity-40">{children}</div>;
 }
 
-/** Whether a joined cluster answers: the shell reaches its master and so does the page. */
-export function useOnline(j: Joined): boolean {
-  const subscribe = useCallback((cb: () => void) => j.store.subscribe(cb), [j.store]);
-  const down = useSyncExternalStore(subscribe, () => j.store.unreachable || j.store.conn === 'reconnecting');
-  return j.reachable && !down;
+/** Whether a joined cluster answers: the shell reaches its master and so does the page. None (this Mac's) always does. */
+export function useOnline(j: Joined | undefined): boolean {
+  const store = j?.store;
+  const subscribe = useCallback((cb: () => void) => store?.subscribe(cb) ?? (() => {}), [store]);
+  const down = useSyncExternalStore(subscribe, () => !!store && (store.unreachable || store.conn === 'reconnecting'));
+  return !j || (j.reachable && !down);
 }
 
 /** An agent's workspace key in the sidebar and the layouts: a joined cluster's agent is `@<cluster>/<agent>`, this Mac's its bare key. */

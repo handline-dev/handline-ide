@@ -8,7 +8,7 @@ import { useRequests } from '#src/requests/data.ts';
 import { townOf, type House } from '#src/town/model.ts';
 import { TownWindows, useTownShown } from '#src/town/Windows.tsx';
 import { setTownGo, townGo } from '#src/town/goto.ts';
-import { chatOf, labelOf, opened, workspaceOf } from '#src/layout/kinds.tsx';
+import { labelOf, opened, workspaceOf } from '#src/layout/kinds.tsx';
 import { useGoesOver } from '#src/layout/openTab.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
@@ -21,9 +21,14 @@ import { InBar, TownBar } from '#src/town/TownBar.tsx';
 import { CityView, type Sign } from '#src/town/CityView.tsx';
 import { cityOf, HQ, seatsOf } from '#src/town/city.ts';
 import { TownList, usePictureShown } from '#src/town/List.tsx';
+import { InHouse, JoinedTowns, type Away } from '#src/town/joined.tsx';
+import { chatIn, facesOf } from '#src/town/awayKeys.ts';
+import { opensIn, spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { Tour } from '#src/town/Tour.tsx';
 
 const MAX_CARS = 8;
+/** Whose another cluster's building is: its name, as the sidebar says it. */
+const placeOf = (a: Away) => (a.online ? a.name : `${a.name} · offline`);
 const statusOf = (h: House) => (h.working ? `${h.working} of ${h.people.length} at work` : 'Lights off');
 /** The pane's width over its height, kept as it resizes; a callback ref, so it follows the pane back from an office. */
 function useAspect(): [(el: HTMLDivElement | null) => void, number] {
@@ -46,21 +51,28 @@ export function TownTab() {
   const workspaces = teams.data?.workspaces;
   const agents = all.data?.agents;
   // A city laid out before the teams are read is only the HQ, drawn up close, which the real city then replaces: nothing until then.
-  const read = (!!workspaces || teams.isError) && (!!agents || all.isError);
+  const mine = (!!workspaces || teams.isError) && (!!agents || all.isError);
   const { turn } = useRequests();
   // A prompt cache runs out with no event, so the town looks again each minute.
   const now = useNow(60_000);
   const town = useMemo(() => townOf({ workspaces: workspaces ?? [], agents: agents ?? [], turn, now }), [workspaces, agents, turn, now]);
+  // The joined clusters' buildings stand after this board's; null until they are read, so the city is laid out once.
+  const [joined, setAway] = useState<Away[] | null>(null);
+  const away = useMemo(() => joined ?? [], [joined]);
+  const houses = useMemo(() => [...town.houses, ...away.flatMap((a) => a.houses)], [town.houses, away]);
   const [pane, aspect] = useAspect();
-  const city = useMemo(() => cityOf(town.houses, aspect), [town.houses, aspect]);
+  const city = useMemo(() => cityOf(houses, aspect), [houses, aspect]);
   const [picked, setPicked] = useState<string | null>(() => lastPlace()?.house ?? null);
+  // A joined building gone back to waits for its cluster's read, rather than show the city first.
+  const pending = !joined || joined.some((a) => a.pending);
+  const read = mine && !!joined && !(pending && picked && splitSpace(picked).cluster);
   // The nearby window is neither saved nor a step: it is only where the founder stands now.
   const [windows, setWindows] = usePersisted<Windows>('town-places', NONE, kept);
   useTownHistory({ house: picked, windows: kept(windows) }, (p) => {
     setPicked(p.house);
     setWindows((v) => withNear(p.windows, v));
   });
-  const houseOf = (key: string) => town.houses.find((h) => h.key === key);
+  const houseOf = (key: string) => houses.find((h) => h.key === key);
   const pins = useNav().nav.pins;
   const hq = useMemo((): House => {
     const everyone = [...town.houses.flatMap((h) => h.people), ...town.loose];
@@ -77,13 +89,15 @@ export function TownTab() {
     };
   }, [town, pins]);
   // A person's chat tab shows their face, as drawn in their office; one of no workspace, as drawn in the HQ.
-  const rows = useMemo(() => new Map([hq.people, ...town.houses.map((h) => h.people)].flatMap((p) => [...figuresOf(p)])), [hq, town]);
+  const rows = useMemo(() => new Map([...figuresOf(hq.people), ...houses.flatMap(facesOf)]), [hq, houses]);
   const iconFor = (opens: string | undefined) => {
-    const row = opens?.startsWith('chat:') ? rows.get(opens.slice(5)) : undefined;
+    const { cluster, agent } = splitSpace(opens ?? '');
+    const who = agent.startsWith('chat:') ? spaceOf(cluster, agent.slice(5)) : null;
+    const row = who === null ? undefined : rows.get(who);
     return row === undefined ? undefined : <Face row={row} />;
   };
   const house = picked === HQ ? hq : picked ? houseOf(picked) : undefined;
-  const working = town.houses.reduce((n, h) => n + h.working, 0);
+  const working = houses.reduce((n, h) => n + h.working, 0);
   // The founder comes back out of a house at its own door; the city first shown starts at the HQ.
   const [left, setLeft] = useState<string | null>(null);
   const enter = (key: string) => {
@@ -114,18 +128,24 @@ export function TownTab() {
         more: 0,
       },
     };
-    for (const h of town.houses) {
+    // Another cluster's building is dimmed while it does not answer, and named with its cluster while the town shows several.
+    const several = new Set(houses.map((h) => h.cluster ?? '')).size > 1;
+    for (const h of houses) {
       const lot = city.lots.find((l) => l.key === h.key);
+      const from = away.find((a) => a.cluster === h.cluster);
+      const { cluster, agent: bare } = splitSpace(h.key);
       out[h.key] = {
         name: h.name,
-        page: workspaceOf(h.key),
-        sub: statusOf(h),
+        page: opensIn(cluster, workspaceOf(bare)),
+        sub: from && !from.online ? 'Offline' : statusOf(h),
+        place: from && several ? placeOf(from) : undefined,
         decisions: h.decisions.length,
         more: lot ? Math.max(0, h.people.length - seatsOf(lot.w)) : 0,
+        dim: !!from && !from.online,
       };
     }
     return out;
-  }, [town, city]);
+  }, [town, houses, away, city]);
 
   const finishTour = (name: string) => {
     setToured(true);
@@ -138,30 +158,35 @@ export function TownTab() {
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <JoinedTowns now={now} onChange={setAway} />
       <TownBar>
         <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
           <GoTo
-            houses={workspaces && agents ? [...town.houses, hq] : null}
+            houses={workspaces && agents && !pending ? [...houses, hq] : null}
             enter={enter}
             out={() => {
               stepTown();
               setPicked(null);
             }}
           />
-          <ListOr houses={town.houses}>
+          <ListOr houses={houses}>
             {!toured ? (
               <Tour onDone={() => setToured(true)} onMade={finishTour} />
             ) : !read ? (
               <div className="min-h-0 flex-1" />
             ) : house ? (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col" onPointerDownCapture={() => setLanding(null)}>
-                <Inside
-                  key={house.key}
-                  house={house}
-                  cameIn={left === house.key}
-                  spot={landing === house.name ? house.lead?.key : null}
-                  onBack={backToTown}
-                />
+                <InHouse house={house}>
+                  {(own) => (
+                    <Inside
+                      key={house.key}
+                      house={own}
+                      cameIn={left === house.key}
+                      spot={landing === house.name && !house.cluster ? own.lead?.key : null}
+                      onBack={backToTown}
+                    />
+                  )}
+                </InHouse>
               </div>
             ) : (
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -203,7 +228,7 @@ function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: 
   const waiting = useRef<string | null>(null);
   const to = (house: string, person?: { key: string; name: string }) => {
     enter(house);
-    if (person) show(chatOf(person.key), person.name);
+    if (person) show(chatIn(person.key), person.name);
   };
   setTownGo(to);
   const toAgent = (key: string) => {
@@ -212,7 +237,7 @@ function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: 
     const found = people.find(({ p }) => p.key === key) ?? people.find(({ p }) => p.name === key);
     if (found) to(found.house, found.p);
     else {
-      const chat = chatOf(key);
+      const chat = chatIn(key);
       show(chat, labelOf(chat));
     }
   };
@@ -225,7 +250,9 @@ function GoTo({ houses, enter, out }: { houses: readonly House[] | null; enter: 
   useGoesOver({
     agent: toAgent,
     page: (kind, label) => {
-      const team = opened(kind, 'ws');
+      const { cluster, agent: bare } = splitSpace(kind);
+      const ws = opened(bare, 'ws');
+      const team = ws && spaceOf(cluster, ws);
       if (kind === 'preferences') openSettings();
       else if (team && houses?.some((h) => h.key === team)) enter(team);
       else show(kind, label);

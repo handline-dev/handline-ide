@@ -2,7 +2,7 @@
 // It follows the founder and closes as it walks off; moved, docked or given another tab it stays. Esc or × shuts it until the next stop.
 import { Pin, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { tabIn } from '#src/connection/clusters.tsx';
+import { opensIn, tabIn, useCluster } from '#src/connection/clusters.tsx';
 import { agentOf } from '#src/layout/screenLayout.ts';
 import { labelOf } from '#src/layout/kinds.tsx';
 import { TabBody } from '#src/layout/TabBody.tsx';
@@ -48,6 +48,7 @@ export type Sought = { key: string; click: number };
 export function NearWindow(props: { founder: Founder; things: Near[]; rows: ReadonlyMap<string, number>; sought: Sought | null }) {
   const { founder, things, rows, sought } = props;
   const { show, pin, shows, keeps, narrow, near: setNear, nearShows } = useTownShown();
+  const here = useCluster();
   const near = useNear(founder, things, sought);
   // Shut by Esc or ×: stays shut while the founder is beside the same thing, until it is clicked again.
   const [shut, setShut] = useState<string | null>(null);
@@ -90,7 +91,7 @@ export function NearWindow(props: { founder: Founder; things: Near[]; rows: Read
   if (!open || !narrow) return null;
   const p = near.person;
   const row = p && rows.get(p.key);
-  const { tab, cluster } = tabIn({ id: `near:${near.key}`, title: near.title, opens: near.opens });
+  const { tab, cluster } = tabIn({ id: `near:${near.key}`, title: near.title, opens: opensIn(here, near.opens) });
   return (
     <div
       data-no-walk

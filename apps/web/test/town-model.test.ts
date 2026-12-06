@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentView, PendingRequest, Workspace } from '@handline/client';
 import { townOf } from '#src/town/model.ts';
+import { awayHouse, bareHouse, chatIn } from '#src/town/awayKeys.ts';
 
 const agent = ({ key, name, workspace, state = 'idle' }: { key: string; name: string; workspace: string; state?: string }) =>
   ({ key, name, workspace, state, status: null, task: null, doing: null }) as unknown as AgentView;
@@ -105,5 +106,22 @@ describe('townOf', () => {
       ['c', 'resting'],
       ['d', 'resting'],
     ]);
+  });
+});
+
+describe('a joined cluster in the town', () => {
+  it('names its houses and people with the cluster, and back as the cluster names them', () => {
+    const [home] = townOf({
+      workspaces: [ws('shop', 'shop', 'a1')],
+      agents: [agent({ key: 'a1', name: 'lead', workspace: 'shop' })],
+      turn: [ask(4, 'a1')],
+    }).houses;
+    const away = awayHouse(home, 'c9');
+    expect([away.key, away.lead?.key, away.decisions[0].house, away.cluster]).toEqual(['@c9/shop', '@c9/a1', '@c9/shop', 'c9']);
+    expect(away.lead).toBe(away.people[0]);
+    const bare = bareHouse(away);
+    expect([bare.key, bare.lead?.key, bare.cluster]).toEqual(['shop', 'a1', undefined]);
+    expect(bareHouse(home)).toBe(home);
+    expect([chatIn('@c9/a1'), chatIn('a1')]).toEqual(['@c9/chat:a1', 'chat:a1']);
   });
 });
