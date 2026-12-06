@@ -6,12 +6,16 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/kit/joined"
 )
 
 func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
-	run(t, e, "INSERT INTO workspaces(id, name, folder, added_folders, created_at) VALUES(5, 'shop', '/p', '[\"/q\"]', 0)")
+	if err := joined.KeepNodeID(e.Home, "m0"); err != nil {
+		t.Fatal(err)
+	}
+	run(t, e, "INSERT INTO workspaces(id, name, folder, added_folders, created_at, machine) VALUES(5, 'shop', '/p', '[\"/q\"]', 0, 'm1')")
 	run(t, e, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(7, 5, 'lead', 'p1', 0)")
 	run(t, e, "UPDATE workspaces SET lead = 7 WHERE id = 5")
 	// a seat (hired_from) never leads, and keys compare as numbers: a9 before a10
@@ -29,9 +33,10 @@ func TestPeopleAndWorkspacesAreListedByKey(t *testing.T) {
 	ws := got(func() (any, error) { return e.workspacesList(nil, nil) })
 	// next_lead: the oldest agent there but the lead, who leads it once the lead is retired
 	want := `{"key":"w5","lead":"a7","next_lead":"a9","name":"shop","folder":"/p","added_folders":["/q"],` +
-		`"folders":[{"path":"/p","name":"p","git":false,"default":true},{"path":"/q","name":"q","git":false,"default":false}],"session_mode":"terminal"}`
-	// icon and tint only while set, a tint of 0 included
-	lab := `{"key":"w6","lead":null,"next_lead":null,"name":"lab","folder":"","added_folders":[],"folders":[],"session_mode":"terminal","icon":"rocket","tint":0}`
+		`"folders":[{"path":"/p","name":"p","git":false,"default":true},{"path":"/q","name":"q","git":false,"default":false}],"session_mode":"terminal","machine":"m1"}`
+	// icon and tint only while set, a tint of 0 included; a workspace that keeps no machine is on the master's
+	lab := `{"key":"w6","lead":null,"next_lead":null,"name":"lab","folder":"","added_folders":[],"folders":[],"session_mode":"terminal","icon":"rocket","tint":0,` +
+		`"machine":"m0"}`
 	if !sameJSON(ws, `{"workspaces":[`+want+`,`+lab+`]}`) {
 		t.Errorf("workspaces.list %s", ws)
 	}

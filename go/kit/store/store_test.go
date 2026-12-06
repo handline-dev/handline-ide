@@ -416,34 +416,54 @@ func TestABoardADaemonServesIsMigratedOnlyByThatDaemon(t *testing.T) {
 }
 
 // A machine on Run is On after the switch's step; one on Pause or Off is Off.
-func TestRunIsOnAndPauseAndOffAreOff(t *testing.T) {
+// runStep opens a fresh board, takes it back to before step version with before, and runs that step on it.
+func runStep(t *testing.T, version int, before ...string) *sql.DB {
+	t.Helper()
 	db, err := Open(filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	ms, err := migrations()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var step migration
 	for _, m := range ms {
-		if m.version == 175 {
+		if m.version == version {
 			step = m
 		}
 	}
-	for _, q := range []string{
-		"ALTER TABLE nodes DROP COLUMN working", // the board as it was before the step
-		"ALTER TABLE nodes ADD COLUMN lending TEXT NOT NULL DEFAULT 'off' CHECK (lending IN ('run', 'pause', 'off'))",
-		"INSERT INTO nodes(id, name, joined_at, lending) VALUES('a', 'a', 1, 'run'), ('b', 'b', 1, 'pause'), ('c', 'c', 1, 'off')",
-		step.sql,
-	} {
+	for _, q := range append(before, step.sql) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
+	return db
+}
+
+func TestRunIsOnAndPauseAndOffAreOff(t *testing.T) {
+	db := runStep(t, 175,
+		"ALTER TABLE nodes DROP COLUMN working",
+		"ALTER TABLE nodes ADD COLUMN lending TEXT NOT NULL DEFAULT 'off' CHECK (lending IN ('run', 'pause', 'off'))",
+		"INSERT INTO nodes(id, name, joined_at, lending) VALUES('a', 'a', 1, 'run'), ('b', 'b', 1, 'pause'), ('c', 'c', 1, 'off')")
+	wantText(t, db, "SELECT group_concat(id || working, ' ') FROM (SELECT id, working FROM nodes ORDER BY id)", "a1 b0 c0")
+}
+
+// wantText fails t unless query reads want.
+func wantText(t *testing.T, db *sql.DB, query, want string) {
+	t.Helper()
 	var got string
-	if err := db.QueryRow("SELECT group_concat(id || working, ' ') FROM (SELECT id, working FROM nodes ORDER BY id)").Scan(&got); err != nil || got != "a1 b0 c0" {
-		t.Fatalf("%q %v", got, err)
+	if err := db.QueryRow(query).Scan(&got); err != nil || got != want {
+		t.Fatalf("%s: %q %v, want %q", query, got, err, want)
 	}
+}
+
+// Every workspace goes to the current master's machine: on a promoted board, the row with the higher master number, not the first.
+func TestWorkspacesGoToTheCurrentMastersMachine(t *testing.T) {
+	db := runStep(t, 178,
+		"ALTER TABLE workspaces DROP COLUMN machine",
+		"INSERT INTO nodes(id, name, joined_at, master_number) VALUES('old', 'old', 1, 1), ('new', 'new', 2, 2), ('later', 'later', 3, 2)",
+		"INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'shop', '', 0), (2, 'lab', '', 0)")
+	wantText(t, db, "SELECT group_concat(machine, ' ') FROM (SELECT machine FROM workspaces ORDER BY id)", "new new")
 }

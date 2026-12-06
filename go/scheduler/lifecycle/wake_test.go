@@ -24,11 +24,11 @@ import (
 // A start no machine that is On can take is a wait: it counts toward no stall.
 func TestStartForWorkHeldByNoMachineOnIsNoFailedStart(t *testing.T) {
 	m, _, _ := newManager(t)
-	m.Spawn.(*fakeSpawn).said = pause.NowhereOn + ": this machine is set to Off."
+	m.Spawn.(*fakeSpawn).said = pause.MachineHeld("Mac mini is set to Off")
 	m.Agents = fakeAgents{repo: "/repo"}
 	_, _ = db.AddPending(m.Q, "a", "x", 1)
 	for range states.MaxFailedAttempts + 1 {
-		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+pause.NowhereOn) {
+		if said, err := m.StartForWork("a"); err != nil || !strings.HasPrefix(said, "a: waits - "+pause.MachineHeld("Mac mini is set to Off")) {
 			t.Fatalf("%q %v", said, err)
 		}
 	}
@@ -1145,10 +1145,10 @@ func TestAFreshWakeGoesAtOnce(t *testing.T) {
 func TestAWakeHeldByNoMachineOnDropsItsSlot(t *testing.T) {
 	m, d, _ := newManager(t)
 	d.waitingMsg, d.tookPrompt = "hi", true
-	m.Spawn.(*fakeSpawn).said = pause.NowhereOn + ": this machine is set to Off."
+	m.Spawn.(*fakeSpawn).said = pause.MachineHeld("Mac mini is set to Off")
 	_ = db.SetTerminal(m.Q, "a", "", "/wt")
 	_ = db.SetClosed(m.Q, "a", "sess-1")
-	if ok, said, _ := m.WakeAgentLocked("a", WakeOpts{Force: true}); ok || !strings.Contains(said, pause.NowhereOn) {
+	if ok, said, _ := m.WakeAgentLocked("a", WakeOpts{Force: true}); ok || !strings.Contains(said, pause.MachineHeld("Mac mini is set to Off")) {
 		t.Fatalf("%v %q", ok, said)
 	}
 	var dropped, failed int

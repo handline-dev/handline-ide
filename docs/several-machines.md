@@ -14,7 +14,7 @@ daemon serves (Tailscale).
 
 A runner is the daemon in runner mode: no board, a local socket for its own agents, and an API the master drives
 (`go/internal/runner`; the master's side is `go/internal/nodes`). The master decides everything that needs the board
-(which task, agent, account and machine) and sends the runner one concrete step at a time: open this terminal with this
+(which task, agent and account) and sends the runner one concrete step at a time: open this terminal with this
 command in this folder, press these keys, show this pane, stop that session. The runner does it and reports back (hooks,
 transcript usage, the terminal's screen, its load). An agent's `hl` calls on a runner go to the runner's local socket;
 the runner proves which agent is calling (the caller descends from a session it launched) and forwards the call to the
@@ -22,7 +22,7 @@ master.
 
 | Duty | Who |
 |---|---|
-| Keep the board; pick the task, agent, account and device; triggers, timeouts, deliveries, the reclaim timer; build the launch | master |
+| Keep the board; pick the task, agent and account; triggers, timeouts, deliveries, the reclaim timer; build the launch | master |
 | Open and stop terminals, press keys, capture the screen | the runner the session is on |
 | Make the agent's worktree from the project's remote; push its branch after each commit | that runner |
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
@@ -37,15 +37,16 @@ master.
    this Mac's daemon, which keeps its board. A machine joined with `hl device join` sets its own board aside, unchanged
    and not merged. A phone or a browser joins too, and has no switch.
 2. **On · Off**, one switch per Mac or server, the master's own machine included, set by that device's person, or
-   switched Off by an agent (the `on` setting, `hl settings set on false --device <node>`; turning it On takes the founder's OK). On takes new work. Off starts nothing new there: a turn in progress finishes, and the agent's next
-   turn starts on another machine that is On, as a new session from its handoff. With the master's own machine Off its
-   agents start on the other machines, and it keeps the board. Its work is taken back only when its device is revoked, its
-   person leaves the cluster, or it stays offline past the reclaim time (section 3).
+   switched Off by an agent (the `on` setting, `hl settings set on false --device <node>`; turning it On takes the founder's OK). On takes new work. Off starts nothing new there: a turn in progress finishes, and the next
+   session of an agent of a workspace on that machine waits until it is On again. The master's own machine Off keeps the
+   board. Its sessions are taken back only when its device is revoked, its person leaves the cluster, or it stays offline
+   past the reclaim time (section 3).
 3. **Starts held:** every machine may be Off. The daemon alone decides whether work can start anywhere and says why
    not in one place, `daemon.status` `starts_held`: `hold` while new work is paused (`daemon.pause`, the owner's), or
    `no_device_on` while every machine is Off. A waiting agent's status gives the same reason, and with no machine On
-   even a person's message waits, since nothing could run it. An agent no machine that is On can take (this machine Off,
-   the others lacking what it needs) waits with placement's reason. The hold keeps each machine's switch;
+   even a person's message waits, since nothing could run it. An agent whose workspace's machine cannot take its session
+   waits, its status naming that machine ("MacBook Air is set to Off", "Mac mini is at its CPU limit"), and a person's
+   message to it waits too (section 7). The hold keeps each machine's switch;
    `daemon.resume` while no machine is On also switches one On: the caller's, or the master's own from a phone or a
    browser.
 4. **What stops a machine:** `node.status` lists every machine, On or Off, and under each what stops it taking work
@@ -55,29 +56,30 @@ master.
    logged in on two devices is one account, and its sessions on both count.
 6. **Heartbeat:** a runner sends one when its link comes up, then 15 s after each answer, so one is in flight at a time:
    its load, its accounts with their newest usage readings and sessions, the sessions it runs, what it has (agent CLIs,
-   the programs it is asked about, Xcode and simulators) and its Handline version. A runner on another version takes no
+   MCP servers, Xcode and simulators) and its Handline version. A runner on another version takes no
    work. One of the master's OS and architecture takes the master's own build (`node.build.read`, sha256 checked) and
    starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).
-7. **Projects:** the runner clones each workspace's repo from its remote. A workspace with no remote runs only on the
-   machine that holds its folder.
+7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
+   made on the master's own. The runner clones each workspace's repo from its remote.
 8. **How much it gives:** a CPU limit per device, the master's own included: 25, 50 or 75 % of the whole machine, or no
-   limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). See section 7.
+   limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). Nothing
+   new starts on a machine at or over it (section 7).
 9. **Battery:** with `node_battery_switch` on, a Mac taken off power is switched Off, and back On when plugged in, unless
    its person switched it meanwhile.
 
 ## 2. Agents and sessions
 
-An agent (name, role, memory, handoff, place in the team) lives on the master. Where its next session opens is
-placement's (section 7). A session placed on another runner starts from the branch's last pushed commit there, from the
-handoff, since a transcript does not cross machines. Attachments are fetched from the master when an agent opens one. The
+An agent (name, role, memory, handoff, place in the team) lives on the master. Its sessions open on its workspace's
+machine and nowhere else (section 7); an agent on no workspace's roster runs on the master. Attachments are fetched from the master when an agent opens one. The
 app attaches to a runner's terminal through the master, which relays the bytes.
 
 ## 3. A runner goes offline
 
 - **Offline:** 60 s without a heartbeat. Nothing new starts there.
-- **Reclaim:** after `node_reclaim_s` offline (30 minutes by default), the master takes back every task in progress on
-  that runner. Each goes back to its queue with a comment naming the branch's last pushed commit, and starts elsewhere.
-  A revoked device, and a machine whose person leaves the cluster, are reclaimed at once.
+- **Reclaim:** after `node_reclaim_s` offline (30 minutes by default), the master takes back every session on that
+  runner. Each task in progress stays with its agent and gets a comment naming the branch's last pushed commit; the agent
+  starts nowhere else, and waits for that machine. A revoked device, and a machine whose person leaves the cluster, are
+  reclaimed at once.
 - **Return:** sessions the runner still holds for reclaimed tasks are stopped, and any uncommitted or unpushed work in
   their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed, so nothing is lost and nothing runs twice.
 
@@ -110,26 +112,19 @@ person has their own devices. A turn that waits on a person names that person.
 sessions, its copy's lag); each machine's On · Off, what stops it taking work, its CPU limit (`cpu_limit_pct`) and the
 battery switch; each machine's CPU busy (`load.cpu_pct`: every process's CPU over its cores, the figure the status
 bar's load list shows for This Mac and the one its limit is checked against); why starts are held (`daemon.status`
-`starts_held`); each agent's device and why it is there; `node.promote`; the master number on every reply. A session
-that starts on another machine than its last one puts a New session line in the agent's chat whose hover says why
-("Mac mini CPU at 92%").
+`starts_held`); under a runner, each agent of its workspaces that cannot start there now and why (`lacks`); each
+workspace's machine (`workspaces.list` `machine`); `node.promote`; the master number on every reply.
 
-## 7. Placement by load (`go/internal/placement`)
+## 7. Placement (`go/internal/placement`)
 
-- **Room:** a machine has room for a new session while it is On, under its CPU limit, its free memory is above
-  `ram_free_min_pct` (every machine's floor, off by default) and it is under `host_active_cap` sessions. CPU busy is
-  every process's CPU over the machine's cores (`procload`), from the master's own sampler and each runner's heartbeat.
-  Sessions picked for a machine whose terminal is not open yet count as using what its open sessions use on average.
-- **Auto** (`agent_placement`, the default): at a session's start, in order: the machine of the agent's last session
-  if it has room (a resume keeps its conversation there); the master's own if it has room; the other machine with the
-  most room among those that hold the project and run its agent CLI, one that has the programs its heavy commands ran
-  first (`go/scheduler/agentload`), then the most CPU under its limit. With none, it starts on the master as it would
-  anyway (its own hold, `load_per_core_pct`, may make it wait); with the master Off, on the machine that is On and
-  least over its limits; with no machine On, nowhere. Load spreads at starts, never mid-turn, and running work is
-  never stopped.
-- **The limit:** on the master its CPU limit is where new sessions start to go elsewhere; on any other machine it is a
-  hard line: nothing new starts there at or over it. With no limit set anywhere, every session starts on the master.
-- **Manual:** an agent pinned to a device (`agents.device`) starts there; the others are placed as on Auto.
+- **One machine:** an agent's session starts on its workspace's machine, nowhere else. A workspace that names none is on
+  the master's own. Load is spread by where workspaces live, never per session.
+- **When it waits:** while that machine is Off, offline (no link), at or over its CPU limit, or lacks what the agent
+  needs (none of its accounts logged in there, its project not cloned there, its vendor's CLI not installed), the start waits and the agent's status
+  names the machine. On a runner the session cap (`host_active_cap`) and the memory floor (`ram_free_min_pct`) hold too;
+  on the master the load gate holds by them. CPU busy is every process's CPU over the machine's cores (`procload`), from
+  the master's own sampler and each runner's heartbeat; a session picked for a machine whose terminal is not open yet
+  counts as using what its open sessions use on average. Running work is never stopped.
 - An agent's own tools (MCP servers, build tools) are never checked per device: a session gets the shared MCP config as
   it is, and a server whose program is missing there does not start. `hl browser` and `hl sim` ship with Handline, and
   Handline installs its own skills into the shared skills folder every account sees, which runners receive.

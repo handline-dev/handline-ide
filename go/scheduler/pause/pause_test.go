@@ -83,7 +83,7 @@ func TestStartsAreHeldByTheHoldOrByEveryMachineOff(t *testing.T) {
 	if code, why := StartsHeld(q, at); code != HeldByHold || !IsPaused(why) || HoldsAll(why) {
 		t.Fatalf("the hold, every machine Off: %q %q", code, why)
 	}
-	if !HoldsAll(NowhereOn + ": this machine is set to Off.") {
-		t.Fatal("no machine On that can take it passes a person's message")
+	if !HoldsAll(MachineHeld("Mac mini is set to Off")) {
+		t.Fatal("its machine unable to take it passes a person's message")
 	}
 }

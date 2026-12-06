@@ -14,11 +14,11 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?` | `object` | `refused`, `bad_request` | app | not cached |
 | `device.make_master` | owner | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | network, person, kind, node, copy, device, door, state, board | decided: make master |
 | `device.push_token` | member | yes | `platform`, `token`, `sandbox?`, `request_id` | `Accepted` | `refused`, `not_found` | device | not from the app |
-| `node.status` | agent |  | none | `{master, nodes, cluster, newest, placement}` |  |  | `nodes`, fed by nodes |
+| `node.status` | agent |  | none | `{master, nodes, cluster, newest}` |  |  | `nodes`, fed by nodes |
 | `node.forward` | member |  | `agent`, `method`, `params?`, `client?`, `cwd?` | `object` | `refused` | node, not_on_node, method | not cached |
 | `node.turn` | member |  | `agent`, `view` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
 | `node.transcript` | member |  | `agent`, `session`, `at`, `rows` | `object` | `refused`, `bad_request` | node, not_on_node | not cached |
-| `node.heartbeat` | member |  | `version`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `door?`, `set_aside?`, `build_refused?`, `app?` | `{stop, check, doors, build, app_update, app_channel}` | `refused`, `bad_request` | node | not cached |
+| `node.heartbeat` | member |  | `version`, `platform?`, `boot?`, `load?`, `sessions?`, `accounts?`, `has?`, `battery?`, `door?`, `set_aside?`, `build_refused?`, `app?` | `{stop, doors, build, app_update, app_channel}` | `refused`, `bad_request` | node | not cached |
 | `node.tokens` | member |  | `account`, `calls` | `object` | `refused`, `bad_request` | node | not cached |
 | `node.copy.files` | member |  | `have?`, `parts?` | `{send, gone, more}` | `refused` | node, owner, copy | not cached |
 | `node.build.read` | member |  | `name`, `offset` | `{data}` | `refused`, `bad_request` | node, build | not cached |

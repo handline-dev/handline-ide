@@ -63,20 +63,6 @@ func (r *Runner) SendBeat() error {
 			r.startRescue(agent)
 		}
 	}
-	var check []string
-	list, _ := got["check"].([]any)
-	for _, v := range list {
-		if s, _ := v.(string); s != "" {
-			check = append(check, s)
-		}
-	}
-	r.mu.Lock()
-	changed := strings.Join(check, "\n") != strings.Join(r.check, "\n")
-	r.check = check
-	r.mu.Unlock()
-	if changed {
-		r.beatSoon() // the master hears at once which of them are here
-	}
 	return nil
 }
 
@@ -108,14 +94,7 @@ func (r *Runner) Beat() map[string]any {
 	for a, s := range r.sessions {
 		sessions[a] = s
 	}
-	check := r.check
 	r.mu.Unlock()
-	b.Has.Programs = []string{}
-	for _, prog := range check {
-		if _, err := exec.LookPath(prog); err == nil {
-			b.Has.Programs = append(b.Has.Programs, prog)
-		}
-	}
 	if r.procs.Sample(time.Now().Unix()) == nil {
 		_, rss := r.procs.AgentsMemory()
 		for _, n := range rss {

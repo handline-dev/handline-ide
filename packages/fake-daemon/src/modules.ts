@@ -118,9 +118,7 @@ const AREAS: Area[] = [
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
     // These change node.status's rows.
     const nodeKey =
-      typeof p.changes === 'object' &&
-      p.changes !== null &&
-      ['node_build_auto', 'agent_placement', 'cluster_name'].some((k) => k in (p.changes as object));
+      typeof p.changes === 'object' && p.changes !== null && ['node_build_auto', 'cluster_name'].some((k) => k in (p.changes as object));
     if (method === 'device.update' || (method === 'settings.set' && nodeKey)) d.emit('nodes', 'nodes.changed');
     // starts_held follows the hold.
     if (['daemon.pause', 'daemon.resume'].includes(method)) d.emit('status', 'status.changed', { data: d.status(c) });

@@ -68,7 +68,7 @@ type Registry struct {
 	BatterySwitch func() bool
 	// BatterySwitched, when set, is told the battery switch turned a machine On (true) or Off.
 	BatterySwitched func(on bool)
-	// Placer, when set, picks the machine each session opens on (package placement).
+	// Placer, when set, says whether each session can open on its workspace's machine (package placement).
 	Placer interface {
 		Where(agent string) (node, held string)
 		Held(agent string) string
@@ -79,8 +79,6 @@ type Registry struct {
 	// StartsOn, when set, is whether agent has an account it may start on that is logged in on node: the launch's own answer, which
 	// placement and a wake read too.
 	StartsOn func(agent, node string) bool
-	// Check, when set, is the programs a runner is asked whether it has, which its next heartbeat says (Has.Programs).
-	Check func() []string
 	// Gate, when set, lets in or refuses what a runner's link writes into the board (refused while the master hands over), and counts
 	// it while it runs, so the handover's drain waits for it as for the servers' writes.
 	Gate     *rpc.WriteGate

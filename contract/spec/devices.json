@@ -349,7 +349,7 @@
         "why"
        ]
       },
-      "description": "Each agent that cannot start there now and why (\"codex not installed\", \"full: 2 of 2 sessions\", \"it is set to pause\"); a runner's row only."
+      "description": "Each agent whose workspace runs there and that cannot start there now, and why (\"MacBook Air: codex not installed\", \"MacBook Air is set to Off\"); a runner's row only."
      },
      "device": {
       "oneOf": [
@@ -1186,54 +1186,6 @@
       "newest": {
        "type": "string",
        "description": "The newest Handline version known anywhere in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app has ready (app.state) and each one the app of a lent Mac online on the same update channel runs or has ready (its node's app). The master's own row's Update installs it."
-      },
-      "placement": {
-       "type": "object",
-       "description": "Where each agent's next session starts and why (docs/several-machines.md section 7). Absent on a daemon that does not place agents.",
-       "properties": {
-        "mode": {
-         "type": "string",
-         "enum": [
-          "auto",
-          "manual"
-         ],
-         "description": "The agent_placement setting."
-        },
-        "agents": {
-         "type": "array",
-         "description": "One row per agent of this home.",
-         "items": {
-          "type": "object",
-          "properties": {
-           "agent": {
-            "type": "string",
-            "description": "The agent's key, as agent.set takes it."
-           },
-           "device": {
-            "type": "string",
-            "description": "The node id its next session starts on: the master's own while it stays."
-           },
-           "why": {
-            "type": "string",
-            "description": "Why it is placed so, in words a person reads (\"Mac mini CPU at 92%\", \"Mac mini CPU at 92%; Studio: codex not installed, so it stays here\", \"pinned to Studio\"); \"\" when it starts on its last session's machine or the master's, which has room."
-           },
-           "pin": {
-            "type": "string",
-            "description": "The device it is pinned to (its device setting), kept on auto too; absent for none."
-           }
-          },
-          "required": [
-           "agent",
-           "device",
-           "why"
-          ]
-         }
-        }
-       },
-       "required": [
-        "mode",
-        "agents"
-       ]
       }
      },
      "required": [
@@ -1495,7 +1447,7 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "What it has for an agent's work: clis, mcp, programs (of those the last answer asked about in check, the ones on its PATH), xcode, simulators."
+      "description": "What it has for an agent's work: clis, mcp, xcode, simulators."
      }
     },
     {
@@ -1551,13 +1503,6 @@
        },
        "description": "The agents of the sessions it holds that the master no longer places there: the runner pushes what each left to a rescue branch and stops it."
       },
-      "check": {
-       "type": "array",
-       "items": {
-        "type": "string"
-       },
-       "description": "The programs its agents' MCP servers run, which its next heartbeat says it has or not (has.programs): an agent goes only to a runner with all it needs."
-      },
       "doors": {
        "type": "array",
        "items": {
@@ -1579,8 +1524,7 @@
       }
      },
      "required": [
-      "stop",
-      "check"
+      "stop"
      ]
     }
    },

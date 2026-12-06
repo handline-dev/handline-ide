@@ -149,14 +149,11 @@ export function coreCall({
         version: MASTER_VERSION,
       };
       const nodes: Record<string, unknown>[] = [mine, ...d.admin.lentNodes(at)];
-      const manual = d.admin.settings().values.agent_placement === 'manual';
-      const agents = placementAgents({ d, nodes, ownId: own.id, manual });
       return {
         master: { id: own.id, number: 1 },
         nodes,
         cluster: d.admin.cluster(at),
         newest: newestOf(nodes),
-        placement: { mode: manual ? 'manual' : 'auto', agents },
       };
     }
     case 'agent.get': {
@@ -204,40 +201,6 @@ const INSTALL_FX = {
 };
 
 /** tools.install: a window that prints the tool's fix and runs until `endInstall` ends it; a running one is answered again. */
-function placementAgents({ d, nodes, ownId, manual }: { d: CoreHost; nodes: Record<string, unknown>[]; ownId: string; manual: boolean }) {
-  const nameOf = (id: string) => String(nodes.find((n) => n.id === id)?.name ?? id);
-  const lackOn = (node: Record<string, unknown>, key: string) =>
-    ((node.lacks ?? []) as { agent: string; why: string }[]).find((l) => l.agent === key)?.why;
-  const BUSY = 'Mac mini CPU at 92%';
-  // As the daemon places them: a pin on manual when its device can take the agent; an agent on the lent machine it was seeded on, as
-  // the master is over its limit; one the seed has a lent machine unable to take (other than for its build) stays here.
-  return [...d.sessions.values()].map((s) => {
-    const { key } = view(s, d.tasks);
-    const pin = s.settings.device ?? '';
-    const placed = d.admin.placed.get(key);
-    const kept = nodes.some((n) => !n.self && lackOn(n, key) && !lackOn(n, key)!.startsWith('it runs Handline'));
-    const pinned = manual && pin ? nodes.find((n) => n.id === pin) : undefined;
-    const pinLack = pinned && lackOn(pinned, key);
-    const [device, why] = pinned?.self
-      ? [ownId, '']
-      : pinned && pinLack
-        ? [ownId, `pinned to ${nameOf(pin)}, which cannot take it now (${pinLack}), so it starts here`]
-        : pinned
-          ? [pin, `pinned to ${nameOf(pin)}`]
-          : placed
-            ? [placed, BUSY]
-            : kept
-              ? [ownId, `${BUSY}; no other device has room, so it stays here`]
-              : [ownId, ''];
-    return {
-      agent: key,
-      device,
-      why,
-      ...(pin ? { pin } : {}),
-    };
-  });
-}
-
 export function installTool(d: CoreHost, p: Record<string, unknown>): unknown {
   const tool = p.tool;
   if (tool !== 'claude' && tool !== 'codex' && tool !== 'git') throw badRequest('tool is claude, codex or git', 'tool');

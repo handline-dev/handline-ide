@@ -87,7 +87,7 @@ export type Node = {
     /** Git's word on a failed clone or fetch. */
     error?: string;
   }[];
-  /** Each agent that cannot start there now and why ("codex not installed", "full: 2 of 2 sessions", "it is set to pause"); a runner's row only. */
+  /** Each agent whose workspace runs there and that cannot start there now, and why ("MacBook Air: codex not installed", "MacBook Air is set to Off"); a runner's row only. */
   lacks?: {
     agent: string;
     why: string;
@@ -226,22 +226,6 @@ export interface DevicesMethods {
     cluster: Cluster;
     /** The newest Handline version known anywhere in the cluster when newer than the master's build, '' otherwise: the one the master's Mac app has ready (app.state) and each one the app of a lent Mac online on the same update channel runs or has ready (its node's app). The master's own row's Update installs it. */
     newest: string;
-    /** Where each agent's next session starts and why (docs/several-machines.md section 7). Absent on a daemon that does not place agents. */
-    placement?: {
-      /** The agent_placement setting. */
-      mode: "auto" | "manual";
-      /** One row per agent of this home. */
-      agents: {
-        /** The agent's key, as agent.set takes it. */
-        agent: string;
-        /** The node id its next session starts on: the master's own while it stays. */
-        device: string;
-        /** Why it is placed so, in words a person reads ("Mac mini CPU at 92%", "Mac mini CPU at 92%; Studio: codex not installed, so it stays here", "pinned to Studio"); "" when it starts on its last session's machine or the master's, which has room. */
-        why: string;
-        /** The device it is pinned to (its device setting), kept on auto too; absent for none. */
-        pin?: string;
-      }[];
-    };
   } };
   "node.forward": { params: {
   /** The agent whose session made the call, as the runner proved it. */
@@ -282,7 +266,7 @@ export interface DevicesMethods {
   sessions?: { [key: string]: unknown }[];
   /** Each Claude account folder there logged in to an account: name, email, dir (its config dir, relative to the runner's home), reading (its newest usage reading: age_s, and windows of minutes, pct and reset) and login_failed (its login was refused even after a real turn). */
   accounts?: { [key: string]: unknown }[];
-  /** What it has for an agent's work: clis, mcp, programs (of those the last answer asked about in check, the ones on its PATH), xcode, simulators. */
+  /** What it has for an agent's work: clis, mcp, xcode, simulators. */
   has?: { [key: string]: unknown };
   /** The machine runs on its battery now. */
   battery?: boolean;
@@ -297,8 +281,6 @@ export interface DevicesMethods {
 }; result: {
     /** The agents of the sessions it holds that the master no longer places there: the runner pushes what each left to a rescue branch and stops it. */
     stop: string[];
-    /** The programs its agents' MCP servers run, which its next heartbeat says it has or not (has.programs): an agent goes only to a runner with all it needs. */
-    check: string[];
     /** To one of the owner's machines only: each of the owner's machines with a door, in the order they joined: {node, addr, fp}. A runner keeps it and, once its master is gone, asks each of them who is master now. */
     doors?: { [key: string]: unknown }[];
     /** When the master wants it on its own build: it runs another version on the master's platform, and it is the owner's with node_build_auto on, or its row's Update was asked (device.update). version, and files: each {name, size, sum} (handlined and hl, sum their sha256). The runner reads each with node.build.read, checks it, keeps it under its home (build/, the newest only) and starts again on it; at a later start it runs the kept build while its master is on that version. Sessions there go on through the restart. */

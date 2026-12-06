@@ -289,11 +289,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			stop = append(stop, s.Agent)
 		}
 	}
-	check := []string{}
-	if r.Check != nil {
-		check = r.Check()
-	}
-	reply := map[string]any{"stop": stop, "check": check}
+	reply := map[string]any{"stop": stop}
 	r.updMu.Lock() // an Update's timeout sees this answer's hand-over whole, or none of it
 	defer r.updMu.Unlock()
 	if b.Version == r.Version {
@@ -532,7 +528,7 @@ func (r *Registry) battery(node string, on bool) error {
 func (r *Registry) PersonSwitched(node string) error { return db.ClearCursor(r.DB, batteryMark+node) }
 
 // OffMachine is the name of the machine agent's open session runs on (this one when no runner holds it) when its person switched it Off
-// and a machine that is On can take its next session (placement says so), so the session can go on there; "" otherwise.
+// and its workspace's machine can take its next session (placement says so), so the session can go on there; "" otherwise.
 func (r *Registry) OffMachine(agent string) string {
 	var off int
 	if r.DB.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM nodes WHERE working = 0").Scan(&off) != nil || off == 0 {

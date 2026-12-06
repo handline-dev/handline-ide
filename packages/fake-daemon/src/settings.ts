@@ -16,7 +16,6 @@ export const defaultSettings = (model: string, effort: string): Record<string, s
   sandbox: 'on',
   sandbox_allow: '',
   mode: 'default',
-  device: '',
   session_mode: '',
   look: '', // the daemon gives one (looks.ts)
 });
