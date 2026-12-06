@@ -39,6 +39,9 @@ export function FloatWindow({
   // While its edge is dragged it follows the pointer by this, which draws without rendering the tabs again.
   const width = useMotionValue(wide);
   useLayoutEffect(() => width.set(big ?? wide), [big, wide, width]);
+  const mine = holds(win.root, focus);
+  // The other window has the keys: this one draws in the unfocused colours, as a pane beside the focused one does.
+  const away = !!focus && !mine;
   return (
     <motion.div
       data-no-walk
@@ -46,9 +49,9 @@ export function FloatWindow({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.14, ease: 'easeOut' }}
-      onPointerDownCapture={() => onFocus(focus && holds(win.root, focus) ? focus : panes(win.root)[0].id)}
+      onPointerDownCapture={() => onFocus(focus && mine ? focus : panes(win.root)[0].id)}
       style={{ [side]: GAP, width, top: GAP, bottom: GAP }}
-      className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl ${big === null ? 'z-20' : 'z-30'}`}
+      className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl ${big === null ? 'z-20' : 'z-30'} ${away ? 'unfocused' : ''}`}
     >
       <Workspace
         root={win.root}
@@ -57,7 +60,7 @@ export function FloatWindow({
         onFocus={onFocus}
         dispatch={dispatch}
         reopenClosed={reopen}
-        quiet={!holds(win.root, focus)}
+        quiet={!mine}
         iconFor={iconFor}
         grip={grip}
       />
