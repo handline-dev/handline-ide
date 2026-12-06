@@ -4,7 +4,7 @@ import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
-import { afterModals } from '#src/ui/backCloses.ts';
+import { nav, useCanGo } from '#src/layout/nav.ts';
 import { askFocus } from '#src/chat/focusAsked.ts';
 import { WorkspaceContextMenu, WorkspaceMore } from '#src/workspace/WorkspaceMenu.tsx';
 import type { AgentView, Workspace } from '@handline/client';
@@ -41,15 +41,16 @@ import { useKeptScroll } from '#src/ui/keptScroll.ts';
 
 /** Top-left controls: collapse the sidebar, back, forward. They stay put when the sidebar is collapsed. */
 export function SidebarControls({ onToggle }: { onToggle: () => void }) {
+  const can = useCanGo();
   return (
     <div className="flex items-center gap-0.5">
       <IconButton label="Toggle sidebar" onClick={onToggle}>
         <PanelLeft size={16} />
       </IconButton>
-      <IconButton label="Back" onClick={() => history.back()}>
+      <IconButton label="Back" disabled={!can.back} onClick={nav.back}>
         <ChevronLeft size={16} />
       </IconButton>
-      <IconButton label="Forward" onClick={() => history.forward()}>
+      <IconButton label="Forward" disabled={!can.forward} onClick={nav.forward}>
         <ChevronRight size={16} />
       </IconButton>
     </div>
@@ -361,7 +362,7 @@ export function Sidebar({
         <div className="-mx-2 mt-1 border-t border-border">
           <button
             type="button"
-            onClick={() => void newWorkspace().then((made) => made && afterModals(() => openMade(made.lead)))}
+            onClick={() => void newWorkspace().then((made) => made && openMade(made.lead))}
             className="flex h-9 w-full items-center gap-1.5 px-4 text-left text-sm text-muted outline-none hover:text-fg focus-visible:text-fg"
           >
             <Plus size={14} />

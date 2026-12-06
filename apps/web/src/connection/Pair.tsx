@@ -21,7 +21,7 @@ export function Pair({
 }) {
   const [invite] = useState(() => inviteOf(location.hash));
   useEffect(() => {
-    if (invite) history.replaceState(null, '', location.pathname + location.search); // the code is not left in the address bar
+    if (invite) history.replaceState(history.state, '', location.pathname + location.search); // the code is not left in the address bar
   }, [invite]);
   const [here, setHere] = useState(false);
   if (invite && !here) return <Landing invite={invite} onBrowser={() => setHere(true)} />;

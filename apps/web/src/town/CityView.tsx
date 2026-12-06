@@ -4,7 +4,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
-import { afterModals } from '#src/ui/backCloses.ts';
 import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.tsx';
 import { SITE, type City } from '#src/town/city.ts';
 import { isPlace, usePlaces } from '#src/town/places.ts';
@@ -156,10 +155,7 @@ export function CityView({
   useEffect(() => () => clearTimeout(opening.current), []);
   const addTeam = () => {
     clearTimeout(opening.current);
-    opening.current = window.setTimeout(
-      () => void newWorkspace('New workspace').then((made) => made && afterModals(() => onMade(made.name))),
-      FORM_MS,
-    );
+    opening.current = window.setTimeout(() => void newWorkspace('New workspace').then((made) => made && onMade(made.name)), FORM_MS);
   };
   if (pw === 0) return <div ref={setPane} className="min-h-0 flex-1" />;
   /** What arriving before a building does: its door opens and the founder goes in; at the building site, the form that adds a team. */

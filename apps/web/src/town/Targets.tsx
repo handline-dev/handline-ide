@@ -14,7 +14,6 @@ import { SetGoingButton, useSetGoing } from '#src/chat/agent/SetGoing.tsx';
 import { dragsOpen } from '#src/ui/dnd.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { floatingSurface } from '#src/ui/Popover.tsx';
-import { afterModals } from '#src/ui/backCloses.ts';
 import { useFounder, type Founder } from '#src/town/founder.tsx';
 import { usePapersTip } from '#src/town/Marks.tsx';
 import { tipOf } from '#src/town/marks.ts';
@@ -215,11 +214,11 @@ export function Targets({
   const hireAgent = () => {
     if (!hire || !workspace) return;
     founder.go(hire.at, () => founder.turn('right'));
-    // Made, its chat comes up ready to type in, as the sidebar's add does: once the form's Back step is off, which would undo it.
+    // Made, its chat comes up ready to type in, as the sidebar's add does.
     void newAgent(workspace).then((key) => {
       if (!key) return;
       askFocus(key);
-      afterModals(() => show(chatOf(key), 'Chat'));
+      show(chatOf(key), 'Chat');
     });
   };
   return (
