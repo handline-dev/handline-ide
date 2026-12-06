@@ -1,9 +1,11 @@
 package browser
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image/jpeg"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -27,6 +29,8 @@ type Cast struct {
 	cast    *conn
 	in      *conn
 	stopped bool
+	// lastFrame is when Chrome last sent a screencast frame, in unix nanoseconds.
+	lastFrame atomic.Int64
 	// answered is how many dialogs a person opened that the cast answered.
 	answered atomic.Int64
 }
@@ -64,8 +68,99 @@ func (s *Cast) Start(frame func(screenpipe.Frame), ended func()) error {
 	}
 	s.cast = c
 	s.mu.Unlock()
-	go s.read(c, frame, ended)
+	done := make(chan struct{})
+	go func() { defer close(done); s.read(c, frame, ended) }()
+	go s.stills(frame, done)
 	return nil
+}
+
+// stillEvery is how long the screencast may be silent before a screenshot stands in for it.
+const stillEvery = time.Second
+
+// stills sends a screenshot while the screencast is silent: a shown window that is minimized or behind others paints no frames, but
+// still answers a screenshot. It ends with the cast (done closes when read ends), and sends a still only when the picture changed.
+func (s *Cast) stills(frame func(screenpipe.Frame), done <-chan struct{}) {
+	tick := time.NewTicker(stillEvery)
+	defer tick.Stop()
+	var c *conn
+	defer func() {
+		if c != nil {
+			c.close()
+		}
+	}()
+	var prev []byte
+	for {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+		}
+		seen := s.lastFrame.Load()
+		if time.Since(time.Unix(0, seen)) < stillEvery {
+			continue
+		}
+		if c == nil {
+			var err error
+			if c, err = s.b.dialPageOr(false); err != nil {
+				continue
+			}
+		}
+		if seen != 0 && !hidden(c) { // a page in view paints only when it changes: the last frame is current
+			continue
+		}
+		f, err := still(c)
+		if err != nil {
+			c.close()
+			c = nil
+			continue
+		}
+		s.mu.Lock()
+		stale := s.stopped || s.lastFrame.Load() != seen || bytes.Equal(f.JPEG, prev)
+		s.mu.Unlock()
+		if !stale {
+			frame(f)
+		}
+		prev = f.JPEG
+	}
+}
+
+func hidden(c *conn) bool {
+	raw, err := c.call("Runtime.evaluate", map[string]any{"expression": "document.visibilityState", "returnByValue": true})
+	var r struct{ Result struct{ Value string } }
+	return err == nil && json.Unmarshal(raw, &r) == nil && r.Result.Value == "hidden"
+}
+
+// still is one screenshot of the page, sized in CSS pixels as screencast frames are, so input lands where it is drawn.
+func still(c *conn) (screenpipe.Frame, error) {
+	raw, err := c.call("Page.captureScreenshot", map[string]any{"format": "jpeg", "quality": castQuality})
+	if err != nil {
+		return screenpipe.Frame{}, err
+	}
+	var shot struct{ Data string }
+	if err := json.Unmarshal(raw, &shot); err != nil {
+		return screenpipe.Frame{}, err
+	}
+	data, err := base64.StdEncoding.DecodeString(shot.Data)
+	if err != nil {
+		return screenpipe.Frame{}, err
+	}
+	f := screenpipe.Frame{JPEG: data}
+	if raw, err := c.call("Page.getLayoutMetrics", nil); err == nil {
+		var m struct {
+			V struct{ ClientWidth, ClientHeight float64 } `json:"cssVisualViewport"`
+		}
+		if json.Unmarshal(raw, &m) == nil {
+			f.Width, f.Height = int(m.V.ClientWidth), int(m.V.ClientHeight)
+		}
+	}
+	if f.Width == 0 {
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			return screenpipe.Frame{}, err
+		}
+		f.Width, f.Height = cfg.Width, cfg.Height
+	}
+	return f, nil
 }
 
 // read passes on each frame and acks it, which is what lets Chrome send the next: a slow watcher slows the source, nothing queues.
@@ -104,8 +199,9 @@ func (s *Cast) read(c *conn, frame func(screenpipe.Frame), ended func()) {
 		if json.Unmarshal(m.Params, &f) != nil {
 			continue
 		}
-		if jpeg, err := base64.StdEncoding.DecodeString(f.Data); err == nil {
-			frame(screenpipe.Frame{JPEG: jpeg, Width: int(f.Metadata.W), Height: int(f.Metadata.H)})
+		if data, err := base64.StdEncoding.DecodeString(f.Data); err == nil {
+			s.lastFrame.Store(time.Now().UnixNano())
+			frame(screenpipe.Frame{JPEG: data, Width: int(f.Metadata.W), Height: int(f.Metadata.H)})
 		}
 		c.next++
 		_ = c.ws.SetWriteDeadline(time.Now().Add(callWithin)) // a call's deadline stays on the connection: each ack sets its own
