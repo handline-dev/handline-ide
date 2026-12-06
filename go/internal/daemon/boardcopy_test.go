@@ -101,7 +101,7 @@ func TestTheOwnersRunnerKeepsACopyOfTheBoardAndAnotherPersonsNone(t *testing.T) 
 	kimNode, _ := joined.NodeID(kimHome, nil)
 	code, _, door, _, _ := master.dev.PairOn(time.Minute, "", "p2")
 	uri := devices.WebLink(door, code)
-	km, err := hlclient.Join(kimHome, uri, "kim-box", "server", kimNode)
+	km, err := hlclient.Join(kimHome, uri, "kim-box", "server", kimNode, "")
 	if err != nil {
 		t.Fatal(err)
 	}

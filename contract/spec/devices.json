@@ -282,9 +282,10 @@
           "login",
           "project",
           "cli",
-          "version"
+          "version",
+          "push"
          ],
-         "description": "What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master."
+         "description": "What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed (rejected, or given up), until a push there goes through."
         },
         "text": {
          "type": "string",
@@ -718,6 +719,14 @@
      }
     },
     {
+     "name": "machine",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A one-way fingerprint of the machine's hardware id, the same for every home on it: with node, it finds the machine again when it joins from a new home. Ignored without node, and kept as none when it is not 1 to 64 letters, digits, - or _."
+     }
+    },
+    {
      "name": "replaces",
      "required": false,
      "schema": {
@@ -748,6 +757,13 @@
         },
         "device": {
          "type": "string"
+        },
+        "node": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine."
         }
        },
        "required": [
@@ -772,7 +788,7 @@
     "attempt_limit",
     "already_joined"
    ],
-   "description": "The only method an unpaired network caller may call. A code that is wrong, expired, already used or brought through another door than the one it was made for (a Tailscale code on the Wi-Fi address) is refused, gate `pairing_code`, without saying which; too many wrong tries are refused, gate `attempt_limit`. A code redeems once: the token is in this one reply and never again, and the daemon keeps only its hash. `name` is how the device is listed. It is not replayed by request_id either: a retry runs again, and a code that was redeemed stays used, so the retry is refused. The wrong-code count for a redeem over the local socket is kept under the host '' (the empty string), since it has no address. A mac or a server whose node id this master already has is refused, gate `already_joined`. The device is the person's who made the code (device.pair). device.paired names the pairing the code was made by (Device.pairing)."
+   "description": "The only method an unpaired network caller may call. A code that is wrong, expired, already used or brought through another door than the one it was made for (a Tailscale code on the Wi-Fi address) is refused, gate `pairing_code`, without saying which, with words a person reads (\"This link is no longer valid: make a new one on the other Mac (Connect a device)\"), which the app shows as they are; too many wrong tries are refused, gate `attempt_limit`. A code redeems once: the token is in this one reply and never again, and the daemon keeps only its hash. `name` is how the device is listed. It is not replayed by request_id either: a retry runs again, and a code that was redeemed stays used, so the retry is refused. The wrong-code count for a redeem over the local socket is kept under the host '' (the empty string), since it has no address. A mac or a server of the code's person that joined before (the same node id, or the same machine) joins again: it keeps its device id and node, its device takes the new token, name and address, its old token's connections close, and it is On. A node id this master has as another person's machine, or as its own, is refused, gate `already_joined`. The device is the person's who made the code (device.pair). device.paired names the pairing the code was made by (Device.pairing)."
   },
   {
    "name": "device.revoke",

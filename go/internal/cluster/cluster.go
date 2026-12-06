@@ -154,7 +154,7 @@ func (n *Node) env() []string {
 		}
 	}
 	out = append(out, "HANDLINE_HOME="+n.Home, "HANDLINE_TMUX_SOCKET="+n.tmux(), "HANDLINE_BIN="+filepath.Join(n.o.Bin, "hl"),
-		"HANDLINE_TEST_ROOT="+n.UserHome())
+		"HANDLINE_TEST_ROOT="+n.UserHome(), "HANDLINE_MACHINE_ID="+n.tmux()) // sysres.MachineIDEnv: each node a machine of its own
 	return append(out, n.o.Env...)
 }
 

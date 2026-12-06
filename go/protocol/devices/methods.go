@@ -93,7 +93,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, rpc.BadRequestError("name is the device's name, a string", "name", rpc.InvalidParams)
 		}
 		if m == nil {
-			return nil, rpc.Refused("that pairing code is not valid", "pairing_code", "")
+			return nil, pairingRefused()
 		}
 		kind, _ := p["kind"].(string)
 		if !kinds[kind] {
@@ -103,9 +103,13 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		if lends[kind] != (node != "") || !nodeID.MatchString(node) && node != "" {
 			return nil, rpc.BadRequestError("node is the machine's node id, given by a mac or a server and by nothing else", "node", rpc.InvalidParams)
 		}
+		machine, _ := p["machine"].(string)
+		if node == "" || !nodeID.MatchString(machine) {
+			machine = "" // only a machine names one; one this daemon cannot read is kept as none
+		}
 		replaces, _ := p["replaces"].(string)
-		token, d, pairing, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: kind, Node: node, Remote: c.Remote,
-			Door: c.Door, Replaces: replaces})
+		token, d, pairing, replaced, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: kind, Node: node, Machine: machine,
+			Remote: c.Remote, Door: c.Door, Replaces: replaces})
 		if err != nil {
 			return nil, err
 		}
@@ -115,7 +119,7 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 		row := m.Row(d)
 		row["pairing"] = pairing
 		emit("device.paired", row, nil, d.Name+" paired")
-		return map[string]any{"accepted": true, "token": token, "device": d.ID}, nil
+		return map[string]any{"accepted": true, "token": token, "device": d.ID, "node": orNil(d.Node)}, nil
 	}})
 	s.Register("device.revoke", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
 		id, ok := p["device"].(string)

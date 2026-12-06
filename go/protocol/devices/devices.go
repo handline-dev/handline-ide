@@ -45,12 +45,13 @@ type Device struct {
 	Role     string // that person's role, owner or member; "" read as owner
 	Node     string // a mac's or a server's node id, the machine it lends; "" for a phone or a browser
 	On       bool   // its machine's switch: On takes new work, Off starts nothing new there; false with no node
+	Machine  string // the hardware fingerprint a joining machine named (sysres.MachineID); kept on its node, not listed
 }
 
 // ErrNoPerson is a redeem of a code made for a person who has been removed since.
 var ErrNoPerson = errors.New("the person this code was made for has been removed")
 
-// ErrAlreadyJoined is a redeem with a node id this master already has.
+// ErrAlreadyJoined is a redeem with a node id this master already has as another person's.
 var ErrAlreadyJoined = errors.New("this machine has already joined")
 
 // Push is where a notification for a device goes: the token its OS gave, for APNs or FCM.
@@ -64,6 +65,8 @@ type Push struct {
 type Store interface {
 	Add(d Device, tokenHash string) error
 	AddReplacing(d Device, tokenHash, replaces string) (replaced bool, err error)
+	// Rejoin gives d.Person's machine with d.Node's id, else d.Machine's, tokenHash; found is false when there is none.
+	Rejoin(d Device, tokenHash, self string) (got Device, found bool, err error) // never self, the master's own node
 	ByTokenHash(hash string) (Device, bool, error)
 	Delete(id string) (bool, error)
 	List() ([]Device, error)
@@ -256,8 +259,12 @@ func hostOf(addr string) string {
 	return addr
 }
 
+// NoLongerValid is why a code this daemon does not hold is refused: expired, used, wrong, or voided by a restart. A link is copied, not
+// typed, so an old one is what it nearly always is.
+const NoLongerValid = "This link is no longer valid: make a new one on the other Mac (Connect a device)"
+
 func pairingRefused() *rpc.Error {
-	return rpc.Refused("that pairing code is not valid", "pairing_code", "")
+	return rpc.Refused(NoLongerValid, "pairing_code", "")
 }
 
 // Redeem trades a code for a device token, once, on the local socket. kind is what the client says it is, "" for nothing; node is a
@@ -270,29 +277,39 @@ func (m *Manager) Redeem(c, name, kind, node, remote string) (token string, d De
 // Redeeming is one device.redeem: the code and what the client says it is, the caller's host, and the IP of the door it came through
 // ("" on the local socket, where any code redeems). Replaces is the device id the client held for this daemon before.
 type Redeeming struct {
-	Code, Name, Kind, Node, Remote, Door, Replaces string
+	Code, Name, Kind, Node, Machine, Remote, Door, Replaces string
 }
 
 // RedeemReplacing is Redeem through a door, for a client that may have held r.Replaces for this daemon: when that is its person's device
 // (no machine's), it is revoked in the same write that adds the new one, and its connections close; replaced says whether it went.
-// pairing is the id device.pair gave the code.
+// A machine of the code's person that joins again (its node id, or its machine) keeps its device and node: the old token's connections
+// close. pairing is the id device.pair gave the code.
 func (m *Manager) RedeemReplacing(r Redeeming) (token string, d Device, pairing string, replaced bool, err error) {
 	token, d, pairing, replaced, err = m.redeem(r)
-	if err == nil {
-		m.changed()
-	}
-	if err != nil || !replaced {
+	if err != nil {
 		return token, d, pairing, replaced, err
 	}
-	replaces := r.Replaces
+	m.changed()
+	var gone []string
+	if replaced {
+		gone = append(gone, r.Replaces)
+	}
+	if d.Node != "" {
+		gone = append(gone, d.ID) // a new device has none; a machine that joined again drops its old token's
+	}
 	m.mu.Lock()
-	closers := m.conns[replaces]
-	delete(m.conns, replaces)
+	var closers []func()
+	for _, id := range gone {
+		for _, f := range m.conns[id] {
+			closers = append(closers, f)
+		}
+		delete(m.conns, id)
+	}
 	m.mu.Unlock()
 	for _, f := range closers {
 		f()
 	}
-	return token, d, pairing, true, nil
+	return token, d, pairing, replaced, nil
 }
 
 func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, replaced bool, err error) {
@@ -317,8 +334,25 @@ func (m *Manager) redeem(r Redeeming) (token string, d Device, pairing string, r
 		return "", Device{}, "", false, pairingRefused()
 	}
 	token = "hld_" + random(32)
-	d = Device{ID: "dev_" + random(6), Name: r.Name, Created: now.Unix(), Address: live.host, Kind: r.Kind, Person: live.person, Node: r.Node}
+	d = Device{ID: "dev_" + random(6), Name: r.Name, Created: now.Unix(), Address: live.host, Kind: r.Kind, Person: live.person, Node: r.Node,
+		Machine: r.Machine}
 	d.On = r.Node != "" // a machine joins On
+	if r.Node != "" && r.Node == m.Self {
+		return "", Device{}, "", false, rpc.Refused(ErrAlreadyJoined.Error(), "already_joined", "")
+	}
+	if r.Node != "" {
+		again, found, err := m.store.Rejoin(d, hashOf(token), m.Self)
+		if errors.Is(err, ErrNoPerson) {
+			delete(m.codes, h)
+			return "", Device{}, "", false, pairingRefused()
+		} else if err != nil {
+			return "", Device{}, "", false, err
+		}
+		if found {
+			delete(m.codes, h)
+			return token, again, live.id, false, nil
+		}
+	}
 	if replaced, err = m.store.AddReplacing(d, hashOf(token), r.Replaces); errors.Is(err, ErrAlreadyJoined) {
 		return "", Device{}, "", false, rpc.Refused(err.Error(), "already_joined", "")
 	} else if errors.Is(err, ErrNoPerson) {

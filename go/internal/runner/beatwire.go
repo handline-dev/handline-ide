@@ -27,6 +27,14 @@ type Beat struct {
 	SetAside *joined.SetAside `json:"set_aside,omitempty"`
 	// App is the Mac app around this runner (a cluster engine's), nil for none.
 	App *App `json:"app,omitempty"`
+	// PushFailed is each repo whose last push from here failed (rejected, or given up), until a push to it goes through.
+	PushFailed []PushFailure `json:"push_failed,omitempty"`
+}
+
+// PushFailure is a repo a push to failed: its name and git's one-line reason.
+type PushFailure struct {
+	Repo   string `json:"repo"`
+	Reason string `json:"reason"`
 }
 
 // Door is an address a master serves (host:port) and its certificate's fingerprint, "" for a plain door.

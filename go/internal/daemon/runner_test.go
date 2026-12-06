@@ -415,7 +415,7 @@ func joinRunner(t *testing.T, master *Daemon) (home, node string, m joined.Maste
 		t.Fatal(err)
 	}
 	_, _, uri := master.dev.Pair(time.Minute)
-	m, err = hlclient.Join(home, uri, "box", "server", node)
+	m, err = hlclient.Join(home, uri, "box", "server", node, "")
 	if err != nil {
 		t.Fatal(err)
 	}

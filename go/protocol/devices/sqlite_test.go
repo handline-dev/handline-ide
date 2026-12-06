@@ -1,6 +1,7 @@
 package devices
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -243,5 +244,72 @@ func TestARedeemReplacesOnlyItsOwnPersonsEarlierDevice(t *testing.T) {
 	db.QueryRow("SELECT COUNT(*) FROM devices WHERE id IN (?, ?)", theirs.ID, machine.ID).Scan(&left)
 	if left != 2 {
 		t.Fatalf("another person's device or a machine went: %d left", left)
+	}
+}
+
+// A machine that joins again from a new home (a new node id, the same machine) keeps its one device and node, and its old token dies.
+func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
+	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	m := New(SQLStore{DB: db})
+	join := func(name, node, machine string) (string, Device) {
+		t.Helper()
+		code, _, _ := m.Pair(DefaultTTL)
+		token, d, _, _, err := m.RedeemReplacing(Redeeming{Code: code, Name: name, Kind: "mac", Node: node, Machine: machine})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token, d
+	}
+	oldToken, first := join("Air", "n1", "hw1")
+	if _, err := db.Exec("UPDATE nodes SET working = 0"); err != nil {
+		t.Fatal(err)
+	}
+	newToken, again := join("Air (2)", "n2", "hw1")
+	if again.ID != first.ID || again.Node != "n1" || !again.On || again.Name != "Air (2)" {
+		t.Fatalf("joined again: %+v, first %+v", again, first)
+	}
+	var devs, nodes int
+	if err := db.QueryRow("SELECT COUNT(*) FROM devices").Scan(&devs); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM nodes WHERE machine = 'hw1'").Scan(&nodes); err != nil {
+		t.Fatal(err)
+	}
+	if devs != 1 || nodes != 1 {
+		t.Fatalf("%d devices, %d nodes of the machine", devs, nodes)
+	}
+	if _, ok, _ := (SQLStore{DB: db}).ByTokenHash(hashOf(oldToken)); ok {
+		t.Fatal("the old token still works")
+	}
+	if got, ok, _ := (SQLStore{DB: db}).ByTokenHash(hashOf(newToken)); !ok || got.ID != first.ID {
+		t.Fatal("the new token is not the device's", got)
+	}
+	if _, same := join("Air", "n1", ""); same.ID != first.ID {
+		t.Fatal("the same node id did not join again", same)
+	}
+	if _, other := join("Mini", "n3", "hw2"); other.ID == first.ID || other.Node != "n3" {
+		t.Fatal("another machine took the first one's device", other)
+	}
+	code, _, _ := m.Pair(DefaultTTL)
+	if _, _, _, _, err := m.RedeemReplacing(Redeeming{Code: code, Name: "copy", Kind: "mac", Node: "n1", Machine: "hw9"}); err == nil {
+		t.Fatal("another machine with a copied node id took the node")
+	}
+	m.Self = "n3"
+	if _, own := join("Mini again", "n4", "hw2"); own.Node == "n3" {
+		t.Fatal("a join took the master's own node by its machine", own)
+	}
+}
+
+// A code the daemon does not hold is refused in words a person reads.
+func TestADeadCodeSaysSo(t *testing.T) {
+	m := New(NewMemStore())
+	_, _, err := m.Redeem("NOT-A-CODE", "p", "", "", "h")
+	var e *rpc.Error
+	if !errors.As(err, &e) || e.Message != NoLongerValid {
+		t.Fatal(err)
 	}
 }
