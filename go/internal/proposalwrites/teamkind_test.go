@@ -10,7 +10,7 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// A roster refusal met while applying is the founder's answer in its own words, typed refused, and the proposal stays approved with it;
+// A roster refusal met while applying is the founder's answer in its own words, typed refused, and the proposal stays open with it;
 // nothing of the team is registered.
 func TestATeamApproveTheRosterRefusesAnswersItsSentence(t *testing.T) {
 	t.Parallel()
@@ -25,7 +25,7 @@ func TestATeamApproveTheRosterRefusesAnswersItsSentence(t *testing.T) {
 	if msg := refusalOf(m); !strings.Contains(msg, `"keep" is already the name of a workspace`) {
 		t.Fatalf("%v", m)
 	}
-	if got, _ := r.e.load("aaaa0101"); got.str("state") != "approved" || !strings.Contains(got.str("error"), "already the name") {
+	if got, _ := r.e.load("aaaa0101"); got.str("state") != "proposed" || !strings.Contains(got.str("error"), "already the name") {
 		t.Fatalf("%+v", got)
 	}
 	if strings.Contains(r.rosterText(), "keep") {

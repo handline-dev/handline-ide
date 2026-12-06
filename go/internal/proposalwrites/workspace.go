@@ -193,7 +193,7 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, refused, err := e.leaving(a, mine, choice); err != nil {
+		if _, refused, err := worktreeprune.Leaving(e.DB, a, mine, choice); err != nil {
 			return nil, err
 		} else if refused != "" {
 			return nil, rpc.Refused(refused+" Nothing was deleted.", "worktree", "")
@@ -233,7 +233,7 @@ func (e *Env) workspaceDelete(c *rpc.Conn, params map[string]any) (any, error) {
 	if len(running) > 0 {
 		// Held as the founder's approved change, as agent.retire holds one: SweepHeld closes each session at its prompt and deletes the
 		// workspace once none runs.
-		if err := e.recordDecision(prop.id(), "approved", prop.subject()); err != nil {
+		if err := e.recordDecision(prop.id(), "approved", prop.subject(), answerAll(w.agents, choice)); err != nil {
 			return nil, err
 		}
 		got, done := e.await(prop.id())

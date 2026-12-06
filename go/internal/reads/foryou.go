@@ -129,11 +129,10 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		add(forYouItem("prompt", p["id"].(string), p["agent"], title, ask, p["since"]))
 	}
 
-	// proposals that wait for the founder (a client counts the dot from open and apply_failed, never applying).
+	// proposals that wait for the founder (a client counts the dot from open, never applying).
 	for _, p := range e.proposals() {
-		if owner && (p.state == "open" || p.state == "apply_failed") {
-			v := e.proposalView(p)
-			add(forYouItem("proposal", fmt.Sprint(p.wireID), v["agent"], p.title(), "allow", ts(p.created)))
+		if owner && p.state == "open" {
+			add(forYouItem("proposal", fmt.Sprint(p.wireID), p.shownAgent(), p.title(), "allow", ts(p.created)))
 		}
 	}
 

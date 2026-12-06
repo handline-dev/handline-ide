@@ -46,7 +46,7 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, refused, err := e.leaving(agent, mine, choice); err != nil || refused != "" {
+	if _, refused, err := worktreeprune.Leaving(e.DB, agent, mine, choice); err != nil || refused != "" {
 		if err != nil {
 			return nil, err
 		}
@@ -59,7 +59,7 @@ func (e *Env) retireMethod(c *rpc.Conn, params map[string]any) (any, error) {
 			prop.set("worktree", choice)
 		}
 		if err == nil {
-			err = e.recordDecision(prop.id(), "approved", prop.subject())
+			err = e.recordDecision(prop.id(), "approved", prop.subject(), answerAll([]string{agent}, choice))
 		}
 		if err != nil {
 			return nil, err
@@ -122,4 +122,16 @@ func (e *Env) refuseHeldWork(agents ...string) error {
 	r := rpc.Refused(who+" worktrees hold work: "+strings.Join(said, "; ")+". Say save or force in worktree to delete it with them gone.", "dirty", "")
 	r.Data["worktrees"] = list
 	return r
+}
+
+// answerAll is the founder's one worktree answer (save, force or none) for each of agents, as recordDecision keeps it.
+func answerAll(agents []string, choice string) map[string]string {
+	if choice == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for _, a := range agents {
+		out[a] = choice
+	}
+	return out
 }

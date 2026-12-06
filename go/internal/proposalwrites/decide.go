@@ -89,10 +89,19 @@ func Register(s *rpc.Server, e *Env) {
 
 const decisionsNS = "proposal-decisions"
 
-// recordDecision keeps the founder's answer where no agent can write it; `call` is "approved" or "rejected" and subject what it was decided on.
-func (e *Env) recordDecision(pid, call, subject string) error {
-	text := fmt.Sprintf(`{"task": 0, "call": %s, "subject": %s, "at": %d}`, jsontext.Spaced(call, false, true), jsontext.Spaced(subject, false, true), time.Now().Unix())
-	return protected.New(e.Home).Put(decisionsNS, pid, text)
+// recordDecision keeps the founder's answer where no agent can write it; `call` is "approved" or "rejected" and subject what it was decided
+// on. worktrees is their answer, save or force, for each retire step's agent whose worktree holds work (answered reads it).
+func (e *Env) recordDecision(pid, call, subject string, worktrees map[string]string) error {
+	m := map[string]any{"task": 0, "call": call, "subject": subject, "at": time.Now().Unix()}
+	if len(worktrees) > 0 {
+		said := map[string]any{}
+		for agent, answer := range worktrees {
+			said[agent] = answer
+		}
+		m["worktrees"] = said
+	}
+	const sortKeys, ascii = true, true
+	return protected.New(e.Home).Put(decisionsNS, pid, jsontext.Spaced(m, sortKeys, ascii))
 }
 
 func (e *Env) decisionOf(pid string) map[string]any {
@@ -310,11 +319,11 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	})
 }
 
-// decide is the founder's decision on a proposal: call is "approved" or "rejected". An approve is applied now and the proposer told the outcome; a
-// reject is recorded and told. The decision is recorded in the protected store, where no agent can write it, and apply acts on that record alone.
-// An approve needs the card's digest the founder read, so an edit made after it was shown is never approved unseen. Approving a proposal that was
-// approved but did not apply retries it.
-func (e *Env) decide(pid, call, by, note, subject string, tell bool) (bool, string, error) {
+// decide is the founder's decision on a proposal: call is "approved" or "rejected", worktrees their answer per retire step (answered). An
+// approve is applied now and the proposer told the outcome; a reject is recorded and told. The decision is recorded in the protected store,
+// where no agent can write it, and apply acts on that record alone. An approve needs the card's digest the founder read, so an edit made
+// after it was shown is never approved unseen.
+func (e *Env) decide(pid, call, by, note, subject string, worktrees map[string]string, tell bool) (bool, string, error) {
 	if call != "approved" && call != "rejected" {
 		return false, "decide `approved` or `rejected`", nil
 	}
@@ -325,6 +334,10 @@ func (e *Env) decide(pid, call, by, note, subject string, tell bool) (bool, stri
 		return false, "approve what was read: pass the card's `subject`", nil
 	}
 	note = textsafe.Oneline(strings.TrimSpace(note))
+	// heldMu for the decision and its apply, as a carry and a withdraw take it: a second Allow or a withdraw waits for this apply's end
+	// and then finds it applied, or open again.
+	heldMu.Lock()
+	defer heldMu.Unlock()
 	prop, why := e.open(pid)
 	if why != "" {
 		return false, why, nil
@@ -361,15 +374,12 @@ func (e *Env) decide(pid, call, by, note, subject string, tell bool) (bool, stri
 		}
 		return false, fmt.Sprintf("the command of proposal %s was started already: it runs once; propose it again to run it again", pid), nil
 	}
-	if got := e.decisionOf(pid); prop.str("state") == "approved" && call == "approved" && got != nil && got["call"] == "approved" && got["subject"] == prop.subject() {
-		finish("ROLLBACK")
-		return e.apply(pid, tell)
-	}
-	if err := e.recordDecision(pid, call, prop.subject()); err != nil {
+	if err := e.recordDecision(pid, call, prop.subject(), worktrees); err != nil {
 		finish("ROLLBACK")
 		return false, err.Error(), nil
 	}
 	prop.set("state", call)
+	prop.pop("error")
 	verdict := note
 	if verdict == "" {
 		verdict = call
@@ -432,7 +442,7 @@ func (e *Env) apply(pid string, tell bool) (bool, string, error) {
 		}
 		return true, said, nil
 	}
-	ok, said, err := e.run(prop)
+	ok, said, err := e.run(e.answered(prop))
 	if err != nil {
 		return false, "", err
 	}
@@ -447,13 +457,14 @@ func (e *Env) unapproved(prop *Prop) string {
 		return fmt.Sprintf("no approval from the founder is on record for proposal %s - it was not decided by the founder; raise it again", pid)
 	}
 	if got["subject"] != prop.subject() {
-		return fmt.Sprintf("proposal %s was changed after the founder approved it - what they approved is not what is in the draft now; raise it again", pid)
+		return fmt.Sprintf("proposal %s was changed after the founder approved it - what they approved is not what is in the draft now, so it waits for them to read it again", pid)
 	}
 	return ""
 }
 
-// record keeps how an apply went (applied, or approved with the error, which proposal.list shows as apply_failed) and tells the proposer.
-// A call waiting on it hears first: one that reads the proposal once it left applying then finds its outcome there.
+// record keeps how an apply went and tells the proposer: applied, or, refused, open again for the founder with the refusal as its error,
+// so they can answer it differently or reject it. A call waiting on it hears first: one that reads the proposal once it left applying then
+// finds its outcome there.
 func (e *Env) record(prop *Prop, ok bool, said string, tell bool) (bool, string, error) {
 	pid := prop.id()
 	e.settled(pid, ok, said)
@@ -462,13 +473,20 @@ func (e *Env) record(prop *Prop, ok bool, said string, tell bool) (bool, string,
 	prop.pop("apply_now")
 	prop.pop("apply_now_esc")
 	if !ok {
-		prop.set("state", "approved")
+		// The approval goes with the refusal: only the founder's next Allow applies it.
+		if err := e.recordDecision(pid, "refused", prop.subject(), nil); err != nil {
+			return false, "", err
+		}
+		prop.set("state", "proposed")
 		prop.set("error", said)
+		for _, k := range []string{"verdict", "decided", "note"} {
+			prop.pop(k)
+		}
 		if err := e.save(prop); err != nil {
 			return false, "", err
 		}
 		if tell {
-			e.tell(prop, fmt.Sprintf("proposal %s was approved but could not be applied: %s", pid, said))
+			e.tell(prop, fmt.Sprintf("proposal %s was allowed but not applied, so it waits for the founder again: %s", pid, said))
 		}
 		return false, said, nil
 	}
@@ -545,12 +563,16 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if view := e.ProposalView(prop.id()); view != nil {
 		state, _ = view["state"].(string)
 	}
-	if state != "open" && state != "apply_failed" { // decided, applied or taken back already: nothing to decide (checked before the digest)
+	if state != "open" { // decided, applied or taken back already: nothing to decide (checked before the digest)
 		shown := state
 		if shown == "" {
 			shown = prop.str("state")
 		}
 		return nil, e.refusal("proposal_settled", fmt.Sprintf("proposal %s is already %s", prop.id(), shown), prop)
+	}
+	worktrees, err := worktreeAnswers(prop, params["worktrees"])
+	if err != nil {
+		return nil, err
 	}
 	if decision == "approve" && subject != prop.subject() {
 		return nil, e.refusal("proposal_changed", fmt.Sprintf("proposal %s changed after you read it: read it again before approving", prop.id()), prop)
@@ -564,7 +586,8 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	got, stop := e.await(prop.id())
 	defer stop()
-	done, said, err := e.decide(prop.id(), call, c.Caller.Actor(), note, subject, true)
+	const tellProposer = true
+	done, said, err := e.decide(prop.id(), call, c.Caller.Actor(), note, subject, worktrees, tellProposer)
 	if err != nil {
 		return nil, err
 	}

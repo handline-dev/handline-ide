@@ -227,7 +227,7 @@ func (e *Env) decided(c *rpc.Conn, limit int64, all []proposal, light bool, fres
 // newest limit of all.
 func (e *Env) settledDecisions(out []map[string]any, more bool, limit int64, all []proposal) ([]map[string]any, bool, error) {
 	for _, x := range all {
-		if x.state != "approved" && x.state != "rejected" && x.state != "apply_failed" {
+		if x.state != "approved" && x.state != "rejected" {
 			continue
 		}
 		v := e.proposalView(x)

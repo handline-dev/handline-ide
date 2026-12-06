@@ -87,9 +87,22 @@ func TestARunProposalRunsInARealWindowAndItsAgentIsToldHowItEnded(t *testing.T) 
 	en, _ := hexNum(edited)
 	r.decide(en, "approve", r.e.ProposalView(edited)["subject"].(string), "d2")
 	r.e.Runs = tc
+	// an agent writing the refused draft back to approved does not apply it: the refusal took the approval with it
+	p, _ := r.e.load(edited)
+	p.set("state", "approved")
+	if err := r.e.save(p); err != nil {
+		t.Fatal(err)
+	}
+	const tellProposer = false
+	if ok, said, _ := r.e.apply(edited, tellProposer); ok || !strings.Contains(said, "no approval from the founder") {
+		t.Fatalf("%v %s", ok, said)
+	}
+	if err := r.e.recordDecision(edited, "approved", p.subject(), nil); err != nil {
+		t.Fatal(err)
+	}
 	b, _ := os.ReadFile(path)
 	os.WriteFile(path, []byte(strings.Replace(string(b), `\"true\"`, `\"rm -r keep\"`, 1)), 0o644)
-	if ok, said, _ := r.e.apply(edited, false); ok || !strings.Contains(said, "changed after the founder approved it") {
+	if ok, said, _ := r.e.apply(edited, tellProposer); ok || !strings.Contains(said, "changed after the founder approved it") {
 		t.Fatalf("%v %s", ok, said)
 	}
 	_, rejected := r.proposeRun("alice", "alice", "rm -r keep", work)

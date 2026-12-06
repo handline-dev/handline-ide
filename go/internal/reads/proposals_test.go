@@ -113,7 +113,7 @@ func TestHrListProposalFields(t *testing.T) {
 	putProposal(t, e, "000000aa", proposalFile("000000aa", "approved", 100, 200, "error: team.yaml is read-only\nvendor: codex\nset.model: opus\n"))
 	got, _ := e.proposalList(nil, map[string]any{})
 	p := got.(map[string]any)["proposals"].([]any)[0].(map[string]any)
-	if p["state"] != "apply_failed" || p["error"] != "team.yaml is read-only" || p["settled"] != "1970-01-01T00:03:20Z" ||
+	if p["state"] != "open" || p["error"] != "team.yaml is read-only" || p["settled"] != nil ||
 		p["reason"] != `it is idle: "really"` || p["requested_by"] != "boss" || p["title"] != "retire old" {
 		t.Fatalf("%v", p)
 	}

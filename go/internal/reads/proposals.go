@@ -31,10 +31,10 @@ const (
 var proposalKinds = map[string]bool{"add": true, "retire": true, "rename": true,
 	"team": true, "settings": true, "context": true, "schedule": true, "global": true, "bundle": true, "run": true, "sandbox": true, "rules": true}
 
-// proposalState is the wire word for a proposal file's state: "proposed" waits for the
-// founder, "approved" is decided but did not go through, "applying" waits for running turns to end, "applied" is done. "enacting" and "failed"
-// are a human's own change, and are not served.
-var proposalState = map[string]string{"proposed": "open", "approved": "apply_failed", "applying": "applying", "applied": "approved",
+// proposalState is the wire word for a proposal file's state: "proposed" waits for the founder, and so does "approved", an approval whose
+// apply never finished; "applying" waits for running turns to end, "applied" is done. "enacting" and "failed" are a human's own change,
+// and are not served.
+var proposalState = map[string]string{"proposed": "open", "approved": "open", "applying": "applying", "applied": "approved",
 	"rejected": "rejected", "withdrawn": "withdrawn"}
 
 func sha256Hex(s string) string {
@@ -53,7 +53,7 @@ type proposal struct {
 }
 
 func (p proposal) waits() bool {
-	return p.state == "open" || p.state == "applying" || p.state == "apply_failed"
+	return p.state == "open" || p.state == "applying"
 }
 
 // proposals is every proposal file under proposals/ that reads as one: one that does not parse, or is not a proposal, is left out.
@@ -102,12 +102,27 @@ func (e *Env) readProposals() []proposal {
 	return out
 }
 
-func (e *Env) proposalView(p proposal) map[string]any {
-	agent := p.text("agent")
+// shownAgent is Proposal.agent: the agent's name, or a bundle's count of changes.
+func (p proposal) shownAgent() string {
 	if p.text("kind") == "bundle" {
-		agent = fmt.Sprintf("%d changes", len(p.items()))
+		return fmt.Sprintf("%d changes", len(p.items()))
 	}
-	v := map[string]any{"id": p.wireID, "kind": p.text("kind"), "agent": agent, "title": p.title(), "diff": p.diff(),
+	return p.text("agent")
+}
+
+// dryRun is whether a view's open retire steps say what their apply would meet (retireStep), which asks git: the watcher's scan, whose
+// events leave the changes out, does not.
+type dryRun bool
+
+const (
+	withDryRun    dryRun = true
+	withoutDryRun dryRun = false
+)
+
+func (e *Env) proposalView(p proposal) map[string]any { return e.proposalViewOf(p, withDryRun) }
+
+func (e *Env) proposalViewOf(p proposal, dry dryRun) map[string]any {
+	v := map[string]any{"id": p.wireID, "kind": p.text("kind"), "agent": p.shownAgent(), "title": p.title(), "diff": p.diff(),
 		"subject": p.subject(), "state": p.state, "created": ts(p.created), "settled": nil, "error": nil}
 	switch p.state {
 	case "open":
@@ -132,7 +147,7 @@ func (e *Env) proposalView(p proposal) map[string]any {
 		}
 		v["follow_up"] = map[string]any{"agent": p.text("start_agent"), "state": state, "text": cut(p.text("start_why"), maxError)}
 	}
-	if p.state == "apply_failed" && p.truthy("error") {
+	if p.state == "open" && p.truthy("error") {
 		v["error"] = cut(p.text("error"), maxError)
 	}
 	if p.truthy("requested_by") {
@@ -166,19 +181,23 @@ func (e *Env) proposalView(p proposal) map[string]any {
 	if p.text("kind") == "run" {
 		v["run"] = e.runView(p)
 	}
-	v["changes"] = e.changes(p)
+	v["changes"] = e.changes(p, dry)
 	return v
 }
 
 // changes is Proposal.changes: each step in the order it is applied, a context step once per file with the text it sets and, while the
 // proposal waits, the text in force now.
-func (e *Env) changes(p proposal) []any {
+func (e *Env) changes(p proposal, dry dryRun) []any {
 	out := []any{}
 	for _, it := range p.steps() {
 		kind, agent, lines := it.text("kind"), it.text("agent"), changeLines(it)
 		keys, vals := it.sets()
 		if kind != "context" || len(keys) == 0 {
-			out = append(out, map[string]any{"kind": kind, "agent": agent, "diff": strings.Join(lines, "\n")})
+			c := map[string]any{"kind": kind, "agent": agent, "diff": strings.Join(lines, "\n")}
+			if kind == "retire" && p.state == "open" && dry {
+				e.retireStep(c, agent)
+			}
+			out = append(out, c)
 			continue
 		}
 		key := ""
@@ -306,7 +325,7 @@ func (e *Env) ProposalList() []map[string]any {
 	out := make([]map[string]any, 0, len(ps))
 	seen := map[int64]int{}
 	for _, p := range ps {
-		v := e.proposalView(p)
+		v := e.proposalViewOf(p, withoutDryRun)
 		if at, dup := seen[p.wireID]; dup { // two files with one id: the later one stands, in the earlier one's place
 			out[at] = v
 			continue

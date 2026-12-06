@@ -56,7 +56,7 @@ func (e *Env) renameMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		prop.set("to", qualified)
 		prop.set("apply_now", time.Now().Unix()) // its turn is interrupted, as the founder's Apply now does
-		if err := e.recordDecision(prop.id(), "approved", prop.subject()); err != nil {
+		if err := e.recordDecision(prop.id(), "approved", prop.subject(), nil); err != nil {
 			return nil, err
 		}
 		got, done := e.await(prop.id())

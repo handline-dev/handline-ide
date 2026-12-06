@@ -155,7 +155,7 @@ func TestAFailedStartIsRetriedAndARunCommandIsNever(t *testing.T) {
 	subject := r.e.ProposalView(pid)["subject"].(string)
 	f.fail = rpc.Refused("bob has 8 shells open; close one first", "state", "")
 	r.decide(n, "approve", subject, "d1")
-	if v := r.e.ProposalView(pid); v["state"] != "apply_failed" || !strings.Contains(fmt.Sprint(v["error"]), "8 shells open") || len(f.started) != 0 {
+	if v := r.e.ProposalView(pid); v["state"] != "open" || !strings.Contains(fmt.Sprint(v["error"]), "8 shells open") || len(f.started) != 0 {
 		t.Fatalf("%v", v)
 	}
 	r.decide(n, "approve", subject, "d2")
@@ -164,7 +164,9 @@ func TestAFailedStartIsRetriedAndARunCommandIsNever(t *testing.T) {
 	}
 	p, _ := r.e.load(pid) // as if its record failed after the window opened: approved, with the run there
 	p.set("state", "approved")
-	r.e.save(p)
+	if err := r.e.save(p); err != nil {
+		t.Fatal(err)
+	}
 	if m := r.decide(n, "approve", subject, "d3"); !strings.Contains(fmt.Sprint(m["error"]), "runs once") || len(f.started) != 1 {
 		t.Fatalf("a started command ran again: %v %q", m, f.started)
 	}
@@ -178,6 +180,12 @@ func TestACommandEditedAfterTheApproveDoesNotRun(t *testing.T) {
 	n, _ := hexNum(pid)
 	f.fail = errors.New("no host")
 	r.decide(n, "approve", r.e.ProposalView(pid)["subject"].(string), "d1") // the approval is on record; the start failed
+	// as if the daemon stopped before the refusal was recorded: approved, not applied
+	p, _ := r.e.load(pid)
+	p.set("state", "approved")
+	if err := r.e.save(p); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(r.home, "proposals", pid+".yaml")
 	b, _ := os.ReadFile(path)
 	edited := strings.Replace(string(b), `set.command: "\"ls\""`, `set.command: "\"rm -rf ~\""`, 1)
@@ -213,7 +221,9 @@ func TestASecondApproveThatRacedTheFirstLeavesItApplied(t *testing.T) {
 	r.decide(n, "approve", r.e.ProposalView(pid)["subject"].(string), "d1")
 	p, _ := r.e.load(pid) // the second read the proposal approved, before the first's start was recorded
 	p.set("state", "approved")
-	r.e.save(p)
+	if err := r.e.save(p); err != nil {
+		t.Fatal(err)
+	}
 	if ok, said, err := r.e.apply(pid, false); !ok || err != nil || !strings.Contains(said, "started already") || len(f.started) != 1 || r.state(pid) != "applied" {
 		t.Fatalf("%v %s %v %q %s", ok, said, err, f.started, r.state(pid))
 	}

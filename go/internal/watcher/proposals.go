@@ -10,8 +10,8 @@ import (
 	"github.com/handline/handline/go/internal/reads"
 )
 
-// Proposals is the proposals topic: a proposal raised (proposal.raised: it appeared open), and one that left open (decided, withdrawn) or whose apply ran
-// again (proposal.settled). The store is files, so the watcher's change check also looks at ProposalSignature. Its first look says nothing.
+// Proposals is the proposals topic: a proposal raised (proposal.raised: it appeared open), and one that left open (decided, withdrawn) or
+// whose apply was refused, which leaves it open with its error (proposal.settled). The store is files, so the watcher's change check also looks at ProposalSignature. Its first look says nothing.
 type Proposals struct {
 	Reads *reads.Env
 	seen  map[int64]string
@@ -61,8 +61,8 @@ func (h *Proposals) Scan(q *sql.DB, emit Emit) error {
 		switch {
 		case !had && w["state"] == "open":
 			typ = "proposal.raised"
-		case w["state"] == "open":
-			continue
+		case w["state"] == "open" && w["error"] == nil:
+			continue // an open one's apply refused shows its error: settled, so the card shows why
 		default:
 			typ = "proposal.settled"
 		}
