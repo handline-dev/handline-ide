@@ -164,11 +164,12 @@ export function TownWindows({
     onDrop: (e: DragEvent) => {
       const d = readTabDrag(e);
       if (!d) return;
-      const what: Moving =
-        'move' in d
-          ? { from: d.move.pane, tabs: d.move.tabs ?? [d.move.tab], shown: d.move.tab }
-          : { opens: d.open.opens, title: labelOf(d.open.opens) };
-      place(what, halfAt(e, e.currentTarget as HTMLElement));
+      const side = halfAt(e, e.currentTarget as HTMLElement);
+      if ('move' in d) return place({ from: d.move.pane, tabs: d.move.tabs ?? [d.move.tab], shown: d.move.tab }, side);
+      // A thing dragged in is brought up as a click brings it up: a step Back returns from, with the keys.
+      stepTown();
+      place({ opens: d.open.opens, title: labelOf(d.open.opens) }, side);
+      setWant(d.open.opens);
     },
   });
   const pin = (opens: string, title: string) => {

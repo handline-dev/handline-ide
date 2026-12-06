@@ -17,6 +17,11 @@ const OPENS: Record<string, { opens: string; title: string } | 'settings'> = {
   [MAIL]: { opens: 'unread', title: 'Unread' },
 };
 export const isPlace = (key: string) => key in OPENS;
+/** The tab a place opens; none for Settings, which covers the town. */
+const tabOf = (key: string) => {
+  const to = OPENS[key];
+  return to === 'settings' ? undefined : to?.opens;
+};
 
 /** The places' signs, what the city shows of them now, and `open`, which takes a place's key and `show` (the town's windows). */
 export function usePlaces() {
@@ -24,9 +29,9 @@ export function usePlaces() {
   const unread = unreadCount(agents);
   const signs: Record<string, Sign> = {
     [HALL]: { ...blank, name: 'Settings' },
-    [MAIL]: { ...blank, name: 'Unread', decisions: unread, action: true },
-    [BOARD]: { ...blank, name: 'Tasks', action: true },
-    [HELP]: { ...blank, name: 'Help', action: true },
+    [MAIL]: { ...blank, name: 'Unread', decisions: unread, action: true, drags: tabOf(MAIL) },
+    [BOARD]: { ...blank, name: 'Tasks', action: true, drags: tabOf(BOARD) },
+    [HELP]: { ...blank, name: 'Help', action: true, drags: tabOf(HELP) },
   };
   const live: Live = { mail: unread > 0 };
   const open = (key: string, show: (opens: string, title: string) => void) => {
