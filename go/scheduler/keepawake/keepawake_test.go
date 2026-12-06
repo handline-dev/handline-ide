@@ -103,3 +103,31 @@ func TestStateSaysSinceWhenTheLockIsHeld(t *testing.T) {
 		t.Fatalf("%v %v", held, since)
 	}
 }
+
+// A stop while held leaves a bridge for the next daemon and keeps its own lock to the process end, so no gap opens between the two; a stop
+// while not held leaves nothing.
+func TestHandOverBridgesOnlyAHeldLock(t *testing.T) {
+	alive, released := true, 0
+	var bridged []time.Duration
+	h := &Holder{
+		Start: func() (*Lock, error) {
+			return &Lock{Release: func() { released++ }, Alive: func() bool { return alive }}, nil
+		},
+		Bridge: func(d time.Duration) error { bridged = append(bridged, d); return nil },
+	}
+	h.HandOver(Bridged)
+	if len(bridged) != 0 {
+		t.Fatal("nothing held, nothing bridged")
+	}
+	h.Sync(On, NoneWorking)
+	h.HandOver(Bridged)
+	if len(bridged) != 1 || bridged[0] != Bridged || released != 0 || h.Holding() {
+		t.Fatalf("bridged %v, released %d", bridged, released)
+	}
+	h.Sync(On, NoneWorking)
+	alive = false
+	h.HandOver(Bridged)
+	if len(bridged) != 1 {
+		t.Fatal("a lock whose process died is not bridged")
+	}
+}

@@ -193,6 +193,7 @@ func main() {
 		cfg.Turns = tracker
 	}
 	var tk *compose.Tick                                     // the policy tick, once built
+	releaseAwake, handOverAwake := func() {}, func() {}      // the sleep lock taken at start: let go with no tick, or bridged at stop
 	var startTick func(stop context.Context) <-chan struct{} // set when the policy tick is on: runs it until stop is done, answers when it has returned
 	if *claude != "" {
 		missingTools(*claude)
@@ -210,6 +211,8 @@ func main() {
 		}
 		shareLoad(&cfg, &ccfg)
 		parts := compose.New(ccfg)
+		parts.HoldAwake()
+		releaseAwake, handOverAwake = parts.ReleaseAwake, parts.HandOverAwake
 		fromParts(&cfg, parts, &ccfg)
 		cfg.Transcripts = true
 		cfg.OnOpen = func(db *sql.DB, env *supervisor.Env, runners *nodes.Registry) {
@@ -283,6 +286,7 @@ func main() {
 			close(tickEnded)
 		}()
 	} else {
+		releaseAwake() // no tick would ever let it go
 		close(tickEnded)
 	}
 	select {
@@ -292,6 +296,7 @@ func main() {
 	}
 	stopTick()
 	<-tickEnded // the tick in hand finishes before the database closes: a wake or a close is not cut off in the middle
+	handOverAwake()
 	d.Stop(daemon.StopLimit, os.Stderr, ctx.Err() != nil, os.Exit)
 	if ctx.Err() != nil {
 		return
