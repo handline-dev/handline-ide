@@ -7,13 +7,14 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { spring } from '#src/motion.ts';
 import { useStore } from '@handline/app-react';
 import { Ban, CircleCheck, CircleX, LoaderCircle, Minus } from 'lucide-react';
-import { OpenTerminal } from '#src/chat/CommandBlock.tsx';
+import { OpenTerminal, StopRun, useTerminalShown } from '#src/chat/CommandBlock.tsx';
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { clock } from '#src/format/time.ts';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
 import { InlinePane } from '#src/tools/TerminalTab.tsx';
+import { ClampedCommand } from '#src/chat/ClampedCommand.tsx';
 
 const MARK: Record<RunOutcome['mark'], typeof Ban> = {
   ok: CircleCheck,
@@ -47,25 +48,37 @@ export function RunAsk({ p, who, at }: { p: Proposal; who?: string; at: string }
             </time>
           </span>
         </span>
-        {end ? <Ended end={end} command={command} terminal={p.run?.terminal} /> : <Waiting p={p} command={command} />}
+        {end ? <Ended end={end} command={command} terminal={p.run?.terminal} proposal={p.id} /> : <Waiting p={p} command={command} />}
       </div>
     </div>
   );
 }
 
-function Ended({ end, command, terminal }: { end: RunOutcome; command: string; terminal?: string }) {
+function Ended({ end, command, terminal, proposal }: { end: RunOutcome; command: string; terminal?: string; proposal: number }) {
   const Mark = MARK[end.mark];
+  const shown = useTerminalShown(terminal);
   const live = end.mark === 'running' && terminal;
+  const inline = live && !shown; // a pane showing its terminal already shows the output
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
-      <span className="flex min-h-9 items-center gap-2 py-1 pr-1.5 pl-3">
+      <span className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-3">
         <Mark size={14} className={`shrink-0 ${TONE[end.mark]}`} />
         <span className="shrink-0 text-fg">{end.word}</span>
-        <code className="min-w-0 flex-1 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-muted">{command}</code>
-        {live && <OpenTerminal terminal={terminal} />}
-      </span>
-      <AnimatePresence initial={false}>
+        {!inline && (
+          <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={command}>
+            {command}
+          </code>
+        )}
         {live && (
+          <span className="ml-auto flex shrink-0 gap-1">
+            <StopRun terminal={terminal} proposal={proposal} />
+            <OpenTerminal terminal={terminal} />
+          </span>
+        )}
+      </span>
+      {inline && <ClampedCommand className="mx-3 mb-2 text-muted">{command}</ClampedCommand>}
+      <AnimatePresence initial={false}>
+        {inline && (
           <motion.div
             key="term"
             initial={{ height: 0 }}

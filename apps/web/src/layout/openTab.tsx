@@ -21,6 +21,8 @@ export const SHORTCUT: Partial<Record<Gesture, string>> = { tab: MAC ? '⌘ clic
 export const PaneOpen = createContext<Open | null>(null);
 /** Whether the pane a view is drawn in has the keys; true outside a pane. */
 export const PaneFocused = createContext(true);
+/** What every pane of the workspace shows now (its active tab's `opens`); empty outside a workspace. */
+export const ShownTabs = createContext<ReadonlySet<string>>(new Set());
 /** Moves the tab a view is drawn in to `opens` in place (same tab, a Back step); null outside a pane. */
 export const TabRoute = createContext<((opens: string) => void) | null>(null);
 

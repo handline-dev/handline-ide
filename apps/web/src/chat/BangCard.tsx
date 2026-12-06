@@ -3,10 +3,11 @@ import { runLine } from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Ban, CircleCheck, CircleX, LoaderCircle, SquareTerminal } from 'lucide-react';
-import { OpenTerminal } from '#src/chat/CommandBlock.tsx';
+import { OpenTerminal, StopRun, useTerminalShown } from '#src/chat/CommandBlock.tsx';
 import { useNow } from '#src/format/time.ts';
 import { spring } from '#src/motion.ts';
 import { InlinePane } from '#src/tools/TerminalTab.tsx';
+import { ClampedCommand } from '#src/chat/ClampedCommand.tsx';
 
 type Run = NonNullable<TranscriptItem['runs']>[number];
 
@@ -22,23 +23,26 @@ const TONE = {
 export function BangCard({ command, run, output, dropped = 0 }: { command: string; run?: Run; output?: string; dropped?: number }) {
   const now = useNow(run?.state === 'running' ? 1000 : null);
   const live = run?.state === 'running' ? run.terminal : null;
+  const shown = useTerminalShown(live);
+  const inline = shown ? null : live; // a pane showing its terminal already shows the output
   const rows = dropEcho(run?.output ?? output, command);
   const Mark = run ? MARK[run.state] : SquareTerminal;
   return (
     <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-xl border border-border text-sm">
       <span className="flex min-h-9 items-center gap-2 py-1 pr-1.5 pl-3">
         <Mark size={14} className={`shrink-0 ${run ? TONE[run.state] : 'text-muted'}`} />
-        <code className="min-w-0 flex-1 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-fg">$ {command}</code>
+        <ClampedCommand className="flex-1 text-fg">$ {command}</ClampedCommand>
         {run && (
           <span role="status" className="shrink-0 text-xs text-muted">
             {runLine(run, now)}
           </span>
         )}
+        {live && <StopRun terminal={live} />}
         {live && <OpenTerminal terminal={live} />}
         <span className="shrink-0 pr-1.5 text-xs text-muted">You ran</span>
       </span>
       <AnimatePresence initial={false}>
-        {live && (
+        {inline && (
           <motion.div
             key="term"
             initial={{ height: 0 }}
@@ -48,7 +52,7 @@ export function BangCard({ command, run, output, dropped = 0 }: { command: strin
             className="overflow-hidden"
           >
             <div className="flex h-60 min-w-0 flex-col border-t border-border">
-              <InlinePane handle={live} />
+              <InlinePane handle={inline} />
             </div>
           </motion.div>
         )}

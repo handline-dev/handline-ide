@@ -2,11 +2,12 @@
 import { commandRisk, runLine } from '@handline/app-core';
 import { useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
-import { Play, RotateCw, SquareTerminal } from 'lucide-react';
-import { createContext, useState } from 'react';
+import { Play, RotateCw, Square, SquareTerminal } from 'lucide-react';
+import { createContext, useContext, useState } from 'react';
 import { useNow } from '#src/format/time.ts';
 import { shellOf } from '#src/layout/kinds.tsx';
-import { useOpenTab } from '#src/layout/openTab.tsx';
+import { ShownTabs, useOpenTab } from '#src/layout/openTab.tsx';
+import { useOpensHere } from '#src/connection/clusters.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { confirm } from '#src/ui/modal.tsx';
@@ -78,12 +79,44 @@ export function CommandRunBar({
   );
 }
 
+/** Whether a pane shows this terminal now: a card then leaves its output to that pane. */
+export function useTerminalShown(terminal?: string | null): boolean {
+  const opens = useOpensHere(shellOf(terminal ?? ''));
+  const shown = useContext(ShownTabs);
+  const bare = shellOf(terminal ?? '');
+  return !!terminal && (shown.has(opens) || shown.has(bare));
+}
+
 /** A running command's terminal, opened the app's way. */
 export function OpenTerminal({ terminal }: { terminal: string }) {
+  const shown = useTerminalShown(terminal);
   return (
     <Button variant="ghost" size="sm" {...useOpenable(shellOf(terminal))}>
       <SquareTerminal size={14} />
-      Open terminal
+      {shown ? 'In pane' : 'Open terminal'}
+    </Button>
+  );
+}
+
+/** Stops a running command; busy from the click until the card drops it as the run ends. */
+export function StopRun({ terminal, proposal, agent }: { terminal: string; proposal?: number; agent?: string }) {
+  const closeShell = useWrite('shell.close', agent);
+  const stopProposal = useWrite('proposal.stop');
+  const [busy, setBusy] = useState(false);
+  const stop = async () => {
+    setBusy(true);
+    try {
+      if (proposal) await stopProposal.mutateAsync({ proposal });
+      else await closeShell.mutateAsync({ terminal });
+    } catch (e) {
+      setBusy(false);
+      toast(`It did not stop: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+    }
+  };
+  return (
+    <Button variant="ghost" size="sm" busy={busy} onClick={() => void stop()}>
+      <Square size={12} className="fill-current" />
+      Stop
     </Button>
   );
 }

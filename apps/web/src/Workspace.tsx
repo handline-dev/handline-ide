@@ -1,7 +1,7 @@
 import { InCluster, SpaceCluster, spaceOf, splitSpace, tabIn } from '#src/connection/clusters.tsx';
 import { isCloseChord, isReopenChord, useTabKeys } from '#src/layout/tabKeys.ts';
 import { useAgents, useNameOf, useWrite } from '@handline/app-data';
-import { PaneFocused, setShownWorkspace, type How } from '#src/layout/openTab.tsx';
+import { PaneFocused, setShownWorkspace, ShownTabs, type How } from '#src/layout/openTab.tsx';
 import { useDropTarget } from '#src/ui/dropTarget.tsx';
 import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { TabBody } from '#src/layout/TabBody.tsx';
@@ -367,6 +367,7 @@ export function Workspace({
     };
   }, []);
   // Opened from outside a pane (the sidebar): from the focused pane.
+  const outer = useContext(ShownTabs); // a float window's cards also see the workspace under it
   const workspaceCluster = useContext(SpaceCluster);
   const agentKey = agent && spaceOf(workspaceCluster, agent);
   useEffect(() => {
@@ -376,9 +377,11 @@ export function Workspace({
       );
   });
   return (
-    <div ref={area} {...{ [DROP_AREA]: '' }} className="flex min-h-0 min-w-0 flex-1">
-      {render(root, { topLeft: true })}
-    </div>
+    <ShownTabs.Provider value={new Set([...outer, ...panes(root).flatMap((p) => p.tabs.find((t) => t.id === p.active)?.opens ?? [])])}>
+      <div ref={area} {...{ [DROP_AREA]: '' }} className="flex min-h-0 min-w-0 flex-1">
+        {render(root, { topLeft: true })}
+      </div>
+    </ShownTabs.Provider>
   );
 }
 

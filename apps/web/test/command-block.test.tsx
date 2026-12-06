@@ -8,7 +8,8 @@ vi.mock('@handline/app-data', () => ({
   useWrite: () => ({ mutateAsync, isPending: false }),
   useDirectory: () => ({ agents: [], people: [], workspaces: [] }),
 }));
-vi.mock('#src/layout/openTab.tsx', () => ({
+vi.mock('#src/layout/openTab.tsx', async () => ({
+  ShownTabs: (await import('react')).createContext(new Set<string>()),
   useOpenTab: () => openTab,
   howOf: () => 'here',
   inPane: (g: string) => (g === 'tab' ? 'here' : g),

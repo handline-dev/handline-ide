@@ -82,6 +82,9 @@ export function InlinePane({ handle }: { handle: string }) {
   );
 }
 
+// A follower taller than its box shows the host's newest rows, as a terminal scrolled to the bottom does.
+const BOTTOM = 'flex flex-col justify-end [&>div]:shrink-0';
+
 /** `shell`: a shell's handle instead of the agent's own terminal. It has no input holder, so typing needs no take. */
 function BytesTab({
   agent,
@@ -279,7 +282,7 @@ function BytesTab({
         title={title}
       >
         <div
-          className="xterm-host min-h-0 min-w-0 flex-1 overflow-hidden px-2.5 py-2 [&>div]:h-full"
+          className={`xterm-host min-h-0 min-w-0 flex-1 overflow-hidden px-2.5 py-2 ${follows ? BOTTOM : '[&>div]:h-full'}`}
           ref={host}
           aria-label={`Terminal of ${word}`}
         />
