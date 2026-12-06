@@ -14,6 +14,7 @@ import { running, stepLine } from '#src/chat/StepGroup.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { StepRows } from '#src/chat/StepRows.tsx';
 import { ActivityIcon } from '#src/ui/activityIcon.tsx';
+import { kindOf } from '#src/chat/agent/AlongsideStrip.tsx';
 
 function MainTask({ id, title }: { id: number; title?: string }) {
   const open = useOpenable(taskOf(id));
@@ -34,19 +35,27 @@ export function TaskAlongside({ task, holder, open }: { task: number; holder?: s
   if (!seat?.hired_from) return null;
   const agent = agents?.find((a) => a.key === seat.hired_from);
   const main = agent?.task && agent.task.id !== task ? agent.task : null;
-  return <Alongside task={task} seat={seat.key} agent={seat.hired_from} main={main} open={open} />;
+  return (
+    <Alongside task={task} seat={seat.key} agent={seat.hired_from} kind={kindOf(seat)} doing={seat.status?.text} main={main} open={open} />
+  );
 }
 
 function Alongside({
   task,
   seat,
   agent,
+  kind,
+  doing,
   main,
   open,
 }: {
   task: number;
   seat: string;
   agent: string;
+  /** The model and effort the seat runs on, which can differ from its agent's. */
+  kind: string;
+  /** The seat's live status line, shown while no step of this task is read yet. */
+  doing?: string;
   main: { id: number; title?: string } | null;
   open: boolean;
 }) {
@@ -72,7 +81,9 @@ function Alongside({
         <span className="mr-1.5 inline-flex align-middle">
           <ActivityIcon act={open ? 'working' : 'resting'} />
         </span>
-        {who}{' '}
+        <span className="mr-1.5 rounded-sm border border-border px-1 align-middle text-xs">Sub</span>
+        {who}
+        {kind && <span className="ml-1.5 font-mono text-xs">{kind}</span>}{' '}
         {main ? (
           <>
             is busy on <MainTask id={main.id} title={main.title} />, so it {open ? 'does' : 'did'} this alongside
@@ -81,6 +92,12 @@ function Alongside({
           <>{open ? 'does' : 'did'} this alongside its main work</>
         )}
       </p>
+      {open && steps.length === 0 && doing && (
+        <p className="flex h-5 min-w-0 items-center gap-2 pl-5">
+          <Spinner />
+          <span className="min-w-0 truncate">{doing}</span>
+        </p>
+      )}
       {steps.length > 0 && (
         <div className="flex flex-col gap-2">
           <button
