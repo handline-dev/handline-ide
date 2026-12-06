@@ -42,7 +42,7 @@ export function ProjectsTab() {
   const keep = useKeepPlace([editing, mode]);
   return (
     <SettingsPage keep="settings-projects" title="Folders">
-      <Block title="Your folders" note={open.length ? undefined : 'None yet.'}>
+      <Block title="Folders" note={open.length ? undefined : 'None yet.'}>
         {open.map((r) => (
           <div key={r.path} data-repo={r.path} className="flex flex-col gap-2 border-b border-border py-1.5">
             <div className="flex min-h-8 items-center gap-3 text-sm">
@@ -201,7 +201,7 @@ function CloneForm() {
       <Field label="Repository address">
         <Input value={url} placeholder="https://github.com/you/project.git" onChange={(e) => setUrl(e.target.value)} />
       </Field>
-      <Field label="Into folder (optional)">
+      <Field label="Into folder">
         <Input value={path} placeholder="/path/to/new/folder" onChange={(e) => setPath(e.target.value)} />
       </Field>
     </Form>

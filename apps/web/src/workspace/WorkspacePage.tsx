@@ -60,7 +60,7 @@ function Overview({ ws }: { ws: Workspace }) {
         <Team agents={agents} lead={lead} />
       </section>
       <section>
-        <Heading n={needs.length}>Needs you, oldest first</Heading>
+        <Heading n={needs.length}>Needs you</Heading>
         {needs.length ? (
           <PickProvider>
             <div className="flex flex-col text-sm">
