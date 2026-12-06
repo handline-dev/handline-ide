@@ -14,8 +14,8 @@ import (
 
 // A task waiting for its owner always says why. Each tick this reads the facts the delivery paths already weigh as one level
 // and keeps a line per waiting task in meta, for readers in other processes. A reason is a cause (behind another task, blocked, mid-turn, closed,
-// usage limit, dialog, no terminal) or "the owner can take it". Past AbleWarnS in that second state the cause is unnamed: the task's notice
-// target (db.NoticeTo) is told once.
+// usage limit, dialog, no terminal) or "the owner can take it". Past AbleWarnS in that second state the cause is unnamed: it is noted
+// once, to no one.
 
 const (
 	// HoldPrefix names the meta rows.
@@ -148,7 +148,7 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 	}
 	if req == nil {
 		var kind, payload string
-		err := q.QueryRow("SELECT kind, payload FROM events WHERE CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ? ORDER BY id DESC LIMIT 1", tid).Scan(&kind, &payload)
+		err := q.QueryRow("SELECT kind, payload FROM events WHERE CASE WHEN json_valid(payload) THEN json_extract(payload, '$.task_id') END = ? AND kind NOT IN ('notice_untold', 'delivery_missed', 'queued_blocker_alarm', 'task_timeout_exceeded') ORDER BY id DESC LIMIT 1", tid).Scan(&kind, &payload)
 		if err == nil && kind == "task_deliver_refused" {
 			var p struct {
 				Why any `json:"why"`
@@ -156,7 +156,8 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 			json.Unmarshal([]byte(payload), &p)
 			return fmt.Sprintf("its delivery was refused: %s", valueText(p.Why)), "owner", false, true
 		}
-		return states.Ready, "owner", true, true
+		why, cause, able = e.ownerWait(q, agent, req, now)
+		return why, cause, able, true
 	}
 	if req.DeliveredAt.Valid && req.DeliveredAt.Int64 != 0 {
 		return "", "", false, false
@@ -164,14 +165,21 @@ func (e *Env) taskReason(q db.Q, t *db.Task, now int64) (why, cause string, able
 	if head := e.effectiveHead(q, agent); head != nil && head.ID != req.ID {
 		return fmt.Sprintf("behind an earlier message, which %s has not resolved", addr.Ref(agent)), "owner", false, true
 	}
+	why, cause, able = e.ownerWait(q, agent, req, now)
+	return why, cause, able, true
+}
+
+// ownerWait is the owner's own part of a task's wait, for the task's request req (nil when the task is queued with none): the daemon's
+// gates (agentReason), then a running owner, which is a queue unless req is send-now, the one kind typed mid-turn.
+func (e *Env) ownerWait(q db.Q, agent string, req *db.Request, now int64) (why, cause string, able bool) {
 	if why, able := e.agentReason(q, agent, now); why != "" {
-		return why, e.ownerCause(q, agent), able, true
+		return why, e.ownerCause(q, agent), able
 	}
-	if row := stateOf(q, agent); !req.SendNow.Valid && row != nil && row.State == states.Running {
-		// Only a send-now task is typed mid-turn; any other waits for the turn's end, which is a queue, not a missed delivery.
-		return addr.Ref(agent) + " is mid-turn; it is told when the turn ends", "owner", false, true
+	sendNow := req != nil && req.SendNow.Valid
+	if row := stateOf(q, agent); !sendNow && row != nil && row.State == states.Running {
+		return addr.Ref(agent) + " is mid-turn; it is told when the turn ends", "owner", false
 	}
-	return states.Ready, "owner", true, true
+	return states.Ready, "owner", true
 }
 
 // ownerCause is the cause of a wait on the owner itself: wall when its account is at a usage limit, full when nothing may start there,
@@ -201,8 +209,21 @@ func valueText(v any) string {
 	return fmt.Sprint(v)
 }
 
-// SweepHolds records why each waiting task waits, drops what no longer waits, and tells the task's notice target once of a task whose owner
-// could take it and does not.
+// noteMissed keeps, once per wait, that task t's owner looked able for waited seconds and was not given it: an event on the owner to be
+// counted, and the log line. Nobody is told: it is the daemon's own fault, which only the daemon can mend.
+func (e *Env) noteMissed(q db.Q, t *db.Task, why string, now, waited int64) {
+	state := ""
+	if row := stateOf(q, t.Acting); row != nil {
+		state = row.State
+	}
+	held, _, _ := e.HeldReason(t.Acting, now)
+	must(db.AddEvent(q, t.Acting, "delivery_missed", db.KV{K: "task_id", V: t.ID}, db.KV{K: "waited_s", V: waited}, db.KV{K: "why", V: why},
+		db.KV{K: "state", V: state}, db.KV{K: "held", V: held}))
+	e.log("  T%d: waited %d min for an owner that looks able (%s)", t.ID, waited/60, why)
+}
+
+// SweepHolds records why each waiting task waits, and drops what no longer waits; a task whose owner could take it and does not past
+// AbleWarnS is noted once (noteMissed).
 func (e *Env) SweepHolds(now int64) (err error) {
 	defer Catch(&err)
 	q := db.Q(e.DB)
@@ -234,12 +255,9 @@ func (e *Env) SweepHolds(now int64) (err error) {
 			ableSince = *rec.AbleSince
 		}
 		if able && rec.Warned == nil && now-ableSince >= AbleWarnS {
-			to := db.NoticeTo(t, t.Acting)
-			check(e.TellAbout(q, to, t.Acting, tid, fmt.Sprintf("T%d has waited %d min for %s, which looks able to take it (%s). "+
-				"Delivery should have landed it - this is a missed delivery, not a queue.", tid, (now-ableSince)/60, t.Acting, why), "queued task not landing", now))
+			e.noteMissed(q, t, why, now, now-ableSince)
 			rec.Warned = &now
 			changed = true
-			e.log("  T%d: waited %d min for an owner that looks able - %s told", tid, AbleWarnS/60, to)
 		}
 		if changed {
 			rec.write(q, tid)

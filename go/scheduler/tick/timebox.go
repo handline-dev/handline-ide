@@ -15,10 +15,10 @@ import (
 )
 
 // Four notices about work that has run long, all read from the db every tick: a task past its time box (SweepTaskTimeouts), background
-// work about to outlive the agent's prompt cache (the founder is told it may be stopped after a veto window), and an agent IDLE with
+// work about to outlive the agent's prompt cache (the agent's task opener or contact is told it may be stopped after a veto window), and an agent IDLE with
 // its wait never recorded or nudged about a forgotten head as often as the schedule allows (the task's opener is told once, else the
-// founder). A notice to an agent is a line sent to its open session, so one that cannot be sent now is tried again; one to the founder is
-// kept as a warning (FounderNotice).
+// workspace's contact). A notice to an agent is a line sent to its open session, so one that cannot be sent now is tried again; one with
+// nobody to tell is kept only as an event (TellAbout).
 const (
 	TitleShown = 60
 	// NoticeRetryS: a notice that could not be sent (mid-turn, awaiting a permission, no session) is not tried again for this long, per agent.
@@ -44,8 +44,10 @@ type TimeboxPorts interface {
 	TaskDoing(q db.Q, t *db.Task) bool
 	// SendNotice types one line into the agent's open session: true when the line was sent.
 	SendNotice(q db.Q, agent, text string) bool
-	// TellAbout is supervisor.Env.TellAbout: to (an agent, or the founder as a warning) hears text about agent and its task tid.
+	// TellAbout is supervisor.Env.TellAbout: NoticeTarget of to hears text about agent and its task tid.
 	TellAbout(q db.Q, to, agent string, tid int64, text, reason string, now int64) error
+	// NoticeTarget is supervisor.Env.NoticeTarget: who hears a notice about agent addressed to to; "" for no one.
+	NoticeTarget(q db.Q, to, agent string) string
 	// SendBatch writes text as a notice for the agent's next digest (delivery.ClassBatch).
 	SendBatch(q db.Q, agent, text string) error
 	// SayNow is a say to the agent that wakes its closed session, as a request delivered at once; it answers the request.
@@ -78,9 +80,9 @@ type Timebox struct {
 	Ports TimeboxPorts
 }
 
-// tell types text at who, at most once per NoticeRetryS; the founder gets it as a warning about agent (task tid, 0 for none) instead.
+// tell types text at who, at most once per NoticeRetryS; with who "" (no one to tell) TellAbout keeps it as an event.
 func (b *Timebox) tell(t *Tick, who, agent string, tid int64, reason, text string, now int64) bool {
-	if actor.IsPerson(who) {
+	if who == "" {
 		check(b.Ports.TellAbout(t.Q, who, agent, tid, text, reason, now))
 		return true
 	}
@@ -98,18 +100,15 @@ func (b *Timebox) parked(t *Tick, agent string) bool {
 	return row != nil && row.State == states.Parked
 }
 
-// answerer is who hears about an agent stuck on task tid, and the task the notice is about: db.NoticeTo of the task, or with none
-// db.AgentNoticeTo.
+// answerer is who hears about an agent stuck on task tid ("" for no one), and the task the notice is about: NoticeTarget of db.NoticeTo
+// of the task, or with none of db.AgentNoticeTo.
 func (b *Timebox) answerer(t *Tick, agent string, tid int64) (string, int64) {
 	if tid == 0 {
 		who, about, err := db.AgentNoticeTo(t.Q, agent)
 		check(err)
-		if actor.IsPerson(who) {
-			about = 0 // the founder's warning is about the agent, not a task it never named
-		}
-		return who, about
+		return b.Ports.NoticeTarget(t.Q, who, agent), about
 	}
-	return db.NoticeTo(must(db.GetTask(t.Q, tid)), agent), tid
+	return b.Ports.NoticeTarget(t.Q, db.NoticeTo(must(db.GetTask(t.Q, tid)), agent), agent), tid
 }
 
 // SweepTaskTimeouts runs each task's `hl task new -t/--timeout` clock: it counts only while the task is doing and nothing holds it (a
@@ -149,10 +148,13 @@ func (b *Timebox) SweepTaskTimeouts(t *Tick, now int64) {
 			tid, title, addr.Ref(row.Acting), timefmt.Ago(box), behindLine(t, row.Acting, tid), tid, tid, tid, tid)
 		var notified []string
 		if !actor.IsPerson(row.Acting) {
-			opener := db.NoticeTo(row, row.Acting)
+			opener := b.Ports.NoticeTarget(t.Q, db.NoticeTo(row, row.Acting), row.Acting)
 			check(b.Ports.SendBatch(t.Q, row.Acting, text))
 			check(b.Ports.TellAbout(t.Q, opener, row.Acting, tid, text, "task_timeout", now))
-			notified = append(notified, row.Acting, opener)
+			notified = append(notified, row.Acting)
+			if opener != "" {
+				notified = append(notified, opener)
+			}
 		}
 		// on the holder, whom it is about. deadline is the box's end, over_s how far past it the clock has run.
 		must(db.AddEvent(t.Q, row.Acting, "task_timeout_exceeded", db.KV{K: "task_id", V: tid}, db.KV{K: "timeout_s", V: box}, db.KV{K: "notified", V: notified},
@@ -197,9 +199,12 @@ func (b *Timebox) SweepQueuedBlockers(t *Tick, now int64) {
 		for _, level := range []struct {
 			key, who string
 			afterS   int64
-		}{{held, row.Acting, holderS}, {opened, db.NoticeTo(row, row.Acting), openerS}} {
+		}{{held, row.Acting, holderS}, {opened, "", openerS}} {
 			if told := must(db.Cursor(t.Q, level.key)); now-since < level.afterS || told != 0 && told >= reopened {
 				continue
+			}
+			if level.key == opened {
+				level.who = b.Ports.NoticeTarget(t.Q, db.NoticeTo(row, row.Acting), row.Acting)
 			}
 			if level.key == held {
 				check(b.Ports.SendBatch(t.Q, level.who, text))
@@ -209,7 +214,7 @@ func (b *Timebox) SweepQueuedBlockers(t *Tick, now int64) {
 			check(db.SetCursor(t.Q, level.key, now))
 			must(db.AddEvent(t.Q, row.Acting, "queued_blocker_alarm", db.KV{K: "task_id", V: tid}, db.KV{K: "told", V: level.who},
 				db.KV{K: "since", V: since}, db.KV{K: "text", V: text}))
-			t.logf("  T%d: queued, waited on by %s for %s - %s told", tid, waitNames(waiters), timefmt.Ago(now-since), level.who)
+			t.logf("  T%d: queued, waited on by %s for %s - %s told", tid, waitNames(waiters), timefmt.Ago(now-since), cmp.Or(level.who, "no one"))
 		}
 	}
 }
@@ -284,16 +289,18 @@ func shortTitle(title string) string {
 	return title
 }
 
-// SweepStaleBackground tells the founder once that an agent's background work is stale, and that its session may be closed - which
-// stops the work - after the veto window. The mark is cleared when the work is no longer stale, so a later stretch is told again.
+// SweepStaleBackground tells once (answerer) that an agent's background work is stale, and that its session may be closed - which
+// stops the work - after the veto window. The mark is cleared when the work is no longer stale, so a later stretch is told again. With
+// no one to tell, the mark that starts the veto window is not set, so the work is never stopped unwarned; the event is kept once.
 func (b *Timebox) SweepStaleBackground(t *Tick, now int64) {
 	for _, agent := range t.Host.Agents() {
-		key := db.StaleBgToldKey(agent)
+		key, untold := db.StaleBgToldKey(agent), "stale_bg_untold:"+agent
 		if !b.Ports.BgStale(t.Q, agent, now) || b.Ports.BgOwesNothing(t.Q, agent) || b.Ports.NeverCloses(agent) {
 			check(db.ClearCursor(t.Q, key))
+			check(db.ClearCursor(t.Q, untold))
 			continue
 		}
-		if must(db.Cursor(t.Q, key)) != 0 {
+		if must(db.Cursor(t.Q, key)) != 0 || must(db.Cursor(t.Q, untold)) != 0 {
 			continue
 		}
 		silent, _ := b.Ports.BgSilentS(t.Q, agent, now)
@@ -302,12 +309,18 @@ func (b *Timebox) SweepStaleBackground(t *Tick, now int64) {
 			since = now
 		}
 		text := fmt.Sprintf("%s has had background work for %s and shown nothing for %s. In %s its session may be closed, which stops that work, "+
-			"unless it shows activity or its idle timeout is set to never in the app's settings.",
+			"unless it shows activity or the founder sets its idle timeout to never in the app's settings.",
 			addr.Ref(agent), timefmt.Ago(now-since), timefmt.Ago(silent), timefmt.Ago(b.Ports.StaleBgVetoS()))
-		if b.tell(t, actor.OwnerKey, agent, 0, "stale_background", text, now) {
+		who, about := b.answerer(t, agent, 0)
+		if who == "" {
+			b.tell(t, who, agent, about, "stale_background", text, now)
+			check(db.SetCursor(t.Q, untold, now))
+			continue
+		}
+		if b.tell(t, who, agent, about, "stale_background", text, now) {
 			check(db.SetCursor(t.Q, key, now))
-			must(db.AddEvent(t.Q, agent, "stale_background", db.KV{K: "told", V: actor.OwnerKey}, db.KV{K: "silent_s", V: silent}))
-			t.logf("  %s: background work stale (%s silent) - %s told", agent, timefmt.Ago(silent), actor.OwnerKey)
+			must(db.AddEvent(t.Q, agent, "stale_background", db.KV{K: "told", V: who}, db.KV{K: "silent_s", V: silent}))
+			t.logf("  %s: background work stale (%s silent) - %s told", agent, timefmt.Ago(silent), who)
 		}
 	}
 }
@@ -481,7 +494,7 @@ func askedThisStretch(q db.Q, agent string, since int64) (map[string]bool, int) 
 
 // SweepForgottenResolveCapped: the nudge about a forgotten head stops once its schedule is used up rather than
 // nudging the agent forever - an agent that turns out to be genuinely stuck, not forgetful, still needs someone to look, so the head's
-// task opener (else the founder) is told once instead. Cleared as soon as it no longer applies, so a later head that is also forgotten and also runs out the
+// task opener (else the workspace's contact) is told once instead. Cleared as soon as it no longer applies, so a later head that is also forgotten and also runs out the
 // schedule is told again.
 func (b *Timebox) SweepForgottenResolveCapped(t *Tick, now int64) {
 	for _, agent := range t.Host.Agents() {
@@ -499,19 +512,10 @@ func (b *Timebox) SweepForgottenResolveCapped(t *Tick, now int64) {
 			tid = found.Task.ID
 		}
 		who, about := b.answerer(t, agent, tid)
-		// The founder's screens show no message id: told to them, the message is named by its task or not at all.
-		name, read := db.MsgName(t.Q, found.HeadID), ""
-		if !actor.IsPerson(who) {
-			read = fmt.Sprintf("`hl read %s`; ", name)
-		}
-		on := name
-		switch {
-		case found.Task != nil && actor.IsPerson(who):
-			on = fmt.Sprintf("T%d", found.Task.ID)
-		case found.Task != nil:
+		name := db.MsgName(t.Q, found.HeadID)
+		read, on := fmt.Sprintf("`hl read %s`; ", name), name
+		if found.Task != nil {
 			on = fmt.Sprintf("T%d (%s)", found.Task.ID, name)
-		case actor.IsPerson(who):
-			on = "a message"
 		}
 		after := fmt.Sprintf("after %d reminders", b.Ports.NudgeScheduleLen())
 		more := ""

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -36,7 +37,7 @@ func TestANoticeIsToldToTheOpenerAndTheFounderHearsOnceIfTheTaskDoesNotMoveInAnH
 	raw, ok := founder()
 	var n db.FounderNotice
 	if !ok || json.Unmarshal([]byte(raw), &n) != nil || n.Agent != r.k("alice") || n.Task != tid ||
-		n.Text != fmt.Sprintf("T%d: told <@%s>, no movement in 1h: bob looks stuck", tid, r.k("alice")) {
+		n.Text != fmt.Sprintf("T%d has not moved for 1h: the job", tid) {
 		t.Fatalf("the founder hears once alice let it sit: %q", raw)
 	}
 	r.must(db.ClearMeta(r.DB, fmt.Sprintf("%sT%d", db.FounderNoticePrefix, tid)))
@@ -44,19 +45,21 @@ func TestANoticeIsToldToTheOpenerAndTheFounderHearsOnceIfTheTaskDoesNotMoveInAnH
 	if _, ok := founder(); ok {
 		t.Fatal("the founder is told once")
 	}
-	// a notice the founder is to get, or one for an agent that is not registered, is a warning, not a message
-	r.must(r.TellAbout(r.DB, actor.OwnerKey, r.k("bob"), tid, "for the founder", "test", r.clock))
-	r.must(r.TellAbout(r.DB, "nobody", r.k("bob"), 0, "no one to tell", "test", r.clock))
-	var sent int
-	r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE body IN ('for the founder', 'no one to tell')").Scan(&sent)
-	if _, okBob, _ := db.Meta(r.DB, db.FounderNoticePrefix+r.k("bob")+":test"); sent != 0 || !okBob {
-		t.Fatalf("%d sent, warning kept %v", sent, okBob)
+	// addressed to the founder or to an agent that is not registered, it goes to the workspace's contact; with none, an event keeps it
+	teamtest.Seed(t, r.home, "bob/carol")
+	carol := r.k("bob/carol")
+	r.must(r.TellAbout(r.DB, actor.OwnerKey, carol, tid, "for the founder", "test", r.clock))
+	r.must(r.TellAbout(r.DB, "nobody", carol, 0, "for nobody", "test", r.clock))
+	var toBob int
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE target = ? AND body IN ('for the founder', 'for nobody')", r.k("bob")).Scan(&toBob))
+	if toBob != 2 {
+		t.Fatalf("carol's contact bob is told both: %d", toBob)
 	}
-	// once bob acts the warning is over, and the sweep drops it
-	_, err := r.DB.Exec("INSERT INTO requests(ts, requester, target, body, state) VALUES(?, ?, ?, 'back', 'landed')", r.clock+1, r.k("bob"), r.k("alice"))
-	r.must(err)
-	r.must(r.SweepNoticeWatches(r.clock + 2))
-	if _, okBob, _ := db.Meta(r.DB, db.FounderNoticePrefix+r.k("bob")+":test"); okBob {
-		t.Fatal("an over warning is kept")
+	r.must(r.TellAbout(r.DB, actor.OwnerKey, r.k("bob"), tid, "no one to tell", "test", r.clock))
+	var sent, untold int
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE body = 'no one to tell'").Scan(&sent))
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM events WHERE agent = ? AND kind = ? AND json_extract(payload, '$.task_id') = ?", r.k("bob"), NoticeUntold, tid).Scan(&untold))
+	if all, _ := db.FounderNotices(r.DB); sent != 0 || untold != 1 || len(all) != 0 {
+		t.Fatalf("bob is his own contact: %d sent, %d events, founder %v", sent, untold, all)
 	}
 }

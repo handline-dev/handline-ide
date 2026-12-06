@@ -73,6 +73,22 @@ func TestARefusalOfTheFoundersTaskIsKeptAsAWarningAndSaysNothing(t *testing.T) {
 	}
 }
 
+// A refused delivery of a task its own owner opened goes to the workspace's contact as a say on the task, never to the founder.
+func TestARefusalOfASelfOpenedTaskIsToldToTheContact(t *testing.T) {
+	r := newRig(t)
+	tid := r.newUnroutableTask()
+	_, err := r.DB.Exec("UPDATE tasks SET opened_by = ? WHERE id = ?", r.k("eng/bob"), tid)
+	r.must(err)
+	_, _, err = r.AdvanceCurrentTask(r.DB, r.k("eng/bob"))
+	r.must(err)
+	var linked int
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM task_requests l JOIN requests q ON q.id = l.request_id WHERE l.task_id = ? AND q.target = ? "+
+		"AND q.body LIKE ?", tid, r.k("eng"), fmt.Sprintf("T%d could not be delivered%%", tid)).Scan(&linked))
+	if _, kept, _ := db.Meta(r.DB, fmt.Sprintf("%s%d", db.RefusedTaskPrefix, tid)); linked != 1 || kept {
+		t.Fatalf("the contact is told %d, the founder's warning kept %v", linked, kept)
+	}
+}
+
 // When the last blocker of the founder's task is done, and its child failed, the board tells them neither; the task still comes free.
 func TestADoneTellsAFounderHoldingTheNextTaskNothing(t *testing.T) {
 	r := newRig(t)

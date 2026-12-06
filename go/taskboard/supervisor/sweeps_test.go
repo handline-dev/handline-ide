@@ -40,23 +40,26 @@ func TestSweepHoldsRecordsWhyEachTaskWaitsAndWarnsOnceWhenNothingIsInTheWay(t *t
 	if r.named(raw) != `{"why": "blocked by T3 (alice)", "on": "task", "able": false, "since": 100010}` {
 		t.Fatalf("%s", raw)
 	}
-	// able for five minutes: each task's opener is told once, an opener that holds it itself leaves it to the founder's warnings
+	// able for five minutes: each wait is kept once as an event on its owner, and no one is told
 	r.clock += AbleWarnS
 	r.must(r.SweepHolds(r.clock))
 	r.must(r.SweepHolds(r.clock + 1))
-	var warned, toLead int
-	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'alice' AND body LIKE '%missed delivery%'")).Scan(&warned)
-	r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'carol' AND body LIKE '%missed delivery%'")).Scan(&toLead)
-	if warned != 1 || toLead != 0 || !r.logged("T1: waited 5 min for an owner that looks able - alice told") { // alice opened T1 for bob, and T3 for herself
-		t.Fatalf("%d %d %v", warned, toLead, r.logs)
+	missed := func(agent string) (n int) {
+		r.must(r.DB.QueryRow("SELECT COUNT(*) FROM events WHERE agent = ? AND kind = 'delivery_missed'", r.k(agent)).Scan(&n))
+		return n
 	}
-	if _, ok, _ := db.Meta(r.DB, db.FounderNoticePrefix+"T3"); !ok {
-		t.Fatal("T3 waits on alice, who opened it: the founder is told")
+	var told int
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM requests WHERE body LIKE '%missed delivery%' OR body LIKE '%has waited%'").Scan(&told))
+	if missed("bob") != 1 || missed("alice") != 1 || told != 0 || !r.logged("T1: waited 5 min for an owner that looks able (nothing is in the way") {
+		t.Fatalf("bob %d, alice %d, told %d, %v", missed("bob"), missed("alice"), told, r.logs)
 	}
-	var body string
-	r.DB.QueryRow(r.sql("SELECT body FROM requests WHERE target = 'alice' AND kind = 'say' AND notice >= 1")).Scan(&body)
-	if !strings.HasPrefix(r.named(body), "T1 has waited 5 min for bob, which looks able to take it (nothing is in the way") {
-		t.Fatalf("%q", body)
+	if all, _ := db.FounderNotices(r.DB); len(all) != 0 {
+		t.Fatalf("the founder is told: %v", all)
+	}
+	var payload string
+	r.must(r.DB.QueryRow("SELECT payload FROM events WHERE agent = ? AND kind = 'delivery_missed'", r.k("bob")).Scan(&payload))
+	if payload != `{"task_id": 1, "waited_s": 310, "why": "nothing is in the way - the daemon sends it on its next tick", "state": "IDLE", "held": ""}` {
+		t.Fatalf("%s", payload)
 	}
 	// a finished task's line goes
 	db.MarkTaskDone(r.DB, a, "ok", "reason")
@@ -102,11 +105,39 @@ func TestTheMissedDeliveryAlarmSkipsTasksThatWaitOnPurpose(t *testing.T) {
 			r.must(r.SweepHolds(r.clock))
 			r.must(r.SweepHolds(r.clock + AbleWarnS))
 			var warned int
-			r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'alice' AND body LIKE ?"), fmt.Sprintf("T%d has waited %%", tid)).Scan(&warned)
+			r.must(r.DB.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'delivery_missed' AND json_extract(payload, '$.task_id') = ?", tid).Scan(&warned))
 			if (warned == 1) != c.alarm || warned > 1 {
 				t.Fatalf("alarm %v, %d told", c.alarm, warned)
 			}
 		})
+	}
+}
+
+// A queued task an agent opened for itself, with no request out for it, is held while its owner is mid-turn, not able.
+func TestASelfOpenedTaskWaitsOnItsOwnersTurn(t *testing.T) {
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	tid := r.newTask(r.k("bob"), r.k("bob"), "mine")
+	r.must(r.SweepHolds(r.clock))
+	if rec := readHold(r.DB, tid); rec == nil || !rec.Able {
+		t.Fatalf("an idle owner can take it: %+v", rec)
+	}
+	const contestable = true
+	r.NoteHold(r.k("bob"), "its screen is not idle (mid-turn, or unreadable)", contestable)
+	r.must(db.SetAgentState(r.DB, r.k("bob"), "RUNNING", 0, ""))
+	r.must(r.SweepHolds(r.clock + 1))
+	if rec := readHold(r.DB, tid); rec == nil || rec.Able || rec.Why != "its screen is not idle (mid-turn, or unreadable)" {
+		t.Fatalf("held on the owner's turn: %+v", rec)
+	}
+	r.must(r.SweepHolds(r.clock + AbleWarnS + 1)) // the noted hold has gone stale; the running state still holds it
+	r.must(r.SweepHolds(r.clock + 2*AbleWarnS + 2))
+	if rec := readHold(r.DB, tid); rec == nil || rec.Able || !strings.Contains(rec.Why, "is mid-turn; it is told when the turn ends") {
+		t.Fatalf("a running owner is a queue: %+v", rec)
+	}
+	var missed int
+	r.must(r.DB.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'delivery_missed'").Scan(&missed))
+	if missed != 0 {
+		t.Fatal("a held wait is a missed delivery")
 	}
 }
 
@@ -127,7 +158,7 @@ func TestAMidTurnOwnerIsAMissedDeliveryOnlyForATaskTypedMidTurn(t *testing.T) {
 		return r.named(raw)
 	}
 	warned := func() (n int) {
-		r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'alice' AND body LIKE '%missed delivery%'")).Scan(&n))
+		r.must(r.DB.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'delivery_missed' AND json_extract(payload, '$.task_id') = ?", tid).Scan(&n))
 		return n
 	}
 	sweep := func(times int, each func()) {
