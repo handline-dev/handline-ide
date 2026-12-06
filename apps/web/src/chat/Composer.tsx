@@ -17,6 +17,7 @@ import {
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
 import { MarkedChip, useBakeMarked, useSendOnAsk } from '#src/chat/marked.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { FolderChip, UploadChip, type Attachments } from '#src/chat/attachments.tsx';
 import { readDropped } from '#src/ui/fileDrop.tsx';
 import { takeFocus } from '#src/chat/focusAsked.ts';
@@ -136,7 +137,7 @@ export function Composer({
       },
       (e: unknown) => {
         setBaking(false);
-        toast(`The marked pictures did not go: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+        toastFailed('The marked pictures did not go', e);
       },
     );
   };

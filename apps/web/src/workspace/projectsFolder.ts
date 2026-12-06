@@ -1,16 +1,16 @@
 // The folder a new workspace's folder, or a clone, is made in (setting projects_folder): read, changed with the folder picker (typed
 // where there is none), or put back to the default.
-import { useSettings, why } from '@handline/app-data';
+import { useSettings } from '@handline/app-data';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { shell } from '#src/shell.ts';
 import { prompt } from '#src/ui/modal.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export function useProjectsFolder() {
   const folder = useSettings().data?.values.projects_folder ?? '';
   const setOne = useSetOne();
   const save = (path: string | null) =>
-    setOne.setAsync('projects_folder', path).catch((e: unknown) => toast(`The folder was not changed: ${why(e)}`, { tone: 'warning' }));
+    setOne.setAsync('projects_folder', path).catch((e: unknown) => toastFailed('The folder was not changed', e));
   const change = async () => {
     const pick = shell()?.pickFolder;
     const path = pick

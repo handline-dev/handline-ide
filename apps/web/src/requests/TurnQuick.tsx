@@ -1,5 +1,5 @@
 // A Requests row's answers: a proposal's Allow or Deny, a step-down offer's Yes or Not now, a warning's dismiss, or Later.
-import { classify, sentence, useProposals, useUnstall, useWrite, why } from '@handline/app-data';
+import { classify, sentence, useProposals, useUnstall, useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core';
 import { Check, Play, RotateCw, Settings, X } from 'lucide-react';
@@ -11,6 +11,7 @@ import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { goneKey, useGoneAlerts } from '#src/requests/gone.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** A proposal's Allow (Run for a command) or Deny; a step-down offer's Yes or Not now; a daemon warning's dismiss, kept by the daemon while its cause
  *  lasts; else a dismiss until tomorrow 09:00 (Later). An Allow names the subject proposal.list showed; one the daemon refuses as
@@ -39,8 +40,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
       // The row unmounts at once, so the refusal is read from the promise, not a mutate callback.
       void dismiss.mutateAsync({ id }).catch((e: unknown) => {
         show([key]);
-        const s = why(e);
-        if (s) toast(`Did not dismiss: ${s}`, { tone: 'warning' });
+        toastFailed('Did not dismiss', e);
       });
     };
     return (
@@ -69,7 +69,7 @@ function ReviewOffer({ id, warning: w }: { id: string; warning: NonNullable<Pend
   const set = useWrite('setting.set');
   const dismiss = useWrite('warning.dismiss');
   const busy = set.isPending || dismiss.isPending;
-  const fail = (what: string) => (e: unknown) => toast(`Did not ${what}: ${why(e) || 'try again'}`, { tone: 'warning' });
+  const fail = (what: string) => (e: unknown) => toastFailed(`Did not ${what}`, e);
   if (!w.agent || !w.work || !w.level) return null;
   const answer = { agent: w.agent, key: `review.${w.work}`, value: w.level };
   return (
@@ -98,7 +98,7 @@ function TryAgain({ agent }: { agent: string }) {
     <IconButton
       label="Try again"
       disabled={run.busy}
-      onClick={() => void run.go(() => unstall().catch((e: unknown) => toast(why(e), { tone: 'warning' })))}
+      onClick={() => void run.go(() => unstall().catch((e: unknown) => toastFailed('Did not resume', e)))}
     >
       <RotateCw size={14} />
     </IconButton>

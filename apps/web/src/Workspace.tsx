@@ -7,7 +7,6 @@ import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, t
 import { TabBody } from '#src/layout/TabBody.tsx';
 import { newTabKinds } from '#src/layout/newTabKinds.ts';
 import { agentKind, choices, iconOf, labelOf, ownedBy, sameNames, shellHandle, shellOf, withAgent } from '#src/layout/kinds.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { canSplit, isOpen, panes, whereTo, withRoom, type Action, type Node, type Pane, type Target } from '#src/layout/tree.ts';
 import { EmptyTab } from '#src/layout/EmptyTab.tsx';
 import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, zoneAt, showZone, showSlot, DROP_AREA } from '#src/ui/dnd.tsx';
@@ -22,6 +21,7 @@ import { PANE_BODY, PaneGrip, type GripProps } from '#src/layout/paneGrip.tsx';
 import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
 import { useSize } from '#src/ui/useSize.ts';
 import { sameTab } from '#src/layout/address.ts';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export type Dispatch = (a: Action) => void;
 /** What a tab bar's handle does, per pane; a place with its own (the town) gives it, else the whole tab bar moves within the layout. */
@@ -143,7 +143,7 @@ function PaneView({
         const shell = shellOf(r.terminal);
         place(named(shell));
       })
-      .catch((e: Error) => toast(`The terminal did not open: ${e.message}`, { tone: 'warning' }));
+      .catch((e: unknown) => toastFailed('The terminal did not open', e));
   };
   const menu = newTabKinds({ kinds: choices, who, nameOf });
   // A tab, or a thing to open, dropped among the tabs or on the pane (its middle, or an edge to split there).

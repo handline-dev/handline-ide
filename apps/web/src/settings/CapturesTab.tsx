@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ago, useNow } from '#src/format/time.ts';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ImageViewer } from '#src/viewer/ImageViewer.tsx';
 
 type Row = NonNullable<ReadResult<'screen.history'>['data']>['captures'][number];
@@ -19,8 +19,8 @@ function useShown() {
     try {
       const url = URL.createObjectURL(await read(r.id));
       setShown({ url, name: `${r.app} by ${nameOf(r.agent)}` });
-    } catch {
-      toast('Picture failed', { tone: 'warning' });
+    } catch (e) {
+      toastFailed('The picture did not open', e);
     }
   };
   return { shown, open, close: () => setShown(null) };

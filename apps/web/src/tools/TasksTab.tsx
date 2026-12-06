@@ -7,7 +7,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import type { Task } from '@handline/client';
 import { foundersTurn, isPersonKey, turnChain } from '@handline/app-core';
-import { useGiveBack, useNameOf, useTasks, why } from '@handline/app-data';
+import { useGiveBack, useNameOf, useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { ago, useNow } from '#src/format/time.ts';
 import { taskOf } from '#src/layout/kinds.tsx';
@@ -19,7 +19,7 @@ import { useRefs } from '#src/ui/refs.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { Empty } from '#src/ui/Empty.tsx';
 import { failedLine, look } from '#src/ui/taskLook.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useTabState } from '#src/persist/tabState.ts';
 import { DayReport } from '#src/tools/DayReport.tsx';
 import { CostAbove, usd } from '#src/tools/taskCost.tsx';
@@ -293,7 +293,7 @@ function Row({ t, ruled, owner, kids, word }: { t: Task; ruled: boolean; owner?:
         <button
           type="button"
           disabled={back.pending}
-          onClick={() => back.give(t.id, { onError: (e) => toast(`Give back did not work: ${why(e)}`, { tone: 'warning' }) })}
+          onClick={() => back.give(t.id, { onError: (e) => toastFailed('Give back did not work', e) })}
           className="mr-3 shrink-0 rounded-md px-2 py-1 text-sm font-medium hover:bg-hover/30 disabled:opacity-40"
         >
           Give back

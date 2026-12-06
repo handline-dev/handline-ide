@@ -1,5 +1,5 @@
 // An agent's screen (its browser, its simulator), live beside its chat: watch what it clicks and types, take it over, give it back.
-import { useAgents, useNameOf, useScreen, useWrite, why } from '@handline/app-data';
+import { useAgents, useNameOf, useScreen, useWrite } from '@handline/app-data';
 import { useStore } from '@handline/app-react';
 import type { ScreenSource } from '@handline/client';
 import { Hand, Monitor, MousePointerClick, Undo2 } from 'lucide-react';
@@ -8,9 +8,9 @@ import { pickScreen, usePickedScreen } from '#src/tools/screenPick.ts';
 import { hasWebTab, webAgents } from '#src/tools/webAgents.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { uuid } from '#src/ui/uuid.ts';
 import { ScreenFrameView } from '#src/tools/ScreenFrameView.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export const WORD: Record<ScreenSource, string> = { browser: 'Browser', sim: 'Simulator', window: 'Window' };
 
@@ -67,7 +67,7 @@ function Source({ agent, source, inUse, picker }: { agent: string; source: Scree
   const holder = w.holder;
   const mine = !!holder && holder.kind !== 'agent' && holder.name === store.callerName;
   const other = !!holder && holder.kind !== 'agent' && !mine;
-  const failed = (e: unknown) => toast(why(e) || 'Did not change', { tone: 'warning' });
+  const failed = (e: unknown) => toastFailed('Did not change', e);
   const takeOver = () => take.mutate({ agent, source, force: other, request_id: uuid() }, { onError: failed });
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">

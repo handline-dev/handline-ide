@@ -12,7 +12,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { InfoTip } from '#src/ui/InfoTip.tsx';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { Memory, Role } from '#src/settings/AgentContext.tsx';
 import { AllowRules } from '#src/settings/AllowRules.tsx';
@@ -80,9 +80,7 @@ export function Lessons({ agent, founder = false }: { agent: string; founder?: b
                 label={founder ? 'Remove this preference' : 'Remove this lesson'}
                 className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                 disabled={remove.isPending}
-                onClick={() =>
-                  remove.mutate({ id: l.id }, { onError: (e) => toast(`Did not remove: ${why(e) || 'try again'}`, { tone: 'warning' }) })
-                }
+                onClick={() => remove.mutate({ id: l.id }, { onError: (e) => toastFailed('Did not remove', e) })}
               >
                 <Trash2 size={14} />
               </IconButton>
@@ -180,10 +178,7 @@ function LevelMenu({ agent, rung }: { agent: string; rung: Rung }) {
   const set = useWrite('setting.set');
   const pick = (level: Level) =>
     level !== rung.level &&
-    set.mutate(
-      { agent, key: `review.${rung.work}`, value: level },
-      { onError: (e) => toast(`Did not change it: ${why(e) || 'try again'}`, { tone: 'warning' }) },
-    );
+    set.mutate({ agent, key: `review.${rung.work}`, value: level }, { onError: (e) => toastFailed('Did not change it', e) });
   return (
     <Menu
       align="end"

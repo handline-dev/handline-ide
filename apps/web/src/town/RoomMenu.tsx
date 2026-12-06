@@ -1,6 +1,6 @@
 // An office's menu, from its name in the town's bar: the team's name (Enter renames it, workspace.set; a name the daemon refuses says
 // why in a toast), the office's layout, Compact or Roomy, kept per office in this browser, and for a roomy one another arrangement.
-import { useWrite, why } from '@handline/app-data';
+import { useWrite } from '@handline/app-data';
 import { ChevronDown, Dices, LayoutGrid } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
@@ -9,7 +9,7 @@ import { DENSITIES, WORD, type Density } from '#src/town/fit.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** An office's layout, kept per office. */
 export const useDensity = (team: string) =>
@@ -49,7 +49,7 @@ function Room({ team, name, density, onPick, onReroll }: Parameters<typeof RoomM
     const next = workspaceNameOf(typed);
     // Nothing a name can be made of (no Latin letter) keeps the name it has.
     if (!/[a-z]/i.test(typed) || next === name) return setTyped(name);
-    set.mutate({ workspace: team, name: next }, { onError: (e) => toast(why(e), { tone: 'warning' }) });
+    set.mutate({ workspace: team, name: next }, { onError: (e) => toastFailed('Not renamed', e) });
   };
   const renameOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();

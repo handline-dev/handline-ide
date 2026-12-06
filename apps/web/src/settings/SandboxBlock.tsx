@@ -1,10 +1,10 @@
 // Settings › Agents › one agent: its sandbox switch and what the sandbox lets it do, one removable row per sandbox_allow entry.
-import { useAgentDetail, useWrite, why } from '@handline/app-data';
+import { useAgentDetail, useWrite } from '@handline/app-data';
 import { FolderPen, Globe, ShieldCheck, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { day } from '#src/format/time.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 
 /** One line of sandbox_allow, `<day> <kind> <value>`, as the daemon keeps it. */
@@ -45,10 +45,7 @@ export function Sandbox({ agent }: { agent: string }) {
   const text = settings.sandbox_allow ?? '';
   const allowed = allowancesOf(text);
   const remove = (a: Allowance) =>
-    set.mutate(
-      { agent, values: { sandbox_allow: without(text, a.line) } },
-      { onError: (e) => toast(`Did not remove: ${why(e) || 'try again'}`, { tone: 'warning' }) },
-    );
+    set.mutate({ agent, values: { sandbox_allow: without(text, a.line) } }, { onError: (e) => toastFailed('Did not remove', e) });
   return (
     <Block
       title="Sandbox"

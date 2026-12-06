@@ -9,7 +9,6 @@ import type { AiRow } from '#src/onboarding/data/steps.ts';
 import { factCards, LOOK_AROUND, workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { StepView } from '#src/onboarding/StepView.tsx';
 import { Mark, vendorOf } from '#src/onboarding/Steps.tsx';
-import { toast } from '#src/ui/toast.tsx';
 
 export function AgentStep() {
   const ai = useAiTools();
@@ -113,10 +112,7 @@ export function AgentStep() {
 }
 
 function Starting({ operation, task, onFailed }: { operation: string; task: string; onFailed: () => void }) {
-  const p = useCreateProgress(operation, { task, box: '2h' }, () => {
-    closeOnboarding();
-    toast("You're set up. Change any of it, in more detail, in Settings.");
-  });
+  const p = useCreateProgress(operation, { task, box: '2h' }, closeOnboarding);
   const failed = p.op?.state === 'failed';
   useEffect(() => {
     if (failed) onFailed();

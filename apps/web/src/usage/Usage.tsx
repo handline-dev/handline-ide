@@ -18,7 +18,7 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { AccountActions } from '#src/usage/AccountsTab.tsx';
 import { renameAccount } from '#src/usage/AccountParts.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
 import { Outlook } from '#src/usage/Outlook.tsx';
 import {
@@ -206,7 +206,7 @@ function ReadAgain({ account: a }: { account: Account }) {
       {
         onError: (e) => {
           setAsked(null);
-          toast(`Usage was not read again: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+          toastFailed('Usage was not read again', e);
         },
       },
     );

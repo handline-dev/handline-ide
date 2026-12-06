@@ -14,7 +14,6 @@ import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { shell } from '#src/shell.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { Field, Input } from '#src/ui/Field.tsx';
-import { toast } from '#src/ui/toast.tsx';
 
 /** Makes a workspace on `path` and starts its lead there, which is what makes it a project. */
 function useStartIn() {
@@ -22,11 +21,7 @@ function useStartIn() {
   return {
     pending: create.isPending,
     error: create.error,
-    start: (path: string) =>
-      create.mutate(
-        { name: workspaceNameOf(baseName(path)), folder: path },
-        { onSuccess: () => toast(`${baseName(path)} is added: an agent is starting in it.`) },
-      ),
+    start: (path: string) => create.mutate({ name: workspaceNameOf(baseName(path)), folder: path }),
   };
 }
 

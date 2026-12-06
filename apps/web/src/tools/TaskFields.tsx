@@ -11,7 +11,7 @@ import { ClockBar, LeftWords, WholeTime, useLeft } from '#src/tools/TaskClock.ts
 import { TaskSpend } from '#src/tools/TaskSpend.tsx';
 import { NamePicker } from '#src/ui/NamePicker.tsx';
 import { Popover } from '#src/ui/Popover.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Who } from '#src/ui/Who.tsx';
 
 const PRIORITIES = [1, 2, 3] as const;
@@ -20,8 +20,7 @@ const TIME_BOXES = ['30m', '1h', '2h', '4h', '8h'];
 /** What can be changed, each a label and its value; the value opens its choices (a closed task shows them as words). */
 export function Fields({ t, open }: { t: TaskDetail; open: boolean }) {
   const edit = useWrite('task.edit');
-  const failed = (what: string) => (e: unknown) =>
-    toast(`${what} did not change: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+  const failed = (what: string) => (e: unknown) => toastFailed(`${what} did not change`, e);
   return (
     <dl className="grid items-start gap-x-6 gap-y-0.5 text-sm" style={{ gridTemplateColumns: 'auto 1fr' }}>
       <Assignee t={t} open={open} />
@@ -48,11 +47,7 @@ const LIKELY = 5;
 function Assignee({ t, open }: { t: TaskDetail; open: boolean }) {
   const edit = useWrite('task.edit');
   const choose = (to: string) =>
-    to !== t.to &&
-    edit.mutate(
-      { task: t.id, owner: to },
-      { onError: (e) => toast(`Assignee did not change: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' }) },
-    );
+    to !== t.to && edit.mutate({ task: t.id, owner: to }, { onError: (e) => toastFailed('Assignee did not change', e) });
   return (
     <>
       <Label icon={<User size={14} />}>Assignee</Label>
@@ -118,10 +113,7 @@ function TimeBox({ t, open }: { t: TaskDetail; open: boolean }) {
   const save = (b: string) => {
     setShown(false);
     if (b === value) return;
-    edit.mutate(
-      { task: id, time_box: b },
-      { onError: (e) => toast(`Time box did not change: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' }) },
-    );
+    edit.mutate({ task: id, time_box: b }, { onError: (e) => toastFailed('Time box did not change', e) });
   };
   const toggleEditor = (o: boolean) => {
     setShown(o);

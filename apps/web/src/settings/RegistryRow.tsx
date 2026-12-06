@@ -1,12 +1,12 @@
 // One setting of the registry (settings.list) as a flat row: its name, its control by kind, and at the right either how many agents
 // differ (opening their list) or a lock when agents cannot loosen it on their own.
-import { useNameOf, useWrite, why, type ReadResult } from '@handline/app-data';
+import { useNameOf, useWrite, type ReadResult } from '@handline/app-data';
 import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Input, Select } from '#src/ui/Field.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { Mark } from '#src/ui/Face.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export type SettingItem = NonNullable<ReadResult<'settings.list'>['data']>['settings'][number];
 
@@ -69,7 +69,7 @@ export function RegistryRow({
   const [open, setOpen] = useState(false);
   const failed = set.error;
   useEffect(() => {
-    if (failed) toast(why(failed), { tone: 'warning' });
+    if (failed) toastFailed('Did not save', failed);
   }, [failed]);
   const put = (value: unknown) => set.mutate({ key: s.key, value, agent });
   const differ = s.differ ?? [];
@@ -130,7 +130,7 @@ export function EnvRow({ s, agent }: { s: SettingItem; agent: string }) {
         s.differs && (
           <ResetButton
             busy={set.isPending}
-            reset={() => set.mutate({ key: s.key, agent, reset: true }, { onError: (e) => toast(why(e), { tone: 'warning' }) })}
+            reset={() => set.mutate({ key: s.key, agent, reset: true }, { onError: (e) => toastFailed('Did not reset', e) })}
           />
         )
       }
