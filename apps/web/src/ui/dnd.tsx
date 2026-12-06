@@ -17,6 +17,26 @@ export function startTabDrag(e: DragEvent, drag: TabDrag) {
   if ('move' in drag) e.dataTransfer.setData(MOVE, '');
   e.dataTransfer.effectAllowed = 'move' in drag ? 'move' : 'copy';
 }
+/** The drag's picture: a chip with `text`, in place of the element under the pointer. */
+export function dragChip(e: DragEvent, text: string) {
+  const chip = document.createElement('div');
+  chip.textContent = text;
+  chip.className = 'fixed -top-20 left-0 rounded-md bg-accent px-2.5 py-1 text-xs text-accent-fg shadow-md';
+  document.body.append(chip);
+  e.dataTransfer.setDragImage(chip, -8, -8);
+  requestAnimationFrame(() => chip.remove());
+}
+
+/** The props that make an element a thing to drag onto a tab bar or the town, where it opens `opens`; its chip reads `title`. */
+export const dragsOpen = (opens: string, title: string) => ({
+  draggable: true,
+  onDragStart: (e: DragEvent) => {
+    e.stopPropagation();
+    startTabDrag(e, { open: { opens, title } });
+    dragChip(e, title);
+  },
+});
+
 /** True during dragover too, when the payload itself cannot be read yet. */
 export const isTabDrag = (e: DragEvent) => e.dataTransfer.types.includes(MIME);
 export function readTabDrag(e: DragEvent): TabDrag | null {

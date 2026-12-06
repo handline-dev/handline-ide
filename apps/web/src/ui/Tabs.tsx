@@ -3,6 +3,7 @@ import { howOf, type How } from '#src/layout/openTab.tsx';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { clickPick, dragged, noPick, type Pick } from '#src/ui/tabPick.ts';
+import { dragChip } from '#src/ui/dnd.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useSpringOpen } from '#src/ui/springOpen.ts';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -163,7 +164,7 @@ export function TabBar({
                   const carried = dragged({ ...pick, picked: [...shown] }, t.id);
                   if (carried.length > 1) {
                     setDragging(true);
-                    dragLabel(e, `${carried.length} tabs`);
+                    dragChip(e, `${carried.length} tabs`);
                   }
                   onTabDragStart(t.id, carried, e);
                 })
@@ -230,14 +231,4 @@ export function TabBar({
       )}
     </div>
   );
-}
-
-/** The drag's picture: a chip with `text`, not the one tab under the pointer. */
-function dragLabel(e: React.DragEvent, text: string) {
-  const chip = document.createElement('div');
-  chip.textContent = text;
-  chip.className = 'fixed -top-20 left-0 rounded-md bg-accent px-2.5 py-1 text-xs text-accent-fg shadow-md';
-  document.body.append(chip);
-  e.dataTransfer.setDragImage(chip, -8, -8);
-  requestAnimationFrame(() => chip.remove());
 }
