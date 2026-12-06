@@ -343,14 +343,12 @@ func Start(cfg Config) (*Daemon, error) {
 	}
 	d.projects = &projects.Syncer{DB: db, Reg: d.nodes, Log: cfg.Log, Stop: d.stop}
 	d.nodes.OnLink = d.projects.Node
-	placer := &placement.Placer{DB: db, Home: cfg.Home, Reg: d.nodes, Holds: d.projects.Holds, Log: cfg.Log,
-		Here: d.room, Limits: func() placement.Limits {
-			c := usage.LoadConfig(cfg.Home)
-			l := loadgate.LimitsOf(c)
+	placer := &placement.Placer{DB: db, Reg: d.nodes, Holds: d.projects.Holds, Log: cfg.Log, Here: d.room, Linked: d.nodes.IsLinked,
+		Limits: func() placement.Limits {
+			l := loadgate.LimitsOf(usage.LoadConfig(cfg.Home))
 			return placement.Limits{Sessions: l.Agents, RAMFreePct: l.RAMFreePct}
-		}, Manual: func() bool { return usage.LoadConfig(cfg.Home)[placement.Key] == placement.Manual }}
-	placer.Linked = d.nodes.IsLinked
-	d.nodes.Placer, d.nodes.Check = placer, placer.Check
+		}}
+	d.nodes.Placer = placer
 	d.placer = placer
 	d.nodes.Turns = cfg.Turns
 	d.nodes.Tokens = func(node, account string, raw json.RawMessage) error {
@@ -424,9 +422,6 @@ func Start(cfg Config) (*Daemon, error) {
 			d.leases.ReleaseAgent(agent, "", true, "the turn ended")
 		}
 		if kind == "Stop" {
-			if err := agentload.KeepBackground(db, agent, time.Now().Unix()); err != nil {
-				cfg.Log("load: %s's background shells: %v", agent, err)
-			}
 			if err := team.ModelWorked(db, cfg.Home, agent); err != nil {
 				cfg.Log("model refusals: %s's turn: %v", agent, err)
 			}
@@ -967,8 +962,6 @@ func (d *Daemon) readsEnv() reads.Env {
 	}
 	if d.placer != nil {
 		renv.NodeLacks = d.placer.Lacks
-		renv.NodePlacement = func(agent string) (any, error) { return d.placer.Status(agent) }
-		renv.NodeManual = d.placer.Manual
 	}
 	if d.load != nil {
 		renv.Resources, renv.Machine = d.load.Resources, d.load.LatestMachine

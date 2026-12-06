@@ -14,7 +14,6 @@ import (
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
-	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/yamlcompat"
@@ -263,10 +262,9 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	if hasAgent {
 		out += " for " + agent
 	}
-	_, placed := changes[placement.Key]
 	_, build := changes[nodes.BuildAutoKey]
 	_, named := changes[settings.ClusterNameKey]
-	if (placed || build || named) && e.NodesChanged != nil {
+	if (build || named) && e.NodesChanged != nil {
 		e.NodesChanged()
 	}
 	var more map[string]any

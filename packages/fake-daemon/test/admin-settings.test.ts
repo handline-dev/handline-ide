@@ -33,7 +33,6 @@ const KEYS = [
   'fresh_after_task',
   'lean_prompt',
   'screencapture_via_handline',
-  'agent_placement',
   'review_flow',
   'screen_fix_lines',
   'landed_deadline_s',

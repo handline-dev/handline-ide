@@ -36,7 +36,7 @@ func TestARenameIsAgentChangedAndAWriteToPeopleOrWorkspacesIsTheirChanged(t *tes
 	scan()
 	got := all()
 	var v map[string]any
-	if len(got) != 2 || got[0].Type != "agent.changed" || got[1].Type != "nodes.changed" || json.Unmarshal(got[0].Data, &v) != nil || // nodes: its placement
+	if len(got) != 2 || got[0].Type != "agent.changed" || got[1].Type != "nodes.changed" || json.Unmarshal(got[0].Data, &v) != nil || // nodes: what it lacks on its machine
 		v["key"] != "a7" || v["name"] != "painter" || v["workspace"] != "w5" || v["owner"] != "p1" {
 		t.Fatalf("a rename: %+v %v", got, v)
 	}
@@ -44,16 +44,17 @@ func TestARenameIsAgentChangedAndAWriteToPeopleOrWorkspacesIsTheirChanged(t *tes
 	exec(t, d, "INSERT INTO people(display_name, role, created_at) VALUES('Ron', 'owner', 0)")
 	scan()
 	got = all()[2:]
-	if len(got) != 2 || got[0].Type != "people.changed" || got[1].Type != "workspaces.changed" || string(got[0].Data) != "{}" {
+	if len(got) != 3 || got[0].Type != "people.changed" || got[1].Type != "workspaces.changed" || got[2].Type != "nodes.changed" || // its machine
+		string(got[0].Data) != "{}" {
 		t.Fatalf("%+v", got)
 	}
 	exec(t, d, "INSERT INTO nodes(id, person, name, joined_at) VALUES('n1', 1, 'mac', 0)")
 	scan()
-	if got = all()[4:]; len(got) != 1 || got[0].Type != "nodes.changed" {
+	if got = all()[5:]; len(got) != 1 || got[0].Type != "nodes.changed" {
 		t.Fatalf("a node row: %+v", got)
 	}
 	scan()
-	if got = all()[5:]; len(got) != 0 {
+	if got = all()[6:]; len(got) != 0 {
 		t.Fatalf("no write said something: %+v", got)
 	}
 }

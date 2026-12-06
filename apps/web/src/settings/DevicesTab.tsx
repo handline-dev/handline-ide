@@ -12,7 +12,6 @@ import { ListLoading } from '#src/ui/Loading.tsx';
 import { APP_LOCALE, blocksTurnOn } from '@handline/app-core';
 import { ArchiveX, Check, ChevronRight, Download, Link2, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AgentPlacement } from '#src/settings/AgentPlacement.tsx';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
 import { confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
@@ -185,7 +184,6 @@ export function DevicesTab({ open: start }: { open?: string }) {
           <Unfold open={showOld}>{list(old)}</Unfold>
         </div>
       )}
-      <AgentPlacement rows={q.rows} />
       <AllDevices q={q} />
     </SettingsPage>
   );

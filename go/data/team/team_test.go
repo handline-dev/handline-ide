@@ -11,6 +11,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/store"
@@ -59,6 +60,9 @@ func register(t *testing.T, r *Roster, names ...string) {
 
 func TestRegisterMakesTheWorkspaceAndItsLeadAndReadsBack(t *testing.T) {
 	home := newHome(t)
+	if err := joined.KeepNodeID(home, "m0"); err != nil {
+		t.Fatal(err)
+	}
 	r := NewRoster(home)
 	repo := testfiles.GitCheckout(t)
 	if _, err := r.Register("shop/lead", RegisterOpts{Repo: repo, Model: strp("opus")}); err != nil {
@@ -68,10 +72,13 @@ func TestRegisterMakesTheWorkspaceAndItsLeadAndReadsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ := store.Shared(paths.DBFile(home))
-	var ws, folder, lead, owner string
-	d.QueryRow("SELECT w.name, w.folder, a.name, a.owner FROM workspaces w JOIN agents a ON a.id = w.lead").Scan(&ws, &folder, &lead, &owner)
-	if ws != "shop" || folder != repo || lead != names.Lead || owner != "p1" {
-		t.Fatalf("workspace %s at %s led by %s, owned by %s", ws, folder, lead, owner)
+	var ws, folder, lead, owner, machine string
+	if err := d.QueryRow("SELECT w.name, w.folder, a.name, a.owner, w.machine FROM workspaces w JOIN agents a ON a.id = w.lead").
+		Scan(&ws, &folder, &lead, &owner, &machine); err != nil {
+		t.Fatal(err)
+	}
+	if ws != "shop" || folder != repo || lead != names.Lead || owner != "p1" || machine != "m0" { // on this machine, the master
+		t.Fatalf("workspace %s at %s on %s led by %s, owned by %s", ws, folder, machine, lead, owner)
 	}
 	cfg, err := r.Read("shop/ui")
 	if err != nil {

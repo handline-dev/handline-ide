@@ -426,8 +426,8 @@ func TestTheDefaultModelAndEffortPerVendor(t *testing.T) {
 	}
 }
 
-// Writing a setting node.status shows (placement, node_build_auto, cluster_name) tells the nodes topic; another setting does not.
-func TestThePlacementSettingTellsTheNodesTopic(t *testing.T) {
+// Writing a setting node.status shows (node_build_auto, cluster_name) tells the nodes topic; another setting does not.
+func TestASettingNodeStatusShowsTellsTheNodesTopic(t *testing.T) {
 	r := newRig(t)
 	told := 0
 	r.e.NodesChanged = func() { told++ }
@@ -435,11 +435,9 @@ func TestThePlacementSettingTellsTheNodesTopic(t *testing.T) {
 	if told != 0 {
 		t.Fatal("another setting told the nodes topic")
 	}
-	r.result(r.one("settings.set", `{"changes":{"agent_placement":"manual"},"request_id":"p2"}`))
-	r.result(r.one("settings.set", `{"changes":{"agent_placement":null},"request_id":"p3"}`))
 	r.result(r.one("settings.set", `{"changes":{"node_build_auto":false},"request_id":"p4"}`))
 	r.result(r.one("settings.set", `{"changes":{"cluster_name":"home"},"request_id":"p5"}`))
-	if told != 4 {
-		t.Fatalf("the nodes topic was told %d times, want 4", told)
+	if told != 2 {
+		t.Fatalf("the nodes topic was told %d times, want 2", told)
 	}
 }

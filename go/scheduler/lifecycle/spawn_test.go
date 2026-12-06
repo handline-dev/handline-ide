@@ -118,7 +118,7 @@ func TestStartInOpensTheTerminalInTheKeptWorktreeAndChecksASessionCameUp(t *test
 	if ok, said, _ := s.StartIn("a", filepath.Join(wt, "gone"), "x"); ok || !strings.Contains(said, "its worktree") {
 		t.Fatalf("%v %q", ok, said)
 	}
-	h.refused = pause.NowhereOn + ": this machine is set to Off."
+	h.refused = pause.MachineHeld("Mac mini is set to Off")
 	if ok, said, _ := s.StartIn("a", wt, "x"); ok || said != h.refused {
 		t.Fatalf("no machine On that can take it is a wait, said as it is: %v %q", ok, said)
 	}
@@ -127,7 +127,7 @@ func TestStartInOpensTheTerminalInTheKeptWorktreeAndChecksASessionCameUp(t *test
 // A fresh desk whose terminal no machine that is On can take says the wait as it is, not as a failed start.
 func TestSpawnHeldByNoMachineOnSaysTheWait(t *testing.T) {
 	s, h, repo := spawnRig(t)
-	h.refused = pause.NowhereOn + ": this machine is set to Off."
+	h.refused = pause.MachineHeld("Mac mini is set to Off")
 	if ok, said, err := s.Spawn("a", repo); ok || err != nil || said != h.refused {
 		t.Fatalf("%v %q %v", ok, said, err)
 	}

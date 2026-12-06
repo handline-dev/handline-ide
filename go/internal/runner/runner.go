@@ -100,7 +100,6 @@ type Runner struct {
 	changed  map[string]bool
 	turnSent chan struct{}
 	beatNow  chan struct{} // the link came up: a heartbeat goes at once
-	check    []string      // the programs the master asks whether this machine has
 	hasKept  hasKept
 	procs    *procload.Tracker // every process here and whose it is, sampled at each heartbeat for the agents' memory
 

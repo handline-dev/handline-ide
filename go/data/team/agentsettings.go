@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,9 +19,9 @@ import (
 
 var (
 	Editable = []string{"model", "effort", "weight", "repo", "browser",
-		"context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow", "mode", "device", "session_mode", "look"}
+		"context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow", "mode", "session_mode", "look"}
 	// Optional fields are not on every form: the settings tab does not draw them yet, so a form without them leaves them be.
-	Optional = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "device": true, "session_mode": true, "look": true}
+	Optional = map[string]bool{"sandbox": true, "sandbox_allow": true, "mode": true, "session_mode": true, "look": true}
 	// SessionModes are how an agent's sessions run: in a terminal, or headless with the chat as their only view.
 	SessionModes  = []string{"terminal", "chat"}
 	BrowserModes  = []string{"off", "chrome"}
@@ -75,7 +74,7 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(
 		"vendor": vendor, "enabled": strconv.FormatBool(enabled), "model": model, "effort": effort,
 		"weight": orDefault(cfg, "weight", "light"), "repo": orDefault(cfg, "repo", ""),
 		"sandbox": onOff(r.SandboxOn(agent, cfg)), "sandbox_allow": SandboxAllowText(SandboxEntries(cfg)),
-		"device": orDefault(cfg, "device", ""), "session_mode": SessionMode(cfg), "session_mode_in_force": inForce, "mode": r.ModeOf(agent, cfg), "browser": BrowserMode(cfg),
+		"session_mode": SessionMode(cfg), "session_mode_in_force": inForce, "mode": r.ModeOf(agent, cfg), "browser": BrowserMode(cfg),
 		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "handoff_note": note, "idle_close": idle, "look": lookText(cfg)}, nil
 }
 
@@ -112,9 +111,6 @@ func SettingsProblem(form map[string]string) string {
 			return why
 		}
 	}
-	if v, has := form["device"]; has && v != "" && !deviceID.MatchString(v) {
-		return "device is a device's node id, or empty for none"
-	}
 	if v, has := form["session_mode"]; has && v != "" && !contains(SessionModes, v) {
 		return "session_mode must be one of " + strings.Join(SessionModes, ", ")
 	}
@@ -143,9 +139,6 @@ func SettingsProblem(form map[string]string) string {
 	}
 	return ""
 }
-
-// deviceID is what a node id may look like.
-var deviceID = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 func mustAtoi(s string) int {
 	n, err := strconv.Atoi(s)
@@ -247,9 +240,6 @@ func (r *Roster) SaveSettings(agent string, changes []Change, idle IdleClose) (b
 		}
 		if v, ok := next["sandbox_allow"]; ok {
 			o.SandboxAllow = strp(v)
-		}
-		if v, ok := next["device"]; ok {
-			o.Device = strp(v)
 		}
 		if v, ok := next["session_mode"]; ok {
 			o.SessionMode = strp(v)

@@ -86,9 +86,6 @@ type Env struct {
 	NodeBlockers func(node string, clis, failed []string) any
 	// NodeLacks is why an agent cannot start on a machine now (placement.Placer.Lacks), "" when it can; nil shows none.
 	NodeLacks func(agent, node string) string
-	// NodePlacement is where an agent's next session starts and why (placement.Placer.Status); NodeManual whether placement is Manual.
-	NodePlacement func(agent string) (any, error)
-	NodeManual    func() bool
 	// Headless is whether agent's terminal runs its session under a Chat holder now (term.Term.Headless), for AgentView.session_mode_now;
 	// nil leaves that field out.
 	Headless func(agent, handle string) bool

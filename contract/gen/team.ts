@@ -165,6 +165,8 @@ export type Workspace = {
   icon?: string;
   /** The colour the app draws it in, 0 to 5; absent when the colour is picked from its key. */
   tint?: number;
+  /** The node id of the machine it runs on, as node.status lists it: its agents' sessions start there and nowhere else. */
+  machine: string;
 };
 
 /** A kept rule in force for a workspace (docs/design/people-workspaces.md "Workspace rules"): its value, and whether the workspace or the machine default sets it. */

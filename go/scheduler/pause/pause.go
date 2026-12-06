@@ -25,12 +25,18 @@ func IsPaused(why string) bool { return strings.HasPrefix(why, Prefix) }
 // NoDeviceOn is the reason every start waits while each machine of the cluster is switched Off.
 const NoDeviceOn = loadgate.HeldPrefix + "every device is Off. It starts when a device is switched On."
 
-// NowhereOn starts the reason an agent waits while no machine that is On can take its session.
-const NowhereOn = loadgate.HeldPrefix + "no device that is On can take it"
+// machineEnd ends the reason an agent waits while its workspace's machine cannot take its session (MachineHeld).
+const machineEnd = " It starts when its machine can take it."
+
+// MachineHeld is the reason an agent waits while its machine cannot take its session, why said of the machine by name: "Waiting: Mac
+// mini is set to Off. It starts when its machine can take it."
+func MachineHeld(why string) string {
+	return loadgate.HeldPrefix + strings.TrimRight(why, ".") + "." + machineEnd
+}
 
 // HoldsAll is whether why holds even a person's message and a force start: nothing could run it.
 func HoldsAll(why string) bool {
-	return strings.HasPrefix(why, NoDeviceOn) || strings.HasPrefix(why, NowhereOn)
+	return strings.HasPrefix(why, NoDeviceOn) || loadgate.IsHeld(why) && strings.HasSuffix(why, machineEnd)
 }
 
 // Why starts are held everywhere (StartsHeld): the hold (daemon.pause), or no device On.

@@ -470,6 +470,10 @@
       "minimum": 0,
       "maximum": 5,
       "description": "The colour the app draws it in, 0 to 5; absent when the colour is picked from its key."
+     },
+     "machine": {
+      "type": "string",
+      "description": "The node id of the machine it runs on, as node.status lists it: its agents' sessions start there and nowhere else."
      }
     },
     "required": [
@@ -480,7 +484,8 @@
      "folders",
      "lead",
      "next_lead",
-     "session_mode"
+     "session_mode",
+     "machine"
     ]
    },
    "WorkspaceRule": {

@@ -280,8 +280,6 @@ export type AgentSettingValues = {
   mode?: "default" | "auto" | "acceptEdits" | "plan";
   /** What the agent's sandboxed sessions may do beyond the sandbox and the package registries every sandboxed session reaches, the founder's: one entry per line, `<day> <kind> <value>`, the day it was allowed (YYYY-MM-DD) and one of the kinds host (a host it may reach, `pypi.org` or `*.example.com`), command (a command that runs outside the sandbox, `pnpm install`, in Bash permission-rule syntax), write (a folder it may write, from / or ~/, `~/.cargo`) and cert (the macOS certificate check Go-built tools need, no value); "" allows nothing more. A line that is not an entry is bad_request; an entry given twice is kept once. Read only while its sandbox is on; a session takes it at its next launch. An agent asks for one entry with `hl propose sandbox <kind> [<value>] --why "..."`, which adds it and keeps the rest. */
   sandbox_allow?: string;
-  /** The device the agent is pinned to, a node id as node.status lists it; "" for none. Read only while agent_placement is manual: its sessions then start on that device whatever their load, or here, with the reason, while the device cannot take one. A device that lacks something the agent needs may be pinned. */
-  device?: string;
   /** How the agent says its sessions run: terminal (Claude Code's screen in a terminal) or chat (headless, its work shown in the chat); "" follows its workspace's session_mode. A change moves a running session between turns: it is closed at its prompt and resumed in the same conversation the other way. */
   session_mode?: "" | "terminal" | "chat";
   /** Read only: how its sessions run, its own session_mode or else its workspace's. A session Open terminal gave (agent.open_terminal) runs in a terminal whatever this says, until it ends. */
@@ -421,7 +419,7 @@ export interface AgentsMethods {
     agents: (AgentView & {
       /** The folder of its workspace it works in, a path workspaces.list gives in folders; null when its workspace has none. */
       folder: string | null;
-      /** The machine its last session opened on, a node id node.status lists, wherever placement put it (also this machine, when a heavy agent's lent device could not take it); null before its first session. Its next session starts there while that machine has room, else on the one with the most room that has all it needs. */
+      /** The machine its last session opened on, a node id node.status lists; null before its first session. Its next session starts on its workspace's machine (workspaces.list machine). */
       node: string | null;
     })[];
   } & ReadCursor };

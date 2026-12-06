@@ -2,6 +2,7 @@
 // the first segment is the workspace, the rest the agent's name,
 // and the agent named just the segment is its lead.
 import type { Person, Workspace } from '@handline/contract';
+import { SELF_NODE } from '#src/usage.ts';
 
 /** The one person: personal mode. The fake writes the person as human, as the daemon did before keys, so that is their key here. */
 export const OWNER = 'human';
@@ -64,6 +65,7 @@ export function workspacesOf({
         lead,
         next_lead: leads.find((a) => a !== lead) ?? null,
         session_mode: modes.get(seg) ?? 'chat',
+        machine: SELF_NODE,
         ...(icons.get(seg) ? { icon: icons.get(seg) } : {}),
         ...(tints.has(seg) ? { tint: tints.get(seg) } : {}),
       };

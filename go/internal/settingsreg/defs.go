@@ -236,7 +236,6 @@ var Defs = []Def{
 		Default: "", store: storeField},
 	choice(field("weight", "Weight", "Sessions", Choice, "light"), team.Weights...),
 	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
-	field("device", "Device", "Sessions", Text, ""),
 	cfg(settings.RestartReclaimedKey, "Restart reclaimed agents", "Sessions", both, Bool, false),
 	// Accounts
 	choice(cfg(usage.SplitKey, "Account split", "Accounts", both, Choice, usage.SplitAuto), usage.SplitAuto, usage.SplitManual),
@@ -255,7 +254,6 @@ var Defs = []Def{
 	choice(cfg(temps.Key, "Seats", "Load", only, Choice, temps.Auto), temps.Auto, temps.Manual),
 	// Cluster
 	{Key: settings.ClusterNameKey, Label: "Name", Group: "Cluster", Scopes: only, Kind: Text, Check: "cluster name", store: storeMeta},
-	choice(cfg(placement.Key, "Agent placement", "Cluster", only, Choice, placement.Auto), placement.Auto, placement.Manual),
 	cfg(nodes.BuildAutoKey, "Update lent machines", "Cluster", only, Bool, true),
 	cfg(nodes.BatteryKey, "Battery switch", "Cluster", only, Bool, false),
 	num(nodes.ReclaimKey, "Take back sessions after", "Cluster", only, 1, int64(nodes.ReclaimS)),

@@ -1,8 +1,6 @@
 package session
 
 import (
-	"database/sql"
-	"encoding/json"
 	"os"
 	"path"
 	"path/filepath"
@@ -11,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -170,52 +167,4 @@ func HeavyCall(home, agent string, raw map[string]any, now time.Time) (string, t
 	}
 	ran, _ := BashRan(home, agent, raw, now)
 	return HeavyShape(command, ran), ran
-}
-
-// HeavyRun is a heavy background shell that ended.
-type HeavyRun struct {
-	Job            string
-	Ended, Seconds int64
-	Shape          string
-}
-
-// ClaudeTmp is where Claude Code keeps each session's background shells' output: <project>/<session>/tasks/<job>.output under it.
-var ClaudeTmp = "/tmp/claude-*"
-
-// EndedBackground is agent's heavy background shells started since then that have ended: a background Bash call returns at once, so
-// its run is from its background_started event to the last write of its output, once that ends with the exit line.
-func EndedBackground(q db.Q, agent string, since int64) ([]HeavyRun, error) {
-	rows, err := q.Query("SELECT ts, payload FROM events WHERE agent = ? AND kind = ? AND ts >= ?", agent, BackgroundKind, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []HeavyRun
-	for rows.Next() {
-		var ts int64
-		var payload sql.NullString
-		if err := rows.Scan(&ts, &payload); err != nil {
-			return nil, err
-		}
-		var p struct {
-			Command, Output, Job, Session string
-		}
-		if json.Unmarshal([]byte(payload.String), &p) != nil || p.Command == "" || !useID.MatchString(p.Job) {
-			continue
-		}
-		if p.Output == "" && useID.MatchString(p.Session) {
-			found, _ := filepath.Glob(filepath.Join(ClaudeTmp, "*", p.Session, "tasks", p.Job+".output"))
-			if len(found) > 0 {
-				p.Output = found[0]
-			}
-		}
-		end, ok := endedAt(p.Output)
-		if !ok || end < ts {
-			continue
-		}
-		if shape := HeavyShape(p.Command, time.Duration(end-ts)*time.Second); shape != "" {
-			out = append(out, HeavyRun{p.Job, end, end - ts, shape})
-		}
-	}
-	return out, rows.Err()
 }

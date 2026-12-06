@@ -13,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/protected"
@@ -59,7 +60,7 @@ func NewRoster(home string) *Roster {
 // settingKinds are the agent settings, each a column of the agents table under the same name: s text, i integer, b true or false.
 var settingKinds = map[string]byte{
 	"vendor": 's', "model": 's', "effort": 's', "weight": 's', "mode": 's', "enabled": 'b', "context_tokens": 'i',
-	"handoff_note": 'b', "park_timeout_s": 'i', "sandbox": 'b', "sandbox_allow": 's', "device": 's', "chrome": 'b',
+	"handoff_note": 'b', "park_timeout_s": 'i', "sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
 	"mcp_config": 's', "schedules": 's', "peer_inbox": 'b', "account": 's', "ignore_cache_expiry": 'b', "bg_notice_s": 'i',
 	"bg_grace_s": 'i', "bg_check_s": 'i', "notice_digest_s": 'i', "handoff_prompt": 's', "cache_renewal": 'b', "idle_fold": 'b',
 	"idle_fold_tokens": 'i', "idle_fold_after_s": 'i', "fresh_after_task": 'b', "account_split": 's', "block_screen_capture": 'b',
@@ -332,8 +333,6 @@ type RegisterOpts struct {
 	Chrome, Sandbox *bool
 	// SandboxAllow is sandbox_allow's entries, one per line; "" clears it.
 	SandboxAllow *string
-	// Device pins the agent to a device (a node id) for Manual placement; "" clears it.
-	Device *string
 	// SessionMode is how its sessions run (SessionModes); "" follows its workspace.
 	SessionMode *string
 }
@@ -401,7 +400,7 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 		return 0, refuse("a new agent is named as workspace/name, not %s", name)
 	}
 	if at.ws == 0 {
-		if at.ws, at.folder, err = createWorkspace(q, at.wsName, repo); err != nil {
+		if at.ws, at.folder, err = createWorkspace(q, at.wsName, repo, joined.NodeIDOf(r.Home)); err != nil {
 			return 0, err
 		}
 		made = at.ws
@@ -472,9 +471,6 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 	}
 	if o.SandboxAllow != nil {
 		add("sandbox_allow", nilIf(*o.SandboxAllow, ""))
-	}
-	if o.Device != nil {
-		add("device", nilIf(*o.Device, ""))
 	}
 	if o.SessionMode != nil {
 		add("session_mode", nilIf(*o.SessionMode, ""))
