@@ -72,6 +72,17 @@ func (e *Env) SweepHeld(p HeldPorts) error {
 	return nil
 }
 
+// watchedBy are the agents whose sessions hold prop: those it waits on, and one it retires that started after the hold.
+func watchedBy(prop *Prop) []string {
+	watched := strings.Split(prop.str("waiting_on"), ",")
+	for _, it := range stepsOf(prop) {
+		if a := it.str("agent"); it.kind() == "retire" && !slices.Contains(watched, a) {
+			watched = append(watched, a)
+		}
+	}
+	return watched
+}
+
 func (e *Env) carry(prop *Prop, p HeldPorts) error {
 	heldMu.Lock()
 	defer heldMu.Unlock()
@@ -79,14 +90,8 @@ func (e *Env) carry(prop *Prop, p HeldPorts) error {
 		return err // given up since it was listed
 	}
 	waiting := strings.Split(prop.str("waiting_on"), ",")
-	watched := slices.Clone(waiting)
-	for _, it := range stepsOf(prop) { // one the change retires that started after the hold is closed too
-		if a := it.str("agent"); it.kind() == "retire" && !slices.Contains(watched, a) {
-			watched = append(watched, a)
-		}
-	}
 	running, interrupted := false, false
-	for _, a := range watched {
+	for _, a := range watchedBy(prop) {
 		if a == "" || !p.Alive(a) {
 			continue
 		}
@@ -94,6 +99,7 @@ func (e *Env) carry(prop *Prop, p HeldPorts) error {
 		if !p.Idle(a) {
 			if e.interruptDue(prop, p) {
 				if ok, said := p.Interrupt(a); ok {
+					TurnEnded(a) // an interrupted turn runs no Stop hook
 					e.logf("  %s: turn interrupted so proposal %s can be applied now", a, prop.id())
 				} else {
 					e.logf("  %s: not interrupted for proposal %s: %s", a, prop.id(), said)

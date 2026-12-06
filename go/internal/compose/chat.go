@@ -9,6 +9,7 @@ import (
 	"github.com/handline/handline/go/data/agenthost"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/kit/paths"
 )
 
@@ -39,6 +40,7 @@ func (p *Parts) chatPort(tell peerDelivery) *chatport.Port {
 				return answer, ok
 			},
 			OnTurnEnd: func(a string, failed bool) {
+				proposalwrites.TurnEnded(a)
 				if p.log != nil {
 					p.log("  chat: %s: turn ended (failed %v)", a, failed)
 				}

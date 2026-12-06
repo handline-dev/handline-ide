@@ -373,6 +373,51 @@ func TestWorkspaceDeleteClosesAnIdleSessionWithinTheCall(t *testing.T) {
 	}
 }
 
+// A delete held by a busy session applies right after that agent's turn end is told, not at the call's next backoff step.
+func TestAHeldDeleteAppliesOnTheTurnEndNotTheNextRetry(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	_, kid := bobWithKid(t, r)
+	const live = true
+	r.setLive("bob/kid", live)
+	var mu sync.Mutex
+	looks, busy, closed := 0, true, false
+	r.e.Held = func() (HeldPorts, bool) {
+		return HeldPorts{
+			Alive: func(a string) bool { mu.Lock(); defer mu.Unlock(); return a == kid && !closed },
+			Idle:  func(string) bool { mu.Lock(); defer mu.Unlock(); looks++; return !busy },
+			Close: func(string) (bool, string) { mu.Lock(); defer mu.Unlock(); closed = true; return true, "" },
+			Start: func(a string) (bool, string) { return true, "" },
+		}, true
+	}
+	answered := make(chan map[string]any, 1)
+	go func() { answered <- r.call("workspace.delete", `{"workspace":"bob","request_id":"d2"}`) }()
+	// The third look is about 3 s in, and the backoff puts the next one 4 s after it.
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(20 * time.Millisecond) {
+		mu.Lock()
+		n := looks
+		mu.Unlock()
+		if n >= 3 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("looked %d times", n)
+		}
+	}
+	mu.Lock()
+	busy = false
+	mu.Unlock()
+	TurnEnded(kid)
+	select {
+	case m := <-answered:
+		if res, _ := m["result"].(map[string]any); res == nil || !strings.HasPrefix(res["said"].(string), "workspace bob is deleted") {
+			t.Fatalf("%v", m)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("not applied on the turn end")
+	}
+}
+
 // A held change given up because its caller left says so, not that the agent's turn ran too long.
 func TestAHeldChangeWhoseCallerLeftSaysSo(t *testing.T) {
 	t.Parallel()
