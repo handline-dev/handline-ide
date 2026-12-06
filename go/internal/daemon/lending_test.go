@@ -112,8 +112,20 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	}
 
 	again, _, _ := d.dev.Pair(time.Minute)
-	if r := joinAs(t, d, again, "box", "server", "n-box"); gate(r) != "already_joined" {
-		t.Fatalf("a machine joined twice: %v", r)
+	if r := joinAs(t, d, again, "box", "server", "n-mia"); gate(r) != "already_joined" {
+		t.Fatalf("a machine joined as another person's: %v", r)
+	}
+	again, _, _ = d.dev.Pair(time.Minute)
+	if r := joinAs(t, d, again, "box", "server", d.nodes.Self); gate(r) != "already_joined" {
+		t.Fatalf("a machine joined as the master's own: %v", r)
+	}
+	again, _, _ = d.dev.Pair(time.Minute)
+	rejoined, _ := joinAs(t, d, again, "box", "server", "n-box")["result"].(map[string]any)
+	if rejoined == nil || rejoined["device"] != box["device"] || rejoined["node"] != "n-box" {
+		t.Fatalf("a machine that joined again is not its one device and node: %v", rejoined)
+	}
+	if got := machines(t, helloAs(t, d, rejoined["token"].(string))); got["n-box"] != "p1 true" || len(got) != 2 {
+		t.Fatalf("a machine that joined again is not On, or was added: %v", got)
 	}
 	if r := joinAs(t, d, again, "box", "server", ""); r["error"] == nil {
 		t.Fatalf("a server joined with no node id: %v", r)
@@ -175,11 +187,11 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	t.Cleanup(func() { joined.Forget(home) })
 	_, _, uri := d.dev.Pair(time.Minute)
 	fp := d.NetworkFingerprint()
-	if _, err := hlclient.Join(home, strings.Replace(uri, fp, strings.Repeat("0", len(fp)), 1), "box", "server", "n-box"); err == nil {
+	if _, err := hlclient.Join(home, strings.Replace(uri, fp, strings.Repeat("0", len(fp)), 1), "box", "server", "n-box", ""); err == nil {
 		t.Fatal("joined a master whose certificate is not the link's")
 	}
 	_, _, uri = d.dev.Pair(time.Minute)
-	m, err := hlclient.Join(home, uri, "box", "server", "n-box")
+	m, err := hlclient.Join(home, uri, "box", "server", "n-box", "hw-box")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,6 +201,13 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	var on bool
 	if err := d.db.QueryRow("SELECT working FROM nodes WHERE device = ?", m.Device).Scan(&on); err != nil || !on {
 		t.Fatal("joined Off")
+	}
+
+	again := t.TempDir() // the same machine from a new home: it takes the node it had
+	t.Cleanup(func() { _ = joined.Forget(again) })
+	_, _, uri = d.dev.Pair(time.Minute)
+	if m2, err := hlclient.Join(again, uri, "box", "server", "n-new", "hw-box"); err != nil || m2.Device != m.Device || joined.NodeIDOf(again) != "n-box" {
+		t.Fatalf("joined again: %+v %v, node %q", m2, err, joined.NodeIDOf(again))
 	}
 }
 

@@ -2,6 +2,7 @@ package runner
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -182,6 +183,47 @@ func TestAProjectIsClonedOnceAndEachCommitIsPushed(t *testing.T) {
 	}
 	if remoteSha(t, bare, "bob") != moved {
 		t.Fatal("the push went over a branch that moved on the remote")
+	}
+	name := repoName(bare)
+	if why := r.pushFailed()[name]; !strings.Contains(why, "rejected") {
+		t.Fatalf("the rejected push is not in the heartbeat: %q of %v", why, r.pushFailed())
+	}
+	gitT(t, "-C", wt, "fetch", "-q", "origin")
+	gitT(t, "-C", wt, "reset", "-q", "--hard", "origin/bob")
+	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "on top")
+	if _, err := commit(wt); err != nil {
+		t.Fatal(err)
+	}
+	waitPushed(t, bare, "bob", gitT(t, "-C", wt, "rev-parse", "HEAD"))
+	for end := time.Now().Add(15 * time.Second); len(r.pushFailed()) != 0; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("a push that went through left the failure")
+		}
+	}
+}
+
+func (r *Runner) pushFailed() map[string]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.pushFail)
+}
+
+// git's one-line reason, with no credentials; a remote's repo as a person names it.
+func TestAPushFailureIsGitsOneLineReason(t *testing.T) {
+	for out, want := range map[string]string{
+		"To x\n!\trefs/heads/b:refs/heads/b\t[rejected] (stale info)\nDone":                  "[rejected] (stale info)",
+		"remote: nope\nfatal: unable to access 'https://u:secret@example.com/o/r.git/': 403": "unable to access 'https://example.com/o/r.git/': 403",
+		"something odd": "something odd",
+		"":              "git push failed",
+	} {
+		if got := pushReason(out); got != want {
+			t.Errorf("%q: %q", out, got)
+		}
+	}
+	for url, want := range map[string]string{"git@github.com:o/shop.git": "shop", "https://github.com/o/shop/": "shop", "/tmp/x/bare": "bare"} {
+		if got := repoName(url); got != want {
+			t.Errorf("%s: %s", url, got)
+		}
 	}
 }
 

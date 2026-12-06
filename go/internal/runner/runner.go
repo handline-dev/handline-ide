@@ -112,6 +112,7 @@ type Runner struct {
 	sessions map[string]session
 	repos    map[string]*sync.Mutex // a clone's lock, held while it is synced
 	pushers  map[string]*pusher     // a worktree's push running now
+	pushFail map[string]string      // by repo: git's reason its last push failed; none once a push to it goes through
 	streams  *termchan.Streams      // the master's bytes attaches, ended with the link they go up
 	chat     chats                  // the master's reads of the Chat holders here, ended with the link they go up
 	screens  *screenpipe.Streams    // the master's watches of its agents' screens, ended the same way
@@ -186,7 +187,7 @@ func Start(cfg Config) (*Runner, error) {
 		return nil, fmt.Errorf("hooks: %w", err)
 	}
 	r := &Runner{cfg: cfg, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{}, repos: map[string]*sync.Mutex{},
-		pushers: map[string]*pusher{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
+		pushers: map[string]*pusher{}, pushFail: map[string]string{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
 		refusedBuild: map[string]string{}, again: make(chan struct{})}
 	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Listen: func() ([]procload.Listener, error) { return nil, nil }} // memory only: no lsof

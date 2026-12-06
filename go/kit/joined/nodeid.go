@@ -28,10 +28,9 @@ func NodeID(home string, seed func() (string, error)) (string, error) {
 	if home == "" {
 		return "", errors.New("no home to keep the node id in")
 	}
-	file := NodeIDFile(home)
 	if id := NodeIDOf(home); id != "" {
 		return id, nil
-	} else if _, err := os.Stat(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	} else if _, err := os.Stat(NodeIDFile(home)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
 	var id string
@@ -48,13 +47,19 @@ func NodeID(home string, seed func() (string, error)) (string, error) {
 		}
 		id = hex.EncodeToString(b)
 	}
+	return id, KeepNodeID(home, id)
+}
+
+// KeepNodeID makes id home's node id: a machine that joined a master again takes the node the master kept for it.
+func KeepNodeID(home, id string) error {
+	file := NodeIDFile(home)
 	tmp := file + ".tmp"
 	if err := os.WriteFile(tmp, []byte(id+"\n"), 0o600); err != nil {
-		return "", err
+		return err
 	}
 	if err := os.Rename(tmp, file); err != nil {
 		os.Remove(tmp)
-		return "", err
+		return err
 	}
-	return id, nil
+	return nil
 }

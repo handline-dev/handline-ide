@@ -125,7 +125,7 @@ export class FakePairing {
     const key = p.code.trim().toUpperCase();
     const c = this.codes.get(key);
     if (!c || c.expires <= this.now().getTime() || (door && c.ip && door !== c.ip))
-      throw refused({ gate: 'pairing_code', reason: 'that pairing code is not valid' });
+      throw refused({ gate: 'pairing_code', reason: 'This link is no longer valid: make a new one on the other Mac (Connect a device)' });
     this.codes.delete(key);
     const token = 'hld_' + crypto.randomBytes(32).toString('hex'),
       id = 'dev_' + crypto.randomBytes(6).toString('hex');

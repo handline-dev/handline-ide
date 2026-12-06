@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -238,10 +239,13 @@ func (r *Runner) push(folder string) {
 			switch {
 			case err == nil:
 				wait, end = time.Second, time.Now().Add(pushGiveUp)
+				r.pushed(folder, "")
 			case rejected(out):
 				r.cfg.Log("runner: the push of %s was rejected, so it is left: %s", folder, out)
+				r.pushed(folder, pushReason(out))
 			case time.Now().After(end):
 				r.cfg.Log("runner: the push of %s failed for %s, so it is left until the next commit: %v: %s", folder, pushGiveUp, err, out)
+				r.pushed(folder, pushReason(out))
 				return
 			default:
 				r.cfg.Log("runner: the push of %s failed, again in %s: %v: %s", folder, wait, err, out)
@@ -263,6 +267,72 @@ func (r *Runner) push(folder string) {
 			}
 		}
 	}()
+}
+
+// pushed keeps how the last push of folder's repo ended for the heartbeat: why it failed, or "" for a push that went through. A change
+// is sent up at once.
+func (r *Runner) pushed(folder, why string) {
+	url, err := r.gitOut("-C", folder, "remote", "get-url", "origin")
+	if err != nil || url == "" {
+		return
+	}
+	repo := repoName(url)
+	r.mu.Lock()
+	was := r.pushFail[repo]
+	if why == "" {
+		delete(r.pushFail, repo)
+	} else {
+		r.pushFail[repo] = why
+	}
+	r.mu.Unlock()
+	if was != why {
+		r.beatSoon()
+	}
+}
+
+// repoName is a remote's repo as a person names it: the last part of its path, without .git.
+func repoName(url string) string {
+	url = strings.TrimSuffix(strings.TrimRight(url, "/"), ".git")
+	if i := strings.LastIndexAny(url, "/:"); i >= 0 {
+		url = url[i+1:]
+	}
+	return url
+}
+
+// credentials is the user and password part of a URL, which a reason never carries up.
+var credentials = regexp.MustCompile(`://[^/@\s]+@`)
+
+// pushReason is git's one-line reason a push failed: a refused ref's (the "!" line's last field), else its last fatal or error line,
+// else its last line.
+func pushReason(out string) string {
+	var why, last string
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		switch {
+		case l == "":
+			continue
+		case strings.HasPrefix(l, "!\t"):
+			f := strings.Split(l, "\t")
+			return clip(credentials.ReplaceAllString(f[len(f)-1], "://"))
+		case strings.HasPrefix(l, "fatal: "), strings.HasPrefix(l, "error: "):
+			why = strings.SplitN(l, ": ", 2)[1]
+		}
+		last = l
+	}
+	if why == "" {
+		why = last
+	}
+	if why == "" {
+		why = "git push failed"
+	}
+	return clip(credentials.ReplaceAllString(why, "://"))
+}
+
+func clip(s string) string {
+	if r := []rune(s); len(r) > 200 {
+		return string(r[:200]) + "…"
+	}
+	return s
 }
 
 // rejected is whether git push --porcelain says the remote refused a ref ("!"): the branch moved there, or the remote forbids it.

@@ -60,7 +60,7 @@ func join(home, link string) int {
 		kind = "mac"
 	}
 	name := sysres.MachineName()
-	m, err := hlclient.Join(home, link, name, kind, node)
+	m, err := hlclient.Join(home, link, name, kind, node, sysres.MachineID())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "join refused:", err)
 		return 1

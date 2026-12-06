@@ -42,6 +42,25 @@ func (s *MemStore) AddReplacing(d Device, tokenHash, replaces string) (bool, err
 	return true, nil
 }
 
+// Rejoin is SQLStore.Rejoin in memory: the same person's device with d.Node, else d.Machine.
+func (s *MemStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, old := range s.byID {
+		if old.Node != "" && old.Node != self && old.Person == d.Person && (old.Node == d.Node || d.Machine != "" && old.Machine == d.Machine) {
+			for h, i := range s.byHash {
+				if i == old.ID {
+					delete(s.byHash, h)
+				}
+			}
+			old.Name, old.Kind, old.Address, old.On = d.Name, d.Kind, d.Address, true
+			s.byID[old.ID], s.byHash[tokenHash] = old, old.ID
+			return old, true, nil
+		}
+	}
+	return Device{}, false, nil
+}
+
 func (s *MemStore) ByTokenHash(hash string) (Device, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
