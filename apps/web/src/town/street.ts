@@ -11,7 +11,7 @@ type RGB = [number, number, number];
 
 export const U = 0.75; // metres a tile
 /** A person's height in the city's pixels: smaller than in an office, so more of the town is in view. */
-export const CITY_PERSON_PX = 28;
+export const CITY_PERSON_PX = 98;
 const FH = 1.1; // a storey
 const DEPTH = 2.4; // a building, front to back
 const CURB = 0.1;
