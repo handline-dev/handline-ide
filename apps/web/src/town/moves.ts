@@ -1,7 +1,7 @@
 // How the people of an office get from one place to another: each has a seat (where it is drawn: a desk chair, a sofa, by the door) and a
 // free spot on the floor it gets up to, beside a desk chair; when its seat changes it walks up from the old one, along the floor and down into the new one.
 // One coming in or going away walks through the door. Nobody ever gets from one place to another by a jump.
-import { onSquare, seatName, SQUARE, type Place, type Room } from '#src/town/room.ts';
+import { onSquare, seatName, SQUARE, TABLE_UP, type Place, type Room } from '#src/town/room.ts';
 import { standOf } from '#src/town/squares.ts';
 import { tilePath, type Floor, type Spot } from '#src/town/walk.ts';
 
@@ -28,7 +28,8 @@ export function seatOf(place: Place, floor: Floor): Seat {
     const sides = [free([place.x - SQUARE / 2, z]), free([place.x + SQUARE / 2, z])];
     return { id: seatName(place), at, stand: sides[0], sides };
   }
-  const up: Spot = place.how === 'door' ? at : [place.x, place.z + SOFA_UP];
+  // Off a sofa forwards; from a table's far chair backwards, away from the table.
+  const up: Spot = place.how === 'door' ? at : place.how === 'table' ? [place.x, place.z - TABLE_UP] : [place.x, place.z + SOFA_UP];
   return { id: seatName(place), at, stand: free(up) };
 }
 

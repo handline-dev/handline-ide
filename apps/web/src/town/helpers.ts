@@ -1,0 +1,61 @@
+// An agent's temps at work sit at a spare table with a laptop open, on the chairs that face the camera, the one nearest their agent's
+// desk first: they look like their agent and carry their own names.
+import type { Block, Place, Room } from '#src/town/room.ts';
+
+const LID: [number, number, number] = [176, 182, 196];
+const BASE: [number, number, number] = [120, 126, 138];
+/** A laptop's size on the table, in metres, and how tall its lid stands. */
+const LAPTOP = { w: 0.22, d: 0.15, lid: 0.15 };
+/** How far into a side chair its sitter's middle is, from the chair's front edge. */
+const INTO_SEAT = 0.12;
+/** Chairs nearer than this across are side by side, in metres. */
+const SPACED = 0.7;
+
+type Chair = { x: number; z: number; top: number };
+
+/** The chairs on the far side of a table, facing the camera across it: their middle, front edge and the table top's height. */
+function farChairs(blocks: readonly Block[]): Chair[] {
+  const tops = blocks.filter((b) => b.part?.startsWith('table:') && b.solid);
+  const seats = blocks.filter((b) => b.part?.startsWith('seat:') && b.solid);
+  return seats.flatMap((s) => {
+    const mid = (s.from[0] + s.to[0]) / 2;
+    const t = tops.find((t) => mid > t.from[0] && mid < t.to[0] && Math.abs(s.to[2] - t.from[2]) < 0.12);
+    return t ? [{ x: mid, z: s.to[2], top: t.to[1] }] : [];
+  });
+}
+
+/** `room` with each agent's temps at work seated at its tables, a laptop open before each; a temp with no chair left is not drawn. */
+export function withHelpers(room: Room): Room {
+  // In key order, so a temp's chair does not hang on the order the agents come in.
+  const wanted = room.people
+    .flatMap((p) => (p.helpers ?? []).map((h) => ({ helper: h, of: p.key })))
+    .sort((a, b) => a.helper.key.localeCompare(b.helper.key));
+  if (!wanted.length) return room;
+  const free = farChairs(room.blocks);
+  const places: Place[] = [];
+  const blocks: Block[] = [];
+  for (const { helper, of } of wanted) {
+    // Nearest its agent's desk, wherever the agent itself is now.
+    const desk = room.blocks.find((b) => b.tag === `desk:${of}`);
+    const [ox, oz] = desk ? [(desk.from[0] + desk.to[0]) / 2, (desk.from[2] + desk.to[2]) / 2] : [0, 0];
+    const near = (c: Chair) => Math.hypot(c.x - ox, c.z - oz);
+    // A chair beside a taken one only when no other is left, so two names side by side do not crowd.
+    const beside = (c: Chair) => places.some((p) => Math.abs(p.x - c.x) < SPACED && Math.abs(p.z + INTO_SEAT - c.z) < 0.01);
+    free.sort((a, b) => Number(beside(a)) - Number(beside(b)) || near(a) - near(b));
+    const chair = free.shift();
+    if (!chair) break;
+    places.push({ person: helper, x: chair.x, z: chair.z - INTO_SEAT, how: 'table', of });
+    // Open toward its sitter: the lid's back to the camera at the laptop's near edge.
+    const [x0, z0, y] = [chair.x - LAPTOP.w / 2, chair.z + 0.06, chair.top];
+    const part = `laptop:${helper.key}`;
+    blocks.push({ from: [x0, y, z0], to: [x0 + LAPTOP.w, y + 0.012, z0 + LAPTOP.d], kind: 'thing', part, colour: BASE });
+    blocks.push({
+      from: [x0, y + 0.012, z0 + LAPTOP.d - 0.012],
+      to: [x0 + LAPTOP.w, y + 0.012 + LAPTOP.lid, z0 + LAPTOP.d],
+      kind: 'thing',
+      part,
+      colour: LID,
+    });
+  }
+  return { ...room, places: [...room.places, ...places], blocks: [...room.blocks, ...blocks] };
+}

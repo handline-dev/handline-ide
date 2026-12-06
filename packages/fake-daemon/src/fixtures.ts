@@ -42,6 +42,7 @@ export interface AgentFixture {
       | 'background'
       | 'servers'
       | 'hired_from'
+      | 'name'
       | 'held_on'
       | 'screens'
       | 'workspace'

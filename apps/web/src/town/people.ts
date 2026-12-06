@@ -12,6 +12,7 @@ import {
   SEAT_Z,
   SOFA_SIT,
   SQUARE,
+  TABLE_UP,
   TEAM_BOARD,
   type Room,
 } from '#src/town/room.ts';
@@ -120,6 +121,15 @@ export function inFrontOf({ x, z }: { x: number; z: number }): { at: [number, nu
   return { at: [onSquare(x - SQUARE / 2), front], right: [onSquare(x + SQUARE / 2), front] };
 }
 
+/** The side of a desk its papers lie on. */
+function sideOf(room: Room, tag: string): 'left' | 'right' {
+  const [top, paper] = [
+    room.blocks.find((b) => b.tag === tag && b.part?.startsWith('desk:')),
+    room.blocks.find((b) => b.tag === papersOf(tag)),
+  ];
+  return top && paper && paper.from[0] + paper.to[0] < top.from[0] + top.to[0] ? 'left' : 'right';
+}
+
 /** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
 export function castOf(frame: Seen, room: Room): Cast {
   const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
@@ -146,15 +156,6 @@ export function castOf(frame: Seen, room: Room): Cast {
     ];
   };
 
-  /** The side of a desk its papers lie on. */
-  const sideOf = (tag: string): 'left' | 'right' => {
-    const [top, paper] = [
-      room.blocks.find((b) => b.tag === tag && b.part?.startsWith('desk:')),
-      room.blocks.find((b) => b.tag === papersOf(tag)),
-    ];
-    return top && paper && paper.from[0] + paper.to[0] < top.from[0] + top.to[0] ? 'left' : 'right';
-  };
-
   /** The bubble over the head seen at `seen`: of one waiting for the founder (at its desk, `waits`), else of one with mail for them. */
   const bubble = (p: Person, seen: Box, { waits = false } = {}) => {
     const mail = !(waits && p.activity === 'you') && !!p.unread;
@@ -163,7 +164,7 @@ export function castOf(frame: Seen, room: Room): Cast {
   };
   for (const place of [...room.places].sort((a, b) => a.z - b.z)) {
     const p = place.person;
-    const row = rows.get(p.key) ?? 0;
+    const row = rows.get(place.of ?? p.key) ?? 0;
     const draw = (pose: Pose, [cx, bottom]: [number, number], rule: Rule) => {
       const box = boxFor(pose, cx, bottom);
       const tall = TALL[pose][row] * SCALE;
@@ -172,16 +173,20 @@ export function castOf(frame: Seen, room: Room): Cast {
       cast.heads.push({ key: p.key, x: cx, y: bottom - tall });
       return { x: cx - box.w / 2, y: bottom - tall, w: box.w, h: tall };
     };
-    if (place.how === 'desk' && place.chair && place.turned) {
-      // Turned to the camera on its chair: only what is nearer than the sitter, row by row, hides it, never the desk and screen behind.
+    // At a table (an agent's temp on its laptop) or a desk turned to the camera: only what is nearer than the sitter, row by row, hides
+    // it, never the desk and screen behind; its name goes over its head, clear of the desk, unless it sits behind a desk facing down.
+    const table = place.how === 'table';
+    if (table || (place.how === 'desk' && place.chair && place.turned)) {
       const [fx, fy] = frame.toPixel(place.x, CHAIR_SEAT, place.z + 0.1);
-      const pose = p.activity === 'working' ? 'sit_type' : 'sit_mug';
+      const pose = table || p.activity === 'working' ? 'sit_type' : 'sit_mug';
       const seen = draw(pose, [fx, fy], byRow({ toPixel: frame.toPixel, depthOf, at: [place.x, place.z + 0.1], less: 0.05 }));
-      cast.spots.push({ person: p, ...seen, at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') });
+      const at = table
+        ? { at: [place.x, place.z - TABLE_UP] as [number, number] }
+        : { at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') };
+      cast.spots.push({ person: p, ...seen, ...at });
       bubble(p, seen);
-      // Behind its desk, facing us: the name over its head, clear of the desk.
       const x = seen.x + seen.w / 2;
-      cast.names.push(place.down ? { person: p, x, y: seen.y - NAME_OVER, up: true } : { person: p, x, y: seen.y + seen.h + 1 });
+      cast.names.push(table || place.down ? { person: p, x, y: seen.y - NAME_OVER, up: true } : { person: p, x, y: seen.y + seen.h + 1 });
       continue;
     }
     if (place.how === 'desk' && place.chair) {
@@ -224,7 +229,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     if (desk) cast.desks.push({ ...desk, person, at: beside(`desk:${person.key}`), right: beside(`desk:${person.key}`, 'right') });
     const papers = boxAt(papersOf(`desk:${person.key}`));
     // Just before its papers, at the desk's edge on their side (the left in a mirrored office), looking at them.
-    if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, sideOf(`desk:${person.key}`)), face: 'up' });
+    if (papers) cast.papers.push({ ...papers, person, at: beside(`desk:${person.key}`, sideOf(room, `desk:${person.key}`)), face: 'up' });
   }
   const hire = boxAt(HIRE_DESK);
   if (hire) cast.hire = { ...hire, name: [hire.x + hire.w / 2, hire.y + hire.h + 1], at: beside(HIRE_DESK) };

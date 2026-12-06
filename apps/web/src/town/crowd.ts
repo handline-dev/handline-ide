@@ -27,6 +27,8 @@ export type Stage = {
   door: Door;
   floor: Floor;
   people: Person[];
+  /** An agent's temp drawn as its agent: the temp's key to the agent's. */
+  looks?: ReadonlyMap<string, string>;
   layout: string;
 };
 export type Movers = ReadonlyMap<string, Mover>;
@@ -104,7 +106,8 @@ export function crowdOf(): Crowd {
       const now = movers.get(key);
       const to = s.seats.get(key) ?? null;
       const route = routeOf({ floor: s.floor, door: s.door, from: now ? standingAt(s.floor, now.at) : (was.seats.get(key) ?? null), to });
-      const row = rows.get(key) ?? rowsWere.get(key) ?? 0;
+      const look = s.looks?.get(key) ?? was.looks?.get(key) ?? key;
+      const row = rows.get(look) ?? rowsWere.get(look) ?? 0;
       const m = { at: route[0], path: route.slice(1), row, name: people.get(key)?.name ?? key, leaving: !to };
       next.set(key, { facing: 'down', walked: 0, ...now, ...m });
     }

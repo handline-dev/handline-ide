@@ -10,6 +10,7 @@ import { tagsOf, topsOf } from '#src/town/projected.ts';
 import { DOOR, inFront, SQUARE, type Room } from '#src/town/room.ts';
 import { squaresOf, type Floor } from '#src/town/walk.ts';
 import { fittedRoom, type Density } from '#src/town/fit.ts';
+import { withHelpers } from '#src/town/helpers.ts';
 import { footprints, geometryOf, metaOf, type Geometry, type Seen } from '#src/town/scene3d.ts';
 import { viewOf } from '#src/town/view.ts';
 import { leavesOf, type Hinged } from '#src/town/swing.ts';
@@ -60,11 +61,20 @@ export type Shot = {
 
 /** The office for `input`, laid out now; `shot` places what is in it as seen from a place. */
 export function officeOf({ house, dark, density, layout }: Input) {
-  const fitted = yardOf(fittedRoom({ house, dark: new Set(dark ? dark.split(',') : []), density, layout }));
+  const laid = fittedRoom({ house, dark: new Set(dark ? dark.split(',') : []), density, layout });
+  const fitted = yardOf(withHelpers(laid));
   // The founder walks round the walls and the furniture, as the people do, and round whoever stands, each on a square.
   const { room, solid } = onSquares(fitted, footprints(fitted.blocks), SQUARE);
   const floor = squaresOf({ w: room.w, d: room.d, solid, tile: SQUARE });
-  const stage: Stage = { seats: seatsOf(room, floor), door: doorOf(room), floor, people: room.people, layout: `${room.w} ${layout}` };
+  const helpers = room.places.filter((p) => p.of);
+  const stage: Stage = {
+    seats: seatsOf(room, floor),
+    door: doorOf(room),
+    floor,
+    people: [...room.people, ...helpers.map((p) => p.person)],
+    looks: new Map(helpers.map((p) => [p.person.key, p.of ?? p.person.key])),
+    layout: `${room.w} ${layout}`,
+  };
   // Hinged by the corner, it opens into the room, away from the viewer.
   const leaves = leavesOf(room.blocks, DOOR, 'right');
   const last = Math.round(room.w / STOP);

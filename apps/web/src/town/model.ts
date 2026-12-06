@@ -3,6 +3,7 @@
 import type { AgentView, PendingRequest, Workspace } from '@handline/client';
 import { activityOf, holdLine, type Activity } from '#src/layout/agentList.ts';
 import { motionOf, type Motion } from '#src/town/motion.ts';
+import { withSeats } from '@handline/app-core';
 
 /** What a person is doing, in a word. */
 export const WORDS: Record<Activity, string> = {
@@ -36,6 +37,8 @@ export type Person = {
   motion?: Motion | null;
   /** How many of its messages to the founder are unread. */
   unread?: number;
+  /** Its temps at work on a task, who sit at a spare table (helpers.ts). */
+  helpers?: Person[];
 };
 export type Decision = { id: string; task: number | null; title: string; agent: string | null; house: string | null };
 /** `hq`: the founder's HQ, where the pinned agents gather and every decision lands. */
@@ -87,13 +90,26 @@ export function townOf({
   workspaces,
   agents,
   turn,
+  seats = [],
   now = Date.now(),
 }: {
   workspaces: readonly Workspace[];
   agents: readonly AgentView[];
   turn: readonly PendingRequest[];
+  /** The temps lent from the agents (`hired_from`). */
+  seats?: readonly AgentView[];
   now?: number;
 }): Town {
+  const lent = new Map<string, AgentView[]>();
+  for (const s of seats) if (s.hired_from) lent.set(s.hired_from, [...(lent.get(s.hired_from) ?? []), s]);
+  const personAt = (a: AgentView, team: string): Person => {
+    const helpers = withSeats(a, lent.get(a.key) ?? []).beside.map((s) => personOf(s, now, team));
+    const own = personOf(a, now, team);
+    if (!helpers.length) return own;
+    // At rest while its temps work, it works with them.
+    if (own.activity !== 'resting') return { ...own, helpers };
+    return { ...own, helpers, activity: 'working', motion: 'running' };
+  };
   const byKey = new Map(agents.map((a) => [a.key, a]));
   // `agent` is a key, or a name the daemon resolved; either finds the agent.
   const find = (who: string | null | undefined) => (who ? (byKey.get(who) ?? agents.find((a) => a.name === who)) : undefined);
@@ -108,7 +124,7 @@ export function townOf({
     };
   });
   const houses = workspaces.map((w): House => {
-    const people = agents.filter((a) => a.workspace === w.key).map((a) => personOf(a, now, w.name));
+    const people = agents.filter((a) => a.workspace === w.key).map((a) => personAt(a, w.name));
     const lead = people.find((p) => p.key === w.lead) ?? null;
     return {
       key: w.key,

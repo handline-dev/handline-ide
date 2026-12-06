@@ -52,7 +52,10 @@ const sigOf = ({ house, dark, density, layout }: Input) =>
     density,
     layout,
     house.decisions.length,
-    ...house.people.map((p) => `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}`),
+    ...house.people.map(
+      (p) =>
+        `${p.key}:${p.name}:${p.activity}:${p.queue}:${p.cached}:${!!p.unread}:${loadOf(p.ctx)}:${(p.helpers ?? []).map((h) => `${h.key}:${h.name}:${!!h.unread}`).join('+')}`,
+    ),
     dark,
   ].join(' ');
 
