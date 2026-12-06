@@ -367,7 +367,7 @@ export type Listener = {
 /** Chosen by the caller; unique per intended action. */
 export type RequestId = string;
 
-/** Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are account.set; per-agent keys are agent.set and schedule.*; a key marked Per agent also takes `agent` in settings.set. */
+/** Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are agent.set and schedule.*; a key marked Per agent also takes `agent` in settings.set. */
 export type SettingsValues = {
   /** Idle close, seconds; 0 never. The UI shows whole minutes. Per agent with `agent`. */
   park_timeout_s?: number;
@@ -905,14 +905,14 @@ export type SettingItem = {
   label: string;
   /** The heading it is listed under. */
   group: string;
-  kind: "bool" | "int" | "choice" | "text" | "list";
+  kind: "bool" | "int" | "number" | "choice" | "text" | "list";
   /** Every scope the setting is kept at. */
-  scopes: ("cluster" | "workspace" | "agent" | "device")[];
+  scopes: ("cluster" | "workspace" | "agent" | "device" | "account")[];
   /** Kind choice: the values it takes, weakest first where widens is raise. */
   choices?: string[];
-  /** Kind int: the least value. */
+  /** Kind int or number: the least value. */
   min?: number;
-  /** Kind int: the greatest value; absent for no bound. */
+  /** Kind int or number: the greatest value; absent for no bound. */
   max?: number;
   /** The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), on (false to true), raise (up choices or to a higher number, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make. */
   widens?: "off" | "on" | "raise" | "add" | "remove" | "any";
@@ -932,8 +932,8 @@ export type SettingItem = {
 
 /** Every setting kept at one scope, in the order screens list them. */
 export type SettingsList = {
-  scope: "cluster" | "workspace" | "agent" | "device";
-  /** The agent's key, the workspace's id, the device's node id; empty for the cluster. */
+  scope: "cluster" | "workspace" | "agent" | "device" | "account";
+  /** The agent's key, the workspace's id, the device's node id, the account's name; empty for the cluster. */
   target: string;
   settings: SettingItem[];
 };
@@ -1370,16 +1370,20 @@ export interface CoreMethods {
   workspace?: string;
   /** A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there. */
   device?: string;
+  /** An account's own values, by its name. */
+  account?: string;
 }; result: SettingsList };
   "setting.set": { params: {
   /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. Any change of a variable widens (it steers the CLI outside the sandbox), so an agent's takes the founder's OK. */
   key: string;
-  /** An agent's own values. */
+  /** An agent's own values, its review levels (review.<work>: every, one_in_two, one_in_three, one_in_five or never; a level that sends fewer finished tasks to the founder widens, and review.contract stays every) among them. */
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
   workspace?: string;
   /** A machine's own values, by its node id; empty is this machine. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
   device?: string;
+  /** An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. paused from true to false widens (agents may spend on it again). */
+  account?: string;
   /** The new value, of the setting's kind. Required unless reset. */
   value?: unknown;
   /** Back to the default at this scope: an agent's or a workspace's own value goes and it follows the cluster's; the cluster's goes back to the built-in. repo and cluster_name have none (bad_request). */

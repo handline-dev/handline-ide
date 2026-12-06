@@ -2768,7 +2768,7 @@
       "description": "The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders."
      }
     },
-    "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are account.set; per-agent keys are agent.set and schedule.*; a key marked Per agent also takes `agent` in settings.set."
+    "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are agent.set and schedule.*; a key marked Per agent also takes `agent` in settings.set."
    },
    "SettingsChanges": {
     "type": "object",
@@ -4358,6 +4358,7 @@
       "enum": [
        "bool",
        "int",
+       "number",
        "choice",
        "text",
        "list"
@@ -4371,7 +4372,8 @@
         "cluster",
         "workspace",
         "agent",
-        "device"
+        "device",
+        "account"
        ]
       },
       "description": "Every scope the setting is kept at."
@@ -4385,11 +4387,11 @@
      },
      "min": {
       "type": "integer",
-      "description": "Kind int: the least value."
+      "description": "Kind int or number: the least value."
      },
      "max": {
       "type": "integer",
-      "description": "Kind int: the greatest value; absent for no bound."
+      "description": "Kind int or number: the greatest value; absent for no bound."
      },
      "widens": {
       "type": "string",
@@ -4459,12 +4461,13 @@
        "cluster",
        "workspace",
        "agent",
-       "device"
+       "device",
+       "account"
       ]
      },
      "target": {
       "type": "string",
-      "description": "The agent's key, the workspace's id, the device's node id; empty for the cluster."
+      "description": "The agent's key, the workspace's id, the device's node id, the account's name; empty for the cluster."
      },
      "settings": {
       "type": "array",
@@ -6764,6 +6767,14 @@
       "type": "string",
       "description": "A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there."
      }
+    },
+    {
+     "name": "account",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "An account's own values, by its name."
+     }
     }
    ],
    "result": {
@@ -6810,7 +6821,7 @@
      "required": false,
      "schema": {
       "$ref": "#/components/schemas/Who",
-      "description": "An agent's own values."
+      "description": "An agent's own values, its review levels (review.<work>: every, one_in_two, one_in_three, one_in_five or never; a level that sends fewer finished tasks to the founder widens, and review.contract stays every) among them."
      }
     },
     {
@@ -6827,6 +6838,14 @@
      "schema": {
       "type": "string",
       "description": "A machine's own values, by its node id; empty is this machine. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there."
+     }
+    },
+    {
+     "name": "account",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "An account's own values, by its name: its alias, usage recovery, pause, month cycle and its last day, and plan fee. paused from true to false widens (agents may spend on it again)."
      }
     },
     {

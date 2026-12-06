@@ -13,11 +13,11 @@ func TestEverySettingIsListedOnceWithAKnownScopeAndKind(t *testing.T) {
 		}
 		seen[d.Key] = true
 		for _, s := range d.Scopes {
-			if !slices.Contains([]string{Cluster, Workspace, Agent, Device}, s) {
+			if !slices.Contains([]string{Cluster, Workspace, Agent, Device, Account}, s) {
 				t.Errorf("%s: scope %s", d.Key, s)
 			}
 		}
-		if !slices.Contains([]string{Bool, Int, Choice, Text, List}, d.Kind) || (d.Kind == Choice) != (len(d.Choices) > 0) {
+		if !slices.Contains([]string{Bool, Int, Number, Choice, Text, List}, d.Kind) || (d.Kind == Choice) != (len(d.Choices) > 0) {
 			t.Errorf("%s: kind %s with choices %v", d.Key, d.Kind, d.Choices)
 		}
 		if d.Widens == Raise && d.Kind != Choice && d.Kind != Int {
@@ -72,6 +72,13 @@ func TestWidensFrom(t *testing.T) {
 		{"icon", "", "rocket", false},
 		{"tint", nil, 3, false},
 		{"session_mode", "chat", "terminal", false},
+		{"paused", true, false, true},
+		{"paused", false, true, false},
+		{"label", "", "Work", false},
+		{"plan_fee", nil, 20.5, false},
+		{"review.screen", "every", "never", true},
+		{"review.screen", "one_in_two", "one_in_five", true},
+		{"review.daemon", "never", "every", false},
 	}
 	for _, c := range cases {
 		if got := def(c.key).WidensFrom(c.old, c.next); got != c.want {

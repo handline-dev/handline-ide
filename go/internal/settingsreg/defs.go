@@ -3,11 +3,14 @@
 package settingsreg
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/housekeeping"
@@ -15,6 +18,7 @@ import (
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/temps"
+	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/keepawake"
 	"github.com/handline/handline/go/scheduler/leases"
@@ -30,6 +34,7 @@ const (
 	Workspace = "workspace"
 	Agent     = "agent"
 	Device    = "device"
+	Account   = "account"
 )
 
 // Where a value is kept.
@@ -41,6 +46,8 @@ const (
 	storeApp    = "app"       // the device's Mac app, as it reports itself (no copy in the daemon)
 	storeWS     = "workspace" // the workspace's own row (workspaces)
 	storeNode   = "node"      // the machine's node row (nodes)
+	storeAcct   = "account"   // the account's row (accounts)
+	storeReview = "review"    // the agent's review level at one kind of work (review_levels)
 )
 
 // Kinds of value. Int has Min and Max; Choice has Choices, weakest first where Widens is Raise.
@@ -50,6 +57,7 @@ const (
 	Choice = "choice"
 	Text   = "text"
 	List   = "list"
+	Number = "number" // Int's bounds, with a fraction
 )
 
 // Widening changes: the one direction of a change that widens an agent's own power, which only the founder's OK lets an agent make.
@@ -92,7 +100,7 @@ func (d Def) ClusterKey() string {
 	return d.Key
 }
 
-// Store is where d is kept: config, field, rule, meta, app, workspace or node.
+// Store is where d is kept: config, field, rule, meta, app, workspace, node, account or review.
 func (d Def) Store() string { return d.store }
 
 // StoreAt is where d's value at scope is kept: a workspace's value of an agent field is on the workspace's row.
@@ -110,7 +118,24 @@ var (
 	rules = []string{Cluster, Workspace}
 	mac   = []string{Device}
 	ws    = []string{Workspace}
+	acct  = []string{Account}
 )
+
+func account(key, label, kind string, def any) Def {
+	return Def{Key: key, Label: label, Group: "Account", Scopes: acct, Kind: kind, Default: def, store: storeAcct}
+}
+
+// review is the level at which the founder looks at an agent's finished work of one kind: a level that sends fewer widens.
+func review(work, label string) Def {
+	return widens(Def{Key: ReviewPrefix + work, Label: label, Group: "Review", Scopes: own, Kind: Choice, Choices: db.Levels,
+		Default: db.LevelEvery, store: storeReview}, Raise)
+}
+
+// An account's defaults: usage recovery on, not paused, no month cycle.
+const recoverOn, pausedOff, cycleOff = true, false, false
+
+// ReviewPrefix starts each review level's key: review.<work>.
+const ReviewPrefix = "review."
 
 func cfg(key, label, group string, scopes []string, kind string, def any) Def {
 	return Def{Key: key, Label: label, Group: group, Scopes: scopes, Kind: kind, Default: def, store: storeConfig}
@@ -175,6 +200,10 @@ var Defs = []Def{
 	widens(choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...), Any),
 	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),
 	num(team.LandedDeadlineKey, "Watch a pull request for", "Review", only, 1, int64(team.LandedDeadlineS)),
+	review(db.WorkContract, "Contract and data work looked at"),
+	review(db.WorkScreen, "Screen work looked at"),
+	review(db.WorkDaemon, "Daemon work looked at"),
+	review(db.WorkDocs, "Docs work looked at"),
 	// Screen capture
 	widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, false), Off),
 	cfg(screen.ViaKey, "Captures go through Handline", "Screen capture", only, Bool, false),
@@ -258,6 +287,13 @@ var Defs = []Def{
 	// Devices: a machine's node row
 	widens(Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode}, On),
 	widens(Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, store: storeNode}, Raise),
+	// Account: one account's row
+	account("label", "Alias", Text, ""),
+	account("recover", "Usage recovery", Bool, recoverOn),
+	widens(account("paused", "Paused", Bool, pausedOff), Off),
+	account("cycle", "Month cycle", Bool, cycleOff),
+	account("cycle_end", "Last day of the cycle", Text, nil),
+	ranged(account("plan_fee", "Plan fee", Number, nil), 0, usage.MaxFee),
 	// General
 	ranged(field("look", "Look", "General", Int, nil), 0, rpc.Looks-1),
 	ranged(cfg(UndoKey, "Undo", "General", only, Int, int64(UndoS)), 0, UndoMax),
@@ -320,6 +356,9 @@ func (d Def) KindOK(v any) bool {
 	case Int:
 		_, ok := asInt(v)
 		return ok
+	case Number:
+		_, ok := asFloat(v)
+		return ok
 	case List:
 		_, ok := asList(v)
 		return ok
@@ -328,7 +367,8 @@ func (d Def) KindOK(v any) bool {
 	return ok
 }
 
-// Bad is why v is no value of d where its writer does not check it (a workspace's or a machine's row), "" when it is one.
+// Bad is why v is no value of d where its writer does not check it (a workspace's, a machine's or an account's row, a review level), ""
+// when it is one.
 func (d Def) Bad(v any) string {
 	switch d.Key {
 	case "icon":
@@ -347,6 +387,51 @@ func (d Def) Bad(v any) string {
 		if n, _ := asInt(v); !slices.Contains(placement.CPULimits, n) {
 			return "cpu_limit_pct is 25, 50 or 75; reset it for no limit"
 		}
+	case "label":
+		if s, _ := v.(string); textsafe.HasUnsafe(strings.TrimSpace(s)) || len([]rune(strings.TrimSpace(s))) > LabelMax {
+			return fmt.Sprintf("label is one plain line of at most %d characters", LabelMax)
+		}
+	case "cycle_end":
+		if s, _ := v.(string); !validDay(s) {
+			return "cycle_end is a date as YYYY-MM-DD; reset it for none"
+		}
+	case "plan_fee":
+		if f, _ := asFloat(v); !(f >= 0 && f <= float64(usage.MaxFee)) {
+			return fmt.Sprintf("plan_fee is a monthly fee in US dollars from 0 to %d; reset it for the plan's own", usage.MaxFee)
+		}
+	case ReviewPrefix + db.WorkContract:
+		if v != db.LevelEvery {
+			return "contract and data work is always looked at: its level stays every"
+		}
+	}
+	if strings.HasPrefix(d.Key, ReviewPrefix) {
+		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
+			return d.Key + " is one of " + strings.Join(d.Choices, ", ")
+		}
 	}
 	return ""
+}
+
+// LabelMax is the most characters an account's alias has.
+const LabelMax = 40
+
+func validDay(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
+}
+
+// asFloat is a number as JSON carries it.
+func asFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case float64:
+		return n, true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	}
+	return 0, false
 }

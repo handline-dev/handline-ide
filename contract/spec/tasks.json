@@ -2453,7 +2453,7 @@
        "one_in_five",
        "never"
       ],
-      "description": "review: the level offered (agent.review_set with work); Not now is warning.dismiss, and the offer comes back after 10 more looks."
+      "description": "review: the level offered (setting.set of review.<work>); Not now is warning.dismiss, and the offer comes back after 10 more looks."
      },
      "work": {
       "type": "string",
@@ -2738,7 +2738,7 @@
        "yes",
        "not_now"
       ],
-      "description": "dismissed (warning.dismiss); for a step-down offer yes (agent.review_set with the offered level) or not_now."
+      "description": "dismissed (warning.dismiss); for a step-down offer yes (setting.set of review.<work> to the offered level) or not_now."
      },
      "at": {
       "$ref": "#/components/schemas/Timestamp"

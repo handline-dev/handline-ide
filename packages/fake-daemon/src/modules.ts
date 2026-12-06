@@ -21,7 +21,7 @@ import type { FakeWebTabs } from '#src/webtabs.ts';
 import type { Script } from '#src/script.ts';
 import { accountsReply, view, type Session } from '#src/session.ts';
 import type { FakeTasks } from '#src/tasks.ts';
-import { taskCall } from '#src/taskcall.ts';
+import { reviewSetting, taskCall } from '#src/taskcall.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
@@ -82,8 +82,35 @@ function nodeSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
   return { value: reply };
 }
 
+/** What an account's value goes back to on a reset. */
+const ACCOUNT_DEFAULTS: Record<string, unknown> = {
+  label: '',
+  recover: true,
+  paused: false,
+  cycle: false,
+  cycle_end: null,
+  plan_fee: null,
+};
+
+/** setting.set of an account's own value or an agent's review level. */
+function rowSetting({ d, method, p, ok }: Call): { value: unknown } | null {
+  if (method !== 'setting.set') return null;
+  if (typeof p.account === 'string') {
+    const key = String(p.key);
+    if (!(key in ACCOUNT_DEFAULTS)) throw badRequest(`${key} is not kept at an account`, 'key');
+    d.accounts.set({ account: p.account, [key]: p.reset === true ? ACCOUNT_DEFAULTS[key] : p.value });
+    return { value: ok('Saved.') };
+  }
+  if (typeof p.key === 'string' && p.key.startsWith('review.')) {
+    reviewSetting(d.tasks, p);
+    return { value: ok('Review level set.') };
+  }
+  return null;
+}
+
 const AREAS: Area[] = [
   nodeSetting,
+  rowSetting,
   ({ d, method, p, ok }) => (method === 'setting.set' ? d.spaces.setting(p, ok) : null),
   ({ d, method, p, ok }) => {
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };

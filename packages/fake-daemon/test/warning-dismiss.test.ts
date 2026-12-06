@@ -60,9 +60,9 @@ test('an answered warning is a decision in requests.view: dismissed once, Not no
   );
   await s.client.call('warning.dismiss', { id: 'login:gamma', request_id: 'd1' });
   await s.client.call('warning.dismiss', { id: 'login:gamma', request_id: 'd2' });
-  await s.client.call('agent.review_set', { agent: ARCH, work: 'screen', level: 'one_in_two', request_id: 'r1' });
+  await s.client.call('setting.set', { agent: ARCH, key: 'review.screen', value: 'one_in_two', request_id: 'r1' });
   await s.client.call('warning.dismiss', { id: `review:${ARCH}:docs`, request_id: 'd3' });
-  await s.client.call('agent.review_set', { agent: ARCH, work: 'daemon', level: 'never', request_id: 'r2' });
+  await s.client.call('setting.set', { agent: ARCH, key: 'review.daemon', value: 'never', request_id: 'r2' });
   const v = await s.client.call('requests.view', {});
   const answers = v.decided.filter((x) => x.kind === 'warning').map((x) => [x.warning!.id, x.warning!.answer]);
   assert.deepEqual(answers.sort(), [

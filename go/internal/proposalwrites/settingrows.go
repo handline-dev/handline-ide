@@ -103,3 +103,39 @@ func (e *Env) nodeWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) 
 	}
 	return deviceDone(c, node, d.Key, said)
 }
+
+// accountWrite keeps one of an account's values on its row (nil: back to its default), and who changed it. A last day turns the month
+// cycle on, and taking it away turns the cycle off, since a cycle with no last day never ends.
+func (e *Env) accountWrite(c *rpc.Conn, d settingsreg.Def, acct string, cur settingsreg.Item, value any) (any, error) {
+	next := orDefault(value, cur.Default)
+	if settingsreg.Same(next, cur.Value) || next == nil && cur.Value == nil {
+		return c.Effect(func(*sql.Tx) (map[string]any, error) {
+			return map[string]any{"accepted": true, "said": d.Key + " is so already"}, nil
+		})
+	}
+	params := map[string]any{"account": acct, d.Key: next}
+	keys := []string{d.Key}
+	if d.Key == "cycle_end" {
+		params["cycle"] = next != nil
+		keys = append(keys, "cycle")
+	}
+	said, err := e.AccountSet(params)
+	if err != nil {
+		return nil, err
+	}
+	if said == "" { // a value equal once normalized (a trimmed label, a fee given as a number)
+		return c.Effect(func(*sql.Tx) (map[string]any, error) {
+			return map[string]any{"accepted": true, "said": d.Key + " is so already"}, nil
+		})
+	}
+	by := c.Caller.Actor()
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		now := time.Now().Unix()
+		for _, k := range keys {
+			if err := settingsreg.Record(tx, settingsreg.Account, acct, k, by, now); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]any{"accepted": true, "said": said}, nil
+	})
+}

@@ -12,7 +12,7 @@ var usages = map[string][2]string{
 	"lesson":   {`hl lesson add "<what to do differently>" --task T<n> [--about founder --said <comment|msg>]   |   hl lesson merge <id> <id>... "<one lesson for them>" [--about founder --said <comment|msg>]   |   hl lesson list [<agent>|founder]`, `hl lesson add "show the screen in both themes" --task T12`}, // local-ref-ok: the usage example
 	"prefs":    {`hl prefs [agent]`, `hl prefs ui`},
 	"secrets":  {`hl secrets [--agent <name> | --workspace <name>]: the founder's secrets by name (never a value) and where each is kept; with --agent, those its sessions get`, `hl secrets --agent ui`},
-	"settings": {`hl settings [list] [--changed]   |   hl settings set <key> <value> [--comment <id>]   |   hl settings reset <key>; each with at most one of --agent <name>, --workspace <name>, --device <node id> (none: the cluster)`, `hl settings set effort high --agent ui`},
+	"settings": {`hl settings [list] [--changed]   |   hl settings set <key> <value> [--comment <id>]   |   hl settings reset <key>; each with at most one of --agent <name>, --workspace <name>, --device <node id>, --account <name> (none: the cluster)`, `hl settings set effort high --agent ui`},
 	"team":     {`hl team [--agent <name>]`, `hl team`},
 	"agent":    {`hl agent <name|workspace/name>`, `hl agent ui-2`},
 	"browser": {`hl browser <verb>, a target being a ref from read --tree (e12) or a CSS selector:

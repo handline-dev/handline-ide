@@ -158,9 +158,6 @@ export class FakeAccounts {
     switch (method) {
       case 'accounts.list':
         return this.list();
-      case 'account.set':
-        this.set(p);
-        return accepted('Saved.');
       case 'account.add':
         return this.register(p, accepted);
       case 'account.login':

@@ -127,7 +127,7 @@
      },
      "paused": {
       "type": "boolean",
-      "description": "Paused by the founder (account.set paused): no agent starts on it, and its agents move off at their next turn when another account has room. Absent: not paused."
+      "description": "Paused by the founder (setting.set paused at the account): no agent starts on it, and its agents move off at their next turn when another account has room. Absent: not paused."
      },
      "email": {
       "oneOf": [
@@ -1153,7 +1153,7 @@
           },
           "fee_usd": {
            "type": "number",
-           "description": "Its monthly fee in US dollars: the one set on the account (account.set plan_fee), else its plan's listed one (Pro 20, Max 100, Ultra 200); 0 for a plan with none."
+           "description": "Its monthly fee in US dollars: the one set on the account (setting.set plan_fee at the account), else its plan's listed one (Pro 20, Max 100, Ultra 200); 0 for a plan with none."
           },
           "week_usd": {
            "type": "number",
@@ -1669,117 +1669,6 @@
      "$ref": "#/components/errors/bad_request"
     }
    ]
-  },
-  {
-   "name": "account.set",
-   "summary": "The account Settings form in one call: alias, usage recovery, the month cycle, the plan fee and pause; nothing is written if any is refused.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "account",
-     "required": true,
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "label",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "maxLength": 40,
-      "description": "Alias, one plain line; empty clears."
-     }
-    },
-    {
-     "name": "recover",
-     "required": false,
-     "schema": {
-      "type": "boolean"
-     }
-    },
-    {
-     "name": "paused",
-     "required": false,
-     "schema": {
-      "type": "boolean",
-      "description": "Pause or resume the account."
-     }
-    },
-    {
-     "name": "cycle",
-     "required": false,
-     "schema": {
-      "type": "boolean",
-      "description": "The one-month subscription switch (hl account cycle on|off); off keeps the end day."
-     }
-    },
-    {
-     "name": "cycle_end",
-     "required": false,
-     "schema": {
-      "oneOf": [
-       {
-        "type": "string",
-        "format": "date"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Last usable day YYYY-MM-DD; a date alone turns the cycle on, as `hl account cycle --end` does; null clears it."
-     }
-    },
-    {
-     "name": "plan_fee",
-     "required": false,
-     "schema": {
-      "oneOf": [
-       {
-        "type": "number",
-        "minimum": 0,
-        "maximum": 100000
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The account's monthly fee in US dollars when it is not its plan's listed one; null goes back to the plan's."
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "owner",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "authored",
-    "label": "save account"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ],
-   "description": "Fields not given are left alone. Chosen over set_cycle_on/set_cycle_end methods because the UI saves these together and the CLI twins (cycle, recover, alias) each write one of these fields."
   },
   {
    "name": "account.wake",

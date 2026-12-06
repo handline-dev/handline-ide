@@ -46,7 +46,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `access.revoke` | owner | yes | `agent`, `path`, `request_id` | `Accepted & {removed}` | `refused`, `not_found`, `bad_request` | role | decided: remove access |
 | `access.list` | owner |  | `agent` | `{grants, rules}` | `refused`, `not_found` | role | `access` by agent, fed by agents |
 | `access.rule_remove` | owner | yes | `agent`, `rule`, `request_id` | `Accepted & {removed, applies_from}` | `refused`, `not_found`, `bad_request` | role | decided: remove always-allowed rule |
-| `agent.review_set` | owner | yes | `agent`, `work`, `level`, `request_id` | `Accepted` | `refused`, `bad_request` |  | decided: set a review level |
 | `agent.review` | member |  | `agent` | `{agent, ladder, lessons}` |  |  | not cached |
 | `agent.context` | member |  | `agent` | `{agent, role, base}` | `not_found` |  | not cached |
 | `agent.context.set` | owner | yes | `agent`, `role?`, `base?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: change an agent's role or standing context |
@@ -217,10 +216,6 @@ The paths the founder granted an agent, and the tool rules they always allow it,
 ### `access.rule_remove`
 
 The founder takes back a tool rule they always allow an agent. See x-access. A rule never kept is accepted with removed false, so a retried tap is no error. An empty rule is bad_request, field rule; an unknown agent is not_found, what agent. An agent or member caller is refused, gate role. Emits access.changed.
-
-### `agent.review_set`
-
-The founder sets how many of an agent's finished tasks of one kind of work come to them: every (the default), one_in_two, one_in_three, one_in_five (the others take an automatic approval and go to the land_by agent) or never (none, unless it must). contract work stays at every. Each change is kept with who and when; a Send back puts every kind of the task back to every by itself, and the daemon never lowers a level. Only a finish whose check passed with no misses, whose tests passed and that was never sent back may skip the founder (task.handoff checked, misses, tests); at 1 in n the first of those since the level was set, and every n-th after, still comes. A task of several kinds is looked at as the strictest of their levels. contract below every is refused. A level holds only while the agent runs the model it was set under.
 
 ### `agent.review`
 

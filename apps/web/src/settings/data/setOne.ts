@@ -1,10 +1,11 @@
 // One setting changed at one scope through setting.set, the one write of a single value: null puts it back to its default there.
 import { useWrite } from '@handline/app-data';
 
-export type Scope = { agent?: string; workspace?: string; device?: string };
+export type Scope = { agent?: string; workspace?: string; device?: string; account?: string };
 
-export function useSetOne() {
-  const w = useWrite('setting.set');
+/** target: writes for the same one (an account's name) go in order. */
+export function useSetOne(target?: string) {
+  const w = useWrite('setting.set', target);
   const params = (key: string, value: unknown, scope: Scope = {}) =>
     value === null ? { key, reset: true, ...scope } : { key, value, ...scope };
   return {

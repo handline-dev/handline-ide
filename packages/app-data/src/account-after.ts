@@ -1,4 +1,4 @@
-// What account.set does to the cached account, assuming the daemon accepts it: the fields given change, the others stay.
+// What setting.set at an account does to the cached account, assuming the daemon accepts it: the values given change, the others stay.
 import type { Account } from '@handline/client';
 
 export interface AccountChange {

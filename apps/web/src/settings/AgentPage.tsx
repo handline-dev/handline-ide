@@ -177,11 +177,11 @@ function ReviewRow({ agent, rung: r }: { agent: string; rung: Rung }) {
 
 /** A kind's level, set by hand from a menu of the levels; the pick is saved at once. */
 function LevelMenu({ agent, rung }: { agent: string; rung: Rung }) {
-  const set = useWrite('agent.review_set');
+  const set = useWrite('setting.set');
   const pick = (level: Level) =>
     level !== rung.level &&
     set.mutate(
-      { agent, work: rung.work, level },
+      { agent, key: `review.${rung.work}`, value: level },
       { onError: (e) => toast(`Did not change it: ${why(e) || 'try again'}`, { tone: 'warning' }) },
     );
   return (

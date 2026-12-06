@@ -4,7 +4,7 @@ import { accountAfter } from '#src/account-after.ts';
 
 const a = { name: 'x', label: 'x', recover: true, paused: false } as unknown as Account;
 
-describe('account.set', () => {
+describe('setting.set at an account', () => {
   it('a pause and a resume show at once', () => {
     expect(accountAfter(a, { paused: true })).toMatchObject({ paused: true });
     expect(accountAfter({ ...a, paused: true }, { paused: false })).toMatchObject({ paused: false });

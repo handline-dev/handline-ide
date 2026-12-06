@@ -17,8 +17,10 @@ import (
 // secrets.list, secret.set and secret.remove: the founder's secrets by name, never a value (kit/secrets).
 
 func (e *Env) secretScope(p map[string]any) (scope, target string, err error) {
-	if _, has := p[settingsreg.Device]; has {
-		return "", "", rpc.BadRequestError("a secret is kept at the cluster, a workspace or an agent", "device", rpc.InvalidParams)
+	for _, s := range []string{settingsreg.Device, settingsreg.Account} {
+		if _, has := p[s]; has {
+			return "", "", rpc.BadRequestError("a secret is kept at the cluster, a workspace or an agent", s, rpc.InvalidParams)
+		}
 	}
 	scope, name, err := settingsreg.ScopeParam(p)
 	if err != nil {

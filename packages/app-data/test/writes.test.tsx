@@ -115,7 +115,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
     true,
   ],
   ['prefs.set', { changes: { nav: { pins: ['a'] } } }, [[qk.prefs(D), { nav: DEFAULT_NAV }]], true],
-  ['account.set', { account: 'x', label: 'Main', cap: 2 }, [[qk.accounts(D), { accounts: [account] }]], true],
+  ['setting.set', { account: 'x', key: 'label', value: 'Main' }, [[qk.accounts(D), { accounts: [account] }]], true],
   [
     'account.wake',
     { account: 'x' },
@@ -145,7 +145,7 @@ function deferred() {
 
 describe('every authored write: the change is on screen before the daemon answers, and a refusal puts the cache back', () => {
   it('covers every authored row of the table', () => {
-    const rows = AUTHORED.map((r) => r[0]).sort();
+    const rows = [...new Set(AUTHORED.map((r) => r[0]))].sort();
     expect(rows).toEqual(
       Object.entries(writes)
         .filter(([, s]) => s.kind === 'authored')

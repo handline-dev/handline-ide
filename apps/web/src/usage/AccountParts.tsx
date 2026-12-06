@@ -7,6 +7,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 import { Refs } from '#src/ui/refs.tsx';
+import { useSetOne } from '#src/settings/data/setOne.ts';
 
 /** Remove, in a modal: a dry run says what would happen and who sits on it; the name typed confirms. */
 export function removeAccount(a: Account) {
@@ -68,12 +69,15 @@ export function renameAccount(a: Account) {
 }
 
 function RenameModal({ account: a, close }: { account: Account; close: Close<void> }) {
-  const save = useWrite('account.set', a.name);
+  const save = useSetOne(a.name);
   const [label, setLabel] = useState(a.label);
   const submit = () => {
     if (save.isPending) return;
     if (label.trim() === a.label) return close();
-    save.mutate({ account: a.name, label: label.trim() }, { onSuccess: () => close() });
+    save.setAsync('label', label.trim(), { account: a.name }).then(
+      () => close(),
+      () => {},
+    );
   };
   return (
     <ModalFrame

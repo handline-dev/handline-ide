@@ -158,7 +158,7 @@ func TestOnlyTheFounderSetsAReviewLevel(t *testing.T) {
 	server := func(as string) *rpc.Server {
 		s := rpc.NewServer(auth{as}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 		s.DB = d
-		RegisterReviewLevels(s, home, func(string) (map[string]any, error) { return nil, nil })
+		registerReviewLevels(s, home, func(string) (map[string]any, error) { return nil, nil })
 		return s
 	}
 	set := func(as, params string) map[string]any {
@@ -207,7 +207,7 @@ func TestSettingTheOfferedLevelAnswersTheOfferYes(t *testing.T) {
 	worker := teamtest.Key(t, home, "gp/worker")
 	s := rpc.NewServer(auth{""}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = d
-	RegisterReviewLevels(s, home, func(id string) (map[string]any, error) {
+	registerReviewLevels(s, home, func(id string) (map[string]any, error) {
 		if id != "review:"+worker+":screen" {
 			return nil, nil
 		}
@@ -337,4 +337,10 @@ func workRepo(t *testing.T, home, agent string) (commit func(task int, files ...
 		}
 		git("commit", "-q", "-m", fmt.Sprintf("part (T%d)", task))
 	}
+}
+
+// registerReviewLevels serves agent.review and ReviewSet under a test name, as the founder's write it was before setting.set took it.
+func registerReviewLevels(s *rpc.Server, home string, offer func(id string) (map[string]any, error)) {
+	RegisterReviewLevels(s, home)
+	s.Register("agent.review_set", rpc.Method{Role: "owner", Write: true, Handler: ReviewSet(home, offer, nil)})
 }

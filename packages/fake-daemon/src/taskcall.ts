@@ -25,6 +25,19 @@ const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
   'task.turn.pop': ['Turn given back.', ({ tasks, p }) => tasks.turnPop(p)],
 };
 
+/** setting.set of an agent's review.<work> (null: a reset, back to every), checked as the daemon does. */
+export function reviewSetting(tasks: FakeTasks, p: Record<string, unknown>): void {
+  const work = String(p.key).slice('review.'.length);
+  const level = p.reset === true ? 'every' : p.value;
+  if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
+  if (!REVIEW_WORKS.includes(work as ReviewWork)) throw invalidParams(`${String(p.key)} is not a setting`, 'key');
+  if (!REVIEW_LEVELS.includes(level as ReviewLevel))
+    throw invalidParams(`${String(p.key)} is one of every, one_in_two, one_in_three, one_in_five, never`, 'value');
+  if (work === 'contract' && level !== 'every')
+    throw invalidParams('contract and data work is always looked at: its level stays every', 'value');
+  tasks.setReview(p.agent, work as ReviewWork, level as ReviewLevel);
+}
+
 /** Answers one task method, turning the store's refusals into the daemon's errors. */
 export function taskCall({
   tasks,
@@ -87,15 +100,6 @@ export function taskCall({
       case 'agent.review':
         if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
         return tasks.reviewOf(p.agent);
-      case 'agent.review_set':
-        if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
-        if (!REVIEW_WORKS.includes(p.work as ReviewWork)) throw invalidParams('work is contract, screen, daemon or docs', 'work');
-        if (!REVIEW_LEVELS.includes(p.level as ReviewLevel))
-          throw invalidParams('level is every, one_in_two, one_in_three, one_in_five or never', 'level');
-        if (p.work === 'contract' && p.level !== 'every')
-          throw refused({ gate: 'state', reason: 'contract and data work is always looked at: its level stays every' });
-        tasks.setReview(p.agent, p.work as ReviewWork, p.level as ReviewLevel);
-        return ok('Review level set.');
       case 'warning.dismiss':
         if (typeof p.id !== 'string' || !p.id) throw invalidParams("id is a warning's id (a machine item's id)", 'id');
         if (!tasks.dismissWarning(p.id)) throw new Failure('not_found', `no warning ${p.id}`, { what: 'warning', name: p.id });

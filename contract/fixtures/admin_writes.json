@@ -1,8 +1,8 @@
 {
  "fixtures": [
   {
-   "name": "account.set.unknown_account_is_not_found",
-   "spec": "account.set",
+   "name": "setting.set.account_unknown_account_is_not_found",
+   "spec": "setting.set",
    "about": "An account the home does not have is not_found.",
    "as": "founder",
    "steps": [
@@ -23,10 +23,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "account.set",
+      "method": "setting.set",
       "params": {
        "account": "no.such.account",
-       "label": "Main",
+       "key": "label",
+       "value": "Main",
        "request_id": "conf-w2-4"
       }
      },
@@ -41,8 +42,8 @@
    ]
   },
   {
-   "name": "account.set.a_label_that_is_not_one_plain_line_is_bad_request",
-   "spec": "account.set",
+   "name": "setting.set.account_a_label_that_is_not_one_plain_line_is_bad_request",
+   "spec": "setting.set",
    "about": "An alias is one line of at most 40 characters; nothing is written.",
    "as": "founder",
    "steps": [
@@ -63,10 +64,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "account.set",
+      "method": "setting.set",
       "params": {
        "account": "{{account}}",
-       "label": "two\nlines",
+       "key": "label",
+       "value": "two\nlines",
        "request_id": "conf-w2-5"
       }
      },
@@ -74,15 +76,15 @@
       "code": -32602,
       "data": {
        "code": "bad_request",
-       "field": "label"
+       "field": "value"
       }
      }
     }
    ]
   },
   {
-   "name": "account.set.a_cycle_end_that_is_not_a_date_is_bad_request",
-   "spec": "account.set",
+   "name": "setting.set.account_a_cycle_end_that_is_not_a_date_is_bad_request",
+   "spec": "setting.set",
    "about": "cycle_end is a YYYY-MM-DD date or null.",
    "as": "founder",
    "steps": [
@@ -103,10 +105,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "account.set",
+      "method": "setting.set",
       "params": {
        "account": "{{account}}",
-       "cycle_end": "2026-13-45",
+       "key": "cycle_end",
+       "value": "2026-13-45",
        "request_id": "conf-w2-6"
       }
      },
@@ -114,55 +117,16 @@
       "code": -32602,
       "data": {
        "code": "bad_request",
-       "field": "cycle_end"
+       "field": "value"
       }
      }
     }
    ]
   },
   {
-   "name": "account.set.is_refused_to_an_agent_session",
-   "spec": "account.set",
-   "about": "Below the method's role: refused, gate role, nothing written.",
-   "as": "agent",
-   "steps": [
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 1,
-      "method": "hello",
-      "params": {
-       "client": "conformance/1",
-       "protocol": 1
-      }
-     },
-     "result": {}
-    },
-    {
-     "send": {
-      "jsonrpc": "2.0",
-      "id": 2,
-      "method": "account.set",
-      "params": {
-       "account": "{{account}}",
-       "label": "Main",
-       "request_id": "conf-w2-7"
-      }
-     },
-     "error": {
-      "code": -32002,
-      "data": {
-       "code": "refused",
-       "gate": "role"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "name": "account.set.sets_the_fields_it_is_given",
-   "spec": "account.set",
-   "about": "Alias and usage recovery in one call; the fields not given are left alone.",
+   "name": "setting.set.account_sets_its_alias",
+   "spec": "setting.set",
+   "about": "An account's alias is set; its other values are left alone.",
    "as": "founder",
    "steps": [
     {
@@ -182,11 +146,11 @@
      "send": {
       "jsonrpc": "2.0",
       "id": 2,
-      "method": "account.set",
+      "method": "setting.set",
       "params": {
        "account": "{{account}}",
-       "label": "Main",
-       "recover": true,
+       "key": "label",
+       "value": "Main",
        "request_id": "conf-w2-8"
       }
      },
