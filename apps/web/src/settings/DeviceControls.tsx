@@ -7,6 +7,7 @@ import type { DeviceRow, State } from '#src/settings/data/devices.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { failedLine, toastFailed } from '#src/ui/toastFailed.ts';
 
 export const KIND_WORD = {
   ios: 'iPhone / iPad',
@@ -62,7 +63,7 @@ export function StateWord({ row }: { row: Pick<DeviceRow, 'state' | 'since'> }) 
 }
 
 /** A refused write says why, as a toast: the control itself has no room for it. */
-export const refused = (e: unknown) => void toast(String(e), { tone: 'warning' });
+export const refused = (e: unknown) => void toastFailed('Did not change', e);
 
 /** What Off does, said once in its confirm. */
 export const OFF_TEXT = 'Agents here finish their turn and go on on another device.';
@@ -111,7 +112,7 @@ export async function eachOf(rows: DeviceRow[], write: (r: DeviceRow) => Promise
   if (!failed.length) return;
   // All failed: the caller says why where it was asked (the confirm, or a toast).
   if (failed.length === rows.length) throw failed[0];
-  toast(`${failed.length} of ${rows.length} could not be ${what}: ${String(failed[0])}`, { tone: 'warning' });
+  toast(`${failed.length} of ${rows.length} could not be ${what}: ${failedLine('', failed[0]).slice(2)}`, { tone: 'warning' });
 }
 
 export function confirmRevoke(rows: DeviceRow[], revoke: (id: string) => Promise<unknown>, done?: () => void) {

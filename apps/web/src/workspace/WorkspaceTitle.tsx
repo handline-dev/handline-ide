@@ -1,6 +1,6 @@
 // A workspace page's header: its name, renamed in place (click it, a pencil on hover; Enter or a click away keeps, Escape leaves it), and
 // its … actions.
-import { useWrite, why } from '@handline/app-data';
+import { useWrite } from '@handline/app-data';
 import { Pencil } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { asName, checkName } from '#src/newTeam.ts';
@@ -10,6 +10,7 @@ import { useSelectWhen } from '#src/ui/guard.ts';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
 import { IconPicker } from '#src/workspace/IconPicker.tsx';
 import { WorkspaceMore } from '#src/workspace/WorkspaceMenu.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
   const taken = useTakenNames(ws);
@@ -21,7 +22,7 @@ export function WorkspaceTitle({ ws, name }: { ws: string; name: string }) {
     setTyped(null);
     const check = checkName(typed, taken);
     if (check.error) return toast(check.error, { tone: 'warning' });
-    if (check.name !== name) set.mutate({ workspace: ws, name: check.name }, { onError: (e) => toast(why(e), { tone: 'warning' }) });
+    if (check.name !== name) set.mutate({ workspace: ws, name: check.name }, { onError: (e) => toastFailed('Not renamed', e) });
   };
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) keep();

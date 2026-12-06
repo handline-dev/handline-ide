@@ -6,9 +6,9 @@ import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import type { Marked } from '#src/chat/marked.tsx';
 import { docOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { playVideo } from '#src/viewer/VideoPlayer.tsx';
 import { ImageViewer, type Picture } from '#src/viewer/ImageViewer.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** Where a picture marked up from a chat or a task goes: the box below, as a marked chip (chat/marked.tsx). */
 export const MarkReply = createContext<{ marked: Marked; label: string } | null>(null);
@@ -116,9 +116,7 @@ export const missingWord = ({ failed, removed, gone }: { failed?: boolean; remov
 
 /** Saves an attachment as a file in the browser's downloads. */
 export const saveAttachment = (read: (id: string) => Promise<Blob>) => async (id: string, name: string) => {
-  const blob = await read(id).catch(
-    (e: unknown) => void toast(`${name} did not save: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' }),
-  );
+  const blob = await read(id).catch((e: unknown) => void toastFailed(`${name} did not save`, e));
   if (!blob) return;
   const url = URL.createObjectURL(blob);
   Object.assign(document.createElement('a'), { href: url, download: name }).click();

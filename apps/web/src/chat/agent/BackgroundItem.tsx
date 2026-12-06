@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { chip } from '#src/chat/agent/menuParts.tsx';
 import { ago, useNow } from '#src/format/time.ts';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
 
 export type Job = NonNullable<AgentView['background']>[number];
@@ -61,7 +61,7 @@ function JobPanel({ agent, fallback }: { agent: string; fallback: Job[] }) {
   );
 }
 
-const notStopped = (e: unknown) => toast(`Not stopped: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+const notStopped = (e: unknown) => toastFailed('Not stopped', e);
 
 function JobRow({ agent, job, now }: { agent: string; job: AgentJob; now: number }) {
   const stop = useWrite('agent.job.stop', agent);

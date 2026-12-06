@@ -1,9 +1,8 @@
 // What an opened step shows: its output or file change, a thought's text, read whole (chat.step) only once it is opened.
 import type { TranscriptItem } from '@handline/client';
 import { useStep } from '@handline/app-data';
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { LinesLoading } from '#src/ui/Loading.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { CodeLine, langOf } from '#src/ui/code.tsx';
 
 /** The agent whose steps are drawn, for the read of an opened one. */
@@ -16,14 +15,11 @@ export function StepBody({ i, kids }: { i: TranscriptItem; kids: ReactNode }) {
   const agent = useContext(StepAgent);
   const q = useStep(agent, i, opens(i));
   const s = q.data;
-  const failed = q.isError;
-  useEffect(() => {
-    if (failed) toast('Could not read this step', { tone: 'warning' });
-  }, [failed]);
   const thinking = i.kind === 'thinking';
   return (
     <>
       {q.isLoading && <LinesLoading lines={1} />}
+      {q.isError && <p className="text-xs text-muted">Could not read this step</p>}
       {thinking && s?.text && <p className="text-muted italic">{s.text}</p>}
       {kids}
       {s?.diff ? (

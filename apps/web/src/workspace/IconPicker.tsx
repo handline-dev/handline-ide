@@ -1,5 +1,5 @@
 // A workspace's icon: its letter or a line icon, on one of the six tints; the daemon keeps it, so every device draws the same.
-import { useRead, why } from '@handline/app-data';
+import { useRead } from '@handline/app-data';
 import {
   Book,
   Bot,
@@ -24,8 +24,8 @@ import {
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type DragEvent, type ReactElement } from 'react';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { Popover } from '#src/ui/Popover.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { iconFromFile, isImageIcon } from '#src/workspace/iconImage.ts';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** The names the daemon keeps, in the picker's order. */
 export const ICONS = {
@@ -93,14 +93,14 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
     if (wanted) askIcon(null);
   }, [wanted]);
   const save = (key: 'icon' | 'tint', value: string | number) => {
-    if (look.name) set.setAsync(key, value, { workspace: look.name }).catch((e: unknown) => toast(why(e), { tone: 'warning' }));
+    if (look.name) set.setAsync(key, value, { workspace: look.name }).catch((e: unknown) => toastFailed('Did not change', e));
   };
   const file = useRef<HTMLInputElement>(null);
   const upload = (f: File | undefined) => {
     if (f)
       iconFromFile(f).then(
         (icon) => save('icon', icon),
-        (e: unknown) => toast(why(e), { tone: 'warning' }),
+        (e: unknown) => toastFailed('Did not change', e),
       );
   };
   const onDrop = (e: DragEvent) => {

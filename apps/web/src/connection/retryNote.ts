@@ -1,4 +1,4 @@
-// Why the page cannot reconnect: each new reason goes to daemon.log through the shell, and one that lasts past a normal restart is a toast.
+// Why the page cannot reconnect: each new reason goes to daemon.log through the shell, and one failure that lasts past a normal restart is told once.
 import type { DaemonClient } from '@handline/client';
 import { shell } from '#src/shell.ts';
 import { toast } from '#src/ui/toast.tsx';
@@ -9,9 +9,12 @@ const QUIET_MS = 10_000;
 export function noteRetries(client: DaemonClient): void {
   let since = 0;
   let logged = '';
-  let told = '';
+  let told = false;
   client.onState((st) => {
-    if (st === 'open') since = 0;
+    if (st === 'open') {
+      since = 0;
+      told = false;
+    }
   });
   client.onRetry((reason) => {
     const now = Date.now();
@@ -20,9 +23,9 @@ export function noteRetries(client: DaemonClient): void {
       logged = reason;
       void shell()?.note?.(`page reconnect failed: ${reason}`.replace(/[\r\n]+/g, ' ').slice(0, 500));
     }
-    if (now - since > QUIET_MS && reason !== told) {
-      told = reason;
-      toast(`Reconnecting: ${reason}`, { tone: 'warning' });
+    if (now - since > QUIET_MS && !told) {
+      told = true;
+      toast('Reconnecting to Handline…', { tone: 'warning' });
     }
   });
 }

@@ -2,7 +2,7 @@
 import { Play, ServerOff } from 'lucide-react';
 import { useService } from '#src/settings/data/service.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** True while this Mac's service is stopped or failed; false in a browser, where the shell is absent. */
 export function useServiceDown(): boolean {
@@ -13,7 +13,7 @@ export function useServiceDown(): boolean {
 export function ServiceRow() {
   const v = useService();
   if (!v || (v.state !== 'stopped' && v.state !== 'failed')) return null;
-  const start = () => void v.start().catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), { tone: 'warning' }));
+  const start = () => void v.start().catch((e: unknown) => toastFailed('Did not start', e));
   return (
     <div className="flex items-center gap-2.5 border-b border-border px-2 py-3">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">

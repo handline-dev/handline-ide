@@ -11,7 +11,7 @@ import { useOpensHere } from '#src/connection/clusters.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { confirm } from '#src/ui/modal.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 type Run = NonNullable<TranscriptItem['runs']>[number];
 
@@ -53,7 +53,7 @@ export function CommandRunBar({
       terminal = (await open.mutateAsync({ agent: of.agent, command, block })).terminal;
     } catch (e) {
       setSent(null);
-      return toast(`It did not run: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+      return toastFailed('It did not run', e);
     }
     openTab(shellOf(terminal), 'side');
   };
@@ -110,7 +110,7 @@ export function StopRun({ terminal, proposal, agent }: { terminal: string; propo
       else await closeShell.mutateAsync({ terminal });
     } catch (e) {
       setBusy(false);
-      toast(`It did not stop: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+      toastFailed('It did not stop', e);
     }
   };
   return (

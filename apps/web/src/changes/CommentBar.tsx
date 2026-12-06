@@ -3,12 +3,12 @@ import { SendHorizontal } from 'lucide-react';
 // (a done one reopens); a worktree has no task, so they go to its chat. Drafts clear once the comment or message is the daemon's own,
 // so a draft that did not go is kept and sent again.
 import { commentCount, lineCommentsSummary, lineCommentsText, taskCommentRoute } from '@handline/app-core';
-import { useChatActions, useRead, useWrite, why } from '@handline/app-data';
+import { useChatActions, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { useState, type ReactNode } from 'react';
 import { agentPlace, taskPlace, useLineDrafts } from '#src/changes/lineDrafts.ts';
 import { Button } from '#src/ui/Button.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Who } from '#src/ui/Who.tsx';
 
 function Bar({ count, says, label, busy, onSend }: { count: number; says: ReactNode; label: string; busy: boolean; onSend: () => void }) {
@@ -26,7 +26,7 @@ function Bar({ count, says, label, busy, onSend }: { count: number; says: ReactN
   );
 }
 
-const failed = (what: string) => (e: unknown) => toast(`${what}: ${why(e)}`, { tone: 'warning', ms: 8000 });
+const failed = (what: string) => (e: unknown) => toastFailed(what, e, { ms: 8000 });
 
 /** The drafts on a task's code. The whole text is kept as one comment on the task, which its agent is told in one cut line and reads
  *  whole with `hl task show`; a done task is then opened again, its reason the text's first line. */

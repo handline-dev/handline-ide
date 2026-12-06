@@ -9,8 +9,8 @@ import { shell } from '#src/shell.ts';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { NeedsGit } from '#src/install/install.tsx';
 import { createParams, STARTERS, type Word } from '#src/newTeam.ts';
-import { toast } from '#src/ui/toast.tsx';
 import { NameStep, type Draft, type Made } from '#src/workspace/NameStep.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** A folder's workspace name, from its last part, as onboarding names it. */
 export const nameOf = (folder: string) => workspaceNameOf(baseName(folder));
@@ -95,7 +95,7 @@ export function useMakeTeam() {
     if (create.isPending) return;
     create.mutate(createParams(name, how), {
       onSuccess: (r) => setMade({ name, operation: (r as { operation: string }).operation }),
-      onError: (e) => toast(why(e), { tone: 'warning' }),
+      onError: (e) => toastFailed('Not created', e),
     });
   };
   return { ready: !create.isPending, make, made };

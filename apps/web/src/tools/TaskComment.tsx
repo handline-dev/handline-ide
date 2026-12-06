@@ -1,7 +1,7 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
 import { foundersTurn, ownerOf, previewText, refsIn, toRefs, withImages } from '@handline/app-core';
 import type { TaskDetail } from '@handline/client';
-import { knownAttachments, useAgents, useDirectory, useGiveBack, useNameOf, useRead, useServes, useWrite, why } from '@handline/app-data';
+import { knownAttachments, useAgents, useDirectory, useGiveBack, useNameOf, useRead, useServes, useWrite } from '@handline/app-data';
 import { Who } from '#src/ui/Who.tsx';
 import { Check, CornerDownRight, Eye, Flag, Timer, Trash2, UserRound, X } from 'lucide-react';
 import { useState } from 'react';
@@ -20,6 +20,7 @@ import { Page } from '#src/ui/Page.tsx';
 
 import { sayRefusal } from '#src/ui/refusal.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** What the box answers: a comment, or the founder's turn (tied to the comment that asked). */
 export type Reply = { id?: number; author: string; text: string; turn?: boolean };
@@ -110,7 +111,7 @@ export function CommentBox({
       }))
     )
       return;
-    back.give(t.id, { onError: (e) => toast(`Give back did not work: ${why(e)}`, { tone: 'warning' }) });
+    back.give(t.id, { onError: (e) => toastFailed('Give back did not work', e) });
   };
   const read = useWrite('inbox.mark_read');
   const box = `task:${t.id}`;
@@ -173,7 +174,7 @@ export function CommentBox({
       run: () => discard.mutate({ task: t.id }, { onError: sayRefusal }),
     },
   ];
-  const failed = (what: string) => (e: unknown) => toast(`${what}: ${e instanceof Error ? e.message : String(e)}`, { tone: 'warning' });
+  const failed = (what: string) => (e: unknown) => toastFailed(what, e);
   /** Every upload is named in the text by its id: `files` takes only paths on the daemon's machine, which a browser upload has none of. */
   const uploads = (ids: string[]) => {
     const known = knownAttachments(ids);

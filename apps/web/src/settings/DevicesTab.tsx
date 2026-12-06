@@ -3,11 +3,11 @@
 // reclaim time.
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { useServes, useSettings, useWrite, why } from '@handline/app-data';
+import { useServes, useSettings, useWrite } from '@handline/app-data';
 import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { APP_LOCALE, blocksTurnOn } from '@handline/app-core';
 import { ArchiveX, Check, ChevronRight, Download, Link2, Plus } from 'lucide-react';
@@ -149,7 +149,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
             variant="primary"
             icon={<Download />}
             busy={all.isPending}
-            onClick={() => all.mutate({}, { onError: (e) => toast(`Update failed: ${why(e)}`, { tone: 'warning' }) })}
+            onClick={() => all.mutate({}, { onError: (e) => toastFailed('Update failed', e) })}
           >
             {q.newest ? `Update to ${q.newest.split('+')[0]}` : 'Update all'}
           </Button>
@@ -199,7 +199,7 @@ function ClusterName() {
   const rename = async () => {
     const next = (await prompt({ title: 'Rename the cluster', initial: name, submitText: 'Rename' }))?.trim();
     if (!next || next === name) return;
-    setOne.setAsync('cluster_name', next).catch((e: unknown) => toast(`It was not renamed: ${why(e)}`, { tone: 'warning' }));
+    setOne.setAsync('cluster_name', next).catch((e: unknown) => toastFailed('It was not renamed', e));
   };
   return (
     <div className="flex min-h-11 items-center gap-4 border-b border-border text-sm">

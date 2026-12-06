@@ -1,14 +1,14 @@
 // The one button that gets a stopped, held or sleeping agent going: the chat's hold card and a person's card in the town show the same.
 import { roomRows, setGoingOf, type SetGoing } from '@handline/app-core';
-import { useAccounts, useAgents, useUnstall, useWrite, why } from '@handline/app-data';
+import { useAccounts, useAgents, useUnstall, useWrite } from '@handline/app-data';
 import { AlarmClock, ArrowRightLeft, RotateCw } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { activityOf } from '#src/layout/agentList.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { useAccountLabel } from '#src/usage/AccountName.tsx';
 import { Button, useAction } from '#src/ui/Button.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { uuid } from '#src/ui/uuid.ts';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** `room`: the whole percent left on that account in its tighter window, null when not known. */
 export type Going = { go: SetGoing; account: string | null; room: number | null };
@@ -44,7 +44,7 @@ export function SetGoingButton({
   const start = useWrite('session.start', agent);
   const switchNow = useWrite('agent.switch_now', agent);
   const run = useAction();
-  const call = (f: () => Promise<unknown>) => void run.go(() => f().catch((e: unknown) => toast(why(e), { tone: 'warning' })));
+  const call = (f: () => Promise<unknown>) => void run.go(() => f().catch((e: unknown) => toastFailed('Did not change', e)));
   if (go === 'retry')
     return (
       <Button busy={run.busy} onClick={() => call(unstall)}>

@@ -1,10 +1,10 @@
 // Settings > Agents > an agent: the exact commands the founder always allows it, each with Remove (from its next fresh session).
-import { useRead, useWrite, why } from '@handline/app-data';
+import { useRead, useWrite } from '@handline/app-data';
 import { X } from 'lucide-react';
 import { day } from '#src/format/time.ts';
 import { Block } from '#src/settings/Meter.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { toast } from '#src/ui/toast.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { uuid } from '#src/ui/uuid.ts';
 
 /** A rule as the founder reads it: Claude Code's Bash(npm test) is the command, npm test. */
@@ -20,10 +20,7 @@ export function AllowRules({ agent }: { agent: string }) {
       <ul className="-mx-2 flex flex-col">
         {rules.map((r) => {
           const removeRule = () =>
-            remove.mutate(
-              { agent, rule: r.rule, request_id: uuid() },
-              { onError: (e) => toast(`Did not remove: ${why(e) || 'try again'}`, { tone: 'warning' }) },
-            );
+            remove.mutate({ agent, rule: r.rule, request_id: uuid() }, { onError: (e) => toastFailed('Did not remove', e) });
           return (
             <li key={r.rule} className="flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0">
               <code className="min-w-0 flex-1 truncate font-mono text-sm text-fg">{ruleText(r.rule)}</code>

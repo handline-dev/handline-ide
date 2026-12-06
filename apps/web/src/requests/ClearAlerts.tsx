@@ -1,11 +1,11 @@
-import { useWrite, why } from '@handline/app-data';
+import { useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { CheckCheck } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { InCluster } from '#src/connection/clusters.tsx';
 import { Button } from '#src/ui/Button.tsx';
-import { toast } from '#src/ui/toast.tsx';
 import { goneKey, useGoneAlerts } from '#src/requests/gone.tsx';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 
 type Clearers = Map<string, () => Promise<unknown>>;
 
@@ -28,7 +28,7 @@ export function ClearAlerts({ byCluster }: { byCluster: Map<string, string[]> })
     setBusy(false);
     const failed = done.find((d) => d.status === 'rejected');
     if (failed) show(keys);
-    if (failed) toast(`Did not dismiss: ${why(failed.reason) || 'try again'}`, { tone: 'warning' });
+    if (failed) toastFailed('Did not dismiss', failed.reason);
   };
   return (
     <>
