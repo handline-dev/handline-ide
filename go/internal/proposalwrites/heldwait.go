@@ -55,27 +55,54 @@ func (e *Env) settled(pid string, ok bool, said string) {
 
 // A call waiting on a held change carries it itself, first carryFirst after the last time and then twice as long each time up to
 // carryMost: a session at its prompt is closed within the call, and one that stays refused is not retried (or logged) every second.
+// A turn end of an agent it waits on carries it at once, then again from carrySoon on, as the session may read idle a moment later.
 const (
+	carrySoon  = 250 * time.Millisecond
 	carryFirst = time.Second
 	carryMost  = 30 * time.Second
 )
 
+// turnEnds counts each agent's turn ends since the daemon started; a waiting call carries its change when its agents' count moves.
+var (
+	endsMu   sync.Mutex
+	turnEnds = map[string]uint64{}
+)
+
+// TurnEnded is told each turn end of agent's session, terminal or Chat, and each session end.
+func TurnEnded(agent string) {
+	endsMu.Lock()
+	defer endsMu.Unlock()
+	turnEnds[agent]++
+}
+
+func endsOf(agents []string) (n uint64) {
+	endsMu.Lock()
+	defer endsMu.Unlock()
+	for _, a := range agents {
+		n += turnEnds[a]
+	}
+	return n
+}
+
 // carryNow carries the held proposal pid one step on with the tick's session calls, as the tick's sweep does; nothing before they exist.
-func (e *Env) carryNow(pid string) {
+// It answers the agents the change waits on.
+func (e *Env) carryNow(pid string) []string {
+	prop, err := e.load(pid)
+	if err != nil || prop == nil || prop.str("state") != applying {
+		return nil
+	}
+	watched := watchedBy(prop)
 	if e.Held == nil {
-		return
+		return watched
 	}
 	ports, ok := e.Held()
 	if !ok {
-		return
-	}
-	prop, err := e.load(pid)
-	if err != nil || prop == nil || prop.str("state") != applying {
-		return
+		return watched
 	}
 	if err := e.carry(prop, ports); err != nil {
 		e.logf("  proposal: %s: %v", pid, err)
 	}
+	return watched
 }
 
 // waitHeld waits up to the limit (0 is outcome.Limit) for the held proposal pid to end, carrying it on itself meanwhile. Past it, or when
@@ -91,14 +118,23 @@ func (e *Env) waitHeld(pid string, got <-chan outcome, hungUp <-chan struct{}, l
 		}
 	}
 	var carried time.Time
-	every := time.Duration(0)
+	var watched []string
+	if prop, err := e.load(pid); err == nil && prop != nil {
+		watched = watchedBy(prop)
+	}
+	every, least, ends := time.Duration(0), carryFirst, uint64(0)
 	carrying := func() (bool, error) {
 		if ok, _ := arrived(); ok {
 			return true, nil
 		}
+		if n := endsOf(watched); n != ends {
+			ends, every, least = n, 0, carrySoon
+		}
 		if time.Since(carried) >= every {
-			carried, every = time.Now(), min(max(2*every, carryFirst), carryMost)
-			e.carryNow(pid)
+			ends, carried, every = endsOf(watched), time.Now(), min(max(2*every, least), carryMost) // taken before the carry: a turn end during it carries again
+			if w := e.carryNow(pid); !slices.Equal(w, watched) {
+				watched, ends = w, endsOf(w)
+			}
 		}
 		return arrived()
 	}

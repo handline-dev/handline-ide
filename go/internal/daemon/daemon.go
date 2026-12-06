@@ -413,6 +413,7 @@ func Start(cfg Config) (*Daemon, error) {
 	d.leases.MaxHold = func(kind string) int64 { return leases.MaxHold(usage.LoadConfig(cfg.Home), kind) }
 	d.leases.Tell = d.tellLease
 	d.hooks.TurnEnded = func(agent, kind string) {
+		proposalwrites.TurnEnded(agent)
 		// A hold lasts the turn; a session's end also ends the commands' leases its hl use processes did not give back.
 		if kind == "SessionEnd" {
 			d.leases.ReleaseAgent(agent, "", false, "the session ended")
