@@ -1,7 +1,7 @@
-// The fake daemon's live screen sources (screen.attach and the rest): one fixed frame per source, who holds it, and, for an agent a
+// The fake daemon's live screen sources (screen.attach, screen.close and the rest): one fixed frame per source, who holds it, and, for an agent a
 // seed marks busy, its clicks and typing sent to watchers every couple of seconds.
 import type { Conn } from '#src/conn.ts';
-import { badRequest } from '#src/errors.ts';
+import { badRequest, refused } from '#src/errors.ts';
 import { FRAME, TARGETS } from '#src/screenframe.ts';
 
 type Holder = { kind: 'agent' | 'person' | 'device'; name: string; since: string | null };
@@ -23,7 +23,8 @@ export class FakeScreens {
     this.iso = iso;
   }
 
-  owns = (method: string) => ['screen.attach', 'screen.detach', 'screen.take', 'screen.give_back', 'screen.input'].includes(method);
+  owns = (method: string) =>
+    ['screen.attach', 'screen.detach', 'screen.take', 'screen.give_back', 'screen.close', 'screen.input'].includes(method);
 
   call({
     method,
@@ -40,7 +41,8 @@ export class FakeScreens {
   }): unknown {
     const agent = String(p.agent);
     const source = String(p.source);
-    if (source !== 'browser' && source !== 'sim') throw badRequest('source is browser or sim', 'source');
+    const closing = method === 'screen.close' && source === 'window'; // a window has no pictures: only a close names it
+    if (source !== 'browser' && source !== 'sim' && !closing) throw badRequest('source is browser or sim', 'source');
     const key = `${agent}/${source}`;
     const holder = () => this.holders.get(key) ?? { kind: 'agent' as const, name: agent, since: null };
     const tell = () => this.send(key, 'screen_holder', { agent, source, holder: holder() });
@@ -63,7 +65,25 @@ export class FakeScreens {
       tell();
       return ok(`${agent} has its ${source} back`, { holder: holder() });
     }
+    if (method === 'screen.close') return this.close({ agent, source, who, ok });
     return ok('sent');
+  }
+
+  /** screen.close: refused while another holds it; else its watchers are told it ended, and its hold and watches end. */
+  private close({ agent, source, who, ok }: { agent: string; source: string; who: string; ok: (said: string) => object }) {
+    const key = `${agent}/${source}`;
+    const held = this.holders.get(key);
+    if (held && held.name !== who)
+      throw refused({ gate: 'input_holder', reason: `${held.name} has the ${source === 'sim' ? 'device' : 'page'}` });
+    this.send(key, 'screen_ended', { agent, source });
+    this.holders.delete(key);
+    this.watchers.delete(key);
+    if (this.busy?.agent === agent && this.busy.source === source) {
+      this.busy = null;
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
+    return ok(`closed ${agent}'s ${source}`);
   }
 
   private send(key: string, method: string, params: object) {

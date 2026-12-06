@@ -11,6 +11,17 @@ import (
 	"github.com/handline/handline/go/internal/webtab"
 )
 
+// shutter closes an agent's browser, letting go of the app's web tab it drives (release), or its devices.
+func shutter(home string, release func(agent string)) screenpipe.Shutter {
+	shut := screenpipe.ShutByKind(map[string]screenpipe.Shutter{"browser": browser.Shutter(home), sim.Source: sim.Shutter(home)})
+	return func(agent, source string) error {
+		if source == "browser" {
+			release(agent)
+		}
+		return shut(agent, source)
+	}
+}
+
 // screenHub is the screen pipeline: the agents' browsers and devices on this machine, a runner's agent's over its link, and the agent told in its
 // inbox when a person gives its page back.
 func (d *Daemon) screenHub() *screenpipe.Hub {
@@ -26,13 +37,7 @@ func (d *Daemon) screenHub() *screenpipe.Hub {
 		return own(agent, source)
 	}
 	h.Open = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": pages, sim.Source: sim.Opener(d.cfg.Home)})
-	shut := screenpipe.ShutByKind(map[string]screenpipe.Shutter{"browser": browser.Shutter(d.cfg.Home), sim.Source: sim.Shutter(d.cfg.Home)})
-	h.Shut = func(agent, source string) error {
-		if source == "browser" {
-			d.webtabs.Release(agent)
-		}
-		return shut(agent, source)
-	}
+	h.Shut = shutter(d.cfg.Home, d.webtabs.Release)
 	h.Own = screenpipe.ByKind(map[string]screenpipe.Opener{"browser": own, sim.Source: sim.Opener(d.cfg.Home)})
 	h.WebTab = func(agent string) string { return d.webtabs.Tab(agent) }
 	h.About = d.screenAbout
