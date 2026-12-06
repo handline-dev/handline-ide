@@ -1,13 +1,17 @@
-// Package keepawake keeps the machine from idle sleep while the founder wants agents to run: caffeinate -i held by the daemon. Closing
-// the lid still sleeps the machine, as caffeinate -i does not prevent that.
+// Package keepawake keeps the machine from idle sleep while the founder wants agents to run: caffeinate -i -s held by the daemon. -i
+// stops idle sleep but has no effect in a dark wake (a wake with the display off), which goes back to sleep; -s, valid on AC only, also
+// holds a dark wake. Closing the lid still sleeps the machine unless an external display and AC are connected: no assertion an app can
+// take prevents that.
 package keepawake
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -20,6 +24,12 @@ const (
 	Off     = "off"
 	On      = "on"
 	Working = "working"
+)
+
+// Sync's working argument: whether an agent is mid-turn.
+const (
+	AgentWorking = true
+	NoneWorking  = false
 )
 
 // ModeOf is the configured mode; anything else reads as off.
@@ -37,11 +47,16 @@ type Lock struct {
 	Alive   func() bool
 }
 
+// Bridged is how long the hold a stopping daemon leaves behind lasts: longer than a restart or an update takes to start the next daemon,
+// which takes its own lock at start. A quit cannot be told from a restart, so a quit keeps the machine awake this long too.
+const Bridged = 2 * time.Minute
+
 // Holder holds the sleep lock while Sync says it is wanted. Start takes the lock; nil runs caffeinate. A lock whose process died (it was
-// killed) is dropped and taken again at the next Sync.
+// killed) is dropped and taken again at the next Sync. Bridge holds the machine awake for a while on its own; nil runs caffeinate -t.
 type Holder struct {
-	Start func() (*Lock, error)
-	Log   func(string)
+	Start  func() (*Lock, error)
+	Bridge func(time.Duration) error
+	Log    func(string)
 
 	mu     sync.Mutex
 	lock   *Lock
@@ -97,12 +112,45 @@ func (h *Holder) Sync(mode string, working bool) {
 	}
 }
 
-// caffeinate holds the idle-sleep lock until released or until this daemon exits (-w), so a killed daemon leaves none behind.
+// HandOver is the daemon's stop: a lock held now is replaced by a bridge that outlives this process for d, so the machine does not
+// sleep between this daemon and the next.
+func (h *Holder) HandOver(d time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.lock == nil || !h.lock.Alive() {
+		h.lock = nil
+		return
+	}
+	bridge := h.Bridge
+	if bridge == nil {
+		bridge = caffeinateFor
+	}
+	if err := bridge(d); err != nil && h.Log != nil {
+		h.Log(fmt.Sprintf("keep-awake: no hold across the restart: %v", err))
+	}
+	h.lock = nil // its caffeinate ends with this process, after the bridge holds
+}
+
+// caffeinateFor holds the sleep lock for d in a session of its own, so it outlives this daemon.
+func caffeinateFor(d time.Duration) error {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	cmd := exec.CommandContext(context.Background(), "caffeinate", "-i", "-s", "-t", fmt.Sprint(int(d.Seconds())))
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }() // reaped if this process outlives it (a dev restart execs in place)
+	return nil
+}
+
+// caffeinate holds the sleep lock until released or until this daemon exits (-w), so a killed daemon leaves none behind.
 func caffeinate() (*Lock, error) {
 	if runtime.GOOS != "darwin" {
 		return nil, fmt.Errorf("only macOS has caffeinate")
 	}
-	cmd := exec.Command("caffeinate", "-i", "-w", fmt.Sprint(os.Getpid()))
+	cmd := exec.CommandContext(context.Background(), "caffeinate", "-i", "-s", "-w", fmt.Sprint(os.Getpid()))
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

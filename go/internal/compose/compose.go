@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/subscriptions"
+	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
 	"github.com/handline/handline/go/agentctl/chatport"
 	"github.com/handline/handline/go/agentctl/term"
@@ -154,6 +155,16 @@ func (p *Parts) RefreshView(agent string) {
 		v.RefreshOne(agent)
 	}
 }
+
+// HoldAwake takes the sleep lock at the daemon's start, before the first tick: an agent may be mid-turn, so working holds too until
+// the tick knows.
+func (p *Parts) HoldAwake() { p.awake.Sync(keepawake.ModeOf(usage.LoadConfig(p.home)), keepawake.AgentWorking) }
+
+// ReleaseAwake lets the lock HoldAwake took go: the daemon runs no tick.
+func (p *Parts) ReleaseAwake() { p.awake.Sync(keepawake.Off, keepawake.NoneWorking) }
+
+// HandOverAwake is the daemon's stop: a held lock becomes a bridge that lasts until the next daemon has taken its own.
+func (p *Parts) HandOverAwake() { p.awake.HandOver(keepawake.Bridged) }
 
 // KeepAwake is whether the tick holds the sleep lock now, and since when (daemon.Config.KeepAwake).
 func (p *Parts) KeepAwake() (bool, time.Time) { return p.awake.State() }
