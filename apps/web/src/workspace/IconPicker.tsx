@@ -1,5 +1,5 @@
 // A workspace's icon: its letter or a line icon, on one of the six tints; the daemon keeps it, so every device draws the same.
-import { useRead, useWrite, why } from '@handline/app-data';
+import { useRead, why } from '@handline/app-data';
 import {
   Book,
   Bot,
@@ -22,6 +22,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type DragEvent, type ReactElement } from 'react';
+import { useSetOne } from '#src/settings/data/setOne.ts';
 import { Popover } from '#src/ui/Popover.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { iconFromFile, isImageIcon } from '#src/workspace/iconImage.ts';
@@ -83,7 +84,7 @@ const useAsked = () =>
 
 export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement }) {
   const look = useLook(ws);
-  const set = useWrite('workspace.set');
+  const set = useSetOne();
   const [open, setOpen] = useState(false);
   const wanted = useAsked() === ws;
   // A "Change icon…" ask is taken once, by the first picker of that workspace to mount: it opens (set while rendering) and clears the ask.
@@ -91,13 +92,14 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
   useEffect(() => {
     if (wanted) askIcon(null);
   }, [wanted]);
-  const save = (change: { icon?: string; tint?: number }) =>
-    set.mutate({ workspace: ws, ...change }, { onError: (e) => toast(why(e), { tone: 'warning' }) });
+  const save = (key: 'icon' | 'tint', value: string | number) => {
+    if (look.name) set.setAsync(key, value, { workspace: look.name }).catch((e: unknown) => toast(why(e), { tone: 'warning' }));
+  };
   const file = useRef<HTMLInputElement>(null);
   const upload = (f: File | undefined) => {
     if (f)
       iconFromFile(f).then(
-        (icon) => save({ icon }),
+        (icon) => save('icon', icon),
         (e: unknown) => toast(why(e), { tone: 'warning' }),
       );
   };
@@ -119,7 +121,7 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
             type="button"
             aria-label="Letter"
             aria-pressed={!look.iconName}
-            onClick={() => save({ icon: '' })}
+            onClick={() => save('icon', '')}
             className={`${cell} ${look.iconName ? '' : 'bg-selected'}`}
           >
             <span className={`${Tint} flex size-4 items-center justify-center rounded-sm text-xs font-semibold text-bg`}>
@@ -132,7 +134,7 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
               type="button"
               aria-label={k}
               aria-pressed={look.iconName === k}
-              onClick={() => save({ icon: k })}
+              onClick={() => save('icon', k)}
               className={`${cell} ${look.iconName === k ? 'bg-selected' : ''}`}
             >
               <I size={14} />
@@ -156,7 +158,7 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
               type="button"
               aria-label={`Colour ${i + 1}`}
               aria-pressed={!look.image && look.tint === i}
-              onClick={() => save({ tint: i })}
+              onClick={() => save('tint', i)}
               className={`flex size-6 items-center justify-center rounded-full ${t}`}
             >
               {!look.image && look.tint === i && <span className="size-2 rounded-full bg-bg" />}

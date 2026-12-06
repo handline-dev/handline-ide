@@ -92,7 +92,7 @@
         "type": "null"
        }
       ],
-      "description": "A mac's or a server's switch (device.set): true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. null for a phone or a browser. Absent on a daemon that does not serve it."
+      "description": "A mac's or a server's switch (the on setting): true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. null for a phone or a browser. Absent on a daemon that does not serve it."
      },
      "copy": {
       "oneOf": [
@@ -376,7 +376,7 @@
         "type": "null"
        }
       ],
-      "description": "The machine's CPU limit, in percent of the whole machine (device.set): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit."
+      "description": "The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit."
      },
      "load": {
       "oneOf": [
@@ -819,81 +819,6 @@
    "description": "Cancels the device's token. Its open connections and terminal attaches are closed at once, its next call is refused (gate `unpaired`), and a device.revoked event is sent on the devices topic. Revoking a device that is not paired is not_found. A member revokes only their own devices (gate `person`)."
   },
   {
-   "name": "device.set",
-   "summary": "Switch a machine of the cluster On or Off, and set its own memory cap.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "device",
-     "required": true,
-     "schema": {
-      "type": "string"
-     }
-    },
-    {
-     "name": "on",
-     "required": false,
-     "schema": {
-      "type": "boolean",
-      "description": "true switches the machine On, false Off."
-     }
-    },
-    {
-     "name": "cpu_limit_pct",
-     "required": false,
-     "description": "The machine's CPU limit, in percent of the whole machine: 25, 50 or 75; null takes it off.",
-     "schema": {
-      "oneOf": [
-       {
-        "type": "integer",
-        "enum": [
-         25,
-         50,
-         75
-        ]
-       },
-       {
-        "type": "null"
-       }
-      ]
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "member",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "decided",
-    "label": "set"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/not_found"
-    }
-   ],
-   "x-gates": [
-    "person",
-    "kind"
-   ],
-   "description": "Only the device's own person sets it; anyone else is refused, gate `person`. A device that is no mac or server that joined is refused, gate `kind`. on true lets the master start work there; false starts nothing new there, a turn in progress finishes and the agent's next turn starts on another machine that is On. The master's own machine is set the same way, by its person. Every machine may be Off: DaemonStatus.starts_held then says no_device_on. A device.changed event is sent on the devices topic, and the nodes feed changes. It takes on, cpu_limit_pct or both."
-  },
-  {
    "name": "device.update",
    "summary": "Update a machine of the cluster, the master's own included: a lent machine takes the master's build, a Mac app installs the version it has ready.",
    "paramStructure": "by-name",
@@ -1311,7 +1236,7 @@
     "feed": "nodes"
    },
    "x-since": 1,
-   "description": "Every machine of the cluster, On or Off (device.set), the master's own first."
+   "description": "Every machine of the cluster, On or Off (the on setting), the master's own first."
   },
   {
    "name": "node.forward",

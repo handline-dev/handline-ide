@@ -15,7 +15,12 @@ func (d Def) WidensFrom(old, next any) bool {
 	switch d.Widens {
 	case Off:
 		return old == true && next != true
+	case On:
+		return old != true && next == true
 	case Raise:
+		if d.Kind == Int {
+			return above(next, old)
+		}
 		return rank(d, next) > rank(d, old)
 	case Add:
 		if d.store == storeRule { // a rule's empty list is no rule: every entry allowed
@@ -35,6 +40,13 @@ func (d Def) WidensFrom(old, next any) bool {
 		return true
 	}
 	return false
+}
+
+// above is whether number x is above y, no value above every number (no cap).
+func above(x, y any) bool {
+	n, xs := asInt(x)
+	m, ys := asInt(y)
+	return !xs && ys || xs && ys && n > m
 }
 
 // rank is v's place in d's choices, weakest first; no value is above every choice (no cap, or the strongest default).

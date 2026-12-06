@@ -1,10 +1,7 @@
 package devices
 
 import (
-	"encoding/json"
 	"regexp"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/kit/actor"
@@ -136,53 +133,6 @@ func Register(s *rpc.Server, m *Manager, emit Emit) {
 			return nil, rpc.NotFoundError("no such device: " + id)
 		}
 		emit("device.revoked", map[string]any{"device": id}, c.Caller.ActorInfo(), "device "+id+" revoked")
-		return map[string]any{"accepted": true}, nil
-	}})
-	s.Register("device.set", rpc.Method{Handler: func(c *rpc.Conn, p map[string]any) (any, error) {
-		id, ok := p["device"].(string)
-		if !ok {
-			return nil, rpc.BadRequestError("device is a string", "device", rpc.InvalidParams)
-		}
-		var n NodeSet
-		if v, has := p["on"]; has {
-			on, ok := v.(bool)
-			if !ok {
-				return nil, rpc.BadRequestError("on is true or false", "on", rpc.InvalidParams)
-			}
-			n.On = &on
-		}
-		if v, has := p["cpu_limit_pct"]; has {
-			var pct int64 // null: no limit
-			if v != nil {
-				num, _ := v.(json.Number)
-				var err error
-				if pct, err = num.Int64(); err != nil || !slices.Contains(CPULimits, pct) {
-					return nil, rpc.BadRequestError("cpu_limit_pct is 25, 50 or 75, or null for no limit", "cpu_limit_pct", rpc.InvalidParams)
-				}
-			}
-			n.CPULimit = &pct
-		}
-		if n.On == nil && n.CPULimit == nil {
-			return nil, rpc.BadRequestError("device.set takes on, cpu_limit_pct or both", "device", rpc.InvalidParams)
-		}
-		if m == nil {
-			return nil, rpc.NotFoundError("no such device: " + id)
-		}
-		d, err := m.SetNode(id, personOf(c), n)
-		if err != nil {
-			return nil, err
-		}
-		var what []string
-		if n.On != nil {
-			what = append(what, map[bool]string{true: "switched On", false: "switched Off"}[*n.On])
-		}
-		if n.CPULimit != nil {
-			what = append(what, "CPU limit changed")
-		}
-		emit("device.changed", m.Row(d), c.Caller.ActorInfo(), d.Name+" "+strings.Join(what, ", "))
-		if n.On != nil && m.Switched != nil {
-			m.Switched(d.Node)
-		}
 		return map[string]any{"accepted": true}, nil
 	}})
 	registerUpdate(s, m)

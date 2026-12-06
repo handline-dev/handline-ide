@@ -195,7 +195,7 @@ export type DaemonStatus = {
   vendors?: VendorStatus[];
   /** Null when new work is not paused; absent on a daemon that does not serve it. */
   paused?: DaemonPause | null;
-  /** Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause); no_device_on, every machine is switched Off (device.set). A waiting agent's status names the same reason. Absent on a daemon that does not serve it. */
+  /** Why no new work starts anywhere in the cluster, null when it can: hold, new work is paused (daemon.pause); no_device_on, every machine is switched Off (the on setting). A waiting agent's status names the same reason. Absent on a daemon that does not serve it. */
   starts_held?: ("hold" | "no_device_on") | null;
   /** Absent on a daemon that does not serve it. */
   health?: DaemonHealth;
@@ -914,8 +914,8 @@ export type SettingItem = {
   min?: number;
   /** Kind int: the greatest value; absent for no bound. */
   max?: number;
-  /** The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), raise (up choices, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make. */
-  widens?: "off" | "raise" | "add" | "remove" | "any";
+  /** The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), on (false to true), raise (up choices or to a higher number, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make. */
+  widens?: "off" | "on" | "raise" | "add" | "remove" | "any";
   /** The value in force at this scope: its own, or what it follows. */
   value: unknown;
   /** What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in, for a device the one its Mac app's build reads; null for none (a value that follows another setting, or a device with no Mac app open). */
@@ -1376,9 +1376,9 @@ export interface CoreMethods {
   key: string;
   /** An agent's own values. */
   agent?: Who;
-  /** A workspace's own values, by its name: its kept rules. */
+  /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
   workspace?: string;
-  /** A device's own values, by its node id; empty is this machine. Its Mac app keeps them and reports them (app.state, or a lent Mac's heartbeat); none while no app is open there. */
+  /** A machine's own values, by its node id; empty is this machine. on and cpu_limit_pct are on its node row; update_channel is its Mac app's, which keeps and reports it (app.state, or a lent Mac's heartbeat), none while no app is open there. */
   device?: string;
   /** The new value, of the setting's kind. Required unless reset. */
   value?: unknown;
@@ -1517,7 +1517,7 @@ export const CORE_METHODS: { [K in keyof CoreMethods]: { role: Role; callers: Ro
   "settings.get": { role: "owner", callers: null, write: false, since: 1 },
   "settings.set": { role: "owner", callers: null, write: true, since: 1 },
   "settings.list": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
-  "setting.set": { role: "agent", callers: ["agent", "owner"], write: true, since: 1 },
+  "setting.set": { role: "agent", callers: ["agent", "member", "owner"], write: true, since: 1 },
   "secrets.list": { role: "agent", callers: ["agent", "owner"], write: false, since: 1 },
   "secret.set": { role: "owner", callers: ["owner"], write: true, since: 1 },
   "secret.remove": { role: "owner", callers: ["owner"], write: true, since: 1 },

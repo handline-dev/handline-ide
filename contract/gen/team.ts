@@ -252,12 +252,6 @@ export interface TeamMethods {
   add_folder?: string;
   /** A folder to take away, as workspaces.list gives its path. */
   remove_folder?: string;
-  /** How its agents' sessions run unless an agent says. A running session that then runs the other way is moved between turns: closed at its prompt and resumed in the same conversation. The same mode is no change. */
-  session_mode?: "terminal" | "chat";
-  /** The icon to draw it with: a name from the app's list, lowercase letters, digits and -, up to 32 (the daemon checks only that shape), or an image as a png, jpeg or webp data URL up to 32768 bytes. "" draws its letter again. */
-  icon?: string;
-  /** The colour to draw it in, 0 to 5; -1 picks it from its key again. */
-  tint?: number;
   request_id: RequestId;
 }; result: Accepted };
   "workspace.delete": { params: {

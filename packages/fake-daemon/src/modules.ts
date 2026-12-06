@@ -10,7 +10,7 @@ import type { FakeChat } from '#src/chat.ts';
 import type { Conn } from '#src/conn.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { Knobs } from '#src/knobs.ts';
-import { invalidParams } from '#src/errors.ts';
+import { badRequest, invalidParams } from '#src/errors.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
 import { restartHere } from '#src/heldon.ts';
@@ -68,7 +68,23 @@ function release(d: ModuleHost, task: number | null): void {
   }
 }
 
+/** setting.set of a machine's on or cpu_limit_pct: its row, the nodes feed and starts_held move. */
+function nodeSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
+  if (method !== 'setting.set' || p.device == null || (p.key !== 'on' && p.key !== 'cpu_limit_pct')) return null;
+  const reset = p.reset === true;
+  if (reset === (p.value !== undefined && p.value !== null)) throw badRequest('give value or reset, not both', 'value');
+  if (!reset && (p.key === 'on' ? typeof p.value !== 'boolean' : typeof p.value !== 'number'))
+    throw badRequest(`${String(p.key)} takes a ${p.key === 'on' ? 'bool' : 'int'} value`, 'value');
+  const { id, reply } = d.admin.setNode({ node: String(p.device), key: String(p.key), value: p.reset === true ? null : p.value }, ok);
+  d.emit('devices', 'device.changed', { data: d.admin.device(id) });
+  d.emit('nodes', 'nodes.changed');
+  if (p.key === 'on') d.emit('status', 'status.changed', { data: d.status(c) });
+  return { value: reply };
+}
+
 const AREAS: Area[] = [
+  nodeSetting,
+  ({ d, method, p, ok }) => (method === 'setting.set' ? d.spaces.setting(p, ok) : null),
   ({ d, method, p, ok }) => {
     if (method === 'accounts.list' && d.knobs.accounts) return { value: accountsReply(d.knobs.accounts, [...d.sessions.values()]) };
     return /^accounts?\./.test(method) ? { value: d.accounts.call(method, p, ok) } : null;
@@ -77,16 +93,15 @@ const AREAS: Area[] = [
     if (!d.admin.owns(method)) return null;
     const value = d.admin.call(method, p, ok);
     if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
-    if (method === 'device.set' || method === 'device.update')
-      d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
+    if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
     // These change node.status's rows.
     const nodeKey =
       typeof p.changes === 'object' &&
       p.changes !== null &&
       ['node_build_auto', 'agent_placement', 'cluster_name'].some((k) => k in (p.changes as object));
-    if (method === 'device.set' || method === 'device.update' || (method === 'settings.set' && nodeKey)) d.emit('nodes', 'nodes.changed');
-    // starts_held follows the hold and the switches.
-    if (['daemon.pause', 'daemon.resume', 'device.set'].includes(method)) d.emit('status', 'status.changed', { data: d.status(c) });
+    if (method === 'device.update' || (method === 'settings.set' && nodeKey)) d.emit('nodes', 'nodes.changed');
+    // starts_held follows the hold.
+    if (['daemon.pause', 'daemon.resume'].includes(method)) d.emit('status', 'status.changed', { data: d.status(c) });
     if (method === 'daemon.resume' || method === 'task.send_now') release(d, method === 'task.send_now' ? Number(p.task) : null);
     return { value };
   },

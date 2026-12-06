@@ -20,7 +20,7 @@ func TestEverySettingIsListedOnceWithAKnownScopeAndKind(t *testing.T) {
 		if !slices.Contains([]string{Bool, Int, Choice, Text, List}, d.Kind) || (d.Kind == Choice) != (len(d.Choices) > 0) {
 			t.Errorf("%s: kind %s with choices %v", d.Key, d.Kind, d.Choices)
 		}
-		if d.Widens == Raise && d.Kind != Choice {
+		if d.Widens == Raise && d.Kind != Choice && d.Kind != Int {
 			t.Errorf("%s: raise needs choices", d.Key)
 		}
 	}
@@ -61,6 +61,17 @@ func TestWidensFrom(t *testing.T) {
 		{"repo", "/a", "/b", true},
 		{"model", "opus", "sonnet", false},
 		{"context_k", int64(300), 500, false},
+		{"on", false, true, true},
+		{"on", true, false, false},
+		{"cpu_limit_pct", int64(25), 50, true},
+		{"cpu_limit_pct", int64(50), nil, true}, // no limit
+		{"cpu_limit_pct", nil, 75, false},
+		{"cpu_limit_pct", int64(75), 25, false},
+		{"push_sound", true, false, true},
+		{"push_sound", false, true, true},
+		{"icon", "", "rocket", false},
+		{"tint", nil, 3, false},
+		{"session_mode", "chat", "terminal", false},
 	}
 	for _, c := range cases {
 		if got := def(c.key).WidensFrom(c.old, c.next); got != c.want {
@@ -72,5 +83,24 @@ func TestWidensFrom(t *testing.T) {
 func TestSame(t *testing.T) {
 	if Same([]any{"a", "b"}, []any{"a", "a"}) || !Same(int64(3), 3.0) || !Same([]any{"a", "b"}, []string{"b", "a"}) || Same([]any{"a"}, []any{"a", "b"}) || Same(true, "true") {
 		t.Fatal("same")
+	}
+}
+
+func TestBadRefusesWhatAWorkspaceOrMachineRowDoesNotTake(t *testing.T) {
+	cases := []struct {
+		key string
+		v   any
+		bad bool
+	}{
+		{"icon", "rocket", false}, {"icon", "", false}, {"icon", "Rocket", true}, {"icon", "data:image/svg+xml;base64,AA==", true},
+		{"tint", int64(0), false}, {"tint", 5.0, false}, {"tint", int64(6), true}, {"tint", int64(-1), true},
+		{"session_mode", "terminal", false}, {"session_mode", "", true},
+		{"cpu_limit_pct", int64(50), false}, {"cpu_limit_pct", int64(40), true}, {"cpu_limit_pct", int64(100), true},
+	}
+	for _, c := range cases {
+		d, _ := Lookup(c.key)
+		if got := d.Bad(c.v) != ""; got != c.bad {
+			t.Errorf("%s %v: bad %v, want %v", c.key, c.v, got, c.bad)
+		}
 	}
 }

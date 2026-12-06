@@ -123,7 +123,7 @@ type Manager struct {
 	Changed func()
 	// Self is the master's own node id: its own device (EnsureOwn) is listed as master and not revoked, as no one paired it.
 	Self string
-	// Switched, when set, is told that its person switched the machine node On or Off (device.set): whether new work can start anywhere
+	// Switched, when set, is told that its person switched the machine node On or Off (the on setting): whether new work can start anywhere
 	// may have changed.
 	Switched func(node string)
 	// Machine, when set, is the load and version of the machine a device lends (its node id), nil when it has no node row.
@@ -458,9 +458,6 @@ func (m *Manager) RevokeAllOf(person string) error {
 	return nil
 }
 
-// CPULimits are the CPU limits device.set takes, in percent of the whole machine.
-var CPULimits = []int64{25, 50, 75}
-
 // NodeSet is a change to a machine's node row: On its switch (nil keeps it), CPULimit its CPU limit in percent (nil keeps it, 0 is none).
 type NodeSet struct {
 	On       *bool
@@ -494,6 +491,43 @@ func (m *Manager) SetNode(id, person string, n NodeSet) (Device, error) {
 		return d, nil
 	}
 	return Device{}, rpc.NotFoundError("no such device: " + id)
+}
+
+// SetMachine is SetNode of the device that lends machine node, with its device.changed event (actor is who asked) and, for a switch,
+// Switched told.
+func (m *Manager) SetMachine(node, person string, n NodeSet, actor map[string]any, emit Emit) error {
+	ds, err := m.store.List()
+	if err != nil {
+		return err
+	}
+	id := ""
+	for _, d := range ds {
+		if d.Node == node {
+			id = d.ID
+			break
+		}
+	}
+	if id == "" {
+		return rpc.NotFoundError("no device lends machine " + node)
+	}
+	d, err := m.SetNode(id, person, n)
+	if err != nil {
+		return err
+	}
+	var what []string
+	if n.On != nil {
+		what = append(what, map[bool]string{true: "switched On", false: "switched Off"}[*n.On])
+	}
+	if n.CPULimit != nil {
+		what = append(what, "CPU limit changed")
+	}
+	if emit != nil {
+		emit("device.changed", m.Row(d), actor, d.Name+" "+strings.Join(what, ", "))
+	}
+	if n.On != nil && m.Switched != nil {
+		m.Switched(d.Node)
+	}
+	return nil
 }
 
 // SetPush keeps the push token a device gave, in place of any it gave before. false when it is not paired.

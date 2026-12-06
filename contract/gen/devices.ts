@@ -19,7 +19,7 @@ export type Device = {
   current?: boolean;
   /** The client its last hello named (hello's client); null before one. Absent on a daemon that does not serve it. */
   client?: string | null;
-  /** A mac's or a server's switch (device.set): true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. null for a phone or a browser. Absent on a daemon that does not serve it. */
+  /** A mac's or a server's switch (the on setting): true is On, which takes new work; false is Off, which starts nothing new there while what runs finishes. null for a phone or a browser. Absent on a daemon that does not serve it. */
   on?: boolean | null;
   /** The runner's copy of the board: when it last held all of the master's; null for a runner that keeps none (another person's, or one that has not pulled). Not on the master's own row. */
   copy?: {
@@ -94,7 +94,7 @@ export type Node = {
   }[];
   /** The paired device (devices.list id) a lent machine joined as; null on the master's own row. */
   device?: string | null;
-  /** The machine's CPU limit, in percent of the whole machine (device.set): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
+  /** The machine's CPU limit, in percent of the whole machine (the cpu_limit_pct setting): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
   cpu_limit_pct?: (25 | 50 | 75) | null;
   /** A lent machine's newest heartbeat's measures, 0 for one it could not read; null on the master's own row (DaemonStatus has its own) and before its first heartbeat since the master started. */
   load?: {
@@ -170,13 +170,6 @@ export interface DevicesMethods {
   } };
   "device.revoke": { params: {
   device: string;
-  request_id: RequestId;
-}; result: Accepted };
-  "device.set": { params: {
-  device: string;
-  /** true switches the machine On, false Off. */
-  on?: boolean;
-  cpu_limit_pct?: (25 | 50 | 75) | null;
   request_id: RequestId;
 }; result: Accepted };
   "device.update": { params: {
@@ -376,7 +369,6 @@ export const DEVICES_METHODS: { [K in keyof DevicesMethods]: { role: Role; calle
   "device.pair": { role: "member", callers: null, write: true, since: 1 },
   "device.redeem": { role: "anonymous", callers: null, write: true, since: 1 },
   "device.revoke": { role: "member", callers: null, write: true, since: 1 },
-  "device.set": { role: "member", callers: null, write: true, since: 1 },
   "device.update": { role: "agent", callers: null, write: true, since: 1 },
   "devices.update_all": { role: "agent", callers: null, write: true, since: 1 },
   "app.state": { role: "owner", callers: null, write: false, since: 1 },
@@ -417,11 +409,10 @@ export const DEVICES_APP_CACHE: { [K in "devices.list" | "app.state" | "node.sta
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "device.revoke" | "device.set" | "device.update" | "devices.update_all" | "device.make_master" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
+export const DEVICES_APP_WRITES: { [K in "device.pair" | "device.redeem" | "device.revoke" | "device.update" | "devices.update_all" | "device.make_master" | "device.push_token"]: { kind: WriteKind; label: string } | false } = {
   "device.pair": {"kind": "decided", "label": "pair"},
   "device.redeem": false,
   "device.revoke": {"kind": "decided", "label": "revoke"},
-  "device.set": {"kind": "decided", "label": "set"},
   "device.update": {"kind": "decided", "label": "update"},
   "devices.update_all": {"kind": "decided", "label": "update all"},
   "device.make_master": {"kind": "decided", "label": "make master"},

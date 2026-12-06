@@ -32,6 +32,9 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if !d.Has(scope) {
 		return nil, bad(fmt.Sprintf("%s is kept at %s, not at %s", key, strings.Join(d.Scopes, " and "), scope), scope)
 	}
+	if c.Caller.Role == "member" && d.Store() != "node" {
+		return nil, rpc.Refused("a member sets only their own machine's on and cpu_limit_pct", "role", "")
+	}
 	reset := p["reset"] == true
 	value, given := p["value"]
 	switch {
@@ -44,6 +47,11 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	}
 	if !reset && !d.KindOK(value) {
 		return nil, bad(fmt.Sprintf("%s takes a %s value", key, d.Kind), "value")
+	}
+	if at := d.StoreAt(scope); !reset && (at == "workspace" || at == "node") {
+		if why := d.Bad(value); why != "" {
+			return nil, bad(why, "value")
+		}
 	}
 	if v, _ := value.(string); d.Store() == "env" && strings.ContainsRune(v, 0) {
 		return nil, bad("a variable's value holds no NUL", "value") // exec refuses it, and every launch in its scope with it
@@ -64,7 +72,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := e.widenOK(c, d, cur, next, p["comment"]); err != nil {
 		return nil, err
 	}
-	if scope == settingsreg.Device && cur.Value == nil {
+	if d.Store() == "app" && cur.Value == nil {
 		return nil, rpc.Refused("no Mac app that reads updates is open on this machine", "app", "")
 	}
 	if reset {
@@ -81,7 +89,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 
 // widenOK refuses an agent's change that widens an agent's power, unless comment is the founder's on a task the agent holds.
 func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, next, comment any) error {
-	if c.Caller.Role == "owner" || !d.WidensFrom(cur.Value, next) {
+	if c.Caller.Role != "agent" || !d.WidensFrom(cur.Value, next) { // a person's own change: the founder's, or a member's own machine
 		return nil
 	}
 	if comment != nil {
@@ -123,15 +131,24 @@ func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, next
 }
 
 func whatWidens(d settingsreg.Def) string {
-	return map[string]string{settingsreg.Off: "turned off", settingsreg.Raise: "raised", settingsreg.Add: "with an entry added",
+	return map[string]string{settingsreg.Off: "turned off", settingsreg.On: "turned on", settingsreg.Raise: "raised", settingsreg.Add: "with an entry added",
 		settingsreg.Remove: "with an entry taken out", settingsreg.Any: "changed"}[d.Widens]
 }
 
 // settingWrite writes value (nil: back to the default) where d is kept, through the write that keeps it.
 func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, name, target string, cur settingsreg.Item, value any) (any, error) {
 	switch {
+	case d.Store() == "node":
+		if settingsreg.Same(orDefault(value, cur.Default), cur.Value) {
+			return c.Effect(func(*sql.Tx) (map[string]any, error) {
+				return map[string]any{"accepted": true, "said": d.Key + " is so already"}, nil
+			})
+		}
+		return e.nodeWrite(c, d, target, value)
 	case scope == settingsreg.Device:
 		return e.appWrite(c, d, target, value)
+	case d.StoreAt(scope) == "workspace":
+		return e.workspaceWrite(c, d, name, target, orDefault(value, cur.Default))
 	case d.Store() == "env":
 		var text *string
 		if value != nil {
@@ -197,13 +214,7 @@ func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (
 	if value == nil {
 		said = fmt.Sprintf("%s back to its build's own on %s", d.Key, node)
 	}
-	by := c.Caller.Actor()
-	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-		if err := settingsreg.Record(tx, settingsreg.Device, node, d.Key, by, time.Now().Unix()); err != nil {
-			return nil, err
-		}
-		return map[string]any{"accepted": true, "said": said}, nil
-	})
+	return deviceDone(c, node, d.Key, said)
 }
 
 // agentWrite writes an agent's own fields as agent.set does, and keeps who asked for the restart that applies them.
@@ -223,6 +234,25 @@ func (e *Env) agentWrite(c *rpc.Conn, agent string, values map[string]string) (a
 			if err := settingsreg.Record(tx, settingsreg.Agent, agent, k, by, now); err != nil {
 				return nil, err
 			}
+		}
+		return map[string]any{"accepted": true, "said": said}, nil
+	})
+}
+
+// orDefault is value, or for a reset (nil) the default it goes back to.
+func orDefault(value, def any) any {
+	if value == nil {
+		return def
+	}
+	return value
+}
+
+// deviceDone keeps who changed key on node, a change made already outside the database, and answers said.
+func deviceDone(c *rpc.Conn, node, key, said string) (any, error) {
+	by := c.Caller.Actor()
+	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
+		if err := settingsreg.Record(tx, settingsreg.Device, node, key, by, time.Now().Unix()); err != nil {
+			return nil, err
 		}
 		return map[string]any{"accepted": true, "said": said}, nil
 	})

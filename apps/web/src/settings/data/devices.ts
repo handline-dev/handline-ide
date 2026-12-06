@@ -191,7 +191,6 @@ export function useDevices() {
   const here = useThisDevice() ?? null;
   const me = useHello()?.caller.key ?? null;
   const revoke = useWrite('device.revoke');
-  const set = useWrite('device.set');
   const update = useWrite('device.update');
   const makeMaster = useWrite('device.make_master');
   const cluster = useCluster();
@@ -205,8 +204,14 @@ export function useDevices() {
     agents: agents.data?.agents ?? [],
     opts: { me, here, buildAuto: values?.node_build_auto },
   });
-  const setOn = (row: DeviceRow, { on }: { on: boolean }) =>
-    run(`on:${row.id}`, () => set.mutateAsync({ device: row.id, on })).then(() => {});
+  /** A machine's own setting (on, cpu_limit_pct) on its node; null puts it back to its default. */
+  const setNode = (row: DeviceRow, key: string, value: unknown) =>
+    run(`${key}:${row.id}`, () => {
+      const node = row.node?.id ?? (row.master ? '' : null);
+      if (node === null) return Promise.reject(new Error(`${row.name} has not joined as a machine yet`));
+      return setSettings.setAsync(key, value, { device: node });
+    }).then(() => {});
+  const setOn = (row: DeviceRow, { on }: { on: boolean }) => setNode(row, 'on', on);
   return {
     loading: list.isPending || nodes.isPending || status.isPending,
     error: list.isError,
@@ -216,8 +221,7 @@ export function useDevices() {
     pushPlatforms: list.data?.push_platforms ?? [],
     setOn,
     /** The share of the machine's CPU new sessions may push it to; null for no limit. */
-    setCpuLimit: (row: DeviceRow, pct: CpuLimit) =>
-      run(`cpu:${row.id}`, () => set.mutateAsync({ device: row.id, cpu_limit_pct: pct })).then(() => {}),
+    setCpuLimit: (row: DeviceRow, pct: CpuLimit) => setNode(row, 'cpu_limit_pct', pct),
     /** How many machines are On: switching off the last one asks as All devices does. */
     onCount: rows.filter((r) => r.on).length,
     revoke: (id: string) => run(`revoke:${id}`, () => revoke.mutateAsync({ device: id })).then(() => {}),

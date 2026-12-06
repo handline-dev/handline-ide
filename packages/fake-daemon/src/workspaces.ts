@@ -83,20 +83,18 @@ function iconWords(icon: string | undefined): string {
 const TINTS = 6;
 type Look = { icon?: string; tint?: number };
 
-/** workspace.set's icon and tint, checked as the daemon does: absent or null is no change. */
-function lookOf(p: Record<string, unknown>): Look {
-  const look: Look = {};
-  if (p.icon != null) {
-    if (typeof p.icon !== 'string' || (p.icon !== '' && !ICON.test(p.icon) && !(p.icon.length <= IMAGE_MAX && IMAGE.test(p.icon))))
-      throw invalidParams('icon is a name of lowercase letters, digits and -, up to 32, a png, jpeg or webp data URL, or ""', 'icon');
-    look.icon = p.icon;
+/** setting.set's icon or tint, checked as the daemon does: null (a reset) draws it from its letter and key again. */
+function lookOf(key: 'icon' | 'tint', v: unknown): Look {
+  if (key === 'icon') {
+    if (v === null) return { icon: '' };
+    if (typeof v !== 'string' || (v !== '' && !ICON.test(v) && !(v.length <= IMAGE_MAX && IMAGE.test(v))))
+      throw invalidParams('icon is a name of lowercase letters, digits and -, up to 32, a png, jpeg or webp data URL, or ""', 'value');
+    return { icon: v };
   }
-  if (p.tint != null) {
-    const t = p.tint as number;
-    if (!Number.isInteger(t) || t < -1 || t >= TINTS) throw invalidParams(`tint is a whole number from -1 to ${TINTS - 1}`, 'tint');
-    look.tint = t;
-  }
-  return look;
+  if (v === null) return { tint: -1 };
+  if (!Number.isInteger(v) || (v as number) < 0 || (v as number) >= TINTS)
+    throw invalidParams(`tint is a whole number from 0 to ${TINTS - 1}`, 'value');
+  return { tint: v as number };
 }
 
 export class FakeWorkspaces {
@@ -294,21 +292,36 @@ export class FakeWorkspaces {
     return ok(`Creating workspace ${name}.`, { operation: id });
   }
 
-  /** workspace.set: a new name (its agents' sessions run on), a folder added or one taken away, or its session_mode. Every part is
-   * checked before any is made. */
+  /** setting.set of a workspace's icon, tint or session_mode (null: a reset), by its name; null for another key. */
+  setting(p: Record<string, unknown>, ok: Ok): { value: unknown } | null {
+    const key = p.key;
+    if (p.workspace == null || (key !== 'icon' && key !== 'tint' && key !== 'session_mode')) return null;
+    if (!this.list().some((w) => w.name === p.workspace)) throw notFound(`no such workspace: ${String(p.workspace)}`, 'workspace');
+    const { seg, ws } = this.find(p.workspace);
+    const v = p.reset === true ? null : p.value;
+    const said: string[] = [];
+    let changed: boolean;
+    if (key === 'session_mode') {
+      const mode = (v ?? 'chat') as Workspace['session_mode'];
+      if (mode !== 'terminal' && mode !== 'chat') throw invalidParams('session_mode is one of terminal, chat', 'value');
+      changed = mode !== this.modeOf(seg);
+      if (changed) this.modes.set(seg, mode);
+      said.push(`Its sessions run in ${mode} mode unless an agent says.`);
+    } else changed = this.draw(seg, lookOf(key, v), said);
+    if (changed) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    return { value: ok(changed ? said.join(' ') : `${ws.name}'s ${key} is so already.`) };
+  }
+
+  /** workspace.set: a new name (its agents' sessions run on), or a folder added or one taken away. Every part is checked before any
+   * is made. */
   private set(p: Record<string, unknown>, ok: Ok) {
     const { seg, ws } = this.find(p.workspace);
-    for (const k of ['add_folder', 'remove_folder', 'session_mode'] as const)
+    for (const k of ['add_folder', 'remove_folder'] as const)
       if (p[k] !== undefined && (typeof p[k] !== 'string' || !p[k])) throw invalidParams(`${k} is a non-empty string`, k);
     const add = p.add_folder as string | undefined;
     const gone = p.remove_folder as string | undefined;
-    const mode = p.session_mode as Workspace['session_mode'] | undefined;
-    const look = lookOf(p);
-    const parts = [p.name, add || undefined, gone || undefined, mode, look.icon, look.tint];
-    if (parts.every((v) => v === undefined))
-      throw invalidParams('name, add_folder, remove_folder, session_mode, icon or tint says what changes', 'name');
-    if (mode !== undefined && mode !== 'terminal' && mode !== 'chat')
-      throw invalidParams('session_mode is one of terminal, chat', 'session_mode');
+    if ([p.name, add || undefined, gone || undefined].every((v) => v === undefined))
+      throw invalidParams('name, add_folder or remove_folder says what changes', 'name');
     const name = p.name === undefined ? ws.name : this.checkName(p.name, ws.name);
     const paths = ws.folders.map((f) => f.path);
     const adding = add !== undefined && !paths.includes(add);
@@ -337,26 +350,15 @@ export class FakeWorkspaces {
       next = next.filter((f) => f !== gone);
       said.push(`Took ${gone} away.`);
     }
-    const moding = mode !== undefined && mode !== this.modeOf(seg);
-    if (moding) {
-      this.modes.set(seg, mode);
-      said.push(`Its sessions run in ${mode} mode unless an agent says.`);
-    }
     if (next !== paths) {
       this.folders.set(seg, next[0] ?? '');
       this.added.set(seg, next.slice(1));
     }
-    const drawn = this.draw(seg, look, said);
-    if (name !== ws.name || next !== paths || moding || drawn) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
-    const already = add
-      ? `${add} is a folder of ${ws.name} already.`
-      : mode
-        ? `${ws.name} runs in ${mode} mode already.`
-        : `${ws.name} is drawn so already.`;
-    return ok(said.join(' ') || already);
+    if (name !== ws.name || next !== paths) this.host.emit('workspaces', 'workspaces.changed', { data: {} });
+    return ok(said.join(' ') || `${add} is a folder of ${ws.name} already.`);
   }
 
-  /** workspace.set's icon and tint for segment seg, each said when it changes: "" and -1 draw it from its letter and key again. */
+  /** A workspace's icon and tint for segment seg, each said when it changes: "" and -1 draw it from its letter and key again. */
   private draw(seg: string, { icon, tint }: Look, said: string[]): boolean {
     const newIcon = icon !== undefined && icon !== (this.icons.get(seg) ?? '');
     if (newIcon) {

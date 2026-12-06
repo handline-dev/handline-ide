@@ -47,6 +47,9 @@ type Env struct {
 	// SetAppChannel has a device's Mac app use an update channel ("" its build's own) and returns once it does, or early once stop is
 	// closed; nil refuses it.
 	SetAppChannel func(node, pick string, stop <-chan struct{}) error
+	// SetNode switches a machine (its node id) On or Off and sets its CPU limit (0: none), each nil to keep it, for person, whose machine
+	// it must be; actor is who asked, for the event. nil refuses it.
+	SetNode func(node, person string, on *bool, cpuLimit *int64, actor map[string]any) error
 	// Gone is told an agent key once its retire is committed, to let go of what it held outside the database; nil tells nobody.
 	Gone func(agent string)
 	// Held is the session calls a held change is carried by (the tick's), false before they exist: a call waiting on a held change

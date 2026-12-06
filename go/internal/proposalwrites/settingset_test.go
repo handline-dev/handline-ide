@@ -1,7 +1,9 @@
 package proposalwrites
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
@@ -44,9 +46,9 @@ func accepted(t *testing.T, res map[string]any) {
 func TestAnAgentChangesAValueDirectlyRecordedWithItsNameAndResetUndoesIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	accepted(t, r.settingSet("alice", `"key":"push_sound","value":false`, "s1"))
-	it := r.item("push_sound", settingsreg.Cluster, "")
-	if it.Value != false || !it.Differs || it.ChangedBy != r.who("alice") || it.ChangedAt == 0 {
+	accepted(t, r.settingSet("alice", `"key":"blocker_alarm","value":true`, "s1"))
+	it := r.item("blocker_alarm", settingsreg.Cluster, "")
+	if it.Value != true || !it.Differs || it.ChangedBy != r.who("alice") || it.ChangedAt == 0 {
 		t.Fatalf("cluster: %+v", it)
 	}
 	accepted(t, r.settingSet("alice", `"key":"compact_at_task_end","agent":"bob","value":true`, "s2"))
@@ -173,7 +175,7 @@ func TestOnlyAChangeThatWidensAnAgentsPowerTakesTheFoundersOK(t *testing.T) {
 		`"key":"sandbox_allow","agent":"bob","value":"2026-01-02 host pypi.org"`, `"key":"review_required","value":false`,
 		`"key":"review_required","reset":true`, `"key":"mode","agent":"bob","value":"acceptEdits"`, `"key":"mode_max","value":"auto"`,
 		`"key":"mode_max","reset":true`, `"key":"tools_deny","value":[]`, `"key":"browser","agent":"bob","value":"chrome"`,
-		`"key":"chat_refs_need_grant","value":false`, `"key":"review_flow","value":false`}
+		`"key":"chat_refs_need_grant","value":false`, `"key":"review_flow","value":false`, `"key":"push_sound","value":false`}
 	accepted(t, r.settingSet("", `"key":"review_flow","value":true`, "f0"))
 	for i, p := range widen {
 		if d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
@@ -308,5 +310,63 @@ func TestAnAgentSetsItsLookInRangeAndResetClearsIt(t *testing.T) {
 	accepted(t, r.settingSet("bob", `"key":"look","agent":"bob","reset":true`, "l3"))
 	if it := r.item("look", settingsreg.Agent, "bob"); it.Value != nil || it.Differs {
 		t.Fatalf("reset: %+v", it)
+	}
+}
+
+// A machine's on and cpu_limit_pct are settings: an agent switches it Off and lowers its limit for the owner, turning it On or raising
+// the limit takes the founder's OK, and a member sets nothing else.
+func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	if _, err := r.db.Exec("INSERT INTO nodes(id, person, name, joined_at, working, cpu_limit_pct) VALUES('n2', NULL, 'mini', 1, 1, 50)"); err != nil {
+		t.Fatal(err)
+	}
+	type call struct {
+		person string
+		on     *bool
+		pct    *int64
+	}
+	var got []call
+	r.e.SetNode = func(node, person string, on *bool, pct *int64, _ map[string]any) error {
+		got = append(got, call{person, on, pct})
+		var cpu any
+		if pct != nil && *pct > 0 {
+			cpu = *pct
+		}
+		if on != nil {
+			_, err := r.db.Exec("UPDATE nodes SET working = ? WHERE id = ?", *on, node)
+			return err
+		}
+		_, err := r.db.Exec("UPDATE nodes SET cpu_limit_pct = ? WHERE id = ?", cpu, node)
+		return err
+	}
+	accepted(t, r.settingSet("alice", `"key":"on","device":"n2","value":false`, "o1"))
+	accepted(t, r.settingSet("alice", `"key":"cpu_limit_pct","device":"n2","value":25`, "o2"))
+	if len(got) != 2 || got[0].person != actor.OwnerKey || *got[0].on || *got[1].pct != 25 {
+		t.Fatalf("written: %+v", got)
+	}
+	if m := r.settingSet("alice", `"key":"on","device":"n2","value":false`, "o3"); !strings.Contains(fmt.Sprint(m["result"]), "so already") || len(got) != 2 {
+		t.Fatalf("Off again is no change: %v %+v", m, got)
+	}
+	if it := r.item("on", settingsreg.Device, "n2"); it.Value != false || !it.Differs || it.ChangedBy != r.who("alice") {
+		t.Fatalf("on: %+v", it)
+	}
+	for i, p := range []string{`"key":"on","device":"n2","value":true`, `"key":"on","device":"n2","reset":true`,
+		`"key":"cpu_limit_pct","device":"n2","value":75`, `"key":"cpu_limit_pct","device":"n2","reset":true`} {
+		if d := errOf(t, r.settingSet("alice", p, fmt.Sprintf("w%d", i))); d["gate"] != "founder" {
+			t.Errorf("%s: %v", p, d)
+		}
+	}
+	if d := errOf(t, r.settingSet("alice", `"key":"cpu_limit_pct","device":"n2","value":40`, "b1")); d["code"] != "bad_request" {
+		t.Errorf("a limit it does not take: %v", d)
+	}
+	accepted(t, r.settingSet("", `"key":"cpu_limit_pct","device":"n2","reset":true`, "f1"))
+	if it := r.item("cpu_limit_pct", settingsreg.Device, "n2"); it.Value != nil || it.Differs || len(got) != 3 || *got[2].pct != 0 {
+		t.Fatalf("no limit: %+v %+v", it, got)
+	}
+	member := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Person: "p2"}}
+	_, err := r.e.settingSetMethod(member, map[string]any{"key": "icon", "workspace": "alice", "value": "rocket"})
+	if re := (*rpc.Error)(nil); !errors.As(err, &re) || re.Data["gate"] != "role" {
+		t.Fatalf("a member set a workspace's icon: %v", err)
 	}
 }
