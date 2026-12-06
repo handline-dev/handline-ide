@@ -259,6 +259,9 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	if me := c.Caller.Actor(); c.Caller.Role != "owner" && me != prop.str("requested_by") {
 		return nil, rpc.Refused(fmt.Sprintf("proposal %s is %s's to withdraw, not yours", prop.id(), prop.str("requested_by")), "role", "")
 	}
+	// heldMu first, as a carry takes it: a held change is withdrawn whole or applied whole, never both.
+	heldMu.Lock()
+	defer heldMu.Unlock()
 	ctx := context.Background()
 	conn, err := e.DB.Conn(ctx)
 	if err != nil {
@@ -275,9 +278,13 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	} else if again != nil {
 		prop = again
 	}
-	if st := prop.str("state"); st != "proposed" && st != "approved" {
+	st := prop.str("state")
+	if st != "proposed" && st != "approved" && st != applying {
 		finish("ROLLBACK")
 		return nil, e.refusal("proposal_settled", fmt.Sprintf("proposal %s is already %s - nothing to withdraw", prop.id(), st), prop)
+	}
+	for _, k := range []string{"waiting_on", "waiting_since", "apply_now", "apply_now_esc"} {
+		prop.pop(k)
 	}
 	prop.set("state", "withdrawn")
 	prop.set("decided", time.Now().Unix())
@@ -286,6 +293,10 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return nil, err
 	}
 	finish("COMMIT")
+	if st == applying {
+		const applied = false
+		e.settled(prop.id(), applied, fmt.Sprintf("proposal %s was withdrawn, so nothing was changed", prop.id()))
+	}
 	return c.Effect(func(*sql.Tx) (map[string]any, error) {
 		return map[string]any{"accepted": true, "said": fmt.Sprintf("proposal %s withdrawn", prop.id())}, nil
 	})

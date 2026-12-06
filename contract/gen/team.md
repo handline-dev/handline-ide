@@ -29,7 +29,7 @@ Propose a roster change; the founder decides (hl propose add, retire, rename, te
 
 ### `proposal.withdraw`
 
-Take back an undecided proposal: its author's own, or any for the founder; another agent is refused (gate role).
+Take back an undecided proposal, or one still applying (held for a running turn: the call waiting on it is refused and nothing is changed): its author's own, or any for the founder; another agent is refused (gate role).
 
 ### `people.list`
 

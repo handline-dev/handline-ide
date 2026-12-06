@@ -633,7 +633,7 @@
   },
   {
    "name": "proposal.withdraw",
-   "summary": "Take back an undecided proposal: its author's own, or any for the founder; another agent is refused (gate role).",
+   "summary": "Take back an undecided proposal, or one still applying (held for a running turn: the call waiting on it is refused and nothing is changed): its author's own, or any for the founder; another agent is refused (gate role).",
    "paramStructure": "by-name",
    "params": [
     {
