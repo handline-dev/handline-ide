@@ -1,5 +1,5 @@
 import { pct } from '#src/format/count.ts';
-// One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents, load and cap.
+// One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useNameOf, useServes } from '@handline/app-data';
 import { bytesText } from '@handline/app-core';
 import { BatteryMedium, Bot, Cpu, Ellipsis, MemoryStick, Plug, TriangleAlert } from 'lucide-react';
@@ -8,9 +8,8 @@ import { MachineSections } from '#src/settings/MachineSections.tsx';
 import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
-import { Block, Setting } from '#src/settings/Meter.tsx';
+import { Block } from '#src/settings/Meter.tsx';
 import { Bar, toneOf } from '#src/ui/Meter.tsx';
-import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { canUpdate, type DeviceRow, type useDevices } from '#src/settings/data/devices.ts';
 import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -47,13 +46,12 @@ function AgentsHere({ row }: { row: DeviceRow }) {
 
 type Devices = ReturnType<typeof useDevices>;
 
-/** A lent machine's load from its newest heartbeat, and its own cap on the agents' memory (empty: the master's cap holds). */
-function Resources({ row, q }: { row: DeviceRow; q: Devices }) {
+/** A lent machine's load from its newest heartbeat. */
+function Resources({ row }: { row: DeviceRow }) {
   const load = row.node?.load;
-  const cpu = load ? pct(load.load1, load.cores) : 0;
+  const cpu = load?.cpu_pct ?? 0;
   const used = load ? load.ram_total - load.ram_free : 0;
   const mem = load ? pct(used, load.ram_total) : 0;
-  const own = row.node?.memory_max_gb ?? 0;
   return (
     <Block title="Resources">
       {load ? (
@@ -84,19 +82,6 @@ function Resources({ row, q }: { row: DeviceRow; q: Devices }) {
       ) : (
         <p className="text-sm text-muted">Not heard from yet.</p>
       )}
-      <Setting title="Agents may use up to">
-        <span className="flex items-center gap-2 text-sm">
-          <NumberStepper
-            value={own}
-            max={4096}
-            label="Agents may use up to"
-            zeroWord={q.memoryMax ? `${q.memoryMax} (master's)` : 'No limit'}
-            disabled={!row.mine || q.pending !== null}
-            onCommit={(n) => q.setMemoryMax(row, n)}
-          />
-          GB
-        </span>
-      </Setting>
     </Block>
   );
 }
@@ -175,7 +160,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
           {!row.master && row.runner && (
             <>
               <AgentsHere row={row} />
-              <Resources row={row} q={q} />
+              <Resources row={row} />
             </>
           )}
         </div>

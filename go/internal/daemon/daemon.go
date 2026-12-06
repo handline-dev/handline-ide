@@ -75,7 +75,6 @@ import (
 	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/sysres"
-	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/landok"
@@ -345,7 +344,8 @@ func Start(cfg Config) (*Daemon, error) {
 	placer := &placement.Placer{DB: db, Home: cfg.Home, Reg: d.nodes, Holds: d.projects.Holds, Log: cfg.Log,
 		Here: d.room, Limits: func() placement.Limits {
 			c := usage.LoadConfig(cfg.Home)
-			return placement.Limits{Sessions: loadgate.LimitsOf(c).Agents, AgentsRSS: worktreepool.GB(c, worktreepool.AgentsMemoryMaxKey)}
+			l := loadgate.LimitsOf(c)
+			return placement.Limits{Sessions: l.Agents, RAMFreePct: l.RAMFreePct}
 		}, Manual: func() bool { return usage.LoadConfig(cfg.Home)[placement.Key] == placement.Manual }}
 	placer.Linked = d.nodes.IsLinked
 	d.nodes.Placer, d.nodes.Check = placer, placer.Check
@@ -938,7 +938,8 @@ func (d *Daemon) readsEnv() reads.Env {
 		renv.NodeHeard = func(node string) (map[string]any, bool, string, bool) {
 			b, _, ok := d.nodes.Heard(node)
 			l := b.Load
-			return map[string]any{"cores": l.Cores, "load1": l.Load1, "ram_total": l.RAMTotal, "ram_free": l.RAMFree, "agents_rss": l.AgentsRSS},
+			return map[string]any{"cores": l.Cores, "cpu_pct": int(l.CPU + 0.5), "ram_total": l.RAMTotal, "ram_free": l.RAMFree,
+					"agents_rss": l.AgentsRSS},
 				b.Battery, b.Version, ok
 		}
 		renv.NodeNewest = d.newestVersion
@@ -1300,7 +1301,8 @@ func boardID(db *sql.DB) (string, error) {
 	return id, db.QueryRow("SELECT value FROM meta WHERE name = 'board_id'").Scan(&id)
 }
 
-// room is this machine's room for a session (placement.Placer.Here): its agents' sessions here, their memory and its free memory.
+// room is this machine's load for placement (placement.Placer.Here): its agents' sessions here, the CPU every process and they use, their
+// memory and its free and total memory.
 func (d *Daemon) room() (placement.Room, error) {
 	var r placement.Room
 	if err := d.db.QueryRow("SELECT COUNT(*) FROM agent_state WHERE terminal IS NOT NULL AND terminal != '' AND instr(terminal, ':') = 0").
@@ -1313,8 +1315,9 @@ func (d *Daemon) room() (placement.Room, error) {
 			r.AgentsRSS += n
 		}
 		if m := d.load.LatestMachine(); m != nil {
-			r.RAMFree = m.RAMFree
+			r.RAMFree, r.RAMTotal, r.Cores = m.RAMFree, m.RAMTotal, m.Cores
 		}
+		r.CPU, r.AgentsCPU, _ = d.load.Busy()
 	}
 	return r, nil
 }

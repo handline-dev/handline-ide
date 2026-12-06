@@ -216,11 +216,6 @@ export function useDevices() {
     /** How many machines are On: switching off the last one asks as All devices does. */
     onCount: rows.filter((r) => r.on).length,
     revoke: (id: string) => run(`revoke:${id}`, () => revoke.mutateAsync({ device: id })).then(() => {}),
-    /** The master's cap on its agents' memory, in GB, 0 off; a lent machine without its own cap is held to it too. */
-    memoryMax: values?.agents_memory_max_gb ?? 0,
-    /** A lent machine's own cap; 0 puts it back on the master's. */
-    setMemoryMax: (row: DeviceRow, gb: number) =>
-      run(`memory:${row.id}`, () => set.mutateAsync({ device: row.id, memory_max_gb: gb || null })).then(() => {}),
     /** On, a lent Mac that goes on battery is set to Off, and back to Run when plugged in. */
     battery: values?.node_battery_switch ?? false,
     setBattery: (on: boolean) => run('battery', () => setSettings.setAsync('node_battery_switch', on)).then(() => {}),

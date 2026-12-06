@@ -68,7 +68,7 @@ test('the placement setting and an agent.set send nodes.changed, as node.status 
   client.close();
 });
 
-test('placement: a heavy agent a lent Mac lacks something for stays here with why; a pin is read on manual and kept on auto', async () => {
+test('placement: an agent a lent Mac lacks something for stays here with why; a pin is read on manual and kept on auto', async () => {
   const { daemon, client } = setup();
   applySeeds(daemon, 'devices');
   await client.start();
@@ -82,7 +82,7 @@ test('placement: a heavy agent a lent Mac lacks something for stays here with wh
   assert.equal((await row('handline.term-build')).device, studio);
   const auditor = await row('handline.auditor');
   assert.equal(auditor.device, here);
-  assert.match(auditor.why, /no lent device can take it, so it stays here/);
+  assert.match(auditor.why, /no other device has room, so it stays here/);
   await client.call('agent.set', { agent: 'handline.term-build', values: { device: server }, request_id: 'pl-1' });
   await client.call('agent.set', { agent: 'handline.auditor', values: { device: studio }, request_id: 'pl-2' });
   assert.equal((await row('handline.term-build')).device, studio);

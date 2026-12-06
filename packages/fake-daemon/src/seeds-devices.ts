@@ -17,7 +17,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       on: true,
       agents: ['handline.term-build'],
       lent: {
-        load: { cores: 12, load1: 4.6, ram_total: 64 * GB, ram_free: 29 * GB, agents_rss: 9 * GB },
+        load: { cores: 12, cpu_pct: 38, ram_total: 64 * GB, ram_free: 29 * GB, agents_rss: 9 * GB },
         battery: false,
         lacks: [{ agent: 'handline.auditor', why: 'its project is not there' }],
         app: { version: '0.44.0', ready: '' },
@@ -28,7 +28,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       name: 'build-server',
       kind: 'server',
       on: false,
-      lent: { load: { cores: 32, load1: 1.2, ram_total: 128 * GB, ram_free: 100 * GB, agents_rss: 0 } },
+      lent: { load: { cores: 32, cpu_pct: 4, ram_total: 128 * GB, ram_free: 100 * GB, agents_rss: 0 } },
     });
     d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4' } });
     d.admin.lend({

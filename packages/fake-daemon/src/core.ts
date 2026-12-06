@@ -143,7 +143,7 @@ export function coreCall({
         on: d.admin.masterOn,
         blockers: [],
         device: null,
-        memory_max_gb: null,
+        cpu_limit_pct: d.admin.cpuLimitOf('d-master'),
         load: null,
         battery: null,
         version: MASTER_VERSION,
@@ -208,9 +208,9 @@ function placementAgents({ d, nodes, ownId, manual }: { d: CoreHost; nodes: Reco
   const nameOf = (id: string) => String(nodes.find((n) => n.id === id)?.name ?? id);
   const lackOn = (node: Record<string, unknown>, key: string) =>
     ((node.lacks ?? []) as { agent: string; why: string }[]).find((l) => l.agent === key)?.why;
-  const HEAVY = 'heavy: checks 3 h this week';
-  // As the daemon places them: a pin on manual when its device can take the agent; a heavy agent on the lent machine it was seeded
-  // on; one the seed has a lent machine unable to take (other than for its build) stays here.
+  const BUSY = 'Mac mini CPU at 92%';
+  // As the daemon places them: a pin on manual when its device can take the agent; an agent on the lent machine it was seeded on, as
+  // the master is over its limit; one the seed has a lent machine unable to take (other than for its build) stays here.
   return [...d.sessions.values()].map((s) => {
     const { key } = view(s, d.tasks);
     const pin = s.settings.device ?? '';
@@ -225,17 +225,14 @@ function placementAgents({ d, nodes, ownId, manual }: { d: CoreHost; nodes: Reco
         : pinned
           ? [pin, `pinned to ${nameOf(pin)}`]
           : placed
-            ? [placed, HEAVY]
+            ? [placed, BUSY]
             : kept
-              ? [ownId, `${HEAVY}; no lent device can take it, so it stays here`]
+              ? [ownId, `${BUSY}; no other device has room, so it stays here`]
               : [ownId, ''];
     return {
       agent: key,
       device,
       why,
-      heavy: !!(placed || kept),
-      heavy_s: placed || kept ? 3 * 3600 : 0,
-      memory_peak: 2 ** 30,
       ...(pin ? { pin } : {}),
     };
   });

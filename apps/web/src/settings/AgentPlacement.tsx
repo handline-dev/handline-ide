@@ -2,7 +2,7 @@
 // automatic placement (agent_placement). Manual adds a device menu per agent; a pin is agent.set device, and Auto in the menu clears it.
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { useNameOf, useRead } from '@handline/app-data';
-import { ChevronDown, PinOff, Weight } from 'lucide-react';
+import { ChevronDown, PinOff } from 'lucide-react';
 import { KIND_ICON } from '#src/settings/DeviceControls.tsx';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
@@ -56,21 +56,13 @@ export function AgentPlacement({ rows }: { rows: DeviceRow[] }) {
               </span>
               <span className="flex min-w-0 flex-1 items-center gap-2">
                 {device(a.device)}
-                {/* The pin's and Heavy's room is kept when they are not shown. */}
+                {/* The pin's room is kept when it is not shown. */}
                 <span
                   className="w-3 shrink-0"
                   title={missed ? `Pinned to ${names.get(missed) ?? missed}${missedWhy ? `: ${missedWhy}` : ''}` : undefined}
                 >
                   {missed && <PinOff size={12} aria-label="Pin not taken" className="text-muted" />}
                 </span>
-              </span>
-              <span className="flex w-16 shrink-0 items-center gap-1 text-xs text-muted">
-                {a.heavy && (
-                  <>
-                    <Weight size={12} />
-                    Heavy
-                  </>
-                )}
               </span>
               {manual && (
                 <Menu

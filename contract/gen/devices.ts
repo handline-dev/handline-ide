@@ -94,13 +94,13 @@ export type Node = {
   }[];
   /** The paired device (devices.list id) a lent machine joined as; null on the master's own row. */
   device?: string | null;
-  /** This lent machine's own cap on its agents' memory, in GB (device.set): at it, no new session starts there. null where agents_memory_max_gb applies, as it always does on the master's own row. */
-  memory_max_gb?: number | null;
+  /** The machine's CPU limit, in percent of the whole machine (device.set): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit. */
+  cpu_limit_pct?: (25 | 50 | 75) | null;
   /** A lent machine's newest heartbeat's measures, 0 for one it could not read; null on the master's own row (DaemonStatus has its own) and before its first heartbeat since the master started. */
   load?: {
     cores: number;
-    /** The 1-minute load average. */
-    load1: number;
+    /** The CPU every process uses, in percent of the whole machine: the figure its CPU limit is checked against. */
+    cpu_pct: number;
     /** Bytes. */
     ram_total: number;
     /** Bytes. */
@@ -176,7 +176,7 @@ export interface DevicesMethods {
   device: string;
   /** true switches the machine On, false Off. */
   on?: boolean;
-  memory_max_gb?: number | null;
+  cpu_limit_pct?: (25 | 50 | 75) | null;
   request_id: RequestId;
 }; result: Accepted };
   "device.update": { params: {
@@ -239,14 +239,8 @@ export interface DevicesMethods {
         agent: string;
         /** The node id its next session starts on: the master's own while it stays. */
         device: string;
-        /** Why it is placed so, in words a person reads ("heavy: check.sh 18 h this week", "heavy: ...; Studio: codex not installed, so it stays here", "pinned to Studio"); "" for a light agent on the master's machine. */
+        /** Why it is placed so, in words a person reads ("Mac mini CPU at 92%", "Mac mini CPU at 92%; Studio: codex not installed, so it stays here", "pinned to Studio"); "" when it starts on its last session's machine or the master's, which has room. */
         why: string;
-        /** Heavy by its last 7 days (over 2 h of heavy commands or a 6 GB peak): placed on the lent device with the most room. */
-        heavy: boolean;
-        /** Seconds its heavy commands ran in its last 7 days. */
-        heavy_s: number;
-        /** The most bytes its processes held in one minute in its last 7 days. */
-        memory_peak: number;
         /** The device it is pinned to (its device setting), kept on auto too; absent for none. */
         pin?: string;
       }[];
@@ -285,7 +279,7 @@ export interface DevicesMethods {
   platform?: string;
   /** The machine's boot: another one means it restarted. */
   boot?: string;
-  /** cores, load1, ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them. */
+  /** cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them. */
   load?: { [key: string]: unknown };
   /** Each session it holds: agent, handle, and the branch of its worktree with the commit last pushed (branch, pushed). */
   sessions?: { [key: string]: unknown }[];

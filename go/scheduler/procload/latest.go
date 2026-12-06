@@ -26,6 +26,28 @@ func (t *Tracker) LatestMachine() *sysres.Machine {
 	return &m
 }
 
+// Busy is the CPU every process used at the latest sample (the load list's This Mac total) and the agents' part of it, in percent of the
+// whole machine; ok false before the second, as the first has no interval to measure CPU over.
+func (t *Tracker) Busy() (all, agents float64, ok bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.ring) < 2 {
+		return 0, 0, false
+	}
+	s := t.ring[len(t.ring)-1]
+	if s.Machine.Cores <= 0 {
+		return 0, 0, false
+	}
+	for name, u := range s.Agents {
+		all += u.CPU
+		if name != "" {
+			agents += u.CPU
+		}
+	}
+	cores := float64(s.Machine.Cores)
+	return all / cores, agents / cores, true
+}
+
 // AgentsMemory is when the latest sample was taken and each agent's resident bytes in it; 0 and nil before the first.
 func (t *Tracker) AgentsMemory() (at int64, rss map[string]int64) {
 	t.mu.Lock()

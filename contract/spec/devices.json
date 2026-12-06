@@ -361,18 +361,21 @@
       ],
       "description": "The paired device (devices.list id) a lent machine joined as; null on the master's own row."
      },
-     "memory_max_gb": {
+     "cpu_limit_pct": {
       "oneOf": [
        {
         "type": "integer",
-        "minimum": 1,
-        "maximum": 1048576
+        "enum": [
+         25,
+         50,
+         75
+        ]
        },
        {
         "type": "null"
        }
       ],
-      "description": "This lent machine's own cap on its agents' memory, in GB (device.set): at it, no new session starts there. null where agents_memory_max_gb applies, as it always does on the master's own row."
+      "description": "The machine's CPU limit, in percent of the whole machine (device.set): at it no new session starts there; on the master's own row new sessions start to go to other machines with room. null for no limit."
      },
      "load": {
       "oneOf": [
@@ -382,9 +385,9 @@
          "cores": {
           "type": "integer"
          },
-         "load1": {
-          "type": "number",
-          "description": "The 1-minute load average."
+         "cpu_pct": {
+          "type": "integer",
+          "description": "The CPU every process uses, in percent of the whole machine: the figure its CPU limit is checked against."
          },
          "ram_total": {
           "type": "integer",
@@ -401,7 +404,7 @@
         },
         "required": [
          "cores",
-         "load1",
+         "cpu_pct",
          "ram_total",
          "ram_free",
          "agents_rss"
@@ -835,15 +838,18 @@
      }
     },
     {
-     "name": "memory_max_gb",
+     "name": "cpu_limit_pct",
      "required": false,
-     "description": "The machine's own cap on its agents' memory, in GB, at least 1; null puts it back to agents_memory_max_gb.",
+     "description": "The machine's CPU limit, in percent of the whole machine: 25, 50 or 75; null takes it off.",
      "schema": {
       "oneOf": [
        {
         "type": "integer",
-        "minimum": 1,
-        "maximum": 1048576
+        "enum": [
+         25,
+         50,
+         75
+        ]
        },
        {
         "type": "null"
@@ -884,7 +890,7 @@
     "person",
     "kind"
    ],
-   "description": "Only the device's own person sets it; anyone else is refused, gate `person`. A device that is no mac or server that joined is refused, gate `kind`. on true lets the master start work there; false starts nothing new there, a turn in progress finishes and the agent's next turn starts on another machine that is On. The master's own machine is set the same way, by its person. Every machine may be Off: DaemonStatus.starts_held then says no_device_on. A device.changed event is sent on the devices topic, and the nodes feed changes. It takes on, memory_max_gb or both."
+   "description": "Only the device's own person sets it; anyone else is refused, gate `person`. A device that is no mac or server that joined is refused, gate `kind`. on true lets the master start work there; false starts nothing new there, a turn in progress finishes and the agent's next turn starts on another machine that is On. The master's own machine is set the same way, by its person. Every machine may be Off: DaemonStatus.starts_held then says no_device_on. A device.changed event is sent on the devices topic, and the nodes feed changes. It takes on, cpu_limit_pct or both."
   },
   {
    "name": "device.update",
@@ -1268,19 +1274,7 @@
            },
            "why": {
             "type": "string",
-            "description": "Why it is placed so, in words a person reads (\"heavy: check.sh 18 h this week\", \"heavy: ...; Studio: codex not installed, so it stays here\", \"pinned to Studio\"); \"\" for a light agent on the master's machine."
-           },
-           "heavy": {
-            "type": "boolean",
-            "description": "Heavy by its last 7 days (over 2 h of heavy commands or a 6 GB peak): placed on the lent device with the most room."
-           },
-           "heavy_s": {
-            "type": "integer",
-            "description": "Seconds its heavy commands ran in its last 7 days."
-           },
-           "memory_peak": {
-            "type": "integer",
-            "description": "The most bytes its processes held in one minute in its last 7 days."
+            "description": "Why it is placed so, in words a person reads (\"Mac mini CPU at 92%\", \"Mac mini CPU at 92%; Studio: codex not installed, so it stays here\", \"pinned to Studio\"); \"\" when it starts on its last session's machine or the master's, which has room."
            },
            "pin": {
             "type": "string",
@@ -1290,10 +1284,7 @@
           "required": [
            "agent",
            "device",
-           "why",
-           "heavy",
-           "heavy_s",
-           "memory_peak"
+           "why"
           ]
          }
         }
@@ -1533,7 +1524,7 @@
      "required": false,
      "schema": {
       "type": "object",
-      "description": "cores, load1, ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them."
+      "description": "cores, cpu_pct and agents_cpu_pct (what every process and its sessions' process trees use, in percent of the whole machine), ram_total, ram_free and agents_rss (what its sessions' process trees use), as the runner read them."
      }
     },
     {

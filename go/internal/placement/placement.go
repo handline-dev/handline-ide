@@ -1,6 +1,6 @@
-// Package placement picks the machine an agent's session starts on (docs/several-machines.md sections 2 and 7): on Auto a light agent stays
-// on the master's machine and a heavy one goes to the lent device with the most room that has all it needs; on Manual an agent pinned to
-// a device starts there.
+// Package placement picks the machine an agent's session starts on (docs/several-machines.md sections 6 and 7): on Auto the machine of its
+// last session while that has room, else the master's own while it has room, else the device with the most room; on Manual an agent pinned
+// to a device starts there.
 package placement
 
 import (
@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/kit/actor"
@@ -29,27 +30,21 @@ const (
 	Manual = "manual"
 )
 
-// What makes an agent heavy, from its last 7 days (agentload): this much heavy command time, or this peak memory (a simulator's).
-const (
-	HeavyTime   = 2 * time.Hour
-	HeavyMemory = int64(6) << 30
-)
+// Before a machine has an open session to average, a session picked for it counts as one core busy and this much memory.
+const newSessionRSS = int64(1) << 30
 
-// Heavy is whether l makes its agent heavy.
-func Heavy(l agentload.Load) bool {
-	return l.HeavyS >= int64(HeavyTime/time.Second) || l.MemoryPeak >= HeavyMemory
-}
-
-// Room is a machine's room for one more session: the sessions on it, its agents' memory and its free memory, in bytes.
+// Room is a machine's load now: the sessions on it, its cores; the CPU every process uses and its agents' part (percent of the whole machine, the
+// load list's figure); its agents' memory, and its free and total memory, in bytes.
 type Room struct {
-	Sessions           int
-	AgentsRSS, RAMFree int64
+	Sessions, Cores              int
+	CPU, AgentsCPU               float64
+	AgentsRSS, RAMFree, RAMTotal int64
 }
 
-// Limits are the caps a machine is full at; 0 turns one off.
+// Limits are what every machine is full at; 0 turns one off. A machine's CPU limit is its own (nodes.cpu_limit_pct).
 type Limits struct {
-	Sessions  int   // most sessions on one machine (host_active_cap)
-	AgentsRSS int64 // most memory its agents' sessions use (agents_memory_max_gb), in bytes
+	Sessions   int // most sessions on one machine (host_active_cap)
+	RAMFreePct int // least free memory, in percent of all (ram_free_min_pct)
 }
 
 // Holds is whether a runner holds a workspace's repo (projects.Syncer.Holds).
@@ -74,9 +69,9 @@ type Placer struct {
 	picked   map[string]picking // by agent, its pick until its terminal opens or fails
 }
 
-// picking is a pick waiting for its terminal: the machine it opens on, which becomes the agent's once it opens, a fallback here too.
+// picking is a pick waiting for its terminal: the machine it opens on, which becomes the agent's once it opens, and why it opens there.
 type picking struct {
-	node string
+	node, why string
 }
 
 // need is what an agent's session needs of a machine, and what placement goes by.
@@ -85,7 +80,6 @@ type need struct {
 	workspace string
 	cli       string // its vendor's CLI
 	pin       string // the device it is pinned to (agents.device), "" for none
-	heavy     bool
 	load      agentload.Load
 }
 
@@ -109,7 +103,7 @@ func (p *Placer) Where(agent string) (node, held string) {
 		return "", heldText("where it starts could not be read")
 	case err != nil:
 		p.log("placement: %s: %v - it starts here", agent, err)
-		node = p.Reg.Self
+		node, why = p.Reg.Self, "where it starts could not be read"
 	case nowhere:
 		p.log("placement: %s: %s - it starts nowhere", agent, why)
 		return "", heldText(why)
@@ -117,7 +111,7 @@ func (p *Placer) Where(agent string) (node, held string) {
 		p.log("placement: %s: %s (%s)", agent, why, p.name(node))
 	}
 	p.reserved[node]++
-	p.picked[agent] = picking{node}
+	p.picked[agent] = picking{node, why}
 	if node == p.Reg.Self {
 		return "", ""
 	}
@@ -179,16 +173,13 @@ func (p *Placer) Next(agent string) string {
 	return pl.Device
 }
 
-// Placement is one agent's row of node.status' placement: where its next session starts (a node id), why ("" for a light agent that
-// stays on the master's machine), its load, and its pin.
+// Placement is one agent's row of node.status' placement: where its next session starts (a node id), why ("" when it starts on the machine
+// of its last session or the master's own, which has room), and its pin.
 type Placement struct {
-	Agent      string `json:"agent"`
-	Device     string `json:"device"`
-	Why        string `json:"why"`
-	Heavy      bool   `json:"heavy"`
-	HeavyS     int64  `json:"heavy_s"`
-	MemoryPeak int64  `json:"memory_peak"`
-	Pin        string `json:"pin,omitempty"`
+	Agent  string `json:"agent"`
+	Device string `json:"device"`
+	Why    string `json:"why"`
+	Pin    string `json:"pin,omitempty"`
 }
 
 // Status is agent's Placement now, what Devices shows; it holds nothing.
@@ -198,7 +189,7 @@ func (p *Placer) Status(agent string) (Placement, error) {
 	if err != nil || key == "" {
 		return pl, err
 	}
-	pl.Heavy, pl.HeavyS, pl.MemoryPeak, pl.Pin = n.heavy, n.load.HeavyS, n.load.MemoryPeak, n.pin
+	pl.Pin = n.pin
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if got, had := p.picked[agent]; had { // as Where picks: without the agent's own pick before
@@ -220,8 +211,9 @@ func (p *Placer) agentNeed(agent string) (string, need, error) {
 }
 
 // Placed is told whether agent's terminal opened where Where picked (term.Machines.Placed): its slot is given back, and once it opened
-// that machine becomes the agent's, wherever it is: agent_state.node says where its session runs, so a heavy agent whose lent device
-// went away and which started here is on this machine, not shown on the one it left.
+// that machine becomes the agent's, wherever it is: agent_state.node says where its session runs, so an agent whose device went away and
+// which started here is on this machine, not shown on the one it left. A start on another machine than its last session's says so in its
+// chat, with why (a wake that left a runner has cleared that machine, and says it itself).
 func (p *Placer) Placed(agent string, ok bool) {
 	p.mu.Lock()
 	got, had := p.picked[agent]
@@ -231,9 +223,19 @@ func (p *Placer) Placed(agent string, ok bool) {
 		return
 	}
 	key, err := paths.AgentKeyIn(p.DB, agent)
+	var last sql.NullString
+	if err == nil && key != "" {
+		if err = p.DB.QueryRowContext(context.Background(), "SELECT node FROM agent_state WHERE agent = ?", key).Scan(&last); errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
+	}
 	if err == nil && key != "" {
 		_, err = p.DB.Exec(`INSERT INTO agent_state(agent, state, updated, node) VALUES(?, 'IDLE', strftime('%s', 'now'), ?)
 			ON CONFLICT(agent) DO UPDATE SET node = excluded.node`, key, got.node)
+	}
+	if err == nil && last.String != "" && last.String != got.node {
+		_, err = db.AddEvent(p.DB, key, db.MachineMovedKind, db.KV{K: "from", V: p.name(last.String)}, db.KV{K: "to", V: p.name(got.node)},
+			db.KV{K: "reason", V: got.why})
 	}
 	if err != nil {
 		p.log("placement: %s: its machine %s was not kept: %v", agent, got.node, err)
@@ -247,75 +249,92 @@ func (p *Placer) release(agent string) {
 	}
 }
 
-// pick is the machine for agent's next session and why it is placed so ("" when it stays here as a light agent does). held is that no
-// machine can take it: this one is Off and no other that is On can.
+// pick is the machine for agent's next session and why it is placed so ("" when it starts on its last session's machine or this one,
+// which has room). held is that no machine can take it: this one is Off and no other that is On can.
 func (p *Placer) pick(key string, n need) (node string, why string, held bool, err error) {
 	if key == "" {
 		return p.Reg.Self, "", false, nil // not on the roster: as before runners, here
 	}
-	var current sql.NullString
-	if err := p.DB.QueryRow("SELECT node FROM agent_state WHERE agent = ?", key).Scan(&current); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var last sql.NullString
+	if err := p.DB.QueryRowContext(context.Background(), "SELECT node FROM agent_state WHERE agent = ?", key).Scan(&last); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", "", false, err
 	}
 	l := p.Limits()
 	selfOff := p.Reg.Takes(p.Reg.Self) != ""
-	switch {
-	case n.pin != "" && p.Manual != nil && p.Manual():
-		if n.pin == p.Reg.Self && !selfOff {
-			return p.Reg.Self, "", false, nil
-		}
-		lacks := p.lacks(n.pin, n, l)
-		if lacks == "" {
-			return n.pin, "pinned to " + p.name(n.pin), false, nil
-		}
-		why = fmt.Sprintf("pinned to %s, which cannot take it now (%s)", p.name(n.pin), lacks)
-		if !selfOff {
-			return p.Reg.Self, why + ", so it starts here", false, nil
-		}
-	case selfOff:
-		why = "this machine is set to Off"
-	case !n.heavy:
+	var whys []string
+	if node, why, ok := p.first(n, last.String, l, selfOff); ok {
+		return node, why, false, nil
+	} else if why != "" {
+		whys = append(whys, why)
+	}
+	if selfOff {
+		whys = append(whys, "this machine is set to Off")
+	} else {
 		lacks := p.lacks(p.Reg.Self, n, l)
 		if lacks == "" {
-			return p.Reg.Self, "", false, nil
+			return p.Reg.Self, strings.Join(whys, "; "), false, nil
 		}
-		why = "this machine is " + lacks
-	default:
-		why = "heavy: " + heavyWhy(n.load)
-		if current.String != "" && current.String != p.Reg.Self {
-			lacks := p.lacks(current.String, n, l)
-			if lacks == "" {
-				return current.String, why, false, nil // a heavy agent stays on its device while it can
-			}
-			why += "; leaves " + p.name(current.String) + ": " + lacks
-		}
+		whys = append(whys, p.about(p.Reg.Self, lacks))
 	}
-	best, kept := p.best(n, l, n.heavy || selfOff)
-	if best == "" {
+	why = strings.Join(whys, "; ")
+	best, kept := p.best(n, l)
+	if best != "" {
+		return best, why, false, nil
+	}
+	if !selfOff { // no device has room: this machine, which waits or starts as today
 		if kept == "" {
-			kept = "no other device is On"
+			kept = "no other device has room"
 		}
-		if selfOff { // nowhere fits and this machine is Off: it waits
-			return p.Reg.Self, why + "; " + kept, true, nil
-		}
-		return p.Reg.Self, why + "; " + kept + ", so it stays here", false, nil // this machine, which waits or starts as today
+		return p.Reg.Self, why + "; " + kept + ", so it stays here", false, nil
 	}
-	return best, why, false, nil
+	if least := p.leastOver(n, l); least != "" {
+		return least, why + "; " + p.name(least) + " is the least over", false, nil
+	}
+	if kept == "" {
+		kept = "no other device is On"
+	}
+	return p.Reg.Self, why + "; " + kept, true, nil // nowhere fits and this machine is Off: it waits
 }
 
-// best is the device with the most room that can take a session needing n, another than this one only when others; one that has the
-// programs the agent's heavy commands ran comes first. kept is why another device could not, one that takes work first ("" when there is
-// none).
-func (p *Placer) best(n need, l Limits, others bool) (best, kept string) {
+// first is where the agent's pin on Manual, or else its last session's machine, starts it (ok), or why that machine does not ("" when none
+// is named or it is this one, which pick weighs next).
+func (p *Placer) first(n need, last string, l Limits, selfOff bool) (node, why string, ok bool) {
+	if n.pin == "" || p.Manual == nil || !p.Manual() {
+		if last == "" || last == p.Reg.Self {
+			return "", "", false
+		}
+		if lacks := p.lacks(last, n, l); lacks != "" {
+			return "", p.about(last, lacks), false
+		}
+		return last, "", true // a resume keeps its conversation there
+	}
+	if n.pin == p.Reg.Self && !selfOff {
+		return p.Reg.Self, "", true
+	}
+	lacks := p.lacks(n.pin, n, l)
+	if lacks == "" {
+		return n.pin, "pinned to " + p.name(n.pin), true
+	}
+	why = fmt.Sprintf("pinned to %s, which cannot take it now (%s)", p.name(n.pin), lacks)
+	if !selfOff {
+		return p.Reg.Self, why + ", so it starts here", true
+	}
+	return "", why, false
+}
+
+// best is the other device with the most room for a session needing n, "" for none: one that has the programs the agent's heavy commands
+// ran comes first, then the most CPU under its limit, then the most free memory. kept is why another device could not, one that takes
+// work first ("" when there is none).
+func (p *Placer) best(n need, l Limits) (best, kept string) {
 	want := usedPrograms(n.load)
-	room, used := int64(-1), -1
+	used, head, free := -1, -1.0, int64(-1)
 	keptTakes := false
 	for _, d := range p.machines() {
-		if d == p.Reg.Self && others {
+		if d == p.Reg.Self {
 			continue
 		}
 		if lacks := p.lacks(d, n, l); lacks != "" {
-			if takes := d != p.Reg.Self && p.Reg.Takes(d) == ""; d != p.Reg.Self && (kept == "" || takes && !keptTakes) {
+			if takes := p.Reg.Takes(d) == ""; kept == "" || takes && !keptTakes {
 				kept, keptTakes = p.name(d)+": "+lacks, takes
 			}
 			continue
@@ -331,23 +350,45 @@ func (p *Placer) best(n need, l Limits, others bool) (best, kept string) {
 				has++
 			}
 		}
-		if has > used || has == used && r.RAMFree > room {
-			best, used, room = d, has, r.RAMFree
+		h := float64(p.cpuLimit(d)) - r.CPU
+		if p.cpuLimit(d) == 0 {
+			h = 100 - r.CPU
+		}
+		if has > used || has == used && (h > head || h == head && r.RAMFree > free) {
+			best, used, head, free = d, has, h, r.RAMFree
 		}
 	}
 	return best, kept
 }
 
-// heavyWhy is a heavy agent's load in a few words: "checks 18 h this week", "peaks at 7 GB".
-func heavyWhy(l agentload.Load) string {
-	if l.HeavyS >= int64(HeavyTime/time.Second) {
-		what := "heavy commands"
-		if len(l.Shapes) > 0 {
-			what = l.Shapes[0].Name
-		}
-		return fmt.Sprintf("%s %d h this week", what, (l.HeavyS+1800)/3600)
+// about is why node lacks room said of it by name: "Mac mini CPU at 92%", "MacBook Air is set to Off", "MacBook Air: codex not installed".
+func (p *Placer) about(node, lacks string) string {
+	switch {
+	case strings.HasPrefix(lacks, "it "):
+		return p.name(node) + strings.TrimPrefix(lacks, "it")
+	case strings.HasPrefix(lacks, "CPU ") || strings.HasPrefix(lacks, "memory "):
+		return p.name(node) + " " + lacks
 	}
-	return fmt.Sprintf("peaks at %d GB", (l.MemoryPeak+(1<<29))>>30)
+	return p.name(node) + ": " + lacks
+}
+
+// leastOver is the other device that is On and could take n but for its load, the one least over its limits; "" for none. With this
+// machine Off and none under its limits, a start goes there rather than wait.
+func (p *Placer) leastOver(n need, l Limits) string {
+	least, by := "", 0.0
+	for _, d := range p.machines() {
+		if d == p.Reg.Self || p.unfit(d, n) != "" {
+			continue
+		}
+		r, err := p.room(d)
+		if err != nil {
+			continue
+		}
+		if o := over(r, p.cpuLimit(d), l); least == "" || o < by {
+			least, by = d, o
+		}
+	}
+	return least
 }
 
 // usedPrograms is the programs an agent's heavy commands ran (xcodebuild, gradle): a device that has them is preferred, though an agent
@@ -378,46 +419,81 @@ func (p *Placer) Lacks(agent, node string) string {
 	return p.lacks(node, n, p.Limits())
 }
 
-// lacks is the first reason node cannot take a session that needs n under l, "" when it can.
+// lacks is the first reason node cannot take a session that needs n under l, "" when it can: unfit, or full.
 func (p *Placer) lacks(node string, n need, l Limits) string {
+	if why := p.unfit(node, n); why != "" {
+		return why
+	}
+	r, err := p.room(node)
+	if err != nil {
+		return "its sessions could not be counted: " + err.Error()
+	}
+	return full(r, p.cpuLimit(node), l)
+}
+
+// unfit is why node can take no session that needs n whatever its load, "" when it can.
+func (p *Placer) unfit(node string, n need) string {
 	if why := p.Reg.Takes(node); why != "" {
 		return why
 	}
-	if node != p.Reg.Self {
-		if p.Linked != nil && !p.Linked(node) {
-			return "it is not linked to this master"
-		}
-		if n.agent != "" {
-			if why := p.Reg.AccountsWhy(n.agent, node); why != "" {
-				return why
-			}
-		}
-		if p.Holds == nil || !p.Holds(node, n.workspace) {
-			return "its project is not there"
-		}
-		b, _, _ := p.Reg.Heard(node)
-		if !contains(b.Has.CLIs, n.cli) {
-			return n.cli + " not installed"
+	if node == p.Reg.Self {
+		return ""
+	}
+	if p.Linked != nil && !p.Linked(node) {
+		return "it is not linked to this master"
+	}
+	if n.agent != "" {
+		if why := p.Reg.AccountsWhy(n.agent, node); why != "" {
+			return why
 		}
 	}
-	if node != p.Reg.Self {
-		var gb sql.NullInt64
-		if err := p.DB.QueryRow("SELECT memory_max_gb FROM nodes WHERE id = ?", node).Scan(&gb); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return "its memory cap could not be read: " + err.Error()
-		} else if gb.Valid {
-			l.AgentsRSS = gb.Int64 << 30 // its own cap (device.set) in place of agents_memory_max_gb
-		}
+	if p.Holds == nil || !p.Holds(node, n.workspace) {
+		return "its project is not there"
 	}
-	r, err := p.room(node)
-	switch {
-	case err != nil:
-		return "its sessions could not be counted: " + err.Error()
-	case l.Sessions > 0 && r.Sessions >= l.Sessions:
-		return fmt.Sprintf("full: %d of %d sessions", r.Sessions, l.Sessions)
-	case l.AgentsRSS > 0 && r.AgentsRSS >= l.AgentsRSS:
-		return fmt.Sprintf("full: its agents use %d of %d GB", r.AgentsRSS>>30, l.AgentsRSS>>30)
+	b, _, _ := p.Reg.Heard(node)
+	if !contains(b.Has.CLIs, n.cli) {
+		return n.cli + " not installed"
 	}
 	return ""
+}
+
+// full is why a machine with r is over its CPU limit (cpu, 0 for none) or l, "" when it has room: "CPU at 92%".
+func full(r Room, cpu int, l Limits) string {
+	switch {
+	case l.Sessions > 0 && r.Sessions >= l.Sessions:
+		return fmt.Sprintf("full: %d of %d sessions", r.Sessions, l.Sessions)
+	case cpu > 0 && r.CPU >= float64(cpu):
+		return fmt.Sprintf("CPU at %d%%", int(r.CPU+0.5))
+	case l.RAMFreePct > 0 && r.RAMTotal > 0 && r.RAMFree*100 < int64(l.RAMFreePct)*r.RAMTotal:
+		return fmt.Sprintf("memory at %d%% free", r.RAMFree*100/r.RAMTotal)
+	}
+	return ""
+}
+
+// over is how far a machine with r is over its limits, in percent points (a session over the cap counts as one), 0 for under.
+func over(r Room, cpu int, l Limits) float64 {
+	o := 0.0
+	if l.Sessions > 0 && r.Sessions >= l.Sessions {
+		o += float64(r.Sessions - l.Sessions + 1)
+	}
+	if cpu > 0 && r.CPU >= float64(cpu) {
+		o += r.CPU - float64(cpu)
+	}
+	if l.RAMFreePct > 0 && r.RAMTotal > 0 {
+		if free := float64(r.RAMFree*100) / float64(r.RAMTotal); free < float64(l.RAMFreePct) {
+			o += float64(l.RAMFreePct) - free
+		}
+	}
+	return o
+}
+
+// cpuLimit is node's CPU limit in percent of the whole machine (device.set cpu_limit_pct), 0 for none.
+func (p *Placer) cpuLimit(node string) int {
+	var pct sql.NullInt64
+	if err := p.DB.QueryRowContext(context.Background(), "SELECT cpu_limit_pct FROM nodes WHERE id = ?", node).Scan(&pct); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		p.log("placement: the CPU limit of %s could not be read: %v", node, err)
+	}
+	return int(pct.Int64)
 }
 
 // machines is this machine and the others of this master, in join order.
@@ -438,10 +514,11 @@ func (p *Placer) machines() []string {
 	return out
 }
 
-// room is node's room now, with the sessions picked for it and not open yet: a runner's from its heartbeat and the sessions the master
-// opened there, each one since that heartbeat counted as using what the others use.
+// room is node's load now, with the sessions picked for it and not open yet each counted as using what its open sessions use on average:
+// the master's from its own sampler, a runner's from its heartbeat and the sessions the master opened there.
 func (p *Placer) room(node string) (Room, error) {
 	var r Room
+	measured := 0 // the sessions the load was measured with
 	if node == p.Reg.Self {
 		if p.Here != nil {
 			var err error
@@ -449,20 +526,30 @@ func (p *Placer) room(node string) (Room, error) {
 				return r, err
 			}
 		}
-		r.Sessions += p.reserved[node]
-		return r, nil
-	}
-	b, _, _ := p.Reg.Heard(node)
-	r = Room{AgentsRSS: b.Load.AgentsRSS, RAMFree: b.Load.RAMFree}
-	if err := p.DB.QueryRow("SELECT COUNT(*) FROM node_sessions WHERE node = ?", node).Scan(&r.Sessions); err != nil {
-		return r, err
+		measured = r.Sessions
+	} else {
+		b, _, _ := p.Reg.Heard(node)
+		r = Room{Cores: b.Load.Cores, CPU: b.Load.CPU, AgentsCPU: b.Load.AgentsCPU, AgentsRSS: b.Load.AgentsRSS, RAMFree: b.Load.RAMFree, RAMTotal: b.Load.RAMTotal}
+		if err := p.DB.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM node_sessions WHERE node = ?", node).Scan(&r.Sessions); err != nil {
+			return r, err
+		}
+		measured = len(b.Sessions)
 	}
 	r.Sessions += p.reserved[node]
-	if extra := r.Sessions - len(b.Sessions); extra > 0 && len(b.Sessions) > 0 {
-		per := b.Load.AgentsRSS / int64(len(b.Sessions))
-		r.AgentsRSS += per * int64(extra)
-		r.RAMFree -= per * int64(extra)
+	extra := r.Sessions - measured
+	if extra <= 0 {
+		return r, nil
 	}
+	var cpu float64
+	var rss int64
+	switch {
+	case measured > 0:
+		cpu, rss = r.AgentsCPU/float64(measured)*float64(extra), r.AgentsRSS/int64(measured)*int64(extra)
+	case r.Cores > 0:
+		cpu, rss = 100/float64(r.Cores)*float64(extra), newSessionRSS*int64(extra)
+	}
+	r.CPU, r.AgentsCPU = r.CPU+cpu, r.AgentsCPU+cpu
+	r.AgentsRSS, r.RAMFree = r.AgentsRSS+rss, max(r.RAMFree-rss, 0)
 	return r, nil
 }
 
@@ -493,7 +580,6 @@ func (p *Placer) needOf(key string) (need, error) {
 	if n.load, err = agentload.Of(p.DB, key, p.now()); err != nil {
 		return need{}, err
 	}
-	n.heavy = Heavy(n.load)
 	return n, nil
 }
 
