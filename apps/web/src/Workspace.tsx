@@ -21,6 +21,7 @@ import { focusPane, landingOf, paneOf, type Landing } from '#src/layout/landFocu
 import { PANE_BODY, PaneGrip, type GripProps } from '#src/layout/paneGrip.tsx';
 import { fitsOnScreen, paneMin, useWindowMin } from '#src/layout/paneMin.ts';
 import { useSize } from '#src/ui/useSize.ts';
+import { sameTab } from '#src/layout/address.ts';
 
 export type Dispatch = (a: Action) => void;
 /** What a tab bar's handle does, per pane; a place with its own (the town) gives it, else the whole tab bar moves within the layout. */
@@ -44,7 +45,7 @@ function dropTo(e: DragEvent, to: Target, { root, agent, dispatch, nameOf }: Con
   const opens = carryIn(drag.open.opens, agent);
   // A tab already open, pinned or not, moves to where it was dropped.
   for (const p of panes(root)) {
-    const tab = p.tabs.find((t) => t.opens === opens);
+    const tab = p.tabs.find((t) => sameTab(t.opens, opens));
     if (tab) return dispatch({ type: 'move', from: p.id, tab: tab.id, to });
   }
   if (isOpen(root, opens)) {
@@ -66,7 +67,7 @@ export function openFrom(
   // Open already (and asked for here, or an agent's one screen): its pane takes the focus. Else beside or below opens a new pane there.
   const at =
     how === 'here' || how === 'tab' || ownedBy(opens)?.kind === 'screen'
-      ? panes(root).find((p) => p.tabs.some((t) => t.opens === opens))
+      ? panes(root).find((p) => p.tabs.some((t) => sameTab(t.opens, opens)))
       : undefined;
   if (at) {
     dispatch({ type: 'show', opens, title });

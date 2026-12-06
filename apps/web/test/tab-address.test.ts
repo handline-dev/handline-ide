@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { mountKey, requestsOf, requestsRoute, sameTab } from '#src/layout/address.ts';
+import { reduce, type Node } from '#src/layout/tree.ts';
+import { chosenFor, keep, type Chosen } from '#src/requests/chosen.ts';
+
+const row = (key: string, task: number | null = 1): Chosen => ({ key, at: 0, task, cluster: '' });
+
+describe('tab address', () => {
+  it('carries the chosen request row and gives it back', () => {
+    for (const key of ['turn:task:12', 'east/decided:5', '/hr:3']) expect(requestsRoute(requestsOf(key))).toBe(key);
+    expect(requestsOf(null)).toBe('requests');
+    expect(requestsRoute('requests')).toBeNull();
+    expect(requestsRoute('usage')).toBeNull();
+  });
+
+  it('matches a tab by its kind, not the choice in its address', () => {
+    expect(mountKey('requests/turn:task:12')).toBe('requests');
+    expect(mountKey('plan:8/9')).toBe('plan:8');
+    expect(sameTab('requests/turn:task:12', 'requests')).toBe(true);
+    expect(sameTab('plan:8/9', 'plan:8')).toBe(true);
+    expect(sameTab('plan:8/9', 'plan:8/10')).toBe(false);
+    expect(sameTab('plan:80', 'plan:8')).toBe(false);
+    expect(sameTab('requests', 'requests/turn:task:1')).toBe(false);
+  });
+
+  it('brings up the open Requests tab with a row chosen, not a second one', () => {
+    const root: Node = {
+      kind: 'pane',
+      id: 'p',
+      active: 'a',
+      tabs: [
+        { id: 'a', opens: 'tasks', title: 'Tasks' },
+        { id: 'b', opens: 'requests/turn:task:4', title: 'Requests' },
+      ],
+    };
+    const after = reduce(root, { type: 'show', opens: 'requests', title: 'Requests' }) as Extract<Node, { kind: 'pane' }>;
+    expect(after.active).toBe('b');
+    expect(after.tabs).toHaveLength(2);
+  });
+});
+
+describe('chosen request row', () => {
+  it('shows the bare tab its first row, and an address its own row', () => {
+    const kept = { first: row('a'), rows: [row('c', 3), row('b', 2)] };
+    expect(chosenFor(kept, null, { routes: true })?.key).toBe('a');
+    expect(chosenFor(kept, 'b', { routes: true })?.task).toBe(2);
+    expect(chosenFor(kept, 'gone', { routes: true })).toMatchObject({ key: 'gone', task: null });
+    expect(chosenFor(kept, null, { routes: false })?.key).toBe('c');
+  });
+
+  it('keeps the latest rows, newest first, each once', () => {
+    let rows: Chosen[] = [];
+    for (let i = 0; i < 30; i++) rows = keep(rows, row(`r${i % 25}`));
+    expect(rows).toHaveLength(20);
+    expect(rows[0].key).toBe('r4');
+    expect(new Set(rows.map((r) => r.key)).size).toBe(20);
+  });
+});

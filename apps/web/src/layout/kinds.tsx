@@ -1,4 +1,5 @@
 import { baseName } from '#src/format/path.ts';
+import { requestsRoute } from '#src/layout/address.ts';
 import { isMarkdownPath, parseFileLink } from '#src/viewer/fileTarget.ts';
 import {
   CircleHelp,
@@ -89,8 +90,6 @@ export const planRoute = (kind: string) => {
   const [id, sub] = (opened(kind, 'plan') ?? '').split('/');
   return { id: Number(id), sub: sub ? Number(sub) : null };
 };
-/** A kind as its view is mounted: a plan tab stays mounted while its open sub-task changes. */
-export const mountKey = (kind: string | undefined) => (kind?.startsWith('plan:') ? kind.split('/')[0] : kind);
 /** A task's changes, whole and per commit (tools/TaskCode): `code:8503`. */
 export const codeOf = (id: number) => `code:${id}`;
 export const webOf = (url: string) => `web:${url}`;
@@ -119,6 +118,7 @@ export const opened = (
 ) => (kind.startsWith(`${prefix}:`) ? kind.slice(prefix.length + 1) : null);
 const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
   if (shellHandle(kind)) return kinds.newshell;
+  if (requestsRoute(kind) !== null) return kinds.requests;
   const ws = opened(kind, 'ws');
   if (ws) return { ...kinds.workspace, icon: <WorkspaceMark ws={ws} /> };
   const task = opened(kind, 'task');

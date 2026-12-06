@@ -20,6 +20,7 @@ import {
   type Node,
   type Pane,
 } from '#src/layout/tree.ts';
+import { mountKey, sameTab } from '#src/layout/address.ts';
 
 /** The one layout on screen, as in a browser window: a sidebar pick goes to the focused pane's shown tab, the panes stay.
  *  Kept per browser (persist/kv.ts), so a reload keeps it. `focus`: the pane last clicked or typed in. */
@@ -138,12 +139,13 @@ export function useScreenLayout() {
     setSaved((s) => {
       const all = panes(s.layout);
       const at =
-        all.find((p) => p.tabs.find((t) => t.id === p.active)?.opens === opens) ?? all.find((p) => p.tabs.some((t) => t.opens === opens));
+        all.find((p) => sameTab(p.tabs.find((t) => t.id === p.active)?.opens, opens)) ??
+        all.find((p) => p.tabs.some((t) => sameTab(t.opens, opens)));
       if (!at) {
         const pick = pickInto({ root: s.layout, from: focused(s).id, opens, title, kind: pickKind });
         return { ...s, focus: pick.pane, layout: reduce(s.layout, pick.action) };
       }
-      const tab = at.tabs.find((t) => t.opens === opens)!;
+      const tab = at.tabs.find((t) => sameTab(t.opens, opens))!;
       return { ...s, focus: at.id, layout: reduce(s.layout, { type: 'select', pane: at.id, tab: tab.id }) };
     });
   };
@@ -157,12 +159,12 @@ export function useScreenLayout() {
     /** The agent the focused tab shows, or null. */
     agent,
     /** The page (Tasks, Requests, Usage) the focused tab is, or null. */
-    page: shown && PAGES.has(shown) ? shown : null,
+    page: shown && PAGES.has(mountKey(shown)!) ? mountKey(shown)! : null,
     /** What every pane's shown tab is (an agent's key or a page's kind): the sidebar marks each. */
     onScreen: panes(saved.layout)
       .map((p) => {
         const o = p.tabs.find((t) => t.id === p.active)?.opens;
-        return agentOf(o) ?? (o && PAGES.has(o) ? o : null);
+        return agentOf(o) ?? (o && PAGES.has(mountKey(o)!) ? mountKey(o)! : null);
       })
       .filter((x): x is string => !!x),
     layout: saved.layout,

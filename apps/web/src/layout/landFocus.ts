@@ -1,4 +1,5 @@
 import { panes, type Action, type Node } from '#src/layout/tree.ts';
+import { sameTab } from '#src/layout/address.ts';
 
 /** The tab a move or open puts somewhere, to find once the layout has it. */
 export type Landing = { tab: string } | { opens: string };
@@ -11,7 +12,7 @@ export function landingOf(a: Action): Landing | null {
 }
 
 export function paneOf(root: Node, l: Landing): string | undefined {
-  return panes(root).find((p) => p.tabs.some((t) => ('tab' in l ? t.id === l.tab : t.opens === l.opens)))?.id;
+  return panes(root).find((p) => p.tabs.some((t) => ('tab' in l ? t.id === l.tab : sameTab(t.opens, l.opens))))?.id;
 }
 
 const inputIn = (el: HTMLElement) => el.querySelector<HTMLElement>('textarea:not([disabled]), input:not([type=hidden]):not([disabled])');
