@@ -20,6 +20,8 @@ export const MASTER = 'master';
 /** One word per row: offline beats off beats on. A runner switched On that the master has not heard yet is starting. */
 export type State = 'on' | 'off' | 'offline' | 'starting' | 'connected' | 'seen';
 
+export type CpuLimit = 25 | 50 | 75 | null;
+
 export type DeviceRow = {
   /** The paired device's id; the node id for the master's own Mac. */
   id: string;
@@ -213,6 +215,9 @@ export function useDevices() {
     newest: nodes.data?.newest ?? '',
     pushPlatforms: list.data?.push_platforms ?? [],
     setOn,
+    /** The share of the machine's CPU new sessions may push it to; null for no limit. */
+    setCpuLimit: (row: DeviceRow, pct: CpuLimit) =>
+      run(`cpu:${row.id}`, () => set.mutateAsync({ device: row.id, cpu_limit_pct: pct })).then(() => {}),
     /** How many machines are On: switching off the last one asks as All devices does. */
     onCount: rows.filter((r) => r.on).length,
     revoke: (id: string) => run(`revoke:${id}`, () => revoke.mutateAsync({ device: id })).then(() => {}),

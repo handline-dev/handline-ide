@@ -1,8 +1,9 @@
 // The device chip's list: All devices (the hold) on top, then each computer of the cluster with its switch, then Connect a device.
 import { useServes } from '@handline/app-data';
-import { Layers, Plus } from 'lucide-react';
+import { Layers, MoreHorizontal, Plus } from 'lucide-react';
 import { KIND_ICON, OnSwitch, refused } from '#src/settings/DeviceControls.tsx';
-import { useDevices, useHold, useStartsHeld, type DeviceRow } from '#src/settings/data/devices.ts';
+import { useDevices, useHold, useStartsHeld, type CpuLimit, type DeviceRow } from '#src/settings/data/devices.ts';
+import { Menu, MenuItem, MenuLabel } from '#src/ui/Menu.tsx';
 import { openSettings } from '#src/settings/open.ts';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { confirm } from '#src/ui/modal.tsx';
@@ -32,7 +33,7 @@ export function DeviceList({ close }: { close: () => void }) {
           run: () => hold(true),
         });
   return (
-    <div className="flex w-80 flex-col text-sm">
+    <div className="flex w-88 flex-col text-sm">
       <div className="flex h-9 items-center gap-2 px-2">
         <Layers size={14} className="shrink-0 text-muted" />
         <span className="flex-1 text-fg">All devices</span>
@@ -54,12 +55,14 @@ export function DeviceList({ close }: { close: () => void }) {
 function Machine({ r, q, dim }: { r: DeviceRow; q: ReturnType<typeof useDevices>; dim: boolean }) {
   const Icon = KIND_ICON[r.kind ?? 'mac'];
   const working = r.load?.agents?.working ?? 0;
+  const limit = r.node?.cpu_limit_pct ?? null;
   return (
     <div className={`flex flex-col gap-0.5 px-2 py-1.5 ${dim ? 'opacity-50' : ''}`}>
       <div className="flex items-center gap-2">
         <Icon size={14} className="shrink-0 text-muted" />
         <span className="truncate text-fg">{r.name}</span>
         {r.here && <span className="shrink-0 rounded border border-border px-1 text-xs text-muted">This Mac</span>}
+        {limit != null && <span className="shrink-0 text-xs text-muted tabular-nums">· CPU {limit}%</span>}
         <span className="flex-1" />
         {working > 0 && <span className="shrink-0 text-xs text-muted tabular-nums">{working} working</span>}
         {dim ? (
@@ -67,6 +70,7 @@ function Machine({ r, q, dim }: { r: DeviceRow; q: ReturnType<typeof useDevices>
         ) : (
           <OnSwitch row={r} busy={q.pending !== null} last={r.on === true && q.onCount === 1} setOn={(on) => q.setOn(r, { on })} />
         )}
+        <CpuMenu r={r} limit={limit} set={(pct) => void q.setCpuLimit(r, pct).catch(refused)} />
       </div>
       {r.blockers.map((b) => (
         <span key={b.kind} className="flex gap-2 pl-6 text-xs">
@@ -79,5 +83,32 @@ function Machine({ r, q, dim }: { r: DeviceRow; q: ReturnType<typeof useDevices>
         </span>
       ))}
     </div>
+  );
+}
+
+const LIMITS: { pct: CpuLimit; label: string }[] = [
+  { pct: 25, label: '25%' },
+  { pct: 50, label: '50%' },
+  { pct: 75, label: '75%' },
+  { pct: null, label: 'No limit' },
+];
+
+function CpuMenu({ r, limit, set }: { r: DeviceRow; limit: CpuLimit; set: (pct: CpuLimit) => void }) {
+  return (
+    <Menu
+      align="end"
+      trigger={
+        <button type="button" aria-label={`${r.name}: more`} className="shrink-0 rounded text-muted hover:text-fg">
+          <MoreHorizontal size={14} />
+        </button>
+      }
+    >
+      <MenuLabel>{r.name} · CPU limit</MenuLabel>
+      {LIMITS.map((l) => (
+        <MenuItem key={l.label} checked={l.pct === limit} disabled={!r.mine} onClick={() => set(l.pct)}>
+          {l.label}
+        </MenuItem>
+      ))}
+    </Menu>
   );
 }
