@@ -378,7 +378,7 @@ func proposalList(c *hlclient.Client, args []string) (int, bool) {
 	props := list(got, "proposals")
 	if p.flags["--json"] {
 		if !p.flags["--all"] {
-			props = slices.DeleteFunc(props, func(r map[string]any) bool { s := str(r, "state"); return s != "open" && s != "apply_failed" })
+			props = slices.DeleteFunc(props, func(r map[string]any) bool { return str(r, "state") != "open" })
 		}
 		out, _ := json.MarshalIndent(props, "", "  ")
 		fmt.Println(string(out))

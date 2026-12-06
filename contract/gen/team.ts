@@ -19,7 +19,7 @@ export type Proposal = {
   title: string;
   /** What approving does, in words, one change per line. Not a unified diff. */
   diff: string;
-  /** open: waits for the founder. applying: approved by the founder and held until each agent in `waiting_on` ends its turn; the daemon then closes those sessions, applies the change and restarts each agent that stays; it turns approved once the change is applied (an agent that stays and does not start at once is `follow_up`, not a failure), or apply_failed when the change itself fails; `settled` stays null and the founder is offered no action meanwhile. approved: decided and applied. rejected. apply_failed: approved by the founder but not applied (the apply failed, or never ran): still the founder's move, and proposal.decide approve again applies it. withdrawn: taken back by its author or the founder. An open set: a client draws a word it does not know as text, offers no action on it and does not count it. See proposal.list for the proposal file's own states. */
+  /** open: waits for the founder; with `error` set, the founder allowed it and its apply was refused, nothing was changed, and allowing it again (with other answers) applies it again. applying: approved by the founder and held until each agent in `waiting_on` ends its turn; the daemon then closes those sessions, applies the change and restarts each agent that stays; it turns approved once the change is applied (an agent that stays and does not start at once is `follow_up`, not a failure), or open again with `error` when the change itself is refused; `settled` stays null and the founder is offered no action meanwhile. approved: decided and applied. rejected. withdrawn: taken back by its author or the founder. An open set: a client draws a word it does not know as text, offers no action on it and does not count it. See proposal.list for the proposal file's own states. */
   state: string;
   /** Set only while state is applying: the agents whose running turn the change waits on, by their names before the change. A card names them. */
   waiting_on?: Who[];
@@ -68,10 +68,14 @@ export type Proposal = {
     diff: string;
     /** Context only: the instruction it replaces, role, base or rules. */
     file?: string;
-    /** Context only: the file's whole text in force now, "" for none yet. Set only while the proposal waits (open, applying, apply_failed) and the agent exists; a client diffs it against `after`. */
+    /** Context only: the file's whole text in force now, "" for none yet. Set only while the proposal waits (open, applying) and the agent exists; a client diffs it against `after`. */
     before?: string;
     /** Context only: the whole text approving sets, trimmed as it is kept. Text from an agent: draw as plain text. */
     after?: string;
+    /** Retire only, while open: what its apply would meet now, by a dry run of the agent's worktrees, in plain sentences: each worktree that holds work (changed files, commits not on the default branch), or why the step would be refused even so (a locked worktree). Absent when it meets nothing. Read again within 10 seconds of a change. */
+    preflight?: string;
+    /** Retire only, while open, when a worktree of the agent holds work: the answers proposal.decide takes for it in `worktrees`, the default first. save keeps the work on a new branch rescue/<agent>-<date> and removes the worktree; force removes it with what it holds. With no answer, save. */
+    worktree?: ("save" | "force")[];
   }[];
   /** What the proposal does: add, retire, rename, team, settings, context, schedule, sandbox (one entry for the agent's sandbox_allow; diff says it in plain words, `reach pypi.org`), rules (kept rules of the workspace whose key `agent` is, or of the machine default when it is `machine`), run (a shell command the founder runs with the approve) or bundle (several changes decided once). An open set: a client draws a word it does not know as text. */
   kind?: string;
@@ -308,6 +312,7 @@ export interface TeamMethods {
   decision: "approve" | "reject";
   note?: string;
   subject?: string;
+  worktrees?: { [key: string]: "save" | "force" };
   request_id: RequestId;
 }; result: Accepted };
   "proposal.apply_now": { params: {

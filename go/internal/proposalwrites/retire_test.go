@@ -405,24 +405,19 @@ func TestAnApprovedRetireIsRefusedWhileAWorktreeHoldsWork(t *testing.T) {
 	assertNotRetired(t, r, wt)
 }
 
-// A running agent's retire, held with no answer, finds a worktree that holds work when its turn ends: the waiting call is refused with
-// which worktree holds what, the apply is recorded as failed, and the agent and its worktrees stay.
-func TestAHeldRetireThatFindsHeldWorkAtItsTurnsEndIsRefused(t *testing.T) {
+// A running agent's retire, held with no answer, finds a worktree that holds work when its turn ends: the work is kept on a rescue
+// branch, as an approved retire keeps it when the founder gave no answer.
+func TestAHeldRetireThatFindsHeldWorkAtItsTurnsEndKeepsIt(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	bob := r.who("bob")
 	var wt map[string]string
 	m := r.retireHeld(`{"agent":"bob","request_id":"h3"}`, func(sweep func(bool)) {
 		_, wt, _ = bobsWorktrees(t, r) // the work appears while the turn runs
 		sweep(true)
 	})
-	if msg := refusal(t, m); !strings.Contains(msg, wt["ahead"]+" holds work (") || !strings.Contains(msg, "so "+addr.Ref(bob)+" is not deleted") {
-		t.Fatalf("refused through the waiting call: %v", m)
+	if res, _ := m["result"].(map[string]any); res == nil || !strings.Contains(res["said"].(string), wt["ahead"]+" is removed; what it held is on rescue/") {
+		t.Fatalf("%v", m)
 	}
-	if held := r.e.listing(); len(held) != 1 || held[0].str("state") != "approved" || !strings.Contains(held[0].str("error"), wt["ahead"]+" holds work (") {
-		t.Fatalf("recorded as failed, not left pending: %v", held)
-	}
-	assertNotRetired(t, r, wt)
 }
 
 // A worktree on no branch is judged by its HEAD: on main and clean it goes as a merged one does, holding a commit it is saved to a rescue
@@ -555,5 +550,37 @@ func TestWithdrawingAHeldRetireEndsItsCallAndDeletesNothing(t *testing.T) {
 	r.sweepNoneRunning()
 	if !strings.Contains(r.rosterText(), "  bob: {}") || r.state(pid) != "withdrawn" {
 		t.Fatalf("a later sweep retired bob: %s\n%s", r.state(pid), r.rosterText())
+	}
+}
+
+// An approved retire proposal asks before Allow: the step whose agent has a worktree holding work says so and offers save or force.
+// With no answer the work is kept on a rescue branch; a force in the draft, which an agent can write, is not read.
+func TestAnApprovedRetireKeepsHeldWorkUnlessTheFounderSaysForce(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	_, wt, _ := bobsWorktrees(t, r)
+	p, id := r.propose("aaaa00f1", "kind", "bundle", "agent", "1 changes", "i1.kind", "retire", "i1.agent", "bob", "i1.worktree", "force")
+	c := r.e.ProposalView("aaaa00f1")["changes"].([]any)[0].(map[string]any)
+	if !strings.Contains(fmt.Sprint(c["preflight"]), wt["ahead"]+" holds work: ") || fmt.Sprint(c["worktree"]) != "[save force]" {
+		t.Fatalf("the step does not ask: %v", c)
+	}
+	m := r.decide(id, "approve", p.subject(), "k1")
+	if res, _ := m["result"].(map[string]any); res == nil || !strings.Contains(res["said"].(string), wt["ahead"]+" is removed; what it held is on rescue/") {
+		t.Fatalf("%v", m)
+	}
+
+	r = newRig(t)
+	_, wt, _ = bobsWorktrees(t, r)
+	bob := r.who("bob")
+	p, id = r.propose("aaaa00f2", "kind", "bundle", "agent", "1 changes", "i1.kind", "retire", "i1.agent", "bob")
+	ask := func(worktrees, rid string) map[string]any {
+		return r.call("proposal.decide", fmt.Sprintf(`{"proposal":%d,"decision":"approve","subject":%q,"worktrees":%s,"request_id":%q}`, id, p.subject(), worktrees, rid))
+	}
+	if m := ask(`{"nobody":"force"}`, "k2"); m["error"] == nil || r.state("aaaa00f2") != "proposed" {
+		t.Fatalf("an answer for no step of it: %v", m)
+	}
+	m = ask(fmt.Sprintf(`{%q:"force"}`, bob), "k3")
+	if res, _ := m["result"].(map[string]any); res == nil || !strings.Contains(res["said"].(string), wt["ahead"]+" is removed with what it held") {
+		t.Fatalf("%v", m)
 	}
 }

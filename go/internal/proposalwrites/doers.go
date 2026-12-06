@@ -175,7 +175,7 @@ func (e *Env) doRetire(p step) (bool, string, error) {
 	if err != nil {
 		return false, "", err
 	}
-	plans, refused, err := e.leaving(name, mine, p.str("worktree")) // worktree: the founder's answer for one that holds work
+	plans, refused, err := worktreeprune.Leaving(p.tx, name, mine, p.str("worktree")) // worktree: the founder's answer for one that holds work
 	if err != nil || refused != "" {
 		return false, refused, err
 	}

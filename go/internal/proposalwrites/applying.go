@@ -127,7 +127,7 @@ func (e *Env) carry(prop *Prop, p HeldPorts) error {
 		_, _, err := e.record(prop, false, why, true)
 		return err
 	}
-	ok, said, err := e.run(prop)
+	ok, said, err := e.run(e.answered(prop))
 	if err != nil {
 		return err
 	}

@@ -473,8 +473,8 @@ func TestADiffThatFailsHalfwayPutsEverythingBack(t *testing.T) {
 	if stray := r.strayFolders(); len(stray) != 0 {
 		t.Fatalf("the folder the first step made is gone: %v", stray)
 	}
-	if r.state("aaaa0004") != "approved" {
-		t.Fatalf("decided but not applied, so approving again retries: %s", r.state("aaaa0004"))
+	if r.state("aaaa0004") != "proposed" {
+		t.Fatalf("refused, so it waits for the founder again: %s", r.state("aaaa0004"))
 	}
 	got, _ := r.e.load("aaaa0004")
 	if got.str("error") == "" {
@@ -864,7 +864,7 @@ func TestTheProposerIsToldHowEachDecisionWentInTheWordsTheOldCLIUsed(t *testing.
 	got := r.told("alice")
 	if len(got) != 4 || got[0] != "proposal aaaa0011 was rejected: not now" || got[1] != "proposal aaaa0012 was rejected." ||
 		!strings.HasPrefix(got[2], "proposal aaaa0013 applied: ") ||
-		!strings.HasPrefix(got[3], "proposal aaaa0014 was approved but could not be applied: step 2 of 2 (rename dave) failed") {
+		!strings.HasPrefix(got[3], "proposal aaaa0014 was allowed but not applied, so it waits for the founder again: step 2 of 2 (rename dave) failed") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -1158,8 +1158,8 @@ func TestAHeldChangeWhoseDraftChangedWhileItWaitedIsNotApplied(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.sweepEnded(func(string) (bool, string) { return true, "" })
-	if st := r.state("aaaa000a"); st != "approved" || !strings.Contains(r.file("proposals", "aaaa000a.yaml"), "was changed after the founder approved it") {
-		t.Fatalf("apply_failed, with why: %s\n%s", st, r.file("proposals", "aaaa000a.yaml"))
+	if st := r.state("aaaa000a"); st != "proposed" || !strings.Contains(r.file("proposals", "aaaa000a.yaml"), "was changed after the founder approved it") {
+		t.Fatalf("open again, with why: %s\n%s", st, r.file("proposals", "aaaa000a.yaml"))
 	}
 	if m := answer(); gate(m) != "state" || !strings.Contains(m["error"].(map[string]any)["message"].(string), "was changed after the founder approved it") {
 		t.Fatalf("the approve is refused with why: %v", m)

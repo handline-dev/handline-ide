@@ -131,7 +131,7 @@ func TestARulesProposalIsSetWholeOrNotAtAll(t *testing.T) {
 	if k := rule(t, r, ws, "agent_cap"); k != nil {
 		t.Fatalf("the pair before it stayed: %+v", k)
 	}
-	if v := r.e.ProposalView(fmt.Sprintf("%08x", n)); v["state"] != "apply_failed" {
+	if v := r.e.ProposalView(fmt.Sprintf("%08x", n)); v["state"] != "open" || v["error"] == nil {
 		t.Fatalf("%v", v)
 	}
 }
