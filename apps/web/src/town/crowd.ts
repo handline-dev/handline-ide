@@ -1,13 +1,14 @@
 // The people of an office on the move (moves.ts plans each walk): whoever's seat changes while the office is shown walks there, frame by
 // frame, and sits once it arrives; its seated figure is not drawn meanwhile. The office first shown, or laid out anew at another width,
 // puts everyone where they are with no walk. Lives outside React, as the founder's walk does: only what draws a mover follows it.
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Person } from '#src/town/model.ts';
 import { type Facing } from '#src/town/people.ts';
 import { figuresOf } from '#src/town/sheet.ts';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
 import { LIT } from '#src/town/room.ts';
 import type { Floor, Spot } from '#src/town/walk.ts';
+import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** One walking: where it is, the turns ahead, which way it faces and how far it has walked; `leaving` while it goes out of the door. */
 export type Mover = {
@@ -78,13 +79,13 @@ export function crowdOf(): Crowd {
     }
     movers = next;
     emit();
-    frame = movers.size ? requestAnimationFrame(tick) : 0;
+    frame = movers.size ? requestFrame(tick) : 0;
   };
   const place = (s: Stage | null) => {
     const was = stage;
     stage = s;
     if (!s || !was || was.layout !== s.layout) {
-      cancelAnimationFrame(frame);
+      cancelFrame(frame);
       frame = 0;
       movers = new Map();
       emit();
@@ -114,7 +115,7 @@ export function crowdOf(): Crowd {
   const go = () => {
     if (frame) return;
     last = performance.now();
-    frame = requestAnimationFrame(tick);
+    frame = requestFrame(tick);
   };
   return {
     get: () => movers,
@@ -136,7 +137,11 @@ export function usePlaced(crowd: Crowd, stage: Stage | null) {
   useLayoutEffect(() => () => crowd.place(null), [crowd]);
 }
 
-export const useMovers = (c: Crowd) => useSyncExternalStore(c.subscribe, c.get);
+/** Who is walking in `c`, by key: drawn again only when someone starts or stops, never at each step. */
+export function useWalking(c: Crowd): ReadonlySet<string> {
+  const keys = useSyncExternalStore(c.subscribe, () => [...c.get().keys()].join('\n'));
+  return useMemo(() => new Set(keys ? keys.split('\n') : []), [keys]);
+}
 
 /** Who is walking to its desk on `stage` with a screen to light there, comma-joined by key: it lights once it sits. */
 export const toDesks = (movers: Movers, stage: Stage | null): string =>

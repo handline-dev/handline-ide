@@ -1,0 +1,107 @@
+// The office's pane with the room placed where the founder's walk has it (pan.ts). The placing runs outside React renders: each step of
+// the founder moves the room and tells whoever follows it (the office's canvas) in the frame the founder moved in.
+import { createContext, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
+import type { Founder } from '#src/town/founder.tsx';
+import { LAWN } from '#src/town/palette.ts';
+import { placementOf, type Placement, type Room } from '#src/town/pan.ts';
+import type { Pair } from '#src/town/zoom.ts';
+
+/** Where the room is placed now, and who follows it. */
+export type Placing = { get: () => Placement | null; subscribe: (l: () => void) => () => void };
+
+const numbersOf = (p: Placement) => [...p.at, p.eye, p.lean.skew, p.lean.shift].join(',');
+
+function placingOf() {
+  const all = new Set<() => void>();
+  let now: Placement | null = null;
+  return {
+    get: () => now,
+    subscribe: (l: () => void) => {
+      all.add(l);
+      return () => void all.delete(l);
+    },
+    /** Places it at `p`, telling whoever follows it when that moved it. */
+    put: (p: Placement) => {
+      if (now && numbersOf(now) === numbersOf(p)) return;
+      now = p;
+      all.forEach((l) => l());
+    },
+  };
+}
+
+/** The room's placing, for what is drawn in it. */
+export const RoomPlacing = createContext<Placing | null>(null);
+
+const transformOf = ({ at, lean }: Placement) => `translate(${at[0]}px, ${at[1]}px) matrix(1, 0, ${lean.skew}, 1, ${lean.shift}, 0)`;
+
+/** The pane, with the room placed where the founder's walk has it. */
+export function Followed(props: {
+  pane: RefObject<HTMLDivElement | null>;
+  founder: Founder;
+  room: Room | null;
+  size: Pair;
+  scale: number;
+  /** The room held in the pane's middle, the camera not following: an example office, small enough to see whole. */
+  still?: boolean;
+  /** With `still`, the picture pixel held in the pane's middle instead. */
+  focus?: Pair | null;
+  /** Where the camera stands across, in metres, as it moves. */
+  onEye?: (eye: number) => void;
+  children: ReactNode;
+}) {
+  const { pane, founder, room, scale, still = false } = props;
+  const [pw, ph] = props.size;
+  const [placing] = useState(placingOf);
+  const box = useRef<HTMLDivElement>(null);
+  const heard = useEffectEvent((eye: number) => props.onEye?.(eye));
+  const focus = props.focus ?? null;
+  const [fx, fy] = focus ?? [];
+  // An example office stands still: React places it, so its glide starts from where it was drawn.
+  const held = still && room && pw > 0 ? placementOf({ me: null, room, pane: [pw, ph], scale, still: { focus } }) : null;
+  useLayoutEffect(() => {
+    if (!room || pw <= 0) return;
+    const place = () => {
+      const me = founder.get()?.at ?? null;
+      const at: Pair | null = fx === undefined || fy === undefined ? null : [fx, fy];
+      const p = placementOf({ me, room, pane: [pw, ph], scale, still: still ? { focus: at } : undefined });
+      if (!still && box.current) box.current.style.transform = transformOf(p);
+      placing.put(p);
+      // The room is drawn from the place nearest where the camera stands.
+      if (!still) heard(p.eye);
+    };
+    place();
+    return still ? undefined : founder.subscribe(place);
+  }, [placing, founder, room, pw, ph, scale, still, fx, fy]);
+  const pinScroll = (e: UIEvent<HTMLDivElement>) => {
+    e.currentTarget.scrollLeft = 0;
+    e.currentTarget.scrollTop = 0;
+  };
+  return (
+    <div
+      ref={pane}
+      className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+      // The founder held in the middle at a wall sees past the grounds: the lawn goes on there.
+      style={still ? undefined : { backgroundColor: LAWN }}
+      // Focus going to something out of view scrolls even a pane that hides its overflow; only the walk moves the view.
+      onScroll={pinScroll}
+    >
+      {/* Placed only once the pane is measured, so an example office's glide starts from where it belongs. A walked one's transform is
+          the placing's alone. */}
+      {room && pw > 0 && (
+        <div
+          ref={box}
+          className="absolute top-0 left-0 origin-top-left"
+          style={{
+            width: room.w * scale,
+            height: room.h * scale,
+            // An example office glides between what it shows; a walked one follows the founder at once.
+            transform: held ? transformOf(held) : undefined,
+            transition: still ? 'transform 400ms, width 400ms, height 400ms' : undefined,
+          }}
+        >
+          <RoomPlacing value={placing}>{props.children}</RoomPlacing>
+        </div>
+      )}
+    </div>
+  );
+}

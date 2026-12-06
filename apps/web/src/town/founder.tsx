@@ -4,11 +4,12 @@ import { chorded } from '@handline/app-core';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Box } from '#src/town/people.ts';
 import type { Sprite } from '#src/town/cover.ts';
-import { boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
-import { LOOKS, lookNow, useLook, type Look } from '#src/town/look.ts';
+import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
+import { LOOKS, lookNow, type Look } from '#src/town/look.ts';
 import { standOf } from '#src/town/squares.ts';
 import { layersOpen } from '#src/layout/windowLayer.tsx';
 import { freeAt, nearestFree, nearestTile, pathTo, reach, step, tilePath, tileStep, type Floor, type Spot } from '#src/town/walk.ts';
+import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
 const COL: Record<Facing, number> = { down: 0, up: 3, left: 6, right: 6 };
@@ -106,7 +107,7 @@ function walkerOf() {
   const outOf = (floor: Floor, at: Spot): Spot =>
     s.side && Math.hypot(s.side[0] - at[0], s.side[1] - at[1]) < 0.6 ? s.side : (freeNear(floor, at) ?? at);
   const stop = () => {
-    cancelAnimationFrame(s.frame);
+    cancelFrame(s.frame);
     s.frame = 0;
   };
   const tick = (now: number) => {
@@ -161,17 +162,17 @@ function walkerOf() {
         emit();
       }
       then?.();
-      if (s.me?.moving && !s.frame) s.frame = requestAnimationFrame(tick);
+      if (s.me?.moving && !s.frame) s.frame = requestFrame(tick);
       return;
     }
     s.me = next;
     emit();
-    if (next.moving) s.frame = requestAnimationFrame(tick);
+    if (next.moving) s.frame = requestFrame(tick);
   };
   const wake = () => {
     if (s.frame || !s.ground) return;
     s.last = performance.now();
-    s.frame = requestAnimationFrame(tick);
+    s.frame = requestFrame(tick);
   };
   const founder: Founder = {
     go: (to, then) => {
@@ -310,8 +311,6 @@ export function useFounder<T extends string | number | boolean | null>(f: Founde
   return useSyncExternalStore(f.subscribe, () => pick(f.get()));
 }
 
-const useMe = (f: Founder) => useSyncExternalStore(f.subscribe, f.get);
-
 /** The founder's box on the picture standing at (x, z) on `ground`. */
 export const founderBox = (ground: Ground, at: Spot): Box => boxOn(ground, LOOKS[lookNow()].sheet, at);
 
@@ -330,17 +329,11 @@ export function founderSprite(me: Walker | null, ground: Ground, look: Look): Sp
   });
 }
 
-/** The founder and its look, drawn again as it walks. */
-export const useFounderSprite = (founder: Founder, ground: Ground) => {
-  const me = useMe(founder);
-  const look = useLook();
-  return { me, sprite: founderSprite(me, ground, look) };
-};
-
 /** `text` under the founder's feet, as each agent's name is: 11 pixels on screen at `scale`. */
 export function FounderName({ founder, ground, text, scale }: { founder: Founder; ground: Ground; text: string; scale: number }) {
-  const at = useFounder(founder, (me) => (me ? me.at.join(',') : null));
-  if (!at) return null;
-  const [x, z] = at.split(',').map(Number);
-  return <WalkerName ground={ground} at={[x, z]} text={text} size={11 / scale} halo={2.5 / scale} />;
+  return (
+    <AtFeet ground={ground} at={() => founder.get()?.at ?? null} follow={founder.subscribe}>
+      <WalkerName text={text} size={11 / scale} halo={2.5 / scale} />
+    </AtFeet>
+  );
 }

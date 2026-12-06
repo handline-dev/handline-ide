@@ -1,10 +1,11 @@
 import { chorded } from '@handline/app-core';
 // The city's view: zoom and where its picture sits (zoom.ts): on the founder at every zoom but the whole town. The wheel zooms at once,
 // a button or key eases there. Lives outside React, so only what draws by it follows it.
-import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
 import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
 import { aimOf, type Middle } from '#src/town/aim.ts';
+import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** How the picture changes as the camera moves across (aim.ts): where its middle-depth points are, the camera's `span` (metres), and
  *  for a camera at an x the founder's spot, if it is there, and what of the picture is drawn on. */
@@ -55,7 +56,7 @@ function cameraOf() {
   const glide = { goal: null as number | null, frame: 0 };
   /** Ends an easing where it is going (`settled`) or where it has got to. */
   const still = (settled: boolean) => {
-    cancelAnimationFrame(glide.frame);
+    cancelFrame(glide.frame);
     if (settled && glide.goal !== null) to(glide.goal);
     glide.goal = null;
   };
@@ -68,10 +69,10 @@ function cameraOf() {
     const tick = (now: number) => {
       const k = Math.min(1, (now - start) / EASE_MS);
       to(eased(from, level, k));
-      if (k < 1) glide.frame = requestAnimationFrame(tick);
+      if (k < 1) glide.frame = requestFrame(tick);
       else glide.goal = null;
     };
-    glide.frame = requestAnimationFrame(tick);
+    glide.frame = requestFrame(tick);
   };
   const aim = () => glide.goal ?? s.level;
   return {
@@ -178,11 +179,19 @@ export function useCityKeys(on: { find: () => void; toggle: () => void }) {
   }, []);
 }
 
-/** The picture placed in the pane where the camera has it; only this follows each step and each turn of the wheel. */
+/** The picture placed in the pane where the camera has it, moved at each step and each turn of the wheel outside React renders. */
 export function Placed({ camera, children }: { camera: Camera; children: ReactNode }) {
-  const [x, y] = useSyncExternalStore(camera.subscribe, camera.at).split(',').map(Number);
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const put = () => {
+      const [x, y] = camera.at().split(',').map(Number);
+      if (ref.current) ref.current.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    put();
+    return camera.subscribe(put);
+  }, [camera]);
   return (
-    <div className="absolute top-0 left-0" style={{ transform: `translate(${x}px, ${y}px)` }}>
+    <div ref={ref} className="absolute top-0 left-0">
       {children}
     </div>
   );
