@@ -71,10 +71,11 @@ export function ZoomButtons({ zoom, step }: { zoom: number; step: (dir: 1 | -1) 
 }
 
 /** The square under picture pixel (x, y), where a click walks to, as its four corners in picture pixels, while it is free floor. */
-export function useFloorCursor(ground: Pick<Ground, 'floor' | 'toFloor' | 'toPixel' | 'tile'> | null) {
+export function useFloorCursor(ground: () => Pick<Ground, 'floor' | 'toFloor' | 'toPixel' | 'tile'> | null) {
   const [at, setAt] = useState<string | null>(null);
   const over = (x: number, y: number) => {
-    const g = ground?.tile ? ground : null;
+    const now = ground();
+    const g = now?.tile ? now : null;
     const mid = g && tileMiddle(g.tile!, g.toFloor(x, y));
     const on = (v: number, n: number) => v >= 0 && v < n * g!.floor.cell;
     // Off the floor or over a taken square (a desk, a wall), none.

@@ -39,6 +39,8 @@ export function Followed(props: {
   pane: RefObject<HTMLDivElement | null>;
   founder: Founder;
   room: Room | null;
+  /** The room as the newest drawing has it, placed again each time `follow` hears a new one: passing a place renders nothing. */
+  newest?: { room: () => Room | null; follow: (l: () => void) => () => void };
   size: Pair;
   scale: number;
   /** The room held in the pane's middle, the camera not following: an example office, small enough to see whole. */
@@ -54,6 +56,8 @@ export function Followed(props: {
   const [placing] = useState(placingOf);
   const box = useRef<HTMLDivElement>(null);
   const heard = useEffectEvent((eye: number) => props.onEye?.(eye));
+  const roomNow = useEffectEvent(() => props.newest?.room() ?? room);
+  const follow = props.newest?.follow;
   const focus = props.focus ?? null;
   const [fx, fy] = focus ?? [];
   // An example office stands still: React places it, so its glide starts from where it was drawn.
@@ -63,15 +67,17 @@ export function Followed(props: {
     const place = () => {
       const me = founder.get()?.at ?? null;
       const at: Pair | null = fx === undefined || fy === undefined ? null : [fx, fy];
-      const p = placementOf({ me, room, pane: [pw, ph], scale, still: still ? { focus: at } : undefined });
+      const p = placementOf({ me, room: roomNow() ?? room, pane: [pw, ph], scale, still: still ? { focus: at } : undefined });
       if (!still && box.current) box.current.style.transform = transformOf(p);
       placing.put(p);
       // The room is drawn from the place nearest where the camera stands.
       if (!still) heard(p.eye);
     };
     place();
-    return still ? undefined : founder.subscribe(place);
-  }, [placing, founder, room, pw, ph, scale, still, fx, fy]);
+    if (still) return;
+    const offs = [founder.subscribe(place), ...(follow ? [follow(place)] : [])];
+    return () => offs.forEach((off) => off());
+  }, [placing, founder, room, follow, pw, ph, scale, still, fx, fy]);
   const pinScroll = (e: UIEvent<HTMLDivElement>) => {
     e.currentTarget.scrollLeft = 0;
     e.currentTarget.scrollTop = 0;

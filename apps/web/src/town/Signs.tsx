@@ -223,7 +223,7 @@ export function YouTag({ founder, ground, scale }: { founder: Founder; ground: G
   const font = tagFont(scale);
   const [w, h] = [font * 2.7, font * 1.5];
   return (
-    <AtFeet ground={ground} at={() => founder.get()?.at ?? null} follow={founder.subscribe}>
+    <AtFeet ground={() => ground} at={() => founder.get()?.at ?? null} follow={founder.subscribe}>
       <rect x={-w / 2} y={font * 0.2} width={w} height={h} rx={h / 2} fill="var(--accent)" stroke="var(--bg)" strokeWidth={font * 0.12} />
       <text y={font * 0.2 + h / 2 + font * 0.35} textAnchor="middle" fontSize={font} fontWeight={700} fill="var(--accent-fg)">
         You

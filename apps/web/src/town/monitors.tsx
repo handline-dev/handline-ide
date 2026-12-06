@@ -1,7 +1,7 @@
 // A working agent's screen moves by what it does (motion.ts): text scrolls up when reading, a line types out when writing, lines run up
 // a terminal when running. copyPass.ts draws the frame of the moment on that screen's own pixels, so whoever sits in front still covers
 // it; here is which frame that is.
-import { createContext, use, useLayoutEffect } from 'react';
+import { createContext, use, useEffectEvent, useLayoutEffect } from 'react';
 import type { Box } from '#src/town/people.ts';
 import type { Motion } from '#src/town/motion.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
@@ -45,26 +45,42 @@ export function framesOf(kind: Kind, w: number): number {
 export const frameAt = (kind: Kind, frames: number, now: number) => Math.floor(now / FRAME_MS[kind]) % Math.max(1, frames);
 
 /** Each of `screens` showing the frame of the moment of what its agent does (MotionsOf), handed to `show` as a frame changes; still on
- *  its first frame when the viewer asks for less motion. */
-export function useScreens(show: ((at: ScreenAt[]) => void) | null, screens: readonly Screen[]) {
+ *  its first frame when the viewer asks for less motion. `now` gives where they fall at the moment, handed over again each time `follow`
+ *  hears that move. */
+export function useScreens(
+  show: ((at: ScreenAt[]) => void) | null,
+  screens: readonly Screen[],
+  { now = () => screens, follow }: { now?: () => readonly Screen[]; follow?: (l: () => void) => () => void } = {},
+) {
   const motions = use(MotionsOf);
-  const kinds = screens.map((s) => screenKind(motions.get(s.key))).join(' ');
+  const kinds = JSON.stringify(screens.map((s) => [s.key, screenKind(motions.get(s.key))]));
+  const placed = useEffectEvent(now);
   useLayoutEffect(() => {
     if (!show) return;
-    const each = kinds.split(' ') as Kind[];
+    const kindOf = new Map(JSON.parse(kinds) as [string, Kind][]);
     const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     let [shown, frame] = ['', 0];
     const tick = () => {
-      const now = still ? 0 : performance.now();
-      const at = screens.map((s, k) => ({ ...s, kind: each[k], frame: frameAt(each[k], framesOf(each[k], s.box.w), now) }));
-      const key = at.map((a) => a.frame).join(' ');
+      const t = still ? 0 : performance.now();
+      const at = placed().map((s) => {
+        const kind = kindOf.get(s.key) ?? 'scroll';
+        return { ...s, kind, frame: frameAt(kind, framesOf(kind, s.box.w), t) };
+      });
+      const key = at.map((a) => `${a.frame}@${a.box.x},${a.box.y},${a.box.w}`).join(' ');
       if (key !== shown) {
         shown = key;
         show(at);
       }
-      if (!still && screens.length) frame = requestFrame(tick);
     };
-    tick();
-    return () => cancelFrame(frame);
-  }, [show, screens, kinds]);
+    const loop = () => {
+      tick();
+      if (!still && screens.length) frame = requestFrame(loop);
+    };
+    loop();
+    const off = follow?.(tick);
+    return () => {
+      cancelFrame(frame);
+      off?.();
+    };
+  }, [show, screens, kinds, follow]);
 }

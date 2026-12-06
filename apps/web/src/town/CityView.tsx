@@ -254,7 +254,7 @@ export function CityView({
             <FounderName founder={founder} ground={walk} text="You" scale={scale} />
           )}
         </svg>
-        <MyLook founder={founder} ground={walk} scale={scale} />
+        <MyLook founder={founder} ground={() => walk} scale={scale} />
         {waitsBox && scale < 1 && (
           <svg
             width={drawn.w * scale}

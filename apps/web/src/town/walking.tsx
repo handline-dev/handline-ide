@@ -49,34 +49,35 @@ export function walkerSprite(
   };
 }
 
-/** `children`, drawn about (0, 0), kept under a walker's feet on `ground`, moved at each step outside React renders: `at` says where it
- *  stands now (null hides them), `follow` hears it move. */
+/** `children`, drawn about (0, 0), kept under a walker's feet on the ground `ground` gives now, moved at each step outside React renders:
+ *  `at` says where it stands now (null hides them), `follow` hears it or the ground move. */
 export function AtFeet({
   ground,
   at,
   follow,
   children,
 }: {
-  ground: Pick<Ground, 'toPixel'>;
+  ground: () => Pick<Ground, 'toPixel'> | null;
   at: () => Spot | null;
   follow: (l: () => void) => () => void;
   children: ReactNode;
 }) {
   const ref = useRef<SVGGElement>(null);
   const where = useEffectEvent(at);
+  const on = useEffectEvent(ground);
   useLayoutEffect(() => {
     const put = () => {
       const el = ref.current;
-      const p = where();
+      const [p, g] = [where(), on()];
       if (!el) return;
-      el.style.display = p ? '' : 'none';
-      if (!p) return;
-      const [x, y] = ground.toPixel(p[0], 0, p[1]);
+      el.style.display = p && g ? '' : 'none';
+      if (!p || !g) return;
+      const [x, y] = g.toPixel(p[0], 0, p[1]);
       el.setAttribute('transform', `translate(${x} ${y})`);
     };
     put();
     return follow(put);
-  }, [ground, follow]);
+  });
   return (
     <g ref={ref} className="pointer-events-none">
       {children}

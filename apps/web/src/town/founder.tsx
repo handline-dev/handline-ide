@@ -332,7 +332,7 @@ export function founderSprite(me: Walker | null, ground: Ground, look: Look): Sp
 /** `text` under the founder's feet, as each agent's name is: 11 pixels on screen at `scale`. */
 export function FounderName({ founder, ground, text, scale }: { founder: Founder; ground: Ground; text: string; scale: number }) {
   return (
-    <AtFeet ground={ground} at={() => founder.get()?.at ?? null} follow={founder.subscribe}>
+    <AtFeet ground={() => ground} at={() => founder.get()?.at ?? null} follow={founder.subscribe}>
       <WalkerName text={text} size={11 / scale} halo={2.5 / scale} />
     </AtFeet>
   );

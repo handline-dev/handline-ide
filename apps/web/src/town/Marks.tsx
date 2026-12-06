@@ -1,6 +1,7 @@
 // What an office shows over its people (marks.ts, pops.ts decide): an hourglass on hold, a red warning on a fault, a task's steps as a
 // bar, and a speech bubble while one speaks. Vector in picture pixels, so it stays crisp at any size; takes no click; none while walking.
 import { useTasks } from '@handline/app-data';
+import { useRef } from 'react';
 import { useWalking, type Crowd } from '#src/town/crowd.ts';
 import { markOf, papersTip, queueOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
@@ -9,6 +10,7 @@ import { NAME_HALO, NAME_INK, NAME_MUTED, STEP_DONE, STEP_LEFT } from '#src/town
 import { POP_MS, usePops, type Pop } from '#src/town/pops.ts';
 import { useElapsed, type Cheering } from '#src/town/cheers.ts';
 import { Cheer, CHEER_CSS } from '#src/town/Cheer.tsx';
+import { useSpots } from '#src/town/spots.ts';
 
 let pen: CanvasRenderingContext2D | null | undefined;
 let family = '';
@@ -75,8 +77,8 @@ function Steps({ steps, x, y }: { steps: { text: string; part: number }; x: numb
 
 const POP_CSS = '@keyframes town-pop{0%{opacity:0;translate:0 1.5px}5%{opacity:1;translate:0 0}85%{opacity:1}100%{opacity:0}}';
 
-/** A speech bubble saying `pop.text` over the head at `head`, its tail to the head, kept inside a picture `w` wide; it fades as its
- *  time ends. */
+/** A speech bubble saying `pop.text` over the head at `head`, its tail to the head, kept inside a picture `w` wide, drawn about the head;
+ *  it fades as its time ends. */
 function Speech({ pop, head, w, scale }: { pop: Pop; head: At; w: number; scale: number }) {
   // Drawn late (after a cheer, or once its person sits), it fades on time.
   const skip = useElapsed(pop.at);
@@ -86,7 +88,11 @@ function Speech({ pop, head, w, scale }: { pop: Pop; head: At; w: number; scale:
   const y = Math.max(1, head.y - 6 - bh);
   const tail = Math.min(Math.max(head.x, x + bh / 2 + 1), x + bw - bh / 2 - 1);
   return (
-    <g className="pointer-events-none" style={{ animation: `town-pop ${POP_MS}ms ease-out ${-skip}ms forwards` }}>
+    <g
+      className="pointer-events-none"
+      transform={`translate(${-head.x} ${-head.y})`}
+      style={{ animation: `town-pop ${POP_MS}ms ease-out ${-skip}ms forwards` }}
+    >
       <rect x={x} y={y} width={bw} height={bh} rx={bh / 2} fill={NAME_HALO} stroke={NAME_INK} strokeWidth={0.8} />
       <path
         d={`M${tail - 1.6} ${y + bh - 0.5} L${tail} ${head.y - 1.5} L${tail + 1.6} ${y + bh - 0.5}`}
@@ -122,24 +128,38 @@ export function Marks({
   const pops = usePops();
   const byKey = new Map(people.map((p) => [p.key, p]));
   const seated = drawn.cast.heads.filter((h) => !walking.has(h.key));
+  // Each drawn about its head, which passing a place moves outside React renders.
+  const root = useRef<SVGGElement>(null);
+  useSpots(root, (d) => new Map(d.cast.heads.map((h) => [h.key, h])));
+  const over = (h: Drawn['cast']['heads'][number]) => {
+    const cheer = cheers.get(h.key);
+    if (cheer) return <Cheer key={`${h.key}:${cheer}`} x={0} y={0} began={cheer} />;
+    const p = byKey.get(h.key);
+    const mark = p && markOf(p);
+    if (mark) return <StateMark key={h.key} mark={mark} head={{ x: 0, y: 0 }} />;
+    const steps = p?.activity === 'working' && stepsOf(p.steps);
+    if (!steps || pops.some((pop) => pop.key === h.key)) return null;
+    return <Steps key={h.key} steps={steps} x={0} y={-3} />;
+  };
   return (
-    <>
+    <g ref={root}>
       <style>{POP_CSS + CHEER_CSS}</style>
-      {seated.map((h) => {
-        const cheer = cheers.get(h.key);
-        if (cheer) return <Cheer key={`${h.key}:${cheer}`} x={h.x} y={h.y} began={cheer} />;
-        const p = byKey.get(h.key);
-        const mark = p && markOf(p);
-        if (mark) return <StateMark key={h.key} mark={mark} head={h} />;
-        const steps = p?.activity === 'working' && stepsOf(p.steps);
-        if (!steps || pops.some((pop) => pop.key === h.key)) return null;
-        return <Steps key={h.key} steps={steps} x={h.x} y={h.y - 3} />;
-      })}
+      {seated.map((h) => (
+        <g key={h.key} data-at={h.key}>
+          {over(h)}
+        </g>
+      ))}
       {pops.map((pop) => {
         const head = !cheers.has(pop.key) && seated.find((h) => h.key === pop.key);
-        return head && <Speech key={`${pop.key}:${pop.at}`} pop={pop} head={head} w={drawn.w} scale={scale} />;
+        return (
+          head && (
+            <g key={`${pop.key}:${pop.at}`} data-at={head.key}>
+              <Speech pop={pop} head={head} w={drawn.w} scale={scale} />
+            </g>
+          )
+        );
       })}
-    </>
+    </g>
   );
 }
 
