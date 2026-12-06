@@ -1,5 +1,5 @@
-// How the chat's lines become what is drawn: task notices, task comments and task changes heard live gathered into task cards, each task
-// in one card only; and which lines draw nothing at all.
+// How the chat's lines become what is drawn: task notices and task changes heard live gathered into task cards, each task in one card
+// only; and which lines draw nothing at all. A task comment the founder is part of is talk: its own line at its time, never in a card.
 import { isPerson, unblockedStart, type TimelineEntry, type TurnRecord } from '#src/chat.ts';
 
 /** `start`: a task this agent was given, by its maker or handed on by its holder; `comment`: a comment on it, its detail "Who: first line";
@@ -44,7 +44,7 @@ export function drawsNothing(e: TimelineEntry): boolean {
   if (e.kind === 'item')
     return (
       e.item.session?.cause === 'move' || // the move's own line says it
-      (!e.item.session && !e.item.text && !e.item.lines && !said(e.item))
+      (e.item.task_comment ? !e.item.task_comment.text.trim() : !e.item.session && !e.item.text && !e.item.lines && !said(e.item))
     );
   if (e.kind === 'proposal') return false;
   // A message typed on a schedule is a quiet line: it is why the agent took a turn nobody asked for, and the list of schedules opens on it.
@@ -69,9 +69,6 @@ const cardSay = (e: TimelineEntry | TurnRecord, agent: string, me: string) => {
 
 /** Whether a notice says a task was handed on, or made and given. */
 const noticeKind = (body: string) => (/^T\d+\s+handed\b/i.test(body) ? 'handoff' : 'add');
-
-/** A comment's first line; a mention in it reads as a name, or @You, where it is drawn. */
-const firstLine = (body: string) => body.split('\n').find((l) => l.trim()) ?? '';
 
 /** The entries, with each run of task notices gathered into one card's rows. */
 export function taskRuns({
@@ -115,26 +112,6 @@ export function taskRuns({
   };
   for (const e of entries) {
     until(e.at);
-    // A comment on a task is that task's row, at its time, with its first line and who said it.
-    const said = e.kind === 'item' ? e.item.task_comment : undefined;
-    if (e.kind === 'item' && said) {
-      const who = said.kind === 'answer' || isPerson(said.who, me) ? 'You' : nameOf(said.who);
-      add(
-        [
-          {
-            key: `c${e.id}`,
-            kind: 'comment',
-            id: `T${said.task}`,
-            title: '',
-            detail: `${who}: ${firstLine(said.text)}`,
-            at: e.at,
-            line: `item:${e.id}`,
-          },
-        ],
-        `tasks:c${e.id}`,
-      );
-      continue;
-    }
     const freed = e.kind === 'item' ? unblockedStart(e.item) : null;
     if (freed) {
       // The title is read with the task's state (TaskActivity).
