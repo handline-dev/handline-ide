@@ -400,6 +400,14 @@ body {
   animation: grow-in 240ms ease-out;
 }
 
+/* Chromium makes a draggable element user-select: none, so a link or mention in text dropped out of a selection and its copy. */
+@layer base {
+  a[draggable='true'],
+  [role='link'][draggable='true'] {
+    user-select: text;
+  }
+}
+
 /* In the desktop shell, which has no title bar: the top strips move the window, and what is clickable on them stays clickable,
    floating controls over a strip included (app-no-drag). */
 .app-drag {
