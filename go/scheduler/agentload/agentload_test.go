@@ -13,11 +13,11 @@ import (
 	"github.com/handline/handline/go/scheduler/sysres"
 )
 
-// bash keeps a Bash call that ran for ran as the hook path does: its shape (session.HeavyShape) when it counts.
-func bash(t *testing.T, q *sql.DB, agent, command string, ran time.Duration, at int64) {
+// bash keeps a Bash call as the hook path does: a row when it boots a simulator.
+func bash(t *testing.T, q *sql.DB, agent, command string, at int64) {
 	t.Helper()
-	if shape := session.HeavyShape(command, ran); shape != "" {
-		if _, err := q.Exec("INSERT INTO heavy_runs(agent, ended, seconds, shape) VALUES(?, ?, ?, ?)", agent, at, int64(ran/time.Second), shape); err != nil {
+	if session.BootsSimulator(command) {
+		if _, err := q.Exec("INSERT INTO simulator_runs(agent, ended) VALUES(?, ?)", agent, at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -25,7 +25,7 @@ func bash(t *testing.T, q *sql.DB, agent, command string, ran time.Duration, at 
 
 func TestAnAgentThatBootedASimulatorReadsItsMemory(t *testing.T) {
 	q, now := storetest.Open(t), time.Now().Unix()
-	bash(t, q, "taro", "xcrun simctl boot 'iPhone 16'", 3*time.Second, now-120)
+	bash(t, q, "taro", "xcrun simctl boot 'iPhone 16'", now-120)
 	const gb = 1 << 30
 	rows := []procload.Raw{
 		{PID: 10, PPID: 1, Start: now - 3600, RSS: gb / 2, Cmd: "claude"},

@@ -3,6 +3,7 @@
 package hooks
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -16,7 +17,6 @@ import (
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/policy"
-	"github.com/handline/handline/go/protocol/rpc"
 )
 
 const hookKeep = policy.HookKeep
@@ -199,7 +199,7 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 		if _, err := tx.Exec("INSERT INTO agent_heard(agent, at) VALUES(?, ?) ON CONFLICT(agent) DO UPDATE SET at = MAX(at, excluded.at)", agent, at); err != nil {
 			return err
 		}
-		if err := noteHeavy(tx, agent, raw, at); err != nil {
+		if err := noteSimulator(tx, agent, raw, at); err != nil {
 			return err
 		}
 	}
@@ -441,16 +441,13 @@ func closeHookQuestion(tx *sql.Tx, agent string, raw map[string]any, at int64) e
 	return err
 }
 
-// Heavy is the field hl adds to a heavy Bash call's PostToolUse: {"shape": session.HeavyShape, "seconds": how long it ran}.
-const Heavy = "handline_heavy"
+// Simulator is the field hl adds, true, to the PostToolUse of a Bash call that booted a simulator (session.BootsSimulator).
+const Simulator = "handline_simulator"
 
-// noteHeavy keeps the heavy Bash call a PostToolUse ended in heavy_runs, by the agent's key, and drops the runs older than
-// policy.HeavyKeep.
-func noteHeavy(tx *sql.Tx, agent string, raw map[string]any, at int64) error {
-	h, _ := raw[Heavy].(map[string]any)
-	shape, _ := h["shape"].(string)
-	secs, ok := rpc.AsInt(h["seconds"])
-	if shape == "" || !ok || secs < 0 {
+// noteSimulator keeps the simulator boot a PostToolUse ended in simulator_runs, by the agent's key, and drops the boots older than
+// policy.SimulatorKeep.
+func noteSimulator(tx *sql.Tx, agent string, raw map[string]any, at int64) error {
+	if raw[Simulator] != true {
 		return nil
 	}
 	if k, err := paths.AgentKeyIn(tx, agent); err != nil {
@@ -458,9 +455,9 @@ func noteHeavy(tx *sql.Tx, agent string, raw map[string]any, at int64) error {
 	} else if k != "" {
 		agent = k
 	}
-	if _, err := tx.Exec("DELETE FROM heavy_runs WHERE ended < ?", at-int64(policy.HeavyKeep/time.Second)); err != nil {
+	if _, err := tx.ExecContext(context.Background(), "DELETE FROM simulator_runs WHERE ended < ?", at-int64(policy.SimulatorKeep/time.Second)); err != nil {
 		return err
 	}
-	_, err := tx.Exec("INSERT INTO heavy_runs(agent, ended, seconds, shape) VALUES(?, ?, ?, ?)", agent, at, secs, cut(shape, 60))
+	_, err := tx.ExecContext(context.Background(), "INSERT INTO simulator_runs(agent, ended) VALUES(?, ?)", agent, at)
 	return err
 }

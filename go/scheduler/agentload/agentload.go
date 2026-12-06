@@ -1,4 +1,4 @@
-// Package agentload finds which agent booted a simulator, from its heavy commands (heavy_runs): a simulator runs under launchd, not under
+// Package agentload finds which agent booted a simulator, from its simulator boots (simulator_runs): a simulator runs under launchd, not under
 // the agent that booted it, so procload counts its memory to that agent.
 package agentload
 
@@ -15,7 +15,7 @@ const simulatorNear = 10 * 60
 // of it; "" for none: a simulator runs under launchd, not under the agent that booted it.
 func SimulatorOf(q db.Q, start int64) (string, error) {
 	var a string
-	err := q.QueryRow("SELECT agent FROM heavy_runs WHERE shape = '@simulator' AND ended BETWEEN ?1 - ?2 AND ?1 + ?2 ORDER BY ABS(ended - ?1) LIMIT 1",
+	err := q.QueryRow("SELECT agent FROM simulator_runs WHERE ended BETWEEN ?1 - ?2 AND ?1 + ?2 ORDER BY ABS(ended - ?1) LIMIT 1",
 		start, simulatorNear).Scan(&a)
 	if err == sql.ErrNoRows {
 		return "", nil
