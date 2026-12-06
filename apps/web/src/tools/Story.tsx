@@ -6,7 +6,7 @@ import { useContext, useEffect, useRef, type ReactNode, type RefObject } from 'r
 import { useTabState } from '#src/persist/tabState.ts';
 import { planOf } from '#src/layout/kinds.tsx';
 import { PlanGraph } from '#src/tools/PlanGraph.tsx';
-import { PaneFocused, TabRoute } from '#src/layout/openTab.tsx';
+import { DetailOpens, PaneFocused, TabRoute } from '#src/layout/openTab.tsx';
 import { layersOpen } from '#src/layout/windowLayer.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { Splitter } from '#src/ui/Splitter.tsx';
@@ -54,7 +54,9 @@ export function PlanTab({ id, sub: picked }: { id: number; sub: number | null })
             label="Resize the task"
           />
           <div className="flex min-h-0 min-w-0 shrink-0 flex-col" style={{ width: fitDetail(width, boxWidth) }}>
-            <SubTask key={sub.id} sub={sub} story={t} onPick={pick} at={[at + 1, order.length]} onStep={step} />
+            <DetailOpens>
+              <SubTask key={sub.id} sub={sub} story={t} onPick={pick} at={[at + 1, order.length]} onStep={step} />
+            </DetailOpens>
           </div>
         </>
       )}

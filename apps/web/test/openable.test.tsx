@@ -1,7 +1,7 @@
 import { act, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PaneOpen, type How } from '#src/layout/openTab.tsx';
+import { howIn, PaneOpen, type How } from '#src/layout/openTab.tsx';
 import { openItems } from '#src/layout/openItems.ts';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { initial, panes, reduce, whereTo, type Action } from '#src/layout/tree.ts';
@@ -174,5 +174,15 @@ describe('whereTo', () => {
     expect(whereTo(two, p, 'side')).toEqual({ pane: panes(two)[1].id });
     const below = reduce(one, { type: 'open', opens: 'diff', title: 'Changes', to: whereTo(one, p, 'below') });
     expect(below.kind === 'split' && below.axis).toBe('y');
+  });
+});
+
+describe('howIn', () => {
+  it('turns a plain open inside a split view detail into a new tab and leaves every other gesture', () => {
+    expect(howIn('here', { detail: true })).toBe('tab');
+    expect(howIn(undefined, { detail: true })).toBe('tab');
+    expect(howIn('side', { detail: true })).toBe('side');
+    expect(howIn('below', { detail: true })).toBe('below');
+    expect(howIn('here', { detail: false })).toBe('here');
   });
 });

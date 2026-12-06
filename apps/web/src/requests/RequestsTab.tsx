@@ -12,7 +12,7 @@ import { isPainted, laterWords, requestClick, turnKey, turnRow, type RowAim } fr
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
 import type { useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';
-import { PaneFocused } from '#src/layout/openTab.tsx';
+import { DetailOpens, PaneFocused } from '#src/layout/openTab.tsx';
 import { useAllRequests, useTurnCount, type AllRequests } from '#src/requests/shared.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
@@ -270,19 +270,25 @@ function Requests({ all }: { all: AllRequests }) {
       )}
       <div className="hidden min-w-0 flex-1 flex-col @3xl:flex">
         <InCluster id={shownIn}>
-          {left && chosenProposal !== undefined ? (
-            <ProposalView key={chosenProposal} id={chosenProposal} />
-          ) : left && chosenOffer ? (
-            <ReviewOfferView key={`${chosenOffer.agent}/${chosenOffer.work}/${answered?.at ?? ''}`} {...chosenOffer} answered={answered} />
-          ) : chosen && offerAt(chosen.p) ? (
-            <ReviewOfferView key={keyOf(chosen)} {...offerAt(chosen.p)!} />
-          ) : chosen && isProposal(chosen.p) ? (
-            <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />
-          ) : shown !== null ? (
-            <TaskTab key={`${shownIn}/${shown}`} id={shown} request={{ ask: chosen?.p.ask ?? null }} />
-          ) : (
-            r.loaded && <p className="m-auto text-sm text-muted">No task to show.</p>
-          )}
+          <DetailOpens>
+            {left && chosenProposal !== undefined ? (
+              <ProposalView key={chosenProposal} id={chosenProposal} />
+            ) : left && chosenOffer ? (
+              <ReviewOfferView
+                key={`${chosenOffer.agent}/${chosenOffer.work}/${answered?.at ?? ''}`}
+                {...chosenOffer}
+                answered={answered}
+              />
+            ) : chosen && offerAt(chosen.p) ? (
+              <ReviewOfferView key={keyOf(chosen)} {...offerAt(chosen.p)!} />
+            ) : chosen && isProposal(chosen.p) ? (
+              <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />
+            ) : shown !== null ? (
+              <TaskTab key={`${shownIn}/${shown}`} id={shown} request={{ ask: chosen?.p.ask ?? null }} />
+            ) : (
+              r.loaded && <p className="m-auto text-sm text-muted">No task to show.</p>
+            )}
+          </DetailOpens>
         </InCluster>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { MAC } from '#src/ui/keys.ts';
 // Where the app opens a tab: here, beside (a split to the right, or the pane next to it when there is a split already) or below (a
 // split down). What an element does to ask for one is openable.tsx.
-import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 
 export type How = 'here' | 'tab' | 'side' | 'below';
 export type Open = (opens: string, how?: How, id?: string) => void;
@@ -89,8 +89,18 @@ export function useGoesOver(goes: Goes) {
   }, []);
 }
 
+const InDetail = createContext(false);
+
+/** The detail beside a list (a split view): a plain open there takes a new tab, so the list stays. */
+export const DetailOpens = ({ children }: { children: ReactNode }) => <InDetail.Provider value>{children}</InDetail.Provider>;
+
+/** Where an open asked `how` goes from inside a split view's detail or outside it. */
+export const howIn = (how: How = 'here', { detail }: { detail: boolean }): How => (detail && how === 'here' ? 'tab' : how);
+
 /** Opens a tab: from the caller's own pane when it sits in one, else in the workspace on screen. */
 export function useOpenTab(): Open {
   const pane = useContext(PaneOpen);
-  return pane ?? ((opens, how, id) => (over[over.length - 1] ?? shown)(opens, how, id));
+  const detail = useContext(InDetail);
+  const open: Open = pane ?? ((opens, how, id) => (over[over.length - 1] ?? shown)(opens, how, id));
+  return (opens, how, id) => open(opens, howIn(how, { detail }), id);
 }
