@@ -135,7 +135,7 @@ func (e *Env) allFounderWarnings() ([]founderWarning, error) {
 }
 
 // reviewNotices is, for each agent and kind of work whose record says it has learned enough (db.LearnedEnough), the founder's offer to
-// look at it one step less: Yes is agent.review_set with the offered level, Not now its dismissal. Only the founder lowers a level.
+// look at it one step less: Yes is setting.set of review.<work> to the offered level, Not now its dismissal. Only the founder lowers a level.
 func (e *Env) reviewNotices() ([]founderWarning, error) {
 	// a temp's Ready is its agent's work (db.LevelAgent)
 	agents, err := query(e.DB, "SELECT DISTINCT COALESCE((SELECT hired_from FROM agents WHERE 'a' || id = r.agent), r.agent) AS agent "+

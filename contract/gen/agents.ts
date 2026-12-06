@@ -726,12 +726,6 @@ export interface AgentsMethods {
     /** A session that started with the rule keeps it until the agent's next fresh session. */
     applies_from: "next_session";
   } };
-  "agent.review_set": { params: {
-  agent: Who;
-  work: "contract" | "screen" | "daemon" | "docs";
-  level: "every" | "one_in_two" | "one_in_three" | "one_in_five" | "never";
-  request_id: RequestId;
-}; result: Accepted };
   "agent.review": { params: {
   agent: Who;
 }; result: {
@@ -871,7 +865,6 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "access.revoke": { role: "owner", callers: null, write: true, since: 1 },
   "access.list": { role: "owner", callers: null, write: false, since: 1 },
   "access.rule_remove": { role: "owner", callers: null, write: true, since: 1 },
-  "agent.review_set": { role: "owner", callers: null, write: true, since: 1 },
   "agent.review": { role: "member", callers: null, write: false, since: 1 },
   "agent.context": { role: "member", callers: null, write: false, since: 1 },
   "agent.context.set": { role: "owner", callers: null, write: true, since: 1 },
@@ -900,7 +893,7 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.time
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const AGENTS_APP_WRITES: { [K in "agent.set" | "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.restart_here" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.wake" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "session.input" | "session.keys" | "agent.job.stop" | "agent.jobs.stop" | "agent.open_terminal" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.revoke" | "access.rule_remove" | "agent.review_set" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
+export const AGENTS_APP_WRITES: { [K in "agent.set" | "agent.move" | "agent.move_cancel" | "agent.move_now" | "agent.switch_now" | "agent.unstall" | "agent.restart_here" | "agent.force_start" | "agent.retire" | "agent.rename" | "agent.create" | "session.start" | "session.wake" | "session.stop" | "session.restart" | "session.compact" | "session.park" | "session.input" | "session.keys" | "agent.job.stop" | "agent.jobs.stop" | "agent.open_terminal" | "session.interrupt" | "prompt.answer" | "input.take" | "input.release" | "say" | "access.grant" | "access.revoke" | "access.rule_remove" | "agent.context.set" | "agent.memory.remove"]: { kind: WriteKind; label: string } | false } = {
   "agent.set": {"kind": "authored", "label": "set"},
   "agent.move": {"kind": "decided", "label": "move"},
   "agent.move_cancel": {"kind": "decided", "label": "cancel move"},
@@ -931,7 +924,6 @@ export const AGENTS_APP_WRITES: { [K in "agent.set" | "agent.move" | "agent.move
   "access.grant": {"kind": "decided", "label": "allow access"},
   "access.revoke": {"kind": "decided", "label": "remove access"},
   "access.rule_remove": {"kind": "decided", "label": "remove always-allowed rule"},
-  "agent.review_set": {"kind": "decided", "label": "set a review level"},
   "agent.context.set": {"kind": "decided", "label": "change an agent's role or standing context"},
   "agent.memory.remove": {"kind": "decided", "label": "remove a memory note"},
 };

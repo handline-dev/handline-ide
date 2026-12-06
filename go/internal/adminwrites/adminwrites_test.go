@@ -2,6 +2,7 @@ package adminwrites
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -55,6 +56,13 @@ func newRig(t *testing.T) *rig {
 	s.DB = d
 	s.Names = teamtest.DB(t, home)
 	Register(s, e)
+	s.Register("account.set", rpc.Method{Role: "owner", Write: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) { // setting.set's account writes
+		said, err := e.AccountWrite(p)
+		if err != nil {
+			return nil, err
+		}
+		return wrote(c, cmp.Or(said, "nothing changed"), nil)
+	}})
 	return &rig{t, home, s, e}
 }
 

@@ -30,8 +30,8 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `connection.addresses` | owner |  | none | `ConnectionAddresses` |  |  | `addresses`, snapshot |
 | `settings.get` | owner |  | `agent?` | `Settings` | `bad_request`, `not_found` |  | `settings`, snapshot |
 | `settings.set` | owner | yes | `changes`, `agent?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | authored: save settings |
-| `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?`, `device?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
-| `setting.set` | agent (only agent, member, owner) | yes | `key`, `agent?`, `workspace?`, `device?`, `value?`, `reset?`, `comment?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | founder, app, role, person | authored: save setting |
+| `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?`, `device?`, `account?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
+| `setting.set` | agent (only agent, member, owner) | yes | `key`, `agent?`, `workspace?`, `device?`, `account?`, `value?`, `reset?`, `comment?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | founder, app, role, person | authored: save setting |
 | `secrets.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
 | `secret.set` | owner (only owner) | yes | `name`, `value`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: save secret |
 | `secret.remove` | owner (only owner) | yes | `name`, `agent?`, `workspace?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | role | decided: remove secret |

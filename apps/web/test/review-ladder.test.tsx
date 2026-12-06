@@ -74,7 +74,7 @@ describe('the review ladder', () => {
     await act(async () =>
       ([...document.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent === '1 in 3') as HTMLElement).click(),
     );
-    expect(calls).toEqual([{ method: 'agent.review_set', params: { agent: 'ui', work: 'screen', level: 'one_in_three' } }]);
+    expect(calls).toEqual([{ method: 'setting.set', params: { agent: 'ui', key: 'review.screen', value: 'one_in_three' } }]);
   });
 });
 
@@ -116,7 +116,7 @@ describe('the step-down offer in Requests', () => {
   it('Yes sets the offered level for its kind', async () => {
     await mount(<TurnQuick p={offer} />);
     await act(async () => button('Yes').click());
-    expect(calls).toEqual([{ method: 'agent.review_set', params: { agent: 'ui', work: 'screen', level: 'one_in_three' } }]);
+    expect(calls).toEqual([{ method: 'setting.set', params: { agent: 'ui', key: 'review.screen', value: 'one_in_three' } }]);
   });
 
   it('Not now dismisses the offer', async () => {

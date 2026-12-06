@@ -593,7 +593,7 @@ export type PendingWarning = {
   ref?: RequestRef;
   /** review: the offer's second line (its record). */
   line?: string;
-  /** review: the level offered (agent.review_set with work); Not now is warning.dismiss, and the offer comes back after 10 more looks. */
+  /** review: the level offered (setting.set of review.<work>); Not now is warning.dismiss, and the offer comes back after 10 more looks. */
   level?: "one_in_two" | "one_in_three" | "one_in_five" | "never";
   /** review: the kind of work the offer is about. */
   work?: "contract" | "screen" | "daemon" | "docs";
@@ -678,7 +678,7 @@ export type WarningAnswer = {
   id: string;
   /** The warning's title as the founder read it: for an offer, its question. */
   title: string;
-  /** dismissed (warning.dismiss); for a step-down offer yes (agent.review_set with the offered level) or not_now. */
+  /** dismissed (warning.dismiss); for a step-down offer yes (setting.set of review.<work> to the offered level) or not_now. */
   answer: "dismissed" | "yes" | "not_now";
   at: Timestamp;
   /** For a step-down offer, what it asked and the looks it rested on; else null. */

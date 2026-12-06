@@ -3,7 +3,7 @@
 import { navOf, taskAfter, type PageSettings, type TaskEdit, type TaskVerb } from '@handline/app-core';
 import type { Account, InboxItem, Comment, NavPrefsChanges, Prefs, Proposal, Settings, SettingsList, Task } from '@handline/client';
 import { edit, provisionalId, upsert, type Ctx } from '#src/cache.ts';
-import { accountAfter, type AccountChange } from '#src/account-after.ts';
+import { accountAfter } from '#src/account-after.ts';
 import { accountRemove } from '#src/account-remove.ts';
 import { chatWrites } from '#src/chat-writes.ts';
 import { classify } from '#src/errors.ts';
@@ -188,8 +188,14 @@ const settings: Record<string, Patch> = {
   // One setting at one scope: its own list shows the new value at once; a reset's default, and who differs, only the daemon knows.
   'setting.set': {
     touches: (d, p) => {
-      const agent = as<{ agent?: string }>(p).agent;
-      return [qk.resource(d, 'settings.list'), qk.resource(d, 'settings.get'), ...(agent ? [qk.agent(d, agent)] : [])];
+      const { agent, account, key } = as<{ agent?: string; account?: string; key: string }>(p);
+      return [
+        qk.resource(d, 'settings.list'),
+        qk.resource(d, 'settings.get'),
+        ...(agent ? [qk.agent(d, agent)] : []),
+        ...(account ? [qk.accounts(d)] : []),
+        ...(key.startsWith('review.') ? [qk.allReviews(d), qk.agents(d)] : []),
+      ];
     },
     // An agent's strip numbers come from its settings but ride no event of their own: read them again.
     reconcile: (c, p) => {
@@ -199,6 +205,13 @@ const settings: Record<string, Patch> = {
     patch: (c, p) => {
       const { key, value, reset, comment: _c, request_id: _r, ...scope } = as<Record<string, unknown>>(p);
       if (reset) return;
+      // An account's value shows at once on its row.
+      if (typeof scope.account === 'string')
+        edit<List<'accounts', Account>>({
+          qc: c.qc,
+          key: qk.accounts(c.d),
+          fn: listOf('accounts', (l) => l.map((a) => (a.name === scope.account ? accountAfter(a, { [String(key)]: value }) : a))),
+        });
       // A cluster value also shows at once where settings.get is read.
       if (!Object.keys(scope).length)
         edit<Settings>({
@@ -233,17 +246,6 @@ const settings: Record<string, Patch> = {
             else merged[k] = v;
           return { ...s, nav: { ...navOf(s), ...rest, ...(later && { later: merged }) } };
         },
-      });
-    },
-  },
-  'account.set': {
-    touches: (d) => [qk.accounts(d)],
-    patch: (c, p) => {
-      const { account } = as<{ account: string }>(p);
-      edit<List<'accounts', Account>>({
-        qc: c.qc,
-        key: qk.accounts(c.d),
-        fn: listOf('accounts', (l) => l.map((a) => (a.name === account ? accountAfter(a, as<AccountChange>(p)) : a))),
       });
     },
   },
@@ -282,7 +284,6 @@ export const patches: Record<string, Patch> = {
   'lesson.remove': { touches: (d) => [qk.allLessons(d), qk.allReviews(d)] },
   // The new name shows wherever names are read: the agents list, and each agent's own read.
   'agent.rename': { touches: (d, p) => [qk.agents(d), qk.agent(d, as<{ agent: string }>(p).agent)] },
-  'agent.review_set': { touches: (d) => [qk.allReviews(d), qk.agents(d)] },
   // A project's setup is in repos.list, which has no feed; a refusal naming a field is shown under that field.
   'repo.set': {
     touches: (d) => [qk.resource(d, 'repos.list')],

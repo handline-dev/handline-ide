@@ -31,7 +31,7 @@ export type Account = {
   vendor: string;
   /** Whether a dead usage read may spend one real turn to fix itself (hl account recover). */
   recover: boolean;
-  /** Paused by the founder (account.set paused): no agent starts on it, and its agents move off at their next turn when another account has room. Absent: not paused. */
+  /** Paused by the founder (setting.set paused at the account): no agent starts on it, and its agents move off at their next turn when another account has room. Absent: not paused. */
   paused?: boolean;
   /** The Anthropic account's email, kept from its last login so it shows after the login drops; null when none was kept. Given to the founder's app only, never to an agent. */
   email?: string | null;
@@ -266,7 +266,7 @@ export type Outlook = {
       account: string;
       /** The plan as Anthropic names it (Pro, Max, Ultra); null when none is recorded. */
       plan: string | null;
-      /** Its monthly fee in US dollars: the one set on the account (account.set plan_fee), else its plan's listed one (Pro 20, Max 100, Ultra 200); 0 for a plan with none. */
+      /** Its monthly fee in US dollars: the one set on the account (setting.set plan_fee at the account), else its plan's listed one (Pro 20, Max 100, Ultra 200); 0 for a plan with none. */
       fee_usd: number;
       /** Its weekly budget: fee_usd x 12 / 52. */
       week_usd: number;
@@ -402,21 +402,6 @@ export interface AccountsMethods {
 }; result: {
     accounts: Account[];
   } & ReadCursor };
-  "account.set": { params: {
-  account: string;
-  /** Alias, one plain line; empty clears. */
-  label?: string;
-  recover?: boolean;
-  /** Pause or resume the account. */
-  paused?: boolean;
-  /** The one-month subscription switch (hl account cycle on|off); off keeps the end day. */
-  cycle?: boolean;
-  /** Last usable day YYYY-MM-DD; a date alone turns the cycle on, as `hl account cycle --end` does; null clears it. */
-  cycle_end?: string | null;
-  /** The account's monthly fee in US dollars when it is not its plan's listed one; null goes back to the plan's. */
-  plan_fee?: number | null;
-  request_id: RequestId;
-}; result: Accepted };
   "account.wake": { params: {
   account: string;
   request_id: RequestId;
@@ -515,7 +500,6 @@ export interface AccountsMethods {
 
 export const ACCOUNTS_METHODS: { [K in keyof AccountsMethods]: { role: Role; callers: Role[] | null; write: boolean; since: number } } = {
   "accounts.list": { role: "agent", callers: null, write: false, since: 1 },
-  "account.set": { role: "owner", callers: null, write: true, since: 1 },
   "account.wake": { role: "owner", callers: null, write: true, since: 1 },
   "account.read_usage": { role: "owner", callers: null, write: true, since: 1 },
   "account.add": { role: "owner", callers: null, write: true, since: 1 },
@@ -544,8 +528,7 @@ export const ACCOUNTS_APP_CACHE: { [K in "accounts.list" | "accounts.discover" |
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const ACCOUNTS_APP_WRITES: { [K in "account.set" | "account.wake" | "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove"]: { kind: WriteKind; label: string } | false } = {
-  "account.set": {"kind": "authored", "label": "save account"},
+export const ACCOUNTS_APP_WRITES: { [K in "account.wake" | "account.read_usage" | "account.add" | "account.login" | "account.login_cancel" | "account.login_code" | "account.adopt" | "account.remove"]: { kind: WriteKind; label: string } | false } = {
   "account.wake": {"kind": "authored", "label": "wake"},
   "account.read_usage": {"kind": "decided", "label": "read usage"},
   "account.add": {"kind": "decided", "label": "add account"},

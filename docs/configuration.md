@@ -120,7 +120,7 @@ notifications; they are not in the Settings page.
 ## Review
 
 With `review_flow` on, a finished task that serves the founder is Ready for their look. How often an agent's finished
-tasks come to the founder is set per agent and kind of work (`agent.review_set`): every (the default), 1 in 2, 1 in 3,
+tasks come to the founder is set per agent and kind of work (`review.<work>`, an agent's setting: `hl settings set review.screen one_in_two --agent <name>`): every (the default), 1 in 2, 1 in 3,
 1 in 5, or never. The kind is read from the files a task's commits change: contract (the contract, migrations, a store's
 schema), screen (`apps/`, `packages/`), docs (`docs/`, `*.md`, or only deletions) and daemon (the rest). Contract work
 always stays at every. After 10 first-look OKs in a row at a level the founder is offered the next level down; only the

@@ -66,12 +66,12 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
 
 /** A step-down offer's answer in place: Yes sets the offered level for its kind of work, Not now puts it off until 10 more looks. */
 function ReviewOffer({ id, warning: w }: { id: string; warning: NonNullable<PendingRequest['warning']> }) {
-  const set = useWrite('agent.review_set');
+  const set = useWrite('setting.set');
   const dismiss = useWrite('warning.dismiss');
   const busy = set.isPending || dismiss.isPending;
   const fail = (what: string) => (e: unknown) => toast(`Did not ${what}: ${why(e) || 'try again'}`, { tone: 'warning' });
   if (!w.agent || !w.work || !w.level) return null;
-  const answer = { agent: w.agent, work: w.work, level: w.level };
+  const answer = { agent: w.agent, key: `review.${w.work}`, value: w.level };
   return (
     <>
       <Button disabled={busy} busy={dismiss.isPending} onClick={() => dismiss.mutate({ id }, { onError: fail('put it off') })}>

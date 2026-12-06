@@ -12,15 +12,16 @@ import (
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// account.set: an account's alias, usage recovery, month cycle, plan fee and pause, in its row; account.wake ends its stall. account.set
-// writes what a retry writes again. account.add and account.remove are in accountadmin.go.
+// An account's alias, usage recovery, month cycle, plan fee and pause (AccountWrite, for setting.set at the account scope); account.wake
+// ends its stall. account.add and account.remove are in accountadmin.go.
 
-const labelMax = 40
+const labelMax = settingsreg.LabelMax
 
 func flagParam(p map[string]any, key string) (v, given bool, err error) {
 	if p[key] == nil {
@@ -33,7 +34,7 @@ func flagParam(p map[string]any, key string) (v, given bool, err error) {
 	return b, true, nil
 }
 
-// feeParam is account.set's plan_fee: a monthly fee in US dollars from 0 to usage.MaxFee, or null for the plan's listed one.
+// feeParam is the plan_fee param: a monthly fee in US dollars from 0 to usage.MaxFee, or null for the plan's listed one.
 func feeParam(p map[string]any) (fee any, given bool, err error) {
 	v, in := p["plan_fee"]
 	if !in || v == nil {
@@ -57,94 +58,119 @@ func feeParam(p map[string]any) (fee any, given bool, err error) {
 	return f, true, nil
 }
 
-func (e *Env) accountSet(c *rpc.Conn, p map[string]any) (any, error) {
+// AccountWrite writes the account's row by p (account, and any of label, recover, paused, cycle, cycle_end, plan_fee) and says what
+// changed, "" for nothing. A retry writes the same again.
+func (e *Env) AccountWrite(p map[string]any) (string, error) {
 	acct, err := e.accountNamed(p)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	recover, hasRecover, err := flagParam(p, "recover")
+	ch, err := accountChangeOf(p)
 	if err != nil {
-		return nil, err
-	}
-	cycleOn, hasCycle, err := flagParam(p, "cycle")
-	if err != nil {
-		return nil, err
-	}
-	paused, hasPaused, err := flagParam(p, "paused")
-	if err != nil {
-		return nil, err
-	}
-	label, hasLabel := p["label"].(string)
-	if p["label"] != nil && (!hasLabel || textsafe.HasUnsafe(strings.TrimSpace(label)) || len([]rune(strings.TrimSpace(label))) > labelMax) {
-		return nil, badParam(fmt.Sprintf("label is one plain line of at most %d characters", labelMax), "label")
-	}
-	label = strings.TrimSpace(label)
-	endGiven := false
-	var end string
-	if v, in := p["cycle_end"]; in {
-		endGiven = true
-		if v != nil {
-			s, ok := v.(string)
-			if _, perr := time.Parse("2006-01-02", s); !ok || perr != nil {
-				return nil, badParam("cycle_end is a date as YYYY-MM-DD, or null", "cycle_end")
-			}
-			end = s
-		}
-	}
-	fee, hasFee, err := feeParam(p)
-	if err != nil {
-		return nil, err
+		return "", err
 	}
 	cfg, err := e.readAccount(acct)
 	if err != nil {
-		return nil, refused(err.Error(), "")
+		return "", refused(err.Error(), "")
 	}
+	said, err := ch.apply(cfg, acct)
+	if err != nil || len(said) == 0 {
+		return "", err
+	}
+	if err := usage.SetAccount(e.DB, acct, cfg.changed); errors.Is(err, actor.ErrNoOwner) {
+		return "", refused("this install has no owner yet: start the daemon once", "state")
+	} else if err != nil {
+		return "", refused(err.Error(), "")
+	}
+	return strings.Join(said, "; "), nil
+}
+
+// accountChange is AccountWrite's params, checked: each value with whether it was given.
+type accountChange struct {
+	label, end                                        string
+	recover, cycle, paused                            bool
+	hasLabel, hasRecover, hasCycle, hasPaused, hasEnd bool
+	fee                                               any
+	hasFee                                            bool
+}
+
+func accountChangeOf(p map[string]any) (ch accountChange, err error) {
+	if ch.recover, ch.hasRecover, err = flagParam(p, "recover"); err != nil {
+		return ch, err
+	}
+	if ch.cycle, ch.hasCycle, err = flagParam(p, "cycle"); err != nil {
+		return ch, err
+	}
+	if ch.paused, ch.hasPaused, err = flagParam(p, "paused"); err != nil {
+		return ch, err
+	}
+	label, hasLabel := p["label"].(string)
+	if p["label"] != nil && (!hasLabel || textsafe.HasUnsafe(strings.TrimSpace(label)) || len([]rune(strings.TrimSpace(label))) > labelMax) {
+		return ch, badParam(fmt.Sprintf("label is one plain line of at most %d characters", labelMax), "label")
+	}
+	ch.label, ch.hasLabel = strings.TrimSpace(label), hasLabel
+	if v, in := p["cycle_end"]; in {
+		ch.hasEnd = true
+		if v != nil {
+			s, ok := v.(string)
+			if _, perr := time.Parse("2006-01-02", s); !ok || perr != nil {
+				return ch, badParam("cycle_end is a date as YYYY-MM-DD, or null", "cycle_end")
+			}
+			ch.end = s
+		}
+	}
+	ch.fee, ch.hasFee, err = feeParam(p)
+	return ch, err
+}
+
+// apply sets on cfg what ch changes, and says each change.
+func (ch accountChange) apply(cfg *accountRow, acct string) ([]string, error) {
 	var said []string
-	if hasLabel && label != currentLabel(cfg, acct) {
-		if label != "" {
-			cfg.set("label_"+acct, label)
-			said = append(said, "alias "+label)
+	if ch.hasLabel && ch.label != currentLabel(cfg, acct) {
+		if ch.label != "" {
+			cfg.set("label_"+acct, ch.label)
+			said = append(said, "alias "+ch.label)
 		} else {
 			cfg.set("label_"+acct, nil)
 			said = append(said, "alias cleared")
 		}
 	}
-	if hasRecover && recover != (cfg.get("usage_recover_"+acct) != false) {
-		if recover {
+	if ch.hasRecover && ch.recover != (cfg.get("usage_recover_"+acct) != false) {
+		if ch.recover {
 			cfg.set("usage_recover_"+acct, nil)
 		} else {
 			cfg.set("usage_recover_"+acct, false)
 		}
-		said = append(said, "usage recovery "+map[bool]string{true: "on", false: "off"}[recover])
+		said = append(said, "usage recovery "+map[bool]string{true: "on", false: "off"}[ch.recover])
 	}
-	if endGiven {
-		if end == "" {
+	if ch.hasEnd {
+		if ch.end == "" {
 			cfg.set("sub_end_"+acct, nil)
 			said = append(said, acct+": end day cleared")
 		} else {
 			cfg.set("month_cycle_"+acct, true)
-			cfg.set("sub_end_"+acct, end)
-			said = append(said, fmt.Sprintf("%s: last day %s", acct, end))
+			cfg.set("sub_end_"+acct, ch.end)
+			said = append(said, fmt.Sprintf("%s: last day %s", acct, ch.end))
 		}
 	}
-	if hasCycle {
-		if cycleOn && cfg.get("sub_end_"+acct) == nil {
+	if ch.hasCycle {
+		if ch.cycle && cfg.get("sub_end_"+acct) == nil {
 			// A cycle with no end day never ends, so turning one on only means something with a day.
 			return nil, refused("turning the month cycle on needs an end day: give cycle_end", "state")
 		}
-		cfg.set("month_cycle_"+acct, cycleOn)
-		said = append(said, fmt.Sprintf("%s: month cycle %s", acct, map[bool]string{true: "on", false: "off"}[cycleOn]))
+		cfg.set("month_cycle_"+acct, ch.cycle)
+		said = append(said, fmt.Sprintf("%s: month cycle %s", acct, map[bool]string{true: "on", false: "off"}[ch.cycle]))
 	}
-	if hasFee && fmt.Sprint(fee) != fmt.Sprint(cfg.get("plan_fee_"+acct)) {
-		cfg.set("plan_fee_"+acct, fee)
-		if fee == nil {
+	if ch.hasFee && fmt.Sprint(ch.fee) != fmt.Sprint(cfg.get("plan_fee_"+acct)) {
+		cfg.set("plan_fee_"+acct, ch.fee)
+		if ch.fee == nil {
 			said = append(said, acct+": plan fee is the plan's")
 		} else {
-			said = append(said, fmt.Sprintf("%s: plan fee $%v a month", acct, fee))
+			said = append(said, fmt.Sprintf("%s: plan fee $%v a month", acct, ch.fee))
 		}
 	}
-	if hasPaused && paused != (cfg.get("paused_"+acct) == true) {
-		if paused {
+	if ch.hasPaused && ch.paused != (cfg.get("paused_"+acct) == true) {
+		if ch.paused {
 			cfg.set("paused_"+acct, true)
 			said = append(said, acct+": paused")
 		} else {
@@ -152,18 +178,7 @@ func (e *Env) accountSet(c *rpc.Conn, p map[string]any) (any, error) {
 			said = append(said, acct+": resumed")
 		}
 	}
-	if len(said) > 0 {
-		if err := usage.SetAccount(e.DB, acct, cfg.changed); errors.Is(err, actor.ErrNoOwner) {
-			return nil, refused("this install has no owner yet: start the daemon once", "state")
-		} else if err != nil {
-			return nil, refused(err.Error(), "")
-		}
-	}
-	out := strings.Join(said, "; ")
-	if out == "" {
-		out = "nothing changed"
-	}
-	return wrote(c, out, nil)
+	return said, nil
 }
 
 // accountWake is account.wake: a STALLED account's stall ends, and what models it refused for want of usage credits is forgotten, so
@@ -211,7 +226,7 @@ func (e *Env) accountReadUsage(c *rpc.Conn, p map[string]any) (any, error) {
 	return wrote(c, acct+": usage is read at the next tick", nil)
 }
 
-// accountRow is account.set's view of one account's row: get and set by Config's key (usage.AccountKeys), cur and changed by column.
+// accountRow is AccountWrite's view of one account's row: get and set by Config's key (usage.AccountKeys), cur and changed by column.
 type accountRow struct {
 	acct    string
 	cur     usage.Config

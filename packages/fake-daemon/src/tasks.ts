@@ -78,7 +78,7 @@ export class FakeTasks extends TaskReviews {
     return least;
   }
 
-  /** agent.review_set: a new level at a kind starts a new record there, and its offer leaves, answered Yes when this is its level. */
+  /** setting.set of review.<work>: a new level at a kind starts a new record there, and its offer leaves, answered Yes when this is its level. */
   setReview(agent: string, work: ReviewWork, level: ReviewLevel) {
     const yes = this.standingOffer(agent, work)?.warning?.level === level;
     this.dismissWarning(`review:${agent}:${work}`, yes ? 'yes' : null);
@@ -212,7 +212,6 @@ const BASIC = new Set([
   'access.list',
   'access.rule_remove',
   'agent.review',
-  'agent.review_set',
   'task.history',
   'task.time',
   'task.changes',

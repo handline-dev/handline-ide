@@ -44,6 +44,11 @@ type Env struct {
 	Settings settingsreg.Source
 	// ClusterSet is settings.set, which setting.set writes a config.yaml value or an agent's override through; nil refuses those.
 	ClusterSet func(c *rpc.Conn, params map[string]any) (any, error)
+	// AccountSet writes an account's row by AccountWrite's params and checks, and says what changed ("" for nothing); nil refuses account
+	// values.
+	AccountSet func(params map[string]any) (string, error)
+	// ReviewSet sets an agent's review level at one kind of work (params agent, work, level); nil refuses review levels.
+	ReviewSet func(c *rpc.Conn, params map[string]any) (any, error)
 	// SetAppChannel has a device's Mac app use an update channel ("" its build's own) and returns once it does, or early once stop is
 	// closed; nil refuses it.
 	SetAppChannel func(node, pick string, stop <-chan struct{}) error

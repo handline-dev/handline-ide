@@ -203,7 +203,7 @@ function Card({
 
 /** One account's own settings, the same in Settings and over Usage (accountModal): its login, Rename, Pause or Resume, and Remove at the right, which asks for the name typed in a modal. */
 export function AccountActions({ account: a, out }: { account: Account; out: boolean }) {
-  const save = useWrite('account.set', a.name);
+  const save = useSetOne(a.name);
   return (
     <div className="flex flex-col gap-2">
       {!out && <AccountHistory account={a.name} />}
@@ -213,7 +213,7 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
         <Button
           disabled={save.isPending}
           title={a.paused ? 'New agents may start here again' : 'Agents already here keep working; new ones go to other accounts'}
-          onClick={() => save.mutate({ account: a.name, paused: !a.paused })}
+          onClick={() => save.set('paused', !a.paused, { account: a.name })}
         >
           {a.paused ? <Play size={13} /> : <Pause size={13} />}
           {a.paused ? 'Resume new agents' : 'Stop new agents'}

@@ -19,14 +19,14 @@ test('account.read_usage accepts a logged-in account, refuses one that needs a l
   client.close();
 });
 
-test('account.set paused lists the account paused, with no new agent and not picked, and resuming lists it again', async () => {
+test('setting.set paused at an account lists the account paused, with no new agent and not picked, and resuming lists it again', async () => {
   const { client, daemon } = setup();
   await client.start();
   const row = () => daemon.accounts.list().accounts.find((a) => a.name === 'alpha')!;
-  await client.call('account.set', { account: 'alpha', paused: true, request_id: 'p1' });
+  await client.call('setting.set', { account: 'alpha', key: 'paused', value: true, request_id: 'p1' });
   assert.equal(row().paused, true);
   assert.equal(row().not_picked?.kind, 'paused');
-  await client.call('account.set', { account: 'alpha', paused: false, request_id: 'p2' });
+  await client.call('setting.set', { account: 'alpha', key: 'paused', value: false, request_id: 'p2' });
   assert.equal(row().paused, false);
   assert.notEqual(row().not_picked?.kind, 'paused');
   client.close();

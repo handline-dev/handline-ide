@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/db"
@@ -44,13 +46,14 @@ type Item struct {
 
 // at is what a read of one scope needs once.
 type at struct {
-	s       Source
-	raw     usage.Config
-	cluster map[string]any
-	roster  *team.Roster
-	changes map[[3]string]change
-	cfgs    map[string]team.Config
-	forms   map[string]team.Settings
+	s        Source
+	raw      usage.Config
+	cluster  map[string]any
+	roster   *team.Roster
+	changes  map[[3]string]change
+	cfgs     map[string]team.Config
+	forms    map[string]team.Settings
+	accounts map[string]map[string]any // the accounts' rows, read once per read
 }
 
 type change struct {
@@ -68,7 +71,7 @@ func (s Source) open() (*at, error) {
 }
 
 // Target is scope's target named as the reads and writes keep it: an agent's key, a workspace's id as text, a device's node id (this
-// machine's when none is named); "" for the cluster. err is a *NotFound for one that is not there.
+// machine's when none is named), an account's name; "" for the cluster. err is a *NotFound for one that is not there.
 func (s Source) Target(scope, name string) (string, error) {
 	switch scope {
 	case Cluster:
@@ -104,8 +107,13 @@ func (s Source) Target(scope, name string) (string, error) {
 			return "", &NotFound{What: "device", Name: name}
 		}
 		return name, nil
+	case Account:
+		if !slices.Contains(paths.ListAccounts(s.Home), name) {
+			return "", &NotFound{What: "account", Name: name}
+		}
+		return name, nil
 	}
-	return "", fmt.Errorf("%s is not a scope (cluster, workspace, agent or device)", scope)
+	return "", fmt.Errorf("%s is not a scope (cluster, workspace, agent, device or account)", scope)
 }
 
 // NotFound is a target that is not there.
@@ -181,6 +189,10 @@ func (a *at) item(d Def, scope, target string) (Item, error) {
 	switch {
 	case d.store == storeEnv:
 		err = a.envValue(&it)
+	case d.store == storeAcct:
+		err = a.accountValue(&it)
+	case d.store == storeReview:
+		err = a.reviewValue(&it)
 	case scope == Cluster:
 		err = a.clusterValue(&it)
 	case scope == Agent:
@@ -406,6 +418,66 @@ func (a *at) nodeValue(it *Item) error {
 		}
 	}
 	it.Differs = !Same(it.Value, it.Default)
+	return nil
+}
+
+// RecordReview keeps who changed agent's review level at work, in q's transaction.
+func RecordReview(q db.Q, agent, work, by string) error {
+	return Record(q, Agent, agent, ReviewPrefix+work, by, time.Now().Unix())
+}
+
+// accountValue is the account's alias, recovery, pause, month cycle, its last day or plan fee, from its row.
+func (a *at) accountValue(it *Item) error {
+	if a.accounts == nil {
+		rows, err := usage.ReadAccountRows(a.s.DB)
+		if err != nil {
+			return err
+		}
+		a.accounts = rows
+	}
+	row := a.accounts[it.Target]
+	it.Default = it.Def.Default
+	switch it.Key {
+	case "label":
+		label, _ := row["label"].(string)
+		if label == it.Target {
+			label = ""
+		}
+		it.Value = label
+	case "recover":
+		it.Value = row["usage_recover"] != false
+	case "paused":
+		it.Value = row["paused"] == true
+	case "cycle":
+		it.Value = row["month_cycle"] == true
+	case "cycle_end":
+		it.Value = row["sub_end"]
+	case "plan_fee":
+		it.Value = row["plan_fee"]
+	}
+	it.Differs = !Same(it.Value, it.Default)
+	return nil
+}
+
+// reviewValue is the agent's level at one kind of work under the model it runs: every when none is set, or one was set under another.
+func (a *at) reviewValue(it *Item) error {
+	agent, err := db.LevelAgent(a.s.DB, it.Target) // a temp's level is its agent's, under that agent's model, as ReviewSet writes it
+	if err != nil {
+		return err
+	}
+	model, err := a.roster.Model(agent)
+	if err != nil {
+		return err
+	}
+	l, err := db.ReviewLevel(a.s.DB, agent, strings.TrimPrefix(it.Key, ReviewPrefix), model)
+	if err != nil {
+		return err
+	}
+	it.Value, it.Default = l.Level, it.Def.Default
+	it.Differs = l.Level != db.LevelEvery
+	if c, ok := a.changes[[3]string{Agent, agent, it.Key}]; ok {
+		it.ChangedBy, it.ChangedAt = c.by, c.at
+	}
 	return nil
 }
 

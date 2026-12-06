@@ -3,11 +3,13 @@ package proposalwrites
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -368,5 +370,83 @@ func TestSettingSetSwitchesAMachineAndSetsItsCPULimit(t *testing.T) {
 	_, err := r.e.settingSetMethod(member, map[string]any{"key": "icon", "workspace": "alice", "value": "rocket"})
 	if re := (*rpc.Error)(nil); !errors.As(err, &re) || re.Data["gate"] != "role" {
 		t.Fatalf("a member set a workspace's icon: %v", err)
+	}
+}
+
+// An account's row is set at the account scope, with account.set's checks; an agent may pause it but not resume it without the
+// founder's OK, and a reset puts each value back.
+func TestAnAccountsValuesAreSettingsAndResumingWidens(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	if err := os.MkdirAll(teamtest.AccountDir(t, r.home, "main"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	accepted(t, r.settingSet("alice", `"key":"label","account":"main","value":"Work"`, "a1"))
+	if it := r.item("label", settingsreg.Account, "main"); it.Value != "Work" || !it.Differs || it.ChangedBy != r.who("alice") {
+		t.Fatalf("label: %+v", it)
+	}
+	if res := r.settingSet("bob", `"key":"label","account":"main","value":"Work "`, "a1b"); !strings.Contains(fmt.Sprint(res["result"]), "is so already") ||
+		r.item("label", settingsreg.Account, "main").ChangedBy != r.who("alice") {
+		t.Fatalf("a label equal once trimmed changed it: %v", res)
+	}
+	accepted(t, r.settingSet("alice", `"key":"cycle_end","account":"main","value":"2030-01-31"`, "a2"))
+	if it := r.item("cycle", settingsreg.Account, "main"); it.Value != true {
+		t.Fatalf("an end day turns the cycle on: %+v", it)
+	}
+	if res := r.settingSet("bob", `"key":"cycle_end","account":"main","value":"2030-01-31"`, "a2b"); !strings.Contains(fmt.Sprint(res["result"]), "is so already") ||
+		r.item("cycle_end", settingsreg.Account, "main").ChangedBy != r.who("alice") {
+		t.Fatalf("the same value again changed it: %v", res)
+	}
+	accepted(t, r.settingSet("alice", `"key":"cycle_end","account":"main","reset":true`, "a2c"))
+	if it := r.item("cycle", settingsreg.Account, "main"); it.Value != false || it.ChangedBy != r.who("alice") {
+		t.Fatalf("no last day leaves the cycle on: %+v", it)
+	}
+	accepted(t, r.settingSet("alice", `"key":"plan_fee","account":"main","value":19.5`, "a3"))
+	if it := r.item("plan_fee", settingsreg.Account, "main"); !settingsreg.Same(it.Value, 19.5) {
+		t.Fatalf("plan fee: %+v", it)
+	}
+	for _, bad := range []string{`"key":"cycle_end","account":"main","value":"soon"`, `"key":"plan_fee","account":"main","value":-1`,
+		`"key":"label","account":"main","value":"two\nlines"`, `"key":"label","account":"nobody","value":"X"`} {
+		if res := r.settingSet("alice", bad, "bad"); res["error"] == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	accepted(t, r.settingSet("alice", `"key":"paused","account":"main","value":true`, "a4"))
+	if res := r.settingSet("alice", `"key":"paused","account":"main","value":false`, "a5"); !strings.Contains(fmt.Sprint(res["error"]), "takes the founder's OK") {
+		t.Fatalf("an agent resumed an account: %v", res)
+	}
+	if res := r.settingSet("alice", `"key":"paused","account":"main","reset":true`, "a5b"); !strings.Contains(fmt.Sprint(res["error"]), "takes the founder's OK") {
+		t.Fatalf("an agent resumed an account by a reset: %v", res)
+	}
+	accepted(t, r.settingSet("", `"key":"paused","account":"main","reset":true`, "a6"))
+	accepted(t, r.settingSet("alice", `"key":"label","account":"main","reset":true`, "a7"))
+	accepted(t, r.settingSet("alice", `"key":"plan_fee","account":"main","reset":true`, "a8"))
+	for _, k := range []string{"paused", "label", "plan_fee"} {
+		if it := r.item(k, settingsreg.Account, "main"); it.Differs {
+			t.Errorf("%s after its reset: %+v", k, it)
+		}
+	}
+}
+
+// A review level is an agent's setting per kind of work: fewer looks widen, more do not, and contract work stays every.
+func TestReviewLevelsAreAgentSettings(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	if res := r.settingSet("alice", `"key":"review.screen","agent":"bob","value":"never"`, "r1"); !strings.Contains(fmt.Sprint(res["error"]), "takes the founder's OK") {
+		t.Fatalf("an agent lowered a level: %v", res)
+	}
+	if res := r.settingSet("bob", `"key":"review.screen","agent":"bob","value":"never"`, "r1b"); !strings.Contains(fmt.Sprint(res["error"]), "takes the founder's OK") {
+		t.Fatalf("an agent lowered its own level: %v", res)
+	}
+	accepted(t, r.settingSet("", `"key":"review.screen","agent":"bob","value":"one_in_three"`, "r2"))
+	if it := r.item("review.screen", settingsreg.Agent, "bob"); it.Value != "one_in_three" || !it.Differs {
+		t.Fatalf("level: %+v", it)
+	}
+	accepted(t, r.settingSet("alice", `"key":"review.screen","agent":"bob","value":"every"`, "r3"))
+	if it := r.item("review.screen", settingsreg.Agent, "bob"); it.Value != "every" || it.Differs {
+		t.Fatalf("back to every: %+v", it)
+	}
+	if res := r.settingSet("", `"key":"review.contract","agent":"bob","value":"never"`, "r4"); res["error"] == nil {
+		t.Fatal("contract work left every")
 	}
 }
