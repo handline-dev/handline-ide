@@ -39,7 +39,11 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', () => undefined);
   vi.spyOn(performance, 'now').mockImplementation(() => now);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  // The shared frame (frames.ts) asked for before the stub is cleared, so the next test's walk gets one.
+  step(1);
+  vi.unstubAllGlobals();
+});
 
 describe('the founder pushed into its chair by a key', () => {
   it('sits while the key is held, stays seated through a redraw of the same floor, and gets up on a new press', () => {
@@ -59,6 +63,31 @@ describe('the founder pushed into its chair by a key', () => {
     key('keyup', 'ArrowDown');
     expect(api.f.get()?.seated).toBeFalsy();
     expect(api.f.get()?.at).not.toEqual(seat);
+    act(() => root.unmount());
+  });
+});
+
+describe('a rush', () => {
+  it('races along the way, not a jump, and is there within 0.8 s however far, then does what comes after', () => {
+    const wide: Walk = {
+      floor: squaresOf({ w: 60 * T, d: 2 * T, solid: [], tile: T }),
+      entry: mid(0, 0),
+      speed: 1.5,
+      stride: 0.3,
+      tile: T,
+    };
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={wide} />));
+    const then = vi.fn();
+    const to = mid(59, 0);
+    api.f.rush(to, then);
+    step(2);
+    const x = api.f.get()?.at[0] ?? 0;
+    expect(x).toBeGreaterThan(mid(0, 0)[0] + 1.5 * 0.032);
+    expect(x).toBeLessThan(to[0]);
+    step(50);
+    expect(api.f.get()?.at).toEqual(to);
+    expect(then).toHaveBeenCalledOnce();
     act(() => root.unmount());
   });
 });

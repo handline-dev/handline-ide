@@ -1,5 +1,5 @@
 // The city, drawn like the offices (street.ts, live.ts). The wheel, corner buttons and M zoom (camera.tsx). A click on a building
-// walks the founder in, on the street walks there; a double click, or any with the whole town in view, stands it at the door at once.
+// walks the founder in, on the street walks there; a double click, or any with the whole town in view, races it there.
 // The building site adds a workspace; the town's places (places.ts) open Settings, the mail, the board or Help; the HQ's screen, Requests.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
@@ -164,14 +164,9 @@ export function CityView({
     else if (drawn.stops.some((s) => s.key === d.key)) townPlaces.open(d.key, show);
     else enter(founder, d);
   };
-  /** To a building with no walk: the founder stands at its door. */
-  const rush = (d: Door) => {
-    founder.put(d.at);
-    arrive(d);
-  };
   const pick = (d: Door, { twice }: { twice: boolean }) => {
-    if (twice || whole) return rush(d);
-    founder.go(d.at, () => arrive(d));
+    // A double click, or one on the whole town, races there instead of walking.
+    (twice || whole ? founder.rush : founder.go)(d.at, () => arrive(d));
   };
   const places = [...drawn.doors, ...drawn.stops];
   const waitsBox = drawn.boxes.get(HQ_SCREEN);

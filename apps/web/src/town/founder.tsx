@@ -43,13 +43,16 @@ export type Ground = Walk & {
 };
 /** `seated`: in a desk chair, facing the desk. */
 export type Walker = { at: Spot; facing: Facing; walked: number; moving: boolean; seated?: boolean };
-/** The founder's walk in one place: `go` walks to a spot and then does `then`; `put` stands it at a spot at once, facing away, as before a
- * door; `turn` turns it where it stands; `sit` walks it beside a desk chair (to `left`, or as far on its right when that side is nearer and
+/** The longest a rush (Founder.rush) takes, in seconds. */
+const RUSH_S = 0.8;
+
+/** The founder's walk in one place: `go` walks to a spot and then does `then`; `turn` turns it where it stands; `sit` walks it beside a desk chair (to `left`, or as far on its right when that side is nearer and
  * free) and sideways into the chair at `seat`, getting up that side again when it walks on; `get` and `subscribe` follow where it is. */
 export type Founder = {
   /** On squares (an office), it stops on the free square nearest `to`. */
   go: (to: Spot, then?: () => void) => void;
-  put: (to: Spot) => void;
+  /** As `go`, but there within RUSH_S however far it is: far off, it races there. */
+  rush: (to: Spot, then?: () => void) => void;
   turn: (facing: Facing) => void;
   sit: (seat: Spot, left: Spot) => void;
   get: () => Walker | null;
@@ -91,7 +94,8 @@ function walkerOf() {
   const s = {
     me: null as Walker | null,
     ground: null as Walk | null,
-    plan: null as { path: Spot[]; then?: () => void } | null,
+    /** `speed`: a rush's own, in place of the walk's. */
+    plan: null as { path: Spot[]; then?: () => void; speed?: number } | null,
     /** Where the founder gets up to from the chair it sits in. */
     side: null as Spot | null,
     held: new Set<string>(),
@@ -145,13 +149,20 @@ function walkerOf() {
       if (at === m.at) bump.current?.(m.at, dir, founder);
       next = { at, facing: facingOf(dir, m.facing), walked: m.walked + Math.hypot(at[0] - m.at[0], at[1] - m.at[1]), moving: true };
     } else if (s.plan?.path.length) {
-      const [tx, tz] = s.plan.path[0];
-      const [dx, dz] = [tx - m.at[0], tz - m.at[1]];
-      const left = Math.hypot(dx, dz);
-      const move = g.speed * dt;
-      if (left <= move) s.plan.path.shift();
-      const at: Spot = left <= move ? [tx, tz] : [m.at[0] + (dx / left) * move, m.at[1] + (dz / left) * move];
-      next = { at, facing: facingOf([dx, dz], m.facing), walked: m.walked + Math.min(move, left), moving: true };
+      const path = s.plan.path;
+      // What a frame's move leaves past a corner goes on along the way: a rush passes several in a frame.
+      let [at, facing, walked, rest] = [m.at, m.facing, m.walked, (s.plan.speed ?? g.speed) * dt];
+      while (rest > 0 && path.length) {
+        const [tx, tz] = path[0];
+        const [dx, dz] = [tx - at[0], tz - at[1]];
+        const left = Math.hypot(dx, dz);
+        facing = facingOf([dx, dz], facing);
+        const go = Math.min(rest, left);
+        if (left <= rest) path.shift();
+        at = left <= rest ? [tx, tz] : [at[0] + (dx / left) * go, at[1] + (dz / left) * go];
+        [walked, rest] = [walked + go, rest - go];
+      }
+      next = { at, facing, walked, moving: true };
     } else {
       const then = s.plan?.then;
       s.plan = null;
@@ -174,20 +185,33 @@ function walkerOf() {
     s.last = performance.now();
     s.frame = requestFrame(tick);
   };
+  /** The way from where the founder is to `to`, out of a chair first; null when there is none. */
+  const wayTo = (to: Spot): Spot[] | null => {
+    if (!s.ground || !s.me) return null;
+    // From a chair, or on the way into or out of one, out to its side first: the chair is not free floor.
+    const from = freeAt(s.ground.floor, s.me.at) ? s.me.at : outOf(s.ground.floor, s.me.at);
+    const path = s.ground.tile ? squaresTo({ floor: s.ground.floor, tile: s.ground.tile, from, to }) : pathTo(s.ground.floor, from, to);
+    return path && (from === s.me.at ? path : [from, ...path]);
+  };
   const founder: Founder = {
     go: (to, then) => {
-      if (!s.ground || !s.me) return;
-      // From a chair, or on the way into or out of one, out to its side first: the chair is not free floor.
-      const from = freeAt(s.ground.floor, s.me.at) ? s.me.at : outOf(s.ground.floor, s.me.at);
-      const path = s.ground.tile ? squaresTo({ floor: s.ground.floor, tile: s.ground.tile, from, to }) : pathTo(s.ground.floor, from, to);
-      s.plan = path ? { path: from === s.me.at ? path : [from, ...path], then } : null;
+      const path = wayTo(to);
+      s.plan = path && { path, then };
       wake();
     },
-    put: (to) => {
+    rush: (to, then) => {
       if (!s.ground || !s.me) return;
-      s.plan = null;
-      s.me = { ...s.me, at: nearestFree(s.ground.floor, to) ?? s.me.at, facing: 'up', moving: false, seated: false };
-      emit();
+      const path = wayTo(to);
+      // With no way there, it stands there at once, so what comes after still happens.
+      if (!path) {
+        s.me = { ...s.me, at: nearestFree(s.ground.floor, to) ?? s.me.at, facing: 'up', moving: false, seated: false };
+        emit();
+        return then?.();
+      }
+      let [far, from] = [0, s.me.at];
+      for (const p of path) [far, from] = [far + Math.hypot(p[0] - from[0], p[1] - from[1]), p];
+      s.plan = { path, then, speed: Math.max(s.ground.speed, far / RUSH_S) };
+      wake();
     },
     turn: (facing) => {
       if (!s.me || s.me.moving || s.me.seated) return;
