@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -25,6 +26,14 @@ type Unapproved struct {
 	From, To gitrun.Commit // its first and last commit
 	Content  string        // its change's id
 	Tasks    []int64       // the tasks it belongs to: by the Ready made at its last commit, else by the subjects
+	Part     *Part         // set when the push lands only some commits of an OK'd change of one of Tasks
+}
+
+// Part is a push that lands Carried of the Of commits of Task's OK'd change, Base..Tip, matched by patch.
+type Part struct {
+	Task        int64
+	Carried, Of int
+	Base, Tip   string
 }
 
 // Line is the refusal or notice line for u.
@@ -32,6 +41,10 @@ func (u Unapproved) Line() string {
 	at := short(u.To.SHA)
 	if u.From.SHA != u.To.SHA {
 		at = short(u.From.SHA) + ".." + at
+	}
+	if p := u.Part; p != nil {
+		return fmt.Sprintf("T%d (%s, content %s) lands %d of the %d commits its OK was given for: land the branch whole, %s..%s", p.Task, at,
+			short(u.Content), p.Carried, p.Of, short(p.Base), short(p.Tip))
 	}
 	who := "no task names it"
 	if len(u.Tasks) > 0 {
@@ -72,6 +85,7 @@ func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 			return nil, err
 		}
 		if u != nil {
+			u.Part = m.part(*u, m.points[i])
 			out = append(out, *u)
 		}
 		i++
@@ -126,6 +140,53 @@ func (m matcher) kept(ch gitrun.Change, commits []gitrun.Commit) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// part is the first of u's tasks whose OK'd change u lands some commits of, by sha or by patch, while others are not in the push; nil
+// when none is, or when that cannot be read, since it only words the refusal.
+func (m matcher) part(u Unapproved, base string) *Part {
+	push := m.points[len(m.points)-1]
+	for _, tid := range u.Tasks {
+		old, err := m.okedChange(tid)
+		if err != nil || old == nil {
+			continue
+		}
+		all, ok1 := cherry(m.repo, old.Base, old.Tip, old.Base)
+		left, ok2 := cherry(m.repo, push, old.Tip, old.Base)
+		if !ok1 || !ok2 || left.out == 0 || left.out >= all.out {
+			continue
+		}
+		if mine, ok := cherry(m.repo, old.Tip, u.To.SHA, base); !ok || mine.in == 0 && !ancestor(m.repo, u.To.SHA, old.Tip) {
+			continue
+		}
+		return &Part{Task: tid, Carried: all.out - left.out, Of: all.out, Base: old.Base, Tip: old.Tip}
+	}
+	return nil
+}
+
+func ancestor(repo, a, b string) bool {
+	return gitrun.Run(repo, "merge-base", "--is-ancestor", a, b).RC == 0
+}
+
+// picks counts the commits of a range whose patch an upstream holds (in) and those it does not (out).
+type picks struct{ in, out int }
+
+// cherry is git cherry upstream head limit: how many of limit..head's commits upstream holds by patch; false when git fails.
+func cherry(repo, upstream, head, limit string) (picks, bool) {
+	r := gitrun.RunTimeout(repo, 20*time.Second, "--no-optional-locks", "cherry", upstream, head, limit)
+	if r.RC != 0 {
+		return picks{}, false
+	}
+	var p picks
+	for _, l := range strings.Split(r.Stdout, "\n") {
+		switch {
+		case strings.HasPrefix(l, "- "):
+			p.in++
+		case strings.HasPrefix(l, "+ "):
+			p.out++
+		}
+	}
+	return p, true
 }
 
 // okedChange is task tid's newest OK'd change as repo reads it now, nil when its newest verdict is no OK or that change cannot be read.

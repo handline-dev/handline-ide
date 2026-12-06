@@ -37,8 +37,9 @@ func TestAHandoffToTheLanderSaysWhichChangeTheDaemonRead(t *testing.T) {
 	e.edit("go/a.go", 3, 4, "more")
 	e.commit(1)
 	tip := e.git("rev-parse", "t1")
+	land := e.git("merge-base", "t1", "main")[:12] + ".." + tip + " (2 commits)"
 	got := e.handTo(1, "built it at "+tip[:9]+", first part "+first[:7])
-	if want := "The change the daemon read: branch t1, tip " + tip + ", 1 files, +3 -3\n  M go/a.go +3 -3"; !strings.Contains(got, want) {
+	if want := "The change the daemon read: branch t1, tip " + tip + ", 2 commits, 1 files, +3 -3\n  M go/a.go +3 -3"; !strings.Contains(got, want) {
 		t.Fatalf("want %q in %q", want, got)
 	}
 	if strings.Contains(got, "The note names") {
@@ -47,7 +48,7 @@ func TestAHandoffToTheLanderSaysWhichChangeTheDaemonRead(t *testing.T) {
 
 	e.back(1)
 	got = e.handTo(1, "built it at 4b825dc642cb, see 1234567 and the defaced word")
-	if !strings.Contains(got, "\nThe note names 4b825dc642cb, which is not its tip or one of its commits: land "+tip+".") {
+	if !strings.Contains(got, "\nThe note names 4b825dc642cb, which is not its tip or one of its commits: land "+land+".") {
 		t.Fatalf("a wrong sha: %q", got)
 	}
 	if strings.Count(got, "The note names") != 1 {
@@ -58,7 +59,7 @@ func TestAHandoffToTheLanderSaysWhichChangeTheDaemonRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got = e.handTo(1, "content "+ch.ID[:12]); !strings.Contains(got, "The note names "+ch.ID[:12]+", which is its content id, not a commit: land "+tip+".") {
+	if got = e.handTo(1, "content "+ch.ID[:12]); !strings.Contains(got, "The note names "+ch.ID[:12]+", which is its content id, not a commit: land "+land+".") {
 		t.Fatalf("the content id: %q", got)
 	}
 	e.back(1)
@@ -82,7 +83,7 @@ func TestTheFoundersOKTellsTheLanderTheChangeRead(t *testing.T) {
 	if got := errText(e.as("", "task.ok", `"task":1,`)); got != "" {
 		t.Fatal(got)
 	}
-	want := "built it\n\nThe change the daemon read: branch t1, tip " + e.git("rev-parse", "t1") + ", 1 files, +2 -2\n  M apps/web/src/a.tsx +2 -2"
+	want := "built it\n\nThe change the daemon read: branch t1, tip " + e.git("rev-parse", "t1") + ", 1 commit, 1 files, +2 -2\n  M apps/web/src/a.tsx +2 -2"
 	if got := e.lastAsk(); !strings.Contains(got, want) {
 		t.Fatalf("want %q in %q", want, got)
 	}

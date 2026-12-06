@@ -33,7 +33,7 @@ func Register(s *rpc.Server, d *sql.DB, home string) {
 	}})
 }
 
-// Next is the refusal's last line: the step that gets the change an OK, from its author's handoff, never an ask to the founder.
+// Next is the refusal's last line, unless each stretch is part of an OK'd change: the step that gets the change an OK, from its author's handoff, never an ask to the founder.
 const Next = "hand the task back to its author to rebase onto origin/main and hand off again: a rebase that keeps its own lines goes on " +
 	"with an automatic OK, anything else is Ready for the founder"
 
@@ -81,8 +81,13 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 		return true, "", nil
 	}
 	lines := make([]string, len(found))
+	whole := false
 	for i, u := range found {
 		lines[i] = u.Line()
+		whole = whole || u.Part == nil
 	}
-	return false, strings.Join(append(lines, Next), "\n"), nil
+	if whole {
+		lines = append(lines, Next)
+	}
+	return false, strings.Join(lines, "\n"), nil
 }

@@ -13,7 +13,7 @@ const landNoteFiles = 15
 var noteSha = regexp.MustCompile(`\b[0-9a-f]{7,40}\b`)
 
 // landNote is what the land_by agent is told of task tid's change as the daemon read it at the handoff, after the note: its branch, tip,
-// files and lines; a line for each sha the note names that is neither the tip nor one of its commits; or that no change was found, so it
+// commits, files and lines; a line for each sha the note names that is neither the tip nor one of its commits; or that no change was found, so it
 // asks the author rather than guesses. "" when the repo was not read.
 func landNote(s screenRead, tid int64, note string) string {
 	if !s.read {
@@ -37,8 +37,17 @@ func landNote(s screenRead, tid int64, note string) string {
 	if branch == "" {
 		branch = "none but the default"
 	}
+	commits, land := "", ch.Tip
+	if s.picks > 0 {
+		commits = fmt.Sprintf("%d commits", s.picks)
+		if s.picks == 1 {
+			commits = "1 commit"
+		}
+		land = fmt.Sprintf("%s..%s (%s)", ch.Base[:min(len(ch.Base), 12)], ch.Tip, commits)
+		commits += ", "
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n\nThe change the daemon read: branch %s, tip %s, %d files, +%d -%d", branch, ch.Tip, len(ch.Files), added, removed)
+	fmt.Fprintf(&b, "\n\nThe change the daemon read: branch %s, tip %s, %s%d files, +%d -%d", branch, ch.Tip, commits, len(ch.Files), added, removed)
 	for i, f := range ch.Files {
 		if i == landNoteFiles {
 			fmt.Fprintf(&b, "\n  and %d more", len(ch.Files)-i)
@@ -58,7 +67,7 @@ func landNote(s screenRead, tid int64, note string) string {
 		if strings.HasPrefix(ch.ID, w) {
 			what = "is its content id, not a commit"
 		}
-		fmt.Fprintf(&b, "\nThe note names %s, which %s: land %s.", w, what, ch.Tip)
+		fmt.Fprintf(&b, "\nThe note names %s, which %s: land %s.", w, what, land)
 	}
 	return b.String()
 }

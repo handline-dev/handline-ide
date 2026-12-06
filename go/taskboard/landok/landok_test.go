@@ -288,3 +288,79 @@ func TestTwoOKdBranchesMergedInOneLookPass(t *testing.T) {
 		t.Fatalf("found %v, want nothing: each merge brings a change with its OK", got)
 	}
 }
+
+// A push of only the tip of a two-commit OK'd branch is refused as part of that change, naming the whole branch; both commits pass.
+func TestThePartOfAnOKdChangeIsRefusedAsAPart(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.git("checkout", "-q", "-b", "work")
+	e.write("apps/web/src/b.tsx", "b\n")
+	first := e.commit("the list (T8)")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	tip := e.commit("the badge (T8)")
+	e.ok(8, base, tip)
+	e.git("checkout", "-q", "main")
+	e.git("cherry-pick", tip)
+	found, err := Find(e.d, e.repo, base, e.git("rev-parse", "HEAD"))
+	if err != nil || len(found) != 1 {
+		t.Fatalf("Find = %v, %v; want the tip alone", found, err)
+	}
+	want := "lands 1 of the 2 commits its OK was given for: land the branch whole, " + short(base) + ".." + short(tip)
+	if got := found[0].Line(); !strings.HasPrefix(got, "T8 (") || !strings.HasSuffix(got, want) {
+		t.Fatalf("Line = %q, want T8 ... %q", got, want)
+	}
+	found, err = Find(e.d, e.repo, base, first)
+	if err != nil || len(found) != 1 || found[0].Part == nil || found[0].Part.Carried != 1 {
+		t.Fatalf("Find = %v, %v; want the first commit by its own sha as a part", found, err)
+	}
+	e.git("checkout", "-q", "-B", "pick", base)
+	e.git("cherry-pick", first)
+	e.write("apps/web/src/c.tsx", "c\n")
+	found, err = Find(e.d, e.repo, base, e.commit("other screen work (T8)"))
+	if err != nil || len(found) != 2 || found[0].Part == nil || found[1].Part != nil {
+		t.Fatalf("Find = %v, %v; want the picked commit as a part and the work outside the OK'd change as new work", found, err)
+	}
+	e.git("checkout", "-q", "-B", "pick", base)
+	e.git("cherry-pick", tip)
+	e.write("go/a.go", "package a\n\nvar x = 1\n")
+	e.commit("between")
+	e.git("cherry-pick", first)
+	if found, err = Find(e.d, e.repo, base, e.git("rev-parse", "HEAD")); err != nil || len(found) == 0 || found[0].Part != nil {
+		t.Fatalf("Find = %v, %v; want the split change refused, not as a part: the push holds all of it", found, err)
+	}
+	e.git("checkout", "-q", "-B", "pick", base)
+	e.git("cherry-pick", first, tip)
+	if got := e.find(base, e.git("rev-parse", "HEAD")); len(got) != 0 {
+		t.Fatalf("found %v, want nothing: both commits are the OK'd change", got)
+	}
+	e.write("apps/web/src/a.tsx", "a\nB\nC\n")
+	e.commit("a follow-up (T8)")
+	if found, err = Find(e.d, e.repo, base, e.git("rev-parse", "HEAD")); err != nil || len(found) != 1 || found[0].Part != nil {
+		t.Fatalf("Find = %v, %v; want the follow-up refused as new work, not as a part", found, err)
+	}
+}
+
+// A refusal of only parts of OK'd changes asks for no new OK.
+func TestCheckSendsNoPartBackToItsAuthor(t *testing.T) {
+	home := t.TempDir()
+	d := teamtest.Seed(t, home, "gp", "gp/lander")
+	e := &repoEnv{t: t, d: d, repo: t.TempDir()}
+	e.git("init", "-q", "-b", "main")
+	e.write("apps/web/src/a.tsx", "a\nb\nc\n")
+	base := e.commit("seed")
+	lander := teamtest.Key(t, home, "gp/lander")
+	teamtest.Set(t, home, "gp/lander", "repo", e.repo)
+	gate(t, d, "gp")
+	e.git("checkout", "-q", "-b", "work")
+	e.write("apps/web/src/b.tsx", "b\n")
+	e.commit("the list (T8)")
+	e.write("apps/web/src/a.tsx", "a\nB\nc\n")
+	tip := e.commit("the badge (T8)")
+	e.ok(8, base, tip)
+	e.git("checkout", "-q", "-b", "pick", base)
+	e.git("cherry-pick", tip)
+	ok, why, err := Check(d, home, lander, e.git("rev-parse", "HEAD"))
+	if err != nil || ok || !strings.Contains(why, "lands 1 of the 2 commits") || strings.Contains(why, Next) {
+		t.Fatalf("Check = %v %q, %v; want the part named and no hand-back", ok, why, err)
+	}
+}
