@@ -17,9 +17,10 @@ import (
 	"github.com/handline/handline/go/kit/protected"
 )
 
-// Join redeems a pairing link's code at the master it names, as this machine: name, kind (mac or server) and node id. The connection
-// is pinned to the link's fingerprint. What it answers is kept in home's protected store.
-func Join(home, link, name, kind, node string) (joined.Master, error) {
+// Join redeems a pairing link's code at the master it names, as this machine: name, kind (mac or server), node id and machine
+// (sysres.MachineID). The connection is pinned to the link's fingerprint. What it answers is kept in home's protected store; a machine
+// the master knows already keeps the node it had there, which becomes home's node id.
+func Join(home, link, name, kind, node, machine string) (joined.Master, error) {
 	if protected.InAgentSession() { // checked before the code is spent: its token could not be kept
 		return joined.Master{}, protected.ErrNotTheFounder
 	}
@@ -33,7 +34,7 @@ func Join(home, link, name, kind, node string) (joined.Master, error) {
 	}
 	defer ws.Close()
 	req := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "device.redeem", "params": map[string]any{
-		"code": code, "name": name, "kind": kind, "node": node, "request_id": "join-" + node + "-" + fmt.Sprint(time.Now().UnixNano())}}
+		"code": code, "name": name, "kind": kind, "node": node, "machine": machine, "request_id": "join-" + node + "-" + fmt.Sprint(time.Now().UnixNano())}}
 	ws.SetWriteDeadline(time.Now().Add(Quick))
 	if err := ws.WriteJSON(req); err != nil {
 		return joined.Master{}, err
@@ -43,6 +44,7 @@ func Join(home, link, name, kind, node string) (joined.Master, error) {
 		Result struct {
 			Token  string `json:"token"`
 			Device string `json:"device"`
+			Node   string `json:"node"`
 		} `json:"result"`
 		Error *struct {
 			Message string         `json:"message"`
@@ -65,6 +67,11 @@ func Join(home, link, name, kind, node string) (joined.Master, error) {
 	}
 	if reply.Result.Token == "" || reply.Result.Device == "" {
 		return lost(errors.New("the master answered no token"))
+	}
+	if n := reply.Result.Node; n != "" && n != node {
+		if err := joined.KeepNodeID(home, n); err != nil {
+			return lost(err)
+		}
 	}
 	m := joined.Master{Addr: addr, Fingerprint: fp, Token: reply.Result.Token, Device: reply.Result.Device, At: time.Now().Unix()}
 	if err := joined.Keep(home, m); err != nil {

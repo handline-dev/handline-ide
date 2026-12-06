@@ -100,6 +100,10 @@ func (r *Runner) Beat() map[string]any {
 	}
 	r.mu.Lock()
 	b.BuildRefused = r.refusedBuild[r.cfg.Master.Version]
+	for repo, why := range r.pushFail {
+		b.PushFailed = append(b.PushFailed, PushFailure{Repo: repo, Reason: why})
+	}
+	sort.Slice(b.PushFailed, func(i, j int) bool { return b.PushFailed[i].Repo < b.PushFailed[j].Repo })
 	sessions := make(map[string]session, len(r.sessions))
 	for a, s := range r.sessions {
 		sessions[a] = s

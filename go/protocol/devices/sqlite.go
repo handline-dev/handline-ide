@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/handline/handline/go/kit/actor"
@@ -25,20 +26,10 @@ func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced b
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback()
-	person := d.Person
-	if person == "" {
-		if person, err = actor.Owner(tx); err != nil {
-			return false, err
-		}
-	} else if k, pid, _ := actor.Parse(person); k == actor.Person {
-		var here int
-		if err := tx.QueryRow("SELECT COUNT(*) FROM people WHERE id = ? AND removed_at IS NULL", pid).Scan(&here); err != nil {
-			return false, err
-		}
-		if here == 0 { // removed since the code was made
-			return false, ErrNoPerson
-		}
+	defer func() { _ = tx.Rollback() }()
+	person, err := personFor(tx, d.Person)
+	if err != nil {
+		return false, err
 	}
 	if _, err = tx.Exec("INSERT INTO devices(id, person, name, token_hash, created, last_seen, address, kind) VALUES(?,?,?,?,?,NULL,NULLIF(?,''),NULLIF(?,''))",
 		d.ID, person, d.Name, tokenHash, d.Created, d.Address, d.Kind); err != nil {
@@ -56,8 +47,8 @@ func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced b
 		if k != actor.Person {
 			return false, fmt.Errorf("the device's person %q is no person's key", person)
 		}
-		if _, err := tx.ExecContext(context.Background(), "INSERT INTO nodes(id, person, name, joined_at, device, working) VALUES(?, ?, ?, ?, ?, 1)",
-			d.Node, pid, d.Name, d.Created, d.ID); err != nil {
+		if _, err := tx.ExecContext(context.Background(), "INSERT INTO nodes(id, person, name, joined_at, device, working, machine) VALUES(?, ?, ?, ?, ?, 1, NULLIF(?, ''))",
+			d.Node, pid, d.Name, d.Created, d.ID, d.Machine); err != nil {
 			return false, err
 		}
 	}
@@ -73,6 +64,63 @@ func (s SQLStore) AddReplacing(d Device, tokenHash, replaces string) (replaced b
 		replaced = n > 0
 	}
 	return replaced, tx.Commit()
+}
+
+// personFor is the person key a device redeemed with that person's code is stored under: the owner's for "", ErrNoPerson for a person
+// removed since the code was made.
+func personFor(tx *sql.Tx, person string) (string, error) {
+	if person == "" {
+		return actor.Owner(tx)
+	}
+	if k, pid, _ := actor.Parse(person); k == actor.Person {
+		var here int
+		if err := tx.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM people WHERE id = ? AND removed_at IS NULL", pid).Scan(&here); err != nil {
+			return "", err
+		}
+		if here == 0 {
+			return "", ErrNoPerson
+		}
+	}
+	return person, nil
+}
+
+// Rejoin is a machine of d.Person's joining again: the node with d.Node's id (when its machine is d.Machine or unknown), else the one
+// d.Machine names, keeps its id and its device, which takes tokenHash, d's name, kind and address, and is On. The master's own node,
+// self, is never one. found is false when d.Person has no such machine.
+func (s SQLStore) Rejoin(d Device, tokenHash, self string) (Device, bool, error) {
+	ctx := context.Background()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return Device{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	person, err := personFor(tx, d.Person)
+	if err != nil {
+		return Device{}, false, err
+	}
+	var node, device string
+	err = tx.QueryRowContext(ctx, `SELECT n.id, n.device FROM nodes n JOIN devices d ON d.id = n.device
+		WHERE d.person = ? AND n.id <> ?
+		AND (n.id = ? AND (n.machine IS NULL OR ? = '' OR n.machine = ?) OR n.machine = NULLIF(?, '')) ORDER BY n.id = ? DESC LIMIT 1`,
+		person, self, d.Node, d.Machine, d.Machine, d.Machine, d.Node).Scan(&node, &device)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Device{}, false, nil
+	} else if err != nil {
+		return Device{}, false, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE devices SET token_hash = ?, name = ?, kind = NULLIF(?, ''), address = NULLIF(?, '') WHERE id = ?",
+		tokenHash, d.Name, d.Kind, d.Address, device); err != nil {
+		return Device{}, false, err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE nodes SET name = ?, working = 1, machine = COALESCE(NULLIF(?, ''), machine) WHERE id = ?",
+		d.Name, d.Machine, node); err != nil {
+		return Device{}, false, err
+	}
+	got, err := scan(tx.QueryRowContext(ctx, "SELECT "+columns+from+" WHERE d.id = ?", device))
+	if err != nil {
+		return Device{}, false, err
+	}
+	return got, true, tx.Commit()
 }
 
 // columns is a device with its node's id and switch, from devices LEFT JOIN nodes.

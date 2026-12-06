@@ -27,6 +27,12 @@ func TestBlockersSayWhatStopsAMachineTakingWork(t *testing.T) {
 	if got := r.Blockers("n1", []string{"codex"}, nil); len(got) != 0 {
 		t.Fatalf("logged in, on the master's version, with codex: %v", got)
 	}
+	r.Hear("n1", runner.Beat{Version: "v1", Has: runner.Has{CLIs: []string{"codex"}},
+		Accounts:   []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}},
+		PushFailed: []runner.PushFailure{{Repo: "shop", Reason: "[rejected] (fetch first)"}}}, time.Now())
+	if got := r.Blockers("n1", nil, nil); !reflect.DeepEqual(got, []Blocker{{BlockPush, "Can't push to shop: [rejected] (fetch first)"}}) {
+		t.Fatalf("a failed push: %v", got)
+	}
 	if got := r.Blockers("m0", []string{"codex"}, []string{"shop"}); len(got) != 0 {
 		t.Fatalf("the master's own: %v", got)
 	}

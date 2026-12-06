@@ -73,7 +73,7 @@ export type Node = {
   on: boolean;
   /** What stops it taking work beyond its switch and its link, from its newest heartbeat; empty for the master's own machine and for one not heard from yet. */
   blockers: {
-    /** What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of an agent's branch failed (text names the repo and git's reason). */
+    /** What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed (rejected, or given up), until a push there goes through. */
     kind: "login" | "project" | "cli" | "version" | "push";
     /** The words shown under the machine's row. */
     text: string;
@@ -162,11 +162,15 @@ export interface DevicesMethods {
   kind?: string;
   /** The machine's node id: required with kind mac or server, refused with any other. The device comes with that machine's node row, On. */
   node?: string;
+  /** A one-way fingerprint of the machine's hardware id, the same for every home on it: with node, it finds the machine again when it joins from a new home. Ignored without node, and kept as none when it is not 1 to 64 letters, digits, - or _. */
+  machine?: string;
   replaces?: string;
   request_id: RequestId;
 }; result: Accepted & {
     token: string;
     device: string;
+    /** The node the machine is in this cluster, which it takes as its node id: another than the one it sent when it joined again from a new home. Null for a device that is no machine. */
+    node?: unknown;
   } };
   "device.revoke": { params: {
   device: string;
