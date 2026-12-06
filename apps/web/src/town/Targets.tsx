@@ -1,6 +1,6 @@
-// What takes a click or hover in an office's picture, as page elements over it (so a card and the app's menu can hang on them). A click
-// on a person or its desk opens its chat at once, with no walk; on papers, the founder's desk or the board the founder walks there and
-// the nearby window opens on arrival. Cmd-click docks what it opens on the right at once. Clicks between targets fall through to the floor.
+// What takes a click or hover in an office's picture, as page elements over it (so a card and the app's menu can hang on them). A person,
+// its desk or the founder's desk opens at once, with no walk; on papers or the board the founder walks there and the nearby window opens
+// on arrival. Cmd-click docks what it opens on the right at once. Clicks between targets fall through to the floor.
 import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { useAgents, useNav, useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
@@ -196,12 +196,8 @@ export function Targets({
       />
     );
   };
-  const sitAtDesk = (e: MouseEvent<HTMLButtonElement>) => {
-    if (!mine) return;
-    onSeek('mine');
-    founder.sit(mine.seat, mine.at);
-    if (pinChord(e)) keep(DESK.opens, DESK.title);
-  };
+  // Its decisions come up where the founder is; nobody walks.
+  const openDesk = (e: MouseEvent<HTMLButtonElement>) => (pinChord(e) ? keep : show)(DESK.opens, DESK.title);
   const goToBoard = (e: MouseEvent<HTMLButtonElement>) => {
     if (!board || !workspace) return;
     onSeek('board');
@@ -228,7 +224,7 @@ export function Targets({
           title={`Your desk · ${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`}
           style={at(mine)}
           className={look(shows(DESK.opens))}
-          onClick={sitAtDesk}
+          onClick={openDesk}
         />
       )}
       {desks.map((d) => personAt(d, `desk-${d.person.key}`))}

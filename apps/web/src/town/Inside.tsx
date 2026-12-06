@@ -25,7 +25,7 @@ import { InBar } from '#src/town/TownBar.tsx';
 import { useCheers } from '#src/town/cheers.ts';
 import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
 import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
-import { squareOf, thingsOf } from '#src/town/near.ts';
+import { pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
 import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
@@ -126,7 +126,12 @@ function InRoom({
   const [swing, setSwing] = useState<{ way: Way; from?: FloorSpot; out?: boolean; crowd?: boolean } | null>(
     cameIn ? { way: 'shut' } : null,
   );
-  const founder = useWalker(drawn.ground, house.key, ([x, z], [, dz]) => {
+  const founder = useWalker(drawn.ground, house.key, (at, dir, me) => {
+    // A key pushing into the founder's own chair sits it down there, in from the square it stands on.
+    const { mine } = drawn.cast;
+    const tile = drawn.ground.tile;
+    if (mine && tile && pushesInto({ tile, at, dir, seat: mine.seat })) return me.sit(mine.seat, at);
+    const [[x, z], [, dz]] = [at, dir];
     const entry = drawn.ground.entry;
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });

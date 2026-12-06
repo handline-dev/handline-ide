@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Person } from '#src/town/model.ts';
-import { nearOf, squareOf, thingsOf, type Near } from '#src/town/near.ts';
+import { nearOf, pushesInto, squareOf, thingsOf, type Near } from '#src/town/near.ts';
 import { floorOf, nearestTile, squaresOf } from '#src/town/walk.ts';
 import { fittedRoom, type Density } from '#src/town/fit.ts';
 import { onSquares } from '#src/town/ground.ts';
@@ -59,6 +59,24 @@ describe('on squares', () => {
     });
     expect(thing.at).toEqual([1.25, 1.25]);
     expect(nearOf({ me: still(1.25, 1.25), things: [thing], was: null })?.key).toBe('spot:a');
+  });
+});
+
+describe('pushesInto', () => {
+  // A chair straddling squares 0 and 1 of row 1; its sitter on their shared edge.
+  const seat: [number, number] = [1, 1.4];
+  const push = (at: [number, number], dir: [number, number]) => pushesInto({ tile: 1, at, dir, seat });
+  it("is a push into either of the chair's two squares, from beside or behind it", () => {
+    expect(push([2.5, 1.5], [-1, 0])).toBe(true);
+    expect(push([-0.5, 1.5], [1, 0])).toBe(true);
+    expect(push([0.5, 2.5], [0, -1])).toBe(true);
+    expect(push([1.5, 2.5], [0, -1])).toBe(true);
+  });
+  it('is not a push away from it, past it, or with no key', () => {
+    expect(push([2.5, 1.5], [1, 0])).toBe(false);
+    expect(push([3.5, 1.5], [-1, 0])).toBe(false);
+    expect(push([2.5, 2.5], [-1, 0])).toBe(false);
+    expect(push([2.5, 1.5], [0, 0])).toBe(false);
   });
 });
 

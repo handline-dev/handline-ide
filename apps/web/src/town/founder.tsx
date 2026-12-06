@@ -200,7 +200,7 @@ function walkerOf() {
       const me = s.me?.at;
       const far = (p: Spot) => (me ? Math.hypot(p[0] - me[0], p[1] - me[1]) : 0);
       const side = s.ground && freeAt(s.ground.floor, right) && far(right) < far(left) ? right : left;
-      founder.go(side, () => {
+      const into = () => {
         // From here on, a walk out of the chair goes back out this side.
         s.side = side;
         s.plan = {
@@ -208,12 +208,17 @@ function walkerOf() {
           path: [side, seat],
           then: () => {
             if (!s.me) return;
+            // A key held since it pushed the founder in does not get it straight up: a new press does.
+            s.held.clear();
             s.me = { ...s.me, facing: 'up', seated: true };
             emit();
           },
         };
         wake();
-      });
+      };
+      // Already beside it (a key pushed it into the chair), it goes straight in: a walk there would wait for the key to be let go.
+      if (far(side) < 1e-6) into();
+      else founder.go(side, into);
     },
     get: () => s.me,
     subscribe: (l) => {
@@ -237,10 +242,11 @@ function walkerOf() {
     const entry = ground.entry.join(',');
     const k = kept.get(where);
     let me = was && s.me ? s.me : k?.entry === entry ? k.me : standing(ground.entry);
-    // The room laid out again (another team size) may have put furniture where the founder stood; one seated in the same room stays.
+    // The room laid out again (another team size) may have put furniture where the founder stood; on the same floor it stays, seated or
+    // on its way into or out of a chair.
     const same = was && sameFloor(was.floor, ground.floor);
     if (me.seated && !same) me = { ...me, seated: false };
-    if (!freeAt(ground.floor, me.at) && !me.seated) me = { ...me, at: freeNear(ground.floor, me.at) ?? ground.entry };
+    if (!same && !freeAt(ground.floor, me.at)) me = { ...me, at: freeNear(ground.floor, me.at) ?? ground.entry };
     if (!same) s.side = null;
     s.me = me;
     kept.set(where, { entry, me });

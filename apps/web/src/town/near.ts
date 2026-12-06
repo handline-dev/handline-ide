@@ -51,6 +51,16 @@ export const squareOf =
   (at: Spot): Spot =>
     (g.tile && nearestTile(g.floor, g.tile, at)) || at;
 
+/** Whether a key pushing the founder from the square middle `at` the way `dir` says pushes into the desk chair whose sitter sits at
+ *  `seat`: that chair takes the two squares either side of its sitter, as a desk's chair stands across its two squares. */
+export function pushesInto({ tile, at, dir: [dx, dz], seat }: { tile: number; at: Spot; dir: Spot; seat: Spot }): boolean {
+  const [sx, sz] = Math.abs(dx) >= Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+  if (!sx && !sz) return false;
+  const square = (v: number) => Math.floor(v / tile);
+  const [c, r] = [square(at[0]) + sx, square(at[1]) + sz];
+  return r === square(seat[1]) && (c === square(seat[0] - tile / 2) || c === square(seat[0] + tile / 2));
+}
+
 type Placed = { person: Person; at: Spot; right?: Spot; where?: Spot };
 
 /** The things of an office drawn as `cast` to stand beside: each person at its desk and where it sits elsewhere (its chat), the papers on

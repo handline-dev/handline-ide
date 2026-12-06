@@ -1,0 +1,64 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useWalker, type Founder, type Walk } from '#src/town/founder.tsx';
+import { pushesInto } from '#src/town/near.ts';
+import { squaresOf, type Spot } from '#src/town/walk.ts';
+
+// A room of squares with one desk chair across squares 1 and 2 of row 2; its sitter on their shared edge.
+const T = 0.367;
+const floor = squaresOf({ w: 6 * T, d: 6 * T, solid: [{ x0: T, z0: 2 * T, x1: 3 * T, z1: 3 * T }], tile: T });
+const seat: Spot = [2 * T, 2 * T + 0.2];
+const mid = (c: number, r: number): Spot => [(c + 0.5) * T, (r + 0.5) * T];
+const ground: Walk = { floor, entry: mid(3, 2), speed: 1.5, stride: 0.3, tile: T };
+
+let frames: FrameRequestCallback[] = [];
+let now = 0;
+const step = (n: number) => {
+  for (let i = 0; i < n; i++) {
+    now += 16;
+    const run = frames;
+    frames = [];
+    run.forEach((f) => f(now));
+  }
+};
+const key = (type: 'keydown' | 'keyup', code: string) => dispatchEvent(new KeyboardEvent(type, { code }));
+
+const api = {} as { f: Founder };
+function Probe({ walk }: { walk: Walk }) {
+  const f = useWalker(walk, 'room', (at, dir, me) => {
+    if (pushesInto({ tile: T, at, dir, seat })) me.sit(seat, at);
+  });
+  Object.assign(api, { f });
+  return null;
+}
+
+beforeEach(() => {
+  frames = [];
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('the founder pushed into its chair by a key', () => {
+  it('sits while the key is held, stays seated through a redraw of the same floor, and gets up on a new press', () => {
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={ground} />));
+    key('keydown', 'ArrowLeft');
+    // The office is drawn again as the camera moves: a new ground of the same floor, here just as the founder reaches the seat.
+    for (let i = 0; i < 100 && api.f.get()?.at.join() !== seat.join(); i++) step(1);
+    act(() => root.render(<Probe walk={{ ...ground }} />));
+    step(10);
+    expect(api.f.get()).toMatchObject({ at: seat, seated: true });
+    key('keyup', 'ArrowLeft');
+    step(10);
+    expect(api.f.get()?.seated).toBe(true);
+    key('keydown', 'ArrowDown');
+    step(60);
+    key('keyup', 'ArrowDown');
+    expect(api.f.get()?.seated).toBeFalsy();
+    expect(api.f.get()?.at).not.toEqual(seat);
+    act(() => root.unmount());
+  });
+});
