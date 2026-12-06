@@ -1,21 +1,20 @@
 import { Ago } from '#src/ui/Ago.tsx';
-import { BASH_WATCH_MS, drawsNothing, isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core';
+import { drawsNothing, isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core';
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
 import { CornerDownRight } from 'lucide-react';
 import { SessionLine } from '#src/chat/SessionLine.tsx';
-import { BashChip } from '#src/chat/Composer.tsx';
+import { BangCard } from '#src/chat/BangCard.tsx';
 import { useState, type ReactNode } from 'react';
 import { AgentNote } from '#src/chat/AgentNote.tsx';
 import { CompactionLine } from '#src/chat/CompactionLine.tsx';
 import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
-import { Dots } from '#src/chat/Dots.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
-import { clock, useNow } from '#src/format/time.ts';
+import { clock } from '#src/format/time.ts';
 import { fade as fadeIn } from '#src/motion.ts';
 import { CommandsOf } from '#src/chat/CommandBlock.tsx';
 
@@ -26,6 +25,11 @@ export type Reply = { kind: 'message' | 'item'; id: number; text: string; quote?
 
 /** The longest quote chat.send takes (the daemon's quoteMax, in characters). */
 const QUOTE_MAX = 1000;
+
+/** The n of the block chat.send starts a person's `!` message as: `<message id>:1000`. */
+const BANG_BLOCK = 1000;
+
+const outputOf = (b: TranscriptItem) => [b.stdout, b.stderr].filter(Boolean).join('\n') || undefined;
 
 export function ChatLine({
   e,
@@ -75,8 +79,8 @@ export function ChatLine({
   if (e.kind === 'item' && e.item.kind === 'bash') {
     const command = e.item.command ?? '';
     return (
-      <motion.div data-id={key} {...fade} className="group flex flex-col items-end">
-        <CommandBox command={command} bash={e.item} />
+      <motion.div data-id={key} {...fade} className="group flex flex-col items-start">
+        <BangCard command={command} output={outputOf(e.item)} dropped={e.item.dropped_lines} />
         <div className="mb-2 flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
           <time dateTime={e.at} title={clock(e.at)}>
             <Ago at={e.at} />
@@ -112,6 +116,7 @@ export function ChatLine({
     e.kind === 'message' ? (e.message.attachments ?? []).map((a) => ({ id: a.id, name: a.name, mime: a.mime, size: a.bytes })) : [];
   if (!text && !images.length) return null;
   const mine = e.kind === 'message' && sideOf(e.message, agent, me) === 'person';
+  const bang = !!bash || (mine && text.startsWith('!'));
   const reply = (quote?: string) =>
     e.kind === 'item' || e.kind === 'message'
       ? onReply?.({ kind: e.kind, id: e.kind === 'item' ? e.item.id : e.message.id, text, quote })
@@ -126,15 +131,19 @@ export function ChatLine({
         : null;
   return (
     // The hover row keeps its height when hidden: that row is the space between lines. Mine sit on the right, on the selection colour.
-    <motion.div data-id={key} {...fade} className={`group flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+    <motion.div data-id={key} {...fade} className={`group flex flex-col ${mine && !bang ? 'items-end' : 'items-start'}`}>
       <MessageImages images={images} />
       {m?.parent != null && <Reference text={parentText} onClick={() => jumpTo(m.parent!)} />}
       {m?.parent_item && <Reference text={m.parent_item.text} />}
       {text && (
         <Quotable text={text} on={!mine && !!onReply} onQuote={reply}>
-          {bash || (mine && text.startsWith('!')) ? (
-            // A command the person ran in the agent's terminal (bash mode): the command as typed, not a message bubble.
-            <CommandBox command={bash?.command ?? text.slice(1).trim()} bash={bash} className={images.length ? 'mt-2' : ''} />
+          {bang ? (
+            <BangCard
+              command={bash?.command ?? text.slice(1).trim()}
+              run={m?.runs?.find((r) => r.block === `${m.id}:${BANG_BLOCK}`)}
+              output={bash && outputOf(bash)}
+              dropped={bash?.dropped_lines}
+            />
           ) : (
             <div
               className={`max-w-150 min-w-0 text-base text-fg ${images.length ? 'mt-2' : ''} ${mine ? 'rounded-xl bg-selected px-4 py-2' : ''}`}
@@ -171,42 +180,6 @@ export function ChatLine({
         )}
       </div>
     </motion.div>
-  );
-}
-
-/** A command run in the agent's terminal and, under it, what it printed. No success or failure mark: the transcript records no exit code, and stderr does not tell. */
-function CommandBox({ command, bash, className = '' }: { command: string; bash?: TranscriptItem; className?: string }) {
-  const output = [bash?.stdout, bash?.stderr].filter(Boolean).join('\n');
-  const dropped = bash?.dropped_lines ?? 0;
-  return (
-    <div className={`flex w-fit max-w-150 min-w-0 flex-col rounded-xl border border-border ${className}`}>
-      <div className="flex min-w-0 items-start gap-2 px-3 py-2">
-        <BashChip />
-        <code className="min-w-0 py-0.5 font-mono text-sm break-all whitespace-pre-wrap text-fg">{command}</code>
-      </div>
-      {bash && !bash.done && <Running at={bash.at} />}
-      {output && (
-        <pre className="max-h-80 overflow-auto border-t border-border px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-muted">
-          {output}
-        </pre>
-      )}
-      {dropped > 0 && (
-        <div className="border-t border-border px-3 py-1 text-xs text-muted">
-          {dropped} more {dropped === 1 ? 'line' : 'lines'} not kept
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Dots while the daemon still watches for the output; after that nothing, as a killed command may never record any. */
-function Running({ at }: { at: string }) {
-  const now = useNow();
-  if (now - Date.parse(at) > BASH_WATCH_MS) return null;
-  return (
-    <div className="border-t border-border px-3 py-1">
-      <Dots />
-    </div>
   );
 }
 

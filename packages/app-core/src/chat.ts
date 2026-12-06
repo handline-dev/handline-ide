@@ -170,9 +170,6 @@ export function joinRuns<R extends object>({
   return out;
 }
 
-/** The daemon's bashWatch (go/internal/watcher/chat.go); after that an item with none is no longer running as far as anyone can tell. */
-export const BASH_WATCH_MS = 15 * 60_000;
-
 /** The words under a message whose delivery is unknown. A ! line must not be advised to go again: that runs the command again. */
 export const maybeRanNote = (body: string) =>
   body.startsWith('!')

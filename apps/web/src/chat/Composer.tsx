@@ -288,9 +288,9 @@ export function Composer({
 }
 
 /** The mark of a command run in the agent's terminal: in the box while one is written, and on the line it leaves in the chat. */
-export function BashChip({ className = '' }: { className?: string }) {
+function BashChip({ className = '' }: { className?: string }) {
   return (
-    <span className={`flex h-6 shrink-0 items-center gap-1 rounded-md bg-warning/15 px-1.5 text-xs font-medium text-warning ${className}`}>
+    <span className={`flex h-6 shrink-0 items-center gap-1 rounded-md bg-hover/40 px-1.5 text-xs font-medium text-fg ${className}`}>
       <SquareTerminal size={13} />
       Bash
     </span>
