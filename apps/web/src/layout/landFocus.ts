@@ -14,12 +14,28 @@ export function paneOf(root: Node, l: Landing): string | undefined {
   return panes(root).find((p) => p.tabs.some((t) => ('tab' in l ? t.id === l.tab : t.opens === l.opens)))?.id;
 }
 
-/** Puts the keys in pane `id`: its input (a chat's box, a terminal), else the pane itself. Its focus handler makes it the focused pane. */
+const inputIn = (el: HTMLElement) => el.querySelector<HTMLElement>('textarea:not([disabled]), input:not([type=hidden]):not([disabled])');
+
+/** How long a pane that took the keys waits for its input to mount (a tab body still loading draws nothing). */
+const inputWaitMs = 3000;
+
+/** Puts the keys in pane `id`: its input (a chat's box, a terminal), else the pane itself, and its input once that mounts
+ * while the keys are still on the pane. Its focus handler makes it the focused pane. */
 export function focusPane(id: string) {
   requestAnimationFrame(() => {
     const el = document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(id)}"]`);
     if (!el || el.contains(document.activeElement)) return;
-    const input = el.querySelector<HTMLElement>('textarea:not([disabled]), input:not([type=hidden]):not([disabled])');
-    (input ?? el).focus({ preventScroll: true });
+    const input = inputIn(el);
+    if (input) return input.focus({ preventScroll: true });
+    el.focus({ preventScroll: true });
+    const seen = new MutationObserver(() => {
+      if (document.activeElement !== el) return seen.disconnect();
+      const late = inputIn(el);
+      if (!late) return;
+      seen.disconnect();
+      late.focus({ preventScroll: true });
+    });
+    seen.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    setTimeout(() => seen.disconnect(), inputWaitMs);
   });
 }

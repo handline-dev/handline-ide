@@ -189,7 +189,8 @@ function PaneView({
       data-pane={pane.id}
       onPointerDownCapture={() => onFocus(pane.id)}
       onFocusCapture={() => onFocus(pane.id)}
-      className={`flex min-h-0 min-w-0 flex-1 flex-col bg-bg text-fg ${focused || root.kind === 'pane' ? '' : 'unfocused'}`}
+      tabIndex={-1}
+      className={`flex outline-none min-h-0 min-w-0 flex-1 flex-col bg-bg text-fg ${focused || root.kind === 'pane' ? '' : 'unfocused'}`}
     >
       <div className="app-drag relative flex items-center border-b border-border bg-surface pr-2">
         <PaneGrip label={labelOf(current?.opens ?? '', nameOf) || 'Tab bar'} {...grip(pane)} />
@@ -290,9 +291,13 @@ export function Workspace({
     setLanded(landingOf(a));
     dispatch(a);
   };
+  // Each landing focuses once: a later layout change must not take the keys back from where the person put them.
+  const used = useRef<Landing | null>(null);
   useEffect(() => {
-    const id = landed && paneOf(root, landed);
-    if (id) focusPane(id);
+    const id = landed && landed !== used.current && paneOf(root, landed);
+    if (!id) return;
+    used.current = landed;
+    focusPane(id);
   }, [root, landed]);
   const gripOf = grip ?? gripIn(act);
   const area = useRef<HTMLDivElement>(null);
