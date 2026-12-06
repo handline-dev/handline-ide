@@ -207,12 +207,9 @@ func (r *Registry) handOver(node string) {
 }
 
 // UpdateTo is the version an Update installs on a runner last heard as b: the master's build when it can take it, else the version its
-// Mac app has ready; "" for none, and on the master's build, which its engine follows.
+// Mac app has ready (on the master's build too, as its own app offers it); "" for none.
 func (r *Registry) UpdateTo(b runner.Beat) string {
-	if b.Version == r.Version {
-		return ""
-	}
-	if r.buildRefused(b) == nil {
+	if b.Version != r.Version && r.buildRefused(b) == nil {
 		return r.Version
 	}
 	if b.App != nil {

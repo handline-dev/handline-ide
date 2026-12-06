@@ -190,8 +190,11 @@ func TestAnUpdateAnswersOnceAHeartbeatHandsItOver(t *testing.T) {
 	if got := r2.UpdateTo(runner.Beat{Version: "v0", Platform: runner.Platform()}); got != "v1" {
 		t.Fatalf("the master's platform on another build: %q", got)
 	}
-	if got := r2.UpdateTo(runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.3", Ready: "0.4"}}); got != "" {
-		t.Fatalf("the master's build, its engine following the master: %q", got)
+	if got := r2.UpdateTo(runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.3", Ready: "0.4"}}); got != "0.4" {
+		t.Fatalf("the master's build with its app's update ready: %q", got)
+	}
+	if got := r2.UpdateTo(runner.Beat{Version: "v1", Platform: runner.Platform()}); got != "" {
+		t.Fatalf("the master's build, nothing ready: %q", got)
 	}
 }
 
