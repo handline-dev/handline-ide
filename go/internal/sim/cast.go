@@ -73,17 +73,19 @@ func Opener(home string) screenpipe.Opener {
 // Shutter shuts down every device the agent booted under home (screen.close); one still booting is left to its boot.
 func Shutter(home string) screenpipe.Shutter {
 	e := &Env{Home: home}
-	return func(agent, _ string) error {
-		var errs []error
-		for _, b := range e.All() {
-			if b.Agent == agent && !b.booting() {
-				if err := e.Shutdown(b); err != nil {
-					errs = append(errs, fmt.Errorf("%s: %w", b.Name, err))
-				}
+	return func(agent, _ string) error { return e.shutAll(agent) }
+}
+
+func (e *Env) shutAll(agent string) error {
+	var errs []error
+	for _, b := range e.All() {
+		if b.Agent == agent && !b.booting() {
+			if err := e.Shutdown(b); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", b.Name, err))
 			}
 		}
-		return errors.Join(errs...)
 	}
+	return errors.Join(errs...)
 }
 
 // Pictured is whether a platform's devices can be a screen source.

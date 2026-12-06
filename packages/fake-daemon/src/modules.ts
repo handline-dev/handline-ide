@@ -138,6 +138,7 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) => (d.context.owns(method) ? { value: d.context.call({ method, p, ok, actor: d.actor(c) }) } : null),
   ({ d, c, method, p, ok }) =>
     method === 'agent.restart_here' ? { value: restartHere({ d, s: d.session(p.agent), actor: d.actor(c), ok }) } : null,
+  (call) => (call.method === 'screen.close' ? { value: closeScreen(call) } : null),
   ({ d, c, method, p, ok }) => (d.screens.owns(method) ? { value: d.screens.call({ method, p, c, who: c.caller.name, ok }) } : null),
   ({ d, c, method, p }) => (d.webTabs.owns(method) ? { value: d.webTabs.call(method, p, c) } : null),
   ({ d, method }) => screenCall(method, d.iso()),
@@ -152,6 +153,18 @@ const AREAS: Area[] = [
   ({ d, method, p, ok }) => (method.startsWith('inbox.') ? { value: d.inbox.call({ method, p, accepted: ok }) } : null),
   ({ d, c, method, p }) => (d.tasks.serves(method) ? { value: taskOf({ d, c, method, p }) } : null),
 ];
+
+/** screen.close: the source's hold and watches end, and it leaves the agent's view. */
+function closeScreen({ d, c, method, p, ok }: Call): unknown {
+  const value = d.screens.call({ method, p, c, who: c.caller.name, ok });
+  const s = d.sessions.get(String(p.agent));
+  const screens = s?.fx.view?.screens;
+  if (s && screens?.some((x) => x.source === p.source)) {
+    s.fx.view = { ...s.fx.view, screens: screens.filter((x) => x.source !== p.source) };
+    d.emit('agents', 'agent.changed', { agent: s.fx.name, data: view(s, d.tasks) as unknown as Record<string, unknown> });
+  }
+  return value;
+}
 
 /** attachment.remove: the count of messages, briefs and comments naming the image, then, unless a dry run, the removal everywhere. */
 function removeAttachment(d: ModuleHost, p: Record<string, unknown>, ok: Ok): object {
