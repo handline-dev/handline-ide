@@ -5,8 +5,8 @@ import { BackgroundItem } from '#src/chat/agent/BackgroundItem.tsx';
 import { BranchItem } from '#src/chat/agent/BranchItem.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { Monitor, SquareTerminal } from 'lucide-react';
-import { useScreens } from '#src/tools/ScreenTab.tsx';
+import { SquareTerminal } from 'lucide-react';
+import { ScreenJump } from '#src/chat/agent/ScreenJump.tsx';
 
 /** Under the message box, quiet: the branch the agent works on, the account it runs on, and what runs behind its prompt. Resting on
  * one shows more. At its right end, the agent's terminal, opened as a tab. Its row is kept while the agent loads, so the box above it does not move. */
@@ -19,24 +19,9 @@ export function StatusLine({ agent }: { agent: string }) {
       {detail?.worktree && <BranchItem agent={agent} branch={detail.worktree.branch} path={detail.worktree.path} />}
       {detail?.account && <AccountItem agent={agent} account={detail.account} fire={detail.fire ?? null} />}
       <BackgroundItem agent={agent} jobs={jobs} />
-      <span className="ml-auto flex">
-        <ScreenButton agent={agent} />
-        {agentTerminal.on && detail?.terminal && <TerminalButton />}
-      </span>
+      <ScreenJump agent={agent} />
+      <span className="ml-auto flex">{agentTerminal.on && detail?.terminal && <TerminalButton />}</span>
     </div>
-  );
-}
-
-/** While the agent has a screen open (its browser, its simulator): opens it as a tab, marked the whole time it is open. */
-function ScreenButton({ agent }: { agent: string }) {
-  const screens = useScreens(agent);
-  const open = useOpenable('screen');
-  if (!screens.length) return null;
-  return (
-    <IconButton className="relative" label="Open the agent's screen: in use" {...open}>
-      <Monitor size={14} />
-      <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" aria-hidden />
-    </IconButton>
   );
 }
 

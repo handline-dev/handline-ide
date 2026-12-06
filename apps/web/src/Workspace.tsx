@@ -13,7 +13,7 @@ import { EmptyTab } from '#src/layout/EmptyTab.tsx';
 import { isTabDrag, nearBar, readTabDrag, slotAt, startTabDrag, zoneAt, showZone, showSlot, DROP_AREA } from '#src/ui/dnd.tsx';
 import { SplitButton, SplitView, gripIn } from '#src/layout/paneChrome.tsx';
 import { dotOf } from '#src/layout/TabDot.tsx';
-import { isWebTab, useWebTabCloses, WebTabIcon } from '#src/layout/webTabsHere.tsx';
+import { isWebTab, useWebTabCloses, useWebTabReveal, WebTabIcon } from '#src/layout/webTabsHere.tsx';
 import { useWebTitles, webLabel } from '#src/tools/webTitles.ts';
 import { agentOf, carryIn, isLiveTab } from '#src/layout/screenLayout.ts';
 import { TabBar } from '#src/ui/Tabs.tsx';
@@ -325,6 +325,7 @@ export function Workspace({
     );
   const closeShells = useCloseShells(agent);
   useWebTabCloses(root, dispatch);
+  useWebTabReveal(root, dispatch);
   // Cmd+W (Ctrl+W elsewhere) closes the tab on screen in the pane last used, Cmd+Shift+T opens the last closed again; the desktop
   // shell's menu items send the same keys. The tab keys move through its tabs (layout/tabKeys).
   useTabKeys(

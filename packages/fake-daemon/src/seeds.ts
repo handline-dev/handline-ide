@@ -328,8 +328,9 @@ export const SEEDS: Record<string, Seed> = {
     s.fx.view = {
       ...s.fx.view,
       screens: [
-        { source: 'browser', in_use: true },
-        { source: 'sim', in_use: false },
+        { source: 'browser', in_use: true, url: 'http://localhost:5173/editor', title: 'Sprite editor' },
+        { source: 'sim', in_use: false, platform: 'ios', device: 'iPhone 16', app: 'Harbor' },
+        { source: 'window', in_use: false, app: 'Handline', title: 'Settings' },
       ],
     };
     d.screens.busy = { agent: ARCH, source: 'browser' };
@@ -339,7 +340,10 @@ export const SEEDS: Record<string, Seed> = {
   'web-tab': (d) => {
     d.webTabs.demo = ARCH;
     const s = d.sessions.get(ARCH)!;
-    s.fx.view = { ...s.fx.view, screens: [{ source: 'browser', in_use: true, web_tab: 'demo' }] };
+    s.fx.view = {
+      ...s.fx.view,
+      screens: [{ source: 'browser', in_use: true, web_tab: 'demo', url: 'https://example.com/signup', title: 'Sign up' }],
+    };
   },
 
   /** Three more accounts whose 5-hour number cannot be read as it stands: read 14 minutes ago, its window ended, no window open. */

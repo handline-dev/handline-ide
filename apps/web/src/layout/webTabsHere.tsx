@@ -18,6 +18,30 @@ export function useWebTabCloses(root: Node, dispatch: (a: Action) => void) {
   }, [closing, root, dispatch]);
 }
 
+let revealing: string | null = null;
+const revealSubs = new Set<() => void>();
+/** Brings up the Web tab `tab` where it is, as the chat's screen button asks. */
+export const revealWebTab = (tab: string) => {
+  revealing = tab;
+  revealSubs.forEach((f) => f());
+};
+const onReveal = (f: () => void) => {
+  revealSubs.add(f);
+  return () => void revealSubs.delete(f);
+};
+
+/** Selects the Web tab revealWebTab asked for, when it is in this layout. */
+export function useWebTabReveal(root: Node, dispatch: (a: Action) => void) {
+  const tab = useSyncExternalStore(onReveal, () => revealing);
+  useEffect(() => {
+    if (!tab) return;
+    const p = panes(root).find((x) => x.tabs.some((t) => t.id === tab));
+    if (p) dispatch({ type: 'select', pane: p.id, tab });
+    revealing = null;
+    revealSubs.forEach((f) => f());
+  }, [tab, root, dispatch]);
+}
+
 /** A Web tab's icon: a dot on it while an agent drives it, a pause while the person's use holds the agent. */
 export function WebTabIcon({ tab, base }: { tab: string; base: ReactNode }) {
   const d = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().tabs[tab]);

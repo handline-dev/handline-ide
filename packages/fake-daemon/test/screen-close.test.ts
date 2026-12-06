@@ -32,7 +32,7 @@ test('screen.close is refused while another person holds it; else its watchers a
   const changed = seen.find((e) => e.type === 'agent.changed' && e.agent === ARCH)!.data as { screens: { source: string }[] };
   assert.deepEqual(
     changed.screens.map((x) => x.source),
-    ['sim'],
+    ['sim', 'window'],
   );
   const again = (await client.call('screen.close', { agent: ARCH, source: 'window', request_id: 'sc-5' })) as { accepted: boolean };
   assert.equal(again.accepted, true);
