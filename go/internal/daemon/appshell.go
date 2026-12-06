@@ -241,8 +241,10 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 	if node == d.nodes.Self {
 		v.Version, v.UpdateTo = d.nodes.Version, d.masterUpdateTo()
 		if d.load != nil {
+			if cpu, _, ok := d.load.Busy(); ok {
+				v.CPU = devices.Percent(cpu, 100)
+			}
 			if m := d.load.LatestMachine(); m != nil {
-				v.CPU = devices.Percent(m.Load1, float64(m.Cores))
 				v.Mem = devices.Percent(float64(m.RAMTotal-m.RAMFree), float64(m.RAMTotal))
 			}
 		}
@@ -251,7 +253,9 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 	} else {
 		if b, _, ok := d.nodes.Heard(node); ok {
 			v.Version, v.UpdateTo = b.Version, d.nodes.UpdateTo(b)
-			v.CPU = devices.Percent(b.Load.Load1, float64(b.Load.Cores))
+			if b.Load.Cores > 0 { // a heartbeat that read no load
+				v.CPU = devices.Percent(b.Load.CPU, 100)
+			}
 			v.Mem = devices.Percent(float64(b.Load.RAMTotal-b.Load.RAMFree), float64(b.Load.RAMTotal))
 		}
 		err = d.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(a.state = 'RUNNING' AND COALESCE(a.closed_at, 0) = 0), 0) FROM node_sessions s

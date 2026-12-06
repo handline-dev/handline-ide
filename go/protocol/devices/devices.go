@@ -458,14 +458,13 @@ func (m *Manager) RevokeAllOf(person string) error {
 	return nil
 }
 
-// MemoryMaxGB is the largest memory cap device.set takes, in GB.
-const MemoryMaxGB = 1 << 20
+// CPULimits are the CPU limits device.set takes, in percent of the whole machine.
+var CPULimits = []int64{25, 50, 75}
 
-// NodeSet is a change to a machine's node row: On its switch (nil keeps it), MemoryMaxGB its cap on the agents' memory in GB (nil keeps
-// it, 0 puts it back to the master's agents_memory_max_gb).
+// NodeSet is a change to a machine's node row: On its switch (nil keeps it), CPULimit its CPU limit in percent (nil keeps it, 0 is none).
 type NodeSet struct {
-	On          *bool
-	MemoryMaxGB *int64
+	On       *bool
+	CPULimit *int64
 }
 
 // SetNode changes a machine's node row, the master's own included, for its own person only (person is the caller's key).

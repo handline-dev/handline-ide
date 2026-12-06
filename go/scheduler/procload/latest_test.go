@@ -24,3 +24,23 @@ func TestLatestReadsTheNewestSample(t *testing.T) {
 		t.Error("no machine")
 	}
 }
+
+// Busy is every process's CPU, the agents' part of it, over the machine's cores.
+func TestBusyIsEveryProcessOverTheCores(t *testing.T) {
+	rows := []Raw{{PID: 100, PPID: 1, Start: 1, CPUSecs: 0, Rusage: true}, {PID: 200, PPID: 1, Start: 1, CPUSecs: 0, Rusage: true}}
+	tr := tracker(&rows, map[int]string{100: "a"}, nil)
+	if _, _, ok := tr.Busy(); ok {
+		t.Fatal("busy before the first sample")
+	}
+	sampleAt(t, tr, 1000)
+	if _, _, ok := tr.Busy(); ok {
+		t.Fatal("busy from one sample, with no interval")
+	}
+	rows[0].CPUSecs, rows[1].CPUSecs = 10, 30
+	sampleAt(t, tr, 1010)
+	cores := float64(tr.LatestMachine().Cores)
+	all, agents, ok := tr.Busy()
+	if !ok || all != 400/cores || agents != 100/cores {
+		t.Errorf("busy %v, agents %v on %v cores", all, agents, cores)
+	}
+}

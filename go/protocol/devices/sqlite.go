@@ -146,18 +146,18 @@ func (s SQLStore) SetClient(id, client string) error {
 
 // SetNode changes the device's node row while the device is person's; false when it is not, or has none.
 func (s SQLStore) SetNode(id, person string, n NodeSet) (bool, error) {
-	var on, memSet, mem any = nil, 0, nil
+	var on, cpuSet, cpu any = nil, 0, nil
 	if n.On != nil {
 		on = *n.On
 	}
-	if n.MemoryMaxGB != nil {
-		memSet = 1
-		if *n.MemoryMaxGB > 0 {
-			mem = *n.MemoryMaxGB
+	if n.CPULimit != nil {
+		cpuSet = 1
+		if *n.CPULimit > 0 {
+			cpu = *n.CPULimit
 		}
 	}
-	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), memory_max_gb = CASE WHEN ? THEN ? ELSE memory_max_gb END
-		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, memSet, mem, id, person)
+	r, err := s.DB.ExecContext(context.Background(), `UPDATE nodes SET working = COALESCE(?, working), cpu_limit_pct = CASE WHEN ? THEN ? ELSE cpu_limit_pct END
+		WHERE device = ? AND device IN (SELECT id FROM devices WHERE person = ?)`, on, cpuSet, cpu, id, person)
 	if err != nil {
 		return false, err
 	}

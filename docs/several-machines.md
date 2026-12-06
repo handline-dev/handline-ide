@@ -60,8 +60,8 @@ master.
    starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).
 7. **Projects:** the runner clones each workspace's repo from its remote. A workspace with no remote runs only on the
    machine that holds its folder.
-8. **How much it gives:** a memory cap per device (`agents_memory_max_gb` on the master, the device's own cap on a lent
-   one). A device at its cap starts nothing new.
+8. **How much it gives:** a CPU limit per device, the master's own included: 25, 50 or 75 % of the whole machine, or no
+   limit (the default), set by its person (`device.set cpu_limit_pct`). See section 7.
 9. **Battery:** with `node_battery_switch` on, a Mac taken off power is switched Off, and back On when plugged in, unless
    its person switched it meanwhile.
 
@@ -107,17 +107,28 @@ person has their own devices. A turn that waits on a person names that person.
 ## 6. What the app reads
 
 `node.status` and the `nodes` topic (the master, each runner with its person, online or offline, load, accounts,
-sessions, its copy's lag); each machine's On · Off, what stops it taking work, its memory cap and the battery switch; why starts are held (`daemon.status` `starts_held`); each agent's device and why
-it is there; `node.promote`; the master number on every reply.
+sessions, its copy's lag); each machine's On · Off, what stops it taking work, its CPU limit (`cpu_limit_pct`) and the
+battery switch; each machine's CPU busy (`load.cpu_pct`: every process's CPU over its cores, the figure the status
+bar's load list shows for This Mac and the one its limit is checked against); why starts are held (`daemon.status`
+`starts_held`); each agent's device and why it is there; `node.promote`; the master number on every reply. A session
+that starts on another machine than its last one puts a New session line in the agent's chat whose hover says why
+("Mac mini CPU at 92%").
 
 ## 7. Placement by load (`go/internal/placement`)
 
-- **Load** (`go/scheduler/agentload`): each agent's heavy command time over the last 7 days (the presets `@build-test`
-  and `@simulator`, and any command over 60 s, timed from its `PreToolUse` to its `PostToolUse` hook) and the most
-  memory its sessions held. An agent is heavy at 2 hours of heavy command time or 6 GB of peak memory.
-- **Auto** (`agent_placement`, the default): at a session's start a light agent stays on the master's machine; a heavy
-  one goes to the lent device with the most room among those that hold the project and run its agent CLI, a device that
-  already has the programs its heavy commands ran first. Load spreads at starts, never mid-turn.
+- **Room:** a machine has room for a new session while it is On, under its CPU limit, its free memory is above
+  `ram_free_min_pct` (every machine's floor, off by default) and it is under `host_active_cap` sessions. CPU busy is
+  every process's CPU over the machine's cores (`procload`), from the master's own sampler and each runner's heartbeat.
+  Sessions picked for a machine whose terminal is not open yet count as using what its open sessions use on average.
+- **Auto** (`agent_placement`, the default): at a session's start, in order: the machine of the agent's last session
+  if it has room (a resume keeps its conversation there); the master's own if it has room; the other machine with the
+  most room among those that hold the project and run its agent CLI, one that has the programs its heavy commands ran
+  first (`go/scheduler/agentload`), then the most CPU under its limit. With none, it starts on the master as it would
+  anyway (its own hold, `load_per_core_pct`, may make it wait); with the master Off, on the machine that is On and
+  least over its limits; with no machine On, nowhere. Load spreads at starts, never mid-turn, and running work is
+  never stopped.
+- **The limit:** on the master its CPU limit is where new sessions start to go elsewhere; on any other machine it is a
+  hard line: nothing new starts there at or over it. With no limit set anywhere, every session starts on the master.
 - **Manual:** an agent pinned to a device (`agents.device`) starts there; the others are placed as on Auto.
 - An agent's own tools (MCP servers, build tools) are never checked per device: a session gets the shared MCP config as
   it is, and a server whose program is missing there does not start. `hl browser` and `hl sim` ship with Handline, and

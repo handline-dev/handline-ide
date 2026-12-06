@@ -38,7 +38,7 @@ func clusterOf(t *testing.T) (d *Daemon, own, box string, app *client) {
 	}
 	code, _, _ := d.dev.Pair(time.Minute)
 	box = joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)["device"].(string)
-	d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", Load: runner.Load{Cores: 4, Load1: 2, RAMTotal: 16 << 30, RAMFree: 4 << 30}},
+	d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", Load: runner.Load{Cores: 4, CPU: 50, RAMTotal: 16 << 30, RAMFree: 4 << 30}},
 		time.Now())
 	app = dial(t, d)
 	if r := app.raw(t, `{"jsonrpc":"2.0","id":1,"method":"hello","params":{"client":"electron","protocol":1,"key":"k"}}`); r["result"] == nil {

@@ -18,7 +18,7 @@ import (
 func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 	self := joined.NodeIDOf(e.Home)
 	clis := e.agentCLIs()
-	rs, err := e.DB.QueryContext(context.Background(), `SELECT id, person, name, joined_at, last_seen, master_number, working, device, memory_max_gb, door,
+	rs, err := e.DB.QueryContext(context.Background(), `SELECT id, person, name, joined_at, last_seen, master_number, working, device, cpu_limit_pct, door,
 		COALESCE(door_fp, '') FROM nodes ORDER BY id != ?, joined_at, id`, self)
 	if err != nil {
 		return nil, err
@@ -29,11 +29,11 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 	for rs.Next() {
 		var id, name string
 		var on bool
-		var person, seen, memMax sql.NullInt64
+		var person, seen, cpuLimit sql.NullInt64
 		var device, door sql.NullString
 		var fp string
 		var joined, master int64
-		if err := rs.Scan(&id, &person, &name, &joined, &seen, &master, &on, &device, &memMax, &door, &fp); err != nil {
+		if err := rs.Scan(&id, &person, &name, &joined, &seen, &master, &on, &device, &cpuLimit, &door, &fp); err != nil {
 			return nil, err
 		}
 		var who, last any
@@ -48,7 +48,7 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		}
 		row := map[string]any{"id": id, "person": who, "name": name, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self || e.NodeOnline != nil && e.NodeOnline(id),
-			"on": on, "blockers": []any{}, "device": nil, "memory_max_gb": nil, "load": nil, "battery": nil, "version": nil, "door": nil,
+			"on": on, "blockers": []any{}, "device": nil, "cpu_limit_pct": nil, "load": nil, "battery": nil, "version": nil, "door": nil,
 			"set_aside": nil, "app": nil}
 		if id == self {
 			row["version"] = version.Sha
@@ -65,8 +65,8 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		if device.Valid && id != self { // the master's own device is its own, which no one paired
 			row["device"] = device.String
 		}
-		if memMax.Valid {
-			row["memory_max_gb"] = memMax.Int64
+		if cpuLimit.Valid {
+			row["cpu_limit_pct"] = cpuLimit.Int64
 		}
 		if id != self && e.NodeHeard != nil {
 			if load, battery, v, ok := e.NodeHeard(id); ok {
@@ -107,7 +107,7 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		for _, a := range e.listAgents() {
 			pl, err := e.NodePlacement(a)
 			if err != nil { // one agent's row says it, and the others still show
-				pl = map[string]any{"agent": a, "device": self, "why": "where it starts could not be read: " + err.Error(), "heavy": false, "heavy_s": 0, "memory_peak": 0}
+				pl = map[string]any{"agent": a, "device": self, "why": "where it starts could not be read: " + err.Error()}
 			}
 			agents = append(agents, pl)
 		}

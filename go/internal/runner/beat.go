@@ -96,7 +96,7 @@ func (r *Runner) Beat() map[string]any {
 	}
 	b.App = appOf(r.cfg.Home)
 	if m, err := sysres.Read(); err == nil {
-		b.Load = Load{Cores: m.Cores, Load1: m.Load1, RAMTotal: m.RAMTotal, RAMFree: m.RAMFree}
+		b.Load = Load{Cores: m.Cores, RAMTotal: m.RAMTotal, RAMFree: m.RAMFree}
 	}
 	r.mu.Lock()
 	b.BuildRefused = r.refusedBuild[r.cfg.Master.Version]
@@ -117,6 +117,7 @@ func (r *Runner) Beat() map[string]any {
 		for _, n := range rss {
 			b.Load.AgentsRSS += n
 		}
+		b.Load.CPU, b.Load.AgentsCPU, _ = r.procs.Busy()
 	}
 	for a, s := range sessions {
 		bs := BeatSession{Agent: a, Handle: s.Handle}

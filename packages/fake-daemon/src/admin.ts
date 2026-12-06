@@ -22,7 +22,7 @@ const ADMIN =
 export type Lent = Partial<{
   online: boolean;
   last_seen: Timestamp;
-  load: { cores: number; load1: number; ram_total: number; ram_free: number; agents_rss: number };
+  load: { cores: number; cpu_pct: number; ram_total: number; ram_free: number; agents_rss: number };
   battery: boolean;
   lacks: { agent: string; why: string }[];
   blockers: { kind: 'login' | 'project' | 'cli' | 'version'; text: string }[];
@@ -108,8 +108,9 @@ export class FakeAdmin {
   /** Whether this class answers the method. */
   /** A device as the Device schema shows it, for an event. */
   device = (id: string): Record<string, unknown> => ({ ...this.devices.find((d) => d.id === id) });
-  /** Each lent machine's own memory cap (device.set memory_max_gb), by device id. */
-  private memoryMax = new Map<string, number>();
+  /** Each machine's CPU limit in percent (device.set cpu_limit_pct), by device id, the master's own ('d-master') included. */
+  private cpuLimit = new Map<string, number>();
+  cpuLimitOf = (id: string): number | null => this.cpuLimit.get(id) ?? null;
   /** A seeded lent machine's node: its id and what its row says beyond the defaults, by device id. */
   private lent = new Map<string, { node: string; row: Lent }>();
   /** A seed's cluster name. */
@@ -150,7 +151,7 @@ export class FakeAdmin {
           on: d.on === true,
           blockers: [],
           device: d.id,
-          memory_max_gb: this.memoryMax.get(d.id) ?? null,
+          cpu_limit_pct: this.cpuLimitOf(d.id),
           load: null,
           battery: null,
           ...n.row,
@@ -282,20 +283,19 @@ export class FakeAdmin {
   private deviceCall(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
     switch (method) {
       case 'device.set': {
-        if (p.device === 'd-master' && typeof p.on === 'boolean') {
-          this.masterOn = p.on;
-          return accepted(p.on ? 'Switched On.' : 'Switched Off.');
+        const id = String(p.device);
+        const dev = this.devices.find((d) => d.id === id);
+        if (id !== 'd-master' && !dev) throw badRequest('no such device', 'device');
+        const cpu = p.cpu_limit_pct;
+        if (cpu !== undefined && cpu !== null && ![25, 50, 75].includes(cpu as number))
+          throw badRequest('cpu_limit_pct is 25, 50 or 75, or null for no limit', 'cpu_limit_pct');
+        if (typeof p.on === 'boolean') {
+          if (dev) Object.assign(dev, { on: p.on });
+          else this.masterOn = p.on;
         }
-        const dev = this.devices.find((d) => d.id === p.device);
-        if (!dev) throw badRequest('no such device', 'device');
-        if (typeof p.on === 'boolean') Object.assign(dev, { on: p.on });
-        if (p.memory_max_gb === null) this.memoryMax.delete(dev.id);
-        else if (p.memory_max_gb !== undefined) {
-          const gb = p.memory_max_gb;
-          if (typeof gb !== 'number' || !Number.isInteger(gb) || gb < 1 || gb > 1048576)
-            throw badRequest('memory_max_gb is a whole number of GB from 1 to 1048576, or null', 'memory_max_gb');
-          this.memoryMax.set(dev.id, gb);
-        }
+        if (cpu === null) this.cpuLimit.delete(id);
+        else if (cpu !== undefined) this.cpuLimit.set(id, cpu as number);
+        if (id === 'd-master' && typeof p.on === 'boolean' && cpu === undefined) return accepted(p.on ? 'Switched On.' : 'Switched Off.');
         return accepted('Set.');
       }
       case 'device.update': {
