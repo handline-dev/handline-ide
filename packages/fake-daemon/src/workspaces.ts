@@ -73,6 +73,11 @@ const notFound = (message: string, what: string) => new Failure('not_found', mes
 const ICON = /^[a-z0-9-]{1,32}$/;
 const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const IMAGE_MAX = 32 << 10;
+
+function iconWords(icon: string | undefined): string {
+  if (!icon) return 'its letter';
+  return IMAGE.test(icon) ? 'an uploaded image' : icon;
+}
 const TINTS = 6;
 type Look = { icon?: string; tint?: number };
 
@@ -355,7 +360,7 @@ export class FakeWorkspaces {
     if (newIcon) {
       if (icon) this.icons.set(seg, icon);
       else this.icons.delete(seg);
-      said.push(`It is drawn with ${icon || 'its letter'}.`);
+      said.push(`It is drawn with ${iconWords(icon)}.`);
     }
     const newTint = tint !== undefined && tint !== (this.tints.get(seg) ?? -1);
     if (newTint) {
