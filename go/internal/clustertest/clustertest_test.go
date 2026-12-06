@@ -22,7 +22,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// A master and a runner start joined: the master lists the runner on Run under the master's founder; a runner killed and started
+// A master and a runner start joined: the master lists the runner On under the master's founder; a runner killed and started
 // again on its home is listed again, its board set aside once; and nothing is left running when the test ends.
 func TestAMasterAndARunnerStartJoined(t *testing.T) {
 	c := Start(t, Opts{})
