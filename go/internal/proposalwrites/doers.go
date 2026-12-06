@@ -1,8 +1,10 @@
 package proposalwrites
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -133,6 +135,9 @@ func (e *Env) doTeam(p step) (bool, string, error) {
 	if why := applyRepoProblem(p.str("repo")); why != "" {
 		return false, why, nil
 	}
+	if ok, said, err := teamThere(p, name, members); err != nil || said != "" {
+		return ok, said, err
+	}
 	role := p.str("why") // the role text the new agents start from
 	seen := map[string]bool{}
 	var repos []string
@@ -155,6 +160,32 @@ func (e *Env) doTeam(p step) (bool, string, error) {
 		p.later(func() string { return registerRepo(r) })
 	}
 	return true, fmt.Sprintf("team %s: %s are agents.", name, strings.Join(everyone, ", ")), nil
+}
+
+// teamThere answers a team whose workspace exists already (made since it was proposed): with its lead and every member in it the
+// approve is done with nothing to change, else it is refused, as registering would change agents nobody approved changing. said is ""
+// when there is no such workspace.
+func teamThere(p step, name string, members []string) (ok bool, said string, err error) {
+	var lead sql.NullInt64
+	switch err := p.tx.QueryRowContext(context.Background(), "SELECT lead FROM workspaces WHERE name = ?", name).Scan(&lead); {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, "", nil
+	case err != nil:
+		return false, "", err
+	}
+	if !lead.Valid {
+		return false, fmt.Sprintf("workspace %s already exists without a lead: propose adding to it instead", name), nil
+	}
+	for _, n := range members {
+		k, err := paths.AgentKeyIn(p.tx, n)
+		if err != nil {
+			return false, "", err
+		}
+		if k == "" {
+			return false, fmt.Sprintf("workspace %s already exists without %s: propose adding to it instead", name, n), nil
+		}
+	}
+	return true, fmt.Sprintf("team %s already exists with %s: nothing was changed.", name, strings.Join(members, ", ")), nil
 }
 
 func (e *Env) doRetire(p step) (bool, string, error) {

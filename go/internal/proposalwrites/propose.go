@@ -123,6 +123,22 @@ func (e *Env) teamNames(name string, members []string, repos map[string]string, 
 	if len(listed) > 0 {
 		return nil, strings.Join(listed, ", ") + " already an agent"
 	}
+	// the names the roster checks when it registers them, so an approve does not meet a refusal a proposal could have had
+	if err := names.Check(e.DB, names.Workspace, name, 0); err != nil {
+		return nil, err.Error()
+	}
+	for _, n := range full {
+		bare := strings.TrimPrefix(n, name+"/")
+		if bare == name {
+			return nil, fmt.Sprintf("%s: an agent may not have its workspace's name", n)
+		}
+		if bare == names.Lead {
+			return nil, fmt.Sprintf("%s: the team's lead is made with it, so a member is not named %s", n, names.Lead)
+		}
+		if err := names.Check(e.DB, names.Agent, bare, 0); err != nil {
+			return nil, err.Error()
+		}
+	}
 	return full, ""
 }
 
