@@ -53,6 +53,22 @@ test('workspace.create with no folder makes ~/Handline/<name>; with no name it t
   client.close();
 });
 
+test('workspace.create and folder.clone make their folder under projects_folder, its trailing slash dropped', async () => {
+  const { client } = setup();
+  await client.start();
+  await client.call('settings.set', { changes: { projects_folder: '/Volumes/x/' } });
+  assert.equal((await client.call('settings.get', {})).values.projects_folder, '/Volumes/x');
+  const done: Event[] = [];
+  client.onEvent((e) => e.topic === 'operations' && (e.data as { state: string }).state === 'done' && done.push(e));
+  await client.subscribe(['operations']);
+  await client.call('workspace.create', { name: 'orchard', request_id: 'wc-pf' });
+  await until(() => done.length === 1, 'done');
+  assert.equal((await named(client, 'orchard')).folder, '/Volumes/x/orchard');
+  const cloned = (await client.call('folder.clone', { url: 'https://github.com/o/plum.git' })) as { path: string };
+  assert.equal(cloned.path, '/Volumes/x/plum');
+  client.close();
+});
+
 test('workspace.create makes a plain folder, given or new, a git checkout, and refuses the home folder', async () => {
   const { client, daemon } = setup();
   await client.start();

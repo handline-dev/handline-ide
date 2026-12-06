@@ -59,7 +59,7 @@ export const DEFAULTS: Settings['values'] = {
   default_model_codex: '',
   default_effort_codex: 'medium',
   undo_s: 5,
-  projects_folder: '/Users/you/Handline',
+  projects_folder: '/Users/me/Handline',
 };
 /** The efforts a model takes. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];

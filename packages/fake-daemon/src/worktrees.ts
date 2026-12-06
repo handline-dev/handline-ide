@@ -243,8 +243,11 @@ export class FakeWorktrees {
   recent: RecentFolder[] = RECENT.map((f) => ({ ...f }));
 
   /** `on` false is a daemon that lists none of these methods. */
-  constructor(on: boolean) {
+  private projects: () => string;
+
+  constructor(on: boolean, projects: () => string) {
     this.on = on;
+    this.projects = projects;
   }
 
   lists = (name: string): boolean => this.on || !WORKTREES.test(name);
@@ -310,7 +313,7 @@ export class FakeWorktrees {
           .split(/[/:]/)
           .pop()!
           .replace(/\.git$/, '');
-        const path = p.path ?? `/Users/founder/Handline/${name}`;
+        const path = p.path ?? `${this.projects()}/${name}`;
         if (path === '/' || [...this.repos, ...this.recent].some((r) => r.path === path))
           throw refused({ gate: 'state', reason: `${path} already exists and is not empty: choose another folder` });
         return { accepted: true, said: `${url.replace(/\/\/[^@/]*@/, '//')} is cloned into ${path}`, path };

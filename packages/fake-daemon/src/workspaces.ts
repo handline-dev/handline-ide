@@ -13,7 +13,7 @@ interface Host {
   sessions: Map<string, Session>;
   work: FakeWork;
   held: Map<string, unknown[]>;
-  admin: { worktrees: FakeWorktrees };
+  admin: { worktrees: FakeWorktrees; projectsFolder(): string };
   context: { keep(agent: string, texts: Record<string, string>, by: string): unknown; texts: Map<string, unknown> };
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; data?: Record<string, unknown> }): void;
 }
@@ -103,7 +103,7 @@ export class FakeWorkspaces {
   private starting = new Set<string>();
   /** Plain folders: the seeded ones until workspace.create makes one a git checkout. */
   private plain = new Set(PLAIN_FOLDERS);
-  /** Folders workspace.create made git checkouts: a plain one given, or a new one under ~/Handline. */
+  /** Folders workspace.create made git checkouts: a plain one given, or a new one under projects_folder. */
   private made = new Set<string>();
   private host: Host;
 
@@ -224,7 +224,7 @@ export class FakeWorkspaces {
   private agentsOf = (seg: string) => [...this.host.sessions.keys()].filter((k) => segment(k) === seg);
 
   /** workspace.create: the checkout the folder is in, then agent.create's operation for its lead. Another workspace's folder fails it.
-   * No name: the folder's, else "workspace", the first free; no folder: a new one ~/Handline/<name>. A role and base given are the
+   * No name: the folder's, else "workspace", the first free; no folder: a new one <projects_folder>/<name>. A role and base given are the
    * lead's first versions, by the caller. */
   private create(p: Record<string, unknown>, ok: Ok, actor: Actor) {
     const blank = (v: unknown) => v === undefined || (typeof v === 'string' && !v.trim());
@@ -254,7 +254,7 @@ export class FakeWorkspaces {
         reason: `${at} could not be made a git checkout: it holds the home folder: choose a project folder inside it`,
       });
     const fresh = !at || this.plain.has(at); // a plain folder, or a new one: made a git checkout, as its lead starts only in one
-    at ??= `${HOME}/Handline/${name}`;
+    at ??= `${this.host.admin.projectsFolder()}/${name}`;
     const repo = this.repoAt(at);
     const nested = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
     // As the daemon's roster: a folder that is, is in or holds any folder of another workspace fails the operation.
