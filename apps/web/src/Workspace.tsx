@@ -48,10 +48,7 @@ function dropTo(e: DragEvent, to: Target, { root, agent, dispatch, nameOf }: Con
     const tab = p.tabs.find((t) => sameTab(t.opens, opens));
     if (tab) return dispatch({ type: 'move', from: p.id, tab: tab.id, to });
   }
-  if (isOpen(root, opens)) {
-    toast(`${labelOf(opens, nameOf)} is already open here.`, { tone: 'warning' });
-    return dispatch({ type: 'show', opens, title: labelOf(opens, nameOf) });
-  }
+  if (isOpen(root, opens)) return dispatch({ type: 'show', opens, title: labelOf(opens, nameOf) });
   dispatch({ type: 'open', opens, title: labelOf(opens, nameOf), to });
 }
 
