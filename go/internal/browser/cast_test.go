@@ -103,3 +103,29 @@ func TestCastSendsFramesTakesInputAndEmptiesWhatAPersonTyped(t *testing.T) {
 		t.Errorf("the dialog was answered %q, %v; want dismissed", v, err)
 	}
 }
+
+func TestStillIsAScreenshotSizedInCSSPixels(t *testing.T) {
+	engine := testEngine(t)
+	dir := t.TempDir()
+	const shown = false
+	b, err := Ensure(dir, engine, shown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer Close(dir)
+	c, err := b.dialPageOr(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	if hidden(c) {
+		t.Error("a headless page in view reads as hidden")
+	}
+	f, err := still(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(f.JPEG, []byte{0xff, 0xd8}) || f.Width != 1280 || f.Height == 0 {
+		t.Errorf("the still: %d bytes, %dx%d", len(f.JPEG), f.Width, f.Height)
+	}
+}
