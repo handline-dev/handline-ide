@@ -1,12 +1,12 @@
 // A Requests row's answers: a proposal's Allow or Deny, a step-down offer's Yes or Not now, a warning's dismiss, or Later.
-import { classify, sentence, useProposals, useUnstall, useWrite } from '@handline/app-data';
+import { classify, sentence, useProposals, useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
 import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core';
-import { Check, Play, RotateCw, Settings, X } from 'lucide-react';
+import { Check, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
 import { useState } from 'react';
 import { useRowActions } from '#src/requests/RowMenu.tsx';
-import { Button, useAction } from '#src/ui/Button.tsx';
+import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toast } from '#src/ui/toast.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
@@ -26,8 +26,7 @@ export function TurnQuick({ p }: { p: PendingRequest }) {
   if (p.source === 'machine' && p.id) {
     const id = p.id;
     const w = p.warning;
-    // A stall's answer is Try again, a login's is Settings > Accounts; the other warnings are dismissed.
-    if (w?.stall && w.agent) return <TryAgain agent={w.agent} />;
+    // A login's answer is Settings > Accounts; the other warnings are dismissed.
     if (w?.kind === 'login')
       return (
         <IconButton label="Open Settings" onClick={() => openSettings({ section: 'accounts', account: w.account ?? undefined })}>
@@ -87,21 +86,6 @@ function ReviewOffer({ id, warning: w }: { id: string; warning: NonNullable<Pend
         Yes
       </Button>
     </>
-  );
-}
-
-/** A stalled agent's one action: clear the stall so the daemon starts it again; a refusal is a toast, since the row may be gone by then. */
-function TryAgain({ agent }: { agent: string }) {
-  const unstall = useUnstall(agent);
-  const run = useAction();
-  return (
-    <IconButton
-      label="Try again"
-      disabled={run.busy}
-      onClick={() => void run.go(() => unstall().catch((e: unknown) => toastFailed('Did not resume', e)))}
-    >
-      <RotateCw size={14} />
-    </IconButton>
   );
 }
 

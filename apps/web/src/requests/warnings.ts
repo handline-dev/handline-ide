@@ -24,7 +24,6 @@ export const WARN_WORD: Record<NonNullable<PendingRequest['warning']>['kind'], s
 /** An alert in plain words for the bar's Alerts, from what the warning is about; null where the daemon's own line says it best. */
 export function alertWords(w: NonNullable<PendingRequest['warning']>, nameOf: (key: string) => string): string | null {
   const who = w.agent ? nameOf(w.agent) : 'An agent';
-  if (w.kind === 'notice' && w.stall) return `${who} could not start`;
   if (w.kind === 'login') return `${w.account ?? 'An account'} is logged out`;
   if (w.kind === 'disk') return 'The disk is almost full';
   if (w.kind === 'delivery') return `Your message did not reach ${who}`;

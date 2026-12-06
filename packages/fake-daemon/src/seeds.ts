@@ -13,7 +13,6 @@ import { STORY_SEEDS } from '#src/seeds-story.ts';
 import { TURN_SEEDS } from '#src/seeds-turns.ts';
 import { TOWN_SEEDS } from '#src/seeds-town.ts';
 import { PULL_SEEDS } from '#src/seeds-pulls.ts';
-import { stallNotice } from '#src/seeds-stall.ts';
 import { SWITCH_SEEDS } from '#src/seeds-switch.ts';
 
 const ARCH = 'handline.architect';
@@ -280,7 +279,6 @@ export const SEEDS: Record<string, Seed> = {
       text: 'Could not start: its machine (MacBook Air) is offline.',
       detail: 'launch on runner macbook-air: dial tcp 10.0.0.12:7420: connect: host is down',
     });
-    stallNotice(d, ARCH);
   },
   /** stall-wake whose Wake it is held unanswered: the button's running state stays to be seen. */
   'stall-wake-held': (d) => {
