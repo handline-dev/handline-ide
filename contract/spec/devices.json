@@ -282,9 +282,10 @@
           "login",
           "project",
           "cli",
-          "version"
+          "version",
+          "push"
          ],
-         "description": "What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master."
+         "description": "What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of an agent's branch failed (text names the repo and git's reason)."
         },
         "text": {
          "type": "string",

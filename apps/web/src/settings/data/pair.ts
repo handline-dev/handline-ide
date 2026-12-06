@@ -23,10 +23,10 @@ export function usePair() {
   return {
     pending: pending !== null,
     error,
-    start: async (host?: string): Promise<Pairing> => {
+    start: async (): Promise<Pairing> => {
       setError(null);
       try {
-        const r = await run('pair', () => pair.mutateAsync(host ? { host } : {}));
+        const r = await run('pair', () => pair.mutateAsync({}));
         return pairingFrom(r, Date.now());
       } catch (e) {
         setError(String(e));

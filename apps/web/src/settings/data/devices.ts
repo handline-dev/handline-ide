@@ -242,11 +242,11 @@ export function useDevices() {
 }
 
 /** The device an agent stays on, by its name: online or not, and since when it was last heard. Null on a single Mac, where it says nothing. */
-export function useAgentDevice(agent: string): { name: string; online: boolean; since: string | null } | null {
+export function useAgentDevice(agent: string): { name: string; online: boolean; since: string | null; push: string | null } | null {
   const nodes = useRead('node.status', {}).data?.nodes ?? [];
   const at = useAgents().data?.agents.find((a) => a.key === agent)?.node;
   const n = nodes.length > 1 ? nodes.find((x) => x.id === at) : undefined;
-  return n ? { name: n.name, online: n.online, since: n.last_seen } : null;
+  return n ? { name: n.name, online: n.online, since: n.last_seen, push: n.blockers.find((b) => b.kind === 'push')?.text ?? null } : null;
 }
 
 /** A machine whose own board was set aside when a newer master outranked it, and the master now; null when none was. */
