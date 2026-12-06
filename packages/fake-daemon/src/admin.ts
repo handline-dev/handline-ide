@@ -25,6 +25,7 @@ export type Lent = Partial<{
   load: { cores: number; load1: number; ram_total: number; ram_free: number; agents_rss: number };
   battery: boolean;
   lacks: { agent: string; why: string }[];
+  blockers: { kind: 'login' | 'project' | 'cli' | 'version'; text: string }[];
   /** Its Handline version, the master's (MASTER_VERSION) when left out. */
   version: string;
   /** The Mac app around it: its version and the newer one ready ('' for none). */
@@ -82,6 +83,12 @@ export class FakeAdmin {
     { vendor: 'claude', binary: 'claude', installed: true, fix: 'npm install -g @anthropic-ai/claude-code' },
     { vendor: 'codex', binary: 'codex', installed: false, fix: 'npm install -g @openai/codex' },
   ];
+
+  /** The master's own machine's switch (device.set on d-master). */
+  masterOn = true;
+  /** daemon.status starts_held: the hold, else no machine On. */
+  startsHeld = (): 'hold' | 'no_device_on' | null =>
+    this.paused ? 'hold' : this.masterOn || this.devices.some((d) => this.lent.has(d.id) && d.on === true) ? null : 'no_device_on';
 
   /** daemon.pause on this machine (DaemonStatus.paused), null while new work runs. */
   paused: { since: Timestamp; until: null; machine: { id: string; name: string } } | null = null;
@@ -261,6 +268,7 @@ export class FakeAdmin {
         return accepted('Paused.');
       case 'daemon.resume':
         this.paused = null;
+        if (this.startsHeld()) this.masterOn = true;
         return accepted('Resumed.');
       case 'task.send_now':
         if (!this.paused) throw new Failure('refused', 'nothing is paused', { reason: 'not_paused' });
@@ -274,6 +282,10 @@ export class FakeAdmin {
   private deviceCall(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
     switch (method) {
       case 'device.set': {
+        if (p.device === 'd-master' && typeof p.on === 'boolean') {
+          this.masterOn = p.on;
+          return accepted(p.on ? 'Switched On.' : 'Switched Off.');
+        }
         const dev = this.devices.find((d) => d.id === p.device);
         if (!dev) throw badRequest('no such device', 'device');
         if (typeof p.on === 'boolean') Object.assign(dev, { on: p.on });

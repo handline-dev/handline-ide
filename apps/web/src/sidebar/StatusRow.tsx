@@ -1,8 +1,6 @@
 // The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
 import { shownLeft } from '@handline/app-core';
-import { ArchiveX, Check, Coffee, Gauge, Pause, Unplug } from 'lucide-react';
-import { MODE_WORD, OFF_TEXT, StateWord, refused } from '#src/settings/DeviceControls.tsx';
-import { confirm } from '#src/ui/modal.tsx';
+import { ArchiveX, Check, Coffee, Gauge, Unplug } from 'lucide-react';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';
 import { UpdateButton } from '#src/sidebar/UpdateButton.tsx';
 import { useRef, useState, type RefObject } from 'react';
@@ -11,7 +9,7 @@ import { Popover } from '#src/ui/Popover.tsx';
 import { LoadButton } from '#src/sidebar/LoadButton.tsx';
 import { ModeSwitch } from '#src/sidebar/ModeSwitch.tsx';
 import { openSettings } from '#src/settings/open.ts';
-import { MODES, useOwnMac, useSetAsideUnseen, type Mode } from '#src/settings/data/devices.ts';
+import { useSetAsideUnseen } from '#src/settings/data/devices.ts';
 import { useStatusRow, type Level } from '#src/sidebar/status.ts';
 import { ClusterButton } from '#src/sidebar/ClusterButton.tsx';
 import { useConnection } from '@handline/app-react';
@@ -48,12 +46,7 @@ export function StatusRow() {
       ref={bar}
       className={`@container flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-muted ${busy ? 'opacity-60' : ''}`}
     >
-      <ClusterButton
-        bar={bar}
-        title={s.text || undefined}
-        host={s.host}
-        lead={<span aria-label={s.level} className={`size-2 shrink-0 rounded-full ${s.paused ? 'bg-warning' : DOT[s.level]}`} />}
-      />
+      <ClusterButton bar={bar} title={s.text || undefined} host={s.host} dot={DOT[s.level]} />
       <ModeSwitch bar={bar} />
       <span className="min-w-0 flex-1 truncate">
         {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
@@ -66,7 +59,6 @@ export function StatusRow() {
       <SetAside />
       <LoadButton bar={bar} />
       <KeepAwakeButton s={s} busy={busy} bar={bar} />
-      <ModeButton busy={busy} bar={bar} />
       <UpdateButton bar={bar} />
       <AlertsButton bar={bar} />
     </div>
@@ -140,76 +132,6 @@ function KeepAwakeButton({ s, busy, bar }: { s: ReturnType<typeof useStatusRow>;
         ))}
         {heldLine(s.awake, s.held) && <p className="border-t border-border px-2 pt-2 text-xs text-muted">{heldLine(s.awake, s.held)}</p>}
       </div>
-    </Popover>
-  );
-}
-
-const STATE: Record<Mode, string> = { run: 'Running', pause: 'Paused', off: 'Off' };
-
-// @sort-keys
-const MODE_LINE: Record<Mode, string> = {
-  off: OFF_TEXT,
-  pause: 'Nothing new starts here; what runs finishes.',
-  run: 'Agents start new work here.',
-};
-
-/** This device's Run · Pause · Off: the pause icon, lit while paused or off; a click opens the three choices. Off asks first. */
-function ModeButton({ busy, bar }: { busy: boolean; bar: RefObject<HTMLDivElement | null> }) {
-  const q = useOwnMac();
-  const [open, setOpen] = useState(false);
-  const row = q.row;
-  const lit = !!row && row.mode !== 'run';
-  const pick = (m: Mode) => {
-    if (!row || m === row.mode) return;
-    if (m !== 'off') return void q.setMode(m).catch(refused);
-    setOpen(false);
-    void confirm({ title: `Turn ${row.name} off?`, message: OFF_TEXT, confirmText: 'Turn off', run: () => q.setMode('off') });
-  };
-  return (
-    <Popover
-      side="top"
-      align="end"
-      corner={bar}
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <button
-          type="button"
-          aria-label={row ? `${row.name}: ${MODE_WORD[row.mode ?? 'run']}` : 'Run, Pause or Off'}
-          disabled={busy || !row}
-        >
-          <span className="flex items-center gap-1">
-            <Pause size={14} className={lit ? 'text-warning' : ''} />
-            <span className="hidden @[28rem]:inline">{STATE[row?.mode ?? 'run']}</span>
-          </span>
-        </button>
-      }
-    >
-      {row && (
-        <div className="flex w-80 flex-col gap-1">
-          <p className="flex items-center justify-between gap-2 px-2 pb-1 text-xs text-muted">
-            <span className="truncate font-medium">{row.name}</span>
-            <StateWord row={row} />
-          </p>
-          {MODES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="menuitemradio"
-              aria-checked={row.mode === m}
-              disabled={!row.mine || q.pending !== null || (row.master && m === 'off')}
-              onClick={() => pick(m)}
-              className={`flex gap-2 rounded-md px-2 py-1.5 text-left disabled:opacity-40 ${row.mode === m ? 'bg-selected' : 'enabled:hover:bg-hover/30'}`}
-            >
-              <Check size={14} className={`mt-0.5 shrink-0 ${row.mode === m ? '' : 'invisible'}`} />
-              <span className="flex flex-col">
-                <span className="text-fg">{MODE_WORD[m]}</span>
-                <span className="text-xs text-muted">{row.master && m === 'off' ? 'The master always runs.' : MODE_LINE[m]}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
     </Popover>
   );
 }

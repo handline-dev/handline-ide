@@ -1,10 +1,10 @@
 import { clockOrDay } from '#src/format/time.ts';
-// A device's Run · Pause · Off, its state as a shape and a word. Shared by the Devices list, a
-// device's page and the status bar's pause popover.
-import { Circle, CircleDot, Globe, Laptop, Loader, Pause, Play, Server, Smartphone, TriangleAlert, type LucideIcon } from 'lucide-react';
+// A device's On/Off switch, its state as a shape and a word. Shared by the Cluster list, a device's page and the device list.
+import { Circle, CircleDot, Globe, Laptop, Loader, Server, Smartphone, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ago } from '@handline/app-core';
-import { MODES, type DeviceRow, type Mode, type State } from '#src/settings/data/devices.ts';
+import type { DeviceRow, State } from '#src/settings/data/devices.ts';
+import { Toggle } from '#src/ui/Toggle.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { toast } from '#src/ui/toast.tsx';
 
@@ -25,20 +25,12 @@ export const KIND_ICON: Record<keyof typeof KIND_WORD, LucideIcon> = {
   server: Server,
 };
 
-export const MODE_WORD: Record<Mode, string> = { run: 'Run', pause: 'Pause', off: 'Off' };
-const MODE_ICON: Record<Mode, ReactNode> = { run: <Play size={12} />, pause: <Pause size={12} />, off: <Circle size={12} /> };
-
 /** The state's word with its own shape, never colour alone. */
 export function StateWord({ row }: { row: Pick<DeviceRow, 'state' | 'since'> }) {
   const word: Record<State, ReactNode> = {
-    running: (
+    on: (
       <>
-        <CircleDot size={12} /> Running
-      </>
-    ),
-    paused: (
-      <>
-        <Pause size={12} /> Paused
+        <CircleDot size={12} /> On
       </>
     ),
     off: (
@@ -75,36 +67,37 @@ export const refused = (e: unknown) => void toast(String(e), { tone: 'warning' }
 /** What Off does, said once in its confirm. */
 export const OFF_TEXT = 'Agents here finish their turn and go on on another device.';
 
-/** Run · Pause · Off as one segmented control. Off asks first; the master's own Mac is never Off. Only the device's own person sets it. */
-export function ModeControl({ row, setMode, busy }: { row: DeviceRow; setMode: (m: Mode) => Promise<unknown>; busy: boolean }) {
-  const pick = (m: Mode) => {
-    if (m === row.mode) return;
-    if (m !== 'off') return void setMode(m).catch(refused);
-    void confirm({ title: `Turn ${row.name} off?`, message: OFF_TEXT, confirmText: 'Turn off', run: () => setMode('off') });
-  };
+/** Switching a device Off asks first; the last one On says that nothing new starts anywhere. */
+export function confirmOff({ name, last, run }: { name: string; last: boolean; run: () => Promise<unknown> }) {
+  void confirm({
+    title: `Turn ${name} off?`,
+    message: last ? 'No device is left on: nothing new starts. Turns in progress finish.' : OFF_TEXT,
+    confirmText: 'Turn off',
+    run,
+  });
+}
+
+/** A device's On/Off switch: only its own person sets it; one that cannot work, or the master's before devices.list names it, is disabled. */
+export function OnSwitch({
+  row,
+  setOn,
+  busy,
+  last = false,
+}: {
+  row: DeviceRow;
+  setOn: (on: boolean) => Promise<unknown>;
+  busy: boolean;
+  /** It is the only device On: Off asks as All devices does. */
+  last?: boolean;
+}) {
+  const flip = (on: boolean) => (on ? void setOn(true).catch(refused) : confirmOff({ name: row.name, last, run: () => setOn(false) }));
   return (
-    <div
-      role="radiogroup"
-      aria-label={`${row.name}: Run, Pause or Off`}
-      className={`inline-flex shrink-0 overflow-hidden rounded-md border border-border text-xs ${busy || row.state === 'offline' ? 'opacity-50' : ''}`}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {MODES.map((m) => (
-        <button
-          key={m}
-          type="button"
-          role="radio"
-          aria-checked={row.mode === m}
-          disabled={busy || !row.mine || (row.master && m === 'off')}
-          title={row.master && m === 'off' ? 'The master always runs.' : undefined}
-          onClick={() => pick(m)}
-          className="flex h-7 items-center gap-1 border-l border-border px-2.5 first:border-l-0 text-muted enabled:hover:text-fg disabled:opacity-40 aria-checked:bg-fg aria-checked:text-bg aria-checked:opacity-100"
-        >
-          {MODE_ICON[m]}
-          {MODE_WORD[m]}
-        </button>
-      ))}
-    </div>
+    <Toggle
+      on={!!row.on}
+      label={`${row.name}: On or Off`}
+      disabled={busy || !row.mine || (!row.on && row.blockers.length > 0) || (row.master && !row.load)}
+      onChange={flip}
+    />
   );
 }
 

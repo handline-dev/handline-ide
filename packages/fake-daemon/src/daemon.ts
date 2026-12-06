@@ -345,6 +345,13 @@ export class FakeDaemon {
     return coreCall({ d: this, c, method, p, ok, agent });
   }
 
+  status(c: Conn): Record<string, unknown> {
+    return coreCall({ d: this, c, method: 'daemon.status', p: {}, ok: () => ({}), agent: () => this.session(undefined) }) as Record<
+      string,
+      unknown
+    >;
+  }
+
   /** Plays `agent` as a structured session: no terminal and no input holder, so the typing methods are refused for it. */
   structure(agent: string): void {
     const s = this.sessions.get(agent)!;

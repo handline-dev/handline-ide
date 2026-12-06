@@ -7,7 +7,7 @@ import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { MachineSections } from '#src/settings/MachineSections.tsx';
 import { confirmMakeMaster } from '#src/connection/master.tsx';
 import { useCluster } from '#src/connection/clusters.tsx';
-import { KIND_ICON, KIND_WORD, ModeControl, StateWord, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
+import { KIND_ICON, KIND_WORD, OnSwitch, StateWord, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Bar, toneOf } from '#src/ui/Meter.tsx';
 import { NumberStepper } from '#src/ui/NumberStepper.tsx';
@@ -127,7 +127,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                 >
                   {row.runner && row.mine && (owner || (row.here && cluster)) && (
                     <MenuItem
-                      disabled={q.pending !== null || row.state === 'offline' || row.mode === 'off'}
+                      disabled={q.pending !== null || row.state === 'offline' || !row.on}
                       onClick={() => confirmMakeMaster(row.name, () => q.makeMaster(row))}
                     >
                       Make master…
@@ -144,7 +144,7 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
             <span className="flex shrink-0 items-center gap-2 text-sm text-muted">
               {row.kind && KIND_WORD[row.kind]}
               {row.master && ' · Master'}
-              {/* Run, Pause and Off already say the state; only one they cannot show is written. */}
+              {/* The switch says On or Off; only a state it cannot show is written. */}
               {(row.state === 'offline' || row.state === 'starting') && (
                 <>
                   <span>·</span>
@@ -162,7 +162,14 @@ export function DevicePage({ row, q, back }: { row: DeviceRow; q: Devices; back:
                 {row.appReady && !row.behind ? `Update to ${row.appReady}` : 'Update'}
               </Button>
             )}
-            {row.runner && row.mode && <ModeControl row={row} busy={q.pending !== null} setMode={(m) => q.setMode(row, m)} />}
+            {row.runner && (
+              <OnSwitch
+                row={row}
+                busy={q.pending !== null}
+                last={row.on === true && q.onCount === 1}
+                setOn={(on) => q.setOn(row, { on })}
+              />
+            )}
           </div>
           {row.master && <MachineSections />}
           {!row.master && row.runner && (

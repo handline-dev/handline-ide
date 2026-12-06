@@ -196,6 +196,7 @@ export function statusReply({
   needs = [],
   keepAwake = 'off',
   paused = null,
+  startsHeld = null,
   missing = [],
   vendors = [],
 }: {
@@ -205,6 +206,7 @@ export function statusReply({
   needs?: readonly MachineNeed[];
   keepAwake?: string;
   paused?: object | null;
+  startsHeld?: 'hold' | 'no_device_on' | null;
   missing?: readonly { tool: string; fix: string }[];
   vendors?: readonly { vendor: string; binary: string; installed: boolean; fix: string }[];
 }) {
@@ -226,6 +228,7 @@ export function statusReply({
     week_left_pct: budget().left_pct,
     ...(needs.length ? { needs_you: [...needs] } : {}),
     ...(paused ? { paused } : {}),
+    starts_held: startsHeld,
     ...(missing.length ? { missing_tools: [...missing] } : {}),
     ...(vendors.length ? { vendors: vendors.map((v) => ({ ...v })) } : {}),
   };

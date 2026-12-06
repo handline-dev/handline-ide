@@ -110,6 +110,7 @@ export function coreCall({
         needs: d.admin.machineNeeds,
         keepAwake: d.admin.keepAwake(),
         paused: d.admin.paused,
+        startsHeld: d.admin.startsHeld(),
         missing: withInstall(d, missing),
         vendors: withInstall(d, d.admin.vendors),
       });
@@ -139,7 +140,7 @@ export function coreCall({
         master: true,
         self: true,
         online: true,
-        on: true,
+        on: d.admin.masterOn,
         blockers: [],
         device: null,
         memory_max_gb: null,

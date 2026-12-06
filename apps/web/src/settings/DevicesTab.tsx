@@ -13,37 +13,21 @@ import { ArchiveX, Check, ChevronRight, Download, Link2, Plus } from 'lucide-rea
 import { useEffect, useState } from 'react';
 import { AgentPlacement } from '#src/settings/AgentPlacement.tsx';
 import { DevicePage } from '#src/settings/DevicePage.tsx';
-import { MODE_WORD, OFF_TEXT, confirmRevoke, eachOf, refused } from '#src/settings/DeviceControls.tsx';
+import { confirmOff, confirmRevoke, refused } from '#src/settings/DeviceControls.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 import { openPairSheet } from '#src/settings/PairSheet.tsx';
 import { joinWithLink } from '#src/connection/join.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { shell } from '#src/shell.ts';
-import { MASTER, MODES, markSetAsideSeen, useDevices, useSetAside, type DeviceRow, type Mode } from '#src/settings/data/devices.ts';
+import { MASTER, markSetAsideSeen, useDevices, useSetAside, type DeviceRow } from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Expert } from '#src/ui/Expert.tsx';
 import { Button } from '#src/ui/Button.tsx';
 import { NumberStepper } from '#src/ui/NumberStepper.tsx';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { ContextMenu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';
-import { confirm } from '#src/ui/modal.tsx';
 
 type Devices = ReturnType<typeof useDevices>;
-
-/** Sets each row's mode, past any that fail; Off asks once for all of them. */
-function setAll({ rows, mode, q, done }: { rows: DeviceRow[]; mode: Mode; q: Devices; done?: () => void }) {
-  const go = async () => {
-    await eachOf(rows, (r) => q.setMode(r, mode), `set to ${MODE_WORD[mode]}`);
-    done?.();
-  };
-  if (mode !== 'off') return void go().catch(refused);
-  void confirm({
-    title: rows.length === 1 ? `Turn ${rows[0].name} off?` : `Turn ${rows.length} devices off?`,
-    message: OFF_TEXT,
-    confirmText: 'Turn off',
-    run: go,
-  });
-}
 
 function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   return (
@@ -52,11 +36,15 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
       {r.runner && r.mine && (
         <>
           <MenuSeparator />
-          {MODES.map((m) => (
-            <MenuItem key={m} checked={r.mode === m} disabled={r.master && m === 'off'} onClick={() => setAll({ rows: [r], mode: m, q })}>
-              {MODE_WORD[m]}
+          {r.on ? (
+            <MenuItem onClick={() => confirmOff({ name: r.name, last: q.onCount === 1, run: () => q.setOn(r, { on: false }) })}>
+              Turn off
             </MenuItem>
-          ))}
+          ) : (
+            <MenuItem disabled={r.blockers.length > 0} onClick={() => void q.setOn(r, { on: true }).catch(refused)}>
+              Turn on
+            </MenuItem>
+          )}
         </>
       )}
       {!r.master && (
@@ -73,7 +61,7 @@ function RowMenu({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void })
 
 function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
   const lit = useLitDevice({ id: r.id, here: r.here });
-  const busy = [`mode:${r.id}`, `revoke:${r.id}`, `update:${r.id}`].includes(q.pending ?? '');
+  const busy = [`on:${r.id}`, `revoke:${r.id}`, `update:${r.id}`].includes(q.pending ?? '');
   return (
     <ContextMenu items={<RowMenu r={r} q={q} open={open} />}>
       <ClusterRow r={r} open={open} busy={busy} lit={lit} update={() => q.update(r)} />
@@ -84,8 +72,8 @@ function Row({ r, q, open }: { r: DeviceRow; q: Devices; open: () => void }) {
 /** What holds for every lent device: the battery switch, Auto or Manual for the master's build, and under Expert the reclaim time. */
 function AllDevices({ q }: { q: Devices }) {
   return (
-    <Block title="Every lent device">
-      <Setting title="Turn off on battery" note="Back to Run when plugged in again.">
+    <Block title="Every other device">
+      <Setting title="Turn off on battery" note="Back on when plugged in again.">
         <Toggle
           label="Turn off on battery"
           on={q.battery}
@@ -93,7 +81,7 @@ function AllDevices({ q }: { q: Devices }) {
           onChange={(on) => void q.setBattery(on).catch(refused)}
         />
       </Setting>
-      <Setting title="Take the master's build" note="A lent Mac on another build restarts on the master's.">
+      <Setting title="Take the master's build" note="A Mac on another build restarts on the master's.">
         <Toggle
           label="Take the master's build"
           on={q.buildAuto}
