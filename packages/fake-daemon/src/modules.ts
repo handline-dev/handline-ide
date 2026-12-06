@@ -15,7 +15,6 @@ import { badRequest, invalidParams } from '#src/errors.ts';
 import { accountValue } from '#src/account-values.ts';
 import type { FakeRequests } from '#src/requests.ts';
 import type { FakeSchedules } from '#src/schedules.ts';
-import { restartHere } from '#src/heldon.ts';
 import { screenCall } from '#src/screen.ts';
 import { regKnows, settingsRegCall } from '#src/settingsreg.ts';
 import { isAgentField, setAgentField } from '#src/settings.ts';
@@ -145,7 +144,6 @@ const AREAS: Area[] = [
   ({ d, c, method, p, ok }) => (d.spaces.owns(method) ? { value: d.spaces.call({ method, p, ok, actor: d.actor(c) }) } : null),
   ({ d, c, method, p, ok }) => (d.rules.owns(method) ? { value: d.rules.call({ method, p, ok, actor: d.actor(c) }) } : null),
   ({ d, c, method, p, ok }) => (d.context.owns(method) ? { value: d.context.call({ method, p, ok, actor: d.actor(c) }) } : null),
-  ({ d, method, p, ok }) => (method === 'agent.restart_here' ? { value: restartHere({ s: d.session(p.agent), ok }) } : null),
   (call) => (call.method === 'screen.close' ? { value: closeScreen(call) } : null),
   ({ d, c, method, p, ok }) => (d.screens.owns(method) ? { value: d.screens.call({ method, p, c, who: c.caller.name, ok }) } : null),
   ({ d, c, method, p }) => (d.webTabs.owns(method) ? { value: d.webTabs.call(method, p, c) } : null),

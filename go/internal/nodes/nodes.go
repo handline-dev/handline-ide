@@ -71,7 +71,6 @@ type Registry struct {
 	Placer interface {
 		Where(agent string) (node, held string)
 		Held(agent string) string
-		CanStart(agent string) bool
 		Placed(agent string, ok bool)
 		Next(agent string) string
 	}

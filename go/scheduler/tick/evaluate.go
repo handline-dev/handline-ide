@@ -40,8 +40,6 @@ type Tick struct {
 	Config    Config
 	Cost      *CostPilot
 	Memory    Memory // nil: no cap on the agents' memory
-	// OffMachine is the machine agent's session runs on when its person set it to Off, "" otherwise (or nil: every agent runs here).
-	OffMachine func(agent string) string
 	// View stores an agent's view at once, after SuperviseNow; nil leaves it to the next agent-view pass.
 	View func(agent string)
 	// Hold keeps what the tick reads of the machine (its terminals, its process table) for one Run, so its phases share one read; nil
@@ -435,9 +433,6 @@ func (t *Tick) supervise(agent string, now int64, actions *[]string, afterHandof
 		in.CompactBy = compactAsked(q, agent) // a note already awaited goes on as its own kind, and its handoff spends the ask
 	}
 	in.FreshDue = atWall == nil && !trig.Fired && FreshDue(q, t.Config, agent, row)
-	if t.OffMachine != nil {
-		in.OffMachine = t.OffMachine(agent)
-	}
 	trig = chooseTrigger(in)
 	// Asking whether the note's turn is over asks the agent for the note when it was not asked yet: only when nothing else fired.
 	if kind, _, kept := must3(db.NoteWaitKept(q, agent, now)); kept && !trig.Fired {

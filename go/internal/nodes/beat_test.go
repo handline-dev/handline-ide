@@ -38,28 +38,6 @@ func registry(t *testing.T) *Registry {
 	return r
 }
 
-// An agent whose machine its person switched Off is named with that machine while another is On, so the tick hands it over to go on
-// there; with none On it stays. An agent with no runner session runs on the master's own machine, which is switched the same way.
-func TestOffMachineIsTheMachineSwitchedOffWhileAnotherIsOn(t *testing.T) {
-	r := registry(t)
-	r.Self = "m0"
-	if got := r.OffMachine("bob"); got != "" {
-		t.Fatalf("on: %q", got)
-	}
-	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
-	if got := r.OffMachine("bob"); got != "" {
-		t.Fatalf("off, and no other machine On: %q", got)
-	}
-	storetest.Exec(t, r.DB, "INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'main', 1, 1)")
-	if got := r.OffMachine("bob"); got != "box" || r.OffMachine("ann") != "" {
-		t.Fatalf("off, the master's own On: %q", got)
-	}
-	storetest.Exec(t, r.DB, "UPDATE nodes SET working = CASE id WHEN 'm0' THEN 0 ELSE 1 END")
-	if got := r.OffMachine("ann"); got != "main" || r.OffMachine("bob") != "" {
-		t.Fatalf("the master's own off, box On: %q", got)
-	}
-}
-
 // A revoked device's sessions are taken back at once, before its node row and node_sessions go.
 func TestARevokedRunnersSessionsAreTakenBackAtOnce(t *testing.T) {
 	r := registry(t)
@@ -186,64 +164,52 @@ type nextOn map[string]string
 
 func (n nextOn) Where(agent string) (string, string) { return n[agent], "" }
 func (nextOn) Held(string) string                    { return "" }
-func (nextOn) CanStart(string) bool                  { return true }
 func (nextOn) Placed(string, bool)                   {}
 func (n nextOn) Next(agent string) string            { return n[agent] }
 
-// A wake leaves a runner switched Off, or where none of the agent's accounts can start (no login there at all said so), at once; one with no link only once it has
-// been away past LeaveAfter. Release drops the agent's session there.
-func TestAWakeLeavesARunnerForLastingReasonsAndAnUnlinkedOneOnlyPastTheWait(t *testing.T) {
+// A wake waits for a runner switched Off, offline, or where none of the agent's accounts can start (no login there at all said so),
+// never for this machine.
+func TestAWakeWaitsForARunnerThatCannotStartTheAgentNow(t *testing.T) {
 	r := registry(t)
 	r.Self = "m0"
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
 	r.Hear("n1", runner.Beat{Version: "v1"}, now)
-	if why, wait := r.LeaveFor("bob", "m0"); why != "" || wait {
-		t.Fatalf("this machine: %q %v", why, wait)
+	if why := r.WaitFor("bob", "m0"); why != "" {
+		t.Fatalf("this machine: %q", why)
 	}
-	if why, wait := r.LeaveFor("bob", "n1"); why != "" || !wait {
-		t.Fatalf("no link a moment: waited for, %q %v", why, wait)
-	}
-	r.SetClock(func() time.Time { return now.Add(LeaveAfter + time.Second) })
-	if why, _ := r.LeaveFor("bob", "n1"); why != "it is offline" {
-		t.Fatalf("away past the wait: %q", why)
+	if why := r.WaitFor("bob", "n1"); why != "it is offline" {
+		t.Fatalf("no link: %q", why)
 	}
 	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 0 WHERE id = 'n1'")
-	if why, _ := r.LeaveFor("bob", "n1"); why != SetOff {
+	if why := r.WaitFor("bob", "n1"); why != SetOff {
 		t.Fatalf("switched off: %q", why)
 	}
+	if why := r.WaitFor("bob", "n9"); why != "it is not a machine of this master" {
+		t.Fatalf("unknown: %q", why)
+	}
 	storetest.Exec(t, r.DB, "UPDATE nodes SET working = 1 WHERE id = 'n1'")
-	r.SetClock(func() time.Time { return now })
 	r.mu.Lock()
 	r.links = map[string]*rpc.Conn{"n1": nil}
 	r.mu.Unlock()
 	r.StartsOn = func(agent, node string) bool { return false }
-	if why, _ := r.LeaveFor("bob", "n1"); why != NoLogin {
+	if why := r.WaitFor("bob", "n1"); why != NoLogin {
 		t.Fatalf("no login there at all: %q", why)
 	}
 	r.Hear("n1", runner.Beat{Version: "v1", Accounts: []runner.BeatAccount{{Name: "k1", Email: "a@x", Dir: "accounts/k1"}}}, now)
-	if why, _ := r.LeaveFor("bob", "n1"); why != "none of its accounts can start there" {
+	if why := r.WaitFor("bob", "n1"); why != "none of its accounts can start there" {
 		t.Fatalf("no account of bob's there: %q", why)
 	}
 	r.StartsOn = func(agent, node string) bool { return true }
-	if why, wait := r.LeaveFor("bob", "n1"); why != "" || wait {
-		t.Fatalf("linked, with its account: %q %v", why, wait)
-	}
-	r.mu.Lock()
-	r.links = nil
-	r.mu.Unlock()
-	if err := r.Release("bob", "n1", "it is set to off"); err != nil {
-		t.Fatal(err)
-	}
-	if node, _ := r.sessionNode("bob"); node != "" {
-		t.Fatalf("its session is still placed on %q", node)
+	if why := r.WaitFor("bob", "n1"); why != "" {
+		t.Fatalf("linked, with its account: %q", why)
 	}
 	if r.NodeName("n1") != "box" {
 		t.Fatal(r.NodeName("n1"))
 	}
 }
 
-// A machine is silent once it has been offline, or the master has held no link to it, for LeaveAfter, since its last heartbeat; online and
+// A machine is silent once it has been offline, or the master has held no link to it, for SilentAfter, since its last heartbeat; online and
 // linked, or this machine, it is not.
 func TestAMachineIsSilentWhenOfflineOrNotLinked(t *testing.T) {
 	r := registry(t)
@@ -257,7 +223,7 @@ func TestAMachineIsSilentWhenOfflineOrNotLinked(t *testing.T) {
 	if _, silent := r.Silent("n1"); silent {
 		t.Fatal("not linked a moment: not silent yet")
 	}
-	r.SetClock(func() time.Time { return now.Add(LeaveAfter) })
+	r.SetClock(func() time.Time { return now.Add(SilentAfter) })
 	if since, silent := r.Silent("n1"); !silent || !since.Equal(now) {
 		t.Fatalf("not linked past the wait: %v %v", since, silent)
 	}
@@ -268,7 +234,7 @@ func TestAMachineIsSilentWhenOfflineOrNotLinked(t *testing.T) {
 	if _, silent := r.Silent("n1"); silent {
 		t.Fatal("online and linked is not silent")
 	}
-	r.SetClock(func() time.Time { return now.Add(OfflineAfter + LeaveAfter) })
+	r.SetClock(func() time.Time { return now.Add(OfflineAfter + SilentAfter) })
 	if since, silent := r.Silent("n1"); !silent || !since.Equal(now) {
 		t.Fatalf("linked but offline: %v %v", since, silent)
 	}

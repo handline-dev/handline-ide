@@ -151,7 +151,6 @@ func (e *Env) settingsValues() map[string]any {
 		settings.CompactAtTaskEndKey:    s.Flag(settings.CompactAtTaskEndKey, false),
 		settings.CompactNowStopsKey:     s.Flag(settings.CompactNowStopsKey, false),
 		settings.NoSilenceReminderKey:   s.Flag(settings.NoSilenceReminderKey, false),
-		settings.RestartReclaimedKey:    s.Flag(settings.RestartReclaimedKey, false),
 		settings.FreshAfterTaskKey:      s.Flag(settings.FreshAfterTaskKey, false),
 		settings.LeanPromptKey:          s.Flag(settings.LeanPromptKey, false),
 		worktreepool.AgentsMemoryMaxKey: worktreepool.GB(cfg, worktreepool.AgentsMemoryMaxKey) >> 30,

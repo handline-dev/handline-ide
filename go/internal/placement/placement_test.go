@@ -120,7 +120,7 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 	waits := func(want string) {
 		t.Helper()
 		node, held := p.Where("bob")
-		if node != "" || held != pause.MachineHeld(want) || p.Held("bob") != held || p.CanStart("bob") || !pause.HoldsAll(held) {
+		if node != "" || held != pause.MachineHeld(want) || p.Held("bob") != held || !pause.HoldsAll(held) {
 			t.Fatalf("want %q: node %q, held %q, Held %q", want, node, held, p.Held("bob"))
 		}
 		if p.reserved["m0"] != 0 || p.reserved["r1"] != 0 || p.picked["bob"] != "" {
@@ -155,7 +155,7 @@ func TestItsMachineOffOfflineOrAtItsLimitHoldsTheStartWithTheMachineNamed(t *tes
 		t.Fatalf("with a session up its work goes to it: %q", why)
 	}
 	hear("r1", heard{cpu: 10})
-	if got := p.Next("bob"); got != "r1" || !p.CanStart("bob") {
+	if got := p.Next("bob"); got != "r1" || p.Held("bob") != "" {
 		t.Fatalf("r1 under its limit again: %q", got)
 	}
 }

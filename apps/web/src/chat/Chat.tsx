@@ -206,7 +206,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   const lines = useChatRows(chat, agent, activity);
   const { entries, rows } = lines;
   const view = useAgents().data?.agents.find((a) => a.key === agent);
-  const heldOff = !!view?.held_on?.restart_here && view.held_on.silent_since !== null;
+  const heldOff = view?.held_on != null && view.held_on.silent_since !== null;
   // A compaction, a move or a restart under way takes the turn's row, in place of the box being locked.
   const compacting = useCompacting(agent);
   const switching = useSwitchLock(agent);
