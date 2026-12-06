@@ -42,7 +42,7 @@ export function ProjectsTab() {
   const keep = useKeepPlace([editing, mode]);
   return (
     <SettingsPage keep="settings-projects" title="Folders">
-      <Block title="Folders" note={open.length ? undefined : 'None yet.'}>
+      <Block title="Added" note={open.length ? undefined : 'None yet.'}>
         {open.map((r) => (
           <div key={r.path} data-repo={r.path} className="flex flex-col gap-2 border-b border-border py-1.5">
             <div className="flex min-h-8 items-center gap-3 text-sm">
