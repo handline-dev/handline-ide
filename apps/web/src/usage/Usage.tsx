@@ -1,4 +1,5 @@
 import type { Account } from '@handline/client';
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { AccountFacts } from '#src/usage/AccountFacts.tsx';
@@ -162,11 +163,9 @@ function AccountRows({
               </IconButton>
             </div>
           </section>
-          {open === a.name && (
-            <div className="pb-3">
-              <AccountActions account={a} out={a.login_state === 'needs_login'} />
-            </div>
-          )}
+          <Unfold open={open === a.name} className="pb-3">
+            <AccountActions account={a} out={a.login_state === 'needs_login'} />
+          </Unfold>
         </div>
       ))}
     </>

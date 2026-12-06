@@ -1,4 +1,5 @@
 // The one fold for what only a developer sets: closed until opened, its rows under it.
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -25,7 +26,9 @@ export function Expert({
         <SlidersHorizontal size={14} />
         Expert
       </button>
-      {open && children}
+      <Unfold open={open} className="flex flex-col gap-6">
+        {children}
+      </Unfold>
     </>
   );
 }

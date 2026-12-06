@@ -1,4 +1,5 @@
 import { useSetOne } from '#src/settings/data/setOne.ts';
+import { Unfold } from '#src/ui/Grow.tsx';
 import { AccountHistory } from '#src/usage/AccountHistory.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Spinner } from '#src/ui/Loading.tsx';
@@ -192,11 +193,9 @@ function Card({
         </div>
         {out && <Login account={a} autoStart={autoLogin} onStarted={onStarted} />}
       </div>
-      {open && (
-        <div className="flex flex-col gap-2 px-4 pb-4 pl-11">
-          <AccountActions account={a} out={out} />
-        </div>
-      )}
+      <Unfold open={open} className="flex flex-col gap-2 px-4 pb-4 pl-11">
+        <AccountActions account={a} out={out} />
+      </Unfold>
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import { Spinner } from '#src/ui/Loading.tsx';
 // A command the app runs for the person, shown as one line that says it is going; its terminal opens below only when asked.
+import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
@@ -26,11 +27,9 @@ export function Working({ label, terminal, failed }: { label: string; terminal: 
           Details
         </button>
       </div>
-      {open && terminal && (
-        <div className="flex h-60 min-h-0 overflow-hidden rounded-md">
-          <PaneTab handle={terminal} label={label} />
-        </div>
-      )}
+      <Unfold open={open && !!terminal} className="flex h-60 min-h-0 overflow-hidden rounded-md">
+        {terminal && <PaneTab handle={terminal} label={label} />}
+      </Unfold>
     </div>
   );
 }

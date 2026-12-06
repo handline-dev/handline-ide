@@ -1,4 +1,5 @@
 import { APP_LOCALE } from '@handline/app-core';
+import { Unfold } from '#src/ui/Grow.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { ChevronRight, Clock, FileText } from 'lucide-react';
@@ -231,22 +232,20 @@ function HandoffNote({ text, folded }: { text: string; folded: boolean }) {
           <span className="flex-1">{open ? 'Hide handoff' : 'Show handoff'}</span>
           <span className="text-muted">{rows.length} lines</span>
         </button>
-        {open && (
-          <>
-            <div className={`px-4 py-3 text-sm text-fg ${all || hidden <= 0 ? 'max-h-96 overflow-auto' : 'max-h-48 overflow-hidden'}`}>
-              <Markdown text={text} />
-            </div>
-            {!all && hidden > 0 && (
-              <button
-                type="button"
-                onClick={() => setAll(true)}
-                className="w-full border-t border-border px-3 py-1.5 text-left text-xs text-accent hover:bg-hover/40"
-              >
-                Show all {rows.length} lines
-              </button>
-            )}
-          </>
-        )}
+        <Unfold open={open}>
+          <div className={`px-4 py-3 text-sm text-fg ${all || hidden <= 0 ? 'max-h-96 overflow-auto' : 'max-h-48 overflow-hidden'}`}>
+            <Markdown text={text} />
+          </div>
+          {!all && hidden > 0 && (
+            <button
+              type="button"
+              onClick={() => setAll(true)}
+              className="w-full border-t border-border px-3 py-1.5 text-left text-xs text-accent hover:bg-hover/40"
+            >
+              Show all {rows.length} lines
+            </button>
+          )}
+        </Unfold>
       </div>
     </section>
   );
