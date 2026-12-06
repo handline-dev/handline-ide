@@ -91,7 +91,7 @@ export class FakeAdmin {
     this.pairing = pairing;
     this.now = now;
     this.on = on;
-    this.worktrees = new FakeWorktrees(on);
+    this.worktrees = new FakeWorktrees(on, () => this.projectsFolder());
     this.prefs = new FakePrefs(host);
   }
 
@@ -373,6 +373,8 @@ export class FakeAdmin {
     };
   }
 
+  projectsFolder = (): string => this.values.projects_folder as string;
+
   settings(): Settings {
     const values = structuredClone(this.values) as Record<string, unknown>;
     return {
@@ -435,7 +437,7 @@ export class FakeAdmin {
       const values = this.values as Record<string, unknown>;
       if (value === null) {
         values[key] = structuredClone(DEFAULTS[key as keyof typeof DEFAULTS]);
-      } else values[key] = value;
+      } else values[key] = key === 'projects_folder' ? (value as string).replace(/(.)\/+$/, '$1') : value;
     }
   }
 
