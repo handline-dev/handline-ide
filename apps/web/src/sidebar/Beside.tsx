@@ -50,7 +50,7 @@ export function ScreenMark({ agent }: { agent: AgentView }) {
   const held = useSyncExternalStore(webAgents.subscribe, () =>
     Object.values(webAgents.get().tabs).some((d) => d.held && d.agent === agent.key),
   );
-  const screens = agent.screens ?? [];
+  const screens = (agent.screens ?? []).filter((s) => s.source !== 'window');
   if (!screens.length) return null;
   if (screens.every((s) => s.web_tab || (web && s.source === 'browser')))
     return (
