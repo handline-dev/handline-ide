@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/agenthost"
+	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -276,6 +277,9 @@ func (e *Env) run(prop *Prop) (bool, string, error) {
 			return fail(fmt.Errorf("no applier for %s", item.kind()))
 		}
 		ok, text, err := doer(e, step{cur, tx, &after})
+		if err != nil && team.IsRefusal(err) { // a name taken, a value refused: an answer to the change, not a failure
+			ok, text, err = false, err.Error(), nil
+		}
 		if err != nil {
 			return fail(err)
 		}
