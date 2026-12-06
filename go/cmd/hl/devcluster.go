@@ -109,7 +109,7 @@ func clusterUp(liveHome string, o cluster.Opts, p parsed, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "built from %s; each runner joined and on Run\n", wt)
+	fmt.Fprintf(out, "built from %s; each runner joined and On\n", wt)
 	clusterStatus(c, o.Bin, out)
 	return nil
 }

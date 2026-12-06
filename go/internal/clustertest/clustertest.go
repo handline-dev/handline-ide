@@ -75,7 +75,7 @@ func Remove() {
 	}
 }
 
-// Start is a master and o.Runners runners, each joined and on Run.
+// Start is a master and o.Runners runners, each joined and On.
 func Start(t testing.TB, o Opts) *cluster.Cluster {
 	t.Helper()
 	bin := Build(t)

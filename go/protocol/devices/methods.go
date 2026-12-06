@@ -17,7 +17,7 @@ var kinds = map[string]bool{"ios": true, "android": true, "web": true, "desktop"
 // nodeID is what a node id may be: the 16 hex digits NodeID makes, with room.
 var nodeID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
-// lends are the kinds that lend their machine: they redeem with its node id and have Run, Pause and Off.
+// lends are the kinds that lend their machine: they redeem with its node id and are On or Off.
 var lends = map[string]bool{"mac": true, "server": true}
 
 // personOf is the person a caller is: a person's own key, or a device's person; "" for an agent or no one.
