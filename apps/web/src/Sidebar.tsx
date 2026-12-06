@@ -33,6 +33,7 @@ import { FoldMarks, matchesFilter, UnreadList, useGroupFilters, type GroupFilter
 import { AgentsHeading } from '#src/sidebar/AgentsHeading.tsx';
 import { drag, Section } from '#src/sidebar/Section.tsx';
 import { WorkspaceMark } from '#src/workspace/WorkspaceMark.tsx';
+import { WorkspaceMachine } from '#src/sidebar/WorkspaceMachine.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { useScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -235,7 +236,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
               // Dragging a pinned agent down here unpins it.
               accepts={(name) => nav.pins.includes(name)}
               onAgentDrop={togglePin}
-              word={word}
+              word={word || (workspace && <WorkspaceMachine machine={workspace.machine} />)}
               folded={folded}
               shows={!!filter}
               marks={<FoldMarks agents={agents} filter={filter} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />}

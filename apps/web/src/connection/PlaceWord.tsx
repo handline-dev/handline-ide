@@ -2,7 +2,7 @@
 import { useRead } from '@handline/app-data';
 import { Laptop, type LucideIcon } from 'lucide-react';
 
-/** An icon and a name; `warn` tints the icon. The icon goes first where there is no room. */
+/** An icon and a name; `warn` draws it in the warning colour. The icon goes first where there is no room. */
 export function PlaceWord({
   icon: Icon,
   name,
@@ -17,8 +17,8 @@ export function PlaceWord({
   iconClass?: string;
 }) {
   return (
-    <span className={`flex min-w-0 shrink items-center gap-1 text-xs text-muted ${className}`}>
-      <Icon size={12} className={`shrink-0 ${iconClass} ${warn ? 'text-warning' : ''}`} />
+    <span className={`flex min-w-0 shrink items-center gap-1 text-xs ${warn ? 'text-warning' : 'text-muted'} ${className}`}>
+      <Icon size={12} className={`shrink-0 ${iconClass}`} />
       <span className="truncate">{name}</span>
     </span>
   );

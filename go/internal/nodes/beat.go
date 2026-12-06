@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/procload"
 )
 
 // A runner's heartbeat (runner.Beat, docs/several-machines.md section 1 item 4): a runner the master has not heard from for
@@ -48,7 +49,23 @@ func (r *Registry) Hear(node string, b runner.Beat, at time.Time) {
 	accounts := r.boardAccounts(node, b)
 	r.mu.Lock()
 	r.beats[node] = heard{beat: b, at: at, accounts: accounts}
+	h := r.busy[node]
+	if h == nil {
+		h = &procload.Hour{}
+		r.busy[node] = h
+	}
+	h.Add(at.Unix(), b.Load.CPU)
 	r.mu.Unlock()
+}
+
+// BusyHour is node's busy share over the hour before now, from its heartbeats; ok false when none came in it.
+func (r *Registry) BusyHour(node string, now time.Time) (float64, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if h := r.busy[node]; h != nil {
+		return h.Share(now.Unix())
+	}
+	return 0, false
 }
 
 // boardAccounts is, by account folder, the board's account for each one b names (AccountFor): an email is one account on every machine.

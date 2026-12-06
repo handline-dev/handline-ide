@@ -145,6 +145,7 @@ export function coreCall({
         blockers: [],
         device: null,
         cpu_limit_pct: d.admin.cpuLimitOf('d-master'),
+        cpu_hour_pct: 34,
         load: null,
         battery: null,
         version: MASTER_VERSION,
