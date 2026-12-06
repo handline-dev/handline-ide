@@ -46,17 +46,20 @@ export type Block = {
   /** Drawn as this piece of a model (models.gen.ts: its name and which coloured part), fitted into the block's box. */
   model?: [string, number];
 };
-/** Where a person is: on a desk chair (its tag), on a sofa, or standing (`door`, as one starting does inside the door, and the HQ's
- *  people do); (x, z) on the floor. */
+/** Where a person is: on a desk chair (its tag), on a sofa, at a table with a laptop (an agent's temp, drawn as its agent `of`), or
+ *  standing (`door`, as one starting does inside the door, and the HQ's people do); (x, z) on the floor. */
 export type Place = {
   person: Person;
   x: number;
   z: number;
-  how: 'desk' | 'sofa' | 'door';
+  how: 'desk' | 'sofa' | 'table' | 'door';
+  of?: string;
   chair?: string;
   turned?: boolean;
   down?: boolean;
 };
+/** How far behind a table's far chair its sitter stands up to, in metres. */
+export const TABLE_UP = 0.45;
 /** A place's name, different once the desk or sofa stands elsewhere. */
 export const seatName = (p: Place) => `${p.how}:${p.x.toFixed(2)},${p.z.toFixed(2)}`;
 /** `entry`: where the founder comes in, inside the door. */

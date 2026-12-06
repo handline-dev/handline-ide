@@ -107,6 +107,22 @@ describe('townOf', () => {
       ['d', 'resting'],
     ]);
   });
+
+  it('gives an agent its temps at work on a task, and shows it working while they do', () => {
+    const temp = (key: string, more: object) => ({ ...agent({ key, name: key, workspace: '' }), hired_from: 'a', ...more }) as AgentView;
+    const t = townOf({
+      workspaces: [ws('w', 'core', null)],
+      agents: [agent({ key: 'a', name: 'a', workspace: 'w' })],
+      turn: [],
+      seats: [
+        temp('a-2', { state: 'running', task: { id: 7 } }),
+        temp('a-3', { state: 'running' }),
+        temp('a-4', { state: 'idle', task: { id: 8 } }),
+      ],
+    });
+    const [a] = t.houses[0].people;
+    expect([a.activity, a.motion, a.helpers?.map((h) => h.key)]).toEqual(['working', 'running', ['a-2']]);
+  });
 });
 
 describe('a joined cluster in the town', () => {

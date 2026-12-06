@@ -55,7 +55,11 @@ export function TownTab() {
   const { turn } = useRequests();
   // A prompt cache runs out with no event, so the town looks again each minute.
   const now = useNow(60_000);
-  const town = useMemo(() => townOf({ workspaces: workspaces ?? [], agents: agents ?? [], turn, now }), [workspaces, agents, turn, now]);
+  const seats = useRead('agents.list', {}).data?.agents;
+  const town = useMemo(
+    () => townOf({ workspaces: workspaces ?? [], agents: agents ?? [], seats: seats ?? [], turn, now }),
+    [workspaces, agents, seats, turn, now],
+  );
   // The joined clusters' buildings stand after this board's; null until they are read, so the city is laid out once.
   const [joined, setAway] = useState<Away[] | null>(null);
   const away = useMemo(() => joined ?? [], [joined]);
