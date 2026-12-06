@@ -2,7 +2,7 @@
 // Every element that opens a tab takes its props from useOpenable, so a new one gets all of it.
 import { useOpensHere } from '#src/connection/clusters.tsx';
 import { Menu as M } from '@base-ui/react/menu';
-import { Copy, ExternalLink, PanelBottom, PanelRight, SquareArrowOutUpRight } from 'lucide-react';
+import { Copy, ExternalLink, Globe, PanelBottom, PanelRight, SquareArrowOutUpRight } from 'lucide-react';
 import { useEffect, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { howOf, useOpenTab, type Gesture } from '#src/layout/openTab.tsx';
 import { openItems, type OpenItem } from '#src/layout/openItems.ts';
@@ -83,11 +83,12 @@ const clicksOnEnter = (el: Element) => el instanceof HTMLButtonElement || (el in
 function runItem(item: OpenItem, go: (how: Gesture) => void) {
   if (item.id === 'copy') void copy(item.text, item.name, { say: true });
   else if (item.id === 'browser') window.open(item.url, '_blank', 'noopener,noreferrer');
-  else go(item.id);
+  else go(item.id === 'builtin' ? 'tab' : item.id);
 }
 
 const ICON: Record<OpenItem['id'], ReactNode> = {
   tab: <SquareArrowOutUpRight size={14} />,
+  builtin: <Globe size={14} />,
   side: <PanelRight size={14} />,
   below: <PanelBottom size={14} />,
   copy: <Copy size={14} />,

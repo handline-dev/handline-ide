@@ -160,8 +160,8 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
             href={url}
             target="_blank"
             rel="noreferrer"
-            aria-label="Open in browser"
-            title="Open in browser"
+            aria-label="Open in external browser"
+            title="Open in external browser"
             className="grid size-7 place-items-center rounded-md text-muted hover:bg-hover/30"
           >
             <ExternalLink size={14} />

@@ -40,11 +40,11 @@ describe('openItems', () => {
   it('offers the three ways to open, and a task its T-number to copy', () => {
     expect(openItems('task:8503').map((i) => i.label)).toEqual(['Open in new tab', 'Open to the side', 'Open below', 'Copy T8503']);
   });
-  it('a web page copies its link and opens in the browser', () => {
-    const items = openItems('web:https://example.com/a');
-    expect(items.slice(3)).toEqual([
-      { id: 'copy', label: 'Copy link', text: 'https://example.com/a', name: 'the link' },
-      { id: 'browser', label: 'Open in browser', url: 'https://example.com/a' },
+  it('a web page offers the built-in browser, the external one and its link', () => {
+    expect(openItems('web:https://example.com/a').map((i) => i.label)).toEqual([
+      'Open in built-in browser',
+      'Open in external browser',
+      'Copy link',
     ]);
   });
   it('a file copies its path; a plain kind has only the ways to open', () => {
