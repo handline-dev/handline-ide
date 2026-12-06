@@ -30,7 +30,6 @@ export const DEFAULTS: Settings['values'] = {
   compact_at_task_end: false,
   compact_now_stops_turn: false,
   no_silence_reminder: false,
-  restart_reclaimed: false,
   fresh_after_task: false,
   lean_prompt: false,
   screencapture_via_handline: false,

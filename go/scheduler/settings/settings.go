@@ -56,10 +56,6 @@ const CompactNowStopsKey = "compact_now_stops_turn"
 // next start. Global and per agent; off by default.
 const NoSilenceReminderKey = "no_silence_reminder"
 
-// RestartReclaimedKey: an agent the reclaim takes back from a machine gone offline, still holding a task or with requests waiting, is
-// started again at once on a machine that can take it. Global and per agent; off by default.
-const RestartReclaimedKey = "restart_reclaimed"
-
 // FreshAfterTaskKey: before an agent's next task, when it is unrelated to the task the agent just closed, the agent writes its note and
 // starts a new session, which the task goes to. Global and per agent; off by default.
 const FreshAfterTaskKey = states.FreshAfterTaskKey

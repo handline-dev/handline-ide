@@ -236,7 +236,6 @@ var Defs = []Def{
 		Default: "", store: storeField},
 	choice(field("weight", "Weight", "Sessions", Choice, "light"), team.Weights...),
 	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
-	cfg(settings.RestartReclaimedKey, "Restart reclaimed agents", "Sessions", both, Bool, false),
 	// Accounts
 	choice(cfg(usage.SplitKey, "Account split", "Accounts", both, Choice, usage.SplitAuto), usage.SplitAuto, usage.SplitManual),
 	ranged(cfg(usage.MoveBeforeKey, "Move before", "Accounts", only, Int, int64(usage.MoveBeforeDefault)), 0, 100),
