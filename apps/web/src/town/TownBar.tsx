@@ -7,7 +7,8 @@ import { createPortal } from 'react-dom';
 import { CONTROLS_STRIP } from '#src/layout/windowLayer.tsx';
 import { PALETTE_KEYS } from '#src/palette/Palette.tsx';
 import { openPalette } from '#src/palette/store.ts';
-import { useCanGoBack } from '#src/town/history.ts';
+import { nav } from '#src/layout/nav.ts';
+import { useCanGo } from '#src/town/history.ts';
 import { ShapeButton } from '#src/town/List.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 
@@ -24,7 +25,7 @@ export function InBar({ side, children }: { side: keyof Slots; children: ReactNo
 export function TownBar({ children }: { children: ReactNode }) {
   const [left, setLeft] = useState<HTMLElement | null>(null);
   const [right, setRight] = useState<HTMLElement | null>(null);
-  const back = useCanGoBack();
+  const can = useCanGo();
   return (
     <>
       <div
@@ -33,10 +34,10 @@ export function TownBar({ children }: { children: ReactNode }) {
         style={{ height: CONTROLS_STRIP, paddingLeft: 'calc(16px + var(--lights-w, 0px))' }}
       >
         <span className="app-no-drag flex items-center gap-0.5">
-          <IconButton label="Back" disabled={!back} onClick={() => history.back()}>
+          <IconButton label="Back" disabled={!can.back} onClick={nav.back}>
             <ChevronLeft size={16} />
           </IconButton>
-          <IconButton label="Forward" onClick={() => history.forward()}>
+          <IconButton label="Forward" disabled={!can.forward} onClick={nav.forward}>
             <ChevronRight size={16} />
           </IconButton>
         </span>

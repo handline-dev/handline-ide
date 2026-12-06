@@ -4,11 +4,11 @@ import { sweepTabState, tabIds } from '#src/persist/tabState.ts';
 import { carry, chatOf, ownedBy, pages } from '#src/layout/kinds.tsx';
 import { spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { isWebTab } from '#src/layout/webTabsHere.tsx';
+import { nav } from '#src/layout/nav.ts';
 import {
   CLOSED_KEPT,
   closedBy,
   findPane,
-  dropTabs,
   initial,
   neighbourOf,
   panes,
@@ -24,9 +24,7 @@ import {
 /** The one layout on screen, as in a browser window: a sidebar pick goes to the focused pane's shown tab, the panes stay.
  *  Kept per browser (persist/kv.ts), so a reload keeps it. `focus`: the pane last clicked or typed in. */
 const KEY = 'screen';
-/** `shut`: tabs closed lately, which a Back step leaves out. */
-type Saved = { layout: Node; focus?: string; closed?: Closed[]; shut?: string[] };
-const SHUT_KEPT = 200;
+type Saved = { layout: Node; focus?: string; closed?: Closed[] };
 const tabsOf = (n: Node) => panes(n).flatMap((p) => p.tabs.map((t) => t.id));
 
 /** Before T9453 each agent and page had a layout of its own (`layouts`, picked by `agent`). The one on screen then is kept, its
@@ -88,9 +86,11 @@ export const MOVES = new Set<Action['type']>(['select', 'open', 'show', 'choose'
 
 export function useScreenLayout() {
   const [saved, setSaved] = useState(load);
-  // Navigation is the browser's history: a move pushes the layout as an entry; any other change rewrites the entry it is on, so
-  // Back returns to where the person was with what was open then. Restoring an entry neither pushes nor rewrites.
+  // A move pushes the layout as a step (layout/nav.ts); any other change rewrites the step it is on, so Back returns to where the
+  // person was with what was open then. Restoring a step neither pushes nor rewrites.
   const step = useRef<'push' | 'replace' | 'restore'>('replace');
+  /** Tabs the last close took: no step keeps them. */
+  const cut = useRef<Set<string> | null>(null);
   const last = useRef<string | null>(null);
   const swept = useRef<string | null>(null);
   useEffect(() => {
@@ -103,25 +103,20 @@ export function useScreenLayout() {
     const json = JSON.stringify(saved.layout);
     const how = step.current;
     step.current = 'replace';
+    if (cut.current) nav.close(cut.current);
+    cut.current = null;
     if (how === 'restore' || json === last.current) return void (last.current = json);
     last.current = json;
-    const nav = { layout: saved.layout };
-    // A move made while the town is open stays in the town (town/history.ts); a modal's mark stays on its own entry.
-    const { modal: _modal, ...kept } = (history.state as { modal?: boolean } | null) ?? {};
-    if (how === 'push') history.pushState({ ...kept, nav }, '');
-    else history.replaceState({ ...(history.state as object | null), nav }, ''); // keeps an open modal's mark (ui/backCloses)
+    nav.layout(saved.layout, { push: how === 'push' });
   }, [saved]);
-  useEffect(() => {
-    const back = (e: PopStateEvent) => {
-      const nav = (e.state as { nav?: { layout?: Node } } | null)?.nav;
-      if (!nav?.layout) return;
-      step.current = 'restore';
-      const layout = nav.layout;
-      setSaved((s) => ({ ...s, layout: dropTabs(layout, new Set(s.shut)) }));
-    };
-    addEventListener('popstate', back);
-    return () => removeEventListener('popstate', back);
-  }, []);
+  useEffect(
+    () =>
+      nav.drawLayout((layout) => {
+        step.current = 'restore';
+        setSaved((s) => ({ ...s, layout }));
+      }),
+    [],
+  );
 
   const apply = (action: Action) => {
     if (MOVES.has(action.type)) step.current = 'push';
@@ -130,11 +125,10 @@ export function useScreenLayout() {
       const gone = closedBy(s.layout, after, action);
       const closed = gone ? [...(s.closed ?? []), gone].slice(-CLOSED_KEPT) : s.closed;
       // A closed tab's state and terminal are gone: Back must not bring it back as an empty shell.
-      const left = ['closeTab', 'closePane', 'drop'].includes(action.type)
-        ? tabsOf(s.layout).filter((id) => !tabsOf(after).includes(id))
-        : [];
+      if (['closeTab', 'closePane', 'drop'].includes(action.type))
+        cut.current = new Set(tabsOf(s.layout).filter((id) => !tabsOf(after).includes(id)));
       const focus = s.focus && !findPane(after, s.focus) ? (neighbourOf(s.layout, s.focus)?.id ?? s.focus) : s.focus;
-      return { ...s, focus, closed, layout: after, shut: [...(s.shut ?? []), ...left].slice(-SHUT_KEPT) };
+      return { ...s, focus, closed, layout: after };
     });
   };
   /** What a pane already shows takes the focus there (its tab comes up); else the focused pane's shown tab goes to `opens`, as a

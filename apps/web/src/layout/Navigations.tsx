@@ -4,10 +4,13 @@ import { useEffect } from 'react';
 import { joinWithLink } from '#src/connection/join.tsx';
 import { routeOf, type Route } from '#src/layout/navigate.ts';
 import { goAgent, goAgents, goPage } from '#src/layout/openTab.tsx';
+import { bridge } from '#src/layout/historyBridge.ts';
+import { nav } from '#src/layout/nav.ts';
 import { closeSettings, openSettings } from '#src/settings/open.ts';
 import { shell } from '#src/shell.ts';
 
 let up = false;
+bridge(history, window, nav);
 let waiting: Route[] = [];
 
 function take(r: Route) {
@@ -43,8 +46,8 @@ export function Navigations() {
     const side = (e: MouseEvent) => {
       if (e.button !== 3 && e.button !== 4) return;
       e.preventDefault();
-      if (e.button === 3) history.back();
-      else history.forward();
+      if (e.button === 3) nav.back();
+      else nav.forward();
     };
     window.addEventListener('mouseup', side);
     return () => window.removeEventListener('mouseup', side);
