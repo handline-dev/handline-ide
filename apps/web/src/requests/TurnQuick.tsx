@@ -110,7 +110,11 @@ export function ProposalAnswers({ id, runFirst }: { id: number; runFirst?: boole
   const decide = useWrite('proposal.decide');
   const listed = useProposals().data?.proposals.find((x) => x.id === id);
   const [changed, setChanged] = useState(false);
-  const answer = (decision: 'approve' | 'reject') =>
+  const [asked, setAsked] = useState<'approve' | 'reject' | null>(null);
+  // Busy until the list shows the answer, so the card turns on the daemon's result, never before it.
+  const busy = decide.isPending || (decide.isSuccess && listed?.state === 'open');
+  const answer = (decision: 'approve' | 'reject') => {
+    setAsked(decision);
     decide.mutate(
       { proposal: id, decision, ...(decision === 'approve' && listed ? { subject: listed.subject } : {}) },
       {
@@ -123,15 +127,17 @@ export function ProposalAnswers({ id, runFirst }: { id: number; runFirst?: boole
         },
       },
     );
+  };
   const deny = (
-    <Button disabled={decide.isPending} onClick={() => answer('reject')}>
+    <Button disabled={busy} busy={busy && asked === 'reject'} onClick={() => answer('reject')}>
       Deny
     </Button>
   );
   const run = (
     <Button
       variant="primary"
-      disabled={decide.isPending || !listed || changed}
+      disabled={busy || !listed || changed}
+      busy={busy && asked === 'approve'}
       title={changed ? 'Changed since it was listed: open it to read it' : listed ? undefined : 'Reading the proposal'}
       onClick={() => answer('approve')}
       icon={listed?.kind === 'run' ? <Play /> : <Check />}

@@ -1,12 +1,17 @@
 // At the end of a chat whose agent asked the founder for something (a proposal: change a file or a setting): what it
 // asks, why, exactly what changes (the command, each change's lines, a file's text before and after), and Deny or Run here, the same
-// answers its Requests row gives.
+// answers its Requests row gives. Once answered here, the card turns into how it ended.
 import { Refs } from '#src/ui/refs.tsx';
 import { groupSameChange, plainRefs, proposalTitle } from '@handline/app-core';
 import { useDirectory, useNameOf, useProposals, useRead } from '@handline/app-data';
 import type { PendingRequest, Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
-import { Lightbulb } from 'lucide-react';
+import { Ban, CircleCheck, CircleX, Lightbulb, Minus } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useState, type ReactNode } from 'react';
+import { Grow } from '#src/ui/Grow.tsx';
+import { Ago } from '#src/ui/Ago.tsx';
+import { instant, spring } from '#src/motion.ts';
 import { ChangeRows } from '#src/requests/ChangeRows.tsx';
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { TextDiff } from '#src/requests/ProposalView.tsx';
@@ -19,8 +24,17 @@ export function ProposalCards({ agent }: { agent: string }) {
   const nameOf = useNameOf();
   // A command to run is drawn where it was asked, among the chat's lines (Rows).
   const { left, toggle } = useLeftOut();
-  const shown = turns.map((t) => ({ t, p: asked(t.id!)! })).filter((x) => x.p.kind !== 'run');
-  const groups = groupSameChange(shown.map((x) => ({ ...x.p, turn: x.t }))).map((g) => g.sort((a, b) => a.id - b.id));
+  const waiting = turns.map((t) => ({ t, p: asked(t.id!)! })).filter((x) => x.p.kind !== 'run');
+  // A card seen waiting here stays once answered, turned into its result; one answered before the chat opened is not drawn.
+  const [seen, setSeen] = useState<Map<number, PendingRequest>>(() => new Map());
+  if (waiting.some((x) => !seen.has(x.p.id))) setSeen(new Map([...seen, ...waiting.map((x) => [x.p.id, x.t] as const)]));
+  const shown = [...seen].flatMap(([id, t]) => {
+    const p = listed.find((x) => x.id === id);
+    return p ? [{ t, p }] : [];
+  });
+  const groups = groupSameChange(shown.map((x) => ({ ...x.p, turn: x.t })))
+    .map((g) => g.sort((a, b) => a.id - b.id))
+    .sort((a, b) => a[0].id - b[0].id);
   // Oldest first and keyed by it, so one more joining grows in at the bottom of the same card.
   return (
     <>
@@ -28,6 +42,7 @@ export function ProposalCards({ agent }: { agent: string }) {
         <Card
           key={g[0].id}
           group={g}
+          answered={g.every((x) => x.state !== 'open' && !waiting.some((w) => w.p.id === x.id))}
           left={left}
           toggle={toggle}
           title={proposalTitle(
@@ -40,29 +55,94 @@ export function ProposalCards({ agent }: { agent: string }) {
   );
 }
 
-type CardProps = { group: (Proposal & { turn: PendingRequest })[]; title: string; left: Set<number>; toggle: (id: number) => void };
+type CardProps = {
+  group: (Proposal & { turn: PendingRequest })[];
+  /** None of its proposals waits on the founder any more. */
+  answered: boolean;
+  title: string;
+  left: Set<number>;
+  toggle: (id: number) => void;
+};
 
 // The boxes left out live above the cards, by proposal, so a card rebuilt when its oldest leaves keeps them.
-function Card({ group, title, left, toggle }: CardProps) {
+// Answered, the same card folds its body away and its lightbulb turns into the outcome.
+function Card({ group, answered, title, left, toggle }: CardProps) {
   const p = group[0];
+  const end = answered ? outcome(group) : null;
   return (
-    <div data-proposal={p.id} className="my-2 flex flex-col gap-3 rounded-lg border border-border p-3 text-sm">
+    <div data-proposal={p.id} className="my-2 flex flex-col rounded-lg border border-border p-3 text-sm">
       <div className="flex gap-2.5">
-        <Lightbulb size={16} className="mt-0.5 shrink-0 text-warning" />
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <Swap k={end?.mark ?? 'ask'} className="mt-0.5">
+          {end ? <end.Icon size={16} className={end.tone} /> : <Lightbulb size={16} className="text-warning" />}
+        </Swap>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="font-medium text-fg">{title}</p>
-          {p.reason && (
-            <p className="text-muted">
-              <Refs text={p.reason} />
-            </p>
-          )}
+          <AnimatePresence initial={false}>
+            {end && (
+              <Grow key="end">
+                <p className="text-muted">
+                  You {end.word}
+                  {p.settled && (
+                    <>
+                      {' · '}
+                      <Ago at={p.settled} />
+                    </>
+                  )}
+                </p>
+              </Grow>
+            )}
+            {!end && p.reason && (
+              <Grow key="why" appear={false}>
+                <p className="text-muted">
+                  <Refs text={p.reason} />
+                </p>
+              </Grow>
+            )}
+          </AnimatePresence>
         </div>
       </div>
-      {group.length > 1 ? <GroupRows group={group} left={left} toggle={toggle} /> : <Changes p={p} />}
-      <div className="flex justify-end gap-2 max-sm:*:flex-1">
-        {group.length > 1 ? <GroupAnswers group={group} left={left} /> : <TurnQuick p={p.turn} />}
-      </div>
+      <AnimatePresence initial={false}>
+        {!end && (
+          <Grow key="ask" appear={false} className="flex flex-col gap-3 pt-3">
+            {group.length > 1 ? <GroupRows group={group} left={left} toggle={toggle} /> : <Changes p={p} />}
+            <div className="flex justify-end gap-2 max-sm:*:flex-1">
+              {group.length > 1 ? <GroupAnswers group={group} left={left} /> : <TurnQuick p={p.turn} />}
+            </div>
+          </Grow>
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+/** How a card's proposals ended: allowed when any was, else how the first ended. */
+function outcome(group: Proposal[]) {
+  const allowed = group.filter((x) => x.state === 'approved').length;
+  if (allowed) return { mark: 'ok', Icon: CircleCheck, tone: 'text-success', word: group.length > 1 ? `allowed ${allowed}` : 'allowed' };
+  const s = group[0].state;
+  if (s === 'rejected') return { mark: 'denied', Icon: Ban, tone: 'text-muted', word: 'denied' };
+  if (s === 'apply_failed') return { mark: 'fail', Icon: CircleX, tone: 'text-danger', word: 'allowed, not applied' };
+  return { mark: 'other', Icon: Minus, tone: 'text-muted', word: s === 'withdrawn' ? 'did not answer: withdrawn' : s };
+}
+
+/** One mark that turns into another: the old one shrinks away as the new one grows in its place. */
+function Swap({ k, className, children }: { k: string; className?: string; children: ReactNode }) {
+  const still = useReducedMotion();
+  return (
+    <span className={`grid size-4 shrink-0 *:col-start-1 *:row-start-1 ${className ?? ''}`}>
+      <AnimatePresence initial={false}>
+        <motion.span
+          key={k}
+          initial={{ scale: 0.4, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          exit={{ scale: 0.4, opacity: 0 }}
+          transition={still ? instant : spring}
+          className="grid place-items-center"
+        >
+          {children}
+        </motion.span>
+      </AnimatePresence>
+    </span>
   );
 }
 
