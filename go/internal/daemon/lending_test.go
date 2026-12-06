@@ -40,9 +40,9 @@ const (
 	switchOff = false
 )
 
-func set(c *wsClient, device string, on bool) map[string]any {
-	return c.ask(fmt.Sprintf(`{"jsonrpc":"2.0","id":6,"method":"device.set","params":{"device":"%s","on":%v,"request_id":"set-%s-%v"}}`,
-		device, on, device, on))
+func set(c *wsClient, node string, on bool) map[string]any {
+	return c.ask(fmt.Sprintf(`{"jsonrpc":"2.0","id":6,"method":"setting.set","params":{"key":"on","device":"%s","value":%v,"request_id":"set-%s-%v"}}`,
+		node, on, node, on))
 }
 
 func startsHeld(c *wsClient) any {
@@ -73,27 +73,26 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	if got := machines(t, owner); got["n-box"] != "p1 true" || got["n-mia"] != "p2 true" {
 		t.Fatalf("joined On: %v", got)
 	}
-	if r := set(owner, box["device"].(string), switchOff); r["result"] == nil {
+	if r := set(owner, "n-box", switchOff); r["result"] == nil {
 		t.Fatalf("off: %v", r)
 	}
 	if got := machines(t, owner); got["n-box"] != "p1 false" || len(got) != 2 {
 		t.Fatalf("an Off machine is listed as Off: %v", got)
 	}
-	if r := set(owner, mia["device"].(string), switchOff); gate(r) != "person" {
+	if r := set(owner, "n-mia", switchOff); gate(r) != "person" {
 		t.Fatalf("another person switched Mia's machine: %v", r)
 	}
 	miaC := helloAs(t, d, mia["token"].(string))
-	if r := set(miaC, mia["device"].(string), switchOff); r["result"] == nil {
+	if r := set(miaC, "n-mia", switchOff); r["result"] == nil {
 		t.Fatalf("Mia cannot switch her own machine: %v", r)
 	}
 	if startsHeld(owner) != nil {
 		t.Fatal("starts held while the master's own machine is On")
 	}
-	_, own, err := devices.EnsureOwn(d.db, d.nodes.Self, "main", "mac", "", time.Now())
-	if err != nil {
+	if _, _, err := devices.EnsureOwn(d.db, d.nodes.Self, "main", "mac", "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if r := set(owner, own, switchOff); r["result"] == nil {
+	if r := set(owner, d.nodes.Self, switchOff); r["result"] == nil {
 		t.Fatalf("the master's own machine is not switched by its person: %v", r)
 	}
 	if got := startsHeld(owner); got != "no_device_on" {
@@ -211,7 +210,7 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	}
 }
 
-// node.status names the device each lent machine joined as, null on the master's own row, and the memory cap device.set gives it;
+// node.status names the device each lent machine joined as, null on the master's own row, and its CPU limit setting;
 // load and battery are null before a heartbeat. The battery switch and the reclaim time are settings.
 func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	d := startNet(t)
@@ -229,7 +228,11 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 		return nil
 	}
 	setCPU := func(v string) map[string]any {
-		return c.ask(`{"jsonrpc":"2.0","id":7,"method":"device.set","params":{"device":"` + dev + `","cpu_limit_pct":` + v +
+		value := `"value":` + v
+		if v == "null" {
+			value = `"reset":true`
+		}
+		return c.ask(`{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"cpu_limit_pct","device":"n-box",` + value +
 			`,"request_id":"cpu-` + v + `"}}`)
 	}
 	if r := row("n-box"); r["device"] != dev || r["cpu_limit_pct"] != nil || r["load"] != nil || r["battery"] != nil {
@@ -265,8 +268,8 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	}
 }
 
-// device.set moves the nodes feed, and the devices topic rides with the others on one subscribe.
-func TestDeviceSetMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.T) {
+// Switching a machine Off moves the nodes feed, and the devices topic rides with the others on one subscribe.
+func TestSwitchingAMachineMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.T) {
 	cfg := tlsConfig(t, t.TempDir())
 	cfg.Auth, cfg.Watch = fakeAuth{key: "k", agent: "a"}, true
 	d, err := Start(cfg)
@@ -277,24 +280,24 @@ func TestDeviceSetMovesTheNodesFeedAndDevicesRidesWithTheOtherTopics(t *testing.
 	code, _, _ := d.dev.Pair(time.Minute)
 	box := joinAs(t, d, code, "box", "server", "n-box")["result"].(map[string]any)
 	c := helloAs(t, d, box["token"].(string))
-	dev := box["device"].(string)
 	for i := 0; i < 2; i++ { // the client sends every topic it follows in each subscribe
 		if r := c.ask(`{"jsonrpc":"2.0","id":20,"method":"subscribe","params":{"topics":["nodes","devices","status"]}}`); r["result"] == nil {
 			t.Fatalf("subscribe: %v", r)
 		}
 	}
-	c.ws.WriteMessage(websocket.TextMessage, []byte(`{"jsonrpc":"2.0","id":21,"method":"device.set","params":{"device":"`+dev+
-		`","on":false,"request_id":"set-off"}}`))
+	if err := c.ws.WriteMessage(websocket.TextMessage, []byte(`{"jsonrpc":"2.0","id":21,"method":"setting.set","params":{"key":"on","device":"n-box","value":false,"request_id":"set-off"}}`)); err != nil {
+		t.Fatal(err)
+	}
 	// device.changed is live; nodes.changed comes from the watcher's next look at the board. That each comes once is
 	// TestASubscribeReplacesTheConnectionsSubscriptionsItCovers's (data/stream).
 	seen := map[string]int{}
 	for end := time.Now().Add(hangWait); seen["nodes.changed"] == 0 || seen["device.changed"] == 0; {
 		m, ok := c.next(time.Until(end))
 		if !ok {
-			t.Fatalf("after device.set: %v", seen)
+			t.Fatalf("after the switch: %v", seen)
 		}
 		if m["id"] == float64(21) && m["result"] == nil {
-			t.Fatalf("device.set: %v", m)
+			t.Fatalf("setting.set: %v", m)
 		}
 		if m["method"] == "event" {
 			seen[m["params"].(map[string]any)["type"].(string)]++

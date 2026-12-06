@@ -9,7 +9,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `device.pair` | member | yes | `name?`, `ttl_s?`, `person?`, `host?`, `request_id` | `Accepted & {code, pairing, expires_at, expires_in_s, fingerprint, web_link}` | `refused` | network | decided: pair |
 | `device.redeem` | anonymous | yes | `code`, `name`, `kind?`, `node?`, `machine?`, `replaces?`, `request_id` | `Accepted & {token, device, node}` | `refused` | pairing_code, attempt_limit, already_joined | not from the app |
 | `device.revoke` | member | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: revoke |
-| `device.set` | member | yes | `device`, `on?`, `cpu_limit_pct?`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind | decided: set |
 | `device.update` | agent | yes | `device`, `request_id` | `Accepted` | `refused`, `not_found` | person, kind, build, app | decided: update |
 | `devices.update_all` | agent | yes | `request_id` | `{updated, refused}` | `refused` | build | decided: update all |
 | `app.state` | owner |  | `version`, `ready?`, `channel?`, `own?` | `object` | `refused`, `bad_request` | app | not cached |
@@ -45,10 +44,6 @@ Trade a pairing code for a device token. The only method an unpaired network cal
 
 Cancel a device and close its connections at once. Cancels the device's token. Its open connections and terminal attaches are closed at once, its next call is refused (gate `unpaired`), and a device.revoked event is sent on the devices topic. Revoking a device that is not paired is not_found. A member revokes only their own devices (gate `person`).
 
-### `device.set`
-
-Switch a machine of the cluster On or Off, and set its own memory cap. Only the device's own person sets it; anyone else is refused, gate `person`. A device that is no mac or server that joined is refused, gate `kind`. on true lets the master start work there; false starts nothing new there, a turn in progress finishes and the agent's next turn starts on another machine that is On. The master's own machine is set the same way, by its person. Every machine may be Off: DaemonStatus.starts_held then says no_device_on. A device.changed event is sent on the devices topic, and the nodes feed changes. It takes on, cpu_limit_pct or both.
-
 ### `device.update`
 
 Update a machine of the cluster, the master's own included: a lent machine takes the master's build, a Mac app installs the version it has ready. The row's Update. A lent machine: its next heartbeat answer names the master's build (node.heartbeat's build), which it takes and starts again on, as node_build_auto on does by itself, and a Mac app with a newer version ready (node.status app.ready) installs it too (node.heartbeat's app_update); the answer comes once a heartbeat answer handed it over, refused (gate `build`) when none did in 45 s, the ask then dropped. The master's own machine: the daemon asks its Mac app (app.state's connection) to install the version it has ready and answers with the app's answer, which the app gives before it starts again; gate `app` when no Mac app is open on it or it does not install, gate `build` when it has none ready. A person updates their own devices, the owner and an agent the owner's, gate `person`; a device that is no Mac or server that joined is refused, gate `kind`; gate `build` when a lent machine is offline, already runs the master's build with no app version ready, is another OS or architecture than the master (install Handline there), or the master serves no build of its own (also when this daemon hands none). It runs beside the connection's other calls.
@@ -71,7 +66,7 @@ A paired device gives the push token its OS gave it. Called by the paired device
 
 ### `node.status`
 
-The machines of this master, its own first. Read only. Every machine of the cluster, On or Off (device.set), the master's own first.
+The machines of this master, its own first. Read only. Every machine of the cluster, On or Off (the on setting), the master's own first.
 
 ### `node.forward`
 

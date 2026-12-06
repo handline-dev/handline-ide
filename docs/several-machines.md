@@ -36,8 +36,8 @@ master.
    In the Mac app a joined cluster runs in an engine of its own (a daemon in runner mode, in a home of its own) beside
    this Mac's daemon, which keeps its board. A machine joined with `hl device join` sets its own board aside, unchanged
    and not merged. A phone or a browser joins too, and has no switch.
-2. **On · Off**, one switch per Mac or server, the master's own machine included, set only by that device's person
-   (`device.set`). On takes new work. Off starts nothing new there: a turn in progress finishes, and the agent's next
+2. **On · Off**, one switch per Mac or server, the master's own machine included, set by that device's person, or
+   switched Off by an agent (the `on` setting, `hl settings set on false --device <node>`; turning it On takes the founder's OK). On takes new work. Off starts nothing new there: a turn in progress finishes, and the agent's next
    turn starts on another machine that is On, as a new session from its handoff. With the master's own machine Off its
    agents start on the other machines, and it keeps the board. Its work is taken back only when its device is revoked, its
    person leaves the cluster, or it stays offline past the reclaim time (section 3).
@@ -61,7 +61,7 @@ master.
 7. **Projects:** the runner clones each workspace's repo from its remote. A workspace with no remote runs only on the
    machine that holds its folder.
 8. **How much it gives:** a CPU limit per device, the master's own included: 25, 50 or 75 % of the whole machine, or no
-   limit (the default), set by its person (`device.set cpu_limit_pct`). See section 7.
+   limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). See section 7.
 9. **Battery:** with `node_battery_switch` on, a Mac taken off power is switched Off, and back On when plugged in, unless
    its person switched it meanwhile.
 

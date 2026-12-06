@@ -173,22 +173,6 @@ test('workspace.set renames by key or name while its agents run, and keeps the k
   client.close();
 });
 
-test('workspace.set keeps an icon and tint, and "" and -1 clear them', async () => {
-  const { client } = setup();
-  await client.start();
-  const ws = await named(client, 'handline');
-  await client.call('workspace.set', { workspace: ws.key, icon: 'rocket', tint: 2, request_id: 'wl-1' });
-  const set = await named(client, 'handline');
-  assert.equal(set.icon, 'rocket');
-  assert.equal(set.tint, 2);
-  await client.call('workspace.set', { workspace: ws.key, icon: '', tint: -1, request_id: 'wl-2' });
-  const cleared = await named(client, 'handline');
-  assert.equal(cleared.icon, undefined);
-  assert.equal(cleared.tint, undefined);
-  await assert.rejects(client.call('workspace.set', { workspace: ws.key, tint: 6, request_id: 'wl-3' }), refusedWith('bad_request'));
-  client.close();
-});
-
 test('workspace.delete refuses held work, then closes a running agent, retires every agent and the workspace goes', async () => {
   const { client, daemon } = setup();
   await client.start();
@@ -258,7 +242,7 @@ test('a workspace holds several folders, git or plain, and agent.create puts an 
   client.close();
 });
 
-test('workspace.set takes icon or tint alone, lists them while set, clears them with "" and -1, and refuses a bad shape', async () => {
+test("setting.set keeps a workspace's icon or tint, lists them while set, a reset clears them, and a bad one is refused", async () => {
   const { client } = setup();
   await client.start();
   let changed = 0;
@@ -268,27 +252,28 @@ test('workspace.set takes icon or tint alone, lists them while set, clears them 
     const ws = await named(client, 'handline');
     return [ws.icon, ws.tint];
   };
-  const set = (p: Record<string, unknown>, id: string) => client.call('workspace.set', { workspace: 'handline', ...p, request_id: id });
+  const set = (key: string, value: unknown, id: string) =>
+    client.call('setting.set', { key, workspace: 'handline', ...(value === null ? { reset: true } : { value }), request_id: id });
   assert.deepEqual(await look(), [undefined, undefined]);
-  await set({ icon: 'rocket-2' }, 'wl-1');
-  await set({ tint: 0 }, 'wl-2');
+  await set('icon', 'rocket-2', 'wl-1');
+  await set('tint', 0, 'wl-2');
   assert.deepEqual(await look(), ['rocket-2', 0]);
   await until(() => changed === 2, 'workspaces.changed for each');
-  assert.match((await set({ icon: 'rocket-2', tint: 0 }, 'wl-3')).said ?? '', /drawn so already/);
-  await set({ icon: '', tint: -1 }, 'wl-4');
+  assert.match((await set('icon', 'rocket-2', 'wl-3')).said ?? '', /so already/);
+  await set('icon', null, 'wl-4');
+  await set('tint', null, 'wl-5');
   assert.deepEqual(await look(), [undefined, undefined]);
-  await until(() => changed === 3, 'workspaces.changed for the clear');
-  for (const [p, field] of [
-    [{ icon: 'Rocket' }, 'icon'],
-    [{ icon: 'a'.repeat(33) }, 'icon'],
-    [{ icon: 3 }, 'icon'],
-    [{ tint: 6 }, 'tint'],
-    [{ tint: -2 }, 'tint'],
-    [{ tint: 1.5 }, 'tint'],
-    [{ tint: '2' }, 'tint'],
-    [{ icon: null, tint: null }, 'name'],
+  await until(() => changed === 4, 'workspaces.changed for the clear');
+  for (const [key, value] of [
+    ['icon', 'Rocket'],
+    ['icon', 'a'.repeat(33)],
+    ['icon', 3],
+    ['tint', 6],
+    ['tint', -1],
+    ['tint', 1.5],
+    ['tint', '2'],
   ] as const)
-    await assert.rejects(set(p, `wl-bad-${field}`), (e: RpcError) => e.code === 'bad_request' && e.data?.field === field);
-  assert.equal(changed, 3);
+    await assert.rejects(set(key, value, `wl-bad-${key}-${value}`), (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'value');
+  assert.equal(changed, 4);
   client.close();
 });

@@ -761,7 +761,7 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	env := d.env()
 	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: rd.ProposalView,
-		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, SetAppChannel: d.setAppChannel, Gone: d.webtabs.Gone, Held: d.cfg.Held}
+		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}

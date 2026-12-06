@@ -1007,7 +1007,7 @@
   },
   {
    "name": "workspace.set",
-   "summary": "Rename a workspace, add a folder to it or take one away, or set the icon and colour it is drawn with. Keys never change; each agent's workspace/name follows a new name, and the old one no longer resolves. A rename goes through while its agents' sessions run (each is still its agent, and sees the new name at its next fresh start); it is refused (gate state) while an open proposal names one as workspace/name, or for a name the rules refuse or a workspace or person's handle has; the same name is no change. A folder is added after the others (one it has is no change) and refused (gate state) when it is not there or another workspace's folder holds it or is in it; taking one is refused (gate state) while an agent works in it, and taking the default makes the next folder the default. Owner only.",
+   "summary": "Rename a workspace, add a folder to it or take one away. Its icon, tint and session mode are settings (setting.set). Keys never change; each agent's workspace/name follows a new name, and the old one no longer resolves. A rename goes through while its agents' sessions run (each is still its agent, and sees the new name at its next fresh start); it is refused (gate state) while an open proposal names one as workspace/name, or for a name the rules refuse or a workspace or person's handle has; the same name is no change. A folder is added after the others (one it has is no change) and refused (gate state) when it is not there or another workspace's folder holds it or is in it; taking one is refused (gate state) while an agent works in it, and taking the default makes the next folder the default. Owner only.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -1040,36 +1040,6 @@
      "schema": {
       "type": "string",
       "description": "A folder to take away, as workspaces.list gives its path."
-     }
-    },
-    {
-     "name": "session_mode",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "enum": [
-       "terminal",
-       "chat"
-      ],
-      "description": "How its agents' sessions run unless an agent says. A running session that then runs the other way is moved between turns: closed at its prompt and resumed in the same conversation. The same mode is no change."
-     }
-    },
-    {
-     "name": "icon",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "description": "The icon to draw it with: a name from the app's list, lowercase letters, digits and -, up to 32 (the daemon checks only that shape), or an image as a png, jpeg or webp data URL up to 32768 bytes. \"\" draws its letter again."
-     }
-    },
-    {
-     "name": "tint",
-     "required": false,
-     "schema": {
-      "type": "integer",
-      "minimum": -1,
-      "maximum": 5,
-      "description": "The colour to draw it in, 0 to 5; -1 picks it from its key again."
      }
     },
     {
@@ -1107,7 +1077,7 @@
    "x-gates": [
     "state"
    ],
-   "description": "At least one of name, add_folder, remove_folder, session_mode, icon and tint; none is bad_request, field name."
+   "description": "At least one of name, add_folder and remove_folder; none is bad_request, field name."
   },
   {
    "name": "workspace.delete",

@@ -41,5 +41,17 @@ class AppData(unittest.TestCase):
         self.assertIn('"fixture.raw"', text.split("NOT_CACHED")[1].split(";")[0])
 
 
+class SetMethods(unittest.TestCase):
+    def test_a_new_unlisted_set_method_fails(self):
+        g.check_set_methods(spec())
+        for name in ("foo.set", "foo.bar_set"):
+            s = spec()
+            m = copy.deepcopy(next(m for m in s["methods"] if m["name"] == "setting.set"))
+            m["name"] = name
+            s["methods"].append(m)
+            with self.assertRaisesRegex(SystemExit, name):
+                g.check_set_methods(s)
+
+
 if __name__ == "__main__":
     unittest.main()

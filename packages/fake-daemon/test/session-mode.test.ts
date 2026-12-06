@@ -22,20 +22,20 @@ test('agent.get reads session_mode as following its workspace, agent.set takes c
   client.close();
 });
 
-test('workspace.set takes session_mode alone and lists it, refuses any other mode, and an agent whose own mode is "" follows it', async () => {
+test('setting.set takes a workspace\'s session_mode and lists it, refuses any other mode, and an agent whose own mode is "" follows it', async () => {
   const { client } = setup();
   await client.start();
   const ws = async () => (await client.call('workspaces.list', {})).workspaces.find((w) => w.name === 'handline');
   const inForce = async () => (await client.call('agent.get', { agent: AUD })).settings?.session_mode_in_force;
   assert.equal((await ws())?.session_mode, 'chat');
-  await client.call('workspace.set', { workspace: 'handline', session_mode: 'terminal', request_id: 'w1' });
+  await client.call('setting.set', { key: 'session_mode', workspace: 'handline', value: 'terminal', request_id: 'w1' });
   assert.equal((await ws())?.session_mode, 'terminal');
   assert.equal(await inForce(), 'terminal');
   await client.call('agent.set', { agent: AUD, values: { session_mode: 'chat' }, request_id: 'w2' });
   assert.equal(await inForce(), 'chat');
   await assert.rejects(
-    client.call('workspace.set', { workspace: 'handline', session_mode: 'headless' as 'chat', request_id: 'w3' }),
-    (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'session_mode',
+    client.call('setting.set', { key: 'session_mode', workspace: 'handline', value: 'headless', request_id: 'w3' }),
+    (e: RpcError) => e.code === 'bad_request' && e.data?.field === 'value',
   );
   assert.equal((await ws())?.session_mode, 'terminal');
   client.close();

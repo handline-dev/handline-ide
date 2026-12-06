@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/wslock"
 	"github.com/handline/handline/go/kit/yamlcompat"
@@ -288,8 +289,8 @@ func TestWorkspaceSetRenamesUnderARunningSessionButNotWhileAProposalNamesOne(t *
 	}
 }
 
-// workspace.set sets how a workspace's sessions run unless an agent says; a mode it does not have is refused.
-func TestWorkspaceSetSetsItsSessionMode(t *testing.T) {
+// A workspace's session mode is a setting an agent sets: how its sessions run unless an agent says; a mode it does not have is refused.
+func TestSettingSetSetsAWorkspacesSessionMode(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
@@ -297,19 +298,25 @@ func TestWorkspaceSetSetsItsSessionMode(t *testing.T) {
 		r.db.QueryRow("SELECT session_mode FROM workspaces WHERE name = 'bob'").Scan(&v)
 		return v
 	}
+	if it := r.item("session_mode", settingsreg.Workspace, "bob"); it.Value != "chat" || it.Differs {
+		t.Fatalf("the default: %+v", it)
+	}
+	accepted(t, r.settingSet("alice", `"key":"session_mode","workspace":"bob","value":"terminal"`, "m1"))
+	if it := r.item("session_mode", settingsreg.Workspace, "bob"); mode() != "terminal" || !it.Differs || it.ChangedBy != r.who("alice") {
+		t.Fatalf("%q %+v", mode(), it)
+	}
+	if d := errOf(t, r.settingSet("alice", `"key":"session_mode","workspace":"bob","value":"tty"`, "m2")); d["code"] != "bad_request" || mode() != "terminal" {
+		t.Fatalf("%v %q", d, mode())
+	}
+	accepted(t, r.settingSet("alice", `"key":"session_mode","workspace":"bob","reset":true`, "m3"))
 	if mode() != "chat" {
-		t.Fatalf("the default: %q", mode())
-	}
-	if m := r.call("workspace.set", `{"workspace":"bob","session_mode":"terminal","request_id":"m1"}`); m["result"] == nil || mode() != "terminal" {
-		t.Fatalf("%v %q", m, mode())
-	}
-	if m := r.call("workspace.set", `{"workspace":"bob","session_mode":"tty","request_id":"m2"}`); m["error"] == nil || mode() != "terminal" {
-		t.Fatalf("%v %q", m, mode())
+		t.Fatalf("reset: %q", mode())
 	}
 }
 
-// workspace.set sets the icon and tint a workspace is drawn with and clears them; workspaces.list gives them only while set.
-func TestWorkspaceSetSetsAndClearsItsIcon(t *testing.T) {
+// A workspace's icon and tint are settings: set, the same again is no change, a bad one refused, and a reset draws its letter and key's
+// colour again.
+func TestSettingSetSetsAndClearsAWorkspacesIcon(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	bobWithKid(t, r)
@@ -319,32 +326,31 @@ func TestWorkspaceSetSetsAndClearsItsIcon(t *testing.T) {
 		}
 		return icon, tint
 	}
-	if m := r.call("workspace.set", `{"workspace":"bob","icon":"rocket","tint":3,"request_id":"i1"}`); m["result"] == nil {
-		t.Fatalf("%v", m)
-	}
+	accepted(t, r.settingSet("alice", `"key":"icon","workspace":"bob","value":"rocket"`, "i1"))
+	accepted(t, r.settingSet("", `"key":"tint","workspace":"bob","value":3`, "i2"))
 	if icon, tint := look(); icon != "rocket" || tint != (sql.NullInt64{Int64: 3, Valid: true}) {
 		t.Fatalf("set: %q %v", icon, tint)
 	}
-	if m := r.call("workspace.set", `{"workspace":"bob","icon":"rocket","tint":3,"request_id":"i3"}`); fmt.Sprint(m["result"]) != "map[accepted:true said:]" {
-		t.Fatalf("the same look is no change: %v", m)
+	if m := r.settingSet("alice", `"key":"icon","workspace":"bob","value":"rocket"`, "i3"); !strings.Contains(fmt.Sprint(m["result"]), "so already") {
+		t.Fatalf("the same icon is no change: %v", m)
 	}
 	img := "data:image/png;base64,iVBORw0KGgo="
-	if m := r.call("workspace.set", `{"workspace":"bob","icon":"`+img+`","request_id":"i4"}`); !strings.Contains(fmt.Sprint(m["result"]), "an uploaded image") {
+	if m := r.settingSet("alice", `"key":"icon","workspace":"bob","value":"`+img+`"`, "i4"); !strings.Contains(fmt.Sprint(m["result"]), "an uploaded image") {
 		t.Fatalf("image: %v", m)
 	}
 	if icon, _ := look(); icon != img {
 		t.Fatalf("image kept: %q", icon)
 	}
-	big := `"icon":"data:image/png;base64,` + strings.Repeat("A", team.WorkspaceImageMax) + `"`
-	for _, bad := range []string{`"icon":"Rocket"`, `"icon":"a b"`, `"icon":7`, `"icon":"data:image/svg+xml;base64,AA=="`, `"icon":"data:image/png;base64,<x>"`, big, `"tint":6`, `"tint":-2`, `"tint":1.5`, `"tint":"2"`} {
-		field := strings.Split(strings.Trim(bad, `"`), `"`)[0]
-		if m := r.call("workspace.set", `{"workspace":"bob",`+bad+`,"request_id":"b"}`); !strings.Contains(fmt.Sprint(m["error"]), "field:"+field) {
-			t.Fatalf("%s: %v", bad, m)
+	big := `"key":"icon","value":"data:image/png;base64,` + strings.Repeat("A", team.WorkspaceImageMax) + `"`
+	for i, bad := range []string{`"key":"icon","value":"Rocket"`, `"key":"icon","value":"a b"`, `"key":"icon","value":7`,
+		`"key":"icon","value":"data:image/svg+xml;base64,AA=="`, `"key":"icon","value":"data:image/png;base64,<x>"`, big,
+		`"key":"tint","value":6`, `"key":"tint","value":-1`, `"key":"tint","value":1.5`, `"key":"tint","value":"2"`} {
+		if d := errOf(t, r.settingSet("alice", `"workspace":"bob",`+bad, fmt.Sprintf("b%d", i))); d["code"] != "bad_request" {
+			t.Fatalf("%s: %v", bad, d)
 		}
 	}
-	if m := r.call("workspace.set", `{"workspace":"bob","icon":"","tint":-1,"request_id":"i2"}`); m["result"] == nil {
-		t.Fatalf("%v", m)
-	}
+	accepted(t, r.settingSet("alice", `"key":"icon","workspace":"bob","reset":true`, "i5"))
+	accepted(t, r.settingSet("alice", `"key":"tint","workspace":"bob","reset":true`, "i6"))
 	if icon, tint := look(); icon != "" || tint.Valid {
 		t.Fatalf("cleared: %q %v", icon, tint)
 	}

@@ -47,8 +47,10 @@ func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
 	}
 
 	mine := rpcAs(kim, "device.pair", `{"request_id":"kim-pair"}`)["result"].(map[string]any)
-	box := joinAs(t, d, mine["code"].(string), "kim-box", "server", "n-kim")["result"].(map[string]any)
-	if r := set(kim, box["device"].(string), switchOn); r["result"] == nil {
+	if r := joinAs(t, d, mine["code"].(string), "kim-box", "server", "n-kim"); r["result"] == nil {
+		t.Fatalf("Kim's box joins: %v", r)
+	}
+	if r := set(kim, "n-kim", switchOn); r["result"] == nil {
 		t.Fatalf("Kim cannot switch her machine On: %v", r)
 	}
 	if got := machines(t, owner); got["n-kim"] != kimKey+" true" {

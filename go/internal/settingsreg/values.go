@@ -1,6 +1,7 @@
 package settingsreg
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -184,6 +185,10 @@ func (a *at) item(d Def, scope, target string) (Item, error) {
 		err = a.clusterValue(&it)
 	case scope == Agent:
 		err = a.agentValue(&it)
+	case d.StoreAt(scope) == storeWS:
+		err = a.workspaceValue(&it)
+	case d.store == storeNode:
+		err = a.nodeValue(&it)
 	case scope == Workspace:
 		err = a.ruleValue(&it)
 	case scope == Device:
@@ -352,6 +357,55 @@ func (a *at) ruleValue(it *Item) error {
 	if own {
 		it.ChangedBy, it.ChangedAt = r.SetBy, r.SetAt
 	}
+	return nil
+}
+
+// workspaceValue is the workspace's own icon, tint or session mode, from its row.
+func (a *at) workspaceValue(it *Item) error {
+	var icon, mode string
+	var tint sql.NullInt64
+	if err := a.s.DB.QueryRowContext(context.Background(), "SELECT icon, tint, session_mode FROM workspaces WHERE id = ?", it.Target).Scan(&icon, &tint, &mode); err != nil {
+		return err
+	}
+	switch it.Key {
+	case "icon":
+		it.Value, it.Default = icon, ""
+	case "tint":
+		it.Default = nil
+		if tint.Valid {
+			it.Value = tint.Int64
+		}
+	case "session_mode":
+		if !slices.Contains(team.SessionModes, mode) {
+			mode = "chat"
+		}
+		it.Value, it.Default = mode, "chat"
+	}
+	it.Differs = !Same(it.Value, it.Default)
+	return nil
+}
+
+// nodeValue is the machine's switch or CPU limit, from its node row; a machine with no row is On with no limit.
+func (a *at) nodeValue(it *Item) error {
+	var on bool
+	var pct sql.NullInt64
+	err := a.s.DB.QueryRowContext(context.Background(), "SELECT working, cpu_limit_pct FROM nodes WHERE id = ?", it.Target).Scan(&on, &pct)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		on = true
+	}
+	it.Default = it.Def.Default
+	switch it.Key {
+	case "on":
+		it.Value = on
+	case "cpu_limit_pct":
+		if pct.Valid && pct.Int64 > 0 {
+			it.Value = pct.Int64
+		}
+	}
+	it.Differs = !Same(it.Value, it.Default)
 	return nil
 }
 

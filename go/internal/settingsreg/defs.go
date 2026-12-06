@@ -3,7 +3,9 @@
 package settingsreg
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/data/states"
@@ -32,11 +34,13 @@ const (
 
 // Where a value is kept.
 const (
-	storeConfig = "config" // config.yaml, and the agent's row under the same key
-	storeField  = "field"  // an agent's own field (team.Editable), the cluster's in config.yaml under ClusterKey
-	storeRule   = "rule"   // workspace_settings: a workspace's, or the machine default as the cluster's
-	storeMeta   = "meta"   // the board's meta (cluster_name)
-	storeApp    = "app"    // the device's Mac app, as it reports itself (no copy in the daemon)
+	storeConfig = "config"    // config.yaml, and the agent's row under the same key
+	storeField  = "field"     // an agent's own field (team.Editable), the cluster's in config.yaml under ClusterKey
+	storeRule   = "rule"      // workspace_settings: a workspace's, or the machine default as the cluster's
+	storeMeta   = "meta"      // the board's meta (cluster_name)
+	storeApp    = "app"       // the device's Mac app, as it reports itself (no copy in the daemon)
+	storeWS     = "workspace" // the workspace's own row (workspaces)
+	storeNode   = "node"      // the machine's node row (nodes)
 )
 
 // Kinds of value. Int has Min and Max; Choice has Choices, weakest first where Widens is Raise.
@@ -51,7 +55,8 @@ const (
 // Widening changes: the one direction of a change that widens an agent's own power, which only the founder's OK lets an agent make.
 const (
 	Off    = "off"    // true to false
-	Raise  = "raise"  // up Choices, or to no value (no cap)
+	On     = "on"     // false to true
+	Raise  = "raise"  // up Choices or to a higher number, or to no value (no cap)
 	Add    = "add"    // a list entry that was not there
 	Remove = "remove" // a list entry taken out
 	Any    = "any"    // any change
@@ -87,8 +92,16 @@ func (d Def) ClusterKey() string {
 	return d.Key
 }
 
-// Store is where d is kept: config, field, rule, meta or app.
+// Store is where d is kept: config, field, rule, meta, app, workspace or node.
 func (d Def) Store() string { return d.store }
+
+// StoreAt is where d's value at scope is kept: a workspace's value of an agent field is on the workspace's row.
+func (d Def) StoreAt(scope string) string {
+	if scope == Workspace && d.store == storeField {
+		return storeWS
+	}
+	return d.store
+}
 
 var (
 	both  = []string{Cluster, Agent}
@@ -96,6 +109,7 @@ var (
 	own   = []string{Agent}
 	rules = []string{Cluster, Workspace}
 	mac   = []string{Device}
+	ws    = []string{Workspace}
 )
 
 func cfg(key, label, group string, scopes []string, kind string, def any) Def {
@@ -126,6 +140,13 @@ func widens(d Def, how string) Def {
 func checked(d Def, check string) Def {
 	d.Check = check
 	return d
+}
+
+// The phone notifications are the founder's own: any change of one takes their OK.
+const notifyOn, notifyOff = true, false
+
+func push(key, label string, def bool) Def {
+	return widens(cfg(key, label, "Notifications", only, Bool, def), Any)
 }
 
 func field(key, label, group string, kind string, def any) Def {
@@ -182,7 +203,8 @@ var Defs = []Def{
 	num("bg_check_s", "Background work check", "Sessions", both, 1, int64(settings.BgCheckS)),
 	num("notice_digest_s", "Notice digest", "Sessions", both, 1, int64(settings.NoticeDigestS)),
 	num(settings.MoveBackgroundWaitKey, "Move waits on background work", "Sessions", both, 0, int64(0)),
-	choice(field("session_mode", "Session mode", "Sessions", Choice, ""), team.SessionModes...),
+	{Key: "session_mode", Label: "Session mode", Group: "Sessions", Scopes: []string{Workspace, Agent}, Kind: Choice, Choices: team.SessionModes,
+		Default: "", store: storeField},
 	choice(field("weight", "Weight", "Sessions", Choice, "light"), team.Weights...),
 	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
 	field("device", "Device", "Sessions", Text, ""),
@@ -224,12 +246,18 @@ var Defs = []Def{
 	widens(cfg(settings.RefsNeedGrantKey, "Refs need access", "Chat", only, Bool, false), Off),
 	num("input_hold_idle_s", "Input hold", "Chat", only, 1, int64(600)),
 	// Notifications
-	cfg("push_prompt_asked", "Agent asks", "Notifications", only, Bool, true),
-	cfg("push_task_done", "Task done", "Notifications", only, Bool, true),
-	cfg("push_stall", "Agent stalls", "Notifications", only, Bool, true),
-	cfg("push_account_out", "Account out", "Notifications", only, Bool, true),
-	cfg("push_only_away", "Only when away", "Notifications", only, Bool, false),
-	cfg("push_sound", "Sound", "Notifications", only, Bool, true),
+	push("push_prompt_asked", "Agent asks", notifyOn),
+	push("push_task_done", "Task done", notifyOn),
+	push("push_stall", "Agent stalls", notifyOn),
+	push("push_account_out", "Account out", notifyOn),
+	push("push_only_away", "Only when away", notifyOff),
+	push("push_sound", "Sound", notifyOn),
+	// Workspace: how it is drawn
+	{Key: "icon", Label: "Icon", Group: "Workspace", Scopes: ws, Kind: Text, Default: "", store: storeWS},
+	{Key: "tint", Label: "Tint", Group: "Workspace", Scopes: ws, Kind: Int, Max: team.WorkspaceTints - 1, store: storeWS},
+	// Devices: a machine's node row
+	widens(Def{Key: "on", Label: "On", Group: "Devices", Scopes: mac, Kind: Bool, Default: true, store: storeNode}, On),
+	widens(Def{Key: "cpu_limit_pct", Label: "CPU limit", Group: "Devices", Scopes: mac, Kind: Int, store: storeNode}, Raise),
 	// General
 	ranged(field("look", "Look", "General", Int, nil), 0, rpc.Looks-1),
 	ranged(cfg(UndoKey, "Undo", "General", only, Int, int64(UndoS)), 0, UndoMax),
@@ -298,4 +326,27 @@ func (d Def) KindOK(v any) bool {
 	}
 	_, ok := v.(string)
 	return ok
+}
+
+// Bad is why v is no value of d where its writer does not check it (a workspace's or a machine's row), "" when it is one.
+func (d Def) Bad(v any) string {
+	switch d.Key {
+	case "icon":
+		if s, _ := v.(string); !team.ValidWorkspaceIcon(s) {
+			return fmt.Sprintf("icon is a name of lowercase letters, digits and -, up to 32, a png, jpeg or webp data URL up to %d bytes, or \"\" for its letter", team.WorkspaceImageMax)
+		}
+	case "tint":
+		if n, _ := asInt(v); n < d.Min || n > d.Max {
+			return fmt.Sprintf("tint is a whole number from %d to %d", d.Min, d.Max)
+		}
+	case "session_mode":
+		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
+			return "session_mode is one of " + strings.Join(d.Choices, ", ")
+		}
+	case "cpu_limit_pct":
+		if n, _ := asInt(v); !slices.Contains(placement.CPULimits, n) {
+			return "cpu_limit_pct is 25, 50 or 75; reset it for no limit"
+		}
+	}
+	return ""
 }

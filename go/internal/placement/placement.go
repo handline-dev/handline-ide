@@ -487,7 +487,10 @@ func over(r Room, cpu int, l Limits) float64 {
 	return o
 }
 
-// cpuLimit is node's CPU limit in percent of the whole machine (device.set cpu_limit_pct), 0 for none.
+// CPULimits are the CPU limits a machine takes (the cpu_limit_pct setting), in percent of the whole machine.
+var CPULimits = []int64{25, 50, 75}
+
+// cpuLimit is node's CPU limit in percent of the whole machine (the cpu_limit_pct setting), 0 for none.
 func (p *Placer) cpuLimit(node string) int {
 	var pct sql.NullInt64
 	if err := p.DB.QueryRowContext(context.Background(), "SELECT cpu_limit_pct FROM nodes WHERE id = ?", node).Scan(&pct); err != nil && !errors.Is(err, sql.ErrNoRows) {

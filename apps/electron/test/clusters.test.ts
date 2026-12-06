@@ -160,9 +160,10 @@ test('leave sets this Mac Off there, revokes its device, stops the engine and re
   const { id } = await c.join({ link: LINK });
   await settle();
   const home = engineHome(w.d.home, id);
+  fs.writeFileSync(path.join(home, 'node_id'), 'n-mac\n');
   await c.leave(id);
   assert.deepEqual(w.links[0].calls, [
-    ['device.set', { device: 'dev1', on: false, request_id: `leave-off-${id}` }],
+    ['setting.set', { key: 'on', device: 'n-mac', value: false, request_id: `leave-off-${id}` }],
     ['device.revoke', { device: 'dev1', request_id: `leave-revoke-${id}` }],
   ]);
   assert.equal(w.engines[0].state, 'stopped');

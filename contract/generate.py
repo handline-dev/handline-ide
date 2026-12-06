@@ -165,6 +165,32 @@ def check_app(spec: dict) -> None:
         raise SystemExit("contract/spec: " + "; ".join(bad))
 
 
+# A value a person sets is a registry key, written only through setting.set, so an agent can set it too (hl settings). A method named
+# *.set or *_set is setting.set or one of these, each with why it is not a setting write.
+NOT_SETTINGS = {
+    "secret.set": "a secret is never a setting: no reply, log or list shows it",
+    "prefs.set": "the person's own view (pins, order, filters), not the team's",
+    "webtab.set": "a web tab's state, not a person's setting",
+    "run.set": "a run's state, not a person's setting",
+    "repo.set": "kept in the protected store, which no agent writes",
+    "agent.context.set": "an agent's role text, versioned, which agents propose",
+    "workspace.rule.set": "a workspace's rules, which agents propose; setting.set writes through it",
+    "workspace.set": "a workspace's name and folders, which are not settings",
+    "account.set": "until its slice makes an account's values settings",
+    "agent.review_set": "until its slice makes review levels settings",
+    "settings.set": "until its slice moves its callers to setting.set",
+    "agent.set": "until its slice moves its callers to setting.set",
+}
+
+
+def check_set_methods(spec: dict) -> None:
+    """A method named *.set or *_set is setting.set or listed in NOT_SETTINGS."""
+    bad = [m["name"] for m in spec["methods"] if re.search(r"[._]set$", m["name"]) and m["name"] != "setting.set" and m["name"] not in NOT_SETTINGS]
+    if bad:
+        raise SystemExit("contract/spec: " + ", ".join(bad) + ": a value a person sets is a settings registry key written through setting.set; "
+                         "a write that is no setting goes in NOT_SETTINGS in contract/generate.py with its reason")
+
+
 def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> str:
     """One group's types, its Methods interface and its method table; core also carries the protocol-wide ones."""
     out = []
@@ -429,6 +455,7 @@ def outputs() -> dict[Path, str]:
     groups = parts()
     spec = join(groups)
     check_app(spec)
+    check_set_methods(spec)
     owner = {name: g for g, p in groups.items() for name in p.get("components", {}).get("schemas", {})}
     out = {HERE / "protocol.ts": gen_index_ts(groups), HERE / "protocol.md": gen_md(spec, groups), GO_TABLE: gen_go(spec),
            GO_OFFICE: gen_office_go(spec)}

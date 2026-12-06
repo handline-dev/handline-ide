@@ -40,14 +40,18 @@ export function joinedOf(userHome: string, home: string): Joined | null {
   };
 }
 
+/** The engine home's own node id (node_id), '' before it has one. */
+export function nodeIdOf(home: string): string {
+  try {
+    return fs.readFileSync(path.join(home, 'node_id'), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
 /** The owner's other machines as the home's last heartbeat's answer listed them (master-doors.json), without itself. */
 function othersOf(home: string): Door[] {
-  let self = '';
-  try {
-    self = fs.readFileSync(path.join(home, 'node_id'), 'utf8').trim();
-  } catch {
-    /* none yet */
-  }
+  const self = nodeIdOf(home);
   const listed = readJson(path.join(home, 'master-doors.json'));
   const others = (Array.isArray(listed) ? listed : []) as { node?: unknown }[];
   return others.filter((d) => !self || d.node !== self).flatMap((d) => doorsOf([d]) ?? []);

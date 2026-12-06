@@ -16,7 +16,7 @@ type Accepted = (said: string) => unknown;
 
 /** The methods this answers. */
 const ADMIN =
-  /^(stats\.|connection\.addresses|settings\.(get|set)$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|set|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
+  /^(stats\.|connection\.addresses|settings\.(get|set)$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
 
 /** What a seeded lent machine's node row says beyond the defaults. */
 export type Lent = Partial<{
@@ -84,7 +84,7 @@ export class FakeAdmin {
     { vendor: 'codex', binary: 'codex', installed: false, fix: 'npm install -g @openai/codex' },
   ];
 
-  /** The master's own machine's switch (device.set on d-master). */
+  /** The master's own machine's switch (the on setting of m-fake). */
   masterOn = true;
   /** daemon.status starts_held: the hold, else no machine On. */
   startsHeld = (): 'hold' | 'no_device_on' | null =>
@@ -108,7 +108,7 @@ export class FakeAdmin {
   /** Whether this class answers the method. */
   /** A device as the Device schema shows it, for an event. */
   device = (id: string): Record<string, unknown> => ({ ...this.devices.find((d) => d.id === id) });
-  /** Each machine's CPU limit in percent (device.set cpu_limit_pct), by device id, the master's own ('d-master') included. */
+  /** Each machine's CPU limit in percent (the cpu_limit_pct setting), by device id, the master's own ('d-master') included. */
   private cpuLimit = new Map<string, number>();
   cpuLimitOf = (id: string): number | null => this.cpuLimit.get(id) ?? null;
   /** A seeded lent machine's node: its id and what its row says beyond the defaults, by device id. */
@@ -279,25 +279,28 @@ export class FakeAdmin {
     }
   }
 
-  /** device.set, device.update, device.make_master and device.revoke. */
+  /** setting.set of a machine's on or cpu_limit_pct, by its node id ('' or m-fake the master's own); null (a reset) is On or no limit.
+   * Answers the device it is lent by. */
+  setNode({ node, key, value }: { node: string; key: string; value: unknown }, accepted: Accepted): { id: string; reply: unknown } {
+    const id = node === '' || node === 'm-fake' ? 'd-master' : [...this.lent].find(([, n]) => n.node === node)?.[0];
+    if (!id) throw new Failure('not_found', `no such device: ${node}`, { what: 'device' });
+    const dev = this.devices.find((d) => d.id === id);
+    if (key === 'on') {
+      const on = value !== false;
+      if (dev) Object.assign(dev, { on });
+      else this.masterOn = on;
+      return { id, reply: accepted(on ? 'Switched On.' : 'Switched Off.') };
+    }
+    if (value !== null && ![25, 50, 75].includes(value as number))
+      throw badRequest('cpu_limit_pct is 25, 50 or 75; reset it for no limit', 'value');
+    if (value === null) this.cpuLimit.delete(id);
+    else this.cpuLimit.set(id, value as number);
+    return { id, reply: accepted('Set.') };
+  }
+
+  /** device.update, device.make_master and device.revoke. */
   private deviceCall(method: string, p: Record<string, unknown>, accepted: Accepted): unknown {
     switch (method) {
-      case 'device.set': {
-        const id = String(p.device);
-        const dev = this.devices.find((d) => d.id === id);
-        if (id !== 'd-master' && !dev) throw badRequest('no such device', 'device');
-        const cpu = p.cpu_limit_pct;
-        if (cpu !== undefined && cpu !== null && ![25, 50, 75].includes(cpu as number))
-          throw badRequest('cpu_limit_pct is 25, 50 or 75, or null for no limit', 'cpu_limit_pct');
-        if (typeof p.on === 'boolean') {
-          if (dev) Object.assign(dev, { on: p.on });
-          else this.masterOn = p.on;
-        }
-        if (cpu === null) this.cpuLimit.delete(id);
-        else if (cpu !== undefined) this.cpuLimit.set(id, cpu as number);
-        if (id === 'd-master' && typeof p.on === 'boolean' && cpu === undefined) return accepted(p.on ? 'Switched On.' : 'Switched Off.');
-        return accepted('Set.');
-      }
       case 'device.update': {
         const n = this.lent.get(String(p.device));
         if (!n) throw badRequest('no such device', 'device');

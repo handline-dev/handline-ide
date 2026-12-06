@@ -13,7 +13,8 @@ import (
 var scopeOpts = []string{"--agent", "--workspace", "--device"}
 
 // settingsCmd lists, sets and resets settings at one scope: `hl settings [--changed]`, `hl settings set <key> <value> [--comment <id>]`,
-// `hl settings reset <key>`, each with at most one of --agent, --workspace and --device (none: the cluster).
+// `hl settings reset <key>`, each with at most one of --agent, --workspace and --device (none: the cluster). A workspace's icon is an
+// icon name or a picture's path, which goes as the app's upload does.
 func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
 	sub, rest := "list", args
 	if len(args) > 0 && (args[0] == "set" || args[0] == "reset" || args[0] == "list") {
@@ -60,6 +61,12 @@ func settingsCmd(c *hlclient.Client, args []string) (int, bool) {
 			v, ok := settingArg(kind, p.pos[1])
 			if !ok {
 				return wrongArgs("%s is a %s setting; %q is not one", p.pos[0], kind, p.pos[1])
+			}
+			if st, err := os.Stat(p.pos[1]); p.pos[0] == "icon" && !iconName.MatchString(p.pos[1]) && err == nil && st.Mode().IsRegular() {
+				if v, err = iconFromFile(p.pos[1]); err != nil {
+					fmt.Fprintf(os.Stderr, "icon: %v\n", err)
+					return 1, true
+				}
 			}
 			params["value"] = v
 		}

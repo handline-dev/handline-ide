@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { ShellCluster } from '@handline/app-core';
 import type { DaemonClient } from '@handline/client';
 import { joinLink, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
-import type { Joined } from '#src/joined.ts';
+import { nodeIdOf, type Joined } from '#src/joined.ts';
 import type { Cmd } from '#src/owner.ts';
 import { askedChannel } from '#src/channel-pick.ts';
 import type { UpdateChannel } from '#src/update-channel.ts';
@@ -161,7 +161,9 @@ export class Clusters {
       // The revoke ends this very connection, and a call on a lost one waits for a reconnect that never comes: closing it fails the call.
       l.link.onState((s) => s !== 'open' && l.link.close());
       const device = l.joined.master.device;
-      await l.link.call('device.set', { device, on: false, request_id: `leave-off-${id}` }).catch(() => undefined);
+      const node = nodeIdOf(l.home);
+      if (node)
+        await l.link.call('setting.set', { key: 'on', device: node, value: false, request_id: `leave-off-${id}` }).catch(() => undefined);
       await l.link.call('device.revoke', { device, request_id: `leave-revoke-${id}` }).catch(() => undefined);
     }
     l.link.close();

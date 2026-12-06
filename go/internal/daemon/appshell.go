@@ -234,6 +234,14 @@ func (d *Daemon) setAppChannel(node, pick string, stop <-chan struct{}) error {
 	return d.nodes.SetAppChannel(node, pick, stop)
 }
 
+// setNode is setting.set of a machine's on or cpu_limit_pct, on the device that lends it.
+func (d *Daemon) setNode(node, person string, on *bool, cpuLimit *int64, actor map[string]any) error {
+	if d.dev == nil {
+		return rpc.NotFoundError("no device lends machine " + node)
+	}
+	return d.dev.SetMachine(node, person, devices.NodeSet{On: on, CPULimit: cpuLimit}, actor, d.hub.Emit)
+}
+
 // machineView is a machine's row on the Cluster page: the master's from its own sampler and app, a lent one's from its newest heartbeat.
 func (d *Daemon) machineView(node string) *devices.Machine {
 	v := &devices.Machine{Online: d.nodes.Online(node)}
