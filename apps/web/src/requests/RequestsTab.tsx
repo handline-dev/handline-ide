@@ -96,21 +96,28 @@ function Requests({ all }: { all: AllRequests }) {
   const [
     { key: chosenKey, at: lastAt, task: chosenTask, proposal: chosenProposal, offer: chosenOffer, answered, cluster: chosenCluster },
     setChosen,
-  ] = useTabState<Chosen>('chosen', {
-    key: null,
-    at: 0,
-    task: null,
-    cluster: '',
-  });
-  const choose = (x: At, i: number) =>
-    setChosen({
-      key: keyOf(x),
-      at: i,
-      task: x.p.task,
-      proposal: isProposal(x.p) ? Number(x.p.id) : undefined,
-      offer: offerAt(x.p),
-      cluster: x.cluster,
-    });
+  ] = useTabState<Chosen>(
+    'chosen',
+    {
+      key: null,
+      at: 0,
+      task: null,
+      cluster: '',
+    },
+    { steps: true },
+  );
+  const choose = (x: At, i: number, how: { quiet?: boolean } = {}) =>
+    setChosen(
+      {
+        key: keyOf(x),
+        at: i,
+        task: x.p.task,
+        proposal: isProposal(x.p) ? Number(x.p.id) : undefined,
+        offer: offerAt(x.p),
+        cluster: x.cluster,
+      },
+      how,
+    );
   // A click: a row of the task already beside the list brings its own content into view there, not the task again (requestClick).
   const click = (aim: RowAim, pick: () => void) => {
     const { scroll } = requestClick(shown, aim);
@@ -129,7 +136,7 @@ function Requests({ all }: { all: AllRequests }) {
   const shownIn = left ? chosenCluster : (chosen?.cluster ?? '');
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
   const first = showable[0];
-  if (chosenKey === null && first) choose(first, 0);
+  if (chosenKey === null && first) choose(first, 0, { quiet: true });
   // From a row that left, Next is the row now in its place and Previous the one above it.
   const step = (d: number) => {
     const i = left ? lastAt + (d > 0 ? 0 : -1) : at + d;

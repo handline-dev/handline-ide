@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { read, write } from '#src/persist/kv.ts';
-import { sweepTabState, tabIds } from '#src/persist/tabState.ts';
+import { heldValue, keepHeld, sweepTabState, tabIds } from '#src/persist/tabState.ts';
+import { landed, pushed, restoreViews, type Nav } from '#src/persist/viewSteps.ts';
 import { carry, chatOf, ownedBy, pages } from '#src/layout/kinds.tsx';
 import { spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { isWebTab } from '#src/layout/webTabsHere.tsx';
@@ -105,23 +106,30 @@ export function useScreenLayout() {
     step.current = 'replace';
     if (how === 'restore' || json === last.current) return void (last.current = json);
     last.current = json;
-    const nav = { layout: saved.layout };
     // A move made while the town is open stays in the town (town/history.ts); a modal's mark stays on its own entry.
-    const { modal: _modal, ...kept } = (history.state as { modal?: boolean } | null) ?? {};
-    if (how === 'push') history.pushState({ ...kept, nav }, '');
-    else history.replaceState({ ...(history.state as object | null), nav }, ''); // keeps an open modal's mark (ui/backCloses)
+    const now = (history.state as { nav?: Nav } | null) ?? {};
+    if (how === 'push') history.pushState(pushed({ layout: saved.layout }), '');
+    else history.replaceState({ ...now, nav: { ...now.nav, layout: saved.layout } }, ''); // keeps an open modal's mark (ui/backCloses)
   }, [saved]);
   useEffect(() => {
     const back = (e: PopStateEvent) => {
-      const nav = (e.state as { nav?: { layout?: Node } } | null)?.nav;
-      if (!nav?.layout) return;
-      step.current = 'restore';
-      const layout = nav.layout;
-      setSaved((s) => ({ ...s, layout: dropTabs(layout, new Set(s.shut)) }));
+      const state = e.state as { nav?: Nav; modal?: boolean } | null;
+      const nav = state?.nav;
+      // A modal's entry is ui/backCloses.ts's to pass over.
+      if (!nav?.layout || state?.modal) return landed(nav?.seq, { changed: true });
+      const views = restoreViews(nav, heldValue, keepHeld);
+      // What a closed tab showed is not brought back: a step that only it made is passed over (viewSteps.landed).
+      const layout = dropTabs(nav.layout as Node, new Set(saved.shut));
+      const moved = JSON.stringify(layout) !== JSON.stringify(saved.layout);
+      if (moved) {
+        step.current = 'restore';
+        setSaved((s) => ({ ...s, layout }));
+      }
+      landed(nav.seq, { changed: moved || views });
     };
     addEventListener('popstate', back);
     return () => removeEventListener('popstate', back);
-  }, []);
+  }, [saved]);
 
   const apply = (action: Action) => {
     if (MOVES.has(action.type)) step.current = 'push';

@@ -1,7 +1,8 @@
 // A page's way of showing (a filter, a fold, what it compares against) is held in memory under its view, what its tab shows: going to
 // another page and back opens it in a new tab, so state kept by tab id would start fresh. A reload starts it fresh. What a Markdown
 // or Web tab keeps in storage goes with its tab.
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { onView, stepView } from '#src/persist/viewSteps.ts';
 import { names, write } from '#src/persist/kv.ts';
 import { panes, type Node } from '#src/layout/tree.ts';
 import { dropWebPages } from '#src/tools/webPages.tsx';
@@ -27,8 +28,13 @@ function hold(key: string, value: unknown) {
   if (held.size > HELD_MAX) held.delete(held.keys().next().value!);
 }
 
-/** useState held with the view it is drawn in, read when the view is drawn again; outside a tab, plain useState. */
-export function useTabState<T>(name: string, fallback: T) {
+/** A held view value, for a Back or Forward to compare and restore (viewSteps.ts). */
+export const heldValue = (key: string) => held.get(key);
+export const keepHeld = hold;
+
+/** useState held with the view it is drawn in, read when the view is drawn again; outside a tab, plain useState. With `steps`, each
+ *  change is a step Back and Forward walk, but one set `{ quiet: true }` (a default the view picks itself). */
+export function useTabState<T>(name: string, fallback: T, opts: { steps?: boolean } = {}) {
   const view = useContext(TabId);
   const key = view && `${view}/${name}`;
   const [value, setValue] = useState<T>(() => {
@@ -37,12 +43,19 @@ export function useTabState<T>(name: string, fallback: T) {
     hold(key, v);
     return v;
   });
-  const set = (next: T | ((v: T) => T)) =>
+  const steps = !!opts.steps && !!key;
+  useEffect(() => (steps ? onView(key, (v) => setValue(v as T)) : undefined), [steps, key]);
+  const set = (next: T | ((v: T) => T), how: { quiet?: boolean } = {}) => {
+    if (steps && !how.quiet) {
+      const n = typeof next === 'function' ? (next as (v: T) => T)(value) : next;
+      if (JSON.stringify(n) !== JSON.stringify(value)) stepView(key, value, n);
+    }
     setValue((v) => {
       const n = typeof next === 'function' ? (next as (v: T) => T)(v) : next;
       if (key) hold(key, n);
       return n;
     });
+  };
   return [value, set] as const;
 }
 
