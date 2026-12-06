@@ -243,6 +243,14 @@ func Opener(home string) screenpipe.Opener {
 	}
 }
 
+// Shutter closes the agent's browser under home (screen.close).
+func Shutter(home string) screenpipe.Shutter {
+	return func(agent, _ string) error {
+		Close(AgentDir(home, agent))
+		return nil
+	}
+}
+
 // EmptyTyped empties the password fields a person typed into and did not submit on the app's web tab served at endpoint.
 func EmptyTyped(endpoint string) error {
 	c, err := AtTab(endpoint).dialPageOr(false)

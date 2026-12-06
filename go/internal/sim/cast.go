@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -66,6 +67,22 @@ func Opener(home string) screenpipe.Opener {
 			return nil, screenpipe.ErrNotOpen
 		}
 		return e.OpenCast(agent)
+	}
+}
+
+// Shutter shuts down every device the agent booted under home (screen.close); one still booting is left to its boot.
+func Shutter(home string) screenpipe.Shutter {
+	e := &Env{Home: home}
+	return func(agent, _ string) error {
+		var errs []error
+		for _, b := range e.All() {
+			if b.Agent == agent && !b.booting() {
+				if err := e.Shutdown(b); err != nil {
+					errs = append(errs, fmt.Errorf("%s: %w", b.Name, err))
+				}
+			}
+		}
+		return errors.Join(errs...)
 	}
 }
 

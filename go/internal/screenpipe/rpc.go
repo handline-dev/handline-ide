@@ -9,13 +9,14 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
-// Register adds screen.attach, detach, input, take, give_back, act and status.
+// Register adds screen.attach, detach, input, take, give_back, close, act and status.
 func (h *Hub) Register(s *rpc.Server) {
 	s.Register("screen.attach", rpc.Method{Verbatim: true, Handler: h.attach})
 	s.Register("screen.detach", rpc.Method{Handler: h.detach})
 	s.Register("screen.input", rpc.Method{Unkept: true, Handler: h.input})
 	s.Register("screen.take", rpc.Method{Handler: h.take})
 	s.Register("screen.give_back", rpc.Method{Handler: h.giveBackCall})
+	s.Register("screen.close", rpc.Method{Handler: h.closeCall})
 	s.Register("screen.act", rpc.Method{Handler: h.act})
 	s.Register("screen.status", rpc.Method{Read: true, Handler: h.status})
 }

@@ -104,6 +104,7 @@ func frameOf(v any) (Frame, bool) {
 // Streams is a runner's side: each master stream of one of its sources, by the stream's id.
 type Streams struct {
 	Open Opener
+	Shut Shutter
 	mu   sync.Mutex
 	m    map[string]Source
 }

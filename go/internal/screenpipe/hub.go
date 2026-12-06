@@ -32,6 +32,8 @@ type Hub struct {
 	Log func(format string, args ...any)
 	// WebTab is the app's web tab an agent drives as its browser, "" for its own browser; nil: none does.
 	WebTab func(agent string) string
+	// Shut shuts down this machine's sources (screen.close); nil has nothing to shut down.
+	Shut Shutter
 	// Own is this machine's sources without the web tab an agent drives, where a hold taken in a watch is cleared; nil is Open.
 	Own Opener
 	// TabHolder is told who holds the agent's web tab now, "" when nobody does: the app shows the same holder and pauses the page; nil
