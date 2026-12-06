@@ -1,5 +1,5 @@
-// The city and the founder on one canvas over the pane (cityGL.ts), drawn again whenever the camera moves, the founder steps or a door
-// swings.
+// The city and the founder on one canvas over the pane (cityGL.ts), drawn again whenever the camera moves or zooms, the founder steps or
+// a door swings.
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Camera } from '#src/town/camera.tsx';
 import { cityGLOf, type CityGL, type CityLook } from '#src/town/cityGL.ts';
@@ -8,12 +8,12 @@ import { DoorSwing, type Way } from '#src/town/door.tsx';
 import { founderSprite, type Founder, type Ground } from '#src/town/founder.tsx';
 import { useLook } from '#src/town/look.ts';
 import { ratioFor } from '#src/town/gl.ts';
+import { leanBy } from '#src/town/pan.ts';
 
 export function CityCanvas({
   town,
   drawn,
   swing,
-  scale,
   camera,
   pane: [pw, ph],
   founder,
@@ -23,7 +23,6 @@ export function CityCanvas({
   drawn: Drawn;
   /** The door tagged `tag` swinging `way`. */
   swing: { tag: string; way: Way; onDone: () => void } | null;
-  scale: number;
   camera: Camera;
   pane: [number, number];
   founder: Founder;
@@ -44,20 +43,24 @@ export function CityCanvas({
   const ratio = ratioFor(pw, ph, window.devicePixelRatio || 1);
   const [cw, ch] = [Math.round(pw * ratio), Math.round(ph * ratio)];
   useLayoutEffect(() => {
-    gl?.set({ town, view: drawn.view, swing: swung, scale, ratio, canvas: [cw, ch] });
-  }, [gl, town, drawn, swung, scale, ratio, cw, ch]);
-  // Each step of the founder and of the camera is drawn outside React renders, in the frame it was taken.
+    gl?.set({ town, swing: swung, ratio, canvas: [cw, ch] });
+  }, [gl, town, swung, ratio, cw, ch]);
+  // Each step of the founder and of the camera, and each turn of the wheel, is drawn outside React renders, in the frame it was taken; the
+  // founder is placed from where `drawn` was, leaning to where the camera stands.
+  const [from, a, b] = [drawn.eye, ...drawn.view.side];
   useLayoutEffect(() => {
     if (!gl) return;
     const put = () => {
       const [ox, oy] = camera.at().split(',').map(Number);
+      const [eye, scale] = [camera.eye() ?? from, camera.scale()];
       const sprite = founderSprite(founder.get(), ground, look);
-      gl.set({ o: Number.isFinite(ox) && Number.isFinite(oy) ? [ox, oy] : undefined, sprites: sprite ? [sprite] : [] });
+      const o: [number, number] | undefined = Number.isFinite(ox) && Number.isFinite(oy) ? [ox, oy] : undefined;
+      gl.set({ o, eye, scale, lean: leanBy([a, b], eye - from, scale), sprites: sprite ? [sprite] : [] });
     };
     put();
     const offs = [camera.subscribe(put), founder.subscribe(put)];
     return () => offs.forEach((off) => off());
-  }, [gl, camera, founder, ground, look]);
+  }, [gl, camera, founder, ground, look, from, a, b]);
   const swingDoor = (angle: number | null) => setSwung(angle === null || !swing ? null : { tag: swing.tag, angle, out: false });
   return (
     <>

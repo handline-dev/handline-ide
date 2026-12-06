@@ -5,11 +5,11 @@ import * as THREE from 'three';
 import type { Town } from '#src/town/cityPicture.ts';
 import { copyPassOf } from '#src/town/copyPass.ts';
 import { FLAGS_W, type Sprite } from '#src/town/cover.ts';
-import { dataTextureOf, soonOf, textureOf } from '#src/town/gl.ts';
+import { dataTextureOf, soonOf, textureOf, type LeanBy } from '#src/town/gl.ts';
 import { liveOf, rendererOf, type Live } from '#src/town/live.ts';
 import { geometryOf } from '#src/town/scene3d.ts';
 import { spritePassOf } from '#src/town/spritePass.ts';
-import type { View } from '#src/town/view.ts';
+import { viewOf } from '#src/town/view.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** setSize leaves the canvas's CSS size alone. */
@@ -18,12 +18,16 @@ const KEEP_CSS_SIZE = false;
 const WRITE = true;
 /** The city is drawn from where the camera stands, so nothing on it leans. */
 const UPRIGHT = { skew: 0, shift: 0 };
+/** The city is drawn again each time the camera moves on by this part of a metre: its nearest rows move about a pixel for it. */
+const EYE_STEPS = 16;
 
-/** What the city's canvas shows: `town` seen through `view` with its door swung so (`swing`), its top left at `o` in the pane, drawn
- *  `scale` times as big on a canvas of `canvas` pixels, `ratio` to a layout pixel; and `sprites` over it. */
+/** What the city's canvas shows: `town` seen by a camera across from `eye` metres with its door swung so (`swing`), its top left at `o`
+ *  in the pane, drawn `scale` times as big on a canvas of `canvas` pixels, `ratio` to a layout pixel; and `sprites` over it, placed from
+ *  where the camera stood before and leaning by `lean` (pan.ts). */
 export type CityLook = {
   town: Town;
-  view: View;
+  eye: number;
+  lean: LeanBy;
   swing: Parameters<Live['swing']>[0];
   o: [number, number];
   scale: number;
@@ -33,7 +37,7 @@ export type CityLook = {
 };
 
 /** The city drawn by `renderer`: its scene, its objects' flags, and where the camera stood and the door was when last drawn. */
-type Built = { town: Town; live: Live; flags: WebGLTexture; view: View | null; swing: string | null };
+type Built = { town: Town; live: Live; flags: WebGLTexture; eye: number | null; swing: string | null };
 
 /** The city on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing. */
 export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
@@ -55,7 +59,7 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     const live = liveOf({ renderer, room, geometry: geometryOf(room, doors), view: frame, doors });
     const flags = dataTextureOf(gl, cover.flags, FLAGS_W);
     renderer.resetState();
-    return { town, live, flags, view: null, swing: null };
+    return { town, live, flags, eye: null, swing: null };
   };
   let [frame, gone, passes] = [0, false, false];
   const onLost = () => {
@@ -69,9 +73,9 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     passes = true;
     draw();
   });
-  const look: Partial<CityLook> = { swing: null, sprites: [] };
+  const look: Partial<CityLook> = { swing: null, sprites: [], lean: UPRIGHT };
 
-  const paint = ({ town, live, flags }: Built, { o, scale, ratio, canvas: [w, h], sprites }: CityLook) => {
+  const paint = ({ town, live, flags }: Built, { o, scale, ratio, canvas: [w, h], sprites, lean }: CityLook) => {
     if (gl.canvas.width !== w || gl.canvas.height !== h) renderer.setSize(w, h, KEEP_CSS_SIZE);
     renderer.setRenderTarget(null);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -84,7 +88,7 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     const at = { size: [town.frame.w, town.frame.h] as [number, number], scale, ratio, origin: [-o[0], -o[1]] as [number, number] };
     copy.draw({ ...at, lean: UPRIGHT, picture: textureOf(renderer, live.shaded) });
     const room = { info: textureOf(renderer, live.info), flags, tags: town.cover.tags };
-    const moving = people.draw({ sprites, room, frame: { ...at, lean: UPRIGHT }, now: Date.now() });
+    const moving = people.draw({ sprites, room, frame: { ...at, lean }, now: Date.now() });
     // three.js takes no VAO bound as its own, so none is left bound.
     gl.bindVertexArray(null);
     renderer.resetState();
@@ -94,16 +98,17 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   function draw() {
     cancelFrame(frame);
     frame = 0;
-    const { town, view } = look;
+    const { town, eye } = look;
     const placed = !!(look.o && look.scale && look.ratio && look.canvas);
     const ready = passes && !gone;
-    if (!ready || !town || !view || !placed) return;
+    if (!ready || !town || eye === undefined || !placed) return;
     const b = built?.town === town ? built : (built = build(town));
     const swing = JSON.stringify(look.swing);
-    if (b.view !== view || b.swing !== swing) {
+    const at = Math.round(eye * EYE_STEPS) / EYE_STEPS;
+    if (b.eye !== at || b.swing !== swing) {
       b.live.swing(look.swing ?? null);
-      b.live.draw(view);
-      [b.view, b.swing] = [view, swing];
+      b.live.draw(viewOf({ ...town.room, eye: at }));
+      [b.eye, b.swing] = [at, swing];
     }
     if (paint(b, look as CityLook)) schedule();
   }

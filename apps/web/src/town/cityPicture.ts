@@ -17,9 +17,16 @@ import type { Pair, Shape } from '#src/town/zoom.ts';
 import { flagsOf, type Flags } from '#src/town/cover.ts';
 
 const WALK = { ...PACE, grid: { cell: 0.1, body: 0.15, top: 0 } };
+/** What is placed over the city is placed again each time the camera moves on by this many metres, leaning in between (pan.ts leanBy). */
+const STEP = 0.5;
+
+/** The step of `eye` (metres) what is placed over the city is placed from, in a city `w` metres wide; null before the camera stands. */
+export const stepOf = (eye: number | null, w: number) => (eye === null ? null : Math.max(0, Math.min(w, Math.round(eye / STEP) * STEP)));
 
 /** The city seen from one place: the picture's size, its ground, and where each tagged thing is drawn. */
 export type Drawn = {
+  /** Where the camera stood across, in metres, for what is placed over the picture. */
+  eye: number;
   w: number;
   h: number;
   view: View;
@@ -80,6 +87,7 @@ function townOf(city: City, cars: number, live: Live): Town {
     const view = viewOf({ ...room, eye });
     const ground = groundOf({ ...view, solid }, room, { ...WALK, floor });
     const drawn = {
+      eye,
       w,
       h,
       view,
