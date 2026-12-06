@@ -12,6 +12,7 @@ import {
   Globe,
   Hammer,
   Heart,
+  ImagePlus,
   Layers,
   Rocket,
   Server,
@@ -20,9 +21,10 @@ import {
   Star,
   Terminal,
 } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type DragEvent, type ReactElement } from 'react';
 import { Popover } from '#src/ui/Popover.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { iconFromFile, isImageIcon } from '#src/workspace/iconImage.ts';
 
 /** The names the daemon keeps, in the picker's order. */
 export const ICONS = {
@@ -55,11 +57,12 @@ export const tintOf = (key: string) => {
   return n % TINTS.length;
 };
 
-/** The workspace's kept look: its icon component (none for the letter) and its tint's index. */
+/** The workspace's kept look: its icon component or uploaded image (neither for the letter) and its tint's index. */
 export function useLook(ws: string) {
   const w = useRead('workspaces.list', {}).data?.workspaces.find((x) => x.key === ws);
   const icon = w?.icon && w.icon in ICONS ? ICONS[w.icon as IconName] : undefined;
-  return { name: w?.name ?? '', iconName: w?.icon || undefined, icon, tint: w?.tint ?? tintOf(ws) };
+  const image = isImageIcon(w?.icon) ? w?.icon : undefined;
+  return { name: w?.name ?? '', iconName: w?.icon || undefined, icon, image, tint: w?.tint ?? tintOf(ws) };
 }
 
 // "Change icon…" in a workspace's menu opens its page with the picker open.
@@ -90,18 +93,34 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
   }, [wanted]);
   const save = (change: { icon?: string; tint?: number }) =>
     set.mutate({ workspace: ws, ...change }, { onError: (e) => toast(why(e), { tone: 'warning' }) });
+  const file = useRef<HTMLInputElement>(null);
+  const upload = (f: File | undefined) => {
+    if (f)
+      iconFromFile(f).then(
+        (icon) => save({ icon }),
+        (e: unknown) => toast(why(e), { tone: 'warning' }),
+      );
+  };
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    upload(e.dataTransfer.files[0]);
+  };
+  const onFile = (e: ChangeEvent<HTMLInputElement>) => {
+    upload(e.target.files?.[0]);
+    e.target.value = '';
+  };
   const cell = 'flex size-7 items-center justify-center rounded-md outline-none hover:bg-hover focus-visible:bg-hover';
   const Tint = TINTS[look.tint];
   return (
     <Popover trigger={trigger} open={open} onOpenChange={setOpen}>
-      <div className="flex w-56 flex-col gap-3">
+      <div className="flex w-56 flex-col gap-3" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
         <div className="grid grid-cols-7 gap-1">
           <button
             type="button"
             aria-label="Letter"
-            aria-pressed={!look.icon}
+            aria-pressed={!look.iconName}
             onClick={() => save({ icon: '' })}
-            className={`${cell} ${look.icon ? '' : 'bg-selected'}`}
+            className={`${cell} ${look.iconName ? '' : 'bg-selected'}`}
           >
             <span className={`${Tint} flex size-4 items-center justify-center rounded-sm text-xs font-semibold text-bg`}>
               {look.name.slice(0, 1).toUpperCase()}
@@ -119,6 +138,16 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
               <I size={14} />
             </button>
           ))}
+          <button
+            type="button"
+            aria-label="Upload image"
+            aria-pressed={!!look.image}
+            onClick={() => file.current?.click()}
+            className={`${cell} ${look.image ? 'bg-selected' : ''}`}
+          >
+            {look.image ? <img src={look.image} alt="" className="size-4 rounded-sm" /> : <ImagePlus size={14} />}
+          </button>
+          <input ref={file} type="file" accept="image/*" hidden onChange={onFile} />
         </div>
         <div className="flex gap-2 border-t border-border pt-3">
           {TINTS.map((t, i) => (
@@ -126,11 +155,11 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
               key={t}
               type="button"
               aria-label={`Colour ${i + 1}`}
-              aria-pressed={look.tint === i}
+              aria-pressed={!look.image && look.tint === i}
               onClick={() => save({ tint: i })}
               className={`flex size-6 items-center justify-center rounded-full ${t}`}
             >
-              {look.tint === i && <span className="size-2 rounded-full bg-bg" />}
+              {!look.image && look.tint === i && <span className="size-2 rounded-full bg-bg" />}
             </button>
           ))}
         </div>

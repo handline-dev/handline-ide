@@ -10,6 +10,7 @@ export function WorkspaceMark({ ws, name, size = 16 }: { ws: string; name?: stri
   const look = useLook(ws);
   const { box, icon } = SIZES[size];
   const Icon = look.icon;
+  if (look.image) return <img aria-hidden src={look.image} alt="" className={`${box} inline-block shrink-0 object-cover`} />;
   return (
     <span
       aria-hidden
