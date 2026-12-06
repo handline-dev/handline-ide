@@ -3,7 +3,8 @@
 // reclaim time.
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { useServes, useSettings, useWrite } from '@handline/app-data';
+import { useSettings, useWrite } from '@handline/app-data';
+import { useHello } from '@handline/app-react';
 import { ClusterHead, ClusterRow } from '#src/settings/ClusterList.tsx';
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { prompt } from '#src/ui/modal.tsx';
@@ -193,7 +194,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
 function ClusterName() {
   const name = useSettings().data?.values.cluster_name ?? '';
   const setOne = useSetOne();
-  const owner = useServes('settings.set').served;
+  const owner = useHello()?.role === 'owner';
   const rename = async () => {
     const next = (await prompt({ title: 'Rename the cluster', initial: name, submitText: 'Rename' }))?.trim();
     if (!next || next === name) return;

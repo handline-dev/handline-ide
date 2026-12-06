@@ -1,8 +1,9 @@
 // Settings › Agents › one agent: its sandbox switch and what the sandbox lets it do, one removable row per sandbox_allow entry.
-import { useAgentDetail, useWrite } from '@handline/app-data';
+import { useAgentDetail } from '@handline/app-data';
 import { FolderPen, Globe, ShieldCheck, SquareTerminal, X, type LucideIcon } from 'lucide-react';
 import { day } from '#src/format/time.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
+import { useSetOne } from '#src/settings/data/setOne.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
@@ -39,25 +40,20 @@ const words = (a: Allowance) => (a.kind === 'cert' ? 'Go tools may use the macOS
 /** Its sandbox switch, then what the sandbox lets it do beyond package registries, each row's x removing it. */
 export function Sandbox({ agent }: { agent: string }) {
   const settings = useAgentDetail(agent).data?.settings;
-  const set = useWrite('agent.set', agent);
+  const set = useSetOne(agent);
   if (!settings) return null;
   const on = settings.sandbox === 'on';
   const text = settings.sandbox_allow ?? '';
   const allowed = allowancesOf(text);
   const remove = (a: Allowance) =>
-    set.mutate({ agent, values: { sandbox_allow: without(text, a.line) } }, { onError: (e) => toastFailed('Did not remove', e) });
+    void set.setAsync('sandbox_allow', without(text, a.line), { agent }).catch((e: unknown) => toastFailed('Did not remove', e));
   return (
     <Block
       title="Sandbox"
       note="What it may do beyond package registries, added when it asks and you allow. A removal holds from its next fresh session."
     >
       <Setting title="Run in a sandbox">
-        <Toggle
-          label="Run in a sandbox"
-          on={on}
-          disabled={set.isPending}
-          onChange={(v) => set.mutate({ agent, values: { sandbox: v ? 'on' : 'off' } })}
-        />
+        <Toggle label="Run in a sandbox" on={on} disabled={set.isPending} onChange={(v) => set.set('sandbox', v, { agent })} />
       </Setting>
       {on && !allowed.length && (
         <p className="text-sm text-muted">

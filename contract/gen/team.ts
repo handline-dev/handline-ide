@@ -113,7 +113,7 @@ export type ProposalArgs = {
   members?: string[];
   /** team: repo by member. */
   repos?: { [key: string]: string };
-  /** settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as agent.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: WorkspaceRule keys, each value as text (a list with commas, true or false), empty to clear it; what workspace.rule.set would refuse is refused. */
+  /** settings: agent setting keys as AgentSettingValues names them. context: whole new texts keyed `role`, `base` or `rules`; empty text or control characters other than tab and newline is bad_request. sandbox: `kind` (host, command, write or cert) and `value` (empty for cert), checked as setting.set checks an entry of sandbox_allow; one the agent has already is bad_request. rules: WorkspaceRule keys, each value as text (a list with commas, true or false), empty to clear it; what workspace.rule.set would refuse is refused. */
   sets?: { [key: string]: string };
   /** bundle: the steps, at most 40, each judged against the roster the earlier ones leave. name is then ignored (send the count, `3 changes`). */
   changes?: { [key: string]: unknown }[];

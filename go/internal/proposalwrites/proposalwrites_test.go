@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -585,6 +584,10 @@ func TestContextScheduleGlobalAndSettingsAreAppliedAsProposed(t *testing.T) {
 	if res["result"] == nil || !strings.Contains(r.settingsText("alice"), "effort: high") {
 		t.Fatalf("%v\n%s", res, r.settingsText("alice"))
 	}
+	p, id = r.propose("aaaa000c", "kind", "settings", "agent", "alice", "set.idle_close", "30", "was.idle_close", "")
+	if res := r.decide(id, "approve", p.subject(), "f5"); !strings.Contains(r.settingsText("alice")+r.rosterText(), "park_timeout_s: 1800") {
+		t.Fatalf("idle close is not kept in seconds: %v\n%s", res, r.settingsText("alice"))
+	}
 }
 
 func (auth) SessionsReadable() error { return nil }
@@ -600,7 +603,31 @@ func TestAContextFileHasNoSizeLimit(t *testing.T) {
 	}
 }
 
-func TestAgentSetTakesEveryFieldOfTheContractForTheFounder(t *testing.T) {
+// setFields writes an agent's fields as text, one setting.set each in key order, and answers the first refusal or the last answer.
+func (r *rig) setFields(as, agent, values, rid string) map[string]any {
+	r.t.Helper()
+	var texts map[string]string
+	if err := json.Unmarshal([]byte(values), &texts); err != nil {
+		r.t.Fatal(err)
+	}
+	var res map[string]any
+	for _, k := range slices.Sorted(maps.Keys(texts)) {
+		var v any = texts[k]
+		if d, ok := settingsreg.Lookup(k); ok {
+			v = settingsreg.FieldValue(d, texts[k])
+		}
+		body, err := json.Marshal(map[string]any{"key": k, "agent": agent, "value": v})
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if res = r.settingSet(as, string(body[1:len(body)-1]), rid+"-"+k); res["error"] != nil {
+			return res
+		}
+	}
+	return res
+}
+
+func TestSettingSetTakesEveryFieldOfTheContractForTheFounder(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	for _, c := range []struct{ key, val, want string }{
@@ -609,13 +636,12 @@ func TestAgentSetTakesEveryFieldOfTheContractForTheFounder(t *testing.T) {
 		{"weight", "heavy", "weight: heavy"},
 		{"browser", "chrome", "chrome: true"},
 		{"context_k", "120", "120"},
-		{"idle_close", "30", "park_timeout_s: 1800"},
 		{"handoff_note", "off", "handoff_note"},
 		{"sandbox", "on", "sandbox"},
 		{"mode", "plan", "plan"},
 		{"sandbox_allow", "2026-11-26 cert\n2026-11-26 host pypi.org\n2026-11-27 host pypi.org", "2026-11-26 host pypi.org"},
 	} {
-		res := r.call("agent.set", fmt.Sprintf(`{"agent":"alice","values":{%q:%q},"request_id":"as-%s"}`, c.key, c.val, c.key))
+		res := r.setFields("", "alice", fmt.Sprintf(`{%q:%q}`, c.key, c.val), "as")
 		if got, _ := res["result"].(map[string]any); got["accepted"] != true {
 			t.Fatalf("%s=%s: %v", c.key, c.val, res)
 		}
@@ -623,62 +649,28 @@ func TestAgentSetTakesEveryFieldOfTheContractForTheFounder(t *testing.T) {
 			t.Errorf("%s=%s not written (wanted %q):\n%s", c.key, c.val, c.want, all)
 		}
 	}
-	if res := r.call("agent.set", `{"agent":"alice","values":{"sandbox_allow":""},"request_id":"as-clear"}`); res["result"] == nil || strings.Contains(r.settingsText("alice"), "sandbox_allow") {
-		t.Fatalf("an empty sandbox_allow did not clear it: %v\n%s", res, r.settingsText("alice"))
-	}
-	res := r.call("agent.set", `{"agent":"bob","values":{"effort":"low","context_k":"90"},"request_id":"as-two"}`)
-	if res["result"] == nil || !strings.Contains(r.settingsText("bob"), "effort: low") {
-		t.Fatalf("%v\n%s", res, r.settingsText("bob"))
+	if res := r.settingSet("", `"key":"sandbox_allow","agent":"alice","reset":true`, "as-clear"); res["result"] == nil || strings.Contains(r.settingsText("alice"), "sandbox_allow") {
+		t.Fatalf("a reset did not clear sandbox_allow: %v\n%s", res, r.settingsText("alice"))
 	}
 }
 
-func TestAgentSetRefusesWhatCannotBeSaved(t *testing.T) {
+func TestSettingSetRefusesAFieldItCannotSave(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	for name, params := range map[string]string{
-		"a bad value":          `{"agent":"alice","values":{"effort":"extreme"},"request_id":"b1"}`,
-		"an unknown key":       `{"agent":"alice","values":{"nope":"x"},"request_id":"b2"}`,
-		"skip prompts":         `{"agent":"alice","values":{"skip_permissions":"on"},"request_id":"b4"}`,
-		"an unknown allowance": `{"agent":"alice","values":{"sandbox_allow":"weaker-network"},"request_id":"b7"}`,
-		"a bad host":           `{"agent":"alice","values":{"sandbox_allow":"2026-11-26 host *"},"request_id":"b8"}`,
-		"no agent":             `{"agent":"ghost","values":{"effort":"high"},"request_id":"b3"}`,
+	for name, values := range map[string]string{
+		"a bad value":          `{"effort":"extreme"}`,
+		"an unknown key":       `{"nope":"x"}`,
+		"skip prompts":         `{"skip_permissions":"on"}`,
+		"an unknown allowance": `{"sandbox_allow":"weaker-network"}`,
+		"a bad host":           `{"sandbox_allow":"2026-11-26 host *"}`,
+		"the custom browser":   `{"browser":"custom"}`,
 	} {
-		if res := r.call("agent.set", params); res["error"] == nil {
+		if res := r.setFields("", "alice", values, name); res["error"] == nil {
 			t.Errorf("%s was saved: %v", name, res)
 		}
 	}
-	for name, params := range map[string]string{
-		"no values":     `{"agent":"alice","values":{},"request_id":"b4"}`,
-		"a number":      `{"agent":"alice","values":{"context_k":150},"request_id":"b5"}`,
-		"a missing one": `{"values":{"effort":"high"},"request_id":"b6"}`,
-	} {
-		res := r.call("agent.set", params)
-		if e, _ := res["error"].(map[string]any); e == nil || e["code"] == nil {
-			t.Errorf("%s: %v", name, res)
-		}
-	}
-}
-
-func TestAgentSetLeavesTheCustomBrowserToATerminal(t *testing.T) {
-	t.Parallel()
-	r := newRig(t)
-	if res := r.call("agent.set", `{"agent":"alice","values":{"browser":"custom"},"request_id":"c1"}`); res["error"] == nil {
-		t.Fatalf("custom was saved: %v", res)
-	}
-}
-
-func TestAgentSetIsRefusedToAPairedDevice(t *testing.T) {
-	t.Parallel()
-	r := newRig(t)
-	c := &rpc.Conn{Caller: rpc.Caller{Role: "member", Kind: "device", Info: map[string]any{"kind": "device", "name": "phone", "device": "d1"}}}
-	before := r.settingsText("alice")
-	_, err := r.e.agentSetMethod(c, map[string]any{"agent": "alice", "values": map[string]any{"sandbox": "off"}})
-	var re *rpc.Error
-	if !errors.As(err, &re) || re.Data["gate"] != "role" {
-		t.Fatalf("a device was not refused at the role gate: %v", err)
-	}
-	if r.settingsText("alice") != before {
-		t.Fatal("a refused device changed the agent")
+	if d := errOf(t, r.setFields("", "ghost", `{"effort":"high"}`, "b-ghost")); d["code"] != "not_found" {
+		t.Errorf("an agent that is not there: %v", d)
 	}
 }
 
@@ -695,63 +687,40 @@ func errOf(t *testing.T, res map[string]any) map[string]any {
 func TestAnAgentSetsAnyAgentsFieldsButOneThatWidensItsPower(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	set := func(agent string, values string, rid string) map[string]any {
-		return r.callAs("alice", "agent.set", fmt.Sprintf(`{"agent":%q,"values":%s,"request_id":%q}`, agent, values, rid))
-	}
-	if res := set("alice", `{"effort":"high","context_k":"120"}`, "ag1"); res["result"] == nil {
+	if res := r.setFields("alice", "alice", `{"effort":"high","context_k":"120"}`, "ag1"); res["result"] == nil {
 		t.Fatalf("an agent's own keys: %v", res)
 	}
-	if res := set("bob", `{"effort":"low","mode":"plan"}`, "ag2"); res["result"] == nil {
+	if res := r.setFields("alice", "bob", `{"effort":"low","mode":"plan"}`, "ag2"); res["result"] == nil {
 		t.Fatalf("another agent's keys that widen nothing: %v", res)
 	}
 	if !strings.Contains(r.settingsText("bob"), "effort: low") || !strings.Contains(r.settingsText("bob"), "mode: plan") {
 		t.Fatalf("not written:\n%s", r.settingsText("bob"))
 	}
-	if res := r.call("agent.set", `{"agent":"alice","values":{"sandbox":"on","mode":"plan"},"request_id":"ag0"}`); res["result"] == nil {
+	if res := r.setFields("", "alice", `{"sandbox":"on","mode":"plan"}`, "ag0"); res["result"] == nil {
 		t.Fatalf("the founder: %v", res)
 	}
 	alice := r.settingsText("alice")
-	for i, v := range []string{`{"sandbox":"off"}`, `{"mode":"auto","effort":"low"}`, `{"browser":"chrome"}`} {
-		if d := errOf(t, set("alice", v, fmt.Sprintf("ag-f%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
+	for i, v := range []string{`{"sandbox":"off"}`, `{"mode":"auto"}`, `{"browser":"chrome"}`} {
+		if d := errOf(t, r.setFields("alice", "alice", v, fmt.Sprintf("ag-f%d", i))); d["code"] != "refused" || d["gate"] != "founder" {
 			t.Errorf("%s: an agent widened its power: %v", v, d)
 		}
-	}
-	if d := errOf(t, set("alice", `{"idle_close":"5"}`, "ag-f9")); d["code"] != "refused" {
-		t.Errorf("a field the registry does not list: %v", d)
 	}
 	if r.settingsText("alice") != alice {
 		t.Fatalf("a refused change was written:\n%s", r.settingsText("alice"))
 	}
 }
 
-func TestAgentSetNamesWhatWentWrong(t *testing.T) {
+func TestARetriedSettingSetIsAnsweredAndWritesNothing(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	call := func(params string) map[string]any {
-		return errOf(t, r.call("agent.set", params))
-	}
-	if d := call(`{"agent":"ghost","values":{"effort":"high"},"request_id":"n1"}`); d["code"] != "not_found" {
-		t.Errorf("an agent that is not there: %v", d)
-	}
-	if d := call(`{"agent":"alice","values":{"effort":"extreme"},"request_id":"n2"}`); d["code"] != "refused" {
-		t.Errorf("a bad value: %v", d)
-	}
-	if d := call(`{"agent":"alice","values":{"nope":"x"},"request_id":"n3"}`); d["code"] != "refused" {
-		t.Errorf("an unknown key: %v", d)
-	}
-}
-
-func TestARetriedAgentSetIsAnsweredAndWritesNothing(t *testing.T) {
-	t.Parallel()
-	r := newRig(t)
-	call := `{"agent":"alice","values":{"effort":"high"},"request_id":"re1"}`
-	first, _ := r.call("agent.set", call)["result"].(map[string]any)
+	call := `"key":"effort","agent":"alice","value":"high"`
+	first, _ := r.settingSet("", call, "re1")["result"].(map[string]any)
 	if first["accepted"] != true || first["replayed"] != nil {
 		t.Fatalf("first: %v", first)
 	}
 	// the setting changes behind the retry: a rewrite would put "high" back
 	teamtest.Set(t, r.home, "alice", "effort", "low")
-	again, _ := r.call("agent.set", call)["result"].(map[string]any)
+	again, _ := r.settingSet("", call, "re1")["result"].(map[string]any)
 	if again["replayed"] != true || again["accepted"] != true {
 		t.Fatalf("retry: %v", again)
 	}
@@ -1063,7 +1032,7 @@ func TestAPairedDeviceSetsAnotherAgentsModelAndEffort(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.device = "dev-1"
-	res := r.call("agent.set", `{"agent":"alice","values":{"model":"opus","effort":"high"},"request_id":"dev-set"}`)
+	res := r.setFields("", "alice", `{"model":"opus","effort":"high"}`, "dev-set")
 	if got, _ := res["result"].(map[string]any); got["accepted"] != true {
 		t.Fatalf("a paired device set model and effort: %v", res)
 	}
@@ -1559,7 +1528,7 @@ func refusalOf(m map[string]any) string {
 	return msg
 }
 
-// agent.set keeps who made the change, for the restart that applies it: the founder, or the agent on itself.
+// setting.set keeps who made an agent's change, for the restart that applies it: the founder, or the agent on itself.
 func TestAgentSetKeepsWhoMadeTheChange(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -1570,10 +1539,10 @@ func TestAgentSetKeepsWhoMadeTheChange(t *testing.T) {
 		}
 		return v
 	}
-	if res := r.call("agent.set", `{"agent":"alice","values":{"model":"opus"},"request_id":"b1"}`); res["result"] == nil || by() != actor.OwnerKey {
+	if res := r.setFields("", "alice", `{"model":"opus"}`, "b1"); res["result"] == nil || by() != actor.OwnerKey {
 		t.Fatalf("%v %q", res, by())
 	}
-	if res := r.callAs("alice", "agent.set", `{"agent":"alice","values":{"effort":"high"},"request_id":"b2"}`); res["result"] == nil || by() != r.who("alice") {
+	if res := r.setFields("alice", "alice", `{"effort":"high"}`, "b2"); res["result"] == nil || by() != r.who("alice") {
 		t.Fatalf("%v %q", res, by())
 	}
 }

@@ -176,8 +176,6 @@ NOT_SETTINGS = {
     "agent.context.set": "an agent's role text, versioned, which agents propose",
     "workspace.rule.set": "a workspace's rules, which agents propose; setting.set writes through it",
     "workspace.set": "a workspace's name and folders, which are not settings",
-    "settings.set": "until its slice moves its callers to setting.set",
-    "agent.set": "until its slice moves its callers to setting.set",
 }
 
 

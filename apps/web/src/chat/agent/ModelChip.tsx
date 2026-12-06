@@ -1,9 +1,10 @@
 import { VERBS } from '@handline/app-core';
-import { EFFORTS, useAgentDetail, useAgentOptions, useServes, useVerbRun, useWrite } from '@handline/app-data';
+import { EFFORTS, useAgentDetail, useAgentOptions, useServes, useVerbRun } from '@handline/app-data';
 import { ChevronDown } from 'lucide-react';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { confirm } from '#src/ui/modal.tsx';
 import { MenuHeading, MenuRule } from '#src/chat/agent/menuParts.tsx';
+import { useSetOne } from '#src/settings/data/setOne.ts';
 
 type Change = { model?: string; effort?: string };
 
@@ -27,8 +28,8 @@ export function asksFirst(d: { session_open: boolean; session_unprompted?: boole
  * as it will hand off and start anew; "Apply now" restarts it to take a waiting change at once. */
 export function ModelChip({ agent }: { agent: string }) {
   const detail = useAgentDetail(agent).data;
-  const set = useWrite('agent.set', agent);
-  const { served } = useServes('agent.set');
+  const one = useSetOne(agent);
+  const { served } = useServes('setting.set');
   const restart = useServes(VERBS.restart.method).served;
   const run = useVerbRun(agent);
   const options = useAgentOptions().data;
@@ -40,7 +41,9 @@ export function ModelChip({ agent }: { agent: string }) {
     (!!detail.settings?.effort && detail.settings.effort !== detail.effort);
   const models = [...new Set([...(options?.models ?? []), ...(model ? [model] : [])])];
   const versions: Record<string, string> = options?.model_versions ?? {};
-  const change = (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => set.mutate({ agent, values });
+  const change = (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => {
+    for (const [key, value] of Object.entries(values)) one.set(key, value, { agent });
+  };
   const pick = async (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => {
     if (!asksFirst(detail)) return change(values);
     const w = restartWords(values);

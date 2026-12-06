@@ -47,7 +47,7 @@ func settled(t *testing.T) (*Tick, *world, *ApplySettings) {
 	return tk, w, &ApplySettings{Ports: settingsPorts{parts: []Part{{"model", "opus"}, {"effort", float64(3)}}, account: "acct"}}
 }
 
-// byPerson keeps that a person made agent a's newest settings change, as agent.set and an approved proposal do.
+// byPerson keeps that a person made agent a's newest settings change, as setting.set and an approved proposal do.
 func byPerson(t *testing.T, tk *Tick) {
 	t.Helper()
 	if err := db.SetMeta(tk.Q, db.SettingsByMeta("a"), actor.OwnerKey); err != nil {

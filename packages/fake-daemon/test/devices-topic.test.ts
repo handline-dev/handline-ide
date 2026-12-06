@@ -35,7 +35,7 @@ test("device.update has a Mac on another build take the master's: its lack goes,
     return r.nodes.find((n) => n.device === 'd-laptop')!;
   };
   assert.match((await laptop()).lacks![0].why, /^MacBook runs Handline .*: it is starting again on the master's build$/);
-  await client.call('settings.set', { changes: { node_build_auto: false }, request_id: 'du-1' });
+  await client.call('setting.set', { key: 'node_build_auto', value: false, request_id: 'du-1' });
   assert.match((await laptop()).lacks![0].why, /update to take work/);
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
   await client.call('device.update', { device: 'd-laptop', request_id: 'du-2' });
@@ -55,16 +55,16 @@ test("the cluster's newest is a lent Mac app's release newer than the master's, 
   client.close();
 });
 
-test('a setting node.status shows and an agent.set send nodes.changed', async () => {
+test('a setting node.status shows and an agent field send nodes.changed', async () => {
   const { client } = setup();
   await client.start();
   const seen: Event[] = [];
   client.onEvent((e) => seen.push(e));
   await client.subscribe(['nodes']);
   const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
-  await client.call('settings.set', { changes: { node_build_auto: false }, request_id: 'np-1' });
+  await client.call('setting.set', { key: 'node_build_auto', value: false, request_id: 'np-1' });
   await until(() => changes() === 1, 'nodes.changed after the setting');
-  await client.call('agent.set', { agent: AUD, values: { model: 'opus' }, request_id: 'np-2' });
-  await until(() => changes() === 2, 'nodes.changed after agent.set');
+  await client.call('setting.set', { key: 'model', agent: AUD, value: 'opus', request_id: 'np-2' });
+  await until(() => changes() === 2, 'nodes.changed after an agent field is set');
   client.close();
 });

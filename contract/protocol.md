@@ -87,9 +87,9 @@ Every read has x-app-cache and every write x-app-write; false: the app does not 
 
 One file per group, generated from `spec/<group>.json`; field types are in `protocol.ts`.
 
-- [core](gen/core.md): 37 methods
+- [core](gen/core.md): 36 methods
 - [accounts](gen/accounts.md): 15 methods
-- [agents](gen/agents.md): 47 methods
+- [agents](gen/agents.md): 46 methods
 - [chat](gen/chat.md): 22 methods
 - [devices](gen/devices.md): 22 methods
 - [office](gen/office.md): 6 methods
@@ -102,7 +102,7 @@ One file per group, generated from `spec/<group>.json`; field types are in `prot
 
 ## Who the caller is
 
-x-callers on a method, when present, lists the only roles that may call it, whatever the chain says. The agent-identity methods (hook.record, agent.set, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self), and a member device cannot call them (agent.set is also the founder's, who may name any agent).
+x-callers on a method, when present, lists the only roles that may call it, whatever the chain says. The agent-identity methods (hook.record, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self),, and a member device cannot call them.
 
 - **Sender:** say and task.new carry no sender parameter: the daemon sets it. An agent's calls carry its key; the founder's and a device's carry their person's key.
 - **Ownership:** Methods that act on a task by id (edit, merge, discard, reopen, queue, draft) are anyone's: the task's opener and assignee are told, and its history keeps who did it. withdraw, release, comment.edit and comment.delete keep their checks on who may; a refusal is `refused` with the reason. task.edit blocked_by and parent can make anyone's open task wait; once workspaces have real boundaries they are to be limited to the owner of the waiting task.
@@ -136,7 +136,6 @@ Every `hl` command an agent runs today and the method that serves it.
 | `hl read` | `request.read` |
 | `hl say` | `say` |
 | `hl hook` | `hook.record` |
-| `hl agent set` | `agent.set` |
 | `hl settings` | `settings.list` |
 | `hl settings set` | `setting.set` |
 | `hl settings reset` | `setting.set` |

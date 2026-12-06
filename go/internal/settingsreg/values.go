@@ -308,7 +308,7 @@ func (a *at) form(agent string) (team.Settings, error) {
 	return f, err
 }
 
-// FieldValue is an agent field's text (team.Settings, agent.set's values) as d's kind.
+// FieldValue is an agent field's text (team.Settings) as d's kind.
 func FieldValue(d Def, text string) any {
 	switch d.Kind {
 	case Bool:
@@ -320,7 +320,7 @@ func FieldValue(d Def, text string) any {
 	return text
 }
 
-// FieldText is v, of d's kind, as the agent field's text (agent.set's values).
+// FieldText is v, of d's kind, as the agent field's text.
 func FieldText(d Def, v any) string {
 	switch x := v.(type) {
 	case bool:

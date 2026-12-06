@@ -51,7 +51,7 @@ func TestAClusterIsNamedAtItsFirstStartAndOnlyTheOwnerRenamesIt(t *testing.T) {
 	}
 
 	set := func(as rpc.Caller, v any) error {
-		_, err := call(as, "settings.set", map[string]any{"changes": map[string]any{"cluster_name": v}, "request_id": "cn-" + as.Key})
+		_, err := call(as, "setting.set", map[string]any{"key": "cluster_name", "value": v, "request_id": "cn-" + as.Key})
 		return err
 	}
 	if err := set(member, "Kim's"); err == nil {

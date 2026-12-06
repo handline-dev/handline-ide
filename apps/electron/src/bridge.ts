@@ -251,17 +251,19 @@ export class Cli {
 export interface SettingsDeps {
   /** settings.get on the shell's own (founder) daemon connection. */
   get(agent: string | undefined): Promise<Methods['settings.get']['result']>;
-  /** settings.set on the same connection. */
-  set(changes: Record<string, unknown>, agent: string | undefined): Promise<Methods['settings.set']['result']>;
+  /** setting.set on the same connection. */
+  set(params: SettingParams): Promise<Methods['setting.set']['result']>;
 }
+
+/** One of the page's settings: a value sets it, reset puts back its default. */
+export type SettingParams = { key: string; value?: unknown; reset?: true; agent?: string };
 
 export type SettingsFail = Fail<'bad_request' | 'refused' | 'unavailable'>;
 const SETTING_KEYS: readonly string[] = PAGE_SETTINGS;
-const MAX_CHANGES = 64;
 const MAX_VALUE = 4096;
 const refuse = (message: string): SettingsFail => ({ ok: false, code: 'bad_request', message });
 
-/** settings.get and settings.set for the page, which connects as a paired device: only these two, with the founder's connection the shell holds. */
+/** settings.get and setting.set for the page, which connects as a paired device: only these two, with the founder's connection the shell holds. */
 export class Settings {
   private origin: string;
   private d: SettingsDeps;
@@ -277,26 +279,20 @@ export class Settings {
     return this.run(() => this.d.get(a.agent as string | undefined));
   }
 
-  async set(e: Sender, arg: unknown): Promise<{ ok: true; result: Methods['settings.set']['result'] } | SettingsFail> {
+  async set(e: Sender, arg: unknown): Promise<{ ok: true; result: Methods['setting.set']['result'] } | SettingsFail> {
     if (!fromWindow(e, this.origin)) return refuse('not from the app window');
-    if (!isPlain(arg) || Object.keys(arg).some((k) => k !== 'changes' && k !== 'agent') || !optionalName(arg.agent))
-      return refuse('settingsSet takes { changes, agent? }');
-    const changes = arg.changes;
-    const entries = isPlain(changes) ? Object.entries(changes) : null;
-    const okChanges =
-      entries !== null &&
-      entries.length > 0 &&
-      entries.length <= MAX_CHANGES &&
-      entries.every(
-        ([k, v]) =>
-          SETTING_KEYS.includes(k) &&
-          (v === null ||
-            typeof v === 'boolean' ||
-            (typeof v === 'number' && Number.isFinite(v)) ||
-            (typeof v === 'string' && v.length <= MAX_VALUE)),
-      );
-    if (!okChanges) return refuse('changes are settings the page edits, with a number, true or false, text or null');
-    return this.run(() => this.d.set(changes as Record<string, unknown>, arg.agent as string | undefined));
+    if (!isPlain(arg) || Object.keys(arg).some((k) => !['key', 'value', 'reset', 'agent'].includes(k)) || !optionalName(arg.agent))
+      return refuse('settingsSet takes { key, value or reset, agent? }');
+    const { key, value, reset, agent } = arg;
+    const okValue =
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value)) ||
+      (typeof value === 'string' && value.length <= MAX_VALUE);
+    if (typeof key !== 'string' || !SETTING_KEYS.includes(key) || (reset === true ? value !== undefined : reset !== undefined || !okValue))
+      return refuse('a setting the page edits, with a number, true or false or text, or reset');
+    const params: SettingParams = reset === true ? { key, reset } : { key, value };
+    if (agent !== undefined) params.agent = agent as string;
+    return this.run(() => this.d.set(params));
   }
 
   private async run<R>(f: () => Promise<R>): Promise<{ ok: true; result: R } | SettingsFail> {

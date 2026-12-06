@@ -5,18 +5,18 @@ import { setup } from '#src/helpers.ts';
 
 const AUD = 'handline.auditor';
 
-test('agent.get reads session_mode as following its workspace, agent.set takes chat and terminal, and refuses any other mode', async () => {
+test('agent.get reads session_mode as following its workspace, setting.set takes chat and terminal, and refuses any other mode', async () => {
   const { client } = setup();
   await client.start();
   const mode = async () => (await client.call('agent.get', { agent: AUD })).settings?.session_mode;
   assert.equal(await mode(), '');
   assert.equal((await client.call('agent.get', { agent: AUD })).settings?.session_mode_in_force, 'chat');
-  await client.call('agent.set', { agent: AUD, values: { session_mode: 'chat' }, request_id: 'm1' });
+  await client.call('setting.set', { key: 'session_mode', agent: AUD, value: 'chat', request_id: 'm1' });
   assert.equal(await mode(), 'chat');
-  await client.call('agent.set', { agent: AUD, values: { session_mode: 'terminal' }, request_id: 'm2' });
+  await client.call('setting.set', { key: 'session_mode', agent: AUD, value: 'terminal', request_id: 'm2' });
   assert.equal(await mode(), 'terminal');
   await assert.rejects(
-    client.call('agent.set', { agent: AUD, values: { session_mode: 'headless' as 'chat' }, request_id: 'm3' }),
+    client.call('setting.set', { key: 'session_mode', agent: AUD, value: 'headless', request_id: 'm3' }),
     (e: RpcError) => e.code === 'bad_request',
   );
   client.close();
@@ -31,7 +31,7 @@ test('setting.set takes a workspace\'s session_mode and lists it, refuses any ot
   await client.call('setting.set', { key: 'session_mode', workspace: 'handline', value: 'terminal', request_id: 'w1' });
   assert.equal((await ws())?.session_mode, 'terminal');
   assert.equal(await inForce(), 'terminal');
-  await client.call('agent.set', { agent: AUD, values: { session_mode: 'chat' }, request_id: 'w2' });
+  await client.call('setting.set', { key: 'session_mode', agent: AUD, value: 'chat', request_id: 'w2' });
   assert.equal(await inForce(), 'chat');
   await assert.rejects(
     client.call('setting.set', { key: 'session_mode', workspace: 'handline', value: 'headless', request_id: 'w3' }),

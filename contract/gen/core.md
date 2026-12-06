@@ -29,7 +29,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `subagent.start` | agent (only agent) | yes | `agent`, `session_id?`, `description?`, `subagent_type?`, `run_in_background?`, `request_id` | `{deny}` | `refused`, `bad_request` | not_self | not from the app |
 | `connection.addresses` | owner |  | none | `ConnectionAddresses` |  |  | `addresses`, snapshot |
 | `settings.get` | owner |  | `agent?` | `Settings` | `bad_request`, `not_found` |  | `settings`, snapshot |
-| `settings.set` | owner | yes | `changes`, `agent?`, `request_id` | `Accepted` | `refused`, `bad_request` |  | authored: save settings |
 | `settings.list` | agent (only agent, owner) |  | `agent?`, `workspace?`, `device?`, `account?` | `SettingsList` | `bad_request`, `not_found` |  | `settings_list`, snapshot |
 | `setting.set` | agent (only agent, member, owner) | yes | `key`, `agent?`, `workspace?`, `device?`, `account?`, `value?`, `reset?`, `comment?`, `request_id` | `Accepted` | `refused`, `bad_request`, `not_found` | founder, app, role, person | authored: save setting |
 | `secrets.list` | agent (only agent, owner) |  | `agent?`, `workspace?` | `{secrets}` | `bad_request`, `not_found` |  | `secrets_list`, snapshot |
@@ -139,17 +138,13 @@ Every host this machine can be reached on, and whether a door serves it. Read on
 
 Timings, terminal host, trust folders, hooks installed.
 
-### `settings.set`
-
-Change settings: any keys of SettingsValues, globally or as one agent's override.
-
 ### `settings.list`
 
 Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. The environment variables in force there follow, group Environment, key env.<NAME>, by name: each session of an agent is given them at launch, the narrowest of the cluster, its workspace and the agent winning, unless Handline sets that variable itself. Name at most one of agent, workspace and device; two is bad_request.
 
 ### `setting.set`
 
-Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with hl propose settings (an agent's field) or hl propose rules (a rule). The founder changes any. Each value is checked as the write that keeps it checks it (settings.set, agent.set, workspace.rule.set); a refusal there is passed on. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on and cpu_limit_pct are kept on its node row, set only for the person whose machine it is (an agent's for the owner), refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. A member calls it only for on and cpu_limit_pct, refused with gate role otherwise. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s.
+Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with hl propose settings (an agent's field) or hl propose rules (a rule). The founder changes any. Each value is checked as the write that keeps it checks it (config.yaml's, an agent's file, workspace.rule.set); a refusal there is passed on. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on and cpu_limit_pct are kept on its node row, set only for the person whose machine it is (an agent's for the owner), refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. A member calls it only for on and cpu_limit_pct, refused with gate role otherwise. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s.
 
 ### `secrets.list`
 

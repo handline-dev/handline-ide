@@ -259,12 +259,15 @@ func TestNodeStatusNamesEachMachinesDeviceAndItsCPULimit(t *testing.T) {
 	if got["node_battery_switch"] != false || got["node_reclaim_s"] != float64(1800) {
 		t.Fatalf("settings.get: battery %v, reclaim %v", got["node_battery_switch"], got["node_reclaim_s"])
 	}
-	if r := c.ask(`{"jsonrpc":"2.0","id":9,"method":"settings.set","params":{"changes":{"node_battery_switch":true,"node_reclaim_s":600},"request_id":"s-1"}}`); r["result"] == nil {
-		t.Fatalf("settings.set: %v", r)
+	if r := c.ask(`{"jsonrpc":"2.0","id":9,"method":"setting.set","params":{"key":"node_battery_switch","value":true,"request_id":"s-1"}}`); r["result"] == nil {
+		t.Fatalf("%v", r)
+	}
+	if r := c.ask(`{"jsonrpc":"2.0","id":10,"method":"setting.set","params":{"key":"node_reclaim_s","value":600,"request_id":"s-2"}}`); r["result"] == nil {
+		t.Fatalf("setting.set: %v", r)
 	}
 	got = c.ask(`{"jsonrpc":"2.0","id":8,"method":"settings.get","params":{}}`)["result"].(map[string]any)["values"].(map[string]any)
 	if got["node_battery_switch"] != true || got["node_reclaim_s"] != float64(600) {
-		t.Fatalf("after settings.set: battery %v, reclaim %v", got["node_battery_switch"], got["node_reclaim_s"])
+		t.Fatalf("after setting.set: battery %v, reclaim %v", got["node_battery_switch"], got["node_reclaim_s"])
 	}
 }
 

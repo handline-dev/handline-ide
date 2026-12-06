@@ -77,7 +77,7 @@
  },
  "x-note-topics": "The `accounts` topic's account.changed: the daemon looks at the accounts every 5 s while the topic has a subscriber, and for each whose row moved (usage, plan, windows, assignable and why, roster or anything else; not age_s, factors or the pace's line and rate) sends the Account as accounts.list {usage: true, roster: true} shows it, without email. A login's move, an added account and a setting send the Account without the usage and roster fields; a client keeps the ones it has. The `proposals` topic: proposal.raised: a proposal was raised (state open); one event per proposal, once. proposal.settled: a proposal left open or applying, or its apply was refused: it was decided, withdrawn, turned applying, or it is open again with a new `error`; sent for every outcome but a second refusal with the same sentence, which the caller hears in its refusal; the Proposal carries the new state, `settled` and `error`. The event's `agent` is the proposal's agent (null for a bundle), `title` its title, `target` {screen: proposals, id: the proposal's id as text}, and `data` {proposal: the whole Proposal}, so a client updates its list and its count without a refetch; a client that missed events refetches proposal.list. What proposal.list serves, and in which order: see its description. An edit of a draft in place (the file is writable by its author) sends no event: a card learns of it from the refusal proposal_changed. The `notifications` topic's task_done: `agent` is the agent that closed the task, `data.task` its id, `data.task_title` its title and `data.result` the first non-blank line of its done evidence, trimmed, cut at 140 characters, `data.reporter` who the task answers to (its reporter, else its opener) and `data.from_founder` whether the founder gave it (the founder opened it or answers for it); each of the last four is absent when the daemon has none. A bell row draws the agent, task_title, result and `at` from the event alone, never fetching the task; `title` stays a plain line for a client that reads none of them. The `notifications` topic's stall: `title` is `<agent>: <needs_you title>` when the agent's view has needs_you, else `<agent> stalled`; `data.title` and `data.text` are that needs_you's title and text, each absent when there is none. A `notifications` event about an agent carries `data.agent_name`, the agent's name as anyone reads it (absent when it has no name but its key), and each `<@key>` in its title and text is written out as @ and that key's name, so a client with no directory reads words; `<agent>` in a title is that name. A name is as anyone reads it (an agent whose name another workspace also uses as `workspace/name`, the owner as human) and as of when the event was sent. A `proposals` event's `title` is written out the same way; its `data.proposal` keeps the refs.",
  "x-identity": {
-  "rule": "x-callers on a method, when present, lists the only roles that may call it, whatever the chain says. The agent-identity methods (hook.record, agent.set, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self), and a member device cannot call them (agent.set is also the founder's, who may name any agent).",
+  "rule": "x-callers on a method, when present, lists the only roles that may call it, whatever the chain says. The agent-identity methods (hook.record, task.progress) act as the caller's OWN session, found by peer pid or session token as say already finds its sender: an `agent` argument that is not the caller's own name is refused (gate not_self),, and a member device cannot call them.",
   "sender": "say and task.new carry no sender parameter: the daemon sets it. An agent's calls carry its key; the founder's and a device's carry their person's key.",
   "ownership": "Methods that act on a task by id (edit, merge, discard, reopen, queue, draft) are anyone's: the task's opener and assignee are told, and its history keeps who did it. withdraw, release, comment.edit and comment.delete keep their checks on who may; a refusal is `refused` with the reason. task.edit blocked_by and parent can make anyone's open task wait; once workspaces have real boundaries they are to be limited to the owner of the waiting task."
  },
@@ -105,7 +105,6 @@
   "hl read": "request.read",
   "hl say": "say",
   "hl hook": "hook.record",
-  "hl agent set": "agent.set",
   "hl settings": "settings.list",
   "hl settings set": "setting.set",
   "hl settings reset": "setting.set",
@@ -2759,7 +2758,7 @@
       "description": "The folder a new workspace's folder, or a clone, is made in when none is given; ~/Handline unless set. Workspaces made before keep their folders."
      }
     },
-    "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are agent.set and schedule.*; a key marked Per agent also takes `agent` in settings.set."
+    "description": "Every global setting by its config.yaml name, with its default; every one is the founder's to set. Per-account keys (label, usage recovery, cycle) are setting.set at the account; per-agent keys are setting.set at the agent and schedule.*; a key marked Per agent is also set at an agent."
    },
    "SettingsChanges": {
     "type": "object",
@@ -3473,7 +3472,7 @@
       "description": "An absolute folder path; anything else is bad_request naming projects_folder. null removes the key (back to ~/Handline)."
      }
     },
-    "description": "settings.set's changes: any of SettingsValues' keys; null removes one."
+    "description": "The config.yaml settings setting.set writes, by key: any of SettingsValues' keys; null removes one."
    },
    "MethodInfo": {
     "type": "object",
@@ -6666,56 +6665,6 @@
    ]
   },
   {
-   "name": "settings.set",
-   "summary": "Change settings: any keys of SettingsValues, globally or as one agent's override.",
-   "paramStructure": "by-name",
-   "params": [
-    {
-     "name": "changes",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/SettingsChanges"
-     }
-    },
-    {
-     "name": "agent",
-     "required": false,
-     "schema": {
-      "$ref": "#/components/schemas/Who",
-      "description": "Write the per-agent override of: park_timeout_s, ignore_cache_expiry, bg_notice_s, bg_grace_s, bg_check_s, notice_digest_s, handoff_prompt, account_split, block_screen_capture, move_background_wait_s, compact_at_task_end, compact_now_stops_turn, no_silence_reminder, restart_reclaimed, fresh_after_task, lean_prompt, screen_fix_lines, cost_ask_times. Any other key with `agent` is bad_request."
-     }
-    },
-    {
-     "name": "request_id",
-     "required": true,
-     "schema": {
-      "$ref": "#/components/schemas/RequestId"
-     }
-    }
-   ],
-   "result": {
-    "name": "result",
-    "schema": {
-     "$ref": "#/components/schemas/Accepted"
-    }
-   },
-   "x-role": "owner",
-   "x-write": true,
-   "x-app-write": {
-    "kind": "authored",
-    "label": "save settings"
-   },
-   "x-since": 1,
-   "errors": [
-    {
-     "$ref": "#/components/errors/refused"
-    },
-    {
-     "$ref": "#/components/errors/bad_request"
-    }
-   ]
-  },
-  {
    "name": "settings.list",
    "summary": "Every setting at one scope (the cluster with no scope named, or one agent, workspace or device): the registry the screens, hl and search read. The environment variables in force there follow, group Environment, key env.<NAME>, by name: each session of an agent is given them at launch, the narrowest of the cluster, its workspace and the agent winning, unless Handline sets that variable itself. Name at most one of agent, workspace and device; two is bad_request.",
    "paramStructure": "by-name",
@@ -6781,7 +6730,7 @@
   },
   {
    "name": "setting.set",
-   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with hl propose settings (an agent's field) or hl propose rules (a rule). The founder changes any. Each value is checked as the write that keeps it checks it (settings.set, agent.set, workspace.rule.set); a refusal there is passed on. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on and cpu_limit_pct are kept on its node row, set only for the person whose machine it is (an agent's for the owner), refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. A member calls it only for on and cpu_limit_pct, refused with gate role otherwise. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s.",
+   "summary": "Change one setting at one scope, or reset it to its default there, as settings.list lists it; the change is recorded with who made it. An agent changes any value of any scope, except a change in the setting's `widens` direction, which takes the founder's OK: refused with gate founder unless `comment` is the founder's comment on a task the agent holds (their order is their OK); otherwise the agent asks with hl propose settings (an agent's field) or hl propose rules (a rule). The founder changes any. Each value is checked as the write that keeps it checks it (config.yaml's, an agent's file, workspace.rule.set); a refusal there is passed on. A workspace's icon, tint and session_mode are kept on its row (workspaces.list shows them). A machine's on and cpu_limit_pct are kept on its node row, set only for the person whose machine it is (an agent's for the owner), refused with gate person otherwise; on false starts nothing new there while what runs finishes, and a device.changed event is sent. A member calls it only for on and cpu_limit_pct, refused with gate role otherwise. A device's update_channel is its Mac app's own: the call asks the app (app.set_channel on this machine, a lent Mac's heartbeat answer) and answers once it uses the channel; reset is its build's own channel; refused, gate `app`, when no Mac app that reads updates is open there (a reset too), it closes or answers another channel, a later pick replaces this one, or a lent Mac's does not take it in 45 s.",
    "paramStructure": "by-name",
    "params": [
     {

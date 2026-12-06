@@ -193,6 +193,12 @@ function secretCall(host: object, method: string, p: Record<string, unknown>): {
 }
 
 /** The answer to a registry read or write; null for any other method. */
+/** Whether the registry's rows list key. */
+export const regKnows = (key: string) => seed().some((r) => r.key === key);
+
+/** What key goes back to on a reset, where the registry's rows list it. */
+export const regDefault = (key: string): unknown => seed().find((r) => r.key === key)?.default;
+
 export function settingsRegCall(
   host: { sessions: Map<string, Session> },
   method: string,

@@ -23,7 +23,7 @@ import (
 	"github.com/handline/handline/go/taskboard/handoff"
 )
 
-// settings.set: the founder's timings and switches, config.yaml's own names, written in one step so nothing is written if any key is refused.
+// SettingsSet's keys: the founder's timings and switches, config.yaml's own names, written in one step so nothing is written if any key is refused.
 // A key set to null is removed (back to the default).
 
 const (
@@ -55,7 +55,7 @@ func settingOf(key string) (settingsreg.Def, bool) {
 	return settingsreg.Def{}, false
 }
 
-// perAgent is whether key has a per-agent value settings.set writes to the agent's row.
+// perAgent is whether key has a per-agent value SettingsSet writes to the agent's row.
 func perAgent(key string) bool { return slices.Contains(settingsreg.AgentConfigKeys(), key) }
 
 // joinLines is a handoff prompt as one line: the line breaks typed in the box become one space, and the ends are trimmed.
@@ -290,5 +290,5 @@ func (e *Env) settingsSet(c *rpc.Conn, p map[string]any) (any, error) {
 	})
 }
 
-// SettingsSet is settings.set, for setting.set to write a config.yaml value or an agent's override through.
+// SettingsSet writes config.yaml values, or an agent's overrides (params changes, agent), for setting.set.
 func (e *Env) SettingsSet(c *rpc.Conn, p map[string]any) (any, error) { return e.settingsSet(c, p) }

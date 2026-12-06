@@ -53,7 +53,7 @@ export interface Session {
   terminalHold?: 'asked' | 'on'; // agent.open_terminal's: asked mid-turn, or this session runs in a terminal until it ends
   queue: (() => void)[]; // the scripted turn, one step per tick
   counter: number;
-  settings: Record<string, string>; // agent.set's values
+  settings: Record<string, string>; // its own fields, as text
   strip?: Partial<Methods['agent.strip']['result']>; // what a test sets over the numbers agent.strip answers
   handle?: string; // a shell shell.open started: its terminal handle, with no agent session behind it
   received: { kind: 'text' | 'key'; value: string; actor: string }[]; // what reached the terminal

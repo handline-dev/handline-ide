@@ -333,7 +333,7 @@ func AgentConfigKeys() []string {
 	return out
 }
 
-// ConfigKeys are the settings config.yaml keeps globally, by their config.yaml key, the cluster's name with them (settings.set writes
+// ConfigKeys are the settings config.yaml keeps globally, by their config.yaml key, the cluster's name with them (SettingsSet writes
 // it to the board).
 func ConfigKeys() []Def {
 	var out []Def

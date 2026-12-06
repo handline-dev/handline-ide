@@ -14,7 +14,7 @@ import (
 // A running session is never restarted for changed prompt parts (the role, the standing context, team instructions): claude --resume keeps the system
 // prompt its conversation began with, so a resume would cost the turn and the cache and apply nothing. They are owed until its next
 // fresh start (a cold-cache wake, a handoff when context fills). Changed team rules are told once, in a message.
-// A launch flag a person changed (agent.set, an approved proposal, a kept grant; who is kept in db.SettingsByMeta) is applied at an idle
+// A launch flag a person changed (setting.set, an approved proposal, a kept grant; who is kept in db.SettingsByMeta) is applied at an idle
 // moment as a handoff note and a fresh start; one nobody changed is owed like the prompt parts. SettingsApplied is the meta key
 // prefix that keeps what a restart was for.
 const SettingsApplied = "settings_applied:"

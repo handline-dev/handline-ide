@@ -90,6 +90,11 @@ class Daemon:
     def write(self, method: str, params: dict) -> dict:
         return self.call(method, {**params, "request_id": f"live-e2e-{uuid.uuid4()}"})
 
+    def set_agent(self, agent: str, **values: str) -> None:
+        """An agent's own settings, one setting.set each."""
+        for key, value in values.items():
+            self.write("setting.set", {"key": key, "agent": agent, "value": value})
+
 
 class Stream:
     """A subscribed connection: a reader thread keeps every event with its arrival time and wakes whoever waits."""
@@ -418,7 +423,7 @@ def chat_turns(r: Run, home: Path, root: Path, binary: str, account: dict, tmux:
     a queued one waits for the turn's end, its hl say reaches the founder, an interrupt stops a turn, and a daemon restart mid-turn
     loses nothing. Returns the run and the daemon group after the restart."""
     d, a = r.d, r.agent
-    d.write("agent.set", {"agent": a, "values": {"session_mode": "chat", "mode": "auto"}})
+    d.set_agent(a, session_mode="chat", mode="auto")
     t = time.time()
     try:
         d.write("session.start", {"agent": a})
@@ -544,7 +549,7 @@ def chat_life(r: Run, home: Path, root: Path, move_to: str) -> None:
     """Chat mode lifecycle: an idle close and the wake that resumes it, background work that ends and wakes the agent by itself, a folder
     added between turns, a handoff to a fresh session, and (with move_to) an account move in the middle of the conversation."""
     d, a = r.d, r.agent
-    d.write("agent.set", {"agent": a, "values": {"session_mode": "chat", "mode": "auto"}})
+    d.set_agent(a, session_mode="chat", mode="auto")
     t = time.time()
     try:
         d.write("session.start", {"agent": a})
@@ -636,7 +641,7 @@ def chat_mode(r: Run, home: Path) -> None:
     """Chat or Terminal: Open terminal on an idle Chat agent resumes its conversation in its terminal, a turn there, a handoff back to
     Chat, a setting change between turns each way, and Open terminal during a turn moving it once the turn ends."""
     d, a = r.d, r.agent
-    d.write("agent.set", {"agent": a, "values": {"session_mode": "chat", "mode": "auto"}})
+    d.set_agent(a, session_mode="chat", mode="auto")
     t = time.time()
     try:
         d.write("session.start", {"agent": a})
@@ -673,7 +678,7 @@ def chat_mode(r: Run, home: Path) -> None:
 
     for mode, chat in (("terminal", False), ("chat", True)):
         before, t = session_ids(home, a), time.time()
-        d.write("agent.set", {"agent": a, "values": {"session_mode": mode}})
+        d.set_agent(a, session_mode=mode)
         moved(f"setting {mode} between turns: moved, same conversation", before, chat, t)
         pong(r, a, f"Reply with the single word {mode.upper()}.", mode.upper(), f"a turn after the move to {mode}")
         r.s.wait(time.time() - 1, agent_changed(a, "idle"), time.time() + MODEL_S)
@@ -733,7 +738,7 @@ def chat_asks(r: Run, root: Path) -> None:
     """Chat mode asks: a Bash ask allowed and one denied with a reason the model quotes, the same command allowed always and then run
     with no ask, and AskUserQuestion answered with an option and with typed text, each ask one prompt."""
     d, a, work = r.d, r.agent, root / "work"
-    d.write("agent.set", {"agent": a, "values": {"session_mode": "chat", "mode": "default"}})
+    d.set_agent(a, session_mode="chat", mode="default")
     t = time.time()
     try:
         d.write("session.start", {"agent": a})

@@ -117,11 +117,11 @@ test('with network_addresses set its hosts and the pick listen, whatever is in d
     ((await client.call('connection.addresses', {})).addresses as { host: string; listening: boolean }[])
       .filter((a) => a.listening)
       .map((a) => a.host);
-  await client.call('settings.set', { changes: { network_addresses: ['mac.local'] }, request_id: 's1' });
+  await client.call('setting.set', { key: 'network_addresses', value: ['mac.local'], request_id: 's1' });
   assert.deepEqual(await listening(), ['mac.tail1.ts.net', 'mac.local']);
   await assert.rejects(client.call('device.pair', { host: '192.168.1.20', request_id: 's2' }), (e: RpcError) => e.data?.gate === 'network');
   await client.call('device.pair', { host: 'mac.local', request_id: 's3' });
-  await client.call('settings.set', { changes: { network_addresses: [] }, request_id: 's4' });
+  await client.call('setting.set', { key: 'network_addresses', value: [], request_id: 's4' });
   assert.deepEqual(await listening(), []);
 });
 
