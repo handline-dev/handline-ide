@@ -70,7 +70,7 @@ func TestTheBlockerAlarmSettingsReachTheTimebox(t *testing.T) {
 	}
 }
 
-// The time box's TellAbout is the supervisor's: an agent gets a notice linked to the task, the founder a warning.
+// The time box's TellAbout is the supervisor's: an agent gets a notice linked to the task, and the founder nothing.
 func TestTheTimeboxTellsThroughTheSupervisor(t *testing.T) {
 	p, home := rig(t)
 	alice, bob := teamtest.Key(t, home, "alice"), teamtest.Key(t, home, "bob")
@@ -92,7 +92,7 @@ func TestTheTimeboxTellsThroughTheSupervisor(t *testing.T) {
 	if err := ports.TellAbout(p.db, actor.OwnerKey, bob, 0, "stale", "stale_background", 100); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := dbpkg.Meta(p.db, dbpkg.FounderNoticePrefix+bob+":stale_background"); !ok {
-		t.Fatal("the founder gets a warning")
+	if all, _ := dbpkg.FounderNotices(p.db); len(all) != 0 || ports.NoticeTarget(p.db, actor.OwnerKey, bob) != "" {
+		t.Fatalf("the founder gets a warning: %v", all)
 	}
 }

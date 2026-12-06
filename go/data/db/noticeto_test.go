@@ -147,23 +147,3 @@ func TestAnAgentNoticeIsOverWhenTheAgentActsNotWhenTheBoardWritesAboutIt(t *test
 		t.Fatal("a notice that is over is dropped, so it cannot come back")
 	}
 }
-
-func TestAStaleBackgroundNoticeIsOverOnceTheWorkIsNoLongerStale(t *testing.T) {
-	q := open(t)
-	n := FounderNotice{Agent: "bob", Reason: "stale_background", At: 100}
-	if err := SetCursor(q, StaleBgToldKey("bob"), 100); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.Exec("INSERT INTO requests(ts, requester, target, body, state, kind) VALUES(200, 'bob', 'amy', 'x', 'queued', 'say')"); err != nil {
-		t.Fatal(err)
-	}
-	if over, err := FounderNoticeOver(q, n); err != nil || over {
-		t.Fatalf("a message of its own does not end stale work: %v %v", over, err)
-	}
-	if err := ClearCursor(q, StaleBgToldKey("bob")); err != nil {
-		t.Fatal(err)
-	}
-	if over, err := FounderNoticeOver(q, n); err != nil || !over {
-		t.Fatalf("output shown or the session ended: %v %v", over, err)
-	}
-}

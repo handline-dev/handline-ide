@@ -367,9 +367,8 @@ func TestALostBashLineWarnsToLookBeforeRunningItAgain(t *testing.T) {
 	}
 }
 
-// A notice no agent could be given lasts until it is over: a task's (a note) once the task moves or ends, an agent's (the founder's turn)
-// once its stall is cleared.
-func TestAFounderNoticeStaysUntilItsTaskMovesOrItsAgentIsMended(t *testing.T) {
+// A task's notice to the founder (a note) lasts until the task moves or ends.
+func TestAFounderNoticeStaysUntilItsTaskMoves(t *testing.T) {
 	t.Parallel()
 	for name, over := range map[string]string{
 		"commented": "INSERT INTO task_comments(task_id, author, body, created_at) VALUES(7, 'bob', 'on it', 300)",
@@ -391,29 +390,6 @@ func TestAFounderNoticeStaysUntilItsTaskMovesOrItsAgentIsMended(t *testing.T) {
 		if r := answerRow(t, e, "machine", "notice:T7"); r != nil {
 			t.Errorf("%s: it stayed: %v", name, r)
 		}
-	}
-	e := testEnv(t)
-	run(t, e, "INSERT INTO agent_state(agent, state, updated) VALUES('bob', 'STALLED', 1)")
-	if err := db.NoteFounderNotice(e.DB, db.FounderNotice{Agent: "bob", Reason: "start_stall", Text: "bob is STALLED", At: 200}); err != nil {
-		t.Fatal(err)
-	}
-	if r := answerRow(t, e, "machine", "notice:bob:start_stall"); r == nil || r["kind"] != "warning" || len(pending(t, e)["answer"].([]map[string]any)) != 1 {
-		t.Fatalf("a stalled agent with no task is the founder's turn: %v", r)
-	}
-	run(t, e, "UPDATE agent_state SET state = 'IDLE' WHERE agent = 'bob'")
-	if r := answerRow(t, e, "machine", "notice:bob:start_stall"); r != nil {
-		t.Errorf("it stayed once the stall cleared: %v", r)
-	}
-	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(200, 'bob', 'bad_repo', '{"repo": "/x"}')`)
-	if err := db.NoteFounderNotice(e.DB, db.FounderNotice{Agent: "bob", Reason: "bad_repo", Text: "bob's repo /x is not a git checkout", At: 200}); err != nil {
-		t.Fatal(err)
-	}
-	if answerRow(t, e, "machine", "notice:bob:bad_repo") == nil {
-		t.Fatal("a bad repo is a warning")
-	}
-	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(300, 'bob', 'bad_repo', '{"repo": ""}')`)
-	if r := answerRow(t, e, "machine", "notice:bob:bad_repo"); r != nil {
-		t.Errorf("it stayed once the repo was fixed: %v", r)
 	}
 }
 

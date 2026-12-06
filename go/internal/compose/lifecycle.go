@@ -20,7 +20,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/claudetrust"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/lock"
@@ -251,25 +250,16 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	return p.LC
 }
 
-// tellOpener tells a notice about agent to the agent that opened the oldest task waiting for it, else the founder (db.AgentNoticeTo): the
-// daemon log alone reaches no one.
+// tellOpener tells a notice about agent to the agent that opened the oldest task waiting for it (db.AgentNoticeTo), else its contact
+// (supervisor.Env.TellAbout).
 func tellOpener(env *supervisor.Env, log func(string, ...any), q db.Q, agent, text, reason string) {
-	to, tid, err := noticeRoute(q, agent)
+	to, tid, err := db.AgentNoticeTo(q, agent)
 	if err == nil {
 		err = env.TellAbout(q, to, agent, tid, text, reason, time.Now().Unix())
 	}
 	if err != nil {
 		log("  %s: %s was not told to %s: %v", agent, reason, to, err)
 	}
-}
-
-// noticeRoute is who hears that agent went wrong, and about which task.
-func noticeRoute(q db.Q, agent string) (string, int64, error) {
-	to, tid, err := db.AgentNoticeTo(q, agent)
-	if actor.IsPerson(to) {
-		tid = 0 // the founder's warning is about the agent: it leaves when the agent is mended, which the task's opener cannot do
-	}
-	return to, tid, err
 }
 
 // tellOpenerOfStall tells that agent's starts for waiting work failed and it is stalled.
@@ -289,13 +279,11 @@ type badRepo struct {
 
 // CheckRepos tells when the repo an agent's row names is no git checkout, since a start there fails. Once per break: a daemon restart does
 // not tell it again, and a repo fixed and broken again is told again. Agents that share the broken repo (a workspace's folder gone) and
-// the one who hears it are told in one notice, named, not one per agent. The founder's notice is kept under its first agent and leaves
-// when that one is mended, so a mend on a repo tells the founder again of the agents still broken on it.
+// the one who hears it are told in one notice, named, not one per agent.
 func CheckRepos(q db.Q, home string, env *supervisor.Env, log func(string, ...any)) {
 	type seen struct{ agent, repo, why, told string }
 	roster := team.NewRoster(home)
 	var all []seen
-	mended := map[string]bool{} // repos an agent was told of and is off now
 	for _, agent := range paths.ListAgents(home) {
 		repo, err := roster.ReadRepo(agent)
 		if err != nil {
@@ -323,41 +311,33 @@ func CheckRepos(q db.Q, home string, env *supervisor.Env, log func(string, ...an
 			all = all[:len(all)-1]
 			continue
 		}
-		if told != "" {
-			mended[told] = true
-		}
 	}
 	var groups []*badRepo
 	for _, a := range all {
 		if a.why == "" {
 			continue
 		}
-		again := a.told == a.repo
-		if again && !mended[a.repo] {
+		if a.told == a.repo {
 			continue
 		}
-		to, tid, err := noticeRoute(q, a.agent)
+		to, tid, err := db.AgentNoticeTo(q, a.agent)
 		if err != nil {
 			log("  %s: bad_repo was not told: %v", a.agent, err)
 			continue
 		}
-		if again && !actor.IsPerson(to) {
-			continue // an agent's notice of it is its own; only the founder's shared one left with the mended agent
-		}
-		if !again {
-			log("  %s: repo %s %s", a.agent, a.repo, a.why)
-		}
+		log("  %s: repo %s %s", a.agent, a.repo, a.why)
+		to = env.NoticeTarget(q, to, a.agent)
 		groups = addBadRepo(groups, badRepo{repo: a.repo, why: a.why, to: to, tid: tid}, a.agent)
 	}
 	for _, g := range groups {
 		if err := env.TellAbout(q, g.to, g.agents[0], g.tid, badRepoText(g), "bad_repo", time.Now().Unix()); err != nil {
-			log("  %s: bad_repo was not told to %s: %v", g.agents[0], g.to, err)
+			log("  %s: bad_repo was not told to %q: %v", g.agents[0], g.to, err)
 		}
 	}
 }
 
 // RecheckRepos is CheckRepos again when an agent told of a broken repo has a repo that is no longer that broken one: its folder came back,
-// or the agent was given another. It looks only at the agents told, so a tick pays a few stats, and a fixed folder clears its notice
+// or the agent was given another. It looks only at the agents told, so a tick pays a few stats, and a fixed folder is recorded mended
 // without a daemon restart.
 func RecheckRepos(q db.Q, home string, env *supervisor.Env, log func(string, ...any)) error {
 	rows, err := q.Query("SELECT agent, payload, MAX(id) FROM events WHERE kind = 'bad_repo' GROUP BY agent")

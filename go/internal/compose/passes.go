@@ -237,6 +237,7 @@ func (t timeboxPorts) SendNotice(q db.Q, agent, text string) bool {
 func (t timeboxPorts) TellAbout(q db.Q, to, agent string, tid int64, text, reason string, now int64) error {
 	return t.env.TellAbout(q, to, agent, tid, text, reason, now)
 }
+func (t timeboxPorts) NoticeTarget(q db.Q, to, agent string) string { return t.env.NoticeTarget(q, to, agent) }
 func (t timeboxPorts) SendBatch(q db.Q, agent, text string) error {
 	_, err := t.env.AskNotice(q, agent, text, "timebox")
 	return err

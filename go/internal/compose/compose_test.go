@@ -250,39 +250,50 @@ func TestSettlingPeerSendsAtStartTellsTheSenderThroughTheWiredPorts(t *testing.T
 	}
 }
 
-// A stall from failed starts is told to the agent that opened the oldest task waiting for it; with none waiting, it is a warning for the
-// founder that leaves once the stall is cleared.
+// scanned fails the test on a read's error.
+func scanned(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A stall from failed starts is told to the agent that opened the oldest task waiting for it; with none waiting, to its workspace's
+// contact; with no contact, only an event keeps it. Never the founder.
 func TestAStartStallIsToldToTheOpenerOfItsWork(t *testing.T) {
 	p, home := rig(t)
-	alice, bob := teamtest.Key(t, home, "alice"), teamtest.Key(t, home, "bob")
+	teamtest.Seed(t, home, "bob/carol")
+	alice, bob, carol := teamtest.Key(t, home, "alice"), teamtest.Key(t, home, "bob"), teamtest.Key(t, home, "bob/carol")
 	env := &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}
 	t.Cleanup(env.Wait)
 	tell := tellOpenerOfStall(env, func(string, ...any) {})
-	tell(p.db, bob, "spawn said: no git checkout")
-	var founder int
-	p.db.QueryRow("SELECT COUNT(*) FROM meta WHERE name = ?", dbpkg.FounderNoticePrefix+bob+":start_stall").Scan(&founder)
-	if founder != 1 {
-		t.Fatal("no task waits for bob: the founder is told")
+	tell(p.db, carol, "spawn said: no git checkout")
+	var to string
+	scanned(t, p.db.QueryRow("SELECT target FROM requests WHERE body LIKE ?", addr.Ref(carol)+" is STALLED%").Scan(&to))
+	if to != bob {
+		t.Fatalf("no task waits for carol: her contact bob is told, got %q", to)
 	}
-	// a task the founder opened waits: the warning is still about bob, not the task, so clearing the stall ends it
+	// bob is his own workspace's contact: no one to tell
 	mine, err := dbpkg.NewTask(p.db, "the founder's", bob, actor.OwnerKey, 0, dbpkg.DefaultPriority, "", 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.db.Exec("DELETE FROM meta WHERE name LIKE ?", dbpkg.FounderNoticePrefix+"%")
 	tell(p.db, bob, "again")
-	p.db.QueryRow("SELECT COUNT(*) FROM meta WHERE name = ?", dbpkg.FounderNoticePrefix+bob+":start_stall").Scan(&founder)
-	if founder != 1 {
-		t.Fatal("a stall told to the founder is keyed on the agent")
+	var founder, untold, sent int
+	scanned(t, p.db.QueryRow("SELECT COUNT(*) FROM meta WHERE name LIKE ?", dbpkg.FounderNoticePrefix+"%").Scan(&founder))
+	scanned(t, p.db.QueryRow("SELECT COUNT(*) FROM events WHERE agent = ? AND kind = ?", bob, supervisor.NoticeUntold).Scan(&untold))
+	scanned(t, p.db.QueryRow("SELECT COUNT(*) FROM requests WHERE body LIKE ?", addr.Ref(bob)+" is STALLED%").Scan(&sent))
+	if founder != 0 || untold != 1 || sent != 0 {
+		t.Fatalf("with no one to tell, an event only: founder %d, events %d, sent %d", founder, untold, sent)
 	}
 	p.db.Exec("UPDATE tasks SET done_evidence = 'x' WHERE id = ?", mine)
 	if _, err := dbpkg.NewTask(p.db, "the work", bob, alice, 0, dbpkg.DefaultPriority, "", 0, ""); err != nil {
 		t.Fatal(err)
 	}
 	tell(p.db, bob, "spawn said: no git checkout")
-	var to, body string
+	var body string
 	var n int
-	p.db.QueryRow("SELECT COUNT(*), MAX(target), MAX(body) FROM requests").Scan(&n, &to, &body)
+	scanned(t, p.db.QueryRow("SELECT COUNT(*), MAX(target), MAX(body) FROM requests WHERE body LIKE ?", addr.Ref(bob)+" is STALLED%").Scan(&n, &to, &body))
 	if n != 1 || to != alice || !strings.Contains(body, addr.Ref(bob)+" is STALLED") || !strings.Contains(body, "no git checkout") {
 		t.Fatalf("alice opened bob's work, so alice is told: %d %s %q", n, to, body)
 	}
@@ -316,7 +327,7 @@ func TestARosterRepoThatIsNoCheckoutIsToldOnce(t *testing.T) {
 	if n := told(); n != 2 {
 		t.Fatalf("a second break is told again: %d", n)
 	}
-	// with no task waiting for bob, the founder keeps it as a warning about bob
+	// with no task waiting for bob and no contact but bob, no one is told: an event keeps it
 	if _, err := p.db.Exec("UPDATE tasks SET done_evidence = 'x'"); err != nil {
 		t.Fatal(err)
 	}
@@ -324,8 +335,10 @@ func TestARosterRepoThatIsNoCheckoutIsToldOnce(t *testing.T) {
 	check()
 	os.Remove(filepath.Join(repo, ".git"))
 	check()
-	if _, ok, err := dbpkg.Meta(p.db, dbpkg.FounderNoticePrefix+bob+":bad_repo"); err != nil || !ok || told() != 2 {
-		t.Fatalf("the founder is told, not alice: warning %v %v, alice told %d", ok, err, told())
+	var untold int
+	scanned(t, p.db.QueryRow("SELECT COUNT(*) FROM events WHERE agent = ? AND kind = ?", bob, supervisor.NoticeUntold).Scan(&untold))
+	if all, err := dbpkg.FounderNotices(p.db); err != nil || len(all) != 0 || untold != 1 || told() != 2 {
+		t.Fatalf("no one is told, not the founder nor alice: founder %v %v, events %d, alice told %d", all, err, untold, told())
 	}
 }
 
@@ -335,50 +348,42 @@ func TestAgentsSharingABrokenRepoAreOneNotice(t *testing.T) {
 	userHome := t.TempDir()
 	t.Setenv("HOME", userHome)
 	gone := filepath.Join(userHome, "workspaces", "gone-app")
+	teamtest.Set(t, home, "crew", "vendor", "claude", "repo", gone)
+	lead := teamtest.Key(t, home, "crew")
 	keys := []string{}
-	for _, name := range []string{"ann", "ben", "cal", "dee"} {
-		teamtest.Set(t, home, name, "vendor", "claude", "repo", gone)
+	for _, name := range []string{"crew/ann", "crew/ben", "crew/cal", "crew/dee"} {
+		teamtest.Set(t, home, name, "vendor", "claude")
 		keys = append(keys, teamtest.Key(t, home, name))
 	}
 	env := &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}
 	t.Cleanup(env.Wait)
+	sent := func() (bodies []string) {
+		rows, err := p.db.Query("SELECT body FROM requests WHERE target = ? ORDER BY id", lead)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var b string
+			scanned(t, rows.Scan(&b))
+			bodies = append(bodies, b)
+		}
+		scanned(t, rows.Err())
+		return bodies
+	}
 	CheckRepos(p.db, home, env, func(string, ...any) {})
-	all, err := dbpkg.FounderNotices(p.db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(all) != 2 { // the four, and bob, whose repo is a folder that is no checkout
-		t.Fatalf("%d notices, want one for the four agents and one for bob: %v", len(all), all)
-	}
-	n := all[dbpkg.FounderNoticePrefix+keys[0]+":bad_repo"]
 	want := addr.Ref(keys[0]) + ", " + addr.Ref(keys[1]) + ", " + addr.Ref(keys[2]) + " and 1 more cannot be started: their repo " +
 		"~/workspaces/gone-app is not a folder. Give them the absolute path of a git checkout (their workspace folder)."
-	if n.Text != want {
-		t.Fatalf("text\n%q\nwant\n%q", n.Text, want)
+	if got := sent(); len(got) != 1 || got[0] != want {
+		t.Fatalf("the contact gets one notice for the four:\n%q\nwant\n%q", got, want)
 	}
-	// the first one mended, the founder is told of the three still broken, under the next
-	teamtest.Set(t, home, "ann", "repo", t.TempDir())
-	os.Mkdir(filepath.Join(team.NewRoster(home).RepoOf(keys[0]), ".git"), 0o755)
-	CheckRepos(p.db, home, env, func(string, ...any) {})
-	if err := dbpkg.ClearOverFounderNotices(p.db); err != nil {
-		t.Fatal(err)
-	}
-	if all, err = dbpkg.FounderNotices(p.db); err != nil {
-		t.Fatal(err)
-	}
-	n = all[dbpkg.FounderNoticePrefix+keys[1]+":bad_repo"]
-	want = addr.Ref(keys[1]) + ", " + addr.Ref(keys[2]) + " and " + addr.Ref(keys[3]) + " cannot be started: their repo " +
-		"~/workspaces/gone-app is not a folder. Give them the absolute path of a git checkout (their workspace folder)."
-	if len(all) != 2 || n.Text != want {
-		t.Fatalf("after a mend: %d notices, text\n%q\nwant\n%q", len(all), n.Text, want)
+	if all, err := dbpkg.FounderNotices(p.db); err != nil || len(all) != 0 {
+		t.Fatalf("the founder is told: %v %v", all, err)
 	}
 	// a second pass with nothing changed tells nothing again
-	if err := dbpkg.ClearMeta(p.db, dbpkg.FounderNoticePrefix+keys[1]+":bad_repo"); err != nil {
-		t.Fatal(err)
-	}
 	CheckRepos(p.db, home, env, func(string, ...any) {})
-	if _, ok, _ := dbpkg.Meta(p.db, dbpkg.FounderNoticePrefix+keys[1]+":bad_repo"); ok {
-		t.Fatal("told again with nothing changed")
+	if got := sent(); len(got) != 1 {
+		t.Fatalf("told again with nothing changed: %q", got)
 	}
 }
 
@@ -395,7 +400,7 @@ func TestTheTeamRulesCarryTheKeptRules(t *testing.T) {
 	}
 }
 
-// A warned repo whose folder comes back is found on the tick's pass, which clears its notice with no daemon restart; a pass with nothing
+// A told repo whose folder comes back is found on the tick's pass, which records the mend with no daemon restart; a pass with nothing
 // mended writes nothing.
 func TestAFixedRepoClearsItsNoticeOnTheTick(t *testing.T) {
 	p, home := rig(t)
@@ -408,9 +413,10 @@ func TestAFixedRepoClearsItsNoticeOnTheTick(t *testing.T) {
 		t.Fatal(err)
 	}
 	CheckRepos(p.db, home, env, func(string, ...any) {})
-	key := dbpkg.FounderNoticePrefix + ann + ":bad_repo"
-	if _, ok, _ := dbpkg.Meta(p.db, key); !ok {
-		t.Fatal("the broken repo was not told")
+	var untold int
+	scanned(t, p.db.QueryRow("SELECT COUNT(*) FROM events WHERE agent = ? AND kind = ?", ann, supervisor.NoticeUntold).Scan(&untold))
+	if untold != 1 {
+		t.Fatal("the broken repo was not kept")
 	}
 	events := func() (n int) { p.db.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'bad_repo'").Scan(&n); return n }
 	before := events()
@@ -423,11 +429,8 @@ func TestAFixedRepoClearsItsNoticeOnTheTick(t *testing.T) {
 	if err := RecheckRepos(p.db, home, env, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
 	}
-	if err := dbpkg.ClearOverFounderNotices(p.db); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok, _ := dbpkg.Meta(p.db, key); ok {
-		t.Fatal("the notice of a fixed repo stays")
+	if _, last, _, err := dbpkg.LastEvent(p.db, ann, "bad_repo"); err != nil || last["repo"] != "" {
+		t.Fatalf("the mend of a fixed repo is not recorded: %v %v", last, err)
 	}
 	mended := events()
 	if err := RecheckRepos(p.db, home, env, func(string, ...any) {}); err != nil || events() != mended {

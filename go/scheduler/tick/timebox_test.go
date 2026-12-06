@@ -39,7 +39,18 @@ type tbPorts struct {
 	checkS     int64
 	jobs       []BgJob
 	forgotten  *Forgotten
-	alarmOn    bool // blocker_alarm, with 100 s for the holder and 400 s for the founder
+	alarmOn    bool   // blocker_alarm, with 100 s for the holder and 400 s for the founder
+	contact    string // the workspace contact NoticeTarget falls back to; "" for none
+}
+
+func (p *tbPorts) NoticeTarget(_ db.Q, to, agent string) string {
+	if to != agent && !actor.IsPerson(to) {
+		return to
+	}
+	if p.contact != agent {
+		return p.contact
+	}
+	return ""
 }
 
 func (p *tbPorts) HandOffHeld(_ db.Q, tid int64, to, note string) error {
@@ -158,12 +169,12 @@ func TestATaskThatIsDoingStartsItsClockThenTellsItsHolderAndItsOpenerPastTheDead
 	if len(p.toldAbout) != 2 || !strings.HasPrefix(p.toldAbout[0], fmt.Sprintf("boss task_timeout T%d: T", tid)) {
 		t.Fatalf("the opener hears of each overrun, watched: %v", p.toldAbout)
 	}
-	own := newTask(t, tk, "a", "a", 100) // opened by its holder: the founder hears
-	p.doing[own] = true
+	own := newTask(t, tk, "a", "a", 100) // opened by its holder: its contact hears
+	p.doing[own], p.contact = true, "lead"
 	b.SweepTaskTimeouts(tk, 2000)
 	b.SweepTaskTimeouts(tk, 2100)
-	if last := p.toldAbout[len(p.toldAbout)-1]; !strings.HasPrefix(last, fmt.Sprintf("%s task_timeout T%d: ", actor.OwnerKey, own)) {
-		t.Fatalf("a task its holder opened goes to the founder: %v", p.toldAbout)
+	if last := p.toldAbout[len(p.toldAbout)-1]; !strings.HasPrefix(last, fmt.Sprintf("lead task_timeout T%d: ", own)) {
+		t.Fatalf("a task its holder opened goes to the contact: %v", p.toldAbout)
 	}
 }
 
@@ -310,11 +321,11 @@ func TestATaskOpenedByTheFounderTellsOnlyItsHolderAndLogsAnEvent(t *testing.T) {
 
 func TestStaleBackgroundWorkIsToldOnceAndClearsWhenItIsNoLongerStale(t *testing.T) {
 	tk, _, b, p := timebox(t)
-	p.bgStale, p.silent, p.since, p.haveSince = true, 700, 100, true
+	p.bgStale, p.silent, p.since, p.haveSince, p.contact = true, 700, 100, true, "lead"
 	b.SweepStaleBackground(tk, 1000)
 	b.SweepStaleBackground(tk, 1100)
-	if len(p.sent) != 0 || countEvents(t, tk, "a", "stale_background") != 1 {
-		t.Fatalf("the founder is told, on the board, so no agent is typed at: %v", p.sent)
+	if len(p.sent) != 1 || !strings.HasPrefix(p.sent[0], "lead: a has had background work") || countEvents(t, tk, "a", "stale_background") != 1 {
+		t.Fatalf("the contact is told once, never the founder: %v", p.sent)
 	}
 	p.bgStale = false
 	b.SweepStaleBackground(tk, 1200)
@@ -322,6 +333,14 @@ func TestStaleBackgroundWorkIsToldOnceAndClearsWhenItIsNoLongerStale(t *testing.
 	b.SweepStaleBackground(tk, 1300+NoticeRetryS)
 	if n := countEvents(t, tk, "a", "stale_background"); n != 2 {
 		t.Fatalf("a later stretch is told again: %d", n)
+	}
+	// With no one to tell, the veto window never starts: no mark that lets the session close, and the event is kept once.
+	tk, _, b, p = timebox(t)
+	p.bgStale, p.silent, p.since, p.haveSince = true, 700, 100, true
+	b.SweepStaleBackground(tk, 1000)
+	b.SweepStaleBackground(tk, 1100)
+	if told, _ := db.Cursor(tk.Q, db.StaleBgToldKey("a")); told != 0 || len(p.toldAbout) != 1 || !strings.HasPrefix(p.toldAbout[0], " stale_background a: ") {
+		t.Fatalf("untold stale work: mark %d, %v", told, p.toldAbout)
 	}
 	// An agent set to never close is not told.
 	tk, _, b, p = timebox(t)
@@ -514,7 +533,7 @@ func TestAHeadNobodyResolvedTellsItsTasksOpenerOnceItsNudgeScheduleIsUsedUp(t *t
 	if len(p.sent) != 2 || !strings.HasPrefix(p.sent[1], "asker: a has been idle 100s on ") {
 		t.Fatalf("%v", p.sent)
 	}
-	// With only a task the founder opened waiting for it, the founder keeps it as a warning about the agent, not that task.
+	// With only a task the founder opened waiting for it and no contact, no one is told: TellAbout keeps it as an event.
 	if _, err := tk.Q.Exec("UPDATE tasks SET done_evidence = 'x'"); err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +542,7 @@ func TestAHeadNobodyResolvedTellsItsTasksOpenerOnceItsNudgeScheduleIsUsedUp(t *t
 	b.SweepForgottenResolveCapped(tk, 1400) // the mark clears
 	p.forgotten = &Forgotten{HeadID: 8, IdleS: 180, Exhausted: true}
 	b.SweepForgottenResolveCapped(tk, 1500+2*NoticeRetryS)
-	if len(p.sent) != 2 || len(p.toldAbout) != 1 || !strings.HasPrefix(p.toldAbout[0], actor.OwnerKey+" forgotten_resolve a: a has been idle 3m on a message") {
+	if len(p.sent) != 2 || len(p.toldAbout) != 1 || !strings.HasPrefix(p.toldAbout[0], " forgotten_resolve T") {
 		t.Fatalf("%v %v", p.sent, p.toldAbout)
 	}
 }

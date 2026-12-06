@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/handline/handline/go/data/rowstate"
 	"github.com/handline/handline/go/kit/actor"
 )
 
@@ -14,7 +13,8 @@ const NoticeWatchS = 3600
 
 const noticeWatchPrefix = "notice_watch:"
 
-// NoticeTo is who hears that task t went wrong: the agent that opened it, unless it is the agent the notice is about; else the founder.
+// NoticeTo is who hears that task t went wrong: the agent that opened it, unless it is the agent the notice is about; else actor.OwnerKey,
+// which the board's notice routing (supervisor's NoticeTarget) turns into the workspace's contact or no one.
 func NoticeTo(t *Task, about string) string {
 	if t != nil && t.OpenedBy != "" && t.OpenedBy != about && !actor.IsPerson(t.OpenedBy) {
 		return t.OpenedBy
@@ -23,7 +23,7 @@ func NoticeTo(t *Task, about string) string {
 }
 
 // AgentNoticeTo is who hears that agent went wrong with no task of its own in the notice: NoticeTo of the oldest open task waiting for
-// it, with that task's number; the founder and 0 when none waits.
+// it, with that task's number; actor.OwnerKey and 0 when none waits.
 func AgentNoticeTo(q Q, agent string) (string, int64, error) {
 	tasks, err := taskRows(q, "SELECT "+taskCols+" FROM tasks WHERE owner = ? AND done_evidence IS NULL AND discarded_by IS NULL "+
 		"AND closed_at IS NULL ORDER BY created_at, id LIMIT 1", agent)
@@ -127,7 +127,7 @@ func NoteFounderNotice(q Q, n FounderNotice) error {
 }
 
 // boardTellKinds are the events the board writes when it tells someone about a task: telling is not the task moving.
-const boardTellKinds = "('child_result_told', 'queued_blocker_alarm', 'task_deliver_refused', 'task_timeout_exceeded')"
+const boardTellKinds = "('child_result_told', 'queued_blocker_alarm', 'task_deliver_refused', 'task_timeout_exceeded', 'delivery_missed', 'notice_untold')"
 
 // TaskMovedSince is whether task tid has moved from the second after at: an event about it that is not the board telling, or a comment.
 func TaskMovedSince(q Q, tid, at int64) (bool, error) {
@@ -138,12 +138,10 @@ func TaskMovedSince(q Q, tid, at int64) (bool, error) {
 	return moved, err
 }
 
-// StaleBgToldKey is the cursor holding when the founder was told an agent's background work went stale, cleared once it no longer is.
+// StaleBgToldKey is the cursor holding when an agent's background work going stale was told, cleared once it no longer is.
 func StaleBgToldKey(agent string) string { return "stale_bg_told:" + agent }
 
-// FounderNoticeOver is whether what n says is over: its task moved or ended; with no task, the agent's stall cleared (start_stall), its
-// repo fixed (bad_repo), its background work no longer stale (stale_background: it showed output or ended), or (any other) a message
-// or comment of its own since.
+// FounderNoticeOver is whether what n says is over: its task moved or ended; with no task, a message or comment of the agent's own since.
 func FounderNoticeOver(q Q, n FounderNotice) (bool, error) {
 	if n.Task != 0 {
 		t, err := GetTask(q, n.Task)
@@ -151,18 +149,6 @@ func FounderNoticeOver(q Q, n FounderNotice) (bool, error) {
 			return true, err
 		}
 		return TaskMovedSince(q, n.Task, n.At)
-	}
-	switch n.Reason {
-	case "start_stall":
-		row, err := GetAgentState(q, n.Agent)
-		return row == nil || row.State != rowstate.Stalled, err
-	case "stale_background":
-		told, err := Cursor(q, StaleBgToldKey(n.Agent))
-		return told == 0, err
-	case "bad_repo":
-		_, last, _, err := LastEvent(q, n.Agent, "bad_repo")
-		repo, _ := last["repo"].(string)
-		return repo == "", err
 	}
 	var acted bool
 	err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM requests WHERE requester = ?1 AND ts >= ?2) "+

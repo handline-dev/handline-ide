@@ -52,13 +52,17 @@ func (e *Env) noteRefusal(q db.Q, agent string, tid int64, msg string, refused m
 	e.tellRefusal(q, agent, tid, msg)
 }
 
-// tellRefusal tells the agent that opened tid (db.NoticeTo) that it sits queued because its delivery was refused; when that is no agent
-// it is a warning on the founder's turn. Not TellAbout: a say, and NoteUndelivered is the founder's side.
+// tellRefusal tells who opened tid that it sits queued because its delivery was refused: the founder as a warning on his turn
+// (NoteUndelivered) when he opened it, else NoticeTarget, a say; with no one to tell, the task_deliver_refused event alone keeps it.
 func (e *Env) tellRefusal(q db.Q, agent string, tid int64, msg string) {
 	now := time.Now().Unix()
-	to := db.NoticeTo(must(db.GetTask(q, tid)), agent)
-	if actor.IsPerson(to) || !e.registered(to) {
+	t := must(db.GetTask(q, tid))
+	if t != nil && actor.IsPerson(t.OpenedBy) {
 		check(db.NoteUndelivered(q, db.RefusedTaskPrefix, tid, now, agent, msg))
+		return
+	}
+	to := e.NoticeTarget(q, db.NoticeTo(t, agent), agent)
+	if to == "" {
 		return
 	}
 	text := fmt.Sprintf("T%d could not be delivered to %s and is waiting: %s", tid, addr.Ref(agent), msg)
