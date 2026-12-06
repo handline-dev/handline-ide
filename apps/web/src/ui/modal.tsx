@@ -10,6 +10,7 @@ import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useBackCloses } from '#src/ui/backCloses.ts';
 import { useNarrow } from '#src/ui/narrow.ts';
 import { guarded, useSelectWhen } from '#src/ui/guard.ts';
+import { HeldFooter, HeldLine, useHeldChange, type Held } from '#src/ui/HeldWait.tsx';
 
 /** A modal is a full-screen layer: nothing under it moves the window. */
 function Layer({ open, onBack }: { open: boolean; onBack: () => void }) {
@@ -218,6 +219,7 @@ export function confirm({
   danger = false,
   icon,
   run,
+  held,
 }: {
   title: ReactNode;
   message?: ReactNode;
@@ -228,10 +230,12 @@ export function confirm({
   danger?: boolean;
   /** The call the confirm makes: the window stays, its button turning, until the daemon answers; a refusal stays in it. */
   run?: () => Promise<unknown>;
+  /** The call may be held for running turns: the window then says for whom and offers Stop now and Cancel. */
+  held?: Held;
 }): Promise<boolean> {
   const g = guarded(run);
   return openModal<boolean>(
-    (close) => <Confirm {...{ title, message, confirmText, cancelText, danger, icon, run: g.run }} close={close} />,
+    (close) => <Confirm {...{ title, message, confirmText, cancelText, danger, icon, held, run: g.run }} close={close} />,
     g.options,
   ).then((v) => v === true);
 }
@@ -244,6 +248,7 @@ function Confirm({
   danger,
   icon,
   run,
+  held,
   close,
 }: {
   title: ReactNode;
@@ -253,31 +258,38 @@ function Confirm({
   danger: boolean;
   icon?: ReactNode;
   run?: () => Promise<unknown>;
+  held?: Held;
   close: Close<boolean>;
 }) {
   const call = useAction();
-  const yes = () => (run ? void call.go(run).then((ok) => ok && close(true)) : close(true));
+  const wait = useHeldChange(held, call.busy);
+  const yes = () => (run ? void call.go(wait.track(run)).then((ok) => ok && close(true)) : close(true));
   return (
     <ModalFrame
       title={title}
       description={message}
       size="sm"
       footer={
-        <>
-          <Button disabled={call.busy} onClick={() => close(false)}>
-            {cancelText}
-          </Button>
-          <Button
-            {...(danger ? { variant: 'danger' as const, icon } : { variant: 'primary' as const, icon: icon ?? <Check /> })}
-            autoFocus
-            busy={call.busy}
-            onClick={yes}
-          >
-            {confirmText}
-          </Button>
-        </>
+        held && wait.proposal ? (
+          <HeldFooter p={wait.proposal} stopText={held.stopText} cancelText={cancelText} close={() => close(false)} />
+        ) : (
+          <>
+            <Button disabled={call.busy} onClick={() => close(false)}>
+              {cancelText}
+            </Button>
+            <Button
+              {...(danger ? { variant: 'danger' as const, icon } : { variant: 'primary' as const, icon: icon ?? <Check /> })}
+              autoFocus
+              busy={call.busy}
+              onClick={yes}
+            >
+              {confirmText}
+            </Button>
+          </>
+        )
       }
     >
+      {wait.proposal && <HeldLine p={wait.proposal} />}
       {!!call.error && (
         <p className="text-sm text-danger" role="alert">
           {why(call.error)}

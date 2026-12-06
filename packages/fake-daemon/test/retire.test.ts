@@ -55,3 +55,26 @@ test('agent.retire answers a worktree that is not save or force with bad_request
   assert.ok(daemon.sessions.has(name));
   client.close();
 });
+
+test('agent.retire of a running turn is held: withdraw refuses the call, apply_now retires', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  const name = 'handline.auditor'; // local-ref-ok: a fixture agent name
+  const s = daemon.sessions.get(name)!;
+  s.open = true;
+  s.state = 'running';
+  const held = async (rid: string) => {
+    const call = client.call('agent.retire', { agent: name, request_id: rid });
+    const list = async () => (await client.call('proposal.list', {})).proposals as { id: number; state: string; waiting_on?: string[] }[];
+    let p;
+    while (!(p = (await list()).find((x) => x.state === 'applying' && x.waiting_on?.includes(name))));
+    return { call, id: p.id };
+  };
+  const a = await held('ret-h1');
+  await client.call('proposal.withdraw', { proposal: a.id, request_id: 'w-h1' });
+  await assert.rejects(a.call, (e: RpcError) => e.code === 'refused' && /withdrawn/.test(e.message));
+  const b = await held('ret-h2');
+  await client.call('proposal.apply_now', { proposal: b.id, request_id: 'n-h2' });
+  assert.equal((await b.call).said, `${name} is retired.`);
+  client.close();
+});

@@ -1,6 +1,7 @@
 // proposals and the team: proposal.list, proposal.decide, proposal.apply_now, proposal.withdraw, team.get. Tests put proposals in with `script.proposals.raise`.
 import type { Proposal } from '@handline/contract';
-import { badRequest, Failure } from '#src/errors.ts';
+import { badRequest, Failure, refused } from '#src/errors.ts';
+import { Later } from '#src/conn.ts';
 import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
 import type { Session } from '#src/session.ts';
@@ -49,6 +50,43 @@ export class FakeProposals {
     this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
     return true;
   }
+  /** Calls waiting on a held change, by proposal id: told how it ended. */
+  private held = new Map<number, (applied: boolean) => void>();
+  /** The founder's change held for `waiting`'s running turns, as the daemon holds a retire or a workspace delete: an applying proposal,
+   * and the call's answer once proposal.apply_now applies it (`apply` runs then) or proposal.withdraw takes it back. */
+  hold({ title, agent, waiting, apply }: { title: string; agent: string; waiting: string[]; apply: () => unknown }): Later {
+    const id = 9000 + this.proposals.length;
+    const diff = title;
+    this.raise({
+      id,
+      kind: 'retire',
+      agent,
+      title,
+      diff,
+      state: 'applying',
+      waiting_on: waiting,
+      waiting_since: this.host.iso(),
+      requested_by: 'human',
+    });
+    return new Later(
+      new Promise((resolve, reject) =>
+        this.held.set(id, (applied) =>
+          applied
+            ? resolve(Promise.resolve().then(apply))
+            : reject(refused({ gate: 'state', reason: `proposal ${id} was withdrawn, so nothing was changed` })),
+        ),
+      ),
+    );
+  }
+  /** A held change ended: its waiting call is answered. */
+  ended(p: Proposal, { applied }: { applied: boolean }) {
+    delete p.waiting_on;
+    delete p.waiting_since;
+    this.settle({ p, state: applied ? 'approved' : 'withdrawn' });
+    const tell = this.held.get(p.id);
+    this.held.delete(p.id);
+    tell?.(applied);
+  }
   find(id: unknown): Proposal {
     const p = this.proposals.find((x) => x.id === id);
     if (!p) throw new Failure('not_found', 'no such proposal', { what: 'proposal' });
@@ -82,16 +120,15 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     const { p, script } = h;
     const prop = script.proposals.find(p.proposal);
     if (prop.state !== 'applying') throw gate('proposal_settled', `the proposal is ${prop.state}, not waiting to be applied`, prop);
-    delete prop.waiting_on;
-    delete prop.waiting_since;
-    script.proposals.settle({ p: prop, state: 'approved' });
+    script.proposals.ended(prop, { applied: true });
     return script.accepted('Applied.');
   },
   'proposal.withdraw': (h) => {
     const { p, script } = h;
     const prop = script.proposals.find(p.proposal);
-    if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
-    script.proposals.settle({ p: prop, state: 'withdrawn' });
+    if (prop.state === 'applying') script.proposals.ended(prop, { applied: false });
+    else if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
+    else script.proposals.settle({ p: prop, state: 'withdrawn' });
     return script.accepted('Withdrawn.');
   },
 };

@@ -1,3 +1,4 @@
+import { Later } from '#src/conn.ts';
 import { keptParams } from '#src/attachments.ts';
 import { badRequest } from '#src/errors.ts';
 
@@ -19,6 +20,7 @@ export class Replies {
       return { ...fresh(kept.result), replayed: true };
     }
     const result = make();
+    if (result instanceof Later) return result; // a held answer is not kept: the same request_id asks again
     const { device_code: _, ...keep } = result; // a codex login's one-time code is never kept
     this.kept.set(request_id, { params: sig, result: keep });
     return result;
