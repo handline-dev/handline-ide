@@ -129,3 +129,20 @@ describe('inFrontOf', () => {
     }
   });
 });
+
+describe('one standing', () => {
+  it('is beside the founder stopped before it or behind it, as well as either side', () => {
+    const standing: Near = {
+      ...a,
+      at: [0.6, 1],
+      right: [1.4, 1],
+      around: [
+        [1, 0.6],
+        [1, 1.4],
+      ],
+    };
+    expect(nearOf({ me: still(1, 1.4), things: [standing], was: null })?.key).toBe('a');
+    expect(nearOf({ me: still(1, 0.6), things: [standing], was: null })?.key).toBe('a');
+    expect(nearOf({ me: still(1, 2.2), things: [standing], was: null })).toBeNull();
+  });
+});
