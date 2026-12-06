@@ -1,4 +1,5 @@
 // Seeds for the proposals and an agent's own handoff prompt.
+import type { Proposal } from '@handline/contract';
 import type { FakeDaemon } from '#src/daemon.ts';
 import { newSession } from '#src/session.ts';
 
@@ -211,7 +212,7 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
     });
   },
 
-  /** An approved proposal that did not apply, the daemon's error in its own words, and the daemon down notice's page. */
+  /** A proposal whose approve did not apply: open again, the daemon's sentence as its error. */
   'proposal-apply-failed': (d) => {
     d.script.proposals.raise({
       id: 908,
@@ -219,9 +220,60 @@ export const PROPOSAL_SEEDS: Record<string, Seed> = {
       agent: ARCH,
       title: 'settings handline.architect',
       diff: 'effort: high',
-      state: 'apply_failed',
       error:
         'proposal p908 was not applied: agent.yaml is locked by another process. Retry when the lock clears (/Users/x/.handline/agents/handline.architect/agent.yaml).', // local-ref-ok
+    });
+  },
+
+  /** Bundles the architect asked in its chat: seven retires, one holding work, its apply refused; a mixed one; one allowed, one denied. */
+  'proposal-bundles': (d) => {
+    const book = d.script.proposals;
+    const retire = (agent: string) => ({ kind: 'retire', agent, diff: `retire agent ${agent}` });
+    const names = ['bite', 'routine', 'soma', 'kit', 'research', 'clearlogo', 'techstack'];
+    const steps = names.map((n) =>
+      n === 'kit'
+        ? { ...retire(n), preflight: 'holds work not merged into main', worktree: ['save', 'force'] as ('save' | 'force')[] }
+        : retire(n),
+    );
+    const bundle = (id: number, changes: NonNullable<Proposal['changes']>, more = {}) =>
+      book.raise({
+        id,
+        kind: 'bundle',
+        agent: `${changes.length} changes`,
+        title: `bundle ${changes.length} changes`,
+        diff: changes.map((c) => c.diff).join('\n'),
+        changes,
+        requested_by: ARCH,
+        ...more,
+      });
+    bundle(931, steps, { reason: 'Their projects are folded and none has an open task, memory or lessons. Repos and documents stay.' });
+    book.failApply.set(
+      931,
+      'step 4 of 7 (retire kit) failed: holds work not merged into main. Nothing was changed: the steps before it were put back.',
+    );
+    bundle(
+      932,
+      [
+        { kind: 'rules', agent: 'harbor', diff: 'lands_by: lander -> harbor/lead' },
+        { kind: 'settings', agent: 'harbor', diff: 'session_mode: shared -> own' },
+        { kind: 'settings', agent: 'caricat', diff: 'cpu_limit: 80 -> 50' },
+        {
+          kind: 'context',
+          agent: 'harbor',
+          file: 'rules',
+          diff: 'replace rules of harbor',
+          before: 'Land by lander.',
+          after: 'Land by harbor/lead.\nKeep briefs short.',
+        },
+        retire('caricat'),
+        retire('issueform'),
+      ],
+      { reason: 'Harbor lands by its own lead now, and caricat has had no work since its project folded.' },
+    );
+    bundle(933, steps.slice(0, 3), { state: 'approved', settled: new Date().toISOString() });
+    bundle(934, [retire('taro'), { kind: 'settings', agent: 'harbor', diff: 'effort: high -> max' }], {
+      state: 'rejected',
+      settled: new Date().toISOString(),
     });
   },
 

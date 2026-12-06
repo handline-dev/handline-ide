@@ -4,7 +4,7 @@ import { invalidParams } from '#src/errors.ts';
 import type { ModuleHost } from '#src/modules.ts';
 import type { Pending } from '#src/taskcomments.ts';
 
-const SETTLED = new Set(['approved', 'rejected', 'apply_failed']);
+const SETTLED = new Set(['approved', 'rejected']);
 
 /** NavPrefs.later's value: back at `until`, or when the task `after_task` ends. */
 type Later = { until?: string; after_task?: number };

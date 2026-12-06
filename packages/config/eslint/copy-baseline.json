@@ -13,7 +13,6 @@
   "apps/web/src/chat/Chat.tsx": ["Chat did not load."],
   "apps/web/src/chat/Located.tsx": ["Earlier messages are in the chat.", "Later messages are in the chat."],
   "apps/web/src/chat/PromptCard.tsx": ["The prompt changed, so nothing was sent."],
-  "apps/web/src/chat/ProposalCard.tsx": [": removed lines in red, added in green"],
   "apps/web/src/chat/agent/AccountItem.tsx": ["Near its limit: moves to another account soon"],
   "apps/web/src/connection/Pair.tsx": ["This browser is no longer paired.", "and paste the code or the link here."],
   "apps/web/src/install/install.tsx": ["git is needed for a project."],

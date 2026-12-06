@@ -14,7 +14,7 @@ import { usePreview } from '#src/ui/refs.tsx';
 type DecidedTask = NonNullable<RequestsDecision['task']>;
 export type DecidedWarning = NonNullable<RequestsDecision['warning']>;
 
-const ANSWER: Record<string, string> = { approved: 'Allowed', rejected: 'Denied', apply_failed: 'Allowed, not applied' };
+const ANSWER: Record<string, string> = { approved: 'Allowed', rejected: 'Denied' };
 
 /** A proposal the founder answered, drawn as a task decision is: what it asked, the answer, and when. A click shows it beside the
  *  list (onPick), else opens the asking agent's chat. */

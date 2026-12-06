@@ -41,3 +41,20 @@ test('the proposal-context seed lists a context change with its file before and 
   );
   client.close();
 });
+
+test('an approve whose apply fails is refused with its sentence and leaves the proposal open with it; worktrees answers only retired agents', async () => {
+  const { client, daemon } = setup();
+  applySeeds(daemon, 'proposal-bundles');
+  await client.start();
+  const p = (await client.call('proposal.list', {})).proposals.find((x) => x.id === 931)!;
+  const approve = (worktrees: Record<string, 'save' | 'force'>) =>
+    client.call('proposal.decide', { proposal: p.id, decision: 'approve', subject: p.subject, worktrees });
+  await assert.rejects(approve({ harbor: 'save' }), (e: RpcError) => e.code === 'bad_request');
+  await assert.rejects(approve({ kit: 'keep' as 'save' }), (e: RpcError) => e.code === 'bad_request');
+  await assert.rejects(approve({ kit: 'save' }), (e: RpcError) => e.code === 'refused' && !e.gate && /step 4 of 7/.test(e.message));
+  const now = (await client.call('proposal.list', {})).proposals.find((x) => x.id === 931)!;
+  assert.equal(now.state, 'open');
+  assert.match(now.error ?? '', /holds work/);
+  assert.equal(now.settled, null);
+  client.close();
+});

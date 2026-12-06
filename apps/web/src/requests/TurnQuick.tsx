@@ -105,8 +105,20 @@ function TryAgain({ agent }: { agent: string }) {
   );
 }
 
-/** A proposal's Deny and Allow (Run, with its play mark, for a command); `runFirst` puts Run before Deny, as under a command. */
-export function ProposalAnswers({ id, runFirst }: { id: number; runFirst?: boolean }) {
+/** A proposal's Deny and Allow (Run, with its play mark, for a command); `runFirst` puts Run before Deny, as under a command.
+ *  `worktrees`: the founder's answer for each retire step whose worktree holds work. `refusalOnRow`: the steps are drawn beside the
+ *  buttons, so a refused apply is said on its step row (from the proposal's error) and not again in a toast. */
+export function ProposalAnswers({
+  id,
+  runFirst,
+  worktrees,
+  refusalOnRow,
+}: {
+  id: number;
+  runFirst?: boolean;
+  worktrees?: Record<string, 'save' | 'force'>;
+  refusalOnRow?: boolean;
+}) {
   const decide = useWrite('proposal.decide');
   const listed = useProposals().data?.proposals.find((x) => x.id === id);
   const [changed, setChanged] = useState(false);
@@ -116,13 +128,20 @@ export function ProposalAnswers({ id, runFirst }: { id: number; runFirst?: boole
   const answer = (decision: 'approve' | 'reject') => {
     setAsked(decision);
     decide.mutate(
-      { proposal: id, decision, ...(decision === 'approve' && listed ? { subject: listed.subject } : {}) },
+      {
+        proposal: id,
+        decision,
+        ...(decision === 'approve' && listed ? { subject: listed.subject } : {}),
+        ...(decision === 'approve' && worktrees && Object.keys(worktrees).length ? { worktrees } : {}),
+      },
       {
         onError: (e) => {
           const f = classify(e);
           if (f.kind === 'refused' && f.gate === 'proposal_changed') {
             setChanged(true);
             toast('The proposal changed since it was listed: open it and read it before you allow it.', { tone: 'warning' });
+          } else if (refusalOnRow && f.kind === 'refused' && !f.gate) {
+            // An apply that failed: the proposal is open again with the sentence as its error, drawn on the step it names.
           } else if (sentence(f)) toast(`Did not answer: ${sentence(f)}`, { tone: 'warning' });
         },
       },

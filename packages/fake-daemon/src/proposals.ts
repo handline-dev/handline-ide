@@ -6,12 +6,12 @@ import type { Call } from '#src/handlers.ts';
 import type { Host } from '#src/script.ts';
 import type { Session } from '#src/session.ts';
 
-const WAITING = new Set(['open', 'apply_failed']);
+const WAITING = new Set(['open']);
 const digest = (p: Proposal) => `d:${p.id}:${p.diff.length}:${p.reason ?? ''}`;
 
 export class FakeProposals {
   readonly proposals: Proposal[] = [];
-  /** Approving a proposal in this set fails to apply: it comes back apply_failed with this error. */
+  /** Approving a proposal in this set fails to apply: it stays open with this error and the call is refused with it. */
   readonly failApply = new Map<number, string>();
   private host: Host;
   constructor(host: Host) {
@@ -41,6 +41,12 @@ export class FakeProposals {
     this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
     // Out of the founder's waiting rows, as the daemon's watcher tells it.
     if (!WAITING.has(state)) this.host.emit('for_you', 'for_you.closed', { title: p.title, data: { kind: 'proposal', id: String(p.id) } });
+  }
+  /** An approve whose apply failed: open again with the sentence, nothing settled. */
+  notApplied(p: Proposal, why: string) {
+    p.error = why;
+    p.settled = null;
+    this.host.emit('proposals', 'proposal.settled', { agent: p.agent, title: p.title, data: { proposal: p } });
   }
   /** The start an approved proposal's agent was waiting for went through: its follow_up goes. False when none waited on `agent`. */
   started(agent: string): boolean {
@@ -96,6 +102,21 @@ export class FakeProposals {
 
 const gate = (g: string, msg: string, proposal: Proposal) => new Failure('refused', msg, { reason: msg, gate: g, proposal });
 
+/** As the daemon: `worktrees` answers save or force for agents a retire step names, else bad_request on the field. */
+function checkWorktrees(w: unknown, prop: Proposal) {
+  if (w == null) return;
+  const retired = new Set(
+    (prop.changes?.length ? prop.changes : [{ kind: prop.kind ?? '', agent: prop.agent }])
+      .filter((c) => c.kind === 'retire')
+      .map((c) => c.agent),
+  );
+  if (typeof w !== 'object' || Array.isArray(w)) throw badRequest('worktrees maps a retired agent to save or force', 'worktrees');
+  for (const [agent, v] of Object.entries(w)) {
+    if (v !== 'save' && v !== 'force') throw badRequest(`worktrees: ${agent} is save or force, not ${String(v)}`, 'worktrees');
+    if (!retired.has(agent)) throw badRequest(`worktrees: ${agent} is not retired by this proposal`, 'worktrees');
+  }
+}
+
 export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
   'proposal.list': (h) => ({ proposals: h.script.proposals.proposals }),
   'proposal.decide': (h) => {
@@ -107,12 +128,17 @@ export const PROPOSAL_HANDLERS: Record<string, (h: Call) => unknown> = {
     if (p.subject != null && typeof p.subject !== 'string') throw badRequest('subject is the digest proposal.list showed', 'subject');
     if (p.decision === 'approve' && !p.subject) throw badRequest('an approve names the subject proposal.list showed', 'subject');
     if (!WAITING.has(prop.state)) throw gate('proposal_settled', `the proposal is already ${prop.state}`, prop);
+    checkWorktrees(p.worktrees, prop);
     if (p.decision === 'approve' && p.subject !== prop.subject)
       throw gate('proposal_changed', 'the proposal changed after you read it', prop);
     const note = typeof p.note === 'string' && p.note.trim() ? p.note : undefined;
     if (p.decision === 'reject') book.settle({ p: prop, state: 'rejected', error: null, note });
-    else if (book.failApply.has(prop.id)) book.settle({ p: prop, state: 'apply_failed', error: book.failApply.get(prop.id), note });
-    else book.settle({ p: prop, state: 'approved', error: null, note });
+    else if (book.failApply.has(prop.id)) {
+      // As the daemon: nothing changed, so the proposal is open again with the sentence, and the call is refused with it.
+      const why = book.failApply.get(prop.id) ?? '';
+      book.notApplied(prop, why);
+      throw new Failure('refused', why, { reason: why });
+    } else book.settle({ p: prop, state: 'approved', error: null, note });
     return script.accepted('Decided.');
   },
   // An applying proposal is applied at once: the turn it waited on is ended, so it settles approved and the wait is gone.

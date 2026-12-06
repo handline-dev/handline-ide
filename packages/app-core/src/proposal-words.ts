@@ -17,27 +17,39 @@ const PHRASE: Record<string, (who: string) => string> = {
   run: () => 'Run a command',
 };
 
-/** The same kind of step for several agents, said once with how many. */
-const MANY: Record<string, (n: number) => string> = {
-  add: (n) => `Add ${n} agents`,
-  retire: (n) => `Retire ${n} agents`,
-  rename: (n) => `Rename ${n} agents`,
-  settings: (n) => `Change ${n} agents' settings`,
-  context: (n) => `Change ${n} prompts`,
-  schedule: (n) => `Change ${n} schedules`,
+/** Every step kind the contract names (Proposal.kind), bundle aside; each has a PHRASE and a MANY. */
+export const PROPOSAL_KINDS = ['add', 'retire', 'rename', 'team', 'settings', 'context', 'schedule', 'sandbox', 'rules', 'run'] as const;
+
+/** Up to three names, then how many more: "bite, routine, soma and 4 more". */
+const names = (who: string[]) =>
+  who.length <= 3 ? who.join(', ').replace(/, ([^,]+)$/, ' and $1') : `${who.slice(0, 3).join(', ')} and ${who.length - 3} more`;
+
+/** The same kind of step for several subjects: named where a name is the whole step, else counted by what changes. */
+export const MANY: Record<string, (who: string[]) => string> = {
+  add: (who) => `Add ${names(who)}`,
+  retire: (who) => `Retire ${names(who)}`,
+  rename: (who) => `Rename ${names(who)}`,
+  team: (who) => `Make teams ${names(who)}`,
+  settings: (who) => `Change ${who.length} agents' settings`,
+  context: (who) => `Change ${who.length} prompts`,
+  schedule: (who) => `Change ${who.length} schedules`,
+  sandbox: (who) => `Widen ${who.length} sandboxes`,
+  rules: (who) => `Change ${who.length} sets of rules`,
+  run: (who) => `Run ${who.length} commands`,
 };
 
-/** "Change ui's prompt"; a bundle is "3 changes"; a kind not known keeps the daemon's title. */
+export { PHRASE };
+
+/** "Change ui's prompt"; a bundle by its steps ("Retire bite, routine and soma, change 2 prompts"); a kind not known keeps the
+ *  daemon's title. */
 export function proposalTitle(p: P, nameOf: (key: string) => string): string {
   if (p.kind === 'bundle') {
-    // Said by what it changes ("Retire audit-tools, change 2 prompts"), never by a count alone.
-    const steps = p.changes ?? [];
     const byKind = new Map<string, string[]>();
-    for (const c of steps) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), nameOf(c.agent)]);
-    const parts = [...byKind].map(([kind, who]) => (who.length === 1 ? PHRASE[kind]?.(who[0]) : MANY[kind]?.(who.length)));
-    if (parts.length && parts.every(Boolean)) return parts.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ');
-    const n = p.diff.split('\n').filter((l) => l.trim()).length;
-    return `${n} ${n === 1 ? 'change' : 'changes'}`;
+    for (const c of p.changes ?? []) byKind.set(c.kind, [...(byKind.get(c.kind) ?? []), nameOf(c.agent)]);
+    const parts = [...byKind].map(
+      ([kind, who]) => (who.length === 1 ? PHRASE[kind]?.(who[0]) : MANY[kind]?.(who)) ?? `${kind} ${names(who)}`,
+    );
+    return parts.length ? parts.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)).join(', ') : p.title;
   }
   // A sandbox ask's one line is what it lets the agent do: "Let web reach pypi.org".
   if (p.kind === 'sandbox' && p.diff.trim()) return `Let ${nameOf(p.agent)} ${p.diff.trim()}`;

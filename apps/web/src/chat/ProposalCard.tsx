@@ -2,20 +2,19 @@
 // asks, why, exactly what changes (the command, each change's lines, a file's text before and after), and Deny or Run here, the same
 // answers its Requests row gives. Once answered here, the card turns into how it ended.
 import { Refs } from '#src/ui/refs.tsx';
-import { groupSameChange, plainRefs, proposalTitle } from '@handline/app-core';
-import { useDirectory, useNameOf, useProposals, useRead } from '@handline/app-data';
+import { groupSameChange, proposalTitle } from '@handline/app-core';
+import { useNameOf, useProposals, useRead } from '@handline/app-data';
 import type { PendingRequest, Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
-import { Ban, CircleCheck, CircleX, Lightbulb, Minus } from 'lucide-react';
+import { Ban, ChevronRight, CircleCheck, Lightbulb, Minus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useState, type ReactNode } from 'react';
 import { Grow } from '#src/ui/Grow.tsx';
+import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { instant, spring } from '#src/motion.ts';
-import { ChangeRows } from '#src/requests/ChangeRows.tsx';
-import { CommandText } from '#src/ui/CommandText.tsx';
-import { TextDiff } from '#src/requests/ProposalView.tsx';
-import { TurnQuick } from '#src/requests/TurnQuick.tsx';
+import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
+import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 
 export function ProposalCards({ agent }: { agent: string }) {
   const listed = useProposals().data?.proposals ?? [];
@@ -65,49 +64,74 @@ type CardProps = {
 };
 
 // The boxes left out live above the cards, by proposal, so a card rebuilt when its oldest leaves keeps them.
-// Answered, the same card folds its body away and its lightbulb turns into the outcome.
+// Answered, the same card folds its steps away and its lightbulb turns into the outcome; its header opens them again, read only.
 function Card({ group, answered, title, left, toggle }: CardProps) {
   const p = group[0];
   const end = answered ? outcome(group) : null;
+  const answers = useWorktreeAnswers();
+  const [open, setOpen] = useState(false);
+  const keep = useKeepPlace(open);
+  const [whole, setWhole] = useState(false);
+  const head = (
+    <div className="flex gap-2.5">
+      <Swap k={end?.mark ?? 'ask'} className="mt-0.5">
+        {end ? <end.Icon size={16} className={end.tone} /> : <Lightbulb size={16} className="text-warning" />}
+      </Swap>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="font-medium text-fg">{title}</p>
+        <AnimatePresence initial={false}>
+          {end && (
+            <Grow key="end">
+              <p className="text-muted">
+                You {end.word}
+                {p.settled && (
+                  <>
+                    {' · '}
+                    <Ago at={p.settled} />
+                  </>
+                )}
+              </p>
+            </Grow>
+          )}
+          {!end && p.reason && (
+            <Grow key="why" appear={false}>
+              <button type="button" onClick={() => setWhole(!whole)} className={`text-left text-muted ${whole ? '' : 'line-clamp-2'}`}>
+                <Refs text={p.reason} />
+              </button>
+            </Grow>
+          )}
+        </AnimatePresence>
+      </div>
+      {end && <ChevronRight size={14} className={`mt-1 shrink-0 text-muted transition-transform ${open ? 'rotate-90' : ''}`} />}
+    </div>
+  );
   return (
     <div data-proposal={p.id} className="my-2 flex flex-col rounded-lg border border-border p-3 text-sm">
-      <div className="flex gap-2.5">
-        <Swap k={end?.mark ?? 'ask'} className="mt-0.5">
-          {end ? <end.Icon size={16} className={end.tone} /> : <Lightbulb size={16} className="text-warning" />}
-        </Swap>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="font-medium text-fg">{title}</p>
-          <AnimatePresence initial={false}>
-            {end && (
-              <Grow key="end">
-                <p className="text-muted">
-                  You {end.word}
-                  {p.settled && (
-                    <>
-                      {' · '}
-                      <Ago at={p.settled} />
-                    </>
-                  )}
-                </p>
-              </Grow>
-            )}
-            {!end && p.reason && (
-              <Grow key="why" appear={false}>
-                <p className="text-muted">
-                  <Refs text={p.reason} />
-                </p>
-              </Grow>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
+      {end ? (
+        <button type="button" aria-expanded={open} {...keep} onClick={() => setOpen(!open)} className="text-left">
+          {head}
+        </button>
+      ) : (
+        head
+      )}
       <AnimatePresence initial={false}>
         {!end && (
-          <Grow key="ask" appear={false} className="flex flex-col gap-3 pt-3">
-            {group.length > 1 ? <GroupRows group={group} left={left} toggle={toggle} /> : <Changes p={p} />}
+          <Grow key="ask" appear={false} className="flex flex-col gap-3 pt-2 pl-6.5">
+            {group.length > 1 ? <GroupRows group={group} left={left} toggle={toggle} /> : <ProposalSteps p={p} answers={answers} />}
             <div className="flex justify-end gap-2 max-sm:*:flex-1">
-              {group.length > 1 ? <GroupAnswers group={group} left={left} /> : <TurnQuick p={p.turn} />}
+              {group.length > 1 ? (
+                <GroupAnswers group={group} left={left} />
+              ) : (
+                <ProposalAnswers id={p.id} worktrees={worktreesOf(p, answers)} refusalOnRow />
+              )}
             </div>
+          </Grow>
+        )}
+        {end && open && (
+          <Grow key="what" className="flex flex-col pt-2 pl-6.5">
+            {group.map((x) => (
+              <ProposalSteps key={x.id} p={x} ended={x.state === 'approved' ? 'done' : 'not_run'} />
+            ))}
           </Grow>
         )}
       </AnimatePresence>
@@ -121,7 +145,6 @@ function outcome(group: Proposal[]) {
   if (allowed) return { mark: 'ok', Icon: CircleCheck, tone: 'text-success', word: group.length > 1 ? `allowed ${allowed}` : 'allowed' };
   const s = group[0].state;
   if (s === 'rejected') return { mark: 'denied', Icon: Ban, tone: 'text-muted', word: 'denied' };
-  if (s === 'apply_failed') return { mark: 'fail', Icon: CircleX, tone: 'text-danger', word: 'allowed, not applied' };
   return { mark: 'other', Icon: Minus, tone: 'text-muted', word: s === 'withdrawn' ? 'did not answer: withdrawn' : s };
 }
 
@@ -143,41 +166,5 @@ function Swap({ k, className, children }: { k: string; className?: string; child
         </motion.span>
       </AnimatePresence>
     </span>
-  );
-}
-
-/** Each change a yes makes, full width: a file's text before and after, any other its own lines. */
-function Changes({ p }: { p: Proposal }) {
-  const nameOf = useNameOf();
-  const dir = useDirectory();
-  const steps = p.changes?.length ? p.changes : [{ kind: p.kind ?? '', agent: p.agent, diff: p.diff }];
-  return (
-    <div className="flex flex-col gap-2">
-      {steps.map((c, i) =>
-        c.after != null ? (
-          <div key={i} className="flex flex-col gap-1">
-            <p className="text-xs text-muted">
-              {nameOf(c.agent)}'s {c.file}: removed lines in red, added in green
-            </p>
-            <TextDiff before={c.before ?? ''} after={c.after} />
-          </div>
-        ) : c.kind === 'run' ? (
-          // The command as it will run, whole, and the folder it runs in; the words of the change when the daemon sends no run.
-          <CommandText
-            key={i}
-            text={
-              p.run?.command ??
-              plainRefs(dir, c.diff)
-                .split('\n')
-                .filter((l) => l.trim())
-                .join('\n')
-            }
-            folder={p.run?.cwd}
-          />
-        ) : (
-          <ChangeRows key={i} diff={plainRefs(dir, c.diff)} kind={c.kind} place={c.kind === 'rules' ? c.agent : undefined} />
-        ),
-      )}
-    </div>
   );
 }
