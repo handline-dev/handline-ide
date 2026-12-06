@@ -36,11 +36,11 @@ export function FileIndex({
           className="h-7 rounded-md border border-border bg-bg px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
       </div>
-      <div className="flex flex-col">
+      <div className="flex flex-col gap-0.5 px-1 pb-2">
         {groups.map((g) => (
           <div key={`${g.dir}:${g.files[0].at}`} className="flex flex-col">
             {g.dir && (
-              <span className="truncate px-2 pt-1.5 text-xs text-muted" title={g.dir}>
+              <span className="truncate px-3 pt-2 pb-1 text-xs text-muted" title={g.dir}>
                 {g.dir}
               </span>
             )}
@@ -53,7 +53,7 @@ export function FileIndex({
                   onClick={() => onPick(f.at)}
                   aria-current={f.at === current ? 'location' : undefined}
                   title={f.path}
-                  className={`flex h-7 items-center gap-2 rounded-sm pr-2 pl-4 text-left ${f.at === current ? 'bg-selected' : 'hover:bg-hover/30'}`}
+                  className={`flex h-8 items-center gap-2 rounded-md border px-3 text-left ${f.at === current ? 'border-accent' : 'border-transparent hover:bg-hover/30'}`}
                 >
                   <span className="min-w-0 flex-1 truncate text-fg">{f.name}</span>
                   {!!file.comments && (
