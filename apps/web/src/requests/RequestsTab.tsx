@@ -18,7 +18,7 @@ import { HereWord } from '#src/connection/ClusterWord.tsx';
 import { BulkButtons, NoPick, PickProvider, usePick } from '#src/requests/RowMenu.tsx';
 import { TurnLine } from '#src/requests/rows.tsx';
 import { foldTurn, GroupRow } from '#src/requests/GroupRow.tsx';
-import type { DecidedWarning } from '#src/requests/DecidedRows.tsx';
+import { useChosen, type Chosen } from '#src/requests/chosen.ts';
 import { Decided } from '#src/requests/Decided.tsx';
 import { Section } from '#src/requests/Sections.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
@@ -34,10 +34,11 @@ const offerAt = (p: PendingRequest) => {
   return w?.kind === 'review' && w.agent && w.work ? { agent: w.agent, work: w.work } : undefined;
 };
 
-export function RequestsTab() {
+/** `chosen`: the row key in the tab's address, or null. */
+export function RequestsTab({ chosen }: { chosen: string | null }) {
   return (
     <PickProvider>
-      <Requests all={useAllRequests() ?? []} />
+      <Requests all={useAllRequests() ?? []} routed={chosen} />
     </PickProvider>
   );
 }
@@ -50,7 +51,7 @@ const keyOf = (x: At) => (x.cluster ? `${x.cluster}/${turnKey(x.p)}` : turnKey(x
 const fitList = (px: number, size: number) => Math.max(320, Math.min(px, size - 360));
 
 /** Every cluster's requests in one list: with several, newest first, each joined one's row with its name; only this Mac's are picked. */
-function Requests({ all }: { all: AllRequests }) {
+function Requests({ all, routed }: { all: AllRequests; routed: string | null }) {
   const turnCount = useTurnCount();
   const own = all.find((a) => a.cluster === '')?.data;
   const several = all.length > 1;
@@ -82,35 +83,25 @@ function Requests({ all }: { all: AllRequests }) {
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
   const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p) || !!offerAt(x.p));
-  type Chosen = {
-    key: string | null;
-    at: number;
-    task: number | null;
-    proposal?: number;
-    offer?: { agent: string; work: string };
-    /** A step-down offer chosen in Decided, as the founder answered it. */
-    answered?: DecidedWarning;
-    cluster: string;
-  };
-  // Kept with the tab, so leaving Requests and coming back shows the same row.
-  const [
-    { key: chosenKey, at: lastAt, task: chosenTask, proposal: chosenProposal, offer: chosenOffer, answered, cluster: chosenCluster },
-    setChosen,
-  ] = useTabState<Chosen>('chosen', {
-    key: null,
-    at: 0,
-    task: null,
-    cluster: '',
+  const { chosen: held, choose: chooseRow, showFirst } = useChosen(routed);
+  const {
+    key: chosenKey = null,
+    at: lastAt = 0,
+    task: chosenTask = null,
+    proposal: chosenProposal,
+    offer: chosenOffer,
+    answered,
+  } = held ?? {};
+  const chosenCluster = held?.cluster ?? '';
+  const rowOf = (x: At, i: number): Chosen => ({
+    key: keyOf(x),
+    at: i,
+    task: x.p.task,
+    proposal: isProposal(x.p) ? Number(x.p.id) : undefined,
+    offer: offerAt(x.p),
+    cluster: x.cluster,
   });
-  const choose = (x: At, i: number) =>
-    setChosen({
-      key: keyOf(x),
-      at: i,
-      task: x.p.task,
-      proposal: isProposal(x.p) ? Number(x.p.id) : undefined,
-      offer: offerAt(x.p),
-      cluster: x.cluster,
-    });
+  const choose = (x: At, i: number) => chooseRow(rowOf(x, i));
   // A click: a row of the task already beside the list brings its own content into view there, not the task again (requestClick).
   const click = (aim: RowAim, pick: () => void) => {
     const { scroll } = requestClick(shown, aim);
@@ -129,7 +120,7 @@ function Requests({ all }: { all: AllRequests }) {
   const shownIn = left ? chosenCluster : (chosen?.cluster ?? '');
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
   const first = showable[0];
-  if (chosenKey === null && first) choose(first, 0);
+  if (chosenKey === null && first) showFirst(rowOf(first, 0));
   // From a row that left, Next is the row now in its place and Previous the one above it.
   const step = (d: number) => {
     const i = left ? lastAt + (d > 0 ? 0 : -1) : at + d;
@@ -225,20 +216,20 @@ function Requests({ all }: { all: AllRequests }) {
                         split
                           ? (id) =>
                               click({ key: `${a.cluster}/decided:${id}`, task: id }, () =>
-                                setChosen({ key: `${a.cluster}/decided:${id}`, at: lastAt, task: id, cluster: a.cluster }),
+                                chooseRow({ key: `${a.cluster}/decided:${id}`, at: lastAt, task: id, cluster: a.cluster }),
                               )
                           : undefined
                       }
                       onPickProposal={
                         split
-                          ? (id) => setChosen({ key: `${a.cluster}/hr:${id}`, at: lastAt, task: null, proposal: id, cluster: a.cluster })
+                          ? (id) => chooseRow({ key: `${a.cluster}/hr:${id}`, at: lastAt, task: null, proposal: id, cluster: a.cluster })
                           : undefined
                       }
                       paintedProposal={(id) => isPainted(chosenKey, `${a.cluster}/hr:${id}`)}
                       onPickWarning={
                         split
                           ? (w) =>
-                              setChosen({
+                              chooseRow({
                                 key: `${a.cluster}/wa:${w.id}@${w.at}`,
                                 at: lastAt,
                                 task: null,

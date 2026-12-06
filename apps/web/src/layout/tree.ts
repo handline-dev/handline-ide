@@ -2,6 +2,7 @@
  * function here, so the view only dispatches and renders, and the rules are tested without a DOM. */
 
 import { uuid } from '#src/ui/uuid.ts';
+import { sameTab } from '#src/layout/address.ts';
 
 export type Tab = {
   id: string;
@@ -128,7 +129,7 @@ export function pickInto({
   return { pane: at.id, action: { type: 'open', opens, title, to: { pane: at.id } } };
 }
 /** Whether a tab already shows `opens` (a workspace holds one tab per thing it opens). */
-export const isOpen = (root: Node, opens: string) => panes(root).some((p) => p.tabs.some((t) => t.opens === opens));
+export const isOpen = (root: Node, opens: string) => panes(root).some((p) => p.tabs.some((t) => sameTab(t.opens, opens)));
 
 /** `root` with node `id` replaced by f(node); null removes it and its sibling takes the parent split's place. */
 function edit(root: Node, id: string, f: (n: Node) => Node | null): Node | null {
@@ -227,8 +228,8 @@ function change(root: Node, action: Action): Node {
       );
     }
     case 'show': {
-      const at = panes(root).find((p) => p.tabs.some((t) => t.opens === action.opens));
-      if (at) return onPane(root, at.id, (p) => ({ ...p, active: p.tabs.find((t) => t.opens === action.opens)!.id }));
+      const at = panes(root).find((p) => p.tabs.some((t) => sameTab(t.opens, action.opens)));
+      if (at) return onPane(root, at.id, (p) => ({ ...p, active: p.tabs.find((t) => sameTab(t.opens, action.opens))!.id }));
       return reduce(root, { type: 'open', opens: action.opens, title: action.title, to: { pane: panes(root)[0].id } });
     }
     case 'choose':
