@@ -4,16 +4,17 @@
 import type { Person } from '#src/town/model.ts';
 import { nearestTile, type Floor, type Spot } from '#src/town/walk.ts';
 
-/** A thing the founder can stand beside: where it stands for it (`at`, or `right`, the desk's other side), and what that opens. */
-/** `where`: where its person is, which settles a square two share (sofa neighbours). */
-export type Near = { key: string; at: Spot; right?: Spot; opens: string; title: string; person?: Person; where?: Spot };
+/** A thing the founder can stand beside: where it stands for it (`at`, or `right`, the desk's other side, or any of `around`, the other
+ *  squares about one standing), and what that opens. `where`: where its person is, which settles a square two share (sofa neighbours). */
+export type Near = { key: string; at: Spot; right?: Spot; around?: Spot[]; opens: string; title: string; person?: Person; where?: Spot };
 
 /** How close to a thing's spot the founder stops to be beside it, and how far it walks off before it has left it, in metres. */
 export const BESIDE = 0.35;
 export const LEFT = 0.6;
 
 const gap = (a: Spot, b: Spot) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const apart = (me: Spot, t: Pick<Near, 'at' | 'right'>) => Math.min(gap(me, t.at), t.right ? gap(me, t.right) : Infinity);
+const apart = (me: Spot, t: Pick<Near, 'at' | 'right' | 'around'>) =>
+  Math.min(...[t.at, ...(t.right ? [t.right] : []), ...(t.around ?? [])].map((s) => gap(me, s)));
 
 /** What the founder at `me` is beside now, among `things`, having been beside `was`. Two things can share a spot (a desk's side is the
  *  next desk's papers, two on a sofa the square between them): the one clicked to walk there (`sought`) wins, else the one whose person
@@ -61,7 +62,7 @@ export function pushesInto({ tile, at, dir: [dx, dz], seat }: { tile: number; at
   return r === square(seat[1]) && (c === square(seat[0] - tile / 2) || c === square(seat[0] + tile / 2));
 }
 
-type Placed = { person: Person; at: Spot; right?: Spot; where?: Spot };
+type Placed = { person: Person; at: Spot; right?: Spot; around?: Spot[]; where?: Spot };
 
 /** The things of an office drawn as `cast` to stand beside: each person at its desk and where it sits elsewhere (its chat), the papers on
  *  each desk (its tasks), the founder's desk (`desk`) and the team's board (`team`, its page); `people` the newest of them. `onto`: the
@@ -83,8 +84,8 @@ export function thingsOf({
     (where: string) =>
     (s: Placed): Near => {
       const p = people.find((q) => q.key === s.person.key) ?? s.person;
-      const right = s.right && onto(s.right);
-      return { key: `${where}:${p.key}`, at: onto(s.at), right, opens: `chat:${p.key}`, title: p.name, person: p, where: s.where };
+      const [right, around] = [s.right && onto(s.right), s.around?.map(onto)];
+      return { key: `${where}:${p.key}`, at: onto(s.at), right, around, opens: `chat:${p.key}`, title: p.name, person: p, where: s.where };
     };
   return [
     ...cast.desks.map(chat('desk')),

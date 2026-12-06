@@ -60,8 +60,15 @@ export type Box = { x: number; y: number; w: number; h: number };
 /** What a click opens an agent's chat from, in picture pixels: its figure, or its desk with its chair; `at` is the floor spot (metres)
  *  the founder walks to first, and `face` which way it then looks: to its right at whoever sits at the desk, by default. `right`: the
  *  desk's other side, where it stands instead when that is nearer, looking left. */
-/** `where` the person is itself: two beside one square settle it (near.ts). */
-export type Spot = Box & { person: Person; at: [number, number]; face?: 'up'; right?: [number, number]; where?: [number, number] };
+/** `where` the person is itself: two beside one square settle it (near.ts). `around`: the other squares about one standing. */
+export type Spot = Box & {
+  person: Person;
+  at: [number, number];
+  face?: 'up';
+  right?: [number, number];
+  around?: [number, number][];
+  where?: [number, number];
+};
 /** A person's name, centred on x with its top at y. */
 /** A name centred on x with its top at y, or with `up` its bottom. */
 export type Name = { person: Person; x: number; y: number; up?: boolean };
@@ -129,6 +136,16 @@ function sideOf(room: Room, tag: string): 'left' | 'right' {
   ];
   return top && paper && paper.from[0] + paper.to[0] < top.from[0] + top.to[0] ? 'left' : 'right';
 }
+
+/** Where one standing at `place` is met: either side, and behind it and before it too. */
+const besideStanding = ({ x, z }: { x: number; z: number }): Pick<Spot, 'at' | 'right' | 'around'> => ({
+  at: [x - CHAIR_MID, z],
+  right: [x + CHAIR_MID, z],
+  around: [
+    [x, z - SQUARE],
+    [x, z + SQUARE],
+  ],
+});
 
 /** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
 export function castOf(frame: Seen, room: Room): Cast {
@@ -217,9 +234,7 @@ export function castOf(frame: Seen, room: Room): Cast {
     cast.spots.push({
       person: p,
       ...seen,
-      ...(sofa
-        ? { ...inFrontOf(place), face: 'up', where: [place.x, place.z] }
-        : { at: [place.x - CHAIR_MID, place.z], right: [place.x + CHAIR_MID, place.z] }),
+      ...(sofa ? { ...inFrontOf(place), face: 'up', where: [place.x, place.z] } : besideStanding(place)),
     });
     bubble(p, seen);
     cast.names.push({ person: p, x: seen.x + seen.w / 2, y: seen.y + seen.h + 1 });
