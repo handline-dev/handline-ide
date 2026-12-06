@@ -18,7 +18,7 @@ export const alongsideMark = (t: Lookable | undefined) => {
   return { working: s === STATE.doing, s };
 };
 
-function Row({ task, at, who, now, onWorking }: Running & { now: number; onWorking?: (task: number, on: boolean) => void }) {
+function Row({ task, at, who, kind, doing, now, onWorking }: Running & { now: number; onWorking?: (task: number, on: boolean) => void }) {
   const t = useTask(task).data;
   const title = t?.title;
   const open = useOpenable(taskOf(task));
@@ -29,23 +29,42 @@ function Row({ task, at, who, now, onWorking }: Running & { now: number; onWorki
       type="button"
       {...open}
       title={`${s.word}: T${task}`}
-      className="flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-1 text-left text-sm hover:bg-hover"
+      className="flex w-full min-w-0 flex-col rounded-md px-1 py-1 text-left text-sm hover:bg-hover"
     >
-      <span className="grid size-4 shrink-0 place-items-center">
-        {working ? <ActivityIcon act="working" /> : <s.icon size={14} className="text-muted" aria-label={s.word} />}
+      <span className="flex h-5 w-full min-w-0 items-center gap-2">
+        <span className="grid size-4 shrink-0 place-items-center">
+          {working ? <ActivityIcon act="working" /> : <s.icon size={14} className="text-muted" aria-label={s.word} />}
+        </span>
+        {who === 'sub' && <span className="shrink-0 rounded-sm border border-border px-1 text-xs text-muted">Sub</span>}
+        <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
+        <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
+        {working && <span className="shrink-0 text-xs text-muted tabular-nums">{ago(at, now)}</span>}
+        <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
       </span>
-      {who === 'sub' && <span className="shrink-0 rounded-sm border border-border px-1 text-xs text-muted">Sub</span>}
-      <span className="shrink-0 font-mono text-xs text-muted">T{task}</span>
-      <span className="min-w-0 flex-1 truncate text-fg">{title}</span>
-      {working && <span className="shrink-0 text-xs text-muted tabular-nums">{ago(at, now)}</span>}
-      <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
+      {(kind || (working && doing)) && (
+        <span className="flex w-full min-w-0 items-center gap-2 pl-6 text-xs text-muted">
+          {kind && <span className="shrink-0 font-mono">{kind}</span>}
+          {working && doing && <span className="min-w-0 flex-1 truncate">{doing}</span>}
+        </span>
+      )}
     </button>
   );
 }
 
+/** The model and effort an agent or a helper runs on: the daemon's word, else built from the two. */
+export const kindOf = (a: Pick<AgentView, 'kind' | 'model' | 'effort'>): string => a.kind || [a.model, a.effort].filter(Boolean).join(' ');
+
 /** The task an agent holds now, as a row: the chat box's strip and the sidebar hover card both draw it first. */
 export const ownRunning = (a: AgentView | undefined, who?: Running['who']): Running[] =>
-  a?.task ? [{ task: a.task.id, at: a.state_since, ...(who ? { who } : {}) }] : [];
+  a?.task
+    ? [
+        {
+          task: a.task.id,
+          at: a.state_since,
+          ...(who ? { who, kind: kindOf(a) || undefined, doing: a.status?.text } : {}),
+        },
+      ]
+    : [];
 
 /** The task the agent holds, then the ones it runs beside it, oldest first. */
 export function useAlongside(agent: string): Running[] {
@@ -55,7 +74,7 @@ export function useAlongside(agent: string): Running[] {
 }
 
 /** `who` marks whether the agent itself or one of its sub-agents works it, where both show. */
-export type Running = { task: number; at: string; who?: 'main' | 'sub' };
+export type Running = { task: number; at: string; who?: 'main' | 'sub'; kind?: string; doing?: string };
 
 /** `ruled`: a line under the list, where the chat box's own rows follow it; there the list shows one row, the task being worked (else
  *  the first), and the rest behind "N more". */
