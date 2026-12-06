@@ -70,14 +70,21 @@ test('task notices in a row are one card, and a line that draws nothing between 
   );
 });
 
-test('a line that draws something ends the card; a task comment is its task row', () => {
-  const comment = item(3, {
-    text: '',
-    task_comment: { task: 10, comment: 1, who: 'human', kind: 'note', text: '\nlooks good\nmore' },
+test('a task comment with the founder is talk at its own time, never a task row; a deleted one draws nothing', () => {
+  const comment = (id: number, text: string) =>
+    item(id, { text: '', task_comment: { task: 10, comment: id, who: 'human', kind: 'answer', text } });
+  const rows = taskRuns({
+    entries: [notice(1, 10), comment(2, 'yes'), msg(3, { body: 'next' }), comment(4, 'and')],
+    agent: A,
+    me: 'human',
+    nameOf,
   });
-  const rows = taskRuns({ entries: [notice(1, 10), msg(2, { body: 'next' }), comment], agent: A, me: 'human', nameOf });
-  assert.equal(rows.length, 3);
-  assert.equal(cards(rows)[1].events[0].detail, 'You: looks good');
+  assert.deepEqual(
+    rows.map((r) => ('events' in r ? r.events.map((e) => e.key) : `${r.kind}:${r.id}`)),
+    [['1:10'], 'item:2', 'message:3', 'item:4'],
+  );
+  assert.equal(drawsNothing(comment(5, 'yes')), false);
+  assert.equal(drawsNothing(comment(6, ' ')), true);
 });
 
 test('a task change heard live goes in by its time, and one its notice already says is dropped', () => {

@@ -11,6 +11,7 @@ import { CompactionLine } from '#src/chat/CompactionLine.tsx';
 import { MoveLine } from '#src/chat/agent/AccountSwitch.tsx';
 import { Actions, CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
+import { TaskCommentLine } from '#src/chat/TaskCommentLine.tsx';
 import { Ticks } from '#src/chat/Ticks.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { usePreview } from '#src/ui/refs.tsx';
@@ -73,6 +74,12 @@ export function ChatLine({
     return (
       <motion.div data-id={key} {...fade}>
         <MachineLine at={e.at} to={e.item.machine_moved.to} reason={e.item.machine_moved.reason} />
+      </motion.div>
+    );
+  if (e.kind === 'item' && e.item.task_comment)
+    return (
+      <motion.div data-id={key} {...fade}>
+        <TaskCommentLine said={e.item.task_comment} at={e.at} me={me} />
       </motion.div>
     );
   // A command with no message to fold into: typed at the terminal, or sent before messages recorded their landing.
