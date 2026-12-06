@@ -110,6 +110,53 @@ func TestTheMissedDeliveryAlarmSkipsTasksThatWaitOnPurpose(t *testing.T) {
 	}
 }
 
+// A task waits for its owner's turn to end, unless it is one typed mid-turn (send-now): only then is a mid-turn owner a missed delivery,
+// and a send-now task held for a fresh session says so on every tick, not only the tick that first held it.
+func TestAMidTurnOwnerIsAMissedDeliveryOnlyForATaskTypedMidTurn(t *testing.T) {
+	const current = true
+	r := newRig(t)
+	r.agentUp(r.k("bob"))
+	tid := r.newTask(r.k("bob"), r.k("alice"), "job")
+	rid, err := db.AddRequest(r.DB, db.NewRequest{Requester: r.k("alice"), Target: r.k("bob"), Body: "job", Kind: "task"})
+	r.must(err)
+	r.must(db.LinkRequest(r.DB, tid, rid))
+	r.must(db.SetCurrentTask(r.DB, r.k("bob"), tid, current))
+	r.must(db.SetAgentState(r.DB, r.k("bob"), "RUNNING", 0, ""))
+	hold := func() string {
+		raw, _, _ := db.Meta(r.DB, fmt.Sprintf("taskhold:%d", tid))
+		return r.named(raw)
+	}
+	warned := func() (n int) {
+		r.must(r.DB.QueryRow(r.sql("SELECT COUNT(*) FROM requests WHERE target = 'alice' AND body LIKE '%missed delivery%'")).Scan(&n))
+		return n
+	}
+	sweep := func(times int, each func()) {
+		for i := 0; i < times; i++ {
+			r.clock += AbleWarnS / 2
+			each()
+			r.must(r.SweepHolds(r.clock))
+		}
+	}
+	sweep(3, func() {})
+	if warned() != 0 || !strings.Contains(hold(), `"why": "bob is mid-turn; it is told when the turn ends"`) {
+		t.Fatalf("%d %s", warned(), hold())
+	}
+	ok, err := db.MarkSendNow(r.DB, rid)
+	r.must(err)
+	if !ok {
+		t.Fatal("not marked send-now")
+	}
+	r.FreshHeld = func(db.Q, string, int64) (bool, error) { return true, nil }
+	sweep(3, func() { _, err := r.TellNow(r.DB, rid); r.must(err) }) // the tick's TellUndelivered
+	if warned() != 0 || !strings.Contains(hold(), `"why": "held for the fresh session that starts before it"`) {
+		t.Fatalf("%d %s", warned(), hold())
+	}
+	sweep(3, func() {}) // nothing holds it now, and a send-now task is typed mid-turn
+	if warned() != 1 {
+		t.Fatalf("a send-now task left untyped mid-turn is a missed delivery: %d %s", warned(), hold())
+	}
+}
+
 func TestAWaitOnTheOwnerIsFiledUnderItsAccountsWallOrCap(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))
