@@ -99,14 +99,6 @@ func (p *Placer) Held(agent string) string {
 		terminal.String != "" {
 		return ""
 	}
-	return p.waits(agent)
-}
-
-// CanStart is whether agent's machine can take its next session now (nodes.Registry.OffMachine asks it before a handover).
-func (p *Placer) CanStart(agent string) bool { return p.waits(agent) == "" }
-
-// waits is Held's reason, asked whatever sessions agent has.
-func (p *Placer) waits(agent string) string {
 	n, err := p.needOf(agent)
 	if err != nil {
 		return ""

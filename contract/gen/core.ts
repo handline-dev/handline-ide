@@ -481,8 +481,6 @@ export type SettingsValues = {
   compact_now_stops_turn?: boolean;
   /** Claude Code is not to remind the agent, after five turns with no text, to tell the person what it is doing (nobody reads its terminal). A running session takes it at its next start. Off: Claude Code's own choice. Per agent with `agent`: that agent's own switch, over the global one. */
   no_silence_reminder?: boolean;
-  /** An agent the reclaim takes back from a machine offline past node_reclaim_s, still holding a task or with requests waiting, is started again at once on a machine that can take it, fresh from its handoff. Off: it stays closed until a request wakes it. Per agent with `agent`: that agent's own switch, over the global one. */
-  restart_reclaimed?: boolean;
   /** Before an agent's next task, when it is unrelated to the task the agent just closed (not the same task, not the same parent, neither the other's parent, not begun in this session), the agent writes its handoff note and starts a new session, and the task is delivered there. Off: one session runs on across tasks. Per agent with `agent`: that agent's own switch, over the global one. */
   fresh_after_task?: boolean;
   /** The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. */
@@ -601,8 +599,6 @@ export type SettingsChanges = {
   compact_now_stops_turn?: boolean | null;
   /** Claude Code is not to remind the agent, after five turns with no text, to tell the person what it is doing (nobody reads its terminal). A running session takes it at its next start. Off: Claude Code's own choice. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   no_silence_reminder?: boolean | null;
-  /** An agent the reclaim takes back from a machine offline past node_reclaim_s, still holding a task or with requests waiting, is started again at once on a machine that can take it, fresh from its handoff. Off: it stays closed until a request wakes it. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
-  restart_reclaimed?: boolean | null;
   /** Before an agent's next task, when it is unrelated to the task the agent just closed (not the same task, not the same parent, neither the other's parent, not begun in this session), the agent writes its handoff note and starts a new session, and the task is delivered there. Off: one session runs on across tasks. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   fresh_after_task?: boolean | null;
   /** The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
@@ -1355,7 +1351,7 @@ export interface CoreMethods {
 }; result: Settings };
   "settings.set": { params: {
   changes: SettingsChanges;
-  /** Write the per-agent override of: park_timeout_s, ignore_cache_expiry, bg_notice_s, bg_grace_s, bg_check_s, notice_digest_s, handoff_prompt, account_split, block_screen_capture, move_background_wait_s, compact_at_task_end, compact_now_stops_turn, no_silence_reminder, restart_reclaimed, fresh_after_task, lean_prompt, screen_fix_lines, cost_ask_times. Any other key with `agent` is bad_request. */
+  /** Write the per-agent override of: park_timeout_s, ignore_cache_expiry, bg_notice_s, bg_grace_s, bg_check_s, notice_digest_s, handoff_prompt, account_split, block_screen_capture, move_background_wait_s, compact_at_task_end, compact_now_stops_turn, no_silence_reminder, fresh_after_task, lean_prompt, screen_fix_lines, cost_ask_times. Any other key with `agent` is bad_request. */
   agent?: Who;
   request_id: RequestId;
 }; result: Accepted };

@@ -521,6 +521,9 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	if w := m.Launch.WorkspaceWait(m.Q, agent); w != nil {
 		return false, m.Launch.DescribeWakeWait(w) // before any move: no account frees a workspace's own cap
 	}
+	if w := m.runnerWait(agent); w != "" {
+		return false, w // before any move or desk: the conversation is on that runner
+	}
 	// A session closed with its context at the agent's limit (an idle close can come before the trigger was evaluated) would fire the
 	// context trigger at once if resumed: it starts fresh the way a close owing a handoff does.
 	if movedTo == "" && row.ResumeSession.String != "" && m.Handoff.ContextFull(m.Q, agent, row.ResumeSession.String) {
@@ -805,16 +808,6 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 	}
 	base, err := m.Launch.CommandFor(agent, c.movedTo, why0, c.restartedBy)
 	check(err)
-	// A terminal on a runner that cannot start it now is left before the account is chosen, which reads the agent's machine: the
-	// conversation stays there, so this start is fresh.
-	kept := session
-	left := m.leaveRunner(agent, wt)
-	if left.wait {
-		return false, m.waitingForRunner(agent, left)
-	}
-	if left.why != "" {
-		session = ""
-	}
 
 	// Resuming the session is what makes closing cheap, so it is tried first - but a resume can be the very thing that fails: an id whose
 	// transcript was pruned, or a worktree moved out from under it, gives a launch that refuses every time it is retried. A fresh start in
@@ -919,7 +912,7 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 		}
 		if !resume && len(attempts) > 1 {
 			// The resume did not take, so this start is fresh.
-			m.recordUnlessKept(agent, kept, "handoff with gaps")
+			m.recordUnlessKept(agent, session, "handoff with gaps")
 		}
 		restartNote := ""
 		if c.restartedBy != "" {
@@ -973,17 +966,12 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 			}
 			break
 		}
-		// A launch on a runner that did not take is asked about again: a runner that cannot start the agent now is left, and one fresh
-		// start is placed again in this wake, uncounted; one away a moment is waited for; a pane or tmux server gone there is forgotten,
-		// and the attempt runs again in a new terminal.
-		if !taken && left.why == "" {
-			if left = m.leaveRunner(agent, wt); left.why != "" {
-				session = ""
-				attempts = append(attempts[:i+1], false)
-				continue
-			}
-			if left.wait {
-				return false, m.waitingForRunner(agent, left)
+		// A launch on a runner that did not take is asked about again: a runner that cannot start the agent now is waited for; a pane or
+		// tmux server gone there is forgotten, and the attempt runs again in a new terminal.
+		if !taken {
+			if w := m.runnerWait(agent); w != "" {
+				m.wakeDropped(agent, w) // its slot hold goes with it
+				return false, w
 			}
 			if !paneGone && m.dropGonePane(agent, wt, why) {
 				paneGone = true
@@ -998,9 +986,6 @@ func (m *Manager) launchClosed(agent string, row *db.AgentState, wt, session str
 	}
 	if !ok {
 		return false, m.wakeFailed(agent, session, why, took, foreign)
-	}
-	if left.why != "" {
-		m.startedElsewhere(agent, left)
 	}
 	if c.moveTrigger != "" {
 		m.recordMove(agent, c.movedFrom, c.movedTo, c.moveTrigger, c.moveReason, db.KV{K: "resumed", V: resumed})

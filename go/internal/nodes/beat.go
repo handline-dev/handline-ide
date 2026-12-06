@@ -527,86 +527,32 @@ func (r *Registry) battery(node string, on bool) error {
 // PersonSwitched is told that node's person switched it: the battery switch no longer puts it back On when plugged in.
 func (r *Registry) PersonSwitched(node string) error { return db.ClearCursor(r.DB, batteryMark+node) }
 
-// OffMachine is the name of the machine agent's open session runs on (this one when no runner holds it) when its person switched it Off
-// and its workspace's machine can take its next session (placement says so), so the session can go on there; "" otherwise.
-func (r *Registry) OffMachine(agent string) string {
-	var off int
-	if r.DB.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM nodes WHERE working = 0").Scan(&off) != nil || off == 0 {
-		return "" // the common case, read once: every machine On
-	}
-	node, err := r.runsOn(agent)
-	if err != nil {
-		return ""
-	}
-	if on, err := r.IsOn(node); err != nil || on {
-		return ""
-	}
-	var name string
-	var others int
-	if r.DB.QueryRowContext(context.Background(), "SELECT (SELECT name FROM nodes WHERE id = ?), (SELECT COUNT(*) FROM nodes WHERE working = 1 AND id != ?)",
-		node, node).Scan(&name, &others) != nil || others == 0 {
-		return ""
-	}
-	if r.Placer != nil && !r.Placer.CanStart(agent) {
-		return ""
-	}
-	return name
-}
+// SilentAfter is how long a runner may be away (no link) before it reads silent: a master that just started, a runner asleep a moment or
+// one taking the master's new build comes back first.
+const SilentAfter = 2 * time.Minute
 
-// runsOn is the machine agent's session runs on: the runner whose node_sessions row names it (by name or key), else this one.
-func (r *Registry) runsOn(agent string) (string, error) {
-	rs, err := r.DB.QueryContext(context.Background(), "SELECT agent, node FROM node_sessions")
-	if err != nil {
-		return "", err
-	}
-	defer rs.Close()
-	for rs.Next() {
-		var a, node string
-		if rs.Scan(&a, &node) == nil && (a == agent || r.local != nil && r.local().AgentCaller(a).Key == agent) {
-			return node, nil
-		}
-	}
-	return r.Self, rs.Err()
-}
-
-// LeaveAfter is how long a closed agent's runner may be away (no link) before a wake starts the agent elsewhere: a master that just
-// started, a runner asleep a moment or one taking the master's new build comes back with the agent's conversation.
-const LeaveAfter = 2 * time.Minute
-
-// LeaveFor is why a wake should start a closed agent elsewhere than node now, "" when not (yet), and for this machine. Its person switched
-// it Off, or none of the agent's accounts can start there, at once; a runner with no link, only once it has been away past
-// LeaveAfter. Wait is whether node cannot start it now though it is not left yet.
-func (r *Registry) LeaveFor(agent, node string) (why string, wait bool) {
+// WaitFor is why a wake waits for node before it starts a closed agent whose terminal is there, "" when node can start it now or is this
+// machine: its person switched it Off, it is offline, none of the agent's accounts can start there, or it takes no session now.
+func (r *Registry) WaitFor(agent, node string) string {
 	if node == "" || node == r.Self {
-		return "", false
+		return ""
 	}
 	on, err := r.IsOn(node)
-	if err != nil {
-		return "it is not a machine of this master", false
-	}
-	if !on {
-		return SetOff, false
-	}
-	if !r.IsLinked(node) {
-		_, at, ok := r.Heard(node)
-		if !ok || at.Before(r.started) {
-			at = r.started
-		}
-		if r.Now().Sub(at) < LeaveAfter {
-			return "", true
-		}
-		return "it is offline", false
+	switch {
+	case err != nil:
+		return "it is not a machine of this master"
+	case !on:
+		return SetOff
+	case !r.IsLinked(node):
+		return "it is offline"
 	}
 	if why := r.AccountsWhy(agent, node); why != "" {
-		return why, false
+		return why
 	}
-	if why := r.Takes(node); why != "" {
-		return why, false
-	}
-	return "", false
+	return r.Takes(node)
 }
 
-// Silent is whether node has been silent, not online or not linked, for LeaveAfter at least, and since when (its last heartbeat, or this
+// Silent is whether node has been silent, not online or not linked, for SilentAfter at least, and since when (its last heartbeat, or this
 // master's start when it has heard none since): a master that just started, or a runner asleep a moment, comes back first. This machine
 // never is.
 func (r *Registry) Silent(node string) (since time.Time, silent bool) {
@@ -617,27 +563,7 @@ func (r *Registry) Silent(node string) (since time.Time, silent bool) {
 	if !ok || at.Before(r.started) {
 		at = r.started
 	}
-	return at, r.Now().Sub(at) >= LeaveAfter
-}
-
-// Release drops agent's session on node from the master's records, as a reclaim does, why it was: the agent starts again where placement
-// puts it, not resumed (its conversation is on that machine).
-func (r *Registry) Release(agent, node, why string) error {
-	_ = r.Flush(agent) // its note, while the runner can still send it
-	b, _, _ := r.Heard(node)
-	var last runner.BeatSession
-	for _, s := range b.Sessions {
-		if s.Agent == agent {
-			last = s
-		}
-	}
-	rec := Reclaimed{Agent: agent, Node: node, Comment: reclaimComment(r.nodeName(node), why, last)}
-	if err := r.takeBack(agent, node, &rec); err != nil {
-		return fmt.Errorf("release %s from %s: %w", agent, node, err)
-	}
-	r.forget(agent)
-	r.log("nodes: %s: %s released (%s)", node, agent, why)
-	return nil
+	return at, r.Now().Sub(at) >= SilentAfter
 }
 
 // NodeName is the name a person gave node ("" is this machine), its id when it has none.
