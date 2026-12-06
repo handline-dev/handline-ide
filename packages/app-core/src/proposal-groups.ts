@@ -36,3 +36,8 @@ export function groupSameChange<T extends P>(ps: readonly T[]): T[][] {
   }
   return out;
 }
+
+/** Oldest first by when each was raised: a proposal id is random, so it says nothing of order. */
+export function byCreated<T extends { id: number; created: string }>(ps: readonly T[]): T[] {
+  return [...ps].sort((a, b) => Date.parse(a.created) - Date.parse(b.created) || a.id - b.id);
+}

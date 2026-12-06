@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupSameChange } from '#src/index.ts';
+import { byCreated, groupSameChange } from '#src/index.ts';
 
 const p = (id: number, o: { kind?: string; by?: string; reason?: string; diff?: string } = {}) => ({
   id,
@@ -32,4 +32,14 @@ test('the same setting to another value is its own group', () => {
     g.map((x) => x.id),
   );
   assert.deepEqual(ids, [[1], [2]]);
+});
+
+test('proposals read oldest raised first, whatever their random ids', () => {
+  const at = (id: number, created: string) => ({ ...p(id, { kind: 'context' }), created });
+  const later = at(10, '2026-12-06T23:10:00.5Z');
+  const groups = groupSameChange(byCreated([at(96, '2026-12-06T23:12:00Z'), at(59, '2026-12-06T23:00:00Z'), later]));
+  assert.deepEqual(
+    groups.map((g) => g[0].id),
+    [59, 10, 96],
+  );
 });

@@ -2,7 +2,7 @@
 // asks, why, exactly what changes (the command, each change's lines, a file's text before and after), and Deny or Run here, the same
 // answers its Requests row gives. Once answered here, the card turns into how it ended.
 import { Refs } from '#src/ui/refs.tsx';
-import { groupSameChange, proposalTitle } from '@handline/app-core';
+import { byCreated, groupSameChange, proposalTitle } from '@handline/app-core';
 import { useNameOf, useProposals, useRead } from '@handline/app-data';
 import type { PendingRequest, Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
@@ -31,10 +31,9 @@ export function ProposalCards({ agent }: { agent: string }) {
     const p = listed.find((x) => x.id === id);
     return p ? [{ t, p }] : [];
   });
-  const groups = groupSameChange(shown.map((x) => ({ ...x.p, turn: x.t })))
-    .map((g) => g.sort((a, b) => a.id - b.id))
-    .sort((a, b) => a[0].id - b[0].id);
   // Oldest first and keyed by it, so one more joining grows in at the bottom of the same card.
+  const cards = shown.map((x) => ({ ...x.p, turn: x.t }));
+  const groups = groupSameChange(byCreated(cards));
   return (
     <>
       {groups.map((g) => (
