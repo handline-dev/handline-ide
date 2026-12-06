@@ -81,8 +81,12 @@ function AgentRowCard({ agent, children }: { agent: Merged; children: ReactNode 
   return (
     <HoverCard side="right" off={jobs.length === 0 && !device && !tasks} trigger={<div>{children}</div>}>
       {tasks && <BesideList agent={agent} />}
-      {device && <DeviceLine device={device} />}
-      {jobs.length > 0 && <JobList jobs={jobs} />}
+      {(device || jobs.length > 0) && (
+        <div className={tasks ? '-mx-1 mt-1 border-t border-border px-1 pt-1' : undefined}>
+          {device && <DeviceLine device={device} />}
+          {jobs.length > 0 && <JobList jobs={jobs} />}
+        </div>
+      )}
     </HoverCard>
   );
 }
