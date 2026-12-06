@@ -3,6 +3,7 @@
 // room; or, swung `out`, toward the viewer, past the bottom of its frame.
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import { OPEN } from '#src/town/swing.ts';
+import { cancelFrame, requestFrame } from '#src/town/frames.ts';
 
 /** `open` swings it open, `shut` from open to shut, `held` shows it open; a new way swings again. */
 export type Way = 'open' | 'shut' | 'held';
@@ -23,11 +24,11 @@ function useOpen(way: Way, onDone: () => void): number {
     const tick = (now: number) => {
       const k = still ? 1 : Math.min(1, (now - start) / MS);
       setOpen(from + (to - from) * ease(k));
-      if (k < 1) frame = requestAnimationFrame(tick);
+      if (k < 1) frame = requestFrame(tick);
       else done();
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    frame = requestFrame(tick);
+    return () => cancelFrame(frame);
   }, [way]);
   return open;
 }

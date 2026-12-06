@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followedOf, followOf, leaned, litFrame, roomFit } from '#src/town/pan.ts';
+import { followedOf, followOf, leaned, litFrame, placementOf, roomFit } from '#src/town/pan.ts';
 import { aimOf, xAt } from '#src/town/aim.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { fittedRoom } from '#src/town/fit.ts';
@@ -105,8 +105,34 @@ describe('followedOf: one camera for where the room sits and the angle', () => {
     const shape = roomShape(view.toPixel, room, highestOn(view.toPixel, room));
     const at = (x: number, pane: [number, number], z = room.d / 2) =>
       followedOf({ x, spot: view.toPixel(x, 0, z), size: [view.w, view.h], pane, scale: 1, lean, shape });
-    return { room, view, at };
+    return { room, view, at, placed: { w: view.w, h: view.h, toPixel: view.toPixel, lean, shape } };
   };
+
+  it('places the room as followedOf does, what was placed leaning as far as the camera moved on, and holds a still room upright', () => {
+    const { room, view, at, placed } = office(4);
+    const [x, z, pane, scale] = [0.5, room.d / 2, [900, 700] as [number, number], 1.5];
+    const got = placementOf({ me: [x, z], room: placed, pane, scale });
+    const want = followedOf({
+      x,
+      spot: view.toPixel(x, 0, z),
+      size: [view.w, view.h],
+      pane,
+      scale,
+      lean: placed.lean,
+      shape: placed.shape,
+    });
+    expect(got.at).toEqual(want.o);
+    const d = want.eye - room.w / 2;
+    expect(d).not.toBe(0);
+    expect(got.lean).toEqual({ skew: d * view.side[1], shift: d * view.side[0] * scale });
+    expect(at(x, pane, z).eye).toBe(got.eye);
+    const still = placementOf({ me: [x, z], room: placed, pane, scale, still: { focus: [10, 20] } });
+    expect(still).toEqual({
+      at: followOf({ spot: [10, 20], size: [view.w, view.h], pane, scale }),
+      eye: room.w / 2,
+      lean: { skew: 0, shift: 0 },
+    });
+  });
 
   it('keeps the founder in the middle wherever it walks, the camera standing across from it', () => {
     for (const [n, pane] of [

@@ -2,7 +2,7 @@ import { chorded } from '@handline/app-core';
 // How near the office is shown and where a click on its floor would walk to: a smooth zoom kept in this browser, the wheel or a pinch over
 // the office and the + and − buttons at its bottom right; the square under the pointer that a click walks to.
 import { Minus, Plus } from 'lucide-react';
-import { createContext, useContext, useEffect, useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { ratioFor, type LeanBy } from '#src/town/gl.ts';
 
 /** How much more room a picture's canvas takes at a time for its rows leaning out, in layout pixels. */
@@ -98,27 +98,20 @@ export function FloorCursor({ at }: { at: string | null }) {
   return <polygon points={at} className="pointer-events-none fill-accent/20 stroke-accent" strokeWidth={1} />;
 }
 
-/** How what was placed in the office leans as the walk moves the camera on from where it was placed (Inside.tsx Followed); its canvas
- *  draws the lean itself. */
-export const Leaning = createContext<LeanBy>({ skew: 0, shift: 0 });
-/** Where the office's camera stands across, in metres, as it moves (Inside.tsx Followed); null before it is placed. */
-export const Aimed = createContext<number | null>(null);
-
-/** Where a canvas drawn at the screen's pixels over a picture `w` by `h` layout pixels goes: room either side for the rows the lean
- *  moves out, in steps so the canvas is seldom made again, and the page's lean on it undone (its own is drawn into it). */
-export function useLeant(w: number, h: number) {
-  const lean = useContext(Leaning);
+/** Where a canvas drawn at the screen's pixels over a picture `w` by `h` layout pixels goes, what was placed leaning by `lean` (the room's
+ *  placing, Followed.tsx): room either side for the rows the lean moves out, in steps so the canvas is seldom made again, and the page's
+ *  lean on it undone (its own is drawn into it). */
+export function leantOf(lean: LeanBy, w: number, h: number) {
   const reach = Math.max(Math.abs(lean.shift), Math.abs(lean.skew * h + lean.shift));
   const pad = PAD_STEP * Math.ceil((reach + 2) / PAD_STEP);
   const [vw, vh] = [w + 2 * pad, h];
   const ratio = ratioFor(vw, vh, window.devicePixelRatio || 1);
   const style = {
-    left: -pad,
-    top: 0,
-    width: vw,
-    height: vh,
-    imageRendering: 'pixelated',
+    left: `${-pad}px`,
+    top: '0px',
+    width: `${vw}px`,
+    height: `${vh}px`,
     transform: `matrix(1, 0, ${-lean.skew}, 1, ${-lean.shift}, 0)`,
-  } as const;
-  return { lean, pad, ratio, style };
+  };
+  return { pad, ratio, style, canvas: [Math.round(vw * ratio), Math.round(vh * ratio)] as [number, number] };
 }

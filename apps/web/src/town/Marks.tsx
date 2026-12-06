@@ -1,7 +1,7 @@
 // What an office shows over its people (marks.ts, pops.ts decide): an hourglass on hold, a red warning on a fault, a task's steps as a
 // bar, and a speech bubble while one speaks. Vector in picture pixels, so it stays crisp at any size; takes no click; none while walking.
 import { useTasks } from '@handline/app-data';
-import { useMovers, type Crowd } from '#src/town/crowd.ts';
+import { useWalking, type Crowd } from '#src/town/crowd.ts';
 import { markOf, papersTip, queueOf, stepsOf, type At, type Mark } from '#src/town/marks.ts';
 import type { Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
@@ -118,10 +118,10 @@ export function Marks({
   scale: number;
   cheers: Cheering;
 }) {
-  const movers = useMovers(crowd);
+  const walking = useWalking(crowd);
   const pops = usePops();
   const byKey = new Map(people.map((p) => [p.key, p]));
-  const seated = drawn.cast.heads.filter((h) => !movers.has(h.key));
+  const seated = drawn.cast.heads.filter((h) => !walking.has(h.key));
   return (
     <>
       <style>{POP_CSS + CHEER_CSS}</style>
