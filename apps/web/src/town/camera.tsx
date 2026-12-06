@@ -6,6 +6,7 @@ import { notMine, type Founder, type Ground } from '#src/town/founder.tsx';
 import { eased, keepPoint, rangeOf, scaleAt, settle, stepped, zoomed, zooms, type Pair, type Shape } from '#src/town/zoom.ts';
 import { aimOf, type Middle } from '#src/town/aim.ts';
 import { cancelFrame, requestFrame } from '#src/town/frames.ts';
+import { leanBy } from '#src/town/pan.ts';
 
 /** How the picture changes as the camera moves across (aim.ts): where its middle-depth points are, the camera's `span` (metres), and
  *  for a camera at an x the founder's spot, if it is there, and what of the picture is drawn on. */
@@ -85,6 +86,8 @@ function cameraOf() {
     at: () => s.at,
     /** Where the camera stands across, in metres; null before the view is first placed. */
     eye: () => s.eye,
+    /** The scale the picture is drawn at now. */
+    scale: () => scaleAt(s.level, range()),
     look: (scene: Scene) => {
       s.scene = scene;
       rest(true);
@@ -179,19 +182,22 @@ export function useCityKeys(on: { find: () => void; toggle: () => void }) {
   }, []);
 }
 
-/** The picture placed in the pane where the camera has it, moved at each step and each turn of the wheel outside React renders. */
-export function Placed({ camera, children }: { camera: Camera; children: ReactNode }) {
+/** The picture placed in the pane where the camera has it, moved at each step and each turn of the wheel outside React renders; what is
+ *  in it, placed from a camera standing across from `from.eye`, leans to where the camera stands now. */
+export function Placed({ camera, from, children }: { camera: Camera; from: { eye: number; side: Pair }; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [eye, a, b] = [from.eye, ...from.side];
   useLayoutEffect(() => {
     const put = () => {
       const [x, y] = camera.at().split(',').map(Number);
-      if (ref.current) ref.current.style.transform = `translate(${x}px, ${y}px)`;
+      const { skew, shift } = leanBy([a, b], (camera.eye() ?? eye) - eye, camera.scale());
+      if (ref.current) ref.current.style.transform = `translate(${x}px, ${y}px) matrix(1, 0, ${skew}, 1, ${shift}, 0)`;
     };
     put();
     return camera.subscribe(put);
-  }, [camera]);
+  }, [camera, eye, a, b]);
   return (
-    <div ref={ref} className="absolute top-0 left-0">
+    <div ref={ref} className="absolute top-0 left-0 origin-top-left">
       {children}
     </div>
   );
