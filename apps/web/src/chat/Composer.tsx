@@ -103,8 +103,9 @@ export function Composer({
     caret.current = null;
   }, [bash]);
   const body = draft.trim();
-  // A message goes once every image in it is up and nothing is held back; one with images may go without text. A command needs one.
-  const ready = !locked && !baking && (bash ? body.slice(1).trim() : body || attach.ids.length > 0 || marked.length > 0) && attach.sendable;
+  // A message goes once every image in it is up and nothing is held back; one with images may go without text. A command needs text only.
+  const ready =
+    !locked && !baking && (bash ? !!body.slice(1).trim() : (!!body || attach.ids.length > 0 || marked.length > 0) && attach.sendable);
   const nothing = !body && !attach.ids.length && !marked.length;
   const empty = !bash && !locked && nothing && attach.sendable ? onEmpty : undefined;
   const label = bash ? undefined : (empty?.label ?? sendLabel);
@@ -112,7 +113,13 @@ export function Composer({
     if (suggest.command(draft)) return;
     if (empty) return empty.run();
     if (!ready) return;
-    if (!marked.length || bash) {
+    // A command goes alone: what is attached stays in the box for the next message.
+    if (bash) {
+      onSend(body, []);
+      setDraft('');
+      return;
+    }
+    if (!marked.length) {
       onSend(body, attach.ids);
       setDraft('');
       attach.clear();

@@ -3,6 +3,7 @@
 import type { CommandRun } from '@handline/contract';
 import { Failure, invalidParams } from '#src/errors.ts';
 import type { FakeChat } from '#src/chat.ts';
+import { refs } from '#src/attachments.ts';
 import type { Session } from '#src/session.ts';
 
 export interface RunParams {
@@ -112,6 +113,7 @@ export function sendCommand({
   for (const k of ['attachments', 'refs', 'quote', 'parent', 'parent_item'])
     if (p[k] !== undefined && p[k] !== null) throw invalidParams(`a ! command is sent alone, with no ${k}`, k);
   const body = String(p.body).trim();
+  if (refs(body).length > 0) throw invalidParams('a ! command names no image', 'attachments');
   const command = body.slice(1).trim();
   if (!command || command.length > 4000) throw invalidParams('a ! command is 1 to 4000 characters after the !', 'body');
   const request = chat.seed(agent, { body, from: person, to: agent, delivered_at: null, typed_at: null });

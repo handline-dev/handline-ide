@@ -303,8 +303,8 @@ export class FakeDaemon {
     const actor = this.actor(c);
     const agent = () => this.session(p.agent);
     const ok = (said: string, extra = {}) => ({ ...this.script.accepted(said), ...extra });
-    // The founder's ! message runs its command beside the agent and wakes nobody; a member's is words.
-    if (method === 'chat.send' && c.role === 'owner' && isCommand(p.body)) {
+    // The founder's ! message runs its command beside the agent and wakes nobody; a member's is words, and one with a task is its brief.
+    if (method === 'chat.send' && c.role === 'owner' && (p.task === undefined || p.task === null) && isCommand(p.body)) {
       const s = agent();
       const run = sendCommand({
         chat: this.chat,
