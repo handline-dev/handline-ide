@@ -236,5 +236,9 @@ describe('an office laid out by the worker', () => {
     expect(office.shown()!.stage).toBe(first.stage);
     expect(office.shown()!.plan).toBe(plan);
     expect(heard).toBe(2);
+    // What React renders stays the one laid out: passing a place renders nothing.
+    expect(office.laid()).toBe(first);
+    answer({ plan, shot: shot(4) });
+    expect(office.laid()).toBe(office.shown());
   });
 });

@@ -8,6 +8,7 @@ import { RoomPlacing } from '#src/town/Followed.tsx';
 import { useScreens } from '#src/town/monitors.tsx';
 import type { Drawn } from '#src/town/office.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
+import { useNewest, useOfficeNow } from '#src/town/spots.ts';
 
 /** The office's drawing, for what is drawn into it. */
 const Office = createContext<OfficeGL | null>(null);
@@ -54,10 +55,13 @@ export function OfficePicture({
     put();
     return placing.subscribe(put);
   }, [gl, placing, plan, w, h, scale]);
-  useLayoutEffect(() => {
-    gl?.set({ shadows: drawn.cast.shadows, seeThrough, wallRows: wallRowsOf(drawn) });
-  }, [gl, drawn, seeThrough]);
-  useScreens(gl && ((screens) => gl.set({ screens })), drawn.screens);
+  // From the newest drawing: passing a place renders nothing.
+  const office = useOfficeNow();
+  useNewest(office, (d) => gl?.set({ shadows: d.cast.shadows, seeThrough, wallRows: wallRowsOf(d) }));
+  useScreens(gl && ((screens) => gl.set({ screens })), drawn.screens, {
+    now: () => office?.shown()?.screens ?? drawn.screens,
+    follow: office?.subscribe,
+  });
   // Where the pointer is on the canvas, unleant, then back through the lean to the picture's pixel as placed.
   const at = (e: MouseEvent<HTMLCanvasElement>): [number, number] => {
     const lean = placing?.get()?.lean ?? { skew: 0, shift: 0 };

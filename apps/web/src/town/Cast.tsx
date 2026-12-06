@@ -2,15 +2,16 @@
 // founder among them, all drawn back to front so whoever is nearer covers whoever is behind; the names under them; the bubbles of those
 // waiting for the founder.
 import { useRead } from '@handline/app-data';
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useWalking, type Crowd, type Mover, type Movers } from '#src/town/crowd.ts';
-import { founderBox, founderSprite, useFounder, type Founder, type Walker } from '#src/town/founder.tsx';
+import { founderBox, founderSprite, type Founder, type Walker } from '#src/town/founder.tsx';
 import type { Door } from '#src/town/moves.ts';
 import { lineUp } from '#src/town/names.ts';
-import type { Drawn } from '#src/town/office.ts';
+import type { Drawn, Office } from '#src/town/office.ts';
+import { useNewest, useOfficeNow, useSpots } from '#src/town/spots.ts';
 import { touches } from '#src/town/officeShape.ts';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
-import { walkColumn, type Cast, type Figure } from '#src/town/people.ts';
+import { walkColumn, type Box, type Cast, type Figure } from '#src/town/people.ts';
 import { BUBBLE, MAIL_BUBBLE, PEOPLE_SHEET, SHEET } from '#src/town/sheet.ts';
 import { outlineDots } from '#src/town/outline.ts';
 import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
@@ -28,12 +29,10 @@ const STRIDE = 0.16;
 /** Everyone in the office, the founder among them, back to front in the office's picture (OfficePicture.tsx), each hidden where the room
  *  stands nearer. Each step of a walk is drawn outside React renders, in the frame it was taken. Draws nothing on the page itself. */
 export function People({
-  drawn,
   founder,
   crowd,
   cheers,
 }: {
-  drawn: Drawn;
   founder: Founder;
   crowd: Crowd;
   /** Those celebrating a finished task, who hop where they are. */
@@ -41,13 +40,17 @@ export function People({
 }) {
   const gl = useOfficeGL();
   const look = useLook();
+  const office = useOfficeNow();
   useLayoutEffect(() => {
-    if (!gl) return;
-    const put = () => gl.set({ sprites: castOf({ drawn, me: founder.get(), movers: crowd.get(), cheers, look }) });
+    if (!gl || !office) return;
+    const put = () => {
+      const drawn = office.shown();
+      if (drawn) gl.set({ sprites: castOf({ drawn, me: founder.get(), movers: crowd.get(), cheers, look }) });
+    };
     put();
-    const offs = [founder.subscribe(put), crowd.subscribe(put)];
+    const offs = [founder.subscribe(put), crowd.subscribe(put), office.subscribe(put)];
     return () => offs.forEach((off) => off());
-  }, [gl, drawn, founder, crowd, cheers, look]);
+  }, [gl, office, founder, crowd, cheers, look]);
   return null;
 }
 
@@ -70,9 +73,50 @@ function castOf({ drawn, me, movers, cheers, look }: { drawn: Drawn; me: Walker 
 export function Names({ drawn, crowd, scale }: { drawn: Drawn; crowd: Crowd; scale: number }) {
   const walking = useWalking(crowd);
   const font = nameSize(scale);
-  const { hire, mine } = drawn.cast;
-  const labels = [
-    ...drawn.cast.names
+  const office = useOfficeNow();
+  const root = useRef<SVGGElement>(null);
+  // Lined up again from each place the camera passes, outside React renders: where each goes, and how much of it fits.
+  useNewest(office, (d) => {
+    const lined = new Map(lineUp(labelsOf(d, walking, font), font, (t) => textWidth(t, font)).map((l) => [l.item.key, l]));
+    for (const el of root.current?.querySelectorAll<SVGGElement>('[data-at]') ?? []) {
+      const l = lined.get(el.dataset.at ?? '');
+      el.style.display = l ? '' : 'none';
+      if (!l) continue;
+      el.setAttribute('transform', `translate(${l.x} ${l.y})`);
+      // The text node React made, so React's own updates still reach it.
+      const text = el.querySelector('text')?.firstChild;
+      if (text && text.nodeValue !== l.text) text.nodeValue = l.text;
+    }
+  });
+  const follow = (l: () => void) => {
+    const offs = [crowd.subscribe(l), ...(office ? [office.subscribe(l)] : [])];
+    return () => offs.forEach((off) => off());
+  };
+  return (
+    <g ref={root}>
+      {[...walking].map((key) => (
+        <AtFeet
+          key={`walk:${key}`}
+          ground={() => office?.shown()?.ground ?? null}
+          at={() => crowd.get().get(key)?.at ?? null}
+          follow={follow}
+        >
+          <WalkerName text={crowd.get().get(key)?.name ?? key} size={font} halo={font * HALO} />
+        </AtFeet>
+      ))}
+      {labelsOf(drawn, walking, font).map((l) => (
+        <g key={l.item.key} data-at={l.item.key}>
+          <Label x={0} y={0} font={font} text={l.text} fill={l.item.fill} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** The names of `drawn` where they fall, those walking left out: theirs move with them. */
+function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<string>, font: number) {
+  return [
+    ...names
       .filter((n) => !walking.has(n.person.key))
       .map((n) => ({
         item: { key: `name:${n.person.key}`, fill: NAME_INK },
@@ -84,16 +128,6 @@ export function Names({ drawn, crowd, scale }: { drawn: Drawn; crowd: Crowd; sca
     // In the accent colour: something to do, not somebody.
     ...(hire ? [{ item: { key: 'hire', fill: 'var(--accent)' }, x: hire.name[0], y: hire.name[1], text: '+ Hire' }] : []),
     ...(mine ? [{ item: { key: 'you', fill: NAME_INK }, x: mine.name[0], y: mine.name[1], text: 'You' }] : []),
-  ];
-  return [
-    ...[...walking].map((key) => (
-      <AtFeet key={`walk:${key}`} ground={drawn.ground} at={() => crowd.get().get(key)?.at ?? null} follow={crowd.subscribe}>
-        <WalkerName text={crowd.get().get(key)?.name ?? key} size={font} halo={font * HALO} />
-      </AtFeet>
-    )),
-    ...lineUp(labels, font, (t) => textWidth(t, font)).map((l) => (
-      <Label key={l.item.key} x={l.x} y={l.y} font={font} text={l.text} fill={l.item.fill} />
-    )),
   ];
 }
 
@@ -125,31 +159,40 @@ function figureSprite({ person, box, col, row, cut, rule }: Figure, cheer?: numb
 /** The bubbles over those waiting for the founder and those with mail for them, once they sit. */
 export function Bubbles({ drawn, crowd }: { drawn: Drawn; crowd: Crowd }) {
   const walking = useWalking(crowd);
-  return drawn.cast.bubbles
-    .filter((b) => !walking.has(b.key))
-    .map((b) => (
-      <image
-        key={b.key}
-        href={b.mail ? MAIL_BUBBLE : BUBBLE}
-        x={b.x}
-        y={b.y}
-        width={b.w}
-        height={b.h}
-        style={PIXEL}
-        className="pointer-events-none"
-      />
-    ));
+  const root = useRef<SVGGElement>(null);
+  useSpots(root, (d) => new Map(d.cast.bubbles.map((b) => [b.key, b])));
+  return (
+    <g ref={root} className="pointer-events-none">
+      {drawn.cast.bubbles
+        .filter((b) => !walking.has(b.key))
+        .map((b) => (
+          <g key={b.key} data-at={b.key}>
+            <image href={b.mail ? MAIL_BUBBLE : BUBBLE} width={b.w} height={b.h} style={PIXEL} />
+          </g>
+        ))}
+    </g>
+  );
 }
 
-/** Whether anyone, the founder or a person walking, reaches into the front wall, which then goes see-through. */
-export function useSeeThrough(drawn: Drawn | null, founder: Founder, crowd: Crowd): boolean {
+/** Whether anyone, the founder or a person walking, reaches into the front wall, which then goes see-through: renders only when that
+ *  changes. */
+export function useSeeThrough(office: Office, founder: Founder, crowd: Crowd): boolean {
   // The founder's box is its look's: another look is looked at again.
   useLookIndex();
-  const me = useFounder(founder, (me) => !!drawn && !!me && touches(drawn.front.top, founderBox(drawn.ground, me.at)));
-  const them = useSyncExternalStore(crowd.subscribe, () =>
-    [...crowd.get().values()].some((m) => !!drawn && touches(drawn.front.top, boxOn(drawn.ground, WALKERS, m.at))),
-  );
-  return !!drawn && (drawn.front.people || me || them);
+  const follow = (l: () => void) => {
+    const offs = [founder.subscribe(l), crowd.subscribe(l), office.subscribe(l)];
+    return () => offs.forEach((off) => off());
+  };
+  return useSyncExternalStore(follow, () => {
+    const [d, me] = [office.shown(), founder.get()];
+    if (!d) return false;
+    const reaches = (b: Box) => touches(d.front.top, b);
+    return (
+      d.front.people ||
+      (!!me && reaches(founderBox(d.ground, me.at))) ||
+      [...crowd.get().values()].some((m) => reaches(boxOn(d.ground, WALKERS, m.at)))
+    );
+  });
 }
 
 /** How near the door one walking opens it: about half a second's walk. */
@@ -247,6 +290,8 @@ function dotted(sheet: HTMLImageElement, row: number): string {
 /** The HQ's dotted person, where the next agent hired would stand; none while there is no team to hire into, as in Targets.tsx. */
 export function JoinOutline({ join }: { join: NonNullable<Cast['join']> }) {
   const [url, setUrl] = useState<string | null>(null);
+  const root = useRef<SVGGElement>(null);
+  useSpots(root, (d) => new Map(d.cast.join ? [['join', d.cast.join.cell]] : []));
   useEffect(() => {
     let live = true;
     outlineOf(join.row).then(
@@ -263,5 +308,11 @@ export function JoinOutline({ join }: { join: NonNullable<Cast['join']> }) {
   // The grid's last cells reach past the cell: the image is drawn that much bigger, at the sheet's scale.
   const [gw, gh] = [Math.ceil(cw / DOT) * DOT, Math.ceil(ch / DOT) * DOT];
   const k = join.cell.w / cw;
-  return <image href={url} x={join.cell.x} y={join.cell.y} width={gw * k} height={gh * k} style={PIXEL} className="pointer-events-none" />;
+  return (
+    <g ref={root} className="pointer-events-none">
+      <g data-at="join">
+        <image href={url} width={gw * k} height={gh * k} style={PIXEL} />
+      </g>
+    </g>
+  );
 }

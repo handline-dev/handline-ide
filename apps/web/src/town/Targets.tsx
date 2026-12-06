@@ -5,7 +5,7 @@ import { PreviewCard as P } from '@base-ui/react/preview-card';
 import { useAgents, useNav, useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Plus } from 'lucide-react';
-import { useState, type CSSProperties, type DragEvent, type MouseEvent } from 'react';
+import { useState, type DragEvent, useRef, type MouseEvent } from 'react';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';
 import { askFocus } from '#src/chat/focusAsked.ts';
@@ -26,6 +26,7 @@ import { PersonCard, useChanged } from '#src/town/PersonCard.tsx';
 import { useWithSeats } from '#src/sidebar/Beside.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
 import { MyLook } from '#src/town/MyLook.tsx';
+import { useOfficeNow, useSpots, type Spot } from '#src/town/spots.ts';
 
 /** Cmd-click (Ctrl-click off a Mac): open in a tab bar docked on the right. */
 const pinChord = (e: MouseEvent) => e.metaKey || e.ctrlKey;
@@ -43,7 +44,7 @@ function PersonTarget({
   person,
   agent,
   row,
-  style,
+  at,
   shown,
   quiet,
   onShow,
@@ -53,7 +54,8 @@ function PersonTarget({
   person: Person;
   agent: AgentView | undefined;
   row: number | undefined;
-  style: CSSProperties;
+  /** Its key among the targets placed (spotsOf). */
+  at: string;
   shown: boolean;
   /** No card opens: the founder is walking. */
   quiet: boolean;
@@ -90,7 +92,7 @@ function PersonTarget({
     <button
       type="button"
       aria-label={tipOf(person)}
-      style={style}
+      data-at={at}
       className={look(shown)}
       onClick={click}
       draggable
@@ -177,13 +179,9 @@ export function Targets({
   const { mine, hire, join, desks, papers, spots, board } = drawn.cast;
   const door = drawn.front.door;
   const decisions = house.decisions.length;
-  /** A box of the picture on the page, a picture pixel wider all round. */
-  const at = (b: Box, pad = 1): CSSProperties => ({
-    left: (b.x - pad) * scale,
-    top: (b.y - pad) * scale,
-    width: (b.w + 2 * pad) * scale,
-    height: (b.h + 2 * pad) * scale,
-  });
+  const root = useRef<HTMLDivElement>(null);
+  const office = useOfficeNow();
+  useSpots(root, spotsOf, scale);
   const personAt = (s: Box & { person: Person }, id: string) => {
     const person = house.people.find((p) => p.key === s.person.key) ?? s.person;
     const opens = chatOf(person.key);
@@ -195,7 +193,7 @@ export function Targets({
         person={person}
         agent={agents?.find((a) => a.key === person.key)}
         row={rows.get(person.key)}
-        style={at(s)}
+        at={id}
         shown={shows(opens)}
         quiet={walking}
         onShow={showPerson}
@@ -223,14 +221,14 @@ export function Targets({
     });
   };
   return (
-    <div className="pointer-events-none absolute inset-0">
+    <div ref={root} className="pointer-events-none absolute inset-0">
       {/* First, so a person, desk or papers the founder stands over still take the click. */}
-      <MyLook founder={founder} ground={drawn.ground} scale={scale} />
+      <MyLook founder={founder} ground={() => office?.shown()?.ground ?? null} follow={office?.subscribe} scale={scale} />
       {mine && (
         <button
           type="button"
           title={`Your desk · ${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`}
-          style={at(mine)}
+          data-at="mine"
           className={look(shows(DESK.opens))}
           onClick={openDesk}
           {...dragsOpen(DESK.opens, DESK.title)}
@@ -248,7 +246,7 @@ export function Targets({
             key={`papers-${p.person.key}`}
             type="button"
             title={papersTip(p.person)}
-            style={at(p)}
+            data-at={`papers-${p.person.key}`}
             className={look(shows(`tasks|${p.person.key}`))}
             onClick={goToPapers}
             {...dragsOpen(`tasks|${p.person.key}`, `Tasks · ${p.person.name}`)}
@@ -260,14 +258,14 @@ export function Targets({
         <button
           type="button"
           title={workspace.name}
-          style={at(board)}
+          data-at="board"
           className={lookOf(workspaceOf(workspace.key))}
           onClick={goToBoard}
           {...dragsOpen(workspaceOf(workspace.key), workspace.name)}
         />
       )}
       {hire && workspace && (
-        <button type="button" title={`Hire an agent for ${workspace.name}`} style={at(hire)} className={look(false)} onClick={hireAgent} />
+        <button type="button" title={`Hire an agent for ${workspace.name}`} data-at="hire" className={look(false)} onClick={hireAgent} />
       )}
       {/* The HQ's dotted person: an agent picked here is pinned, so it stands in the HQ. */}
       {join && unpinned.length > 0 && (
@@ -284,7 +282,7 @@ export function Targets({
             <button
               type="button"
               title="Pin an agent"
-              style={at(join)}
+              data-at="join"
               className="group pointer-events-auto absolute grid cursor-pointer place-items-center rounded-sm outline-accent focus-visible:outline"
             >
               <Plus size={20} strokeWidth={3} className="text-accent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
@@ -296,11 +294,29 @@ export function Targets({
         <button
           type="button"
           title="Go out"
-          style={at(door, 0)}
+          data-at="door"
           className="pointer-events-auto absolute cursor-pointer rounded-sm outline-accent focus-visible:outline"
           onClick={onOut}
         />
       )}
     </div>
   );
+}
+
+/** A box of the picture on the page, a picture pixel wider all round. */
+const padded = (b: Box, pad = 1): Box => ({ x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad });
+
+/** Where each target falls in `drawn`, by its key. */
+function spotsOf({ cast, front }: Drawn): Map<string, Spot> {
+  const { mine, hire, join, desks, papers, spots, board } = cast;
+  return new Map<string, Spot>([
+    ...(mine ? [['mine', padded(mine)] as const] : []),
+    ...desks.map((d) => [`desk-${d.person.key}`, padded(d)] as const),
+    ...papers.map((p) => [`papers-${p.person.key}`, padded(p)] as const),
+    ...spots.map((s) => [`at-${s.person.key}`, padded(s)] as const),
+    ...(board ? [['board', padded(board)] as const] : []),
+    ...(hire ? [['hire', padded(hire)] as const] : []),
+    ...(join ? [['join', padded(join)] as const] : []),
+    ...(front.door ? [['door', padded(front.door, 0)] as const] : []),
+  ]);
 }

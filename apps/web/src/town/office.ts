@@ -85,11 +85,13 @@ let offices = 0;
 type Asked = { sig: string; stop: number | null };
 
 /** An office laid out by the worker behind `port`, once `open`: `want` says what it shows, `go` from which place; `shown` is the latest,
- *  null until the first arrives, and stays until the next, so the office never shows blank. `stop`: where the camera is at first. */
+ *  null until the first arrives, and stays until the next, so the office never shows blank; `laid`, the latest laid out again, which
+ *  passing a place leaves as it was. `stop`: where the camera is at first. */
 export function officeStore(port: Port, first: { stop?: number | null } = {}) {
   const id = ++offices;
   let plan: Plan | null = null;
   let drawn: Drawn | null = null;
+  let laid: Drawn | null = null;
   let failed: string | null = null;
   let input: Input | null = null;
   let open = false;
@@ -106,11 +108,13 @@ export function officeStore(port: Port, first: { stop?: number | null } = {}) {
       plan = answer.plan ?? plan;
       if (!plan) return;
       drawn = drawnOf(plan, answer.shot);
+      if (answer.plan || !laid) laid = drawn;
     }
     for (const listen of heard) listen();
   };
   return {
     shown: () => drawn,
+    laid: () => laid,
     /** Why the worker could not lay it out, when it could not. */
     failed: () => failed,
     want: (next: Input) => {
@@ -167,7 +171,8 @@ function drawnOf(plan: Plan, shot: Shot): Drawn {
 }
 
 /** The office for what `house` shows, laid out again only when that changes, not on each poll; null until its first drawing arrives.
- *  `dark`: the keys, comma-joined, whose screens stay dark till they sit; `where`: the room's key where the founder's place is kept. */
+ *  `dark`: the keys, comma-joined, whose screens stay dark till they sit; `where`: the room's key where the founder's place is kept.
+ *  `drawn` is the one laid out; what is placed in the picture follows the newest itself (spots.ts). */
 export function useOffice({
   house,
   dark = '',
@@ -188,7 +193,7 @@ export function useOffice({
   });
   useEffect(() => office.open(), [office]);
   useEffect(() => office.want({ house, dark, density, layout }), [office, house, dark, density, layout]);
-  const drawn = useSyncExternalStore(office.subscribe, office.shown);
+  const drawn = useSyncExternalStore(office.subscribe, office.laid);
   const failed = useSyncExternalStore(office.subscribe, office.failed);
   // As when it was laid out on the page: the town's error boundary shows it.
   if (failed) throw new Error(`The office could not be drawn: ${failed}`);

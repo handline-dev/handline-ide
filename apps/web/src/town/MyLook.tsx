@@ -1,6 +1,6 @@
 // A click on the founder, standing still in the city or an office, opens the looks it can take (look.ts): the pick shows at once and stays
 // on this device. Over the picture as a page element at the founder's box, as the office's other targets are (Targets.tsx).
-import { useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { founderBox, useFounder, type Founder, type Ground } from '#src/town/founder.tsx';
 import { LOOKS, pickLook, useLookIndex, type Look } from '#src/town/look.ts';
 import { Popover } from '#src/ui/Popover.tsx';
@@ -20,23 +20,42 @@ function Standing({ look }: { look: Look }) {
   );
 }
 
-/** The founder's own target on a picture drawn `scale` times its pixels: shown only while it stands still out of its chair. */
-export function MyLook({ founder, ground, scale }: { founder: Founder; ground: Ground; scale: number }) {
+/** The founder's own target on a picture drawn `scale` times its pixels: shown only while it stands still out of its chair. Placed on
+ *  the ground `ground` gives now, as the founder or (`follow`) that ground moves, outside React renders. */
+export function MyLook({
+  founder,
+  ground,
+  follow,
+  scale,
+}: {
+  founder: Founder;
+  ground: () => Ground | null;
+  follow?: (l: () => void) => () => void;
+  scale: number;
+}) {
   const [open, setOpen] = useState(false);
   const picked = useLookIndex();
-  const at = useFounder(founder, (me) => {
-    if (!me || me.moving || me.seated) return null;
-    const b = founderBox(ground, me.at);
-    return [b.x, b.y, b.w, b.h].map((n) => Math.round(n * scale)).join(',');
+  const standing = useFounder(founder, (me) => !!me && !me.moving && !me.seated);
+  const ref = useRef<HTMLButtonElement>(null);
+  const put = useEffectEvent(() => {
+    const [el, g, me] = [ref.current, ground(), founder.get()];
+    if (!el) return;
+    const b = g && me && !me.moving && !me.seated ? founderBox(g, me.at) : { x: 0, y: 0, w: 0, h: 0 };
+    const [left, top, width, height] = [b.x, b.y, b.w, b.h].map((n) => `${Math.round(n * scale)}px`);
+    Object.assign(el.style, { left, top, width, height });
   });
-  if (!at && !open) return null;
-  const [left, top, width, height] = (at ?? '0,0,0,0').split(',').map(Number);
+  useLayoutEffect(() => {
+    put();
+    const offs = [founder.subscribe(put), ...(follow ? [follow(put)] : [])];
+    return () => offs.forEach((off) => off());
+  }, [founder, follow, standing, picked, scale]);
+  if (!standing && !open) return null;
   const target = (
     <button
+      ref={ref}
       type="button"
       aria-label="You"
       title="You"
-      style={{ left, top, width, height }}
       className="pointer-events-auto absolute cursor-pointer rounded-sm outline-accent hover:outline focus-visible:outline data-[popup-open]:outline"
     />
   );

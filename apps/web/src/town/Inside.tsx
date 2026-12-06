@@ -35,6 +35,7 @@ import { FloorCursor, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/to
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
 import { SPOT_PAD } from '#src/town/lit.ts';
+import { OfficeNow } from '#src/town/spots.ts';
 
 /** What a team's board opens: its page. The HQ has none. */
 const teamOf = (house: House) => (house.hq ? undefined : { opens: workspaceOf(house.key), title: house.name });
@@ -126,7 +127,7 @@ function InRoom({
   // An example office's room fills its pane; a team's is drawn at one size whatever the pane.
   const room = demo && pw > 0 && ph > 0 && drawn.w > 0 ? roomFit(drawn.shape, [pw, ph]) : null;
   const fit = room?.scale ?? OFFICE_SCALE;
-  const cursor = useFloorCursor(drawn.ground);
+  const cursor = useFloorCursor(() => office.shown()?.ground ?? drawn.ground);
   // The door, pushed open into the room as the founder comes in, shuts behind it; walking down into it pushes it open out, toward the
   // viewer, and then goes back out to the city. One of the people (`crowd`) coming or going holds it open while in the doorway.
   const [swing, setSwing] = useState<{ way: Way; from?: FloorSpot; out?: boolean; crowd?: boolean } | null>(
@@ -156,7 +157,7 @@ function InRoom({
   // One whose task is finished celebrates a few seconds.
   const cheers = useCheers();
   // The front wall goes see-through while a person reaches into it.
-  const seeThrough = useSeeThrough(drawn, founder, crowd);
+  const seeThrough = useSeeThrough(office, founder, crowd);
   // The door opens for whoever comes near it once it is free, and shuts when nobody is near.
   const through = useThroughDoor(crowd, drawn.stage.door);
   // What a click last sent the founder to: on a spot two things share, the nearby window shows that one.
@@ -182,7 +183,7 @@ function InRoom({
     if (what === 'move') return cursor.over(...at);
     if (what === 'leave') return cursor.out();
     setSought(null);
-    founder.go(drawn.ground.toFloor(...at));
+    founder.go((office.shown() ?? drawn).ground.toFloor(...at));
   };
   const shutDoor = () => {
     if (!swing || (swing.crowd && swing.way === 'open')) return; // held open till they are through
@@ -193,68 +194,73 @@ function InRoom({
     else setSwing({ way: 'shut', out: true });
   };
   return (
-    <div className="relative flex min-h-0 flex-1">
-      <Followed
-        pane={pane}
-        founder={founder}
-        room={{ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean, shape: drawn.shape }}
-        size={[pw, ph]}
-        scale={scale}
-        still={demo}
-        focus={focus}
-        onEye={(eye) => office.go(stopOf(drawn, eye))}
-      >
-        {pw > 0 && (
-          <>
-            <MotionsOf value={motions}>
-              <div
-                className="relative"
-                style={{ width: drawn.w * scale, height: drawn.h * scale }}
-                role="img"
-                aria-label={`${house.name}'s office`}
-              >
-                <Layer drawn={drawn} scale={scale}>
-                  <Lawn
-                    w={drawn.stage.floor.cols * drawn.stage.floor.cell}
-                    d={drawn.stage.floor.rows * drawn.stage.floor.cell}
-                    y={-SLAB}
-                    toPixel={drawn.ground.toPixel}
-                  />
-                </Layer>
-                <OfficePicture drawn={drawn} scale={scale} seeThrough={seeThrough} onPoint={pointAtRoom}>
-                  <Layer drawn={drawn} scale={scale}>
-                    <FloorCursor at={cursor.at} />
-                    {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
-                  </Layer>
-                  <People drawn={drawn} founder={founder} crowd={crowd} cheers={cheers} />
-                  <Layer drawn={drawn} scale={scale}>
-                    <Names drawn={drawn} crowd={crowd} scale={scale} />
-                  </Layer>
-                  {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
-                </OfficePicture>
-                <Layer drawn={drawn} scale={scale}>
-                  <Bubbles drawn={drawn} crowd={crowd} />
-                  <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
-                  {lit && <Spotlight box={lit} w={drawn.w} h={drawn.h} />}
-                </Layer>
-              </div>
-            </MotionsOf>
-            {!demo && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
-          </>
-        )}
-      </Followed>
-      {!near && <ZoomButtons zoom={zoom} step={step} />}
-      {!demo && (
-        <NearWindow
+    <OfficeNow value={office}>
+      <div className="relative flex min-h-0 flex-1">
+        <Followed
+          pane={pane}
           founder={founder}
-          things={thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) })}
-          rows={figuresOf(drawn.stage.people)}
-          sought={sought}
-        />
-      )}
-    </div>
+          room={roomOf(drawn)}
+          newest={{ room: () => roomOf(office.shown() ?? drawn), follow: office.subscribe }}
+          size={[pw, ph]}
+          scale={scale}
+          still={demo}
+          focus={focus}
+          onEye={(eye) => office.go(stopOf(drawn, eye))}
+        >
+          {pw > 0 && (
+            <>
+              <MotionsOf value={motions}>
+                <div
+                  className="relative"
+                  style={{ width: drawn.w * scale, height: drawn.h * scale }}
+                  role="img"
+                  aria-label={`${house.name}'s office`}
+                >
+                  <Layer drawn={drawn} scale={scale}>
+                    <Lawn
+                      w={drawn.stage.floor.cols * drawn.stage.floor.cell}
+                      d={drawn.stage.floor.rows * drawn.stage.floor.cell}
+                      y={-SLAB}
+                    />
+                  </Layer>
+                  <OfficePicture drawn={drawn} scale={scale} seeThrough={seeThrough} onPoint={pointAtRoom}>
+                    <Layer drawn={drawn} scale={scale}>
+                      <FloorCursor at={cursor.at} />
+                      {drawn.cast.join && <JoinOutline join={drawn.cast.join} />}
+                    </Layer>
+                    <People founder={founder} crowd={crowd} cheers={cheers} />
+                    <Layer drawn={drawn} scale={scale}>
+                      <Names drawn={drawn} crowd={crowd} scale={scale} />
+                    </Layer>
+                    {drawn.front.door && <OfficeDoor swing={swing} onDone={shutDoor} />}
+                  </OfficePicture>
+                  <Layer drawn={drawn} scale={scale}>
+                    <Bubbles drawn={drawn} crowd={crowd} />
+                    <Marks drawn={drawn} crowd={crowd} people={house.people} scale={scale} cheers={cheers} />
+                    {lit && spot && <Spotlight spot={spot} w={drawn.w} h={drawn.h} />}
+                  </Layer>
+                </div>
+              </MotionsOf>
+              {!demo && <Targets drawn={drawn} scale={scale} house={house} founder={founder} onOut={goOut} onSeek={seek} />}
+            </>
+          )}
+        </Followed>
+        {!near && <ZoomButtons zoom={zoom} step={step} />}
+        {!demo && (
+          <NearWindow
+            founder={founder}
+            things={thingsOf({ cast: drawn.cast, people: house.people, desk: DESK, onto: squareOf(drawn.ground), team: teamOf(house) })}
+            rows={figuresOf(drawn.stage.people)}
+            sought={sought}
+          />
+        )}
+      </div>
+    </OfficeNow>
   );
 }
+
+/** What of `drawn` places the room in the pane (Followed.tsx). */
+const roomOf = (drawn: Drawn) => ({ w: drawn.w, h: drawn.h, toPixel: drawn.ground.toPixel, lean: drawn.lean, shape: drawn.shape });
 
 /** `house`'s office drawn `shown`, to look at: under its own key, so walking in it leaves the founder where it stands in the office. */
 function Preview({ house, shown }: { house: House; shown: Density }) {
