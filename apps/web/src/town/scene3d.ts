@@ -8,7 +8,7 @@ import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Rect } from '#src/town/walk.ts';
 import { EVENING_IN, EVENING_OUT, EVENING_YARD, KIND_COLOUR, LIT_KINDS, SKY_DAY, SKY_EVENING, WALL_TOP } from '#src/town/palette.ts';
 import { MODELS } from '#src/town/models.gen.ts';
-import { DIM, hingesOf, SHUT_DEPTH_GLSL, SWING_GLSL, SWUNG_GLSL, type Hinged } from '#src/town/swing.ts';
+import { DIM, hingesOf, SWING_GLSL, type Hinged } from '#src/town/swing.ts';
 
 const SUN = new THREE.Vector3(0.45, -1, -0.3).normalize(); // from the windows, back and upper left
 
@@ -40,11 +40,10 @@ const VERTEX = /* glsl */ `
     float tSwing = swingOf();
     vec3 transformed = swung(position, tSwing, 1.0);
     ${PROJECT_GLSL}
-    ${SHUT_DEPTH_GLSL}
     // A leaf's colours and patterns turn with it: they are worked out where it stands shut (the light pass turns its normal).
     vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
     vNormal = normalize(mat3(modelMatrix) * normal);
-    vDepth = tSwing != 0.0 ? -tShut.z : -tTrue.z;
+    vDepth = -tTrue.z;
     vShade = 1.0 - ${DIM.toFixed(2)} * abs(sin(tSwing));
     vColour = aColour;
     vTop = aTop;
@@ -71,9 +70,7 @@ const BASE_FRAGMENT = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vNormal;
   varying float vShade;
-  ${SWUNG_GLSL}
   void main() {
-    swungOut();
     int uPattern = int(vPattern + 0.5);
     vec3 c = vTop.r >= 0.0 && vNormal.y > 0.5 ? vTop : vColour;
     vec3 w = vWorld;
@@ -130,9 +127,7 @@ const INFO_FRAGMENT = /* glsl */ `
   varying float vId;
   varying vec3 vNormal;
   varying float vDepth;
-  ${SWUNG_GLSL}
   void main() {
-    swungOut();
     vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
     vec3 q = floor((n * 0.5 + 0.5) * 255.0 + 0.5);
     gl_FragColor = vec4(floor(vId + 0.5), vDepth, q.x * 65536.0 + q.y * 256.0 + q.z, 1.0);
@@ -169,8 +164,8 @@ export const footprints = (blocks: Room['blocks']): Rect[] =>
 /** A room's box on the floor, its walls included: x0, z0, x1, z1 metres. */
 export type Indoor = [number, number, number, number];
 
-/** Door `door` turned `angle` radians open, toward the viewer when `out`, drawn only in `doorway`. */
-export type DoorTurn = { door: number; angle: number; out: boolean; doorway: [number, number, number, number] };
+/** Door `door` turned `angle` radians open, toward the viewer when `out`. */
+export type DoorTurn = { door: number; angle: number; out: boolean };
 
 /** A model's part (models.gen.ts) stretched to fill a box of `size`, centred on the origin as a box is: the whole model's bounds fill
  *  the box, so its parts stay in place against each other. */
@@ -248,7 +243,6 @@ export function geometryOf(room: Pick<Room, 'blocks' | 'w' | 'd'>, doors: Hinged
 export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
   const uLift = { value: lift };
   const uSwing = { value: new THREE.Vector3() };
-  const uDoorway = { value: new THREE.Vector4() };
   const uEvening = { value: 0 };
   const uIndoor = { value: new THREE.Vector4() };
   const scene = new THREE.Scene();
@@ -261,12 +255,10 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
         '#include <beginnormal_vertex>',
         '#include <beginnormal_vertex>\nfloat tSwing = swingOf();\nobjectNormal = swung(objectNormal, tSwing, 0.0);',
       )
-      .replace('#include <project_vertex>', `transformed = swung(transformed, tSwing, 1.0);\n${PROJECT_GLSL}\n${SHUT_DEPTH_GLSL}`);
+      .replace('#include <project_vertex>', `transformed = swung(transformed, tSwing, 1.0);\n${PROJECT_GLSL}`);
     shader.vertexShader = `uniform float uLift;\n${SWING_GLSL}\n${turned}`;
-    shader.uniforms.uDoorway = uDoorway;
-    shader.fragmentShader = `${SWUNG_GLSL}\n${shader.fragmentShader.replace('void main() {', 'void main() {\nswungOut();')}`;
   };
-  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uDoorway, uEvening, uIndoor } };
+  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uEvening, uIndoor } };
   const mats: Record<Pass, THREE.Material> = {
     base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
     light,
@@ -299,11 +291,9 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
   const use = (pass: Pass) => {
     mesh.material = mats[pass];
   };
-  /** Door number `door` (from 1, its place in `doors`; 0 none) turned `angle` radians open, toward the viewer when `out`, drawn only in
-   *  `doorway` (GL pixels: x0, y0, x1, y1). */
-  const swing = ({ door, angle, out, doorway }: DoorTurn) => {
+  /** Door number `door` (from 1, its place in `doors`; 0 none) turned `angle` radians open, toward the viewer when `out`. */
+  const swing = ({ door, angle, out }: DoorTurn) => {
     uSwing.value.set(door, angle, out ? 1 : -1);
-    uDoorway.value.set(...doorway);
   };
   /** Evening `evening` (0-1) from the next drawing on, lights on in `indoor` (x0, z0, x1, z1 metres; null none). */
   const daylight = (evening: number, indoor: Indoor | null) => {

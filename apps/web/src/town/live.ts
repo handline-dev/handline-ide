@@ -2,16 +2,14 @@
 // there, into textures the page's canvas is drawn from (officeGL.ts, cityGL.ts). Nothing is kept per camera place, and nothing is read back.
 import * as THREE from 'three';
 import { WALLS, type Room } from '#src/town/room.ts';
-import { sceneOf, targetOf, type DoorTurn, type Geometry, type Indoor, type Meta, type Pass } from '#src/town/scene3d.ts';
+import { sceneOf, targetOf, type Geometry, type Indoor, type Meta, type Pass } from '#src/town/scene3d.ts';
 import { FLAT_KINDS } from '#src/town/shade.ts';
 import type { View } from '#src/town/view.ts';
-import { THROUGH } from '#src/town/palette.ts';
-import { boxAround, pixelsOf } from '#src/town/projected.ts';
+import { boxAround } from '#src/town/projected.ts';
 import type { Hinged } from '#src/town/swing.ts';
 
 /** Pixel art on the GPU: light in three steps, a dark line on the near side of object edges, a light rim where a face turns up. `tFlags`
- *  per object: floor-like, floor, door number, wall. `tUnder`'s walls take no line within `uJoin` (x0 y0 x1 y1); while door `uDoor`
- *  swings, the rest of `uDoorway` is dark. */
+ *  per object: floor-like, floor, wall. `tUnder`'s walls take no line within `uJoin` (x0 y0 x1 y1). */
 const SHADE = /* glsl */ `
   uniform sampler2D tBase;
   uniform sampler2D tLight;
@@ -21,9 +19,6 @@ const SHADE = /* glsl */ `
   uniform sampler2D tUnderFlags;
   uniform ivec4 uJoin;
   uniform ivec2 uSize;
-  uniform float uDoor;
-  uniform ivec4 uDoorway;
-  const vec3 THROUGH = vec3(${THROUGH.map((c) => (c / 255).toFixed(4)).join(', ')});
   const vec3 TINT = vec3(0.93, 0.95, 1.05);
   const vec3 INK = vec3(0.04, 0.03, 0.06);
   vec3 normalOf(float p) {
@@ -34,8 +29,6 @@ const SHADE = /* glsl */ `
     ivec2 p = ivec2(gl_FragCoord.xy);
     vec4 me = texelFetch(tInfo, p, 0);
     float id = floor(me.r + 0.5);
-    bool doorway = uDoor > 0.0 && p.x >= uDoorway.x && p.y >= uDoorway.y && p.x < uDoorway.z && p.y < uDoorway.w;
-    if (doorway && (id == 0.0 || abs(flagsOf(id).b * 255.0 - uDoor) > 0.5)) { gl_FragColor = vec4(THROUGH, 1.0); return; }
     if (id == 0.0) { gl_FragColor = vec4(0.0); return; }
     vec4 b = texelFetch(tBase, p, 0);
     float lam = texelFetch(tLight, p, 0).r;
@@ -116,49 +109,12 @@ const flatOf = (fragment: string, uniforms: Record<string, THREE.IUniform>) =>
 
 type Swing = { tag: string; angle: number; out: boolean };
 
-/** How `room`'s doors (numbered by tag in `doorOf`) swing: `swing` says which and how far, `doorway` turns it in the scene (`turn`) and
- *  sets the shading's uniforms for where it stands in a view, on a picture `h` pixels high. */
-function swingerOf({
-  room,
-  h,
-  doorOf,
-  turn,
-  uniforms,
-}: {
-  room: Pick<Room, 'blocks'>;
-  h: number;
-  doorOf: Map<string, number>;
-  turn: (t: DoorTurn) => void;
-  uniforms: { [name: string]: THREE.IUniform };
-}) {
-  let swung: Swing | null = null;
-  const swing = (to: Swing | null) => {
-    swung = to && doorOf.has(to.tag) ? to : null;
-  };
-  const doorway = (view: View) => {
-    const door = swung ? doorOf.get(swung.tag)! : 0;
-    uniforms.uDoor.value = door;
-    if (!swung) return turn({ door: 0, angle: 0, out: false, doorway: [0, 0, 0, 0] });
-    const tag = swung.tag;
-    const box = pixelsOf(
-      room.blocks.filter((b) => b.tag === tag),
-      view.toPixel,
-    );
-    const [x0, y0, x1, y1] = [box.x, h - box.y - box.h, box.x + box.w, h - box.y];
-    (uniforms.uDoorway.value as THREE.Vector4).set(x0, y0, x1, y1);
-    // A leaf swung toward the viewer reaches down past its doorway.
-    turn({ door, angle: swung.angle, out: swung.out, doorway: [x0, swung.out ? 0 : y0, x1, y1] });
-  };
-  return { swing, doorway };
-}
-
-/** Per object id, for the shading: floor-like (no line), floor, its door's number and whether it is a wall. */
-function flagsOf(meta: Meta[], doorOf: Map<string, number>) {
+/** Per object id, for the shading: floor-like (no line), floor and whether it is a wall. */
+function flagsOf(meta: Meta[]) {
   const flags = new Uint8Array(meta.length * 4);
   meta.forEach((m, k) => {
     flags[k * 4] = k === 0 || FLAT_KINDS.has(m.kind) ? 255 : 0;
     flags[k * 4 + 1] = m.kind === 'floor' ? 255 : 0;
-    flags[k * 4 + 2] = (m.tag && doorOf.get(m.tag)) || 0;
     flags[k * 4 + 3] = m.part === WALLS ? 255 : 0;
   });
   const texture = new THREE.DataTexture(flags, meta.length, 1);
@@ -214,8 +170,7 @@ async function compiled({
 }
 
 /** A room's `geometry` (scene3d.ts geometryOf) drawn live by `renderer`, a picture `w` by `h` pixels whose shaders lift by `lift`
- *  (view.ts); `doors` can swing. `room`: its blocks, for where a door swings and where a
- *  picture under it joins. */
+ *  (view.ts); `doors` can swing. `room`: its blocks, for where a picture under it joins. */
 export function liveOf({
   renderer,
   room,
@@ -238,7 +193,7 @@ export function liveOf({
   const built = sceneOf(geometry, lift);
   const doorOf = new Map(doors.map((d, i) => [d.tag, i + 1]));
   const targets = given ?? targetsOf(w, h);
-  const tFlags = flagsOf(built.meta, doorOf);
+  const tFlags = flagsOf(built.meta);
   const shading = flatOf(SHADE, {
     tBase: { value: targets.base.texture },
     tLight: { value: targets.light.texture },
@@ -248,8 +203,6 @@ export function liveOf({
     tUnderFlags: { value: tFlags },
     uJoin: { value: new THREE.Vector4() },
     uSize: { value: new THREE.Vector2(w, h) },
-    uDoor: { value: 0 },
-    uDoorway: { value: new THREE.Vector4() },
   });
   const flat = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shading);
@@ -276,10 +229,13 @@ export function liveOf({
     renderer.clear();
     renderer.render(scene, camera);
   };
-  const { swing, doorway } = swingerOf({ room, h, doorOf, turn: built.swing, uniforms: shading.uniforms });
+  /** Turns the door tagged `to.tag` (one of `doors`) `to.angle` open, or none. */
+  const swing = (to: Swing | null) => {
+    const door = to ? doorOf.get(to.tag) : undefined;
+    built.swing(to && door ? { door, angle: to.angle, out: to.out } : { door: 0, angle: 0, out: false });
+  };
   let first = true;
   const draw = (view: View) => {
-    doorway(view);
     if (joined) joinArea(view);
     renderer.shadowMap.needsUpdate = first;
     first = false;

@@ -23,10 +23,34 @@ describe('cityRoom', () => {
   it('gives the HQ, the town hall and every house a building with a door, the founder starting at the HQ', () => {
     expect(room.doors.map((d) => d.key).sort()).toEqual(['a', 'b', HQ, HALL].sort());
     expect(room.entry).toEqual(room.doors.find((d) => d.key === HQ)?.at);
-    expect(room.blocks.filter((b) => b.kind === 'wall' && b.tag?.startsWith('house:')).map((b) => b.tag)).toHaveLength(4);
+    expect(new Set(room.blocks.filter((b) => b.kind === 'wall' && b.tag?.startsWith('house:')).map((b) => b.part))).toHaveProperty(
+      'size',
+      4,
+    );
     // The town hall stands beside the HQ, in its block.
     expect(city.lots.slice(0, 2).map((l) => l.key)).toEqual([HQ, HALL]);
     expect(city.lots[1].x).toBe(city.lots[0].x + city.lots[0].w);
+  });
+
+  it('opens each door into a doorway as deep as its leaves are wide, empty but for its floor and dark back, the founder kept out', () => {
+    for (const d of room.doors) {
+      const tag = `door:${d.key}`;
+      const leaves = room.blocks.filter((b) => b.tag === tag && b.from[1] === 0 && b.kind !== 'frame');
+      const mid = (Math.min(...leaves.map((b) => b.from[0])) + Math.max(...leaves.map((b) => b.to[0]))) / 2;
+      const sill = Math.min(...leaves.map((b) => b.from[2]));
+      const floor = room.blocks.find((b) => b.kind === 'floor' && b.solid && covers(b, mid, sill - 0.01));
+      const deep = sill - (floor?.from[2] ?? sill);
+      expect(deep, d.key).toBeGreaterThan(Math.max(...leaves.map((b) => b.to[0] - b.from[0])));
+      const z = sill - deep / 2;
+      expect(
+        room.blocks.filter((b) => b.tag !== tag && covers(b, mid, z) && b.from[1] < 0.4 && b.to[1] > 0.4),
+        d.key,
+      ).toEqual([]);
+      expect(
+        room.blocks.some((b) => b.kind === 'side' && covers(b, mid, sill - deep + 0.005)),
+        d.key,
+      ).toBe(true);
+    }
   });
 
   it('lights a window for each agent at work and no other', () => {
@@ -41,7 +65,9 @@ describe('cityRoom', () => {
   });
 
   it('keeps the buildings and street things solid for the founder to walk round, and cars off the crossings', () => {
-    expect(room.blocks.filter((b) => b.solid && b.kind === 'wall' && b.tag?.startsWith('house:'))).toHaveLength(4);
+    expect(
+      new Set(room.blocks.filter((b) => b.solid && b.kind === 'wall' && b.tag?.startsWith('house:')).map((b) => b.part)),
+    ).toHaveProperty('size', 4);
     const crossings = city.avenues.map((a) => [(a + ROAD) * U, (a + ROAD) * U + 2.4]);
     const cars = room.blocks.filter((b) => b.solid && b.part?.startsWith('car:'));
     expect(cars.length).toBeGreaterThan(0);

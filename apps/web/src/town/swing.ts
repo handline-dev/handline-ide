@@ -36,7 +36,6 @@ export function hingesOf(blocks: Block[], doors: Hinged[]): { door: number; hing
 /** Vertex shader declarations: `swingOf()` is this vertex's turn in radians, `swung` turns a point or (`w` 0) a direction by it. */
 export const SWING_GLSL = /* glsl */ `
   uniform vec3 uSwing;
-  varying float vSwung;
   attribute float aDoor;
   attribute vec3 aHinge;
   float swingOf() { return aDoor > 0.5 && abs(aDoor - uSwing.x) < 0.5 ? -uSwing.z * aHinge.z * uSwing.y : 0.0; }
@@ -44,30 +43,6 @@ export const SWING_GLSL = /* glsl */ `
     vec2 d = p.xz - aHinge.xy * w;
     vec2 t = vec2(d.x * cos(a) + d.y * sin(a), -d.x * sin(a) + d.y * cos(a));
     return vec3(t.x + aHinge.x * w, p.y, t.y + aHinge.y * w);
-  }`;
-
-/** How much nearer a turned leaf is drawn, in metres: more than it can sink behind the frame round it, less than the camera stands off. */
-const PULL = 2;
-
-/** After PROJECT_GLSL (view.ts), with `tSwing` the vertex's turn: a turned leaf is drawn over whatever it turns into or past, as a door
- *  seen through its doorway is (SWUNG_GLSL keeps it to the doorway); `tShut` is where the vertex stands shut. */
-export const SHUT_DEPTH_GLSL = /* glsl */ `
-  vec4 tShut = viewMatrix * modelMatrix * vec4(position, 1.0);
-  vSwung = tSwing != 0.0 ? 1.0 : 0.0;
-  // Drawn as if PULL metres nearer: in front of what stands round its doorway, its own faces still in order.
-  if (tSwing != 0.0) {
-    vec4 tNear = projectionMatrix * vec4(mvPosition.xy, mvPosition.z + ${PULL.toFixed(1)}, 1.0);
-    gl_Position.z = tNear.z / tNear.w * gl_Position.w;
-  }`;
-
-/** Fragment shader: a turned leaf is drawn only in `uDoorway`, the doorway in GL pixels (x0 y0 x1 y1) and, for a leaf swung toward the
- *  viewer, below it. Call `swungOut()` first in main. */
-export const SWUNG_GLSL = /* glsl */ `
-  uniform vec4 uDoorway;
-  varying float vSwung;
-  void swungOut() {
-    vec2 p = gl_FragCoord.xy;
-    if (vSwung > 0.5 && (p.x < uDoorway.x || p.y < uDoorway.y || p.x >= uDoorway.z || p.y >= uDoorway.w)) discard;
   }`;
 
 /** How far a leaf opens, in radians: short of a right angle, which the camera would see edge-on. */

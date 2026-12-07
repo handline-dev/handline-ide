@@ -32,7 +32,7 @@ export const SIGN_PLATE = css([58, 62, 72]);
 export const SCREEN_DARK: RGB = [34, 38, 50];
 export const SCREEN_PLATE = css(SCREEN_DARK);
 export const SCREEN_IDLE = css([90, 96, 110]);
-/** What shows through an open door, a building's from the street or an office's: the dark beyond it. */
+/** The dark back of a building's doorway, seen past its open door (doorway.ts). */
 export const THROUGH: RGB = [58, 50, 46];
 /** What evening multiplies a colour by, each 0-1: outdoors, in a room with its lights on, and outdoors seen from that room, darker
  *  against its lights. What gives its own light keeps its colour. */

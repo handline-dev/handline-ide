@@ -6,6 +6,7 @@ import { helpPost, mailbox, noticeBoard, townHall } from '#src/town/landmarks.ts
 import { SCREEN_DARK, STOPPED_GLOW } from '#src/town/palette.ts';
 import { DOOR, pen, type Kind, type Put, type Room } from '#src/town/room.ts';
 import { buildSite } from '#src/town/site.ts';
+import { hollowed } from '#src/town/doorway.ts';
 
 type RGB = [number, number, number];
 
@@ -20,7 +21,7 @@ const STONE: RGB = [226, 218, 200];
 const FRAME: RGB = [240, 238, 232];
 const DARK: RGB = [58, 62, 72];
 const METAL: RGB = [76, 82, 94];
-/** A glass door's own frame, light against the dark of its doorway as it swings. */
+/** A glass door's own frame, light against the dark of its doorway as it opens. */
 const RAIL: RGB = [172, 178, 188];
 /** The HQ's screen's tag: what waits for the founder is written over it. */
 export const HQ_SCREEN = 'waits:hq';
@@ -423,7 +424,11 @@ export function cityRoom(city: City, cars: number, live: Live = { mail: false })
     d: D,
     wallH: tallest,
     people: [],
-    blocks,
+    blocks: hollowed(
+      blocks,
+      doors.map((d) => `${DOOR}:${d.key}`),
+      CURB,
+    ),
     places: [],
     entry: hq?.at ?? [W / 2, D / 2],
     doors,
