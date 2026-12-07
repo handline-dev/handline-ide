@@ -2,7 +2,16 @@
 // and the shell's connection to the master it obeys, with the device token it joined with. Only a master listens.
 import fs from 'node:fs';
 import path from 'node:path';
-import { highestMaster, listenerUrl, webSocketTransport, type MasterSays, type Transport } from '@handline/client';
+import {
+  ASK_MS,
+  DaemonClient,
+  highestMaster,
+  listenerUrl,
+  masterOf,
+  webSocketTransport,
+  type MasterSays,
+  type Transport,
+} from '@handline/client';
 import { pinnedWebSocketTransport } from '@handline/client-node';
 import { doorsOf, type Door, type Master } from '#src/mode.ts';
 import { protectedDir } from '#src/pair.ts';
@@ -84,6 +93,24 @@ export async function findMaster(j: Joined, ask = highestMaster): Promise<Master
   if (!best) return null;
   const fp = fps.get(best.url) ?? '';
   return { ...j.master, host: new URL(best.url).host, fingerprint: fp || null };
+}
+
+/** The node of the master at `host` (a join link's), as its hello names it; '' when it does not answer in time or names none. */
+export async function masterNodeAt(host: string, fp: string, askMs = ASK_MS): Promise<string> {
+  const c = new DaemonClient({ client: 'electron', connect: () => open(listenerUrl(host, { pinned: fp !== '' }), fp), reconnect: false });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const hello = await Promise.race([
+      c.start(),
+      new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error('no answer')), askMs))),
+    ]);
+    return masterOf(hello)?.node ?? '';
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timer);
+    c.close();
+  }
 }
 
 /** The shell's own connection to the master: each connect looks for it again, so it follows the master when it moves. */
