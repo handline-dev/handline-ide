@@ -55,7 +55,7 @@ func (t *Tick) supervise(agent string, now int64, actions *[]string, afterHandof
 	if !t.unparkRecovered(a) {
 		return
 	}
-	if a.state == states.Parked || a.state == states.Throttled || a.state == states.Degraded {
+	if a.state == states.Parked || a.state == states.Degraded {
 		return // waiting on wake_at, already handled above
 	}
 	t.judgeTriggers(a)
@@ -160,7 +160,7 @@ func (t *Tick) wakeDue(a *agentTurn) bool {
 
 func wakeAtReached(row *db.AgentState, state string, now int64) bool {
 	return row != nil && row.WakeAt.Valid && row.WakeAt.Int64 != 0 && row.WakeAt.Int64 <= now &&
-		(state == states.Parked || state == states.Throttled || state == states.Degraded)
+		(state == states.Parked || state == states.Degraded)
 }
 
 // wakeWanted is whether a closed session whose deadline came is resumed: it can be, and something waits for it.

@@ -3,13 +3,11 @@
 package rowstate
 
 const (
-	Idle      = "IDLE"
-	Queued    = "QUEUED"
-	Running   = "RUNNING"
-	Done      = "DONE"
-	Handoff   = "HANDOFF"
-	Degraded  = "DEGRADED"
-	Parked    = "PARKED"
-	Throttled = "THROTTLED"
-	Stalled   = "STALLED"
+	Idle     = "IDLE"
+	Queued   = "QUEUED"
+	Running  = "RUNNING"
+	Handoff  = "HANDOFF"
+	Degraded = "DEGRADED"
+	Parked   = "PARKED"
+	Stalled  = "STALLED"
 )
