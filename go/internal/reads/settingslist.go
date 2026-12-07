@@ -48,6 +48,9 @@ func ItemView(it settingsreg.Item) map[string]any {
 	if it.Widens != "" {
 		m["widens"] = it.Widens
 	}
+	if it.Surface {
+		m["surface"] = true
+	}
 	if it.ChangedBy != "" {
 		m["changed_by"], m["changed_at"] = it.ChangedBy, it.ChangedAt
 	}

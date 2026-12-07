@@ -936,6 +936,8 @@ export type SettingItem = {
   max?: number;
   /** The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), on (false to true), raise (up choices or to a higher number, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make. */
   widens?: "off" | "on" | "raise" | "add" | "remove" | "any";
+  /** The owner's settings screens show it; absent: it is set through hl or an agent. */
+  surface?: boolean;
   /** The value in force at this scope: its own, or what it follows. */
   value: unknown;
   /** What it stands at with no value of its own here: for an agent or a workspace the cluster's value, for the cluster the built-in, for a device the one its Mac app's build reads; null for none (a value that follows another setting, or a device with no Mac app open). */

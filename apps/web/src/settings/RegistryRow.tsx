@@ -51,19 +51,21 @@ export function Section({ title, children }: { title: string; children: ReactNod
 export const rowId = (key: string) => `setting-${key}`;
 
 /** `choices`: values a text setting takes from a list the daemon keeps elsewhere (models). `lit`: Cmd-K opened Settings at it.
- *  `agent`: the row is that agent's own value, with Reset while it differs from the default. */
+ *  `agent` or `workspace`: the row is that scope's own value, marked Changed with Reset while it differs from the default. */
 export function RegistryRow({
   s,
   choices,
   lit,
   after,
   agent,
+  workspace,
 }: {
   s: SettingItem;
   choices?: string[];
   lit?: boolean;
   after?: ReactNode;
   agent?: string;
+  workspace?: string;
 }) {
   const set = useWrite('setting.set');
   const [open, setOpen] = useState(false);
@@ -71,21 +73,27 @@ export function RegistryRow({
   useEffect(() => {
     if (failed) toastFailed('Did not save', failed);
   }, [failed]);
-  const put = (value: unknown) => set.mutate({ key: s.key, value, agent });
+  const put = (value: unknown) => set.mutate({ key: s.key, value, agent, workspace });
   const differ = s.differ ?? [];
-  const end = agent ? (
-    s.differs && <ResetButton busy={set.isPending} reset={() => set.mutate({ key: s.key, agent, reset: true })} />
-  ) : differ.length ? (
-    <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-1 text-accent hover:text-fg">
-      {differ.length} {differ.length === 1 ? 'agent differs' : 'agents differ'}
-      {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-    </button>
-  ) : s.widens ? (
-    <span className="flex items-center gap-1 text-xs text-muted">
-      <Lock size={12} aria-hidden />
-      Agents can't change
-    </span>
-  ) : undefined;
+  const end =
+    agent || workspace ? (
+      s.differs && (
+        <span className="flex items-center gap-3">
+          <span className="text-xs text-muted">Changed</span>
+          <ResetButton busy={set.isPending} reset={() => set.mutate({ key: s.key, agent, workspace, reset: true })} />
+        </span>
+      )
+    ) : differ.length ? (
+      <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-1 text-accent hover:text-fg">
+        {differ.length} {differ.length === 1 ? 'agent differs' : 'agents differ'}
+        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      </button>
+    ) : s.widens ? (
+      <span className="flex items-center gap-1 text-xs text-muted">
+        <Lock size={12} aria-hidden />
+        Agents can't change
+      </span>
+    ) : undefined;
   return (
     <>
       <Row id={rowId(s.key)} label={s.label} end={end} lit={lit}>
