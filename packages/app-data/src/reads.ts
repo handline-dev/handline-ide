@@ -65,9 +65,8 @@ export const NOT_QUERIES = [
   'doc.open',
   'doc.pull',
   'doc.close',
-  // Read by useLessons and useAgentReview.
+  // Read by useLessons.
   'lessons.list',
-  'agent.review',
   // An agent's role, standing context and memory notes: read by useAgentContext and useAgentMemory.
   'agent.context',
   'agent.memory',
@@ -138,9 +137,6 @@ export const qk = {
   /** Every agent's lessons, and one agent's. */
   allLessons: (d: string) => ['d', d, 'lessons.list'] as const,
   lessons: (d: string, agent: string) => [...qk.allLessons(d), agent] as const,
-  /** Every agent's review level and record, and one agent's. */
-  allReviews: (d: string) => ['d', d, 'agent.review'] as const,
-  review: (d: string, agent: string) => [...qk.allReviews(d), agent] as const,
   /** Every agent's role and standing context, and one agent's. */
   allContexts: (d: string) => ['d', d, 'agent.context'] as const,
   context: (d: string, agent: string) => [...qk.allContexts(d), agent] as const,

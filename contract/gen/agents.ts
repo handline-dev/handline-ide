@@ -164,10 +164,6 @@ export type AgentView = {
   founder_seen?: number;
   /** What it is doing and why (x-status). Absent from a daemon that does not send it. */
   status?: Status;
-  /** agents.list only: the least looked-at of the agent's review levels, one per kind of work it has done (agent.review); every when it has done none. Absent from a daemon that does not send it. */
-  review_level?: "every" | "one_in_two" | "one_in_three" | "one_in_five" | "never";
-  /** agents.list only: the kind of work review_level is at; null at every. Absent from a daemon that does not send it. */
-  review_work?: ("contract" | "screen" | "daemon" | "docs") | null;
   /** The screen sources the agent has open (screen.attach watches one), each with whether it is in use: an agent action on it in the last 20 s. A change is an agent.changed. Absent from a daemon that does not send it. */
   screens?: AgentScreen[];
   /** The other machine (a runner) the agent's session is held on, null when it is on this one. Absent from a daemon that does not send it. */
@@ -715,32 +711,6 @@ export interface AgentsMethods {
     /** A session that started with the rule keeps it until the agent's next fresh session. */
     applies_from: "next_session";
   } };
-  "agent.review": { params: {
-  agent: Who;
-}; result: {
-    agent: string;
-    /** One per kind of work the agent has finished a task of or has a level at, in the order contract, screen, daemon, docs. */
-    ladder: {
-      work: "contract" | "screen" | "daemon" | "docs";
-      level: "every" | "one_in_two" | "one_in_three" | "one_in_five" | "never";
-      record: {
-        task: number;
-        /** The task's title, so the record lists without reading each task. */
-        title: string;
-        /** The founder approved it at once, asking for nothing: his first verdict was OK, with no comment of his on the task between its first Ready and the OK, the result he approved not one that replaced what he was looking at, and no task opened after it to serve his comment on it. */
-        ok_first: boolean;
-        /** Why it was no OK at first: send_back (his first verdict), comment (he wrote on the task before his OK) fix (a task was opened after his OK to serve his comment on it) or replaced (the result he approved replaced one he was looking at); null when it was. */
-        miss: "send_back" | "comment" | "fix" | "replaced" | null;
-        at: Timestamp;
-      }[];
-      /** Every look at this level; record holds the last ten. */
-      looks: number;
-      /** The level one step less looked at when the last 10 were all OK at first look (the founder's offer says so); null otherwise, and always for contract. */
-      suggested: ("one_in_two" | "one_in_three" | "one_in_five" | "never") | null;
-    }[];
-    /** Its live lessons (lessons.list). */
-    lessons: number;
-  } };
   "agent.context": { params: {
   agent: Who;
 }; result: {
@@ -852,7 +822,6 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
   "access.revoke": { role: "owner", callers: null, write: true, since: 1 },
   "access.list": { role: "owner", callers: null, write: false, since: 1 },
   "access.rule_remove": { role: "owner", callers: null, write: true, since: 1 },
-  "agent.review": { role: "member", callers: null, write: false, since: 1 },
   "agent.context": { role: "member", callers: null, write: false, since: 1 },
   "agent.context.set": { role: "owner", callers: null, write: true, since: 1 },
   "agent.memory": { role: "owner", callers: null, write: false, since: 1 },
@@ -861,7 +830,7 @@ export const AGENTS_METHODS: { [K in keyof AgentsMethods]: { role: Role; callers
 };
 
 /** x-app-cache of each read (x-app in core.json). */
-export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.timeline" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "agent.review" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
+export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.timeline" | "agent.options" | "agent.jobs" | "session.launch_prepare" | "prompt.list" | "permission.ask" | "agent.strip" | "progress.get" | "access.list" | "agent.context" | "agent.memory" | "schedules.list"]: { resource: string; id?: string; feed: Topic | null } | false } = {
   "agents.list": {"resource": "agents", "feed": "agents"},
   "agent.get": {"resource": "agent", "id": "agent", "feed": "agents"},
   "agent.timeline": {"resource": "timeline", "feed": "agents"},
@@ -873,7 +842,6 @@ export const AGENTS_APP_CACHE: { [K in "agents.list" | "agent.get" | "agent.time
   "agent.strip": {"resource": "strip", "id": "agent", "feed": "agents"},
   "progress.get": false,
   "access.list": {"resource": "access", "id": "agent", "feed": "agents"},
-  "agent.review": false,
   "agent.context": false,
   "agent.memory": false,
   "schedules.list": {"resource": "schedules", "feed": null},

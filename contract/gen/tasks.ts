@@ -659,20 +659,14 @@ export type TurnAsk = {
 
 /** What a warning row is about, so a client can draw it and open the right place. It is read from state each time and leaves by itself, or when the founder dismisses it (warning.dismiss). */
 export type PendingWarning = {
-  /** When each leaves. disk: space is back. login: the account is logged in or woken; one past its end day never warns. delivery (a message of the founder's never seen to arrive): seen to arrive, withdrawn, or their next message to that agent is written. undelivered (a queued task whose delivery was refused, with no agent opener to tell): delivered, given to another or ended. notice (what the board tells the agent that opened a task, given to the founder when no agent opened it, or when the one told has not moved the task in an hour; and an agent's stale background work, which only the founder's idle setting can keep): the task moves or ends; with no task: the agent's stall is cleared, its repo fixed, or (any other) it acts again. review (an agent whose 8 of its last 10 story sub-tasks were OK at first look, at a level above auto): its level changes, or 5 more looks after a dismissal. */
-  kind: "disk" | "login" | "delivery" | "undelivered" | "notice" | "review";
+  /** When each leaves. disk: space is back. login: the account is logged in or woken; one past its end day never warns. delivery (a message of the founder's never seen to arrive): seen to arrive, withdrawn, or their next message to that agent is written. undelivered (a queued task whose delivery was refused, with no agent opener to tell): delivered, given to another or ended. notice (what the board tells the agent that opened a task, given to the founder when no agent opened it, or when the one told has not moved the task in an hour; and an agent's stale background work, which only the founder's idle setting can keep): the task moves or ends; with no task: the agent's stall is cleared, its repo fixed, or (any other) it acts again. */
+  kind: "disk" | "login" | "delivery" | "undelivered" | "notice";
   /** login: the account. */
   account?: string;
-  /** delivery, undelivered: the agent it did not reach. notice: the agent to go to: the one told who did not move the task, else the one the notice is about. review: the agent. */
+  /** delivery, undelivered: the agent it did not reach. notice: the agent to go to: the one told who did not move the task, else the one the notice is about. */
   agent?: string;
   /** delivery: the message. */
   ref?: RequestRef;
-  /** review: the offer's second line (its record). */
-  line?: string;
-  /** review: the level offered (setting.set of review.<work>); Not now is warning.dismiss, and the offer comes back after 10 more looks. */
-  level?: "one_in_two" | "one_in_three" | "one_in_five" | "never";
-  /** review: the kind of work the offer is about. */
-  work?: "contract" | "screen" | "daemon" | "docs";
 };
 
 /** One thing an agent learned, carried in its launch prompt. Kept with who and when; a removed or merged one is no longer listed. */
@@ -707,8 +701,8 @@ export type RequestsViewRow = PendingRequest & {
   state: ("draft" | "queued" | "doing" | "done" | "discarded") | null;
   /** The founder holds the top turn of the row's open task: only there does giving back pass a turn. */
   my_turn: boolean;
-  /** What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), review (a review offer), alert (about the machine: only in alerts, or in later when one was put off). */
-  need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "alert";
+  /** What the row asks of the founder, the one word every surface names it by: approval (its task is Ready for their Approve), decision (another turn or decision), question (an `@human` ask), permission (a permission request), proposal (a proposal), alert (about the machine: only in alerts, or in later when one was put off). */
+  need: "approval" | "decision" | "question" | "permission" | "proposal" | "alert";
   /** The proposal a proposal row is, as proposal.list shows it; null for any other row. */
   proposal: Proposal | null;
   /** The row's task has comments the founder has not read (unread above 0); never for a row with no task. Opening the task (task.seen) clears it. */
@@ -748,35 +742,13 @@ export type RequestsDecision = {
 
 /** The founder's answer to a warning on their turn, kept with what it was when they answered. */
 export type WarningAnswer = {
-  /** The warning's id as requests.pending gave it (review:<agent>:<work> for a step-down offer). */
+  /** The warning's id as requests.pending gave it. */
   id: string;
-  /** The warning's title as the founder read it: for an offer, its question. */
+  /** The warning's title as the founder read it. */
   title: string;
-  /** dismissed (warning.dismiss); for a step-down offer yes (setting.set of review.<work> to the offered level) or not_now. */
-  answer: "dismissed" | "yes" | "not_now";
+  /** dismissed (warning.dismiss). */
+  answer: "dismissed";
   at: Timestamp;
-  /** For a step-down offer, what it asked and the looks it rested on; else null. */
-  review: {
-    /** The agent key whose work it is. */
-    agent: string;
-    /** The kind of work: contract, screen, daemon or docs. */
-    work: string;
-    /** The level it stood at when asked. */
-    from: string;
-    /** The level offered, one step less looked at. */
-    offered: string;
-    /** The line the offer showed under its title. */
-    line: string;
-    /** The looks the offer rested on, oldest first. */
-    looks: {
-      task: number;
-      /** The task's title, so the looks list without reading each task. */
-      title: string;
-      /** The founder approved it at first look. */
-      ok_first: boolean;
-      at: Timestamp;
-    }[];
-  } | null;
 };
 
 export interface TasksMethods {
@@ -978,12 +950,6 @@ export interface TasksMethods {
   note?: string;
   /** As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task, screen work, or with review_flow a task that serves the founder); on any other handoff they are bad_request (field files). */
   files?: string[];
-  /** A story's sub-task finished: the lessons the fresh check was given and found kept (lessons.list), in a line. With misses empty and tests pass, it may go on without the founder at the agent's review level (agent.review). */
-  checked?: string;
-  /** What the fresh check found wrong or a lesson not kept; any miss sends the finish to the founder. */
-  misses?: string;
-  /** Whether the tests passed; only pass may skip the founder. */
-  tests?: "pass" | "fail";
   /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words. */
   fresh_eyes?: string;
   /** A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before and now, all three or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on. */
@@ -1076,11 +1042,11 @@ export interface TasksMethods {
 }; result: {
     /** What waits on the founder, in display order: requests.pending answer without its notes and its alerts. Rows that hold work up come first, the longest wait first; then the rest, newest first. */
     turn: RequestsViewRow[];
-    /** The rows of requests.pending answer about the machine, not a question to the founder (a row whose warning is not a review offer: a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
+    /** The rows of requests.pending answer about the machine, not a question to the founder (a full disk, a login, a delivery, a notice), each with need alert, in the same order. The Alerts bell shows them; no count of the founder's turn holds them. */
     alerts: RequestsViewRow[];
     /** The rows the founder put off (NavPrefs.later) whose time has not come, each with later, in the same order. A row comes back to turn when its time passes or its task ends; a task with a row in turn is not here. */
     later: RequestsViewRow[];
-    /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they answered (a dismissal, or Yes or Not now to a step-down offer). */
+    /** The founder's newest decided_limit decisions, newest first: the tasks they answered a turn of, the proposals they settled (approved, rejected or failed to apply) and the warnings they dismissed. */
     decided: RequestsDecision[];
     /** Older decisions are left: a larger decided_limit reads them. */
     decided_more: boolean;
@@ -1094,7 +1060,6 @@ export interface TasksMethods {
         question: number;
         permission: number;
         proposal: number;
-        review: number;
       };
       /** How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
       new: number;

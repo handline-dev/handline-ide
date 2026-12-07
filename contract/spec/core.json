@@ -6883,7 +6883,7 @@
      "required": false,
      "schema": {
       "$ref": "#/components/schemas/Who",
-      "description": "An agent's own values, its review levels (review.<work>: every, one_in_two, one_in_three, one_in_five or never; a level that sends fewer finished tasks to the founder widens, and review.contract stays every) among them."
+      "description": "An agent's own values."
      }
     },
     {

@@ -1,19 +1,15 @@
 // The Requests row shown beside the list. Its key is in the tab's address (requests/<key>), so choosing one is a Back step; what the key
-// cannot carry (the task of a row that left the list, an answered offer) is kept with the tab for the rows chosen lately.
+// cannot carry (the task of a row that left the list) is kept with the tab for the rows chosen lately.
 import { useContext } from 'react';
 import { requestsOf } from '#src/layout/address.ts';
 import { TabRoute } from '#src/layout/openTab.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
-import type { DecidedWarning } from '#src/requests/DecidedRows.tsx';
 
 export type Chosen = {
   key: string;
   at: number;
   task: number | null;
   proposal?: number;
-  offer?: { agent: string; work: string };
-  /** A step-down offer chosen in Decided, as the founder answered it. */
-  answered?: DecidedWarning;
   cluster: string;
 };
 type Kept = { first: Chosen | null; rows: Chosen[] };

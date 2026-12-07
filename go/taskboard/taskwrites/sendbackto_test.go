@@ -3,12 +3,15 @@ package taskwrites
 import (
 	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/kit/gitrun"
 )
 
 // sendBackFixture is a workspace with a worker whose four story parts each have a commit, another agent, and a land_by agent.
@@ -16,8 +19,6 @@ type sendBackFixture struct {
 	d                     *sql.DB
 	as                    func(agent, method, params string) map[string]any
 	worker, other, lander string
-	never                 func()
-	level                 func() string
 	finish                func(task int, report string)
 	review                func(task int64) db.Review
 	comment               func(task int, text, owner string) (said, why string)
@@ -42,14 +43,6 @@ func newSendBackFixture(t *testing.T) sendBackFixture {
 	}
 	f := &fakeTeller{db: d}
 	as := writesAs(t, d, home, f)
-	model, _ := team.NewRosterOn(d, home).Model(worker)
-	never := func() {
-		if err := db.SetReviewLevel(d, worker, db.WorkDaemon, model, db.LevelNever, "p1", "set", 0); err != nil {
-			t.Fatal(err)
-		}
-	}
-	never()
-	level := func() string { l, _ := db.ReviewLevel(d, worker, db.WorkDaemon, model); return l.Level }
 	finish := func(task int, report string) {
 		t.Helper()
 		if got := errText(as(worker, "task.handoff", fmt.Sprintf(`"task":%d,"to":%q,"note":"built it",%s`, task, lander, report))); got != "" {
@@ -76,18 +69,18 @@ func newSendBackFixture(t *testing.T) sendBackFixture {
 		return count(t, d, fmt.Sprintf("SELECT COUNT(*) FROM tasks WHERE id = %d AND owner = %q", task, agent)) == 1
 	}
 
-	return sendBackFixture{d: d, as: as, worker: worker, other: other, lander: lander, never: never, level: level, finish: finish, review: review,
+	return sendBackFixture{d: d, as: as, worker: worker, other: other, lander: lander, finish: finish, review: review,
 		comment: comment, owns: owns}
 }
 
 // The founder's comment that gives a task waiting on their verdict to another agent is a Send back to that agent: the Redo verdict, the
-// finisher's level to every and the finisher told, the picked agent given the task with the note and the finished change. To the
+// the finisher told, the picked agent given the task with the note and the finished change. To the
 // finisher it is a plain Send back.
 func TestAssigningATaskThatWaitsOnTheFounderSendsItBack(t *testing.T) {
 	x := newSendBackFixture(t)
-	d, worker, other, finish, review, comment, owns, level := x.d, x.worker, x.other, x.finish, x.review, x.comment, x.owns, x.level
+	d, worker, other, finish, review, comment, owns := x.d, x.worker, x.other, x.finish, x.review, x.comment, x.owns
 	// To another agent.
-	finish(1, `"tests":"pass",`) // no check: Ready whatever the level
+	finish(1, ``)
 	if !review(1).Ready {
 		t.Fatal("T1 not Ready")
 	}
@@ -96,9 +89,6 @@ func TestAssigningATaskThatWaitsOnTheFounderSendsItBack(t *testing.T) {
 	}
 	if r := review(1); r.Ready || r.Redo != 1 || !owns(1, other) || count(t, d, "SELECT COUNT(*) FROM task_turns WHERE task_id = 1") != 0 {
 		t.Fatalf("after the send back: %+v", r)
-	}
-	if level() != db.LevelEvery {
-		t.Errorf("the finisher's level stayed %s", level())
 	}
 	var given string
 	_ = d.QueryRow("SELECT body FROM requests WHERE target = ? AND kind = 'task' ORDER BY id DESC LIMIT 1", other).Scan(&given)
@@ -112,7 +102,7 @@ func TestAssigningATaskThatWaitsOnTheFounderSendsItBack(t *testing.T) {
 	}
 
 	// To the finisher: a plain Send back.
-	finish(2, `"tests":"pass",`)
+	finish(2, ``)
 	if said, why := comment(2, "again", worker); said != "T2 sent back to gp/worker (1×)" {
 		t.Fatalf("%q %q", said, why)
 	}
@@ -122,13 +112,12 @@ func TestAssigningATaskThatWaitsOnTheFounderSendsItBack(t *testing.T) {
 
 }
 
-// Giving a task Ready for the founder to its land_by agent is refused; after an automatic OK, Send back with to gives it on while the land_by
-// agent holds it.
+// Giving a task Ready for the founder to its land_by agent is refused.
 func TestAssigningATaskThatWaitsOnTheFounderIsNoApproval(t *testing.T) {
 	x := newSendBackFixture(t)
 	as, worker, other, lander, finish, review, comment, owns := x.as, x.worker, x.other, x.lander, x.finish, x.review, x.comment, x.owns
 	// To the land_by agent: refused, still Ready.
-	finish(3, `"tests":"pass",`)
+	finish(3, ``)
 	if _, why := comment(3, "land it", lander); !strings.Contains(why, "Approve hands it to") {
 		t.Errorf("to the land_by agent: %q", why)
 	}
@@ -142,16 +131,33 @@ func TestAssigningATaskThatWaitsOnTheFounderIsNoApproval(t *testing.T) {
 		t.Fatalf("task.redo to: %q", got)
 	}
 
-	// After an automatic OK, while the land_by agent holds it.
-	x.never() // the Send back of T3 put it to every
-	finish(4, `"checked":"both themes","tests":"pass",`)
-	if r := review(4); r.Ready || !r.Auto || !owns(4, lander) {
-		t.Fatalf("T4 did not skip: %+v", r)
+}
+
+// workRepo gives agent a git repo to work in, and commit, which commits files naming task as its last parenthesis.
+func workRepo(t *testing.T, home, agent string) (commit func(task int, files ...string)) {
+	t.Helper()
+	repo := t.TempDir()
+	teamtest.Set(t, home, agent, "repo", repo)
+	git := func(args ...string) {
+		t.Helper()
+		if r := gitrun.Run(repo, append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...); r.RC != 0 {
+			t.Fatalf("git %v: %s", args, r.Stderr)
+		}
 	}
-	if got := errText(as("", "task.redo", fmt.Sprintf(`"task":4,"note":"not this way","to":%q,`, other))); got != "" {
-		t.Fatalf("task.redo to after an automatic OK: %q", got)
-	}
-	if r := review(4); r.Redo != 1 || !owns(4, other) {
-		t.Fatalf("after the send back: %+v", r)
+	git("init", "-q", "-b", "main")
+	git("commit", "-q", "--allow-empty", "-m", "base")
+	return func(task int, files ...string) {
+		t.Helper()
+		for _, f := range files {
+			p := filepath.Join(repo, f)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(fmt.Sprint(task)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git("add", f)
+		}
+		git("commit", "-q", "-m", fmt.Sprintf("part (T%d)", task))
 	}
 }

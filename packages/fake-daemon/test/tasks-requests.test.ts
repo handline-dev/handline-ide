@@ -88,7 +88,7 @@ test('requests.view answers the turn, the alerts, the rows put off and the count
   await s.client.start();
   const pending = await s.client.call('requests.pending', {});
   const view = await s.client.call('requests.view', {});
-  const turnOf = (p: typeof pending) => p.answer.filter((r) => r.kind !== 'note' && (!r.warning || r.warning.kind === 'review')).length;
+  const turnOf = (p: typeof pending) => p.answer.filter((r) => r.kind !== 'note' && !r.warning).length;
   assert.equal(view.counts.turn, turnOf(pending));
   assert.equal(view.counts.turn, view.turn.length);
   assert.equal(

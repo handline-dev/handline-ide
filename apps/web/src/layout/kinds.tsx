@@ -91,22 +91,12 @@ export const textOf = (when: string, name: string) => `text:${when}/${name}`;
 export const docOf = (id: string, name: string) => `doc:${id}/${name}`;
 /** An HR proposal's detail (requests/ProposalView): `proposal:41`. */
 export const proposalOf = (id: number) => `proposal:${id}`;
-/** A review step-down offer's detail (requests/ReviewOfferView): `offer:<agent>/<work>`. */
-export const offerOf = (agent: string, work: string) => `offer:${agent}/${work}`;
-/** The agent and kind of work of an `offer:` kind. */
-export const offerRoute = (kind: string) => {
-  const at = opened(kind, 'offer') ?? '';
-  const i = at.lastIndexOf('/');
-  return { agent: at.slice(0, i), work: at.slice(i + 1) };
-};
 /** One agent's settings (its role, memory, what it learned, what it may do), a tab of their own. */
 export const agentSettingsOf = (agent: string) => `agent:${agent}`;
 /** A workspace's page. */
 export const workspaceOf = (key: string) => `ws:${key}`;
-export const opened = (
-  kind: string,
-  prefix: 'task' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'proposal' | 'ws' | 'agent' | 'msg' | 'offer',
-) => (kind.startsWith(`${prefix}:`) ? kind.slice(prefix.length + 1) : null);
+export const opened = (kind: string, prefix: 'task' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'proposal' | 'ws' | 'agent' | 'msg') =>
+  kind.startsWith(`${prefix}:`) ? kind.slice(prefix.length + 1) : null;
 const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
   if (shellHandle(kind)) return kinds.newshell;
   if (requestsRoute(kind) !== null) return kinds.requests;
@@ -134,7 +124,6 @@ const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
   }
   const hr = opened(kind, 'proposal');
   if (hr) return { label: `HR ${hr}`, icon: kinds.markdown.icon };
-  if (opened(kind, 'offer')) return { label: 'Review offer', icon: kinds.markdown.icon };
   const text = opened(kind, 'text') ?? opened(kind, 'doc');
   if (text) return { label: text.slice(text.indexOf('/') + 1), icon: kinds.markdown.icon };
   return null;

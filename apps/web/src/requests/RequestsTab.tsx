@@ -7,7 +7,6 @@ import { useContext, useEffect, useRef } from 'react';
 import { useInTown } from '#src/layout/appMode.ts';
 import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
-import { ReviewOfferView } from '#src/requests/ReviewOfferView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
 import { isPainted, laterWords, requestClick, turnKey, turnRow, type RowAim } from '@handline/app-core/requests';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
@@ -29,11 +28,6 @@ import { YOUR_TURN } from '#src/requests/words.ts';
 import { selectionRoom, WithSelectionBar } from '#src/ui/SelectionBar.tsx';
 /** An HR proposal waiting on the founder: the split view shows its detail, as it shows a task. */
 const isProposal = (p: PendingRequest) => p.source === 'proposal' && !!p.id;
-/** A step-down offer: the split view shows it as it shows a proposal. */
-const offerAt = (p: PendingRequest) => {
-  const w = p.warning;
-  return w?.kind === 'review' && w.agent && w.work ? { agent: w.agent, work: w.work } : undefined;
-};
 
 /** `chosen`: the row key in the tab's address, or null. */
 export function RequestsTab({ chosen }: { chosen: string | null }) {
@@ -85,23 +79,15 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   useEffect(() => pick?.keep(new Set(listed.split('|'))), [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const n = pick?.picked.size ?? 0;
   // The rows the split view shows (a task's, or a proposal), in list order: it steps through them.
-  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p) || !!offerAt(x.p));
+  const showable = [...r.turn, ...r.later.map((l) => l.x)].filter((x) => x.p.task !== null || isProposal(x.p));
   const { chosen: held, choose: chooseRow, showFirst } = useChosen(routed);
-  const {
-    key: chosenKey = null,
-    at: lastAt = 0,
-    task: chosenTask = null,
-    proposal: chosenProposal,
-    offer: chosenOffer,
-    answered,
-  } = held ?? {};
+  const { key: chosenKey = null, at: lastAt = 0, task: chosenTask = null, proposal: chosenProposal } = held ?? {};
   const chosenCluster = held?.cluster ?? '';
   const rowOf = (x: At, i: number): Chosen => ({
     key: keyOf(x),
     at: i,
     task: x.p.task,
     proposal: isProposal(x.p) ? Number(x.p.id) : undefined,
-    offer: offerAt(x.p),
     cluster: x.cluster,
   });
   const choose = (x: At, i: number) => chooseRow(rowOf(x, i));
@@ -115,10 +101,9 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   };
   const found = showable.findIndex((x) => keyOf(x) === chosenKey);
   // A shown row that left the list (answered, put off) stays shown; until one is chosen, the first.
-  const left = found < 0 && (chosenTask !== null || chosenProposal !== undefined || chosenOffer !== undefined);
+  const left = found < 0 && (chosenTask !== null || chosenProposal !== undefined);
   const at = found >= 0 ? found : Math.min(lastAt, Math.max(0, showable.length - 1));
-  const otherChosen = chosenProposal !== undefined || !!chosenOffer;
-  const shown = !left ? (showable[at]?.p.task ?? null) : otherChosen ? null : chosenTask;
+  const shown = !left ? (showable[at]?.p.task ?? null) : chosenProposal !== undefined ? null : chosenTask;
   const chosen: At | undefined = left ? undefined : showable[at];
   const shownIn = left ? chosenCluster : (chosen?.cluster ?? '');
   // The row shown first counts as chosen, so it too stays when answered (set while rendering: it adjusts state, no effect).
@@ -166,7 +151,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                     click({ key: keyOf(x), task: x.p.task, comment: x.p.source === 'comment' && x.p.id ? Number(x.p.id) : undefined }, () =>
                       choose(x, showable.indexOf(x)),
                     )
-                : isProposal(x.p) || offerAt(x.p)
+                : isProposal(x.p)
                   ? () => choose(x, showable.indexOf(x))
                   : undefined
           }
@@ -229,20 +214,6 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
                           : undefined
                       }
                       paintedProposal={(id) => isPainted(chosenKey, `${a.cluster}/hr:${id}`)}
-                      onPickWarning={
-                        split
-                          ? (w) =>
-                              chooseRow({
-                                key: `${a.cluster}/wa:${w.id}@${w.at}`,
-                                at: lastAt,
-                                task: null,
-                                offer: { agent: w.review!.agent, work: w.review!.work },
-                                answered: w,
-                                cluster: a.cluster,
-                              })
-                          : undefined
-                      }
-                      paintedWarning={(w) => isPainted(chosenKey, `${a.cluster}/wa:${w.id}@${w.at}`)}
                     />
                   </InCluster>
                 ))}
@@ -267,14 +238,6 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
           <DetailOpens>
             {left && chosenProposal !== undefined ? (
               <ProposalView key={chosenProposal} id={chosenProposal} />
-            ) : left && chosenOffer ? (
-              <ReviewOfferView
-                key={`${chosenOffer.agent}/${chosenOffer.work}/${answered?.at ?? ''}`}
-                {...chosenOffer}
-                answered={answered}
-              />
-            ) : chosen && offerAt(chosen.p) ? (
-              <ReviewOfferView key={keyOf(chosen)} {...offerAt(chosen.p)!} />
             ) : chosen && isProposal(chosen.p) ? (
               <ProposalView key={chosen.p.id} id={Number(chosen.p.id)} />
             ) : shown !== null ? (

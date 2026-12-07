@@ -1,17 +1,13 @@
 import { day } from '#src/format/time.ts';
 import { count } from '#src/format/count.ts';
 // Settings › Agents › one agent: what it learned (its lessons, each removable), the messages it is sent on a schedule, what its sandbox allows
-// (SandboxBlock), and how its finished work is reviewed, per kind of work.
-import { useAgentReview, useLessons, useWrite, why } from '@handline/app-data';
-import { ChevronDown, Lock, Trash2 } from 'lucide-react';
-import { Dots, LEVEL_WORD, LEVELS, RUN, WORK_ICON, WORK_WORD, type Level, type Rung } from '#src/settings/reviewRecord.tsx';
+// (SandboxBlock).
+import { useLessons, useWrite, why } from '@handline/app-data';
+import { ChevronDown, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
-import { Button } from '#src/ui/Button.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
-import { InfoTip } from '#src/ui/InfoTip.tsx';
-import { Menu, MenuItem } from '#src/ui/Menu.tsx';
 import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { Memory, Role } from '#src/settings/AgentContext.tsx';
@@ -42,7 +38,6 @@ export function AgentPage({ agent }: { agent: string }) {
       <ScreenCaptureAgent agent={agent} />
       <CompactionSettings agent={agent} />
       <QuietSettings agent={agent} />
-      <Review agent={agent} />
     </SettingsPage>
   );
 }
@@ -113,87 +108,5 @@ function AccountPin({ agent }: { agent: string }) {
         </p>
       )}
     </Block>
-  );
-}
-
-/** One row per kind of work the agent has done: its level, and its run of first-look OKs toward one step less. */
-function Review({ agent }: { agent: string }) {
-  const ladder = useAgentReview(agent).data?.ladder ?? [];
-  if (!ladder.length) return null;
-  return (
-    <Block
-      title="Review"
-      action={
-        <InfoTip label="What the levels mean">
-          <ul className="list-disc pl-4">
-            <li>Level: how many you see</li>
-            <li>Others: land after checks</li>
-            <li>{RUN} approvals: one step less</li>
-            <li>Send back: Every again</li>
-            <li>Contract and data: always shown</li>
-          </ul>
-        </InfoTip>
-      }
-    >
-      <ul className="-mx-2 flex flex-col">
-        {ladder.map((rung) => (
-          <ReviewRow key={rung.work} agent={agent} rung={rung} />
-        ))}
-      </ul>
-    </Block>
-  );
-}
-
-/** The OKs at first look since the last miss, newest last. */
-const runOf = (record: Rung['record']) => {
-  let n = 0;
-  while (record.at(-1 - n)?.ok_first) n++;
-  return n;
-};
-
-function ReviewRow({ agent, rung: r }: { agent: string; rung: Rung }) {
-  const Icon = WORK_ICON[r.work];
-  const floor = r.work === 'contract';
-  const run = runOf(r.record);
-  return (
-    <li className="flex items-center gap-3 border-t border-border px-2 py-2 first:border-t-0">
-      <Icon size={14} className="shrink-0 text-muted" />
-      <span className="min-w-0 flex-1 truncate text-sm text-fg">{WORK_WORD[r.work]}</span>
-      <Dots record={r.record} />
-      <span className="w-14 text-right text-xs text-muted tabular-nums">{floor || r.level === 'never' ? '' : `${run} of ${RUN}`}</span>
-      {floor ? (
-        <span className="flex w-24 items-center justify-end gap-1.5 text-sm text-muted">
-          <Lock size={12} />
-          {LEVEL_WORD.every}
-        </span>
-      ) : (
-        <LevelMenu agent={agent} rung={r} />
-      )}
-    </li>
-  );
-}
-
-/** A kind's level, set by hand from a menu of the levels; the pick is saved at once. */
-function LevelMenu({ agent, rung }: { agent: string; rung: Rung }) {
-  const set = useWrite('setting.set');
-  const pick = (level: Level) =>
-    level !== rung.level &&
-    set.mutate({ agent, key: `review.${rung.work}`, value: level }, { onError: (e) => toastFailed('Did not change it', e) });
-  return (
-    <Menu
-      align="end"
-      trigger={
-        <Button className="w-24 justify-between!" busy={set.isPending} aria-label={`${WORK_WORD[rung.work]} level`}>
-          {LEVEL_WORD[rung.level]}
-          <ChevronDown size={14} className="text-muted" />
-        </Button>
-      }
-    >
-      {LEVELS.map((l) => (
-        <MenuItem key={l} checked={l === rung.level} onClick={() => pick(l)}>
-          {LEVEL_WORD[l]}
-        </MenuItem>
-      ))}
-    </Menu>
   );
 }

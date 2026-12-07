@@ -153,7 +153,6 @@
   "taskboard/taskwrites/reopen.go": {"reads": 0, "writes": 3},
   "taskboard/taskwrites/reparent.go": {"reads": 0, "writes": 1},
   "taskboard/taskwrites/request.go": {"reads": 1, "writes": 2},
-  "taskboard/taskwrites/reviewlevels.go": {"reads": 1, "writes": 0},
   "taskboard/taskwrites/reviewrequired.go": {"reads": 2, "writes": 0},
   "taskboard/taskwrites/runanswers.go": {"reads": 1, "writes": 0},
   "taskboard/taskwrites/screengate.go": {"reads": 2, "writes": 0},

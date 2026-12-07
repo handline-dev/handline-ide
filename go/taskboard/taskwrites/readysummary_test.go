@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -36,7 +35,7 @@ func (e *screenEnv) draft(id int) {
 }
 
 // The summary a finish to the land_by agent gives is kept on its Ready on every path that adds one: held for the founder, a newer finish
-// that replaces it (one without a summary leaves none), an automatic approval of a screen fix, and a review level's skip.
+// that replaces it (one without a summary leaves none), and an automatic approval of a screen fix.
 func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	e := newScreenEnv(t)
 	summary := func(id int) [3]string { r := e.review(id); return [3]string{r.Summary, r.Before, r.Now} }
@@ -80,21 +79,6 @@ func TestAFinishsSummaryIsKeptOnEachReady(t *testing.T) {
 	}
 	if r := e.review(3); !r.OK || !r.Auto || summary(3) != want {
 		t.Fatalf("the automatic approval: %+v", r)
-	}
-
-	model, _ := team.NewRosterOn(e.d, e.home).Model(e.worker)
-	if err := db.SetReviewLevel(e.d, e.worker, db.WorkDaemon, model, db.LevelNever, "p1", "set", 0); err != nil {
-		t.Fatal(err)
-	}
-	e.git("checkout", "-q", "main")
-	e.draft(4)
-	e.edit("go/a.go", 3, 4, "skip")
-	e.commit(4)
-	if got := e.handoff(4, e.lander, `"checked":"both themes","tests":"pass",`+changed); !strings.Contains(got, "without the founder") {
-		t.Fatal(got)
-	}
-	if summary(4) != want {
-		t.Fatalf("the skip: %+v", e.review(4))
 	}
 }
 

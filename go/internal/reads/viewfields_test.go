@@ -241,7 +241,7 @@ func TestAgentRowsAreTheRowsAgentsListSends(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("agent row\n got %v\nwant %v", got, want)
 	}
-	for _, k := range []string{"task_count", "ready", "kind", "last_to_founder", "founder_unread", "review_level", "folder", "node"} {
+	for _, k := range []string{"task_count", "ready", "kind", "last_to_founder", "founder_unread", "folder", "node"} {
 		if _, has := got[k]; !has {
 			t.Errorf("the row lacks %s", k)
 		}

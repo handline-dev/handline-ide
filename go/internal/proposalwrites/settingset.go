@@ -50,7 +50,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if !reset && !d.KindOK(value) {
 		return nil, bad(fmt.Sprintf("%s takes a %s value", key, d.Kind), "value")
 	}
-	if at := d.StoreAt(scope); !reset && slices.Contains([]string{"workspace", "node", "account", "review"}, at) {
+	if at := d.StoreAt(scope); !reset && slices.Contains([]string{"workspace", "node", "account"}, at) {
 		if why := d.Bad(value); why != "" {
 			return nil, bad(why, "value")
 		}
@@ -125,7 +125,7 @@ func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, next
 	switch {
 	case d.Store() == "rule":
 		ask = "hl propose rules"
-	case cur.Scope != settingsreg.Agent || d.Store() == "env" || d.Store() == "review":
+	case cur.Scope != settingsreg.Agent || d.Store() == "env":
 		ask = "the founder in Settings"
 	}
 	return rpc.Refused(fmt.Sprintf("%s %s widens what an agent may do, which takes the founder's OK: ask with `%s --why \"...\"`, or name the founder's comment that orders it (--comment <id>)",
@@ -154,12 +154,6 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 			return nil, rpc.Refused("this daemon keeps no accounts", "state", "")
 		}
 		return e.accountWrite(c, d, target, cur, value)
-	case d.Store() == "review":
-		if e.ReviewSet == nil {
-			return nil, rpc.Refused("this daemon keeps no review levels", "state", "")
-		}
-		return e.ReviewSet(c, map[string]any{"agent": target, "work": strings.TrimPrefix(d.Key, settingsreg.ReviewPrefix),
-			"level": orDefault(value, cur.Default), "was": cur.Value, "request_id": rid})
 	case d.StoreAt(scope) == "workspace":
 		return e.workspaceWrite(c, d, name, target, orDefault(value, cur.Default))
 	case d.Store() == "env":

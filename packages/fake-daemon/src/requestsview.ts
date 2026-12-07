@@ -106,13 +106,12 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   };
 }
 
-const NEEDS = ['approval', 'decision', 'question', 'permission', 'proposal', 'review'] as const;
+const NEEDS = ['approval', 'decision', 'question', 'permission', 'proposal'] as const;
 
 /** RequestsViewRow.need, as the daemon decides it; ready, the row's task waits for the founder's Approve. */
 function needOf(r: Pending, ready: boolean): RequestsViewRow['need'] {
-  if (r.kind === 'warning' && r.warning?.kind !== 'review') return 'alert';
+  if (r.kind === 'warning') return 'alert';
   if (r.source === 'proposal') return 'proposal';
-  if (r.kind === 'warning') return 'review';
   if (r.kind === 'allow') return 'permission';
   if (r.kind === 'ask') return 'question';
   return ready ? 'approval' : 'decision';

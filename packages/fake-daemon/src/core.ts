@@ -7,7 +7,6 @@ import { TERMINAL_CAPS, TEXT_CAPS, type Conn } from '#src/conn.ts';
 import { badRequest, Failure, refused } from '#src/errors.ts';
 import type { Script } from '#src/script.ts';
 import type { EventLog } from '#src/eventlog.ts';
-import type { ReviewLevel, ReviewWork } from '#src/tasks.ts';
 import type { FakeInbox } from '#src/inbox.ts';
 import type { FakePairing } from '#src/pairing.ts';
 import { assignLooks } from '#src/looks.ts';
@@ -19,7 +18,7 @@ import { detail, loadReply, newSession, statusReply, view, type Session, type Ta
 /** What these methods need of the daemon that hosts them. */
 export interface CoreHost {
   readonly sessions: Map<string, Session>;
-  readonly tasks: TaskCounter & { reviewSummary(agent: string): { level: ReviewLevel; work: ReviewWork | null } };
+  readonly tasks: TaskCounter;
   readonly inbox: FakeInbox;
   readonly admin: FakeAdmin;
   readonly script: Script;
@@ -125,8 +124,6 @@ export function coreCall({
           .map((s) => view(s, d.tasks))
           .map((v) => ({
             ...v,
-            review_level: d.tasks.reviewSummary(v.key).level,
-            review_work: d.tasks.reviewSummary(v.key).work,
             folder: d.spaces.folderFor(v.key),
             node: d.spaces.machineOf(v.key),
           })),

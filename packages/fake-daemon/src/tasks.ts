@@ -5,19 +5,9 @@ import { fieldsOf } from '#src/history.ts';
 import { TaskFailure, type Row } from '#src/taskstore.ts';
 import { TaskReviews } from '#src/taskreviews.ts';
 
-import type { Lesson, WarningAnswer } from '@handline/contract';
-import type { Pending } from '#src/taskcomments.ts';
+import type { Lesson } from '@handline/contract';
 
 export { TaskFailure };
-export type ReviewLevel = 'every' | 'one_in_two' | 'one_in_three' | 'one_in_five' | 'never';
-export type ReviewWork = 'contract' | 'screen' | 'daemon' | 'docs';
-export const REVIEW_LEVELS: ReviewLevel[] = ['every', 'one_in_two', 'one_in_three', 'one_in_five', 'never'];
-export const REVIEW_WORKS: ReviewWork[] = ['contract', 'screen', 'daemon', 'docs'];
-type Rung = {
-  level: ReviewLevel;
-  record: { task: number; ok_first: boolean; miss: 'send_back' | 'comment' | 'fix' | 'replaced' | null; at: string }[];
-};
-
 /** The headings the daemon's launch prompt puts over an agent's lessons and a person's (db.Section), counted in their bytes. */
 const LESSONS_HEADING =
   "# What you learned (your lessons)\nFrom the founder's notes when they sent your work back. Apply them to every task.";
@@ -42,9 +32,6 @@ export class FakeTasks extends TaskReviews {
     return { agent, items, bytes, cap: 3072 };
   }
 
-  /** Each agent's review level and record per kind of work it has done (the founder's first verdict on each task, newest last); a seed
-   *  puts them here. */
-  readonly reviews = new Map<string, Map<ReviewWork, Rung>>();
   /** The exact commands the founder always allows each agent (access.list): the architect has two. */
   readonly allowRules = new Map<string, { rule: string; at: string }[]>([
     [
@@ -55,51 +42,6 @@ export class FakeTasks extends TaskReviews {
       ],
     ],
   ]);
-
-  /** agent.review: per kind of work, its level, the last ten of its record, and one step less looked at after ten first-look OKs in a row
-   *  (never for contract). */
-  reviewOf(agent: string) {
-    const ladder = REVIEW_WORKS.flatMap((work) => {
-      const r = this.reviews.get(agent)?.get(work);
-      if (!r) return [];
-      const record = r.record.slice(-10).map((x) => ({ ...x, title: this.rows.find((t) => t.id === x.task)?.title ?? '' }));
-      const down = REVIEW_LEVELS[REVIEW_LEVELS.indexOf(r.level) + 1] ?? null;
-      const earned = work !== 'contract' && record.length === 10 && record.every((x) => x.ok_first);
-      return [{ work, level: r.level, record, looks: r.record.length, suggested: earned ? down : null }];
-    });
-    return { agent, ladder, lessons: this.lessonsOf(agent).items.length };
-  }
-
-  /** agents.list's summary: the least looked-at level among the kinds the agent has done, and that kind (null at every). */
-  reviewSummary(agent: string): { level: ReviewLevel; work: ReviewWork | null } {
-    let least: { level: ReviewLevel; work: ReviewWork | null } = { level: 'every', work: null };
-    for (const [work, r] of this.reviews.get(agent) ?? [])
-      if (REVIEW_LEVELS.indexOf(r.level) > REVIEW_LEVELS.indexOf(least.level)) least = { level: r.level, work };
-    return least;
-  }
-
-  /** setting.set of review.<work>: a new level at a kind starts a new record there, and its offer leaves, answered Yes when this is its level. */
-  setReview(agent: string, work: ReviewWork, level: ReviewLevel) {
-    const yes = this.standingOffer(agent, work)?.warning?.level === level;
-    this.dismissWarning(`review:${agent}:${work}`, yes ? 'yes' : null);
-    const ladder = this.reviews.get(agent) ?? new Map<ReviewWork, Rung>();
-    ladder.set(work, { level, record: [] });
-    this.reviews.set(agent, ladder);
-  }
-
-  /** A step-down offer as its answer keeps it: the level it stood at and the looks it rested on, the last ten. */
-  protected override offerOf(w: Pending): WarningAnswer['review'] {
-    const o = w.warning;
-    if (o?.kind !== 'review' || !o.agent || !o.work || !o.level) return null;
-    const r = this.reviews.get(o.agent)?.get(o.work);
-    const looks = (r?.record ?? []).slice(-10).map(({ task, ok_first, at }) => ({
-      task,
-      title: this.rows.find((t) => t.id === task)?.title ?? '',
-      ok_first,
-      at,
-    }));
-    return { agent: o.agent, work: o.work, from: r?.level ?? 'every', offered: o.level, line: o.line ?? '', looks };
-  }
 
   /** lesson.remove: false when no live lesson has that id. */
   removeLesson(id: number): boolean {
@@ -211,7 +153,6 @@ const BASIC = new Set([
   'lesson.remove',
   'access.list',
   'access.rule_remove',
-  'agent.review',
   'task.history',
   'task.time',
   'task.changes',

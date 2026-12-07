@@ -175,13 +175,12 @@ const settings: Record<string, Patch> = {
   // One setting at one scope: its own list shows the new value at once; a reset's default, and who differs, only the daemon knows.
   'setting.set': {
     touches: (d, p) => {
-      const { agent, account, key } = as<{ agent?: string; account?: string; key: string }>(p);
+      const { agent, account } = as<{ agent?: string; account?: string }>(p);
       return [
         qk.resource(d, 'settings.list'),
         qk.resource(d, 'settings.get'),
         ...(agent ? [qk.agent(d, agent)] : []),
         ...(account ? [qk.accounts(d)] : []),
-        ...(key.startsWith('review.') ? [qk.allReviews(d), qk.agents(d)] : []),
         // network_addresses moves the doors; the lease limits show on lease.get.
         qk.resource(d, 'connection.addresses'),
         qk.resource(d, 'lease.get'),
@@ -275,10 +274,10 @@ export const patches: Record<string, Patch> = {
   // A secret's value is never cached or shown: its list is read again for the name and the time.
   'secret.set': { touches: (d) => [qk.resource(d, 'secrets.list')] },
   'secret.remove': { touches: (d) => [qk.resource(d, 'secrets.list')] },
-  // Lessons and review records have no feed: the agent page reads them again; a level shows in agents.list too.
+  // Lessons have no feed: the agent page reads them again.
   'agent.context.set': { touches: (d) => [qk.allContexts(d)] },
   'agent.memory.remove': { touches: (d) => [qk.allMemory(d)] },
-  'lesson.remove': { touches: (d) => [qk.allLessons(d), qk.allReviews(d)] },
+  'lesson.remove': { touches: (d) => [qk.allLessons(d)] },
   // The new name shows wherever names are read: the agents list, and each agent's own read.
   'agent.rename': { touches: (d, p) => [qk.agents(d), qk.agent(d, as<{ agent: string }>(p).agent)] },
   // A project's setup is in repos.list, which has no feed; a refusal naming a field is shown under that field.

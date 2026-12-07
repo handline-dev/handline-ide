@@ -1408,7 +1408,7 @@ export interface CoreMethods {
   "setting.set": { params: {
   /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. Any change of a variable widens (it steers the CLI outside the sandbox), so an agent's takes the founder's OK. */
   key: SettingKey;
-  /** An agent's own values, its review levels (review.<work>: every, one_in_two, one_in_three, one_in_five or never; a level that sends fewer finished tasks to the founder widens, and review.contract stays every) among them. */
+  /** An agent's own values. */
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
   workspace?: string;

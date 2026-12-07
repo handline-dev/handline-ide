@@ -3,13 +3,10 @@ package taskwrites
 import (
 	"database/sql"
 	"fmt"
-	"strings"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
-	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -302,9 +299,9 @@ func (s *sentBack) after(tell Teller) []string {
 }
 
 // sendBack is the founder's Send back of task tid, Ready (or gone on without them: skipped) as r, with their comment (note): the Redo
-// verdict, the finisher's level to every, and the task back to the finisher or, picked, to another agent.
+// verdict and the task back to the finisher or, picked, to another agent.
 func sendBack(tx *sql.Tx, home string, tell Teller, tid int64, me, note string, comment int64, pick string, r *db.Review, skipped bool) (*sentBack, string, error) {
-	finisher, err := db.LevelAgent(tx, r.By) // a temp's work is its agent's
+	finisher, err := paths.KnowsAs(tx, r.By) // a temp's work is its agent's
 	if err != nil {
 		return nil, "", err
 	}
@@ -320,9 +317,6 @@ func sendBack(tx *sql.Tx, home string, tell Teller, tid int64, me, note string, 
 		}
 	}
 	if err := db.AddVerdict(tx, tid, me, db.VerdictRedo, comment); err != nil {
-		return nil, "", err
-	}
-	if err := redoToEvery(tx, home, r.By, tid, me); err != nil {
 		return nil, "", err
 	}
 	in := redoIn{tx: tx, home: home, tell: tell, tid: tid, me: me, note: note, comment: comment, r: r, skipped: skipped}
@@ -438,113 +432,6 @@ func readyReview(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 		return nil, err
 	}
 	return readyTask(tx, tid, by)
-}
-
-// TaskWorks are the kinds of work agent's commits naming task tid are, in the repo it works in: none when they cannot be read, which is
-// looked at every time.
-func TaskWorks(home, agent string, tid int64) []string {
-	cfg, err := team.NewRoster(home).Read(agent)
-	repo, _ := cfg["repo"].(string)
-	if err != nil || repo == "" {
-		return nil
-	}
-	files, err := gitrun.TaskFiles(repo, tid)
-	if err != nil {
-		return nil
-	}
-	return db.WorksOf(files)
-}
-
-// redoToEvery puts the agent that finished the task back to every at each kind of work the task is, at once, with the task on the row.
-func redoToEvery(tx *sql.Tx, home, agent string, tid int64, by string) error {
-	agent, err := db.LevelAgent(tx, agent) // a temp's level is its agent's
-	if err != nil {
-		return err
-	}
-	model, err := team.NewRosterOn(tx, home).Model(agent)
-	if err != nil {
-		return err
-	}
-	works, err := db.ReadyWorks(tx, tid)
-	if err != nil {
-		return err
-	}
-	for _, w := range works {
-		l, err := db.ReviewLevel(tx, agent, w, model)
-		if err != nil {
-			return err
-		}
-		if l.Level != db.LevelEvery {
-			if err := db.SetReviewLevel(tx, agent, w, model, db.LevelEvery, by, "redo", tid); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// checkReport is what the assignee's handoff of a finished sub-task says of its own check: the lessons it checked, what the fresh look
-// missed, and whether the tests passed.
-type checkReport struct {
-	checked, misses, tests string
-}
-
-func reportOf(p map[string]any) (checkReport, error) {
-	var r checkReport
-	for _, f := range []struct {
-		key string
-		to  *string
-	}{{"checked", &r.checked}, {"misses", &r.misses}, {"tests", &r.tests}} {
-		v, err := optText(p, f.key)
-		if err != nil {
-			return r, err
-		}
-		*f.to = strings.TrimSpace(v)
-	}
-	if r.tests != "" && r.tests != "pass" && r.tests != "fail" {
-		return r, badParam("tests is pass or fail", "tests")
-	}
-	return r, nil
-}
-
-// fields are the report as the Ready event keeps it, with what the record and the sampling count by.
-func (r checkReport) fields(maySkip bool, works []string, model, judgedBy string) []db.KV {
-	out := []db.KV{{K: "may_skip", V: maySkip}, {K: "works", V: works}, {K: "model", V: model}, {K: "judged_by", V: judgedBy}}
-	for _, f := range [][2]string{{"checked", r.checked}, {"misses", r.misses}, {"tests", r.tests}} {
-		if f[1] != "" {
-			out = append(out, db.KV{K: f[0], V: f[1]})
-		}
-	}
-	return out
-}
-
-// skipsFounder is whether agent's finish of task tid goes on without the founder, by the strictest of its levels at works (judged, its
-// kind). Only a clean check, passing tests and no Redo may (maySkip); at 1 in n the first since the level and every n-th after still go.
-func skipsFounder(tx *sql.Tx, tid int64, agent string, rep checkReport, works []string, model string) (maySkip, skip bool, level, judged string, err error) {
-	r, err := db.TaskReview(tx, tid)
-	if err != nil {
-		return false, false, "", "", err
-	}
-	maySkip = rep.checked != "" && rep.misses == "" && rep.tests == "pass" && (r == nil || r.Redo == 0)
-	levels := make([]db.LevelAt, len(works))
-	for i, w := range works {
-		if levels[i], err = db.ReviewLevel(tx, agent, w, model); err != nil {
-			return false, false, "", "", err
-		}
-	}
-	l := db.Strictest(levels)
-	if !maySkip {
-		return false, false, l.Level, l.Work, nil
-	}
-	n := db.LevelEach(l.Level)
-	switch n {
-	case 0:
-		return true, true, l.Level, l.Work, nil
-	case 1:
-		return true, false, l.Level, l.Work, nil
-	}
-	done, err := db.MaySkipCount(tx, agent, l.Work, model, l.After)
-	return true, done%n != 0, l.Level, l.Work, err
 }
 
 // readyShown is the optional ready of task.ok and task.redo: the comment of the Ready the page showed; 0 when not given.
