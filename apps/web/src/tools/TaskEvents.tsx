@@ -1,3 +1,4 @@
+import { AgentNotes, SummaryLines, type Summary } from '#src/tools/ReadySummary.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
 // An Activity line's parts: its round mark, its hover row, a comment (the founder's open turn among them), and a change in words.
@@ -77,7 +78,19 @@ export const ReadyTurn = createContext(false);
 
 /** A change in words, and the text behind it. The founder's open turn (`turn`) sits on the warm ground marked Waiting for you, as an open comment does, and reads the question
  * as it now is, with its older texts behind "edited"; answered, it stays as a plain row. */
-export function EventRow({ i, fresh, turn, verdict }: { i: ActivityItem; fresh: string; turn?: Turn; verdict?: ReactNode }) {
+export function EventRow({
+  i,
+  fresh,
+  turn,
+  verdict,
+  summary,
+}: {
+  i: ActivityItem;
+  fresh: string;
+  turn?: Turn;
+  verdict?: ReactNode;
+  summary?: Summary;
+}) {
   const ready = useContext(ReadyTurn);
   const me = useMe();
   const word = ready ? 'Ready for you' : 'Waiting for you';
@@ -98,7 +111,19 @@ export function EventRow({ i, fresh, turn, verdict }: { i: ActivityItem; fresh: 
           ) : (
             <span>{i.line}</span>
           )}
-          {note && (
+          {summary && (
+            <div className="mt-1 flex flex-col gap-1 text-fg">
+              <SummaryLines summary={summary} />
+              {note && (
+                <AgentNotes>
+                  <TaskQuotable on={!isPerson(i.who, me)}>
+                    <Markdown text={note} />
+                  </TaskQuotable>
+                </AgentNotes>
+              )}
+            </div>
+          )}
+          {note && !summary && (
             <div className="mt-1 border-l-2 border-border pl-3 text-sm text-fg">
               <TaskQuotable on={!isPerson(i.who, me)}>
                 <Markdown text={note} />
@@ -143,7 +168,10 @@ export function CommentRow({
   task,
   okTaken,
   verdict,
+  summary,
 }: {
+  /** On the comment that asks to finish the task: what changes for the founder, leading; the note goes under Agent notes. */
+  summary?: Summary;
   /** The founder's comment its agent took as their OK, merge. */
   okTaken?: boolean;
   /** Under the comment that asks to finish the task: the buttons, or the answer. */
@@ -188,6 +216,19 @@ export function CommentRow({
     setEditing(false);
     if (own && text.trim() && text !== i.note) edit.mutate({ task: own.task, comment: own.comment, text });
   };
+  const text = i.to
+    ? addressText(i.note, [i.to])
+    : told.length
+      ? addressText(
+          i.note,
+          told.flatMap((a) => [a, nameOf(a)]),
+        )
+      : i.note;
+  const lead = to.map((a) => (
+    <span key={a} className="mr-1.5 rounded bg-accent/10 px-1 font-normal text-accent">
+      @{a === 'you' ? 'You' : nameOf(a)}
+    </span>
+  ));
   return (
     <div
       data-comment={i.comment}
@@ -236,25 +277,16 @@ export function CommentRow({
           {editing ? (
             <EditBox text={i.note} onSave={save} onCancel={() => setEditing(false)} />
           ) : (
-            <div className="min-w-0">
+            <div className="flex min-w-0 flex-col gap-1">
+              {summary && <SummaryLines summary={summary} lead={lead} />}
               <TaskQuotable on={!mine}>
-                <Markdown
-                  text={
-                    i.to
-                      ? addressText(i.note, [i.to])
-                      : told.length
-                        ? addressText(
-                            i.note,
-                            told.flatMap((a) => [a, nameOf(a)]),
-                          )
-                        : i.note
-                  }
-                  lead={to.map((a) => (
-                    <span key={a} className="mr-1.5 rounded bg-accent/10 px-1 text-accent">
-                      @{a === 'you' ? 'You' : nameOf(a)}
-                    </span>
-                  ))}
-                />
+                {summary ? (
+                  <AgentNotes>
+                    <Markdown text={text} />
+                  </AgentNotes>
+                ) : (
+                  <Markdown text={text} lead={lead} />
+                )}
               </TaskQuotable>
             </div>
           )}

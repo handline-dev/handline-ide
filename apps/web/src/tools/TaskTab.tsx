@@ -32,6 +32,7 @@ import { storyChat } from '#src/tools/Story.tsx';
 import { DraftRun } from '#src/tools/RunPlan.tsx';
 import { Verdict } from '#src/tools/Verdict.tsx';
 import { Result } from '#src/tools/Review.tsx';
+import type { Summary } from '#src/tools/ReadySummary.tsx';
 import { ReadyCard } from '#src/tools/ReadyCard.tsx';
 import { useAttachments } from '#src/chat/attachments.tsx';
 import { FileDropArea } from '#src/ui/fileDrop.tsx';
@@ -92,6 +93,7 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
           ? {
               row: askRow,
               node: <ReadyCard t={t} review={t.review} pictures={askRow.kind !== 'comment'} />,
+              summary: t.review.summary,
             }
           : undefined
       }
@@ -335,7 +337,7 @@ function Activity({
   verdict,
 }: {
   /** The row that asks to finish the task, and what stands under it. */
-  verdict?: { row: ActivityItem; node: ReactNode };
+  verdict?: { row: ActivityItem; node: ReactNode; summary?: Summary };
   /** No Activity heading: the story's chat is only this. */
   bare?: boolean;
   task: number;
@@ -374,6 +376,7 @@ function Activity({
               task={task}
               okTaken={okFrom != null && i.comment === okFrom}
               verdict={verdict?.row === i ? verdict.node : undefined}
+              summary={verdict?.row === i ? verdict.summary : undefined}
               onEdited={
                 i.comment != null && earlierOf(i.comment).length
                   ? () =>
@@ -391,6 +394,7 @@ function Activity({
               fresh={fresh(i)}
               turn={isOpen(i) ? turn : undefined}
               verdict={verdict?.row === i ? verdict.node : undefined}
+              summary={verdict?.row === i ? verdict.summary : undefined}
             />
           ),
         )}

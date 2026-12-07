@@ -9,6 +9,7 @@ import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { playVideo } from '#src/viewer/VideoPlayer.tsx';
+import { AgentNotes, SummaryLines } from '#src/tools/ReadySummary.tsx';
 import { AskedWords, FreshEyes, LandedUnseen } from '#src/tools/ReadyWords.tsx';
 
 /** A Ready task's result, in the order the founder judges it: his words of the request, the pictures or video, the fresh-eyes answer,
@@ -23,6 +24,7 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
   const others = files.filter((f) => f.kind !== 'image' && f.kind !== 'video');
   return (
     <div className="flex flex-col gap-5 text-sm">
+      {review.summary && <SummaryLines summary={review.summary} />}
       <AskedWords review={review} />
       {pictures.length + videos.length > 0 && (
         <div className="grid grid-cols-3 gap-3">
@@ -43,12 +45,17 @@ export function Result({ t, review }: { t: TaskDetail; review: NonNullable<TaskD
         </summary>
         <TaskCode task={t.id} />
       </details>
-      {comment && (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-muted">Changed from the plan</span>
-          <Markdown text={comment.text} />
-        </div>
-      )}
+      {comment &&
+        (review.summary ? (
+          <AgentNotes>
+            <Markdown text={comment.text} />
+          </AgentNotes>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-muted">Changed from the plan</span>
+            <Markdown text={comment.text} />
+          </div>
+        ))}
       {review.redo > 0 && <p className="text-xs text-muted">Sent back {review.redo === 1 ? 'once' : `${review.redo} times`}.</p>}
       {!review.ready &&
         (review.auto && t.state === 'done' ? <LandedUnseen t={t} /> : <p className="text-xs text-muted">{verdictLine(review)}</p>)}
