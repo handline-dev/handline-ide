@@ -23,6 +23,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // Sessions are the session calls a move makes of the agents of the project it moves.
@@ -315,8 +316,8 @@ func (m *Mover) nodeName(node string) (string, error) {
 		nf.Data = map[string]any{"what": "machine", "name": node}
 		return node, nf
 	}
-	if name == "" {
-		name = node
+	if name == "" && err == nil {
+		name = sysres.MachineName() // a node with no device yet is the master's own (db.NodeName)
 	}
 	return name, err
 }

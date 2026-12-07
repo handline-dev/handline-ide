@@ -164,7 +164,7 @@ func Clash(all []Run, r Run) string {
 		case r.Workspace == MacWS:
 			return fmt.Sprintf("workspace %s has a run named %s; pick another name", o.Scope(), r.Name)
 		case o.Workspace == MacWS:
-			return fmt.Sprintf("This Mac has a run named %s; pick another name, or change that one", r.Name)
+			return fmt.Sprintf("every workspace has a run named %s; pick another name, or change that one", r.Name)
 		}
 	}
 	return ""

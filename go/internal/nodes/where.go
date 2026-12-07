@@ -47,7 +47,7 @@ func (r *Registry) Where(dir string) (gitrun.Machine, error) {
 		return nil, nil
 	}
 	if _, err := r.Runner(node); err != nil {
-		return nil, errors.New(r.nameOf(node) + " is offline")
+		return nil, errors.New(r.nodeName(node) + " is offline")
 	}
 	return disk{r, node}, nil
 }

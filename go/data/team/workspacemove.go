@@ -57,9 +57,10 @@ func SessionOpenOn(q db.Q, id int64, node string) (bool, error) {
 	return open, err
 }
 
-// NodeNamed is node's name ("" for none given) and whether its switch is On; found false when no machine has that id.
+// NodeNamed is node's name, its device's ("" before the master's own node has a device), and whether its switch is On; found false
+// when no machine has that id.
 func NodeNamed(q db.Q, node string) (name string, on, found bool, err error) {
-	err = q.QueryRow("SELECT COALESCE(name, ''), working FROM nodes WHERE id = ?", node).Scan(&name, &on)
+	err = q.QueryRow("SELECT COALESCE(d.name, ''), n.working FROM nodes n LEFT JOIN devices d ON d.id = n.device WHERE n.id = ?", node).Scan(&name, &on)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, false, nil
 	}

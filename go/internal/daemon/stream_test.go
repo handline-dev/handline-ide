@@ -116,6 +116,20 @@ func TestDevicesEventsReachAFounderSubscriber(t *testing.T) {
 		dev["pairing"] == nil || dev["pairing"] != pr["pairing"] {
 		t.Fatalf("%v", dev)
 	}
+	// a rename goes through the daemon's store, as it wires it
+	f.say(`{"jsonrpc":"2.0","id":5,"method":"device.rename","params":{"device":"` + id + `","name":"Pocket","request_id":"n1"}}`)
+	var renamed map[string]any
+	for i := 0; i < 2; i++ {
+		m := f.next()
+		if m["method"] == "event" {
+			renamed = eventOf(t, m)
+		} else if m["result"] == nil {
+			t.Fatalf("%v", m)
+		}
+	}
+	if renamed["type"] != "device.changed" || renamed["data"].(map[string]any)["name"] != "Pocket" {
+		t.Fatalf("%v", renamed)
+	}
 	f.say(`{"jsonrpc":"2.0","id":4,"method":"device.revoke","params":{"device":"` + id + `","request_id":"v1"}}`)
 	// the reply and the event are two messages, in either order
 	var got map[string]any

@@ -152,7 +152,7 @@ func TestAWorktreeOfAProjectOnARunnerIsMadeThere(t *testing.T) {
 	if out, err := exec.Command("git", "-C", got.Path, "branch", "--show-current").Output(); err != nil || strings.TrimSpace(string(out)) != "bob-work" {
 		t.Fatalf("the worktree there: %q %v", out, err)
 	}
-	if _, err := master.db.Exec("UPDATE nodes SET name = 'Mac mini' WHERE id = ?", node); err != nil {
+	if _, err := master.db.Exec("UPDATE devices SET name = 'Mac mini' WHERE id = (SELECT device FROM nodes WHERE id = ?)", node); err != nil {
 		t.Fatal(err)
 	}
 	run.Close()
@@ -182,7 +182,7 @@ func TestAProjectOnARunnerIsReadThere(t *testing.T) {
 	if _, err := master.db.Exec("UPDATE workspaces SET machine = ?, folder = ?", node, repo); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := master.db.Exec("UPDATE nodes SET name = 'Mac mini' WHERE id = ?", node); err != nil {
+	if _, err := master.db.Exec("UPDATE devices SET name = 'Mac mini' WHERE id = (SELECT device FROM nodes WHERE id = ?)", node); err != nil {
 		t.Fatal(err)
 	}
 	wt := repo + ".worktrees.noindex/bob"

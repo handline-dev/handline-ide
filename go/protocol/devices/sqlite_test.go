@@ -247,7 +247,8 @@ func TestARedeemReplacesOnlyItsOwnPersonsEarlierDevice(t *testing.T) {
 	}
 }
 
-// A machine that joins again from a new home (a new node id, the same machine) keeps its one device and node, and its old token dies.
+// A machine that joins again from a new home (a new node id, the same machine) keeps its one device, node and name, and its old token
+// dies.
 func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 	db, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
 	if err != nil {
@@ -269,7 +270,7 @@ func TestAMachineThatJoinsAgainKeepsItsDeviceAndNode(t *testing.T) {
 		t.Fatal(err)
 	}
 	newToken, again := join("Air (2)", "n2", "hw1")
-	if again.ID != first.ID || again.Node != "n1" || !again.On || again.Name != "Air (2)" {
+	if again.ID != first.ID || again.Node != "n1" || !again.On || again.Name != "Air" {
 		t.Fatalf("joined again: %+v, first %+v", again, first)
 	}
 	var devs, nodes int

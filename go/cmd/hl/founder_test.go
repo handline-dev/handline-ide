@@ -54,3 +54,18 @@ func TestDevicePairShowsTheDaemonsRefusal(t *testing.T) {
 	}
 }
 
+// device rename sends the device and its new name, and shows a refusal as it is.
+func TestDeviceRenameGoesThroughTheDaemon(t *testing.T) {
+	r := founderRig(t)
+	calls := r.daemon(map[string]string{"device.rename": `{"accepted":true}`})
+	if out, _, code := r.run(nil, "device", "rename", "dev_1", "Studio Mac"); code != 0 || out != "renamed: dev_1 is Studio Mac\n" {
+		t.Errorf("rename: %q %d", out, code)
+	}
+	if got := sent(calls()); !reflect.DeepEqual(got, []string{`device.rename {"device":"dev_1","name":"Studio Mac"}`}) {
+		t.Fatalf("calls %v", got)
+	}
+	r.daemon(map[string]string{"device.rename": "error:Another device is called Studio Mac"})
+	if _, errs, code := r.run(nil, "device", "rename", "dev_2", "Studio Mac"); code != 1 || !strings.Contains(errs, "Another device is called Studio Mac") {
+		t.Fatalf("%q %d", errs, code)
+	}
+}

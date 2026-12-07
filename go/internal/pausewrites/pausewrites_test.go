@@ -15,7 +15,8 @@ func TestSwitchOnIfNoneSwitchesTheCallersMachineOrTheMasters(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	storetest.Exec(t, d, "INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'main', 1, 0), ('n1', 'box', 1, 0)")
+	storetest.Exec(t, d, "INSERT INTO devices(id, person, name, token_hash, created) VALUES('dev-main', 'p1', 'main', 'hm', 1)")
+	storetest.Exec(t, d, "INSERT INTO nodes(id, joined_at, working, device) VALUES('m0', 1, 0, 'dev-main'), ('n1', 1, 0, NULL)")
 	storetest.Exec(t, d, "INSERT INTO people(display_name, role, created_at) VALUES('Mia', 'member', 0)")
 	storetest.Exec(t, d, "INSERT INTO devices(id, person, name, token_hash, created) SELECT 'dev-box', id, 'box', 'h', 1 FROM people")
 	storetest.Exec(t, d, "UPDATE nodes SET device = 'dev-box' WHERE id = 'n1'")

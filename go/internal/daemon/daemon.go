@@ -61,7 +61,6 @@ import (
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/schedules"
 	"github.com/handline/handline/go/scheduler/settings"
-	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/attachments"
 	"github.com/handline/handline/go/taskboard/landok"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -812,7 +811,7 @@ func keepOwnNode(db *sql.DB, home string) error {
 	if err != nil {
 		return fmt.Errorf("node id: %w", err)
 	}
-	return dbpkg.KeepOwnNode(db, id, sysres.MachineName(), time.Now().Unix())
+	return dbpkg.KeepOwnNode(db, id, time.Now().Unix())
 }
 
 // linkRunner is hello on the network door: a joined machine's device (one with a node) whose hello names runner.Client is that
