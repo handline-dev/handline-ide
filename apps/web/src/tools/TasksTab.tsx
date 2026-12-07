@@ -24,6 +24,7 @@ import { toastFailed } from '#src/ui/toastFailed.ts';
 import { useTabState } from '#src/persist/tabState.ts';
 import { DayReport } from '#src/tools/DayReport.tsx';
 import { CostAbove, usd } from '#src/tools/taskCost.tsx';
+import { NewTaskButton } from '#src/tools/NewTask.tsx';
 
 type Show = 'mine' | 'own' | 'holds' | 'draft' | 'closed';
 
@@ -153,6 +154,7 @@ function Tasks({
                 Assigned to {nameOf(agent)}
               </Chip>
             )}
+            <NewTaskButton agent={agent} onGiven={() => setShow(named ? 'holds' : 'mine')} />
           </div>
           {!agent && show === 'mine' && <DayReport />}
           {(!q || q.isPending) && <ListLoading label="Loading tasks" />}
