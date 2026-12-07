@@ -96,6 +96,12 @@ func (p *Parts) passes(cfg Config, tk *tick.Tick) []tick.NamedSweep {
 			return held.SweepHeld(heldPorts(tk, q, healPorts{lc: lc, home: cfg.Home}))
 		}},
 		{Name: "desks", Run: func(_ db.Q, now int64) error { return desks.Run(now) }},
+		{Name: "workspace-moves", Run: func(db.Q, int64) error {
+			if m := p.wsMover(cfg); m != nil {
+				return m.Sweep()
+			}
+			return nil
+		}},
 		{Name: "reclaim", Run: func(db.Q, int64) error {
 			if cfg.Nodes == nil {
 				return nil

@@ -1,0 +1,244 @@
+package wsmove
+
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/projectdir"
+	"github.com/handline/handline/go/kit/store"
+	"github.com/handline/handline/go/kit/storetest"
+)
+
+// machine is a machine as a move reaches it: a source answers its stream in one piece, a target takes it; fail fails the op it names.
+type machine struct {
+	name string
+	fail string
+	mu   sync.Mutex
+	ops  []string
+	gone []string // the paths a remove was given
+}
+
+func (f *machine) Name() string { return f.name }
+
+func (f *machine) Project(op string, p map[string]any, _ time.Duration) (map[string]any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ops = append(f.ops, op)
+	if op == f.fail {
+		return nil, errors.New("no room left on the disk")
+	}
+	switch op {
+	case "pack":
+		return map[string]any{"manifest": projectdir.Manifest{Folders: []string{"/w/shop"},
+			Worktrees: []projectdir.Worktree{{Path: "/w/shop.worktrees.noindex/bob-1"}}}}, nil
+	case "read":
+		return map[string]any{"data": "dGFy", "eof": true, "sha256": "abc"}, nil
+	case "remove":
+		f.gone = append(f.gone, p["paths"].([]string)...)
+	}
+	return map[string]any{"accepted": true}, nil
+}
+
+func (f *machine) did(op string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, o := range f.ops {
+		if o == op {
+			return true
+		}
+	}
+	return false
+}
+
+// session is an agent's session as the move sees it: busy for the first busy looks, then at its prompt.
+type session struct {
+	alive  bool
+	busy   int
+	closed bool
+	letGo  bool
+}
+
+type rigged struct {
+	m        *Mover
+	mini     *machine // the master's own, where shop is
+	air      *machine
+	sessions map[string]*session
+	held     map[string]string
+	events   []string
+}
+
+// rig is the master m0 (Mac mini) with shop and its agents a1 and a2 on it, and the runner r1 (MacBook Air), both On and online.
+func rig(t *testing.T) *rigged {
+	t.Helper()
+	d, err := store.Open(filepath.Join(t.TempDir(), "board.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	for _, q := range []string{
+		"INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'Mac mini', 1, 1), ('r1', 'MacBook Air', 2, 1)",
+		"INSERT INTO workspaces(id, name, folder, created_at, machine) VALUES(1, 'shop', '/w/shop', 1, 'm0')",
+		"INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(1, 1, 'bob', 'p1', 1), (2, 1, 'ann', 'p1', 1)",
+	} {
+		storetest.Exec(t, d, q)
+	}
+	r := &rigged{mini: &machine{name: "Mac mini"}, air: &machine{name: "MacBook Air"}, held: map[string]string{},
+		sessions: map[string]*session{"a1": {alive: true}, "a2": {}}}
+	var mu sync.Mutex
+	ports := Sessions{
+		Alive: func(a string) bool { mu.Lock(); defer mu.Unlock(); return r.sessions[a].alive },
+		Idle: func(a string) bool {
+			mu.Lock()
+			defer mu.Unlock()
+			s := r.sessions[a]
+			if s.busy > 0 {
+				s.busy--
+				return false
+			}
+			return true
+		},
+		Close: func(a string) (bool, string) {
+			mu.Lock()
+			defer mu.Unlock()
+			r.sessions[a].alive, r.sessions[a].closed = false, true
+			r.events = append(r.events, "close "+a)
+			return true, ""
+		},
+		LetGo: func(a string) (bool, string) {
+			mu.Lock()
+			defer mu.Unlock()
+			r.sessions[a].letGo = true
+			r.events = append(r.events, "let go "+a)
+			return true, ""
+		},
+		Forget: func(a string) {
+			mu.Lock()
+			defer mu.Unlock()
+			r.events = append(r.events, "forget "+a)
+		},
+	}
+	r.m = &Mover{DB: d, Self: "m0", Here: r.mini, Poll: time.Millisecond, Wait: time.Hour,
+		Machine: func(node string) (projectdir.Remote, error) {
+			if node == "r1" {
+				return r.air, nil
+			}
+			return nil, errors.New("not linked")
+		},
+		Online:   func(node string) bool { return node == "r1" },
+		Hold:     func(ws, why string) { r.held[ws] = why; r.events = append(r.events, "hold") },
+		Unhold:   func(ws string) { delete(r.held, ws); r.events = append(r.events, "unhold") },
+		Sessions: func() (Sessions, bool) { return ports, true }}
+	return r
+}
+
+func (r *rigged) machineOf(t *testing.T) string {
+	t.Helper()
+	var m string
+	if err := r.m.DB.QueryRow("SELECT machine FROM workspaces WHERE id = 1").Scan(&m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestAMoveHoldsNewTurnsWaitsForTheTurnUnderWayLetsEachSessionGoThenCopiesAndSetsTheMachine(t *testing.T) {
+	r := rig(t)
+	r.sessions["a1"].busy = 3
+	said, err := r.m.Move("shop", "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(said, "shop moved to MacBook Air") || r.machineOf(t) != "r1" {
+		t.Fatalf("%q %s", said, r.machineOf(t))
+	}
+	if strings.Join(r.events, ",") != "hold,let go a2,close a1,let go a1,forget a1,forget a2,unhold" {
+		t.Fatalf("events %v", r.events)
+	}
+	if !r.sessions["a1"].closed || !r.sessions["a2"].letGo || len(r.held) != 0 {
+		t.Fatal("a session was not let go, or the hold stayed")
+	}
+	if !r.mini.did("pack") || !r.air.did("unpacked") || r.mini.did("remove") {
+		t.Fatalf("mini %v air %v", r.mini.ops, r.air.ops)
+	}
+	names, _ := db.MetaNames(r.m.DB, movedPrefix)
+	if len(names) != 1 || names[0] != "workspace_moved:1:m0" {
+		t.Fatalf("kept %v", names)
+	}
+}
+
+func TestATurnThatDoesNotEndInTheWaitRefusesTheMoveAndKeepsTheProject(t *testing.T) {
+	r := rig(t)
+	r.m.Wait = 20 * time.Millisecond
+	r.sessions["a1"].busy = 1 << 30
+	_, err := r.m.Move("w1", "r1")
+	if err == nil || !strings.Contains(err.Error(), "bob still in a turn after 0 seconds") || !strings.Contains(err.Error(), "shop did not move") {
+		t.Fatalf("err %v", err)
+	}
+	if r.machineOf(t) != "m0" || r.mini.did("pack") || len(r.held) != 0 {
+		t.Fatal("the move went on, or its hold stayed")
+	}
+}
+
+func TestAFailedCopyLeavesTheProjectWhereItWasAndSaysWhy(t *testing.T) {
+	r := rig(t)
+	r.air.fail = "write"
+	_, err := r.m.Move("shop", "r1")
+	if err == nil || !strings.Contains(err.Error(), "The copy to MacBook Air failed, so shop stays on Mac mini") ||
+		!strings.Contains(err.Error(), "no room left on the disk") {
+		t.Fatalf("err %v", err)
+	}
+	if r.machineOf(t) != "m0" || !r.air.did("abort") || !r.mini.did("abort") || len(r.held) != 0 {
+		t.Fatalf("machine %s air %v mini %v", r.machineOf(t), r.air.ops, r.mini.ops)
+	}
+	if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 {
+		t.Fatalf("kept %v", names)
+	}
+	if strings.Contains(strings.Join(r.events, ","), "forget") {
+		t.Fatalf("a conversation was dropped for a move that did not happen: %v", r.events)
+	}
+}
+
+func TestAMoveFromOrToAMachineOffOrOfflineIsRefusedWithWords(t *testing.T) {
+	r := rig(t)
+	storetest.Exec(t, r.m.DB, "UPDATE workspaces SET machine = 'r1'")
+	r.m.Online = func(string) bool { return false }
+	if _, err := r.m.Move("shop", "m0"); err == nil || !strings.HasSuffix(err.Error(), "MacBook Air is offline: move shop when it is back.") {
+		t.Fatalf("err %v", err)
+	}
+	storetest.Exec(t, r.m.DB, "UPDATE workspaces SET machine = 'm0'")
+	storetest.Exec(t, r.m.DB, "UPDATE nodes SET working = 0 WHERE id = 'r1'")
+	if _, err := r.m.Move("shop", "r1"); err == nil || !strings.Contains(err.Error(), "MacBook Air is set to Off") {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := r.m.Move("shop", "m0"); err == nil || !strings.Contains(err.Error(), "shop is on Mac mini already") {
+		t.Fatalf("err %v", err)
+	}
+	if len(r.events) != 0 {
+		t.Fatalf("a refused move held or let go: %v", r.events)
+	}
+}
+
+func TestTheOldFoldersGoOnlyOnceASessionStartedOnTheNewMachine(t *testing.T) {
+	r := rig(t)
+	if _, err := r.m.Move("shop", "r1"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, r.m.DB, "INSERT INTO agent_state(agent, state, updated, node, terminal) VALUES('a1', 'IDLE', 1, 'm0', '')")
+	if err := r.m.Sweep(); err != nil || r.mini.did("remove") {
+		t.Fatalf("removed before a session started there: %v", err)
+	}
+	storetest.Exec(t, r.m.DB, "UPDATE agent_state SET node = 'r1', terminal = 'r1:%3' WHERE agent = 'a1'")
+	if err := r.m.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(r.mini.gone, ",") != "/w/shop" {
+		t.Fatalf("removed %v", r.mini.gone)
+	}
+	if names, _ := db.MetaNames(r.m.DB, movedPrefix); len(names) != 0 {
+		t.Fatalf("kept %v", names)
+	}
+}

@@ -77,7 +77,10 @@ type Env struct {
 	Roster *team.Roster
 	// Machine is another machine of the cluster as a workspace is made there, or why it cannot be reached; nil reaches none.
 	Machine func(node string) (projectdir.Remote, error)
-	Emit    func(topic, typ string, data any, agent string)
+	// MoveWorkspace moves a workspace (its key or name) to a machine (its node id) and says what it did, or refuses; nil serves no
+	// workspace.move.
+	MoveWorkspace func(ws, machine string) (said string, err error)
+	Emit          func(topic, typ string, data any, agent string)
 	// Move moves the agent's session to another account now, a closed agent's next wake there, one mid-turn's when the turn
 	// ends; nil serves no agent.move.
 	Move func(call Call, agent, account string) (ok bool, said string, err error)
@@ -119,6 +122,9 @@ func Register(s *rpc.Server, e *Env) {
 		s.Register("workspace.create", rpc.Method{Waits: true, Handler: e.workspaceCreate, Refresh: func(_ *rpc.Conn, reply map[string]any) error {
 			return e.createOutcome(reply)
 		}})
+	}
+	if e.MoveWorkspace != nil {
+		s.Register("workspace.move", rpc.Method{Waits: true, Handler: e.workspaceMove})
 	}
 	if e.Move != nil {
 		s.Register("agent.move", rpc.Method{Handler: e.move})

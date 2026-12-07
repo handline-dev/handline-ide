@@ -160,7 +160,12 @@ func Holds(q db.Q, temp string) (bool, error) {
 
 // TempsOf is the keys of the seats of agent, lowest number first (seats are numbered as they are made).
 func TempsOf(q db.Q, agent string) ([]string, error) {
-	rows, err := q.Query("SELECT id FROM agents WHERE hired_from = ? ORDER BY id", agent)
+	return agentKeys(q, "SELECT id FROM agents WHERE hired_from = ? ORDER BY id", agent)
+}
+
+// agentKeys are the keys of the agents query finds by their ids, in its order.
+func agentKeys(q db.Q, query string, args ...any) ([]string, error) {
+	rows, err := q.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
