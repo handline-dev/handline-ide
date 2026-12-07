@@ -311,7 +311,7 @@ func (e *Env) agentGet(c *rpc.Conn, params map[string]any) (any, error) {
 }
 
 // detailSettings are the keys of AgentDetail.settings (AgentSettingValues).
-var detailSettings = []string{"model", "effort", "weight", "repo", "browser", "context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow",
+var detailSettings = []string{"model", "effort", "repo", "browser", "context_k", "idle_close", "handoff_note", "sandbox", "sandbox_allow",
 	"mode", "session_mode", "look"}
 
 // agentSettings is AgentDetail.settings: the keys the settings page edits, as the agent file holds them, and the session mode in force.

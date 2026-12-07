@@ -245,7 +245,6 @@ var Defs = []Def{
 	num(settings.MoveBackgroundWaitKey, "Move waits on background work", "Sessions", both, 0, int64(0)),
 	{Key: "session_mode", Label: "Session mode", Group: "Sessions", Scopes: []string{Workspace, Agent}, Kind: Choice, Choices: team.SessionModes,
 		Default: "", store: storeField},
-	choice(field("weight", "Weight", "Sessions", Choice, "light"), team.Weights...),
 	widens(field("repo", "Repository", "Sessions", Text, nil), Any),
 	// Accounts
 	choice(cfg(usage.SplitKey, "Account split", "Accounts", both, Choice, usage.SplitAuto), usage.SplitAuto, usage.SplitManual),

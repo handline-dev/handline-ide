@@ -59,7 +59,6 @@ export const SETTINGS = {
   "notice_digest_s": { label: "Notice digest", group: "Sessions", scopes: ["cluster","agent"], kind: "int", min: 1, default: 300 },
   "move_background_wait_s": { label: "Move waits on background work", group: "Sessions", scopes: ["cluster","agent"], kind: "int", min: 0, default: 0 },
   "session_mode": { label: "Session mode", group: "Sessions", scopes: ["workspace","agent"], kind: "choice", choices: ["terminal","chat"], default: "" },
-  "weight": { label: "Weight", group: "Sessions", scopes: ["agent"], kind: "choice", choices: ["light","heavy"], default: "light" },
   "repo": { label: "Repository", group: "Sessions", scopes: ["agent"], kind: "text", default: null, widens: "any" },
   "account_split": { label: "Account split", group: "Accounts", scopes: ["cluster","agent"], kind: "choice", choices: ["auto","manual"], default: "auto" },
   "usage_move_before_pct": { label: "Move before", group: "Accounts", scopes: ["cluster"], kind: "int", min: 0, max: 100, default: 90 },

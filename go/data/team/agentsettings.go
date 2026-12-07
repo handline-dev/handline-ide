@@ -21,7 +21,6 @@ var (
 	// SessionModes are how an agent's sessions run: in a terminal, or headless with the chat as their only view.
 	SessionModes = []string{"terminal", "chat"}
 	BrowserModes = []string{"off", "chrome"}
-	Weights      = []string{"light", "heavy"}
 )
 
 // Nothing is said when a change is already so.
@@ -66,7 +65,7 @@ func (r *Roster) SettingsOf(db *sql.DB, agent, modelID string, idleMinutes func(
 	}
 	return Settings{"model_id": modelID, "session_account": account,
 		"vendor": vendor, "enabled": strconv.FormatBool(enabled), "model": model, "effort": effort,
-		"weight": orDefault(cfg, "weight", "light"), "repo": orDefault(cfg, "repo", ""),
+		"repo":    orDefault(cfg, "repo", ""),
 		"sandbox": onOff(r.SandboxOn(agent, cfg)), "sandbox_allow": SandboxAllowText(SandboxEntries(cfg)),
 		"session_mode": SessionMode(cfg), "session_mode_in_force": inForce, "mode": r.ModeOf(agent, cfg), "browser": BrowserMode(cfg),
 		"context_k": strconv.FormatInt(ContextTokensOf(cfg)/1000, 10), "handoff_note": note, "idle_close": idle, "look": lookText(cfg)}, nil
@@ -99,8 +98,6 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 		o.Effort = strp(text)
 	case "mode":
 		o.Mode = strp(text)
-	case "weight":
-		o.Weight = text
 	case "repo":
 		o.Repo = strings.TrimSpace(text)
 	case "session_mode":
@@ -140,7 +137,7 @@ func (r *Roster) SetField(agent, key string, value any) (why string, err error) 
 }
 
 // fieldChoices are the values of the agent fields that take one of a list.
-var fieldChoices = map[string][]string{"effort": ValidEffort, "weight": Weights, "mode": Modes, "browser": BrowserModes}
+var fieldChoices = map[string][]string{"effort": ValidEffort, "mode": Modes, "browser": BrowserModes}
 
 // FieldProblem is why value is no value of the agent field key, or "".
 func FieldProblem(key string, value any) string {
