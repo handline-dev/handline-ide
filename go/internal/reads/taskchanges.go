@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -74,8 +75,12 @@ func (e *Env) taskChanges(_ *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	roots, err := e.taskRepos(t.str("owner"))
+	if err != nil {
+		return nil, err
+	}
 	var commits []*taskCommit
-	for _, root := range e.taskRepos(t.str("owner")) {
+	for _, root := range roots {
 		cs, err := commitsNaming(root, *tid, kn)
 		if err != nil {
 			return nil, err
@@ -159,11 +164,16 @@ func optFileKeys(params map[string]any, key string) (map[fileKey]bool, error) {
 }
 
 // taskRepos are the repos a task's commits are looked for in: its owner's workspace folder, or every agent's when the owner is no agent.
-func (e *Env) taskRepos(owner string) []string {
-	if r := e.repoOf(owner); r != "" && isDir(r) {
-		return []string{r}
+func (e *Env) taskRepos(owner string) ([]string, error) {
+	if r := e.repoOf(owner); r != "" {
+		if err := gitrun.Reach(r); err != nil {
+			return nil, rpc.Refused(err.Error(), "machine", "")
+		}
+		if isDir(r) {
+			return []string{r}, nil
+		}
 	}
-	return worktreeprune.Repos(e.Home)
+	return worktreeprune.Repos(e.Home), nil
 }
 
 // commitsNaming are root's commits whose subject names tid, one per change: a copy on the base first, else the newest.
@@ -227,6 +237,9 @@ func patchIDs(root string, cs []*taskCommit) (map[string]string, error) {
 	for _, c := range cs {
 		args = append(args, c.sha)
 	}
+	if gitrun.Elsewhere(root) {
+		return patchIDsThere(root, args[:len(args)-len(cs)], cs)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	show := exec.CommandContext(ctx, "git", args...)
@@ -251,13 +264,40 @@ func patchIDs(root string, cs []*taskCommit) (map[string]string, error) {
 	if err := show.Wait(); err != nil {
 		return nil, fmt.Errorf("git show in %s: %w", root, err)
 	}
+	return idsOf(out.String()), nil
+}
+
+// patchIDsThere is patchIDs of a repository on another machine: each commit shown there, one at a time so no answer outgrows the link,
+// and counted here, since patch-id reads no repository. A commit that cannot be shown (too large to send) has no id, and so is matched
+// to no copy of it.
+func patchIDsThere(root string, show []string, cs []*taskCommit) (map[string]string, error) {
 	ids := map[string]string{}
-	for _, line := range strings.Split(out.String(), "\n") {
+	for _, c := range cs {
+		r := gitrun.RunTimeout(root, 60*time.Second, append(show, c.sha)...)
+		if r.RC != 0 {
+			if err := gitrun.Reach(root); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		out, err := gitrun.PatchID(r.Stdout, "--stable")
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(ids, idsOf(out))
+	}
+	return ids, nil
+}
+
+// idsOf is patch-id's output by commit.
+func idsOf(out string) map[string]string {
+	ids := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
 		if id, sha, ok := strings.Cut(line, " "); ok {
 			ids[sha] = id
 		}
 	}
-	return ids, nil
+	return ids
 }
 
 // numstats fills each commit's files and line counts, without their patches.

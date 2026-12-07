@@ -7,7 +7,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/handline/handline/go/data/team/teamtest"
 	"github.com/handline/handline/go/kit/gitrun"
@@ -292,5 +294,48 @@ func TestTheTaskInASubjectIsItsLastParenthesisToken(t *testing.T) {
 		if got := gitrun.Names(c.subject, 7); got != c.want {
 			t.Errorf("%q: %v", c.subject, got)
 		}
+	}
+}
+
+// farMachine is another machine that runs git here and counts what it was asked.
+type farMachine struct {
+	gitrun.Local
+	n atomic.Int64
+}
+
+func (a *farMachine) Git(dir string, limit time.Duration, args ...string) gitrun.Result {
+	a.n.Add(1)
+	return a.Local.Git(dir, limit, args...)
+}
+
+// A task's commits in a project on another machine are read there, with the same diff; with that machine offline the read says so.
+func TestATasksChangesOnAnotherMachineAreReadThere(t *testing.T) {
+	e := testEnv(t)
+	r := newChangesRepo(t, e)
+	addTask(t, e, "7", teamtest.Key(t, e.Home, "wb"))
+	r.commit(r.wt, "Work (T7)", "a.txt", "a\n")
+	params := `{"task": 7, "files": [{"repo": "proj", "path": "a.txt"}]}`
+	here := changesOf(t, e, params)
+
+	root := filepath.Dir(r.repo)
+	there := &farMachine{}
+	var offline atomic.Bool
+	defer gitrun.Place(func(dir string) (gitrun.Machine, error) {
+		switch {
+		case !strings.HasPrefix(dir, root):
+			return nil, nil
+		case offline.Load():
+			return nil, errors.New("Mac mini is offline")
+		}
+		return there, nil
+	})()
+	got := changesOf(t, e, params)
+	if there.n.Load() == 0 || got["diff"] != here["diff"] || len(got["commits"].([]any)) != 1 || subjects(got)[0] != "Work (T7)" {
+		t.Fatalf("read there (%d calls): %v", there.n.Load(), got)
+	}
+	offline.Store(true)
+	var re *rpc.Error
+	if _, err := e.taskChanges(nil, map[string]any{"task": json.Number("7")}); !errors.As(err, &re) || re.Message != "Mac mini is offline" {
+		t.Fatalf("offline: %v", err)
 	}
 }

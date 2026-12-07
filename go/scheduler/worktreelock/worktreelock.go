@@ -49,7 +49,7 @@ func Here(running func(int, int64) bool) On { return here{running} }
 type here struct{ running func(int, int64) bool }
 
 func (here) Git(dir string, limit time.Duration, args ...string) gitrun.Result {
-	return gitrun.RunTimeout(dir, limit, args...)
+	return gitrun.Local{}.Git(dir, limit, args...)
 }
 func (here) Real(p string) string                  { return Real(p) }
 func (h here) Running(pid int, started int64) bool { return h.running(pid, started) }

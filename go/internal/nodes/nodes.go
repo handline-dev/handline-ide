@@ -33,6 +33,7 @@ const (
 // Registry is the runners linked to this master now, by node id. Home is the master's; Launch builds a launch a runner's hl launch asks
 // for (nil starts none).
 type Registry struct {
+	roots  rootsCache // the folders of workspaces on runners, as Where reads them
 	DB     *sql.DB
 	Home   string
 	Launch LaunchFunc

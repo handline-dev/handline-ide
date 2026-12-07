@@ -249,6 +249,10 @@ func lookUp(in DoneIn) *shaLook {
 	if in.Sha == "" && in.Commit == "" {
 		return lk
 	}
+	if err := gitrun.Reach(in.Repo); err != nil {
+		lk.refusal, lk.commitWhy = fmt.Sprintf("%s cannot be read now: %v", in.Repo, err), err.Error()
+		return lk
+	}
 	base := gitrun.BaseOf(in.Repo)
 	lk.branch = base.Branch
 	if in.Sha != "" {

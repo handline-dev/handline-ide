@@ -65,6 +65,9 @@ func Check(d *sql.DB, home, agent, tip string) (bool, string, error) {
 	if err != nil || repo == "" {
 		return false, fmt.Sprintf("%s has no repo in the roster, so what it pushes cannot be matched to an OK", agent), nil
 	}
+	if err := gitrun.Reach(repo); err != nil {
+		return false, fmt.Sprintf("%s cannot be read now: %v", repo, err), nil
+	}
 	b := gitrun.BaseOf(repo)
 	if b.Ref() == "" {
 		return false, fmt.Sprintf("%s has no %s branch to measure the push against", repo, b.Branch), nil

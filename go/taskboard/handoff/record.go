@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -283,7 +282,13 @@ func (e *Env) sessionLines(agent, account, closedSession string) (lines []string
 }
 
 func worktreeLines(worktree string) (lines []string, gap string) {
-	if st, err := os.Stat(worktree); worktree == "" || err != nil || !st.IsDir() {
+	if worktree == "" {
+		return nil, "the worktree (none recorded, or gone)"
+	}
+	if err := gitrun.Reach(worktree); err != nil {
+		return nil, "the worktree (" + err.Error() + ")"
+	}
+	if !gitrun.IsDir(worktree) {
 		return nil, "the worktree (none recorded, or gone)"
 	}
 	branch, ok1 := gitOut(worktree, "rev-parse", "--abbrev-ref", "HEAD")
@@ -313,17 +318,18 @@ func worktreeLines(worktree string) (lines []string, gap string) {
 // WorktreePath is the directory an agent works in, out of what its row holds. `hl launch` records what IDE A handed it, which is a
 // selector (the repo's id, then `::`, then the path) while `spawn` records a plain path; "" when there is none or it is gone.
 func WorktreePath(recorded string) string {
-	if recorded == "" {
-		return ""
-	}
-	path := recorded
-	if i := strings.Index(recorded, "::"); i >= 0 {
-		path = recorded[i+2:]
-	}
-	if st, err := os.Stat(path); err == nil && st.IsDir() {
+	if path := recordedPath(recorded); gitrun.IsDir(path) {
 		return path
 	}
 	return ""
+}
+
+// recordedPath is the path a worktree column holds, there or not.
+func recordedPath(recorded string) string {
+	if i := strings.Index(recorded, "::"); i >= 0 {
+		return recorded[i+2:]
+	}
+	return recorded
 }
 
 // agentNoteHeading heads the note the agent wrote itself; its lines follow, indented by two spaces.
@@ -382,7 +388,7 @@ func (e *Env) Capture(agent, closedSession string) (string, []string, error) {
 	}
 	worktree := ""
 	if row != nil {
-		worktree = WorktreePath(row.Worktree.String)
+		worktree = recordedPath(row.Worktree.String) // worktreeLines says whether it is there, or its machine offline
 	}
 	request, err := e.RequestLine(agent)
 	if err != nil {

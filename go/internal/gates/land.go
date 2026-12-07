@@ -65,6 +65,14 @@ func FetchBase(repo string, also ...string) error { return fetchBase(repo, Fetch
 // starts helpers (ssh, git-remote-https, an upload-pack) that outlive it and hold its output open, and a kill of git alone would wait
 // for them. A helper that left the group is waited for one second more, then left behind.
 func fetchBase(repo string, limit time.Duration, also ...string) error {
+	if gitrun.Elsewhere(repo) { // fetched there, as that machine runs git: with no one at it
+		r := gitrun.RunTimeout(repo, limit, "fetch", "--quiet", "--no-tags", "origin", gitrun.DefaultBranch(repo))
+		var err error
+		if r.RC != 0 {
+			err = fmt.Errorf("exit status %d", r.RC)
+		}
+		return fetchSaid(err, oneLine(strings.TrimSpace(r.Stderr+r.Stdout), ""), r.RC == -1 && r.Stderr == "git timed out", limit)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "fetch", "--quiet", "--no-tags", "origin", gitrun.DefaultBranch(repo))
@@ -76,9 +84,13 @@ func fetchBase(repo string, limit time.Duration, also ...string) error {
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
-	said := oneLine(strings.TrimSpace(out.String()), "")
+	return fetchSaid(err, oneLine(strings.TrimSpace(out.String()), ""), ctx.Err() != nil, limit)
+}
+
+// fetchSaid is a fetch's end as an error: nil when it went, ErrTransport for a transport not allowed.
+func fetchSaid(err error, said string, timedOut bool, limit time.Duration) error {
 	switch {
-	case ctx.Err() != nil:
+	case timedOut:
 		return fmt.Errorf("git fetch timed out after %s", limit)
 	case err != nil && transportRefused.MatchString(said):
 		return transportError{transportRefused.FindString(said)}

@@ -61,7 +61,10 @@ master.
    starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).
 7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
    made on the master's own. Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and
-   pruned there from that folder, and nothing of it is cloned to another machine, so a project needs no remote.
+   pruned there from that folder, and nothing of it is cloned to another machine, so a project needs no remote. The master
+   reads its git there too (a task's commits and change, the handoff's change line, the land check, the Requests diff,
+   prune decisions): `gitrun.Place` sends each git run to the machine whose workspace folder, or worktrees folder, holds
+   the path, and with that machine offline the read says so ("MacBook Air is offline").
 8. **How much it gives:** a CPU limit per device, the master's own included: 25, 50 or 75 % of the whole machine, or no
    limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). Nothing
    new starts on a machine at or over it (section 7).
