@@ -1,7 +1,7 @@
-// An agent page's read-only lists: its MCP servers, its project rules (each with Show, the text under its row) and its schedules.
+// An agent page's read-only lists: its MCP servers, its and its project rules (each with Show, the text under its row).
 import { Unfold } from '#src/ui/Grow.tsx';
 import { useAgentContext, useRead } from '@handline/app-data';
-import { Clock, FileText, Plug } from 'lucide-react';
+import { FileText, Plug } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Row, Section } from '#src/settings/RegistryRow.tsx';
 import { count } from '#src/format/count.ts';
@@ -88,18 +88,4 @@ function Shown({
 function FileBody({ agent, path }: { agent: string; path: string }) {
   const text = useRead('file.read', { agent, path }).data?.text;
   return text === undefined ? <span className="text-muted">Loading…</span> : <>{text}</>;
-}
-
-export function AgentSchedules({ agent }: { agent: string }) {
-  const list = useRead('schedules.list', { agent }).data?.schedules ?? [];
-  if (!list.length) return null;
-  return (
-    <Section title="Schedules">
-      {list.map((s) => (
-        <Row key={s.id} label={named(<Clock size={14} />, s.sentence ?? <span className="font-mono">{s.cron}</span>)}>
-          <span className="truncate text-fg">{s.message.split('\n')[0]}</span>
-        </Row>
-      ))}
-    </Section>
-  );
 }

@@ -107,11 +107,11 @@ test('a decided command run is called by its Why, ids as names, never by the com
 
 test('a rules change names each rule as the workspace page does', () => {
   assert.deepEqual(changeRows('land_by: (none) -> lander\nland_check: (none) -> hl land check\nreview_required: false -> true', 'rules'), [
-    { what: 'Lands by', from: '(none)', to: 'lander' },
-    { what: 'Check before landing', from: '(none)', to: 'hl land check' },
-    { what: 'Review required', from: 'No', to: 'Yes' },
+    { what: 'Land by', from: '(none)', to: 'lander' },
+    { what: 'Land check', from: '(none)', to: 'hl land check' },
+    { what: 'Review needed', from: 'No', to: 'Yes' },
   ]);
-  assert.deepEqual(changeRows('review_required: true', 'rules'), [{ what: 'Review required', to: 'Yes' }]);
+  assert.deepEqual(changeRows('review_required: true', 'rules'), [{ what: 'Review needed', to: 'Yes' }]);
   assert.deepEqual(changeRows('land_by: a -> b'), [{ what: 'Land by', from: 'a', to: 'b' }]);
 });
 

@@ -6,6 +6,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/screen"
+	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
 
@@ -131,5 +134,20 @@ func TestAClusterValueIsConfigsElseTheDefault(t *testing.T) {
 	}
 	if n := ClusterInt(home, "input_hold_idle_s"); n != 600 {
 		t.Fatalf("%d", n)
+	}
+}
+
+// The owner's screens show the few settings an owner changes; the rest stay with hl and agents.
+func TestSurfaceSettings(t *testing.T) {
+	var got []string
+	for _, d := range Defs {
+		if d.Surface {
+			got = append(got, d.Key)
+		}
+	}
+	want := []string{"model", "effort", settings.ReviewFlowKey, team.RuleReviewRequired, team.RuleSummaryRequired,
+		screen.BlockKey, screen.ViaKey, settings.CompactAtTaskEndKey}
+	if !slices.Equal(got, want) {
+		t.Fatalf("surface = %v, want %v", got, want)
 	}
 }

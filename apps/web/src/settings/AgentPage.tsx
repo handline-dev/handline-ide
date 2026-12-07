@@ -1,7 +1,8 @@
+// One agent's settings, the same page from its tab and from Settings: its spend and own values, what it learned (each lesson removable),
+// its schedules, what its sandbox allows, how its finished work is reviewed, and what it reaches.
 import { day } from '#src/format/time.ts';
 import { count } from '#src/format/count.ts';
-// Settings › Agents › one agent: what it learned (its lessons, each removable), the messages it is sent on a schedule, what its sandbox allows
-// (SandboxBlock), and how its finished work is reviewed, per kind of work.
+import type { ReactNode } from 'react';
 import { useAgentReview, useLessons, useWrite } from '@handline/app-data';
 import { ChevronDown, Lock, Trash2 } from 'lucide-react';
 import { Dots, LEVEL_WORD, LEVELS, RUN, WORK_ICON, WORK_WORD, type Level, type Rung } from '#src/settings/reviewRecord.tsx';
@@ -18,8 +19,7 @@ import { Memory, Role } from '#src/settings/AgentContext.tsx';
 import { AllowRules } from '#src/settings/AllowRules.tsx';
 import { Sandbox } from '#src/settings/SandboxBlock.tsx';
 import { Schedules } from '#src/settings/Schedules.tsx';
-import { CompactionSettings, QuietSettings } from '#src/settings/Compaction.tsx';
-import { ScreenCaptureAgent } from '#src/settings/ScreenCapture.tsx';
+import { AgentReach, AgentValues } from '#src/settings/AgentSettings.tsx';
 import { DeviceLine } from '#src/settings/DeviceControls.tsx';
 import { useAgentDevice } from '#src/settings/data/devices.ts';
 import { useAccountPin } from '#src/chat/agent/accountPin.ts';
@@ -27,11 +27,13 @@ import { useAccountPin } from '#src/chat/agent/accountPin.ts';
 /** Lessons shown before the rest fold into "N more". */
 const SHOWN = 8;
 
-export function AgentPage({ agent }: { agent: string }) {
+/** `bar`: Settings' navigation bar over the page. */
+export function AgentPage({ agent, bar }: { agent: string; bar?: ReactNode }) {
   const device = useAgentDevice(agent);
   return (
-    <SettingsPage keep={`settings-agent-${agent}`}>
+    <SettingsPage keep={`settings-agent-${agent}`} bar={bar}>
       {device && <DeviceLine device={device} />}
+      <AgentValues agent={agent} />
       <Role agent={agent} />
       <Memory agent={agent} />
       <Lessons agent={agent} />
@@ -39,10 +41,8 @@ export function AgentPage({ agent }: { agent: string }) {
       <AllowRules agent={agent} />
       <AccountPin agent={agent} />
       <Sandbox agent={agent} />
-      <ScreenCaptureAgent agent={agent} />
-      <CompactionSettings agent={agent} />
-      <QuietSettings agent={agent} />
       <Review agent={agent} />
+      <AgentReach agent={agent} />
     </SettingsPage>
   );
 }

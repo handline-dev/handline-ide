@@ -4532,6 +4532,10 @@
       ],
       "description": "The change that widens an agent's power, which an agent makes only with the founder's OK: off (true to false), on (false to true), raise (up choices or to a higher number, or to no value), add (an entry added), remove (an entry taken out), any (any change). Absent: every change is an agent's to make."
      },
+     "surface": {
+      "type": "boolean",
+      "description": "The owner's settings screens show it; absent: it is set through hl or an agent."
+     },
      "value": {
       "description": "The value in force at this scope: its own, or what it follows."
      },

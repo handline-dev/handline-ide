@@ -83,6 +83,8 @@ type Def struct {
 	// Default is the built-in value; nil when it follows another setting or is no value.
 	Default any
 	Widens  string
+	// Surface is whether the owner's screens show it; the rest stay reachable through hl and an agent.
+	Surface bool
 	// Check is the value check adminwrites applies to a config value of this kind (adminwrites.settingValue); "" checks by Kind.
 	Check      string
 	store      string
@@ -162,6 +164,14 @@ func widens(d Def, how string) Def {
 	return d
 }
 
+// defaultOff is a switch's default when it ships off.
+const defaultOff = false
+
+func surface(d Def) Def {
+	d.Surface = true
+	return d
+}
+
 func checked(d Def, check string) Def {
 	d.Check = check
 	return d
@@ -185,15 +195,15 @@ func rule(key, label, group, kind string) Def {
 // Defs is every setting, in the order the screens list them.
 var Defs = []Def{
 	// Cost
-	{Key: "model", Label: "Model", Group: "Cost", Scopes: both, Kind: Text, Default: team.DefaultModel, Check: "model", store: storeField, clusterKey: team.DefaultModelKey("claude")},
-	{Key: "effort", Label: "Effort", Group: "Cost", Scopes: both, Kind: Choice, Choices: team.ValidEffort, Default: team.DefaultEffort, Check: "effort", store: storeField, clusterKey: team.DefaultEffortKey("claude")},
+	{Key: "model", Label: "Model", Group: "Cost", Scopes: both, Kind: Text, Default: team.DefaultModel, Check: "model", store: storeField, clusterKey: team.DefaultModelKey("claude"), Surface: true},
+	{Key: "effort", Label: "Effort", Group: "Cost", Scopes: both, Kind: Choice, Choices: team.ValidEffort, Default: team.DefaultEffort, Check: "effort", store: storeField, clusterKey: team.DefaultEffortKey("claude"), Surface: true},
 	ranged(field("context_k", "Context limit", "Cost", Int, int64(team.ContextTokens/1000)), 1, 0),
 	checked(cfg(team.DefaultModelKey("codex"), "Codex model", "Cost", only, Text, ""), "model"),
 	checked(choice(cfg(team.DefaultEffortKey("codex"), "Codex effort", "Cost", only, Choice, team.DefaultEffort), team.ValidEffort...), "effort"),
 	// Review
-	widens(cfg(settings.ReviewFlowKey, "Founder reviews finished work", "Review", only, Bool, false), Off),
-	widens(rule(team.RuleReviewRequired, "Review needed", "Review", Bool), Off),
-	widens(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool), Off),
+	surface(widens(cfg(settings.ReviewFlowKey, "Founder reviews finished work", "Review", only, Bool, defaultOff), Off)),
+	surface(widens(rule(team.RuleReviewRequired, "Review needed", "Review", Bool), Off)),
+	surface(widens(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool), Off)),
 	num(team.ScreenFixLinesKey, "Lines a screen fix may change", "Review", both, 0, int64(team.ScreenFixLines)),
 	rule(team.RuleLandBy, "Land by", "Review", Text),
 	widens(rule(team.RuleLandCheck, "Land check", "Review", Text), Any),
@@ -206,8 +216,8 @@ var Defs = []Def{
 	review(db.WorkDaemon, "Daemon work looked at"),
 	review(db.WorkDocs, "Docs work looked at"),
 	// Screen capture
-	widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, false), Off),
-	cfg(screen.ViaKey, "Captures go through Handline", "Screen capture", only, Bool, false),
+	surface(widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, defaultOff), Off)),
+	surface(cfg(screen.ViaKey, "Captures go through Handline", "Screen capture", only, Bool, defaultOff)),
 	// Claude Code
 	widens(choice(field("mode", "Permission mode", "Claude Code", Choice, team.DefaultMode), team.ModeOrder...), Raise),
 	widens(choice(rule(team.RuleModeMax, "Highest permission mode", "Claude Code", Choice), team.ModeOrder...), Raise),
@@ -219,7 +229,7 @@ var Defs = []Def{
 	widens(field("sandbox", "Sandbox", "Sandbox", Bool, nil), Off),
 	widens(field("sandbox_allow", "Sandbox allows", "Sandbox", Text, ""), Add),
 	// Compaction
-	cfg(settings.CompactAtTaskEndKey, "Compact at task end", "Compaction", both, Bool, false),
+	surface(cfg(settings.CompactAtTaskEndKey, "Compact at task end", "Compaction", both, Bool, defaultOff)),
 	cfg(settings.CompactNowStopsKey, "Compact now stops the turn", "Compaction", both, Bool, false),
 	cfg(settings.FreshAfterTaskKey, "Fresh session after a task", "Compaction", both, Bool, false),
 	cfg(settings.ClearPastBackgroundKey, "Clear past background work", "Compaction", only, Bool, false),

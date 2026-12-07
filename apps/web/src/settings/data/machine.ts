@@ -1,4 +1,4 @@
-// Settings > This Mac. Write keys: 'agents_memory_max_gb', 'awake', 'record', 'load_per_core_pct', 'ram_free_min_pct', 'stop:<name>'.
+// Settings > This Mac. Write keys: 'agents_memory_max_gb', 'awake', 'stop:<name>'.
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { DEFAULT_LIMITS, useRows, type Limits } from '@handline/app-core/devices';
 import { useRead, useWrite } from '@handline/app-data';
@@ -34,9 +34,7 @@ export function useMachine() {
     agents: useRows(resources).rows.map((r) => ({ name: r.agent, cpu_pct: r.cpuPct, rss_bytes: r.rss })),
     /** chat_transcript_rows: each turn's tool calls and text are stored for the chat's folded record. */
     record: values?.chat_transcript_rows ?? false,
-    setRecord: (on: boolean) => change('record', 'chat_transcript_rows', on),
     setAwake: (v: KeepAwake) => change('awake', 'keep_awake', v),
-    setLimit: (key: keyof Limits, n: number) => change(key, key, n),
     /** The agents' most memory together, in GB; 0 is off. */
     agentsMemoryMax: values?.agents_memory_max_gb ?? 0,
     setMemoryMax: (n: number) => change('agents_memory_max_gb', 'agents_memory_max_gb', n),
