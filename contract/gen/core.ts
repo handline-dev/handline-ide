@@ -340,7 +340,7 @@ export type Capabilities = {
   terminal_hosts?: { [key: string]: string[] };
   /** chat.send takes parent_item, a reply to one chat.transcript item. Absent means false. */
   transcript?: boolean;
-  /** The founder's own messages to a terminal agent are typed into its terminal (unless its row turns peer_inbox off), so hl launch tells the agent so. Absent means false. */
+  /** The founder's own messages to a terminal agent are typed into its terminal, so hl launch tells the agent so. Absent means false. */
   founder_typed?: boolean;
   /** This daemon is master: its node id and master number, raised by one each time the master moves (node.promote). Runners and apps obey only the highest number they have seen. Absent on a runner. */
   master?: {

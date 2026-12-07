@@ -12,7 +12,6 @@ import (
 // Deliver writes into the session's peer inbox (package peerport), and types the founder's own words into its terminal.
 func (Driver) Deliver(env agent.DeliverEnv) agent.Port {
 	p := &peerport.Port{
-		Peer:        env.Peer,
 		Sender:      peerinbox.New(),
 		Ctx:         context.Background(),
 		OnDelivered: env.OnDelivered,

@@ -58,7 +58,6 @@ func (e *events) get() []string {
 
 func rigOf(in *fakeInbox, ev *events) *Port {
 	return &Port{
-		Peer:        func(a string) bool { return a == "bob" },
 		Find:        func(a string) (peerinbox.Session, error) { return peerinbox.Session{PID: 1}, nil },
 		Sender:      in,
 		OnDelivered: func(a, op string) { ev.add("delivered " + a + " " + op) },
@@ -110,8 +109,8 @@ func TestNothingIsWrittenToAnAgentWithoutAnInbox(t *testing.T) {
 	if _, err := p.Send("bob", "op", "x", delivery.Now); err == nil {
 		t.Fatal("a send to no inbox must say nothing was written")
 	}
-	if len(in.texts) != 0 || !p.Structured("bob") || p.Structured("amy") {
-		t.Fatal("the port's agents are the ones Peer names")
+	if len(in.texts) != 0 {
+		t.Fatal("written")
 	}
 }
 

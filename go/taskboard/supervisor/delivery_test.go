@@ -136,23 +136,10 @@ func TestTheLoadHoldsATaskForAnAgentAtItsPromptButNotOneMidTurn(t *testing.T) {
 func TestDeliverQueuedToATerminalAgentSaysWhyItHolds(t *testing.T) {
 	t.Run("a live session through the peer inbox: delivered", func(t *testing.T) {
 		r := newRig(t)
-		r.agentUp(r.k("bob")) // peer on is the default: the port answers structured and live
+		r.agentUp(r.k("bob")) // the port answers structured and live
 		r.task(r.k("bob"), r.k(("alice")), "job")
 		if sent, err := r.DeliverQueued(r.DB, r.k(("bob"))); err != nil || !sent || len(r.term.typed) != 1 {
 			t.Fatalf("%v %v %v", sent, err, r.term.typed)
-		}
-	})
-	t.Run("peer_inbox off with a live session: the reason names it", func(t *testing.T) {
-		r := newRig(t)
-		r.agentUp(r.k("bob"))
-		r.Agents.(*sessionAgents).noPeer[r.k(("bob"))] = true
-		r.task(r.k("bob"), r.k(("alice")), "job")
-		if sent, _ := r.DeliverQueued(r.DB, r.k(("bob"))); sent || len(r.term.typed) != 0 {
-			t.Fatal("told an agent nothing reaches")
-		}
-		why, _, ok := r.HeldReason(r.k("bob"), r.clock)
-		if !ok || why != "peer_inbox is off for this agent; nothing types any more" {
-			t.Fatalf("%q %v", why, ok)
 		}
 	})
 	t.Run("no live session: no live session", func(t *testing.T) {

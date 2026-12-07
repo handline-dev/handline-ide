@@ -40,7 +40,7 @@ func TestADeliveryGoesThroughThePortOfTheAgentsVendor(t *testing.T) {
 	writeVendor(t, home, "a/other", "portvendor")
 	writeVendor(t, home, "a/claude", "claude")
 	writeVendor(t, home, "a/unknown", "nosuch")
-	p := &Parts{home: home, Peer: func(string) bool { return false }}
+	p := &Parts{home: home}
 	v, ok := p.agentsPort().(vendorAgents)
 	if !ok {
 		t.Fatalf("%T", p.agentsPort())

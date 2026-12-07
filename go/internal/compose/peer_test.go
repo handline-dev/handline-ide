@@ -13,25 +13,19 @@ import (
 	"github.com/handline/handline/go/kit/storetest"
 )
 
-func TestATerminalAgentIsDeliveredThroughThePeerInboxUnlessItsRowSaysOff(t *testing.T) {
+func TestATerminalAgentIsDeliveredThroughThePeerInbox(t *testing.T) {
 	home := t.TempDir()
-	teamtest.Set(t, home, "term", "peer_inbox", true)
-	teamtest.Set(t, home, "plain", "mode", "auto")
-	teamtest.Set(t, home, "off", "peer_inbox", false)
-	teamtest.Set(t, home, "strm", "peer_inbox", true)
+	teamtest.Set(t, home, "term", "mode", "auto")
 	p := New(Config{Home: home})
 	port := p.agentsPort()
-	if !port.Structured("term") || !port.Structured("plain") || port.Structured("off") || !port.Structured("strm") {
-		t.Fatal("term, plain (no flag) and strm are delivered by a send path; off opted out")
+	if !port.Structured("term") || !port.Structured("no-such-agent") {
+		t.Fatal("a terminal agent, and one with no row, is delivered by a send path")
 	}
-	if !PeerFromRows(home)("no-such-agent") {
-		t.Fatal("an agent with no row is on the peer inbox too")
-	}
-	// term goes to the peer port: it has no record to find, so nothing is written; strm goes to the (empty) structured manager
+	// term goes to the peer port: it has no record to find, so nothing is written
 	if _, err := port.Send("term", "op", "hi", delivery.Now); err == nil {
 		t.Fatal("a peer agent with no session")
 	}
-	if port.Live("term") || port.Live("strm") {
+	if port.Live("term") {
 		t.Fatal("live")
 	}
 }

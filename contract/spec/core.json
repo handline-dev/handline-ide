@@ -2278,7 +2278,7 @@
      },
      "founder_typed": {
       "type": "boolean",
-      "description": "The founder's own messages to a terminal agent are typed into its terminal (unless its row turns peer_inbox off), so hl launch tells the agent so. Absent means false."
+      "description": "The founder's own messages to a terminal agent are typed into its terminal, so hl launch tells the agent so. Absent means false."
      },
      "master": {
       "type": "object",
