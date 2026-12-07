@@ -519,6 +519,10 @@ func (d *Daemon) newServer(transport string) *rpc.Server {
 	s := rpc.NewServer(d.cfg.Auth, version.Sha, store.LatestVersion(), transport, d.cfg.Log)
 	s.DB = d.db
 	s.Names = d.db
+	s.Event = func(ts int64, agent, kind, payload string) error {
+		_, err := dbpkg.AddEventJSON(d.db, ts, agent, "", kind, payload)
+		return err
+	}
 	s.Tally = &d.tally
 	s.Note = func(agent, kind string, argv []string, chain string) {
 		_, _ = dbpkg.AddEvent(d.db, agent, kind, dbpkg.KV{K: "argv", V: argv}, dbpkg.KV{K: "chain", V: chain})

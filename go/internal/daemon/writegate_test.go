@@ -27,6 +27,9 @@ func TestEveryWriteOfTheMasterPassesItsOneGate(t *testing.T) {
 	if d.local.Gate != &d.master.writes || d.newServer("network").Gate != &d.master.writes || d.nodes.Gate != &d.master.writes {
 		t.Fatal("a server or the runners' links has a gate of its own, or none")
 	}
+	if d.local.Event == nil || d.newServer("network").Event == nil {
+		t.Fatal("a server keeps no events: a write's rpc_write and the founder key's trace are lost")
+	}
 	d.master.hold("moving")
 	if err := d.master.writes.Enter(); err == nil || !strings.Contains(err.Error(), "moving") {
 		t.Fatalf("a write while held: %v", err)

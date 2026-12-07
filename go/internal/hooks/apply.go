@@ -248,23 +248,17 @@ func apply(tx *sql.Tx, home, agent, event string, raw map[string]any, at int64, 
 		clearWait(home, agent)
 		clearNotified(home, agent)
 	}
-	var body any
+	body := ""
 	if len(payload) > 0 {
 		body = jsontext.Spaced(payload, false, false)
 	}
-	var acct any
-	if account.Valid && account.String != "" {
-		acct = account.String
-	}
-	res, err := tx.Exec("INSERT INTO events(ts, agent, account, kind, payload, dedup_key) VALUES(?,?,?,?,?,NULL)",
-		at, agent, acct, event, body)
+	eid, err := db.AddEventJSON(tx, at, agent, account.String, event, body)
 	if err != nil {
 		return err
 	}
 	if late {
 		return nil // recorded, and nothing it would change is changed: a newer event has been applied
 	}
-	eid, _ := res.LastInsertId()
 	if sid, ok := raw["session_id"].(string); ok && sid != "" && event == "SessionStart" && raw["source"] == "startup" {
 		if err := bindSessionStart(tx, agent, sid); err != nil {
 			return err

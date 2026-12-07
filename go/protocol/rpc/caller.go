@@ -118,12 +118,12 @@ func processChain(pid int) (chain, terminal string) {
 // noteFounderKey keeps an event for each hello the founder key was taken on: the process that presented it, the programs above it and its
 // controlling terminal, so every use can be traced afterwards. A row that cannot be written is logged and refuses nothing.
 func (s *Server) noteFounderKey(pid int, client string) {
-	if s.DB == nil {
+	if s.Event == nil {
 		return
 	}
 	chain, terminal := processChain(pid)
 	payload := jsontext.Spaced(map[string]any{"pid": pid, "chain": chain, "terminal": terminal, "client": client}, false, false)
-	if _, err := s.DB.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, 'founder_key', ?)", time.Now().Unix(), actor.OwnerKey, payload); err != nil && s.Log != nil {
+	if err := s.Event(time.Now().Unix(), actor.OwnerKey, "founder_key", payload); err != nil && s.Log != nil {
 		s.Log("  founder key: the record of pid %d was not written: %v", pid, err)
 	}
 }
