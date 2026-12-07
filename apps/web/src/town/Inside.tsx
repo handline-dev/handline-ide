@@ -144,7 +144,7 @@ function InRoom({
     const entry = drawn.ground.entry;
     if (!swing && dz > 0 && Math.abs(x - entry[0]) < 0.35 && z >= entry[1] - 0.01) setSwing({ way: 'open', from: [x, z], out: true });
   });
-  const lit = useSpot({ drawn, founder, spot, walk: !demo });
+  const lit = useSpot({ drawn, spot });
   // In an example office, what is lit is brought up close, the view kept inside the walls.
   const near = room && lit ? litFrame({ shape: drawn.shape, lit, pane: [pw, ph], fit, pad: SPOT_PAD }) : null;
   // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.

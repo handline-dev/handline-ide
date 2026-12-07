@@ -1,30 +1,13 @@
-// One thing of an office lit and the rest dimmed, for the town's tour (Tour.tsx) and the first look at a team it made.
-import { useEffect, useRef } from 'react';
-import type { Founder } from '#src/town/founder.tsx';
+// One thing of an office lit and the rest dimmed, for the town's tour (Tour.tsx).
+import { useRef } from 'react';
 import type { Drawn } from '#src/town/office.ts';
 import type { Box } from '#src/town/people.ts';
 import { litOf, SPOT_PAD } from '#src/town/lit.ts';
 import { useNewest, useOfficeNow } from '#src/town/spots.ts';
 
-/** The box `spot` lights, null for none; when `walk`, the founder walks to it each time `spot` changes, so a view that follows the founder
- *  brings it in. */
-export function useSpot({
-  drawn,
-  founder,
-  spot,
-  walk,
-}: {
-  drawn: Drawn;
-  founder: Founder;
-  spot: string | null | undefined;
-  walk: boolean;
-}): Box | null {
-  const lit = spot ? litOf(drawn.cast, spot) : null;
-  const to = walk ? lit?.at.join(',') : undefined;
-  useEffect(() => {
-    if (to) founder.go(to.split(',').map(Number) as [number, number]);
-  }, [to, founder]);
-  return lit?.box ?? null;
+/** The box `spot` lights, null for none. */
+export function useSpot({ drawn, spot }: { drawn: Drawn; spot: string | null | undefined }): Box | null {
+  return (spot ? litOf(drawn.cast, spot) : null)?.box ?? null;
 }
 
 /** The picture dimmed all over but round what `spot` lights, and the lawn past it (its svg draws past its edge), where the office's newest

@@ -27,6 +27,7 @@ import { InHouse, JoinedTowns, type Away } from '#src/town/joined.tsx';
 import { chatIn, facesOf } from '#src/town/awayKeys.ts';
 import { opensIn, spaceOf, splitSpace } from '#src/connection/clusters.tsx';
 import { Tour } from '#src/town/Tour.tsx';
+import { TourNote } from '#src/town/TourNote.tsx';
 
 const MAX_CARS = 8;
 /** Whose another cluster's building is: its name, as the sidebar says it. */
@@ -73,7 +74,10 @@ export function TownTab() {
   const pending = !joined || joined.some((a) => a.pending);
   const read = mine && !!joined && !(pending && picked && splitSpace(picked).cluster);
   const [windows, setWindows] = usePersisted<Windows>('town-places', NONE);
+  // The demo office's tour (Tour.tsx) is up in place of the town until it ends or the founder goes anywhere.
+  const [touring, setTouring] = useState(false);
   useTownHistory({ house: picked, windows }, (p) => {
+    setTouring(false);
     setPicked(p.house);
     setWindows(p.windows);
   });
@@ -103,18 +107,18 @@ export function TownTab() {
   };
   const house = picked === HQ ? hq : picked ? houseOf(picked) : undefined;
   const working = houses.reduce((n, h) => n + h.working, 0);
+  // The tour is offered once, by a note over the city while the founder has teams; never forced.
+  const [toured, setToured] = usePersisted('town-toured', TOURED_AT_FIRST);
   // The founder comes back out of a house at its own door; the city first shown starts at the HQ.
   const [left, setLeft] = useState<string | null>(null);
   const enter = (key: string) => {
     stepTown();
+    setTouring(false);
     setLeft(key);
     setPicked(key);
   };
   // A team just made from here: once it and its lead are listed, the founder goes into its office once, with the lead's chat up.
   const [made, setMade] = useState<{ name: string } | null>(null);
-  // The first run's tour, once; the team it makes is landed in with its lead lit until the founder does anything.
-  const [toured, setToured] = usePersisted('town-toured', TOURED_AT_FIRST);
-  const [landing, setLanding] = useState<string | null>(null);
   const fresh = made ? town.houses.find((h) => h.name === made.name && h.lead) : undefined;
   const went = useRef<{ name: string } | null>(null);
   useEffect(() => {
@@ -152,13 +156,13 @@ export function TownTab() {
     return out;
   }, [town, houses, away, city]);
 
-  const finishTour = (name: string) => {
+  const lookAround = () => {
     setToured(true);
-    setMade({ name });
-    setLanding(name);
+    setTouring(true);
   };
   const backToTown = () => {
     stepTown();
+    setTouring(false);
     setPicked(null);
   };
   return (
@@ -166,31 +170,16 @@ export function TownTab() {
       <JoinedTowns now={now} onChange={setAway} />
       <TownBar>
         <TownWindows iconFor={iconFor} windows={[windows, setWindows]}>
-          <GoTo
-            houses={workspaces && agents && !pending ? [...houses, hq] : null}
-            enter={enter}
-            out={() => {
-              stepTown();
-              setPicked(null);
-            }}
-          />
+          <GoTo houses={workspaces && agents && !pending ? [...houses, hq] : null} enter={enter} out={backToTown} />
           <ListOr houses={houses}>
-            {!toured ? (
-              <Tour onDone={() => setToured(true)} onMade={finishTour} />
+            {touring ? (
+              <Tour onDone={() => setTouring(false)} />
             ) : !read ? (
               <div className="min-h-0 flex-1" />
             ) : house ? (
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col" onPointerDownCapture={() => setLanding(null)}>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <InHouse house={house}>
-                  {(own) => (
-                    <Inside
-                      key={house.key}
-                      house={own}
-                      cameIn={left === house.key}
-                      spot={landing === house.name && !house.cluster ? own.lead?.key : null}
-                      onBack={backToTown}
-                    />
-                  )}
+                  {(own) => <Inside key={house.key} house={own} cameIn={left === house.key} onBack={backToTown} />}
                 </InHouse>
               </div>
             ) : (
@@ -198,7 +187,7 @@ export function TownTab() {
                 <InBar side="left">
                   <span className="px-1 font-medium">Town</span>
                 </InBar>
-                <div ref={pane} className="flex min-h-0 flex-1">
+                <div ref={pane} className="relative flex min-h-0 flex-1">
                   <CityView
                     city={city}
                     cars={Math.min(working, MAX_CARS)}
@@ -207,6 +196,9 @@ export function TownTab() {
                     onEnter={enter}
                     onMade={(name) => setMade({ name })}
                   />
+                  {!toured && town.houses.length > 0 && (
+                    <TourNote teams={town.houses.length} onLook={lookAround} onClose={() => setToured(true)} />
+                  )}
                 </div>
               </div>
             )}

@@ -1,12 +1,10 @@
-// The town's first run: a tour of a demo office, made of example people that are never a real team, then making the founder's own team.
+// The town's look around: a tour of a demo office, made of example people that are never a real team.
 import type { Activity } from '#src/layout/agentList.ts';
 import type { House, Person } from '#src/town/model.ts';
 import { motionOf } from '#src/town/motion.ts';
 
 /** The demo office's key, kept apart from every workspace's. */
 export const DEMO = 'tour:demo';
-/** The key of the office shown while the founder picks a kind of team. */
-export const PREVIEW = 'tour:preview';
 
 const person = ({
   key,
@@ -57,15 +55,9 @@ export const DEMO_HOUSE: House = {
 export type Stop = { title: string; text: string; spot: string | null };
 
 export const STOPS: Stop[] = [
-  { title: 'Welcome to your town', text: 'Take a tour of a demo office.', spot: null },
+  { title: 'A demo office', text: 'Example people, not your teams.', spot: null },
   { title: 'Working', text: 'builder is on a task. The bar shows its steps done.', spot: `${DEMO}:builder` },
   { title: 'Your turn', text: 'writer needs your answer. Click it to open its chat.', spot: `${DEMO}:writer` },
   { title: 'Idle', text: 'With nothing to do, scout rests on the sofa.', spot: `${DEMO}:scout` },
   { title: 'Your desk', text: 'Your turn lands here', spot: 'mine' },
 ];
-
-/** The office a new team starts as: its lead alone at its desk. */
-export function previewOf(): House {
-  const first: Person = { key: `${PREVIEW}:lead`, name: 'lead', activity: 'resting', doing: null, queue: 0, cached: true };
-  return { key: PREVIEW, name: 'New workspace', lead: first, people: [first], working: 0, decisions: [] };
-}
