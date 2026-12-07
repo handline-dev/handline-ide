@@ -1,84 +1,38 @@
-import { plainLine } from '@handline/app-core/shared';
 import type { Event } from '@handline/client';
 
+/** The daemon's notice, shown as written, and where a click on it goes. */
 export interface Notice {
+  id: string;
   title: string;
   body: string;
-  /** The agent the event is about, for holding the notice back while that agent is on screen; null when it names none. */
-  agent: string | null;
-  /** The daemon's deep link for the event; a click hands it to the page. Null: a click only shows the window. */
+  silent: boolean;
   target: { screen: string; id: string } | null;
-  /** The notifications event's type, which the page needs to pick the route. */
-  event: string;
 }
 
-const text = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
-/** Text as a notice shows it: one line of plain words (no Markdown or marks block, a ref the daemon left as @key), control characters dropped, cut at 200 characters. */
-const plain = (v: string): string =>
-  [...plainLine(v.replace(/<@([a-z]+[0-9]*)>/g, '@$1'))]
-    .filter((c) => {
-      const k = c.codePointAt(0)!;
-      return k > 0x1f && (k < 0x7f || k > 0x9f);
-    })
-    .slice(0, 200)
-    .join('');
-
-/** The notice an event raises, or null for an event that is not one of the four notifications or an `proposal.raised`. */
-export function noticeFor(e: Event): Notice | null {
-  // Agent null: a proposal notice asks for a decision, so no agent on screen holds it back.
-  if (e.topic === 'proposals') {
-    return e.type === 'proposal.raised'
-      ? { title: 'Proposal', body: plain(e.title ?? '') || 'A proposal is waiting', agent: null, target: e.target, event: e.type }
-      : null;
-  }
-  if (e.topic !== 'notifications') return null;
-  // The daemon sends the agent's name beside its key: this process has no directory to look it up in.
-  const who = text(e.data.agent_name) || e.agent || text(e.data.agent);
-  switch (e.type) {
-    case 'prompt_asked':
-      return {
-        title: `${who || 'An agent'} is asking`,
-        body: plain(e.title ?? '') || 'A prompt is waiting',
-        agent: e.agent,
-        target: e.target,
-        event: e.type,
-      };
-    case 'task_done': {
-      // e.title already reads "T5720 done", so it is left out: the number shows once, in the fallback title.
-      const result = plain(text(e.data.result));
-      return {
-        title: plain(text(e.data.task_title)) || `Task ${text(e.data.task)} done`,
-        body: result && who ? `${who}: ${result}` : result || who,
-        agent: e.agent,
-        target: e.target,
-        event: e.type,
-      };
-    }
-    case 'stall':
-      return {
-        title: `${who || 'An agent'} is stalled`,
-        body: plain(e.title ?? '') || 'It has stopped making progress',
-        agent: e.agent,
-        target: e.target,
-        event: e.type,
-      };
-    case 'account_out':
-      return {
-        title: `Account ${text(e.data.label ?? e.data.account)} is out`,
-        body: plain(e.title ?? '') || 'It has hit its limit',
-        agent: e.agent,
-        target: e.target,
-        event: e.type,
-      };
-    default:
-      return null;
-  }
+/** Where the item opens: a task or a proposal by its number, a prompt at its agent, a login in Usage, any other machine item in Settings > Devices. */
+function targetOf(id: string, agent: string | null): Notice['target'] {
+  const [kind, rest] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
+  if (kind === 'task') return { screen: 'task', id: rest };
+  if (kind === 'proposal') return { screen: 'proposals', id: rest };
+  if (kind === 'machine') return rest.startsWith('login:') ? { screen: 'usage', id: '' } : { screen: 'devices', id: '' };
+  return agent ? { screen: 'agent', id: agent } : null;
 }
 
-/** No notice while the window is focused and the page says that agent's workspace is on screen. */
-export const suppressed = (n: Notice, screen: { focused: boolean; agent: string | null }): boolean =>
-  screen.focused && n.agent !== null && screen.agent === n.agent;
+/** The notice a for_you.opened or for_you.notice event carries, or null. */
+export function noticeOf(e: Event): Notice | null {
+  if (e.topic !== 'for_you' || (e.type !== 'for_you.opened' && e.type !== 'for_you.notice')) return null;
+  const n = e.data.notice as Record<string, unknown> | undefined;
+  const id = str(n?.id);
+  const title = str(n?.title);
+  if (!n || !id || !title) return null;
+  const item = e.data.item as { agent?: unknown } | undefined;
+  return { id, title, body: str(n.body) ?? '', silent: n.silent === true, target: targetOf(id, str(item?.agent) ?? e.agent) };
+}
+
+/** The notice id a for_you.closed event takes down, or null. */
+export const withdrawOf = (e: Event): string | null => (e.topic === 'for_you' && e.type === 'for_you.closed' ? str(e.data.withdraw) : null);
 
 /** The dock / taskbar badge text for an unread count: empty clears it. */
 export const badgeText = (unread: number): string => (unread <= 0 ? '' : unread > 99 ? '99+' : String(unread));

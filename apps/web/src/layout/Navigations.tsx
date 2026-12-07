@@ -16,7 +16,7 @@ let waiting: Route[] = [];
 function take(r: Route) {
   if (r.to === 'join') void joinWithLink(r.link);
   else if (!up) waiting.push(r);
-  else if (r.to === 'settings') openSettings();
+  else if (r.to === 'settings') openSettings(r.section ? { section: r.section } : {});
   else {
     // What it names shows, not under Settings.
     closeSettings();
