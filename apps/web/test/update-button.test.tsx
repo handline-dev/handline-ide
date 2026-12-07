@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { ShellUpdate } from '@handline/app-core';
+import type { ShellUpdate } from '@handline/app-core/shared';
 import { afterEach, expect, test, vi } from 'vitest';
 import { UpdateRow, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 

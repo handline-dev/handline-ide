@@ -75,3 +75,34 @@ export function unit(dir, { folder, entry, may }) {
     calls: { inside: call(inside), outside: call(outside) },
   };
 }
+
+const AREA_ENTRY = /^@handline\/app-core\/(?<area>\w+)$/;
+
+/** app-core has one entry per area. A screen of an app's src imports `shared` and its own area's entry, the area named by the longest
+ *  `folders` prefix of its path (none: shared only); `spans` lists the files that truly span two areas and the other areas each reads. */
+export function areas(dir, { folders, spans }) {
+  const prefixes = Object.keys(folders).sort((a, b) => b.length - a.length);
+  const rule = {
+    meta: { type: 'problem', schema: [] },
+    create(context) {
+      const rel = path.relative(path.join(dir, 'src'), context.filename).split(path.sep).join('/');
+      const prefix = prefixes.find((p) => rel.startsWith(`${p}/`));
+      const allowed = new Set(['shared', ...(prefix ? [folders[prefix]] : []), ...(spans[rel] ?? [])]);
+      const check = (node) => {
+        const area = typeof node.source.value === 'string' && node.source.value.match(AREA_ENTRY)?.groups.area;
+        if (area && !allowed.has(area))
+          context.report({
+            node: node.source,
+            message: `A screen here imports app-core's shared and ${[...allowed].filter((a) => a !== 'shared').join(', ') || 'no other'} entry; ${area} is another area's (areas in eslint.config.js).`,
+          });
+      };
+      return {
+        ImportDeclaration: check,
+        ImportExpression: check,
+        ExportNamedDeclaration: (n) => n.source && check(n),
+        ExportAllDeclaration: check,
+      };
+    },
+  };
+  return { files: ['src/**/*.{ts,tsx}'], plugins: { area: { rules: { entry: rule } } }, rules: { 'area/entry': 'error' } };
+}

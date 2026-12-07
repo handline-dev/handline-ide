@@ -2,7 +2,7 @@
 // served on (web-endpoint.ts). The endpoint's token goes to the daemon only, which keeps it in memory; it is logged nowhere. The page
 // is served under a new token whenever the agent driving it changes, so an endpoint goes with the agent it was given to.
 import { randomUUID } from 'node:crypto';
-import type { Fail, ShellWebTabNotice } from '@handline/app-core';
+import type { Fail, ShellWebTabNotice } from '@handline/app-core/shared';
 import type { WebTabNotice } from '@handline/client';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import type { EndpointPage } from '#src/web-endpoint.ts';

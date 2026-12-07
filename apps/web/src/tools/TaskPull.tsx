@@ -1,7 +1,7 @@
 // A task's pull request, on the task page: where it stands on its host, the checks that failed by name, the review's decision, whether
 // its merge closes the task, and a link out. Nothing for a task that names none. What could not be read is said in a line, never left
 // as an empty box, and so is a read the daemon did not answer.
-import { pullAgainMs, pullChecks, pullReview, pullState, pullUnavailableText } from '@handline/app-core';
+import { pullAgainMs, pullChecks, pullReview, pullState, pullUnavailableText } from '@handline/app-core/shared';
 import { useRead, why } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { ExternalLink, GitPullRequest } from 'lucide-react';

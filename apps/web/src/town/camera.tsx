@@ -1,4 +1,4 @@
-import { chorded } from '@handline/app-core';
+import { chorded } from '@handline/app-core/shared';
 // The city's view: zoom and where its picture sits (zoom.ts): on the founder at every zoom but the whole town. The wheel zooms at once,
 // a button or key eases there. Lives outside React, so only what draws by it follows it.
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';

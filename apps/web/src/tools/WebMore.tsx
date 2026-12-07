@@ -1,5 +1,5 @@
 // The Web tab's bar menu: the page's developer tools, and the size the page is laid out at.
-import type { WebSize } from '@handline/app-core';
+import type { WebSize } from '@handline/app-core/shared';
 import { Ellipsis, SquareCode } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Menu, MenuItem, MenuSeparator } from '#src/ui/Menu.tsx';

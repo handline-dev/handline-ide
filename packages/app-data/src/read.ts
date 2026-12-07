@@ -1,7 +1,7 @@
 // The read hooks: `useRead` is the one place a read becomes a query, and every named hook is a line over it.
 import { useCallback, useMemo } from 'react';
 import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { EMPTY_DIRECTORY, nameOf, ownerOf, type Directory } from '@handline/app-core';
+import { EMPTY_DIRECTORY, nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
 import { useMe, useStore } from '@handline/app-react';
 import type { CallParams, InboxItem, Methods, WorkspaceRule } from '@handline/client';
 import { useData, useFeed, useServes } from '#src/provider.ts';

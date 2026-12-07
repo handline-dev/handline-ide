@@ -1,4 +1,4 @@
-import { dotOf, restartingLine, whyOf } from '@handline/app-core';
+import { dotOf, restartingLine, whyOf } from '@handline/app-core/shared';
 type DotFacts = Parameters<typeof dotOf>[0];
 export type AgentLike = { key: string; name: string; state: string } & Partial<Omit<DotFacts, 'state'>>;
 

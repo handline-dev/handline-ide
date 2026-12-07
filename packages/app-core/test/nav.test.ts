@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addPin, DEFAULT_NAV, movePin, navOf, togglePin } from '#src/index.ts';
+import { addPin, DEFAULT_NAV, movePin, navOf, togglePin } from '#src/nav.ts';
 
 test('missing prefs read as the defaults', () => {
   assert.deepEqual(navOf(undefined), DEFAULT_NAV);

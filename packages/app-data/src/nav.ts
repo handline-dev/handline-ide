@@ -1,6 +1,6 @@
 // The person's nav prefs (the daemon's, on every device).
 import { useRef } from 'react';
-import { addPin, movePin, navOf, toggleIn, togglePin } from '@handline/app-core';
+import { addPin, movePin, navOf, toggleIn, togglePin } from '@handline/app-core/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import type { NavPrefs, NavPrefsChanges, Prefs } from '@handline/client';
 import { useData } from '#src/provider.ts';

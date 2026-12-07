@@ -3,7 +3,7 @@
 // tray says about the daemon.
 import fs from 'node:fs';
 import path from 'node:path';
-import { mismatch } from '@handline/app-core';
+import { mismatch } from '@handline/app-core/shared';
 import { isChannel, type UpdateChannel } from '#src/update-channel.ts';
 import { isTailscaleHost, listenerUrl, parsePairingUri, type PairingOffer } from '@handline/client';
 

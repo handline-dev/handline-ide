@@ -1,5 +1,5 @@
 // The Updates block of Settings > General: the running version, the channel the installed app follows and where it reads it, and the update when one is ready.
-import { UPDATE_CHANNELS, type ShellUpdate, type UpdateChannel as Channel } from '@handline/app-core';
+import { UPDATE_CHANNELS, type ShellUpdate, type UpdateChannel as Channel } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';

@@ -3,7 +3,7 @@
 // Only /usr/bin/open runs, with an argument array and no shell, so nothing the page or an agent writes is read as a command.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Fail } from '@handline/app-core';
+import type { Fail } from '@handline/app-core/shared';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 
 export type OpenInApp = 'vscode' | 'terminal' | 'claude';

@@ -2,7 +2,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { QueryClient } from '@tanstack/react-query';
 import { DaemonProvider } from '@handline/app-react';
-import { Store } from '@handline/app-core';
+import { Store } from '@handline/app-core/shared';
 import { METHODS, RpcError, type DaemonClient, type Event as WireEvent } from '@handline/client';
 import { DataProvider, makeQueryClient } from '#src/index.ts';
 

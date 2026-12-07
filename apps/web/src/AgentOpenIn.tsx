@@ -1,6 +1,7 @@
 // The apps of an agent's "Open in" menu: its folder in VS Code or Terminal, or its Claude Code session in Terminal. The desktop shell
 // opens them (openIn), on a Mac, for a folder that is on this Mac; anywhere else the menu keeps only its copy items.
-import { agentTerminal, folderIsHere, OPEN_IN_APPS, type OpenInApp } from '@handline/app-core';
+import { agentTerminal } from '@handline/app-core/agents';
+import { folderIsHere, OPEN_IN_APPS, type OpenInApp } from '@handline/app-core/shared';
 import { useAgentDetail, useAgents, useRead } from '@handline/app-data';
 import { useThisDevice } from '@handline/app-react';
 import { Bot, Code, SquareTerminal } from 'lucide-react';

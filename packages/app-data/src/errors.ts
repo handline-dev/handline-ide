@@ -1,5 +1,5 @@
 // A daemon error, sorted once into what a view should do about it.
-import { heldFromData, type HeldWorktree } from '@handline/app-core';
+import { heldFromData, type HeldWorktree } from '@handline/app-core/shared';
 import { RpcError } from '@handline/client';
 
 export type Failure =

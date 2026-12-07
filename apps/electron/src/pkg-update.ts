@@ -1,7 +1,7 @@
 // The installed app's own update: reads its channel's update file for its architecture and the notes on the channel's newest release,
 // offers a newer build (update-flow.ts), then downloads, checks, prepares and swaps the app (swap.ts). Kept behind PkgUpdater so
 // electron-updater can replace it once there is a Developer ID (Squirrel.Mac refuses an ad-hoc signed update).
-import type { UpdateLooked } from '@handline/app-core';
+import type { UpdateLooked } from '@handline/app-core/shared';
 import { Ahead } from '#src/pkg-ahead.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 

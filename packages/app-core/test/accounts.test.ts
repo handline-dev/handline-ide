@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Window } from '@handline/client';
-import { loginRunning, shownLeft, shownLeftOfUsed, windowRead } from '#src/index.ts';
+import { loginRunning, shownLeft, shownLeftOfUsed, windowRead } from '#src/accounts.ts';
 
 test('a window reads as its percent, aged when old, ended once its reset passed, and not open when the account was read without it', () => {
   const now = Date.parse('2026-11-11T10:00:00Z');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TimeSegment } from '@handline/client';
-import { timeView } from '#src/index.ts';
+import { timeView } from '#src/task-time.ts';
 
 const seg = ({
   kind,

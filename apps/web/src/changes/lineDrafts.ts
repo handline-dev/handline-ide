@@ -1,7 +1,7 @@
 // The line comments a person has written and not sent yet, per place they go to: a task, or an agent's worktree, on the cluster the
 // view reads. Kept across a reload (persist/kv.ts) and read by every view of the place at once (a task's Code and its Redo button), so a
 // comment added in one shows in the other. Nothing here is sent: the drafts go out once, together, and a send drops the ones it took.
-import { draftsKey, movedDrafts, type DiffFile, type LineComment } from '@handline/app-core';
+import { draftsKey, movedDrafts, type DiffFile, type LineComment } from '@handline/app-core/tasks';
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { read, write } from '#src/persist/kv.ts';

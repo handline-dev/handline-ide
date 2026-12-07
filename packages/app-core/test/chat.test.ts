@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import type { ChatMessage, Proposal, TranscriptItem } from '@handline/client';
 import { setup } from '@handline/fake-daemon/helpers';
 import {
-  Store,
   isTaskDelivery,
   tickLevel,
   handoffLine,
@@ -17,7 +16,8 @@ import {
   maybeRanNote,
   restartingLine,
   turnMinutes,
-} from '#src/index.ts';
+} from '#src/chat.ts';
+import { Store } from '#src/store.ts';
 
 const A = 'handline.architect';
 const msg = (over: Partial<ChatMessage>): ChatMessage => ({

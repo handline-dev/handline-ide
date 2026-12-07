@@ -1,5 +1,6 @@
 import { Mark } from '#src/ui/Face.tsx';
-import { APP_LOCALE, creditsLine, foldSeats, unusedLine, type FoldedAgent } from '@handline/app-core';
+import { APP_LOCALE, foldSeats, type FoldedAgent } from '@handline/app-core/shared';
+import { creditsLine, unusedLine } from '@handline/app-core/usage';
 import { useNameOf, useOutlook, useRead } from '@handline/app-data';
 import { activityOf } from '#src/layout/agentList.ts';
 import type { Account } from '@handline/client';

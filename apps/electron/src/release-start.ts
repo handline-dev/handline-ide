@@ -1,6 +1,6 @@
 // The release updater once the window is up: the calls made before it start, Settings' Updates, and a person's Update on the
 // master's own Mac put to its daemon as a cluster update first.
-import type { UpdateLooked } from '@handline/app-core';
+import type { UpdateLooked } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
 import { saveDownloadAhead } from '#src/app-life.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';

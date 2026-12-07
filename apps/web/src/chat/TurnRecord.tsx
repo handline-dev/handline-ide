@@ -1,9 +1,10 @@
 import { count } from '#src/format/count.ts';
 import { Disclosure, STUCK, useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { StepAgent, StepBody, opens } from '#src/chat/StepBody.tsx';
-import type { TurnRecord as Turn } from '@handline/app-core';
+import type { TurnRecord as Turn } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
-import { askedOf, commandGist } from '@handline/app-core';
+import { askedOf } from '@handline/app-core/chat';
+import { commandGist } from '@handline/app-core/shared';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';

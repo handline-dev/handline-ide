@@ -1,5 +1,5 @@
 // The installed app's update in Electron terms: the network, the files and the restart behind PkgPorts (pkg-update.ts).
-import type { UpdateLooked } from '@handline/app-core';
+import type { UpdateLooked } from '@handline/app-core/shared';
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, ipcMain } from 'electron';

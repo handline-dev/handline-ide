@@ -1,6 +1,6 @@
 import { OlderBuild } from '#src/connection/OlderBuild.tsx';
 import { useUndoSeconds } from '#src/ui/undoSeconds.ts';
-import { letterOf } from '@handline/app-core';
+import { letterOf } from '@handline/app-core/shared';
 import { primaryMod } from '#src/ui/keys.ts';
 import { setAgentGo, setAgentsGo, setPageGo } from '#src/layout/openTab.tsx';
 import { AnimatePresence, motion } from 'framer-motion';

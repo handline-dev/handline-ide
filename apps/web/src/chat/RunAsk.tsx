@@ -1,6 +1,6 @@
 // A command an agent asked the founder to run, drawn like a comment where it was asked: the agent, the whole command, Run and Deny
 // under it; once answered, one line saying how it ended. The task page and the agent's chat draw it the same.
-import { commandSteps, runCommand, runOutcome, type RunOutcome } from '@handline/app-core';
+import { commandSteps, runCommand, runOutcome, type RunOutcome } from '@handline/app-core/shared';
 import type { Proposal } from '@handline/client';
 import { useRead } from '@handline/app-data';
 import { AnimatePresence, motion } from 'framer-motion';

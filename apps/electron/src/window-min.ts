@@ -1,5 +1,5 @@
 // The least size the app window may be resized to, as the page's layout asks (minSize).
-import type { Fail } from '@handline/app-core';
+import type { Fail } from '@handline/app-core/shared';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });

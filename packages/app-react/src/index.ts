@@ -1,6 +1,6 @@
 // React bindings for the shared store. No JSX, so the package is plain .ts that Vite and Metro compile as it is.
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import type { Store } from '@handline/app-core';
+import type { Store } from '@handline/app-core/shared';
 import { RpcError } from '@handline/client';
 
 const StoreContext = createContext<Store | null>(null);

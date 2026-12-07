@@ -1,7 +1,7 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
 import { useNameOf, useRead, useWrite } from '@handline/app-data';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
-import { pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core';
+import { pickGroup, proposalTitle, turnRow, type Picked } from '@handline/app-core/requests';
 import type { HardDrive } from 'lucide-react';
 import {
   ListChecks,

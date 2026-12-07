@@ -1,6 +1,6 @@
 // What the app last read, kept on the device, so a launch that cannot reach the daemon opens on it instead of an empty frame.
 import { dehydrate, hydrate, type QueryClient } from '@tanstack/react-query';
-import type { KV, KeptCaller, Store } from '@handline/app-core';
+import type { KV, KeptCaller, Store } from '@handline/app-core/shared';
 
 const MAX = 3_000_000; // characters; a bigger cache is not kept rather than crowd out the rest of the device's storage
 const SAVE_AFTER = 30_000;

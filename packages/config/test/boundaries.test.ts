@@ -45,13 +45,15 @@ const bad: [string, string, string][] = [
   ['a town file past its entry from the layout', 'apps/web/src/layout/zz.ts', "void import('#src/town/Town.tsx');\n"],
   ['an unlisted file by import() from town', 'apps/web/src/town/zz.ts', "void import('#src/tools/RunPlan.tsx');\n"],
   ['the entry in other letters', 'apps/web/src/zz.ts', "import '#src/town/Mode.tsx';\n"],
+  ["another area's app-core entry", 'apps/web/src/usage/zz.ts', "import '@handline/app-core/tasks';\n"],
+  ['an area entry from a shared layer', 'apps/web/src/ui/zz.ts', "void import('@handline/app-core/chat');\n"],
   ['hooks inside an array', 'apps/web/src/zz.tsx', 'const [a, b] = [useRef(null), useRef(null)!];\nvoid [a, b];\n'],
   ['a hook in a JSX attribute', 'apps/web/src/zz.tsx', 'export const A = () => <div ref={useRef(null)} />;\n'],
 ];
 for (const [what, file, code] of bad) {
   test(`${what} is refused`, async () => {
     const ids = await lint(file, code);
-    assert.ok(ids.includes(restricted) || ids.includes('no-restricted-syntax'), ids.join('; '));
+    assert.ok(ids.includes(restricted) || ids.includes('no-restricted-syntax') || ids.includes('area/entry'), ids.join('; '));
   });
 }
 
@@ -65,6 +67,11 @@ const allowed: [string, string, string][] = [
     'what town lists, and its own files',
     'apps/web/src/town/zz.ts',
     "import '#src/ui/Button.tsx';\nimport '#src/Workspace.tsx';\nimport '#src/town/room.ts';\n",
+  ],
+  [
+    'shared, its own area and a listed span',
+    'apps/web/src/chat/agent/AccountSwitch.tsx',
+    "import '@handline/app-core/shared';\nimport '@handline/app-core/agents';\nimport '@handline/app-core/usage';\n",
   ],
   ['town files in a test', 'apps/web/test/zz.ts', "import '#src/town/room.ts';\n"],
   ['a hook on its own line', 'apps/web/src/zz.tsx', 'const a = useRef(null);\nconst b = useRef(null);\nvoid [a, b];\n'],

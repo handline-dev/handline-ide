@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Store } from '@handline/app-core';
+import { Store } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
 import { keepData, makeQueryClient, restoreKept } from '#src/index.ts';
 

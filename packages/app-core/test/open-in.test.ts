@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { folderIsHere, OPEN_IN_APPS } from '#src/index.ts';
+import { folderIsHere, OPEN_IN_APPS } from '#src/open-in.ts';
 
 const master = { id: 'n-master', self: true, device: null };
 const lent = { id: 'n-lent', self: false, device: 'd-lent' };

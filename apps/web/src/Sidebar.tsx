@@ -1,5 +1,5 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
-import { byWorkspace, pressChevron, pressMark, queuedBehind, type GroupView } from '@handline/app-core';
+import { byWorkspace, pressChevron, pressMark, queuedBehind, type GroupView } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
 import { newAgent } from '#src/NewAgent.tsx';

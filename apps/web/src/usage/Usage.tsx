@@ -6,7 +6,7 @@ import { AccountFacts } from '#src/usage/AccountFacts.tsx';
 import { RowsLoading } from '#src/usage/UsageViews.tsx';
 import { useAccountUsage, useAccounts, useWrite } from '@handline/app-data';
 import { RefreshCw, Settings, TriangleAlert } from 'lucide-react';
-import { focusAfter } from '@handline/app-core';
+import { focusAfter } from '@handline/app-core/usage';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { InCluster, useCluster, useJoined } from '#src/connection/clusters.tsx';
 import { HereWord } from '#src/connection/ClusterWord.tsx';

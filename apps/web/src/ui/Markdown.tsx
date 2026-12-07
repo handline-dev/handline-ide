@@ -1,6 +1,6 @@
 import { CopyButton } from '#src/chat/MessageActions.tsx';
 import { MessageImages } from '#src/chat/MessageImages.tsx';
-import { attachmentOf, BANG_FROM, bangOf, commandOf, renderRefs } from '@handline/app-core';
+import { attachmentOf, BANG_FROM, bangOf, commandOf, renderRefs } from '@handline/app-core/shared';
 import { useDirectory } from '@handline/app-data';
 import { CommandRunBar, CommandsOf, type CommandsOfValue } from '#src/chat/CommandBlock.tsx';
 import { marked, type Token, type Tokens } from 'marked';

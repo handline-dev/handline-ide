@@ -1,4 +1,4 @@
-import { chorded } from '@handline/app-core';
+import { chorded } from '@handline/app-core/shared';
 // A permission ask's answers as the terminal lists them: one full-width row each, numbered, the number key choosing it while no field
 // has the keys.
 import { Loader2 } from 'lucide-react';

@@ -1,5 +1,6 @@
 import { Ago } from '#src/ui/Ago.tsx';
-import { ownerOf, type ActivityItem } from '@handline/app-core';
+import { ownerOf } from '@handline/app-core/shared';
+import { type ActivityItem } from '@handline/app-core/tasks';
 import { useDirectory } from '@handline/app-data';
 import { Check } from 'lucide-react';
 import { Who } from '#src/ui/Who.tsx';

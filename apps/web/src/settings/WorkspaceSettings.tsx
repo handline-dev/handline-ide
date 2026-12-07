@@ -1,6 +1,6 @@
 // Settings > Workspaces > one workspace: its folders, and its kept rules; its agents are under it in the menu.
 import { type RuleRow, useNameOf, useWorkspaceRules } from '@handline/app-data';
-import { RULE_NAMES } from '@handline/app-core';
+import { RULE_NAMES } from '@handline/app-core/devices';
 import { Folders } from '#src/WorkspaceFolders.tsx';
 import { Row } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';

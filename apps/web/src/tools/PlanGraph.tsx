@@ -1,5 +1,5 @@
 // A story's sub-tasks as a graph, zoomed and panned inside its own area; a card opens its task.
-import { taskGraph, type GraphNode } from '@handline/app-core';
+import { taskGraph, type GraphNode } from '@handline/app-core/tasks';
 import { useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Task } from '@handline/client';

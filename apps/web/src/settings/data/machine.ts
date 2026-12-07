@@ -1,6 +1,6 @@
 // Settings > This Mac. Write keys: 'agents_memory_max_gb', 'awake', 'record', 'load_per_core_pct', 'ram_free_min_pct', 'stop:<name>'.
 import { useSetOne } from '#src/settings/data/setOne.ts';
-import { DEFAULT_LIMITS, useRows, type Limits } from '@handline/app-core';
+import { DEFAULT_LIMITS, useRows, type Limits } from '@handline/app-core/devices';
 import { useRead, useWrite } from '@handline/app-data';
 import type { SettingKey, SettingValue } from '@handline/client';
 import { useKeyed } from '#src/settings/data/keyed.ts';

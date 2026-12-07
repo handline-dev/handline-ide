@@ -1,6 +1,6 @@
 // The three release channels of the Mac app (.github/workflows/mac-release.yml): every build is its own GitHub release, and a channel's newest
 // is found through the GitHub API. A build's own channel is baked into its package.json; the person can pick another one in Settings.
-import { UPDATE_CHANNELS, type UpdateChannel } from '@handline/app-core';
+import { UPDATE_CHANNELS, type UpdateChannel } from '@handline/app-core/shared';
 
 export type { UpdateChannel };
 

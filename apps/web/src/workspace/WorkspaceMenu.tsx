@@ -1,6 +1,6 @@
 // A workspace's actions, the same wherever it is named: the sidebar's heading (right-click, or its … button) and its page's header.
-import type { HeldWorktree } from '@handline/app-core';
-import { heldWords } from '@handline/app-core';
+import type { HeldWorktree } from '@handline/app-core/shared';
+import { heldWords } from '@handline/app-core/shared';
 import { classify, sentence, useAgents, useRead, useWrite } from '@handline/app-data';
 import { Ellipsis, GitBranch, Pencil, Plus, Settings, Shapes, Trash2 } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';

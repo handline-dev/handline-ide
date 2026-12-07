@@ -1,7 +1,7 @@
 // This app on its own daemon's connection: app.state says what it runs, the newer version its channel has and the channel it reads;
 // app.update installs the offered version once its answer is written, any other release by its version at once, and with idle (Auto)
 // only while no window is open; app.set_channel is setting.set of this Mac's channel.
-import type { UpdateLooked } from '@handline/app-core';
+import type { UpdateLooked } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { askedChannel, type ChannelPick } from '#src/channel-pick.ts';

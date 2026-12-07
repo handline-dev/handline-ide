@@ -1,5 +1,5 @@
 // The founder's verdict on a Ready task: Send back or Approve, held a few seconds so it can be undone, then what they answered.
-import { lineCommentsText, redoLabel, verdictOf } from '@handline/app-core';
+import { lineCommentsText, redoLabel, verdictOf } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { useVerdict } from '@handline/app-data';
 import { useMe } from '@handline/app-react';

@@ -1,5 +1,6 @@
 // A restart or a task update taken into a run of steps: one plain row of its list.
-import type { TaskCard, TaskEvent, TimelineEntry, TurnRecord } from '@handline/app-core';
+import type { TaskCard, TaskEvent } from '@handline/app-core/chat';
+import type { TimelineEntry, TurnRecord } from '@handline/app-core/shared';
 import type { ReactNode } from 'react';
 import type { TranscriptItem } from '@handline/client';
 import { ListChecks, RotateCw } from 'lucide-react';

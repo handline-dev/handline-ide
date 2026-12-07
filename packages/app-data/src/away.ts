@@ -1,5 +1,5 @@
 // What a notice-raising event did while the connection was down: read once on reconnect into the notices list, never replayed as toasts.
-import type { Notices } from '@handline/app-core';
+import type { Notices } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
 
 /** Reads the notices after `from` once into `notices`' list; a failed read adds nothing. */

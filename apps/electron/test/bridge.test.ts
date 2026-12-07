@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { NavigateTo } from '@handline/app-core';
+import type { NavigateTo } from '@handline/app-core/shared';
 import { makeApi, type Ipc } from '#src/api.ts';
 import {
   Cli,

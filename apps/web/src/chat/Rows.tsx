@@ -7,15 +7,12 @@ import {
   drawsNothing,
   dropFirstSession,
   noMessageYet,
-  foldBash,
-  joinRuns,
-  mergeRestarts,
-  foldTurns,
   onePerTask,
   taskRuns,
   type ChatSource,
   type TaskEvent,
-} from '@handline/app-core';
+} from '@handline/app-core/chat';
+import { foldBash, joinRuns, mergeRestarts, foldTurns } from '@handline/app-core/shared';
 import { useAgentDetail, useNameOf, useProposals, useTasks } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';

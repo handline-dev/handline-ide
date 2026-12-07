@@ -1,5 +1,5 @@
 // This Mac's daemon as the desktop shell reports it, with the shell's Start, Restart and Stop; null in a plain browser and on another device's daemon.
-import type { ShellDaemon } from '@handline/app-core';
+import type { ShellDaemon } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { useEffect, useState } from 'react';
 import { useKeyed } from '#src/settings/data/keyed.ts';

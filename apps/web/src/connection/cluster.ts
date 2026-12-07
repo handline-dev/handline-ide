@@ -1,7 +1,7 @@
 // The owner's machines, kept so the page finds the master after it moves (docs/several-machines.md section 4): each machine's door from
 // node.status, the master last joined and the highest master number seen. The device token stays the one this browser paired with:
 // the board's copy carries it to the new master.
-import type { KV } from '@handline/app-core';
+import type { KV } from '@handline/app-core/shared';
 import { above, highestMaster, isTailscaleHost, type MasterSays, type Node, type Transport } from '@handline/client';
 
 export type Kept = {

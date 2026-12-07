@@ -1,7 +1,8 @@
 // The picture on the viewer's scrim: fit to the room; the wheel, a trackpad pinch or two fingers zoom toward the pointer; a double
 // click goes between fit and twice fit; a drag pans once zoomed. While marking, a drag draws a numbered mark and a tap pins one
 // (app-core marks.ts); a drag with Space held, or with the middle button, still pans. Gestures come from @use-gesture.
-import { marksReducer, marksToShapes, shapesToSvg, type Mark, type MarksAction, type MarksState } from '@handline/app-core';
+import { shapesToSvg } from '@handline/app-core/requests';
+import { marksReducer, marksToShapes, type Mark, type MarksAction, type MarksState } from '@handline/app-core/shared';
 import { useGesture } from '@use-gesture/react';
 import { X } from 'lucide-react';
 import {

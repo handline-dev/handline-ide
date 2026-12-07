@@ -1,5 +1,5 @@
 // The writes behind the task verbs, shared by the web list and the phone's screens, and the one table that says what each verb sends per task.
-import type { RowVerb } from '@handline/app-core';
+import type { RowVerb } from '@handline/app-core/tasks';
 import { useWrite } from '#src/write.ts';
 
 /** One mutation per task write, and `verbs`: what each row verb sends for a task; `arg` is the sentence, owner, priority or time box it asks for. */

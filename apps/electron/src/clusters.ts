@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ShellCluster } from '@handline/app-core';
+import type { ShellCluster } from '@handline/app-core/shared';
 import type { DaemonClient } from '@handline/client';
 import { joinLink, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
 import { nodeIdOf, type Joined } from '#src/joined.ts';

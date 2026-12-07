@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { Fail } from '@handline/app-core';
+import type { Fail } from '@handline/app-core/shared';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 
 export type OpenReply =

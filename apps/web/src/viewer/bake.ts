@@ -1,5 +1,6 @@
 // A marked picture's marks drawn into its pixels, as the message goes: numbered from `from`, so they run on across the message.
-import { exportAnnotated, marksToShapes, type Mark } from '@handline/app-core';
+import { exportAnnotated } from '@handline/app-core/requests';
+import { marksToShapes, type Mark } from '@handline/app-core/shared';
 
 /** The picture with the kept marks drawn in, as a PNG; with no marks, the picture as a PNG. */
 export async function bake(source: Blob | HTMLImageElement, marks: readonly Mark[], from: number): Promise<Blob | null> {

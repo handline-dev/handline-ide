@@ -1,4 +1,4 @@
-import { ago } from '@handline/app-core';
+import { ago } from '@handline/app-core/shared';
 import { useAgentDetail, useAgentStrip, useAgents, useServes } from '@handline/app-data';
 import { FoldVertical } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';

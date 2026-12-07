@@ -1,5 +1,5 @@
 // The palette's two small stores: whether it is open, and what was on screen lately (kept per browser, a convenience of this viewer).
-import { withRecent } from '@handline/app-core';
+import { withRecent } from '@handline/app-core/shared';
 import { opened, shellHandle } from '#src/layout/kinds.tsx';
 import { read, write } from '#src/persist/kv.ts';
 import { createStore } from '#src/persist/store.ts';

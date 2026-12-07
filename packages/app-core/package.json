@@ -4,7 +4,13 @@
   "type": "module",
   "description": "What the apps share and React does not: the store and screen decisions. No React, no DOM, no React Native",
   "exports": {
-    ".": "./src/index.ts"
+    "./agents": "./src/areas/agents.ts",
+    "./chat": "./src/areas/chat.ts",
+    "./devices": "./src/areas/devices.ts",
+    "./requests": "./src/areas/requests.ts",
+    "./shared": "./src/areas/shared.ts",
+    "./tasks": "./src/areas/tasks.ts",
+    "./usage": "./src/areas/usage.ts"
   },
   "imports": {
     "#src/*": "./src/*"

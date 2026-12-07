@@ -1,5 +1,6 @@
 // The writes of the agent verbs (wake, interrupt, restart, close, park, move account, clear stall), shared by the web menu and the phone's.
-import { callOf, type Verb, type WorktreeAnswer } from '@handline/app-core';
+import { callOf, type Verb } from '@handline/app-core/chat';
+import { type WorktreeAnswer } from '@handline/app-core/shared';
 import { useWrite } from '#src/write.ts';
 
 /** What a caller may ask to hear of a verb's write: it settled, or the daemon refused it. */

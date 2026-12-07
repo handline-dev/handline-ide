@@ -1,6 +1,6 @@
 // A branch's pull request as a chip: its number and what holds it, a link to its page. And the tones every line about a pull request
 // is drawn in, shared with the task's card.
-import { pullChip, pullUnavailableText, type PullTone } from '@handline/app-core';
+import { pullChip, pullUnavailableText, type PullTone } from '@handline/app-core/shared';
 import type { PullUnavailable, WorktreePR } from '@handline/client';
 import { GitPullRequest } from 'lucide-react';
 

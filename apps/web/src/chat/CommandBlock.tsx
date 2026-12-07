@@ -1,5 +1,5 @@
 // A command fence in a chat line (app-core commandOf) runs in a window of the agent's terminal host, opened as a tab beside the chat.
-import { commandRisk, runLine } from '@handline/app-core';
+import { commandRisk, runLine } from '@handline/app-core/shared';
 import { useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { Play, RotateCw, Square, SquareTerminal } from 'lucide-react';

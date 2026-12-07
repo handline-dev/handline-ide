@@ -1,6 +1,6 @@
 // A diff as one long view: every file open one after another, only those near the screen drawn (virtualized), and a file index
 // beside it to find and jump to a file. Narrower than the index and a readable diff, the index opens over the diff from a bar.
-import { fileEstimate, fileMostShown } from '@handline/app-core';
+import { fileEstimate, fileMostShown } from '@handline/app-core/tasks';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { List, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';

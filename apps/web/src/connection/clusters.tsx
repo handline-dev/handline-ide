@@ -1,6 +1,6 @@
 // The clusters this Mac joined (the desktop shell's list), each with a store of its own kept connected beside this Mac's, and the scope
 // that makes a subtree read one of them. This Mac's own cluster is id ''.
-import { Store, type ShellCluster } from '@handline/app-core';
+import { Store, type ShellCluster } from '@handline/app-core/shared';
 import { DataProvider, DataScope, makeQueryClient, useData, useQueries, useRead } from '@handline/app-data';
 import { DaemonProvider, useSelected, useStore } from '@handline/app-react';
 import { DaemonClient, webSocketTransport } from '@handline/client';

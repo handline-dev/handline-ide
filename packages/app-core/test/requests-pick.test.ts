@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PendingRequest } from '@handline/client';
-import { bulkNames, bulkOf, pickGroup, refusalLine, pickAllState, turnRow, turnsCounted, type Picked } from '#src/index.ts';
+import { bulkNames, bulkOf, pickGroup, refusalLine, pickAllState, turnRow, turnsCounted, type Picked } from '#src/requests-pick.ts';
 
 const turn = (over: Partial<PendingRequest> = {}): PendingRequest =>
   ({ source: 'task', id: '1', task: 1, items: [], ...over }) as unknown as PendingRequest;

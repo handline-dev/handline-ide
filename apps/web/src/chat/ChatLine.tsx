@@ -1,5 +1,6 @@
 import { Ago } from '#src/ui/Ago.tsx';
-import { drawsNothing, isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core';
+import { drawsNothing } from '@handline/app-core/chat';
+import { isPerson, maybeRanNote, sideOf, tickLevel, type TimelineEntry } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
 import { CornerDownRight } from 'lucide-react';

@@ -1,4 +1,4 @@
-import { isPerson } from '@handline/app-core';
+import { isPerson } from '@handline/app-core/shared';
 import type { TaskDetail } from '@handline/client';
 import type { Reply } from '#src/tools/TaskComment.tsx';
 import { keptScroll } from '#src/ui/keptScroll.ts';

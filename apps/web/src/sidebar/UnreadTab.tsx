@@ -1,5 +1,5 @@
 // The Unread tab, the town's mailbox: who wrote to the founder unread, each opening its chat, and Mark all read.
-import { unreadCount } from '@handline/app-core';
+import { unreadCount } from '@handline/app-core/shared';
 import { useAgents, useWrite } from '@handline/app-data';
 import { CheckCheck } from 'lucide-react';
 import { useState } from 'react';

@@ -1,7 +1,7 @@
 // The answer to a prompt the agent is stuck on, for the PC card and the phone's: what is picked or typed, the clicked option, the
 // decided write (a prompt that has gone sends nothing and says so) and its pending mark.
 import { useEffect, useState } from 'react';
-import { promptChoices, splitCancel } from '@handline/app-core';
+import { promptChoices, splitCancel } from '@handline/app-core/shared';
 import { useSelector } from '@handline/app-react';
 import type { Prompt } from '@handline/client';
 import { usePending, useWrite } from '#src/write.ts';

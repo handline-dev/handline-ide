@@ -16,7 +16,7 @@ import {
   type WebPreferences,
 } from 'electron';
 import type { DaemonClient } from '@handline/client';
-import type { Fail, ShellWebTabNotice } from '@handline/app-core';
+import type { Fail, ShellWebTabNotice } from '@handline/app-core/shared';
 import type { Size } from '#src/web-size.ts';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';
 import { ElementPicker } from '#src/pick.ts';

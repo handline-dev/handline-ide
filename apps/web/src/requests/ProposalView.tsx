@@ -1,7 +1,7 @@
 // An HR proposal read whole: what it does, who asked and why, each change, and Allow or Deny while it waits on the founder.
 import { useRequests } from '#src/requests/data.ts';
 import { Refs } from '#src/ui/refs.tsx';
-import { proposalTitle } from '@handline/app-core';
+import { proposalTitle } from '@handline/app-core/requests';
 import { useNameOf, useProposals } from '@handline/app-data';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';

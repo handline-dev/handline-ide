@@ -1,5 +1,5 @@
 import { DaemonClient, RpcError, redeemPairing, webSocketTransport, type Transport } from '@handline/client';
-import type { KV } from '@handline/app-core';
+import type { KV } from '@handline/app-core/shared';
 
 const key = (url: string) => `token:${url}`;
 // The device a token is for, by the address it was paired at; and per cluster (its master's node id) once the cluster named itself, with

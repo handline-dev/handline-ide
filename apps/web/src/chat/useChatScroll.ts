@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { placeFor } from '#src/ui/Disclosure.tsx';
 import { keptScroll } from '#src/ui/keptScroll.ts';
-import { START, chatScroll, type ChatEntry, type Geometry, type ScrollEvent, type ScrollState } from '@handline/app-core';
+import { START, chatScroll, type ChatEntry, type Geometry, type ScrollEvent, type ScrollState } from '@handline/app-core/chat';
 
 export const NEAR = 40; // px from the end that still counts as the bottom
 const GLIDE_MS = 600;

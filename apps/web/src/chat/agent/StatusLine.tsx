@@ -1,5 +1,5 @@
 import { useAgentDetail, useAgents } from '@handline/app-data';
-import { agentTerminal } from '@handline/app-core';
+import { agentTerminal } from '@handline/app-core/agents';
 import { AccountItem } from '#src/chat/agent/AccountItem.tsx';
 import { BackgroundItem } from '#src/chat/agent/BackgroundItem.tsx';
 import { BranchItem } from '#src/chat/agent/BranchItem.tsx';

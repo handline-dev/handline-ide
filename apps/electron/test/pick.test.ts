@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PICK_LIMITS, PICK_STYLES } from '@handline/app-core';
+import { PICK_LIMITS, PICK_STYLES } from '@handline/app-core/tasks';
 import { ElementPicker, NODE_CAP, type Caller, type PickPage, type PickResult } from '#src/pick.ts';
 
 const ORIGIN = 'http://127.0.0.1:5000';

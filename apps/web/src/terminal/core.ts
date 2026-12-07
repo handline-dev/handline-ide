@@ -1,6 +1,6 @@
 // What the pane does with xterm that does not need a DOM: the stream events, the safety handlers for foreign bytes, the size rules.
 // It works on the small surface `Terminal` and `@xterm/headless` share, so the same code runs in the browser and in Node tests.
-import { letterOf, onlyMods } from '@handline/app-core';
+import { letterOf, onlyMods } from '@handline/app-core/shared';
 import type { ByteEvent, ByteTerminalView, Notifications } from '@handline/client';
 
 export interface Disposable {

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MANY, PHRASE, PROPOSAL_KINDS, changeRows, decidedTitle, proposalTitle, refusedStep, stepRows } from '#src/index.ts';
+import { refusedStep, stepRows } from '#src/proposal-steps.ts';
+import { MANY, PHRASE, PROPOSAL_KINDS, changeRows, decidedTitle, proposalTitle } from '#src/proposal-words.ts';
 
 const nameOf = (k: string) => ({ a10: 'ui' })[k] ?? k;
 

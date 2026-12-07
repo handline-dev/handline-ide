@@ -1,5 +1,6 @@
 // The one button that gets a stopped, held or sleeping agent going: the chat's hold card and a person's card in the town show the same.
-import { roomRows, setGoingOf, type SetGoing } from '@handline/app-core';
+import { setGoingOf, type SetGoing } from '@handline/app-core/agents';
+import { roomRows } from '@handline/app-core/usage';
 import { useAccounts, useAgents, useUnstall, useWrite } from '@handline/app-data';
 import { AlarmClock, ArrowRightLeft, RotateCw } from 'lucide-react';
 import type { ComponentProps } from 'react';

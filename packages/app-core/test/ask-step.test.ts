@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Proposal } from '@handline/client';
-import { askAsStep, askedOf, foldTurns, type TimelineEntry } from '#src/index.ts';
+import { askAsStep, askedOf } from '#src/askStep.ts';
+import { foldTurns, type TimelineEntry } from '#src/chat.ts';
 
 const ask = (id: number, state: string, run?: { state?: string; exit?: number }): TimelineEntry => ({
   kind: 'proposal',

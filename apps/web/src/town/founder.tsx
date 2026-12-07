@@ -1,4 +1,4 @@
-import { chorded } from '@handline/app-core';
+import { chorded } from '@handline/app-core/shared';
 // The founder in its look (look.ts): standing and walking, facing down, up and left (right mirrored). It walks where a click sends it
 // or the arrow keys (WASD) push it, running with Shift; nearer room parts hide it. Its place lives outside React.
 import { useEffect, useState, useSyncExternalStore } from 'react';

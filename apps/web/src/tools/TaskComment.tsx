@@ -1,5 +1,6 @@
 // The box under a task: a comment (the chat's own box, with @ and / and files), who it will reach, and someone to hand the task to with it.
-import { foundersTurn, ownerOf, previewText, refsIn, toRefs, withImages } from '@handline/app-core';
+import { ownerOf, previewText, refsIn, toRefs, withImages } from '@handline/app-core/shared';
+import { foundersTurn } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { knownAttachments, useAgents, useDirectory, useGiveBack, useNameOf, useRead, useServes, useWrite } from '@handline/app-data';
 import { Who } from '#src/ui/Who.tsx';

@@ -1,5 +1,5 @@
 import { baseName } from '#src/format/path.ts';
-import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@handline/app-core';
+import { deleteSaid, heldWords, type HeldWorktree, type WorktreeAnswer } from '@handline/app-core/shared';
 import { classify, sentence, useAgentDetail, useNameOf, useNav, useRead, useRetireAgent, useWrite } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Copy, FolderOpen, GitBranch, Pencil, Pin, PinOff, Settings, Trash2 } from 'lucide-react';

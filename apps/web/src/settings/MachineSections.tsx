@@ -3,7 +3,7 @@ import { pct } from '#src/format/count.ts';
 import { useNameOf } from '@handline/app-data';
 import { Bot, Cpu, HardDrive, MemoryStick, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { bytesText, loadFull, LOW_DISK_BYTES, memoryLow } from '@handline/app-core';
+import { bytesText, loadFull, LOW_DISK_BYTES, memoryLow } from '@handline/app-core/devices';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Bar, toneOf } from '#src/ui/Meter.tsx';
 import { SharedRuns } from '#src/settings/SharedRuns.tsx';

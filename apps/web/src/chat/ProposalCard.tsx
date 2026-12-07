@@ -2,7 +2,8 @@
 // asks, why, exactly what changes (the command, each change's lines, a file's text before and after), and Deny or Run here, the same
 // answers its Requests row gives. Once answered here, the card turns into how it ended.
 import { Refs } from '#src/ui/refs.tsx';
-import { byCreated, groupSameChange, proposalTitle } from '@handline/app-core';
+import { byCreated, groupSameChange } from '@handline/app-core/chat';
+import { proposalTitle } from '@handline/app-core/requests';
 import { useNameOf, useProposals, useRead } from '@handline/app-data';
 import type { PendingRequest, Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';

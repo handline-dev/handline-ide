@@ -1,7 +1,7 @@
 // The `hl` command an installed app carries: whether it is on the person's PATH, and the link that puts it there.
 import fs from 'node:fs';
 import path from 'node:path';
-import { sameBuild } from '@handline/app-core';
+import { sameBuild } from '@handline/app-core/shared';
 import type { Bundle } from '#src/bundle.ts';
 
 export interface CliState {

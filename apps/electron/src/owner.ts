@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { mismatch } from '@handline/app-core';
+import { mismatch } from '@handline/app-core/shared';
 
 export interface Cmd {
   file: string;

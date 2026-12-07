@@ -1,6 +1,6 @@
 // The town's own places (city.ts names them, landmarks.ts builds them): what their signs say, what the city shows of them that changes
 // (the mailbox's flag), and what each opens. Settings covers the town; the rest open as the town's windows.
-import { unreadCount } from '@handline/app-core';
+import { unreadCount } from '@handline/app-core/shared';
 import { useAgents } from '@handline/app-data';
 import { openSettings } from '#src/settings/open.ts';
 import { BOARD, HALL, HELP, MAIL } from '#src/town/city.ts';

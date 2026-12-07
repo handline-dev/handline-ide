@@ -1,4 +1,4 @@
-import { windowRead } from '@handline/app-core';
+import { windowRead } from '@handline/app-core/usage';
 import type { Window } from '@handline/client';
 import { Clock } from 'lucide-react';
 import { useNow } from '#src/format/time.ts';

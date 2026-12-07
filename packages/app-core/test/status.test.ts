@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dotOf, dotOfStatus } from '#src/index.ts';
+import { dotOf } from '#src/model.ts';
+import { dotOfStatus } from '#src/status.ts';
 
 const st = (state: string, reason: string, text = 'x') => ({ state, reason, text, until: null, since: null, tasks: [] });
 

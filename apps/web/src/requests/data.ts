@@ -1,4 +1,4 @@
-import type { LaterAt } from '@handline/app-core';
+import type { LaterAt } from '@handline/app-core/requests';
 import { useData, useFeed, useRead } from '@handline/app-data';
 import type { RequestsDecision, RequestsViewRow } from '@handline/client';
 import { useAllHeld, verdictKey, type Held } from '#src/ui/held.ts';

@@ -1,5 +1,5 @@
 // The app's bottom bar: the status dot and this device (ClusterButton), the IDE | Town switch, Usage, keep-awake, Run · Pause · Off, the alerts' bell.
-import { shownLeft } from '@handline/app-core';
+import { shownLeft } from '@handline/app-core/usage';
 import { ArchiveX, Check, ChevronRight, Coffee, Gauge, TriangleAlert, Unplug } from 'lucide-react';
 import { toneOf } from '#src/ui/Meter.tsx';
 import { AlertsButton } from '#src/requests/AlertsButton.tsx';

@@ -1,18 +1,9 @@
 import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { Ring } from '#src/ui/Ring.tsx';
 import { Refs } from '#src/ui/refs.tsx';
-import {
-  APP_LOCALE,
-  clockTime,
-  labelSwitch,
-  moveSteps,
-  roomRows,
-  stepWaited,
-  switchWords,
-  waitLine,
-  VERBS,
-  type RoomRow,
-} from '@handline/app-core';
+import { VERBS } from '@handline/app-core/chat';
+import { APP_LOCALE, clockTime } from '@handline/app-core/shared';
+import { labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine, type RoomRow } from '@handline/app-core/usage';
 import { useAccounts, useAgents, useVerbRun, useWrite } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { ArrowLeftRight, ArrowRight, ArrowRightLeft, Check, ChevronDown, Clock, TriangleAlert } from 'lucide-react';

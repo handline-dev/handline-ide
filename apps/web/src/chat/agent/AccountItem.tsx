@@ -1,4 +1,4 @@
-import { shownLeftOfUsed } from '@handline/app-core';
+import { shownLeftOfUsed } from '@handline/app-core/usage';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { toneOf } from '#src/ui/Meter.tsx';
 import { ago } from '#src/format/time.ts';

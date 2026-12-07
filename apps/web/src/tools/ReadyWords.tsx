@@ -1,6 +1,6 @@
 // What a screen change's Ready keeps beside its pictures: the founder's own words of the request, and the fresh-eyes answer on them.
 import type { TaskDetail } from '@handline/client';
-import { withoutMarks } from '@handline/app-core';
+import { withoutMarks } from '@handline/app-core/shared';
 import { useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';
 import { Markdown } from '#src/ui/Markdown.tsx';

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TaskPR } from '@handline/client';
-import { pullAgainMs, pullChecks, pullChip, pullReview, pullState, pullUnavailableText } from '#src/index.ts';
+import { pullAgainMs, pullChecks, pullChip, pullReview, pullState, pullUnavailableText } from '#src/pull.ts';
 
 const pr = (over: Partial<TaskPR> = {}): TaskPR => ({
   number: 7,

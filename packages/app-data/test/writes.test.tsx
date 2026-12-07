@@ -2,7 +2,7 @@ import { act } from 'react';
 import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
-import { DEFAULT_NAV, Store } from '@handline/app-core';
+import { DEFAULT_NAV, Store } from '@handline/app-core/shared';
 import { RpcError } from '@handline/client';
 import {
   NOT_FOR_STRUCTURED,

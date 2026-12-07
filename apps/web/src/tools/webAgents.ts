@@ -1,6 +1,6 @@
 // What the daemon says about agents in the app's web tabs (T10152's notices): who drives each tab, where it looks, whether the
 // person's press paused it, and the tabs it asked to open or close. The decisions are pure functions; the store holds one state.
-import type { ShellWebTabNotice } from '@handline/app-core';
+import type { ShellWebTabNotice } from '@handline/app-core/shared';
 import { listeners } from '#src/persist/store.ts';
 
 export type Look = { act: string; box: { x: number; y: number; width: number; height: number } | null; at: number };

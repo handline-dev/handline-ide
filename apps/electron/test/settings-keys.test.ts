@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_LIMITS, type PageSettings } from '@handline/app-core';
+import { DEFAULT_LIMITS } from '@handline/app-core/devices';
+import { type PageSettings } from '@handline/app-core/shared';
 import { Settings, type Sender } from '#src/bridge.ts';
 
 const ORIGIN = 'http://127.0.0.1:1';

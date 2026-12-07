@@ -2,7 +2,8 @@ import { clockOrDay } from '#src/format/time.ts';
 // A device's On/Off switch, its state as a shape and a word. Shared by the Cluster list, a device's page and the device list.
 import { Circle, CircleDot, Globe, Laptop, Loader, Server, Smartphone, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { ago, blocksTurnOn } from '@handline/app-core';
+import { blocksTurnOn } from '@handline/app-core/devices';
+import { ago } from '@handline/app-core/shared';
 import type { DeviceRow, State } from '#src/settings/data/devices.ts';
 import { Toggle } from '#src/ui/Toggle.tsx';
 import { confirm } from '#src/ui/modal.tsx';

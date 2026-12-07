@@ -1,6 +1,6 @@
 import { CommandText } from '#src/ui/CommandText.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
-import { checkedKeys } from '@handline/app-core';
+import { checkedKeys } from '@handline/app-core/shared';
 import { useAgentDetail, useNameOf, usePromptAnswer } from '@handline/app-data';
 import { ruleText } from '#src/settings/AllowRules.tsx';
 import type { Prompt } from '@handline/client';

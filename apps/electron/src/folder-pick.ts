@@ -1,6 +1,6 @@
 // pickFolder (docs/electron-bridge.md): the system's folder chooser, for the first-run step that picks the folder to work in.
 import type { BrowserWindow, Dialog } from 'electron';
-import type { Fail } from '@handline/app-core';
+import type { Fail } from '@handline/app-core/shared';
 import { CHANNELS, fromWindow, type Sender } from '#src/bridge.ts';
 
 export interface FolderPickDeps {

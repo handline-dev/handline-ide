@@ -1,6 +1,6 @@
 // What a task cost: its amount, and when it runs far above its assignee's usual, the amount in red with the usual and the holder's why.
 import { TriangleAlert } from 'lucide-react';
-import { APP_LOCALE } from '@handline/app-core';
+import { APP_LOCALE } from '@handline/app-core/shared';
 import type { Task } from '@handline/client';
 
 export const usd = (n: number) => `$${n < 100 ? n.toFixed(2) : Math.round(n).toLocaleString(APP_LOCALE)}`;

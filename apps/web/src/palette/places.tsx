@@ -1,6 +1,6 @@
 // The places the palette goes to, from what the app's navigation already knows: the pages, the settings' sections and rows, the agents
 // and the workspaces of this Mac.
-import { byWorkspace } from '@handline/app-core';
+import { byWorkspace } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav, useRead } from '@handline/app-data';
 import { Settings2 } from 'lucide-react';
 import type { ReactNode } from 'react';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileEstimate, fileMostShown, fileGroups } from '#src/index.ts';
+import { fileEstimate, fileMostShown, fileGroups } from '#src/diff-index.ts';
 
 test('files group by folder in runs, keeping their order and place', () => {
   const g = fileGroups(['a/x.ts', 'a/y.ts', 'a/b/z.ts', 'a/w.ts', 'top.md']);

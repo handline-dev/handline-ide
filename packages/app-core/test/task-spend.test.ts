@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spendShares, taskCostText, usdText } from '#src/index.ts';
+import { spendShares, taskCostText, usdText } from '#src/task-spend.ts';
 
 test("a task's cost says it is at API prices, so it does not read as a bill", () => {
   assert.equal(taskCostText({ usd: 6.84 }), '$6.84 at API prices');

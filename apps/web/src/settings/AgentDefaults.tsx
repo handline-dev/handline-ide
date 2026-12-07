@@ -1,5 +1,5 @@
 // Settings > Agent defaults: this week's spend, then the registry's agent settings by group, as flat rows, then compaction and lessons.
-import { APP_LOCALE } from '@handline/app-core';
+import { APP_LOCALE } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { CircleDollarSign } from 'lucide-react';
 import { useEffect, useState } from 'react';

@@ -2,7 +2,7 @@
 // task's page. It leaves when the work ends; the chat keeps the task's card as the record.
 import { ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { runningAlongside } from '@handline/app-core';
+import { runningAlongside } from '@handline/app-core/agents';
 import { useAgents, useChat, useTask } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { ago, useNow } from '#src/format/time.ts';

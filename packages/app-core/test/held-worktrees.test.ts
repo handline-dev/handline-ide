@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heldFromData, heldWords } from '#src/index.ts';
+import { heldFromData, heldWords } from '#src/worktrees.ts';
 
 test('the work a worktree holds is said in plain words, singular and plural', () => {
   assert.equal(heldWords([{ path: '/a', files_changed: 3, commits_ahead: 2 }]), '3 unsaved files, 2 unpushed commits');

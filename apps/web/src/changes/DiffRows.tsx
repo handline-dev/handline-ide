@@ -12,7 +12,7 @@ import {
   type DiffFile,
   type DiffRow,
   type LineComment,
-} from '@handline/app-core';
+} from '@handline/app-core/tasks';
 import { Plus, X } from 'lucide-react';
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent } from 'react';
 import type { LineDrafts } from '#src/changes/lineDrafts.ts';

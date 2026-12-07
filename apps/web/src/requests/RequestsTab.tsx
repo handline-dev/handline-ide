@@ -1,4 +1,4 @@
-import { chorded, letterOf } from '@handline/app-core';
+import { chorded, letterOf } from '@handline/app-core/shared';
 import { useSize } from '#src/ui/useSize.ts';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
 // finished are in Tasks (Asked by me). The bell's popover previews the turn and the finished.
@@ -8,7 +8,7 @@ import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { ReviewOfferView } from '#src/requests/ReviewOfferView.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
-import { isPainted, laterWords, requestClick, turnKey, turnRow, type RowAim } from '@handline/app-core';
+import { isPainted, laterWords, requestClick, turnKey, turnRow, type RowAim } from '@handline/app-core/requests';
 import { goToTurn, openAtAsk, showComment } from '#src/tools/TaskTurn.ts';
 import type { useRequests } from '#src/requests/data.ts';
 import { InCluster } from '#src/connection/clusters.tsx';

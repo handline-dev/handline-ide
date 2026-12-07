@@ -1,20 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
+import { joinRuns, type TimelineEntry } from '#src/chat.ts';
 import {
   cardAboveNamesTask,
   drawsNothing,
   dropFirstSession,
   noMessageYet,
-  joinRuns,
   knownUpTo,
   onePerTask,
   scheduledText,
   taskRuns,
   type TaskCard,
   type TaskEvent,
-  type TimelineEntry,
-} from '#src/index.ts';
+} from '#src/chat-runs.ts';
 
 const A = 'handline.ui';
 const at = (n: number) => `2026-01-01T00:00:0${n}Z`;

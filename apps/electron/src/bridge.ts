@@ -1,6 +1,6 @@
 // The shell's side of window.handline (docs/electron-bridge.md): what the page last said, and the check each call passes.
 // Electron's own objects are injected, so this runs under node.
-import { PAGE_SETTINGS, type Fail, type ShellCluster, type ShellDaemon, type UpdateLooked } from '@handline/app-core';
+import { PAGE_SETTINGS, type Fail, type ShellCluster, type ShellDaemon, type UpdateLooked } from '@handline/app-core/shared';
 import type { Methods } from '@handline/client';
 import type { CliState } from '#src/cli.ts';
 import { UPDATE_ACTS, type UpdateAct, type UpdateView } from '#src/update-flow.ts';

@@ -1,5 +1,5 @@
 // What the list of schedules says about time: a schedule's own times are the daemon machine's, and Next and Last the reader's.
-import { APP_LOCALE } from '@handline/app-core';
+import { APP_LOCALE } from '@handline/app-core/shared';
 import type { Methods } from '@handline/client';
 
 type Zone = Methods['schedules.list']['result']['zone'];

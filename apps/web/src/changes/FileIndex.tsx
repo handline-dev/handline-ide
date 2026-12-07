@@ -1,6 +1,6 @@
 // The index of a diff's files: what is picked above it, a filter, and the files in runs by folder with their counts. The file at the
 // top of the view is marked; a click goes to a file.
-import { fileGroups } from '@handline/app-core';
+import { fileGroups } from '@handline/app-core/tasks';
 import { MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTabState } from '#src/persist/tabState.ts';

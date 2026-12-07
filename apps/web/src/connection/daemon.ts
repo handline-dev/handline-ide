@@ -1,4 +1,4 @@
-import type { KV } from '@handline/app-core';
+import type { KV } from '@handline/app-core/shared';
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 

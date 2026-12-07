@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdTopRecord } from '#src/index.ts';
+import { holdTopRecord } from '#src/chatView.ts';
 
 type R = { k: 'rec' | 'msg' | 'quiet' | 'card' };
 const rec = (r: R) => r.k === 'rec';

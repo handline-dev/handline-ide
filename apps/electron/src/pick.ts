@@ -1,7 +1,8 @@
 // Picking one element of a web tab's page with a click: the shell attaches the page's debugger, turns on inspect mode, and reads the
 // clicked element. Nothing is put into the page; the window names only which page, the commands are the fixed ones below, and the
 // shell asks only for the way down to the element (none past NODE_CAP nodes).
-import { boundElement, PICK_LIMITS, type Fail, type PickedElement } from '@handline/app-core';
+import { type Fail } from '@handline/app-core/shared';
+import { boundElement, PICK_LIMITS, type PickedElement } from '@handline/app-core/tasks';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 import { leases as appLeases, type DebugLeases, type Lease } from '#src/debug-lease.ts';
 import { pngSize } from '#src/devices.ts';

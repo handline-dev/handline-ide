@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Event as WireEvent } from '@handline/client';
-import { MAX_LIST, NEWS_MS, Notices, aboutOf, eventText, isMyTurn } from '#src/index.ts';
+import { MAX_LIST, NEWS_MS, Notices, aboutOf, eventText, isMyTurn } from '#src/notices.ts';
 
 const ev = ({ cursor, topic, type, extra = {} }: { cursor: number; topic: string; type: string; extra?: Partial<WireEvent> }) =>
   ({ cursor, topic, type, at: '', actor: null, agent: null, title: null, target: null, data: {}, ...extra }) as WireEvent;

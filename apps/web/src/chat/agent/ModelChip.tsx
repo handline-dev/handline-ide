@@ -1,4 +1,4 @@
-import { VERBS } from '@handline/app-core';
+import { VERBS } from '@handline/app-core/chat';
 import { EFFORTS, useAgentDetail, useAgentOptions, useServes, useVerbRun } from '@handline/app-data';
 import { ChevronDown } from 'lucide-react';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';

@@ -1,7 +1,7 @@
 import { Segmented } from '#src/ui/Segmented.tsx';
 import { LinesLoading } from '#src/ui/Loading.tsx';
 import { useAgentDetail, useRead, useWorktrees } from '@handline/app-data';
-import { countedFiles } from '@handline/app-core';
+import { countedFiles } from '@handline/app-core/tasks';
 import { GitBranch } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { useFocused } from '#src/layout/focus.ts';

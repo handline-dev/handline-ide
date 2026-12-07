@@ -1,5 +1,5 @@
 // A command the person ran from the composer (`! cmd`): full width, its window live in the card while it runs, its end rows after.
-import { runLine } from '@handline/app-core';
+import { runLine } from '@handline/app-core/shared';
 import type { TranscriptItem } from '@handline/client';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Ban, CircleCheck, CircleX, LoaderCircle, SquareTerminal } from 'lucide-react';

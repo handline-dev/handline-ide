@@ -1,7 +1,7 @@
 // A Requests row's answers: a proposal's Allow or Deny, a step-down offer's Yes or Not now, a warning's dismiss, or Later.
 import { classify, sentence, useProposals, useWrite } from '@handline/app-data';
 import type { PendingRequest } from '@handline/client';
-import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core';
+import { laterKey, tomorrowAt9, turnKey } from '@handline/app-core/requests';
 import { Check, Play, Settings, X } from 'lucide-react';
 import { openSettings } from '#src/settings/open.ts';
 import { useState } from 'react';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byCreated, groupSameChange } from '#src/index.ts';
+import { byCreated, groupSameChange } from '#src/proposal-groups.ts';
 
 const p = (id: number, o: { kind?: string; by?: string; reason?: string; diff?: string } = {}) => ({
   id,

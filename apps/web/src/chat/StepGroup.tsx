@@ -1,7 +1,7 @@
 // A run of steps folded to one muted line that says what it did ("Ran 3 commands, edited 2 files +7 −3"); a click opens them as a bordered list.
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import type { TranscriptItem } from '@handline/client';
-import { askedOf } from '@handline/app-core';
+import { askedOf } from '@handline/app-core/chat';
 import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Grow, GrowList } from '#src/ui/Grow.tsx';

@@ -1,5 +1,5 @@
 // A task comment between the founder and the agent, in the agent's chat at its own time: talk, with the task it is on above it.
-import { isPerson } from '@handline/app-core';
+import { isPerson } from '@handline/app-core/shared';
 import { useTasks } from '@handline/app-data';
 import type { TranscriptItem } from '@handline/client';
 import { MessageSquare } from 'lucide-react';

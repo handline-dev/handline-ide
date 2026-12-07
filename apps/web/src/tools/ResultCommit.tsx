@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 // A finished task's result as code hosts show a commit: the short id, the commit's own line, its lines changed and when, last. A click opens
 // the task's Code tab at that commit; the full id copies from the row.
-import { taskOutcome } from '@handline/app-core';
+import { taskOutcome } from '@handline/app-core/tasks';
 import { useRead } from '@handline/app-data';
 import { GitCommitHorizontal, GitPullRequest } from 'lucide-react';
 import { CopyButton } from '#src/chat/MessageActions.tsx';

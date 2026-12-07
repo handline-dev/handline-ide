@@ -1,6 +1,7 @@
 // Every write method of the contract, once, with its kind and what it does to the cache.
 // A method in none of the four lists fails the guard test, so a new write is decided by a person before it ships.
-import { navOf, taskAfter, type TaskEdit, type TaskVerb } from '@handline/app-core';
+import { navOf } from '@handline/app-core/shared';
+import { taskAfter, type TaskEdit, type TaskVerb } from '@handline/app-core/tasks';
 import type { Account, InboxItem, Comment, NavPrefsChanges, Prefs, Proposal, Settings, SettingsList, Task } from '@handline/client';
 import { edit, provisionalId, upsert, type Ctx } from '#src/cache.ts';
 import { accountAfter } from '#src/account-after.ts';

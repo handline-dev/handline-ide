@@ -2,7 +2,7 @@ import { MessageSquare } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { HistoryRow, Task } from '@handline/client';
-import { type TaskEvent } from '@handline/app-core';
+import { type TaskEvent } from '@handline/app-core/chat';
 import { usePreview } from '#src/ui/refs.tsx';
 import { useFeed, useNameOf, useTaskChanges, useTasks } from '@handline/app-data';
 import { look } from '#src/ui/taskLook.tsx';

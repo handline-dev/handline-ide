@@ -1,7 +1,7 @@
 // A Mac lent to a master runs the master's release, never its own channel's newest (docs/several-machines.md): its app installs the
 // version the master names when it runs an older one, never going back, and a person's Update here asks the master to update first,
 // this Mac following it; while a cluster update is under way the update shows here until this app runs its version.
-import type { UpdateLooked } from '@handline/app-core';
+import type { UpdateLooked } from '@handline/app-core/shared';
 import { isNewer } from '#src/pkg-update.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 

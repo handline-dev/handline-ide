@@ -1,5 +1,5 @@
 import type { MouseEvent, KeyboardEvent } from 'react';
-import { accountLabel } from '@handline/app-core';
+import { accountLabel } from '@handline/app-core/usage';
 import { useAccounts } from '@handline/app-data';
 import { openSettings } from '#src/settings/open.ts';
 

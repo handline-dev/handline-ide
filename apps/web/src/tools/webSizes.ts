@@ -1,6 +1,6 @@
 // Each web tab's page size, kept per tab and told to the shell with the pane it is drawn in: the person's pick in the tab's menu and an
 // agent's hl browser viewport (a webtab_size notice) are one value.
-import type { WebSize } from '@handline/app-core';
+import type { WebSize } from '@handline/app-core/shared';
 import { useSyncExternalStore } from 'react';
 import { read, write } from '#src/persist/kv.ts';
 import { listeners } from '#src/persist/store.ts';

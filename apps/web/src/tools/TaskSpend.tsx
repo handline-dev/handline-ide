@@ -1,6 +1,6 @@
 // Under a task's clock: what its model calls cost at list price (task.get's spend, the task and its sub-tasks). A click shows who and
 // which model. A task change notice carries no cost, so the figure is the one the page last read.
-import { spendShares, taskCostText, usdText } from '@handline/app-core';
+import { spendShares, taskCostText, usdText } from '@handline/app-core/tasks';
 import { useNameOf } from '@handline/app-data';
 import type { TaskDetail } from '@handline/client';
 import { timeLength } from '#src/tools/TaskClock.tsx';

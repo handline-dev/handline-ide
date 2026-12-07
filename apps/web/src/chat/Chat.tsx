@@ -1,8 +1,11 @@
 import { LinesLoading, Spinner } from '#src/ui/Loading.tsx';
 import { useScreens } from '#src/tools/ScreenTab.tsx';
-import { agentTerminal, knownUpTo, screenToOpen, turnMinutes } from '@handline/app-core';
+import { agentTerminal } from '@handline/app-core/agents';
+import { knownUpTo, screenToOpen } from '@handline/app-core/chat';
+import { turnMinutes } from '@handline/app-core/shared';
 import { useAgents, useChat, useChatActions, useChatReadMarks, useChatServed, useChatSuspense, useVerbRun } from '@handline/app-data';
-import { restartingLine, VERBS } from '@handline/app-core';
+import { VERBS } from '@handline/app-core/chat';
+import { restartingLine } from '@handline/app-core/shared';
 import { useNearEnd } from '@handline/app-react';
 import { LAST_CHAT } from '#src/chat/toChat.ts';
 import { write } from '#src/persist/kv.ts';

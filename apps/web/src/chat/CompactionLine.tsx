@@ -1,4 +1,4 @@
-import { APP_LOCALE } from '@handline/app-core';
+import { APP_LOCALE } from '@handline/app-core/shared';
 import { Unfold } from '#src/ui/Grow.tsx';
 import { DiffCount } from '#src/ui/DiffCount.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';

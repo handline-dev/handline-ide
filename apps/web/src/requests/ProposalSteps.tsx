@@ -1,6 +1,7 @@
 // A proposal's steps as one-line rows between hairlines, in the chat's card and in Requests alike. Waiting, a step that needs the
 // founder's word carries its choice; decided, each row says how it ended.
-import { changeRows, plainRefs, refusedStep, stepRows, textDiff, type StepIn, type StepRow } from '@handline/app-core';
+import { changeRows, refusedStep, stepRows, type StepIn, type StepRow } from '@handline/app-core/requests';
+import { plainRefs, textDiff } from '@handline/app-core/shared';
 import { useDirectory, useNameOf } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check, ChevronDown, ChevronRight, Minus, TriangleAlert, X } from 'lucide-react';

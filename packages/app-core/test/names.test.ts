@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byWorkspace, nameOf, plainRefs, renderRefs, toRefs, type Directory } from '#src/index.ts';
+import { byWorkspace, nameOf, plainRefs, renderRefs, toRefs, type Directory } from '#src/names.ts';
 
 const dir: Directory = {
   agents: [

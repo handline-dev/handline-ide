@@ -2,9 +2,10 @@ import { AgentNotes, SummaryLines, type Summary } from '#src/tools/ReadySummary.
 import { Ago } from '#src/ui/Ago.tsx';
 import { Face, Name } from '#src/ui/Face.tsx';
 // An Activity line's parts: its round mark, its hover row, a comment (the founder's open turn among them), and a change in words.
-import type { ActivityItem } from '@handline/app-core';
+import type { ActivityItem } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
-import { addressText, isPerson, ownerOf, toldOf } from '@handline/app-core';
+import { isPerson, ownerOf } from '@handline/app-core/shared';
+import { addressText, toldOf } from '@handline/app-core/tasks';
 import { useMe } from '@handline/app-react';
 import { useDirectory, useNameOf, useWrite } from '@handline/app-data';
 import { Button } from '#src/ui/Button.tsx';

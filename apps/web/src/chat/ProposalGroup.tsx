@@ -1,6 +1,6 @@
 // One settings change asked of several agents (groupSameChange): a row per agent with its old and new value, a box to leave it out,
 // and one Deny all and one Allow for the boxes still ticked.
-import { changeRows } from '@handline/app-core';
+import { changeRows } from '@handline/app-core/requests';
 import { sentence, classify, useNameOf, useWrite } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { ArrowRight, Check } from 'lucide-react';

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { moveIfMisplaced } from '#src/app-place.ts';
-import type { UpdateLooked } from '@handline/app-core';
+import type { UpdateLooked } from '@handline/app-core/shared';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

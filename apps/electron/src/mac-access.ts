@@ -1,7 +1,7 @@
 // This Mac's privacy grants the app needs (Screen Recording, Accessibility), read from macOS itself, and Fix for a missing one: it asks
 // macOS again and opens the System Settings pane. The app is signed ad hoc, so an update drops the Screen Recording grant while its switch
 // may still look on: Fix forgets the old entry (tccutil), lists the app anew (a capture request) and opens the pane.
-import type { Fail } from '@handline/app-core';
+import type { Fail } from '@handline/app-core/shared';
 import { fromWindow, type Sender } from '#src/bridge.ts';
 
 export type Access = 'screen' | 'accessibility';

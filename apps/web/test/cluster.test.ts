@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DaemonClient, memoryPair, PROTOCOL, type MasterSays, type Node, type Transport } from '@handline/client';
-import type { KV } from '@handline/app-core';
+import type { KV } from '@handline/app-core/shared';
 import { doorUrl, higher, keep, keptFor, masterConnect, withNodes, type Kept } from '#src/connection/cluster.ts';
 
 // Machines by url, each answering hello as the master it names (null: a daemon that names none); a url left out does not answer.

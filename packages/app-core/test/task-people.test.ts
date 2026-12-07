@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assignGroups, involved } from '#src/index.ts';
+import { assignGroups, involved } from '#src/task-people.ts';
 
 const team = [
   { key: 'boss', workspace: 'w1' },

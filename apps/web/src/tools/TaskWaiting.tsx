@@ -1,5 +1,5 @@
 // What a task asks of the founder: their open asks on it.
-import { isPerson } from '@handline/app-core';
+import { isPerson } from '@handline/app-core/shared';
 import type { TaskDetail } from '@handline/client';
 
 /** The founder's requests on this task still open. */

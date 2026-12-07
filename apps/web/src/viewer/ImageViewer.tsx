@@ -9,7 +9,7 @@ import {
   type Mark,
   type MarksAction,
   type MarksState,
-} from '@handline/app-core';
+} from '@handline/app-core/shared';
 import { useAttachmentUrl } from '@handline/app-data';
 import { ChevronLeft, ChevronRight, Copy, Download, PenLine, SendHorizontal, Undo2, X } from 'lucide-react';
 import { Button } from '#src/ui/Button.tsx';

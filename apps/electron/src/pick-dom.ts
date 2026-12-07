@@ -1,7 +1,8 @@
 // What the shell reads of a picked element from the page's own description of itself (the DevTools protocol's DOM nodes, outer HTML,
 // box model, layout metrics and computed style): where the element is, a CSS path to it, its text, its box in the picture. Of the
 // page's tree it holds the way down to the element and no more. No Electron in it.
-import { PICK_STYLES, type MarkRect } from '@handline/app-core';
+import { type MarkRect } from '@handline/app-core/shared';
+import { PICK_STYLES } from '@handline/app-core/tasks';
 
 /** A node as the DevTools protocol's DOM domain describes it: the fields read here. */
 export interface DomNode {

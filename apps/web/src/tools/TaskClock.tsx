@@ -1,7 +1,8 @@
 // The time box's clock, drawn in the Time box row: how much is left before the length (which stays the editable value), and under it a bar
 // of the length used and, when the clock stood still (waiting for the founder, blocked, at a limit), that time, which the box does not
 // count. A click shows the box in parts.
-import { span, timeView, type TimeLabel } from '@handline/app-core';
+import { span } from '@handline/app-core/shared';
+import { timeView, type TimeLabel } from '@handline/app-core/tasks';
 import type { TaskDetail, TimeSegment } from '@handline/client';
 import { useNameOf, useTaskTime } from '@handline/app-data';
 import { useNow } from '#src/format/time.ts';

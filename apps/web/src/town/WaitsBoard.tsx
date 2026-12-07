@@ -1,7 +1,7 @@
 // The HQ's screen: what waits for the founder (waits.ts), the largest thing in the city. The count in a red disc, how many of each kind,
 // the first few by title and how many more; a click opens Requests. Close up it fills the screen street.ts builds; zoomed out it is a
 // plate over it of the count and the kinds alone, as large on screen at any zoom and over the people.
-import { proposalTitle } from '@handline/app-core';
+import { proposalTitle } from '@handline/app-core/requests';
 import { useNameOf } from '@handline/app-data';
 import type { ReactNode } from 'react';
 import { useAllRequests, useTurnByNeed, useTurnCount } from '#src/requests/shared.tsx';

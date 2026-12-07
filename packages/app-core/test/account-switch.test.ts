@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountLabel, labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine } from '#src/index.ts';
+import { accountLabel, labelSwitch, moveSteps, roomRows, stepWaited, switchWords, waitLine } from '#src/account-switch.ts';
 
 const w = (used_pct: number, resets_at: string | null = '2026-11-10T21:30:00Z') => ({ used_pct, resets_at, source: 'measured' });
 

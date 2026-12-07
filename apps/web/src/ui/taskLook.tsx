@@ -1,5 +1,6 @@
 import { Check, CircleDot, Hand, Hourglass, Layers, LoaderCircle, X, type LucideProps } from 'lucide-react';
-import { isPersonKey, taskOutcome } from '@handline/app-core';
+import { isPersonKey } from '@handline/app-core/shared';
+import { taskOutcome } from '@handline/app-core/tasks';
 import type { ReactNode } from 'react';
 
 /** Doing: a circle turning slowly, the sidebar's working agent; still when motion is reduced. */

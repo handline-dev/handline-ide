@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import type { UpdateLooked } from '@handline/app-core';
+import type { UpdateLooked } from '@handline/app-core/shared';
 import { Follow, masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 import { SelfUpdater, type PkgPorts } from '#src/pkg-update.ts';
 import { clusterPress } from '#src/cluster-press.ts';

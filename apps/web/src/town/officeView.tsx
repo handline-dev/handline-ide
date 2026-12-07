@@ -1,4 +1,4 @@
-import { chorded } from '@handline/app-core';
+import { chorded } from '@handline/app-core/shared';
 // How near the office is shown and where a click on its floor would walk to: a smooth zoom kept in this browser, the wheel or a pinch over
 // the office and the + and − buttons at its bottom right; the square under the pointer that a click walks to.
 import { Minus, Plus } from 'lucide-react';

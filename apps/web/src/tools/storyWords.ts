@@ -1,6 +1,6 @@
 import { count } from '#src/format/count.ts';
 // The words a story's sub-task is shown with: one word per state, on its node, its header and the Plan line.
-import { foundersTurn } from '@handline/app-core';
+import { foundersTurn } from '@handline/app-core/tasks';
 import type { Task, TaskDetail } from '@handline/client';
 import { look } from '#src/ui/taskLook.tsx';
 

@@ -5,7 +5,8 @@ import { MachinesOf } from '#src/connection/PlaceWord.tsx';
 import { pct } from '#src/format/count.ts';
 // Under the Usage graph, one of four views at a time: the accounts, who used it (by agent), which models used it (each agent's use under
 // the model it runs on now), and the cost per day stacked by agent. The figures are the daemon's (stats.get, stats.outlook).
-import { costByAgent, nameOf, ownerOf, planUsd, spentText, weekBudgets, type Directory } from '@handline/app-core';
+import { nameOf, ownerOf, type Directory } from '@handline/app-core/shared';
+import { costByAgent, planUsd, spentText, weekBudgets } from '@handline/app-core/usage';
 import type { Stats } from '@handline/client';
 import { useDirectory, useOutlook, useRead, useStats } from '@handline/app-data';
 import { AccountName } from '#src/usage/AccountName.tsx';

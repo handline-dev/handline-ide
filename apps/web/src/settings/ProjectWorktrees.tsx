@@ -1,7 +1,7 @@
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { count } from '#src/format/count.ts';
 // A project's worktree folders: each folder, its agent, its size and its pin; and the switch that deletes an agent's folder when it sleeps.
-import { bytesText } from '@handline/app-core';
+import { bytesText } from '@handline/app-core/devices';
 import { useDesks, useNameOf, useSettings, useWrite, why } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import type { Methods, Repo } from '@handline/client';

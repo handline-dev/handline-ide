@@ -1,5 +1,5 @@
 import { UnreadDot } from '#src/ui/Dot.tsx';
-import { tabHasDot, tabTarget, type TabTarget } from '@handline/app-core';
+import { tabHasDot, tabTarget, type TabTarget } from '@handline/app-core/shared';
 import { useAgents, useTask, useUnread } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 

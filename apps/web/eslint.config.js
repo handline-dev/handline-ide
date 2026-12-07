@@ -1,4 +1,4 @@
-import { copyRule, react, READABILITY, RELATIVE_CALL, test, unit } from '@handline/config/eslint';
+import { areas, copyRule, react, READABILITY, RELATIVE_CALL, test, unit } from '@handline/config/eslint';
 
 // Colors come only from the theme roles in src/styles.css. Tailwind no longer has a palette, so a
 // palette class silently draws nothing; these rules turn that and every other way in into an error.
@@ -101,4 +101,37 @@ const rules = (part) => ({
 // Screen text is a label, never a sentence (docs/copy.md); the strings that already are one are listed in the config package's copy-baseline.json.
 const copy = { files: ['src/**/*.tsx'], plugins: { handline: { rules: { copy: copyRule } } }, rules: { 'handline/copy': 'error' } };
 
-export default [...react(import.meta.dirname), ...town.imports, rules('rest'), rules('town'), rules('layout'), copy, ...test];
+// app-core's entry per area (packages/app-core/package.json): the folders of each area, and the screens that truly span two.
+const area = areas(import.meta.dirname, {
+  folders: {
+    chat: 'chat',
+    'chat/agent': 'agents',
+    sidebar: 'agents',
+    tools: 'tasks',
+    changes: 'tasks',
+    editor: 'tasks',
+    requests: 'requests',
+    viewer: 'requests',
+    usage: 'usage',
+    settings: 'devices',
+    connection: 'devices',
+  },
+  spans: {
+    'AgentOpenIn.tsx': ['agents'],
+    'ui/taskLook.tsx': ['tasks'],
+    'ui/refusal.tsx': ['requests'],
+    'palette/sections.tsx': ['chat'],
+    'chat/Chat.tsx': ['agents'],
+    'chat/ProposalCard.tsx': ['requests'],
+    'chat/ProposalGroup.tsx': ['requests'],
+    'chat/agent/AccountItem.tsx': ['usage'],
+    'chat/agent/AccountSwitch.tsx': ['chat', 'usage'],
+    'chat/agent/ModelChip.tsx': ['chat'],
+    'chat/agent/SetGoing.tsx': ['usage'],
+    'sidebar/LoadButton.tsx': ['devices'],
+    'sidebar/StatusRow.tsx': ['usage'],
+    'town/WaitsBoard.tsx': ['requests'],
+  },
+});
+
+export default [...react(import.meta.dirname), ...town.imports, area, rules('rest'), rules('town'), rules('layout'), copy, ...test];

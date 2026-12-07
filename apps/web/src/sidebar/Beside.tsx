@@ -1,5 +1,5 @@
 // An agent's row with its seats: its own mark (a seat's when that seat waits on the person), and the tasks they run beside its own.
-import { withSeats } from '@handline/app-core';
+import { withSeats } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import type { AgentView } from '@handline/client';
 import { Globe, Layers, Monitor } from 'lucide-react';

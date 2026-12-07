@@ -1,6 +1,6 @@
 // A call that fails because the app and its daemon are different builds and one of them lacks it: one place tells it apart, so no
 // screen shows the daemon's own words for it, and the app says which side is older.
-import { sameBuild } from '@handline/app-core';
+import { sameBuild } from '@handline/app-core/shared';
 import { RpcError, type DaemonClient, type HelloResult } from '@handline/client';
 
 /** The build the app itself is: its git sha and its release version, each null when it has none. */

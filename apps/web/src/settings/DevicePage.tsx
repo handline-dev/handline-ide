@@ -1,7 +1,7 @@
 import { pct } from '#src/format/count.ts';
 // One device's page: its state and Run · Pause · Off, then This Mac's sections for the master, or a lent machine's agents and load.
 import { useNameOf, useServes } from '@handline/app-data';
-import { bytesText } from '@handline/app-core';
+import { bytesText } from '@handline/app-core/devices';
 import { BatteryMedium, Bot, Cpu, Ellipsis, MemoryStick, Plug, TriangleAlert } from 'lucide-react';
 import { SettingsBar } from '#src/settings/SettingsBar.tsx';
 import { MachineSections } from '#src/settings/MachineSections.tsx';

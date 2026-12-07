@@ -1,5 +1,5 @@
 // Daemon text names agents as <@key> tokens; Markdown renders them, and plain-text spots go through these.
-import { previewText, renderRefs } from '@handline/app-core';
+import { previewText, renderRefs } from '@handline/app-core/shared';
 import { useDirectory } from '@handline/app-data';
 import { useCallback } from 'react';
 

@@ -12,7 +12,7 @@ import { useFocused } from '#src/layout/focus.ts';
 import type { Commenting } from '#src/changes/DiffRows.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { Menu, MenuItem } from '#src/ui/Menu.tsx';
-import { diffFiles, fileEstimate, noted } from '@handline/app-core';
+import { diffFiles, fileEstimate, noted } from '@handline/app-core/tasks';
 import { TaskCommentBar } from '#src/changes/CommentBar.tsx';
 import { Elsewhere, File } from '#src/changes/DiffFile.tsx';
 import { taskPlace, useLineDrafts, useMovedMarked } from '#src/changes/lineDrafts.ts';

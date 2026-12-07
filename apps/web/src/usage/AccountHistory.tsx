@@ -1,6 +1,6 @@
 // An opened account's history: its 5-hour usage over the last day and its week usage over 7 days, two graphs side by side, the 100% limit dashed and each
 // reset of the window marked, drawn from the daemon's traces (stats.outlook by_account). An account with no 5-hour window says so instead of a graph.
-import { resetMarks, usedPath } from '@handline/app-core';
+import { resetMarks, usedPath } from '@handline/app-core/usage';
 import { useOutlook } from '@handline/app-data';
 
 const W = 280;

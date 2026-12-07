@@ -1,6 +1,6 @@
 // The desktop shell's update, its own place in the status bar: a click opens a popover with the version, Skip this version and Update, its
 // progress, Try again after a failure.
-import type { ShellUpdate } from '@handline/app-core';
+import type { ShellUpdate } from '@handline/app-core/shared';
 import { ExternalLink, ChevronDown, CircleCheck, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '#src/ui/Button.tsx';

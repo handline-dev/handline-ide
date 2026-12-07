@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { previewText, type Directory } from '#src/index.ts';
+import { type Directory } from '#src/names.ts';
+import { previewText } from '#src/preview.ts';
 
 const dir: Directory = {
   agents: [{ key: 'a10', name: 'ui', workspace: 'w1' }],

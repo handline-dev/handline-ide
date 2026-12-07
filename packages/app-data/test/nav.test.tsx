@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { second, setup } from '@handline/fake-daemon/helpers';
-import { Store } from '@handline/app-core';
+import { Store } from '@handline/app-core/shared';
 import { useNav } from '#src/index.ts';
 import { mount, probe, unmount, until } from '#test/harness.tsx';
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { taskOutcome } from '#src/index.ts';
+import { taskOutcome } from '#src/task-outcome.ts';
 
 test('an audit says PASS first and the head after, or PR and head first and PASS after', () => {
   assert.deepEqual(taskOutcome('PASS @8488680c0 matches PC', 'Re-check PR 893 This computer'), {

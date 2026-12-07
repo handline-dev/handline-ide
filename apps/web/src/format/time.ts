@@ -1,4 +1,4 @@
-import { APP_LOCALE } from '@handline/app-core';
+import { APP_LOCALE } from '@handline/app-core/shared';
 import { useEffect, useState } from 'react';
 
 /** A short time since `iso`, for tight spots like a sidebar row: now, 5m, 3h, 2d, then the date (11/2,

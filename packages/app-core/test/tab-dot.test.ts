@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Task } from '@handline/client';
-import { tabHasDot, tabTarget, type Turns } from '#src/index.ts';
+import { tabHasDot, tabTarget } from '#src/tab-dot.ts';
+import { type Turns } from '#src/turns.ts';
 
 const base = { me: 'ron', inboxUnread: 0 };
 const task = (over: Partial<Turns & Pick<Task, 'unread'>> = {}): Turns & Pick<Task, 'unread'> => ({

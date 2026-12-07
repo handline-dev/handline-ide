@@ -1,6 +1,6 @@
 // The status bar's load: an icon that opens what each agent uses now, CPU and memory, heaviest first, under this machine's totals.
 // CPU is a share of the whole machine, as its total is, not of one core. A row opens the agent's chat by the app's one scheme. It reads load.get only while open.
-import { byLoad, bytesText } from '@handline/app-core';
+import { byLoad, bytesText } from '@handline/app-core/devices';
 import { useNameOf, useRead } from '@handline/app-data';
 import { Activity } from 'lucide-react';
 import { useState, type RefObject } from 'react';

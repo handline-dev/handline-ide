@@ -1,7 +1,7 @@
 // One file of a diff: its path and line counts on a header that folds it, its lines under it (DiffRows), and the comments written on it.
 // The header carries the + for a comment on the whole file, which is the only kind a file takes where its line numbers do not hold.
 import { DiffCount } from '#src/ui/DiffCount.tsx';
-import { anchorOf, commentCount, lineNumbersHold, type DiffFile } from '@handline/app-core';
+import { anchorOf, commentCount, lineNumbersHold, type DiffFile } from '@handline/app-core/tasks';
 import { ChevronDown, ChevronRight, MessageSquarePlus } from 'lucide-react';
 import { Box, boxHint, Draft, Rows, rowUnder, type Commenting, type Picked } from '#src/changes/DiffRows.tsx';
 import { useTabState } from '#src/persist/tabState.ts';

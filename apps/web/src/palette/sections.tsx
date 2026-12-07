@@ -1,6 +1,7 @@
 // What the palette lists for the text typed: with none, what was on screen lately; a task number, that task first; then the places
 // that answer it, then what search finds, grouped by kind with the words found.
-import { goMatches, hitGroups, SCHEDULE_SENDER, scheduledText, snippetParts, taskNumberOf } from '@handline/app-core';
+import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core/chat';
+import { goMatches, hitGroups, snippetParts, taskNumberOf } from '@handline/app-core/shared';
 import { useNameOf, useRead, useServes, useTask } from '@handline/app-data';
 import type { SearchHit } from '@handline/client';
 import { MessageSquareText } from 'lucide-react';

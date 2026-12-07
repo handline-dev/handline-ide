@@ -1,7 +1,8 @@
 import { act } from 'react';
 import { afterEach, describe, it } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
-import { Store, VERBS } from '@handline/app-core';
+import { VERBS } from '@handline/app-core/chat';
+import { Store } from '@handline/app-core/shared';
 import { useVerbRun } from '#src/index.ts';
 import { mount, probe, unmount, until } from '#test/harness.tsx';
 

@@ -1,7 +1,8 @@
 // What a Web tab hands the agent's chat, in the desktop shell only: its page as it is on screen, to mark up; or one element of
 // it, picked with a click in the page, which comes as the same picture with a box drawn on the element and the element's details
 // (app-core element-pick) as the picture's note. An iframe in a browser can give neither.
-import { elementBlock, elementMark, type Mark } from '@handline/app-core';
+import { type Mark } from '@handline/app-core/shared';
+import { elementBlock, elementMark } from '@handline/app-core/tasks';
 import { useEffect, useState } from 'react';
 import { shell } from '#src/shell.ts';
 import { toast } from '#src/ui/toast.tsx';

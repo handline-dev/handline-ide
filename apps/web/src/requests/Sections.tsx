@@ -1,7 +1,7 @@
 // Requests' list sections: a heading with a box that picks every row of it, over rows that open and close their height.
 import { AnimatePresence, motion } from 'framer-motion';
 import { Children, isValidElement, type ReactNode } from 'react';
-import { pickAllState, pickGroup, type Picked } from '@handline/app-core';
+import { pickAllState, pickGroup, type Picked } from '@handline/app-core/requests';
 import { spring } from '#src/motion.ts';
 import { usePick } from '#src/requests/RowMenu.tsx';
 

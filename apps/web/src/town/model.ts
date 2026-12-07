@@ -3,7 +3,7 @@
 import type { AgentView, PendingRequest, Workspace } from '@handline/client';
 import { activityOf, holdLine, type Activity } from '#src/layout/agentList.ts';
 import { motionOf, type Motion } from '#src/town/motion.ts';
-import { withSeats } from '@handline/app-core';
+import { withSeats } from '@handline/app-core/shared';
 
 /** What a person is doing, in a word. */
 export const WORDS: Record<Activity, string> = {

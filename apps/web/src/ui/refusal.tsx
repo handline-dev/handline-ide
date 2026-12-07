@@ -1,4 +1,4 @@
-import { refusalLine } from '@handline/app-core';
+import { refusalLine } from '@handline/app-core/requests';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 import { toast } from '#src/ui/toast.tsx';

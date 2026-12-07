@@ -1,0 +1,30 @@
+export { fileEstimate, fileGroups, fileMostShown } from '#src/diff-index.ts';
+export { type DiffFile, type DiffRow, countedFiles, diffFiles, lineNumbersHold, noted } from '#src/diff-lines.ts';
+export { PICK_LIMITS, PICK_STYLES, type PickedElement, boundElement, elementBlock, elementMark } from '#src/element-pick.ts';
+export {
+  type LineComment,
+  anchorOf,
+  commentCount,
+  draftsKey,
+  lineCommentsSummary,
+  lineCommentsText,
+  lineLabel,
+  movedDrafts,
+  placedRow,
+  redoLabel,
+  rowRef,
+  taskCommentRoute,
+} from '#src/line-comments.ts';
+export { matchSeq } from '#src/line-match.ts';
+export { type ActivityItem, activityOf, addressText, askRowOf, toldOf } from '#src/task-activity.ts';
+export { type GraphNode, taskGraph } from '#src/task-graph.ts';
+export { taskOutcome } from '#src/task-outcome.ts';
+export { assignGroups } from '#src/task-people.ts';
+export { spendShares, taskCostText, usdText } from '#src/task-spend.ts';
+export { type TimeLabel, timeView } from '#src/task-time.ts';
+export { type RowVerb } from '#src/task-verbs.ts';
+export { type TaskEdit, type TaskVerb, taskAfter } from '#src/tasks.ts';
+export { RESIZE_MS } from '#src/terminal.ts';
+export { foundersTurn, turnChain } from '#src/turns.ts';
+export { verdictOf } from '#src/verdict.ts';
+export { escapeHtml, markHtml, wordSpans } from '#src/word-marks.ts';

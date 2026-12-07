@@ -1,6 +1,6 @@
 // Someone in a task: their face (an agent's Town figure, else the initial in a circle) and name, the one look for a writer or an owner wherever a task shows one.
 // An agent's face carries its state as a dot at the bottom right; a person's has none.
-import { nameOf } from '@handline/app-core';
+import { nameOf } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useOwnerOf } from '@handline/app-data';
 import { activityOf, type Activity } from '#src/layout/agentList.ts';
 import { chatOf } from '#src/layout/kinds.tsx';

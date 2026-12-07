@@ -1,6 +1,7 @@
 // Under an account's 5-hour gauge: when its agents stop, if the window runs out before it resets. The time is the daemon's guess
 // (stats.outlook by_account, the read the account's 5-hour history draws from); nothing is shown when it gives none.
-import { APP_LOCALE, stopTime, windowRead } from '@handline/app-core';
+import { APP_LOCALE } from '@handline/app-core/shared';
+import { stopTime, windowRead } from '@handline/app-core/usage';
 import { useOutlook } from '@handline/app-data';
 import type { Account } from '@handline/client';
 import { useNow } from '#src/format/time.ts';

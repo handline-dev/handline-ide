@@ -1,6 +1,6 @@
 // Pairing this browser: the code from `hl device pair`, or a link from Settings › Devices › Connect a device (`#pair=<code>`), whose page
 // first offers the Handline app, which opens the same link as handline://, or this browser, which pairs by itself.
-import type { KV } from '@handline/app-core';
+import type { KV } from '@handline/app-core/shared';
 import { webSocketTransport } from '@handline/client';
 import { useEffect, useState, type SubmitEvent } from 'react';
 import { appLink, deviceName, invite as inviteOf, pairWith, type Invite } from '#src/connection/pairing.ts';

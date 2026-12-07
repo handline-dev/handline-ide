@@ -1,6 +1,6 @@
 import { ChevronRight, Download, Play, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { ShellDaemon, ShellUpdate } from '@handline/app-core';
+import type { ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { Button } from '#src/ui/Button.tsx';

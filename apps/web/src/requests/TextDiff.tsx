@@ -1,5 +1,5 @@
 // A file's text before and after, as a proposal's step shows it: the changed lines with a little around them.
-import { textDiff, type TextLine } from '@handline/app-core';
+import { textDiff, type TextLine } from '@handline/app-core/shared';
 import { DiffLines } from '#src/tools/TaskDiff.tsx';
 
 /** Changed lines with two unchanged lines around each; a longer unchanged run reads as one line saying how many it hides. */

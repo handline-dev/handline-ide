@@ -1,4 +1,4 @@
-import { markStarts } from '@handline/app-core';
+import { markStarts } from '@handline/app-core/shared';
 import { useSuggest, type Command } from '#src/chat/Suggest.tsx';
 import { DropHint, DropOver } from '#src/ui/fileDrop.tsx';
 import { ArrowUp, CornerDownLeft, Paperclip, Square, SquareTerminal } from 'lucide-react';

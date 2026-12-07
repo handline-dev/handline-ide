@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AgentView, Prompt } from '@handline/client';
-import { promptChoices, whyOf, dotOf, offered, splitCancel, checkedKeys, queuedBehind, withSeats } from '#src/index.ts';
+import { promptChoices, whyOf, dotOf, offered, splitCancel, checkedKeys, queuedBehind, withSeats } from '#src/model.ts';
 
 const agent = (name: string, over: Partial<AgentView> = {}): AgentView =>
   ({

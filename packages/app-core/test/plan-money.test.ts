@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetLeftWords, creditsLine, creditsMonthWords, planUsd, weekBudgets } from '#src/index.ts';
+import { budgetLeftWords, creditsLine, creditsMonthWords, planUsd, weekBudgets } from '#src/plan-money.ts';
 
 test('the top line says the money left of the weekly budgets', () => {
   assert.equal(budgetLeftWords({ week_usd: 46.153, left_usd: 31.2 }), '$31.20 of $46.15 left this week');

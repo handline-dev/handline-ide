@@ -1,5 +1,6 @@
 // A task's fields that can be changed: assignee, priority and time box, each a label and its value; the value opens its choices.
-import { assignGroups, ownerOf } from '@handline/app-core';
+import { ownerOf } from '@handline/app-core/shared';
+import { assignGroups } from '@handline/app-core/tasks';
 import type { TaskDetail } from '@handline/client';
 import { useAgents, useDirectory, useNameOf, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';

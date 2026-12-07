@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Tray } from 'electron';
-import { type ShellDaemon } from '@handline/app-core';
+import { type ShellDaemon } from '@handline/app-core/shared';
 import { PROTOCOL } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { CHANNELS, fromWindow } from '#src/bridge.ts';

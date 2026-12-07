@@ -1,6 +1,6 @@
 // Proposals of one kind waiting together fold into one row of Your turn, answered at once: Deny all, Allow all (Run all for commands).
 import { Unfold } from '#src/ui/Grow.tsx';
-import { turnKey } from '@handline/app-core';
+import { turnKey } from '@handline/app-core/requests';
 import type { PendingRequest, RequestsViewRow } from '@handline/client';
 import { Check, ChevronRight, Lightbulb, Play, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';

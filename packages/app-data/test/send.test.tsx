@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setup } from '@handline/fake-daemon/helpers';
-import { Store } from '@handline/app-core';
+import { Store } from '@handline/app-core/shared';
 import { useChat, useChatActions } from '#src/index.ts';
 import { mount, probe, unmount, until } from '#test/harness.tsx';
 

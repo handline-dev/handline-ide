@@ -8,7 +8,7 @@ import { app, ipcMain } from 'electron';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { ClusterCalls, CHANNELS } from '#src/bridge.ts';
-import type { ShellCluster, UpdateLooked } from '@handline/app-core';
+import type { ShellCluster, UpdateLooked } from '@handline/app-core/shared';
 import { Clusters, engineEnv } from '#src/clusters.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { Follow } from '#src/pkg-follow.ts';

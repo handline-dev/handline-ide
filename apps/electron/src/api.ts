@@ -1,5 +1,5 @@
 // window.handline as the page sees it, made from the preload's ipcRenderer (docs/electron-bridge.md). Calls return a result and never throw.
-import type { NavigateTo, ShellApi, ShellWebTabNotice, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core';
+import type { NavigateTo, ShellApi, ShellWebTabNotice, ShellCluster, ShellDaemon, ShellUpdate } from '@handline/app-core/shared';
 import { CHANNELS } from '#src/bridge.ts';
 
 export interface Ipc {

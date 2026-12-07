@@ -1,7 +1,7 @@
 import { Ago } from '#src/ui/Ago.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Refs, usePreview } from '#src/ui/refs.tsx';
-import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core';
+import { SCHEDULE_SENDER, scheduledText } from '@handline/app-core/chat';
 import type { ChatMessage } from '@handline/client';
 import { motion } from 'framer-motion';
 import { ArrowRight, CalendarClock } from 'lucide-react';

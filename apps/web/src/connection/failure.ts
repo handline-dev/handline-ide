@@ -1,5 +1,5 @@
 // What the alert says when the desktop app's daemon did not start; the daemon's own words go under Details.
-import type { ShellUpdate } from '@handline/app-core';
+import type { ShellUpdate } from '@handline/app-core/shared';
 
 /** The store's refusal of a home a newer build has migrated (go/kit/store): only an update helps. */
 const NEWER_DATA = /is at schema version \d+, newer than the \d+ this code knows/;

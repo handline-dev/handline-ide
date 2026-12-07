@@ -5,7 +5,7 @@ import { PaneFocused } from '#src/layout/openTab.tsx';
 import { paneKey, type AgentDetail, type ByteListener, type ByteTerminalView, type ByteViewState } from '@handline/client';
 import { useStore } from '@handline/app-react';
 import { useAgentDetail, useNameOf, useWrite } from '@handline/app-data';
-import { RESIZE_MS } from '@handline/app-core';
+import { RESIZE_MS } from '@handline/app-core/tasks';
 import { keep, reclaim } from '#src/terminal/keep.ts';
 import {
   DEFAULT_FONT,

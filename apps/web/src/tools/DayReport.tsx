@@ -2,7 +2,7 @@
 // every surface shows).
 import { CircleCheck, CircleDollarSign, Hand, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { APP_LOCALE } from '@handline/app-core';
+import { APP_LOCALE } from '@handline/app-core/shared';
 import { useRead } from '@handline/app-data';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';

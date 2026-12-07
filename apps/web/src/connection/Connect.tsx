@@ -1,5 +1,6 @@
 // Opens the daemon: a listener that wants a device token gets the pairing screen until this browser holds one.
-import { Store, tokenView } from '@handline/app-core';
+import { tokenView } from '@handline/app-core/devices';
+import { Store } from '@handline/app-core/shared';
 import { shell } from '#src/shell.ts';
 import { DataProvider, forgetKept, keepData, makeQueryClient, restoreKept } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';

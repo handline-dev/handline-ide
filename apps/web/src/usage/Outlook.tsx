@@ -1,19 +1,20 @@
-import { APP_LOCALE, shownLeft } from '@handline/app-core';
+import { APP_LOCALE } from '@handline/app-core/shared';
+import { shownLeft } from '@handline/app-core/usage';
 import { Segmented } from '#src/ui/Segmented.tsx';
 // The head of Usage, as the legacy page had it: "Week 43% left" and the accounts' week left together, recorded to now and guessed after
 // it (dashed), each account's weekly reset under the axis, and the part lost at the last reset as a bar. Moving over the plot reads a point.
 // Every number is the daemon's (stats.outlook); the drawing is the legacy one in this app's tokens.
+import { dateTime } from '@handline/app-core/shared';
 import {
   axisTicks,
   budgetLeftWords,
   creditsMonthWords,
-  dateTime,
   guessLine,
   leftPath,
   lostAtLastReset,
   resetMarks,
   weekResets,
-} from '@handline/app-core';
+} from '@handline/app-core/usage';
 import type { Outlook as Data } from '@handline/client';
 import { useOutlook } from '@handline/app-data';
 import { RotateCcw } from 'lucide-react';

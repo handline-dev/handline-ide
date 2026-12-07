@@ -1,4 +1,4 @@
-import { textDiff, type TextLine } from '@handline/app-core';
+import { textDiff, type TextLine } from '@handline/app-core/shared';
 import { useNameOf } from '@handline/app-data';
 import { useState } from 'react';
 import { ModalFrame, openModal } from '#src/ui/modal.tsx';

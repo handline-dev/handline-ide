@@ -9,7 +9,7 @@ import { AccountFacts } from '#src/usage/AccountFacts.tsx';
 import { removeAccount, renameAccount } from '#src/usage/AccountParts.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import type { Account } from '@handline/client';
-import { loginRunning } from '@handline/app-core';
+import { loginRunning } from '@handline/app-core/usage';
 import { olderCall, useAccounts, useAccountUsage, useSettings, useWrite, why } from '@handline/app-data';
 import { useHello } from '@handline/app-react';
 import { toastFailed } from '#src/ui/toastFailed.ts';

@@ -1,4 +1,4 @@
-import { letterOf, onlyMods } from '@handline/app-core';
+import { letterOf, onlyMods } from '@handline/app-core/shared';
 import { MAC, primaryMod } from '#src/ui/keys.ts';
 // The keys that move between a pane's tabs, as browsers and editors have them. Pure: the key and the pane give the tab to show.
 import { useEffect } from 'react';

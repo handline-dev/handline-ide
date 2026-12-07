@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
-import { chatScroll, chatView, coverage, START, type Geometry } from '@handline/app-core';
+import { chatScroll, chatView, coverage, START, type Geometry } from '@handline/app-core/chat';
 
 const g = (o: Partial<Geometry> = {}): Geometry => ({ lines: 1000, view: 300, sent: 900, ...o });
 const msg = (id: number, at: string, from = 'a'): ChatMessage => ({

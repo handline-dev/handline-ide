@@ -2,7 +2,7 @@ import { SendHorizontal } from 'lucide-react';
 // The bar over a diff while line comments wait as drafts: their count and one button to send them. On a task they go as a comment
 // (a done one reopens); a worktree has no task, so they go to its chat. Drafts clear once the comment or message is the daemon's own,
 // so a draft that did not go is kept and sent again.
-import { commentCount, lineCommentsSummary, lineCommentsText, taskCommentRoute } from '@handline/app-core';
+import { commentCount, lineCommentsSummary, lineCommentsText, taskCommentRoute } from '@handline/app-core/tasks';
 import { useChatActions, useRead, useWrite } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
 import { useState, type ReactNode } from 'react';

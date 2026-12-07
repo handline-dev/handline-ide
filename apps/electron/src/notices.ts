@@ -1,4 +1,4 @@
-import { plainLine } from '@handline/app-core';
+import { plainLine } from '@handline/app-core/shared';
 import type { Event } from '@handline/client';
 
 export interface Notice {

@@ -1,7 +1,7 @@
 // What turned one text into another, as CodeMirror changes: line by line, each changed run its own change, so a change that arrives
 // from elsewhere can be laid over local edits and keep them (one change over the whole span would swallow what was typed inside it).
 import { ChangeSet, type ChangeSpec } from '@codemirror/state';
-import { matchSeq } from '@handline/app-core';
+import { matchSeq } from '@handline/app-core/tasks';
 
 export function diffChanges(a: string, b: string): ChangeSet {
   const x = a.split('\n');
