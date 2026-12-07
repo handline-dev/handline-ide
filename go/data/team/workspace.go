@@ -70,10 +70,11 @@ func Folders(q db.Q, ws int64) ([]string, error) {
 	if err := q.QueryRow("SELECT folder, added_folders FROM workspaces WHERE id = ?", ws).Scan(&folder, &added); err != nil {
 		return nil, err
 	}
-	return foldersOf(folder, added)
+	return FoldersOf(folder, added)
 }
 
-func foldersOf(folder, added string) ([]string, error) {
+// FoldersOf is a workspace's folders from its folder and added_folders columns: the default first.
+func FoldersOf(folder, added string) ([]string, error) {
 	var more []string
 	if err := json.Unmarshal([]byte(added), &more); err != nil {
 		return nil, fmt.Errorf("added_folders: %w", err)
@@ -235,13 +236,18 @@ func (r *Roster) workspaceID(ws string) (int64, error) {
 	return id, nil
 }
 
-// createWorkspace makes workspace name's row on folder, kept as Folder keeps it, on machine (a node id, "" for none named). A folder
-// inside another workspace's, or holding one, is refused: a folder is one workspace's. An empty folder is a workspace with none yet.
-func createWorkspace(q db.Q, name, folder, machine string) (int64, string, error) {
+// createWorkspace makes workspace name's row on folder on machine (a node id, "" for none named): kept as Folder keeps it when local, as
+// given when another machine resolved it. A folder inside another workspace's, or holding one, is refused: a folder is one workspace's.
+// An empty folder is a workspace with none yet.
+func createWorkspace(q db.Q, name, folder, machine string, local bool) (int64, string, error) {
 	if err := names.Check(q, names.Workspace, name, 0); err != nil {
 		return 0, "", err
 	}
-	if folder != "" {
+	if folder != "" && !local {
+		if err := sharing(q, folder, 0); err != nil {
+			return 0, "", err
+		}
+	} else if folder != "" {
 		kept, _, err := Folder(folder)
 		if err != nil {
 			return 0, "", err
@@ -273,7 +279,7 @@ func sharing(q db.Q, top string, id int64) error {
 		if err := rows.Scan(&name, &folder, &added); err != nil {
 			return err
 		}
-		fs, err := foldersOf(folder, added)
+		fs, err := FoldersOf(folder, added)
 		if err != nil {
 			return err
 		}
@@ -302,7 +308,10 @@ func within(path, dir string) bool {
 
 // Create makes workspace name on folder (as Folder keeps it) with its lead, the workspace's contact, and seeds its rules as
 // a launch would. Returns the workspace's key. Should the folders fail after the rows are in, Register(name/lead) makes them.
-func (r *Roster) Create(name, folder string) (string, error) {
+func (r *Roster) Create(name, folder string) (string, error) { return r.CreateOn(name, folder, "") }
+
+// CreateOn is Create on machine (a node id, "" for this one), folder there resolved by it already.
+func (r *Roster) CreateOn(name, folder, machine string) (string, error) {
 	if err := requireFounder(); err != nil {
 		return "", err
 	}
@@ -320,7 +329,7 @@ func (r *Roster) Create(name, folder string) (string, error) {
 			return refuse("workspace %s exists already", name)
 		}
 		var err error
-		ws, err = r.register(q, name+"/"+names.Lead, RegisterOpts{Repo: folder}, "")
+		ws, err = r.register(q, name+"/"+names.Lead, RegisterOpts{Repo: folder, Machine: machine}, "")
 		return err
 	})
 	if err != nil {
