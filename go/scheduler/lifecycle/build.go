@@ -52,60 +52,100 @@ func (s *Site) warn(format string, a ...any) {
 // Build is the argv and environment ready to hand to execve for agent. extra are the caller's own arguments, force overrides the usage
 // wall, account is a destination someone already chose. A launch that must not go ahead is a *Refusal.
 func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, account string) (argv []string, env map[string]string, err error) {
-	p := l.Ports
+	drv, err := l.checkAgent(agent)
+	if err != nil {
+		return nil, nil, err
+	}
+	resuming := drv.IsResume(extra)
+	m, acct, err := l.chooseAccount(site.Node, agent, resuming, account)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { // a refusal past the hold lets the slot go now, not when the look-back ends
+		if err != nil {
+			if derr := l.dropHold(agent, err); derr != nil {
+				err = errors.Join(err, derr)
+			}
+		}
+	}()
+	if err := l.checkAccount(drv, agent, acct); err != nil {
+		return nil, nil, err
+	}
+	l.prepareSite(site, drv, acct, extra, resuming)
+	if err := l.mayRun(site, m, acct, force); err != nil {
+		return nil, nil, err
+	}
+	argv, confined, err := l.launchArgs(site, drv, agent, extra, resuming)
+	if err != nil {
+		return nil, nil, err
+	}
+	env, err = l.launchEnv(site, m, drv, agent, acct, confined)
+	if err != nil {
+		return nil, nil, err
+	}
+	return argv, env, nil
+}
+
+// checkAgent is the driver of a registered agent, once the session token store is there.
+func (l *Launcher) checkAgent(agent string) (cli.Agent, error) {
 	if l.Tokens == nil {
 		// Without the key store nothing would be hidden from the session and no proof or key recorded for it: a wiring that forgot it must not fail open.
-		return nil, nil, errors.New("launch has no session token store")
+		return nil, errors.New("launch has no session token store")
 	}
 	l.Tokens.EnsureKeyFolders()
 	// Its folder is by key: one not looked up would read memory from a folder sessions may write.
 	if key, err := paths.AgentKeyIn(l.Q, agent); err != nil {
-		return nil, nil, err
+		return nil, err
 	} else if key == "" {
-		return nil, nil, refuse("agent '%s' is not registered: no agent row has it", agent)
+		return nil, refuse("agent '%s' is not registered: no agent row has it", agent)
 	}
-	drv, err := p.Vendors.ForAgent(agent)
+	drv, err := l.Ports.Vendors.ForAgent(agent)
 	if err != nil {
-		return nil, nil, refuse("agent '%s': %v", agent, err)
+		return nil, refuse("agent '%s': %v", agent, err)
 	}
-	resuming := drv.IsResume(extra)
+	return drv, nil
+}
+
+// chooseAccount is the machine the launch runs on and the account it runs on there, held for it; a launch with no account is refused.
+func (l *Launcher) chooseAccount(node, agent string, resuming bool, account string) (machine, string, error) {
 	if why := l.leftOut(agent, account); why != "" {
-		return nil, nil, refuse("agent '%s': account '%s' %s", agent, account, why)
+		return machine{}, "", refuse("agent '%s': account '%s' %s", agent, account, why)
 	}
-	m := l.machineAt(site.Node)
+	m := l.machineAt(node)
 	acct, err := l.place(m, agent, resuming, account)
 	if err != nil {
-		return nil, nil, err
-	}
-	if acct != "" {
-		defer func() { // a refusal past the hold lets the slot go now, not when the look-back ends
-			if err != nil {
-				if derr := l.dropHold(agent, err); derr != nil {
-					err = errors.Join(err, derr)
-				}
-			}
-		}()
+		return machine{}, "", err
 	}
 	if acct == "" {
 		if resuming && l.Ports.CurrentAccount(l.Q, agent) == "" {
-			return nil, nil, refuse("agent '%s' has no recorded session to resume", agent)
+			return machine{}, "", refuse("agent '%s' has no recorded session to resume", agent)
 		}
-		return nil, nil, refuse("agent '%s': %s", agent, l.noRoom(m, agent))
+		return machine{}, "", refuse("agent '%s': %s", agent, l.noRoom(m, agent))
 	}
+	return m, acct, nil
+}
+
+// checkAccount refuses an account that is not registered, has no config dir or belongs to another vendor than the agent's.
+func (l *Launcher) checkAccount(drv cli.Agent, agent, acct string) error {
 	// Its config dir is by its row: one with no row would point the session at an empty folder that is no account.
 	if key, err := paths.AccountKeyIn(l.Q, acct); err != nil {
-		return nil, nil, fmt.Errorf("account %s: %w", acct, err)
+		return fmt.Errorf("account %s: %w", acct, err)
 	} else if key == "" {
-		return nil, nil, refuse("account '%s' is not registered: no account row has it", acct)
+		return refuse("account '%s' is not registered: no account row has it", acct)
 	}
 	// Without its config dir the session would run on whatever account the environment names, the user's own at worst.
 	if _, err := team.AccountConfigDir(l.Home, acct); err != nil {
-		return nil, nil, refuse("account '%s': %v", acct, err)
+		return refuse("account '%s': %v", acct, err)
 	}
 	// The last line before an exec: whatever chose this account, a session is this vendor's binary pointed at that account's credentials.
-	if theirs := p.Vendors.AccountVendor(acct); theirs != drv.Name() {
-		return nil, nil, refuse("agent '%s' is a %s agent and account '%s' is a %s account - refusing to start it there.", agent, drv.Name(), acct, theirs)
+	if theirs := l.Ports.Vendors.AccountVendor(acct); theirs != drv.Name() {
+		return refuse("agent '%s' is a %s agent and account '%s' is a %s account - refusing to start it there.", agent, drv.Name(), acct, theirs)
 	}
+	return nil
+}
+
+// prepareSite readies this machine for the session: the resumed session copied under its account, and Handline's hooks installed.
+func (l *Launcher) prepareSite(site *Site, drv cli.Agent, acct string, extra []string, resuming bool) {
 	if resuming && drv.Name() == "claude" && site.Node == "" {
 		if err := carrySession(l.Home, acct, extra); err != nil {
 			site.warn("warning: the session %s resumes is under another account and could not be copied to %s: %v", resumeID(extra), acct, err)
@@ -129,12 +169,17 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 			}
 		}
 	}
+}
+
+// mayRun refuses an account that is not logged in where the launch runs, or is at its usage wall without force.
+func (l *Launcher) mayRun(site *Site, m machine, acct string, force bool) error {
+	p := l.Ports
 	switch {
 	case site.Node != "" && m.dirs[acct] == "":
-		return nil, nil, refuse("account '%s' is not logged in on node %s.\nA human logs in there once (Handline never touches credentials).", acct, site.Node)
+		return refuse("account '%s' is not logged in on node %s.\nA human logs in there once (Handline never touches credentials).", acct, site.Node)
 	case site.Node == "" && !p.Accounts.MayStart(acct):
 		login, _ := p.Accounts.LoginCommand(acct)
-		return nil, nil, refuse("account '%s' is not logged in.\nA human has to do this once (Handline never touches credentials):\n\n  %s\n", acct, login)
+		return refuse("account '%s' is not logged in.\nA human has to do this once (Handline never touches credentials):\n\n  %s\n", acct, login)
 	}
 
 	// Only a current reading may block a launch. Neither a missing nor a stale snapshot can: the session about to start is the only thing
@@ -151,91 +196,112 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 		if st.ShortReset != 0 {
 			reset = fmt.Sprint(st.ShortReset)
 		}
-		return nil, nil, refuse("account '%s' is at %d%% of the %s limit (>= %d%%) - refusing to start.\nresets at %s; use --force to override",
+		return refuse("account '%s' is at %d%% of the %s limit (>= %d%%) - refusing to start.\nresets at %s; use --force to override",
 			acct, *st.ShortTrusted, st.ShortLabel, p.Usage.ShortBlock(), reset)
 	}
+	return nil
+}
 
-	exe := site.Binary
-	if exe == "" {
-		exe = drv.Binary()
+// launchBase is what a launch reads of the agent before its access is worked out.
+type launchBase struct {
+	exe, effort, preamble, memoryDir, chosen string
+	cfg                                      team.Config
+	mcpArg, mode                             []string
+}
+
+// readBase reads the vendor binary, the agent's settings, its context and memory folder, and its permission mode.
+func (l *Launcher) readBase(site *Site, drv cli.Agent, agent string) (launchBase, error) {
+	var b launchBase
+	b.exe = site.Binary
+	if b.exe == "" {
+		b.exe = drv.Binary()
 	}
-	if exe == "" {
-		return nil, nil, refuse("cannot find %s on PATH", drv.Name())
+	if b.exe == "" {
+		return b, refuse("cannot find %s on PATH", drv.Name())
 	}
 
 	cfg, err := l.Roster.Read(agent)
 	if err != nil {
-		return nil, nil, err
+		return b, err
 	}
+	b.cfg = cfg
 	// Always pass effort explicitly: left unset it comes from whatever the environment carries.
-	effort := l.effortOf(cfg)
-	if !slices.Contains(team.ValidEffort, effort) {
-		return nil, nil, refuse("agent '%s' has effort=%s; must be one of %s", agent, quote(effort), strings.Join(team.ValidEffort, ", "))
+	b.effort = l.effortOf(cfg)
+	if !slices.Contains(team.ValidEffort, b.effort) {
+		return b, refuse("agent '%s' has effort=%s; must be one of %s", agent, quote(b.effort), strings.Join(team.ValidEffort, ", "))
 	}
 
 	mcpArg, mcpErr := l.mcpConfigArg()
 	if mcpErr != "" {
 		site.warn("warning: shared mcp config %s, skipping --mcp-config", mcpErr)
 	}
+	b.mcpArg = mcpArg
 
-	preamble, err := l.ContextFor(agent)
-	if err != nil {
-		return nil, nil, err
+	if b.preamble, err = l.ContextFor(agent); err != nil {
+		return b, err
 	}
-	memoryDir, err := l.MemoryDir(agent)
-	if err != nil {
-		return nil, nil, err
+	if b.memoryDir, err = l.MemoryDir(agent); err != nil {
+		return b, err
 	}
-	if err := os.MkdirAll(memoryDir, 0o755); err != nil {
-		return nil, nil, err
+	if err := os.MkdirAll(b.memoryDir, 0o755); err != nil {
+		return b, err
 	}
 	// A vendor with no auto mode never reads `trusted`.
-	chosen := l.modeOf(agent, cfg)
-	var mode []string
-	if chosen == team.DefaultMode {
-		mode = drv.AutoModeArgv()
+	b.chosen = l.modeOf(agent, cfg)
+	if b.chosen == team.DefaultMode {
+		b.mode = drv.AutoModeArgv()
 	} else {
-		mode = drv.PermissionModeArgv(chosen)
+		b.mode = drv.PermissionModeArgv(b.chosen)
 	}
-	if chosen != team.DefaultMode && len(mode) == 0 {
-		site.warn("warning: agent '%s' has mode %s, but %s has no such mode - starting it as usual", agent, chosen, drv.Name())
+	if b.chosen != team.DefaultMode && len(b.mode) == 0 {
+		site.warn("warning: agent '%s' has mode %s, but %s has no such mode - starting it as usual", agent, b.chosen, drv.Name())
+	}
+	return b, nil
+}
+
+// launchArgs is the session's argv: the vendor's launch line for the agent's settings and access, then its mode and the caller's own
+// arguments; confined is what the session is kept from.
+func (l *Launcher) launchArgs(site *Site, drv cli.Agent, agent string, extra []string, resuming bool) (argv []string, confined Confined, err error) {
+	b, err := l.readBase(site, drv, agent)
+	if err != nil {
+		return nil, confined, err
 	}
 	cwd := site.Cwd
 	granted, err := access.ForLaunch(l.Q, agent, resuming)
 	if err != nil {
-		return nil, nil, err
+		return nil, confined, err
 	}
 	rules, err := access.RulesForLaunch(l.Q, l.Home, agent)
 	if err != nil {
-		return nil, nil, err
+		return nil, confined, err
 	}
-	confined, err := l.Confinement(agent, cwd, drv, granted)
+	confined, err = l.Confinement(agent, cwd, drv, granted)
 	if err != nil {
-		return nil, nil, err
+		return nil, confined, err
 	}
-	sandboxed := l.Roster.SandboxOn(agent, cfg)
+	sandboxed := l.Roster.SandboxOn(agent, b.cfg)
 	var allowWrite, allowDomains []string
 	var cacheDir string
 	var allowed team.SandboxAllowances
 	if sandboxed {
-		allowed = team.SandboxAllowancesOf(cfg)
+		allowed = team.SandboxAllowancesOf(b.cfg)
 		allowWrite = append(l.SandboxAllowWrite(agent), allowed.Writes...)
-		allowDomains, cacheDir = team.SandboxDomains(cfg), l.SandboxCacheDir(agent)
+		allowDomains, cacheDir = team.SandboxDomains(b.cfg), l.SandboxCacheDir(agent)
 	}
 	var trusted []string
-	if len(mode) > 0 && chosen == team.DefaultMode {
+	if len(b.mode) > 0 && b.chosen == team.DefaultMode {
 		trusted = l.TrustedEnvironment(cwd, confined.Lifted)
 	}
 	landPush := ""
 	if l.held(agent).LandBy == agent {
 		landPush = gitrun.DefaultBranch(cwd) // a runner's folder is asked there
 	}
-	argv = drv.LaunchArgv(exe, cli.LaunchArgs{
-		Cwd: cwd, Model: modelOf(cfg), Effort: effort, Disallowed: l.disallowed(agent),
-		MCPArgs:  append(append([]string{}, mcpArg...), team.MCPConfigArgs(cfg)...),
-		Preamble: preamble, Hide: confined.Hide, AskRead: confined.AskRead,
+	argv = drv.LaunchArgv(b.exe, cli.LaunchArgs{
+		Cwd: cwd, Model: modelOf(b.cfg), Effort: b.effort, Disallowed: l.disallowed(agent),
+		MCPArgs:  append(append([]string{}, b.mcpArg...), team.MCPConfigArgs(b.cfg)...),
+		Preamble: b.preamble, Hide: confined.Hide, AskRead: confined.AskRead,
 		NoWrite:   confined.NoWrite,
-		MemoryDir: memoryDir, Trusted: trusted, Chrome: team.Chrome(cfg),
+		MemoryDir: b.memoryDir, Trusted: trusted, Chrome: team.Chrome(b.cfg),
 		SandboxOff:  !sandboxed,
 		ReadAllow:   append([]string{filepath.Join(l.Home, "attachments")}, granted...),
 		AlwaysAllow: rules,
@@ -244,6 +310,11 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 		WeakerNetwork: allowed.Cert, Excluded: allowed.Commands,
 		LeanPrompt: (&settings.Settings{Home: l.Home, Roster: l.Roster}).AgentFlag(agent, settings.LeanPromptKey, false),
 	})
+	return withMode(argv, b.mode, extra), confined, nil
+}
+
+// withMode adds the permission mode, unless the caller passed its own, then the caller's own arguments.
+func withMode(argv, mode, extra []string) []string {
 	// The pair goes whole or not at all: a caller's own mode wins, and a lone value left behind would be read as the opening prompt.
 	if len(mode) > 0 {
 		own := false
@@ -256,13 +327,16 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 			argv = append(argv, mode...)
 		}
 	}
-	argv = append(argv, extra...)
+	return append(argv, extra...)
+}
 
+// launchEnv is the session's environment: the person's, set for the account and the vendor, with what this machine's session needs.
+func (l *Launcher) launchEnv(site *Site, m machine, drv cli.Agent, agent, acct string, confined Confined) (map[string]string, error) {
 	from, err := l.personEnv(agent, site.Env)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	env = p.Accounts.EnvFrom(from, acct, agent)
+	env := l.Ports.Accounts.EnvFrom(from, acct, agent)
 	if env == nil {
 		env = map[string]string{}
 	}
@@ -279,7 +353,7 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	if site.Node == "" && len(confined.NoWrite) > 0 {
 		leaveOriginHead(env) // only where origin/HEAD is among the files the session may not write (MainRefFiles)
 	}
-	return argv, env, nil
+	return env, nil
 }
 
 // leaveOriginHead tells the session's git, through its environment and never the repository's config, not to touch origin/HEAD when
