@@ -98,6 +98,8 @@ export function readFounderKey(home: string): string | null {
 export interface Own {
   /** The token to hand the open page if it read a stale one, '' when there is none to give, else null; marks it given. */
   freshToken(): string | null;
+  /** The device token this app paired for itself with its daemon, null while it has none. */
+  token(): string | null;
   /** Why this app could not pair itself with its daemon, null when it did. */
   pairFailure(): string | null;
   /** Pairs this app again (a kept token the listener refused): the new token, or why not. */
@@ -387,6 +389,7 @@ export function ownDaemon(o: OwnOptions): Own {
     stopDaemon: () => stopOwn(owner, mine),
     running: () => mine && owner.state === 'running',
     onLatePair: (f) => late.on(f),
+    token: () => token,
     async ready() {
       try {
         return await bringUp();

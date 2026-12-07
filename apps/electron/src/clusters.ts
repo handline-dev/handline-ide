@@ -114,6 +114,12 @@ export class Clusters {
     }));
   }
 
+  /** What cluster `id`'s engine home joined, now, and this Mac's node id there; null for a cluster not joined. */
+  engine(id: string): { joined: Joined; node: string } | null {
+    const l = this.live.get(id);
+    return l ? { joined: l.joined, node: nodeIdOf(l.home) } : null;
+  }
+
   /** Each joined cluster's link to its master. */
   masters(): MasterLink[] {
     return [...this.live.values()].map((l) => l.link);

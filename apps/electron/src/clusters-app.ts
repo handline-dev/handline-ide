@@ -17,6 +17,7 @@ import { engineDaemon, readFounderKey, type LoginPath } from '#src/own.ts';
 import { freePort } from '#src/free-port.ts';
 import { protectedDir } from '#src/pair.ts';
 import { joinedOf, ledOf, masterTransport } from '#src/joined.ts';
+import { keepMachines } from '#src/preview.ts';
 
 /** `hl device join <link>` on an engine's home, the one way a machine joins a master; rejects with what hl said. */
 const hlJoin = (hl: string, link: string, home: string): Promise<void> =>
@@ -87,7 +88,10 @@ export function serveClusters(o: {
     link: (current) => new DaemonClient({ client: 'electron', connect: () => masterTransport(current())(), token: current().master.token }),
     port: freePort,
     promote: promoteEngine,
-    changed: () => o.send(clusters.list()),
+    changed: () => {
+      o.send(clusters.list());
+      keepMachines(new Set(clusters.list().map((c) => c.id)));
+    },
   });
   // tools/app.mjs --fake: the clusters its second fake daemon stands for, listed as joined; Leave drops one, a join adds one.
   const fake = o.env('FAKE_CLUSTERS');

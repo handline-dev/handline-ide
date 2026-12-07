@@ -406,7 +406,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     ipcMain.handle(CHANNELS.minSize, (e, arg) =>
       setMinSize({ e, origin, arg, apply: (w, h) => BrowserWindow.fromWebContents(e.sender)?.setMinimumSize(w, h) }),
     );
-    const webAct = handlePreview(origin, client);
+    const webAct = handlePreview(origin, client, { home, listen, token: () => own.token(), engine: (id) => clusters.engine(id) });
     handleDevices(origin);
     handleFounderCalls(origin, client, app.getPath('temp'));
     const composer = new Composer(origin, { env: editorEnv, tmp: app.getPath('temp') });

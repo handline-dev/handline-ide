@@ -27,31 +27,45 @@ import { WebTabs } from '#src/web-tabs.ts';
 import { onlyDownloading, saveInto } from '#src/web-download.ts';
 import { ChromeFollower, windowAct, type Item, type WebAct } from '#src/web-chrome.ts';
 import { sizeOf, TabSizes } from '#src/web-size.ts';
+import { listenSocks } from '#src/port-socks.ts';
+import { PARTITION, WebMachines } from '#src/web-machines.ts';
+import { machineDeps, type DoorDeps } from '#src/web-doors.ts';
 
-const PARTITION = 'persist:preview';
+/** The machines' sessions, once handlePreview made them: until then a page attaches in this Mac's own only. */
+let machines: WebMachines | null = null;
 const bad = (message: string): Fail<'bad_request'> => ({ ok: false, code: 'bad_request', message });
 
-/** The preferences a web tab's page runs with, whatever the app window asked for. */
-export function lockDown(prefs: WebPreferences): void {
+/** The preferences a web tab's page runs with, whatever the app window asked for; `partition` is one attachable() let through. */
+export function lockDown(prefs: WebPreferences, partition = PARTITION): void {
   delete prefs.preload;
   prefs.nodeIntegration = false;
   prefs.nodeIntegrationInSubFrames = false;
   prefs.contextIsolation = true;
   prefs.sandbox = true;
   prefs.webSecurity = true;
-  prefs.partition = PARTITION;
+  prefs.partition = partition;
+}
+
+/** The partition a webview asked for, when it may attach in it. */
+const attachIn = (asked: string | undefined) => {
+  const p = asked || PARTITION;
+  return (machines?.attachable(p) ?? p === PARTITION) ? p : null;
+};
+
+/** A page's session grants no permission (camera, microphone, location...): Electron grants every one by default. */
+function noPermissions(s: Electron.Session): void {
+  s.setPermissionRequestHandler((_wc, _permission, grant) => grant(false));
+  s.setPermissionCheckHandler(() => false);
 }
 
 /** Sets the window's <webview> pages to the rules above. */
 export function guardWebviews(w: BrowserWindow): void {
-  // Its own session grants the page no permission (camera, microphone, location...): Electron grants every one by default.
-  const own = session.fromPartition(PARTITION);
-  own.setPermissionRequestHandler((_wc, _permission, grant) => grant(false));
-  own.setPermissionCheckHandler(() => false);
+  noPermissions(session.fromPartition(PARTITION));
   w.webContents.on('will-attach-webview', (e, prefs, params) => {
-    if (!attachable(params.src)) return e.preventDefault();
-    lockDown(prefs);
-    params.partition = PARTITION;
+    const partition = attachIn(params.partition);
+    if (!attachable(params.src) || !partition) return e.preventDefault();
+    lockDown(prefs, partition);
+    params.partition = partition;
   });
   w.webContents.on('did-attach-webview', (_e, guest) => guard(guest));
 }
@@ -132,7 +146,7 @@ export async function capturePage(
 
 /** The app window's calls on a web tab's page: its picture, an element the person picks in it (pick.ts), and which page shows each
  * tab, which the daemon is told with the page's endpoint (web-tabs.ts). Answers what the app menu's browser keys do. */
-export function handlePreview(origin: string, client: DaemonClient): (act: WebAct, how: { byKey: boolean }) => void {
+export function handlePreview(origin: string, client: DaemonClient, doors: DoorDeps): (act: WebAct, how: { byKey: boolean }) => void {
   const picker = new ElementPicker(origin, { page: (id) => webContents.fromId(id) });
   ipcMain.handle(CHANNELS.capturePreview, (e, id) => capturePage(e, origin, id));
   ipcMain.handle(CHANNELS.pickElement, (e, id) => picker.pick(e, id));
@@ -183,10 +197,28 @@ export function handlePreview(origin: string, client: DaemonClient): (act: WebAc
     () => app.getPath('downloads'),
     (name, ok) => forward({ kind: 'webtab_download', name, ok }),
   );
-  session.fromPartition(PARTITION).on('will-download', (e, item, page) => {
-    save(e, item);
-    if (page && onlyDownloading(page, item)) BrowserWindow.fromWebContents(page)?.close();
+  const downloads = (s: Electron.Session) =>
+    s.on('will-download', (e, item, page) => {
+      save(e, item);
+      if (page && onlyDownloading(page, item)) BrowserWindow.fromWebContents(page)?.close();
+    });
+  downloads(session.fromPartition(PARTITION));
+  const guarded = new Set<string>();
+  machines = new WebMachines({
+    ...machineDeps(doors),
+    listen: listenSocks,
+    session: (partition) => {
+      const s = session.fromPartition(partition);
+      if (!guarded.has(partition)) {
+        guarded.add(partition);
+        noPermissions(s);
+        downloads(s);
+      }
+      return s;
+    },
   });
+  const all = machines;
+  ipcMain.handle(CHANNELS.webRoute, (e, arg) => (fromWindow(e, origin) ? route(all, arg) : bad('not from the app window')));
   ipcMain.handle(CHANNELS.webTab, (e, arg) => tabs.show(e, arg));
   ipcMain.handle(CHANNELS.webTabsReady, (e) => {
     const said = tabs.ready(e);
@@ -211,4 +243,18 @@ export function handlePreview(origin: string, client: DaemonClient): (act: WebAc
     if (win.id === window?.id && chrome.act(act, how)) return;
     windowAct(win, act);
   };
+}
+
+/** The clusters this Mac is in now: a left one's machine sessions go (web-machines.ts keep). */
+export const keepMachines = (clusters: ReadonlySet<string>) => machines?.keep(clusters);
+
+/** The partition a page on a cluster's machine loads in. */
+async function route(all: WebMachines, arg: unknown): Promise<{ ok: true; partition: string } | Fail<'bad_request' | 'unavailable'>> {
+  const { cluster, node } = (arg ?? {}) as { cluster?: unknown; node?: unknown };
+  if (typeof cluster !== 'string' || typeof node !== 'string') return bad('a cluster and a node');
+  try {
+    return { ok: true, partition: await all.route(cluster, node) };
+  } catch (err) {
+    return { ok: false, code: 'unavailable', message: err instanceof Error ? err.message : String(err) };
+  }
 }

@@ -1,0 +1,74 @@
+// One TCP connection to a server on a cluster's machine, through its master's door: /port carries it over a WebSocket of binary frames.
+import crypto from 'node:crypto';
+import net from 'node:net';
+import tls from 'node:tls';
+import type { Duplex } from 'node:stream';
+import { createWebSocketStream, WebSocket } from 'ws';
+
+/** A master's door: host:port, the certificate's fingerprint ('' for a plain loopback door), and the device token it takes. */
+export interface PortDoor {
+  host: string;
+  fp: string;
+  token: string;
+}
+
+const OPEN_MS = 10_000;
+const loopback = (host: string) => ['127.0.0.1', '[::1]', 'localhost'].includes(new URL(`http://${host}`).hostname);
+const normalize = (fp: string) => fp.replace(/[^0-9a-f]/gi, '').toLowerCase();
+
+/** A TLS socket whose certificate is the pinned one, before a byte of the request (the token) is sent. */
+function pinned(host: string, fp: string): Promise<tls.TLSSocket> {
+  const u = new URL(`https://${host}`);
+  return new Promise((resolve, reject) => {
+    const sock = tls.connect({
+      host: u.hostname,
+      port: Number(u.port || 443),
+      servername: net.isIP(u.hostname) ? undefined : u.hostname,
+      rejectUnauthorized: false,
+      minVersion: 'TLSv1.3',
+      timeout: OPEN_MS,
+    });
+    sock.once('timeout', () => sock.destroy(new Error(`${host} did not answer`)));
+    sock.once('error', reject);
+    sock.once('secureConnect', () => {
+      const raw = sock.getPeerCertificate()?.raw;
+      const got = raw ? crypto.createHash('sha256').update(raw).digest('hex') : '';
+      if (got === normalize(fp)) {
+        sock.setTimeout(0);
+        return resolve(sock);
+      }
+      sock.destroy();
+      reject(new Error(`the certificate of ${host} is not the one that was paired`));
+    });
+  });
+}
+
+/** Opens `port` on machine `node` through `door`; rejects with the door's one-line reason when it refuses. */
+export async function openPort(door: PortDoor, node: string, port: number): Promise<Duplex> {
+  if (!door.fp && !loopback(door.host)) throw new Error(`${door.host} has no pinned certificate`);
+  const q = new URLSearchParams({ node, port: String(port) });
+  const url = `${door.fp ? 'wss' : 'ws'}://${door.host}/port?${q}`;
+  const sock = door.fp ? await pinned(door.host, door.fp) : null;
+  const ws = new WebSocket(url, {
+    headers: { Authorization: `Bearer ${door.token}` },
+    perMessageDeflate: false,
+    handshakeTimeout: OPEN_MS,
+    ...(sock ? { createConnection: () => sock } : {}),
+  });
+  await new Promise<void>((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+    ws.once('unexpected-response', (_req, res) => {
+      let body = '';
+      res.on('data', (c: Buffer) => (body += c.toString()));
+      res.on('end', () => reject(new Error(`${res.statusCode}: ${body.trim()}`)));
+      res.on('error', reject);
+    });
+  }).catch((e: unknown) => {
+    ws.terminate();
+    sock?.destroy();
+    throw e;
+  });
+  ws.binaryType = 'nodebuffer';
+  return createWebSocketStream(ws);
+}

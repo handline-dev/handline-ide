@@ -1,16 +1,18 @@
-import { ArrowLeft, ArrowRight, Camera, ExternalLink, RotateCw, SquareDashedMousePointer, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, ExternalLink, Laptop, RotateCw, SquareDashedMousePointer, X } from 'lucide-react';
 import { LAST_CHAT, toChat } from '#src/chat/toChat.ts';
 import { chatOf, webOf } from '#src/layout/kinds.tsx';
 import { useOpenTab } from '#src/layout/openTab.tsx';
 import { ImageViewer, type MarkedPicture } from '#src/viewer/ImageViewer.tsx';
-import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type SubmitEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type KeyboardEvent, type SubmitEvent } from 'react';
 import { read, usePersisted } from '#src/persist/kv.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { useNameOf } from '@handline/app-data';
 import { shell } from '#src/shell.ts';
 import { usePageShot } from '#src/tools/pageShot.ts';
 import { ServerPicker } from '#src/tools/ServerPicker.tsx';
-import { WebSlot, webPage } from '#src/tools/webPages.tsx';
+import { WebSlot, webPage, useWebRemote } from '#src/tools/webPages.tsx';
+import { useMachine } from '#src/tools/webMachine.ts';
+import { webAgents } from '#src/tools/webAgents.ts';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Input } from '#src/ui/Field.tsx';
 import { WebMore } from '#src/tools/WebMore.tsx';
@@ -39,6 +41,15 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
   const to = agent ? nameOf(agent) : 'an agent';
   const needAgent = (go: () => void) => () => (agent ? go() : toast('Open an agent first', { tone: 'warning' }));
   const [url, setUrl] = usePersisted(`tab/${tab}/url`, start);
+  // The agent the tab was opened from (a link in its chat, its server picked here, its own open): its localhost is on its machine.
+  const [from, setFrom] = usePersisted<string | null>(`tab/${tab}/from`, null);
+  const owner = useSyncExternalStore(webAgents.subscribe, () => webAgents.get().owners[tab] ?? null);
+  const opener = from ?? owner ?? (start && shown ? shown : null);
+  useEffect(() => {
+    if (opener !== from) setFrom(opener);
+  }, [opener, from, setFrom]);
+  const machine = useMachine(opener);
+  const remote = useWebRemote(tab);
   // The address bar follows the page where it moves (a click in it, an agent's open), as a browser's does.
   const live = useWebTitles()[tab];
   const at = live?.url;
@@ -77,6 +88,10 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
     else if (a === url && !page.load(a)) page.reload();
     setUrl(a);
     setTyped(a);
+  };
+  const pickServer = (u: string) => {
+    setFrom(agent);
+    open(u);
   };
   const nav = (go: 'back' | 'forward' | 'reload') => (go === 'reload' ? page.reload() : page.go(go));
   // Open Link in New Tab, picked in the page's menu, which the shell hands on.
@@ -129,7 +144,7 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
             <RotateCw size={14} />
           </IconButton>
         )}
-        {agent && <ServerPicker agent={agent} current={url} onPick={open} />}
+        {agent && <ServerPicker agent={agent} current={url} onPick={pickServer} />}
         <Input
           ref={addressRef}
           autoFocus={!url}
@@ -139,6 +154,12 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
           onChange={(e) => setTyped(e.target.value)}
           onFocus={(e) => e.target.select()}
         />
+        {remote && machine && (
+          <span className="flex shrink-0 items-center gap-1 text-xs text-muted" title={`Served from ${machine.name}`}>
+            <Laptop size={12} aria-hidden />
+            {machine.clusterName ? `${machine.name} · ${machine.clusterName}` : machine.name}
+          </span>
+        )}
         {url && canShoot && (
           <IconButton label={`Screenshot to send to ${to}`} onClick={needAgent(() => void capture())}>
             <Camera size={14} />
@@ -155,7 +176,12 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
           </IconButton>
         )}
         {url && shell()?.webTabSize && <WebMore size={size} onSize={(s) => webSizes.set(tab, s)} onDevTools={openDevTools} />}
-        {url && (
+        {url && remote && (
+          <IconButton label={`Served from ${machine?.name ?? 'another machine'}: opens only here`} disabled>
+            <ExternalLink size={14} />
+          </IconButton>
+        )}
+        {url && !remote && (
           <a
             href={url}
             target="_blank"
@@ -175,8 +201,8 @@ export function WebTab({ tab, agent: shown, start = '' }: { tab: string; agent: 
       </form>
       {finding > 0 && url && <WebFind tab={tab} asked={finding} onClose={() => setFinding(0)} />}
       {url ? (
-        <WebSlot tab={tab} url={url}>
-          {failed && <WebFailed failed={failed} loading={!!live?.loading} onLoad={(u) => page.load(u)} />}
+        <WebSlot tab={tab} url={url} on={machine && { cluster: machine.cluster, node: machine.node }}>
+          {failed && <WebFailed failed={failed} machine={remote ? machine : null} loading={!!live?.loading} onLoad={(u) => page.load(u)} />}
         </WebSlot>
       ) : (
         <p className="m-auto text-sm text-muted">Type an address to open a page.</p>

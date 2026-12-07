@@ -3,9 +3,21 @@ import { RotateCw } from 'lucide-react';
 import { Button } from '#src/ui/Button.tsx';
 import { failWords, overHttp } from '#src/tools/webAddress.ts';
 import type { Failed } from '#src/tools/webTitles.ts';
+import type { Machine } from '#src/tools/webMachine.ts';
 
-export function WebFailed({ failed, loading, onLoad }: { failed: Failed; loading: boolean; onLoad: (url: string) => void }) {
-  const { title, why } = failWords(failed);
+export function WebFailed({
+  failed,
+  machine,
+  loading,
+  onLoad,
+}: {
+  failed: Failed;
+  /** The machine the page came from, when it is not this Mac. */
+  machine: Machine | null;
+  loading: boolean;
+  onLoad: (url: string) => void;
+}) {
+  const { title, why } = failWords(failed, machine);
   const http = overHttp(failed.url);
   return (
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
