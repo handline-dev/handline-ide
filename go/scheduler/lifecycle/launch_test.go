@@ -677,7 +677,7 @@ func TestAnAgentIsToldItsTeamFromTheRoster(t *testing.T) {
 		if strings.Contains(got, "or for the contact when you do not know who") != (k == devK) {
 			t.Errorf("%s: only an agent that is not the contact is pointed at the contact when blocked:\n%s", k, got)
 		}
-		for _, p := range []string{"founder", "land", "progress", "terminal"} {
+		for _, p := range []string{"founder", "land", "progress", "terminal", "scope", "claims"} {
 			if !strings.Contains(got, team.Protocol(p)) {
 				t.Errorf("%s: the %s line is missing:\n%s", k, p, got)
 			}
