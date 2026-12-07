@@ -131,7 +131,10 @@ func TestIngestSkipsOldUnknownFilesLinksAndOtherVendors(t *testing.T) {
 func TestPruneTokensDropsWhatIsOlderThanSixtyDays(t *testing.T) {
 	e, q, dir := tokenEnv(t)
 	os.WriteFile(filepath.Join(dir, "s.jsonl"), []byte(callLine+"\n"), 0o644)
-	e.IngestTokens(q, "a", BytesPerTick) // ts 2026-10-08, the clock is 2027-01-15
+	if _, err := e.IngestTokens(q, "a", BytesPerTick); err != nil {
+		t.Fatal(err)
+	}
+	e.Now = func() float64 { return float64(1791460800 + (TokenRetentionDays-1)*86400) } // just inside the window
 	if n, err := e.PruneTokens(q); err != nil || n != 0 {
 		t.Fatalf("%d %v", n, err)
 	}
