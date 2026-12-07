@@ -1,6 +1,7 @@
 package sessionrpc
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -63,6 +64,7 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			return nil, err
 		}
 	}
+	retake := "" // the key of a workspace a failed first start left behind, which this call starts again
 	if name == "" {
 		from := "workspace"
 		if w := names.From(filepath.Base(top)); top != "" && w != "" {
@@ -74,7 +76,14 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	} else if ws, err := paths.WorkspaceKeyIn(e.DB, name); err != nil {
 		return nil, err
 	} else if ws != "" {
-		return nil, rpc.Refused("workspace "+name+" exists already", "state", "")
+		kept, err := e.unstarted(ws, name, top)
+		if err != nil {
+			return nil, err
+		}
+		if kept == "" {
+			return nil, rpc.Refused("workspace "+name+" exists already", "state", "")
+		}
+		top, git, retake = kept, true, ws
 	} else if err := names.Check(e.DB, names.Workspace, name, 0); err != nil {
 		if _, refused := errors.AsType[*names.Refusal](err); refused {
 			return nil, bad(err.Error(), "name")
@@ -98,7 +107,13 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	by := c.Caller.Actor()     // read here: the operation runs beside the connection, which a later hello changes
 	var registered atomic.Bool // set beside this call, which a timed-out wait leaves running
 	res, err := e.operate(c, workspaceCreateKind, name, top, "", func() error {
-		if _, err := e.Roster.Create(name, top); err != nil {
+		if retake != "" { // again under the operation: another retry may have started it since
+			if kept, err := e.unstarted(retake, name, top); err != nil {
+				return err
+			} else if kept == "" {
+				return errors.New("workspace " + name + " exists already")
+			}
+		} else if _, err := e.Roster.Create(name, top); err != nil {
 			return err
 		}
 		registered.Store(true)
@@ -115,6 +130,40 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 	}
 	return res, err
+}
+
+// unstarted is the folder of workspace ws (its key) when a workspace.create on folder (or none given) may start it again: nothing in
+// it but its lead, no task its lead or it holds or opened, and its last workspace.create failed, as a first start that failed after
+// registering leaves it. "" refuses.
+func (e *Env) unstarted(ws, name, folder string) (string, error) {
+	ctx := context.Background()
+	_, id, _ := actor.Parse(ws)
+	var kept string
+	var lead sql.NullInt64
+	if err := e.DB.QueryRowContext(ctx, "SELECT folder, lead FROM workspaces WHERE id = ?", id).Scan(&kept, &lead); err != nil {
+		return "", err
+	}
+	if !lead.Valid || (folder != "" && folder != kept) {
+		return "", nil
+	}
+	var others, tasks int
+	if err := e.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM agents WHERE workspace = ? AND id != ?", id, lead.Int64).Scan(&others); err != nil {
+		return "", err
+	}
+	who := []any{actor.Key(actor.Agent, lead.Int64), ws}
+	if err := e.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks WHERE owner IN (?, ?) OR opened_by IN (?, ?)", append(who, who...)...).Scan(&tasks); err != nil {
+		return "", err
+	}
+	var last string // a lead that started, or is starting, is not started twice
+	err := e.DB.QueryRowContext(ctx, "SELECT state FROM operations WHERE kind = ? AND agent = ? AND state != 'running' ORDER BY updated_at DESC, rowid DESC LIMIT 1",
+		workspaceCreateKind, name).Scan(&last)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if others > 0 || tasks > 0 || last != "failed" {
+		return "", nil
+	}
+	return kept, nil
 }
 
 // leadTexts keeps texts as the new workspace's lead's role and standing context, written and OK'd by who: the founder made the team.
