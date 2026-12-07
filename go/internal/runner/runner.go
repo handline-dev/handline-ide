@@ -562,6 +562,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return diskSetup(p)
 	case "runner.promote":
 		return r.promoteAsked()
+	case "runner.port.open":
+		return r.portOpen(p)
 	case "runner.push":
 		if err := plain(str("path"), str("branch")); err != nil {
 			return nil, err
