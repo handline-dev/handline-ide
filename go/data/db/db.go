@@ -143,6 +143,53 @@ func MetaNames(q Q, prefix string) ([]string, error) {
 	return out, rows.Err()
 }
 
+// SetMetaAt is SetMeta stamped at.
+func SetMetaAt(q Q, name, value string, at int64) error {
+	_, err := q.Exec("INSERT INTO meta(name, value, updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated=excluded.updated",
+		name, nullStr(value), at)
+	return err
+}
+
+// SetMetaIfNone writes the meta row under name only when there is none.
+func SetMetaIfNone(q Q, name, value string) error {
+	_, err := q.Exec("INSERT OR IGNORE INTO meta(name, value, updated) VALUES(?, ?, ?)", name, value, Now())
+	return err
+}
+
+// SetMetaIfBlank is SetMeta of a row that has no value, or only spaces, or none.
+func SetMetaIfBlank(q Q, name, value string) error {
+	_, err := q.Exec(`INSERT INTO meta(name, value, updated) VALUES(?, ?, ?)
+		ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated = excluded.updated WHERE trim(COALESCE(meta.value, '')) = ''`,
+		name, value, Now())
+	return err
+}
+
+// ReplaceMetaIf replaces the JSON value under name, its stamp left as it was, only while the stored JSON holds each of fields (a key
+// and its value): a compare-and-set. It answers whether it replaced it.
+func ReplaceMetaIf(q Q, name, value string, fields ...KV) (bool, error) {
+	return replaceMeta(q, "value = ?", []any{value}, name, fields)
+}
+
+// ReplaceMetaIfAt is ReplaceMetaIf stamped at.
+func ReplaceMetaIfAt(q Q, at int64, name, value string, fields ...KV) (bool, error) {
+	return replaceMeta(q, "value = ?, updated = ?", []any{value, at}, name, fields)
+}
+
+func replaceMeta(q Q, set string, args []any, name string, fields []KV) (bool, error) {
+	where := "name = ?"
+	args = append(args, name)
+	for _, f := range fields {
+		where += " AND json_extract(value, '$.' || ?) = ?"
+		args = append(args, f.K, f.V)
+	}
+	res, err := q.Exec("UPDATE meta SET "+set+" WHERE "+where, args...)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // ClearMeta deletes the meta row under name.
 func ClearMeta(q Q, name string) error {
 	_, err := q.Exec("DELETE FROM meta WHERE name = ?", name)

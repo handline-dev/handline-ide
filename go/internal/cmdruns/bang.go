@@ -77,7 +77,7 @@ func Carry(q db.Q, agent string, rid int64) error {
 		}
 		r.Carried = rid
 		enc, _ := json.Marshal(r)
-		if _, err := q.Exec("UPDATE meta SET value = ? WHERE name = ? AND json_extract(value, '$.started') = ?", string(enc), prefix+r.Block, r.Started); err != nil {
+		if _, err := db.ReplaceMetaIf(q, prefix+r.Block, string(enc), db.KV{K: "started", V: r.Started}); err != nil {
 			return err
 		}
 	}
