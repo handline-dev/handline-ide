@@ -13,6 +13,8 @@ W_, H_ = 48, 80
 K = (1, 1, 1); SHIRT = (255, 255, 255); SHIRT_D = (223, 222, 223); SKIN = (253, 208, 178); SKIN_D = (249, 175, 137)
 PANTS = (40, 59, 100); PANTS_D = (27, 38, 64)
 MUG_COLS = {(198, 137, 95), (106, 71, 46), (92, 54, 21), (146, 96, 58)}
+# the ears' inside: a step off the mug's two browns, so a skin swap recolours the ears and not the mug
+EAR, EAR_D = (198, 137, 96), (106, 71, 47)
 YY, XX = np.mgrid[0:H_, 0:W_]
 
 # A pose: which clip, how strongly its swing is shown (arms, legs), seated, and what the arms do instead of the clip.
@@ -109,27 +111,37 @@ def cut(cell, rows, cols=(0, W_)):
 class Part:
     """One thing drawn: a limb (mask + colours, outlined here) or a piece (its own pixels, outline included)."""
 
-    def __init__(self, name, depth, rgba, mask=None, seam=None, layer='body'):
+    def __init__(self, name, depth, rgba, mask=None, seam=None, layer='body', hand=None):
         self.name, self.depth, self.rgba, self.mask, self.seam, self.layer = name, depth, rgba, mask, seam, layer
+        self.hand = hand  # an arm's hand pixels: a sleeve stops there
 
 
 def composite(parts, layer):
+    """The layer's picture, and which part each pixel is ('line:<part>' for its outline, 'line' for the figure's
+    closing line, '<part>:hand' for a hand)."""
     img = np.zeros((H_, W_, 4), np.uint8)
+    who = np.full((H_, W_), '', object)
     for p in sorted([p for p in parts if p.layer == layer], key=lambda p: -p.depth):
         if p.mask is not None:  # a limb: its outline, except along its seam, then its colours
             ln = ring(p.mask)
             if p.seam is not None:
                 ln &= ~p.seam(img)
             img[ln] = (*K, 255)
+            who[ln] = 'line:' + p.name
         a = p.rgba[..., 3] > 0
         img[a] = p.rgba[a]
+        who[a] = p.name
+        if p.hand is not None:
+            who[a & p.hand] = p.name.split(':')[0] + ':hand'
     # the figure is always closed: a coloured pixel left at its edge (a piece open toward a limb that moved away) gets its line
     if layer != 'body':
-        return img
+        return img, who
     filled = img[..., 3] > 0
     colour = filled & (img[..., :3].astype(int).sum(-1) > 10)
-    img[ring(colour) & ~filled] = (*K, 255)
-    return img
+    close = ring(colour) & ~filled
+    img[close] = (*K, 255)
+    who[close] = 'line'
+    return img, who
 
 
 def visible(parts, layer):
@@ -166,6 +178,8 @@ class View:
         ang = lambda J, b: math.atan2(*self.vec(J, b)[1::-1])
         self.arm_range = {s: (min(a), max(a)) for s in 'lr' for a in [[ang(J, 'upperarm_' + s) for J in self.frames]]}
         self.head = cut(self.cell, (0, 43))
+        for c, e in (((198, 137, 95), EAR), ((106, 71, 46), EAR_D)):
+            self.head[colour_is(self.head, c, 1)] = (*e, 255)
         if self.face_on:
             # name, chain [(bone, px)], root, width, colour, side its shade is on (-1 left, 1 right)
             a, b = ('r', 'l') if view == 'front' else ('l', 'r')  # the limbs on the picture's left, then right
@@ -371,7 +385,7 @@ class View:
         depth = sum(self.vec(J, b)[2] for b, _ in chain) / 2
         if front and kind == 'leg' or self.reaching(name):
             depth = 1e6  # front legs always behind the hip block; a typing arm seen from behind, behind the back
-        parts = [Part(name, depth, rgba, m, seam)]
+        parts = [Part(name, depth, rgba, m, seam, hand=hm if kind == 'arm' and piece is None and not self.reaching(name) else None)]
         if piece is not None:
             parts.append(Part(name + ':hand', depth - 1e-6, piece))
         if kind == 'leg':
@@ -449,7 +463,17 @@ class View:
         seen = visible(parts, 'body')
         gone = {p.name for p in parts if p.mask is not None and p.layer == 'body' and seen.get(p.name, 0) < 3}
         parts = [p for p in parts if p.name.split(':')[0] not in gone]  # its hand and shoe go with it
-        return {l: composite(parts, l) for l in ('body', 'over')}, max(self.leg_ends)
+        head = next(p for p in parts if p.name == 'head')
+        layers = {l: composite(parts, l) for l in ('body', 'over')}
+        # what is drawn in front of the head (a hand, the mug) also hides what is worn on it; face on, only over the
+        # head itself: an arm swinging by a hijab's drape stays under it, or the drape would flicker with the swing
+        who = layers['body'][1].astype(str)
+        near = [p.name for p in parts if p.layer == 'body' and p.depth < head.depth]
+        hidden = np.isin(who, near + ['line:' + n for n in near]) | np.char.endswith(who, ':hand') & np.isin(
+            np.char.partition(who, ':')[..., 0], near)
+        if self.face_on:
+            hidden &= ring(head.rgba[..., 3] > 0) | (head.rgba[..., 3] > 0)
+        return Frame(layers, (self.nx, self.ny), hidden), max(self.leg_ends)
 
     def desk_hands(self, fi):
         """Seen from the front at a desk: forearms come over its back edge into flat hands on the top, drawn as
@@ -469,33 +493,50 @@ class View:
             rgba[m] = (*SKIN, 255)
             rgba[hy - up, h0:h0 + 5][m[hy - up, h0:h0 + 5]] = (*SKIN_D, 255)
             top = hy - DESK_REACH - 1
-            out.append(Part(name + ':desk', 0, rgba, m, lambda img, top=top: YY == top, layer='over'))
+            hand = np.zeros_like(m)
+            hand[hy - 1 - up:hy + 1 - up, h0:h0 + 5] = True
+            out.append(Part(name + ':desk', 0, rgba, m, lambda img, top=top: YY == top, layer='over', hand=hand))
         return out
 
     def run(self):
+        """Each frame of the pose, its lowest foot on the ground."""
         seated, self.seated = self.seated, False  # the ground is where the feet are standing
         _, rest_feet = self.frame(self.rest, 0, 0)
         self.seated = seated
-        out = {'body': [], 'over': []}
+        out = []
         for fi, J in enumerate(self.frames):
             _, feet = self.frame(J, fi, 0)
-            layers, _ = self.frame(J, fi, rest_feet - feet)  # the lowest foot stands on the ground
-            for l in out:
-                out[l].append(layers[l])
-        return {l: np.concatenate(v, 1) for l, v in out.items()}
+            out.append(self.frame(J, fi, rest_feet - feet)[0])
+        return out
+
+
+class Frame:
+    """A drawn frame: per layer its picture and who owns each pixel, where the head is, and what hides the head."""
+
+    def __init__(self, layers, at, hidden):
+        self.layers, self.at, self.hidden = layers, at, hidden
 
 
 def main():
     if len(sys.argv) < 2 or not set(sys.argv[2:]) <= set(POSES):
         sys.exit(f'usage: gen.py OUTDIR [POSE ...]   poses: {" ".join(POSES)}')
+    import looks  # the people's clothes and hair, drawn on this module's figure
     outdir = sys.argv[1]
     os.makedirs(outdir, exist_ok=True)
     for pose in sys.argv[2:] or list(POSES):
         for view in POSES[pose].get('views', VIEWS):
-            res = View(view, POSES[pose]).run()
-            Image.fromarray(res['body']).save(f'{outdir}/{pose}-{view}.png')
-            if res['over'][..., 3].any():
-                Image.fromarray(res['over']).save(f'{outdir}/{pose}-{view}-over.png')
+            frames = View(view, POSES[pose]).run()
+            sheet = lambda f: np.concatenate([f(fr) for fr in frames], 1)
+            save = lambda img, name: img[..., 3].any() and Image.fromarray(img).save(f'{outdir}/{name}.png')
+            for layer, sfx in (('body', ''), ('over', '-over')):
+                save(sheet(lambda fr: fr.layers[layer][0]), f'{pose}-{view}{sfx}')
+                for n, look in enumerate(looks.LOOKS):
+                    save(sheet(lambda fr: looks.clothes(look, view, fr, layer)), f'clothes-{n}-{pose}-{view}{sfx}')
+            for n, look in enumerate(looks.LOOKS):
+                hair = looks.hair(look, view)
+                save(sheet(lambda fr: looks.place(hair, fr)), f'hair-{n}-{pose}-{view}')
+    with open(f'{outdir}/skin.json', 'w') as f:
+        json.dump(looks.skin_tones(), f, indent=1)
 
 
 if __name__ == '__main__':
