@@ -11,6 +11,13 @@ import (
 // work that serves his comment (task.new request, task.edit request). tasks.turn_origin is the founder's message a task became a request from
 // in that turn (turnRequest).
 
+// TaskRequest is task tid's request, null when it serves none; sql.ErrNoRows when there is no such task.
+func TaskRequest(q Q, tid int64) (sql.NullInt64, error) {
+	var req sql.NullInt64
+	err := q.QueryRow("SELECT request FROM tasks WHERE id = ?", tid).Scan(&req)
+	return req, err
+}
+
 // SetTaskRequest gives the new task tid its request, by the first rule that holds: a task with no parent that answers to the founder (its
 // reporter, else its opener) is a request of its own; a task with a parent serves its parent's; a task an agent opens serves the request
 // its turn's founder message makes, the first one opened after it (turnRequest). The task the agent holds gives none: an agent's own work done while holding a

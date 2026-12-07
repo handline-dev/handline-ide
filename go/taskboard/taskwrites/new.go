@@ -3,7 +3,6 @@ package taskwrites
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,7 +12,6 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
-	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/taskboard/taskresult"
@@ -110,245 +108,17 @@ func agentNotFound(name string) error {
 // task row, its link and the record of the result are one transaction, so a refused owner leaves no task row behind.
 func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
-		if err := unserved(p, "relation", "response", "reply", "waits_on"); err != nil {
-			return nil, err
-		}
-		owner, err := text(p, "owner")
+		req, err := newParams(c, p, home, tell)
 		if err != nil {
 			return nil, err
 		}
-		title, err := text(p, "title")
+		n := &newRun{newReq: req, home: home, tell: tell, me: c.Caller.Actor()}
+		out, err := c.Effect(n.write)
+		n.after(err)
 		if err != nil {
 			return nil, err
 		}
-		body := ""
-		if p["body"] != nil {
-			b, ok := p["body"].(string)
-			if !ok {
-				return nil, badParam("body is text", "body")
-			}
-			body = strings.TrimSpace(textsafe.Text(b))
-		}
-		secs, err := timeBox(p, "time_box")
-		if err != nil {
-			return nil, err
-		}
-		if owner != actor.OwnerKey && owner != db.Gate && !contains(paths.ListAgents(home), owner) {
-			return nil, agentNotFound(owner)
-		}
-		if owner, err = paths.TakesTask(c.Server().DB, owner, 0); err != nil { // a task given to a seat goes to its agent
-			return nil, err
-		}
-		watched, err := watchParam(p, owner)
-		if err != nil {
-			return nil, err
-		}
-		if watched != nil && secs == 0 {
-			secs = gateDeadline(home, watched)
-		}
-		reporter := ""
-		if p["reporter"] != nil {
-			if reporter, err = text(p, "reporter"); err != nil {
-				return nil, err
-			}
-			if reporter != actor.OwnerKey && !contains(paths.ListAgents(home), reporter) {
-				return nil, agentNotFound(reporter)
-			}
-		}
-		prio := int64(db.DefaultPriority)
-		if p["priority"] != nil {
-			if prio, err = parsePriority(p["priority"]); err != nil {
-				return nil, err
-			}
-		}
-		points, _, err := estimateParam(p)
-		if err != nil {
-			return nil, err
-		}
-		ui, err := optionalBool(p, "ui")
-		if err != nil {
-			return nil, err
-		}
-		draft, err := optionalBool(p, "draft")
-		if err != nil {
-			return nil, err
-		}
-		if draft && (actor.IsPerson(owner) || owner == db.Gate) {
-			return nil, refusal("only an agent's task can be a draft: a draft waits for someone to queue it")
-		}
-		duplicateOK := false
-		if v := p["duplicate_ok"]; v != nil {
-			b, isBool := v.(bool)
-			if !isBool {
-				return nil, badParam("duplicate_ok is true or false", "duplicate_ok")
-			}
-			duplicateOK = b
-		}
-		parent, hasParent, err := optionalTask(p, "parent")
-		if err != nil {
-			return nil, err
-		}
-		noParent, err := optionalBool(p, "no_parent")
-		if err != nil {
-			return nil, err
-		}
-		if noParent && hasParent {
-			return nil, badParam("no_parent and parent together: choose one", "no_parent")
-		}
-		serves, hasServes, err := optionalTask(p, "request")
-		if err != nil {
-			return nil, err
-		}
-		if hasServes && hasParent {
-			return nil, badParam("request and parent together: a sub-task serves its parent's request; choose one", "request")
-		}
-		if actor.IsPerson(owner) && c.Caller.Role != "owner" {
-			return nil, refusal(newForFounder)
-		}
-		tags, err := TagList(p, "tags")
-		if err != nil {
-			return nil, err
-		}
-		if len(tags) > maxTags {
-			return nil, badParam(fmt.Sprintf("a task carries at most %d tags", maxTags), "tags")
-		}
-		blockers, err := blockersParam(p)
-		if err != nil {
-			return nil, err
-		}
-		lines, err := newLines(p)
-		if err != nil {
-			return nil, err
-		}
-		covers, _, err := coversParam(p)
-		if err != nil {
-			return nil, err
-		}
-		me := c.Caller.Actor()
-		say, err := optText(p, "say")
-		if err != nil {
-			return nil, err
-		}
-		if say = strings.TrimSpace(textsafe.Text(say)); say != "" {
-			if c.Caller.Role != "agent" || tell == nil {
-				return nil, badParam("say is an agent's word to the founder about the task it opens", "say")
-			}
-			if strings.Contains(say, "\n") {
-				return nil, badParam("say is one line: the line of the task's card", "say")
-			}
-			if say, err = c.Mentions(say); err != nil {
-				return nil, err
-			}
-		}
-		expects := "report"
-		if actor.IsPerson(owner) && me != actor.OwnerKey { // a task given to the founder is a decision
-			expects = "decision"
-		}
-		clean := strings.TrimSpace(textsafe.Oneline(title))
-		var (
-			tid   int64
-			asked *Asked
-			freed []string
-			said  func() // the say's typing, after the commit
-			took  sql.NullInt64 // the request a task with no parent took by inference, not by request
-		)
-		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
-			freed, said, took = nil, nil, sql.NullInt64{}
-			if err := claimImages(tx, home, me, body, "", "body"); err != nil {
-				return nil, err
-			}
-			var err error
-			req := sql.NullInt64{}
-			if hasServes {
-				if err := tx.QueryRow("SELECT request FROM tasks WHERE id = ?", serves).Scan(&req); errors.Is(err, sql.ErrNoRows) {
-					return nil, refusal(fmt.Sprintf("there is no T%d", serves))
-				} else if err != nil {
-					return nil, err
-				}
-				if !req.Valid {
-					return nil, refusal(fmt.Sprintf("T%d serves no founder request: open the task without --request", serves))
-				}
-			}
-			if !hasParent && !noParent && !hasServes && owner != db.Gate {
-				if parent, err = requestHeld(tx, me); err != nil {
-					return nil, err
-				}
-				hasParent = parent != 0
-			}
-			tid, asked, err = OpenTask(tx, tell, me, NewIn{Owner: owner, Title: clean, Body: body, Secs: secs, Prio: prio, Estimate: points, Expects: expects,
-				Parent: parent, HasParent: hasParent, Blockers: blockers, Reporter: reporter, UI: ui, DuplicateOK: duplicateOK, Tags: tags,
-				Watch: watched, Request: req, Serves: serves, Draft: draft, ForTemps: true, Lines: lines, Covers: covers})
-			if err != nil {
-				return nil, err
-			}
-			if !asked.OK {
-				return nil, &rpc.CommitThen{Err: refusal(asked.Msg)}
-			}
-			if !hasParent && !hasServes && !actor.IsPerson(me) {
-				if err := tx.QueryRow("SELECT request FROM tasks WHERE id = ?", tid).Scan(&took); err != nil {
-					return nil, err
-				}
-			}
-			if say != "" {
-				if why, err := db.MissingTaskRef(tx, say); err != nil || why != "" {
-					if err != nil {
-						return nil, err
-					}
-					return nil, refusal("task not opened, its say " + why)
-				}
-				ok, why, after, err := tell.SayOnTask(tx, tid, me, say)
-				if err != nil {
-					return nil, err
-				}
-				if !ok { // the task and its say are one write: neither stands
-					return nil, refusal("task not opened, its say " + why)
-				}
-				said = after
-			}
-			// The new task blocks its parent, and its own blocker may block it.
-			for _, blocked := range []int64{parent, tid} {
-				if o, err := freeHolder(tx, blocked); err != nil {
-					return nil, err
-				} else if o != "" {
-					freed = append(freed, o)
-				}
-			}
-			return accepted(fmt.Sprintf("task T%d opened for %s", tid, addr.Ref(owner)), map[string]any{"task": tid}), nil
-		})
-		if err == nil && tell != nil && len(freed) > 0 {
-			tell.Edited(Edited{Task: tid, By: me, Freed: freed})
-		}
-		if asked != nil && !asked.OK && asked.After != nil {
-			asked.After() // the refusal's writes stood: what follows them still runs
-		}
-		if err != nil {
-			return nil, err
-		}
-		limit := ""
-		if secs != 0 {
-			limit = ", timeout " + timefmt.Span(secs, false)
-		}
-		msg := asked.Msg
-		if actor.IsPerson(owner) { // the one line the telling gives a founder's task needs no session
-			msg += "\nit is on the founder's screen (`hl`)"
-		}
-		if asked.After != nil {
-			// The telling can start a closed session and wait on it: the task is open, so it runs off the call, one the daemon waits on.
-			after := asked.After
-			tell.Background("task.new", func() { after() })
-		}
-		if said != nil {
-			said()
-			msg += "\nyour say is in the founder's chat, on this task's card"
-		}
-		if took.Valid {
-			what := fmt.Sprintf("it serves the founder's request T%d", took.Int64)
-			if took.Int64 == tid {
-				what = "it is a founder's request, from the message he sent you this turn"
-			}
-			msg += fmt.Sprintf("\n%s; if not, `hl task edit T%d --request T<n>|none`", what, tid)
-		}
-		out["said"] = fmt.Sprintf("task T%d opened for %s (P%d%s): %s", tid, addr.Ref(owner), prio, limit, msg)
+		out["said"] = n.opened()
 		return out, nil
 	}
 }
