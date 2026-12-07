@@ -36,6 +36,10 @@ func writeServer(t *testing.T, db *sql.DB, ran *int, net NetGate) *Server {
 	t.Helper()
 	srv := NewServer(fakeAuth{key: "k"}, "abc1234", store.LatestVersion(), "local", func(string, ...any) {})
 	srv.DB, srv.Net = db, net
+	srv.Event = func(ts int64, agent, kind, payload string) error {
+		_, err := db.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, ?, ?)", ts, agent, kind, payload)
+		return err
+	}
 	srv.Register("test.effect", Method{Role: "member", Write: true, Handler: func(c *Conn, p map[string]any) (any, error) {
 		return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			*ran++

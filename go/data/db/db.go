@@ -50,8 +50,19 @@ func AddEventDeduped(q Q, agent, kind, dedup string, payload ...KV) (int64, erro
 	return addEvent(q, agent, "", kind, dedup, 0, payload)
 }
 
+// AddEventJSON appends an event stamped ts whose payload is already JSON ("" writes none); account "" writes none.
+func AddEventJSON(q Q, ts int64, agent, account, kind, payload string) (int64, error) {
+	return insertEvent(q, ts, agent, account, kind, "", payload)
+}
+
+// DeleteEvent drops the event of row id.
+func DeleteEvent(q Q, id int64) error {
+	_, err := q.Exec("DELETE FROM events WHERE id = ?", id)
+	return err
+}
+
 func addEvent(q Q, agent, account, kind, dedup string, ts int64, payload []KV) (int64, error) {
-	var p, d, acct any
+	p := ""
 	if len(payload) > 0 {
 		parts := make([]string, len(payload))
 		for i, e := range payload {
@@ -59,17 +70,15 @@ func addEvent(q Q, agent, account, kind, dedup string, ts int64, payload []KV) (
 		}
 		p = "{" + strings.Join(parts, ", ") + "}"
 	}
-	if dedup != "" {
-		d = dedup
-	}
-	if account != "" {
-		acct = account
-	}
 	if ts == 0 {
 		ts = Now()
 	}
+	return insertEvent(q, ts, agent, account, kind, dedup, p)
+}
+
+func insertEvent(q Q, ts int64, agent, account, kind, dedup, payload string) (int64, error) {
 	res, err := q.Exec("INSERT INTO events(ts, agent, account, kind, payload, dedup_key) VALUES(?,?,?,?,?,?) ON CONFLICT(dedup_key) DO NOTHING",
-		ts, agent, acct, kind, p, d)
+		ts, agent, nullStr(account), kind, nullStr(payload), nullStr(dedup))
 	if err != nil {
 		return 0, err
 	}

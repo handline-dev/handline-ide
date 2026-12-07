@@ -74,6 +74,9 @@ type Server struct {
 	Log       func(format string, args ...any)
 	DB        *sql.DB // the database the write methods keep their replies in
 	Net       NetGate // the paired devices of a network server; nil on the local one
+	// Event, when set, keeps an event (its payload JSON) where the data layer keeps them: a write's generic one and each use of the
+	// founder key. With none, no event is kept.
+	Event func(ts int64, agent, kind, payload string) error
 	// Note, when set on the local server, records what a hello's note says: a command's verb and the programs above it.
 	Note func(agent, kind string, argv []string, chain string)
 	// Names, when set, is the database who words resolve in (addr.Resolve): the home's. With none, they reach the handler as sent.
