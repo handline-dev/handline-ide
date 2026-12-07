@@ -32,20 +32,21 @@ export function JobList({ jobs }: { jobs: Job[] }) {
   );
 }
 
-/** The chip's panel: each job with what it last wrote and, for a shell, its Stop; Stop all at the foot. Read when it opens. */
+/** The chip's panel: each job with what it last wrote and, for a shell, its Stop; Stop all at the foot while it can act. Read when it opens. */
 function JobPanel({ agent, fallback }: { agent: string; fallback: Job[] }) {
   const now = useNow();
-  const jobs = useRead('agent.jobs', { agent }).data?.jobs;
+  const data = useRead('agent.jobs', { agent }).data;
   const stopAll = useWrite('agent.jobs.stop', agent);
-  if (!jobs) return <JobList jobs={fallback} />;
+  if (!data || data.jobs.length === 0) return <JobList jobs={fallback} />; // a shell that just ended can leave the chip a moment behind
+  const { jobs } = data;
   return (
     <div className="flex w-96 flex-col">
       <ul className="max-h-80 overflow-y-auto">
-        {jobs.map((j) => (
-          <JobRow key={j.id} agent={agent} job={j} now={now} />
+        {jobs.map((j, i) => (
+          <JobRow key={j.id || i} agent={agent} job={j} now={now} />
         ))}
       </ul>
-      {jobs.length > 1 && (
+      {data.stop_all && (jobs.length > 1 || !stoppable(jobs[0])) && (
         <div className="flex justify-end border-t border-border px-2 py-1.5">
           <button
             type="button"
@@ -61,11 +62,13 @@ function JobPanel({ agent, fallback }: { agent: string; fallback: Job[] }) {
   );
 }
 
+const stoppable = (job: AgentJob | undefined) => job?.type === 'shell' && job.id !== '';
+
 const notStopped = (e: unknown) => toastFailed('Not stopped', e);
 
 function JobRow({ agent, job, now }: { agent: string; job: AgentJob; now: number }) {
   const stop = useWrite('agent.job.stop', agent);
-  const shell = job.type === 'shell';
+  const shell = stoppable(job);
   return (
     <li className="px-2 py-1.5 text-xs">
       <div className="flex h-6 items-center gap-2" title={job.name}>

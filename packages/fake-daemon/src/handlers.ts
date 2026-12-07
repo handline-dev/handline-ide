@@ -154,22 +154,27 @@ const BASE: Record<string, (h: Call) => unknown> = {
     const { c, p, actor, script, agent } = h;
     return script.keys({ s: agent(), keys: p.keys, c, actor });
   },
-  'agent.jobs': ({ agent }) => ({ jobs: agent().jobs ?? [] }),
+  'agent.jobs': ({ agent }) => {
+    const s = agent();
+    const jobs = listedJobs(s);
+    return { jobs, stop_all: jobs.length > 0 && s.fx.view?.status?.state !== 'running' };
+  },
   'agent.job.stop': ({ p, script, agent }) => {
     const s = agent();
-    const job = (s.jobs ?? []).find((j) => j.id === p.job);
+    const job = listedJobs(s).find((j) => j.id === p.job);
     if (!job) throw new Failure('not_found', `${s.fx.name} runs no background job ${String(p.job)}`);
     if (job.type !== 'shell') throw new Failure('refused', `${job.name} is no shell: only agent.jobs.stop stops it`, { gate: 'type' });
-    s.jobs = (s.jobs ?? []).filter((j) => j !== job);
+    s.jobs = listedJobs(s).filter((j) => j !== job);
     return script.accepted(`${s.fx.name}: ${job.name} stopped`);
   },
   'agent.jobs.stop': (h) => {
     const { c, actor, script, agent } = h;
     const s = agent();
-    if (!s.jobs?.length) throw new Failure('refused', `${s.fx.name} runs nothing in the background`, { gate: 'state' });
+    const jobs = listedJobs(s);
+    if (!jobs.length) throw new Failure('refused', `${s.fx.name} runs nothing in the background`, { gate: 'state' });
     script.gate(s, c);
     for (let i = 0; i < 2; i++) script.record({ s, kind: 'key', value: 'ctrl-x ctrl-k', actor: actor.name });
-    s.jobs = s.jobs.filter((j) => j.type !== 'shell'); // as the daemon lists them: the shells end, the rest until the next Stop
+    s.jobs = jobs.filter((j) => j.type !== 'shell'); // as the daemon lists them: the shells end, the rest until the next Stop
     return script.accepted(`${s.fx.name}: agent.jobs.stop sent`);
   },
   'session.interrupt': (h) => {
@@ -354,3 +359,15 @@ const BASE: Record<string, (h: Call) => unknown> = {
 };
 
 export const HANDLERS = withStructured(BASE);
+
+/** agent.jobs as the daemon reads it: the view's background list, what the chip counts, unless a test or a stop set them. */
+function listedJobs(s: Session): NonNullable<Session['jobs']> {
+  if (s.jobs) return s.jobs;
+  return (s.fx.view?.background ?? []).map((j) => ({
+    id: j.id ?? '',
+    type: j.kind,
+    name: j.label,
+    started: Math.floor(Date.parse(j.since) / 1000),
+    output: j.kind === 'shell' ? [] : null,
+  }));
+}

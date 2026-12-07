@@ -1262,6 +1262,10 @@
       ],
       "description": "shell: a command run in the background; monitor: a Monitor tool watch; subagent: an Agent tool call."
      },
+     "id": {
+      "type": "string",
+      "description": "A shell's job id, the one agent.job.stop takes; absent for other work and for a shell whose id was not recorded."
+     },
      "label": {
       "type": "string",
       "maxLength": 100,
@@ -1321,18 +1325,24 @@
    },
    "AgentJob": {
     "type": "object",
-    "description": "One background job the agent's last Stop listed.",
+    "description": "One piece of work behind the agent's prompt, as its view lists it (AgentView.background).",
     "properties": {
      "id": {
-      "type": "string"
+      "type": "string",
+      "description": "A shell's job id, the one agent.job.stop takes; \"\" for other work and for a shell whose id was not recorded."
      },
      "type": {
       "type": "string",
-      "description": "shell, or what else Claude Code runs in the background (agent, monitor, ...)."
+      "enum": [
+       "shell",
+       "monitor",
+       "subagent"
+      ],
+      "description": "BackgroundJob.kind."
      },
      "name": {
       "type": "string",
-      "description": "\"<type>: <description>\", a shell's command when it has none."
+      "description": "BackgroundJob.label."
      },
      "started": {
       "oneOf": [
@@ -2717,7 +2727,7 @@
   },
   {
    "name": "agent.jobs",
-   "summary": "The agent's background jobs, as its last turn's end listed them, with a shell's last output lines.",
+   "summary": "The work behind the agent's prompt that its view lists, with a shell's last output lines.",
    "paramStructure": "by-name",
    "params": [
     {
@@ -2738,10 +2748,15 @@
        "items": {
         "$ref": "#/components/schemas/AgentJob"
        }
+      },
+      "stop_all": {
+       "type": "boolean",
+       "description": "Whether agent.jobs.stop can act now: true only while the agent waits at its prompt and its last Stop listed work."
       }
      },
      "required": [
-      "jobs"
+      "jobs",
+      "stop_all"
      ],
      "additionalProperties": false
     }
@@ -2758,11 +2773,11 @@
      "$ref": "#/components/errors/not_found"
     }
    ],
-   "description": "Read on demand (it reads each shell's output file): what the agent's last Stop said still runs, less a shell whose output nothing writes any more (stopped, or ended since). None while a turn runs, or before a Stop said."
+   "description": "Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since)."
   },
   {
    "name": "agent.job.stop",
-   "summary": "Stop one background shell of the agent's.",
+   "summary": "Stop one background shell of the agent's, during a turn too.",
    "paramStructure": "by-name",
    "params": [
     {

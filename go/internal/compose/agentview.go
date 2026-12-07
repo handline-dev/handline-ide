@@ -157,7 +157,7 @@ func (p *Parts) backgroundJobs(home, agent string, now int64) []agentview.Job {
 	if has, err := p.LC.Env.HasBackgroundWork(p.db, agent); err == nil {
 		shells, _ := (&session.Env{DB: p.db, Home: home}).BackgroundShells(agent, has)
 		for _, j := range shells {
-			jobs = append(jobs, agentview.Job{Kind: "shell", Label: j.Label(), Since: j.Started})
+			jobs = append(jobs, agentview.Job{Kind: "shell", ID: j.Job, Label: j.Label(), Since: j.Started})
 		}
 	}
 	subs, _ := db.RunningSubagents(p.db, agent, time.Unix(now, 0))

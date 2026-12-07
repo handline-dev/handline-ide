@@ -2,7 +2,10 @@ package sessionrpc
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -18,7 +21,7 @@ import (
 	"github.com/handline/handline/go/scheduler/procload"
 )
 
-// RunningJob is one job the agent's last Stop listed: its id, type ("shell", ...) and name.
+// RunningJob is one job behind an agent's prompt: its id, type ("shell", ...) and name.
 type RunningJob struct{ ID, Type, Name string }
 
 // OutputLines is how many of a shell job's last output lines agent.jobs gives, each cut to OutputWidth.
@@ -40,18 +43,22 @@ type shellJob struct {
 	output  string // "" for no shell, or one whose file is not recorded
 }
 
-// jobs is what the agent's last Stop listed, less the shells no process writes to any more (one stopped, or ended since).
+// jobs is the work the agent's view lists behind its prompt (AgentView.background, what its chip counts), during a turn too, less the
+// shells no process writes to any more (one stopped, or ended since).
 func (e *Env) jobs(agent string) ([]shellJob, error) {
 	from, _, err := db.LastEventOfTS(e.DB, agent, []string{"background_work_ended", "SessionStart"})
 	if err != nil {
 		return nil, err
 	}
+	listed, err := viewJobs(e.DB, agent)
+	if err != nil {
+		return nil, err
+	}
 	var all []shellJob
 	var files []string
-	for _, j := range e.running(agent) {
-		s := shellJob{RunningJob: j, started: db.BgJobStarted(e.DB, agent, from, j.ID)}
-		if j.Type == "shell" {
-			if s.output = db.BgJobOutput(e.DB, agent, from, j.ID); s.output != "" {
+	for _, s := range listed {
+		if s.Type == "shell" && s.ID != "" {
+			if s.output = db.BgJobOutput(e.DB, agent, from, s.ID); s.output != "" {
 				files = append(files, s.output)
 			}
 		}
@@ -63,6 +70,33 @@ func (e *Env) jobs(agent string) ([]shellJob, error) {
 		if s.output == "" || !known || len(open[s.output]) > 0 {
 			out = append(out, s)
 		}
+	}
+	return out, nil
+}
+
+// viewJobs is the background list of agent's stored view; none without a view.
+func viewJobs(q db.Q, agent string) ([]shellJob, error) {
+	var raw sql.NullString
+	err := q.QueryRow("SELECT json_extract(view, '$.background') FROM agent_view WHERE agent = ?", agent).Scan(&raw)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case !raw.Valid:
+		return nil, nil
+	}
+	var listed []struct{ Kind, ID, Label, Since string }
+	if err := json.Unmarshal([]byte(raw.String), &listed); err != nil {
+		return nil, fmt.Errorf("agent view background: %w", err)
+	}
+	out := make([]shellJob, 0, len(listed))
+	for _, j := range listed {
+		s := shellJob{RunningJob: RunningJob{ID: j.ID, Type: j.Kind, Name: j.Label}}
+		if at, err := time.Parse(time.RFC3339, j.Since); err == nil {
+			s.started = at.Unix()
+		}
+		out = append(out, s)
 	}
 	return out, nil
 }
@@ -87,7 +121,7 @@ func (e *Env) agentJobs(_ *rpc.Conn, params map[string]any) (any, error) {
 		}
 		rows = append(rows, row)
 	}
-	return map[string]any{"jobs": rows}, nil
+	return map[string]any{"jobs": rows, "stop_all": len(e.running(agent)) > 0}, nil
 }
 
 // tailLines is the last n lines of the file at path that are not blank, each cut to OutputWidth; none for a file it cannot read.

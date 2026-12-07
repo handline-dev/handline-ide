@@ -623,14 +623,14 @@ func TestAnAgentsBackgroundListsItsJobsAndItsStatusNamesThem(t *testing.T) {
 		if agent != "bg" {
 			return nil
 		}
-		return []Job{{Kind: "shell", Label: "check.sh", Since: 4000}, {Kind: "subagent", Label: "review", Since: 4500, Foreground: &fg}}
+		return []Job{{Kind: "shell", ID: "b1", Label: "check.sh", Since: 4000}, {Kind: "subagent", Label: "review", Since: 4500, Foreground: &fg}}
 	}
 	if err := r.env.Refresh(); err != nil {
 		t.Fatal(err)
 	}
 	v := r.stored(t, "bg")
 	got, _ := json.Marshal(v["background"])
-	if string(got) != `[{"kind":"shell","label":"check.sh","since":"1970-01-01T01:06:40Z"},{"foreground":true,"kind":"subagent","label":"review","since":"1970-01-01T01:15:00Z"}]` {
+	if string(got) != `[{"id":"b1","kind":"shell","label":"check.sh","since":"1970-01-01T01:06:40Z"},{"foreground":true,"kind":"subagent","label":"review","since":"1970-01-01T01:15:00Z"}]` {
 		t.Fatalf("background %s", got)
 	}
 	if s, _ := v["status"].(map[string]any); s["reason"] != "background" || s["text"] != "check.sh · review" {

@@ -12,12 +12,14 @@ test('agent.jobs lists what a test set; a shell stops alone, another job only wi
   const s = daemon.sessions.get(A)!;
   s.jobs = [
     { id: 'b1', type: 'shell', name: 'shell: build', started: 10, output: ['ok'] },
-    { id: 'a1', type: 'agent', name: 'agent: review', started: null, output: null },
+    { id: 'a1', type: 'monitor', name: 'watch', started: null, output: null },
   ];
+  const listed = await client.call('agent.jobs', { agent: A });
   assert.deepEqual(
-    (await client.call('agent.jobs', { agent: A })).jobs.map((j) => j.id),
+    listed.jobs.map((j) => j.id),
     ['b1', 'a1'],
   );
+  assert.equal(listed.stop_all, true);
   await assert.rejects(
     client.call('agent.job.stop', { agent: A, job: 'a1', request_id: 'aj-1' }),
     (e: RpcError) => e.code === 'refused' && e.gate === 'type',

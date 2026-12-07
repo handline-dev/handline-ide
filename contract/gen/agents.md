@@ -26,7 +26,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `session.park` | agent | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` | terminal_lock, state | decided: park |
 | `session.input` | owner | yes | `agent`, `text`, `enter?`, `request_id` | `Accepted` | `refused`, `not_found` | role, terminal_lock, input_holder, wall, screen_blocker, unsupported | uncached: type |
 | `session.keys` | owner | yes | `agent`, `keys`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, terminal_lock, input_holder, unsupported | uncached: key |
-| `agent.jobs` | owner |  | `agent` | `{jobs}` | `not_found` |  | `agent_jobs`, fed by agents |
+| `agent.jobs` | owner |  | `agent` | `{jobs, stop_all}` | `not_found` |  | `agent_jobs`, fed by agents |
 | `agent.job.stop` | owner | yes | `agent`, `job`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, type, state, terminal_lock, input_holder | uncached: stop job |
 | `agent.jobs.stop` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | role, state, screen_blocker, wall, terminal_lock, input_holder | uncached: stop all jobs |
 | `agent.open_terminal` | owner | yes | `agent`, `request_id` | `Accepted` | `refused`, `not_found` |  | decided: open terminal |
@@ -137,11 +137,11 @@ Named keys for menus and dialogs. Each call is recorded as an event of the agent
 
 ### `agent.jobs`
 
-The agent's background jobs, as its last turn's end listed them, with a shell's last output lines. Read on demand (it reads each shell's output file): what the agent's last Stop said still runs, less a shell whose output nothing writes any more (stopped, or ended since). None while a turn runs, or before a Stop said.
+The work behind the agent's prompt that its view lists, with a shell's last output lines. Read on demand (it reads each shell's output file): the same work AgentView.background lists, during a turn too, less a shell whose output nothing writes any more (stopped, or ended since).
 
 ### `agent.job.stop`
 
-Stop one background shell of the agent's. Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.input.
+Stop one background shell of the agent's, during a turn too. Sends SIGTERM to the background shell's process group: the group of its own, under the agent's CLI, whose processes write the job's output file (fd 1 or 2). Never the CLI's group, one shared with what is above it, or the daemon's. Refused, gate type, for a job that is no shell (agent.jobs.stop stops those), and gate state when its output file is not recorded, its terminal's processes cannot be read on this machine, or no such group writes the file (it may have ended). terminal_lock and input_holder as session.input.
 
 ### `agent.jobs.stop`
 

@@ -117,9 +117,10 @@ type Env struct {
 	writing sync.Map // agent -> *sync.Mutex held while its view is worked out and stored
 }
 
-// Job is one BackgroundJob: kind shell, monitor or subagent, its label, when it started, and for a subagent whether the turn waits on it.
+// Job is one BackgroundJob: kind shell, monitor or subagent, a shell's job id ("" when not recorded), its label, when it started, and
+// for a subagent whether the turn waits on it.
 type Job struct {
-	Kind, Label string
+	Kind, ID, Label string
 	Since       int64
 	Foreground  *bool
 }
@@ -143,6 +144,9 @@ func jobsView(jobs []Job) []any {
 	out := []any{}
 	for _, j := range jobs {
 		m := map[string]any{"kind": j.Kind, "label": j.Label, "since": stamp(j.Since)}
+		if j.ID != "" {
+			m["id"] = j.ID
+		}
 		if j.Foreground != nil {
 			m["foreground"] = *j.Foreground
 		}

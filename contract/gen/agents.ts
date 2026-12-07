@@ -319,6 +319,8 @@ export type AccessChanged = {
 export type BackgroundJob = {
   /** shell: a command run in the background; monitor: a Monitor tool watch; subagent: an Agent tool call. */
   kind: "shell" | "monitor" | "subagent";
+  /** A shell's job id, the one agent.job.stop takes; absent for other work and for a shell whose id was not recorded. */
+  id?: string;
   /** What it is, in at most 100 characters: the call's description, else a shell's command, else, for a subagent, its subagent_type. */
   label: string;
   /** When it started. */
@@ -340,12 +342,13 @@ export type AgentServer = {
   since: Timestamp;
 };
 
-/** One background job the agent's last Stop listed. */
+/** One piece of work behind the agent's prompt, as its view lists it (AgentView.background). */
 export type AgentJob = {
+  /** A shell's job id, the one agent.job.stop takes; "" for other work and for a shell whose id was not recorded. */
   id: string;
-  /** shell, or what else Claude Code runs in the background (agent, monitor, ...). */
-  type: string;
-  /** "<type>: <description>", a shell's command when it has none. */
+  /** BackgroundJob.kind. */
+  type: "shell" | "monitor" | "subagent";
+  /** BackgroundJob.label. */
   name: string;
   /** When it started, epoch seconds; null when that is not recorded. */
   started: number | null;
@@ -541,6 +544,8 @@ export interface AgentsMethods {
   agent: Who;
 }; result: {
     jobs: AgentJob[];
+    /** Whether agent.jobs.stop can act now: true only while the agent waits at its prompt and its last Stop listed work. */
+    stop_all: boolean;
   } };
   "agent.job.stop": { params: {
   agent: Who;

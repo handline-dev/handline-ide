@@ -53,21 +53,47 @@ func started(r *rig, id, out string) {
 	r.e.DB.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(60, ?, 'background_started', ?)", r.ann, fmt.Sprintf(`{"job":%q,"output":%q}`, id, out))
 }
 
-func TestAgentJobsListsWhatTheLastStopSaidWithAShellsLastLines(t *testing.T) {
+// viewLists stores ann's view with background as its background list.
+func viewLists(t *testing.T, r *rig, background string) {
+	t.Helper()
+	if _, err := r.e.DB.Exec("INSERT INTO agent_view(agent, view, updated) VALUES(?, json_object('background', json(?)), 1) "+
+		"ON CONFLICT(agent) DO UPDATE SET view = excluded.view", r.ann, background); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const shellAndSubagent = `[{"kind":"shell","id":"b1","label":"build","since":"1970-01-01T00:01:00Z"},` +
+	`{"kind":"subagent","label":"review","since":"1970-01-01T00:01:10Z","foreground":false}]`
+
+// agent.jobs lists what the view's background lists (what the chip counts), during a turn too, before any Stop listed it; Stop all
+// only once the last Stop listed work.
+func TestAgentJobsListsTheViewsWorkWithAShellsLastLines(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "b1.output")
 	os.WriteFile(out, []byte("one\n\ntwo\nthree\nfour\nfive\n"+strings.Repeat("x", 300)+"\n"), 0o644)
-	r, _, c := jobsRig(t, []RunningJob{{ID: "b1", Type: "shell", Name: "shell: build"}, {ID: "a1", Type: "agent", Name: "agent: review"}})
+	r, _, c := jobsRig(t, nil) // mid-turn: no Stop lists anything
+	if got := result(t, c.call("agent.jobs", map[string]any{"agent": "ann"})); len(got["jobs"].([]any)) != 0 || got["stop_all"] != false {
+		t.Fatalf("no view: %v", got)
+	}
+	viewLists(t, r, shellAndSubagent)
 	started(r, "b1", out)
 	shell(t, fmt.Sprintf("sleep 300 >>%q", out)) // something still writes it
-	got := result(t, c.call("agent.jobs", map[string]any{"agent": "ann"}))["jobs"].([]any)
+	res := result(t, c.call("agent.jobs", map[string]any{"agent": "ann"}))
+	got := res["jobs"].([]any)
 	shellJob, other := got[0].(map[string]any), got[1].(map[string]any)
 	lines := shellJob["output"].([]any)
-	if len(got) != 2 || shellJob["id"] != "b1" || shellJob["started"] != float64(60) || len(lines) != OutputLines || lines[0] != "two" ||
-		len(lines[4].(string)) != OutputWidth {
+	if len(got) != 2 || shellJob["id"] != "b1" || shellJob["name"] != "build" || shellJob["started"] != float64(60) ||
+		len(lines) != OutputLines || lines[0] != "two" || len(lines[4].(string)) != OutputWidth {
 		t.Fatalf("shell: %v", shellJob)
 	}
-	if other["output"] != nil || other["started"] != nil || other["type"] != "agent" {
+	if other["output"] != nil || other["started"] != float64(70) || other["type"] != "subagent" || other["id"] != "" || other["name"] != "review" {
 		t.Fatalf("a job that is no shell: %v", other)
+	}
+	if res["stop_all"] != false {
+		t.Fatal("Stop all offered while no Stop lists work")
+	}
+	r.e.Running = func(string) []RunningJob { return []RunningJob{{ID: "b1", Type: "shell", Name: "shell: build"}} }
+	if res := result(t, c.call("agent.jobs", map[string]any{"agent": "ann"})); res["stop_all"] != true {
+		t.Fatalf("at its prompt with work listed: %v", res)
 	}
 }
 
@@ -92,7 +118,8 @@ func TestStopOneShellEndsItAndNothingAbove(t *testing.T) {
 	os.WriteFile(out, nil, 0o644)
 	// the agent's CLI, which starts the job's shell in a group of its own as Claude Code does, writing the job's output
 	cli := start(t, "python3", "-c", fmt.Sprintf(`import subprocess, time; subprocess.Popen(["sleep", "300"], stdout=open(%q, "a"), start_new_session=True); time.sleep(300)`, out))
-	r, _, c := jobsRig(t, []RunningJob{{ID: "b1", Type: "shell", Name: "shell: sleeper"}, {ID: "a1", Type: "agent", Name: "agent: review"}})
+	r, _, c := jobsRig(t, nil)
+	viewLists(t, r, shellAndSubagent)
 	started(r, "b1", out)
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) { // until the job holds its output
 		if open, _ := holders([]string{out}); len(open[out]) > 0 {
@@ -118,7 +145,8 @@ func TestStopOneShellEndsItAndNothingAbove(t *testing.T) {
 	if res := c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "b1", "request_id": rid("s2")}); res["error"] == nil {
 		t.Fatalf("an ended job: %v", res)
 	}
-	if g := refused(c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "a1", "request_id": rid("s3")})); g != "type" {
+	viewLists(t, r, `[{"kind":"monitor","id":"m1","label":"watch","since":"1970-01-01T00:01:00Z"}]`)
+	if g := refused(c.call("agent.job.stop", map[string]any{"agent": "ann", "job": "m1", "request_id": rid("s3")})); g != "type" {
 		t.Fatalf("no shell: gate %q", g)
 	}
 }

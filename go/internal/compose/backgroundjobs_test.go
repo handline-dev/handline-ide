@@ -21,8 +21,8 @@ func TestTheBackgroundListIsTheCountedShellsAndTheSubagentsOldestFirst(t *testin
 	now := time.Now().Unix()
 	shell := func(cmd string, at int64) {
 		t.Helper()
-		if _, err := p.db.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'alice', ?, json_object('command', ?))", at,
-			session.BackgroundKind, cmd); err != nil {
+		if _, err := p.db.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, 'alice', ?, json_object('command', ?, 'job', ?))", at,
+			session.BackgroundKind, cmd, "j-"+cmd); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -41,6 +41,9 @@ func TestTheBackgroundListIsTheCountedShellsAndTheSubagentsOldestFirst(t *testin
 		var out []string
 		for _, j := range p.backgroundJobs(home, "alice", now) {
 			s := j.Kind + ":" + j.Label
+			if j.ID != "" {
+				s += "#" + j.ID
+			}
 			if j.Foreground != nil {
 				s += fmt.Sprintf(":%v", *j.Foreground)
 			}
@@ -53,7 +56,7 @@ func TestTheBackgroundListIsTheCountedShellsAndTheSubagentsOldestFirst(t *testin
 	}
 	db.SetCursor(p.db, "bgwork:alice", 1)
 	db.SetCursor(p.db, "bgcount:alice", 2)
-	if got := list(); got != "shell:one subagent:fore:true shell:two subagent:back:false" {
+	if got := list(); got != "shell:one#j-one subagent:fore:true shell:two#j-two subagent:back:false" {
 		t.Fatalf("the footer's work: %q", got)
 	}
 }
