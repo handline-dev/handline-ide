@@ -316,11 +316,9 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 	} else if offer := r.offer(node, b); offer != nil {
 		reply["build"] = offer
 	}
-	if u := r.appUpdate(node, b); u != nil {
+	u, appHanded := r.appUpdate(node, b)
+	if u != nil {
 		reply["app_update"] = u
-	}
-	if c := r.appChannel(node, b.App); c != nil {
-		reply["app_channel"] = c
 	}
 	if owner, err := r.ownerNode(node); err != nil {
 		return nil, err
@@ -329,7 +327,7 @@ func (r *Registry) heartbeat(c *rpc.Conn, p map[string]any) (any, error) {
 			return nil, err
 		}
 	}
-	if reply["build"] != nil || reply["app_update"] != nil {
+	if reply["build"] != nil || appHanded {
 		r.handOver(node)
 	}
 	return reply, nil

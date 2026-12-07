@@ -278,10 +278,8 @@ export interface DevicesMethods {
     doors?: { [key: string]: unknown }[];
     /** When the master wants it on its own build: it runs another version on the master's platform, and it is the owner's with node_build_auto on, or its row's Update was asked (device.update). version, and files: each {name, size, sum} (handlined and hl, sum their sha256). The runner reads each with node.build.read, checks it, keeps it under its home (build/, the newest only) and starts again on it; at a later start it runs the kept build while its master is on that version. Sessions there go on through the restart. */
     build?: { [key: string]: unknown };
-    /** When its Mac app is to install the version it has ready: version, and auto (Auto on the owner's Mac with node_build_auto on, installed once no Handline window is open there) or not (its row's Update, device.update, installed at once). The app starts again on it; sessions there go on. */
+    /** To a machine whose Mac app reads updates, while the master runs a release: version, the master's release, which the app runs to match it and never its own channel's newest; install, when the app runs another: now (its row's Update, device.update), idle (Auto on the owner's Mac with node_build_auto on, once no Handline window is open there), or none (it waits for an Update); newer, the version the master's own Update installs, which a person's Update on that Mac asks of the master (devices.update_all). The app starts again on it; sessions there go on. */
     app_update?: { [key: string]: unknown };
-    /** While setting.set of the machine's update_channel waits: pick, the channel its Mac app is to use ('' for its build's own). The runner keeps it in app-channel.json for the shell until an answer names none; the ask ends once a heartbeat's app shows that channel. */
-    app_channel?: { [key: string]: unknown };
   } };
   "node.tokens": { params: {
   /** The account's name on that runner. */

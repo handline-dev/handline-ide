@@ -11,7 +11,7 @@ import { Toggle } from '#src/ui/Toggle.tsx';
 
 const WORD: Record<Channel, string> = { stable: 'Stable', nightly: 'Nightly', canary: 'Canary' };
 
-type Installed = { channel: Channel | null; version: string | null; source: string | null; ahead: boolean };
+type Installed = { channel: Channel | null; version: string | null; source: string | null; ahead: boolean; following: boolean };
 
 /** A GitHub release address as its repository and tag; any other address without its scheme. */
 function shortSource(url: string): string {
@@ -27,7 +27,12 @@ function useInstalled(): [Installed | null, (c: Channel) => void, (on: boolean) 
     let live = true;
     void shell()
       ?.updateChannel?.()
-      .then((r) => live && r.ok && setNow({ channel: r.channel, version: r.version, source: r.source, ahead: r.ahead }));
+      .then(
+        (r) =>
+          live &&
+          r.ok &&
+          setNow({ channel: r.channel, version: r.version, source: r.source, ahead: r.ahead, following: r.following === true }),
+      );
     return () => {
       live = false;
     };
@@ -64,7 +69,8 @@ export function UpdatesBlock() {
   useEffect(() => shell()?.onUpdate?.(setU), []);
   const version = app?.version ?? daemon;
   if (!version) return null;
-  const channel = app?.channel ?? null;
+  const following = app?.following === true; // the master's channel is the cluster's
+  const channel = following ? null : (app?.channel ?? null);
   const ready = u?.phase === 'ready' || u?.phase === 'later';
   const failed = u?.phase === 'failed';
   const restartLabel = offered(u) ? 'Update' : 'Restart to update';
@@ -77,14 +83,18 @@ export function UpdatesBlock() {
       >
         {null}
       </Setting>
-      {channel && (
+      {(channel || following) && (
         <>
-          <Setting title="Channel" note="Stable moves when it is promoted by hand, Nightly once a day, Canary every 30 minutes.">
-            <Segmented label="Update channel" value={channel} options={UPDATE_CHANNELS} word={(c) => WORD[c]} onChange={pick} />
-          </Setting>
-          <Setting title="Download updates in advance">
-            <Toggle label="Download updates in advance" on={app?.ahead === true} onChange={setAhead} />
-          </Setting>
+          {channel && (
+            <Setting title="Channel" note="Stable moves when it is promoted by hand, Nightly once a day, Canary every 30 minutes.">
+              <Segmented label="Update channel" value={channel} options={UPDATE_CHANNELS} word={(c) => WORD[c]} onChange={pick} />
+            </Setting>
+          )}
+          {channel && (
+            <Setting title="Download updates in advance">
+              <Toggle label="Download updates in advance" on={app?.ahead === true} onChange={setAhead} />
+            </Setting>
+          )}
           <Setting title={line(u)}>
             {(ready || failed) && (
               <Button variant="primary" icon={<RefreshCw />} onClick={() => void shell()?.updateAct?.(ready ? 'restart' : 'retry')}>

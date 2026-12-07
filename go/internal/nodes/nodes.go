@@ -60,8 +60,8 @@ type Registry struct {
 	BuildAuto func() bool
 	// UpdateWait is how long an Update waits for the heartbeat answer that hands it over (UpdateNode); 0 is DefaultUpdateWait.
 	UpdateWait time.Duration
-	// ChannelWait is how long SetAppChannel waits for a heartbeat that shows the app on the pick; 0 is DefaultChannelWait.
-	ChannelWait time.Duration
+	// AppNewer, when set, is the version the master's own Update installs, "" for none: each lent Mac's app is told it (AppUpdate.Newer).
+	AppNewer func() string
 	// BatterySwitch, when set, is whether the battery switch is on (BatteryKey): a runner whose heartbeat says it went on battery is
 	// switched Off, and back On when plugged in again.
 	BatterySwitch func() bool
@@ -79,26 +79,25 @@ type Registry struct {
 	StartsOn func(agent, node string) bool
 	// Gate, when set, lets in or refuses what a runner's link writes into the board (refused while the master hands over), and counts
 	// it while it runs, so the handover's drain waits for it as for the servers' writes.
-	Gate     *rpc.WriteGate
-	local    func() *rpc.Server // set once by Register, before any link (so read without the lock): where an agent's name is read as its key
-	mu       sync.Mutex
-	links    map[string]*rpc.Conn
-	homes    map[*rpc.Conn]string   // each link's runner's home, once asked
-	shared   map[*rpc.Conn]bool     // the links WatchShared has sent the shared items on
-	sending  map[string]*sync.Mutex // by node: one send of files at a time, so the pieces of two never mix
-	streams  map[string]*stream     // by id
-	next     int
-	beats    map[string]heard           // each runner's newest heartbeat since this master started
-	busy     map[string]*procload.Hour  // each runner's busy share over the last hour, from its heartbeats
-	opening  map[string]map[string]bool // by node, the agents whose session Open is opening there now
-	updates  map[string]bool            // the nodes whose Update was asked (AskUpdate), until one runs the master's build
-	appAsks  map[string]string          // the app version each node's Update asked it to install, until its app has none ready
-	handed   map[string][]chan struct{} // by node, the Updates waiting for a heartbeat answer to hand them over
-	chanAsks map[string]*channelAsk     // by node, the update channel asked of its Mac app (SetAppChannel), until a heartbeat shows it
-	updMu    sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
-	started  time.Time
-	mute     map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
-	clock    atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
+	Gate    *rpc.WriteGate
+	local   func() *rpc.Server // set once by Register, before any link (so read without the lock): where an agent's name is read as its key
+	mu      sync.Mutex
+	links   map[string]*rpc.Conn
+	homes   map[*rpc.Conn]string   // each link's runner's home, once asked
+	shared  map[*rpc.Conn]bool     // the links WatchShared has sent the shared items on
+	sending map[string]*sync.Mutex // by node: one send of files at a time, so the pieces of two never mix
+	streams map[string]*stream     // by id
+	next    int
+	beats   map[string]heard           // each runner's newest heartbeat since this master started
+	busy    map[string]*procload.Hour  // each runner's busy share over the last hour, from its heartbeats
+	opening map[string]map[string]bool // by node, the agents whose session Open is opening there now
+	updates map[string]bool            // the nodes whose Update was asked (AskUpdate), until one runs the master's build
+	appAsks map[string]string          // the master's release each node's Update asked its app to install, until it runs it or its app is closed
+	handed  map[string][]chan struct{} // by node, the Updates waiting for a heartbeat answer to hand them over
+	updMu   sync.Mutex                 // a heartbeat's update answer, or an Update's timeout, one at a time; taken before mu
+	started time.Time
+	mute    map[string]time.Time             // by node, the heartbeat after which it left its terminals unanswered: read from the board until the next
+	clock   atomic.Pointer[func() time.Time] // the time heartbeats are judged by (SetClock); unset is time.Now
 
 	refOnce sync.Once
 	refRE   *regexp.Regexp // a path under the attachments folder
@@ -124,7 +123,7 @@ func (r *Registry) Now() time.Time {
 
 func New(db *sql.DB, home string) *Registry {
 	return &Registry{DB: db, Home: home, links: map[string]*rpc.Conn{}, homes: map[*rpc.Conn]string{}, shared: map[*rpc.Conn]bool{}, sending: map[string]*sync.Mutex{}, streams: map[string]*stream{},
-		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, chanAsks: map[string]*channelAsk{}, opening: map[string]map[string]bool{}, started: time.Now()}
+		beats: map[string]heard{}, busy: map[string]*procload.Hour{}, mute: map[string]time.Time{}, updates: map[string]bool{}, appAsks: map[string]string{}, handed: map[string][]chan struct{}{}, opening: map[string]map[string]bool{}, started: time.Now()}
 }
 
 // Link keeps c as node's link, in place of any before it, until c ends, which ends every stream on it.

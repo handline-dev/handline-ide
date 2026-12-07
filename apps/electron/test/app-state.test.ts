@@ -52,25 +52,49 @@ function pickIn(own: 'stable' | null = 'stable') {
   return { file, channel: new ChannelPick(file, file.read(), own) };
 }
 
-test('the app says its version and ready one at connect and when the ready one changes; it installs only the ready version, once its answer is written, and checks its channel for another', async () => {
+/** The release updater's side: the version its channel's last check found, and the versions asked of installVersion. */
+function releaseOf(answer: 'installing' | 'none' | 'failed' = 'installing') {
+  const subs: (() => void)[] = [];
+  const r = {
+    known: '',
+    installs: [] as string[],
+    find(v: string) {
+      r.known = v;
+      subs.forEach((f) => f());
+    },
+    ports: {
+      known: () => r.known,
+      onKnown: (f: () => void) => void subs.push(f),
+      install: async (v: string) => {
+        r.installs.push(v);
+        return answer;
+      },
+    },
+  };
+  return r;
+}
+
+test('the app says its version and the newer one its channel has, offered or not, at connect and on each change; app.update installs the offered one once its answer is written, and any other release by its version', async () => {
   let restarts = 0;
-  let looks = 0;
   const atAnswer: number[] = [];
   const d = fakeDaemon(() => atAnswer.push(restarts));
   const flow = new UpdateFlow();
-  serveAppState(d.client, { version: '0.42.1', flow, channel: pickIn().channel, look: () => looks++ });
+  const rel = releaseOf();
+  serveAppState(d.client, { version: '0.42.1', flow, channel: pickIn().channel, ...rel.ports });
   await d.client.start();
   await settle();
+  rel.find('0.42.9'); // found with no window open: not offered, still the master's Update
   flow.ready({ restart: () => restarts++, version: '0.43.0' });
   flow.ready({ restart: () => restarts++, version: '0.43.0' }); // no change: told once
   await settle();
   assert.deepEqual(d.states, [
     { version: '0.42.1', ready: '', channel: 'stable', own: 'stable' },
+    { version: '0.42.1', ready: '0.42.9', channel: 'stable', own: 'stable' },
     { version: '0.42.1', ready: '0.43.0', channel: 'stable', own: 'stable' },
   ]);
   const other = await d.ask('app.update', { version: '0.44.0' });
-  assert.deepEqual(other.result, { checking: true });
-  assert.equal(looks, 1, 'a version not ready here has the app check its channel now');
+  assert.deepEqual(other.result, {});
+  assert.deepEqual(rel.installs, ['0.44.0'], 'a version not offered here is installed by its number');
   assert.equal(restarts, 0);
   const right = await d.ask('app.update', { version: '0.43.0' });
   assert.deepEqual(right.result, {});
@@ -80,12 +104,19 @@ test('the app says its version and ready one at connect and when the ready one c
   const unknown = await d.ask('app.other', {});
   assert.equal((unknown.error as { data: { code: string } }).data.code, 'not_found');
   d.client.close();
+
+  const missing = fakeDaemon();
+  serveAppState(missing.client, { version: '0.42.1', flow: new UpdateFlow(), channel: pickIn().channel, ...releaseOf('failed').ports });
+  await missing.client.start();
+  const none = await missing.ask('app.update', { version: '0.44.0' });
+  assert.match(String((none.error as { message: string }).message), /release of 0.44.0 could not be read/);
+  missing.client.close();
 });
 
 test("a channel the daemon sets (setting.set's app.set_channel) is kept, is what the update reads, and is told back", async () => {
   const d = fakeDaemon();
   const { file, channel } = pickIn();
-  serveAppState(d.client, { version: '0.42.1', flow: new UpdateFlow(), channel, look: () => undefined });
+  serveAppState(d.client, { version: '0.42.1', flow: new UpdateFlow(), channel, ...releaseOf().ports });
   await d.client.start();
   await settle();
   const set = await d.ask('app.set_channel', { channel: 'nightly' });
@@ -106,7 +137,7 @@ test("a channel the daemon sets (setting.set's app.set_channel) is kept, is what
   d.client.close();
 
   const checkout = fakeDaemon();
-  serveAppState(checkout.client, { version: '0.42.1', flow: new UpdateFlow(), channel: pickIn(null).channel, look: () => undefined });
+  serveAppState(checkout.client, { version: '0.42.1', flow: new UpdateFlow(), channel: pickIn(null).channel, ...releaseOf().ports });
   await checkout.client.start();
   await settle();
   const none = await checkout.ask('app.set_channel', { channel: 'nightly' });

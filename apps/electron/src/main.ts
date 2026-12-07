@@ -39,7 +39,7 @@ import { OpenLinks } from '#src/open-link.ts';
 import { serveDir } from '#src/serve.ts';
 import { buildId, UNSENT_PROBE, Updater } from '#src/update.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
-import { builtChannel, handleUpdateChannel, startPkgUpdate } from '#src/pkg-update-app.ts';
+import { builtChannel, handleUpdateChannel, lateRelease, startPkgUpdate } from '#src/pkg-update-app.ts';
 import { ChannelPick } from '#src/channel-pick.ts';
 import { bundleAt } from '#src/bundle.ts';
 import { readBuildSha } from '#src/build-id.ts';
@@ -354,7 +354,9 @@ if (!app.requestSingleInstanceLock({ background })) {
     const page = new Page(origin);
     // The clusters this Mac joined: an engine for each beside this Mac's daemon, and their masters the page may open.
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
-    const clusters = serveClusters({
+    const release = lateRelease();
+    const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
+    const { clusters, follow } = serveClusters({
       origin,
       home,
       listenHost: listen ? listen.slice(0, listen.lastIndexOf(':')) : '127.0.0.1',
@@ -367,13 +369,12 @@ if (!app.requestSingleInstanceLock({ background })) {
         win?.webContents.send(CHANNELS.clusters, v);
         joinedChanged();
       },
-      app: { version: app.getVersion(), flow, channel, windowOpen: () => !!win && !win.isDestroyed() && win.isVisible() },
+      app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => win?.webContents);
     void clusters.start();
     // The shell's own calls (an agent's worktree, the badge).
-    let lookNow: () => void = () => undefined; // the release check, once it started below
-    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, look: () => lookNow() });
+    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, ...release });
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: () => win, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;
@@ -454,8 +455,8 @@ if (!app.requestSingleInstanceLock({ background })) {
     const checking = setInterval(() => void updater.check().catch(() => undefined), 30_000);
     app.on('quit', () => clearInterval(checking));
     const ahead = { get: () => current.downloadAhead === true, set: saveDownloadAhead(settings, current) };
-    const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), channel, ahead: ahead.get });
-    lookNow = pkg.look;
+    const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), channel, ahead: ahead.get, follow });
+    release.start(pkg);
     lookRelease = pkg.check;
     handleUpdateChannel({ origin, pkg, channel, ahead });
 

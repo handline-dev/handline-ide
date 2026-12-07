@@ -101,7 +101,7 @@ func (a *fakeApp) plug(r *rig) {
 		}
 		return settingsreg.MacApp{Channel: ch, Own: a.own}, true
 	}
-	r.e.SetAppChannel = func(node, pick string, _ <-chan struct{}) error {
+	r.e.SetAppChannel = func(node, pick string) error {
 		if !a.open {
 			return rpc.Refused("the Mac app is not open on this machine", "app", "")
 		}

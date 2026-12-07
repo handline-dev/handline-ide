@@ -34,3 +34,19 @@ export async function findRelease(o: {
   }
   return null;
 }
+
+/** The release of one version (tag v<version>) and the update file it holds for this architecture, of whichever channel it was
+ * built for; null when there is no such release or it holds none. */
+export async function findVersion(o: {
+  repo: string;
+  version: string;
+  arch: 'arm64' | 'x64';
+  json: (url: string) => Promise<unknown>;
+}): Promise<{ base: string; file: string } | null> {
+  const tag = `v${o.version}`;
+  const r = (await o.json(`https://api.github.com/repos/${o.repo}/releases/tags/${encodeURIComponent(tag)}`)) as Release | null;
+  if (!r || r.draft === true) return null;
+  const names = new Set(r.assets?.map((a) => a.name));
+  const file = UPDATE_CHANNELS.map((c) => ymlFile(c, o.arch)).find((f) => names.has(f));
+  return file ? { base: `https://github.com/${o.repo}/releases/download/${tag}`, file } : null;
+}

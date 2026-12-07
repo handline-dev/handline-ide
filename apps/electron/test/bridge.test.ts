@@ -229,8 +229,9 @@ test('the page lists, joins, leaves and takes over clusters only from the window
   assert.equal((await c.promote(evil, 'abcd0123')).ok, false);
 });
 
-test('update channel: read and picked only from the window, one of the three, and only on a build that reads updates', () => {
+test("update channel: read and picked only from the window, one of the three, only on a build that reads updates and not on a Mac that runs its master's version", () => {
   let now: 'stable' | 'nightly' | 'canary' | null = 'nightly';
+  let following = false;
   const picked: string[] = [];
   const source = 'https://github.com/o/r/releases/download/mac-nightly';
   const u = new UpdateChannelCalls(ORIGIN, {
@@ -240,12 +241,13 @@ test('update channel: read and picked only from the window, one of the three, an
     source: () => source,
     ahead: () => false,
     setAhead: (on) => void aheads.push(on),
+    following: () => following,
   });
   const aheads: boolean[] = [];
   const [on, off] = [true, false]; // the IPC argument as the page sends it
   const top: Sender = { senderFrame: { url: `${ORIGIN}/`, parent: null } };
   const evil: Sender = { senderFrame: { url: 'https://evil.example/', parent: null } };
-  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false });
+  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false, following: false });
   assert.deepEqual(u.setAhead(top, on), { ok: true });
   assert.equal(u.setAhead(top, 'yes').ok, false);
   assert.equal(u.setAhead(evil, off).ok, false);
@@ -254,6 +256,10 @@ test('update channel: read and picked only from the window, one of the three, an
   assert.deepEqual(u.set(top, 'canary'), { ok: true });
   assert.equal(u.set(top, 'edge').ok, false);
   assert.equal(u.set(evil, 'stable').ok, false);
+  following = true;
+  assert.deepEqual(u.get(top), { ok: true, channel: 'nightly', version: '0.1.9', source, ahead: false, following: true });
+  assert.equal(u.set(top, 'stable').ok, false);
+  following = false;
   now = null;
   assert.equal(u.set(top, 'stable').ok, false);
   assert.equal(u.setAhead(top, on).ok, false);

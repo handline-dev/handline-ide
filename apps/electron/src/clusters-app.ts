@@ -8,9 +8,10 @@ import { app, ipcMain } from 'electron';
 import { DaemonClient } from '@handline/client';
 import { unixSocketTransport } from '@handline/client-node';
 import { ClusterCalls, CHANNELS } from '#src/bridge.ts';
-import type { ShellCluster } from '@handline/app-core';
+import type { ShellCluster, UpdateLooked } from '@handline/app-core';
 import { Clusters, engineEnv } from '#src/clusters.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
+import { Follow } from '#src/pkg-follow.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
 import type { SettingsFile } from '#src/mode.ts';
 import { engineDaemon, readFounderKey, type LoginPath } from '#src/own.ts';
@@ -65,9 +66,9 @@ export function serveClusters(o: {
   root: string;
   loginPath: () => Promise<LoginPath>;
   send: (v: unknown) => void;
-  /** This app's version, its update, and whether a Handline window is open: a master may have it install the version ready. */
+  /** This app's version, its update, and whether a Handline window is open: a master has it install its release. */
   app: AppAround;
-}): Clusters {
+}): { clusters: Clusters; follow: Follow } {
   const clusters: Clusters = new Clusters({
     home: o.home,
     file: o.settings,
@@ -122,29 +123,39 @@ export function serveClusters(o: {
   ipcMain.handle(CHANNELS.joinCluster, (e, arg) => calls.join(e, arg));
   ipcMain.handle(CHANNELS.leaveCluster, (e, arg) => calls.leave(e, arg));
   ipcMain.handle(CHANNELS.promoteCluster, (e, arg) => calls.promote(e, arg));
-  serveAppUpdate(clusters, o.app);
-  return clusters;
+  return { clusters, follow: serveAppUpdate(clusters, o.app) };
 }
 
-/** Each engine tells its master what this app runs and has ready and the channel it reads, installs what a master's answer asks
- * (node.heartbeat's app_update), looked at as often as a heartbeat comes, and reads the channel one asks (app_channel), looked at
- * sooner, as a setting.set waits on it. Quitting says nothing is ready and no channel: an engine that outlives the app has none. */
-function serveAppUpdate(clusters: Clusters, a: AppAround): void {
+/** Each engine tells its master what this app runs and has ready and the channel it reads; while a master asks (node.heartbeat's
+ * app_update), this app follows it, looked at as often as a heartbeat comes. Quitting says nothing is ready and no channel: an
+ * engine that outlives the app has none. */
+function serveAppUpdate(clusters: Clusters, a: AppAround): Follow {
   const tell = () =>
     clusters.tellApp({ version: a.version, ready: a.flow.readyVersion, channel: a.channel.inUse() ?? '', own: a.channel.own ?? '' });
   a.flow.onChange(tell);
   a.channel.onChange(tell);
   tell();
   app.on('will-quit', () => clusters.tellApp({ version: a.version, ready: '', channel: '', own: '' }));
-  setInterval(() => {
-    const u = clusters.appUpdate();
-    if (u && u.version === a.flow.readyVersion && !(u.auto && a.windowOpen())) a.flow.act('restart');
-  }, BEAT_MS).unref();
-  const asks = setInterval(() => {
-    const c = clusters.appChannel();
-    if (c !== undefined && a.channel.own) a.channel.set(c);
-  }, CHANNEL_MS).unref();
-  app.on('will-quit', () => clearInterval(asks));
+  const follow = new Follow({
+    current: a.version,
+    flow: a.flow,
+    install: a.install,
+    windowOpen: a.windowOpen,
+    askMaster: async () => {
+      const m = clusters.masterAsk();
+      if (!m) throw new Error('the master is not reached');
+      const r = await m.link.call('devices.update_all', {});
+      if (r.updated.length === 0) throw new Error(r.refused[0] ? `${r.refused[0].name}: ${r.refused[0].reason}` : 'nothing to update');
+    },
+  });
+  const look = () => {
+    if (a.channel.own) follow.take(clusters.masterAsk()?.ask ?? null);
+  };
+  look();
+  const beats = setInterval(look, BEAT_MS);
+  beats.unref();
+  app.on('will-quit', () => clearInterval(beats));
+  return follow;
 }
 
 /** The app around the engines, as serveAppUpdate reads and tells it. */
@@ -153,10 +164,9 @@ interface AppAround {
   flow: UpdateFlow;
   channel: ChannelPick;
   windowOpen: () => boolean;
+  /** Installs exactly one release (pkg-update.ts installVersion). */
+  install: (version: string) => Promise<UpdateLooked>;
 }
-
-/** How often a channel a master asked is looked for. */
-const CHANNEL_MS = 2_000;
 
 /** How often an engine's runner hears from its master (runner.BeatEvery). */
 const BEAT_MS = 15_000;

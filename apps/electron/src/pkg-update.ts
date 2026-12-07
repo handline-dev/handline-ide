@@ -15,6 +15,8 @@ export interface Latest {
   path: string;
   /** Base64, as electron-builder writes it. */
   sha512: string;
+  /** The release it was read from when it is not the channel's newest (a version asked for by its number). */
+  base?: string;
 }
 
 /** The three top-level keys of latest-mac.yml that matter (the file is flat enough that a YAML parser would only be weight). Null when one is missing. */
@@ -118,12 +120,21 @@ export class SelfUpdater implements PkgUpdater {
   private busy = false;
   /** The button was pressed and the update has not failed: a second press must not start another, whose swap would remove the only copy of the old app. */
   private going = false;
+  /** The version the press installs. */
+  private goingTo = '';
   private ports: PkgPorts;
   private flow: UpdateFlow;
   /** The channel the person is on, asked at each check: it can change between two. */
   private where: () => Where;
   /** A channel's newest release, null when it has none. */
   private find: (channel: string) => Promise<Release | null>;
+  /** One version's release, null when there is none. */
+  private findVersion: (version: string) => Promise<Release | null>;
+  /** While this app follows a master (pkg-follow.ts), its own channel offers nothing. */
+  private following: () => boolean;
+  /** The newer version the channel had at the last check, offered or not ('' for none), and who is told when it changes. */
+  known = '';
+  private knownSubs: (() => void)[] = [];
   /** The release last found, and its channel. */
   private at: (Release & { channel: string }) | null = null;
   /** Right after a move an update asked for: the staged update goes in at once, with no second press. */
@@ -135,6 +146,8 @@ export class SelfUpdater implements PkgUpdater {
     flow,
     where,
     find,
+    findVersion = async () => null,
+    following = () => false,
     auto = false,
     aheadOn = () => false,
   }: {
@@ -142,6 +155,8 @@ export class SelfUpdater implements PkgUpdater {
     flow: UpdateFlow;
     where: () => Where;
     find: (channel: string) => Promise<Release | null>;
+    findVersion?: (version: string) => Promise<Release | null>;
+    following?: () => boolean;
     auto?: boolean;
     aheadOn?: () => boolean;
   }) {
@@ -149,6 +164,8 @@ export class SelfUpdater implements PkgUpdater {
     this.flow = flow;
     this.where = where;
     this.find = find;
+    this.findVersion = findVersion;
+    this.following = following;
     this.auto = auto;
     this.ahead = new Ahead({
       on: () => aheadOn() && !this.going && !ports.misplaced(),
@@ -179,6 +196,34 @@ export class SelfUpdater implements PkgUpdater {
     return this.base();
   }
 
+  onKnown(f: () => void): void {
+    this.knownSubs.push(f);
+  }
+
+  private know(version: string): void {
+    if (version === this.known) return;
+    this.known = version;
+    for (const f of this.knownSubs) f();
+  }
+
+  /** Installs exactly `version` at once, read from its own release, whichever channel it was built for: what the master asks of
+   * this Mac, or of the master's own app its Update. */
+  async installVersion(version: string): Promise<UpdateLooked> {
+    if (this.going) return this.goingTo === version ? 'installing' : 'failed';
+    if (version === this.ports.current()) return 'none';
+    try {
+      const at = await this.findVersion(version);
+      if (!at) return 'failed';
+      const base = at.base.replace(/\/+$/, '');
+      const latest = parseLatest(await this.ports.text(`${base}/${at.file}`));
+      if (latest?.version !== version) return 'failed';
+      void this.install({ ...latest, base });
+      return 'installing';
+    } catch {
+      return 'failed';
+    }
+  }
+
   /** Settings turned downloading ahead off. */
   aheadOff(): void {
     if (!this.going) this.ahead.cancel();
@@ -187,6 +232,7 @@ export class SelfUpdater implements PkgUpdater {
   /** A person pressed Update with none offered: the release is read now and a newer build installed at once, skipped or not, with no
    * idle question (they are there); says what came of it. A release file that names no build is a failed look, not none. */
   async lookNow(): Promise<UpdateLooked> {
+    if (this.following()) return 'none';
     if (this.going || this.flow.view.phase === 'preparing') return 'installing';
     try {
       const at = await this.locate();
@@ -202,6 +248,7 @@ export class SelfUpdater implements PkgUpdater {
   }
 
   async check(): Promise<void> {
+    if (this.following()) return this.know('');
     this.flow.remind();
     if (!this.going) this.ahead.dropStale();
     const phase = this.flow.view.phase;
@@ -212,6 +259,7 @@ export class SelfUpdater implements PkgUpdater {
       const latest = await this.read();
       const auto = this.auto;
       this.auto = false; // only the first check after a move that reads the release goes in by itself
+      this.know(latest?.version ?? '');
       if (!latest) return;
       // Right after a move the person already pressed Update: it goes in at once.
       if (auto) return await this.install(latest);
@@ -265,6 +313,7 @@ export class SelfUpdater implements PkgUpdater {
     if (this.ports.misplaced()) return this.move();
     if (this.going) return;
     this.going = true;
+    this.goingTo = offered.version;
     try {
       const say = (step: string, f: number) => this.flow.preparing(step, f);
       const { staged } = (await this.ahead.take(offered, say)) ?? (await this.prepare(offered, say));
@@ -272,11 +321,12 @@ export class SelfUpdater implements PkgUpdater {
       await this.ports.swapAndRestart(staged);
     } catch (e) {
       this.going = false;
+      const asked = offered.base ? () => void this.installVersion(offered.version) : null; // the version asked for, again
       this.flow.failed({
         reason: e instanceof Error ? e.message : String(e),
-        retry: () => void this.tryAgain(),
+        retry: asked ?? (() => void this.tryAgain()),
         log: '',
-        again: () => void this.check(),
+        again: asked ?? (() => void this.check()),
       });
     }
   }
@@ -312,10 +362,11 @@ export class SelfUpdater implements PkgUpdater {
   ): Promise<Latest & { zip: string }> {
     say('Downloading', 0);
     try {
-      await this.release();
-      return { ...latest, zip: await this.ports.download(`${this.base()}/${latest.path}`, (f) => say('Downloading', f)) };
+      if (!latest.base) await this.release();
+      const base = latest.base ?? this.base();
+      return { ...latest, zip: await this.ports.download(`${base}/${latest.path}`, (f) => say('Downloading', f)) };
     } catch (e) {
-      const now = reread && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;
+      const now = reread && !latest.base && /\b404\b/.test(String(e instanceof Error ? e.message : e)) ? await this.read() : null;
       if (!now || now.path === latest.path) throw e;
       return this.fetch(now, say, { reread: false });
     }
@@ -323,6 +374,7 @@ export class SelfUpdater implements PkgUpdater {
 
   private async tryAgain(): Promise<void> {
     if (this.going) return;
+    if (this.following()) return this.flow.idle(); // the master's version, not this channel's
     try {
       const latest = await this.read();
       if (!latest) return this.flow.idle();

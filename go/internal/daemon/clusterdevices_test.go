@@ -95,9 +95,9 @@ func TestDevicesListCarriesEachMachinesAgentsLoadAndVersion(t *testing.T) {
 		b["mem_pct"] != float64(75) || b["version"] != "v0" || b["update_to"] != nil {
 		t.Fatalf("the lent box's row: %v", b)
 	}
-	d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Version: "0.42.1", Ready: "0.43.0"}}, time.Now())
-	if b := rowsByID(t, app)[box]; b["update_to"] != "0.43.0" || b["cpu_pct"] != nil {
-		t.Fatalf("the box with an app version ready and no load read: %v", b)
+	d.nodes.Hear("n-box", runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Version: "0.42.0", Ready: "0.44.0", Channel: "canary"}}, time.Now())
+	if b := rowsByID(t, app)[box]; b["update_to"] != "0.42.1" || b["cpu_pct"] != nil {
+		t.Fatalf("the box with its app behind the master's release and no load read: %v", b)
 	}
 	d.nodes.SetClock(func() time.Time { return time.Now().Add(time.Hour) })
 	if b := rowsByID(t, app)[box]; b["online"] != false || b["agents"] != nil || b["cpu_pct"] != nil || b["version"] != "v0" {
@@ -115,24 +115,29 @@ func orNilStr(s string) any {
 	return s
 }
 
-// The master's own Update asks its Mac app on the connection app.state came on and answers with the app's answer; a lent machine's
-// waits for its heartbeat and is refused when none takes it. Update all answers once, with each machine updated or refused.
-func TestUpdateAsksThisMacsAppAndALentMachineThroughItsHeartbeat(t *testing.T) {
+// The master's own Update asks its Mac app on the connection app.state came on and answers with the app's answer. While it has an
+// update, an Update of a lent machine and Update all update the master alone, the others following it; else a lent machine's Update
+// waits for its heartbeat and is refused when none takes it.
+func TestUpdateAsksTheMasterFirstThenALentMachineThroughItsHeartbeat(t *testing.T) {
 	d, own, box, app := clusterOf(t)
 	d.nodes.UpdateWait = 50 * time.Millisecond
 	other := founderOn(t, d)
-	update := func(dev string) map[string]any {
-		return other.raw(t, `{"jsonrpc":"2.0","id":4,"method":"device.update","params":{"device":"`+dev+`","request_id":"u-`+dev+fmt.Sprint(time.Now().UnixNano())+`"}}`)
+	call := func(line string) chan map[string]any {
+		got := make(chan map[string]any, 1)
+		go func() { got <- other.raw(t, line) }()
+		return got
 	}
-	if gate := gateOf(update(own)); gate != "app" {
+	update := func(dev string) chan map[string]any {
+		return call(`{"jsonrpc":"2.0","id":4,"method":"device.update","params":{"device":"` + dev + `","request_id":"u-` + dev + fmt.Sprint(time.Now().UnixNano()) + `"}}`)
+	}
+	if gate := gateOf(<-update(own)); gate != "app" {
 		t.Fatalf("no app open: gate %s", gate)
 	}
-	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0"}}`); r["result"] == nil {
+	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.43.0","channel":"stable"}}`); r["result"] == nil {
 		t.Fatalf("app.state: %v", r)
 	}
-	answer := func(reply string) map[string]any { // the app's side: the daemon's ask, then its answer
-		got := make(chan map[string]any, 1)
-		go func() { got <- update(own) }()
+	d.nodes.Hear("n-box", runner.Beat{Version: "v0", App: &runner.App{Version: "0.42.0", Channel: "stable"}}, time.Now())
+	answer := func(got chan map[string]any, reply string) map[string]any { // the app's side: the daemon's ask, then its answer
 		ask := app.read(t)
 		if ask["method"] != "app.update" || fmt.Sprint(ask["params"]) != "map[version:0.43.0]" {
 			t.Errorf("the daemon's ask: %v", ask)
@@ -140,28 +145,35 @@ func TestUpdateAsksThisMacsAppAndALentMachineThroughItsHeartbeat(t *testing.T) {
 		app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,%s}`, ask["id"], reply))
 		return <-got
 	}
-	if r := answer(`"result":{}`); r["result"].(map[string]any)["accepted"] != true {
+	if r := answer(update(own), `"result":{}`); r["result"].(map[string]any)["accepted"] != true {
 		t.Fatalf("the app installs: %v", r)
 	}
-	r := answer(`"error":{"code":-32000,"message":"0.43.0 is not the version ready here (none)","data":{"code":"refused"}}`)
-	if gate := gateOf(r); gate != "app" || fmt.Sprint(r["error"].(map[string]any)["message"]) != "the Mac app did not install 0.43.0: 0.43.0 is not the version ready here (none)" {
+	if r := answer(update("box"), `"result":{}`); r["result"].(map[string]any)["accepted"] != true {
+		t.Fatalf("a lent box's Update, the master first: %v", r)
+	}
+	r := answer(update(own), `"error":{"code":-32000,"message":"no such release","data":{"code":"refused"}}`)
+	if gate := gateOf(r); gate != "app" || fmt.Sprint(r["error"].(map[string]any)["message"]) != "the Mac app did not install 0.43.0: no such release" {
 		t.Fatalf("the app refuses: %v", r)
 	}
-	d.nodes.Hear("n-box", runner.Beat{Version: "v0", App: &runner.App{Version: "0.42.1", Ready: "0.43.0"}}, time.Now())
-	if r := update("box"); gateOf(r) != "build" || !strings.Contains(fmt.Sprint(r["error"]), "no heartbeat from it took the update") {
-		t.Fatalf("a lent box, by its name, no heartbeat answered: %v", r)
+	start := time.Now()
+	r = answer(update("box"), `"error":{"code":-32000,"message":"no such release","data":{"code":"refused"}}`)
+	if gateOf(r) != "app" || !strings.Contains(fmt.Sprint(r["error"]), "no such release") || time.Since(start) < d.nodes.UpdateWait {
+		t.Fatalf("a lent box's Update, the master refusing: the box waits for its heartbeat to take the present release, the master's reason said: %v", r)
+	}
+	all :=answer(call(`{"jsonrpc":"2.0","id":5,"method":"devices.update_all","params":{"request_id":"all"}}`), `"result":{}`)["result"].(map[string]any)
+	if fmt.Sprint(all["updated"]) != "[map[device:"+own+" name:this mac]]" || len(all["refused"].([]any)) != 0 {
+		t.Fatalf("update all, the master alone: %v", all)
 	}
 
-	got := make(chan map[string]any, 1)
-	go func() {
-		got <- other.raw(t, `{"jsonrpc":"2.0","id":5,"method":"devices.update_all","params":{"request_id":"all"}}`)
-	}()
-	ask := app.read(t) // the master's own comes last, after the box's refusal
-	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{}}`, ask["id"]))
-	all := (<-got)["result"].(map[string]any)
-	if fmt.Sprint(all["updated"]) != "[map[device:"+own+" name:this mac]]" || len(all["refused"].([]any)) != 1 ||
-		all["refused"].([]any)[0].(map[string]any)["device"] != box {
-		t.Fatalf("update all: %v", all)
+	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"","channel":"stable"}}`); r["result"] == nil {
+		t.Fatalf("app.state: %v", r)
+	}
+	if r := <-update("box"); gateOf(r) != "build" || !strings.Contains(fmt.Sprint(r["error"]), "no heartbeat from it took the update") {
+		t.Fatalf("a lent box, by its name, no heartbeat answered: %v", r)
+	}
+	all = (<-call(`{"jsonrpc":"2.0","id":5,"method":"devices.update_all","params":{"request_id":"all2"}}`))["result"].(map[string]any)
+	if len(all["updated"].([]any)) != 0 || len(all["refused"].([]any)) != 1 || all["refused"].([]any)[0].(map[string]any)["device"] != box {
+		t.Fatalf("update all, the master on its newest: %v", all)
 	}
 }
 
@@ -182,8 +194,8 @@ func gateOf(r map[string]any) string {
 	return gate
 }
 
-// A device's update_channel is what its Mac app reports, and setting.set asks that app: this Mac's on its app.state connection, a lent
-// one's as its heartbeat says.
+// The master's update_channel is what its Mac app reports, and setting.set asks that app on its app.state connection; a lent Mac has
+// none, as it runs the master's release.
 func TestADevicesUpdateChannelIsItsMacAppsOwnAndSetAsksTheApp(t *testing.T) {
 	d, _, _, app := clusterOf(t)
 	other := founderOn(t, d)
@@ -228,61 +240,32 @@ func TestADevicesUpdateChannelIsItsMacAppsOwnAndSetAsksTheApp(t *testing.T) {
 		t.Fatalf("after the app took it: %v", m)
 	}
 	d.nodes.Hear("n-box", runner.Beat{Version: "v0", App: &runner.App{Version: "0.42.1", Channel: "canary", Own: "nightly"}}, time.Now())
-	if m := channel("n-box"); m["value"] != "canary" || m["default"] != "nightly" || m["differs"] != true {
-		t.Fatalf("a lent Mac's, from its heartbeat: %v", m)
+	if m := channel("n-box"); m["value"] != nil {
+		t.Fatalf("a lent Mac's: %v", m)
+	}
+	r := other.raw(t, `{"jsonrpc":"2.0","id":7,"method":"setting.set","params":{"key":"update_channel","device":"n-box","value":"nightly","request_id":"ch2"}}`)
+	if gateOf(r) != "app" || !strings.Contains(fmt.Sprint(r["error"]), "only the master's picks a channel") {
+		t.Fatalf("a lent Mac's set: %v", r)
 	}
 }
 
-// The cluster's newest is the newest version any Mac's app runs or has ready when newer than the master's build: node.status says it,
-// the master's row updates to it, and a lent Mac on the master's build has no Update of its own, its engine following the master.
-// The master's Update asks its app for that version though it has none ready; the app checks its channel, and once it says it has it
-// ready the daemon asks again.
+// The cluster's newest is the version the master's app has ready when newer than its build, never a lent Mac's own: node.status says
+// it and the master's row updates to it.
 func TestTheClustersNewestVersionIsTheMastersUpdate(t *testing.T) {
 	d, own, box, app := clusterOf(t)
 	newest := func() any {
 		r := app.raw(t, `{"jsonrpc":"2.0","id":6,"method":"node.status","params":{}}`)
 		return r["result"].(map[string]any)["newest"]
 	}
+	d.nodes.Hear("n-box", runner.Beat{Version: d.nodes.Version, App: &runner.App{Version: "0.42.2", Ready: "0.42.3", Channel: "stable"}}, time.Now())
 	if got := newest(); got != "" {
-		t.Fatalf("nothing newer known: %v", got)
+		t.Fatalf("a lent Mac's app ahead: %v", got)
 	}
-	d.nodes.Hear("n-box", runner.Beat{Version: d.nodes.Version, App: &runner.App{Version: "0.42.2", Ready: ""}}, time.Now())
-	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":""}}`); r["result"] == nil {
+	if r := app.raw(t, `{"jsonrpc":"2.0","id":2,"method":"app.state","params":{"version":"0.42.1","ready":"0.42.4","channel":"stable"}}`); r["result"] == nil {
 		t.Fatalf("app.state: %v", r)
 	}
 	rows := rowsByID(t, app)
-	if got := newest(); got != "0.42.2" || rows[own]["update_to"] != "0.42.2" || rows[box]["update_to"] != nil {
-		t.Fatalf("a lent Mac's app on 0.42.2: newest %v, the master's row %v, the box's %v", got, rows[own], rows[box])
-	}
-
-	other := founderOn(t, d)
-	got := make(chan map[string]any, 1)
-	go func() {
-		got <- other.raw(t, `{"jsonrpc":"2.0","id":5,"method":"devices.update_all","params":{"request_id":"all"}}`)
-	}()
-	ask := app.read(t)
-	if ask["method"] != "app.update" || fmt.Sprint(ask["params"]) != "map[version:0.42.2]" {
-		t.Fatalf("the daemon's ask with none ready: %v", ask)
-	}
-	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{"checking":true}}`, ask["id"]))
-	all := (<-got)["result"].(map[string]any)
-	if fmt.Sprint(all["updated"]) != "[map[device:"+own+" name:this mac]]" || len(all["refused"].([]any)) != 0 {
-		t.Fatalf("update all, the box on the master's build left out: %v", all)
-	}
-
-	app.send(t, `{"jsonrpc":"2.0","id":7,"method":"app.state","params":{"version":"0.42.1","ready":"0.42.2"}}`)
-	var again map[string]any
-	for range 2 { // the answer to app.state and the daemon's ask, in either order
-		if m := app.read(t); m["method"] == "app.update" {
-			again = m
-		}
-	}
-	if again == nil || fmt.Sprint(again["params"]) != "map[version:0.42.2]" {
-		t.Fatalf("once ready, the daemon asks again: %v", again)
-	}
-	app.send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%q,"result":{}}`, again["id"]))
-	app.send(t, `{"jsonrpc":"2.0","id":8,"method":"app.state","params":{"version":"0.42.1","ready":"0.42.2"}}`)
-	if r := app.read(t); r["method"] != nil {
-		t.Fatalf("the ask was made once: %v", r)
+	if got := newest(); got != "0.42.4" || rows[own]["update_to"] != "0.42.4" || rows[box]["update_to"] != "0.42.1" {
+		t.Fatalf("the master's app has 0.42.4: newest %v, the master's row %v, the box's %v", got, rows[own], rows[box])
 	}
 }
