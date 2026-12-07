@@ -38,7 +38,6 @@ export const DEFAULTS: Settings['values'] = {
   fresh_after_task: false,
   lean_prompt: false,
   screencapture_via_handline: false,
-  review_flow: false,
   screen_fix_lines: 150,
   landed_deadline_s: 604800,
   pace_target_pct: 98,
