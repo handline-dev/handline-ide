@@ -47,18 +47,18 @@ func repoWithOrigin(t *testing.T) (repo, origin string) {
 // and says when local main holds commits it leaves out.
 func TestPickBaseBranchesFromOriginEvenWhenLocalMainLeadsOrDiverged(t *testing.T) {
 	repo, origin := repoWithOrigin(t)
-	if ref, why, _ := PickBase(repo, "main"); ref != "origin/main" || why != "fetched" {
+	if ref, why, _ := PickBase(gitrun.Local{}, repo, "main"); ref != "origin/main" || why != "fetched" {
 		t.Fatalf("%q %q", ref, why)
 	}
 	other := t.TempDir()
 	gitIn(t, other, "clone", "-q", origin, ".")
 	gitIn(t, other, "commit", "-q", "--allow-empty", "-m", "pushed by someone else")
 	gitIn(t, other, "push", "-q", "origin", "main")
-	if ref, _, _ := PickBase(repo, "main"); ref != "origin/main" {
+	if ref, _, _ := PickBase(gitrun.Local{}, repo, "main"); ref != "origin/main" {
 		t.Fatalf("origin leads: %q", ref)
 	}
 	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "local only")
-	if ref, why, _ := PickBase(repo, "main"); ref != "origin/main" || !strings.Contains(why, "local main has 1 commit(s) not on it") {
+	if ref, why, _ := PickBase(gitrun.Local{}, repo, "main"); ref != "origin/main" || !strings.Contains(why, "local main has 1 commit(s) not on it") {
 		t.Fatalf("diverged: %q %q", ref, why)
 	}
 }
@@ -66,11 +66,11 @@ func TestPickBaseBranchesFromOriginEvenWhenLocalMainLeadsOrDiverged(t *testing.T
 func TestPickBaseWithNoBaseUsesTheCheckedOutBranch(t *testing.T) {
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "-q", "-b", "trunk")
-	if ref, _, _ := PickBase(repo, "main"); ref != "" {
+	if ref, _, _ := PickBase(gitrun.Local{}, repo, "main"); ref != "" {
 		t.Fatalf("a repo with no commit has nothing to branch from: %q", ref)
 	}
 	gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "one")
-	if ref, why, _ := PickBase(repo, "main"); ref != "trunk" || !strings.Contains(why, "using the checked-out trunk") {
+	if ref, why, _ := PickBase(gitrun.Local{}, repo, "main"); ref != "trunk" || !strings.Contains(why, "using the checked-out trunk") {
 		t.Fatalf("%q %q", ref, why)
 	}
 }
@@ -191,12 +191,12 @@ func spawnRig(t *testing.T) (*Spawns, *runHost, string) {
 	h := &runHost{fakeHost: fakeHost{handle: "t7"}, created: "run-1"}
 	q := teamtest.Seed(t, t.TempDir(), "a")
 	s := &Spawns{Q: q, Host: h, Launch: fakeLaunch{}, Delivery: upDelivery{up: true}, Sleep: func(time.Duration) {}}
-	s.Desks = &worktreepool.Pool{DB: q, Setup: func(agent, repo, desk string) string { return s.Prepare(agent, repo, desk) },
-		Base: func(repo, branch string) (string, string, error) {
+	s.Desks = &worktreepool.Pool{DB: q, Setup: s.Prepare,
+		Base: func(g gitrun.Git, repo, branch string) (string, string, error) {
 			if branch == "" {
-				branch = gitrun.DefaultBranch(repo)
+				branch = gitrun.DefaultBranchOn(g, repo)
 			}
-			return PickBase(repo, branch)
+			return PickBase(g, repo, branch)
 		},
 		Branch: func(agent string) string { return agent }}
 	return s, h, repo
@@ -299,7 +299,7 @@ func TestEnsureRunRemembersTheRunAndPrefersTheOneTheTerminalIsBoundTo(t *testing
 
 func TestGitThatCannotRunIsAnErrorNotAMissingBranch(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
-	if ref, why, err := PickBase(gone, "main"); err == nil || ref != "" || strings.Contains(why, "make a first commit") {
+	if ref, why, err := PickBase(gitrun.Local{}, gone, "main"); err == nil || ref != "" || strings.Contains(why, "make a first commit") {
 		t.Fatalf("%q %q %v", ref, why, err)
 	}
 	s, _, _ := spawnRig(t)
@@ -329,7 +329,7 @@ func TestGitThatTimesOutIsAnError(t *testing.T) {
 	saved := gitTimeout
 	gitTimeout = time.Nanosecond
 	defer func() { gitTimeout = saved }()
-	if _, _, err := git(t.TempDir(), "status"); err == nil || !strings.Contains(err.Error(), "timed out") {
+	if _, _, err := git(gitrun.Local{}, t.TempDir(), "status"); err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("a killed git is an error: %v", err)
 	}
 }

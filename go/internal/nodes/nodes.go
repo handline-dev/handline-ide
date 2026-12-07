@@ -23,7 +23,7 @@ import (
 )
 
 // CallWait is how long the master waits for a runner's answer; ReadWait for a read the tick and the waits on a screen make many
-// times over; GitWait for a clone, a fetch or a push.
+// times over; GitWait for a push.
 const (
 	CallWait = 60 * time.Second
 	ReadWait = 5 * time.Second
@@ -37,8 +37,6 @@ type Registry struct {
 	Home   string
 	Launch LaunchFunc
 	Log    func(format string, a ...any)
-	// OnLink, when set, is told each time a node links (it joined, or came back), off the hello that linked it.
-	OnLink func(node string)
 	// Turns, when set, holds the turn of each agent whose session is on a runner, as that runner's tracker tells it (node.turn); the
 	// turns of a runner's agents are forgotten when its link ends.
 	Turns *turns.Tracker
@@ -176,9 +174,6 @@ func (r *Registry) Link(node string, c *rpc.Conn) {
 			}
 		}
 	})
-	if r.OnLink != nil {
-		go r.OnLink(node)
-	}
 }
 
 // IsLinked is whether the master holds a link to node now: a heartbeat alone is not one.
@@ -449,18 +444,6 @@ func (r *Registry) forget(agent string) {
 	if r.Turns != nil && r.local != nil {
 		r.Turns.Forget(r.local().AgentCaller(agent).Key)
 	}
-}
-
-// MakeWorktree makes a worktree of remote at path on branch, from base when the branch is new.
-func (r *Runner) MakeWorktree(remote, path, branch, base string) error {
-	_, err := r.c.Call("runner.worktree.make", map[string]any{"remote": remote, "path": path, "branch": branch, "base": base}, GitWait)
-	return err
-}
-
-// SyncProject has the runner clone remote, or fetch it when it has it.
-func (r *Runner) SyncProject(remote string) error {
-	_, err := r.c.Call("runner.project.sync", map[string]any{"remote": remote}, GitWait)
-	return err
 }
 
 // Push pushes branch from the worktree at path.

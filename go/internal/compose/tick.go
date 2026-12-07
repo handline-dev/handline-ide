@@ -182,7 +182,7 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 		{Name: "log rotation", Run: func(db.Q, int64) error { return housekeeping.RotateLogs(home) }},
 		{Name: "attachment sweep", Run: func(q db.Q, _ int64) error { return attachments.New(home).Sweep(q) }},
 		{Name: "handoff archive", Run: func(_ db.Q, now int64) error { return handoff.SweepArchive(home, time.Unix(now, 0)) }},
-		{Name: "worktree locks", Run: func(q db.Q, _ int64) error { return releaseWorktreeLocks(q, home) }},
+		{Name: "worktree locks", Run: func(q db.Q, _ int64) error { return releaseWorktreeLocks(q, home, lc.Desks.Disk) }},
 		{Name: "disk watch", Run: (&housekeeping.DiskWatch{Home: home, Log: logLine, Free: cfg.DiskFree,
 			Floor: func() int64 { return diskWarnFloor(loadgate.LimitsOf(usage.LoadConfig(home)).DiskFreeGB) }}).Check},
 		{Name: "login watch", Run: (&housekeeping.LoginWatch{Home: home}).Check},
@@ -774,28 +774,47 @@ func (c tickConfig) MoveBeforePct() int {
 }
 
 // releaseWorktreeLocks lets go of every lock a session that is gone took (worktreelock.Sweep), over each linked worktree of the
-// repositories the agents work in, each repository listed once: a retired agent's is let go too, and so is one whose folder was deleted.
-func releaseWorktreeLocks(q db.Q, home string) error {
+// repositories the agents work in, each repository listed once on the machine it is on (diskOf, nil for this one): a retired agent's is
+// let go too, and so is one whose folder was deleted. A machine that cannot be reached now is passed over.
+func releaseWorktreeLocks(q db.Q, home string, diskOf func(agent string) (worktreepool.Disk, string)) error {
 	rows, err := db.AllAgentStates(q)
 	if err != nil {
 		return err
 	}
-	var repos []string
+	type folder struct{ agent, repo string }
+	var repos []folder
 	roster := team.NewRoster(home)
 	for _, a := range paths.ListAgents(home) {
-		repos = append(repos, lifecycle.ExpandRepo(roster.RepoOf(a)))
+		repos = append(repos, folder{a, lifecycle.ExpandRepo(roster.RepoOf(a))})
 	}
 	for _, r := range rows {
-		repos = append(repos, worktreepaths.WorktreePath(r.Worktree.String)) // a repo its row does not name is reached through a worktree
+		// a repo its row does not name is reached through a worktree
+		repos = append(repos, folder{r.Agent, worktreepaths.WorktreePath(r.Worktree.String)})
 	}
-	seen := map[string]bool{}
-	for _, repo := range repos {
-		if repo == "" || seen[resolvedDir(repo)] {
+	seen := map[worktreepool.Disk]map[string]bool{}
+	for _, f := range repos {
+		if f.repo == "" {
 			continue
 		}
-		seen[resolvedDir(repo)] = true
-		for _, wt := range worktreelock.Sweep(repo, worktreelock.Running) { // a repo that is no checkout has none to let go
-			seen[resolvedDir(wt)] = true // its other worktrees are this repository again
+		var d worktreepool.Disk = worktreepool.Local{}
+		if diskOf != nil {
+			got, why := diskOf(f.agent)
+			if why != "" {
+				continue
+			}
+			if got != nil {
+				d = got
+			}
+		}
+		if seen[d] == nil {
+			seen[d] = map[string]bool{}
+		}
+		if seen[d][d.Real(f.repo)] {
+			continue
+		}
+		seen[d][d.Real(f.repo)] = true
+		for _, wt := range worktreelock.Sweep(d, f.repo) { // a repo that is no checkout has none to let go
+			seen[d][d.Real(wt)] = true // its other worktrees are this repository again
 		}
 	}
 	return nil

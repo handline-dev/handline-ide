@@ -421,8 +421,11 @@ func (m *Manager) takeDesk(agent string) (desk, why string) {
 	if repo == "" {
 		return "", ""
 	}
-	t, why, err := m.Desks.TakeFrom(agent, realpath(expandUser(repo)), "")
+	t, why, err := m.Desks.TakeFrom(agent, expandUser(repo), "") // its links are resolved on its machine
 	check(err)
+	if pause.HoldsAll(why) { // its project's machine cannot be reached: a wait, not a failed start
+		return "", why
+	}
 	if why != "" {
 		why = fmt.Sprintf("%s: no worktree to start in - %s", addr.Ref(agent), why)
 		must(db.AddEvent(m.Q, agent, db.NoWorktree, db.KV{K: "why", V: why}))
@@ -650,6 +653,10 @@ func (m *Manager) wakeClosed(agent string, row *db.AgentState, wt string, o Wake
 	}
 	if m.Desks != nil {
 		desk, why := m.takeDesk(agent)
+		if pause.HoldsAll(why) {
+			m.wakeDropped(agent, why)
+			return false, why
+		}
 		if why != "" {
 			return false, why
 		}

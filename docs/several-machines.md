@@ -24,9 +24,9 @@ master.
 |---|---|
 | Keep the board; pick the task, agent and account; triggers, timeouts, deliveries, the reclaim timer; build the launch | master |
 | Open and stop terminals, press keys, capture the screen | the runner the session is on |
-| Make the agent's worktree from the project's remote; push its branch after each commit | that runner |
+| Keep a project's folder, the repo itself; make, reuse and prune its agents' worktrees there as the master asks; push an agent's branch after each commit | the machine the project is on |
 | Bring the agent's memory and the shared skills down at launch, send memory changes up; record hooks and usage | that runner |
-| Its leases (ports and shared runs), from its own pools | that runner, shown in its heartbeat |
+| A command's lease (`hl use`) on a runner: the master grants it, the runner holds it for the command and gives it back when the command's process is gone (after a runner restart, the master's ceiling ends it) | that runner |
 | Keep a copy of the board, a second or two behind | each of the owner's runners |
 
 ## 1. Machines of the cluster
@@ -50,7 +50,7 @@ master.
    `daemon.resume` while no machine is On also switches one On: the caller's, or the master's own from a phone or a
    browser.
 4. **What stops a machine:** `node.status` lists every machine, On or Off, and under each what stops it taking work
-   (`blockers`, from its newest heartbeat): no Claude login there, a workspace's repo that failed to clone, an agent CLI
+   (`blockers`, from its newest heartbeat): no Claude login there, an agent CLI
    the team runs that is not installed, another Handline version than the master's.
 5. **Accounts:** a runner uses the Claude accounts logged in on it; the master's logins are never copied. An account
    logged in on two devices is one account, and its sessions on both count.
@@ -60,7 +60,8 @@ master.
    work. One of the master's OS and architecture takes the master's own build (`node.build.read`, sha256 checked) and
    starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).
 7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
-   made on the master's own. The runner clones each workspace's repo from its remote.
+   made on the master's own. Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and
+   pruned there from that folder, and nothing of it is cloned to another machine, so a project needs no remote.
 8. **How much it gives:** a CPU limit per device, the master's own included: 25, 50 or 75 % of the whole machine, or no
    limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). Nothing
    new starts on a machine at or over it (section 7).
@@ -70,7 +71,8 @@ master.
 ## 2. Agents and sessions
 
 An agent (name, role, memory, handoff, place in the team) lives on the master. Its sessions open on its workspace's
-machine and nowhere else (section 7); an agent on no workspace's roster runs on the master. Attachments are fetched from the master when an agent opens one. The
+machine and nowhere else (section 7); an agent on no workspace's roster runs on the master. Attachments are fetched from the master when an agent opens one. The simulators and emulators an
+agent booted on a machine shut down 10 minutes after its last session there, unless a person watches one. The
 app attaches to a runner's terminal through the master, which relays the bytes.
 
 ## 3. A runner goes offline
@@ -120,7 +122,7 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
 - **One machine:** an agent's session starts on its workspace's machine, nowhere else. A workspace that names none is on
   the master's own. Load is spread by where workspaces live, never per session.
 - **When it waits:** while that machine is Off, offline (no link), at or over its CPU limit, or lacks what the agent
-  needs (none of its accounts logged in there, its project not cloned there, its vendor's CLI not installed), the start waits and the agent's status
+  needs (none of its accounts logged in there, its vendor's CLI not installed), the start waits and the agent's status
   names the machine. On a runner the session cap (`host_active_cap`) and the memory floor (`ram_free_min_pct`) hold too;
   on the master the load gate holds by them. CPU busy is every process's CPU over the machine's cores (`procload`), from
   the master's own sampler and each runner's heartbeat; a session picked for a machine whose terminal is not open yet

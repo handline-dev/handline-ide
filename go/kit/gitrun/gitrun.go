@@ -24,8 +24,21 @@ type Result struct {
 	Stdout, Stderr string
 }
 
+// runLimit is how long a git read may take.
+const runLimit = 15 * time.Second
+
 // Run runs git in cwd with a 15 second limit.
-func Run(cwd string, args ...string) Result { return RunTimeout(cwd, 15*time.Second, args...) }
+func Run(cwd string, args ...string) Result { return RunTimeout(cwd, runLimit, args...) }
+
+// Git runs git in a folder of one machine: Local is this one's, a runner's goes over its link.
+type Git interface {
+	Git(dir string, limit time.Duration, args ...string) Result
+}
+
+// Local runs git here.
+type Local struct{}
+
+func (Local) Git(dir string, limit time.Duration, args ...string) Result { return RunTimeout(dir, limit, args...) }
 
 func RunTimeout(cwd string, limit time.Duration, args ...string) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
@@ -75,19 +88,23 @@ func PlainBranch(b string) bool {
 // DefaultBranch is the branch the repository at repo merges into: origin's HEAD when it names a branch origin has, else main or master
 // when it has one, else the branch its main worktree has checked out, else IntegrationBranch. repo may be any of its worktrees. The
 // answer is always a plain branch name (PlainBranch): a name that is not is passed over.
-func DefaultBranch(repo string) string {
-	if b := originHead(repo); b != "" {
+func DefaultBranch(repo string) string { return DefaultBranchOn(Local{}, repo) }
+
+// DefaultBranchOn is DefaultBranch of the repository at repo on g's machine.
+func DefaultBranchOn(g Git, repo string) string {
+	run := func(args ...string) Result { return g.Git(repo, runLimit, args...) }
+	if b := originHead(run); b != "" {
 		return b
 	}
 	for _, b := range []string{IntegrationBranch, "master"} {
 		for _, ref := range []string{"refs/heads/", "refs/remotes/origin/"} {
-			if Run(repo, "rev-parse", "-q", "--verify", ref+b).RC == 0 {
+			if run("rev-parse", "-q", "--verify", ref+b).RC == 0 {
 				return b
 			}
 		}
 	}
 	// the main worktree is listed first; a linked worktree's own HEAD is the work, not what it merges into
-	if r := Run(repo, "worktree", "list", "--porcelain"); r.RC == 0 {
+	if r := run("worktree", "list", "--porcelain"); r.RC == 0 {
 		first, _, _ := strings.Cut(r.Stdout, "\n\n")
 		for _, l := range strings.Split(first, "\n") {
 			if b, ok := strings.CutPrefix(l, "branch refs/heads/"); ok && PlainBranch(b) {
@@ -100,10 +117,10 @@ func DefaultBranch(repo string) string {
 
 // originHead is the branch origin/HEAD names, "" when it names none, or one origin no longer has: the remote dropped or renamed it and a
 // prune took its ref, while git keeps the name.
-func originHead(repo string) string {
-	r := Run(repo, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+func originHead(run func(args ...string) Result) string {
+	r := run("symbolic-ref", "-q", "refs/remotes/origin/HEAD")
 	b, ok := strings.CutPrefix(strings.TrimSpace(r.Stdout), "refs/remotes/origin/")
-	if r.RC != 0 || !ok || !PlainBranch(b) || Run(repo, "rev-parse", "-q", "--verify", "refs/remotes/origin/"+b+"^{commit}").RC != 0 {
+	if r.RC != 0 || !ok || !PlainBranch(b) || run("rev-parse", "-q", "--verify", "refs/remotes/origin/"+b+"^{commit}").RC != 0 {
 		return ""
 	}
 	return b
@@ -115,7 +132,7 @@ func originHead(repo string) string {
 // The name given to git is a plain branch name and origin is checked to have it, so git reads it as a branch and never as one of
 // set-head's options, which ask the remote or delete origin/HEAD.
 func NameOriginHead(cwd string) bool {
-	if originHead(cwd) != "" {
+	if originHead(func(args ...string) Result { return Run(cwd, args...) }) != "" {
 		return false
 	}
 	b := DefaultBranch(cwd)

@@ -34,7 +34,7 @@ func repo(t *testing.T) (main, wt string) {
 }
 
 func lockText(t *testing.T, wt string) string {
-	_, _, _, why, err := lockOf(wt)
+	_, _, _, why, err := lockOf(Here(Running), wt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,11 +57,11 @@ func TestARunningAgentsWorktreeIsLockedAndLetGoOnceItsProcessIsGone(t *testing.T
 	if err := Hold(wt, "shop.air", 200, 7, alive); err == nil || !strings.Contains(err.Error(), "still runs (pid 100)") {
 		t.Fatalf("another session took a live one's lock: %v", err)
 	}
-	if done, err := Release(main, wt, alive); done || err != nil {
+	if done, err := Release(Here(alive), main, wt); done || err != nil {
 		t.Fatalf("let go while its session runs: %v %v", done, err)
 	}
 	running[100] = false
-	if done, err := Release(main, wt, alive); !done || err != nil || lockText(t, wt) != "" {
+	if done, err := Release(Here(alive), main, wt); !done || err != nil || lockText(t, wt) != "" {
 		t.Fatalf("not let go once its process is gone: %v %v", done, err)
 	}
 	// A stale lock of ours is taken over by the next session; a person's own lock is never lifted.
@@ -71,22 +71,22 @@ func TestARunningAgentsWorktreeIsLockedAndLetGoOnceItsProcessIsGone(t *testing.T
 	}
 	git(t, main, "worktree", "unlock", wt)
 	git(t, main, "worktree", "lock", "--reason", "keep: founder", wt)
-	if done, _ := Release(main, wt, alive); done || lockText(t, wt) != "keep: founder" {
+	if done, _ := Release(Here(alive), main, wt); done || lockText(t, wt) != "keep: founder" {
 		t.Fatal("a person's lock was lifted")
 	}
 	// A pid given out again is another process: the lock it seems to hold is a gone session's.
 	git(t, main, "worktree", "unlock", wt)
 	running[100] = true
 	Hold(wt, "shop.sea", 100, 6, alive)
-	if done, _ := Release(main, wt, alive); !done {
+	if done, _ := Release(Here(alive), main, wt); !done {
 		t.Fatal("a reused pid kept a gone session's lock")
 	}
 	Hold(wt, "shop.sea", 100, 6, alive)
-	if got := Sweep(main, alive); len(got) != 2 || canonical(got[1]) != canonical(wt) || lockText(t, wt) != "" {
+	if got := Sweep(Here(alive), main); len(got) != 2 || Real(got[1]) != Real(wt) || lockText(t, wt) != "" {
 		t.Fatalf("worktrees %v, lock %q", got, lockText(t, wt))
 	}
 	Hold(wt, "shop.sea", 100, 7, alive)
-	if Sweep(wt, alive); lockText(t, wt) == "" {
+	if Sweep(Here(alive), wt); lockText(t, wt) == "" {
 		t.Fatal("a sweep let go of a running session's lock")
 	}
 	git(t, main, "worktree", "unlock", wt)
@@ -106,14 +106,14 @@ func TestALockOnADeletedWorktreeIsLetGoFromTheRepository(t *testing.T) {
 	if err := os.RemoveAll(wt); err != nil {
 		t.Fatal(err)
 	}
-	if who := Held(main, wt, alive); who != "shop.sea" {
+	if who := Held(Here(alive), main, wt); who != "shop.sea" {
 		t.Fatalf("held by %q", who)
 	}
 	running[100] = false
-	if done, err := Release(main, wt, alive); !done || err != nil {
+	if done, err := Release(Here(alive), main, wt); !done || err != nil {
 		t.Fatalf("not let go: %v %v", done, err)
 	}
-	if r := gitrun.Run(main, "worktree", "prune"); r.RC != 0 || len(Sweep(main, alive)) != 1 {
-		t.Fatalf("the gone worktree is not pruned: %v", Sweep(main, alive))
+	if r := gitrun.Run(main, "worktree", "prune"); r.RC != 0 || len(Sweep(Here(alive), main)) != 1 {
+		t.Fatalf("the gone worktree is not pruned: %v", Sweep(Here(alive), main))
 	}
 }

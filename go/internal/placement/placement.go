@@ -34,14 +34,10 @@ type Limits struct {
 	RAMFreePct int // least free memory, in percent of all (ram_free_min_pct)
 }
 
-// Holds is whether a runner holds a workspace's repo (projects.Syncer.Holds).
-type Holds func(node, workspace string) bool
-
 // Placer places agents. Here is the master's own room; Limits the caps.
 type Placer struct {
 	DB     *sql.DB
 	Reg    *nodes.Registry
-	Holds  Holds
 	Here   func() (Room, error)
 	Limits func() Limits
 	// Linked is whether the master holds a link to a machine now (Registry.IsLinked); nil checks none beyond its heartbeat (Takes).
@@ -226,9 +222,6 @@ func (p *Placer) unfit(node string, n need) string {
 	}
 	if why := p.Reg.AccountsWhy(n.agent, node); why != "" {
 		return why
-	}
-	if p.Holds == nil || !p.Holds(node, n.workspace) {
-		return "its project is not there"
 	}
 	b, _, _ := p.Reg.Heard(node)
 	for _, c := range b.Has.CLIs {

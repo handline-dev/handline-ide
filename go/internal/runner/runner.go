@@ -103,18 +103,18 @@ type Runner struct {
 	hasKept  hasKept
 	procs    *procload.Tracker // every process here and whose it is, sampled at each heartbeat for the agents' memory
 
-	mu       sync.Mutex
-	link     *rpc.Link                             // nil while the master is not reached
-	sent     map[string]map[string]homefiles.Stamp // by agent: its files as last sent up
-	sendMu   sync.Mutex                            // one send up at a time, so two never cross
-	stopped  bool                                  // Close ran: no link is kept from here
-	sessions map[string]session
-	repos    map[string]*sync.Mutex // a clone's lock, held while it is synced
-	pushers  map[string]*pusher     // a worktree's push running now
-	pushFail map[string]string      // by repo: git's reason its last push failed; none once a push to it goes through
-	streams  *termchan.Streams      // the master's bytes attaches, ended with the link they go up
-	chat     chats                  // the master's reads of the Chat holders here, ended with the link they go up
-	screens  *screenpipe.Streams    // the master's watches of its agents' screens, ended the same way
+	mu          sync.Mutex
+	link        *rpc.Link                             // nil while the master is not reached
+	sent        map[string]map[string]homefiles.Stamp // by agent: its files as last sent up
+	sendMu      sync.Mutex                            // one send up at a time, so two never cross
+	stopped     bool                                  // Close ran: no link is kept from here
+	sessions    map[string]session
+	pushers     map[string]*pusher   // a worktree's push running now
+	sessionless map[string]time.Time // by agent with a device booted here, when a sweep first saw it with no session here
+	pushFail    map[string]string    // by repo: git's reason its last push failed; none once a push to it goes through
+	streams     *termchan.Streams    // the master's bytes attaches, ended with the link they go up
+	chat        chats                // the master's reads of the Chat holders here, ended with the link they go up
+	screens     *screenpipe.Streams  // the master's watches of its agents' screens, ended the same way
 	// rescuing is the agents whose session's rescue runs now; rescueFails how many times each one's push failed.
 	rescuing    map[string]bool
 	rescueFails map[string]int
@@ -185,8 +185,8 @@ func Start(cfg Config) (*Runner, error) {
 	if err := writeHooks(cfg.Home, cfg.HL); err != nil {
 		return nil, fmt.Errorf("hooks: %w", err)
 	}
-	r := &Runner{cfg: cfg, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{}, repos: map[string]*sync.Mutex{},
-		pushers: map[string]*pusher{}, pushFail: map[string]string{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
+	r := &Runner{cfg: cfg, sessions: map[string]session{}, sent: map[string]map[string]homefiles.Stamp{},
+		pushers: map[string]*pusher{}, pushFail: map[string]string{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
 		refusedBuild: map[string]string{}, again: make(chan struct{})}
 	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Listen: func() ([]procload.Listener, error) { return nil, nil }} // memory only: no lsof
@@ -229,7 +229,8 @@ func Start(cfg Config) (*Runner, error) {
 		r.wg.Add(1)
 		go r.accept()
 	}
-	r.wg.Add(8)
+	r.wg.Add(9)
+	go r.devicesLoop()
 	go r.heartbeats()
 	go r.meter()
 	go r.keepLinked()
@@ -295,11 +296,13 @@ func (r *Runner) forward(c *rpc.Conn, name string, params map[string]any) (any, 
 	if l == nil {
 		return nil, rpc.Refused("the master cannot be reached now", "master", "")
 	}
-	if name == "session.launch_prepare" {
+	switch name {
+	case "session.launch_prepare":
 		return r.launch(l, c.Caller.Key, params)
+	case "lease.take":
+		return r.takeLease(l, c, params)
 	}
-	return l.Call("node.forward", map[string]any{"agent": c.Caller.Key, "method": name, "params": params, "client": c.HelloClient(),
-		"cwd": c.Cwd()}, hlclient.DeadlineOf(name))
+	return r.forwardOn(l, c, name, params)
 }
 
 // keepLinked keeps the link to the master open, dialling again after a wait that grows to a minute while it cannot.
@@ -546,13 +549,16 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"accepted": true}, nil
-	case "runner.project.sync":
-		if err := r.syncProject(str("remote")); err != nil {
-			return nil, err
-		}
-		return map[string]any{"state": "cloned"}, nil
-	case "runner.worktree.make":
-		return r.makeWorktree(str("remote"), str("path"), str("branch"), str("base"))
+	case "runner.git":
+		return r.diskGit(p)
+	case "runner.path":
+		return diskPath(p)
+	case "runner.mkdir":
+		return diskMkdir(p)
+	case "runner.running":
+		return diskRunning(p)
+	case "runner.setup":
+		return diskSetup(p)
 	case "runner.promote":
 		return r.promoteAsked()
 	case "runner.push":
@@ -587,6 +593,9 @@ func (r *Runner) open(agent, folder, command string) (any, error) {
 	r.mu.Unlock()
 	if had { // one session an agent: the one before it no longer proves itself the agent's
 		r.close(agent, old.Handle)
+	}
+	if err := r.hookUp(folder); err != nil { // a session whose commits would not be pushed is not opened
+		return nil, fmt.Errorf("the hooks of %s could not be set: %w", folder, err)
 	}
 	// The pane is opened empty and recorded as the agent's before its command is typed: the command is hl launch, whose first call here
 	// must find its pane already the agent's, however busy the machine.

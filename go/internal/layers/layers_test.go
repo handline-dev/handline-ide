@@ -49,6 +49,7 @@ var layer = map[string]int{
 	// L1 wire and infra
 	"browser":            1,
 	"sim":                1,
+	"sim/simtest":        1,
 	"data/agenthost":     1,
 	"data/homeinit":      1,
 	"accounts/claudecli": 1,
@@ -110,7 +111,6 @@ var layer = map[string]int{
 	"adminwrites":          4,
 	"nodes":                4,
 	"placement":            4,
-	"projects":             4,
 	"chatwrites":           4,
 	"deskrpc":              4,
 	"rpctest":              3,

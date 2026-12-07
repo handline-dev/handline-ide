@@ -60,10 +60,13 @@ func waitPushed(t *testing.T, bare, branch, sha string) {
 	}
 }
 
-// A project is cloned once and fetched after, the same answer each time. A worktree made from it has the runner's hooks: a commit
-// there runs the project's own post-commit hook and then hl from the worktree's top, and once the agent's hook tells the runner, the
-// branch is on the remote: again after the remote was away, and never over a branch that moved on it.
-func TestAProjectIsClonedOnceAndEachCommitIsPushed(t *testing.T) {
+// A session opened in a linked worktree of a project on this machine gets the runner's hooks, the main checkout and the project's own
+// config left as they were: a commit there runs the project's own post-commit hook and then hl from the worktree's top, and once the
+// agent's hook tells the runner, the branch is on the remote: again after the remote was away, and never over a branch that moved on it.
+// hookedWorktree is a runner whose session opened in a linked worktree (on branch bob) of a project cloned from bare, the session that
+// opened in the project's main checkout left without hooks, and one commit made there; saw reads its log.
+func hookedWorktree(t *testing.T) (r *Runner, wt, bare, src string, saw func(string) bool) {
+	t.Helper()
 	isolate(t)
 	home := t.TempDir()
 	called := filepath.Join(home, "hl-called")
@@ -78,40 +81,39 @@ func TestAProjectIsClonedOnceAndEachCommitIsPushed(t *testing.T) {
 		logged = append(logged, fmt.Sprintf(format, args...))
 		mu.Unlock()
 	}
-	saw := func(what string) bool {
+	saw = func(what string) bool {
 		mu.Lock()
 		defer mu.Unlock()
 		return strings.Contains(strings.Join(logged, "\n"), what)
 	}
-	r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}, HL: hl, Log: log})
+	var err error
+	r, err = Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}, HL: hl, Log: log})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	bare, src := origin(t)
-	for range 2 {
-		if got, err := r.serve("runner.project.sync", map[string]any{"remote": bare}); err != nil || got.(map[string]any)["state"] != "cloned" {
-			t.Fatalf("sync: %v %v", got, err)
-		}
-	}
-	if left, _ := filepath.Glob(filepath.Join(home, "runner-repos", ".*")); len(left) != 0 {
-		t.Fatalf("a clone's folder was left: %v", left)
-	}
+	t.Cleanup(r.Close)
+	bare, src = origin(t)
 
-	repo := repoDir(home, bare)
+	repo := filepath.Join(t.TempDir(), "project")
+	gitT(t, "clone", "-q", bare, repo)
 	own := filepath.Join(repo, ".git", "hooks", "post-commit")
 	if err := os.WriteFile(own, []byte("#!/bin/sh\ntouch "+filepath.Join(home, "own-ran")+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	wt := filepath.Join(home, "wt")
-	if _, err := r.serve("runner.worktree.make", map[string]any{"remote": bare, "path": wt, "branch": "bob", "base": "main"}); err != nil {
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "pat", "folder": repo, "command": "claude"}); err != nil {
 		t.Fatal(err)
 	}
+	if out, err := exec.Command("git", "-C", repo, "config", "--get", "core.hooksPath").Output(); err == nil {
+		t.Fatalf("the main checkout got the runner's hooks: %s", out)
+	}
+	wt = filepath.Join(home, "wt")
+	gitT(t, "-C", repo, "worktree", "add", "-q", "-b", "bob", wt, "origin/main")
 	wt, _ = filepath.EvalSymlinks(wt)
-	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": wt, "command": "claude"}); err != nil {
+	opened, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": wt, "command": "claude"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.serve("runner.respawn", map[string]any{"handle": "%1"}); err != nil { // its folder stays the session's
+	if _, err := r.serve("runner.respawn", map[string]any{"handle": opened.(map[string]any)["handle"]}); err != nil { // its folder stays the session's
 		t.Fatal(err)
 	}
 	gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "work")
@@ -124,7 +126,11 @@ func TestAProjectIsClonedOnceAndEachCommitIsPushed(t *testing.T) {
 	if out, err := exec.Command("git", "-C", repo, "config", "--get", "core.hooksPath").Output(); err == nil {
 		t.Fatalf("the project's own config was changed: core.hooksPath %s", out)
 	}
+	return r, wt, bare, src, saw
+}
 
+func TestASessionsWorktreeHasTheHooksAndEachCommitIsPushed(t *testing.T) {
+	r, wt, bare, src, saw := hookedWorktree(t)
 	commitAs := func(agent, folder string) (any, error) {
 		return r.Local().Dispatch(r.Local().AgentCaller(agent), "hl", folder, "runner.committed", map[string]any{"folder": folder})
 	}
@@ -231,33 +237,4 @@ func (r *Runner) pushing(folder string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.pushers[folder] != nil
-}
-
-// A worktree made with no base named starts from the remote's own default branch, whatever it is called: a remote whose work
-// merges into master has no main to start from.
-func TestAWorktreeWithNoBaseNamedStartsFromTheRemotesDefaultBranch(t *testing.T) {
-	isolate(t)
-	home := t.TempDir()
-	r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}, HL: filepath.Join(home, "hl"),
-		Log: func(string, ...any) {}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	dir := t.TempDir()
-	bare, src := filepath.Join(dir, "o.git"), filepath.Join(dir, "src")
-	gitT(t, "init", "-q", "--bare", "-b", "master", bare)
-	gitT(t, "init", "-q", "-b", "master", src)
-	gitT(t, "-C", src, "commit", "-q", "--allow-empty", "-m", "first")
-	gitT(t, "-C", src, "push", "-q", bare, "master")
-	wt := filepath.Join(home, "wt")
-	if _, err := r.serve("runner.worktree.make", map[string]any{"remote": bare, "path": wt, "branch": "bob"}); err != nil {
-		t.Fatalf("no base named, in a master repository: %v", err)
-	}
-	if got, want := gitT(t, "-C", wt, "rev-parse", "HEAD"), gitT(t, "-C", src, "rev-parse", "HEAD"); got != want {
-		t.Fatalf("the worktree is at %s, the remote's master at %s", got, want)
-	}
-	if _, err := r.serve("runner.worktree.make", map[string]any{"remote": bare, "path": filepath.Join(home, "wt2"), "branch": "eve", "base": "-x"}); err == nil {
-		t.Fatal("a base that is an option was taken")
-	}
 }

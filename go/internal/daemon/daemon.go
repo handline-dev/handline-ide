@@ -41,7 +41,6 @@ import (
 	"github.com/handline/handline/go/internal/pausewrites"
 	"github.com/handline/handline/go/internal/placement"
 	"github.com/handline/handline/go/internal/prefs"
-	"github.com/handline/handline/go/internal/projects"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/internal/proposalwrites"
 	"github.com/handline/handline/go/internal/push"
@@ -212,7 +211,6 @@ type Daemon struct {
 	app       appShell         // the Mac app around this daemon, as its shell tells it
 	nodes     *nodes.Registry  // the runners linked to this master
 	master    *mastership      // whether this master holds its writes, and must start again
-	projects  *projects.Syncer // the workspaces' repos on those runners
 	push      *push.Sender     // nil when push is off: no credentials in config.yaml
 	hub       *stream.Hub
 	wg        sync.WaitGroup
@@ -341,9 +339,7 @@ func Start(cfg Config) (*Daemon, error) {
 		}
 		usage.RecordNewer(cfg.Home, r)
 	}
-	d.projects = &projects.Syncer{DB: db, Reg: d.nodes, Log: cfg.Log, Stop: d.stop}
-	d.nodes.OnLink = d.projects.Node
-	placer := &placement.Placer{DB: db, Reg: d.nodes, Holds: d.projects.Holds, Log: cfg.Log, Here: d.room, Linked: d.nodes.IsLinked,
+	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room, Linked: d.nodes.IsLinked,
 		Limits: func() placement.Limits {
 			l := loadgate.LimitsOf(usage.LoadConfig(cfg.Home))
 			return placement.Limits{Sessions: l.Agents, RAMFreePct: l.RAMFreePct}
@@ -871,7 +867,6 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 			if d.cfg.Session != nil {
 				env := d.cfg.Session()
 				env.Emit = d.operationEvent
-				env.WorkspaceAdded = d.projects.Workspace
 				typing := d.typing()
 				env.InterruptTerminal, env.Term = typing.PressEsc, typing.Term // Term: agent.open_terminal tells a Chat session by it
 				sessionrpc.Register(s, env)
@@ -929,9 +924,6 @@ func (d *Daemon) readsEnv() reads.Env {
 	renv := reads.Env{DB: d.db, Home: d.cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion(), Delivery: d.cfg.Delivery,
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
 		Views: &d.views, MacApps: d.macApp}
-	if d.projects != nil {
-		renv.NodeProjects = d.projects.Of
-	}
 	if d.nodes != nil {
 		renv.NodeOnline = d.nodes.Online
 		renv.NodeLoggedIn = d.nodes.LoggedIn
@@ -952,7 +944,7 @@ func (d *Daemon) readsEnv() reads.Env {
 			return d.nodes.BusyHour(node, d.nodes.Now())
 		}
 		renv.NodeNewest = d.newestVersion
-		renv.NodeBlockers = func(node string, clis, failed []string) any { return d.nodes.Blockers(node, clis, failed) }
+		renv.NodeBlockers = func(node string, clis []string) any { return d.nodes.Blockers(node, clis) }
 		renv.NodeApp = func(node string) any {
 			if b, _, ok := d.nodes.Heard(node); ok && b.App != nil {
 				return map[string]any{"version": b.App.Version, "ready": b.App.Ready}

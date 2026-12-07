@@ -90,14 +90,8 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 			}
 			row["lacks"] = lacks
 		}
-		var ps []any
-		if id != self && e.NodeProjects != nil {
-			if ps = e.NodeProjects(id); ps != nil {
-				row["projects"] = ps
-			}
-		}
 		if e.NodeBlockers != nil {
-			row["blockers"] = e.NodeBlockers(id, clis, e.failedProjects(ps))
+			row["blockers"] = e.NodeBlockers(id, clis)
 		}
 		nodes = append(nodes, row)
 	}
@@ -142,23 +136,5 @@ func (e *Env) agentCLIs() []string {
 		out = append(out, v)
 	}
 	sort.Strings(out)
-	return out
-}
-
-// failedProjects is the names of the workspaces whose repo failed to clone, of a machine's projects (NodeProjects).
-func (e *Env) failedProjects(ps []any) []string {
-	var out []string
-	for _, p := range ps {
-		row, _ := p.(map[string]any)
-		if row["state"] != "failed" {
-			continue
-		}
-		key, _ := row["workspace"].(string)
-		name := key
-		if _, id, ok := actor.Parse(key); ok {
-			_ = e.DB.QueryRowContext(context.Background(), "SELECT name FROM workspaces WHERE id = ?", id).Scan(&name)
-		}
-		out = append(out, name)
-	}
 	return out
 }

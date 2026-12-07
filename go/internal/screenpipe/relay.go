@@ -106,7 +106,25 @@ type Streams struct {
 	Open Opener
 	Shut Shutter
 	mu   sync.Mutex
-	m    map[string]Source
+	m    map[string]stream
+}
+
+// stream is one master stream: its source, and whose it is.
+type stream struct {
+	Source
+	agent, source string
+}
+
+// Watched is whether a master stream of agent's source runs now: a person watches it.
+func (s *Streams) Watched(agent, source string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, st := range s.m {
+		if st.agent == agent && st.source == source {
+			return true
+		}
+	}
+	return false
 }
 
 // Attach starts stream id of the agent's source; each frame goes up with notify.
@@ -133,9 +151,9 @@ func (s *Streams) Attach(id, agent, source string, notify func(string, map[strin
 	}
 	s.mu.Lock() // kept before it starts, so an end that comes at once finds it
 	if s.m == nil {
-		s.m = map[string]Source{}
+		s.m = map[string]stream{}
 	}
-	s.m[id] = src
+	s.m[id] = stream{src, agent, source}
 	s.mu.Unlock()
 	if err := src.Start(frame, ended); err != nil {
 		s.mu.Lock()
@@ -153,12 +171,12 @@ func (s *Streams) Input(id string, event any) error {
 		return err
 	}
 	s.mu.Lock()
-	src := s.m[id]
+	st, ok := s.m[id]
 	s.mu.Unlock()
-	if src == nil {
+	if !ok {
 		return rpc.NotFoundError("no screen stream " + id)
 	}
-	return src.Input(ev)
+	return st.Input(ev)
 }
 
 // Release releases the agent's source, watched or not.
@@ -180,11 +198,11 @@ func (s *Streams) Release(agent, source string) error {
 // Detach ends stream id; one that is not a screen stream is left alone.
 func (s *Streams) Detach(id string) {
 	s.mu.Lock()
-	src := s.m[id]
+	st, ok := s.m[id]
 	delete(s.m, id)
 	s.mu.Unlock()
-	if src != nil {
-		src.Stop()
+	if ok {
+		st.Stop()
 	}
 }
 
