@@ -277,6 +277,17 @@ func TestAPNsSendsEachNoteAndDropsATokenItAnswers410For(t *testing.T) {
 	if aps, _ := r.body["aps"].(map[string]any); len(aps) != 1 || aps["badge"] != float64(2) || r.header.Get("apns-priority") != "5" || r.header.Get("apns-collapse-id") != "" {
 		t.Errorf("a silent note is the badge alone: %v %v", r.body, r.header)
 	}
+	if err := s.Notify(context.Background(), Note{Badge: 1, Silent: true, Data: map[string]string{"withdraw": "task:7"}}); err != nil {
+		t.Fatal(err)
+	}
+	sandbox.take()
+	if got := prod.take(); len(got) != 2 || got[0].header.Get("apns-push-type") != "alert" {
+		t.Fatalf("a withdraw is the badge, then a background push: %+v", got)
+	} else if aps, _ := got[1].body["aps"].(map[string]any); len(aps) != 1 || aps["content-available"] != float64(1) ||
+		got[1].body["withdraw"] != "task:7" || got[1].body["badge"] != float64(1) ||
+		got[1].header.Get("apns-push-type") != "background" || got[1].header.Get("apns-priority") != "5" {
+		t.Errorf("the app is woken with the notice id to take down: %v %v", got[1].body, got[1].header)
+	}
 
 	clock = clock.Add(2 * time.Minute)
 	prod.answerWith(func(*http.Request) (int, string) { return 410, `{"reason":"Unregistered"}` })
@@ -347,9 +358,26 @@ func TestFCMSendsEachNoteAndDropsAnUnregisteredToken(t *testing.T) {
 		data["badge"] != "3" || android["collapse_key"] != "task:7" || an["tag"] != "task:7" || an["notification_count"] != float64(3) {
 		t.Errorf("message: %v", sent[0].body)
 	}
+	if an["channel_id"] != nil {
+		t.Errorf("a note with sound is on the default channel: %v", an)
+	}
 	msg, _ = sent[1].body["message"].(map[string]any)
 	if data, _ := msg["data"].(map[string]any); msg["notification"] != nil || msg["android"] != nil || data["badge"] != "2" {
 		t.Errorf("a silent note is data alone: %v", sent[1].body)
+	}
+
+	quiet := open
+	quiet.Quiet = true
+	if err := s.Notify(context.Background(), quiet); err != nil {
+		t.Fatal(err)
+	}
+	if sent = fcmFake.take(); len(sent) != 1 {
+		t.Fatalf("one message for the quiet note: %+v", sent)
+	}
+	msg, _ = sent[0].body["message"].(map[string]any)
+	android, _ = msg["android"].(map[string]any)
+	if an, _ := android["notification"].(map[string]any); an["channel_id"] != QuietChannel || msg["notification"] == nil {
+		t.Errorf("a quiet note is shown on the channel with no sound: %v", msg)
 	}
 
 	fcmFake.answerWith(func(*http.Request) (int, string) {

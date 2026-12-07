@@ -23,6 +23,10 @@ import (
 
 const fcmScope = "https://www.googleapis.com/auth/firebase.messaging"
 
+// QuietChannel is the Android notification channel a quiet note is shown on: since Android 8 a channel, not the message, decides the
+// sound, so the app makes this one with none. Without it Android shows the note on its default channel.
+const QuietChannel = "quiet"
+
 // fcm sends through FCM's HTTP v1 API as a service account: a signed JWT is traded at the account's token_uri for an access token.
 type fcm struct {
 	project, email, tokenURI string
@@ -116,6 +120,9 @@ func (f *fcm) send(ctx context.Context, p devices.Push, n Note) error {
 		android := map[string]any{"priority": "high", "notification": shown}
 		if n.Collapse != "" {
 			android["collapse_key"], shown["tag"] = n.Collapse, n.Collapse
+		}
+		if n.Quiet {
+			shown["channel_id"] = QuietChannel
 		}
 		msg["android"] = android
 	}

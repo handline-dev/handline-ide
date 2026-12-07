@@ -72,6 +72,8 @@ func (a *apns) bearer() (string, error) {
 	return t, nil
 }
 
+// send posts the note; a silent one that withdraws a notice is followed by a background push carrying the notice id, since iOS wakes the
+// app for no other kind, so the app can take the delivered notice down.
 func (a *apns) send(ctx context.Context, p devices.Push, n Note) error {
 	aps := map[string]any{"badge": n.Badge}
 	if !n.Silent {
@@ -84,6 +86,21 @@ func (a *apns) send(ctx context.Context, p devices.Push, n Note) error {
 	for k, v := range n.Data {
 		payload[k] = v
 	}
+	priority := "10"
+	if n.Silent {
+		priority = "5"
+	}
+	if err := a.post(ctx, p, payload, "alert", priority, n.Collapse); err != nil {
+		return err
+	}
+	if id := n.Data["withdraw"]; n.Silent && id != "" {
+		wake := map[string]any{"aps": map[string]any{"content-available": 1}, "withdraw": id, "badge": n.Badge}
+		return a.post(ctx, p, wake, "background", "5", "")
+	}
+	return nil
+}
+
+func (a *apns) post(ctx context.Context, p devices.Push, payload map[string]any, pushType, priority, collapse string) error {
 	body, _ := json.Marshal(payload)
 	host := a.host
 	if p.Sandbox {
@@ -99,14 +116,10 @@ func (a *apns) send(ctx context.Context, p devices.Push, n Note) error {
 	}
 	req.Header.Set("authorization", "bearer "+bearer)
 	req.Header.Set("apns-topic", a.topic)
-	req.Header.Set("apns-push-type", "alert")
-	if n.Silent {
-		req.Header.Set("apns-priority", "5")
-	} else {
-		req.Header.Set("apns-priority", "10")
-	}
-	if n.Collapse != "" {
-		req.Header.Set("apns-collapse-id", n.Collapse)
+	req.Header.Set("apns-push-type", pushType)
+	req.Header.Set("apns-priority", priority)
+	if collapse != "" {
+		req.Header.Set("apns-collapse-id", collapse)
 	}
 	r, err := a.client.Do(req)
 	if err != nil {
