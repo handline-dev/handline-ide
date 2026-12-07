@@ -144,7 +144,7 @@ func oneTask(args []string) (int, bool) {
 }
 
 func taskNew(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--assign", "--owner", "--parent", "--request", "--blocked-by", "--priority", "--estimate", "--expects", "--timeout", "--tag", "--say"},
+	p, ok := parse(args, []string{"--file", "--assign", "--owner", "--parent", "--request", "--blocked-by", "--priority", "--estimate", "--expects", "--timeout", "--tag", "--say", "--line", "--covers"},
 		[]string{"--duplicate-ok", "--no-parent", "--draft"}, map[string]string{"-t": "--timeout"})
 	if !ok {
 		return 0, false
@@ -161,7 +161,9 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 	prio, hasPrio, ok3 := optPriority(p, "--priority")
 	timeout, hasTimeout, ok4 := optTimeout(p, "--timeout")
 	points, hasEstimate, ok5 := optEstimate(p)
-	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || (hasEstimate && points == nil) { // --expects is accepted and ignored
+	lines, ok7 := newLineArgs(p)
+	covers, hasCovers, ok8 := coversArg(p)
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || !ok8 || (hasEstimate && points == nil) { // --expects is accepted and ignored
 		return 0, false
 	}
 	mutating(c, "new")
@@ -209,6 +211,12 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 		}
 		for _, tag := range p.each["--tag"] {
 			parts = append(parts, "--tag", shQuote(tag))
+		}
+		for _, line := range p.each["--line"] {
+			parts = append(parts, "--line", shQuote(line))
+		}
+		if covers, given := p.opt("--covers"); given {
+			parts = append(parts, "--covers", shQuote(covers))
 		}
 		return strings.Join(parts, " ")
 	}
@@ -274,6 +282,12 @@ func taskNew(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if tags := p.tags("--tag"); len(tags) > 0 {
 		params["tags"] = tags
+	}
+	if len(lines) > 0 {
+		params["lines"] = lines
+	}
+	if hasCovers {
+		params["covers"] = covers
 	}
 	if say, given := p.opt("--say"); given {
 		if wantsAnswer(say) {
@@ -607,7 +621,7 @@ func taskQueue(queued bool) taskCmd {
 
 func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 	p, ok := parse(args, []string{"--assign", "--owner", "--title", "--body", "--body-file", "--priority", "--estimate", "--blocked-by", "--unblock",
-		"--timeout", "--tag", "--untag", "--pr", "--repo", "--parent", "--request"}, []string{"--no-parent"}, nil)
+		"--timeout", "--tag", "--untag", "--pr", "--repo", "--parent", "--request", "--line", "--covers"}, []string{"--no-parent"}, nil)
 	if !ok || len(p.pos) != 1 {
 		return 0, false
 	}
@@ -626,7 +640,9 @@ func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 	if hasRequest && reqText != "none" {
 		serves, ok7 = taskRef(reqText)
 	}
-	if !ok || !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || hasPR && (err != nil || pr <= 0) || hasRepo && !hasPR || hasParent && p.flags["--no-parent"] {
+	lines, ok8 := lineArgs(p)
+	covers, hasCovers, ok9 := coversArg(p)
+	if !ok || !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || !ok8 || !ok9 || hasPR && (err != nil || pr <= 0) || hasRepo && !hasPR || hasParent && p.flags["--no-parent"] {
 		return 0, false
 	}
 	mutating(c, "edit")
@@ -707,8 +723,14 @@ func taskEdit(c *hlclient.Client, args []string) (int, bool) {
 	if tags := p.tags("--untag"); len(tags) > 0 {
 		params["remove_tags"] = tags
 	}
+	if len(lines) > 0 {
+		params["lines"] = lines
+	}
+	if hasCovers {
+		params["covers"] = covers
+	}
 	if len(params) == 1 {
-		fmt.Println("edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent or --request")
+		fmt.Println("edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent, --request, --line or --covers")
 		return 1, true
 	}
 	return said(c.Write("task.edit", params)), true

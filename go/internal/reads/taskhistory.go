@@ -77,6 +77,14 @@ func (e *Env) taskHistory(c *rpc.Conn, params map[string]any) (any, error) {
 			add("title", "", title)
 			add("assignee", "", text(p["owner"]))
 			tagRows(add, p["tags"], nil)
+			if lines, ok := p["lines"].([]any); ok {
+				for i, l := range lines {
+					add("line", "", fmt.Sprintf("%d. %s", i+1, text(l)))
+				}
+			}
+			if c := text(p["covers"]); c != "" {
+				add("covers", "", c)
+			}
 		case "task_begin":
 			add("title", "", title)
 			add("assignee", "", ev.str("agent"))
@@ -91,6 +99,10 @@ func (e *Env) taskHistory(c *rpc.Conn, params map[string]any) (any, error) {
 			}
 			if c, ok := p["tags"].(map[string]any); ok {
 				tagRows(add, c["add"], c["remove"])
+			}
+			lineRows(add, p["lines"])
+			if c, ok := p["covers"].(map[string]any); ok {
+				add("covers", text(c["old"]), text(c["new"]))
 			}
 		case "task_handoff":
 			note(add("assignee", text(p["from"]), text(p["to"])), "note")
@@ -156,4 +168,20 @@ func text(v any) string {
 		return ""
 	}
 	return fmt.Sprint(v)
+}
+
+// lineRows adds a row for each done line an edit added (was empty), changed or dropped (now empty), as `n. text`.
+func lineRows(add func(field, was, now string) map[string]any, lines any) {
+	list, _ := lines.([]any)
+	for _, l := range list {
+		c, _ := l.(map[string]any)
+		n, was, now := int64(seconds(c["n"])), text(c["old"]), text(c["new"])
+		if was != "" {
+			was = fmt.Sprintf("%d. %s", n, was)
+		}
+		if now != "" {
+			now = fmt.Sprintf("%d. %s", n, now)
+		}
+		add("line", was, now)
+	}
 }

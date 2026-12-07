@@ -231,6 +231,10 @@ export type TaskDetail = Task & {
         now: string;
       };
     } | null;
+    /** The lines of this task it covers, by number; present when this task has `lines`. */
+    covers?: number[];
+    /** True when it covers no line while this task has `lines` and it is not discarded; present with `covers`. */
+    covers_none?: boolean;
   } & TaskLook)[];
   /** What happened on the task as one list, oldest first: its comments, its handoffs (a handoff's note is its entry, not a second one), the requests linked to it, the edits of its brief, its marks done, each time it was sent back and the commands its agents asked the founder to run while doing it. Overlaps `events`, `comments`, `handoffs` and `deliveries`, which stay. A person's view, here and in `comments`, leaves out the talk between an agent and its own temps: a temp's comments, an agent's comment that names only its temps, and the handoffs, turns and requests between them. A comment put before a person stays, whoever wrote it: a Ready's (`review.comment`) and one a turn to a person carries. */
   timeline: {
@@ -365,6 +369,26 @@ export type TaskDetail = Task & {
       now: string;
     };
   } | null;
+  /** The task's done lines by number, each with the sub-tasks that cover it; absent when it has none. */
+  lines?: TaskLine[];
+  /** The numbers of `lines` no sub-task covers; present with `lines`. */
+  uncovered?: number[];
+};
+
+/** One of a task's done lines: one thing a person or a test can check when the story is done. */
+export type TaskLine = {
+  /** Its number: stable, never renumbered, and a dropped line's number is not given again. */
+  n: number;
+  /** One line. */
+  text: string;
+  /** The sub-tasks that cover it (task.new or task.edit covers), by number; a discarded one is left out. Empty when none does. */
+  covered_by: number[];
+};
+
+/** One change of a task's done lines. Without n, text is added as the next number; with n, line n is changed to text, or dropped when text is empty. A line break in text is refused (bad_request). */
+export type LineEdit = {
+  n?: number;
+  text: string;
 };
 
 /** An event as task.get lists it: the fields of Event but no cursor, because task events are not on the stream and have no position in it. */
@@ -447,8 +471,8 @@ export type HistoryRow = {
   at: Timestamp;
   /** Who made the change: an agent's key, or a person's. */
   by: string;
-  /** evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty). */
-  field: "title" | "assignee" | "owner" | "body" | "evidence" | "priority" | "estimate" | "timeout" | "state" | "tag" | "blocked_by" | "parent" | "request" | "merged_into" | "comment";
+  /** evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty). line is a done line as `n. text`: added (was empty), changed, or dropped (now empty). covers is the lines of its parent a sub-task covers, as `1, 3`. */
+  field: "title" | "assignee" | "owner" | "body" | "evidence" | "priority" | "estimate" | "timeout" | "state" | "tag" | "blocked_by" | "parent" | "request" | "merged_into" | "comment" | "line" | "covers";
   /** The value before; empty when there was none (a task just opened, a wait just added, a comment just added). */
   was: string;
   /** The value after; empty when it is gone (a wait removed, a comment deleted). */
@@ -907,6 +931,10 @@ export interface TasksMethods {
   ui?: boolean;
   /** Open the task as a draft (state draft) for an agent: its brief is kept, nobody is told or asked, and it does not become its assignee's current task. task.queue runs it. Its assignee is asked for a plan (TaskDetail.plan) only by task.plan_ask; a plan ask still waiting is dropped once the task is queued. Refused (`refused`) for a task owned by the founder or a gate. A founder's draft stays a draft too. */
   draft?: boolean;
+  /** Its done lines, numbered from 1 in the order given (`hl task new --line "<text>"`); n is refused. */
+  lines?: LineEdit[];
+  /** The lines of its parent it covers (`--covers 1,3`). Each must be a line the parent has now, else refused with the parent's lines; refused for a task with no parent. */
+  covers?: number[];
   request_id: RequestId;
 }; result: Accepted & {
     task: number;
@@ -1186,6 +1214,10 @@ export interface TasksMethods {
   pr?: number;
   /** The repository of pr as its host names it (owner/name on GitHub, host/path on another host), given with pr (`--repo`; hl sends the origin of the checkout it runs in). Without it the task keeps no repository for its pull request. */
   pr_repo?: string;
+  /** Changes to its done lines, in order (`--line "<text>"` adds, `--line 3="<text>"` changes 3, `--line 3=` drops it). A dropped line leaves every cover that named it; the reply names those sub-tasks. A number it does not have is refused with its lines. */
+  lines?: LineEdit[];
+  /** The lines of its parent it covers, in place of those it had (`--covers 1,3`; an empty list, `--covers none`, clears them). Checked against its parent after a move in the same edit; a move takes away its covers of the parent it leaves. */
+  covers?: number[];
 }; result: Accepted };
   "task.plan": { params: {
   task: number;

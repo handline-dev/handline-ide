@@ -167,6 +167,7 @@ func detailLines(t obj, now float64, home string) []string {
 	}
 	out = append(out, "", "brief", body)
 	out = append(out, pathLines(list(t, "body_parts"), "")...)
+	out = append(out, doneLines(t)...)
 	out = append(out, planLines(t)...)
 	if comments := list(t, "comments"); len(comments) > 0 {
 		out = append(out, "", "comments")
@@ -207,7 +208,7 @@ func detailLines(t obj, now float64, home string) []string {
 			if w := planWords[str(k, "plan_state")]; w != "" {
 				plan = ", " + w
 			}
-			out = append(out, fmt.Sprintf("  T%d (%s, %s%s)  %s", num(k, "id"), str(k, "owner"), str(k, "state"), plan, str(k, "title")))
+			out = append(out, fmt.Sprintf("  T%d (%s, %s%s)  %s%s", num(k, "id"), str(k, "owner"), str(k, "state"), plan, str(k, "title"), coversNote(k)))
 		}
 	}
 	if hs := list(t, "handoffs"); len(hs) > 0 {
