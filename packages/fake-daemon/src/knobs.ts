@@ -14,6 +14,8 @@ export class Knobs {
   }
   /** Account names accounts.list serves; null, as the Python daemon today, is refused as unsupported. */
   accounts: string[] | null = null;
+  /** stats.get and stats.outlook in the live board's shape: temps' and a removed agent's use, and alpha's week just reset. */
+  usageReal = false;
   /** Refuses `method` with the gate's own words, `times` calls (default: until `clear`). */
   refuse({
     method,

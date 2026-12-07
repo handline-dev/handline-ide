@@ -112,6 +112,27 @@ function byAccount({
     },
   ];
 }
+type ByAccount = NonNullable<Outlook['by_account']>[number];
+/** An account whose week reset an hour ago: a reset then, its week whole from it on, and the next a week later, guessed wholly unused. */
+function resetNow(a: ByAccount, now: number): ByAccount {
+  const was = now - HOUR;
+  const next = new Date(was + WEEK).toISOString();
+  const whole = <P extends { at: Timestamp; week_left: number | null }>(p: P): P =>
+    Date.parse(p.at) >= was ? { ...p, week_left: 100 } : p;
+  return {
+    ...a,
+    past: a.past.map(whole),
+    future: a.future.map(whole),
+    week_trace: a.week_trace.map((p) => (Date.parse(p.at) >= was ? { ...p, left: 100 } : p)),
+    forecast: { at: next, unused_pct: 100, unused_usd: 46.15 },
+    resets: [
+      ...a.resets.filter((r) => r.window === '5h'),
+      { at: new Date(was).toISOString(), window: '7d' as const },
+      { at: next, window: '7d' as const },
+    ].sort((x, y) => Date.parse(x.at) - Date.parse(y.at)),
+  };
+}
+
 /** [agent, machine, account, tokens, list-price cost]: the architect and auditor share alpha with the founder's own sessions (agent ''), the auditor also used beta, which the architect moved to, from the runner as well as here. */
 const CALLS: [string, string, string, number, number][] = [
   [AGENTS[0], SELF_NODE, 'alpha', 9_200_000, 18],
@@ -122,30 +143,40 @@ const CALLS: [string, string, string, number, number][] = [
   [AGENTS[1], RUNNER_NODE, 'beta', 600_000, 1.2],
   [AGENTS[2], SELF_NODE, 'gamma', 400_000, 1],
 ];
+/** The live board's shape on top (the usage-real seed): the seats-busy temps' use on both accounts, and a removed agent's. */
+const REAL_CALLS: [string, string, string, number, number][] = [
+  ['a5', SELF_NODE, 'alpha', 4_000_000, 8], // local-ref-ok, a fake seat's key
+  ['a5', SELF_NODE, 'beta', 1_500_000, 3], // local-ref-ok
+  ['a6', RUNNER_NODE, 'beta', 2_000_000, 4], // local-ref-ok
+  ['a99', SELF_NODE, 'alpha', 500_000, 1], // local-ref-ok, an agent no list holds
+];
 /** Points each account's week rose in the window; gamma has no reading. */
 const RISE: Record<string, { '24h': number; '7d': number }> = { alpha: { '24h': 8, '7d': 30 }, beta: { '24h': 3, '7d': 10 } };
 
 /** Each row's week_pct is its share of the account's cost times the account's rise, so an account's rows add up to its rise. */
-function useOf(week: boolean): Stats['use'] {
+function useOf(week: boolean, real: boolean): Stats['use'] {
   const scale = week ? 1 : 0.25;
+  const calls = real ? [...CALLS, ...REAL_CALLS] : CALLS;
   const cost = new Map<string, number>();
-  for (const [, , account, , c] of CALLS) cost.set(account, (cost.get(account) ?? 0) + c);
-  return CALLS.map(([agent, node, account, tokens, c]) => {
-    const share = c / cost.get(account)!;
-    const rise = RISE[account]?.[week ? '7d' : '24h'];
-    return {
-      agent,
-      account,
-      node,
-      tokens: Math.round(tokens * scale),
-      cost: Math.round(c * scale * 100) / 100,
-      share: Math.round(share * 10_000) / 10_000,
-      week_pct: rise === undefined ? null : Math.round(share * rise * 100) / 100,
-    };
-  }).sort((a, b) => b.cost - a.cost);
+  for (const [, , account, , c] of calls) cost.set(account, (cost.get(account) ?? 0) + c);
+  return calls
+    .map(([agent, node, account, tokens, c]) => {
+      const share = c / cost.get(account)!;
+      const rise = RISE[account]?.[week ? '7d' : '24h'];
+      return {
+        agent,
+        account,
+        node,
+        tokens: Math.round(tokens * scale),
+        cost: Math.round(c * scale * 100) / 100,
+        share: Math.round(share * 10_000) / 10_000,
+        week_pct: rise === undefined ? null : Math.round(share * rise * 100) / 100,
+      };
+    })
+    .sort((a, b) => b.cost - a.cost);
 }
 
-export function statsOf(nowIso: Timestamp, window: '24h' | '7d'): Stats {
+export function statsOf(nowIso: Timestamp, window: '24h' | '7d', { real = false } = {}): Stats {
   const until = Date.parse(nowIso);
   const week = window === '7d';
   return {
@@ -154,7 +185,7 @@ export function statsOf(nowIso: Timestamp, window: '24h' | '7d'): Stats {
     until: new Date(until).toISOString(),
     tasks_done: week ? 19 : 3,
     your_wait_s: week ? 1080 : 600,
-    use: useOf(week),
+    use: useOf(week, real),
     moves: week ? 6 : 1,
     handoffs: week ? 9 : 2,
     blocks: week ? 4 : 0,
@@ -184,11 +215,14 @@ export function outlookOf({
   range,
   pick,
   fees,
+  justReset = false,
 }: {
   nowIso: Timestamp;
   range: Outlook['range'];
   pick?: unknown;
   fees?: Fees;
+  /** alpha's week reset an hour ago: its week is whole, so its guess is the whole week unused at its next reset. */
+  justReset?: boolean;
 }): Outlook {
   if (!['12h', '24h', '3d', '7d', '14d', '30d'].includes(range)) throw badRequest(`no range ${range}`, 'range');
   const now = Date.parse(nowIso);
@@ -239,7 +273,7 @@ export function outlookOf({
       future,
       now,
       head,
-    }),
+    })?.map((a) => (justReset && a.account === 'alpha' ? resetNow(a, now) : a)),
     ...(pick !== undefined && {
       overlay: (Object.hasOwn(OVERLAYS, pick) ? OVERLAYS[pick] : []).map((v, i) => (i < past.length ? v : 0)).slice(0, past.length),
     }),

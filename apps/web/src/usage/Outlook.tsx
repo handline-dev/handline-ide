@@ -86,7 +86,7 @@ export function Outlook({ labels, focus, onAll }: { labels: Labels; focus?: stri
   );
 }
 
-/** "Week 43% left", or "alpha · Week 43% left" for one account. */
+/** "All accounts · Week 43% left", or "alpha · Week 43% left" for one account. */
 function Readout({ o, name }: { o: Data; name?: string }) {
   // The week left weighted by each account's budget, and that in plan money; one account's own when focused.
   const mine = name !== undefined ? o.budget?.accounts.find((b) => o.by_account?.[0]?.account === b.account) : undefined;
@@ -97,7 +97,7 @@ function Readout({ o, name }: { o: Data; name?: string }) {
   return (
     <span className="flex flex-wrap items-baseline gap-x-2">
       <strong className="text-xl font-semibold text-fg tabular-nums">
-        {name && `${name} · `}
+        {`${name ?? 'All accounts'} · `}
         {left === null ? 'Week: no reading' : `Week ${shownLeft(left)}% left`}
       </strong>
       {money && <span className="text-sm text-muted tabular-nums">{money}</span>}
@@ -142,6 +142,9 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
   const points = [...o.past.map((p) => ({ ...p, guess: false })), ...o.future.map((p) => ({ ...p, guess: true }))].filter(
     (p) => p.left_pct !== null,
   );
+  const inSpan = !!lost && Date.parse(lost.at) >= t0 && Date.parse(lost.at) <= t1;
+  // A whole week unused is a week just reset with no pace yet: no loss to mark, and a full bar would hide the guess line.
+  const marked = inSpan && lost.pct < 99.5 ? lost : null;
   const near =
     cursor === null || !points.length ? null : points.reduce((b, p) => (Math.abs(x(p.at) - cursor) < Math.abs(x(b.at) - cursor) ? p : b));
   const resets = weekResets(o).filter((r) => Date.parse(r.at) >= t0 && Date.parse(r.at) <= t1);
@@ -232,18 +235,18 @@ function Plot({ o, lost, labels }: { o: Data; lost: Lost; labels: Labels }) {
               {g}%
             </span>
           ))}
-          {lost && Date.parse(lost.at) >= t0 && Date.parse(lost.at) <= t1 && (
+          {marked && (
             <>
               <span
                 className="absolute bottom-px w-3 -translate-x-full bg-accent"
-                style={{ left: `${pct(lost.at)}%`, height: `${lost.pct}%` }}
+                style={{ left: `${pct(marked.at)}%`, height: `${marked.pct}%` }}
               />
               <span
                 className="absolute -translate-y-full pr-4 text-right text-xs whitespace-nowrap text-accent"
-                style={{ right: `${100 - pct(lost.at)}%`, bottom: `${lost.pct}%` }}
-                title={`${named(labels, lost.account)}: ${Math.round(lost.pct)}% of the week is lost at the reset ${dateTime(lost.at)} at this pace`}
+                style={{ right: `${100 - pct(marked.at)}%`, bottom: `${Math.min(marked.pct, 88)}%` }}
+                title={`${named(labels, marked.account)}: ${Math.round(marked.pct)}% of the week is lost at the reset ${dateTime(marked.at)} at this pace`}
               >
-                {Math.round(lost.pct)}% unused{lost.usd != null && ` · $${lost.usd.toFixed(2)}`}
+                {Math.round(marked.pct)}% unused{marked.usd != null && ` · $${marked.usd.toFixed(2)}`}
               </span>
             </>
           )}

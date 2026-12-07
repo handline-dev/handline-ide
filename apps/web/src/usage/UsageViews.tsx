@@ -7,7 +7,8 @@ import { pct } from '#src/format/count.ts';
 // the model it runs on now), and the cost per day stacked by agent. The figures are the daemon's (stats.get, stats.outlook).
 import { costByAgent, nameOf, ownerOf, planUsd, spentText, weekBudgets, type Directory } from '@handline/app-core';
 import type { Stats } from '@handline/client';
-import { useAgents, useDirectory, useOutlook, useStats } from '@handline/app-data';
+import { useDirectory, useOutlook, useRead, useStats } from '@handline/app-data';
+import { AccountName } from '#src/usage/AccountName.tsx';
 import { Bot, ChartColumn, ChevronRight, Cpu, Info, UserRound } from 'lucide-react';
 import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { useState, type ReactNode } from 'react';
@@ -66,7 +67,7 @@ function Ranked({
   fill: number;
   tone?: string;
   /** Rows under it, each a name and its figures in the same column. */
-  parts?: { name: string; figures: string }[];
+  parts?: { key: string; name: ReactNode; figures: string }[];
 }) {
   return (
     <div className="flex flex-col border-b border-border py-2 text-sm">
@@ -80,7 +81,7 @@ function Ranked({
         <span className="w-36 shrink-0 text-right text-muted tabular-nums">{figures}</span>
       </div>
       {parts?.map((p) => (
-        <div key={p.name} className="flex gap-4 pl-3 text-xs text-muted">
+        <div key={p.key} className="flex gap-4 pl-3 text-xs text-muted">
           <span className="min-w-0 flex-1 break-all">{p.name}</span>
           <span className="shrink-0 text-right tabular-nums">{p.figures}</span>
         </div>
@@ -91,29 +92,40 @@ function Ranked({
 
 /** Calls of no agent: the founder's own sessions and the usage poll. */
 const NO_AGENT = 'Your own sessions';
+/** Calls of agents no list holds now. */
+const GONE = 'Removed agents';
+
+/** Where a use row counts: its agent (a temp's under its agent), or one of the two rows of no agent. */
+const holderOf = (dir: Directory, agent: string) =>
+  !agent ? NO_AGENT : dir.agents.length && !dir.agents.some((x) => x.key === agent) ? GONE : ownerOf(dir, agent);
+
+/** The window's use rows, each priced in plan money: its week share of its account's weekly budget, not the calls' list price. */
+function usePlanned(win: Win) {
+  const s = useStats(win).data;
+  const budgets = weekBudgets(useOutlook('7d').data?.budget);
+  return { loaded: !!s, use: (s?.use ?? []).map((line) => ({ ...line, cost: planUsd(line.week_pct, budgets.get(line.account)) })) };
+}
+const dollars = (n: number) => `$${n.toFixed(2)}`;
 
 type Use = { cost: number; week: number | null };
 const add = (a: Use, b: { cost: number; week_pct: number | null }): Use => ({
   cost: a.cost + b.cost,
   week: b.week_pct === null ? a.week : (a.week ?? 0) + b.week_pct,
 });
-const size = (u: Use) => u.week ?? u.cost;
+const size = (u: Use) => u.cost;
 
 /** Who used it in the window, as a tree: each team (an agent and the agents named under it, `handline` and `handline.*`) with its total,
  * and under it each agent with its total and a row per account it ran on. A team opens and closes. */
 export function ByAgent({ win }: { win: Win }) {
-  const s = useStats(win).data;
+  const { loaded, use } = usePlanned(win);
   const [shut, setShut] = useTabState<string[]>('shut', []);
   const keep = useKeepPlace(shut);
   const dir = useDirectory();
   type Agent = Use & { name: string; accounts: { account: string; use: Use }[]; machines: Set<string> };
   const agents = new Map<string, Agent>();
-  // Plan money: each line's week share of its account's weekly budget, not the calls' list price.
-  const budgets = weekBudgets(useOutlook('7d').data?.budget);
-  for (const line of s?.use ?? []) {
-    const u = { ...line, cost: planUsd(line.week_pct, budgets.get(line.account)) };
+  for (const u of use) {
     // A temp's use counts under its agent, so the agent has one row, not one per session.
-    const name = u.agent ? ownerOf(dir, u.agent) : NO_AGENT;
+    const name = holderOf(dir, u.agent);
     const a = agents.get(name) ?? { name, cost: 0, week: null, accounts: [], machines: new Set<string>() };
     Object.assign(a, add(a, u));
     // use has a row per machine: an account the agent spent on from two machines is one entry with both summed.
@@ -130,23 +142,27 @@ export function ByAgent({ win }: { win: Win }) {
   };
   const teams = new Map<string, Use & { agents: Agent[] }>();
   for (const a of agents.values()) {
-    const team = a.name === NO_AGENT ? NO_AGENT : workspaceOf(a.name);
+    const team = a.name === NO_AGENT || a.name === GONE ? a.name : workspaceOf(a.name);
     const t = teams.get(team) ?? { cost: 0, week: null, agents: [] };
     t.cost += a.cost;
     if (a.week !== null) t.week = (t.week ?? 0) + a.week;
     t.agents.push(a);
     teams.set(team, t);
   }
-  // The use of no agent is one plain row at the end, not a team.
+  // The use of no agent, and of removed ones, are plain rows at the end, not teams.
   const mine = teams.get(NO_AGENT);
+  const gone = teams.get(GONE);
   teams.delete(NO_AGENT);
+  teams.delete(GONE);
   const ordered = [...teams].sort((x, y) => size(y[1]) - size(x[1]));
-  const top = Math.max(1e-9, ...ordered.map(([, t]) => size(t)));
-  const figures = (u: Use) => spentText({ weekPct: u.week, cost: u.cost });
+  const top = Math.max(1e-9, ...[...teams.values(), mine, gone].map((t) => (t ? size(t) : 0)));
+  // A row over several accounts is dollars alone; a week share only on an account's own line, of that account's week.
+  const figures = (u: Use) => dollars(u.cost);
+  const short = (key: string) => dir.agents.find((x) => x.key === key)?.name ?? nameOf(dir, key);
   return (
     <div className="flex flex-col gap-2">
-      {!s && <RowsLoading />}
-      {s && !ordered.length && <p className="text-sm text-muted">Nothing used in this window.</p>}
+      {!loaded && <RowsLoading />}
+      {loaded && !use.length && <p className="text-sm text-muted">Nothing used in this window.</p>}
       <div className="flex flex-col">
         {ordered.map(([team, t]) => {
           const open = !shut.includes(team);
@@ -170,10 +186,14 @@ export function ByAgent({ win }: { win: Win }) {
                   .map((a) => (
                     <div key={a.name} className="pl-5">
                       <Ranked
-                        name={nameOf(dir, a.name) === team ? `${team} (itself)` : nameOf(dir, a.name)}
+                        name={short(a.name) === team ? `${team} (itself)` : short(a.name)}
                         parts={a.accounts
                           .sort((x, y) => size(y.use) - size(x.use))
-                          .map((c) => ({ name: c.account, figures: figures(c.use) }))}
+                          .map((c) => ({
+                            key: c.account,
+                            name: <AccountName name={c.account} />,
+                            figures: spentText({ weekPct: c.use.week, cost: c.use.cost }),
+                          }))}
                         place={<MachinesOf ids={[...a.machines]} />}
                         figures={figures(a)}
                         fill={size(a) / top}
@@ -186,6 +206,11 @@ export function ByAgent({ win }: { win: Win }) {
           );
         })}
       </div>
+      {gone && (
+        <div className="pl-5">
+          <Ranked name={GONE} figures={figures(gone)} fill={size(gone) / top} tone="bg-muted" />
+        </div>
+      )}
       {mine && (
         <div className="pl-5" title="Your Claude sessions outside any agent, and the usage poll">
           <Ranked
@@ -201,35 +226,39 @@ export function ByAgent({ win }: { win: Win }) {
   );
 }
 
-/** Which models used it: each agent's use put under the model it runs on now (the daemon does not record a model per call). */
+/** Which models used it: each agent's use, a temp's included, under the model it runs on now (the daemon does not record a model per
+ * call); agents gone and sessions outside any agent stand as what they are. */
 export function ByModel({ win }: { win: Win }) {
-  const s = useStats(win).data;
-  const agents = useAgents().data?.agents ?? [];
-  const modelOf = new Map(agents.map((a) => [a.key, [a.model, a.effort].filter(Boolean).join(' ') || 'Unknown']));
-  const by = new Map<string, { cost: number; week: number | null; agents: Set<string>; machines: Set<string> }>();
-  for (const u of s?.use ?? []) {
-    const m = modelOf.get(u.agent) ?? 'Unknown';
-    const v = by.get(m) ?? { cost: 0, week: null, agents: new Set<string>(), machines: new Set<string>() };
+  const { loaded, use } = usePlanned(win);
+  const dir = useDirectory();
+  // Seats too: a temp runs on its own model.
+  const all = useRead('agents.list', {}).data?.agents ?? [];
+  const modelOf = new Map(all.map((a) => [a.key, [a.model, a.effort].filter(Boolean).join(' ')]));
+  const by = new Map<string, { cost: number; agents: Set<string>; machines: Set<string> }>();
+  for (const u of use) {
+    const holder = holderOf(dir, u.agent);
+    const own = holder === NO_AGENT || holder === GONE;
+    const m = own ? holder : modelOf.get(u.agent) || modelOf.get(holder) || 'Model not set';
+    const v = by.get(m) ?? { cost: 0, agents: new Set<string>(), machines: new Set<string>() };
     v.cost += u.cost;
-    if (u.week_pct !== null) v.week = (v.week ?? 0) + u.week_pct;
-    if (u.agent) v.agents.add(u.agent);
+    if (!own) v.agents.add(holder);
     if (u.node) v.machines.add(u.node);
     by.set(m, v);
   }
-  const rows = [...by].sort((a, b) => (b[1].week ?? b[1].cost) - (a[1].week ?? a[1].cost));
-  const top = Math.max(1, ...rows.map(([, v]) => v.week ?? v.cost));
+  const rows = [...by].sort((a, b) => b[1].cost - a[1].cost);
+  const top = Math.max(1e-9, ...rows.map(([, v]) => v.cost));
   return (
     <div className="flex flex-col gap-2">
-      {!s && <RowsLoading />}
+      {!loaded && <RowsLoading />}
       <div className="flex flex-col">
         {rows.map(([m, v]) => (
           <Ranked
             key={m}
             name={m}
-            sub={`${v.agents.size} agents`}
+            sub={v.agents.size ? `${v.agents.size} ${v.agents.size === 1 ? 'agent' : 'agents'}` : undefined}
             place={<MachinesOf ids={[...v.machines]} />}
-            figures={spentText({ weekPct: v.week, cost: v.cost })}
-            fill={(v.week ?? v.cost) / top}
+            figures={dollars(v.cost)}
+            fill={v.cost / top}
           />
         ))}
       </div>
