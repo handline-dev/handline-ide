@@ -56,9 +56,9 @@ var layer = map[string]int{
 	"data/agenthost":     1,
 	"data/homeinit":      1,
 	"accounts/claudecli": 1,
-	"hooks":              1,
 	// L2 db
 	"data/db":           2,
+	"hooks":             2,
 	"cmdruns":           2,
 	"filerw":            2,
 	"hlclient":          2,
