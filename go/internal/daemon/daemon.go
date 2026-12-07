@@ -6,16 +6,13 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
-	"github.com/handline/handline/go/accounts/usage"
 	"github.com/handline/handline/go/accounts/weblogin"
 	"github.com/handline/handline/go/agentctl/agent/claudecode"
 	"github.com/handline/handline/go/agentctl/agent/claudecode/turns"
@@ -28,8 +25,6 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/boardcopy"
-	"github.com/handline/handline/go/internal/browser"
-	"github.com/handline/handline/go/internal/chatrelay"
 	"github.com/handline/handline/go/internal/chatterm"
 	"github.com/handline/handline/go/internal/chatwrites"
 	"github.com/handline/handline/go/internal/deskrpc"
@@ -51,14 +46,9 @@ import (
 	"github.com/handline/handline/go/internal/sessionrpc"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/termchan"
-	"github.com/handline/handline/go/internal/transcript"
-	"github.com/handline/handline/go/internal/watcher"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/gitrun"
-	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/lock"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/peer"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/version"
@@ -66,18 +56,13 @@ import (
 	"github.com/handline/handline/go/protocol/devices"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/access"
-	"github.com/handline/handline/go/scheduler/agentload"
 	"github.com/handline/handline/go/scheduler/leases"
-	"github.com/handline/handline/go/scheduler/leasestore"
-	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/runs"
 	"github.com/handline/handline/go/scheduler/schedules"
-	"github.com/handline/handline/go/scheduler/session"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/sysres"
 	"github.com/handline/handline/go/taskboard/attachments"
-	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/landok"
 	"github.com/handline/handline/go/taskboard/supervisor"
 	"github.com/handline/handline/go/taskboard/taskwrites"
@@ -226,474 +211,6 @@ type Daemon struct {
 	conns     map[net.Conn]struct{}
 	closing   bool
 	closeOnce sync.Once
-}
-
-func Start(cfg Config) (*Daemon, error) {
-	if cfg.Log == nil {
-		cfg.Log = func(string, ...any) {}
-	}
-	if cfg.Auth == nil {
-		cfg.Auth = authority.New(cfg.Home)
-	}
-	if cfg.machine == nil {
-		cfg.machine = &machineView{}
-	}
-	if cfg.plain() && cfg.Listen != "" {
-		addr, err := plainAddr(cfg.Listen, cfg.ifaces)
-		if err != nil {
-			return nil, err
-		}
-		cfg.Listen = addr
-	}
-	if _, _, err := net.SplitHostPort(cfg.Advertise); cfg.Advertise != "" && err != nil {
-		return nil, fmt.Errorf("-advertise %q is host:port: %w", cfg.Advertise, err)
-	}
-	if (cfg.CertFile == "") != (cfg.KeyFile == "") {
-		return nil, errors.New("the network listener takes -cert and -key together, or neither (plain HTTP, no certificate)")
-	}
-	single := lock.TakeSingleton(cfg.Home, daemonLock)
-	if single == nil {
-		return nil, errors.New("another daemon holds this home: not starting a second")
-	}
-	held := false
-	var serving *store.Serving
-	defer func() {
-		if !held {
-			serving.Release()
-			single.Release()
-		}
-	}()
-	if err := PutBoardBack(cfg.Home, cfg.DBFile, cfg.Log); err != nil {
-		return nil, fmt.Errorf("put back the board set aside for a master: %w", err)
-	}
-	db, serving, err := store.Serve(cfg.DBFile)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureOwner(db, ownerName); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := keepOwnNode(db, cfg.Home); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := applyPromotion(db, cfg.Home, joined.NodeIDOf(cfg.Home), time.Now()); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("take over as master: %w", err)
-	}
-	d := &Daemon{cfg: cfg, db: db, started: time.Now(), conns: map[net.Conn]struct{}{}, stop: make(chan struct{}), master: newMastership()}
-	if cfg.Turns != nil {
-		cfg.Turns.Agent = func(handle string) string { a, _ := dbpkg.AgentOfTerminal(db, handle); return a }
-		// A Chat agent's rows are always kept: its chat is its only view.
-		rows := func(agent, session, parent string) func([]byte) {
-			if !transcriptRows(cfg.Home) && !chatterm.Running(cfg.Home, agent) {
-				return nil
-			}
-			return func(line []byte) {
-				if err := transcript.RecordUnder(db, agent, session, parent, line); err != nil {
-					cfg.Log("  turns: %s: transcript row not stored: %v", agent, err)
-				}
-			}
-		}
-		cfg.Turns.Lines = func(agent, session string) func([]byte) { return rows(agent, session, "") }
-		cfg.Turns.SubLines = rows
-		cfg.Turns.Interrupted = func(agent string) {
-			if err := hooks.MarkInterrupted(db, cfg.Home, agent); err != nil {
-				cfg.Log("  turns: %s: %v", agent, err)
-			}
-		}
-	}
-	d.nodes = nodes.New(db, cfg.Home)
-	d.nodes.Log = cfg.Log
-	d.nodes.Self, d.nodes.Version = joined.NodeIDOf(cfg.Home), version.Sha
-	d.nodes.Gate = &d.master.writes
-	if err := d.readNumber(); err != nil {
-		db.Close()
-		return nil, err
-	}
-	d.unplace = gitrun.Place(d.nodes.Where) // git reads of a project on a runner go there
-	d.nodes.BatterySwitch = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BatteryKey, false) }
-	d.nodes.BatterySwitched = d.pauseChanged // On lets what no device On held go at once; either way the status says it
-	d.nodes.BuildAuto = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BuildAutoKey, true) }
-	d.nodes.AppNewer = d.newestVersion
-	d.nodes.Updating = d.updatingTo
-	if exe, err := os.Executable(); err == nil { // a runner of this platform on another version is handed this build
-		if d.nodes.Build, err = nodes.OpenBuild(paths.Resolved(exe)); err != nil {
-			cfg.Log("the build this master runs is not handed to its runners: %v", err)
-		}
-	}
-	d.nodes.AccountFor = func(email, name string, add bool) (string, error) {
-		a := team.Accounts{Home: cfg.Home}
-		if !add { // another person's runner: their emails make no account of the owner's
-			return a.OfEmail(email), nil
-		}
-		return a.ByEmail(email, name)
-	}
-	d.nodes.Reading = func(acct string, b runner.BeatReading) {
-		if (&usage.Env{Home: cfg.Home}).Read(acct).Unmetered {
-			return
-		}
-		r := usage.Reading{Account: acct, At: time.Now().Unix() - max(0, b.AgeS)} // by this clock: the runner's may differ
-		for _, w := range b.Windows {
-			r.Windows = append(r.Windows, usage.ReadingWindow{Minutes: w.Minutes, Pct: w.Pct, Reset: w.Reset})
-		}
-		if x := b.Extra; x != nil {
-			r.Extra = &usage.Extra{On: x.On, Cap: x.Cap, Spent: x.Spent, Currency: x.Currency}
-		}
-		usage.RecordNewer(cfg.Home, r)
-	}
-	placer := &placement.Placer{DB: db, Reg: d.nodes, Log: cfg.Log, Here: d.room, Linked: d.nodes.IsLinked,
-		Limits: func() placement.Limits {
-			l := loadgate.LimitsOf(usage.LoadConfig(cfg.Home))
-			return placement.Limits{Sessions: l.Agents, RAMFreePct: l.RAMFreePct}
-		}}
-	d.nodes.Placer = placer
-	d.placer = placer
-	d.nodes.Turns = cfg.Turns
-	d.nodes.Tokens = func(node, account string, raw json.RawMessage) error {
-		var calls []usage.Call
-		if err := json.Unmarshal(raw, &calls); err != nil {
-			return rpc.BadRequestError("calls are the calls read: "+err.Error(), "calls", rpc.InvalidParams)
-		}
-		return (&usage.Env{Home: cfg.Home}).SaveCalls(db, account, node, calls)
-	}
-	d.nodes.Transcript = func(agent, session string, at int64, rows []transcript.Row) {
-		if !transcriptRows(cfg.Home) {
-			return
-		}
-		if err := transcript.Write(db, agent, session, at, rows); err != nil {
-			cfg.Log("  nodes: %s: transcript rows not stored: %v", agent, err)
-		}
-	}
-	if cfg.BoardCopy {
-		id, err := boardID(db)
-		var c *boardcopy.Copier
-		if err == nil {
-			c, err = boardcopy.Start(cfg.DBFile, boardcopy.Dir(cfg.Home), id)
-		}
-		if err != nil {
-			cfg.Log("handlined: the board's copy did not start, so no runner keeps one and the WAL is checkpointed only past %d pages: %v",
-				store.AutoCheckpointPages, err)
-		} else {
-			d.copier = c
-			d.nodes.Copy = &nodes.Copy{Dir: boardcopy.Dir(cfg.Home)}
-		}
-	}
-	if d.moves() {
-		if err := d.ensureOwn(); err != nil {
-			cfg.Log("master: no device of its own, so a newer master cannot take this one back as a runner: %v", err)
-		}
-	}
-	if err := adminwrites.EnsureClusterName(db); err != nil {
-		cfg.Log("cluster: no name given: %v", err)
-	}
-	if cfg.OnOpen != nil {
-		cfg.OnOpen(db, d.env(), d.nodes)
-	}
-	global, _ := usage.LoadConfig(cfg.Home)[handoff.PromptKey].(string)
-	handoff.LogCustomPrompts(cfg.Home, global, handoff.OwnPrompts(cfg.Home), cfg.Log)
-	d.hooks = &hooks.Recorder{DB: db, Home: cfg.Home, Log: cfg.Log, Turns: cfg.Turns, Elsewhere: d.nodes.Elsewhere}
-	hookEnv := &session.Env{DB: db, Home: cfg.Home}
-	d.hooks.Nudge = hookEnv.FounderNudge
-	d.files = &filerw.Env{DB: db, Log: cfg.Log}
-	d.hooks.Background = func(agent string, raw map[string]any) {
-		_ = hookEnv.NoteBackground(agent, raw)
-		d.files.Touched(agent, raw) // names the agent on a shared doc its edit changed
-	}
-	d.hooks.Subagent = func(agent, session string, c hooks.SubagentCall) (string, error) {
-		m := dbpkg.SubagentMeta{Description: c.Description, Type: c.Type, Background: c.Background}
-		return (&usage.Env{Home: cfg.Home}).StartSubagent(db, agent, session, time.Now().Unix(), m)
-	}
-	ls := leasestore.Store{DB: db}
-	d.leases = &leases.Manager{Log: cfg.Log, Store: ls, WorkspaceOf: ls.WorkspaceOf}
-	d.runs = &runs.Book{DB: db, Log: cfg.Log}
-	d.leases.Shared, d.leases.Named = d.runs.Shared, d.runs.Named
-	d.leases.Tasks = leaseTasks{d}
-	d.leases.Ports = func() (int, int, bool) { return leases.PortRange(usage.LoadConfig(cfg.Home)) }
-	d.leases.MaxHold = func(kind string) int64 { return leases.MaxHold(usage.LoadConfig(cfg.Home), kind) }
-	d.leases.Tell = d.tellLease
-	d.hooks.TurnEnded = func(agent, kind string) {
-		proposalwrites.TurnEnded(agent)
-		// A hold lasts the turn; a session's end also ends the commands' leases its hl use processes did not give back.
-		if kind == "SessionEnd" {
-			d.leases.ReleaseAgent(agent, "", false, "the session ended")
-		} else {
-			d.leases.ReleaseAgent(agent, "", true, "the turn ended")
-		}
-		if kind == "Stop" {
-			if err := team.ModelWorked(db, cfg.Home, agent); err != nil {
-				cfg.Log("model refusals: %s's turn: %v", agent, err)
-			}
-		}
-		if kind == "StopFailure" {
-			noteRefusal(db, cfg.Home, agent, cfg.Log)
-		}
-	}
-	d.logins = newLogins(cfg)
-	d.prompts = prompts.New(db, cfg.Home, &reads.Env{DB: db, Home: cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion()})
-	d.prompts.Changed = cfg.PromptChanged
-	d.prompts.Chat = func(agent string) bool {
-		if cfg.ChatPort == nil {
-			return false
-		}
-		p := cfg.ChatPort()
-		return p != nil && p.Structured(agent)
-	}
-	d.prompts.Emit = func(topic, typ string, data map[string]any) error {
-		_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
-		return err
-	}
-	if cfg.OnPrompts != nil {
-		cfg.OnPrompts(d.prompts)
-	}
-	runners := d.nodes.Terminals()
-	d.tchan = termchan.New(db, cfg.Home, func() term.Backend {
-		local := cfg.Terminal
-		if local == nil {
-			local = agenthost.Current(cfg.Home)
-		}
-		return &term.Machines{Local: local, Remote: runners} // a runner's terminal is read and typed into over its link
-	})
-	d.tchan.Relay = d.nodes
-	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
-	d.holds = &inputhold.Store{DB: db, Changed: d.tchan.HoldersChanged, IdleS: func() int64 {
-		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)
-	}}
-	d.tchan.Holds = d.holds
-	d.webtabs = cfg.WebTabs
-	if d.webtabs == nil {
-		d.webtabs = webtab.New()
-	}
-	d.screens = d.screenHub()
-	d.webtabs.Hooks = webtab.Hooks{
-		Remote: func(agent string) bool { return d.screens.Node != nil && d.screens.Node(agent) != "" },
-		Hold:   func(agent, name string) { d.screens.HoldTab(agent, name) },
-		Continue: func(agent, endpoint string) error {
-			return d.screens.GiveBackTab(agent, func() error { return browser.EmptyTyped(endpoint) })
-		},
-		Unhold: func(agent string) { _ = d.screens.GiveBackTab(agent, nil) },
-		Empty:  browser.EmptyTyped,
-		Held:   func(agent string) string { return d.screens.HeldTab(agent) },
-		Changed: func(agent string) {
-			go d.screens.Follow(agent)
-			if d.screens.Changed != nil {
-				d.screens.Changed(agent)
-			}
-		},
-	}
-	d.single, d.serving, held = single, serving, true
-	// The stored leases come back before the spool, so a turn that ended while no daemon ran frees its holds.
-	if err := d.leases.Adopt(); err != nil {
-		cfg.Log("  leases: adopting: %v", err)
-	}
-	d.ingestSpool()                                                         // what hooks left while no daemon ran, before the first call is served
-	if home := paths.DBFile(cfg.Home); filepath.Clean(cfg.DBFile) == home { // a -db elsewhere is not the file the home's readers open
-		d.lent = store.Lend(home, db)
-	}
-	// Before the socket takes a call: without the founder key it would serve no founder call.
-	if cfg.EnsureFounderKey != nil && !cfg.EnsureFounderKey() {
-		cfg.Log("founder key: could not make one - the socket will serve no founder call")
-	}
-	sender, err := push.FromConfig(usage.LoadConfig(cfg.Home), devices.SQLStore{DB: db})
-	if err != nil {
-		cfg.Log("push: %v - push is off", err)
-	}
-	if sender != nil {
-		sender.Log = cfg.Log
-		d.push = sender
-	}
-	if cfg.Listen != "" {
-		d.dev = devices.New(devices.SQLStore{DB: db})
-		d.dev.Log, d.dev.Self = cfg.Log, d.nodes.Self
-		d.dev.BeforeRevoke = func(device string) {
-			var node string
-			if db.QueryRow("SELECT id FROM nodes WHERE device = ?", device).Scan(&node) == nil {
-				if _, err := d.nodes.Reclaim(node, "its device was revoked"); err != nil {
-					cfg.Log("nodes: %s: its sessions were not taken back: %v", node, err)
-				}
-			}
-		}
-		d.dev.Update, d.dev.Machine, d.dev.Press = d.updateDevice, d.machineView, d.pressUpdate
-		d.dev.Switched = func(node string) {
-			d.personSwitched(node)
-			d.pauseChanged(true) // a machine switched On lets what no device On held go at once
-		}
-		d.dev.MakeMaster = func(device string) error {
-			var node string
-			if err := db.QueryRow("SELECT id FROM nodes WHERE device = ?", device).Scan(&node); errors.Is(err, sql.ErrNoRows) {
-				return rpc.Refused("only a Mac or a server that joined can be made the master", "kind", "")
-			} else if err != nil {
-				return fmt.Errorf("the node of device %s: %w", device, err)
-			}
-			if _, err := d.nodes.Runner(node); err != nil {
-				return rpc.Refused("it is not linked to this master now", "node", "")
-			}
-			if _, _, _, err := d.canHandOver(node); err != nil { // the runner would only find it out after answering
-				return err
-			}
-			_, err := d.nodes.Call(node, "runner.promote", nil)
-			return err
-		}
-		d.dev.PushPlatforms = d.push.Platforms()
-	}
-	d.hub = stream.NewHub()
-	d.hub.Log = &stream.Log{DB: db}
-	d.hub.Render = (&reads.Env{DB: db, Home: cfg.Home}).TaskEventFor
-	if d.logins != nil { // a login's state moving is an account.changed on the accounts topic
-		d.logins.Changed = d.accountChanged
-	}
-	if cfg.Watch || cfg.Load != nil { // made before the servers that read them; started below
-		d.load = cfg.Load
-		if d.load == nil {
-			d.load = &procload.Tracker{Home: cfg.Home, Log: func(s string) { cfg.Log("%s", s) }}
-		}
-		d.load.DB, d.load.Panes = db, d.agentPanes
-		if d.load.SimulatorOf == nil {
-			d.load.SimulatorOf = func(start int64) string {
-				a, err := agentload.SimulatorOf(db, start)
-				if err != nil {
-					cfg.Log("load: whose the simulator is: %v", err)
-				}
-				return a
-			}
-		}
-	}
-	d.hclock = &reads.HealthClock{}
-	t := d.typing().Term
-	// No holder of the agent's here, no Chat session: that file check spares the terminal host a call per row.
-	d.headless = func(agent, handle string) bool { return chatterm.Running(cfg.Home, agent) && t.Headless(handle) }
-	d.local = d.newServer("local")
-	d.seedHealth()
-	d.armPause() // a pause kept across a restart still ends at its until
-	// The watcher's first look is a silent baseline, so it is taken before anything serves: else a client's write before it is in the
-	// baseline and never sent.
-	var w *watcher.Watcher
-	var notes chan stream.Entry
-	if cfg.Watch {
-		proposalSignature := watcher.ProposalSignature(cfg.Home)
-		emit := d.hub.Append
-		if d.push != nil { // each for_you event is also a note
-			notes = make(chan stream.Entry, 256)
-			emit = d.push.Tee(emit, notes)
-		}
-		w = &watcher.Watcher{DB: db, Emit: emit, Log: cfg.Log, Signature: func() string { return proposalSignature() + "/" + watcher.ForYouSignature(db) },
-			Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
-				&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},
-				&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{}, &watcher.Office{},
-				&watcher.Chat{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery}, Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log}}}
-		w.Scan()
-	}
-	if cfg.Listen != "" { // before the local socket serves, so no call reads d.net while it is set
-		if _, err := listenNetwork(cfg, d); err != nil {
-			d.Close()
-			return nil, err
-		}
-		if d.moves() {
-			if err := d.keepOwnDoor(); err != nil {
-				cfg.Log("master: its door was not kept: %v", err)
-			}
-		}
-	}
-	if cfg.SocketFile != "" {
-		ln, err := listenUnix(cfg.SocketFile)
-		if err != nil {
-			d.unplace()
-			if d.lent != nil {
-				d.lent()
-			}
-			db.Close()
-			d.stopCopy()
-			d.serving.Release()
-			if d.single != nil {
-				d.single.Release()
-			}
-			return nil, err
-		}
-		d.ln = ln
-		d.wg.Add(1)
-		go d.acceptLocal(d.local)
-	}
-	if d.hooks != nil {
-		d.wg.Add(1)
-		go d.spoolLoop()
-	}
-	d.wg.Add(1)
-	go func() {
-		defer d.wg.Done()
-		d.hub.Run(d.stop, cfg.Log)
-	}()
-	d.wg.Add(1)
-	go d.healthLoop()
-	d.wg.Add(1)
-	go d.tallyLoop()
-	d.wg.Add(1)
-	go d.devicesLoop()
-	if d.dev != nil {
-		d.wg.Add(1)
-		go d.clusterUpdateLoop()
-	}
-	d.wg.Add(1)
-	go func() { // the runners' copy of the shared skills, commands and subagents
-		defer d.wg.Done()
-		d.nodes.WatchShared(d.stop)
-	}()
-	d.wg.Add(1)
-	go func() { // the Chat holders on runners, served here as if they ran here
-		defer d.wg.Done()
-		ctx, cancel := context.WithCancel(context.Background())
-		go func() { <-d.stop; cancel() }()
-		(&chatrelay.Relays{Home: cfg.Home, Runners: d.nodes, Log: cfg.Log}).Run(ctx, time.Second)
-	}()
-	d.wg.Add(1)
-	go d.usageLoop()
-	if w != nil {
-		if notes != nil {
-			d.wg.Add(1)
-			go func() {
-				defer d.wg.Done()
-				d.push.Watch(d.stop, notes)
-			}()
-		}
-		d.wg.Add(1)
-		go func() {
-			defer d.wg.Done()
-			w.Run(d.stop)
-		}()
-	}
-	// The tracker only reads: it runs for the load gate (Load) even where the watcher does not.
-	if d.load != nil {
-		d.wg.Add(1)
-		go func() {
-			defer d.wg.Done()
-			d.load.Run(d.stop)
-		}()
-	}
-	d.wg.Add(1)
-	go func() { // a command's lease whose processes are gone is freed even where the processes are not sampled
-		defer d.wg.Done()
-		sysres.Loop(d.stop, procload.Every, func(int64) {
-			var procs []procload.Proc
-			if d.load != nil {
-				if v, ok := d.load.View(); ok {
-					procs = v.Processes
-				}
-			}
-			d.leases.Check(procs)
-		})
-	}()
-	if d.moves() {
-		d.wg.Add(2)
-		go func() {
-			defer d.wg.Done()
-			d.startCheck()
-		}()
-		go d.tellOldMaster()
-	} else {
-		close(d.master.checked)
-	}
-	cfg.Log("handlined %s serving %q", version.Sha, cfg.SocketFile)
-	return d, nil
 }
 
 // agentPanes is each agent's terminal pane process, from one listing of the host's panes; none when the host cannot list them.
@@ -1258,6 +775,13 @@ func (d *Daemon) paneTail(handle string, rows int) []string {
 		return nil
 	}
 	return d.tchan.Tail(handle, rows)
+}
+
+// nodeOfDevice is the node a device joined as; sql.ErrNoRows when it joined as none.
+func (d *Daemon) nodeOfDevice(device string) (string, error) {
+	var node string
+	err := d.db.QueryRowContext(context.Background(), "SELECT id FROM nodes WHERE device = ?", device).Scan(&node)
+	return node, err
 }
 
 // ensureOwner is the first start's owner, and the check that it is actor.OwnerKey, the key phase 1 writes for the person: a home whose

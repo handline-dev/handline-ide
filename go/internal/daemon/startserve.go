@@ -1,0 +1,354 @@
+package daemon
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"time"
+
+	"github.com/handline/handline/go/accounts/usage"
+	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/data/agenthost"
+	"github.com/handline/handline/go/data/stream"
+	"github.com/handline/handline/go/internal/browser"
+	"github.com/handline/handline/go/internal/chatrelay"
+	"github.com/handline/handline/go/internal/chatterm"
+	"github.com/handline/handline/go/internal/inputhold"
+	"github.com/handline/handline/go/internal/prompts"
+	"github.com/handline/handline/go/internal/push"
+	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/internal/termchan"
+	"github.com/handline/handline/go/internal/watcher"
+	"github.com/handline/handline/go/internal/webtab"
+	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/kit/store"
+	"github.com/handline/handline/go/kit/version"
+	"github.com/handline/handline/go/protocol/devices"
+	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/agentload"
+	"github.com/handline/handline/go/scheduler/procload"
+	"github.com/handline/handline/go/scheduler/settings"
+	"github.com/handline/handline/go/scheduler/sysres"
+)
+
+// wirePrompts makes the web logins and the prompt code a Chat agent's asks go through.
+func (d *Daemon) wirePrompts() {
+	cfg, db := d.cfg, d.db
+	d.logins = newLogins(cfg)
+	d.prompts = prompts.New(db, cfg.Home, &reads.Env{DB: db, Home: cfg.Home, Started: d.started, Sha: version.Sha, Schema: store.LatestVersion()})
+	d.prompts.Changed = cfg.PromptChanged
+	d.prompts.Chat = func(agent string) bool {
+		if cfg.ChatPort == nil {
+			return false
+		}
+		p := cfg.ChatPort()
+		return p != nil && p.Structured(agent)
+	}
+	d.prompts.Emit = func(topic, typ string, data map[string]any) error {
+		_, err := d.hub.Append(stream.Entry{Topic: topic, Type: typ, Data: data})
+		return err
+	}
+	if cfg.OnPrompts != nil {
+		cfg.OnPrompts(d.prompts)
+	}
+}
+
+// wireTerminals makes the terminal channel, the input holds, the web tabs and the screen sources.
+func (d *Daemon) wireTerminals() {
+	cfg := d.cfg
+	runners := d.nodes.Terminals()
+	d.tchan = termchan.New(d.db, cfg.Home, func() term.Backend {
+		local := cfg.Terminal
+		if local == nil {
+			local = agenthost.Current(cfg.Home)
+		}
+		return &term.Machines{Local: local, Remote: runners} // a runner's terminal is read and typed into over its link
+	})
+	d.tchan.Relay = d.nodes
+	d.tchan.Missing = func() map[string]string { e := d.readsEnv(); return e.Installable() }
+	d.holds = &inputhold.Store{DB: d.db, Changed: d.tchan.HoldersChanged, IdleS: func() int64 {
+		return (&settings.Settings{Home: cfg.Home}).ConfigSeconds("input_hold_idle_s", inputhold.DefaultIdleS)
+	}}
+	d.tchan.Holds = d.holds
+	d.webtabs = cfg.WebTabs
+	if d.webtabs == nil {
+		d.webtabs = webtab.New()
+	}
+	d.screens = d.screenHub()
+	d.webtabs.Hooks = webtab.Hooks{
+		Remote: func(agent string) bool { return d.screens.Node != nil && d.screens.Node(agent) != "" },
+		Hold:   func(agent, name string) { d.screens.HoldTab(agent, name) },
+		Continue: func(agent, endpoint string) error {
+			return d.screens.GiveBackTab(agent, func() error { return browser.EmptyTyped(endpoint) })
+		},
+		Unhold: func(agent string) { _ = d.screens.GiveBackTab(agent, nil) },
+		Empty:  browser.EmptyTyped,
+		Held:   func(agent string) string { return d.screens.HeldTab(agent) },
+		Changed: func(agent string) {
+			go d.screens.Follow(agent)
+			if d.screens.Changed != nil {
+				d.screens.Changed(agent)
+			}
+		},
+	}
+}
+
+// catchUp takes in what happened while no daemon ran, before the first call is served, and lends the board to the home's readers.
+func (d *Daemon) catchUp() {
+	cfg := d.cfg
+	// The stored leases come back before the spool, so a turn that ended while no daemon ran frees its holds.
+	if err := d.leases.Adopt(); err != nil {
+		cfg.Log("  leases: adopting: %v", err)
+	}
+	d.ingestSpool()                                                         // what hooks left while no daemon ran, before the first call is served
+	if home := paths.DBFile(cfg.Home); filepath.Clean(cfg.DBFile) == home { // a -db elsewhere is not the file the home's readers open
+		d.lent = store.Lend(home, d.db)
+	}
+	// Before the socket takes a call: without the founder key it would serve no founder call.
+	if cfg.EnsureFounderKey != nil && !cfg.EnsureFounderKey() {
+		cfg.Log("founder key: could not make one - the socket will serve no founder call")
+	}
+}
+
+// wirePush makes the push sender, when config.yaml has its credentials.
+func (d *Daemon) wirePush() {
+	cfg := d.cfg
+	sender, err := push.FromConfig(usage.LoadConfig(cfg.Home), devices.SQLStore{DB: d.db})
+	if err != nil {
+		cfg.Log("push: %v - push is off", err)
+	}
+	if sender != nil {
+		sender.Log = cfg.Log
+		d.push = sender
+	}
+}
+
+// wireDevices makes the paired devices, with the network listener only.
+func (d *Daemon) wireDevices() {
+	cfg, db := d.cfg, d.db
+	if cfg.Listen == "" {
+		return
+	}
+	d.dev = devices.New(devices.SQLStore{DB: db})
+	d.dev.Log, d.dev.Self = cfg.Log, d.nodes.Self
+	d.dev.BeforeRevoke = func(device string) {
+		if node, err := d.nodeOfDevice(device); err == nil {
+			if _, err := d.nodes.Reclaim(node, "its device was revoked"); err != nil {
+				cfg.Log("nodes: %s: its sessions were not taken back: %v", node, err)
+			}
+		}
+	}
+	d.dev.Update, d.dev.Machine, d.dev.Press = d.updateDevice, d.machineView, d.pressUpdate
+	d.dev.Switched = func(node string) {
+		d.personSwitched(node)
+		d.pauseChanged(true) // a machine switched On lets what no device On held go at once
+	}
+	d.dev.MakeMaster = d.makeMaster
+	d.dev.PushPlatforms = d.push.Platforms()
+}
+
+// makeMaster asks the runner of device to take over as the master.
+func (d *Daemon) makeMaster(device string) error {
+	node, err := d.nodeOfDevice(device)
+	if errors.Is(err, sql.ErrNoRows) {
+		return rpc.Refused("only a Mac or a server that joined can be made the master", "kind", "")
+	} else if err != nil {
+		return fmt.Errorf("the node of device %s: %w", device, err)
+	}
+	if _, err := d.nodes.Runner(node); err != nil {
+		return rpc.Refused("it is not linked to this master now", "node", "")
+	}
+	if _, _, _, err := d.canHandOver(node); err != nil { // the runner would only find it out after answering
+		return err
+	}
+	_, err = d.nodes.Call(node, "runner.promote", nil)
+	return err
+}
+
+// wireStream makes the stream hub, the process tracker and the local server.
+func (d *Daemon) wireStream() {
+	cfg, db := d.cfg, d.db
+	d.hub = stream.NewHub()
+	d.hub.Log = &stream.Log{DB: db}
+	d.hub.Render = (&reads.Env{DB: db, Home: cfg.Home}).TaskEventFor
+	if d.logins != nil { // a login's state moving is an account.changed on the accounts topic
+		d.logins.Changed = d.accountChanged
+	}
+	if cfg.Watch || cfg.Load != nil { // made before the servers that read them; started below
+		d.load = cfg.Load
+		if d.load == nil {
+			d.load = &procload.Tracker{Home: cfg.Home, Log: func(s string) { cfg.Log("%s", s) }}
+		}
+		d.load.DB, d.load.Panes = db, d.agentPanes
+		if d.load.SimulatorOf == nil {
+			d.load.SimulatorOf = func(start int64) string {
+				a, err := agentload.SimulatorOf(db, start)
+				if err != nil {
+					cfg.Log("load: whose the simulator is: %v", err)
+				}
+				return a
+			}
+		}
+	}
+	d.hclock = &reads.HealthClock{}
+	t := d.typing().Term
+	// No holder of the agent's here, no Chat session: that file check spares the terminal host a call per row.
+	d.headless = func(agent, handle string) bool { return chatterm.Running(cfg.Home, agent) && t.Headless(handle) }
+	d.local = d.newServer("local")
+	d.seedHealth()
+	d.armPause() // a pause kept across a restart still ends at its until
+}
+
+// firstLook builds the watcher and takes its first look, a silent baseline, with Watch on; notes is the push notes it feeds.
+func (d *Daemon) firstLook() (*watcher.Watcher, chan stream.Entry) {
+	cfg, db := d.cfg, d.db
+	if !cfg.Watch {
+		return nil, nil
+	}
+	// The watcher's first look is a silent baseline, so it is taken before anything serves: else a client's write before it is in the
+	// baseline and never sent.
+	var notes chan stream.Entry
+	proposalSignature := watcher.ProposalSignature(cfg.Home)
+	emit := d.hub.Append
+	if d.push != nil { // each for_you event is also a note
+		notes = make(chan stream.Entry, 256)
+		emit = d.push.Tee(emit, notes)
+	}
+	w := &watcher.Watcher{DB: db, Emit: emit, Log: cfg.Log, Signature: func() string { return proposalSignature() + "/" + watcher.ForYouSignature(db) },
+		Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
+			&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},
+			&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{}, &watcher.Office{},
+			&watcher.Chat{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery}, Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log}}}
+	w.Scan()
+	return w, notes
+}
+
+// listen opens the network listener, then the local socket; a failure has let go of everything Start took.
+func (d *Daemon) listen() error {
+	cfg := d.cfg
+	if cfg.Listen != "" { // before the local socket serves, so no call reads d.net while it is set
+		if _, err := listenNetwork(cfg, d); err != nil {
+			d.Close()
+			return err
+		}
+		if d.moves() {
+			if err := d.keepOwnDoor(); err != nil {
+				cfg.Log("master: its door was not kept: %v", err)
+			}
+		}
+	}
+	if cfg.SocketFile == "" {
+		return nil
+	}
+	ln, err := listenUnix(cfg.SocketFile)
+	if err != nil {
+		d.unplace()
+		if d.lent != nil {
+			d.lent()
+		}
+		d.db.Close()
+		d.stopCopy()
+		d.serving.Release()
+		if d.single != nil {
+			d.single.Release()
+		}
+		return err
+	}
+	d.ln = ln
+	d.wg.Add(1)
+	go d.acceptLocal(d.local)
+	return nil
+}
+
+// runLoops starts the loops every daemon runs, each ended by Close.
+func (d *Daemon) runLoops() {
+	cfg := d.cfg
+	if d.hooks != nil {
+		d.wg.Add(1)
+		go d.spoolLoop()
+	}
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.hub.Run(d.stop, cfg.Log)
+	}()
+	d.wg.Add(1)
+	go d.healthLoop()
+	d.wg.Add(1)
+	go d.tallyLoop()
+	d.wg.Add(1)
+	go d.devicesLoop()
+	if d.dev != nil {
+		d.wg.Add(1)
+		go d.clusterUpdateLoop()
+	}
+	d.wg.Add(1)
+	go func() { // the runners' copy of the shared skills, commands and subagents
+		defer d.wg.Done()
+		d.nodes.WatchShared(d.stop)
+	}()
+	d.wg.Add(1)
+	go func() { // the Chat holders on runners, served here as if they ran here
+		defer d.wg.Done()
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() { <-d.stop; cancel() }()
+		(&chatrelay.Relays{Home: cfg.Home, Runners: d.nodes, Log: cfg.Log}).Run(ctx, time.Second)
+	}()
+	d.wg.Add(1)
+	go d.usageLoop()
+}
+
+// runWatch starts the watcher and its push notes, the process tracker, and the check that frees the leases of gone processes.
+func (d *Daemon) runWatch(w *watcher.Watcher, notes chan stream.Entry) {
+	if w != nil {
+		if notes != nil {
+			d.wg.Add(1)
+			go func() {
+				defer d.wg.Done()
+				d.push.Watch(d.stop, notes)
+			}()
+		}
+		d.wg.Add(1)
+		go func() {
+			defer d.wg.Done()
+			w.Run(d.stop)
+		}()
+	}
+	// The tracker only reads: it runs for the load gate (Load) even where the watcher does not.
+	if d.load != nil {
+		d.wg.Add(1)
+		go func() {
+			defer d.wg.Done()
+			d.load.Run(d.stop)
+		}()
+	}
+	d.wg.Add(1)
+	go func() { // a command's lease whose processes are gone is freed even where the processes are not sampled
+		defer d.wg.Done()
+		sysres.Loop(d.stop, procload.Every, func(int64) {
+			var procs []procload.Proc
+			if d.load != nil {
+				if v, ok := d.load.View(); ok {
+					procs = v.Processes
+				}
+			}
+			d.leases.Check(procs)
+		})
+	}()
+}
+
+// runMastership starts a master's check that it still is one and its word to the master it replaced.
+func (d *Daemon) runMastership() {
+	if !d.moves() {
+		close(d.master.checked)
+		return
+	}
+	d.wg.Add(2)
+	go func() {
+		defer d.wg.Done()
+		d.startCheck()
+	}()
+	go d.tellOldMaster()
+}
