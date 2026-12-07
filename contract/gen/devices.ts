@@ -89,6 +89,8 @@ export type Node = {
   cpu_limit_pct?: (25 | 50 | 75) | null;
   /** How busy the machine was over the last hour: the mean of each minute's CPU use of every process, in percent of the whole machine. A minute it was offline counts for nothing. null when nothing was read in the hour. */
   cpu_hour_pct?: number | null;
+  /** The machine's memory in use now, in percent: the master's own sampler, a lent machine's newest heartbeat. null while offline or not measured. */
+  mem_pct?: number | null;
   /** A lent machine's newest heartbeat's measures, 0 for one it could not read; null on the master's own row (DaemonStatus has its own) and before its first heartbeat since the master started. */
   load?: {
     cores: number;

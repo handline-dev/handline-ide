@@ -242,6 +242,24 @@ func (d *Daemon) setNode(node, person string, on *bool, cpuLimit *int64, actor m
 	return d.dev.SetMachine(node, person, devices.NodeSet{On: on, CPULimit: cpuLimit}, actor, d.hub.Emit)
 }
 
+// nodeMem is a machine's memory in use in percent: the master's from its own sampler, a lent one's from its newest heartbeat; nil when
+// not measured.
+func (d *Daemon) nodeMem(node string) *int {
+	if node == d.nodes.Self {
+		if d.load == nil {
+			return nil
+		}
+		if m := d.load.LatestMachine(); m != nil {
+			return devices.Percent(float64(m.RAMTotal-m.RAMFree), float64(m.RAMTotal))
+		}
+		return nil
+	}
+	if b, _, ok := d.nodes.Heard(node); ok {
+		return devices.Percent(float64(b.Load.RAMTotal-b.Load.RAMFree), float64(b.Load.RAMTotal))
+	}
+	return nil
+}
+
 // machineView is a machine's row on the Cluster page: the master's from its own sampler and app, a lent one's from its newest heartbeat.
 func (d *Daemon) machineView(node string) *devices.Machine {
 	v := &devices.Machine{Online: d.nodes.Online(node)}
@@ -252,10 +270,8 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 			if cpu, _, ok := d.load.Busy(); ok {
 				v.CPU = devices.Percent(cpu, 100)
 			}
-			if m := d.load.LatestMachine(); m != nil {
-				v.Mem = devices.Percent(float64(m.RAMTotal-m.RAMFree), float64(m.RAMTotal))
-			}
 		}
+		v.Mem = d.nodeMem(node)
 		err = d.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(state = 'RUNNING'), 0) FROM agent_state
 			WHERE terminal IS NOT NULL AND terminal != '' AND instr(terminal, ':') = 0 AND COALESCE(closed_at, 0) = 0`).Scan(&v.Agents, &v.Working)
 	} else {
@@ -264,8 +280,8 @@ func (d *Daemon) machineView(node string) *devices.Machine {
 			if b.Load.Cores > 0 { // a heartbeat that read no load
 				v.CPU = devices.Percent(b.Load.CPU, 100)
 			}
-			v.Mem = devices.Percent(float64(b.Load.RAMTotal-b.Load.RAMFree), float64(b.Load.RAMTotal))
 		}
+		v.Mem = d.nodeMem(node)
 		err = d.db.QueryRow(`SELECT COUNT(*), COALESCE(SUM(a.state = 'RUNNING' AND COALESCE(a.closed_at, 0) = 0), 0) FROM node_sessions s
 			LEFT JOIN agent_state a ON a.agent = s.agent WHERE s.node = ?`, node).Scan(&v.Agents, &v.Working)
 	}

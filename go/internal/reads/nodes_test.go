@@ -27,8 +27,8 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(v)
-	none := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"load":null,"battery":null,"set_aside":null,"version":null,"app":null`
-	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"load":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null`
+	none := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":null,"app":null`
+	self := `"device":null,"cpu_limit_pct":null,"cpu_hour_pct":null,"mem_pct":null,"load":null,"battery":null,"set_aside":null,"version":"` + version.Sha + `","app":null`
 	want := `{"cluster":{"machines":4,"name":""},"newest":"","master":{"id":"` + id + `","number":1},"nodes":[` +
 		`{"id":"` + id + `","person":"p1","name":"mac","joined_at":"1970-01-01T00:01:40Z","last_seen":"1970-01-01T00:01:40Z","master_number":1,"master":true,"self":true,"online":true,"on":true,"blockers":[],"door":null,` + self + `},` +
 		`{"id":"aaaa","person":"p1","name":"box","joined_at":"1970-01-01T00:00:50Z","last_seen":null,"master_number":1,"master":false,"self":false,"online":false,"on":false,"blockers":[],"door":null,` + none + `},` +
@@ -61,6 +61,18 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	b, _ = json.Marshal(v)
 	if !strings.Contains(string(b), `"app":{"ready":"0.1.17","version":"0.1.16"}`) {
 		t.Fatalf("a runner's Mac app is its heartbeat's: %s", b)
+	}
+	e.NodeMem = func(node string) *int {
+		if node != "bbbb" {
+			return nil
+		}
+		pct := 93
+		return &pct
+	}
+	v, _ = e.nodeStatus(nil, nil)
+	b, _ = json.Marshal(v)
+	if strings.Count(string(b), `"mem_pct":93`) != 1 || strings.Count(string(b), `"mem_pct":null`) != 3 {
+		t.Fatalf("a machine's memory in use is its own row's: %s", b)
 	}
 }
 

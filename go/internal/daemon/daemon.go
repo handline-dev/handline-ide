@@ -939,6 +939,12 @@ func (d *Daemon) readsEnv() reads.Env {
 					"agents_rss": l.AgentsRSS},
 				b.Battery, b.Version, ok
 		}
+		renv.NodeMem = func(node string) *int {
+			if !d.nodes.Online(node) {
+				return nil
+			}
+			return d.nodeMem(node)
+		}
 		renv.NodeBusy = func(node string) (float64, bool) {
 			if node == d.nodes.Self {
 				if d.load == nil {

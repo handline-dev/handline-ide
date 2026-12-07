@@ -49,7 +49,7 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		row := map[string]any{"id": id, "person": who, "name": name, "joined_at": ts(joined), "last_seen": last,
 			"master_number": master, "master": id == self, "self": id == self, "online": id == self || e.NodeOnline != nil && e.NodeOnline(id),
 			"on": on, "blockers": []any{}, "device": nil, "cpu_limit_pct": nil, "load": nil, "battery": nil, "version": nil, "door": nil,
-			"set_aside": nil, "app": nil, "cpu_hour_pct": nil}
+			"set_aside": nil, "app": nil, "cpu_hour_pct": nil, "mem_pct": nil}
 		if id == self {
 			row["version"] = version.Sha
 		}
@@ -71,6 +71,11 @@ func (e *Env) nodeStatus(_ *rpc.Conn, _ map[string]any) (any, error) {
 		if e.NodeBusy != nil {
 			if pct, ok := e.NodeBusy(id); ok {
 				row["cpu_hour_pct"] = int(pct + 0.5)
+			}
+		}
+		if e.NodeMem != nil {
+			if pct := e.NodeMem(id); pct != nil {
+				row["mem_pct"] = *pct
 			}
 		}
 		if id != self && e.NodeHeard != nil {
