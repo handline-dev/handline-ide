@@ -257,10 +257,11 @@ export interface SettingsDeps {
 }
 
 /** One of the page's settings: a value sets it, reset puts back its default. */
-export type SettingParams = { key: string; value?: unknown; reset?: true; agent?: string };
+export type SettingParams = { key: PageKey; value?: unknown; reset?: true; agent?: string };
+type PageKey = (typeof PAGE_SETTINGS)[number];
 
 export type SettingsFail = Fail<'bad_request' | 'refused' | 'unavailable'>;
-const SETTING_KEYS: readonly string[] = PAGE_SETTINGS;
+const isPageKey = (key: unknown): key is PageKey => (PAGE_SETTINGS as readonly unknown[]).includes(key);
 const MAX_VALUE = 4096;
 const refuse = (message: string): SettingsFail => ({ ok: false, code: 'bad_request', message });
 
@@ -289,7 +290,7 @@ export class Settings {
       typeof value === 'boolean' ||
       (typeof value === 'number' && Number.isFinite(value)) ||
       (typeof value === 'string' && value.length <= MAX_VALUE);
-    if (typeof key !== 'string' || !SETTING_KEYS.includes(key) || (reset === true ? value !== undefined : reset !== undefined || !okValue))
+    if (!isPageKey(key) || (reset === true ? value !== undefined : reset !== undefined || !okValue))
       return refuse('a setting the page edits, with a number, true or false or text, or reset');
     const params: SettingParams = reset === true ? { key, reset } : { key, value };
     if (agent !== undefined) params.agent = agent as string;

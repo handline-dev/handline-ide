@@ -252,7 +252,7 @@ test("setting.set keeps a workspace's icon or tint, lists them while set, a rese
     const ws = await named(client, 'handline');
     return [ws.icon, ws.tint];
   };
-  const set = (key: string, value: unknown, id: string) =>
+  const set = (key: 'icon' | 'tint', value: unknown, id: string) =>
     client.call('setting.set', { key, workspace: 'handline', ...(value === null ? { reset: true } : { value }), request_id: id });
   assert.deepEqual(await look(), [undefined, undefined]);
   await set('icon', 'rocket-2', 'wl-1');

@@ -2,6 +2,7 @@
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { DEFAULT_LIMITS, useRows, type Limits } from '@handline/app-core';
 import { useRead, useWrite } from '@handline/app-data';
+import type { SettingKey, SettingValue } from '@handline/client';
 import { useKeyed } from '#src/settings/data/keyed.ts';
 
 export type KeepAwake = 'off' | 'on' | 'working';
@@ -18,7 +19,8 @@ export function useMachine() {
     load_per_core_pct: values?.load_per_core_pct ?? DEFAULT_LIMITS.load_per_core_pct,
     ram_free_min_pct: values?.ram_free_min_pct ?? DEFAULT_LIMITS.ram_free_min_pct,
   };
-  const change = (key: string, setting: string, value: unknown) => run(key, () => set.setAsync(setting, value)).then(() => {});
+  const change = <K extends SettingKey>(key: string, setting: K, value: SettingValue<K>) =>
+    run(key, () => set.setAsync(setting, value)).then(() => {});
   return {
     loading: status.isPending || settings.isPending,
     error: status.isError || settings.isError,

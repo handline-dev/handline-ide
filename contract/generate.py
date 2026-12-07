@@ -80,6 +80,8 @@ def ref_name(ref: str) -> str:
 
 def ts(schema: dict, indent: int = 0) -> str:
     """A JSON Schema as a TypeScript type."""
+    if schema.get("x-setting-key"):
+        return "SettingKey"
     if "$ref" in schema:
         return ref_name(schema["$ref"])
     if "const" in schema:
@@ -243,6 +245,8 @@ def gen_group_ts(group: str, part: dict, owner: dict[str, str], spec: dict) -> s
         imports.setdefault("core", set()).add("WriteKind")
     head = [f"// {HEADER}", "/* eslint-disable */"]
     head += [f"import type {{ {', '.join(sorted(names))} }} from './{g}.ts';" for g, names in sorted(imports.items())]
+    if '"x-setting-key"' in json.dumps(part):
+        head.append("import type { SettingKey } from '../settings.gen.ts';")
     return "\n".join(head + [""] + out)
 
 
@@ -250,7 +254,7 @@ def gen_index_ts(groups: dict[str, dict]) -> str:
     """protocol.ts: every group's exports, and the Methods interface and method table of them all."""
     out = [f"// {HEADER}", "/* eslint-disable */", "import type { Role } from './gen/core.ts';"]
     out += [f"import {{ {g.upper()}_METHODS, {g.upper()}_APP_CACHE, {g.upper()}_APP_WRITES, type {pascal(g)}Methods }} from './gen/{g}.ts';" for g in groups]
-    out += [""] + [f"export * from './gen/{g}.ts';" for g in groups] + [""]
+    out += [""] + [f"export * from './gen/{g}.ts';" for g in groups] + ["export * from './settings.gen.ts';", ""]
     out += [f"export interface Methods extends {', '.join(pascal(g) + 'Methods' for g in groups)} {{}}", "",
             "export type MethodName = keyof Methods;", "",
             f"export const METHODS: {{ [K in MethodName]: {METHOD_INFO} }} = {{",

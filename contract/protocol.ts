@@ -26,6 +26,7 @@ export * from './gen/tasks.ts';
 export * from './gen/team.ts';
 export * from './gen/terminal.ts';
 export * from './gen/webtab.ts';
+export * from './settings.gen.ts';
 
 export interface Methods extends CoreMethods, AccountsMethods, AgentsMethods, ChatMethods, DevicesMethods, OfficeMethods, ReposMethods, ScreenMethods, TasksMethods, TeamMethods, TerminalMethods, WebtabMethods {}
 

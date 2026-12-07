@@ -1,5 +1,6 @@
 // A workspace's icon: its letter or a line icon, on one of the six tints; the daemon keeps it, so every device draws the same.
 import { useRead } from '@handline/app-data';
+import type { SettingValue } from '@handline/client';
 import {
   Book,
   Bot,
@@ -92,7 +93,7 @@ export function IconPicker({ ws, trigger }: { ws: string; trigger: ReactElement 
   useEffect(() => {
     if (wanted) askIcon(null);
   }, [wanted]);
-  const save = (key: 'icon' | 'tint', value: string | number) => {
+  const save = <K extends 'icon' | 'tint'>(key: K, value: SettingValue<K>) => {
     if (look.name) set.setAsync(key, value, { workspace: look.name }).catch((e: unknown) => toastFailed('Did not change', e));
   };
   const file = useRef<HTMLInputElement>(null);

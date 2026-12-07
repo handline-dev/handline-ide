@@ -3,6 +3,7 @@
 import type { DocUpdate } from './repos.ts';
 import type { ScreenBox, ScreenHolder, ScreenInput, ScreenSource } from './screen.ts';
 import type { Proposal } from './team.ts';
+import type { SettingKey } from '../settings.gen.ts';
 
 /** UTC, RFC 3339. */
 export type Timestamp = string;
@@ -892,7 +893,7 @@ export type SearchHit = {
 /** One setting at one scope, as the registry lists it: what it is, its value in force, its default there, and its last change. */
 export type SettingItem = {
   /** The setting's name, as setting.set takes it. */
-  key: string;
+  key: SettingKey;
   /** The setting's name for a person. */
   label: string;
   /** The heading it is listed under. */
@@ -1361,7 +1362,7 @@ export interface CoreMethods {
 }; result: SettingsList };
   "setting.set": { params: {
   /** A setting's key, or env.<NAME> for an environment variable (a shell name; HANDLINE_* is Handline's own; a value with no NUL): a value sets it, reset takes this scope's value away. A cluster reset removes it where no narrower scope sets it. Any change of a variable widens (it steers the CLI outside the sandbox), so an agent's takes the founder's OK. */
-  key: string;
+  key: SettingKey;
   /** An agent's own values, its review levels (review.<work>: every, one_in_two, one_in_three, one_in_five or never; a level that sends fewer finished tasks to the founder widens, and review.contract stays every) among them. */
   agent?: Who;
   /** A workspace's own values, by its name: its kept rules, its icon, tint and session_mode. */
