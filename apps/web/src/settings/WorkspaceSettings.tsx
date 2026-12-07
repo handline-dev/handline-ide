@@ -1,45 +1,30 @@
-// Settings > Workspaces > one workspace: its folders, and its kept rules; its agents are under it in the menu.
-import { type RuleRow, useNameOf, useWorkspaceRules } from '@handline/app-data';
-import { RULE_NAMES } from '@handline/app-core/devices';
+// Settings > Workspaces > one workspace: its folders, and its rules, each editable, marked Changed with Reset where it differs from the
+// cluster's; its agents are under it in the menu.
+import { useAgents, useRead } from '@handline/app-data';
 import { Folders } from '#src/WorkspaceFolders.tsx';
-import { Row } from '#src/settings/RegistryRow.tsx';
+import { RegistryRow, Section } from '#src/settings/RegistryRow.tsx';
 import { SettingsPage } from '#src/settings/SettingsPage.tsx';
 
-const valueOf = (r: RuleRow, nameOf: (key: string) => string) =>
-  !r.on
-    ? 'None'
-    : r.key === 'land_by'
-      ? nameOf(String(r.value))
-      : Array.isArray(r.value)
-        ? r.value.join(', ')
-        : r.value === true
-          ? 'Yes'
-          : r.value === false
-            ? 'No'
-            : String(r.value);
-
-const H = 'pb-1 text-xs font-medium text-muted';
+/** Kept on the workspace's row and set where the workspace is drawn, not here. */
+const DRAWN = 'Workspace';
 
 export function WorkspaceSettings({ ws, name }: { ws: string; name: string }) {
-  const rules = useWorkspaceRules(ws).data?.rules ?? [];
-  const nameOf = useNameOf(ws);
+  const rules = (useRead('settings.list', { workspace: ws }).data?.settings ?? []).filter(
+    (s) => s.group !== DRAWN && s.group !== 'Environment',
+  );
+  const agents = (useAgents().data?.agents ?? []).filter((a) => a.workspace === ws).map((a) => a.key);
   return (
     <SettingsPage keep={`settings-ws-${ws}`} title={name}>
-      <section>
-        <h2 className={H}>Folders</h2>
+      <Section title="Folders">
         <Folders wsKey={ws} />
-      </section>
-      <section className="flex flex-col">
-        <h2 className={H}>Rules</h2>
-        {rules.map((r) => (
-          <Row key={r.key} label={RULE_NAMES[r.key]}>
-            <span className="truncate text-muted">
-              {valueOf(r, nameOf)}
-              {r.on && r.source === 'machine' && ' · machine default'}
-            </span>
-          </Row>
-        ))}
-      </section>
+      </Section>
+      {rules.length > 0 && (
+        <Section title="Rules">
+          {rules.map((s) => (
+            <RegistryRow key={s.key} s={s} workspace={ws} choices={s.key === 'land_by' ? agents : undefined} />
+          ))}
+        </Section>
+      )}
     </SettingsPage>
   );
 }

@@ -3,6 +3,10 @@ package settingsreg
 import (
 	"slices"
 	"testing"
+
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/screen"
+	"github.com/handline/handline/go/scheduler/settings"
 )
 
 func TestEverySettingIsListedOnceWithAKnownScopeAndKind(t *testing.T) {
@@ -109,5 +113,20 @@ func TestBadRefusesWhatAWorkspaceOrMachineRowDoesNotTake(t *testing.T) {
 		if got := d.Bad(c.v) != ""; got != c.bad {
 			t.Errorf("%s %v: bad %v, want %v", c.key, c.v, got, c.bad)
 		}
+	}
+}
+
+// The owner's screens show the few settings an owner changes; the rest stay with hl and agents.
+func TestSurfaceSettings(t *testing.T) {
+	var got []string
+	for _, d := range Defs {
+		if d.Surface {
+			got = append(got, d.Key)
+		}
+	}
+	want := []string{"model", "effort", settings.ReviewFlowKey, team.RuleReviewRequired, team.RuleSummaryRequired,
+		screen.BlockKey, screen.ViaKey, settings.CompactAtTaskEndKey}
+	if !slices.Equal(got, want) {
+		t.Fatalf("surface = %v, want %v", got, want)
 	}
 }

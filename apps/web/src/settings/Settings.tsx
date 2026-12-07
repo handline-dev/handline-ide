@@ -1,7 +1,7 @@
-// Settings: over the whole app so the founder can focus on it, its sections in a menu by scope on the left (SettingsMenu); Back at the
-// menu's top, or Escape, leaves.
+// Settings: over the whole app so the founder can focus on it, its sections in a menu by scope on the left (SettingsMenu); the × in its
+// title bar, or Escape, leaves.
 import { AnimatePresence, motion } from 'framer-motion';
-import { useRead } from '@handline/app-data';
+import { useNameOf, useRead } from '@handline/app-data';
 import { InCluster, useJoined } from '#src/connection/clusters.tsx';
 import { GeneralTab } from '#src/settings/GeneralTab.tsx';
 import { useEffect, useState } from 'react';
@@ -16,7 +16,10 @@ import { CapturesTab } from '#src/settings/CapturesTab.tsx';
 import { ToolsTab } from '#src/settings/ToolsTab.tsx';
 import { SettingsMenu } from '#src/settings/SettingsMenu.tsx';
 import { WorkspaceSettings } from '#src/settings/WorkspaceSettings.tsx';
-import { AgentSettings } from '#src/settings/AgentSettings.tsx';
+import { AgentPage } from '#src/settings/AgentPage.tsx';
+import { SettingsBar } from '#src/settings/SettingsBar.tsx';
+import { Bot, X } from 'lucide-react';
+import { IconButton } from '#src/ui/IconButton.tsx';
 import { usePersisted } from '#src/persist/kv.ts';
 import { LayerDragStrip, useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { useBackCloses } from '#src/ui/backCloses.ts';
@@ -95,8 +98,12 @@ function Frame() {
           joined={joined.length > 0}
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {/* Empty tab bar, matching the app's. */}
-          <LayerDragStrip height="40px" className="shrink-0 border-b border-border bg-surface" />
+          <div className="app-drag layer-drag flex h-10 shrink-0 items-center justify-between border-b border-border bg-surface px-4">
+            <h1 className="text-sm font-medium text-fg">Settings</h1>
+            <IconButton label="Close settings" className="app-no-drag" onClick={closeSettings}>
+              <X size={16} />
+            </IconButton>
+          </div>
           <main key={local ? '' : cluster} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pt-4">
             <InCluster id={local ? '' : cluster}>
               {section === 'general' && <GeneralTab />}
@@ -110,7 +117,7 @@ function Frame() {
               {section === 'projects' && <ProjectsTab />}
               {section === 'devices' && <DevicesTab open={to.device} />}
               {(section === 'workspace' || (section === 'agent' && !agent)) && <Workspace ws={ws} />}
-              {section === 'agent' && !!agent && <AgentSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}
+              {section === 'agent' && !!agent && <AgentInSettings key={agent} agent={agent} ws={ws} back={() => go('workspace', ws)} />}
             </InCluster>
           </main>
         </div>
@@ -124,4 +131,15 @@ function Workspace({ ws }: { ws: string }) {
   const name = list?.workspaces.find((w) => w.key === ws)?.name;
   if (!list) return null;
   return name ? <WorkspaceSettings key={ws} ws={ws} name={name} /> : <p className="p-6 text-sm text-muted">Workspace removed</p>;
+}
+
+function AgentInSettings({ agent, ws, back }: { agent: string; ws: string; back: () => void }) {
+  const nameOf = useNameOf(ws);
+  const wsName = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === ws)?.name ?? ws;
+  return (
+    <AgentPage
+      agent={agent}
+      bar={<SettingsBar title={nameOf(agent)} icon={<Bot size={16} className="shrink-0 text-muted" />} back={back} backTo={wsName} />}
+    />
+  );
 }

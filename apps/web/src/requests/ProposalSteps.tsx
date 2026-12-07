@@ -138,7 +138,7 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
         />
       </div>
     );
-  // A value that is one agent (a rule's Lands by) reads as its name, whatever form of key the line kept.
+  // A value that is one agent (a rule's Land by) reads as its name, whatever form of key the line kept.
   const named = (v: string) => v.replace(/^<@(.+)>$/, (_, k: string) => nameOf(k));
   const choices = (s.worktree ?? []).filter((c): c is 'save' | 'force' => c === 'save' || c === 'force');
   const chosen = answers?.of[s.agent] ?? choices[0];

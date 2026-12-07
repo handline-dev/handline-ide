@@ -12,18 +12,19 @@ export type SettingDef = {
   max?: number;
   default: unknown;
   widens?: "off" | "on" | "raise" | "add" | "remove" | "any";
+  surface?: true;
 };
 
 /** Every setting of the registry by key, in the order the screens list them. */
 export const SETTINGS = {
-  "model": { label: "Model", group: "Cost", scopes: ["cluster","agent"], kind: "text", default: "sonnet" },
-  "effort": { label: "Effort", group: "Cost", scopes: ["cluster","agent"], kind: "choice", choices: ["low","medium","high","xhigh","max"], default: "medium" },
+  "model": { label: "Model", group: "Cost", scopes: ["cluster","agent"], kind: "text", default: "sonnet", surface: true },
+  "effort": { label: "Effort", group: "Cost", scopes: ["cluster","agent"], kind: "choice", choices: ["low","medium","high","xhigh","max"], default: "medium", surface: true },
   "context_k": { label: "Context limit", group: "Cost", scopes: ["agent"], kind: "int", min: 1, default: 300 },
   "default_model_codex": { label: "Codex model", group: "Cost", scopes: ["cluster"], kind: "text", default: "" },
   "default_effort_codex": { label: "Codex effort", group: "Cost", scopes: ["cluster"], kind: "choice", choices: ["low","medium","high","xhigh","max"], default: "medium" },
-  "review_flow": { label: "Founder reviews finished work", group: "Review", scopes: ["cluster"], kind: "bool", default: false, widens: "off" },
-  "review_required": { label: "Review needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off" },
-  "summary_required": { label: "Summary needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off" },
+  "review_flow": { label: "Founder reviews finished work", group: "Review", scopes: ["cluster"], kind: "bool", default: false, widens: "off", surface: true },
+  "review_required": { label: "Review needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off", surface: true },
+  "summary_required": { label: "Summary needed", group: "Review", scopes: ["cluster","workspace"], kind: "bool", default: null, widens: "off", surface: true },
   "screen_fix_lines": { label: "Lines a screen fix may change", group: "Review", scopes: ["cluster","agent"], kind: "int", min: 0, default: 150 },
   "land_by": { label: "Land by", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null },
   "land_check": { label: "Land check", group: "Review", scopes: ["cluster","workspace"], kind: "text", default: null, widens: "any" },
@@ -34,8 +35,8 @@ export const SETTINGS = {
   "review.screen": { label: "Screen work looked at", group: "Review", scopes: ["agent"], kind: "choice", choices: ["every","one_in_two","one_in_three","one_in_five","never"], default: "every", widens: "raise" },
   "review.daemon": { label: "Daemon work looked at", group: "Review", scopes: ["agent"], kind: "choice", choices: ["every","one_in_two","one_in_three","one_in_five","never"], default: "every", widens: "raise" },
   "review.docs": { label: "Docs work looked at", group: "Review", scopes: ["agent"], kind: "choice", choices: ["every","one_in_two","one_in_three","one_in_five","never"], default: "every", widens: "raise" },
-  "block_screen_capture": { label: "Block captures", group: "Screen capture", scopes: ["cluster","agent"], kind: "bool", default: false, widens: "off" },
-  "screencapture_via_handline": { label: "Captures go through Handline", group: "Screen capture", scopes: ["cluster"], kind: "bool", default: false },
+  "block_screen_capture": { label: "Block captures", group: "Screen capture", scopes: ["cluster","agent"], kind: "bool", default: false, widens: "off", surface: true },
+  "screencapture_via_handline": { label: "Captures go through Handline", group: "Screen capture", scopes: ["cluster"], kind: "bool", default: false, surface: true },
   "mode": { label: "Permission mode", group: "Claude Code", scopes: ["agent"], kind: "choice", choices: ["plan","default","acceptEdits","auto"], default: "auto", widens: "raise" },
   "mode_max": { label: "Highest permission mode", group: "Claude Code", scopes: ["cluster","workspace"], kind: "choice", choices: ["plan","default","acceptEdits","auto"], default: null, widens: "raise" },
   "tools_deny": { label: "Denied tools", group: "Claude Code", scopes: ["cluster","workspace"], kind: "list", default: null, widens: "remove" },
@@ -44,7 +45,7 @@ export const SETTINGS = {
   "lean_prompt": { label: "Lean prompt", group: "Claude Code", scopes: ["cluster","agent"], kind: "bool", default: false },
   "sandbox": { label: "Sandbox", group: "Sandbox", scopes: ["agent"], kind: "bool", default: null, widens: "off" },
   "sandbox_allow": { label: "Sandbox allows", group: "Sandbox", scopes: ["agent"], kind: "text", default: "", widens: "add" },
-  "compact_at_task_end": { label: "Compact at task end", group: "Compaction", scopes: ["cluster","agent"], kind: "bool", default: false },
+  "compact_at_task_end": { label: "Compact at task end", group: "Compaction", scopes: ["cluster","agent"], kind: "bool", default: false, surface: true },
   "compact_now_stops_turn": { label: "Compact now stops the turn", group: "Compaction", scopes: ["cluster","agent"], kind: "bool", default: false },
   "fresh_after_task": { label: "Fresh session after a task", group: "Compaction", scopes: ["cluster","agent"], kind: "bool", default: false },
   "context_clear_past_background": { label: "Clear past background work", group: "Compaction", scopes: ["cluster"], kind: "bool", default: false },

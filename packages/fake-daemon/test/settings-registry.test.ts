@@ -15,7 +15,7 @@ test('settings.list answers each scope as the live daemon does: its rows, the cl
   const ws = await client.call('settings.list', { workspace: 'app' });
   assert.deepEqual(
     ws.settings.map((i) => i.key),
-    ['review_required'],
+    ['review_required', 'summary_required', 'land_by'],
   );
   const device = await client.call('settings.list', { device: '' });
   assert.deepEqual([device.scope, device.target], ['device', 'local']);

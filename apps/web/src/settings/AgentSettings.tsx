@@ -1,11 +1,7 @@
-// Settings › a workspace › one agent: this week's spend, its cost settings and environment (Reset where it differs), its MCP servers,
-// secrets, project rules and schedules, and this Mac's grants. Values are put in by asking an agent; the page shows them.
-import { useNameOf, useRead } from '@handline/app-data';
-import { Bot } from 'lucide-react';
+// Parts of one agent's settings page (AgentPage): its spend and own values, and what it reaches.
+import { useRead } from '@handline/app-data';
 import { EnvRow, RegistryRow, Row, Section } from '#src/settings/RegistryRow.tsx';
-import { SettingsBar } from '#src/settings/SettingsBar.tsx';
-import { SettingsPage } from '#src/settings/SettingsPage.tsx';
-import { McpServers, ProjectRules, AgentSchedules } from '#src/settings/AgentLists.tsx';
+import { McpServers, ProjectRules } from '#src/settings/AgentLists.tsx';
 import { Secrets } from '#src/settings/AgentSecrets.tsx';
 import { MacAccessRows } from '#src/settings/MacAccessRows.tsx';
 import { usd } from '#src/tools/taskCost.tsx';
@@ -13,26 +9,32 @@ import { count } from '#src/format/count.ts';
 
 const AFTER: Record<string, string> = { context_k: 'k tokens' };
 
-export function AgentSettings({ agent, ws, back }: { agent: string; ws: string; back: () => void }) {
-  const nameOf = useNameOf(ws);
-  const wsName = useRead('workspaces.list', {}).data?.workspaces.find((w) => w.key === ws)?.name ?? ws;
+/** The agent's spend this week and its own values of what the owner changes, each with Reset while it differs from the default. */
+export function AgentValues({ agent }: { agent: string }) {
   const list = useRead('settings.list', { agent }).data?.settings ?? [];
   const models = useRead('agent.options', {}).data?.models;
-  const cost = list.filter((s) => s.group === 'Cost');
-  const env = list.filter((s) => s.group === 'Environment');
+  const groups = [...new Set(list.filter((s) => s.surface).map((s) => s.group))];
   return (
-    <SettingsPage
-      keep={`settings-agent-page-${agent}`}
-      bar={<SettingsBar title={nameOf(agent)} icon={<Bot size={16} className="shrink-0 text-muted" />} back={back} backTo={wsName} />}
-    >
+    <>
       <ThisWeek agent={agent} />
-      {cost.length > 0 && (
-        <Section title="Cost">
-          {cost.map((s) => (
-            <RegistryRow key={s.key} s={s} agent={agent} choices={s.key === 'model' ? models : undefined} after={AFTER[s.key]} />
-          ))}
+      {groups.map((g) => (
+        <Section key={g} title={g}>
+          {list
+            .filter((s) => s.surface && s.group === g)
+            .map((s) => (
+              <RegistryRow key={s.key} s={s} agent={agent} choices={s.key === 'model' ? models : undefined} after={AFTER[s.key]} />
+            ))}
         </Section>
-      )}
+      ))}
+    </>
+  );
+}
+
+/** What the agent reaches: its MCP servers, environment, secrets, project rules, and this Mac's grants. */
+export function AgentReach({ agent }: { agent: string }) {
+  const env = (useRead('settings.list', { agent }).data?.settings ?? []).filter((s) => s.group === 'Environment');
+  return (
+    <>
       <McpServers agent={agent} />
       {env.length > 0 && (
         <Section title="Environment">
@@ -43,9 +45,8 @@ export function AgentSettings({ agent, ws, back }: { agent: string; ws: string; 
       )}
       <Secrets agent={agent} />
       <ProjectRules agent={agent} />
-      <AgentSchedules agent={agent} />
       <MacAccessRows />
-    </SettingsPage>
+    </>
   );
 }
 

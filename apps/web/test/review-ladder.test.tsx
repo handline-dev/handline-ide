@@ -25,6 +25,7 @@ const { calls, write, ok, ladder, settings } = vi.hoisted(() => {
   return { calls, write, ok, ladder, settings };
 });
 vi.mock('#src/settings/data/devices.ts', () => ({ useAgentDevice: () => null }));
+vi.mock('#src/settings/AgentSettings.tsx', () => ({ AgentValues: () => null, AgentReach: () => null }));
 vi.mock('@handline/app-data', () => ({
   useAgentContext: () => ({ data: undefined }),
   useAgentMemory: () => ({ data: undefined }),

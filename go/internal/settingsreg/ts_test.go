@@ -50,6 +50,7 @@ export type SettingDef = {
   max?: number;
   default: unknown;
   widens?: "off" | "on" | "raise" | "add" | "remove" | "any";
+  surface?: true;
 };
 
 /** Every setting of the registry by key, in the order the screens list them. */
@@ -69,6 +70,9 @@ export const SETTINGS = {
 		f = append(f, "default: "+js(d.Default))
 		if d.Widens != "" {
 			f = append(f, "widens: "+js(d.Widens))
+		}
+		if d.Surface {
+			f = append(f, "surface: true")
 		}
 		b.WriteString("  " + js(d.Key) + ": { " + strings.Join(f, ", ") + " },\n")
 	}
