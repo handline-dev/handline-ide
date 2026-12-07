@@ -93,7 +93,6 @@ kit/store/store.go
 protocol/devices/own.go
 protocol/devices/people.go
 protocol/devices/sqlite.go
-protocol/rpc/caller.go
 protocol/rpc/server.go
 protocol/rpc/write.go
 scheduler/access/access.go

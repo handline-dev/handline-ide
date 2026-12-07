@@ -2,12 +2,10 @@ package taskwrites
 
 import (
 	"database/sql"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/actor"
-	"github.com/handline/handline/go/kit/jsontext"
 )
 
 // The board's facts, read in the transaction of the write that needs them.
@@ -98,16 +96,12 @@ type kv struct {
 	V any
 }
 
-// addEvent appends an event as db.AddEvent does, its payload written in the order of `payload`.
+// addEvent appends an event, its payload written in the order of `payload`.
 func addEvent(tx *sql.Tx, agent, kind string, payload ...kv) error {
-	var p any
-	if len(payload) > 0 {
-		parts := make([]string, len(payload))
-		for i, e := range payload {
-			parts[i] = jsontext.Spaced(e.K, false, false) + ": " + jsontext.Spaced(e.V, false, false)
-		}
-		p = "{" + strings.Join(parts, ", ") + "}"
+	p := make([]db.KV, len(payload))
+	for i, e := range payload {
+		p[i] = db.KV(e)
 	}
-	_, err := tx.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?,?,?,?)", time.Now().Unix(), agent, kind, p)
+	_, err := db.AddEvent(tx, agent, kind, p...)
 	return err
 }
