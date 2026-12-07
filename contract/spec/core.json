@@ -271,7 +271,8 @@
    "data": {
     "for_you.opened": "ForYouOpened",
     "for_you.closed": "ForYouClosed",
-    "for_you.changed": "ForYouChanged"
+    "for_you.changed": "ForYouChanged",
+    "for_you.notice": "ForYouNotice"
    }
   },
   "office": {
@@ -1106,7 +1107,7 @@
      "for_you",
      "office"
     ],
-    "description": "chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count, and one for_you.changed when anything else requests.view answers changes. A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get."
+    "description": "chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get."
    },
    "Caller": {
     "type": "object",
@@ -2465,35 +2466,60 @@
       "maxLength": 4000,
       "description": "The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. Line breaks are joined into one space; under 20 characters after trimming is bad_request (blank means the built-in). settings.get shows the built-in prompt when none is set. Per agent."
      },
+     "push_allow": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice)."
+     },
+     "push_decide": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice)."
+     },
+     "push_review": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the daemon writes a notice of kind `review` (Review: a Ready waiting for an OK) for the founder's devices, desktop and phone (Notice)."
+     },
+     "push_done": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the daemon writes a notice of kind `done` (Done: a task the person asked for, or a story, finished (never a sub-task); always silent) for the founder's devices, desktop and phone (Notice)."
+     },
+     "push_by_hand": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice)."
+     },
      "push_prompt_asked": {
       "type": "boolean",
       "default": true,
-      "description": "Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
      },
      "push_task_done": {
       "type": "boolean",
       "default": true,
-      "description": "Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
      },
      "push_stall": {
       "type": "boolean",
       "default": true,
-      "description": "Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
      },
      "push_account_out": {
       "type": "boolean",
       "default": true,
-      "description": "Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this."
      },
      "push_only_away": {
       "type": "boolean",
       "default": false,
-      "description": "Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this."
      },
      "push_sound": {
       "type": "boolean",
       "default": true,
-      "description": "Whether a notice plays the system sound. The shell that raises notices reads this."
+      "description": "Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this."
      },
      "host_active_cap": {
       "type": "integer",
@@ -2955,6 +2981,61 @@
       ],
       "description": "The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. settings.get shows the built-in prompt when none is set. Per agent. An empty string is the built-in prompt; null removes the key (back to the default)."
      },
+     "push_allow": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
+     },
+     "push_decide": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
+     },
+     "push_review": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the daemon writes a notice of kind `review` (Review: a Ready waiting for an OK) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
+     },
+     "push_done": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the daemon writes a notice of kind `done` (Done: a task the person asked for, or a story, finished (never a sub-task); always silent) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
+     },
+     "push_by_hand": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default)."
+     },
      "push_prompt_asked": {
       "oneOf": [
        {
@@ -2964,7 +3045,7 @@
         "type": "null"
        }
       ],
-      "description": "Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
      },
      "push_task_done": {
       "oneOf": [
@@ -2975,7 +3056,7 @@
         "type": "null"
        }
       ],
-      "description": "Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
      },
      "push_stall": {
       "oneOf": [
@@ -2986,7 +3067,7 @@
         "type": "null"
        }
       ],
-      "description": "Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
      },
      "push_account_out": {
       "oneOf": [
@@ -2997,7 +3078,7 @@
         "type": "null"
        }
       ],
-      "description": "Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default)."
      },
      "push_only_away": {
       "oneOf": [
@@ -3008,7 +3089,7 @@
         "type": "null"
        }
       ],
-      "description": "Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. null removes the key (back to the default)."
+      "description": "Read only by the desktop's own notices, not by the daemon's (Notice). Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. null removes the key (back to the default)."
      },
      "push_sound": {
       "oneOf": [
@@ -3019,7 +3100,7 @@
         "type": "null"
        }
       ],
-      "description": "Whether a notice plays the system sound. The shell that raises notices reads this. null removes the key (back to the default)."
+      "description": "Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default)."
      },
      "host_active_cap": {
       "oneOf": [
@@ -4125,6 +4206,14 @@
      "agent_name": {
       "type": "string",
       "description": "The item's agent by the name the person uses, absent when it has none but its key. The event's title has each key ref written out as @ and that name, for a reader with no directory (a push note)."
+     },
+     "notice": {
+      "allOf": [
+       {
+        "$ref": "#/components/schemas/Notice"
+       }
+      ],
+      "description": "The item's notice for the person; absent when its kind is switched off."
      }
     },
     "required": [
@@ -4152,6 +4241,10 @@
      "count": {
       "type": "integer",
       "description": "The count without it."
+     },
+     "withdraw": {
+      "type": "string",
+      "description": "The id of the notice to take down (Notice.id); absent while another open item still holds that id."
      }
     },
     "required": [
@@ -4164,6 +4257,64 @@
     "type": "object",
     "description": "The data of a for_you.changed event: something requests.view answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed. It carries nothing: read requests.view again.",
     "properties": {},
+    "additionalProperties": false
+   },
+   "ForYouNotice": {
+    "type": "object",
+    "description": "The data of a for_you.notice event: a notice with no item behind it, a done task (Notice.kind `done`). It changes nothing requests.view answers.",
+    "properties": {
+     "notice": {
+      "$ref": "#/components/schemas/Notice"
+     },
+     "count": {
+      "type": "integer",
+      "description": "The person's count now."
+     }
+    },
+    "required": [
+     "notice",
+     "count"
+    ]
+   },
+   "Notice": {
+    "type": "object",
+    "description": "A notification for one person, written by the daemon for every device alike, desktop and phone, in English: what to do and where. Only what only the person can act on is one. A newer notice with the same id takes the older one's place; for_you.closed withdraws it by id.",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "One per task (`task:<n>`, also for an ask in a comment on it), else the For you item's `kind:id`: the collapse id on a phone."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "decide",
+       "review",
+       "done",
+       "by_hand"
+      ],
+      "description": "What the person is asked to do. Each kind has its setting push_<kind>; one switched off gets no notice."
+     },
+     "title": {
+      "type": "string",
+      "description": "The kind's verb and where: `Allow a command · harbor` (a proposal by its kind: `Allow a rules change`, `Allow a team change`, a bundle `Allow 3 changes`), `Decide · <workspace>`, `Review · <workspace>`, `Done · <workspace>`, `Do by hand · <machine>`; no ` · ` part when there is no workspace."
+     },
+     "body": {
+      "type": "string",
+      "description": "One line of plain words, at most about 180 characters: `<agent>: <task title>` (a proposal with no task: the first line of why it asks; an ask on no task: its first line), or the machine's own line for by_hand (`Claude account2 needs logging in`). Names written out; never a command, path, key, sha or task number."
+     },
+     "silent": {
+      "type": "boolean",
+      "description": "Shown with no sound: every done notice, and every notice while push_sound is off."
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "title",
+     "body",
+     "silent"
+    ],
     "additionalProperties": false
    },
    "Machine": {

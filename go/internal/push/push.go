@@ -41,6 +41,7 @@ type Note struct {
 	Collapse    string            // a later note with the same id takes this one's place
 	Badge       int
 	Silent      bool
+	Quiet       bool   // shown with no sound
 	Person      string // whose devices it goes to: the person the item waits on; "" is every device
 }
 

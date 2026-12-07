@@ -1,4 +1,4 @@
-package push
+package reads
 
 import (
 	"regexp"
@@ -20,7 +20,7 @@ var (
 	}()
 )
 
-// plainLine is Markdown as one line of plain words for a phone's notice, as the app's own plainLine: a marks block, link targets, code
+// plainLine is Markdown as one line of plain words for a notice, as the app's own plainLine: a marks block, link targets, code
 // ticks, emphasis, heading, quote and list marks dropped.
 func plainLine(text string) string {
 	s := marksBlock.ReplaceAllString(text, "")

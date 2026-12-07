@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/handline/handline/go/accounts/usage"
@@ -16,9 +17,9 @@ import (
 )
 
 // Notifications is the notifications topic, from what the other writers leave: a task marked done and an account stalled (the events
-// table) and a prompt an agent opened (prompt_blocks). The places reached are cursors in the database, so what happened while the daemon was
-// down is said when it is back, and one set before the stream existed starts at the newest row: history is not news. The stall
-// notification is the agents detector's.
+// table) and a prompt an agent opened (prompt_blocks); a done task the founder hears of is also a for_you.notice. The places reached
+// are cursors in the database, so what happened while the daemon was down is said when it is back, and one set before the stream
+// existed starts at the newest row: history is not news. The stall notification is the agents detector's.
 type Notifications struct {
 	Reads *reads.Env
 }
@@ -26,7 +27,9 @@ type Notifications struct {
 func (*Notifications) Name() string { return "notifications" }
 
 func (*Notifications) Tables() []string {
-	return []string{"cursors", "events", "prompt_blocks", "tasks"}
+	// the rest: a done notice's workspace and the count it carries
+	return []string{"agent_state", "agents", "cursors", "events", "meta", "people", "prefs", "prompt_blocks", "requests", "task_blocks",
+		"task_comments", "task_requests", "task_tags", "task_turns", "tasks", "workspaces"}
 }
 
 const (
@@ -150,6 +153,9 @@ func (n *Notifications) Scan(q *sql.DB, emit Emit) error {
 				if err != nil {
 					return err
 				}
+				if err := n.doneNotice(task, emit); err != nil {
+					return err
+				}
 				if r, _ := data["reporter"].(string); !actor.IsPerson(r) {
 					continue // the founder hears of the tasks they answer for, and no others
 				}
@@ -223,4 +229,31 @@ func (n *Notifications) Scan(q *sql.DB, emit Emit) error {
 		}
 	}
 	return nil
+}
+
+// doneNotice tells the person a task finished for, silently (reads.Env.DoneFor says who, if anyone).
+func (n *Notifications) doneNotice(task any, emit Emit) error {
+	if n.Reads == nil {
+		return nil
+	}
+	tid, err := strconv.ParseInt(fmt.Sprint(task), 10, 64)
+	if err != nil {
+		return nil
+	}
+	person, err := n.Reads.DoneFor(tid)
+	if err != nil || person == "" {
+		return err
+	}
+	r := n.Reads.For(person)
+	notice, err := r.DoneNotice(tid)
+	if err != nil || notice == nil {
+		return err
+	}
+	_, count, err := r.ForYou()
+	if err != nil {
+		return err
+	}
+	_, err = emit(stream.Entry{Topic: "for_you", Type: "for_you.notice", Title: notice["body"].(string), Agent: person,
+		Data: map[string]any{"notice": notice, "count": count}})
+	return err
 }

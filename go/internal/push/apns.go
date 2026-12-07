@@ -76,7 +76,9 @@ func (a *apns) send(ctx context.Context, p devices.Push, n Note) error {
 	aps := map[string]any{"badge": n.Badge}
 	if !n.Silent {
 		aps["alert"] = map[string]string{"title": n.Title, "body": n.Body}
-		aps["sound"] = "default"
+		if !n.Quiet {
+			aps["sound"] = "default"
+		}
 	}
 	payload := map[string]any{"aps": aps}
 	for k, v := range n.Data {

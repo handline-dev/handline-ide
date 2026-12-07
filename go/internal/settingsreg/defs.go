@@ -272,7 +272,12 @@ var Defs = []Def{
 	cfg(settings.TranscriptRowsKey, "Keep transcript rows", "Chat", only, Bool, false),
 	widens(cfg(settings.RefsNeedGrantKey, "Refs need access", "Chat", only, Bool, false), Off),
 	num("input_hold_idle_s", "Input hold", "Chat", only, 1, int64(600)),
-	// Notifications
+	// Notifications: one switch per notice kind (reads.NoticeKinds)
+	push("push_allow", "Allow", notifyOn),
+	push("push_decide", "Decide", notifyOn),
+	push("push_review", "Review", notifyOn),
+	push("push_done", "Done", notifyOn),
+	push("push_by_hand", "Do by hand", notifyOn),
 	push("push_prompt_asked", "Agent asks", notifyOn),
 	push("push_task_done", "Task done", notifyOn),
 	push("push_stall", "Agent stalls", notifyOn),

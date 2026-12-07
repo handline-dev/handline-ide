@@ -252,6 +252,18 @@ func TestAPNsSendsEachNoteAndDropsATokenItAnswers410For(t *testing.T) {
 	if alert["title"] != "Decide · bob" || alert["body"] != "Ship the build?" || aps["badge"] != float64(3) || r.body["kind"] != "task" || r.body["id"] != "7" {
 		t.Errorf("payload: %v", r.body)
 	}
+	if aps["sound"] != "default" {
+		t.Errorf("a shown note plays the sound: %v", aps)
+	}
+	quiet := open
+	quiet.Quiet = true
+	if err := s.Notify(context.Background(), quiet); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = prod.take()[0], sandbox.take()
+	if aps, _ := r.body["aps"].(map[string]any); aps["alert"] == nil || aps["sound"] != nil {
+		t.Errorf("a quiet note is shown with no sound: %v", r.body)
+	}
 
 	clock = clock.Add(49 * time.Minute)
 	if err := s.Notify(context.Background(), Note{Badge: 2, Silent: true}); err != nil {

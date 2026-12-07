@@ -3,36 +3,47 @@ package push
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/handline/handline/go/data/stream"
 )
 
-// The first word of a For you note's title, by what the item asks of the founder.
-var asksWord = map[string]string{"allow": "Allow", "decide": "Decide", "review": "Review", "do": "Do by hand"}
-
-// ForYouNote is the note of a for_you event: an item that joins the count is shown, with its id as the collapse id and the data a tap
-// opens; one that leaves it is a silent badge update. A deferred item left with for_you.closed and is never opened, so it sends nothing
-// shown; one back from Later opens again. Any other event has no note.
+// ForYouNote is the note of a for_you event, worded by the daemon's notice: an item that joins the count is shown with the notice's
+// title and body, its id the collapse id and the item what a tap opens; one whose kind is switched off is a badge update alone. One that
+// leaves the count is a silent badge update carrying the notice id it withdraws, if any. A for_you.notice (a done task) is shown
+// quietly. A deferred item left with for_you.closed and is never opened, so it sends nothing shown; one back from Later opens again. Any
+// other event has no note.
 func ForYouNote(e stream.Entry) (Note, bool) {
 	data, _ := e.Data.(map[string]any)
 	count, _ := data["count"].(int)
+	notice, _ := data["notice"].(map[string]any)
 	switch e.Type {
 	case "for_you.opened":
+		if notice == nil {
+			return Note{Badge: count, Silent: true, Person: e.Agent}, true
+		}
 		it, _ := data["item"].(map[string]any)
-		kind, id := fmt.Sprint(it["kind"]), fmt.Sprint(it["id"])
-		title := asksWord[fmt.Sprint(it["asks"])]
-		agent, _ := it["agent"].(string)
-		if n, _ := data["agent_name"].(string); n != "" {
-			agent = n
+		return shown(notice, map[string]string{"kind": fmt.Sprint(it["kind"]), "id": fmt.Sprint(it["id"])}, count, e.Agent), true
+	case "for_you.notice":
+		if notice == nil {
+			return Note{}, false
 		}
-		if agent != "" {
-			title += " · " + agent
-		}
-		return Note{Title: title, Body: plainLine(e.Title), Data: map[string]string{"kind": kind, "id": id}, Collapse: kind + ":" + id, Badge: count, Person: e.Agent}, true
+		kind, id, _ := strings.Cut(fmt.Sprint(notice["id"]), ":")
+		return shown(notice, map[string]string{"kind": kind, "id": id}, count, e.Agent), true
 	case "for_you.closed":
-		return Note{Badge: count, Silent: true, Person: e.Agent}, true
+		n := Note{Badge: count, Silent: true, Person: e.Agent}
+		if id, _ := data["withdraw"].(string); id != "" {
+			n.Data = map[string]string{"withdraw": id}
+		}
+		return n, true
 	}
 	return Note{}, false
+}
+
+func shown(notice map[string]any, tap map[string]string, count int, person string) Note {
+	quiet, _ := notice["silent"].(bool)
+	return Note{Title: fmt.Sprint(notice["title"]), Body: fmt.Sprint(notice["body"]), Data: tap, Collapse: fmt.Sprint(notice["id"]), Badge: count,
+		Quiet: quiet, Person: person}
 }
 
 // Emit appends one event to the stream (stream.Hub.Append).

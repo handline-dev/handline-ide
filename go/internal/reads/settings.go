@@ -167,6 +167,9 @@ func (e *Env) settingsValues() map[string]any {
 	for _, v := range team.DefaultsVendors {
 		out[team.DefaultModelKey(v)], out[team.DefaultEffortKey(v)] = team.NewAgentDefaultsOf(cfg, v)
 	}
+	for _, k := range NoticeKinds {
+		out[NoticeSetting(k)] = s.Flag(NoticeSetting(k), noticeOnByDefault)
+	}
 	return out
 }
 

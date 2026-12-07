@@ -189,7 +189,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 | `devices` | `device.paired` (Device), `device.changed` (Device), `device.revoked` ({device}) | `devices.list` |
 | `proposals` | `proposal.raised` ({proposal}), `proposal.settled` ({proposal}) | `proposal.list` |
 | `prefs` | `prefs.changed` (Prefs) | `prefs.get` |
-| `for_you` | `for_you.opened` (ForYouOpened), `for_you.closed` (ForYouClosed), `for_you.changed` (ForYouChanged) | `requests.pending` |
+| `for_you` | `for_you.opened` (ForYouOpened), `for_you.closed` (ForYouClosed), `for_you.changed` (ForYouChanged), `for_you.notice` (ForYouNotice) | `requests.pending` |
 | `office` | `office.changed` (OfficeChanged) | `office.get` |
 
 ## State words

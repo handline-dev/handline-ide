@@ -18,39 +18,38 @@ import (
 )
 
 func opened(kind, id, asks string, agent any, title string, count int) stream.Entry {
+	notice := map[string]any{"id": kind + ":" + id, "kind": asks, "title": "Decide · harbor", "body": "bob: " + title, "silent": false}
 	return stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: title,
-		Data: map[string]any{"item": map[string]any{"kind": kind, "id": id, "agent": agent, "title": title, "asks": asks}, "count": count}}
-}
-
-func named(e stream.Entry, name string) stream.Entry {
-	e.Data.(map[string]any)["agent_name"] = name
-	return e
+		Data: map[string]any{"item": map[string]any{"kind": kind, "id": id, "agent": agent, "title": title, "asks": asks}, "count": count, "notice": notice}}
 }
 
 func closed(kind, id string, count int) stream.Entry {
 	return stream.Entry{Topic: "for_you", Type: "for_you.closed", Data: map[string]any{"kind": kind, "id": id, "count": count}}
 }
 
-// An item that joins is a shown note titled by what it asks and who asks, the item title its body, its kind and id what a tap opens and
-// its collapse id; the machine asks with no agent. One that leaves is a silent badge update. Another event is no note.
+// An item that joins is shown as its notice says, the notice id its collapse id and the item what a tap opens; one whose kind is
+// switched off (no notice) is a badge update alone. One that leaves is a silent badge update carrying the id it withdraws. A done
+// notice is shown with no sound, its task what a tap opens. Another event is no note.
 func TestForYouNoteOfEachEvent(t *testing.T) {
+	off := opened("task", "7", "decide", "bob", "Ship the build?", 3)
+	delete(off.Data.(map[string]any), "notice")
+	withdrawn := closed("comment", "12", 2)
+	withdrawn.Data.(map[string]any)["withdraw"] = "task:7"
+	done := stream.Entry{Topic: "for_you", Type: "for_you.notice", Agent: "p1", Data: map[string]any{"count": 2,
+		"notice": map[string]any{"id": "task:9", "kind": "done", "title": "Done · handline", "body": "ui: One board", "silent": true}}}
 	for name, c := range map[string]struct {
 		e    stream.Entry
 		want Note
 		ok   bool
 	}{
-		"task": {opened("task", "7", "decide", "bob", "Ship the build?", 3),
-			Note{Title: "Decide · bob", Body: "Ship the build?", Data: map[string]string{"kind": "task", "id": "7"}, Collapse: "task:7", Badge: 3}, true},
-		"prompt": {opened("prompt", "p1", "allow", "ann", "Bash", 1),
-			Note{Title: "Allow · ann", Body: "Bash", Data: map[string]string{"kind": "prompt", "id": "p1"}, Collapse: "prompt:p1", Badge: 1}, true},
-		"review": {opened("task", "8", "review", "bob", "PR 900", 2),
-			Note{Title: "Review · bob", Body: "PR 900", Data: map[string]string{"kind": "task", "id": "8"}, Collapse: "task:8", Badge: 2}, true},
-		"machine": {opened("machine", "login", "do", nil, "Log in to sigma", 4),
-			Note{Title: "Do by hand", Body: "Log in to sigma", Data: map[string]string{"kind": "machine", "id": "login"}, Collapse: "machine:login", Badge: 4}, true},
-		"named": {named(opened("task", "9", "decide", "a7", "**Ship** `it`?\n```marks\n[{\"n\":1}]\n```", 1), "bob"),
-			Note{Title: "Decide · bob", Body: "Ship it?", Data: map[string]string{"kind": "task", "id": "9"}, Collapse: "task:9", Badge: 1}, true},
-		"closed": {closed("task", "7", 2), Note{Badge: 2, Silent: true}, true},
-		"other":  {stream.Entry{Topic: "tasks", Type: "task.created", Data: map[string]any{"count": 1}}, Note{}, false},
+		"opened": {opened("task", "7", "decide", "bob", "Ship the build?", 3),
+			Note{Title: "Decide · harbor", Body: "bob: Ship the build?", Data: map[string]string{"kind": "task", "id": "7"}, Collapse: "task:7", Badge: 3}, true},
+		"switched off": {off, Note{Badge: 3, Silent: true}, true},
+		"closed":       {closed("task", "7", 2), Note{Badge: 2, Silent: true}, true},
+		"withdrawn":    {withdrawn, Note{Badge: 2, Silent: true, Data: map[string]string{"withdraw": "task:7"}}, true},
+		"done": {done, Note{Title: "Done · handline", Body: "ui: One board", Data: map[string]string{"kind": "task", "id": "9"}, Collapse: "task:9",
+			Badge: 2, Quiet: true, Person: "p1"}, true},
+		"other": {stream.Entry{Topic: "tasks", Type: "task.created", Data: map[string]any{"count": 1}}, Note{}, false},
 	} {
 		if got, ok := ForYouNote(c.e); ok != c.ok || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v %v, want %+v", name, got, ok, c.want)

@@ -5,6 +5,7 @@ import { OWNER } from '#src/names.ts';
 import { METHODS, type Actor, type MethodName, type Notifications, type Role, type Timestamp, type Topic } from '@handline/contract';
 import type { Transport } from '@handline/client';
 import { AGENTS, seedChat } from '#src/fixtures.ts';
+import { seedNotices } from '#src/notices.ts';
 import { FakeAccounts } from '#src/accounts.ts';
 import { FakeAdmin } from '#src/admin.ts';
 import { FakePairing, TS_IP } from '#src/pairing.ts';
@@ -119,6 +120,7 @@ export class FakeDaemon {
     this.replyItems = opts.transcript ?? true;
     this.structure('handline.auditor'); // one agent played as a structured session, for the views and tests of one
     seedChat(this.chat, this.iso());
+    seedNotices((topic, type, f) => this.emit(topic, type, f), this.iso());
   }
 
   readonly iso = (): Timestamp => this.now().toISOString();

@@ -269,6 +269,10 @@ export const EVENT_REQUIRED: Record<string, readonly string[]> = {
     "id",
     "count"
   ],
+  "for_you.notice": [
+    "notice",
+    "count"
+  ],
   "office.changed": [
     "workspace",
     "version",

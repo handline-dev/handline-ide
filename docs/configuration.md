@@ -112,10 +112,30 @@ agent" can also be set on one agent's row (the app's agent settings), which then
 | `keep_awake` | off | `on` keeps the Mac awake while the daemon runs, `working` only while an agent is mid-turn. |
 | `reap_orphans` | dry | Processes of ours left behind by a dead session: `dry` only logs what it would stop, `on` stops them, `off` does nothing. |
 | `dev_mode` | off | Developer switches in the app. |
-| `push_prompt_asked`, `push_task_done`, `push_stall`, `push_account_out` | on | Whether each of these events sends a notification to the founder's phone. |
+| `push_allow`, `push_decide`, `push_review`, `push_done`, `push_by_hand` | on | Whether the founder gets a notification of each kind (see Notifications below). |
+| `push_sound` | on | Whether a notification plays a sound; off, every one is silent. |
+| `push_prompt_asked`, `push_task_done`, `push_stall`, `push_account_out`, `push_only_away` | on, `push_only_away` off | Read only by the desktop's own notices, not by the daemon's. |
 
 The push keys for sending (`push_apns_*`, `push_fcm_credentials`) hold the credentials for
 notifications; they are not in the Settings page.
+
+## Notifications
+
+The daemon writes every notification, the same for the desktop and the phone, in English, and only for what only the
+founder can act on. Its title is what to do and where; its body is `<agent>: <task title>`. There are five kinds:
+
+| Kind | When | Title |
+| --- | --- | --- |
+| `allow` | an open proposal, or an agent's permission prompt | `Allow a command · <workspace>`; a proposal by its kind (`Allow a rules change`, `Allow a team change`, ...), a bundle `Allow N changes` |
+| `decide` | the founder's turn that is not a Ready, or a prompt that is not a permission | `Decide · <workspace>` |
+| `review` | a Ready waiting for the founder's OK | `Review · <workspace>` |
+| `done` | a task the founder asked for, or a story, finished; never a sub-task. Silent | `Done · <workspace>` |
+| `by_hand` | something the machine needs: an account to log in, low disk | `Do by hand · <machine>`, with the daemon's own line as the body |
+
+A body is one line of plain words, cut near 180 characters, with names written out and no command, path, key, sha or
+task number. A proposal with no task says why it asks. One notification stands per task: a newer one takes the older
+one's place, and once the item is answered, closed or deferred the notification is withdrawn. Nothing else notifies: not
+a stall, a settled proposal, a sub-task's done, or a finish that lands on its own approval.
 
 ## Review
 

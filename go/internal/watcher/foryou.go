@@ -16,7 +16,8 @@ import (
 
 // ForYou is the for_you topic: an item that joins the count of what waits on the founder (opened, or back from Later) and one that leaves
 // it (answered anywhere, closed, withdrawn, deferred in the founder's prefs), each with the count after it; a rewritten question opens
-// again. Any other change to what requests.view answers is one for_you.changed. The first look says nothing: the reads show what is there.
+// again. An item that opens carries its notice, and one that closes withdraws its notice's id unless an open item still holds it. Any
+// other change to what requests.view answers is one for_you.changed. The first look says nothing: the reads show what is there.
 type ForYou struct {
 	Reads *reads.Env
 	seen  map[string]map[string]map[string]any // by person
@@ -95,11 +96,30 @@ func (w *ForYou) scan(person string, emit Emit) error {
 		return err
 	}
 	before, askedBefore, viewBefore := w.seen[person], w.asked[person], w.view[person]
-	_, looked := w.seen[person]
-	w.seen[person], w.asked[person], w.view[person] = now, asked, view
-	if !looked {
+	if _, looked := w.seen[person]; !looked {
+		w.seen[person], w.asked[person], w.view[person] = now, asked, view
 		return nil
 	}
+	// every event is made before the state moves on: a read that fails leaves the next scan to tell them all
+	told, err := w.changes(person, before, now, askedBefore, asked)
+	if err != nil {
+		return err
+	}
+	w.seen[person], w.asked[person], w.view[person] = now, asked, view
+	if len(told) == 0 && view != viewBefore {
+		told = append(told, stream.Entry{Topic: "for_you", Type: "for_you.changed", Title: "requests changed", Agent: person, Data: map[string]any{}})
+	}
+	for _, e := range told {
+		if _, err := emit(e); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// changes is the for_you events of person's items going from before to now: each closed, each opened, and each task whose question
+// was rewritten.
+func (w *ForYou) changes(person string, before, now map[string]map[string]any, askedBefore, asked map[string]string) ([]stream.Entry, error) {
 	var closed, opened []string
 	for k := range before {
 		if now[k] == nil {
@@ -113,22 +133,41 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	}
 	sort.Strings(closed)
 	sort.Strings(opened)
+	r := w.Reads.For(person)
+	var out []stream.Entry
 	count := len(before)
+	var held map[string]bool // the notice ids of the items still open
+	if len(closed) > 0 {
+		var err error
+		if held, err = w.noticeIDs(person, now); err != nil {
+			return nil, err
+		}
+	}
 	for _, k := range closed {
 		it := before[k]
 		count--
-		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.closed", Title: it["title"].(string), Agent: person,
-			Data: map[string]any{"kind": it["kind"], "id": it["id"], "count": count}}); err != nil {
-			return err
+		data := map[string]any{"kind": it["kind"], "id": it["id"], "count": count}
+		id, err := r.NoticeID(it)
+		if err != nil {
+			return nil, err
 		}
+		stands, err := r.DoneStands(id)
+		if err != nil {
+			return nil, err
+		}
+		if !held[id] && !stands {
+			data["withdraw"] = id
+		}
+		out = append(out, stream.Entry{Topic: "for_you", Type: "for_you.closed", Title: it["title"].(string), Agent: person, Data: data})
 	}
 	for _, k := range opened {
 		it := now[k]
 		count++
-		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.told(person, it, it["title"].(string)), Agent: person,
-			Data: w.opened(person, it, count)}); err != nil {
-			return err
+		data, err := w.opened(person, it, count)
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.told(person, it, it["title"].(string)), Agent: person, Data: data})
 	}
 	var reasked []string
 	for k, q := range asked {
@@ -138,17 +177,13 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	}
 	sort.Strings(reasked)
 	for _, k := range reasked {
-		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.told(person, now[k], asked[k]), Agent: person,
-			Data: w.opened(person, now[k], count)}); err != nil {
-			return err
+		data, err := w.opened(person, now[k], count)
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.told(person, now[k], asked[k]), Agent: person, Data: data})
 	}
-	if len(closed)+len(opened)+len(reasked) == 0 && view != viewBefore {
-		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.changed", Title: "requests changed", Agent: person, Data: map[string]any{}}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return out, nil
 }
 
 // told is what a note of item it says to person: a task Ready for the founder leads with what changes for them, when its finish said;
@@ -167,13 +202,31 @@ func (w *ForYou) told(person string, it map[string]any, text string) string {
 // said is text as person reads it: each <@key> written out as @ and the name they use. A push note has no directory to look it up in.
 func (w *ForYou) said(person, text string) string { return addr.RenderFor(w.Reads.DB, person, text) }
 
-// opened is a for_you.opened's data: the item, the count, and agent_name, the item's agent by the name person uses, when it has one.
-func (w *ForYou) opened(person string, it map[string]any, count int) map[string]any {
+// opened is a for_you.opened's data: the item, the count, agent_name, the item's agent by the name person uses, when it has one, and
+// the item's notice unless its kind is switched off.
+func (w *ForYou) opened(person string, it map[string]any, count int) (map[string]any, error) {
 	data := map[string]any{"item": it, "count": count}
 	if key, _ := it["agent"].(string); key != "" {
 		if n := addr.For(w.Reads.DB, person, key); n != key {
 			data["agent_name"] = n
 		}
 	}
-	return data
+	n, err := w.Reads.For(person).Notice(it)
+	if n != nil {
+		data["notice"] = n
+	}
+	return data, err
+}
+
+// noticeIDs is the notice id of each of items.
+func (w *ForYou) noticeIDs(person string, items map[string]map[string]any) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, it := range items {
+		id, err := w.Reads.For(person).NoticeID(it)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, nil
 }

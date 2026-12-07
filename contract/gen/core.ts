@@ -14,7 +14,7 @@ export type Who = string;
 /** Ordered lowest to highest. A method's role is the lowest that may call it; every higher role may too. */
 export type Role = "anonymous" | "agent" | "member" | "owner";
 
-/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count, and one for_you.changed when anything else requests.view answers changes. A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get. */
+/** chat is added for the chat view (the UI design update): messages, landing state, transcript items and working state of one agent; events carry `agent`. devices (founder, which includes a paired device; live only): pairing and revocation of devices. proposals: proposals, so a client's tab dot is live; any proven caller, as proposal.list. transcript: the per-agent event stream of a structured session (transcript.event), served only for an agent the daemon runs as a structured session; see the Transcript stream section. prefs (member, which includes the founder): the person's view preferences, so a pin made on one device shows on the others. nodes (agent, as people and workspaces): the machines of this master, one event with no data on any change, so a client reads node.status again. for_you (member, which includes the founder): the set of open items waiting on the founder; an event whenever the count's set changes, with the new count (an item that opens carries its Notice, one that closes withdraws it), one for_you.changed when anything else requests.view answers changes, and for_you.notice for a notice with no item (a done task). A client that misses events reads requests.pending and requests.view again. office (member, which includes the founder): an office's layout changed; office.changed carries `workspace`. An agent reads its own office with office.get. */
 export type Topic = "status" | "accounts" | "agents" | "people" | "workspaces" | "nodes" | "inbox" | "tasks" | "notifications" | "operations" | "chat" | "devices" | "proposals" | "transcript" | "prefs" | "for_you" | "office";
 
 export type Caller = {
@@ -404,17 +404,27 @@ export type SettingsValues = {
   landed_deadline_s?: number;
   /** The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. Line breaks are joined into one space; under 20 characters after trimming is bad_request (blank means the built-in). settings.get shows the built-in prompt when none is set. Per agent. */
   handoff_prompt?: string;
-  /** Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
+  /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice). */
+  push_allow?: boolean;
+  /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). */
+  push_decide?: boolean;
+  /** Whether the daemon writes a notice of kind `review` (Review: a Ready waiting for an OK) for the founder's devices, desktop and phone (Notice). */
+  push_review?: boolean;
+  /** Whether the daemon writes a notice of kind `done` (Done: a task the person asked for, or a story, finished (never a sub-task); always silent) for the founder's devices, desktop and phone (Notice). */
+  push_done?: boolean;
+  /** Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). */
+  push_by_hand?: boolean;
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
   push_prompt_asked?: boolean;
-  /** Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
   push_task_done?: boolean;
-  /** Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
   push_stall?: boolean;
-  /** Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. */
   push_account_out?: boolean;
-  /** Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. */
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. */
   push_only_away?: boolean;
-  /** Whether a notice plays the system sound. The shell that raises notices reads this. */
+  /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. */
   push_sound?: boolean;
   /** Most agents mid-turn at once on this machine, over every account; 0 is no limit. Over it the daemon starts no new work (status reason load). */
   host_active_cap?: number;
@@ -530,17 +540,27 @@ export type SettingsChanges = {
   landed_deadline_s?: number | null;
   /** The prompt typed at an agent to write its handoff note, one line; {path} is the note's file and {max} its size limit (3000). Without {path} the path is added on a line of its own. settings.get shows the built-in prompt when none is set. Per agent. An empty string is the built-in prompt; null removes the key (back to the default). */
   handoff_prompt?: string | null;
-  /** Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
+  /** Whether the daemon writes a notice of kind `allow` (Allow: an open proposal or a permission prompt) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
+  push_allow?: boolean | null;
+  /** Whether the daemon writes a notice of kind `decide` (Decide: a turn on the person that is not a Ready, or a prompt that is not a permission) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
+  push_decide?: boolean | null;
+  /** Whether the daemon writes a notice of kind `review` (Review: a Ready waiting for an OK) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
+  push_review?: boolean | null;
+  /** Whether the daemon writes a notice of kind `done` (Done: a task the person asked for, or a story, finished (never a sub-task); always silent) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
+  push_done?: boolean | null;
+  /** Whether the daemon writes a notice of kind `by_hand` (Do by hand: something the machine needs (a login, low disk)) for the founder's devices, desktop and phone (Notice). null removes the key (back to the default). */
+  push_by_hand?: boolean | null;
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `prompt_asked` event (an agent asks (a permission or a question)) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
   push_prompt_asked?: boolean | null;
-  /** Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `task_done` event (a task is done) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
   push_task_done?: boolean | null;
-  /** Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `stall` event (an agent stalls) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
   push_stall?: boolean | null;
-  /** Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Whether a notifications `account_out` event (an account is out) raises a notice on the founder's devices. The event is on the topic and in events.feed either way; the shell that raises notices reads this. null removes the key (back to the default). */
   push_account_out?: boolean | null;
-  /** Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. null removes the key (back to the default). */
+  /** Read only by the desktop's own notices, not by the daemon's (Notice). Notices only while no Handline window is in front; off, the default, holds back only a notice about the agent on screen in a focused window. The shell that raises notices reads this. null removes the key (back to the default). */
   push_only_away?: boolean | null;
-  /** Whether a notice plays the system sound. The shell that raises notices reads this. null removes the key (back to the default). */
+  /** Whether a notice plays the system sound; off, every Notice is silent. The shell that raises notices reads this. null removes the key (back to the default). */
   push_sound?: boolean | null;
   /** Most agents mid-turn at once on this machine, over every account; 0 is no limit. Over it the daemon starts no new work (status reason load). null removes the key (back to the default). */
   host_active_cap?: number | null;
@@ -825,6 +845,8 @@ export type ForYouOpened = {
   count: number;
   /** The item's agent by the name the person uses, absent when it has none but its key. The event's title has each key ref written out as @ and that name, for a reader with no directory (a push note). */
   agent_name?: string;
+  /** The item's notice for the person; absent when its kind is switched off. */
+  notice?: Notice;
 };
 
 /** The data of a for_you.closed event: an item left the count (answered anywhere, closed, discarded, withdrawn, or deferred). */
@@ -833,10 +855,33 @@ export type ForYouClosed = {
   id: string;
   /** The count without it. */
   count: number;
+  /** The id of the notice to take down (Notice.id); absent while another open item still holds that id. */
+  withdraw?: string;
 };
 
 /** The data of a for_you.changed event: something requests.view answers changed (a decided task moved on, a row's title, state or unread comments) and no item opened or closed. It carries nothing: read requests.view again. */
 export type ForYouChanged = {};
+
+/** The data of a for_you.notice event: a notice with no item behind it, a done task (Notice.kind `done`). It changes nothing requests.view answers. */
+export type ForYouNotice = {
+  notice: Notice;
+  /** The person's count now. */
+  count: number;
+};
+
+/** A notification for one person, written by the daemon for every device alike, desktop and phone, in English: what to do and where. Only what only the person can act on is one. A newer notice with the same id takes the older one's place; for_you.closed withdraws it by id. */
+export type Notice = {
+  /** One per task (`task:<n>`, also for an ask in a comment on it), else the For you item's `kind:id`: the collapse id on a phone. */
+  id: string;
+  /** What the person is asked to do. Each kind has its setting push_<kind>; one switched off gets no notice. */
+  kind: "allow" | "decide" | "review" | "done" | "by_hand";
+  /** The kind's verb and where: `Allow a command · harbor` (a proposal by its kind: `Allow a rules change`, `Allow a team change`, a bundle `Allow 3 changes`), `Decide · <workspace>`, `Review · <workspace>`, `Done · <workspace>`, `Do by hand · <machine>`; no ` · ` part when there is no workspace. */
+  title: string;
+  /** One line of plain words, at most about 180 characters: `<agent>: <task title>` (a proposal with no task: the first line of why it asks; an ask on no task: its first line), or the machine's own line for by_hand (`Claude account2 needs logging in`). Names written out; never a command, path, key, sha or task number. */
+  body: string;
+  /** Shown with no sound: every done notice, and every notice while push_sound is off. */
+  silent: boolean;
+};
 
 /** A machine a daemon runs on. The pause is a machine's state: with several machines each has its own. */
 export type Machine = {
