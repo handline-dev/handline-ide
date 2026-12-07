@@ -1,18 +1,21 @@
 package sessionrpc
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
+	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
@@ -39,6 +42,22 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	machine, err := createText(params, "machine", optionalField)
+	if err != nil {
+		return nil, err
+	}
+	var on projectdir.Remote // the machine it is made on when not this one
+	if machine == joined.NodeIDOf(e.Home) {
+		machine = ""
+	}
+	if machine != "" {
+		if e.Machine == nil {
+			return nil, bad("machine "+machine+" is not one this daemon reaches", "machine")
+		}
+		if on, err = e.Machine(machine); err != nil {
+			return nil, adminwrites.Refusal(err)
+		}
+	}
 	texts := map[string]string{} // the lead's first role and standing context, kept before it starts
 	for _, part := range []string{db.PartRole, db.PartBase} {
 		v, ok := params[part]
@@ -54,14 +73,9 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		texts[part] = t
 	}
-	top, git := "", false
-	if folder != "" {
-		if top, git, err = team.Folder(folder); err != nil {
-			if team.IsRefusal(err) {
-				return nil, notFound("folder", folder, err.Error())
-			}
-			return nil, err
-		}
+	top, git, err := checkFolder(on, folder)
+	if err != nil {
+		return nil, err
 	}
 	if name == "" {
 		from := "workspace"
@@ -83,22 +97,27 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	}
 	made := false
 	if top == "" {
-		if top, made, err = e.madeFolder(name); err != nil {
+		if top, made, err = e.madeFolder(on, name); err != nil {
 			return nil, err
 		}
 	}
+	undo := func(gitMade bool) { // best effort: a folder left behind is only an empty one
+		if on != nil {
+			_, _ = on.Project("undo", map[string]any{"path": top, "git_made": gitMade, "folder_made": made}, nodeWait)
+			return
+		}
+		projectdir.Undo(top, gitMade, made)
+	}
 	if !git { // an agent starts only in a git checkout
-		if _, why := adminwrites.Init(c, top); why != "" {
-			if made {
-				os.Remove(top) // best effort: a folder left behind is only an empty one
-			}
-			return nil, rpc.Refused(top+" could not be made a git checkout: "+why, "state", "")
+		if why := e.initOn(c, on, top); why != nil {
+			undo(false)
+			return nil, why
 		}
 	}
 	by := c.Caller.Actor()     // read here: the operation runs beside the connection, which a later hello changes
 	var registered atomic.Bool // set beside this call, which a timed-out wait leaves running
 	res, err := e.operate(c, workspaceCreateKind, name, top, "", func() error {
-		if _, err := e.Roster.Create(name, top); err != nil {
+		if _, err := e.Roster.CreateOn(name, top, machine); err != nil {
 			return err
 		}
 		registered.Store(true)
@@ -108,11 +127,8 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		}
 		return nil
 	})
-	if err != nil && !git && !registered.Load() { // undo what this call did to a folder nothing took; best effort
-		os.RemoveAll(filepath.Join(top, ".git"))
-		if made {
-			os.Remove(top) // Remove takes no folder with anything else in it
-		}
+	if err != nil && !git && !registered.Load() { // undo what this call did to a folder nothing took
+		undo(true)
 	}
 	return res, err
 }
@@ -145,45 +161,90 @@ func (e *Env) leadTexts(ws string, texts map[string]string, who string) error {
 	return tx.Commit()
 }
 
-// madeFolder is a new workspace's folder under team.Projects: <name>, or <name>-2 and so on past one that holds anything or is
-// a workspace's folder already; made says it was made here. Projects inside a git checkout is refused: the checkout's top would be
-// the workspace's folder, not the one made.
-func (e *Env) madeFolder(name string) (top string, made bool, err error) {
-	projects := team.Projects(e.Home)
-	if projects == "" {
-		return "", false, bad("this Mac user has no home folder to make a workspace's folder in: give folder", "folder")
+// nodeWait bounds a runner.project call that runs no git of length (check, make, undo).
+const nodeWait = time.Minute
+
+// madeFolder is a new workspace's folder under the projects folder of its machine (on, nil for this one): <name>, or <name>-2 and so on
+// past one that holds anything or is a workspace's folder already; made says it was made here.
+// optionalField marks a param that may be left out.
+const optionalField = false
+
+// checkFolder is the given folder's git top and whether it is a checkout, read on its machine (on, nil for this one); none given, nothing.
+func checkFolder(on projectdir.Remote, folder string) (top string, git bool, err error) {
+	switch {
+	case folder == "":
+		return "", false, nil
+	case on != nil:
+		got, err := on.Project("check", map[string]any{"folder": folder}, nodeWait)
+		if err != nil {
+			return "", false, adminwrites.Refusal(err)
+		}
+		top, _ = got["top"].(string)
+		git, _ = got["git"].(bool)
+		return top, git, nil
 	}
-	for i := 1; i < 1000; i++ {
-		dir := filepath.Join(projects, name)
-		if i > 1 {
-			dir = fmt.Sprintf("%s-%d", dir, i)
+	if top, git, err = team.Folder(folder); err != nil && team.IsRefusal(err) {
+		return "", false, notFound("folder", folder, err.Error())
+	}
+	return top, git, err
+}
+
+func (e *Env) madeFolder(on projectdir.Remote, name string) (top string, made bool, err error) {
+	if on == nil {
+		top, made, err = projectdir.Make(team.Projects(e.Home), name, e.folderTaken)
+		if err != nil {
+			return "", false, adminwrites.Refusal(err)
 		}
-		if ents, err := os.ReadDir(dir); err == nil && len(ents) > 0 {
-			continue
-		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-			continue // a file, or a folder it cannot read
-		}
-		var held int
-		if err := e.DB.QueryRow("SELECT COUNT(*) FROM workspaces WHERE folder = ? OR instr(added_folders, ?) > 0", dir, dir).Scan(&held); err != nil {
+		return top, made, nil
+	}
+	var taken []string
+	rows, err := e.DB.QueryContext(context.Background(), "SELECT folder, added_folders FROM workspaces")
+	if err != nil {
+		return "", false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f, added string
+		if err := rows.Scan(&f, &added); err != nil {
 			return "", false, err
-		} else if held > 0 {
-			continue
 		}
-		_, statErr := os.Stat(dir)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", false, rpc.Refused("could not make "+dir+": "+err.Error(), "state", "")
+		fs, err := team.FoldersOf(f, added)
+		if err != nil {
+			return "", false, err
 		}
-		made = errors.Is(statErr, os.ErrNotExist)
-		top, _, err := team.Folder(dir)
-		if err == nil && top != filepath.Clean(dir) {
-			err = rpc.Refused(projects+" is inside the git checkout "+top+": give folder", "state", "")
-		}
-		if err != nil && made {
-			os.Remove(dir)
-		}
-		return top, made, err
+		taken = append(taken, fs...)
 	}
-	return "", false, rpc.Refused("no free folder for "+name+" in "+projects, "state", "")
+	if err := rows.Err(); err != nil {
+		return "", false, err
+	}
+	got, err := on.Project("make", map[string]any{"name": name, "taken": taken}, nodeWait)
+	if err != nil {
+		return "", false, adminwrites.Refusal(err)
+	}
+	top, _ = got["top"].(string)
+	made, _ = got["made"].(bool)
+	return top, made, nil
+}
+
+// folderTaken is whether dir is a workspace's folder already.
+func (e *Env) folderTaken(dir string) (bool, error) {
+	var held int
+	err := e.DB.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM workspaces WHERE folder = ? OR instr(added_folders, ?) > 0", dir, dir).Scan(&held)
+	return held > 0, err
+}
+
+// initOn makes top a git checkout on its machine (on, nil for this one).
+func (e *Env) initOn(c *rpc.Conn, on projectdir.Remote, top string) *rpc.Error {
+	if on != nil {
+		if _, err := on.Project("init", map[string]any{"path": top}, projectdir.InitLimit+time.Minute); err != nil {
+			return adminwrites.Refusal(err)
+		}
+		return nil
+	}
+	if _, why := adminwrites.Init(c, top); why != "" {
+		return rpc.Refused(top+" could not be made a git checkout: "+why, "state", "")
+	}
+	return nil
 }
 
 // useWorkspace holds the workspace agent is in (or would be: a new agent's workspace/name, a new workspace's name) against its delete while a call starts or adds

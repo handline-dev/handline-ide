@@ -967,6 +967,14 @@
      }
     },
     {
+     "name": "machine",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The node id of the machine the workspace is made on: its folder is checked, made, made a checkout there, and the workspace runs there. Left out, blank or this machine's: this machine. Another machine offline is refused (gate state)."
+     }
+    },
+    {
      "name": "account",
      "required": false,
      "schema": {
