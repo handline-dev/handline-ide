@@ -1114,7 +1114,7 @@ export interface TasksMethods {
   turn?: Who;
   /** With turn naming an agent: the done evidence a pass of that turn closes the task with (a review of finished work). */
   done?: string;
-  /** Give the task to this agent with the comment, in the same transaction, as task.edit owner does. The comment is told to the new assignee and to the agents it names, never to the one it leaves. The founder's comment that passes their turn hands the task to this agent instead of the one below the turn, the comment carried by that delivery. A refused move refuses the comment too. Refused with turn, done or later, and from a temp at work on the task. */
+  /** Give the task to this agent with the comment, in the same transaction, as task.edit owner does. The comment is told to the new assignee and to the agents it names, never to the one it leaves. The founder's comment that passes their turn hands the task to this agent instead of the one below the turn, the comment carried by that delivery. A refused move refuses the comment too. On a task Ready for the founder, their comment with owner is a Send back to that agent (task.redo with to). Refused with turn, done or later, and from a temp at work on the task. */
   owner?: Who;
   /** A step only this person can do that the rest of the task does not wait on (Comment.later): posted and shown now, it pushes no turn, tells no one and adds no Requests row, and the agent keeps working. A later comment of this person's on the task answers it. A done or handoff by an agent while any is open writes one comment listing them and puts this person's turn on it: their pass closes the task with the done's evidence, or hands it on as asked; their comment sends it back with their words. Refused with turn or done, and from a person. */
   later?: Who;
@@ -1283,6 +1283,8 @@ export interface TasksMethods {
   task: number;
   /** What to change. Markdown. */
   note: string;
+  /** Give it to this agent instead of the one that finished it: that agent gets the task with the note and the finished branch and tip, and the one that finished it is told it was sent back. Refused for the land_by agent: Approve hands it there. */
+  to?: Who;
   /** The comment of the Ready the page showed (TaskDetail.review.comment). When a newer result has replaced that Ready since, the call is refused, so a press never answers a result not seen. */
   ready?: number;
   request_id: RequestId;

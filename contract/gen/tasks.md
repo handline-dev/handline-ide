@@ -41,7 +41,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.plan` | agent | yes | `task`, `text`, `request_id` | `Accepted & {version}` | `refused`, `not_found`, `bad_request` |  | decided: plan |
 | `task.plan_ok` | owner | yes | `task`, `ok?`, `version?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: plan OK |
 | `task.ok` | agent | yes | `task`, `comment?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Approve |
-| `task.redo` | owner | yes | `task`, `note`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Send back |
+| `task.redo` | owner | yes | `task`, `note`, `to?`, `ready?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: Send back |
 | `task.plan_ask` | member | yes | `task`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for a plan |
 | `task.core_ask` | member | yes | `task`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: ask for core logic |
 | `lesson.add` | agent (only agent) | yes | `text`, `task?`, `about?`, `said?`, `request_id` | `Accepted & {id}` | `refused`, `not_found`, `bad_request` |  | not from the app |

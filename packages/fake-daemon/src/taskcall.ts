@@ -135,8 +135,10 @@ export function taskCall({
           const given = (k: string) => String(p[k] ?? '').trim() !== '';
           if (given('turn') || given('done') || given('later')) throw invalidParams('owner goes with no turn, done or later', 'owner');
           const t = tasks.find(p.task);
-          if (!agent && t.review?.ready && t.turns?.at(-1)?.agent === FOUNDER)
-            throw new TaskFailure('refused', `T${t.id} is Ready for you: answer it with Approve or Send back`);
+          if (!agent && t.review?.ready && t.turns?.at(-1)?.agent === FOUNDER) {
+            const { said, comment } = tasks.redo({ task: p.task, note: p.text, to: p.owner }, person); // giving it on sends it back
+            return ok(said, { comment });
+          }
           tasks.edit({ task: p.task, owner: p.owner }, agent);
         }
         return ok('Comment added.', { comment: tasks.comment({ p, op: 'add', person, agent }) });

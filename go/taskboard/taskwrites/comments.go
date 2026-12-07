@@ -251,6 +251,7 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		var asked *Asked    // the turn the comment hands over, when it carries one
 		var noted *seatNote // a seat's comment, gone to its agent instead
 		var given assigned  // the new assignee the comment goes with
+		var sent *sentBack  // the founder's Send back the comment with a new assignee is
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			if ok, err := hasTask(tx, tid); err != nil || !ok {
 				if err != nil {
@@ -345,6 +346,22 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				if err = db.AnswerLater(tx, tid, me, mid); err != nil { // their comment answers the later steps for them before it
 					return nil, err
 				}
+				if owner != "" && to == "" && c.Caller.Role == "owner" { // giving a task that waits on their verdict to someone else sends it back
+					r, err := readyReview(tx, tid, me)
+					if err != nil {
+						return nil, err
+					}
+					if r != nil {
+						var said string
+						if sent, said, err = sendBack(tx, home, tell, tid, me, body, mid, owner, r, notSkipped); err != nil {
+							return nil, err
+						}
+						if err := store.AttachComment(tx, mid, files); err != nil {
+							return nil, err
+						}
+						return accepted(said, map[string]any{"comment": mid}), nil
+					}
+				}
 				// while the founder's turn is on top, their comment passes it, the comment its note; on a task Ready for them it is a
 				// question to its assignee, and the turn stays for their verdict. One that names only other agents asks them, and the
 				// turn stays.
@@ -362,7 +379,7 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 					switch {
 					case err != nil:
 						return nil, err
-					case ready && (to != "" || owner != ""):
+					case ready && to != "":
 						return nil, refusal(readyRefusal(tid))
 					case to != "":
 						return nil, refusal(fmt.Sprintf("T%d waits on you: answer with a comment and no turn, and it goes back to the agent that asked", tid))
@@ -423,6 +440,16 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				if tail := noted.after(tell); tail != "" {
 					out["said"] = out["said"].(string) + "\n" + tail
 				}
+			}
+			return out, err
+		}
+		if sent != nil {
+			if err == nil && tell != nil {
+				told := body
+				if lines := store.FileLines(files); lines != "" {
+					told += "\n" + lines
+				}
+				tell.CommentChanged(tid, added, c.Caller.Actor(), "added", told, now, sent.after(tell))
 			}
 			return out, err
 		}

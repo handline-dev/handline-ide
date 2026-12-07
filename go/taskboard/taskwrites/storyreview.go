@@ -205,7 +205,7 @@ func okMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, er
 	}
 }
 
-// redoMethod is task.redo: the founder sends a Ready task back to its assignee with a note, kept as their comment.
+// redoMethod is task.redo: the founder sends a Ready task back with a note, kept as their comment, to its assignee or to another agent (to).
 func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, error) {
 	return func(c *rpc.Conn, p map[string]any) (any, error) {
 		tid, err := taskID(p)
@@ -219,26 +219,32 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if note == "" {
 			return nil, badParam("a redo says what to change in note", "note")
 		}
+		pick, err := optText(p, "to")
+		if err != nil {
+			return nil, err
+		}
+		if pick != "" && actor.IsPerson(pick) {
+			return nil, badParam("to is an agent", "to")
+		}
+		if pick != "" && !contains(paths.ListAgents(home), pick) {
+			return nil, agentNotFound(pick)
+		}
 		shown, err := readyShown(p)
 		if err != nil {
 			return nil, err
 		}
 		me := c.Caller.Actor()
 		var (
-			popped  Popped
 			comment int64
-			// skipped: the task went on without the founder (an automatic OK), and is handed back from where it is now
-			skipped bool
-			h       Handover
-			asked   *Asked
-			to      string // whom the Redo goes to
+			sent    *sentBack
 		)
 		out, err := c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 			r, err := skippedTask(tx, tid, me)
 			if err != nil {
 				return nil, err
 			}
-			if skipped = r != nil; !skipped {
+			skipped := r != nil
+			if !skipped {
 				if r, err = readyTask(tx, tid, me); err != nil {
 					return nil, err
 				}
@@ -252,46 +258,155 @@ func redoMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			if comment, err = db.AddComment(tx, tid, me, note); err != nil {
 				return nil, err
 			}
-			if err := db.AddVerdict(tx, tid, me, db.VerdictRedo, comment); err != nil {
+			var said string
+			if sent, said, err = sendBack(tx, home, tell, tid, me, note, comment, pick, r, skipped); err != nil {
 				return nil, err
 			}
-			if err := redoToEvery(tx, home, r.By, tid, me); err != nil {
-				return nil, err
-			}
-			told := fmt.Sprintf("T%d sent back by the founder, %d× (comment %d): %s\n\nFirst keep one lesson from this note, what to do differently from now on: "+
-				"`hl lesson add \"<the lesson>\" --task T%d`. Then work it again on your branch, and hand it to %s as before: it comes to the founder "+
-				"first again.", tid, r.Redo+1, comment, note, tid, addr.Ref(r.LandBy))
-			if skipped {
-				if h, asked, err = handOff(tx, tell, tid, me, r.By, told, paths.ListAgents(home), false); err != nil {
-					return nil, err
-				}
-				if !asked.OK {
-					return nil, refusal(asked.Msg)
-				}
-				to = r.By
-				return accepted(fmt.Sprintf("T%d sent back to %s (%d×)", tid, addr.Ref(r.By), r.Redo+1), map[string]any{"comment": comment}), nil
-			}
-			if popped, err = popTurnTold(tx, home, tell, tid, me, db.TurnSendBack, note, comment, told); err != nil {
-				return nil, err
-			}
-			if popped.Asked != nil && !popped.Asked.OK { // all of it rolls back: the task stays Ready
-				return nil, refusal(popped.Asked.Msg)
-			}
-			return accepted(fmt.Sprintf("T%d sent back to %s (%d×)", tid, addr.Ref(popped.To), r.Redo+1), map[string]any{"comment": comment}), nil
+			return accepted(said, map[string]any{"comment": comment}), nil
 		})
 		if err != nil {
 			return nil, err
 		}
-		if skipped {
-			h.After = asked.After
-			tell.HandedOver(h)
-		} else {
-			popped.tell(tell)
-			to = popped.To
-		}
-		tell.CommentChanged(tid, comment, me, "added", note, false, []string{to}) // the task's return carries the note
+		tell.CommentChanged(tid, comment, me, "added", note, atTurnEnd, sent.after(tell))
 		return out, nil
 	}
+}
+
+// atTurnEnd: a reader mid-turn hears the note at the end of its turn.
+const atTurnEnd = false
+
+// notSkipped is sendBack's skipped for a task Ready for the founder.
+const notSkipped = false
+
+// sentBack is a committed Send back, and what it leaves for after the commit.
+type sentBack struct {
+	popped *Popped // the founder's turn came off back to the finisher
+	h      Handover
+	asked  *Asked
+	notes  []told // the finisher told of a Send back given to another agent
+	skip   []string
+}
+
+// after tells the Send back and answers the agents its deliveries carry the note to.
+func (s *sentBack) after(tell Teller) []string {
+	if s.popped != nil {
+		s.popped.tell(tell)
+		return []string{s.popped.To}
+	}
+	s.h.After = s.asked.After
+	tell.HandedOver(s.h)
+	if s.notes != nil {
+		tell.Notified(s.notes)
+	}
+	return s.skip
+}
+
+// sendBack is the founder's Send back of task tid, Ready (or gone on without them: skipped) as r, with their comment (note): the Redo
+// verdict, the finisher's level to every, and the task back to the finisher or, picked, to another agent.
+func sendBack(tx *sql.Tx, home string, tell Teller, tid int64, me, note string, comment int64, pick string, r *db.Review, skipped bool) (*sentBack, string, error) {
+	finisher, err := db.LevelAgent(tx, r.By) // a temp's work is its agent's
+	if err != nil {
+		return nil, "", err
+	}
+	if pick != "" {
+		if pick, err = paths.TakesTask(tx, pick, tid); err != nil {
+			return nil, "", err
+		}
+		switch pick {
+		case r.LandBy:
+			return nil, "", refusal(fmt.Sprintf("T%d: Approve hands it to %s", tid, addr.Ref(r.LandBy)))
+		case finisher, r.By:
+			pick = ""
+		}
+	}
+	if err := db.AddVerdict(tx, tid, me, db.VerdictRedo, comment); err != nil {
+		return nil, "", err
+	}
+	if err := redoToEvery(tx, home, r.By, tid, me); err != nil {
+		return nil, "", err
+	}
+	in := redoIn{tx: tx, home: home, tell: tell, tid: tid, me: me, note: note, comment: comment, r: r, skipped: skipped}
+	if pick == "" {
+		return in.toFinisher()
+	}
+	return in.toOther(pick, finisher)
+}
+
+// redoIn is one Send back in its transaction.
+type redoIn struct {
+	tx       *sql.Tx
+	home     string
+	tell     Teller
+	tid      int64
+	me, note string
+	comment  int64
+	r        *db.Review
+	skipped  bool
+}
+
+// toFinisher sends the task back to the agent that finished it.
+func (in redoIn) toFinisher() (*sentBack, string, error) {
+	r, n := in.r, in.r.Redo+1
+	told := fmt.Sprintf("T%d sent back by the founder, %d× (comment %d): %s\n\nFirst keep one lesson from this note, what to do differently from "+
+		"now on: `hl lesson add \"<the lesson>\" --task T%d`. Then work it again on your branch, and hand it to %s as before: it comes to the "+
+		"founder first again.", in.tid, n, in.comment, in.note, in.tid, addr.Ref(r.LandBy))
+	if in.skipped {
+		h, asked, err := handOff(in.tx, in.tell, in.tid, in.me, r.By, told, paths.ListAgents(in.home), teamRouted)
+		if err != nil {
+			return nil, "", err
+		}
+		if !asked.OK {
+			return nil, "", refusal(asked.Msg)
+		}
+		return &sentBack{h: h, asked: asked, skip: []string{h.To}}, fmt.Sprintf("T%d sent back to %s (%d×)", in.tid, addr.Ref(r.By), n), nil
+	}
+	popped, err := popTurnTold(in.tx, in.home, in.tell, in.tid, in.me, db.TurnSendBack, in.note, in.comment, told)
+	if err != nil {
+		return nil, "", err
+	}
+	if popped.Asked != nil && !popped.Asked.OK { // all of it rolls back: the task stays Ready
+		return nil, "", refusal(popped.Asked.Msg)
+	}
+	return &sentBack{popped: &popped}, fmt.Sprintf("T%d sent back to %s (%d×)", in.tid, addr.Ref(popped.To), n), nil
+}
+
+// toOther gives the task to pick with the note and the finished change; finisher is only told.
+func (in redoIn) toOther(pick, finisher string) (*sentBack, string, error) {
+	r, n, tx := in.r, in.r.Redo+1, in.tx
+	if !in.skipped { // the founder's turn comes off with no return to the finisher
+		top, _, _, err := db.PopTurn(tx, in.tid, in.me, db.TurnSendBack, in.note, 0, in.comment)
+		if err != nil {
+			return nil, "", err
+		}
+		if top.OnPass == db.TurnOnPassFinish || top.OnPass == db.TurnOnPassHandoff {
+			if err := db.AnswerLater(tx, in.tid, top.Agent, 0); err != nil {
+				return nil, "", err
+			}
+		}
+	}
+	work := r.Delivery
+	if work == "" && r.Tip != "" {
+		work = "\n\nThe change the daemon read: tip " + r.Tip
+	}
+	toNew := fmt.Sprintf("Sent back by the founder, %d× (comment %d), from %s's work: %s%s\n\nContinue on it or start over, as the note says, and hand it "+
+		"to %s as before: it comes to the founder first again.", n, in.comment, addr.Ref(finisher), in.note, work, addr.Ref(r.LandBy))
+	h, asked, err := handOffTold(tx, in.tell, in.tid, in.me, pick, in.note, toNew, paths.ListAgents(in.home), teamRouted)
+	if err != nil {
+		return nil, "", err
+	}
+	if !asked.OK { // all of it rolls back: the task stays Ready
+		return nil, "", refusal(asked.Msg)
+	}
+	if err := db.LinkCommentTell(tx, in.comment, h.To, h.RID); err != nil { // the delivery carries the note
+		return nil, "", err
+	}
+	say := fmt.Sprintf("T%d sent back by the founder, %d× (comment %d), and given to %s: %s", in.tid, n, in.comment, addr.Ref(h.To), in.note)
+	rid, err := addSay(tx, finisher, say, notNotice)
+	if err != nil {
+		return nil, "", err
+	}
+	s := &sentBack{h: h, asked: asked, notes: []told{{RID: rid, To: finisher, Text: say}}, skip: []string{h.To, finisher}}
+	return s, fmt.Sprintf("T%d sent back (%d×) and given to %s", in.tid, n, addr.Ref(h.To)), nil
 }
 
 // skippedTask is task tid's review when it went on without the founder (its newest verdict an automatic OK) and by is a person: the
@@ -314,6 +429,15 @@ func skippedTask(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
 		return nil, refusal(fmt.Sprintf("T%d went on without you and %s holds it now: answer that first, or say what to change in a comment", tid, addr.Ref(t.Acting)))
 	}
 	return r, nil
+}
+
+// readyReview is the review a person's comment giving task tid to another agent sends back: the task Ready for them; nil when it is not
+// Ready, and the comment is a plain assignment.
+func readyReview(tx *sql.Tx, tid int64, by string) (*db.Review, error) {
+	if ready, err := readyNow(tx, tid); err != nil || !ready {
+		return nil, err
+	}
+	return readyTask(tx, tid, by)
 }
 
 // TaskWorks are the kinds of work agent's commits naming task tid are, in the repo it works in: none when they cannot be read, which is
