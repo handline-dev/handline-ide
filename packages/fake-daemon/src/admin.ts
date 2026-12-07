@@ -27,7 +27,7 @@ export type Lent = Partial<{
   battery: boolean;
   /** Why an agent of a workspace on it cannot start there, beyond the machine's own reasons. */
   lacks: { agent: string; why: string }[];
-  blockers: { kind: 'login' | 'project' | 'cli' | 'version' | 'push'; text: string }[];
+  blockers: { kind: 'login' | 'cli' | 'version' | 'push'; text: string }[];
   /** Its Handline version, the master's (MASTER_VERSION) when left out. */
   version: string;
   /** The Mac app around it: its version and the newer one ready ('' for none). */

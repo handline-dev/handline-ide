@@ -30,7 +30,6 @@ import (
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/settings"
 	"github.com/handline/handline/go/scheduler/tick"
-	"github.com/handline/handline/go/scheduler/worktreelock"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/taskboard/handoff"
 	"github.com/handline/handline/go/taskboard/supervisor"
@@ -207,12 +206,11 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	}
 	lc.Env.ActNow = p.ActNow
 	desks := &worktreepool.Pool{DB: q, Setup: spawns.Prepare, Now: cfg.Now,
-		Running: func(repo, desk string) bool { return worktreelock.Held(repo, desk, worktreelock.Running) != "" },
-		Base: func(repo, branch string) (string, string, error) {
+		Base: func(g gitrun.Git, repo, branch string) (string, string, error) {
 			if branch == "" {
-				branch = gitrun.DefaultBranch(repo)
+				branch = gitrun.DefaultBranchOn(g, repo)
 			}
-			return lifecycle.PickBase(repo, branch)
+			return lifecycle.PickBase(g, repo, branch)
 		},
 		Branch:        func(agent string) string { return paths.AgentHandle(home, agent) },
 		Name:          func(agent string) string { return filepath.Base(paths.AgentHandle(home, agent)) },
@@ -222,6 +220,10 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 				cfg.Log("  %s: making its worktree not recorded: %v", agent, err)
 			}
 		}}
+	if cfg.Nodes != nil {
+		desks.Disk = cfg.Nodes.DiskOf
+		spawns.Disk = cfg.Nodes.DiskOf
+	}
 	spawns.Desks = desks
 	hp := &handoffPort{env: ho, q: q, now: nowOf(cfg.Now)}
 	m := &lifecycle.Manager{Q: q, Home: home, Log: cfg.Log, Settings: settings,

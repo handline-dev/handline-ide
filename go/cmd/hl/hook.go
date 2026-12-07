@@ -121,7 +121,7 @@ func hook(c *hlclient.Client, args []string) (int, bool) {
 	return 0, true
 }
 
-// gitCommit is the post-commit hook of a worktree a runner made (runner.HooksDir): the runner pushes the branch. Git runs the hook at the
+// gitCommit is the post-commit hook of an agent's worktree on a runner (runner.HooksDir): the runner pushes the branch. Git runs the hook at the
 // worktree's top, and its answer is not waited on past a few seconds: a commit never waits on the push.
 func gitCommit(c *hlclient.Client) {
 	folder, err := os.Getwd()

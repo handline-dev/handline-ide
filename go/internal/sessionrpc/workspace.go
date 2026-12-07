@@ -106,9 +106,6 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 			return fmt.Errorf("workspace %s was made, but its lead's role and standing context were not kept, so it was not started: "+
 				"set them with agent.context.set, then start it: %w", name, err)
 		}
-		if e.WorkspaceAdded != nil {
-			e.WorkspaceAdded(name)
-		}
 		return nil
 	})
 	if err != nil && !git && !registered.Load() { // undo what this call did to a folder nothing took; best effort

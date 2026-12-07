@@ -73,19 +73,10 @@ export type Node = {
   on: boolean;
   /** What stops it taking work beyond its switch and its link, from its newest heartbeat; empty for the master's own machine and for one not heard from yet. */
   blockers: {
-    /** What stops it, which the app pairs with its fix: login, no Claude login there; project, a workspace's repo failed to clone there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed (rejected, or given up), until a push there goes through. */
-    kind: "login" | "project" | "cli" | "version" | "push";
+    /** What stops it, which the app pairs with its fix: login, no Claude login there; cli, an agent CLI the roster runs is not installed there; version, it runs another Handline version than the master; push, its last push of a repo failed (rejected, or given up), until a push there goes through. */
+    kind: "login" | "cli" | "version" | "push";
     /** The words shown under the machine's row. */
     text: string;
-  }[];
-  /** Each workspace's repo on this lent machine, cloned from its remote when the machine links and when a workspace is added. Not on the master's own row, nor on a machine not linked since the master started. */
-  projects?: {
-    /** The workspace's key. */
-    workspace: string;
-    /** no_remote: the repo has no origin, so the workspace runs only on the machine that holds its folder. A failed one is tried again when the machine links again. */
-    state: "cloning" | "cloned" | "failed" | "no_remote";
-    /** Git's word on a failed clone or fetch. */
-    error?: string;
   }[];
   /** Each agent whose workspace runs there and that cannot start there now, and why ("MacBook Air: codex not installed", "MacBook Air is set to Off"); a runner's row only. */
   lacks?: {

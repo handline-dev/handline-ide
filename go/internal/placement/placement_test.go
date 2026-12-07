@@ -66,7 +66,7 @@ func rig(t *testing.T) (*Placer, *Room, func(node string, h heard)) {
 	}
 	hear("r1", heard{cpu: 10})
 	here := &Room{Cores: 4, CPU: 20, RAMFree: 8 * gb, RAMTotal: 16 * gb}
-	p := &Placer{DB: d, Reg: reg, Holds: func(node, ws string) bool { return ws == "w1" },
+	p := &Placer{DB: d, Reg: reg,
 		Here:   func() (Room, error) { return *here, nil },
 		Limits: func() Limits { return Limits{Sessions: 4} },
 		Linked: func(string) bool { return true }}
@@ -228,7 +228,7 @@ func TestAPickCountsAsAnAverageSessionOrOneCore(t *testing.T) {
 	}
 }
 
-// A runner where none of the agent's accounts is logged in, that does not hold its project, or without its vendor's CLI, cannot take its
+// A runner where none of the agent's accounts is logged in, or without its vendor's CLI, cannot take its
 // session: it waits, the runner named.
 func TestARunnerWithoutTheAgentsAccountOrCLIHoldsItsStart(t *testing.T) {
 	p, _, _ := rig(t)
@@ -238,11 +238,6 @@ func TestARunnerWithoutTheAgentsAccountOrCLIHoldsItsStart(t *testing.T) {
 		t.Fatalf("no account: %q", why)
 	}
 	p.Reg.StartsOn = nil
-	p.Holds = func(string, string) bool { return false }
-	if why := p.Lacks("bob", "r1"); why != "MacBook Air: its project is not there" {
-		t.Fatalf("no clone: %q", why)
-	}
-	p.Holds = func(string, string) bool { return true }
 	storetest.Exec(t, p.DB, "UPDATE agents SET vendor = 'codex'")
 	if _, held := p.Where("bob"); held != pause.MachineHeld("MacBook Air: codex not installed") {
 		t.Fatalf("no codex: %q", held)

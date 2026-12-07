@@ -2,8 +2,6 @@ package runner
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -11,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/handline/handline/go/kit/gitrun"
@@ -21,13 +18,7 @@ import (
 // protocols are the transports a runner's git may use (GIT_ALLOW_PROTOCOL): never ext::, which runs a command.
 var protocols = []string{"https", "ssh", "git", "file"}
 
-// repoDir is where the runner keeps remote's clone: one per remote, which every worktree of it shares.
-func repoDir(home, remote string) string {
-	sum := sha256.Sum256([]byte(remote))
-	return filepath.Join(home, "runner-repos", hex.EncodeToString(sum[:8]))
-}
-
-// HooksDir is the hooks folder of every worktree the runner makes (docs/several-machines.md).
+// HooksDir is the hooks folder of every linked worktree a session here opens in (docs/several-machines.md).
 func HooksDir(home string) string { return filepath.Join(home, "runner-hooks") }
 
 // hookNames are the hooks the runner's folder holds: core.hooksPath takes the place of the project's own, so each runs the project's
@@ -86,88 +77,22 @@ func writeHooks(home, hl string) error {
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// syncProject clones remote once, into a folder beside its place renamed into it when done, and fetches it each time after.
-func (r *Runner) syncProject(remote string) error {
-	if err := plain(remote); err != nil {
-		return err
-	}
-	repo := repoDir(r.cfg.Home, remote)
-	defer r.repoLock(repo)()
-	return r.cloneOrFetch(remote, repo)
-}
-
-// cloneOrFetch is syncProject's work, with repo's lock held.
-func (r *Runner) cloneOrFetch(remote, repo string) error {
-	if _, err := os.Stat(repo); err == nil {
-		return r.git("-C", repo, "fetch", "-q", "--prune", "origin")
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(repo), 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.MkdirTemp(filepath.Dir(repo), "."+filepath.Base(repo)+".clone-")
+// hookUp gives the worktree folder is in the runner's hooks, so each commit there is pushed (committed): a linked worktree only, by its
+// own config (extensions.worktreeConfig), never the project's main checkout, where a person's own commits are theirs to push. A folder
+// that is no git checkout is left as it is.
+func (r *Runner) hookUp(folder string) error {
+	gitDir, err := r.gitOut("-C", folder, "rev-parse", "--path-format=absolute", "--git-dir")
 	if err != nil {
+		return nil
+	}
+	common, err := r.gitOut("-C", folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil || gitDir == common {
+		return nil
+	}
+	if err := r.git("-C", folder, "config", "extensions.worktreeConfig", "true"); err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
-	into := filepath.Join(tmp, "repo")
-	if err := r.git("clone", "-q", "--no-checkout", "--", remote, into); err != nil {
-		return err
-	}
-	return os.Rename(into, repo)
-}
-
-// repoLock holds repo against another use of it until the returned func.
-func (r *Runner) repoLock(repo string) func() {
-	r.mu.Lock()
-	l := r.repos[repo]
-	if l == nil {
-		l = &sync.Mutex{}
-		r.repos[repo] = l
-	}
-	r.mu.Unlock()
-	l.Lock()
-	return l.Unlock
-}
-
-// makeWorktree makes a worktree of remote at path on branch, from base when the remote has no such branch (no base named is the
-// remote's default branch), with the runner's hooks: each commit there is pushed. The clone is held for all of it, as two makes at
-// once would race on its config and index.
-func (r *Runner) makeWorktree(remote, path, branch, base string) (any, error) {
-	if remote == "" {
-		return nil, rpc.BadRequestError("remote is a string", "remote", rpc.InvalidParams)
-	}
-	named := []string{remote, path, branch}
-	if base != "" {
-		named = append(named, base)
-	}
-	if err := plain(named...); err != nil {
-		return nil, err
-	}
-	repo := repoDir(r.cfg.Home, remote)
-	defer r.repoLock(repo)()
-	if err := r.cloneOrFetch(remote, repo); err != nil {
-		return nil, err
-	}
-	if base == "" {
-		base = gitrun.DefaultBranch(repo)
-	}
-	from := "origin/" + branch
-	if r.git("-C", repo, "rev-parse", "--verify", "--quiet", "--end-of-options", from) != nil {
-		from = "origin/" + base
-	}
-	if err := r.git("-C", repo, "config", "extensions.worktreeConfig", "true"); err != nil {
-		return nil, err
-	}
-	if err := r.git("-C", repo, "worktree", "add", "-B", branch, "--", path, from); err != nil {
-		return nil, err
-	}
-	if err := r.git("-C", path, "config", "--worktree", "core.hooksPath", HooksDir(r.cfg.Home)); err != nil {
-		r.git("-C", repo, "worktree", "remove", "--force", "--", path) // a worktree whose commits would not be pushed is not left
-		return nil, err
-	}
-	return map[string]any{"accepted": true, "path": path}, nil
+	return r.git("-C", folder, "config", "--worktree", "core.hooksPath", HooksDir(r.cfg.Home))
 }
 
 // committed is runner.committed on the local socket, from the post-commit hook: the calling agent's worktree is pushed. Only the

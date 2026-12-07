@@ -15,6 +15,8 @@ import (
 	"github.com/handline/handline/go/scheduler/worktreepaths"
 )
 
+var here = on(Local{})
+
 type rig struct {
 	t    *testing.T
 	db   *sql.DB
@@ -40,7 +42,7 @@ func newRig(t *testing.T) *rig {
 	r.git(repo, "add", "a.txt")
 	r.git(repo, "commit", "-q", "-m", "first")
 	r.pool = &Pool{DB: d,
-		Base:   func(string, string) (string, string, error) { return "main", "local main", nil },
+		Base:   func(gitrun.Git, string, string) (string, string, error) { return "main", "local main", nil },
 		Branch: func(agent string) string { return agent + "-work" },
 		Now:    func() time.Time { r.at++; return time.Unix(r.at, 0) }}
 	return r
@@ -90,7 +92,7 @@ func (r *rig) sleeping(agent string) {
 func TestANewFolderIsTheAgentsNameWithAHexEndOnItsBranchWithSetup(t *testing.T) {
 	r := newRig(t)
 	var setups []string
-	r.pool.Setup = func(agent, repo, desk string) string {
+	r.pool.Setup = func(agent, repo, desk string, _ Disk) string {
 		setups = append(setups, agent)
 		return "set up"
 	}
@@ -100,7 +102,7 @@ func TestANewFolderIsTheAgentsNameWithAHexEndOnItsBranchWithSetup(t *testing.T) 
 	if a.How != "new" || !regexp.MustCompile(`^ann-name-[0-9a-f]{6}$`).MatchString(base) || filepath.Dir(a.Path) != canonical(worktreepaths.Dir(r.repo)) {
 		t.Fatalf("first take: %+v", a)
 	}
-	if a.Branch != "ann-work" || head(a.Path) != "ann-work" || len(a.Said) != 2 || len(setups) != 1 {
+	if a.Branch != "ann-work" || here.head(a.Path) != "ann-work" || len(a.Said) != 2 || len(setups) != 1 {
 		t.Fatalf("branch or setup: %+v %v", a, setups)
 	}
 	var last, branch string
@@ -173,7 +175,7 @@ func TestWithRemoveOnSleepOffAGiveBackLeavesTheFolderAsItIs(t *testing.T) {
 	r := newRig(t)
 	d := r.take("ann").Path
 	os.WriteFile(filepath.Join(d, "a.txt"), []byte("two\n"), 0o644)
-	if g := r.give("ann"); g.Removed || g.Committed != "" || !exists(d) || head(d) != "ann-work" || r.holder(d) != "ann" {
+	if g := r.give("ann"); g.Removed || g.Committed != "" || !here.exists(d) || here.head(d) != "ann-work" || r.holder(d) != "ann" {
 		t.Fatalf("%+v", g)
 	}
 }
@@ -184,7 +186,7 @@ func TestRemoveOnSleepCommitsWIPDeletesTheFolderAndTheWakeMakesItAgainAtTheSameP
 	os.WriteFile(filepath.Join(d, "a.txt"), []byte("two\n"), 0o644)
 	r.sleeping("ann")
 	g := r.give("ann")
-	if !g.Removed || g.Committed == "" || exists(d) || r.holder(d) != "ann" {
+	if !g.Removed || g.Committed == "" || here.exists(d) || r.holder(d) != "ann" {
 		t.Fatalf("give back: %+v", g)
 	}
 	if msg := r.git(r.repo, "log", "-1", "--format=%s", "ann-work"); msg != "WIP at close (T42)" {
@@ -192,7 +194,7 @@ func TestRemoveOnSleepCommitsWIPDeletesTheFolderAndTheWakeMakesItAgainAtTheSameP
 	}
 	r.take("bob") // another agent's wake in between neither takes the path nor drops its row
 	got := r.take("ann")
-	if got.Path != d || got.How != "made again" || head(d) != "ann-work" || r.git(d, "show", "HEAD:a.txt") != "two" {
+	if got.Path != d || got.How != "made again" || here.head(d) != "ann-work" || r.git(d, "show", "HEAD:a.txt") != "two" {
 		t.Fatalf("made again: %+v", got)
 	}
 }
@@ -216,7 +218,7 @@ func TestUntrackedFilesOrAHalfDoneMergeKeepTheFolder(t *testing.T) {
 	d := r.take("ann").Path
 	r.sleeping("ann")
 	os.WriteFile(filepath.Join(d, "new.txt"), []byte("x"), 0o644)
-	if g := r.give("ann"); g.Removed || !exists(d) || len(g.Untracked) != 1 {
+	if g := r.give("ann"); g.Removed || !here.exists(d) || len(g.Untracked) != 1 {
 		t.Fatalf("untracked: %+v", g)
 	}
 	os.Remove(filepath.Join(d, "new.txt"))
@@ -229,7 +231,7 @@ func TestUntrackedFilesOrAHalfDoneMergeKeepTheFolder(t *testing.T) {
 	if res := gitrun.Run(d, "merge", "other"); res.RC == 0 {
 		t.Fatal("the merge was meant to conflict")
 	}
-	if g := r.give("ann"); g.Removed || g.Committed != "" || !exists(d) || !strings.Contains(strings.Join(g.Untracked, " "), "merge in progress") {
+	if g := r.give("ann"); g.Removed || g.Committed != "" || !here.exists(d) || !strings.Contains(strings.Join(g.Untracked, " "), "merge in progress") {
 		t.Fatalf("merge: %+v", g)
 	}
 }
@@ -249,22 +251,22 @@ func TestTheSweepDeletesAClosedAgentsFolderOnlyWithTheSettingOnceItsSessionLetGo
 	r.db.Exec("UPDATE agent_state SET closed_at = 5 WHERE agent = 'ann'")
 	running = false
 	sweep(taken + GraceS + 1)
-	if !exists(d) {
+	if !here.exists(d) {
 		t.Fatal("deleted with the setting off")
 	}
 	r.sleeping("ann")
 	running = true
 	sweep(taken + GraceS + 1)
-	if !exists(d) {
+	if !here.exists(d) {
 		t.Fatal("a process still in the folder keeps it")
 	}
 	running = false
 	sweep(taken + GraceS - 1)
-	if !exists(d) {
+	if !here.exists(d) {
 		t.Fatal("a folder just taken by a wake is not deleted before its session starts")
 	}
 	sweep(taken + GraceS + 1)
-	if exists(d) || r.holder(d) != "ann" {
+	if here.exists(d) || r.holder(d) != "ann" {
 		t.Fatal("deleted, and still ann's")
 	}
 }
@@ -279,7 +281,7 @@ func TestAdoptKeepsTheOldFoldersAsTheyAreHeldByTheirAgents(t *testing.T) {
 	r.git(r.repo, "worktree", "add", "-q", "-b", "mine", mine)
 	old, mine = canonical(old), canonical(mine)
 	r.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('a2','IDLE',1,?)", r.repo+"::"+old)
-	n, err := r.pool.Adopt(r.repo)
+	n, err := r.pool.Adopt("a1", r.repo)
 	if err != nil || n != 2 {
 		t.Fatalf("adopted %d: %v (only the folders under the worktrees dir)", n, err)
 	}
@@ -302,10 +304,10 @@ func TestAdoptKeepsTheOldFoldersAsTheyAreHeldByTheirAgents(t *testing.T) {
 	if branch != "story4" {
 		t.Fatalf("branch: %q", branch)
 	}
-	if n, _ := r.pool.Adopt(r.repo); n != 0 {
+	if n, _ := r.pool.Adopt("a1", r.repo); n != 0 {
 		t.Fatal("adopting twice adds nothing")
 	}
-	if got := r.take("a2"); got.Path != old || got.How != "held" || head(old) != "story4" {
+	if got := r.take("a2"); got.Path != old || got.How != "held" || here.head(old) != "story4" {
 		t.Fatalf("a2 resumes in its folder: %+v", got)
 	}
 }
@@ -314,7 +316,7 @@ func TestAFolderOutsideThePoolStaysTheAgentsOwn(t *testing.T) {
 	r := newRig(t)
 	r.db.Exec("INSERT INTO agent_state(agent, state, updated, worktree) VALUES('ann','IDLE',1,?)", r.repo)
 	got := r.take("ann")
-	if got.Path != r.repo || got.How != "own" || head(r.repo) != "main" {
+	if got.Path != r.repo || got.How != "own" || here.head(r.repo) != "main" {
 		t.Fatalf("the repo's own checkout: %+v", got)
 	}
 	var n int
@@ -342,7 +344,7 @@ func TestAnAgentWithNoBranchOnRecordGetsTheOneItsKeyAlreadyHas(t *testing.T) {
 	r := newRig(t)
 	r.git(r.repo, "branch", "a7")
 	os.WriteFile(filepath.Join(r.repo, "a.txt"), []byte("on main\n"), 0o644)
-	if got := r.take("a7"); got.Branch != "a7" || head(got.Path) != "a7" {
+	if got := r.take("a7"); got.Branch != "a7" || here.head(got.Path) != "a7" {
 		t.Fatalf("the agent's old branch is left behind: %+v", got)
 	}
 }
@@ -361,7 +363,7 @@ func TestABranchNamedLikeTheWorkspaceGivesTheAgentANameGitCanMake(t *testing.T) 
 	r.pool.Branch = func(agent string) string { return "team/" + agent }
 	r.git(r.repo, "branch", "team")
 	got := r.take("ann")
-	if !strings.HasPrefix(got.Branch, "team-ann-") || len(got.Branch) != len("team-ann-")+6 || head(got.Path) != got.Branch {
+	if !strings.HasPrefix(got.Branch, "team-ann-") || len(got.Branch) != len("team-ann-")+6 || here.head(got.Path) != got.Branch {
 		t.Fatalf("a branch named like the workspace is in the way: %+v", got)
 	}
 	var branch string
@@ -406,8 +408,8 @@ func TestAHeldFolderMidRebaseIsTakenAsItIs(t *testing.T) {
 		t.Fatal("the rebase was meant to stop on a conflict")
 	}
 	got := r.take("ann")
-	if got.Path != d || got.How != "held" || got.Branch != "ann-work" || midOperation(d) == "" {
-		t.Fatalf("%+v, %q", got, midOperation(d))
+	if got.Path != d || got.How != "held" || got.Branch != "ann-work" || here.midOperation(d) == "" {
+		t.Fatalf("%+v, %q", got, here.midOperation(d))
 	}
 }
 
@@ -438,7 +440,7 @@ func TestCommitsOnNoBranchKeepTheFolder(t *testing.T) {
 	os.WriteFile(filepath.Join(d, "a.txt"), []byte("loose\n"), 0o644)
 	r.git(d, "commit", "-q", "-am", "loose")
 	r.sleeping("ann")
-	if g := r.give("ann"); g.Removed || !exists(d) || len(g.Untracked) != 1 {
+	if g := r.give("ann"); g.Removed || !here.exists(d) || len(g.Untracked) != 1 {
 		t.Fatalf("%+v", g)
 	}
 }

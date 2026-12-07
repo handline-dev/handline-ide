@@ -1,0 +1,145 @@
+package nodes
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/gitrun"
+	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/pause"
+	"github.com/handline/handline/go/scheduler/worktreepool"
+	"github.com/handline/handline/go/scheduler/worktreesetup"
+)
+
+// Disk is the runner's machine as the worktree pool works a project there (runner.git, runner.path, runner.mkdir, runner.running,
+// runner.setup). A call the link does not carry reads as git failing, Path's error, a process still running.
+// Two Disks of one machine are equal.
+func (r *Runner) Disk() worktreepool.Disk { return disk{r.reg, r.node} }
+
+type disk struct {
+	reg  *Registry
+	node string
+}
+
+func (d disk) call(method string, p map[string]any, wait time.Duration) (map[string]any, error) {
+	return d.reg.callWithin(d.node, method, p, wait)
+}
+
+func seconds(limit time.Duration) int64 { return max(int64(limit/time.Second), 1) }
+
+func (d disk) Git(dir string, limit time.Duration, args ...string) gitrun.Result {
+	got, err := d.call("runner.git", map[string]any{"dir": dir, "args": args, "limit_s": seconds(limit)}, limit+CallWait)
+	if err != nil {
+		return gitrun.Result{RC: -1, Stderr: err.Error()}
+	}
+	rc, _ := rpc.AsInt(got["rc"])
+	out, _ := got["stdout"].(string)
+	errs, _ := got["stderr"].(string)
+	return gitrun.Result{RC: int(rc), Stdout: out, Stderr: errs}
+}
+
+func (d disk) Path(p string) (worktreepool.PathInfo, error) {
+	got, err := d.call("runner.path", map[string]any{"path": p}, CallWait)
+	if err != nil {
+		return worktreepool.PathInfo{}, err
+	}
+	info := worktreepool.PathInfo{Real: p}
+	info.Exists, _ = got["exists"].(bool)
+	info.Dir, _ = got["dir"].(bool)
+	if real, _ := got["real"].(string); real != "" {
+		info.Real = real
+	}
+	return info, nil
+}
+
+// Real is p resolved there; p as it is when the machine did not answer.
+func (d disk) Real(p string) string {
+	info, err := d.Path(p)
+	if err != nil {
+		return p
+	}
+	return info.Real
+}
+
+func (d disk) MkdirAll(dir string) error {
+	_, err := d.call("runner.mkdir", map[string]any{"path": dir}, CallWait)
+	return err
+}
+
+func (d disk) Running(pid int, started int64) bool {
+	got, err := d.call("runner.running", map[string]any{"pid": pid, "started": started}, CallWait)
+	if err != nil {
+		return true
+	}
+	running, _ := got["running"].(bool)
+	return running
+}
+
+func (d disk) Setup(repo, wt string, s worktreesetup.Setup, now time.Time, limit time.Duration) worktreesetup.Result {
+	failed := worktreesetup.Result{At: now.UTC().Format(time.RFC3339), Worktree: wt, Copied: []string{}, Missing: []string{}}
+	got, err := d.call("runner.setup", map[string]any{"repo": repo, "worktree": wt, "script": s.Script, "copy": s.Copy,
+		"limit_s": seconds(limit)}, limit+CallWait)
+	if err != nil {
+		failed.Error = err.Error()
+		return failed
+	}
+	b, err := json.Marshal(got)
+	var res worktreesetup.Result
+	if err == nil {
+		err = json.Unmarshal(b, &res)
+	}
+	if err != nil {
+		failed.Error = err.Error()
+		return failed
+	}
+	return res
+}
+
+// DiskOf is the machine agent's project is on (its workspace's machine), as the worktree pool works it: nil for the master's own and for
+// an agent on no workspace, the runner's Disk for another, or why that machine cannot be reached now, a wait (pause.MachineHeld).
+func (r *Registry) DiskOf(agent string) (worktreepool.Disk, string) {
+	node, err := r.machineOf(agent)
+	if err != nil {
+		return nil, "its project's machine could not be read: " + err.Error()
+	}
+	if node == "" || node == r.Self {
+		return nil, ""
+	}
+	run, err := r.Runner(node)
+	if err != nil {
+		return nil, pause.MachineHeld(r.nameOf(node) + " is offline")
+	}
+	return run.Disk(), ""
+}
+
+// machineOf is the machine of agent's workspace, "" for none.
+func (r *Registry) machineOf(agent string) (string, error) {
+	key, err := paths.AgentKeyIn(r.DB, agent)
+	if err != nil || key == "" {
+		return "", err
+	}
+	_, id, ok := actor.Parse(key)
+	if !ok {
+		return "", nil
+	}
+	var machine sql.NullString
+	err = r.DB.QueryRowContext(context.Background(),
+		"SELECT w.machine FROM agents a JOIN workspaces w ON w.id = a.workspace WHERE a.id = ?", id).Scan(&machine)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return machine.String, err
+}
+
+func (r *Registry) nameOf(node string) string {
+	var name string
+	if r.DB.QueryRowContext(context.Background(), "SELECT name FROM nodes WHERE id = ?", node).Scan(&name) != nil || name == "" {
+		return node
+	}
+	return name
+}

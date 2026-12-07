@@ -1,11 +1,8 @@
 package lifecycle
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -13,10 +10,12 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/pause"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
+	"github.com/handline/handline/go/scheduler/worktreepool"
 	"github.com/handline/handline/go/scheduler/worktreesetup"
 )
 
@@ -61,6 +60,8 @@ type Spawns struct {
 	Roster   *team.Roster
 	// Desks is the project's worktree pool a spawn takes its desk from; nil refuses every spawn.
 	Desks Desks
+	// Disk is the machine agent's project is on, or why it cannot be reached now (worktreepool.Pool.Disk); nil is this machine.
+	Disk  func(agent string) (worktreepool.Disk, string)
 	Sleep func(time.Duration)
 	Now   func() time.Time
 	Locks *AgentLocks
@@ -118,6 +119,16 @@ func (s *Spawns) sleep(d time.Duration) {
 	time.Sleep(d)
 }
 
+// disk is the machine agent's project is on, or why it cannot be reached now.
+func (s *Spawns) disk(agent string) (worktreepool.Disk, string) {
+	if s.Disk != nil {
+		if d, why := s.Disk(agent); d != nil || why != "" {
+			return d, why
+		}
+	}
+	return worktreepool.Local{}, ""
+}
+
 func (s *Spawns) now() time.Time {
 	if s.Now != nil {
 		return s.Now()
@@ -137,63 +148,50 @@ func (s *Spawns) confirmSession(agent string) string {
 
 // git runs git as (exit code, stdout), stdout cleaned at the source so a caller that embeds it in a message it returns need not
 // sanitise it first. The error is git not running at all (not installed, no such directory, timed out).
-func git(cwd string, args ...string) (int, string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = cwd
-	var out strings.Builder
-	cmd.Stdout = &out
-	code := 0
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return 0, "", fmt.Errorf("git %s: timed out after %s", strings.Join(args, " "), gitTimeout)
-		}
-		if ee, ok := err.(*exec.ExitError); ok {
-			code = ee.ExitCode()
-		} else {
-			return 0, "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
-		}
+func git(g gitrun.Git, cwd string, args ...string) (int, string, error) {
+	r := g.Git(cwd, gitTimeout, args...)
+	if r.RC < 0 {
+		return 0, "", fmt.Errorf("git %s: %s", strings.Join(args, " "), strings.TrimSpace(r.Stderr))
 	}
-	return code, textsafe.Oneline(strings.TrimSpace(out.String())), nil
+	return r.RC, textsafe.Oneline(strings.TrimSpace(r.Stdout)), nil
 }
 
-func hasCommit(repo, ref string) (bool, error) {
-	code, _, err := git(repo, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+func hasCommit(g gitrun.Git, repo, ref string) (bool, error) {
+	code, _, err := git(g, repo, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	return code == 0 && err == nil, err
 }
 
 // PickBase is the ref to branch from and why: origin/<base> once fetched, local <base> only when there is no origin/<base>. An empty ref
-// means there is nothing to branch from: a human has to act.
-func PickBase(repo, base string) (ref, why string, err error) {
-	if _, _, err := git(repo, "fetch", "-q", "origin"); err != nil {
+// means there is nothing to branch from: a human has to act. git runs on g's machine, the project's.
+func PickBase(g gitrun.Git, repo, base string) (ref, why string, err error) {
+	if _, _, err := git(g, repo, "fetch", "-q", "origin"); err != nil {
 		return "", "", err
 	}
-	have, err := hasCommit(repo, base)
+	have, err := hasCommit(g, repo, base)
 	if err != nil {
 		return "", "", err
 	}
 	if !have {
 		// `git worktree add ... <base>` would die on the name (legacy repos have no main).
-		if have, err := hasCommit(repo, "origin/"+base); err != nil || have {
+		if have, err := hasCommit(g, repo, "origin/"+base); err != nil || have {
 			return "origin/" + base, fmt.Sprintf("no local %s; using origin/%s", base, base), err
 		}
-		_, head, err := git(repo, "symbolic-ref", "--short", "-q", "HEAD")
+		_, head, err := git(g, repo, "symbolic-ref", "--short", "-q", "HEAD")
 		if err != nil {
 			return "", "", err
 		}
 		if head != "" {
-			if have, err := hasCommit(repo, head); err != nil || have {
+			if have, err := hasCommit(g, repo, head); err != nil || have {
 				return head, fmt.Sprintf("no %s here; using the checked-out %s", base, head), err
 			}
 		}
 		return "", fmt.Sprintf("%s has no %s branch and no commit to branch from - make a first commit there", repo, base), nil
 	}
-	if have, err := hasCommit(repo, "origin/"+base); err != nil || !have {
+	if have, err := hasCommit(g, repo, "origin/"+base); err != nil || !have {
 		return base, fmt.Sprintf("no origin/%s; using local %s", base, base), err
 	}
 	why = "fetched"
-	if code, out, err := git(repo, "rev-list", "--count", fmt.Sprintf("origin/%s..%s", base, base)); err != nil {
+	if code, out, err := git(g, repo, "rev-list", "--count", fmt.Sprintf("origin/%s..%s", base, base)); err != nil {
 		return "", "", err
 	} else if n, _ := strconv.Atoi(out); code == 0 && n > 0 {
 		why += fmt.Sprintf("; local %s has %d commit(s) not on it, left out", base, n)
@@ -245,7 +243,7 @@ func (s *Spawns) WorktreePath(recorded string) string { return worktreepaths.Wor
 
 // Prepare runs repo's worktree setup (worktreesetup) in wt, a worktree just made for agent, and is what to tell of it: "" when the repo
 // asks for nothing. A failed setup is told and recorded, never fatal: the agent starts in the worktree and can finish the setup itself.
-func (s *Spawns) Prepare(agent, repo, wt string) string {
+func (s *Spawns) Prepare(agent, repo, wt string, d worktreepool.Disk) string {
 	if s.Roster == nil {
 		return ""
 	}
@@ -253,7 +251,7 @@ func (s *Spawns) Prepare(agent, repo, wt string) string {
 	if setup.Empty() {
 		return ""
 	}
-	r := worktreesetup.Run(repo, wt, setup, s.now(), worktreesetup.ScriptLimit)
+	r := d.Setup(repo, wt, setup, s.now(), worktreesetup.ScriptLimit)
 	said := r.Said()
 	_, evErr := db.AddEvent(s.Q, agent, "worktree_setup", db.KV{K: "worktree", V: wt}, db.KV{K: "ok", V: strconv.FormatBool(r.OK)}, db.KV{K: "said", V: said})
 	if err := errors.Join(worktreesetup.Record(s.Q, repo, r), evErr); err != nil {
@@ -270,7 +268,13 @@ func (s *Spawns) StartIn(agent, worktree, cmd string) (bool, string, error) {
 	if !s.Host.Available() {
 		return false, s.Host.Missing(), nil
 	}
-	if _, err := os.Stat(worktree); err != nil {
+	d, why := s.disk(agent)
+	if why != "" {
+		return false, why, nil
+	}
+	if info, err := d.Path(worktree); err != nil {
+		return false, "", err
+	} else if !info.Dir {
 		return false, fmt.Sprintf("%s: its worktree %s is gone", addr.Ref(agent), worktree), nil
 	}
 	if cmd == "" {
@@ -336,6 +340,9 @@ func (s *Spawns) SpawnWith(agent, repo string, o SpawnOpts) (bool, string, error
 	t, why, err := s.Desks.TakeFrom(agent, repo, o.Base)
 	if err != nil {
 		return false, "", err
+	}
+	if pause.HoldsAll(why) {
+		return false, why, nil
 	}
 	if why != "" {
 		return false, fmt.Sprintf("%s: no desk to start in - %s", addr.Ref(agent), why), nil

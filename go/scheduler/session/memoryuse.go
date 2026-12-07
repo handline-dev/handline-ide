@@ -12,8 +12,8 @@ import (
 	"syscall"
 
 	"github.com/handline/handline/go/kit/atomicfile"
-	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/jsontext"
+	"github.com/handline/handline/go/kit/paths"
 )
 
 const (

@@ -25,10 +25,13 @@ func (d *deskSweep) Run(now int64) error {
 	roster := team.NewRoster(d.home)
 	for _, agent := range paths.ListAgents(d.home) {
 		repo := lifecycle.ExpandRepo(roster.RepoOf(agent))
-		if repo == "" || d.adopted[repo] || team.CheckoutProblem(repo) != "" {
+		if repo == "" || d.adopted[repo] {
 			continue
 		}
-		n, err := d.lc.Desks.Adopt(repo)
+		if remote, why := d.remote(agent); why != "" || !remote && team.CheckoutProblem(repo) != "" {
+			continue // on another machine, a repo that is no checkout fails the adopt, which is tried again
+		}
+		n, err := d.lc.Desks.Adopt(agent, repo)
 		if err != nil {
 			d.log("  desks: %s: %v", repo, err)
 			continue
@@ -39,4 +42,13 @@ func (d *deskSweep) Run(now int64) error {
 		}
 	}
 	return d.lc.Desks.Sweep(now)
+}
+
+// remote is whether agent's project is on another machine, or why that machine cannot be reached now.
+func (d *deskSweep) remote(agent string) (bool, string) {
+	if d.lc.Desks.Disk == nil {
+		return false, ""
+	}
+	disk, why := d.lc.Desks.Disk(agent)
+	return disk != nil, why
 }

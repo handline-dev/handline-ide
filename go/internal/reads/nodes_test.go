@@ -64,26 +64,21 @@ func TestNodeStatusListsThisMachineFirstAsMasterSelfAndOnlineThenEveryMachineOnO
 	}
 }
 
-// node.status puts each machine's blockers on its row, given the names of the workspaces whose clone failed there.
+// node.status puts each machine's blockers on its row.
 func TestNodeStatusGivesEachMachineItsBlockers(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	run(t, e, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(4, 'shop', '/shop', 1)")
 	run(t, e, "INSERT INTO nodes(id, person, name, joined_at, working) VALUES('bbbb', 1, 'box', 60, 0)")
-	e.NodeProjects = func(string) []any {
-		return []any{map[string]any{"workspace": "w4", "state": "failed"}, map[string]any{"workspace": "w5", "state": "cloned"}}
-	}
-	var failed []string
-	e.NodeBlockers = func(node string, _, f []string) any {
-		failed = f
-		return []map[string]string{{"kind": "project", "text": node}}
+	e.NodeBlockers = func(node string, _ []string) any {
+		return []map[string]string{{"kind": "login", "text": node}}
 	}
 	v, err := e.nodeStatus(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(v)
-	if !strings.Contains(string(b), `"blockers":[{"kind":"project","text":"bbbb"}]`) || len(failed) != 1 || failed[0] != "shop" {
-		t.Fatalf("failed %v: %s", failed, b)
+	if !strings.Contains(string(b), `"blockers":[{"kind":"login","text":"bbbb"}]`) {
+		t.Fatalf("%s", b)
 	}
 }
