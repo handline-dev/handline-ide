@@ -227,21 +227,10 @@ func (e *Env) draft(actor, kind string, args map[string]any, why string, registe
 	}
 	was := map[string]string{} // a setting's value when proposed, so the request reads old -> new
 	if kind == "settings" {
-		if len(sets) == 0 {
-			return nil, "name the settings to change, key to value"
+		var why string
+		if sets, was, why = e.stepSettings(name, sets); why != "" {
+			return nil, why
 		}
-		changes, problem := e.roster().ChangesFor(e.DB, name, sets, "", idleMinutes)
-		if len(changes) == 0 {
-			return nil, problem
-		}
-		changed := map[string]string{} // a pair that is already so is left out
-		for _, c := range changes {
-			was[c.Field], changed[c.Field] = c.Old, sets[c.Field]
-		}
-		sets = changed
-	}
-	if kind == "settings" && sets["sandbox_allow"] != "" {
-		return nil, "an agent asks for one sandbox entry at a time: hl propose sandbox <kind> [<value>] --why \"...\""
 	}
 	if kind == "sandbox" {
 		if paths.WhoKey(e.Home, actor) != name {
@@ -416,7 +405,7 @@ func (e *Env) raised(c *rpc.Conn, prop *Prop, said string) (any, error) {
 		// The founder's own change is applied at once: the gate stops an agent changing the roster on its own, and asking the founder to approve
 		// what they just typed is ceremony. It goes through decide, so the approval is on record as any other's; a failed apply stays listed.
 		const tellProposer = false
-		done, applied, err := e.decide(prop.id(), "approved", c.Caller.Actor(), "", prop.subject(), nil, tellProposer)
+		done, applied, err := e.decide(prop.id(), "approved", c.Caller, "", prop.subject(), nil, tellProposer)
 		if err != nil {
 			return nil, err
 		}
@@ -438,8 +427,12 @@ func (e *Env) proposeMethod(c *rpc.Conn, params map[string]any) (any, error) {
 		return e.proposeBundle(c, changes, argStr(params, "why"))
 	}
 	raisedSaid := "proposal %s raised. Nothing changes until the founder decides it; an approve is applied then, and you are told how it went."
-	if argStr(params, "kind") == "rules" {
-		prop, why, err := e.draftRules(c.Caller.Actor(), args, argStr(params, "why"))
+	if kind := argStr(params, "kind"); kind == "rules" || kind == "settings" {
+		draft := e.draftRules
+		if kind == "settings" {
+			draft = e.draftSettings
+		}
+		prop, why, err := draft(c.Caller.Actor(), args, argStr(params, "why"))
 		if err != nil {
 			return nil, err
 		}

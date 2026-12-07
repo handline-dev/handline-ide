@@ -16,7 +16,7 @@ func TestEverySettingShownIsInTheRegistryAndListedWithItsDefault(t *testing.T) {
 	for _, d := range settingsreg.ConfigKeys() {
 		keys = append(keys, d.ClusterKey())
 	}
-	for k := range e.settingsValues() {
+	for k := range settingsreg.ClusterValues(e.Home, e.DB) {
 		if k != "token_prices" && !slices.Contains(keys, k) {
 			t.Errorf("settings.get shows %s, the registry does not list it", k)
 		}

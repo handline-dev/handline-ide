@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/taskboard/handoff"
 )
@@ -197,15 +198,15 @@ func TestTheLoadLimitsShowTheirDefaultsAndWhatIsSet(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
 	e := &Env{Home: home}
-	v := e.settingsValues()
-	if v["host_active_cap"] != 0 || v["load_per_core_pct"] != 0 || v["ram_free_min_pct"] != 0 || v["disk_free_min_gb"] != 0 {
+	v := settingsreg.ClusterValues(e.Home, e.DB)
+	if v["host_active_cap"] != int64(0) || v["load_per_core_pct"] != int64(0) || v["ram_free_min_pct"] != int64(0) || v["disk_free_min_gb"] != int64(0) {
 		t.Fatalf("defaults: %v %v %v", v["host_active_cap"], v["load_per_core_pct"], v["ram_free_min_pct"])
 	}
 	if _, ok := v["browser_max"]; ok || v["port_range"] != nil {
 		t.Fatalf("lease defaults: %v %v", v["browser_max"], v["port_range"])
 	}
 	os.WriteFile(filepath.Join(home, "config.yaml"), []byte("host_active_cap: 4\nload_per_core_pct: 150\nbrowser_max: 1\nport_range: 4000-4999\n"), 0o644)
-	if v = e.settingsValues(); v["host_active_cap"] != 4 || v["load_per_core_pct"] != 150 || v["browser_max"] != nil || v["port_range"] != "4000-4999" {
+	if v = settingsreg.ClusterValues(e.Home, e.DB); v["host_active_cap"] != int64(4) || v["load_per_core_pct"] != int64(150) || v["browser_max"] != nil || v["port_range"] != "4000-4999" {
 		t.Fatalf("set: %v %v %v %v", v["host_active_cap"], v["load_per_core_pct"], v["browser_max"], v["port_range"])
 	}
 }
@@ -213,13 +214,13 @@ func TestTheLoadLimitsShowTheirDefaultsAndWhatIsSet(t *testing.T) {
 func TestTheDefaultModelAndEffortShowTheBuiltInsAndWhatIsSet(t *testing.T) {
 	t.Parallel()
 	e := &Env{Home: t.TempDir()}
-	v := e.settingsValues()
+	v := settingsreg.ClusterValues(e.Home, e.DB)
 	if v["default_model_claude"] != "sonnet" || v["default_effort_claude"] != "medium" || v["default_model_codex"] != "" ||
 		v["default_effort_codex"] != "medium" {
 		t.Fatalf("%v", v)
 	}
 	os.WriteFile(paths.ConfigFile(e.Home), []byte("default_model_codex: gpt-5.1-codex\ndefault_effort_claude: max\n"), 0o644)
-	if v := e.settingsValues(); v["default_model_codex"] != "gpt-5.1-codex" || v["default_effort_claude"] != "max" {
+	if v := settingsreg.ClusterValues(e.Home, e.DB); v["default_model_codex"] != "gpt-5.1-codex" || v["default_effort_claude"] != "max" {
 		t.Fatalf("%v", v)
 	}
 }

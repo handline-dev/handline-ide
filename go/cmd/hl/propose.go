@@ -141,33 +141,45 @@ func proposalPropose(c *hlclient.Client, kind string, args []string) (int, bool)
 	return said(c.Write("proposal.propose", params)), true
 }
 
-// proposalSettings asks the founder for settings of an agent: `hl propose settings <agent> <key>=<value> ... --why "..."`, a settings
-// proposal applied once the founder OKs it. It is how an agent asks for a setting it may not change itself.
+// proposalSettings asks the founder for settings at one scope: `hl propose settings [<agent>] <key>=<value> ... [--agent|--workspace|
+// --device|--account <name>] --why "..."` (no scope: the cluster), applied through setting.set once the founder OKs it. It is how an agent
+// asks for a change it may not make itself; which keys there are and what values they take the daemon says.
 func proposalSettings(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--why"}, nil, nil)
-	if !ok || len(p.pos) < 2 {
+	p, ok := parse(args, append([]string{"--why"}, scopeOpts...), nil, nil)
+	if !ok || len(p.pos) < 1 {
 		return 0, false
 	}
 	why, problem := proposalWhy(p)
 	if problem != "" {
 		return wrongArgs("%s", problem)
 	}
-	sets, problem := keyValues(p.pos[1:])
+	hargs := map[string]any{}
+	for _, o := range scopeOpts {
+		if v, given := p.opt(o); given {
+			hargs[strings.TrimPrefix(o, "--")] = v
+		}
+	}
+	words := p.pos
+	if !strings.Contains(words[0], "=") { // the agent, named first
+		if len(hargs) > 0 {
+			return wrongArgs("name the agent first or one scope option, not both")
+		}
+		hargs["agent"], words = words[0], words[1:]
+	}
+	if len(words) == 0 {
+		return 0, false
+	}
+	sets, problem := keyValues(words)
 	if problem != "" {
 		return wrongArgs("%s", problem)
 	}
-	for k := range sets {
-		if !slices.Contains(team.Editable, k) {
-			return wrongArgs("%s is not a setting (settings: %s)", k, strings.Join(team.Editable, ", "))
-		}
-	}
-	me := c.AskingAgent()
-	if me == "" {
+	hargs["sets"] = sets
+	if c.AskingAgent() == "" {
 		fmt.Println(hlclient.WhoRefusal("propos"))
 		return 1, true
 	}
 	c.NoteVerbChain([]string{"propose", "settings"})
-	return said(c.Write("proposal.propose", map[string]any{"kind": "settings", "why": why, "args": map[string]any{"name": p.pos[0], "sets": sets}})), true
+	return said(c.Write("proposal.propose", map[string]any{"kind": "settings", "why": why, "args": hargs})), true
 }
 
 // keyValues reads words written key=value, or says which is not.
