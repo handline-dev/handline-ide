@@ -27,6 +27,7 @@ function world() {
   let slow = false;
   const links: (MasterLink & { calls: unknown[]; set: (s: ConnectionState) => void; current: () => Joined })[] = [];
   let refuse = '';
+  const removed = new Map<string, string[]>();
   const d: ClusterDeps = {
     home: path.join(root, 'home'),
     file: { read: () => structuredClone(kept), write: (s) => void (kept = structuredClone(s)) },
@@ -55,6 +56,7 @@ function world() {
       return { number: 2, handed_over: false };
     },
     store: (home) => path.join(root, 'store', path.basename(home)),
+    removed: (home) => (removed.has(home) ? { kept: removed.get(home)! } : null),
     engine: (home, port) => {
       let begun: () => void = () => undefined;
       const e = {
@@ -113,6 +115,7 @@ function world() {
     engines,
     links,
     refuse: (why: string) => (refuse = why),
+    markRemoved: (home: string, kept: string[] = []) => removed.set(home, kept),
     slowStart: () => (slow = true),
     slowHandover: () => {
       let done: () => void = () => undefined;
@@ -270,6 +273,39 @@ test('a revoke that ends the connection before it answers does not hold Leave up
   }) as MasterLink['call'];
   await c.leave(id);
   assert.equal(w.engines[0].state, 'stopped');
+  assert.deepEqual(w.kept().clusters, []);
+});
+
+test('a cluster whose master no longer knows this Mac is dropped: engine stopped, home removed unless it holds work not pushed', async () => {
+  const w = world();
+  let masters = 0;
+  w.d.masterNode = async () => `n-master-${masters++}`; // two clusters, two masters: a Mac joins one master once
+  const c = new Clusters(w.d);
+  const { id } = await c.join({ link: LINK });
+  const kept = await c.join({ link: LINK });
+  await settle();
+  const home = engineHome(w.d.home, id);
+  await c.dropRemoved();
+  assert.equal(c.list().length, 2);
+  w.markRemoved(home);
+  w.markRemoved(engineHome(w.d.home, kept.id), ['/w/bob']);
+  await c.dropRemoved();
+  assert.deepEqual(c.list(), []);
+  assert.deepEqual(
+    w.engines.map((e) => [e.state, e.closed]),
+    [
+      ['stopped', true],
+      ['stopped', true],
+    ],
+  );
+  assert.equal(fs.existsSync(home), false);
+  assert.equal(fs.existsSync(w.d.store(home)), false);
+  assert.equal(fs.existsSync(engineHome(w.d.home, kept.id)), true);
+  assert.deepEqual(w.kept().clusters, []);
+  // Still kept at a launch (the app quit first): dropped there, its engine not started.
+  w.d.file.write({ ...w.kept(), clusters: [{ id: kept.id, name: 'Blue Harbor', port: 50101 }] });
+  await new Clusters(w.d).start();
+  assert.equal(w.engines.length, 2);
   assert.deepEqual(w.kept().clusters, []);
 });
 

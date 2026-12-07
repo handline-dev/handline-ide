@@ -56,6 +56,29 @@ func Keep(home string, m Master) error {
 // Forget drops the master home joined.
 func Forget(home string) error { return protected.New(home).Delete(ns, name) }
 
+// removedName is the mark a runner leaves once its master no longer knows its device.
+const removedName = "removed"
+
+// Removed is that mark: when, the master that refused the device, and the worktrees whose work could not be pushed, which the app that
+// keeps the home leaves on disk.
+type Removed struct {
+	At     int64    `json:"at"`
+	Master string   `json:"master"`
+	Kept   []string `json:"kept,omitempty"`
+}
+
+// MarkRemoved leaves r as home's mark that its master no longer knows its device.
+func MarkRemoved(home string, r Removed) error {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	return protected.New(home).Put(ns, removedName, string(b))
+}
+
+// ClearRemoved drops that mark: the master knows the device again.
+func ClearRemoved(home string) error { return protected.New(home).Delete(ns, removedName) }
+
 // ownName is where a master keeps its own device's token: the board holds its hash, so the copy carries it, and the master that takes
 // over knows it. It is the token this machine joins with when another master outranks it.
 const ownName = "own"
@@ -96,13 +119,16 @@ func Become(home string, m Master) error {
 	return protected.New(home).Delete(ns, ownName)
 }
 
-// Lead makes home a master: the token it joined with is kept as its own device, and the master it joined forgotten. The record of
-// its own board goes: it runs the cluster's board now, and its own stays aside.
+// Lead makes home a master: the token it joined with is kept as its own device, and the master it joined forgotten with any removed
+// mark. The record of its own board goes: it runs the cluster's board now, and its own stays aside.
 func Lead(home string, m Master) error {
 	if err := KeepOwn(home, Own{Token: m.Token, Device: m.Device}); err != nil {
 		return err
 	}
 	if err := ForgetBoard(home); err != nil {
+		return err
+	}
+	if err := ClearRemoved(home); err != nil {
 		return err
 	}
 	return Forget(home)

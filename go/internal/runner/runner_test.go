@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/agentctl/term"
+	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/kit/protected"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -166,5 +168,36 @@ func TestARunnerNamesTheLoginsOfItsAccountsHomeAndLeavesItsBoardAlone(t *testing
 	}
 	if st, err := os.Stat(filepath.Join(logins, "db.sqlite")); err != nil || st.Size() != 0 {
 		t.Fatalf("the accounts home's board was written: %v %v", st, err)
+	}
+}
+
+// A runner its master no longer knows ends the sessions it holds, and its removed mark names the worktree whose work it could not push.
+func TestARemovedRunnerEndsItsSessions(t *testing.T) {
+	isolate(t)
+	t.Setenv("HANDLINE_AGENT", "") // the daemon writes the protected store; an agent running this test may not
+	home, repo := t.TempDir(), t.TempDir()
+	gitT(t, "init", "-q", repo)
+	gitT(t, "-C", repo, "commit", "-q", "--allow-empty", "-m", "first")
+	gitT(t, "-C", repo, "remote", "add", "origin", filepath.Join(t.TempDir(), "gone"))
+	if err := os.WriteFile(filepath.Join(repo, "work.txt"), []byte("unpushed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tm, tok := &fakeTerm{}, &fakeTokens{kept: map[string]int{}}
+	r, err := Start(Config{Home: home, Term: tm, Tokens: tok, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if _, err := r.serve("runner.terminal.open", map[string]any{"agent": "bob", "folder": repo, "command": "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	r.retire("master.test:7443")
+	if r.holds("bob") || len(tm.closed) != 1 {
+		t.Fatalf("the session stays: closed %v", tm.closed)
+	}
+	raw, ok := protected.New(home).Get("master", "removed")
+	var m joined.Removed
+	if !ok || json.Unmarshal([]byte(raw), &m) != nil || m.Master != "master.test:7443" || len(m.Kept) != 1 || m.Kept[0] != repo {
+		t.Fatalf("removed mark: %q", raw)
 	}
 }

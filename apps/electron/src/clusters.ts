@@ -41,6 +41,9 @@ export interface ClusterDeps {
   engine(home: string, port: number | undefined): Engine;
   /** Each connect goes by what the home holds then: a master that moved, or this Mac's engine made it. */
   link(current: () => Joined): MasterLink;
+  /** The mark the engine's runner leaves once its master no longer knows this Mac's device, with the worktrees whose work it could
+   * not push; null for none. */
+  removed(home: string): { kept: string[] } | null;
   /** A free port for a new engine. */
   port(): Promise<number>;
   /** node.promote on the engine's socket. */
@@ -92,6 +95,11 @@ export class Clusters {
       const home = engineHome(this.d.home, c.id);
       const port = c.port ?? (await this.d.port());
       const j = this.d.joined(home, port);
+      const removed = j?.led ? null : this.d.removed(home);
+      if (removed) {
+        this.forget(c.id, home, removed.kept);
+        continue;
+      }
       if (!j) {
         this.keep(this.kept().filter((k) => k.id !== c.id));
         continue;
@@ -191,17 +199,40 @@ export class Clusters {
         await l.link.call('setting.set', { key: 'on', device: node, value: false, request_id: `leave-off-${id}` }).catch(() => undefined);
       await l.link.call('device.revoke', { device, request_id: `leave-revoke-${id}` }).catch(() => undefined);
     }
+    await this.end(l, this.d.removed(l.home)?.kept ?? []);
+  }
+
+  /** Drops each cluster whose master no longer knows this Mac's device (revoked there, or taken by a join again): its engine's runner
+   * marks its home so once it has ended its sessions, so removing the device on the master leaves nothing running here. */
+  async dropRemoved(): Promise<void> {
+    for (const l of [...this.live.values()]) {
+      const removed = l.joined.led || l.promoting ? null : this.d.removed(l.home);
+      if (!removed || this.live.get(l.id) !== l) continue;
+      this.live.delete(l.id);
+      this.d.changed();
+      await this.end(l, removed.kept).catch((e: unknown) => console.error(`clusters: ${l.id} was removed and is not dropped:`, e));
+    }
+  }
+
+  /** Stops a cluster's engine and forgets it, taken off the list already. */
+  private async end(l: Live, kept: string[]): Promise<void> {
     l.link.close();
     await l.starting; // a stop asked while it starts would wait on the start and stop nothing
     await l.engine.stop();
     if (l.engine.state !== 'stopped') {
-      this.live.set(id, l); // still listed, so Leave can be tried again
+      this.live.set(l.id, l); // still listed, so it can be tried again
       this.d.changed();
       throw new Error(`its engine did not stop: ${l.engine.reason}`);
     }
     l.engine.close();
+    this.forget(l.id, l.home, kept);
+  }
+
+  /** Drops a cluster from the kept list and removes its engine's home, which stays on disk while it holds work not pushed. */
+  private forget(id: string, home: string, kept: string[]): void {
     this.keep(this.kept().filter((k) => k.id !== id));
-    this.remove(l.home);
+    if (kept.length) console.error(`clusters: ${home} stays on disk: ${kept.join(', ')} hold work that was not pushed`);
+    else this.remove(home);
   }
 
   /** The shell's connection came up or changed: the own home's board and its workspaces still to add follow it. */

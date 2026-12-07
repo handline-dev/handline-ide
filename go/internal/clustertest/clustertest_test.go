@@ -118,3 +118,28 @@ func TestAClusterMasterStreamsARunnersHeartbeat(t *testing.T) {
 	}
 	t.Fatal("no nodes.changed after a heartbeat")
 }
+
+// A runner whose device the master revokes stops: it says so once, marks its home removed, and dials the master no more.
+func TestARevokedRunnerStopsDialling(t *testing.T) {
+	c := Start(t, Opts{})
+	r := c.Runners[0]
+	waitFor(t, "link", func() bool { return logSays(r, "runner: linked to the master") })
+	m, ok := r.Joined()
+	if !ok {
+		t.Fatal("the runner joined no master")
+	}
+	if _, err := c.Master.Call("device.revoke", map[string]any{"device": m.Device, "request_id": "revoke-runner"}); err != nil {
+		t.Fatal(err)
+	}
+	store := &protected.Store{Root: protected.RootUnder(r.UserHome(), r.Home)}
+	waitFor(t, "removed mark", func() bool { _, ok := store.Get("master", "removed"); return ok })
+	from := logSize(r)
+	time.Sleep(4 * time.Second) // past its first two waits to dial again, 1 s and 2 s
+	b, _ := os.ReadFile(r.Log())
+	if after := string(b[from:]); strings.Contains(after, "link to the master") {
+		t.Fatalf("it dials on: %s", after)
+	}
+	if n := strings.Count(string(b), "no longer knows this machine's device"); n != 1 {
+		t.Fatalf("said %d times that its device is gone", n)
+	}
+}

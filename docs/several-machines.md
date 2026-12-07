@@ -103,6 +103,9 @@ app attaches to a runner's terminal through the master, which relays the bytes.
 - **Return:** sessions the runner still holds for reclaimed tasks are stopped, and any uncommitted or unpushed work in
   their worktrees is committed to a `rescue/<agent>-<date>` branch and pushed (a project with no origin keeps that branch in
   its folder, for the uncommitted work only), so nothing is lost and nothing runs twice.
+- **Removed:** a runner whose device token the master refuses (revoked, or replaced by a second join of that machine)
+  dials no more: it rescues and stops its sessions the same way and marks its home removed; the Mac app then stops that
+  cluster's engine and drops it, keeping its home on disk only while it holds work that could not be pushed.
 
 ## 4. The master moves
 

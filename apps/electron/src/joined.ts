@@ -58,6 +58,15 @@ export function nodeIdOf(home: string): string {
   }
 }
 
+/** The mark a runner leaves in its home once its master no longer knows its device (joined.go Removed): the worktrees whose work it
+ * could not push; null for none. */
+export function removedOf(userHome: string, home: string): { kept: string[] } | null {
+  const dir = protectedDir(userHome, home);
+  const r = readJson(path.join(dir, 'master', 'removed')) as { kept?: unknown } | null;
+  if (!r) return null;
+  return { kept: Array.isArray(r.kept) ? r.kept.filter((k): k is string => typeof k === 'string') : [] };
+}
+
 /** The owner's other machines as the home's last heartbeat's answer listed them (master-doors.json), without itself. */
 function othersOf(home: string): Door[] {
   const self = nodeIdOf(home);
