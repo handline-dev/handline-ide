@@ -59,14 +59,14 @@ func TestAgentGetCarriesTheSettingsOfItsAgentFile(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	addAgent(t, e, "w", "")
-	teamtest.Set(t, e.Home, "w", "model", "opus", "effort", "low", "weight", "light", "repo", "handline")
+	teamtest.Set(t, e.Home, "w", "model", "opus", "effort", "low", "repo", "handline")
 	w := teamtest.Key(t, e.Home, "w")
 	got, err := e.agentGet(nil, map[string]any{"agent": w})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s, _ := got.(map[string]any)["settings"].(map[string]string)
-	if s["model"] != "opus" || s["effort"] != "low" || s["weight"] != "light" || s["repo"] != "handline" {
+	if s["model"] != "opus" || s["effort"] != "low" || s["repo"] != "handline" {
 		t.Fatalf("%v", s)
 	}
 	if _, has := s["session_account"]; has {

@@ -1055,13 +1055,6 @@
        "max"
       ]
      },
-     "weight": {
-      "type": "string",
-      "enum": [
-       "light",
-       "heavy"
-      ]
-     },
      "repo": {
       "type": "string"
      },

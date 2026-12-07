@@ -3,6 +3,7 @@
 package teamtest
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"sort"
@@ -85,7 +86,8 @@ func add(d *sql.DB, ws, agent string) error {
 		}
 		agent = "lead"
 	}
-	res, err := d.Exec("INSERT OR IGNORE INTO agents(workspace, name, owner, model, effort, weight, created_at) VALUES(?, ?, 'p1', 'sonnet', 'medium', 'light', 0)",
+	res, err := d.ExecContext(context.Background(), "INSERT OR IGNORE INTO agents(workspace, name, owner, model, effort, created_at) "+
+		"VALUES(?, ?, 'p1', 'sonnet', 'medium', 0)",
 		wsID, agent)
 	if err != nil {
 		return err

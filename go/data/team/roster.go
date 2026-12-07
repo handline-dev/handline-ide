@@ -59,7 +59,7 @@ func NewRoster(home string) *Roster {
 
 // settingKinds are the agent settings, each a column of the agents table under the same name: s text, i integer, b true or false.
 var settingKinds = map[string]byte{
-	"vendor": 's', "model": 's', "effort": 's', "weight": 's', "mode": 's', "enabled": 'b', "context_tokens": 'i',
+	"vendor": 's', "model": 's', "effort": 's', "mode": 's', "enabled": 'b', "context_tokens": 'i',
 	"handoff_note": 'b', "park_timeout_s": 'i', "sandbox": 'b', "sandbox_allow": 's', "chrome": 'b',
 	"mcp_config": 's', "schedules": 's', "account": 's', "ignore_cache_expiry": 'b', "bg_notice_s": 'i',
 	"bg_grace_s": 'i', "bg_check_s": 'i', "notice_digest_s": 'i', "handoff_prompt": 's',
@@ -323,7 +323,7 @@ func (r *Roster) ReadRepo(name string) (string, error) {
 
 // RegisterOpts is what Register is asked to set; a nil field is left as it is.
 type RegisterOpts struct {
-	Role, Weight, RoleFile, Repo string
+	Role, RoleFile, Repo string
 	// By and Approver are who asked for the agent and who OK'd it, kept on its first role and standing context; By "" is Handline.
 	By, Approver                           string
 	Model, Effort, Vendor, Mode, MCPConfig *string
@@ -438,8 +438,8 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 			vendor = *o.Vendor
 		}
 		model, effort := NewAgentDefaults(r.Home, vendor)
-		res, err := q.Exec(`INSERT INTO agents(workspace, name, owner, model, effort, weight, created_at)
-			VALUES(?, ?, ?, ?, ?, ?, ?)`, at.ws, agent, owner, nilIf(model, ""), effort, "light", now)
+		res, err := q.Exec(`INSERT INTO agents(workspace, name, owner, model, effort, created_at)
+			VALUES(?, ?, ?, ?, ?, ?)`, at.ws, agent, owner, nilIf(model, ""), effort, now)
 		if err != nil {
 			return 0, err
 		}
@@ -460,9 +460,6 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 	}
 	if present(o.Effort) {
 		add("effort", *o.Effort)
-	}
-	if o.Weight != "" {
-		add("weight", o.Weight)
 	}
 	if repo != "" {
 		add("repo", repo)

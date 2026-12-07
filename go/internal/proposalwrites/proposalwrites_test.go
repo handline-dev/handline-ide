@@ -633,7 +633,6 @@ func TestSettingSetTakesEveryFieldOfTheContractForTheFounder(t *testing.T) {
 	for _, c := range []struct{ key, val, want string }{
 		{"model", "opus", "model: opus"},
 		{"effort", "high", "effort: high"},
-		{"weight", "heavy", "weight: heavy"},
 		{"browser", "chrome", "chrome: true"},
 		{"context_k", "120", "120"},
 		{"handoff_note", "off", "handoff_note"},
