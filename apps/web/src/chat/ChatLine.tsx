@@ -42,6 +42,7 @@ export function ChatLine({
   parentText,
   bash,
   moveNote,
+  named = false,
   fade: fades = true,
 }: {
   e: TimelineEntry;
@@ -55,6 +56,8 @@ export function ChatLine({
   bash?: TranscriptItem;
   /** For a Moved to line: the handoff note of the session the move started. */
   moveNote?: string | null;
+  /** A task comment under a card that already names its task. */
+  named?: boolean;
   fade?: boolean;
 }) {
   const key = `${e.kind}:${e.id}`;
@@ -75,7 +78,7 @@ export function ChatLine({
   if (e.kind === 'item' && e.item.task_comment)
     return (
       <motion.div data-id={key} {...fade}>
-        <TaskCommentLine said={e.item.task_comment} at={e.at} me={me} />
+        <TaskCommentLine said={e.item.task_comment} at={e.at} me={me} named={named} />
       </motion.div>
     );
   // A command with no message to fold into: typed at the terminal, or sent before messages recorded their landing.
