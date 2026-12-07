@@ -8,10 +8,22 @@ import { ModalFrame, openModal } from '#src/ui/modal.tsx';
 import { sayRefusal } from '#src/ui/refusal.tsx';
 
 /** A draft's Run, at its page's title: Run is the OK of its plan, so it is the one button. */
-export function DraftRun({ t }: { t: TaskDetail }) {
+export function DraftRun({
+  t,
+  asked,
+}: {
+  t: TaskDetail;
+  /** A question is open on it: the answer is the one blue button. */ asked: boolean;
+}) {
   const { run, pending } = useRun();
   return (
-    <Button variant="primary" icon={<Play />} className="shrink-0" disabled={pending} onClick={() => run([t], new Set(t.blocked_by ?? []))}>
+    <Button
+      variant={asked ? 'secondary' : 'primary'}
+      icon={<Play />}
+      className="shrink-0"
+      disabled={pending}
+      onClick={() => run([t], new Set(t.blocked_by ?? []))}
+    >
       Run
     </Button>
   );

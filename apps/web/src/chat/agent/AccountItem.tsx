@@ -1,7 +1,7 @@
 import { shownLeftOfUsed } from '@handline/app-core';
 import { Spinner } from '#src/ui/Loading.tsx';
 import { toneOf } from '#src/ui/Meter.tsx';
-import { since } from '#src/format/time.ts';
+import { ago } from '#src/format/time.ts';
 import { useAccounts, useServes, useWrite, why } from '@handline/app-data';
 import { ArrowLeftRight, Check, ChevronDown, ChevronRight, Gauge, Pin, TriangleAlert, UserRound } from 'lucide-react';
 import { useAccountPin } from '#src/chat/agent/accountPin.ts';
@@ -60,7 +60,7 @@ export function AccountItem({ agent, account, fire }: { agent: string; account: 
           <MenuRule />
           <MenuHeading>Last moves</MenuHeading>
           {moves.map((m) => (
-            <MenuFact key={m.at} name={since(m.at)}>
+            <MenuFact key={m.at} name={ago(m.at)}>
               {m.from ? <AccountName name={m.from} /> : '—'} → <AccountName name={m.to} />, <Refs text={m.reason} />
             </MenuFact>
           ))}

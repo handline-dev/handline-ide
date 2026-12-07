@@ -48,7 +48,7 @@ function useWaits(): Waits | null {
     {
       titleOf: (p) => refs(p.proposal ? proposalTitle(p.proposal, nameOf) : p.title),
       // A proposal has no lead in Requests, where its icon says what it is; the board has no icons.
-      leadOf: (p) => leadOf(p) || (p.source === 'proposal' ? 'Proposal' : ''),
+      leadOf: (p) => (p.task !== null ? `T${p.task}` : leadOf(p) || (p.source === 'proposal' ? 'Proposal' : '')),
     },
   );
 }

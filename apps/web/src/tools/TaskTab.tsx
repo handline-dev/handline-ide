@@ -7,7 +7,7 @@ import { activityOf, askRowOf, foundersTurn, isPerson, taskOutcome, turnChain, t
 import { useNameOf, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
 import { CommentRow, EventRow, ReadyTurn, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
-import { Hourglass, Play } from 'lucide-react';
+import { ChevronRight, Hourglass, Play } from 'lucide-react';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
 import { look, TaskState, type Lookable } from '#src/ui/taskLook.tsx';
 import { useRef, useState, type ReactNode } from 'react';
@@ -39,7 +39,7 @@ import { FileDropArea } from '#src/ui/fileDrop.tsx';
 import { Page } from '#src/ui/Page.tsx';
 import { TaskLoading } from '#src/tools/TaskLoading.tsx';
 import { Clamped } from '#src/ui/Clamped.tsx';
-import { SHARP_TOP } from '#src/ui/Disclosure.tsx';
+import { Disclosure, SHARP_TOP } from '#src/ui/Disclosure.tsx';
 import { ScrollFade } from '#src/ui/ScrollFade.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 
@@ -129,7 +129,7 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
               <span className="mr-1.5 font-normal text-muted">T{t.id}</span>
               <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
             </h1>
-            {t.state === 'draft' && <DraftRun t={t} />}
+            {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
             <Verbs id={t.id} open={open} state={t.state} />
           </Page>
           <div className="relative flex min-h-0 flex-1 flex-col">
@@ -187,7 +187,15 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
                       </p>
                     ))}
                 </header>
-                {t.body && (
+                {/* While he is asked something, the brief folds to one row so the question leads. */}
+                {t.body && mine && (
+                  <Disclosure summary={(o) => <BriefRow open={o} />} className="flex items-center gap-1.5 text-sm text-muted hover:text-fg">
+                    <TaskQuotable>
+                      <Markdown text={t.body} />
+                    </TaskQuotable>
+                  </Disclosure>
+                )}
+                {t.body && !mine && (
                   <Flash text={t.body}>
                     <Clamped>
                       <TaskQuotable>
@@ -400,5 +408,15 @@ function Activity({
         )}
       </div>
     </Section>
+  );
+}
+
+/** The folded brief's row. */
+function BriefRow({ open }: { open: boolean }) {
+  return (
+    <>
+      <ChevronRight size={14} aria-hidden className={`transition-transform ${open ? 'rotate-90' : ''}`} />
+      Brief
+    </>
   );
 }

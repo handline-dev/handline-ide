@@ -287,7 +287,7 @@ export function Composer({
             aria-label={bash ? 'Run' : (label ?? 'Send')}
             title={bash ? 'Run (Enter)' : (label ?? 'Send')}
             disabled={!ready && !empty}
-            className={`flex h-7 shrink-0 items-center justify-center gap-1 rounded-md transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 ${label ? 'px-2.5 text-sm font-medium' : 'w-7'} ${bash ? 'bg-warning text-bg' : 'bg-accent text-accent-fg'}`}
+            className={`flex h-7 shrink-0 items-center justify-center gap-1 rounded-md transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 ${label ? 'px-2.5 text-sm font-medium' : 'w-7'} ${bash ? 'bg-warning text-bg' : empty ? 'border border-border text-fg hover:bg-hover/30' : 'bg-accent text-accent-fg'}`}
           >
             {bash ? <CornerDownLeft size={15} /> : <ArrowUp size={16} />}
             {label}

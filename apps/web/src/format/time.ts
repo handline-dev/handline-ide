@@ -31,13 +31,6 @@ export function useNow(ms: number | null = 60_000): number {
 export const clock = (iso: string) =>
   new Date(iso).toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** How long ago `iso` was, in words: just now, 5m ago, 3h ago, 2d ago, then the date (ago). */
-export function since(iso: string, now: number = Date.now()): string {
-  const a = ago(iso, now);
-  if (a === 'now') return 'just now';
-  return /^\d+[mhd]$/.test(a) ? `${a} ago` : a;
-}
-
 /** A date as month and day: Nov 2. */
 export const day = (iso: string) => new Date(iso).toLocaleDateString(APP_LOCALE, { month: 'short', day: 'numeric' });
 

@@ -3,7 +3,8 @@ import { foundersTurn, ownerOf, previewText, refsIn, toRefs, withImages } from '
 import type { TaskDetail } from '@handline/client';
 import { knownAttachments, useAgents, useDirectory, useGiveBack, useNameOf, useRead, useServes, useWrite } from '@handline/app-data';
 import { Who } from '#src/ui/Who.tsx';
-import { Check, CornerDownRight, Eye, Flag, Timer, Trash2, UserRound, X } from 'lucide-react';
+import { Check, CornerDownRight, Eye, Flag, MoreHorizontal, Timer, Trash2, UserRound, X } from 'lucide-react';
+import { Popover } from '#src/ui/Popover.tsx';
 import { useState } from 'react';
 import type { Attachments } from '#src/chat/attachments.tsx';
 import { Composer } from '#src/chat/Composer.tsx';
@@ -14,7 +15,6 @@ import { openAsks } from '#src/tools/TaskWaiting.tsx';
 import { turnReply } from '#src/tools/TaskTurn.ts';
 import { confirm } from '#src/ui/modal.tsx';
 import { useMe } from '@handline/app-react';
-import { HoverCard } from '#src/ui/HoverCard.tsx';
 import { IconButton } from '#src/ui/IconButton.tsx';
 import { Page } from '#src/ui/Page.tsx';
 
@@ -32,27 +32,30 @@ const readers = (owner: string, text: string, known: string[]) => {
   return named.length ? named : [owner];
 };
 
-/** How many a comment will reach; hovering names them. */
-function Readers({ names }: { names: string[] }) {
+/** The box's ⋯: who the comment reaches. */
+function BoxMore({ names }: { names: string[] }) {
   return (
-    <HoverCard
+    <Popover
+      side="top"
       align="end"
       trigger={
-        <button type="button" className="flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted hover:bg-hover/30 hover:text-fg">
-          <Eye size={14} />
-          {names.length}
-        </button>
+        <IconButton label="More">
+          <MoreHorizontal size={14} />
+        </IconButton>
       }
     >
-      <div className="flex flex-col gap-1 p-2 text-sm">
-        <span className="text-xs text-muted">This comment reaches</span>
+      <div className="flex w-56 flex-col gap-1 px-2 py-1 text-sm">
+        <span className="flex items-center gap-1.5 text-xs text-muted">
+          <Eye size={12} aria-hidden />
+          Reaches
+        </span>
         {names.map((n) => (
           <span key={n}>
             <Who k={n} />
           </span>
         ))}
       </div>
-    </HoverCard>
+    </Popover>
   );
 }
 
@@ -266,12 +269,12 @@ export function CommentBox({
         }
         trailing={
           <>
-            <Readers names={reach} />
             {to && (
               <IconButton label="Keep the assignee" onClick={() => setTo(null)}>
                 <X size={14} />
               </IconButton>
             )}
+            <BoxMore names={reach} />
           </>
         }
         onSend={send}

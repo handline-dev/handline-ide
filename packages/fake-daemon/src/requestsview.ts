@@ -61,7 +61,8 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
   };
   const pending = split(d);
   const rows = pending.answer.filter((r) => r.kind !== 'note').map((r) => row(r));
-  const turn = rows.filter((r) => r.need !== 'alert');
+  // a draft he parked is not his turn: its question shows when he opens it
+  const turn = rows.filter((r) => r.need !== 'alert' && r.state !== 'draft');
   const alerts = rows.filter((r) => r.need === 'alert');
   const put = pending.later.map((r) => row(r, r.later));
   // a decided task is new when its result is unseen: the fake keeps that per request

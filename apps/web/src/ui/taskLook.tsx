@@ -11,7 +11,7 @@ export const STATE: Record<string, { icon: (p: LucideProps) => ReactNode; tone: 
   queued: { icon: Layers, tone: 'bg-muted', word: 'Up next' },
   pending: { icon: Hourglass, tone: 'bg-muted', word: 'Pending' },
   doing: { icon: Turning, tone: 'bg-accent', word: 'Doing' },
-  waiting: { icon: Hand, tone: 'bg-warning', word: 'Waiting' },
+  waiting: { icon: Hand, tone: 'bg-warning', word: 'Your turn' },
   blocked: { icon: Hourglass, tone: 'bg-muted', word: 'Blocked' },
   done: { icon: Check, tone: 'bg-success', word: 'Done' },
   discarded: { icon: X, tone: 'bg-danger', word: 'Discarded' },
@@ -34,13 +34,14 @@ export type Lookable = {
   evidence?: string | null;
   title?: string;
 };
-/** The task's look, the same everywhere: the hand only when a person is needed (a person's turn on top); other waits read as queued or blocked. */
+/** The task's look, the same everywhere: a draft is a Draft whatever turn it carries; the hand only when a person is needed (a person's
+ *  turn on top); other waits read as queued or blocked. */
 export const look = (t: Lookable) => {
   const open = !['done', 'discarded'].includes(t.state);
   const onFounder = open && (t.waiting?.on === 'founder' || (!!t.turns?.length && isPersonKey(t.acting)));
   const blocked = open && t.state !== 'queued' && !!(t.waiting || t.block_reason);
   const failed = t.state === 'done' && failedLine(t.evidence, t.title) !== null;
-  const key = onFounder ? 'waiting' : blocked ? 'blocked' : failed ? 'failed' : t.state;
+  const key = t.state === 'draft' ? 'draft' : onFounder ? 'waiting' : blocked ? 'blocked' : failed ? 'failed' : t.state;
   return STATE[key] ?? { icon: CircleDot, tone: 'bg-muted', word: t.state };
 };
 

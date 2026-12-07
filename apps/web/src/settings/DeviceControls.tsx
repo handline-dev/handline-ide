@@ -50,7 +50,7 @@ export function StateWord({ row }: { row: Pick<DeviceRow, 'state' | 'since'> }) 
       </>
     ),
     connected: <>Connected</>,
-    seen: <>{row.since ? `Seen ${ago(row.since)} ago` : 'Never seen'}</>,
+    seen: <>{row.since ? `Seen ${ago(row.since)}` : 'Never seen'}</>,
   };
   return (
     <span
