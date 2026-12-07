@@ -187,10 +187,6 @@ export function onePerTask<R extends object>(rows: R[]): R[] {
   });
 }
 
-/** A task card folds into a turn's steps unless it holds a task given to the agent (a start) or the agent's words to the person (a say):
- * that one stays a row and splits the run. Ask it of onePerTask's output, so an earlier card a later start moved into is lifted out too. */
-export const foldsInRun = (r: object): boolean => 'events' in r && !(r as TaskCard).events.some((e) => e.kind === 'start' || e.said);
-
 /** The lines each row draws, by key (`message:<id>`, `item:<id>`): what the reader has already seen is found by them. */
 const linesOf = (r: ChatRow): string[] =>
   'events' in r
