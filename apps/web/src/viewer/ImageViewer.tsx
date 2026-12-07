@@ -11,9 +11,9 @@ import {
   type MarksState,
 } from '@handline/app-core';
 import { useAttachmentUrl } from '@handline/app-data';
-import { ChevronLeft, ChevronRight, Copy, Download, Maximize, Minus, PenLine, Plus, SendHorizontal, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, PenLine, SendHorizontal, Undo2, X } from 'lucide-react';
 import { Button } from '#src/ui/Button.tsx';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { count } from '#src/format/count.ts';
 import { useWindowLayer } from '#src/layout/windowLayer.tsx';
@@ -22,6 +22,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { useEscape } from '#src/ui/useEscape.ts';
 import { bake } from '#src/viewer/bake.ts';
 import { Stage, type StageControls } from '#src/viewer/Stage.tsx';
+import { Tool, ZoomTools } from '#src/viewer/ZoomTools.tsx';
 
 /** A picture to show: a daemon attachment by `id`, or any `url` (a blob, a capture). */
 export type Picture = { id?: string; url?: string; name: string };
@@ -174,24 +175,7 @@ export function ImageViewer({
         {pictures.length > 1 && <span className="text-muted tabular-nums">{`${at + 1} / ${pictures.length}`}</span>}
         <span className="flex-1" />
         {/* The tools stay in their places while the picture loads, dimmed until it is here. */}
-        <Tool label="Zoom out (-)" disabled={!url} onClick={() => controls.current?.zoomBy(0.8)}>
-          <Minus size={16} />
-        </Tool>
-        <button
-          type="button"
-          title="Fit (0)"
-          disabled={!url}
-          onClick={() => controls.current?.fit()}
-          className="h-8 w-14 rounded-md text-xs text-muted tabular-nums outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-20"
-        >
-          {`${Math.round(zoom * 100)}%`}
-        </button>
-        <Tool label="Zoom in (+)" disabled={!url} onClick={() => controls.current?.zoomBy(1.25)}>
-          <Plus size={16} />
-        </Tool>
-        <Tool label="Fit (0)" disabled={!url} onClick={() => controls.current?.fit()}>
-          <Maximize size={15} />
-        </Tool>
+        <ZoomTools zoom={zoom} disabled={!url} controls={controls} />
         <span className="mx-1 h-5 w-px bg-border" />
         {canMark && (
           <>
@@ -273,34 +257,6 @@ export function ImageViewer({
       </div>
     </div>,
     document.body,
-  );
-}
-
-function Tool({
-  label,
-  on,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  on?: boolean;
-  disabled?: boolean;
-  onClick?: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={on}
-      disabled={disabled}
-      onClick={onClick}
-      className="grid size-8 place-items-center rounded-md text-muted outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-20 aria-pressed:bg-selected aria-pressed:text-fg"
-    >
-      {children}
-    </button>
   );
 }
 

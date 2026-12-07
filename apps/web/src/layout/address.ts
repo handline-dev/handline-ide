@@ -1,4 +1,4 @@
-// A tab's address may carry the view's choice (plan:<id>/<sub>, requests/<row>); the tab itself is its address without it.
+// A tab's address may carry the view's choice (requests/<row>); the tab itself is its address without it.
 
 /** The Requests tab with row `key` chosen (requests/<key>), or bare. */
 export const requestsOf = (key: string | null) => (key ? `requests/${key}` : 'requests');
@@ -7,7 +7,6 @@ export const requestsRoute = (kind: string) => (kind.startsWith('requests/') ? k
 
 /** A kind as its view is mounted and as its tab is matched: the view's choice changes neither. */
 export const mountKey = (kind: string | undefined) => {
-  if (kind?.startsWith('plan:')) return kind.split('/')[0];
   if (kind?.startsWith('requests/')) return 'requests';
   return kind;
 };

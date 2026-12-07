@@ -15,11 +15,7 @@ describe('tab address', () => {
 
   it('matches a tab by its kind, not the choice in its address', () => {
     expect(mountKey('requests/turn:task:12')).toBe('requests');
-    expect(mountKey('plan:8/9')).toBe('plan:8');
     expect(sameTab('requests/turn:task:12', 'requests')).toBe(true);
-    expect(sameTab('plan:8/9', 'plan:8')).toBe(true);
-    expect(sameTab('plan:8/9', 'plan:8/10')).toBe(false);
-    expect(sameTab('plan:80', 'plan:8')).toBe(false);
     expect(sameTab('requests', 'requests/turn:task:1')).toBe(false);
   });
 

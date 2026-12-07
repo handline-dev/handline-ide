@@ -2,7 +2,6 @@
 // on the one it starts after, their plans in every state a node shows. story-review is a story whose sub-tasks were run: one finished
 // and Ready for the founder, one sent back once and being worked again.
 import type { FakeDaemon } from '#src/daemon.ts';
-import type { PlanVersion } from '#src/planview.ts';
 import { AFTER_JPG, BEFORE_JPG } from '#src/seedpictures.ts';
 import { DEMO_MP4 } from '#src/seedvideo.ts';
 
@@ -21,89 +20,21 @@ type Draft = {
   to: string;
   title: string;
   after: number | null;
-  plan?: { versions: PlanVersion[]; ok: { by: string; at: string } | null };
-  writing?: boolean;
 };
 
 /** The five drafts, each after the one it starts after. */
-function storyDrafts(iso: (min: number) => string): Draft[] {
-  const v = (by: string, min: number, text: string): PlanVersion => ({ by, at: iso(min), text });
+function storyDrafts(): Draft[] {
   return [
-    {
-      id: 9401,
-      to: TERM,
-      title: 'Index chat messages for search',
-      after: null,
-      plan: {
-        versions: [
-          v(
-            TERM,
-            60,
-            'Change: a full-text index of chat messages, kept as they arrive.\nFiles: go/data/db/chatindex.go\nDone: a test finds a word in a message written a minute ago.\nLeft out: other workspaces.',
-          ),
-        ],
-        ok: { by: ME, at: iso(40) },
-      },
-    },
-    {
-      id: 9402,
-      to: AUD,
-      title: 'chat.search on the index',
-      after: 9401,
-      plan: {
-        versions: [
-          v(
-            AUD,
-            58,
-            'Change: chat.search reads the index.\nFiles: go/internal/reads/chatsearch.go\nDone: a fixture finds a message by a word.',
-          ),
-          v(
-            AUD,
-            20,
-            'Change: chat.search reads the index, newest first, 50 at a time.\nFiles: go/internal/reads/chatsearch.go\nDone: a fixture finds a message by a word.',
-          ),
-        ],
-        ok: null,
-      },
-    },
-    {
-      id: 9403,
-      to: ARCH,
-      title: 'Search box on the chat screen',
-      after: 9402,
-      plan: {
-        versions: [
-          v(
-            ARCH,
-            30,
-            'Change: a search box above the chat; Enter jumps to the newest match.\nFiles: packages/app-react/src/chat/\nDone: before and after pictures.\nStarts after: chat.search.',
-          ),
-        ],
-        ok: null,
-      },
-    },
-    { id: 9404, to: TERM, title: 'Highlight the matches in a message', after: 9403, writing: true },
-    {
-      id: 9405,
-      to: AUD,
-      title: 'Search across workspaces',
-      after: 9402,
-      plan: {
-        versions: [
-          v(
-            AUD,
-            15,
-            'Change: chat.search takes every workspace the founder sees.\nFiles: go/internal/reads/chatsearch.go\nQuestion: should a member device see other workspaces?',
-          ),
-        ],
-        ok: null,
-      },
-    },
+    { id: 9401, to: TERM, title: 'Index chat messages for search', after: null },
+    { id: 9402, to: AUD, title: 'chat.search on the index', after: 9401 },
+    { id: 9403, to: ARCH, title: 'Search box on the chat screen', after: 9402 },
+    { id: 9404, to: TERM, title: 'Highlight the matches in a message', after: 9403 },
+    { id: 9405, to: AUD, title: 'Search across workspaces', after: 9402 },
   ];
 }
 
 export const STORY_SEEDS: Record<string, Seed> = {
-  /** The story and its five drafts: one plan OK, two to read (one in its second version), one being written, one with a question. */
+  /** The story and its five drafts, one with a question. */
   story: (d) => {
     const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
     d.tasks.verbs = true; // Run is task.queue
@@ -119,7 +50,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
         text: 'Five steps: index the messages, a search call, the search box, highlighted matches, then search across workspaces. They are drafts on the right; nothing has been sent.',
       },
     ].map((m) => ({ ...m, task: story }));
-    const drafts = storyDrafts(iso);
+    const drafts = storyDrafts();
     d.tasks.seed({
       id: story,
       my_request: true,
@@ -158,8 +89,6 @@ export const STORY_SEEDS: Record<string, Seed> = {
         created: iso(70),
         body: `${t.title}. Part of T${story}.`,
         blockers: t.after ? [{ task: t.after, reason: '' }] : [],
-        ...(t.plan ? { plan: t.plan } : {}),
-        ...(t.writing ? { planAsk: { at: iso(10), by: 'sys', to: t.to, sent_at: iso(8) } } : {}),
         ...(t.id === 9405 ? question : {}),
         ...(COVERS[t.id] ? { covers: COVERS[t.id] } : {}),
       });
@@ -192,7 +121,6 @@ export const STORY_SEEDS: Record<string, Seed> = {
       created: iso(min),
       body: `${title}. Part of T${story}.`,
       blockers: [],
-      plan: { versions: [{ by: to, at: iso(min - 10), text: `Change: ${title.toLowerCase()}.` }], ok: { by: ME, at: iso(min - 20) } },
     });
     d.tasks.seed({ ...sub({ id: ready, to: TERM, title: 'Count unread chats', min: 150 }), state: 'doing' });
     const [before, after, poster] = [

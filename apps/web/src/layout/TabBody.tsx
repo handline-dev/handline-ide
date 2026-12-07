@@ -5,7 +5,7 @@ import { Changes } from '#src/changes/Changes.tsx';
 import { TabScope } from '#src/connection/clusters.tsx';
 import { viewOf } from '#src/persist/tabState.ts';
 import { mountKey } from '#src/layout/address.ts';
-import { labelOf, offerRoute, opened, ownedBy, planRoute, shellHandle } from '#src/layout/kinds.tsx';
+import { labelOf, offerRoute, opened, ownedBy, shellHandle } from '#src/layout/kinds.tsx';
 import { PaneOpen, TabRoute, type How } from '#src/layout/openTab.tsx';
 import { PageTab } from '#src/layout/pageTab.tsx';
 import type { Tab } from '#src/layout/tree.ts';
@@ -15,7 +15,6 @@ import { AgentPage } from '#src/settings/AgentPage.tsx';
 import { DocTab } from '#src/tools/DocTab.tsx';
 import { FileTab } from '#src/viewer/FileTab.tsx';
 import { MarkdownTab } from '#src/tools/MarkdownTab.tsx';
-import { PlanTab } from '#src/tools/Story.tsx';
 import { TaskTab } from '#src/tools/TaskTab.tsx';
 import { CodeTab } from '#src/tools/TaskCode.tsx';
 import { TasksTab } from '#src/tools/TasksTab.tsx';
@@ -58,7 +57,6 @@ export function TabBody({
           {current?.opens?.startsWith('task:') && <TaskTab key={current.opens} id={Number(current.opens.slice(5))} />}
           {current?.opens?.startsWith('msg:') && <LocatedTab key={current.opens} request={Number(current.opens.slice(4))} />}
           <TabRoute.Provider value={(opens) => onChoose(opens, labelOf(opens))}>
-            {current?.opens?.startsWith('plan:') && <PlanTab key={mountKey(current.opens)} {...planRoute(current.opens)} />}
             <PageTab opens={current?.opens} />
           </TabRoute.Provider>
           {current?.opens?.startsWith('code:') && <CodeTab key={current.opens} id={Number(current.opens.slice(5))} />}
