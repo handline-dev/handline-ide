@@ -22,7 +22,7 @@ export function MenuFact({ name, children }: { name: string; children: ReactNode
 
 /** A quiet item of the line under the message box: its hover is faint, and it reads as text until the pointer comes. */
 export const chip =
-  '-mx-2 flex min-w-0 items-center gap-1 rounded-md px-2 py-1 outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent data-[popup-open]:text-fg';
+  '-mx-2 flex min-w-0 items-center gap-1 rounded-md whitespace-nowrap px-2 py-1 outline-none hover:bg-hover/30 hover:text-fg focus-visible:ring-2 focus-visible:ring-accent data-[popup-open]:text-fg';
 
 /** An action row at the foot of a hover card, nearest the pointer. */
 export function CardAction({ icon, children, ...props }: ComponentProps<'button'> & { icon: ReactNode }) {

@@ -43,4 +43,5 @@ export const openSettings = (to: SettingsTarget = {}) => {
 export const closeSettings = () => open.set(false);
 export const settingsTarget = () => target;
 export const useSettingsOpen = open.useValue;
+export const settingsOpen = open.get;
 export const useSettingsOpening = openings.useValue;

@@ -17,7 +17,7 @@ import type { Spot as FloorSpot } from '#src/town/walk.ts';
 import { stopOf, useOffice, type Drawn, type Office } from '#src/town/office.ts';
 import { useSteady } from '#src/town/steady.ts';
 import { MotionsOf } from '#src/town/monitors.tsx';
-import { useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
+import { stageRows, useCrowd, usePlaced, useToDesks, type Crowd } from '#src/town/crowd.ts';
 import { litFrame, roomFit } from '#src/town/pan.ts';
 import { Followed } from '#src/town/Followed.tsx';
 import type { Pair } from '#src/town/zoom.ts';
@@ -29,13 +29,12 @@ import { useCheers } from '#src/town/cheers.ts';
 import { Bubbles, JoinOutline, Names, OFFICE_SCALE, People, useSeeThrough, useThroughDoor } from '#src/town/Cast.tsx';
 import { NearWindow, type Sought } from '#src/town/NearWindow.tsx';
 import { facingTo, nearOf, pushesInto, squareOf, thingsOf } from '#src/town/near.ts';
-import { figuresOf } from '#src/town/sheet.ts';
 import { useLayout } from '#src/town/layout.ts';
 import { hasMeeting } from '#src/town/plan.ts';
 import { FloorCursor, useFloorCursor, useOfficeZoom, ZoomButtons } from '#src/town/officeView.tsx';
 import { OfficeDoor, OfficePicture } from '#src/town/OfficePicture.tsx';
 import { Spotlight, useSpot } from '#src/town/Spotlight.tsx';
-import { SPOT_PAD } from '#src/town/lit.ts';
+import { SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
 import { OfficeNow } from '#src/town/spots.ts';
 
 /** What a team's board opens: its page. The HQ has none. */
@@ -151,10 +150,14 @@ function InRoom({
   // A lit stop is framed as litFrame says, whatever the office zoom: zoomed, the walls and the lit box would not hold.
   const scale = near ? near.scale : fit * zoom;
   const focus: Pair | null = near?.mid ?? room?.mid ?? null;
-  // Come in by the door, the founder faces into the room while it swings shut.
+  // Come in by the door, the founder faces into the room while it swings shut, the view opening on the team (Followed).
   useEffect(() => {
     if (cameIn) founder.turn('up');
   }, [cameIn, founder]);
+  const [opening] = useState(() => {
+    const team = cameIn && !demo ? teamMiddle(drawn.cast) : null;
+    return team && { team, door: drawn.ground.entry };
+  });
   // One whose task is finished celebrates a few seconds.
   const cheers = useCheers();
   // The front wall goes see-through while a person reaches into it.
@@ -217,6 +220,7 @@ function InRoom({
           scale={scale}
           still={demo}
           focus={focus}
+          opening={opening}
           onEye={(eye) => office.go(stopOf(drawn, eye))}
         >
           {pw > 0 && (
@@ -259,7 +263,7 @@ function InRoom({
           )}
         </Followed>
         {!near && <ZoomButtons zoom={zoom} step={step} />}
-        {!demo && <NearWindow founder={founder} things={things} rows={figuresOf(drawn.stage.people)} sought={sought} />}
+        {!demo && <NearWindow founder={founder} things={things} rows={stageRows(drawn.stage)} sought={sought} />}
       </div>
     </OfficeNow>
   );

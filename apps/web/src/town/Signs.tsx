@@ -1,7 +1,7 @@
 // What the city shows over each building (signs.ts lays it out for the scale): the whole building to click in, its sign to open its page,
 // its counts beside it. Zoomed out, name and counts keep their size on screen on a plate at the roof's edge, and the founder carries a
 // tag. The building site's sign is an action: a plate in the accent colour at any scale.
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import type { Founder, Ground } from '#src/town/founder.tsx';
 import { AtFeet } from '#src/town/walking.tsx';
 import { SIGN_INK, SIGN_PLATE } from '#src/town/palette.ts';
@@ -30,6 +30,13 @@ export type Sign = {
   /** What the building opens dragged onto a tab bar or a half of the town, when not its page. */
   drags?: string;
 };
+/** Whether a key pressed on a building goes there, as a click does: Enter or Space, kept from the page. */
+function pressed(e: KeyboardEvent): boolean {
+  if (e.key !== 'Enter' && e.key !== ' ') return false;
+  e.preventDefault();
+  return true;
+}
+
 /** A count beside a sign, as a pill. */
 type Mark = { key: string; text: string; fill: string };
 
@@ -88,14 +95,20 @@ export function Signs({
     if (!s || !house) return null;
     const page = s.page;
     const drags = page ?? s.drags;
+    const label = [s.name, s.sub].filter(Boolean).join(' · ');
     return (
+      // Tab reaches each building, Enter or Space goes there, as a click does; its name and line are its tooltip.
       <g
         key={d.key}
-        className="group cursor-pointer"
+        role="button"
+        tabIndex={0}
+        aria-label={label}
+        className="group cursor-pointer outline-none"
         onClick={() => onPick(d, { twice: false })}
         onDoubleClick={() => onPick(d, { twice: true })}
+        onKeyDown={(e) => pressed(e) && onPick(d, { twice: false })}
       >
-        <title>{[s.name, s.sub].filter(Boolean).join(' · ')}</title>
+        <title>{label}</title>
         <rect
           x={house.x - 1}
           y={house.y - 1}
@@ -106,7 +119,7 @@ export function Signs({
           fillOpacity={0.6}
           stroke="transparent"
           strokeWidth={1.5 / Math.min(1, scale)}
-          className="group-hover:stroke-accent"
+          className="group-hover:stroke-accent group-focus-visible:stroke-accent"
         />
         {drags && <DragSpot box={house} opens={drags} title={s.name} />}
         {plate && (

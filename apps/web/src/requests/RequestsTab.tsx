@@ -4,6 +4,7 @@ import { useSize } from '#src/ui/useSize.ts';
 // finished are in Tasks (Asked by me). The bell's popover previews the turn and the finished.
 import { ListLoading } from '#src/ui/Loading.tsx';
 import { useContext, useEffect, useRef } from 'react';
+import { useInTown } from '#src/layout/appMode.ts';
 import type { PendingRequest } from '@handline/client';
 import { ProposalView } from '#src/requests/ProposalView.tsx';
 import { ReviewOfferView } from '#src/requests/ReviewOfferView.tsx';
@@ -53,6 +54,8 @@ const fitList = (px: number, size: number) => Math.max(320, Math.min(px, size - 
 /** Every cluster's requests in one list: with several, newest first, each joined one's row with its name; only this Mac's are picked. */
 function Requests({ all, routed }: { all: AllRequests; routed: string | null }) {
   const turnCount = useTurnCount();
+  // In Town the list opens at what waits, its top, each time: it is opened from the desk to answer it.
+  const town = useInTown();
   const own = all.find((a) => a.cluster === '')?.data;
   const several = all.length > 1;
   const merged = (of: (d: ReturnType<typeof useRequests>) => PendingRequest[]): At[] => {
@@ -181,7 +184,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
         className="w-full shrink-0"
         style={split ? { width: fitList(listWidth, boxWidth) } : undefined}
       >
-        <ScrollFade keep="requests" fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
+        <ScrollFade keep={town ? undefined : 'requests'} fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
           <div className="flex flex-col gap-6 pb-4 text-sm">
             {r.failed && <p className="px-2 text-danger">Requests did not load.</p>}
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}

@@ -31,6 +31,12 @@ export type Stage = {
   looks?: ReadonlyMap<string, string>;
   layout: string;
 };
+/** Each person's sheet row on `stage`: the team's as every screen gives them, its temps' after. */
+export const stageRows = ({ people, looks }: Pick<Stage, 'people' | 'looks'>) =>
+  figuresOf(
+    people.filter((p) => !looks?.has(p.key)),
+    people.filter((p) => looks?.has(p.key)),
+  );
 export type Movers = ReadonlyMap<string, Mover>;
 export type Crowd = {
   get: () => Movers;
@@ -101,7 +107,7 @@ export function crowdOf(): Crowd {
     const next = new Map<string, Mover>();
     // One gone from the team walks out as it looked.
     const people = new Map([...was.people, ...s.people].map((p) => [p.key, p]));
-    const [rows, rowsWere] = [figuresOf(s.people), figuresOf(was.people)];
+    const [rows, rowsWere] = [stageRows(s), stageRows(was)];
     for (const key of moving) {
       const now = movers.get(key);
       const to = s.seats.get(key) ?? null;

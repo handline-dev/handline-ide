@@ -98,7 +98,8 @@ function App() {
   return (
     <RequestsAcross>
       <div className="flex h-full flex-col">
-        <div ref={root} className="flex min-h-0 flex-1">
+        {/* Under the town while it shows: out of Tab's way, so the keys go through the town's own things. */}
+        <div ref={root} inert={town} className="flex min-h-0 flex-1">
           <motion.div
             initial={false}
             animate={{ width: open ? width : 0 }}
@@ -168,7 +169,11 @@ function App() {
       <PaletteHost />
       {/* Fixed top-left; right of the Mac window buttons in the shell (shellInsets.ts). Last in the page: the shell
           takes the last region drawn where drag strips and this overlap. */}
-      <div className="app-no-drag fixed z-30" style={{ top: 'var(--controls-top, 6px)', left: 'calc(8px + var(--lights-w, 0px))' }}>
+      <div
+        inert={town}
+        className="app-no-drag fixed z-30"
+        style={{ top: 'var(--controls-top, 6px)', left: 'calc(8px + var(--lights-w, 0px))' }}
+      >
         <SidebarControls onToggle={toggle} />
       </div>
     </RequestsAcross>

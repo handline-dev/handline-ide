@@ -12,10 +12,11 @@ export function followOf(at: Parameters<typeof placeOf>[0]): Pair {
 }
 
 /** followOf, unrounded. */
-function placeOf({ spot, size, pane, scale, shape }: { spot: Pair | null; size: Pair; pane: Pair; scale: number; shape?: Shape }): Pair {
+function placeOf(at: { spot: Pair | null; size: Pair; pane: Pair; scale: number; shape?: Shape; held?: boolean }): Pair {
+  const { spot, size, pane, scale, shape } = at;
   const [x, y] = spot ? [spot[0] * scale, spot[1] * scale] : [(size[0] * scale) / 2, (size[1] * scale) / 2];
   const centred: Pair = [pane[0] / 2 - x, pane[1] / 2 - y];
-  return shape && !spot ? inPane({ o: centred, size, pane, scale, shape }) : centred;
+  return shape && (!spot || at.held) ? inPane({ o: centred, size, pane, scale, shape }) : centred;
 }
 
 /** How much of the pane an example office's room takes, its grounds going on past the edges. */
@@ -82,6 +83,7 @@ export function followedOf({
   scale,
   lean,
   shape,
+  held,
 }: {
   x: number;
   spot: Pair | null;
@@ -90,11 +92,13 @@ export function followedOf({
   scale: number;
   lean: Lean;
   shape?: Shape;
+  /** The room kept filling the pane, as before the founder is in, `spot` only as near the middle as that lets it. */
+  held?: boolean;
 }): { o: Pair; eye: number } {
   const place = (eye: number) => {
     const d = eye - lean.eye;
     const seen: Pair | null = spot && [spot[0] + d * (lean.side[0] + lean.side[1] * spot[1]), spot[1]];
-    return placeOf({ spot: seen, size, pane, scale, shape: shape && leaned(shape, lean.side, d) });
+    return placeOf({ spot: seen, size, pane, scale, shape: shape && leaned(shape, lean.side, d), held });
   };
   const { eye, o } = aimOf({ place, middle: lean.middle, pane: pane[0], scale, span: [0, lean.w], from: x });
   return { eye, o: [Math.round(o[0]), Math.round(o[1])] };
@@ -107,26 +111,56 @@ export type Room = { w: number; h: number; toPixel: (x: number, y: number, z: nu
 export type Placement = { at: Pair; eye: number; lean: LeanBy };
 
 /** Where `room`, drawn `scale` times as big, sits in `pane` with the founder standing at `me` (null before it is in); `still` holds `focus`
- *  (or the room's middle) in the pane's middle instead, the camera where the room was drawn from. */
+ *  (or the room's middle) in the pane's middle instead, the camera where the room was drawn from; `held` keeps the room filling the pane,
+ *  `me` only as near the middle as that lets it. */
 export function placementOf({
   me,
   room,
   pane,
   scale,
   still,
+  held,
 }: {
   me: Pair | null;
   room: Room;
   pane: Pair;
   scale: number;
   still?: { focus: Pair | null };
+  held?: boolean;
 }): Placement {
   const size: Pair = [room.w, room.h];
   if (still) return { at: followOf({ spot: still.focus, size, pane, scale }), eye: room.lean.eye, lean: { skew: 0, shift: 0 } };
   const spot = me && room.toPixel(me[0], 0, me[1]);
-  const { o, eye } = followedOf({ x: me?.[0] ?? room.lean.eye, spot, size, pane, scale, lean: room.lean, shape: room.shape });
+  const { o, eye } = followedOf({ x: me?.[0] ?? room.lean.eye, spot, size, pane, scale, lean: room.lean, shape: room.shape, held });
   return { at: o, eye, lean: leanBy(room.lean.side, eye - room.lean.eye, scale) };
 }
 
 /** How what was placed from a camera `d` metres back leans, drawn `scale` times as big, its rows moving `side` (view.ts) a metre. */
 export const leanBy = ([a, b]: Pair, d: number, scale: number): LeanBy => ({ skew: d * b, shift: d * a * scale });
+
+/** How far the founder walks from where it came in before the view, opened on the team, follows the founder alone, in metres. */
+const OPENING_M = 3;
+
+/** How far over from the team to the founder the view is, 0 to 1, for the founder at `me`, come in at `from`: it goes over as the founder
+ *  walks its first OPENING_M metres, so the view never jumps. */
+export const openingShare = (me: Pair, from: Pair) => Math.min(1, Math.hypot(me[0] - from[0], me[1] - from[1]) / OPENING_M);
+
+/** The placement `k` of the way from `from` to `to` (0 to 1) in `room`, drawn `scale` times as big. */
+export function mixed({
+  from: a,
+  to: b,
+  k,
+  room,
+  scale,
+}: {
+  from: Placement;
+  to: Placement;
+  k: number;
+  room: Room;
+  scale: number;
+}): Placement {
+  const by = (x: number, y: number) => x + (y - x) * k;
+  const eye = by(a.eye, b.eye);
+  const at: Pair = [Math.round(by(a.at[0], b.at[0])), Math.round(by(a.at[1], b.at[1]))];
+  return { at, eye, lean: leanBy(room.lean.side, eye - room.lean.eye, scale) };
+}

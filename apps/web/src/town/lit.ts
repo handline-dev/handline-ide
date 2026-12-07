@@ -54,3 +54,11 @@ export function litOf(cast: Cast, spot: string): { box: Box; at: [number, number
   const y1 = Math.max(head.y + HEAD_H, Math.min(box.y + box.h, ...across.map((h) => h.y - SPOT_PAD - 2)));
   return { box: { ...box, h: y1 - box.y }, at };
 }
+
+/** What the view of an office opens on when the founder comes in by the door: the middle of the team's desks (floor metres), or null
+ *  in an office with none. */
+export function teamMiddle(cast: Pick<Cast, 'desks'>): [number, number] | null {
+  const n = cast.desks.length;
+  if (!n) return null;
+  return [cast.desks.reduce((s, d) => s + d.at[0], 0) / n, cast.desks.reduce((s, d) => s + d.at[1], 0) / n];
+}

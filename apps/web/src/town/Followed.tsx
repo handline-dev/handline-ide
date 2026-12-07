@@ -4,7 +4,7 @@ import { createContext, useEffectEvent, useLayoutEffect, useRef, useState, type 
 import type { Founder } from '#src/town/founder.tsx';
 import { useEvening } from '#src/town/daylight.ts';
 import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
-import { placementOf, type Placement, type Room } from '#src/town/pan.ts';
+import { mixed, openingShare, placementOf, type Placement, type Room } from '#src/town/pan.ts';
 import type { Pair } from '#src/town/zoom.ts';
 
 /** Where the room is placed now, and who follows it. */
@@ -48,6 +48,8 @@ export function Followed(props: {
   still?: boolean;
   /** With `still`, the picture pixel held in the pane's middle instead. */
   focus?: Pair | null;
+  /** Come in by the `door`: the view opens on `team`, a floor point, and goes over to the founder as it walks in from the door. */
+  opening?: { team: Pair; door: Pair } | null;
   /** Where the camera stands across, in metres, as it moves. */
   onEye?: (eye: number) => void;
   children: ReactNode;
@@ -56,6 +58,8 @@ export function Followed(props: {
   const [pw, ph] = props.size;
   const [placing] = useState(placingOf);
   const box = useRef<HTMLDivElement>(null);
+  // How far over to the founder the opening view has gone: never back, so walking back to the door keeps the view on the founder.
+  const opened = useRef(props.opening ? { ...props.opening, k: 0 } : null);
   const heard = useEffectEvent((eye: number) => props.onEye?.(eye));
   const roomNow = useEffectEvent(() => props.newest?.room() ?? room);
   const follow = props.newest?.follow;
@@ -67,8 +71,18 @@ export function Followed(props: {
     if (!room || pw <= 0) return;
     const place = () => {
       const me = founder.get()?.at ?? null;
+      const o = opened.current;
+      if (o && me) o.k = Math.max(o.k, openingShare(me, o.door));
+      const k = o?.k ?? 1;
+      if (o && k >= 1) opened.current = null;
       const at: Pair | null = fx === undefined || fy === undefined ? null : [fx, fy];
-      const p = placementOf({ me, room: roomNow() ?? room, pane: [pw, ph], scale, still: still ? { focus: at } : undefined });
+      const now = roomNow() ?? room;
+      const on = { room: now, pane: [pw, ph] as Pair, scale };
+      const p = still
+        ? placementOf({ ...on, me, still: { focus: at } })
+        : o && k < 1
+          ? mixed({ from: placementOf({ ...on, me: o.team, held: true }), to: placementOf({ ...on, me }), k, room: now, scale })
+          : placementOf({ ...on, me });
       if (!still && box.current) box.current.style.transform = transformOf(p);
       placing.put(p);
       // The room is drawn from the place nearest where the camera stands.

@@ -93,9 +93,10 @@ export function useChatScroll({
     entered.current = agent;
     state.current = START;
     place.current = null;
-    // Back to a chat read above its bottom: on the line the reader left, as reading on; else entered at the bottom.
-    const left = keptScroll.get(`chat:${agent}`);
+    // Back to a chat read above its bottom: on the line the reader left, as reading on; else entered at the bottom. A chat in a Town
+    // window (over the app's layer) is opened to talk to its agent now: always at the bottom.
     const box = stream.current;
+    const left = box?.closest('[data-layer-z]') ? undefined : keptScroll.get(`chat:${agent}`);
     if (box && left && typeof left === 'object' && putBack(box, left)) {
       state.current = { mode: 'free', newer: 0 };
       place.current = left;

@@ -20,7 +20,8 @@ import { tipOf } from '#src/town/marks.ts';
 import type { House, Person } from '#src/town/model.ts';
 import type { Drawn } from '#src/town/office.ts';
 import { type Box } from '#src/town/people.ts';
-import { figuresOf } from '#src/town/sheet.ts';
+import { nameSize } from '#src/town/Cast.tsx';
+import { stageRows } from '#src/town/crowd.ts';
 import { PersonCard, useChanged } from '#src/town/PersonCard.tsx';
 import { useWithSeats } from '#src/sidebar/Beside.tsx';
 import { useTownShown } from '#src/town/Windows.tsx';
@@ -176,13 +177,13 @@ export function Targets({
     return workspaces.find((w) => w.key === ws)?.name ?? '';
   };
   const nameOf = (key: string) => unpinned.find((a) => a.key === key)?.name ?? key;
-  const rows = figuresOf(drawn.stage.people);
+  const rows = stageRows(drawn.stage);
   const { mine, hire, join, desks, papers, spots, board } = drawn.cast;
   const door = drawn.front.door;
   const decisions = house.decisions.length;
   const root = useRef<HTMLDivElement>(null);
   const office = useOfficeNow();
-  useSpots(root, spotsOf, scale);
+  useSpots(root, (d) => spotsOf(d, nameSize(scale)), scale);
   const personAt = (s: Box & { person: Person }, id: string) => {
     const found = house.people.find((p) => p.key === s.person.key) ?? s.person;
     // Its card names its team only in an office not its own (the HQ).
@@ -309,8 +310,18 @@ export function Targets({
 /** A box of the picture on the page, a picture pixel wider all round. */
 const padded = (b: Box, pad = 1): Box => ({ x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad });
 
-/** Where each target falls in `drawn`, by its key. */
-function spotsOf({ cast, front }: Drawn): Map<string, Spot> {
+/** How wide "+ Hire" is drawn, in its letters' heights. */
+const HIRE_W = 3.4;
+
+/** The empty desk to hire at and its "+ Hire" label under it (`font` picture pixels tall), as one box: either takes the click. */
+function hireBox(hire: Box & { name: readonly [number, number] }, font: number): Box {
+  const [mid, top] = hire.name;
+  const [x0, x1] = [Math.min(hire.x, mid - (font * HIRE_W) / 2), Math.max(hire.x + hire.w, mid + (font * HIRE_W) / 2)];
+  return { x: x0, y: hire.y, w: x1 - x0, h: Math.max(hire.y + hire.h, top + font) - hire.y };
+}
+
+/** Where each target falls in `drawn`, by its key; `font`, how tall a name is drawn, in picture pixels. */
+function spotsOf({ cast, front }: Drawn, font: number): Map<string, Spot> {
   const { mine, hire, join, desks, papers, spots, board } = cast;
   return new Map<string, Spot>([
     ...(mine ? [['mine', padded(mine)] as const] : []),
@@ -318,7 +329,7 @@ function spotsOf({ cast, front }: Drawn): Map<string, Spot> {
     ...papers.map((p) => [`papers-${p.person.key}`, padded(p)] as const),
     ...spots.map((s) => [`at-${s.person.key}`, padded(s)] as const),
     ...(board ? [['board', padded(board)] as const] : []),
-    ...(hire ? [['hire', padded(hire)] as const] : []),
+    ...(hire ? [['hire', padded(hireBox(hire, font))] as const] : []),
     ...(join ? [['join', padded(join)] as const] : []),
     ...(front.door ? [['door', padded(front.door, 0)] as const] : []),
   ]);

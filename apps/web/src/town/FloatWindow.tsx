@@ -12,6 +12,7 @@ export function FloatWindow({
   wide,
   most,
   big,
+  covered,
   focus,
   onFocus,
   dispatch,
@@ -27,6 +28,8 @@ export function FloatWindow({
   most: number;
   /** Made as big as the town: then this wide, in px. */
   big: number | null;
+  /** Under the other window, made as big as the town: not drawn, so a web page in it hides too (tools/webPages.tsx). */
+  covered: boolean;
   focus: string;
   onFocus: (pane: string) => void;
   dispatch: Dispatch;
@@ -51,7 +54,7 @@ export function FloatWindow({
       transition={{ duration: 0.14, ease: 'easeOut' }}
       onPointerDownCapture={() => onFocus(focus && mine ? focus : panes(win.root)[0].id)}
       style={{ [side]: GAP, width, top: GAP, bottom: GAP }}
-      className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl ${big === null ? 'z-20' : 'z-30'} ${away ? 'unfocused' : ''}`}
+      className={`absolute flex overflow-hidden rounded-md border border-border bg-bg shadow-xl ${big === null ? 'z-20' : 'z-30'} ${away ? 'unfocused' : ''} ${covered ? 'invisible' : ''}`}
     >
       <Workspace
         root={win.root}

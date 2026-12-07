@@ -52,7 +52,7 @@ export function ScreenJump({ agent }: { agent: string }) {
         open={open}
         onOpenChange={setOpen}
         trigger={
-          <button type="button" className={chip}>
+          <button type="button" className={`${chip} shrink-0`}>
             <Monitor size={13} className="shrink-0" />
             <span>{screens.length} screens</span>
             <ChevronDown size={13} className="shrink-0" />

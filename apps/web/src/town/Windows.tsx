@@ -217,6 +217,7 @@ export function TownWindows({
                   wide={wides[side]}
                   most={mostOf(side)}
                   big={w.max === side ? width - 2 * GAP : null}
+                  covered={!!w.max && w.max !== side}
                   focus={focus}
                   onFocus={setFocus}
                   dispatch={tree}

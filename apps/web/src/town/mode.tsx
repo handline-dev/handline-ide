@@ -11,6 +11,7 @@ import { useInTown } from '#src/layout/appMode.ts';
 import { Boundary, brokenView } from '#src/ui/Boundary.tsx';
 import { useWindowLayer } from '#src/layout/windowLayer.tsx';
 import { SetupCard } from '#src/onboarding/SetupCard.tsx';
+import { Spinner } from '#src/ui/Loading.tsx';
 
 // Town mode (layout/appMode.ts): the town over the whole app in place of the sidebar and the tabs, the bottom bar staying; its own bar
 // (TownBar.tsx) is then the window's strip. Setup not finished shows its card in the corner.
@@ -23,13 +24,23 @@ export function TownMode() {
 function Full() {
   useWindowLayer({ drag: true });
   return (
-    <div className="fixed inset-x-0 top-0 bottom-7 z-40 flex flex-col bg-bg">
-      <Boundary loading={null} failed={brokenView('Town')}>
+    // A web page laid over a slot in Town comes just over this layer (tools/webPages.tsx), still under the menus and dialogs (z-50).
+    <div data-layer-z={40} className="fixed inset-x-0 top-0 bottom-7 z-40 flex flex-col bg-bg">
+      <Boundary loading={<Opening />} failed={brokenView('Town')}>
         <TownTab />
       </Boundary>
       <div className="absolute bottom-3 left-3 z-30 w-60 empty:hidden">
         <SetupCard />
       </div>
+    </div>
+  );
+}
+
+/** While Town's chunk loads on the first switch: a turning mark, not a blank page. */
+function Opening() {
+  return (
+    <div className="flex flex-1 items-center justify-center text-muted">
+      <Spinner size={24} label="Opening Town" />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // The city, drawn like the offices (street.ts, live.ts). The wheel, corner buttons and M zoom (camera.tsx). A click on a building
 // walks the founder in, on the street walks there; a double click, or any with the whole town in view, races it there.
 // The building site adds a workspace; the town's places (places.ts) open Settings, the mail, the board or Help; the HQ's screen, Requests.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type UIEvent } from 'react';
 import { newWorkspace } from '#src/NewWorkspace.tsx';
 import { openPalette } from '#src/palette/store.ts';
 import { Placed, useCamera, useCityKeys, useWheelZoom } from '#src/town/camera.tsx';
@@ -182,8 +182,13 @@ export function CityView({
     founder.go(walk.toFloor((x - skew * y - shift) / k, y / k));
   };
   const from = { eye: drawn.eye, side: drawn.view.side };
+  const pinScroll = (e: UIEvent<HTMLDivElement>) => {
+    e.currentTarget.scrollLeft = 0;
+    e.currentTarget.scrollTop = 0;
+  };
   return (
-    <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden">
+    // Tab to a building out of view scrolls even a pane that hides its overflow; only the camera moves the view.
+    <div ref={setPane} className="relative min-h-0 flex-1 overflow-hidden" onScroll={pinScroll}>
       <Placed camera={camera} from={from}>
         {/* Under the city's picture: it goes first. */}
         <svg
@@ -226,7 +231,7 @@ export function CityView({
           height={drawn.h * scale}
           viewBox={`0 0 ${drawn.w} ${drawn.h}`}
           className="relative"
-          role="img"
+          role="group"
           aria-label="Your workspaces as a city"
         >
           <rect width={drawn.w} height={drawn.h} fill="transparent" onClick={walkToFloor} />

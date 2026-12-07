@@ -20,4 +20,20 @@ describe('figureRows', () => {
     expect(new Set(team(PEOPLE)).size).toBe(PEOPLE);
     expect(team(PEOPLE + 3).every((r) => r >= 0 && r < PEOPLE)).toBe(true);
   });
+
+  it('gives each the same person whatever order the team comes in, as an office with its lead first and the agents list agree', () => {
+    // More than there are people in their own clothes, so who chooses first decides who gets which.
+    const team = Array.from({ length: OWN_CLOTHES + 3 }, (_, i) => ({ key: `a${i}`, name: `agent-${String(i).padStart(2, '0')}` }));
+    const listed = figuresOf(team);
+    expect(figuresOf([...team].reverse())).toEqual(listed);
+    expect(figureRows(team.map((p) => ({ ...p, workspace: 'w' })))).toEqual(listed);
+  });
+
+  it('gives the team the same people whatever temps are at work, the temps choosing after it', () => {
+    const team = Array.from({ length: OWN_CLOTHES + 3 }, (_, i) => ({ key: `a${i}`, name: `agent-${String(i).padStart(2, '0')}` }));
+    const temps = [{ key: 'a0-2' }, { key: 'a5-1' }];
+    const rows = figuresOf(team, temps);
+    for (const p of team) expect(rows.get(p.key)).toBe(figuresOf(team).get(p.key));
+    expect(temps.every((t) => rows.has(t.key))).toBe(true);
+  });
 });

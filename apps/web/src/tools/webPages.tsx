@@ -12,6 +12,7 @@ import { followLive } from '#src/tools/webLive.ts';
 import { barKeys, linkOpens } from '#src/tools/webLinks.ts';
 import { toast } from '#src/ui/toast.tsx';
 import { isLoopback } from '#src/tools/webMachine.ts';
+import { settingsOpen } from '#src/settings/open.ts';
 
 /** React drops a bare `allowpopups` on <webview>, and without it every new-window link, download ones too, does nothing. */
 const POPUPS: Record<string, string> = { allowpopups: '' };
@@ -191,6 +192,13 @@ const UNLAID = { width: 1280, height: 800 };
 /** While a tab is dragged, the pages let it through to the drop places under them. */
 let dragging = false;
 
+/** The z-index a page takes over `slot`: just over the layer the slot is drawn in, when that layer covers the app (`data-layer-z`, as
+ *  Town's does), else STYLE's, under the menus and dialogs. */
+function layerZ(slot: HTMLElement | undefined): number {
+  const layer = slot?.closest<HTMLElement>('[data-layer-z]');
+  return layer ? Number(layer.dataset.layerZ) + 1 : STYLE.zIndex;
+}
+
 /** Lays each page over the newest slot of its tab on screen, or hides it; one loop for every page, writing only what changed. */
 const last = new Map<string, string>();
 function place() {
@@ -202,12 +210,17 @@ function place() {
     const r = slot?.getBoundingClientRect();
     // A page whose load failed is hidden, so its slot shows why in place of the webview's blank page.
     const failed = !!webTitles.peek(tab)?.failed;
-    const shown = !!r && r.width > 0 && r.height > 0;
+    const z = layerZ(slot);
+    // Shown where its slot is drawn: not under a hidden ancestor, nor, over a layer, under Settings, which covers every layer.
+    const covered = !slot?.checkVisibility({ visibilityProperty: true }) || (z > STYLE.zIndex && settingsOpen());
+    const shown = !!r && r.width > 0 && r.height > 0 && !covered;
     const seen = shown && !failed;
     const s = webAgents.get();
     const driven = !!s.tabs[tab]?.agent || s.kept.some((k) => k.tab === tab);
     const size = webSizes.get(tab);
-    const key = shown ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height},${failed}` : `off,${driven}`;
+    const key = shown
+      ? `${r.left},${r.top},${r.width},${r.height},${dragging},${size?.width},${size?.height},${failed},${z}`
+      : `off,${driven}`;
     if (last.get(tab) === key) continue;
     last.set(tab, key);
     // A page never laid over a slot has the webview's default box, too small to use: it gets the agent's size or UNLAID.
@@ -215,11 +228,18 @@ function place() {
     const b = shown ? sized(r, size) : unlaid ? { left: 0, top: 0, ...(size ?? UNLAID) } : null;
     const box = b ? { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` } : {};
     const edge = { outline: size && shown ? '1px solid var(--color-border)' : '' };
-    Object.assign(el.style, { ...hiding({ shown: seen, driven }), pointerEvents: seen && !dragging ? 'auto' : 'none', ...box, ...edge });
+    const over = { zIndex: String(z) };
+    Object.assign(el.style, {
+      ...hiding({ shown: seen, driven }),
+      pointerEvents: seen && !dragging ? 'auto' : 'none',
+      ...box,
+      ...edge,
+      ...over,
+    });
     if (shown && WEBVIEW) webSizes.pane(tab, r.width, r.height);
     else if (b && WEBVIEW) webSizes.pane(tab, b.width, b.height);
     const m = marks.get(tab);
-    if (m) Object.assign(m.style, { display: seen ? 'block' : 'none', ...box });
+    if (m) Object.assign(m.style, { display: seen ? 'block' : 'none', ...box, zIndex: String(z + 1) });
   }
 }
 
