@@ -206,7 +206,6 @@ func TestAWakeNobodyGaveACauseSaysWhatEndedTheLastSession(t *testing.T) {
 	}{
 		{"plain", "wake", nil},
 		{"fresh", "fresh close", []db.KV{{K: "fresh_close"}}},
-		{"folded", "context_full", []db.KV{{K: "fresh_close"}, {K: states.FoldKind}}},
 		{"full", "context_full", []db.KV{{K: "park", V: "context"}}},
 		{"walled", "wake", []db.KV{{K: "park", V: "usage"}}},
 		{"idle", "idle_close", []db.KV{{K: IdleCloseKind}}},

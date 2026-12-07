@@ -776,8 +776,8 @@ type closed2 struct {
 	applying           []string
 }
 
-// wakeCause is what a wake nobody gave a cause records its start as: a move, else what ended the last session - a fold of a full
-// context, a context-full handoff, an idle close, a fresh close - else "wake".
+// wakeCause is what a wake nobody gave a cause records its start as: a move, else what ended the last session - a context-full
+// handoff, an idle close, a fresh close - else "wake".
 func (m *Manager) wakeCause(agent string, row *db.AgentState, movedTo string) string {
 	if movedTo != "" {
 		return "move"
@@ -794,8 +794,6 @@ func (m *Manager) wakeCause(agent string, row *db.AgentState, movedTo string) st
 		return p["kind"]
 	}
 	switch fresh := at("fresh_close"); {
-	case fresh >= 0 && at(states.FoldKind) >= fresh:
-		return "context_full"
 	case fresh >= 0:
 		return "fresh close"
 	case at("park") >= 0 && parkedFor() == "context":

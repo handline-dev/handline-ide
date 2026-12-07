@@ -38,7 +38,6 @@ type Tick struct {
 	Passes    []NamedSweep // the guarded passes after the per-agent turns, in order
 	Observe   Observe
 	Config    Config
-	Cost      *CostPilot
 	Memory    Memory // nil: no cap on the agents' memory
 	// View stores an agent's view at once, after SuperviseNow; nil leaves it to the next agent-view pass.
 	View func(agent string)
@@ -335,26 +334,9 @@ func (t *Tick) supervise(agent string, now int64, actions *[]string, afterHandof
 		}
 	}
 
-	// An open session that has sat idle until its prompt cache is nearly spent is asked once to write its handoff note; the cost pilot
-	// takes this over for an agent that has turned it on.
+	// An open session that has sat idle until its prompt cache is nearly spent is asked once to write its handoff note.
 	if openIdle {
-		if t.Cost.RenewalOn(t, agent) {
-			t.Cost.Renew(t, agent, row, now, st)
-		} else {
-			t.Handoff.NoteAtCacheEdge(q, agent, now, st)
-		}
-	}
-
-	// Pilot: an idle session over its fold size, between tasks, is closed fresh, after the note.
-	if openIdle && t.Cost.FoldDue(t, agent, row, now, st) && !t.Handoff.NoteHold(q, agent, now) {
-		ok, why := t.Cost.Fold(t, agent, now, st)
-		if ok {
-			*actions = append(*actions, fmt.Sprintf("%s: folded while idle", agent))
-			row = must(db.GetAgentState(q, agent))
-		} else if t.saidClose[agent] != why {
-			t.saidClose[agent] = why
-			t.logf("  %s: idle over its fold size but not folded - %s", agent, why)
-		}
+		t.Handoff.NoteAtCacheEdge(q, agent, now, st)
 	}
 
 	// Memory is the scarce resource on one laptop running a team, and an idle session spends it while earning nothing. Closing it clears

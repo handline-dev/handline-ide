@@ -197,7 +197,7 @@ func TestAMessageWhileACompactIsHeldStaysQueuedPastTheCeilingAndGoesToTheFreshSe
 	}
 }
 
-// A task the cost pilot starts a fresh session for is not told to the session about to close; once it is no longer due, it is told.
+// A task a fresh session is started for is not told to the session about to close; once it is no longer due, it is told.
 func TestATaskWaitsForTheFreshSessionDueBeforeIt(t *testing.T) {
 	r := newRig(t)
 	r.agentUp(r.k("bob"))

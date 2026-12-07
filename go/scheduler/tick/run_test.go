@@ -164,23 +164,6 @@ func TestStuckWaitsEmpty(t *testing.T) {
 	}
 }
 
-func TestRenewalsInStretch(t *testing.T) {
-	cases := []struct {
-		kinds []string
-		want  int
-	}{
-		{nil, 0},
-		{[]string{"cache_renewal", "cache_renewal", "SessionStart", "cache_renewal"}, 2},
-		{[]string{"UserPromptSubmit", "cache_renewal", "UserPromptSubmit"}, 1},              // a prompt right after a renewal is its own turn
-		{[]string{"cache_renewal", "UserPromptSubmit", "SessionStart", "cache_renewal"}, 1}, // a person's message ends the stretch
-	}
-	for _, c := range cases {
-		if got := RenewalsInStretch(c.kinds); got != c.want {
-			t.Errorf("%v: %d, want %d", c.kinds, got, c.want)
-		}
-	}
-}
-
 type fakeSettings struct{ parts []Part }
 
 func (f fakeSettings) FingerprintParts(string) ([]Part, error)                { return f.parts, nil }
