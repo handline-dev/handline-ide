@@ -3,7 +3,6 @@ import { drawsNothing, isPerson, maybeRanNote, sideOf, tickLevel, type TimelineE
 import type { TranscriptItem } from '@handline/client';
 import { motion } from 'framer-motion';
 import { CornerDownRight } from 'lucide-react';
-import { SessionLine } from '#src/chat/SessionLine.tsx';
 import { BangCard } from '#src/chat/BangCard.tsx';
 import { AgentNote } from '#src/chat/AgentNote.tsx';
 import { CompactionLine } from '#src/chat/CompactionLine.tsx';
@@ -71,12 +70,6 @@ export function ChatLine({
     return (
       <motion.div data-id={key} {...fade}>
         <MoveLine agent={agent} at={e.at} moved={e.item.account_moved} failed={e.item.move_failed} note={moveNote} />
-      </motion.div>
-    );
-  if (e.kind === 'item' && e.item.machine_moved)
-    return (
-      <motion.div data-id={key} {...fade}>
-        <MachineLine at={e.at} to={e.item.machine_moved.to} reason={e.item.machine_moved.reason} />
       </motion.div>
     );
   if (e.kind === 'item' && e.item.task_comment)
@@ -212,9 +205,4 @@ export function Reference({ text, onClick }: { text?: string; onClick?: () => vo
 /** Scrolls the message with this id into the middle of the chat, when it is drawn. */
 function jumpTo(id: number) {
   document.querySelector(`[data-id="message:${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
-/** The agent started on another machine because its own could not start it. */
-function MachineLine({ at, to, reason }: { at: string; to: string; reason: string }) {
-  return <SessionLine at={at} why={reason ? `Started on ${to}: ${reason}` : `Started on ${to}`} />;
 }

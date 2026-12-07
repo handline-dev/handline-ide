@@ -101,10 +101,6 @@ func TestASessionStartsOnlyOnItsWorkspacesMachine(t *testing.T) {
 	if err := p.DB.QueryRow("SELECT node FROM agent_state WHERE agent = 'a1'").Scan(&node); err != nil || node != "r1" {
 		t.Fatalf("its machine kept: %q %v", node, err)
 	}
-	var moves int
-	if err := p.DB.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'machine_moved'").Scan(&moves); err != nil || moves != 0 {
-		t.Fatalf("a start said a move: %d %v", moves, err)
-	}
 	storetest.Exec(t, p.DB, "UPDATE workspaces SET machine = NULL")
 	if got := p.Next("bob"); got != "" {
 		t.Fatalf("a workspace that names no machine is on the master: %q", got)
