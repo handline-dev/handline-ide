@@ -92,5 +92,7 @@ test('a bare key inside daemon text reads as its name, and only a key the lists 
   assert.equal(renderRefs(dir, 'Stalled: 3 starts for a5 failed'), 'Stalled: 3 starts for auditor failed');
   assert.equal(renderRefs(dir, 'held by @a5, see p1'), 'held by auditor, see Sam');
   assert.equal(plainRefs(dir, 'retire <@a5> after a1'), 'retire auditor after shop/lead');
+  assert.equal(renderRefs(dir, 'still a5 here, <@a5>', { typed: true }), 'still a5 here, @auditor');
+  assert.equal(renderRefs(dir, 'key `a5` is a5\n```\na5\n```'), 'key `a5` is auditor\n```\na5\n```');
   assert.equal(renderRefs(dir, 'a99 and file a5.txt and x/a5 stay'), 'a99 and file a5.txt and x/a5 stay');
 });

@@ -15,10 +15,11 @@ const PARTLY = true;
 /** Markdown as the chat and notes show it: marked reads it (GFM), and each token is drawn as a React element, so no HTML in the
  * text is ever run. Lists keep the numbers as written (1. 2. or 1) 2)), not renumbered. In text, a task (T1234), a web address
  * and a repo path (apps/web/src/main.tsx:12) open in a tab: a click here. A stored mention (<@key>) reads as @name. */
-/** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to). */
-export function Markdown({ text, lead }: { text: string; lead?: ReactNode }) {
+/** `lead`: drawn at the start of the first paragraph, in its line (a comment's @mention of whom it went to). `typed`: a person's own
+ * words, where a bare key stays as typed. */
+export function Markdown({ text, lead, typed }: { text: string; lead?: ReactNode; typed?: boolean }) {
   const directory = useDirectory();
-  const tokens = marked.lexer(renderRefs(directory, text), { gfm: true, breaks: true });
+  const tokens = marked.lexer(renderRefs(directory, text, { typed }), { gfm: true, breaks: true });
   // In a chat line, every code fence is numbered in order (app-core commandOf), and each inline `! ` span from BANG_FROM: a command's
   // run is named by that number.
   const of = useContext(CommandsOf);
@@ -40,11 +41,16 @@ export function Markdown({ text, lead }: { text: string; lead?: ReactNode }) {
     });
   }
   return (
-    <Fences.Provider value={of && { of, n: fences }}>
-      <div className="flex flex-col gap-2 wrap-break-word">{blocks(tokens, lead)}</div>
-    </Fences.Provider>
+    <Typed.Provider value={!!typed}>
+      <Fences.Provider value={of && { of, n: fences }}>
+        <div className="flex flex-col gap-2 wrap-break-word">{blocks(tokens, lead)}</div>
+      </Fences.Provider>
+    </Typed.Provider>
   );
 }
+
+/** A person's own words: Linked leaves their bare keys as typed. */
+const Typed = createContext(false);
 
 const Fences = createContext<{ of: NonNullable<CommandsOfValue>; n: ReadonlyMap<Token, { n: number; command: string | null }> } | null>(
   null,
@@ -281,7 +287,7 @@ function linkOf(s: string): string | null {
 export function Linked({ text }: { text: string }) {
   const agentOf = useAgentByName();
   const directory = useDirectory();
-  const shown = renderRefs(directory, text);
+  const shown = renderRefs(directory, text, { typed: useContext(Typed) });
   // One span, so it is one item in a flex row.
   return (
     <span>

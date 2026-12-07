@@ -52,20 +52,28 @@ export const refsIn = (text: string): string[] => [...text.matchAll(REF)].map((m
 const BARE = /(^|[^\w/.-])@?([ap]\d+)(?![\w/-]|\.\w)/g;
 const known = (d: Directory, k: string) => d.agents.some((a) => a.key === k) || d.people.some((p) => p.key === k);
 
-/** Text as the screens show it: each stored `<@key>` is `@` and its name, and a bare agent or person key the lists hold is its name. */
-export const renderRefs = (d: Directory, text: string): string =>
-  readable(
-    d,
-    text.includes('<@') ? text.replace(REF, (_, k: string) => `@${d.me && (k === d.me || k === 'human') ? 'You' : nameOf(d, k)}`) : text,
-  );
+/** Text as the screens show it: each stored `<@key>` is `@` and its name, and a bare agent or person key the lists hold is its name,
+ * except in a person's own words (`typed`), which show as typed. */
+export const renderRefs = (d: Directory, text: string, opts: { typed?: boolean } = {}): string => {
+  const out = text.includes('<@')
+    ? text.replace(REF, (_, k: string) => `@${d.me && (k === d.me || k === 'human') ? 'You' : nameOf(d, k)}`)
+    : text;
+  return opts.typed ? out : readable(d, out);
+};
 
 /** Text as a plain sentence: each stored `<@key>` is the name alone, for lines that are not chat (a proposal's change lines). */
 export const plainRefs = (d: Directory, text: string): string =>
   readable(d, text.includes('<@') ? text.replace(REF, (_, k: string) => nameOf(d, k)) : text);
 
-/** Each bare key a list holds, written as its name; any other word is left as it is. */
+/** A code mark: a fence or a backtick span. */
+const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/;
+
+/** Each bare key a list holds, outside a code mark, written as its name; any other word is left as it is. */
 const readable = (d: Directory, text: string): string =>
-  text.replace(BARE, (m, pre: string, k: string) => (known(d, k) ? `${pre}${nameOf(d, k)}` : m));
+  text
+    .split(CODE)
+    .map((part, i) => (i % 2 ? part : part.replace(BARE, (m, pre: string, k: string) => (known(d, k) ? `${pre}${nameOf(d, k)}` : m))))
+    .join('');
 
 /** Text as the app sends it: each `@word` that is an agent's word (`workspace/name`, or a name only one agent has) or a person's becomes `<@key>`;
  * any other `@word`, and one inside a path (`/@legacy/`), stays text. */

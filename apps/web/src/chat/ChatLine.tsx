@@ -152,7 +152,7 @@ export function ChatLine({
               className={`max-w-150 min-w-0 text-base text-fg ${images.length ? 'mt-2' : ''} ${mine ? 'rounded-xl bg-selected px-4 py-2' : ''}`}
             >
               <CommandsOf.Provider value={commands}>
-                <Markdown text={text} />
+                <Markdown text={text} typed={mine} />
               </CommandsOf.Provider>
             </div>
           )}

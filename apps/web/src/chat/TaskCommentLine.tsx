@@ -31,7 +31,7 @@ export function TaskCommentLine({ said, at, me }: { said: Said; at: string; me: 
         {title && <span className="truncate">{title}</span>}
       </button>
       <div className={`max-w-150 min-w-0 text-base text-fg ${mine ? 'rounded-xl bg-selected px-4 py-2' : ''}`}>
-        <Markdown text={said.text} />
+        <Markdown text={said.text} typed={mine} />
       </div>
       <div className="flex h-6 items-center gap-1.5 text-xs text-muted opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
         <time dateTime={at} title={clock(at)}>
