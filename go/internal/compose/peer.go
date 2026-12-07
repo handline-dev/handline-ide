@@ -3,7 +3,6 @@ package compose
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -21,30 +20,15 @@ import (
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
-// PeerKey is the agent setting that has a terminal agent's messages delivered through its session's peer inbox. On unless the agent's
-// row says false: nothing types at a terminal any more, so the inbox is the only way in.
-const PeerKey = "peer_inbox"
-
-// PeerFromRows reads PeerKey from an agent's row.
-func PeerFromRows(home string) func(agent string) bool {
-	return func(agent string) bool {
-		cfg, err := team.NewRoster(home).Read(agent)
-		return err != nil || cfg[PeerKey] != false
-	}
-}
-
 // SettlePeerSends is the start of a daemon, run once the Env has its ports (telling a sender can start an agent): what the last daemon
 // wrote to a terminal agent and had not seen is watched for again when the agent's session outlived it (Env.ResumeSends), and is unknown
 // otherwise.
 func (p *Parts) SettlePeerSends(agents supervisor.Agents) {
-	if p.Peer == nil || p.db == nil || p.tell == nil {
+	if p.db == nil || p.tell == nil {
 		return
 	}
 	r, _ := agents.(rewatcher)
 	for _, agent := range paths.ListAgents(p.home) {
-		if !p.Peer(agent) {
-			continue
-		}
 		var rewatch func(op string, written time.Time) bool
 		if r != nil {
 			rewatch = func(op string, written time.Time) bool { return r.Rewatch(agent, op, written) }
@@ -73,16 +57,15 @@ type peerDelivery interface {
 // NewPeerPort is the Agents port of the terminal agents that peer reports through, as ag delivers: the session is the live one in the
 // agent's worktree under its account and in its own pane (panePid), a message is delivered once its transcript shows it, and the outcome
 // goes to tell. typed is how the founder's own words are typed at the terminal.
-func NewPeerPort(ag agent.Agent, home string, d *sql.DB, peer func(agent string) bool, panePid func(handle string) int, tell peerDelivery,
-	typed agent.DeliverEnv, log func(string, ...any)) agent.Port {
-	return ag.Deliver(NewPeerEnv(home, d, peer, panePid, tell, typed, log))
+func NewPeerPort(ag agent.Agent, home string, d *sql.DB, panePid func(handle string) int, tell peerDelivery, typed agent.DeliverEnv,
+	log func(string, ...any)) agent.Port {
+	return ag.Deliver(NewPeerEnv(home, d, panePid, tell, typed, log))
 }
 
 // NewPeerEnv is what NewPeerPort gives the vendor's port: where the session is, who wrote a message, and where its outcome goes.
-func NewPeerEnv(home string, d *sql.DB, peer func(agent string) bool, panePid func(handle string) int, tell peerDelivery,
-	typed agent.DeliverEnv, log func(string, ...any)) agent.DeliverEnv {
+func NewPeerEnv(home string, d *sql.DB, panePid func(handle string) int, tell peerDelivery, typed agent.DeliverEnv,
+	log func(string, ...any)) agent.DeliverEnv {
 	env := typed
-	env.Peer = peer
 	env.Where = func(a string) (agent.Place, error) { return agentPlace(home, d, a, panePid) }
 	env.From = func(a, op string) string { return peerFrom(d)(a, op).Name }
 	env.OnDelivered = func(a, op string) {
@@ -156,11 +139,9 @@ func agentPlace(home string, q *sql.DB, a string, panePid func(handle string) in
 	return agent.Place{Config: config, Cwd: cwd, Alive: alive}, nil
 }
 
-// mixedAgents is supervisor.Agents for peer-inbox agents and the others: each call goes to the one the agent is delivered through.
+// mixedAgents is supervisor.Agents for Chat-mode agents and peer-inbox agents: each call goes to the one the agent is delivered through.
 type mixedAgents struct {
-	none   supervisor.Agents
-	peer   supervisor.Agents
-	isPeer func(agent string) bool
+	peer supervisor.Agents
 	// chat is the port of an agent whose session runs in Chat mode (isChat), before any other.
 	chat   supervisor.Agents
 	isChat func(agent string) bool
@@ -172,10 +153,7 @@ func (m mixedAgents) of(agent string) supervisor.Agents {
 	if m.isChat != nil && m.isChat(agent) {
 		return m.chat
 	}
-	if m.isPeer(agent) {
-		return m.peer
-	}
-	return m.none
+	return m.peer
 }
 
 func (m mixedAgents) Structured(agent string) bool { return m.of(agent).Structured(agent) }
@@ -228,23 +206,6 @@ func (v vendorAgents) Rewatch(agent, op string, written time.Time) bool {
 func rewatch(port supervisor.Agents, agent, op string, written time.Time) bool {
 	r, ok := port.(rewatcher)
 	return ok && r.Rewatch(agent, op, written)
-}
-
-// noSessionPort is the Agents of an agent with no session port: nothing is delivered through it, and the supervisor's other paths reach it.
-type noSessionPort struct{}
-
-var errNoSessionPort = errors.New("no session port")
-
-func (noSessionPort) Structured(string) bool { return false }
-func (noSessionPort) Live(string) bool       { return false }
-func (noSessionPort) Send(agent, _, _ string, _ delivery.Delivery) (delivery.Receipt, error) {
-	return delivery.Receipt{}, fmt.Errorf("%s: %w", agent, errNoSessionPort)
-}
-func (noSessionPort) Withdraw(agent, _ string) (delivery.Receipt, bool, error) {
-	return delivery.Receipt{}, false, fmt.Errorf("%s: %w", agent, errNoSessionPort)
-}
-func (noSessionPort) Promote(agent, _ string) (delivery.Receipt, error) {
-	return delivery.Receipt{}, fmt.Errorf("%s: %w", agent, errNoSessionPort)
 }
 
 // peerFrom is who the message op to a session is from: whoever wrote it (the agents named in the operation, "human" for the person), else

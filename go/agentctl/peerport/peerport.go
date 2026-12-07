@@ -26,8 +26,6 @@ type Deliverer interface {
 
 // Port delivers to terminal agents.
 type Port struct {
-	// Peer says whether agent is delivered to through its inbox.
-	Peer func(agent string) bool
 	// Find is the agent's live session record.
 	Find   func(agent string) (peerinbox.Session, error)
 	Sender Deliverer
@@ -59,8 +57,8 @@ type line struct {
 	running bool
 }
 
-// Structured says whether agent is delivered to by the send path: here, whether it uses its inbox.
-func (p *Port) Structured(agent string) bool { return p.Peer != nil && p.Peer(agent) }
+// Structured says whether agent is delivered to by the send path: every agent of this port is, through its inbox.
+func (p *Port) Structured(string) bool { return true }
 
 // Live says whether the agent's session has an inbox that can be written to.
 func (p *Port) Live(agent string) bool {

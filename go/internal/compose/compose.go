@@ -40,8 +40,6 @@ type Config struct {
 	CLI string
 	// Env are NAME=value pairs set on every claude the daemon runs.
 	Env []string
-	// Peer says whether a terminal agent's messages go through its session's peer inbox; nil reads the agent row's peer_inbox (PeerFromRows).
-	Peer func(agent string) bool
 	// Term is the terminal host agents run in; nil is the one config.yaml names (tmux by default). Tests give a fake one.
 	Term *term.Term
 	// Nodes is the runners linked to this master; nil runs every agent here.
@@ -76,7 +74,6 @@ type Parts struct {
 	prompts   atomic.Pointer[prompts.Env]   // the daemon's prompt code, which a Chat agent's asks are raised through
 
 	Locks *lifecycle.AgentLocks
-	Peer  func(agent string) bool
 	// LC is the lifecycle, once Lifecycle has built it.
 	LC *Lifecycle
 
@@ -132,11 +129,7 @@ type Telling interface {
 
 // New builds the parts. The daemon fills in what only it knows when it starts (the database and the telling).
 func New(cfg Config) *Parts {
-	peer := cfg.Peer
-	if peer == nil {
-		peer = PeerFromRows(cfg.Home)
-	}
-	p := &Parts{Locks: &lifecycle.AgentLocks{}, Peer: peer, log: cfg.Log, home: cfg.Home, notified: cfg.NotifiedNeedsYou, turns: cfg.Turns,
+	p := &Parts{Locks: &lifecycle.AgentLocks{}, log: cfg.Log, home: cfg.Home, notified: cfg.NotifiedNeedsYou, turns: cfg.Turns,
 		awake: &keepawake.Holder{Log: func(s string) { cfg.Log("%s", s) }}, acts: tick.NewActs()}
 	if cfg.DB != nil {
 		p.Bind(cfg.DB, nil)

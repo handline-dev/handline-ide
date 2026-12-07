@@ -31,8 +31,6 @@ type Place struct {
 
 // DeliverEnv is what the daemon knows that delivering needs; the CLI turns it into its way of getting a message in.
 type DeliverEnv struct {
-	// Peer says whether agent is delivered to through its session's inbox.
-	Peer func(agent string) bool
 	// Where is the agent's session place, ErrNoSession when it has none.
 	Where func(agent string) (Place, error)
 	// From names who wrote the message op to agent; "" is the daemon.

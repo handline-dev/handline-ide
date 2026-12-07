@@ -76,7 +76,7 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 	keptRules := &team.KeptBlocks{Q: q}
 	var founderTyped func(agent string) bool // the founder's words typed at the agents the peer inbox reaches
 	if cfg.FounderTyped {
-		founderTyped = p.Peer
+		founderTyped = func(string) bool { return true }
 	}
 	if lc.Env != nil {
 		lc.Env.FounderTyped = founderTyped
