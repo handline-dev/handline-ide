@@ -132,10 +132,11 @@ const RULE_ORDER: Record<WorkspaceRule['key'], number> = {
   mode_max: 2,
   tools_deny: 3,
   review_required: 4,
-  land_by: 5,
-  land_check: 6,
-  office_arrange: 7,
-  office_hang: 8,
+  summary_required: 5,
+  land_by: 6,
+  land_check: 7,
+  office_arrange: 8,
+  office_hang: 9,
 };
 /** Every kept rule's key, in the order the rules column lists them. */
 export const RULE_KEYS = (Object.keys(RULE_ORDER) as WorkspaceRule['key'][]).sort((a, b) => RULE_ORDER[a] - RULE_ORDER[b]);

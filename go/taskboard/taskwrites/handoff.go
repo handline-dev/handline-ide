@@ -107,6 +107,10 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if err != nil {
 			return nil, err
 		}
+		sum, err := summaryOf(p)
+		if err != nil {
+			return nil, err
+		}
 		me := c.Caller.Actor()
 		said := strings.TrimSpace(textsafe.Text(note))
 		toFounder := actor.IsPerson(to) && me != actor.OwnerKey // an agent's handoff to the founder is the founder's turn, hung on the note as a comment
@@ -153,13 +157,19 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, refusal(fmt.Sprintf("T%d goes to the founder before %s, so say in note what you did; they read it as its result",
 					tid, addr.Ref(landBy)))
 			}
+			if why, err := summaryRefusal(tx, tid, me, to, landBy, sum); err != nil || why != "" {
+				if err == nil {
+					err = refusal(why)
+				}
+				return nil, err
+			}
 			maySkip := false
 			var more []db.KV // what the Ready keeps of the change and, for a screen finish, of its record
 			if landBy != "" {
 				if model, err = team.NewRosterOn(tx, home).Model(me); err != nil {
 					return nil, err
 				}
-				more = changeFields(screen.change.ID, screen.change.Tip)
+				more = append(changeFields(screen.change.ID, screen.change.Tip), sum.fields()...)
 				if d := landNote(screen, tid, said); d != "" {
 					more = append(more, db.KV{K: "delivery", V: d})
 				}
@@ -295,6 +305,9 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		}
 		if comment != 0 {
 			told := said
+			if landBy != "" {
+				told = sum.leads(said)
+			}
 			if lines := store.FileLines(files); lines != "" {
 				told += "\n" + lines
 			}

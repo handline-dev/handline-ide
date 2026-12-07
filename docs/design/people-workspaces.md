@@ -82,6 +82,7 @@ every key through them. Routes and tab ids use keys, so open tabs survive a rena
 | `tools_deny` | tools its agents may not use, added to the global list (at next session start) |
 | `mode_max` | strongest mode an agent may be given: `plan` < `default` < `acceptEdits` < `auto` (at next session start) |
 | `review_required` | a done with commits needs a turn answered by an agent that did not work the task |
+| `summary_required` | an agent's finish handed to the land_by agent that comes before the founder needs `--summary`, `--before` and `--now`, what changes for the founder |
 | `land_by` | the one agent that may push to a repo's default branch |
 | `land_check` | a command that must pass before such a push |
 

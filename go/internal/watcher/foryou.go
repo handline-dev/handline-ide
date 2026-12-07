@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -124,7 +125,7 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	for _, k := range opened {
 		it := now[k]
 		count++
-		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.said(person, it["title"].(string)), Agent: person,
+		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.told(person, it, it["title"].(string)), Agent: person,
 			Data: w.opened(person, it, count)}); err != nil {
 			return err
 		}
@@ -137,7 +138,7 @@ func (w *ForYou) scan(person string, emit Emit) error {
 	}
 	sort.Strings(reasked)
 	for _, k := range reasked {
-		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.said(person, asked[k]), Agent: person,
+		if _, err := emit(stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.told(person, now[k], asked[k]), Agent: person,
 			Data: w.opened(person, now[k], count)}); err != nil {
 			return err
 		}
@@ -148,6 +149,19 @@ func (w *ForYou) scan(person string, emit Emit) error {
 		}
 	}
 	return nil
+}
+
+// told is what a note of item it says to person: a task Ready for the founder leads with what changes for them, when its finish said;
+// else text.
+func (w *ForYou) told(person string, it map[string]any, text string) string {
+	if it["kind"] == "task" {
+		if tid, err := strconv.ParseInt(fmt.Sprint(it["id"]), 10, 64); err == nil {
+			if r, err := db.TaskReview(w.Reads.DB, tid); err == nil && r != nil && r.Ready && r.Summary != "" {
+				return w.said(person, r.Summary)
+			}
+		}
+	}
+	return w.said(person, text)
 }
 
 // said is text as person reads it: each <@key> written out as @ and the name they use. A push note has no directory to look it up in.

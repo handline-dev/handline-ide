@@ -221,6 +221,15 @@ export type TaskDetail = Task & {
       request?: string;
       /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
       fresh_eyes?: string;
+      /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before and now) on the newest Ready; absent when that Ready had none. */
+      summary?: {
+        /** What changes for the founder, in a line, in their language. */
+        line: string;
+        /** How it was, in a line. */
+        before: string;
+        /** How it is now, in a line. */
+        now: string;
+      };
     } | null;
   } & TaskLook)[];
   /** What happened on the task as one list, oldest first: its comments, its handoffs (a handoff's note is its entry, not a second one), the requests linked to it, the edits of its brief, its marks done, each time it was sent back and the commands its agents asked the founder to run while doing it. Overlaps `events`, `comments`, `handoffs` and `deliveries`, which stay. A person's view, here and in `comments`, leaves out the talk between an agent and its own temps: a temp's comments, an agent's comment that names only its temps, and the handoffs, turns and requests between them. A comment put before a person stays, whoever wrote it: a Ready's (`review.comment`) and one a turn to a person carries. */
@@ -346,6 +355,15 @@ export type TaskDetail = Task & {
     request?: string;
     /** The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none. */
     fresh_eyes?: string;
+    /** What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before and now) on the newest Ready; absent when that Ready had none. */
+    summary?: {
+      /** What changes for the founder, in a line, in their language. */
+      line: string;
+      /** How it was, in a line. */
+      before: string;
+      /** How it is now, in a line. */
+      now: string;
+    };
   } | null;
 };
 
@@ -906,6 +924,12 @@ export interface TasksMethods {
   tests?: "pass" | "fail";
   /** A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words. */
   fresh_eyes?: string;
+  /** A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before and now, all three or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on. */
+  summary?: string;
+  /** With summary: how it was, one line. */
+  before?: string;
+  /** With summary: how it is now, one line. */
+  now?: string;
   request_id: RequestId;
 }; result: Accepted };
   "task.turn.pop": { params: {

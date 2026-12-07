@@ -672,7 +672,11 @@ func planLines(t obj) []string {
 			line = strings.TrimPrefix(fmt.Sprintf("%s; sent back %d×", line, n), "; ")
 		}
 		if line != "" {
-			out = append(out, "", line)
+			out = append(out, "")
+			if s, ok := r["summary"].(obj); ok {
+				out = append(out, str(s, "line"), "  Before: "+str(s, "before"), "  Now: "+str(s, "now"))
+			}
+			out = append(out, line)
 		}
 	}
 	return out

@@ -24,6 +24,7 @@ type screenEnv struct {
 	home, repo     string
 	worker, lander string
 	as             func(agent, method, params string) map[string]any
+	tell           *fakeTeller
 }
 
 func newScreenEnv(t *testing.T) *screenEnv {
@@ -50,7 +51,8 @@ func newScreenEnv(t *testing.T) *screenEnv {
 	if err := os.WriteFile(filepath.Join(dir, "eyes.md"), []byte("A first-time user finds the badge at once."), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	e.as = writesAs(t, d, home, &fakeTeller{db: d})
+	e.tell = &fakeTeller{db: d}
+	e.as = writesAs(t, d, home, e.tell)
 	return e
 }
 

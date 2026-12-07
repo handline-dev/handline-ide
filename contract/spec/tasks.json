@@ -933,6 +933,29 @@
                 "fresh_eyes": {
                  "type": "string",
                  "description": "The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none."
+                },
+                "summary": {
+                 "type": "object",
+                 "properties": {
+                  "line": {
+                   "type": "string",
+                   "description": "What changes for the founder, in a line, in their language."
+                  },
+                  "before": {
+                   "type": "string",
+                   "description": "How it was, in a line."
+                  },
+                  "now": {
+                   "type": "string",
+                   "description": "How it is now, in a line."
+                  }
+                 },
+                 "required": [
+                  "line",
+                  "before",
+                  "now"
+                 ],
+                 "description": "What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before and now) on the newest Ready; absent when that Ready had none."
                 }
                },
                "required": [
@@ -1418,6 +1441,29 @@
            "fresh_eyes": {
             "type": "string",
             "description": "The fresh-eyes answer, verbatim, the newest Ready of a screen change came with; absent when none."
+           },
+           "summary": {
+            "type": "object",
+            "properties": {
+             "line": {
+              "type": "string",
+              "description": "What changes for the founder, in a line, in their language."
+             },
+             "before": {
+              "type": "string",
+              "description": "How it was, in a line."
+             },
+             "now": {
+              "type": "string",
+              "description": "How it is now, in a line."
+             }
+            },
+            "required": [
+             "line",
+             "before",
+             "now"
+            ],
+            "description": "What changes for the founder, as the agent's finish to the land_by agent told it (task.handoff summary, before and now) on the newest Ready; absent when that Ready had none."
            }
           },
           "required": [
@@ -3933,6 +3979,30 @@
      "schema": {
       "type": "string",
       "description": "A screen change finished to its land_by agent: the fresh-eyes answer, verbatim, on the before and after pictures given in files. With them it is the fresh-eyes record a fix to a screen (settings screen_fix_lines) goes on with, by an automatic approval; the daemon reads the change from the branch itself and adds the founder's request words."
+     }
+    },
+    {
+     "name": "summary",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "A finish handed to the land_by agent: what changes for the founder, one line in their language, which their Ready leads with. Given with before and now, all three or none; refused on any other handoff and with a line break. Required where the workspace's rule summary_required is on."
+     }
+    },
+    {
+     "name": "before",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "With summary: how it was, one line."
+     }
+    },
+    {
+     "name": "now",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "With summary: how it is now, one line."
      }
     },
     {

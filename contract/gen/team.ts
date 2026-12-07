@@ -172,8 +172,8 @@ export type Workspace = {
 /** A kept rule in force for a workspace (docs/design/people-workspaces.md "Workspace rules"): its value, and whether the workspace or the machine default sets it. */
 export type WorkspaceRule = {
   /** The rule's key. */
-  key: "accounts" | "agent_cap" | "tools_deny" | "mode_max" | "review_required" | "land_by" | "land_check" | "office_arrange" | "office_hang";
-  /** accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; land_by: an agent's key (workspace.rule.set takes its name too, and refuses one no agent has); land_check: a shell command; office_arrange: who may arrange the office besides the founder, lead or team (empty: only the founder); office_hang: true or false, whether the team may hang things in it. 0, an empty list or name and false are no rule. */
+  key: "accounts" | "agent_cap" | "tools_deny" | "mode_max" | "review_required" | "summary_required" | "land_by" | "land_check" | "office_arrange" | "office_hang";
+  /** accounts and tools_deny: a list of names; agent_cap: a whole number; mode_max: plan, default, acceptEdits or auto; review_required: true or false; summary_required: true or false, whether a finish handed to land_by must say what changes for the founder (task.handoff summary, before and now); land_by: an agent's key (workspace.rule.set takes its name too, and refuses one no agent has); land_check: a shell command; office_arrange: who may arrange the office besides the founder, lead or team (empty: only the founder); office_hang: true or false, whether the team may hang things in it. 0, an empty list or name and false are no rule. */
   value: unknown;
   /** Whether the value is a rule, not 0, empty or false. */
   on: boolean;
@@ -283,7 +283,7 @@ export interface TeamMethods {
   /** The workspace's key (w3) or its name, as workspaces.list gives them; absent for the machine default. An unknown one is not_found, what workspace. */
   workspace?: string;
   /** The rule's key. */
-  key: "accounts" | "agent_cap" | "tools_deny" | "mode_max" | "review_required" | "land_by" | "land_check" | "office_arrange" | "office_hang";
+  key: "accounts" | "agent_cap" | "tools_deny" | "mode_max" | "review_required" | "summary_required" | "land_by" | "land_check" | "office_arrange" | "office_hang";
   /** The value as WorkspaceRule.value says, or null to clear it, so the level below holds. */
   value: unknown;
   request_id: RequestId;

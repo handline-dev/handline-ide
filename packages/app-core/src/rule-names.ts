@@ -10,5 +10,6 @@ export const RULE_NAMES: Record<string, string> = {
   office_arrange: 'Who else arranges the office',
   office_hang: 'Team hangs things in the office',
   review_required: 'Review required',
+  summary_required: 'Summary required',
   tools_deny: 'Tools denied',
 };

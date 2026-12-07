@@ -46,7 +46,16 @@ type Review struct {
 	Request, FreshEyes string
 	// Delivery is what the land_by agent is told of the change the newest Ready was made for, after its result.
 	Delivery string
+	// Summary, Before and Now are what changes for the founder as the newest Ready's finish told it, "" when it told none.
+	Summary, Before, Now string
 }
+
+// The Ready event's keys of what changes for the founder.
+const (
+	ReadySummary = "summary"
+	ReadyBefore  = "summary_before"
+	ReadyNow     = "summary_now"
+)
 
 // TaskReview is how the task stands with the founder, nil when it was never Ready.
 func TaskReview(q Q, tid int64) (*Review, error) {
@@ -58,7 +67,8 @@ func TaskReview(q Q, tid int64) (*Review, error) {
 	r := &Review{LandBy: payloadStr(last.payload, "land_by"), Comment: payloadNum(last.payload, "comment"), At: last.at, By: last.agent,
 		Content: payloadStr(last.payload, "content"), Tip: payloadStr(last.payload, "tip"),
 		Request: payloadStr(last.payload, "request"), FreshEyes: payloadStr(last.payload, "fresh_eyes"),
-		Delivery: payloadStr(last.payload, "delivery")}
+		Delivery: payloadStr(last.payload, "delivery"), Summary: payloadStr(last.payload, ReadySummary),
+		Before: payloadStr(last.payload, ReadyBefore), Now: payloadStr(last.payload, ReadyNow)}
 	verdicts, err := taskEvents(q, VerdictKind, tid)
 	if err != nil {
 		return nil, err

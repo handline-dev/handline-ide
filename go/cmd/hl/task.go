@@ -330,7 +330,7 @@ func taskBegin(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--checked", "--misses", "--tests", "--fresh-eyes"}, nil, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--checked", "--misses", "--tests", "--fresh-eyes", "--summary", "--before", "--now"}, nil, nil)
 	if !ok || len(p.pos) < 2 || len(p.pos) > 3 {
 		return 0, false
 	}
@@ -371,7 +371,7 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 	if attach := p.each["--attach"]; len(attach) > 0 {
 		params["files"] = absPaths(attach)
 	}
-	for _, k := range []string{"checked", "misses", "tests"} { // a story sub-task's own check, which may let it skip the founder
+	for _, k := range []string{"checked", "misses", "tests", "summary", "before", "now"} { // its own check, and what changes for the founder
 		if v, given := p.opt("--" + k); given {
 			params[k] = v
 		}

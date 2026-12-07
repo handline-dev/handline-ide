@@ -136,6 +136,11 @@ but for lines main added or removed that a conflict fix brought in or kept its o
 later change is judged as a fix over the change OK'd. A task with the founder's turn open is not handed to the land_by
 agent at all.
 
+A finish handed to the land_by agent that comes before the founder (a Ready) may say what changes for the founder, one line each in their language:
+`hl task handoff ... --summary "<what changes>" --before "<how it was>" --now "<how it is now>"`. The Ready keeps it and
+leads with it where the daemon words the Ready for the founder. A workspace's kept rule `summary_required` (Summary needed)
+refuses such a finish without it; it is off unless set.
+
 ## Shared settings
 
 Whatever you put in `shared/.claude/` (`settings.json`, `CLAUDE.md`, `skills`, `agents`,

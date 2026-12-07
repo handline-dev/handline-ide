@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/stream"
 	"github.com/handline/handline/go/internal/reads"
+	"github.com/handline/handline/go/kit/storetest"
 )
 
 // Each kind of item is told as it joins the count and as it leaves it, with the count after it; an item deferred leaves, and comes back.
@@ -138,6 +140,51 @@ func TestForYouTellsARewrittenQuestionAgainOnlyWhenItChanges(t *testing.T) {
 	}
 	if got := scan(); len(got) != 0 {
 		t.Fatalf("unchanged told %q", got)
+	}
+}
+
+// A task Ready for the founder is told by the line its finish said changes for them, when it said one; a newer finish's line opens it again.
+func TestForYouTellsAReadyTaskByItsSummaryLine(t *testing.T) {
+	home := t.TempDir()
+	d, err := storetest.OpenAt(t, filepath.Join(home, "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	l := &stream.Log{DB: d}
+	w := &ForYou{Reads: &reads.Env{DB: d, Home: home}}
+	told := 0
+	scan := func() (out []string) {
+		t.Helper()
+		if err := w.Scan(d, l.Append); err != nil {
+			t.Fatal(err)
+		}
+		got, err := l.Since(0, []string{"for_you"}, "", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range got[told:] {
+			out = append(out, *e.Title)
+		}
+		told = len(got)
+		return out
+	}
+	ready := func(comment int, line string) {
+		exec(t, d, "INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(?, 1, 'w', ?, 1)", comment, fmt.Sprint("built it ", comment))
+		exec(t, d, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'w', 'task_ready', json_object('task_id', 1, 'land_by', 'l', 'comment', ?, `+
+			`'summary', ?, 'summary_before', 'a', 'summary_now', 'b'))`, comment, line)
+	}
+	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'part', 'w', 'boss', 1, 'boss')")
+	scan()
+	ready(5, "Cards say what changed")
+	exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since, comment) VALUES(1, 1, 'p1', '', 'w', 1, 5)")
+	if got := scan(); fmt.Sprint(got) != "[Cards say what changed]" {
+		t.Fatalf("Ready: %q", got)
+	}
+	ready(6, "Cards lead with a line")
+	exec(t, d, "UPDATE task_turns SET comment = 6 WHERE task_id = 1")
+	if got := scan(); fmt.Sprint(got) != "[Cards lead with a line]" {
+		t.Fatalf("a newer Ready: %q", got)
 	}
 }
 

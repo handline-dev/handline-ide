@@ -193,6 +193,7 @@ var Defs = []Def{
 	// Review
 	widens(cfg(settings.ReviewFlowKey, "Founder reviews finished work", "Review", only, Bool, false), Off),
 	widens(rule(team.RuleReviewRequired, "Review needed", "Review", Bool), Off),
+	widens(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool), Off),
 	num(team.ScreenFixLinesKey, "Lines a screen fix may change", "Review", both, 0, int64(team.ScreenFixLines)),
 	rule(team.RuleLandBy, "Land by", "Review", Text),
 	widens(rule(team.RuleLandCheck, "Land check", "Review", Text), Any),

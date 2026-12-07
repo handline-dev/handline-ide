@@ -18,5 +18,8 @@ func (e *Env) reviewOf(tid int64) (any, error) {
 	if r.FreshEyes != "" {
 		out["fresh_eyes"] = r.FreshEyes
 	}
+	if r.Summary != "" {
+		out["summary"] = map[string]any{"line": r.Summary, "before": r.Before, "now": r.Now}
+	}
 	return out, nil
 }
