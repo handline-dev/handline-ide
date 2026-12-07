@@ -82,9 +82,9 @@ func TestTheMastersBuildIsOfferedOnAutoOrUpdate(t *testing.T) {
 	}
 }
 
-// A Mac app with a newer version ready is told to install it on Auto when it is the owner's, else once its Update was asked; Update
-// is not refused for a machine on the master's build whose app has one ready, and the ask ends once none is ready.
-func TestTheAppsReadyVersionIsInstalledOnAutoOrUpdate(t *testing.T) {
+// A lent Mac's app is told the master's release, never its own channel's newest, and follows when the master moves: at once once its
+// Update was asked, on Auto when it is the owner's, else only told; the ask ends once it runs it. Each answer says the master's newer.
+func TestALentMacsAppInstallsTheMastersReleaseAndFollowsIt(t *testing.T) {
 	r := registry(t)
 	now := time.Now()
 	r.SetClock(func() time.Time { return now })
@@ -94,38 +94,151 @@ func TestTheAppsReadyVersionIsInstalledOnAutoOrUpdate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r.Build = buildOf(t)
+	r.Version, r.Build = "0.1.16+1a2b3c4", buildOf(t)
+	newer := "0.1.20"
+	r.AppNewer = func() string { return newer }
 	auto := true
 	r.BuildAuto = func() bool { return auto }
-	beat := runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.1.16", Ready: "0.1.17"}}
+	appUpdate := func(b runner.Beat) *runner.AppUpdate {
+		u, _ := r.appUpdate("n1", b)
+		return u
+	}
+	beat := runner.Beat{Version: r.Version, Platform: runner.Platform(), App: &runner.App{Version: "0.1.15", Ready: "0.1.18", Channel: "canary"}}
 	r.beats["n1"] = heard{at: now, beat: beat}
-	if u := r.appUpdate("n1", beat); u != nil {
+	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Newer: "0.1.20"}) {
 		t.Fatalf("another person's Mac, not asked: %+v", u)
 	}
-	if err := r.AskUpdate("n1"); err != nil {
-		t.Fatalf("Update with an app version ready, on the master's build: %v", err)
+	if got := r.UpdateTo(beat); got != "0.1.16" {
+		t.Fatalf("its Update installs %q, not the master's release", got)
 	}
-	if u := r.appUpdate("n1", beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.17"}) {
+	if err := r.AskUpdate("n1"); err != nil {
+		t.Fatalf("Update of an app behind the master, on the master's build: %v", err)
+	}
+	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: "now", Newer: "0.1.20"}) {
 		t.Fatalf("asked: %+v", u)
+	}
+	if u := appUpdate(beat); u == nil || u.Install != "now" {
+		t.Fatalf("an ask is kept until the app runs the release: %+v", u)
+	}
+	if _, handed := r.appUpdate("n1", runner.Beat{}); handed || r.appAsks["n1"] != "" {
+		t.Fatal("an ask outlived a beat with no app")
+	}
+	if err := r.AskUpdate("n1"); err != nil {
+		t.Fatal(err)
 	}
 	if r.updates["n1"] {
 		t.Fatal("the master's build was asked for a machine that runs it")
 	}
-	installed := runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.1.17"}}
-	if u := r.appUpdate("n1", installed); u != nil || r.appAsks["n1"] != "" {
+	installed := runner.Beat{Version: r.Version, Platform: runner.Platform(), App: &runner.App{Version: "0.1.16", Channel: "canary"}}
+	newer = ""
+	if u := appUpdate(installed); u == nil || *u != (runner.AppUpdate{Version: "0.1.16"}) || r.appAsks["n1"] != "" {
 		t.Fatalf("installed: %+v, asked %q", u, r.appAsks["n1"])
 	}
 	r.DB.Exec("UPDATE nodes SET person = 1 WHERE id = 'n1'")
-	if u := r.appUpdate("n1", beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.17", Auto: true}) {
+	if u := appUpdate(beat); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: "idle"}) {
 		t.Fatalf("the owner's Mac on Auto: %+v", u)
 	}
+	r.Version = "0.1.17+5d6e7f8" // the master moved: its Mac follows
+	if u := appUpdate(installed); u == nil || *u != (runner.AppUpdate{Version: "0.1.17", Install: "idle"}) {
+		t.Fatalf("after the master moved: %+v", u)
+	}
 	auto = false
-	if u := r.appUpdate("n1", beat); u != nil {
+	if u := appUpdate(installed); u == nil || u.Install != "" {
 		t.Fatalf("Manual: %+v", u)
 	}
-	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.1.17"}}}
+	if u := appUpdate(runner.Beat{App: &runner.App{Version: "0.1.15"}}); u != nil {
+		t.Fatalf("an app that reads no updates: %+v", u)
+	}
+	r.Version = "v1"
+	if u := appUpdate(beat); u != nil {
+		t.Fatalf("a master that runs no release: %+v", u)
+	}
+	r.beats["n1"] = heard{at: now, beat: runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.1.17", Channel: "canary"}}}
 	if err := r.AskUpdate("n1"); err == nil || !strings.Contains(err.Error(), "runs the master's build already") {
 		t.Fatalf("nothing to update: %v", err)
+	}
+}
+
+// An app ahead of the master is never taken back; a cluster update on the master's release has a lent Mac take the master's build and
+// release at once, Manual or another person's, and each answer names it; one on a release the master does not run yet only names it.
+func TestALentMacNeverGoesBackAndTakesAClusterUpdateAtOnce(t *testing.T) {
+	r := registry(t)
+	now := time.Now()
+	r.SetClock(func() time.Time { return now })
+	for _, q := range []string{"INSERT OR IGNORE INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+		"UPDATE nodes SET person = 2 WHERE id = 'n1'"} {
+		if _, err := r.DB.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Version, r.Build = "0.1.16+1a2b3c4", buildOf(t)
+	r.BuildAuto = func() bool { return false }
+	updating := ""
+	r.Updating = func() string { return updating }
+	ahead := runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.18", Channel: "stable"}}
+	r.beats["n1"] = heard{at: now, beat: ahead}
+	if u, _ := r.appUpdate("n1", ahead); u == nil || u.Install != "" || r.UpdateTo(ahead) != r.Version {
+		t.Fatalf("an app ahead of the master: %+v, its Update %q", u, r.UpdateTo(ahead))
+	}
+	if err := r.AskUpdate("n1"); err != nil || r.appAsks["n1"] != "" {
+		t.Fatalf("an Update of an app ahead asks only the build: %v, app %q", err, r.appAsks["n1"])
+	}
+	delete(r.updates, "n1")
+	behind := runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.15", Channel: "stable"}}
+	updating = "0.1.18" // the master has yet to get there
+	if u, _ := r.appUpdate("n1", behind); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Updating: "0.1.18"}) {
+		t.Fatalf("before the master runs it: %+v", u)
+	}
+	if o := r.offer("n1", behind); o != nil {
+		t.Fatalf("the master's old build offered during its own update: %+v", o)
+	}
+	updating = "0.1.16"
+	if u, _ := r.appUpdate("n1", behind); u == nil || *u != (runner.AppUpdate{Version: "0.1.16", Install: "now", Updating: "0.1.16"}) {
+		t.Fatalf("once the master runs it: %+v", u)
+	}
+	if o := r.offer("n1", behind); o == nil {
+		t.Fatal("the master's build not offered at once in its cluster update")
+	}
+	if u, _ := r.appUpdate("n1", ahead); u == nil || u.Install != "" {
+		t.Fatalf("an app ahead in a cluster update on the master's release: %+v", u)
+	}
+	r.beats["n2"] = heard{at: now.Add(-OfflineAfter - time.Second), beat: behind}
+	if got := r.AppVersions(); len(got) != 1 || got[0] != "0.1.18" {
+		t.Fatalf("the online apps' versions: %v", got)
+	}
+}
+
+// An Update that asks only the app is handed over by the heartbeat answer that tells it to install now, or by one that shows it on the
+// master's release already; an answer that only tells the app the master's release hands nothing over.
+func TestAnAppOnlyUpdateIsHandedOverByInstallNowOrByTheAppOnTheRelease(t *testing.T) {
+	r := registry(t)
+	r.Version = "0.2.0+1a2b3c4" // no Build: the runner can take only the app's update
+	link := &rpc.Conn{}
+	r.links["n1"] = link
+	behind := map[string]any{"version": "v0", "platform": runner.Platform(), "app": map[string]any{"version": "0.1.0", "channel": "stable"}}
+	r.Hear("n1", runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.0", Channel: "stable"}}, time.Now())
+	if reply, err := r.heartbeat(link, behind); err != nil || len(r.handed["n1"]) != 0 {
+		t.Fatalf("unasked: %v %v", reply, err)
+	}
+	for _, c := range []struct {
+		name string
+		beat map[string]any
+		want string
+	}{
+		{"told to install now", behind, "now"},
+		{"on the release already", map[string]any{"version": "v0", "platform": runner.Platform(), "app": map[string]any{"version": "0.2.0", "channel": "stable"}}, ""},
+	} {
+		r.Hear("n1", runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.0", Channel: "stable"}}, time.Now())
+		done := make(chan error, 1)
+		go func() { done <- r.UpdateNode("n1") }()
+		waitHanded(t, r, 1)
+		reply, err := r.heartbeat(link, c.beat)
+		if u, _ := reply.(map[string]any)["app_update"].(*runner.AppUpdate); err != nil || u == nil || u.Install != c.want {
+			t.Fatalf("%s: the answer %v %v", c.name, reply, err)
+		}
+		if err := <-done; err != nil {
+			t.Fatalf("%s: not handed over: %v", c.name, err)
+		}
 	}
 }
 
@@ -155,8 +268,8 @@ func TestAnUpdateAnswersOnceAHeartbeatHandsItOver(t *testing.T) {
 	}
 
 	r2 := registry(t)
-	r2.Build, r2.UpdateWait = buildOf(t), 20*time.Millisecond
-	r2.Hear("n1", runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1", Ready: "0.2"}}, time.Now())
+	r2.Version, r2.Build, r2.UpdateWait = "0.2.0+1a2b3c4", buildOf(t), 20*time.Millisecond
+	r2.Hear("n1", runner.Beat{Version: "v0", Platform: runner.Platform(), App: &runner.App{Version: "0.1.0", Channel: "stable"}}, time.Now())
 	if err := r2.UpdateNode("n1"); err == nil || !strings.Contains(err.Error(), "no heartbeat from it took the update") {
 		t.Fatalf("no heartbeat: %v", err)
 	}
@@ -177,24 +290,21 @@ func TestAnUpdateAnswersOnceAHeartbeatHandsItOver(t *testing.T) {
 	r2.mu.Lock()
 	kept := r2.appAsks["n1"]
 	r2.mu.Unlock()
-	if kept != "0.2" {
+	if kept != "0.2.0" {
 		t.Fatalf("the first Update's timeout dropped the ask the second waits on: %q", kept)
 	}
 	r2.handOver("n1")
 	if err := <-second; err != nil {
 		t.Fatalf("the second Update: %v", err)
 	}
-	if got := r2.UpdateTo(runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Ready: "0.2"}}); got != "0.2" {
-		t.Fatalf("another platform with an app version ready: %q", got)
+	if got := r2.UpdateTo(runner.Beat{Version: "v0", Platform: "plan9/mips", App: &runner.App{Version: "0.1.0", Ready: "0.3.0", Channel: "stable"}}); got != "0.2.0" {
+		t.Fatalf("another platform with its app behind: %q", got)
 	}
-	if got := r2.UpdateTo(runner.Beat{Version: "v0", Platform: runner.Platform()}); got != "v1" {
+	if got := r2.UpdateTo(runner.Beat{Version: "v0", Platform: runner.Platform()}); got != r2.Version {
 		t.Fatalf("the master's platform on another build: %q", got)
 	}
-	if got := r2.UpdateTo(runner.Beat{Version: "v1", Platform: runner.Platform(), App: &runner.App{Version: "0.3", Ready: "0.4"}}); got != "0.4" {
-		t.Fatalf("the master's build with its app's update ready: %q", got)
-	}
-	if got := r2.UpdateTo(runner.Beat{Version: "v1", Platform: runner.Platform()}); got != "" {
-		t.Fatalf("the master's build, nothing ready: %q", got)
+	if got := r2.UpdateTo(runner.Beat{Version: r2.Version, Platform: runner.Platform(), App: &runner.App{Version: "0.2.0", Ready: "0.4.0", Channel: "stable"}}); got != "" {
+		t.Fatalf("the master's build and release, its own channel newer: %q", got)
 	}
 }
 

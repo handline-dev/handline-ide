@@ -10,8 +10,9 @@ import { leftovers, rmBundle, STAGING, swapBundle } from '#src/swap.ts';
 import { isMisplaced, moveToApplications, takeUpdateAfterMove } from '#src/app-place.ts';
 import type { UpdateFlow } from '#src/update-flow.ts';
 import { quitQuietly } from '#src/ask.ts';
-import { findRelease, isChannel, ymlFile, type UpdateChannel } from '#src/update-channel.ts';
+import { findRelease, findVersion, isChannel, ymlFile, type UpdateChannel } from '#src/update-channel.ts';
 import type { ChannelPick } from '#src/channel-pick.ts';
+import type { Follow } from '#src/pkg-follow.ts';
 
 /** The update channel this build was made for; null for a build that reads no updates. */
 export const builtChannel = (): UpdateChannel | null => packagedRelease(app.getAppPath())?.channel ?? null;
@@ -80,17 +81,44 @@ function ports(o: { idle: () => Promise<boolean> }): PkgPorts {
 }
 
 /** Looks for a newer build once a minute after launch, then every half hour and at each pick of a channel, until quit, on the
- * release of the channel picked, else the build's own. `channel` is the one in use and `source` the release last read, null for a build with no update address (a checkout); `look` checks at once. */
-export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolean>; channel: ChannelPick; ahead: () => boolean }): {
+ * release of the channel picked, else the build's own; none while this Mac follows a master. `known` is the newer version the last
+ * check found, offered or not; `install` installs one release by its version. */
+export function startPkgUpdate(o: {
+  flow: UpdateFlow;
+  idle: () => Promise<boolean>;
+  channel: ChannelPick;
+  ahead: () => boolean;
+  /** While this Mac follows a master, a person's look asks the master to update first. */
+  follow: Pick<Follow, 'following' | 'press'>;
+  /** A person's Update on the master's own Mac, as a cluster update of its daemon (devices.update_all): true when it took it. */
+  press: () => Promise<boolean>;
+}): {
   look: () => void;
   /** A person's look: what it found, null for a build with no release to read. */
   check: () => Promise<UpdateLooked | null>;
   aheadOff: () => void;
   channel: () => UpdateChannel | null;
   source: () => string | null;
+  known: () => string;
+  onKnown: (f: () => void) => void;
+  install: (version: string) => Promise<UpdateLooked>;
+  installOffered: (version: string) => boolean;
+  following: () => boolean;
 } {
   const pkg = packagedRelease(app.getAppPath());
-  if (!pkg) return { look: () => undefined, check: async () => null, aheadOff: () => undefined, channel: () => null, source: () => null };
+  if (!pkg)
+    return {
+      look: () => undefined,
+      check: async () => null,
+      aheadOff: () => undefined,
+      channel: () => null,
+      source: () => null,
+      known: () => '',
+      onKnown: () => undefined,
+      install: async () => 'failed',
+      installOffered: () => false,
+      following: () => false,
+    };
   sweepSwap();
   const built = pkg.channel;
   const channel = () => o.channel.picked() ?? built;
@@ -105,6 +133,9 @@ export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolea
       const base = await findRelease({ repo: pkg.repo, channel: c, arch, json: apiJson });
       return base ? { base, file: ymlFile(c, arch) } : null;
     },
+    findVersion: (version) => findVersion({ repo: pkg.repo, version, arch, json: apiJson }),
+    following: () => o.follow.following(),
+    press: o.press,
     auto: moved,
     aheadOn: o.ahead,
   });
@@ -118,10 +149,15 @@ export function startPkgUpdate(o: { flow: UpdateFlow; idle: () => Promise<boolea
   });
   return {
     look,
-    check: () => updater.lookNow(),
+    check: () => (o.follow.following() ? o.follow.press() : updater.lookNow()),
     aheadOff: () => updater.aheadOff(),
     channel,
     source: () => updater.source() || `https://github.com/${pkg.repo}/releases`,
+    known: () => updater.known,
+    onKnown: (f) => updater.onKnown(f),
+    install: (version) => updater.installVersion(version),
+    installOffered: (version) => updater.installOffered(version),
+    following: () => o.follow.following(),
   };
 }
 
@@ -133,7 +169,13 @@ export function handleUpdateChannel({
   ahead,
 }: {
   origin: string;
-  pkg: { channel: () => UpdateChannel | null; source: () => string | null; look: () => void; aheadOff: () => void };
+  pkg: {
+    channel: () => UpdateChannel | null;
+    source: () => string | null;
+    look: () => void;
+    aheadOff: () => void;
+    following: () => boolean;
+  };
   channel: ChannelPick;
   ahead: { get: () => boolean; set: (on: boolean) => void };
 }): void {
@@ -141,6 +183,7 @@ export function handleUpdateChannel({
   const u = new UpdateChannelCalls(origin, {
     get: pkg.channel,
     version: () => (app.isPackaged ? app.getVersion() : null),
+    following: pkg.following,
     source: pkg.source,
     set: (c) => channel.set(c), // the pick's change looks again
     ahead: ahead.get,
@@ -153,4 +196,25 @@ export function handleUpdateChannel({
   ipcMain.handle(CHANNELS.updateChannel, (e) => u.get(e));
   ipcMain.handle(CHANNELS.setUpdateChannel, (e, arg) => u.set(e, arg));
   ipcMain.handle(CHANNELS.setDownloadAhead, (e, arg) => u.setAhead(e, arg));
+}
+
+type ReleaseCalls = Pick<ReturnType<typeof startPkgUpdate>, 'known' | 'onKnown' | 'install' | 'installOffered'>;
+
+/** The release updater's calls before it starts, once the window is up: nothing known until then, and an install waits for it. */
+export function lateRelease(): ReleaseCalls & { start: (pkg: ReleaseCalls) => void } {
+  let pkg: ReleaseCalls | null = null;
+  let started: (p: ReleaseCalls) => void = () => undefined;
+  const ready = new Promise<ReleaseCalls>((resolve) => (started = resolve));
+  const subs: (() => void)[] = [];
+  return {
+    known: () => pkg?.known() ?? '',
+    onKnown: (f) => void subs.push(f),
+    install: async (v) => (await ready).install(v), // a master's ask taken before the start waits for it
+    installOffered: (v) => pkg?.installOffered(v) ?? false,
+    start: (p) => {
+      pkg = p;
+      p.onKnown(() => subs.forEach((f) => f()));
+      started(p);
+    },
+  };
 }

@@ -21,7 +21,15 @@ import { joinWithLink } from '#src/connection/join.tsx';
 import { useLitDevice } from '#src/settings/data/litDevice.ts';
 import { shell } from '#src/shell.ts';
 import { toast } from '#src/ui/toast.tsx';
-import { MASTER, markSetAsideSeen, updateSaid, useDevices, useSetAside, type DeviceRow } from '#src/settings/data/devices.ts';
+import {
+  MASTER,
+  markSetAsideSeen,
+  updateSaid,
+  useDevices,
+  useSetAside,
+  useUpdateFailures,
+  type DeviceRow,
+} from '#src/settings/data/devices.ts';
 import { Block, Setting } from '#src/settings/Meter.tsx';
 import { Expert } from '#src/ui/Expert.tsx';
 import { Button } from '#src/ui/Button.tsx';
@@ -117,6 +125,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
   const [showOld, setShowOld] = useState(false);
   const keep = useKeepPlace(showOld);
   const all = useWrite('devices.update_all');
+  useUpdateFailures(q.clusterUpdate);
   const page = open ? q.rows.find((r) => r.id === open || (open === MASTER && r.master)) : undefined;
   if (page) return <DevicePage row={page} q={q} back={() => setOpen(null)} />;
   const recent = q.rows.filter((r) => !r.stale);
@@ -127,6 +136,7 @@ export function DevicesTab({ open: start }: { open?: string }) {
       { onSuccess: (r) => updateSaid(r).forEach((s) => toast(s.text, { tone: s.tone })), onError: (e) => toastFailed('Update failed', e) },
     );
   const behind = q.rows.some((r) => r.load?.online && r.load.updateTo && r.load.updateTo !== r.load.version);
+  const moving = q.clusterUpdate && !q.clusterUpdate.ended ? q.clusterUpdate.to : ''; // loading until every machine gets there
   const list = (items: DeviceRow[]) => (
     <div className="flex flex-col">
       <ClusterHead />
@@ -150,9 +160,9 @@ export function DevicesTab({ open: start }: { open?: string }) {
         <Button icon={<Plus />} onClick={() => void openPairSheet()}>
           Connect a device
         </Button>
-        {q.newest || behind ? (
-          <Button variant="primary" icon={<Download />} busy={all.isPending} onClick={updateAll}>
-            {q.newest ? `Update to ${q.newest.split('+')[0]}` : 'Update all'}
+        {q.newest || behind || moving ? (
+          <Button variant="primary" icon={<Download />} busy={all.isPending || !!moving} onClick={updateAll}>
+            {moving || q.newest ? `Update to ${(moving || q.newest).split('+')[0]}` : 'Update all'}
           </Button>
         ) : (
           q.rows.length > 0 && (

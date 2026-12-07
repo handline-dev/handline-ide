@@ -32,14 +32,15 @@ import { serveClusters } from '#src/clusters-app.ts';
 import { serveAppState } from '#src/app-state.ts';
 import { ownDaemon, readFounderKey, type Own } from '#src/own.ts';
 import { quitQuietly } from '#src/ask.ts';
-import { askBeforeQuit, countWorking, loginLaunch, saveDownloadAhead, saveOpenAtLogin, trayFollow, trayUpdate } from '#src/app-life.ts';
+import { askBeforeQuit, countWorking, loginLaunch, saveOpenAtLogin, trayFollow, trayUpdate } from '#src/app-life.ts';
 import { addressesChosen, listenAddress, magicDnsName, onTailnet, TAILSCALE_CLIS, windowDaemon } from '#src/tailnet.ts';
 import { Cli, Connection, Page, Settings, Update, CHANNELS } from '#src/bridge.ts';
 import { OpenLinks } from '#src/open-link.ts';
 import { serveDir } from '#src/serve.ts';
 import { buildId, UNSENT_PROBE, Updater } from '#src/update.ts';
 import { UpdateFlow } from '#src/update-flow.ts';
-import { builtChannel, handleUpdateChannel, startPkgUpdate } from '#src/pkg-update-app.ts';
+import { builtChannel, lateRelease } from '#src/pkg-update-app.ts';
+import { startReleases } from '#src/release-start.ts';
 import { ChannelPick } from '#src/channel-pick.ts';
 import { bundleAt } from '#src/bundle.ts';
 import { readBuildSha } from '#src/build-id.ts';
@@ -354,7 +355,9 @@ if (!app.requestSingleInstanceLock({ background })) {
     const page = new Page(origin);
     // The clusters this Mac joined: an engine for each beside this Mac's daemon, and their masters the page may open.
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
-    const clusters = serveClusters({
+    const release = lateRelease();
+    const windowOpen = () => !!win && !win.isDestroyed() && win.isVisible();
+    const { clusters, follow } = serveClusters({
       origin,
       home,
       listenHost: listen ? listen.slice(0, listen.lastIndexOf(':')) : '127.0.0.1',
@@ -367,14 +370,12 @@ if (!app.requestSingleInstanceLock({ background })) {
         win?.webContents.send(CHANNELS.clusters, v);
         joinedChanged();
       },
-      app: { version: app.getVersion(), flow, channel, windowOpen: () => !!win && !win.isDestroyed() && win.isVisible() },
+      app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => win?.webContents);
     void clusters.start();
     // The shell's own calls (an agent's worktree, the badge).
-    // The release channel's updater starts later; a look before then finds nothing.
-    let lookRelease = async (): Promise<UpdateLooked | null> => null;
-    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, look: () => lookRelease() });
+    const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: () => win, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;
@@ -398,6 +399,8 @@ if (!app.requestSingleInstanceLock({ background })) {
       update: () => trayUpdate(flow),
       follow: f && (() => trayFollow(f)),
     });
+    // The release channel's updater starts later; a look before then finds nothing.
+    let lookRelease = async (): Promise<UpdateLooked | null> => null;
     handleConnection(origin, own, { f, release: () => lookRelease() });
     handleCli(origin, own);
     ipcMain.handle(CHANNELS.screen, (e, arg) => page.screen(e, arg));
@@ -452,10 +455,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       .then(() => following?.start());
     const checking = setInterval(() => void updater.check().catch(() => undefined), 30_000);
     app.on('quit', () => clearInterval(checking));
-    const ahead = { get: () => current.downloadAhead === true, set: saveDownloadAhead(settings, current) };
-    const pkg = startPkgUpdate({ flow, idle: idleOf(page, composer), channel, ahead: ahead.get });
-    lookRelease = pkg.check;
-    handleUpdateChannel({ origin, pkg, channel, ahead });
+    lookRelease = startReleases({ origin, flow, idle: idleOf(page, composer), channel, follow, release, client, settings, current });
 
     const desk = new Desk(client, deskPorts({ own, background, win: () => win, page, show }), () => clusters.masters());
     // The client reconnects once it has been up; a daemon that is down at launch is retried here.

@@ -49,6 +49,7 @@ export function ClusterRow({
     void (restart ? (shell()?.updateAct?.('restart') ?? Promise.resolve()) : update(l)).catch(refused).finally(() => setUpdating(false));
   };
   const behind = !!l?.updateTo && l.updateTo !== l.version;
+  const moving = r.node?.updating === true; // a cluster update waits for it: loading until it gets there
   // This Mac's app has its update downloaded: the row restarts into it, as the status bar does.
   const shellUpdate = useShellUpdate();
   const restart = r.here && updateReady(shellUpdate);
@@ -81,8 +82,8 @@ export function ClusterRow({
       <span className="w-20 shrink-0">{on && l?.cpu != null ? <Bar pct={l.cpu} label="CPU" /> : dash}</span>
       <span className="w-20 shrink-0">{on && l?.mem != null ? <Bar pct={l.mem} label="Memory" /> : dash}</span>
       <span className="flex w-28 shrink-0 items-center justify-end gap-2">
-        {behind || restart ? (
-          <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={updating} onClick={press}>
+        {behind || restart || moving ? (
+          <Button icon={restart ? <RefreshCw /> : <Download />} disabled={busy} busy={updating || moving} onClick={press}>
             {restart ? 'Restart' : 'Update'}
           </Button>
         ) : null}

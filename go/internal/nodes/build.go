@@ -77,7 +77,8 @@ func (b *Build) Close() {
 }
 
 // offer is the build a heartbeat's answer names to node, nil when it starts on none now: the master serves none, the runner is on the
-// master's build already or on another platform, or its Update was not asked and Auto is off or it is not the owner's.
+// master's build already or on another platform, or neither its Update nor a cluster update the master got through (which takes
+// every machine, another person's too) asked it and Auto is off or it is not the owner's.
 func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	if r.Build == nil || r.Version == "" || beat.Version == r.Version || beat.Platform != r.Build.Platform {
 		return nil
@@ -85,7 +86,7 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	r.mu.Lock()
 	asked := r.updates[node]
 	r.mu.Unlock()
-	if !asked { // Auto: only for the owner's machines; another person's takes it at its own person's Update
+	if !asked && !r.updatingOn(Release(r.Version)) { // Auto: only for the owner's machines; another person's takes it at its own person's Update
 		if owner, err := r.ownerNode(node); err != nil || !owner || r.BuildAuto == nil || !r.BuildAuto() {
 			return nil
 		}
@@ -100,29 +101,53 @@ func (r *Registry) offer(node string, beat runner.Beat) *runner.BuildOffer {
 	return &runner.BuildOffer{Version: r.Version, Files: files}
 }
 
-// appUpdate is the app version a heartbeat's answer has node's Mac app install, nil for none: the newer one its app has ready, once its
-// row's Update asked for it, or by itself (Auto) on the owner's Mac with node_build_auto on, when no window is open there.
-func (r *Registry) appUpdate(node string, b runner.Beat) *runner.AppUpdate {
+// appUpdate is the app_update a heartbeat's answer names to node, nil for none (no Mac app that reads updates there, or a master that
+// runs no release): the master's release, which its app installs when it runs an older one, at once once its row's Update or a
+// cluster update on that release asked for it, or on Auto (the owner's Mac with node_build_auto on) once no window is open there; the
+// version the master's own Update installs; and the cluster update's version while one is under way. An app ahead of the master stays:
+// the master goes up to it instead. handed is whether an Update's ask is answered: the app is told to install now, or runs the release.
+func (r *Registry) appUpdate(node string, b runner.Beat) (u *runner.AppUpdate, handed bool) {
+	rel := Release(r.Version)
 	r.mu.Lock()
-	asked := r.appAsks[node]
-	if b.App == nil || b.App.Ready == "" {
-		delete(r.appAsks, node) // installed, or none ready any more
+	asked := rel != "" && r.appAsks[node] == rel
+	if !asked || b.App == nil || !Newer(rel, b.App.Version) {
+		delete(r.appAsks, node) // asked of a master version since gone, an app closed since (it installs at another Update), or installed
 	}
 	r.mu.Unlock()
-	if b.App == nil || b.App.Ready == "" {
-		return nil
+	if rel == "" || b.App == nil || b.App.Channel == "" {
+		return nil, false
 	}
-	if asked == b.App.Ready {
-		return &runner.AppUpdate{Version: b.App.Ready}
+	u = &runner.AppUpdate{Version: rel}
+	if r.AppNewer != nil {
+		u.Newer = r.AppNewer()
+	}
+	if r.Updating != nil {
+		u.Updating = r.Updating()
+	}
+	switch {
+	case !Newer(rel, b.App.Version):
+		return u, asked
+	case asked || r.updatingOn(rel):
+		u.Install = "now"
+		return u, true
 	}
 	if owner, err := r.ownerNode(node); err == nil && owner && r.BuildAuto != nil && r.BuildAuto() {
-		return &runner.AppUpdate{Version: b.App.Ready, Auto: true}
+		u.Install = "idle"
 	}
-	return nil
+	return u, false
 }
 
-// AskUpdate has node's next heartbeat answer name the master's build, as Auto would (the Manual row's Update), and the app version its
-// Mac app has ready; refused when node can take neither.
+// appBehind is the master's release when the app of a runner last heard as b runs an older one, "" when it runs it or a newer one, or
+// reads no updates.
+func (r *Registry) appBehind(b runner.Beat) string {
+	if rel := Release(r.Version); rel != "" && b.App != nil && b.App.Channel != "" && Newer(rel, b.App.Version) {
+		return rel
+	}
+	return ""
+}
+
+// AskUpdate has node's next heartbeat answer name the master's build, as Auto would (the Manual row's Update), and have its Mac app
+// install the master's release; refused when node can take neither.
 func (r *Registry) AskUpdate(node string) error {
 	_, err := r.ask(node, false)
 	return err
@@ -173,11 +198,8 @@ func (r *Registry) ask(node string, wait bool) (chan struct{}, error) {
 		return nil, rpc.Refused("it is offline", "build", "")
 	}
 	build := r.buildRefused(b)
-	ready := ""
-	if b.App != nil {
-		ready = b.App.Ready
-	}
-	if build != nil && ready == "" {
+	app := r.appBehind(b)
+	if build != nil && app == "" {
 		return nil, build
 	}
 	r.mu.Lock()
@@ -185,8 +207,8 @@ func (r *Registry) ask(node string, wait bool) (chan struct{}, error) {
 	if build == nil {
 		r.updates[node] = true
 	}
-	if ready != "" {
-		r.appAsks[node] = ready
+	if app != "" {
+		r.appAsks[node] = app
 	}
 	if !wait {
 		return nil, nil
@@ -206,16 +228,13 @@ func (r *Registry) handOver(node string) {
 	delete(r.handed, node)
 }
 
-// UpdateTo is the version an Update installs on a runner last heard as b: the master's build when it can take it, else the version its
-// Mac app has ready (on the master's build too, as its own app offers it); "" for none.
+// UpdateTo is the version an Update installs on a runner last heard as b: the master's build when it can take it, else the master's
+// release when its Mac app runs an older one; "" for none.
 func (r *Registry) UpdateTo(b runner.Beat) string {
 	if b.Version != r.Version && r.buildRefused(b) == nil {
 		return r.Version
 	}
-	if b.App != nil {
-		return b.App.Ready
-	}
-	return ""
+	return r.appBehind(b)
 }
 
 // buildRefused is why node, last heard as b, cannot take the master's build, nil when it can.
@@ -261,4 +280,13 @@ func (r *Registry) buildRead(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"data": buf[:n]}, nil
+}
+
+// updatingOn is whether a cluster update is under way that the master on release rel has got through: it runs its version or a newer.
+func (r *Registry) updatingOn(rel string) bool {
+	if rel == "" || r.Updating == nil {
+		return false
+	}
+	to := r.Updating()
+	return to != "" && !Newer(to, rel)
 }

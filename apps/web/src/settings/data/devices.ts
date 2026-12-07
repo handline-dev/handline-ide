@@ -10,6 +10,7 @@ import { useKeyed } from '#src/settings/data/keyed.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
 import { toast } from '#src/ui/toast.tsx';
+import { useEffect } from 'react';
 
 export const STALE_DAYS = 30;
 export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.now()): boolean =>
@@ -232,6 +233,8 @@ export function useDevices() {
     rows,
     /** The cluster's newest version when newer than the master's build, else ''. */
     newest: nodes.data?.newest ?? '',
+    /** The cluster update an Update started: under way until ended, or the last that gave up; null for none. */
+    clusterUpdate: nodes.data?.update ?? null,
     pushPlatforms: list.data?.push_platforms ?? [],
     setOn,
     /** The share of the machine's CPU new sessions may push it to; null for no limit. */
@@ -292,4 +295,15 @@ export function useSetAsideUnseen() {
   const a = useSetAside();
   const was = seen.useValue();
   return a && a.key !== was ? a : null;
+}
+
+const FAILED_SEEN = 'update-failed-seen';
+
+/** Each machine a cluster update gave up on, said once as a toast: the update's start is kept once told. */
+export function useUpdateFailures(u: { started: string; ended: boolean; failed: { name: string; reason: string }[] } | null): void {
+  useEffect(() => {
+    if (!u?.ended || read(FAILED_SEEN, '') === u.started) return;
+    write(FAILED_SEEN, u.started);
+    for (const f of u.failed) toast(`${f.name} was not updated: ${f.reason}`, { tone: 'warning' });
+  }, [u]);
 }
