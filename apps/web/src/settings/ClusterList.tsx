@@ -1,10 +1,11 @@
 // Settings > Cluster: the devices as one list with their load, this Mac first: agents working of all, CPU and memory as a bar and a
 // percent (amber with a warning mark over 80%), and Update when it is behind. A row opens its page.
-import { ChevronRight, Crown, Download, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronRight, Download, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type MouseEvent, useState } from 'react';
 import type { DeviceRow, Load } from '#src/settings/data/devices.ts';
 import { KIND_ICON, KIND_WORD, refused } from '#src/settings/DeviceControls.tsx';
 import { Button } from '#src/ui/Button.tsx';
+import { MachineMarks } from '#src/settings/MachineItem.tsx';
 import { shell } from '#src/shell.ts';
 import { updateReady, useShellUpdate } from '#src/sidebar/UpdateButton.tsx';
 
@@ -67,12 +68,7 @@ export function ClusterRow({
         <span className="truncate text-fg" title={l?.version ? `${r.name} · ${l.version.split('+')[0]}` : r.name}>
           {r.name}
         </span>
-        {r.master && (
-          <Crown size={14} role="img" aria-label="Master" className="shrink-0 text-fg">
-            <title>Master</title>
-          </Crown>
-        )}
-        {r.here && <span className="shrink-0 text-muted">this Mac</span>}
+        <MachineMarks r={r} />
         {l && !on && <span className="shrink-0 text-muted">offline</span>}
         {!r.runner && on && <span className="shrink-0 text-muted">controls only</span>}
       </span>
