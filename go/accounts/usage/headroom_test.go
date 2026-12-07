@@ -29,27 +29,27 @@ func pointAt(t *testing.T, ps []HeadroomPoint, at int64) HeadroomPoint {
 
 func near(got *float64, want float64) bool { return got != nil && math.Abs(*got-want) < 1e-9 }
 
-// a uses its 5h window 10 points an hour and resets in 2 hours, its week stays at 20 used: ahead the 5h line falls, jumps back to 100 at
-// each reset 5 hours apart and falls again. b's last reading is 3 hours old: no guess, and the average ahead leaves it out. c ends in an
-// hour: nothing left after it.
+// a uses its 5h window 10 points an hour and resets in 2 hours, its week unused: ahead the 5h line falls, jumps back to 100 at each reset
+// 5 hours apart and falls again. b's last reading is 3 hours old: the past has no figure for it now, and ahead it keeps that reading. c
+// ends in an hour: nothing left after it.
 func TestTheFiveHourGuessIsASawThatResetsEveryFiveHours(t *testing.T) {
 	now := int64(1_800_000_000)
 	reset, week := now+2*3600, now+2*86400
 	var rows []sampleRow
 	for i := int64(0); i <= 6; i++ {
 		ts := now - 3*3600 + i*1800
-		rows = append(rows, headroomRow("a", ts, float64(i)*5, reset, 20, week), headroomRow("c", ts, 50, reset, 50, week))
+		rows = append(rows, headroomRow("a", ts, float64(i)*5, reset, 0, week), headroomRow("c", ts, 50, reset, 0, week))
 	}
-	rows = append(rows, headroomRow("b", now-3*3600, 10, reset, 10, week))
-	h := HeadroomOver(rows, now, now-3*3600, now+12*3600, 1800, map[string]float64{"c": float64(now + 3600)}, nil)
+	rows = append(rows, headroomRow("b", now-3*3600, 10, reset, 0, week))
+	h := HeadroomKeepStale(rows, now, now-3*3600, now+12*3600, 1800, 1800, map[string]float64{"c": float64(now + 3600)}, nil)
 	if len(h.Accounts) != 3 || h.Accounts[0].Account != "a" || len(h.Past) != 7 || len(h.Future) != 24 {
 		t.Fatalf("%d accounts, %d past, %d future", len(h.Accounts), len(h.Past), len(h.Future))
 	}
 	a, b, c := h.Accounts[0], h.Accounts[1], h.Accounts[2]
 	for at, want := range map[int64]float64{now: 70, now + 3600: 60, reset: 100, reset + 3600: 90, reset + 4*3600: 60, reset + 5*3600: 100} {
 		p := pointAt(t, append(a.Past, a.Future...), at)
-		if !near(p.Five, want) || !near(p.Week, 80) {
-			t.Errorf("a at now%+ds: five %v week %v, want %v 80", at-now, p.Five, p.Week, want)
+		if !near(p.Five, want) || !near(p.Week, 100) {
+			t.Errorf("a at now%+ds: five %v week %v, want %v 100", at-now, p.Five, p.Week, want)
 		}
 	}
 	if p := pointAt(t, b.Past, now-3*3600+3600); !near(p.Five, 90) {
@@ -58,15 +58,15 @@ func TestTheFiveHourGuessIsASawThatResetsEveryFiveHours(t *testing.T) {
 	if p := pointAt(t, b.Past, now); p.Five != nil {
 		t.Errorf("b's reading is too old to say what it holds now: %v", *p.Five)
 	}
-	if p := pointAt(t, b.Future, now+1800); p.Five != nil {
-		t.Errorf("b is stale and has a guess: %v", *p.Five)
+	if p := pointAt(t, b.Future, now+1800); !near(p.Five, 90) {
+		t.Errorf("b is stale and does not keep its reading: %v", p.Five)
 	}
 	if p := pointAt(t, c.Future, now+3600); !near(p.Five, 0) || !near(p.Week, 0) {
 		t.Errorf("c after its end: %v %v", p.Five, p.Week)
 	}
-	// now+30m: a 65 (its week 80), c 50 (pace 0): b left out.
-	if p := h.Future[0]; p.At != now+1800 || !near(p.Left, (65+50)/2.0) {
-		t.Errorf("combined ahead: %d %v", p.At-now, p.Left)
+	// now+30m: a 65, b 90 (its reading kept), c 50 (pace 0).
+	if p := h.Future[0]; p.At != now+1800 || !near(p.Left, (65+90+50)/3.0) {
+		t.Errorf("combined ahead: %d %v", p.At-now, *p.Left)
 	}
 	if p := h.Past[len(h.Past)-1]; p.At != now || !near(p.Left, (70+50)/2.0) {
 		t.Errorf("combined now: %v", p.Left)
@@ -98,7 +98,7 @@ func TestThePaceCountsANewWindowFromNothingAndAResetIsListedOnce(t *testing.T) {
 		headroomRow("a", now-3600, 5, cur, 10, week+1),
 		headroomRow("a", now, 15, cur-1, 10, week),
 	}
-	h := HeadroomOver(rows, now, now-2*3600, now+3600, 3600, nil, nil)
+	h := HeadroomKeepStale(rows, now, now-2*3600, now+3600, 3600, 3600, nil, nil)
 	a := h.Accounts[0]
 	// 10, 5 then 10 points over 2.5 hours: in an hour the 5h window has 85 - 10 left.
 	if p := pointAt(t, a.Future, now+3600); !near(p.Five, 75) {
@@ -244,7 +244,7 @@ func TestAWeeklyResetCarriesWhatTheWeekLeftUnused(t *testing.T) {
 		headroomRow("a", reset1-600, 5, reset1+3600, 62, reset1), // the last sample of the week that ended: 38 points unused
 		headroomRow("a", now-3600, 5, now+3600, 10, reset2),
 	}
-	h := HeadroomOver(rows, now, now-3*86400, now, 3600, nil, nil)
+	h := HeadroomKeepStale(rows, now, now-3*86400, now, 3600, 3600, nil, nil)
 	var weekly []HeadroomReset
 	for _, r := range h.Accounts[0].Resets {
 		if r.Window == "7d" {
@@ -273,7 +273,7 @@ func TestHeadroomCountsALoggedOutAccountAsNothingLeft(t *testing.T) {
 		}
 		rows = append(rows, outlookRow("a", ts, 10, 20, now+3*86400), b)
 	}
-	h := HeadroomOver(rows, now, now-6*3600, now+2*3600, 3600, nil, map[string]float64{"b": float64(now - 1800)})
+	h := HeadroomKeepStale(rows, now, now-6*3600, now+2*3600, 3600, 3600, nil, map[string]float64{"b": float64(now - 1800)})
 	b := h.Accounts[1]
 	if b.Account != "b" || *b.Past[1].Week != 40 || *b.Past[2].Week != 0 || *b.Past[3].Week != 40 || *b.Past[6].Week != 0 {
 		t.Fatalf("b's past week left: %v %v %v %v", *b.Past[1].Week, *b.Past[2].Week, *b.Past[3].Week, *b.Past[6].Week)
@@ -285,7 +285,7 @@ func TestHeadroomCountsALoggedOutAccountAsNothingLeft(t *testing.T) {
 
 // With no reading there are no accounts, and the average still has every point, with nothing in it.
 func TestHeadroomWithNoReadingHasNoAccountsAndEmptyPoints(t *testing.T) {
-	h := HeadroomOver(nil, 1_800_000_000, 1_800_000_000-3600, 1_800_000_000+3600, 900, nil, nil)
+	h := HeadroomKeepStale(nil, 1_800_000_000, 1_800_000_000-3600, 1_800_000_000+3600, 900, 900, nil, nil)
 	if len(h.Accounts) != 0 || len(h.Past) != 5 || len(h.Future) != 4 || h.Past[0].Left != nil {
 		t.Fatalf("%+v", h)
 	}
