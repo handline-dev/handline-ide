@@ -209,6 +209,7 @@ type Daemon struct {
 	local     *rpc.Server
 	net       *netDoors
 	dev       *devices.Manager // nil unless the network listener is on
+	backs     portBacks        // the /port relays waiting for their runner's back-dial
 	app       appShell         // the Mac app around this daemon, as its shell tells it
 	nodes     *nodes.Registry  // the runners linked to this master
 	unplace   func()           // stops git reads going to a runner's project folders

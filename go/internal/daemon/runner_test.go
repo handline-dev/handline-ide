@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -441,6 +442,10 @@ func linkedRunner(t *testing.T, master *Daemon, node string) *nodes.Runner {
 func TestMain(m *testing.M) {
 	if os.Getenv(chatFakeEnv) == "1" { // a Chat session's CLI, started under its holder by a test
 		chatfake.Run()
+		return
+	}
+	if addr := os.Getenv(portServeEnv); addr != "" { // an agent's dev server, started in its pane by a test
+		fmt.Println(http.ListenAndServe(addr, testServer()))
 		return
 	}
 	// No test reads this machine's own interfaces or Tailscale: a test that wants addresses serves its own (serveOn).

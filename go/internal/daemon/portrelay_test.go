@@ -1,0 +1,219 @@
+package daemon
+
+import (
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/handline/handline/go/internal/runner"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// fakeRunner is a runner's link to d as node, whose runner.port.open is open; every other call of the master's is answered empty.
+type fakeRunner struct {
+	token string
+	asks  chan map[string]any
+}
+
+func linkFakeRunner(t *testing.T, d *Daemon, node string, open func(p map[string]any) (any, error)) *fakeRunner {
+	t.Helper()
+	code, _, _ := d.dev.Pair(time.Minute)
+	got := joinAs(t, d, code, "box", "server", node)["result"].(map[string]any)
+	f := &fakeRunner{token: got["token"].(string), asks: make(chan map[string]any, 8)}
+	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	ws, resp, err := dialer.Dial("wss://"+d.NetworkAddr()+"/rpc", nil)
+	if resp != nil {
+		resp.Body.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := rpc.NewLink(rpc.NewWSTransport(ws), func(method string, p map[string]any) (any, error) {
+		switch method {
+		case "runner.port.open":
+			f.asks <- p
+			return open(p)
+		case "runner.home":
+			return map[string]any{"home": t.TempDir()}, nil
+		}
+		return map[string]any{}, nil
+	})
+	go func() { _ = l.Run(time.Minute) }()
+	t.Cleanup(l.Close)
+	if _, err := l.Call("hello", map[string]any{"client": runner.Client, "protocol": rpc.Protocol, "token": f.token}, hangWait); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(hangWait); !d.nodes.IsLinked(node); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the fake runner never linked")
+		}
+	}
+	return f
+}
+
+// dialBack is a back-dial to d's /port for id with token: the WebSocket, or nil with the refusal's status and line.
+func dialBack(d *Daemon, token, id string) (*websocket.Conn, int, string) {
+	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	ws, resp, err := dialer.Dial("wss://"+d.NetworkAddr()+"/port?back="+id, http.Header{"Authorization": {"Bearer " + token}})
+	if resp != nil {
+		defer resp.Body.Close()
+	}
+	if err != nil {
+		if resp == nil {
+			return nil, 0, err.Error()
+		}
+		var b strings.Builder
+		buf := make([]byte, 512)
+		n, _ := resp.Body.Read(buf)
+		b.Write(buf[:n])
+		return nil, resp.StatusCode, strings.TrimSpace(b.String())
+	}
+	return ws, resp.StatusCode, ""
+}
+
+// A viewer's /port for a runner's machine is joined to the back-dial that names the id the runner was asked with: only that runner's
+// token takes it, and bytes pass both ways.
+func TestPortRelaysARunnersServerByTheBackDialsID(t *testing.T) {
+	d := startNet(t)
+	viewer, _ := pair(t, d, "air")
+	other, _ := pair(t, d, "phone")
+	accept := func(map[string]any) (any, error) { return map[string]any{"accepted": true}, nil }
+	box := linkFakeRunner(t, d, "n-box", accept)
+
+	opened := make(chan *websocket.Conn, 1)
+	go func() {
+		ws, status, says := openPort(d, viewer, "n-box", 5173, "")
+		if ws == nil {
+			t.Errorf("the viewer was refused: %d %s", status, says)
+		}
+		opened <- ws
+	}()
+	ask := <-box.asks
+	id, _ := ask["id"].(string)
+	if port, _ := rpc.AsInt(ask["port"]); id == "" || port != 5173 {
+		t.Fatalf("runner.port.open %v", ask)
+	}
+	if ws, status, says := dialBack(d, box.token, "not-"+id); ws != nil || status != 404 || !strings.Contains(says, "no relay waits") {
+		t.Fatalf("an id nobody waits for: %d %q", status, says)
+	}
+	if ws, status, says := dialBack(d, other, id); ws != nil || status != 403 || !strings.Contains(says, "not the runner's") {
+		t.Fatalf("another device's token: %d %q", status, says)
+	}
+	back, status, says := dialBack(d, box.token, id)
+	if back == nil {
+		t.Fatalf("the runner's back-dial: %d %q", status, says)
+	}
+	defer back.Close()
+	ws := <-opened
+	if ws == nil {
+		return
+	}
+	defer ws.Close()
+	if err := ws.WriteMessage(websocket.BinaryMessage, []byte("GET / HTTP/1.1\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, b, err := back.ReadMessage(); err != nil || string(b) != "GET / HTTP/1.1\r\n\r\n" {
+		t.Fatalf("the runner read %q %v", b, err)
+	}
+	if err := back.WriteMessage(websocket.BinaryMessage, []byte("HTTP/1.1 200 OK\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	if _, b, err := ws.ReadMessage(); err != nil || string(b) != "HTTP/1.1 200 OK\r\n" {
+		t.Fatalf("the viewer read %q %v", b, err)
+	}
+	if again, status, _ := dialBack(d, box.token, id); again != nil || status != 404 {
+		t.Fatalf("a second back-dial with a used id: %d", status)
+	}
+	back.Close()
+	if err := ws.SetReadDeadline(time.Now().Add(hangWait)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ws.ReadMessage(); err == nil {
+		t.Fatal("the runner's end closed and the viewer's stayed open")
+	}
+}
+
+// A relay is refused before the viewer's upgrade: a machine not in the cluster, a runner that is offline, a runner's own refusal, and
+// no back-dial in time, after which a late back-dial finds nobody waiting.
+func TestPortRelayRefusesWithAStatusAndAReason(t *testing.T) {
+	d := startNet(t)
+	d.backs.wait = 200 * time.Millisecond
+	viewer, _ := pair(t, d, "air")
+	box := linkFakeRunner(t, d, "n-box", func(p map[string]any) (any, error) {
+		if port, _ := rpc.AsInt(p["port"]); port == 1 {
+			return nil, rpc.NotFoundError("no agent's server listens on port 1 on this machine")
+		}
+		return map[string]any{"accepted": true}, nil
+	})
+	code, _, _ := d.dev.Pair(time.Minute)
+	joinAs(t, d, code, "mini", "mac", "n-mini")
+	for _, c := range []struct {
+		node   string
+		port   int
+		status int
+		says   string
+	}{
+		{"n-nowhere", 2, 404, `machine "n-nowhere" is not in this cluster`},
+		{"n-mini", 2, 503, "mini is offline"},
+		{"n-box", 1, 404, "no agent's server listens on port 1"},
+		{"n-box", 2, 504, "box did not dial back within 200ms"},
+	} {
+		ws, status, says := openPort(d, viewer, c.node, c.port, "")
+		if ws != nil {
+			ws.Close()
+		}
+		if status != c.status || !strings.Contains(says, c.says) {
+			t.Errorf("%+v: %d %q", c, status, says)
+		}
+	}
+	var late string
+	for len(box.asks) > 0 {
+		p := <-box.asks
+		late, _ = p["id"].(string)
+	}
+	if ws, status, _ := dialBack(d, box.token, late); ws != nil || status != 404 {
+		t.Fatalf("a back-dial after the wait: %d", status)
+	}
+	d.backs.mu.Lock()
+	defer d.backs.mu.Unlock()
+	if got := fmt.Sprint(len(d.backs.by)); got != "0" {
+		t.Fatalf("%s relays still wait", got)
+	}
+}
+
+// A runner that dialled back but whose answer failed leaves nothing open: its back-dial is closed and the viewer refused.
+func TestPortRelayClosesABackDialWhoseAskFailed(t *testing.T) {
+	d := startNet(t)
+	viewer, _ := pair(t, d, "air")
+	backs := make(chan *websocket.Conn, 1)
+	var box *fakeRunner
+	box = linkFakeRunner(t, d, "n-box", func(p map[string]any) (any, error) {
+		id, _ := p["id"].(string)
+		ws, status, says := dialBack(d, box.token, id)
+		if ws == nil {
+			t.Errorf("the back-dial: %d %s", status, says)
+		}
+		backs <- ws
+		return nil, errors.New("the link broke")
+	})
+	if ws, status, says := openPort(d, viewer, "n-box", 2, ""); ws != nil || status != 502 || !strings.Contains(says, "the link broke") {
+		t.Fatalf("%d %q", status, says)
+	}
+	back := <-backs
+	if back == nil {
+		return
+	}
+	defer back.Close()
+	if err := back.SetReadDeadline(time.Now().Add(hangWait)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := back.ReadMessage(); err == nil {
+		t.Fatal("the back-dial stayed open")
+	}
+}

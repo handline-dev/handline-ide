@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -120,7 +121,10 @@ func hostOnly(addr string) string {
 }
 
 // DialMaster opens the master's /rpc at addr over a websocket, pinned to the certificate fingerprint fp ("" for a plain door).
-func DialMaster(addr, fp string) (*websocket.Conn, error) {
+func DialMaster(addr, fp string) (*websocket.Conn, error) { return DialDoor(addr, fp, "/rpc", nil) }
+
+// DialDoor opens path (with its query) on the master's door at addr over a websocket with header, pinned as DialMaster is.
+func DialDoor(addr, fp, path string, header http.Header) (*websocket.Conn, error) {
 	dialer := websocket.Dialer{HandshakeTimeout: 10 * time.Second}
 	scheme := "ws"
 	if fp != "" {
@@ -139,7 +143,10 @@ func DialMaster(addr, fp string) (*websocket.Conn, error) {
 			},
 		}
 	}
-	ws, _, err := dialer.Dial(scheme+"://"+addr+"/rpc", nil)
+	ws, resp, err := dialer.Dial(scheme+"://"+addr+path, header)
+	if resp != nil && resp.Body != nil {
+		resp.Body.Close()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("cannot reach the master at %s: %w", addr, err)
 	}

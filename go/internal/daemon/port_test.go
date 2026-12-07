@@ -178,17 +178,17 @@ type zeros struct{}
 
 func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
-// A paired device opens an agent's server through /port: a 30 MB body and a WebSocket echo pass, from a server whose shell has exited.
-func TestPortCarriesABigBodyAndAWebSocket(t *testing.T) {
-	d, m := startPort(t)
-	token, _ := pair(t, d, "air")
-	const size = 30 << 20
-	body := http.NewServeMux()
-	body.HandleFunc("/big", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Length", fmt.Sprint(size))
-		_, _ = io.CopyN(w, zeros{}, size)
+// bigBody is the size of the body testServer's /big sends.
+const bigBody = 30 << 20
+
+// testServer is an agent's dev server: /big sends bigBody zero bytes, and /echo is a WebSocket that sends back each message.
+func testServer() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/big", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", fmt.Sprint(bigBody))
+		_, _ = io.CopyN(w, zeros{}, bigBody)
 	})
-	body.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
 		ws, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
 		if err != nil {
 			return
@@ -201,11 +201,13 @@ func TestPortCarriesABigBodyAndAWebSocket(t *testing.T) {
 			}
 		}
 	})
-	ln := listen(t)
-	go func() { _ = http.Serve(ln, body) }()
-	port := m.serve(4242, procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}, ln)
+	return mux
+}
 
-	c := &wsConn{Conn: mustOpen(t, d, token, port)}
+// carriesBigBodyAndWebSocket fetches testServer's /big through one connection open gives and talks to its /echo through another.
+func carriesBigBodyAndWebSocket(t *testing.T, open func() *websocket.Conn) {
+	t.Helper()
+	c := &wsConn{Conn: open()}
 	if _, err := fmt.Fprintf(c, "GET /big HTTP/1.1\r\nHost: localhost\r\n\r\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -214,11 +216,11 @@ func TestPortCarriesABigBodyAndAWebSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	if n, err := io.Copy(io.Discard, res.Body); n != size || err != nil {
+	if n, err := io.Copy(io.Discard, res.Body); n != bigBody || err != nil {
 		t.Fatalf("%d bytes, %v", n, err)
 	}
 
-	carried := &wsConn{Conn: mustOpen(t, d, token, port)}
+	carried := &wsConn{Conn: open()}
 	dialer := websocket.Dialer{NetDialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return carried, nil }}
 	inner, resp, err := dialer.Dial("ws://localhost/echo", nil)
 	if resp != nil {
@@ -234,6 +236,16 @@ func TestPortCarriesABigBodyAndAWebSocket(t *testing.T) {
 	if _, b, err := inner.ReadMessage(); err != nil || string(b) != "hot reload" {
 		t.Fatalf("%q %v", b, err)
 	}
+}
+
+// A paired device opens an agent's server through /port: a 30 MB body and a WebSocket echo pass, from a server whose shell has exited.
+func TestPortCarriesABigBodyAndAWebSocket(t *testing.T) {
+	d, m := startPort(t)
+	token, _ := pair(t, d, "air")
+	ln := listen(t)
+	go func() { _ = http.Serve(ln, testServer()) }()
+	port := m.serve(4242, procload.ProcEnv{Agent: "alice", Home: d.cfg.Home}, ln)
+	carriesBigBodyAndWebSocket(t, func() *websocket.Conn { return mustOpen(t, d, token, port) })
 }
 
 // Each refusal is a status and its reason before the upgrade: no proof, a page of another origin, another machine, a port no agent of
@@ -256,7 +268,7 @@ func TestPortRefusesWithAStatusAndAReason(t *testing.T) {
 		{"", self, "", mine, 401, "no live paired device's token"},
 		{"nope", self, "", mine, 401, "no live paired device's token"},
 		{token, self, "https://evil.example", mine, 403, "another origin"},
-		{token, "elsewhere", "", mine, 501, "runner relay"},
+		{token, "elsewhere", "", mine, 404, `machine "elsewhere" is not in this cluster`},
 		{token, self, "", 0, 400, "port must be"},
 		{token, self, "", free, 404, fmt.Sprintf("no agent's server listens on port %d", free)},
 		{token, self, "", stranger, 404, fmt.Sprintf("no agent's server listens on port %d", stranger)},

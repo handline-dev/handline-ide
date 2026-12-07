@@ -637,6 +637,12 @@ func (m *Manager) Know(token string) bool {
 	return ok && err == nil
 }
 
+// ByToken is the paired device token belongs to.
+func (m *Manager) ByToken(token string) (Device, bool) {
+	d, ok, err := m.store.ByTokenHash(hashOf(token))
+	return d, ok && err == nil
+}
+
 // maxClient bounds the client a hello names that is kept on its device: it is a name/version, so this is room, not a format.
 const maxClient = 200
 

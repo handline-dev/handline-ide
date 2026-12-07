@@ -2,8 +2,12 @@ package runner
 
 import (
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/procload"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -53,5 +57,46 @@ func TestAHeartbeatCarriesItsAgentsServers(t *testing.T) {
 	}
 	if len(got["carl"]) != 0 {
 		t.Fatalf("carl: %+v", got["carl"])
+	}
+}
+
+// runner.port.open opens only a port one of this home's agents listens on: another home's process under the same agent name is refused
+// as no agent's server, after the sockets are read again.
+func TestPortOpenRefusesAPortNoAgentServes(t *testing.T) {
+	home := t.TempDir()
+	r, err := Start(Config{Home: home, Term: &fakeTerm{}, Tokens: &fakeTokens{kept: map[string]int{}}, Auth: fakeAuth{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	r.sessions = map[string]session{"bob": {Handle: "%1", Pid: 5}}
+	rows := []procload.Raw{{PID: 5, PPID: 1, Start: 1, Cmd: "zsh"}, {PID: 9, PPID: 1, Start: 3, Cmd: "node other.js"}}
+	r.procs = &procload.Tracker{Home: home, Panes: r.panes,
+		Table:   func() ([]procload.Raw, error) { return rows, nil },
+		EnvOf:   func(int) (procload.ProcEnv, bool) { return procload.ProcEnv{Agent: "bob", Home: t.TempDir()}, true },
+		Machine: func() (sysres.Machine, error) { return sysres.Machine{}, nil },
+		Disk:    func(string) (int64, int64, error) { return 0, 0, nil },
+		Listen: func() ([]procload.Listener, error) {
+			return []procload.Listener{{PID: 9, Addr: "127.0.0.1", Port: 3001}}, nil
+		}}
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for now := int64(1000); ; now += 20 {
+			select {
+			case <-stop:
+				return
+			case <-time.After(10 * time.Millisecond):
+				_ = r.procs.Sample(now)
+			}
+		}
+	}()
+	_, err = r.serve("runner.port.open", map[string]any{"id": "x", "port": json.Number("3001")})
+	var e *rpc.Error
+	if !errors.As(err, &e) || e.Code != "not_found" || !strings.Contains(e.Message, "port 3001") {
+		t.Fatalf("another home's port: %v", err)
+	}
+	if _, err := r.serve("runner.port.open", map[string]any{"port": json.Number("3001")}); err == nil {
+		t.Fatal("no id was taken")
 	}
 }

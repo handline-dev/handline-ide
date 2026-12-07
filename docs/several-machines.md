@@ -150,6 +150,12 @@ workspace's machine (`workspaces.list` `machine`); `node.promote`; the master nu
   listening on the same port at the address the dial takes (127.0.0.1 or ::1) or at the agent's own is refused, since it
   would answer instead. Not covered: an agent that stops listening while its process lives, and another program that
   takes the port before the next read.
+- **A runner's server** opens through the master: the master calls `runner.port.open {id, port}` on the runner's link,
+  the runner checks the port against its own tracker (read again on a miss), dials the server, then dials the master's
+  door back at `/port?back=<id>` with its own device token, and the master joins the viewer's WebSocket to that one,
+  frame by frame. Only the runner the id was asked of takes it, once; a back-dial that does not come within 10 s refuses
+  the viewer. The link itself carries no bytes of it, since its terminal stream may drop bytes for a lagging client.
 - **Refusals** are an HTTP status and a one-line reason before the upgrade: 401 no live device token, 403 another
-  origin, 404 no agent's server on that port, 409 another program on that port and address, 501 a machine other than the master's own (a runner's servers do not open
-  through `/port`), 502 nothing answers at the port.
+  origin (or, on a back-dial, a token not that runner's), 404 no agent's server on that port, a machine not in the
+  cluster, or a back-dial id nobody waits for, 409 another program on that port and address, 502 nothing answers at the
+  port, 503 the runner is offline, 504 no back-dial in time.
