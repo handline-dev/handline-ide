@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/handline/handline/go/kit/gitrun"
 )
 
 // touchKeep is how long an agent's edit of a file names it as the one who changed it (DocUpdate.by).
@@ -23,8 +25,12 @@ type touches struct {
 	all map[string]touch
 }
 
-// realPath is p with its links resolved, so a path an agent's tool gave and a worktree path compare; p as it is when it cannot be.
+// realPath is p with its links resolved, so a path an agent's tool gave and a worktree path compare; p as it is when it cannot be, or
+// is on another machine, which an agent's every edit would otherwise wait on.
 func realPath(p string) string {
+	if gitrun.Elsewhere(p) {
+		return filepath.Clean(p)
+	}
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		return r
 	}

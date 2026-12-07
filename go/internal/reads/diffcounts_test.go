@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/handline/handline/go/internal/fileon"
 )
 
 // The counts worktree.diff sends are of the comparison it shows: against base they take in the branch's commits, against head only
@@ -75,22 +77,24 @@ func TestNumstatZReadsARenameUnderItsNewPath(t *testing.T) {
 	}
 }
 
-// A file larger than the reader's buffer is counted in pieces, to the same number.
-func TestAnUntrackedFileIsCountedPastTheReadersBuffer(t *testing.T) {
+// An untracked file is counted to git's number; one over the cap or gone is not read.
+func TestAnUntrackedFileIsCounted(t *testing.T) {
 	dir := t.TempDir()
+	tree, err := fileon.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tree.Close()
 	if err := os.WriteFile(filepath.Join(dir, "big.txt"), []byte(strings.Repeat("line of text\n", 50_000)+"tail"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := untrackedCount(dir, "big.txt"); got.added != 50_001 || got.binary {
+	if got := untrackedCount(tree, "big.txt", 1); got.added != 50_001 || got.binary {
 		t.Fatalf("got %+v", got)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "huge.txt"), []byte(strings.Repeat("x\n", maxCounted/2+1)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := untrackedCount(dir, "huge.txt"); got != (fileCount{path: "huge.txt"}) {
+	if got := untrackedCount(tree, "big.txt", maxCounted+1); got != (fileCount{path: "big.txt"}) {
 		t.Fatalf("a file over the cap is not read: %+v", got)
 	}
-	if got := untrackedCount(dir, "missing.txt"); got != (fileCount{path: "missing.txt"}) {
+	if got := untrackedCount(tree, "missing.txt", 0); got != (fileCount{path: "missing.txt"}) {
 		t.Fatalf("a file gone before it is read counts nothing: %+v", got)
 	}
 }

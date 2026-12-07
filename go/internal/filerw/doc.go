@@ -4,8 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -13,6 +11,8 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/handline/handline/go/internal/fileon"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -40,35 +40,17 @@ type doc struct {
 	conns          map[*rpc.Conn]*editor
 	written        string // the file's text as last loaded, taken in or written: what pending applies to
 	timer          *time.Timer
-	closed         bool     // let go: a write or a notice no longer belongs to it
-	abs            string   // the file's real path, as an agent's edit names it
-	stat           fileStat // the file as last loaded or written
+	closed         bool        // let go: a write or a notice no longer belongs to it
+	abs            string      // the file's real path, as an agent's edit names it
+	stat           fileon.Info // the file as last loaded or written
 	watch          *time.Timer
 	unseen         bool // a change was seen that no edit has named yet: it is taken in at the next look
+	remote         bool // on another machine: its last write goes on its own (flushLater), not under docs.mu
+	seens          int  // how often stat was set: a look whose read began before the last is stale
 }
 
-// fileStat is what a look compares, one stat and no read: a file put in its place (an atomic save) is another file even with the same
-// time and size.
-type fileStat struct {
-	mod  time.Time
-	size int64
-	fi   os.FileInfo
-}
-
-func (a fileStat) same(b fileStat) bool {
-	return a.mod.Equal(b.mod) && a.size == b.size && a.fi != nil && b.fi != nil && os.SameFile(a.fi, b.fi)
-}
-
-func statOf(root *os.Root, rel string) (fileStat, error) {
-	fi, err := root.Lstat(rel)
-	if err != nil {
-		return fileStat{}, err
-	}
-	return fileStat{fi.ModTime(), fi.Size(), fi}, nil
-}
-
-// seen records st as the file the doc holds: what a look compares with.
-func (d *doc) seen(st fileStat) { d.stat, d.unseen = st, false }
+// seen records st as the file the doc holds: what a look compares with, one stat and no read (fileon.Info.Same).
+func (d *doc) seen(st fileon.Info) { d.stat, d.unseen, d.seens = st, false, d.seens+1 }
 
 func or[T int | time.Duration](v, d T) T {
 	if v > 0 {
@@ -101,6 +83,7 @@ type docs struct {
 	mu      sync.Mutex
 	all     map[string]*doc
 	editors map[*rpc.Conn]*editor
+	gone    int // docs let go so far
 }
 
 func docKey(agent, rel string) string { return agent + "\x00" + rel }
@@ -143,27 +126,25 @@ func docPath(p map[string]any) (agent, rel string, err error) {
 }
 
 // load reads rel as a doc's text, \r\n made \n (crlf says it was so); an error when it is not text a doc holds.
-func load(root *os.Root, rel string) (s string, crlf bool, err error) {
+func load(root fileon.Tree, rel string) (s string, crlf bool, err error) {
 	fi, err := root.Lstat(rel)
 	if err != nil {
-		return "", false, rpc.NotFoundError(rel + " is not there")
+		return "", false, failed(err, rpc.NotFoundError(rel+" is not there"))
 	}
-	if !fi.Mode().IsRegular() {
+	if !fi.Mode.IsRegular() {
 		return "", false, bad(rel+" is not a file", "path")
 	}
-	if fi.Size() > MaxBytes {
+	if fi.Size > MaxBytes {
 		return "", false, rpc.Refused(rel+" is over 1 MiB", "too_big", "")
 	}
-	f, err := root.Open(rel)
+	b, opened, err := root.Read(rel, MaxBytes+1)
 	if err != nil {
-		return "", false, bad("cannot read "+rel, "path")
+		return "", false, failed(err, bad("cannot read "+rel, "path"))
 	}
-	defer f.Close()
-	if err := single(f, rel); err != nil {
+	if err := single(opened, rel); err != nil {
 		return "", false, err
 	}
-	b, err := io.ReadAll(io.LimitReader(f, MaxBytes+1))
-	if err != nil || len(b) > MaxBytes {
+	if len(b) > MaxBytes {
 		return "", false, bad("cannot read "+rel, "path")
 	}
 	s, ok := text(b, false)
@@ -192,22 +173,27 @@ func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	if err := e.writable(given); err != nil {
 		return nil, err
 	}
-	e.docs.mu.Lock()
-	defer e.docs.mu.Unlock()
-	if e.docs.all == nil {
-		e.docs.all, e.docs.editors = map[string]*doc{}, map[*rpc.Conn]*editor{}
-	}
 	key := docKey(agent, given)
-	d := e.docs.all[key]
-	if d == nil {
-		st, _ := statOf(root, rel) // before the read: a change made in between is seen by the first look
-		s, crlf, err := load(root, rel)
-		if err != nil {
+	var fresh *doc
+	gone := 0
+	for { // the file is read with no lock held: it may be on a machine slow to answer
+		e.docs.mu.Lock()
+		if e.docs.all == nil {
+			e.docs.all, e.docs.editors = map[string]*doc{}, map[*rpc.Conn]*editor{}
+		}
+		if e.docs.all[key] != nil || fresh != nil && e.docs.gone == gone { // a doc let go meanwhile may have written its file
+			break
+		}
+		gone = e.docs.gone
+		e.docs.mu.Unlock()
+		if fresh, err = e.loadDoc(agent, given, rel, root); err != nil {
 			return nil, err
 		}
-		dir, in, _ := e.place(agent, given)
-		d = &doc{id: newID(), agent: agent, rel: given, crlf: crlf, text: encode(s), conns: map[*rpc.Conn]*editor{}, written: s,
-			abs: realPath(filepath.Join(dir, in)), stat: st, keep: or(e.KeepUpdates, 1000)}
+	}
+	defer e.docs.mu.Unlock()
+	d := e.docs.all[key]
+	if d == nil {
+		d = fresh
 		d.mu.Lock()
 		d.watch = time.AfterFunc(e.every(), func() { e.look(d) })
 		d.mu.Unlock()
@@ -231,6 +217,18 @@ func (e *Env) openDoc(c *rpc.Conn, p map[string]any) (any, error) {
 	defer d.mu.Unlock()
 	d.conns[c] = ed
 	return map[string]any{"doc": d.id, "version": d.version, "text": decode(d.text)}, nil
+}
+
+// loadDoc is the file at rel under root as a new doc.
+func (e *Env) loadDoc(agent, given, rel string, root fileon.Tree) (*doc, error) {
+	st, _ := root.Lstat(rel) // before the read: a change made in between is seen by the first look
+	s, crlf, err := load(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	dir, in, _ := e.place(agent, given)
+	return &doc{id: newID(), agent: agent, rel: given, crlf: crlf, text: encode(s), conns: map[*rpc.Conn]*editor{}, written: s,
+		abs: realPath(filepath.Join(dir, in)), stat: st, keep: or(e.KeepUpdates, 1000), remote: gitrun.Elsewhere(dir)}, nil
 }
 
 // held is the loaded doc p names, locked, when c has it open and p's doc id is its; the caller unlocks it.
@@ -399,6 +397,10 @@ func (e *Env) closeLocked(c *rpc.Conn, key string) {
 	if len(d.conns) > 0 {
 		return
 	}
+	if d.remote { // its machine may be slow to answer; it stays loaded until the write is made, as one that failed does
+		e.writeIn(d, 0)
+		return
+	}
 	switch reason, done := e.flushLocked(d); {
 	case reason != "":
 		e.letGo(d, reason)
@@ -424,6 +426,7 @@ func (e *Env) letGo(d *doc, reason string) {
 		}
 	}
 	d.conns, d.closed = map[*rpc.Conn]*editor{}, true
+	e.docs.gone++
 	d.watch.Stop()
 	if e.docs.all[key] == d {
 		delete(e.docs.all, key)
@@ -459,17 +462,21 @@ func (e *Env) flushLater(d *doc) {
 // keeps it. done: the file holds the doc's text. reason: gone or unreadable, when the file is so; nothing is written then. The caller
 // holds d.mu.
 func (e *Env) flushLocked(d *doc) (reason string, done bool) {
+	d.seens++ // a look reading meanwhile reads what this may change
 	_, rel, root, err := e.target(map[string]any{"agent": d.agent, "path": d.rel})
-	if err != nil {
+	if err != nil && decode(d.text) == d.written { // nothing to write: a doc on a machine offline is let go
+		return "", true
+	} else if err != nil {
 		e.logf("  doc: cannot write %s of %s: %v", d.rel, d.agent, err)
 		return "", false
 	}
 	defer root.Close()
-	e.lock.Lock()
-	defer e.lock.Unlock()
+	defer e.locks.lock(e.fileKey(d.agent, d.rel))()
 	disk, _, err := load(root, rel)
 	if rerr, ok := err.(*rpc.Error); ok && rerr.Code == "not_found" {
 		return "gone", false
+	} else if offMachine(err) { // tried again: the file may be there
+		return "", false
 	} else if err != nil {
 		return "unreadable", false
 	}
@@ -489,34 +496,46 @@ func (e *Env) flushLocked(d *doc) (reason string, done bool) {
 		return "", true
 	}
 	fi, err := root.Lstat(rel)
-	if err != nil {
+	if fileon.IsUnreachable(err) {
+		return "", false
+	} else if err != nil {
 		return "gone", false
 	}
 	out := s
 	if d.crlf {
 		out = strings.ReplaceAll(s, "\n", "\r\n")
 	}
-	if err := replace(root, rel, out, fi.Mode().Perm()); err != nil {
+	if err := root.Replace(rel, []byte(out), fi.Mode.Perm()); err != nil {
 		e.logf("  doc: cannot write %s of %s: %v", d.rel, d.agent, err)
 		return "", false
 	}
 	d.written, d.pending = s, nil
-	if st, err := statOf(root, rel); err == nil {
+	if st, err := root.Lstat(rel); err == nil {
 		d.seen(st)
 	}
 	return "", true
 }
 
 // look is the watch on a loaded doc's file: a change made there is taken in without waiting for a push, and a file gone or unreadable
-// lets the doc go.
+// lets the doc go. The file is read with no lock held, as it may be on a machine slow to answer; a write made meanwhile leaves what was
+// read for the next look.
 func (e *Env) look(d *doc) {
 	d.mu.Lock()
 	if d.closed {
 		d.mu.Unlock()
 		return
 	}
-	reason := e.lookLocked(d)
-	d.watch.Reset(e.every())
+	was, unseen, n := d.stat, d.unseen, d.seens
+	d.mu.Unlock()
+	f := e.lookAt(d, was, unseen)
+	d.mu.Lock()
+	reason := ""
+	if !d.closed && d.seens == n {
+		reason = e.takeFinding(d, f)
+	}
+	if !d.closed {
+		d.watch.Reset(e.every())
+	}
 	d.mu.Unlock()
 	if reason == "" {
 		return
@@ -530,40 +549,66 @@ func (e *Env) look(d *doc) {
 	}
 }
 
-// lookLocked takes in a change made to d's file since it was last loaded or written. A change no agent's edit has named yet waits one
-// look, as the edit's hook may come just after the file changed. The caller holds d.mu.
-func (e *Env) lookLocked(d *doc) (reason string) {
+// finding is what a look read of a doc's file: why to let the doc go, or that it changed since was, and what it now holds when that
+// was read.
+type finding struct {
+	reason          string
+	changed, loaded bool
+	st              fileon.Info
+	disk, by        string
+}
+
+// lookAt reads d's file for a look. A change no agent's edit has named yet is read at the next look, as the edit's hook may come just
+// after the file changed.
+func (e *Env) lookAt(d *doc, was fileon.Info, unseen bool) finding {
 	_, rel, root, err := e.target(map[string]any{"agent": d.agent, "path": d.rel})
 	if rerr, ok := err.(*rpc.Error); ok && rerr.Code == "not_found" { // the worktree is gone
-		return "gone"
+		return finding{reason: "gone"}
 	} else if err != nil {
-		return ""
+		return finding{}
 	}
 	defer root.Close()
-	st, err := statOf(root, rel)
-	if err != nil {
-		return "gone"
+	st, err := root.Lstat(rel)
+	if fileon.IsUnreachable(err) {
+		return finding{}
+	} else if err != nil {
+		return finding{reason: "gone"}
 	}
-	if st.same(d.stat) {
-		return ""
+	if st.Same(was) {
+		return finding{}
 	}
 	by := e.touchedBy(d.abs, false)
-	if by == "" && !d.unseen {
-		d.unseen = true
-		return ""
+	if by == "" && !unseen {
+		return finding{changed: true, st: st}
 	}
 	disk, _, err := load(root, rel)
 	if rerr, ok := err.(*rpc.Error); ok && rerr.Code == "not_found" {
-		return "gone"
+		return finding{reason: "gone"}
+	} else if offMachine(err) {
+		return finding{}
 	} else if err != nil {
-		return "unreadable"
+		return finding{reason: "unreadable"}
 	}
-	d.seen(st)
+	return finding{changed: true, loaded: true, st: st, disk: disk, by: by}
+}
+
+// takeFinding takes in what a look found; the reason to let d go, if any. The caller holds d.mu.
+func (e *Env) takeFinding(d *doc, f finding) (reason string) {
 	switch {
-	case disk == decode(d.text):
-		d.written, d.pending = disk, nil
-	case disk == d.written:
-	case d.takeIn(disk, by):
+	case f.reason != "":
+		return f.reason
+	case !f.changed:
+		return ""
+	case !f.loaded:
+		d.unseen = true
+		return ""
+	}
+	d.seen(f.st)
+	switch {
+	case f.disk == decode(d.text):
+		d.written, d.pending = f.disk, nil
+	case f.disk == d.written:
+	case d.takeIn(f.disk, f.by):
 		e.touchedBy(d.abs, true) // the edit is named once
 	default:
 		e.logf("  doc: %s of %s changed outside the doc and could not be taken in", d.rel, d.agent)

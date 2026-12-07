@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/handline/handline/go/internal/browser"
 	"github.com/handline/handline/go/internal/claudetrust"
+	"github.com/handline/handline/go/internal/fileon"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -557,6 +558,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return diskPath(p)
 	case "runner.mkdir":
 		return diskMkdir(p)
+	case "runner.file":
+		return fileon.Serve(p)
 	case "runner.running":
 		return diskRunning(p)
 	case "runner.setup":

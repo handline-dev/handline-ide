@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/fileon"
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
@@ -266,24 +268,28 @@ func (e *Env) worktree(path, owner string, labels map[string]string) (map[string
 	return facts, nil
 }
 
-// throughALink is whether file is, or passes through, a symbolic link under root, or resolves
-// outside it. A worktree on another machine cannot be looked at here, so every file of it counts as one.
-func throughALink(root, file string) bool {
-	if gitrun.Elsewhere(root) {
-		return true
-	}
-	cur := root
+// throughALink is whether file is, or passes through, a symbolic link under root, or resolves outside it, on the machine root is on; a
+// root that cannot be looked at counts as one.
+func throughALink(t fileon.Tree, root, file string) bool {
+	cur := ""
 	for _, part := range strings.Split(file, "/") {
 		if part == "" || part == "." {
 			continue
 		}
-		cur = filepath.Join(cur, part)
-		if st, err := os.Lstat(cur); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		cur = path.Join(cur, part)
+		if st, err := t.Lstat(cur); err == nil && st.IsLink() {
 			return true
 		}
 	}
-	real := realpath(cur)
-	return real != root && !strings.HasPrefix(real, root+"/")
+	top, err := fileon.Real(root)
+	if err != nil {
+		return true
+	}
+	real, err := fileon.Real(filepath.Join(root, cur))
+	if err != nil {
+		real = filepath.Join(top, cur) // not there yet: nothing on its way is a link
+	}
+	return real != top && !strings.HasPrefix(real, top+"/")
 }
 
 // plainPaths is the git setting that writes a path with bytes above ASCII as it is, not in quotes with octal escapes: the app reads a
@@ -297,33 +303,41 @@ func untrackedDiff(file string) []string {
 
 // untrackedDiffs are the new-file diffs of the files git does not track and does not ignore, as the per-file diff shows one, and each
 // one's counts; past the size cap a file is counted but no longer diffed.
-func untrackedDiffs(root string) (string, []fileCount) {
+func untrackedDiffs(t fileon.Tree, root string) (string, []fileCount, error) {
 	ok, list := git(root, "ls-files", "--others", "--exclude-standard", "-z")
 	if !ok {
-		return "", nil
+		return "", nil, nil
+	}
+	var files []string
+	for _, file := range strings.Split(list, "\x00") {
+		if file == "" || len(files) >= maxChanged {
+			break
+		}
+		files = append(files, file)
 	}
 	var out strings.Builder
 	var counts []fileCount
-	for i, file := range strings.Split(list, "\x00") {
-		if file == "" || i >= maxChanged {
-			break
-		}
-		st, err := os.Lstat(filepath.Join(root, file))
-		if err != nil || !st.Mode().IsRegular() {
+	infos, err := t.LstatAll(files)
+	if err != nil {
+		return "", nil, err
+	}
+	for i, st := range infos {
+		file := files[i]
+		if st == nil || !st.Mode.IsRegular() {
 			continue
 		}
-		counts = append(counts, untrackedCount(root, file))
+		counts = append(counts, untrackedCount(t, file, st.Size))
 		if out.Len() > maxDiffChars {
 			continue
 		}
-		if left := maxDiffChars - out.Len(); st.Size() > int64(left) { // git would read all of it before the cap cuts in
-			fmt.Fprintf(&out, "diff --git a/%[1]s b/%[1]s\nnew file mode 100644\n(new file, %d bytes: not shown)\n", file, st.Size())
+		if left := maxDiffChars - out.Len(); st.Size > int64(left) { // git would read all of it before the cap cuts in
+			fmt.Fprintf(&out, "diff --git a/%[1]s b/%[1]s\nnew file mode 100644\n(new file, %d bytes: not shown)\n", file, st.Size)
 			continue
 		}
 		_, d := git(root, untrackedDiff(file)...)
 		out.WriteString(d)
 	}
-	return out.String(), counts
+	return out.String(), counts, nil
 }
 
 // numstatOf is the counts of the files `git diff` with args shows, in its order.
@@ -413,6 +427,9 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 		}
 		against = s
 	}
+	if err := gitrun.Reach(path); err != nil {
+		return nil, rpc.Refused(err.Error(), "machine", "")
+	}
 	kn, err := e.knownWorktrees()
 	if err != nil {
 		return nil, err
@@ -430,7 +447,17 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 		nf.Data = map[string]any{"what": "worktree", "path": path}
 		return nil, nf
 	}
-	if hasFile && throughALink(root, file) {
+	t, err := fileon.Open(root)
+	if fileon.IsUnreachable(err) {
+		return nil, rpc.Refused(err.Error(), "machine", "")
+	}
+	if err != nil {
+		nf := rpc.NotFoundError(path + " is gone")
+		nf.Data = map[string]any{"what": "worktree", "path": path}
+		return nil, nf
+	}
+	defer t.Close()
+	if hasFile && throughALink(t, root, file) {
 		return nil, badParam("file goes through a link: only what lies inside the worktree is read", "file")
 	}
 	from, baseRef := "HEAD", any(nil)
@@ -451,16 +478,18 @@ func (e *Env) worktreeDiff(_ *rpc.Conn, params map[string]any) (any, error) {
 	_, out := git(root, args...)
 	files := numstatOf(root, pick...)
 	if hasFile && out == "" {
-		full := filepath.Join(root, file)
-		if st, err := os.Lstat(full); err == nil && st.Mode().IsRegular() {
+		if st, err := t.Lstat(file); err == nil && st.Mode.IsRegular() {
 			if tracked, _ := git(root, "ls-files", "--error-unmatch", "--", file); !tracked {
 				_, out = git(root, untrackedDiff(file)...)
-				files = append(files, untrackedCount(root, file))
+				files = append(files, untrackedCount(t, file, st.Size))
 			}
 		}
 	}
 	if !hasFile {
-		d, counts := untrackedDiffs(root)
+		d, counts, err := untrackedDiffs(t, root)
+		if err != nil {
+			return nil, rpc.Refused(err.Error(), "machine", "")
+		}
 		out += d
 		files = append(files, counts...)
 	}

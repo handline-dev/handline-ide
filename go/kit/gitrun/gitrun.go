@@ -44,7 +44,7 @@ func (Local) Git(dir string, limit time.Duration, args ...string) Result {
 
 // RunTimeout is Run with its own limit. On a machine that cannot be reached now, RC is -1 and Stderr says why.
 func RunTimeout(cwd string, limit time.Duration, args ...string) Result {
-	m, err := on(cwd)
+	m, err := On(cwd)
 	switch {
 	case err != nil:
 		return Result{-1, "", err.Error()}

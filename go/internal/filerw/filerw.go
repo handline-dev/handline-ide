@@ -3,21 +3,20 @@
 package filerw
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/fileon"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -26,9 +25,9 @@ const MaxBytes = 1 << 20
 
 // Env is what the two methods read: the board for the agent's worktree, and the log a write is recorded in.
 type Env struct {
-	DB   db.Q
-	Log  func(format string, args ...any)
-	lock sync.Mutex // one write at a time, so the etag check and the replace are one step
+	DB    db.Q
+	Log   func(format string, args ...any)
+	locks fileLocks // one write at a time to a file, so the etag check and the replace are one step
 	// beforeReplace runs between the checks and the replace: a test swaps a folder for a link there.
 	beforeReplace func()
 	docs          docs
@@ -62,12 +61,8 @@ var (
 )
 
 // single refuses an opened file with a second hard link: its other name may be a login file, which no name check sees.
-func single(f *os.File, rel string) error {
-	fi, err := f.Stat()
-	if err != nil {
-		return bad("cannot read "+rel, "path")
-	}
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+func single(fi fileon.Info, rel string) error {
+	if fi.Links > 1 {
 		return denied(rel + " has another hard link: it is not read")
 	}
 	return nil
@@ -77,9 +72,9 @@ func single(f *os.File, rel string) error {
 func (e *Env) readable(given string) error {
 	names := []string{path.Base(given)}
 	if abs := e.absolute(given); abs != "" {
-		if real, err := filepath.EvalSymlinks(abs); err == nil {
+		if real, err := fileon.Real(abs); err == nil {
 			names = append(names, filepath.Base(real))
-		} else if dir, err := filepath.EvalSymlinks(path.Dir(abs)); err == nil {
+		} else if dir, err := fileon.Real(path.Dir(abs)); err == nil {
 			names = append(names, filepath.Base(filepath.Join(dir, path.Base(abs))))
 		}
 	}
@@ -94,14 +89,74 @@ func (e *Env) readable(given string) error {
 	return nil
 }
 
+// fileLocks are the files being written, each held by one write; a write to another file waits for none, so a machine slow to answer
+// holds up only the writes of its own files.
+type fileLocks struct {
+	mu   sync.Mutex
+	held map[string]*fileLock
+}
+
+type fileLock struct {
+	sync.Mutex
+	users int
+}
+
+// lock holds the file at key until the func it returns is called.
+func (f *fileLocks) lock(key string) (unlock func()) {
+	f.mu.Lock()
+	if f.held == nil {
+		f.held = map[string]*fileLock{}
+	}
+	l := f.held[key]
+	if l == nil {
+		l = &fileLock{}
+		f.held[key] = l
+	}
+	l.users++
+	f.mu.Unlock()
+	l.Lock()
+	return func() {
+		l.Unlock()
+		f.mu.Lock()
+		if l.users--; l.users == 0 {
+			delete(f.held, key)
+		}
+		f.mu.Unlock()
+	}
+}
+
+// fileKey is the file an agent's path names, as a write's lock knows it.
+func (e *Env) fileKey(agent string, given any) string {
+	s, _ := given.(string)
+	dir, rel, err := e.place(agent, s)
+	if err != nil {
+		return agent + "\x00" + s
+	}
+	return path.Join(realPath(dir), rel) // a folder named through a link is the same file's
+}
+
+// failed is otherwise, or the machine's refusal when err is that the machine the file is on did not answer: the file may be there.
+func failed(err, otherwise error) error {
+	if fileon.IsUnreachable(err) {
+		return rpc.Refused(err.Error(), "machine", "")
+	}
+	return otherwise
+}
+
+// offMachine is whether err is failed's refusal for a machine that did not answer.
+func offMachine(err error) bool {
+	var re *rpc.Error
+	return errors.As(err, &re) && re.Data["gate"] == "machine"
+}
+
 func bad(message, field string) error { return rpc.BadRequestError(message, field, rpc.InvalidParams) }
 
 func denied(message string) error { return rpc.Refused(message, "denied", "") }
 
-// target is the root a path is read under and the path inside it: a relative path is the agent's worktree's, an absolute or ~/ one is
-// the file it names. The root refuses, at every component and at the moment of use, any path that leaves it, so a folder swapped for a
-// link between a check and a write leads nowhere.
-func (e *Env) target(p map[string]any) (agent, rel string, root *os.Root, err error) {
+// target is the root a path is read under, on the machine it is on, and the path inside it: a relative path is the agent's worktree's,
+// an absolute or ~/ one is the file it names. The root refuses, at every component and at the moment of use, any path that leaves it,
+// so a folder swapped for a link between a check and a write leads nowhere.
+func (e *Env) target(p map[string]any) (agent, rel string, root fileon.Tree, err error) {
 	agent, _ = p["agent"].(string)
 	given, _ := p["path"].(string)
 	if agent == "" {
@@ -111,13 +166,16 @@ func (e *Env) target(p map[string]any) (agent, rel string, root *os.Root, err er
 	if err != nil {
 		return "", "", nil, err
 	}
-	if root, err = os.OpenRoot(dir); err != nil {
-		return "", "", nil, rpc.NotFoundError(dir + " is gone")
+	if err := gitrun.Reach(dir); err != nil {
+		return "", "", nil, rpc.Refused(err.Error(), "machine", "")
+	}
+	if root, err = fileon.Open(dir); err != nil {
+		return "", "", nil, failed(err, rpc.NotFoundError(dir+" is gone"))
 	}
 	cur := ""
 	for _, part := range strings.Split(rel, "/") { // a link inside the root is refused too, not only one that leaves it
 		cur = path.Join(cur, part)
-		if fi, lerr := root.Lstat(cur); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if fi, lerr := root.Lstat(cur); lerr == nil && fi.IsLink() {
 			root.Close()
 			return "", "", nil, bad("path goes through a link: "+given, "path")
 		}
@@ -159,7 +217,7 @@ func (e *Env) writable(v any) error {
 		return err
 	}
 	if abs := e.absolute(given); abs != "" {
-		dir, err := filepath.EvalSymlinks(path.Dir(abs))
+		dir, err := fileon.Real(path.Dir(abs))
 		if err != nil {
 			return rpc.NotFoundError(path.Dir(abs) + " is not there")
 		}
@@ -214,19 +272,6 @@ func text(b []byte, cut bool) (string, bool) {
 	return string(b), true
 }
 
-func etagOf(root *os.Root, rel string) (string, error) {
-	f, err := root.Open(rel)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
 func stamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
 
 func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
@@ -242,33 +287,28 @@ func (e *Env) read(_ *rpc.Conn, p map[string]any) (any, error) {
 	defer root.Close()
 	fi, err := root.Lstat(rel)
 	if err != nil {
-		return nil, rpc.NotFoundError(rel + " is not there")
+		return nil, failed(err, rpc.NotFoundError(rel+" is not there"))
 	}
-	if !fi.Mode().IsRegular() {
+	if !fi.Mode.IsRegular() {
 		return nil, bad(rel+" is not a file", "path")
 	}
-	f, err := root.Open(rel)
+	b, opened, err := root.Read(rel, MaxBytes)
 	if err != nil {
-		return nil, bad("cannot read "+rel, "path")
+		return nil, failed(err, bad("cannot read "+rel, "path"))
 	}
-	defer f.Close()
-	if err := single(f, rel); err != nil {
+	if err := single(opened, rel); err != nil {
 		return nil, err
 	}
-	b, err := io.ReadAll(io.LimitReader(f, MaxBytes))
-	if err != nil {
-		return nil, bad("cannot read "+rel, "path")
-	}
-	truncated := fi.Size() > MaxBytes
+	truncated := fi.Size > MaxBytes
 	s, ok := text(b, truncated)
 	if !ok {
 		return nil, bad(rel+" is not text", "path")
 	}
-	tag, err := etagOf(root, rel)
+	tag, err := root.Hash(rel)
 	if err != nil {
-		return nil, bad("cannot read "+rel, "path")
+		return nil, failed(err, bad("cannot read "+rel, "path"))
 	}
-	return map[string]any{"text": s, "size": fi.Size(), "truncated": truncated, "mtime": stamp(fi.ModTime()), "etag": tag}, nil
+	return map[string]any{"text": s, "size": fi.Size, "truncated": truncated, "mtime": stamp(fi.Mod), "etag": tag}, nil
 }
 
 func checkWritable(rel string) error {
@@ -315,43 +355,47 @@ func (e *Env) write(c *rpc.Conn, p map[string]any) (any, error) {
 	if strings.HasSuffix(strings.ToLower(rel), ".json") && !json.Valid([]byte(body)) {
 		return nil, bad("text is not valid JSON", "text")
 	}
-	e.lock.Lock()
-	defer e.lock.Unlock()
+	defer e.locks.lock(e.fileKey(agent, p["path"]))()
 	mode := os.FileMode(0o644)
 	fi, err := root.Lstat(rel)
 	switch {
-	case err == nil && !fi.Mode().IsRegular():
+	case fileon.IsUnreachable(err):
+		return nil, failed(err, err)
+	case err == nil && !fi.Mode.IsRegular():
 		return nil, bad(rel+" is not a file", "path")
-	case err == nil && fi.Size() > MaxBytes:
+	case err == nil && fi.Size > MaxBytes:
 		return nil, rpc.Refused(rel+" is over 1 MiB: file.read gives only its start, so it is not written back", "too_big", "")
 	case err == nil && etag == "":
 		return nil, rpc.Refused(rel+" exists: read it and write with its etag", "stale", "")
 	case err == nil:
-		have, terr := etagOf(root, rel)
+		have, terr := root.Hash(rel)
+		if fileon.IsUnreachable(terr) {
+			return nil, failed(terr, terr)
+		}
 		if terr != nil || have != etag {
 			return nil, rpc.Refused(rel+" changed since that etag: read it again", "stale", "")
 		}
-		mode = fi.Mode().Perm()
+		mode = fi.Mode.Perm()
 	case etag != "":
 		return nil, rpc.Refused(rel+" is gone since that etag: read it again", "stale", "")
 	default:
-		if pi, perr := root.Stat(path.Dir(rel)); perr != nil || !pi.IsDir() {
+		if pi, perr := root.Stat(path.Dir(rel)); perr != nil || !pi.Mode.IsDir() {
 			return nil, bad("the folder of "+rel+" is not there", "path")
 		}
 	}
 	if e.beforeReplace != nil {
 		e.beforeReplace()
 	}
-	if err := replace(root, rel, body, mode); err != nil {
-		return nil, bad("cannot write "+rel+": "+err.Error(), "path")
+	if err := root.Replace(rel, []byte(body), mode); err != nil {
+		return nil, failed(err, bad("cannot write "+rel+": "+err.Error(), "path"))
 	}
 	nfi, err := root.Stat(rel)
 	if err != nil {
-		return nil, err
+		return nil, failed(err, err)
 	}
-	tag, err := etagOf(root, rel)
+	tag, err := root.Hash(rel)
 	if err != nil {
-		return nil, err
+		return nil, failed(err, err)
 	}
 	if e.Log != nil {
 		who := c.Caller.Actor()
@@ -360,28 +404,5 @@ func (e *Env) write(c *rpc.Conn, p map[string]any) (any, error) {
 		}
 		e.Log("  file.write by %s: %s in the worktree of %s (%d bytes)", who, rel, agent, len(body))
 	}
-	return map[string]any{"size": nfi.Size(), "mtime": stamp(nfi.ModTime()), "etag": tag}, nil
-}
-
-// replace writes body beside rel and renames it over rel, all inside root, so a reader sees the old file or the new.
-func replace(root *os.Root, rel, body string, mode os.FileMode) error {
-	tmp := path.Join(path.Dir(rel), fmt.Sprintf(".%s.%d.tmp", path.Base(rel), time.Now().UnixNano()))
-	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
-	if err != nil {
-		return err
-	}
-	_, err = f.WriteString(body)
-	if cerr := f.Chmod(mode); err == nil {
-		err = cerr
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = root.Rename(tmp, rel)
-	}
-	if err != nil {
-		root.Remove(tmp)
-	}
-	return err
+	return map[string]any{"size": nfi.Size, "mtime": stamp(nfi.Mod), "etag": tag}, nil
 }

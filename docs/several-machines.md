@@ -65,7 +65,9 @@ master.
    pruned there from that folder, and nothing of it is cloned to another machine, so a project needs no remote. The master
    reads its git there too (a task's commits and change, the handoff's change line, the land check, the Requests diff,
    prune decisions): `gitrun.Place` sends each git run to the machine whose workspace folder, or worktrees folder, holds
-   the path, and with that machine offline the read says so ("MacBook Air is offline").
+   the path, and with that machine offline the read says so ("MacBook Air is offline"). Its files are read and written
+   there the same way (`fileon`, over `runner.file`): the file view and editor, the shared docs and their watch, the @ menu's
+   file list, and the untracked files of the Desk diff.
 8. **How much it gives:** a CPU limit per device, the master's own included: 25, 50 or 75 % of the whole machine, or no
    limit (the default), set by its person (the `cpu_limit_pct` setting; an agent lowers it, raising it takes the founder's OK). Nothing
    new starts on a machine at or over it (section 7).
