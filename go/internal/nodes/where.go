@@ -102,7 +102,7 @@ func (r *Registry) readRoots() ([]root, error) {
 				continue
 			}
 			f = filepath.Clean(f)
-			for _, d := range []string{f, worktreepaths.Dir(f), f + ".worktrees"} {
+			for _, d := range []string{f, worktreepaths.Dir(f)} {
 				out = append(out, root{d, machine})
 			}
 		}

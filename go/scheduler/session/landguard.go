@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
+
+	"github.com/handline/handline/go/kit/gitrun"
 )
 
 // Land is the two kept rules about landing work: who alone may push to a repo's default branch, and the command a push there must pass.
@@ -83,21 +86,20 @@ func PushesToGit(tool string, toolInput any) bool {
 	return tool == "Bash" && len(pushesOf(command, "")) > 0
 }
 
-// onDefault is the default branch if the push updates it, "" if not, and the commit it sends there ("" when it cannot be told).
+// gitrunOf is git as gitrun asks it: "" from git is a failure.
+type gitrunOf struct{ git Git }
+
+func (g gitrunOf) Git(dir string, _ time.Duration, args ...string) gitrun.Result {
+	if out := g.git(dir, args...); out != "" {
+		return gitrun.Result{Stdout: out}
+	}
+	return gitrun.Result{RC: 1}
+}
+
+// onDefault is the default branch (gitrun.DefaultBranchOn, as a launch reads it) if the push updates it, "" if not, and the commit it
+// sends there ("" when it cannot be told).
 func (p push) onDefault(git Git) (branch, tip string) {
-	def := git(p.dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-	def = strings.TrimPrefix(strings.TrimSpace(def), "origin/")
-	if def == "" {
-		for _, b := range []string{"main", "master"} {
-			if git(p.dir, "rev-parse", "--verify", "-q", "refs/remotes/origin/"+b) != "" {
-				def = b
-				break
-			}
-		}
-	}
-	if def == "" {
-		return "", ""
-	}
+	def := gitrun.DefaultBranchOn(gitrunOf{git}, p.dir)
 	var refs []string
 	for _, a := range p.args {
 		switch {

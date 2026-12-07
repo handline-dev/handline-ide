@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	wt      = "/Users/u/work/app.worktrees/dev"
+	wt      = "/work/app.worktrees.noindex/dev"
 	scratch = "/private/tmp/claude-501"
 )
 
