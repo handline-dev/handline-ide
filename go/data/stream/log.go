@@ -194,8 +194,7 @@ func (l *Log) Prune() error {
 	if _, err := tx.Exec("DELETE FROM stream_log WHERE id <= ?", through); err != nil {
 		return err
 	}
-	if _, err := tx.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET "+
-		"row_id=MAX(row_id, excluded.row_id), updated=excluded.updated", PrunedCursor, through, db.Now()); err != nil {
+	if err := db.RaiseCursor(tx, PrunedCursor, through); err != nil {
 		return err
 	}
 	return tx.Commit()
