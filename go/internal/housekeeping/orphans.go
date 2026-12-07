@@ -56,10 +56,10 @@ var ours = []struct {
 
 var userDataDir = regexp.MustCompile(`--user-data-dir=(\S+)`)
 
-// underWorktrees is whether a path lies in a folder named <repo>.worktrees or <repo>.worktrees.noindex.
+// underWorktrees is whether a path lies in a folder named <repo>.worktrees.noindex.
 func underWorktrees(path string) bool {
 	for _, part := range strings.Split(filepath.Clean(path), string(filepath.Separator)) {
-		if strings.HasSuffix(part, ".worktrees") || strings.HasSuffix(part, ".worktrees.noindex") {
+		if strings.HasSuffix(part, ".worktrees.noindex") {
 			return true
 		}
 	}
