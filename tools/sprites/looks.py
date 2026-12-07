@@ -141,6 +141,37 @@ def neighbours(m):
     return o
 
 
+def around(m):
+    """The mask and its eight neighbours."""
+    o = m.copy()
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            o |= shift(m, dx, dy)
+    return o
+
+
+def ear_pixels(C, B, m):
+    """The picture's ears, where the base head has an ear (2 px around it): up to 16 pixels in the base's ear colours
+    (the model kept them), or a patch of 2 to 16 pixels of any colour that touches no other colour (one it drew in the
+    person's skin)."""
+    ear_cs = (g.EAR, g.EAR_D)
+    base_ears = near(B, ear_cs, 4)
+    base_ears[HEAD_ROWS:] = False
+    box = np.zeros((H_, W_), bool)
+    for comp in components(base_ears):
+        ys, xs = np.nonzero(comp)
+        box[max(0, ys.min() - 2):ys.max() + 3, max(0, xs.min() - 2):xs.max() + 3] = True
+    out = np.zeros((H_, W_), bool)
+    small = lambda comp: 2 <= comp.sum() <= 16
+    for comp in components(m & near(C, ear_cs, 40) & box):
+        if comp.sum() <= 16:
+            out |= comp
+    for comp in components(m & ~is_dark(C) & box & ~out):
+        if small(comp) and not (neighbours(comp) & ~comp & m & ~is_dark(C) & ~out).any():
+            out |= comp
+    return out
+
+
 @lru_cache(None)
 def person(n):
     """What person n wears, read from their picture: per view the hair layer and the torso, and the limb colours."""
@@ -214,13 +245,21 @@ def head_layer(C, B, skin, tone, body_n):
     out = np.zeros((H_, W_, 4), np.uint8)
     out[m] = C[m]
     bare = m & near(C, skin, 30)
-    ears = m & near(C, (g.EAR, g.EAR_D), 10)
+    ears = ear_pixels(C, B, m)
+    bare &= ~ears
     base_tones = np.array(SKIN_BASE[:4], int)
     for y, x in zip(*np.nonzero(bare)):  # skin: the base tone it is nearest, then the person's
         k = int(np.abs(base_tones - C[y, x, :3].astype(int)).sum(-1).argmin())
         out[y, x, :3] = tone[SKIN_BASE[k]]
-    for y, x in zip(*np.nonzero(ears)):
-        out[y, x, :3] = tone[g.EAR if np.abs(C[y, x, :3].astype(int) - g.EAR).sum() < 10 else g.EAR_D]
+    # ears in the face's own tone, the inner column of their middle rows in its shade (the model drew them darker)
+    for comp in components(ears):
+        ys = np.nonzero(comp.any(1))[0]
+        for y in ys:
+            xs = np.nonzero(comp[y])[0]
+            inner = xs[np.abs(xs - W_ / 2).argmin()]
+            for x in xs:
+                shade = x == inner and len(xs) > 1 and ys[0] < y < ys[-1]
+                out[y, x, :3] = tone[g.SKIN_D if shade else g.SKIN]
     # a few pixels of the clothes' colours in the head: snapping put a mouth, a braid's sheen or the scalp between
     # braids on the nearest colour of the shirt or trousers. Such a colour, rare in the head and common in the body
     # (or one or two pixels of any colour), takes its neighbours' colour
@@ -235,6 +274,46 @@ def head_layer(C, B, skin, tone, body_n):
             c = mode(win, ok)
             if c:
                 out[y, x] = (*c, 255)
+    # black inside the hair, away from the face: the model's darkest hair shade or strand tips, which read as lines
+    # (a band round the neck, ticks over the collar). It takes the hair colour beside it.
+    # Only a black area two pixels thick or more: a one-pixel line in the hair (a cap's edge, a bun) is drawn there.
+    sk = around(bare | ears)
+    dk = m & is_dark(out) & ~sk & ~neighbours(~m | (out[..., 3] == 0))
+    sq = dk & shift(dk, 1, 0) & shift(dk, 0, 1) & shift(dk, 1, 1)  # each 2x2 block's lower right corner
+    thick = sq | shift(sq, -1, 0) | shift(sq, 0, -1) | shift(sq, -1, -1)
+    for _ in range(8):
+        col = m & ~is_dark(out)
+        inner = thick & is_dark(out) & neighbours(col)
+        if not inner.any():
+            break
+        for y, x in zip(*np.nonzero(inner)):
+            win = out[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
+            ok = (win[..., 3] > 0) & ~is_dark(win)
+            c = mode(win, ok)
+            if c:
+                out[y, x] = (*c, 255)
+    # strand tips on the hair's lower edge, hair and line or collar in turn: the hair runs on, with one line under it
+    hair = lambda: (m & near(out, list(pal), 20)) if pal else np.zeros_like(m)
+    filled = np.zeros_like(m)
+    for _ in range(4):
+        h = hair()
+        nh = m & ~h & ~sk
+        dk = nh & is_dark(out)  # a line between strands may be two pixels wide, anything else one
+        left, right = shift(h, 1, 0) | shift(dk, 1, 0) & shift(h, 2, 0), shift(h, -1, 0) | shift(dk, -1, 0) & shift(h, -2, 0)
+        gap = nh & left & right & (shift(h, 1, 0) | shift(h, -1, 0) & dk) & (yy >= HEAD_ROWS - 4)
+        teeth = gap & (~is_dark(out) | ~shift(m, 0, -1) | shift(h, 0, 1))
+        if not teeth.any():
+            break
+        for y, x in zip(*np.nonzero(teeth)):
+            out[y, x] = out[y, x - 1] if h[y, x - 1] else out[y, x + 1] if h[y, x + 1] else out[y, x - 2]
+        filled |= teeth
+    h = hair()
+    for y in np.nonzero(filled.any(1))[0]:
+        xs = np.nonzero(filled[y])[0]
+        for x in range(max(0, xs.min() - 1), min(W_, xs.max() + 2)):
+            if y + 1 < H_ and h[y, x] and not m[y + 1, x]:
+                out[y + 1, x] = (*K, 255)
+                m[y + 1, x] = True
     return out
 
 
