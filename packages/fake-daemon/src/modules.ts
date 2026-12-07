@@ -2,7 +2,7 @@
 // area, in the list here; daemon.ts is not touched.
 import { dayReport, pendingNow, requestsView } from '#src/requestsview.ts';
 import type { Actor, Outlook, Role, Topic } from '@handline/contract';
-import { outlookOf } from '#src/usage.ts';
+import { outlookOf, statsOf } from '#src/usage.ts';
 import type { FakeAccounts } from '#src/accounts.ts';
 import type { FakeAgentContext } from '#src/agentcontext.ts';
 import type { FakeAdmin } from '#src/admin.ts';
@@ -130,8 +130,16 @@ const AREAS: Area[] = [
     // stats.outlook's budget reads each account's own fee.
     const value =
       method === 'stats.outlook'
-        ? outlookOf({ nowIso: d.iso(), range: String(p.range) as Outlook['range'], pick: p.agent, fees: (a) => d.accounts.planFee(a) })
-        : d.admin.call(method, p, ok);
+        ? outlookOf({
+            nowIso: d.iso(),
+            range: String(p.range) as Outlook['range'],
+            pick: p.agent,
+            fees: (a) => d.accounts.planFee(a),
+            justReset: d.knobs.usageReal,
+          })
+        : method === 'stats.get'
+          ? statsOf(d.iso(), p.window === '7d' ? '7d' : '24h', { real: d.knobs.usageReal })
+          : d.admin.call(method, p, ok);
     if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
     if (method === 'device.update') d.emit('nodes', 'nodes.changed');

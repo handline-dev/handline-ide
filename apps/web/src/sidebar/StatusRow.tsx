@@ -52,7 +52,7 @@ export function StatusRow() {
         {/* Usage left the sidebar: this is its way in, so it shows before the week is read too. */}
         <button type="button" {...usage} className="flex items-center gap-1 tabular-nums hover:text-fg hover:underline">
           <Gauge size={14} />
-          {s.weekLeft === null ? 'Usage' : `Week ${shownLeft(s.weekLeft)}% left`}
+          {s.weekLeft === null ? 'Usage' : `All accounts · Week ${shownLeft(s.weekLeft)}% left`}
         </button>
       </span>
       <MasterGone />

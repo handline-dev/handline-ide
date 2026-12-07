@@ -395,7 +395,16 @@ export const SEEDS: Record<string, Seed> = {
 };
 
 /** Seeds `all` leaves out, asked for by name: another cluster, and a machine without git. */
-export const BY_NAME = ['web-tab', 'second-cluster', 'empty-board', 'no-git', 'installing-git', 'git-install-failed', 'cluster3'];
+export const BY_NAME = [
+  'web-tab',
+  'second-cluster',
+  'empty-board',
+  'no-git',
+  'installing-git',
+  'git-install-failed',
+  'cluster3',
+  'usage-real',
+];
 export const ALL = Object.keys(SEEDS).filter((n) => !BY_NAME.includes(n));
 
 /** Switches the named seeds on: a comma-separated list, where `all` stands for ALL. An unknown name is an error, not a silent no-op. */
