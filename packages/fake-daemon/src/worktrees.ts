@@ -244,10 +244,13 @@ export class FakeWorktrees {
 
   /** `on` false is a daemon that lists none of these methods. */
   private projects: () => string;
+  /** The lent node a machine param names, null for this one; an offline one is refused. */
+  private reach: (machine: unknown) => string | null;
 
-  constructor(on: boolean, projects: () => string) {
+  constructor(on: boolean, projects: () => string, reach: (machine: unknown) => string | null) {
     this.on = on;
     this.projects = projects;
+    this.reach = reach;
   }
 
   lists = (name: string): boolean => this.on || !WORKTREES.test(name);
@@ -308,6 +311,7 @@ export class FakeWorktrees {
           throw invalidParams("url is a repository's https, ssh or git address", 'url');
         if (p.path !== undefined && (typeof p.path !== 'string' || !p.path.startsWith('/')))
           throw invalidParams('path is an absolute path', 'path');
+        this.reach(p.machine); // a lent machine's projects folder is at the same path as this one's
         const name = url
           .replace(/\/+$/, '')
           .split(/[/:]/)

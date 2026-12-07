@@ -277,3 +277,28 @@ test("setting.set keeps a workspace's icon or tint, lists them while set, a rese
   assert.equal(changed, 4);
   client.close();
 });
+
+test('workspace.create and folder.clone on a lent machine: an On one takes it and lists the workspace there, an Off or unknown one is refused', async () => {
+  const { client, daemon } = setup();
+  await client.start();
+  daemon.admin.lend({ id: 'd-studio', name: 'Studio', kind: 'mac', on: true });
+  daemon.admin.lend({ id: 'd-air', name: 'Air', kind: 'mac', on: false });
+  await client.call('workspace.create', { name: 'far', machine: 'n-d-studio', request_id: 'wm-1' });
+  assert.equal((await named(client, 'far')).machine, 'n-d-studio');
+  await assert.rejects(
+    client.call('workspace.create', { name: 'off', machine: 'n-d-air', request_id: 'wm-2' }),
+    refusedWith('refused', 'state'),
+  );
+  await assert.rejects(
+    client.call('workspace.create', { name: 'gone', machine: 'n-nope', request_id: 'wm-3' }),
+    refusedWith('refused', 'state'),
+  );
+  assert.ok(!(await names(client)).includes('off'));
+  const c = await client.call('folder.clone', { url: 'https://github.com/x/tool.git', machine: 'n-d-studio' });
+  assert.equal(c.path, `${daemon.admin.projectsFolder()}/tool`);
+  await assert.rejects(
+    client.call('folder.clone', { url: 'https://github.com/x/tool2.git', machine: 'n-d-air' }),
+    refusedWith('refused', 'state'),
+  );
+  client.close();
+});

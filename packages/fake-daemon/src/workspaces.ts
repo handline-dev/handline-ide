@@ -16,7 +16,7 @@ interface Host {
   work: FakeWork;
   held: Map<string, unknown[]>;
   proposals: Pick<FakeProposals, 'hold'>;
-  admin: { worktrees: FakeWorktrees; projectsFolder(): string };
+  admin: { worktrees: FakeWorktrees; projectsFolder(): string; reach(machine: unknown): string | null };
   context: { keep(agent: string, texts: Record<string, string>, by: string): unknown; texts: Map<string, unknown> };
   emit(topic: Topic, type: string, f?: { agent?: string; actor?: Actor; data?: Record<string, unknown> }): void;
 }
@@ -245,6 +245,7 @@ export class FakeWorkspaces {
   private create(p: Record<string, unknown>, ok: Ok, actor: Actor) {
     const blank = (v: unknown) => v === undefined || (typeof v === 'string' && !v.trim());
     if (!blank(p.folder) && typeof p.folder !== 'string') throw invalidParams('folder is an absolute path', 'folder');
+    const machine = this.host.admin.reach(p.machine);
     const texts: Record<string, string> = {};
     for (const k of ['role', 'base'] as const) {
       const v = p[k];
@@ -282,6 +283,7 @@ export class FakeWorkspaces {
     }
     if (!other) this.starting.add(name);
     if (!other) this.folders.set(name, repo.path);
+    if (!other && machine) this.machines.set(name, machine);
     if (!other) this.host.context.keep(name, texts, actor.name);
     const fx = {
       ...AGENTS[0],

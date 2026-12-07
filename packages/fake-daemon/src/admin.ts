@@ -6,6 +6,7 @@ import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
 import { Failure, badRequest, refused } from '#src/errors.ts';
+import { reachIn } from '#src/reach.ts';
 import { retroOf } from '#src/retro.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
 import { FakeWorktrees } from '#src/worktrees.ts';
@@ -97,7 +98,11 @@ export class FakeAdmin {
     this.agentsOn = agentsOn;
     this.now = now;
     this.on = on;
-    this.worktrees = new FakeWorktrees(on, () => this.projectsFolder());
+    this.worktrees = new FakeWorktrees(
+      on,
+      () => this.projectsFolder(),
+      (m) => this.reach(m),
+    );
     this.prefs = new FakePrefs(host);
   }
 
@@ -373,6 +378,9 @@ export class FakeAdmin {
   }
 
   projectsFolder = (): string => this.values.projects_folder as string;
+
+  /** The lent node a `machine` param names, null for the master's own; one not answering is refused. */
+  reach = (machine: unknown): string | null => reachIn(machine, this.lentNodes(this.now()), this.devices);
 
   settings(): Settings {
     const values = structuredClone(this.values) as Record<string, unknown>;
