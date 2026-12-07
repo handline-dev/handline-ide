@@ -99,9 +99,7 @@ func (r Run) Seconds() int64 {
 func Start(q db.Q, b Block, terminal, agent, command string, started int64) (Run, error) {
 	r := Run{Block: b.String(), Terminal: terminal, Agent: agent, Command: command, Started: started, State: "running"}
 	enc, _ := json.Marshal(r)
-	_, err := q.Exec("INSERT INTO meta(name, value, updated) VALUES(?, ?, ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated=excluded.updated",
-		prefix+r.Block, string(enc), started)
-	return r, err
+	return r, db.SetMetaAt(q, prefix+r.Block, string(enc), started)
 }
 
 func decode(name, value string) (Run, bool) {
@@ -222,7 +220,7 @@ func Settle(d *sql.DB, host func() map[string]term.PaneRun, now int64, ended End
 	for _, r := range runs {
 		if r.State != "running" {
 			if r.Ended > 0 && now-r.Ended > keep {
-				if _, err := d.Exec("DELETE FROM meta WHERE name = ?", prefix+r.Block); err != nil {
+				if err := db.ClearMeta(d, prefix+r.Block); err != nil {
 					return err
 				}
 			}
@@ -315,12 +313,9 @@ func end(d *sql.DB, r Run, now int64, ended Ended) error {
 		}
 	}
 	enc, _ := json.Marshal(r)
-	res, err := tx.Exec("UPDATE meta SET value = ?, updated = ? WHERE name = ? AND json_extract(value, '$.state') = 'running' AND json_extract(value, '$.started') = ? AND json_extract(value, '$.terminal') = ?",
-		string(enc), now, prefix+r.Block, r.Started, r.Terminal)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
+	replaced, err := db.ReplaceMetaIfAt(tx, now, prefix+r.Block, string(enc),
+		db.KV{K: "state", V: "running"}, db.KV{K: "started", V: r.Started}, db.KV{K: "terminal", V: r.Terminal})
+	if err != nil || !replaced {
 		return err // started again since it was read (another window, maybe in the same second): that run is not over, and nothing is told
 	}
 	return tx.Commit()

@@ -14,7 +14,6 @@ accounts/usage/samplecache.go
 accounts/usage/subagent.go
 accounts/usage/tokenlog.go
 accounts/usage/week.go
-internal/adminwrites/clustername.go
 internal/agentview/view.go
 internal/chatwrites/actions.go
 internal/chatwrites/chatwrites.go
