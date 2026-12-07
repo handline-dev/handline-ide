@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findRelease, isChannel, ymlFile } from '#src/update-channel.ts';
+import { findRelease, findVersion, isChannel, ymlFile } from '#src/update-channel.ts';
 
 const API = 'https://api.github.com/repos/o/r/releases';
 const DL = 'https://github.com/o/r/releases/download';
@@ -57,4 +57,20 @@ test('Stable is the release marked Latest', async () => {
   const a = api([], { tag_name: 'v0.1.5' });
   assert.equal(await findRelease({ repo: 'o/r', channel: 'stable', arch: 'x64', json: a.json }), `${DL}/v0.1.5`);
   assert.deepEqual(a.asked, [`${API}/latest`]);
+});
+
+test("one version's release is found by its tag, with the update file it holds for this architecture, whichever channel it was built for", async () => {
+  const tags: Record<string, unknown> = {
+    'v0.1.547': rel('v0.1.547', ['canary-mac.yml', 'canary-x64-mac.yml']),
+    'v0.1.546': rel('v0.1.546', ['latest-mac.yml'], { draft: true }),
+  };
+  const json = async (url: string) => tags[decodeURIComponent(url.slice(`${API}/tags/`.length))] ?? null;
+  assert.deepEqual(await findVersion({ repo: 'o/r', version: '0.1.547', arch: 'x64', json }), {
+    base: `${DL}/v0.1.547`,
+    file: 'canary-x64-mac.yml',
+  });
+  assert.equal(await findVersion({ repo: 'o/r', version: '0.1.546', arch: 'arm64', json }), null, 'a draft');
+  assert.equal(await findVersion({ repo: 'o/r', version: '0.1.545', arch: 'arm64', json }), null, 'no such release');
+  tags['v0.1.548'] = rel('v0.1.548', ['nightly-x64-mac.yml']);
+  assert.equal(await findVersion({ repo: 'o/r', version: '0.1.548', arch: 'arm64', json }), null, 'none for this architecture');
 });

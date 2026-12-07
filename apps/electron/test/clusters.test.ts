@@ -301,7 +301,7 @@ test("an engine logs in with this Mac's own account folders, listens where this 
   assert.deepEqual(engineCmd({ ...o, listen: undefined }, '/usr/bin').args, ['-home', o.home]); // kept without a port: no door
 });
 
-test("each engine's home says what this app runs, has ready and reads, and gives back what a master asked of it", async () => {
+test("each engine's home says what this app runs, has ready and reads, and gives back what its master asks of it", async () => {
   const w = world();
   const c = new Clusters(w.d);
   c.tellApp({ version: '0.1.16', ready: '', channel: 'stable', own: 'stable' });
@@ -312,18 +312,11 @@ test("each engine's home says what this app runs, has ready and reads, and gives
   assert.deepEqual(app(), { version: '0.1.16', ready: '', channel: 'stable', own: 'stable' }); // a join after the app said it
   c.tellApp({ version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable' });
   assert.deepEqual(app(), { version: '0.1.16', ready: '0.1.17', channel: 'nightly', own: 'stable' });
-  assert.equal(c.appUpdate(), null);
-  fs.writeFileSync(path.join(home, 'app-update.json'), JSON.stringify({ version: '0.1.17', auto: true }));
-  assert.deepEqual(c.appUpdate(), { version: '0.1.17', auto: true });
+  assert.equal(c.masterAsk(), null);
+  fs.writeFileSync(path.join(home, 'app-update.json'), JSON.stringify({ version: '0.1.17', install: 'idle', newer: '0.1.18' }));
+  assert.deepEqual(c.masterAsk()?.ask, { version: '0.1.17', install: 'idle', newer: '0.1.18' });
+  fs.writeFileSync(path.join(home, 'app-update.json'), JSON.stringify({ version: '0.1.17', install: 'soon' }));
+  assert.deepEqual(c.masterAsk()?.ask, { version: '0.1.17', install: '', newer: '' });
   fs.writeFileSync(path.join(home, 'app-update.json'), '{nope');
-  assert.equal(c.appUpdate(), null);
-  const channelJson = path.join(home, 'app-channel.json');
-  assert.equal(c.appChannel(), undefined);
-  fs.writeFileSync(channelJson, JSON.stringify({ pick: 'canary' }));
-  assert.equal(c.appChannel(), 'canary');
-  assert.equal(c.appChannel(), undefined, 'an ask is taken once');
-  fs.writeFileSync(channelJson, JSON.stringify({ pick: '' }));
-  assert.equal(c.appChannel(), null, "the build's own");
-  fs.writeFileSync(channelJson, JSON.stringify({ pick: 'beta' }));
-  assert.equal(c.appChannel(), undefined);
+  assert.equal(c.masterAsk(), null);
 });

@@ -9,8 +9,7 @@ import type { DaemonClient } from '@handline/client';
 import { joinLink, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
 import { nodeIdOf, type Joined } from '#src/joined.ts';
 import type { Cmd } from '#src/owner.ts';
-import { askedChannel } from '#src/channel-pick.ts';
-import type { UpdateChannel } from '#src/update-channel.ts';
+import { masterAsk, type MasterAsk } from '#src/pkg-follow.ts';
 
 /** The engine's daemon, as owner.ts keeps one. */
 export interface Engine {
@@ -70,12 +69,6 @@ export interface AppState {
   ready: string;
   channel: string;
   own: string;
-}
-
-/** What a master asked of this app through an engine: app-update.json, where its runner keeps node.heartbeat's app_update. */
-export interface AppUpdate {
-  version: string;
-  auto: boolean;
 }
 
 export class Clusters {
@@ -234,37 +227,19 @@ export class Clusters {
     for (const l of this.live.values()) writeApp(l.home, a);
   }
 
-  /** The app update a master asked for through any engine; one asked by an Update before one on Auto. */
-  appUpdate(): AppUpdate | null {
-    const asked = [...this.live.values()].flatMap((l) => {
+  /** What a master asks of this app through an engine (app-update.json, where its runner keeps node.heartbeat's app_update), with
+   * that engine's link to it; null while no master asks (none reached, or one that runs no release). */
+  masterAsk(): { ask: MasterAsk; link: MasterLink } | null {
+    for (const l of this.live.values()) {
       try {
         const text = fs.readFileSync(path.join(l.home, 'app-update.json'), 'utf8');
-        const u = JSON.parse(text) as Partial<AppUpdate>;
-        return typeof u.version === 'string' && u.version ? [{ version: u.version, auto: u.auto === true }] : [];
-      } catch {
-        return [];
-      }
-    });
-    return asked.find((u) => !u.auto) ?? asked[0] ?? null;
-  }
-
-  /** The update channel a master asked this app to read through an engine (app-channel.json, node.heartbeat's app_channel): a
-   * channel, null for the build's own; undefined when none asked. Each file is taken once: the runner writes it again while the ask
-   * stands, so a pick made here later is not undone by an ask already taken. */
-  appChannel(): UpdateChannel | null | undefined {
-    let asked: UpdateChannel | null | undefined;
-    for (const l of this.live.values()) {
-      const file = path.join(l.home, 'app-channel.json');
-      try {
-        const text = fs.readFileSync(file, 'utf8');
-        fs.rmSync(file, { force: true });
-        const pick = askedChannel(pickOf(text));
-        if (pick !== undefined) asked = pick;
+        const ask = masterAsk(JSON.parse(text));
+        if (ask) return { ask, link: l.link };
       } catch {
         /* none asked through this engine */
       }
     }
-    return asked;
+    return null;
   }
 
   /** The cluster's name, as its master's hello gives it, kept for when it does not answer. */
@@ -302,12 +277,6 @@ function writeApp(home: string, a: AppState): void {
   } catch (e) {
     console.error(`clusters: ${file} not written:`, e);
   }
-}
-
-/** The pick of app-channel.json's text: '' (the build's own) is null. */
-function pickOf(text: string): unknown {
-  const pick = (JSON.parse(text) as { pick?: unknown }).pick;
-  return pick === '' ? null : pick;
 }
 
 /** Runs `f` until it stops throwing, two seconds apart. */
