@@ -1,21 +1,10 @@
 // The clusters this Mac joined (the desktop shell's list), each with a store of its own kept connected beside this Mac's, and the scope
 // that makes a subtree read one of them. This Mac's own cluster is id ''.
 import { Store, type ShellCluster } from '@handline/app-core/shared';
-import { DataProvider, DataScope, makeQueryClient, useData, useQueries, useRead } from '@handline/app-data';
+import { DataProvider, DataScope, makeQueryClient, useData, useQueries } from '@handline/app-data';
 import { DaemonProvider, useSelected, useStore } from '@handline/app-react';
 import { DaemonClient, webSocketTransport } from '@handline/client';
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { shell } from '#src/shell.ts';
 import { TabId } from '#src/persist/tabState.ts';
 import { pressedIn, scopeModals } from '#src/ui/modal.tsx';
@@ -23,6 +12,9 @@ import { pressedIn, scopeModals } from '#src/ui/modal.tsx';
 export type Joined = ShellCluster & { store: Store; queries: ReturnType<typeof makeQueryClient> };
 
 const JoinedContext = createContext<Joined[]>([]);
+/** Whether this Mac's own home joined the cluster whose board the page shows (the shell lists it as ''). */
+const OwnJoinedContext = createContext(false);
+export const useOwnJoined = () => useContext(OwnJoinedContext);
 /** Whether the shell has said which clusters are joined (at once outside the shell). */
 const ReadyContext = createContext(true);
 /** The cluster a subtree reads: '' for this Mac's. */
@@ -37,74 +29,46 @@ export const useJoinedReady = () => useContext(ReadyContext);
 /** The cluster the subtree reads: '' for this Mac's own. */
 export const useCluster = () => useContext(HereContext);
 
-/** The joined cluster that stands as home on a Mac whose own board has no workspace: its `@<id>/` keys read as home's. */
-let homeAlias = '';
-const aliasSubs = new Set<() => void>();
-function setHomeAlias(id: string) {
-  homeAlias = id;
-  for (const f of aliasSubs) f();
-}
-/** A cluster's real id, the joined one that stands as home included ('' is this Mac's own otherwise). */
-export const realCluster = (cluster: string) => cluster || homeAlias;
-const onAlias = (f: () => void) => {
-  aliasSubs.add(f);
-  return () => void aliasSubs.delete(f);
-};
-
 /** Keeps a store connected for each joined cluster (its DataProvider keeps its cache current) and gives the list to the tree. */
 export function JoinedClusters({ children }: { children: ReactNode }) {
   const [joined, setJoined] = useState<Joined[]>([]);
   const [ready, setReady] = useState(() => !shell()?.onClusters);
+  const [ownJoined, setOwnJoined] = useState(false);
   // One store per cluster, kept while it is joined: its master's address or token changing makes a new one.
   useEffect(() => {
     let had = new Map<string, Joined>();
     return shell()?.onClusters?.((list) => {
-      const next = list.map((c): Joined => {
+      setOwnJoined(list.some((c) => c.id === ''));
+      const next = list.flatMap((c): Joined[] => {
+        if (c.id === '') return []; // the page's own board
         const h = had.get(c.id);
-        if (h && h.daemon === c.daemon && h.token === c.token) return { ...h, name: c.name, reachable: c.reachable };
+        if (h && h.daemon === c.daemon && h.token === c.token) return [{ ...h, name: c.name, reachable: c.reachable }];
         const client = new DaemonClient({ client: 'web-pc', token: c.token, connect: () => webSocketTransport(c.daemon) });
-        return { ...c, store: new Store(client), queries: makeQueryClient() };
+        return [{ ...c, store: new Store(client), queries: makeQueryClient() }];
       });
       had = new Map(next.map((j) => [j.id, j]));
       setJoined(next);
       setReady(true);
     });
   }, []);
-  // A Mac with no workspace of its own that joined a cluster reads that cluster as home, as a browser on its master does.
-  const ownList = useRead('workspaces.list', {});
-  const own = ownList.data;
-  const home = own?.workspaces.length === 0 ? joined[0] : undefined;
-  const alias = home?.id ?? '';
-  const applied = useSyncExternalStore(onAlias, () => homeAlias);
-  useLayoutEffect(() => setHomeAlias(alias), [alias]);
-  const listed = home ? joined.filter((j) => j !== home) : joined;
   const here: Home = { store: useStore(), queries: useQueries(), daemon: useData().daemon };
-  const mine = home ? { store: home.store, queries: home.queries, daemon: home.daemon } : here;
-  // Nothing draws before the shell's list and this Mac's workspaces are known, so it never starts on the wrong daemon.
-  const decided = ready && (!joined.length || own !== undefined || ownList.isError) && applied === alias;
   return (
-    <ReadyContext.Provider value={ready && decided}>
-      <HomeContext.Provider value={mine}>
-        <JoinedContext.Provider value={listed}>
-          {/* Every press says its cluster, this Mac's here and a joined one's in its InCluster (later in the capture), for the modal it opens. */}
-          <div className="contents" onPointerDownCapture={() => pressedIn('')} onKeyDownCapture={() => pressedIn('')}>
-            {joined.map((j) => (
-              <DaemonProvider key={j.id} store={j.store} where={j.daemon} notify={false}>
-                <DataProvider daemonId={j.daemon} client={j.queries} />
-              </DaemonProvider>
-            ))}
-            {!decided ? null : home ? (
-              <DaemonProvider store={home.store} connect={false}>
-                <DataScope daemonId={home.daemon} client={home.queries}>
-                  {children}
-                </DataScope>
-              </DaemonProvider>
-            ) : (
-              children
-            )}
-          </div>
-        </JoinedContext.Provider>
-      </HomeContext.Provider>
+    <ReadyContext.Provider value={ready}>
+      <OwnJoinedContext.Provider value={ownJoined}>
+        <HomeContext.Provider value={here}>
+          <JoinedContext.Provider value={joined}>
+            {/* Every press says its cluster, this Mac's here and a joined one's in its InCluster (later in the capture), for the modal it opens. */}
+            <div className="contents" onPointerDownCapture={() => pressedIn('')} onKeyDownCapture={() => pressedIn('')}>
+              {joined.map((j) => (
+                <DaemonProvider key={j.id} store={j.store} where={j.daemon} notify={false}>
+                  <DataProvider daemonId={j.daemon} client={j.queries} />
+                </DaemonProvider>
+              ))}
+              {ready ? children : null}
+            </div>
+          </JoinedContext.Provider>
+        </HomeContext.Provider>
+      </OwnJoinedContext.Provider>
     </ReadyContext.Provider>
   );
 }
@@ -166,9 +130,7 @@ export const spaceOf = (cluster: string, agent: string) => (cluster ? `@${cluste
 /** The cluster and the agent a workspace key names. */
 export function splitSpace(space: string): { cluster: string; agent: string } {
   const m = /^@(?<cluster>[^/]+)\/(?<agent>.*)$/.exec(space)?.groups;
-  const cluster = m?.cluster ?? '';
-  const agent = m?.agent ?? space;
-  return cluster !== homeAlias ? { cluster, agent } : { cluster: '', agent };
+  return { cluster: m?.cluster ?? '', agent: m?.agent ?? space };
 }
 
 export type Of<T> = { cluster: string; data: T };

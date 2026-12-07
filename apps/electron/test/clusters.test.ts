@@ -7,6 +7,7 @@ import type { ConnectionState } from '@handline/client';
 import { Clusters, engineCmd, engineHome, type ClusterDeps, type Engine, type MasterLink } from '#src/clusters.ts';
 import type { Settings } from '#src/mode.ts';
 import type { Joined } from '#src/joined.ts';
+import type { OwnJoin } from '#src/own-join.ts';
 
 const roots: string[] = [];
 after(() => roots.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
@@ -157,6 +158,46 @@ test('a join to a master this Mac joined already, by another address and without
   assert.equal(fs.readdirSync(`${w.d.home}-clusters`).length, 1);
   assert.equal(w.engines.length, 1);
   assert.equal(w.kept().clusters?.length, 1);
+});
+
+test("the first join takes this Mac's own home, the page's own cluster; a master it joined is refused; past it an engine is made", async () => {
+  const w = world();
+  let own: Joined | null = null;
+  const asked: string[] = [];
+  const join = {
+    takes: async () => !own,
+    join: async (link: string) => {
+      asked.push(`join ${link}`);
+      own = {
+        master: { host: 'mac.local:7443', fingerprint: FP, token: 'tok', device: 'dev1' },
+        floor: { node: 'n-master', number: 1 },
+        doors: [],
+      };
+      return own;
+    },
+    leave: async () => void asked.push('leave'),
+  } as unknown as OwnJoin;
+  const c = new Clusters({ ...w.d, own: { join, joined: () => own, obeys: (_host, node) => !!own && own.floor?.node === node } });
+  const [first, twice] = await Promise.allSettled([c.join({ link: LINK }), c.join({ link: LINK })]); // one at a time
+  assert.match(String(twice.status === 'rejected' && twice.reason), /already in/);
+  const got = first.status === 'fulfilled' ? first.value : null;
+  assert.deepEqual(got, {
+    id: '',
+    name: 'mac.local:7443',
+    daemon: 'wss://mac.local:7443/rpc',
+    token: 'tok',
+    reachable: false,
+    master: false,
+  });
+  assert.deepEqual([w.engines.length, c.list(), asked], [0, [], [`join ${LINK}`]]);
+  assert.deepEqual(c.doors()[0], { addr: 'mac.local:7443', fp: FP });
+  await assert.rejects(c.join({ link: LINK }), /^Error: This Mac is already in mac.local:7443$/);
+  await c.leave('');
+  assert.deepEqual(asked.at(-1), 'leave');
+  own = { ...own!, floor: { node: 'n-other', number: 1 } };
+  const engine = await c.join({ link: LINK });
+  assert.notEqual(engine.id, '');
+  assert.equal(w.engines.length, 1);
 });
 
 test('a refused join leaves nothing behind; a bad link is refused before anything is made', async () => {

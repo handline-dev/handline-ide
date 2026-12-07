@@ -1,7 +1,7 @@
 // The status bar's bottom-left: this device and its state; a click opens the device list, with the clusters this Mac joined below it.
 import { Laptop, Layers, MoreHorizontal, Network, TriangleAlert } from 'lucide-react';
 import { useState, type RefObject } from 'react';
-import { InCluster, useClusterName, useJoined, useOnline, type Joined } from '#src/connection/clusters.tsx';
+import { InCluster, useClusterName, useJoined, useOnline, useOwnJoined, type Joined } from '#src/connection/clusters.tsx';
 import { useDevices, useStartsHeld } from '#src/settings/data/devices.ts';
 import { openSettings } from '#src/settings/open.ts';
 import { shell } from '#src/shell.ts';
@@ -17,6 +17,7 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
   const here = useDevices().rows.find((r) => r.here);
   const [open, setOpen] = useState(false);
   const name = here?.name ?? host;
+  const inOwn = useOwnJoined(); // the board shown is the cluster this Mac's own home joined: it is left from here too
   // Only nothing able to start anywhere is a warning; this Mac set Off while another works is just its name.
   const resting = !held && here?.on === false;
   const chip = (
@@ -38,11 +39,21 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
   return (
     <Popover side="top" align="start" corner={bar} open={open} onOpenChange={setOpen} trigger={chip}>
       <DeviceList close={() => setOpen(false)} />
-      {joined.length > 0 && (
+      {(inOwn || joined.length > 0) && (
         <div className="mt-1 flex flex-col gap-0.5 border-t border-border pt-1">
+          {inOwn && (
+            <JoinedRow
+              id=""
+              open={() => {
+                setOpen(false);
+                openSettings({ section: 'devices' });
+              }}
+            />
+          )}
           {joined.map((j) => (
             <InCluster key={j.id} id={j.id}>
               <JoinedRow
+                id={j.id}
                 cluster={j}
                 open={() => {
                   setOpen(false);
@@ -57,9 +68,10 @@ export function ClusterButton({ host, dot, bar }: { host: string; dot: string; b
   );
 }
 
-function JoinedRow({ cluster, open }: { cluster: Joined; open: () => void }) {
+/** A cluster this Mac joined: `id` '' for the one its own home joined, whose board this is. */
+function JoinedRow({ id, cluster, open }: { id: string; cluster?: Joined; open: () => void }) {
   const said = useClusterName();
-  const name = said?.name || cluster.name;
+  const name = said?.name || cluster?.name || 'Cluster';
   const on = useOnline(cluster);
   const Icon = !on ? TriangleAlert : (said?.machines ?? 1) > 1 ? Network : Laptop;
   return (
@@ -77,7 +89,7 @@ function JoinedRow({ cluster, open }: { cluster: Joined; open: () => void }) {
           </button>
         }
       >
-        <MenuItem danger onClick={() => void leave(cluster.id, name)}>
+        <MenuItem danger onClick={() => void leave(id, name)}>
           Leave
         </MenuItem>
       </Menu>
@@ -88,7 +100,9 @@ function JoinedRow({ cluster, open }: { cluster: Joined; open: () => void }) {
 const leave = (id: string, name: string) =>
   confirm({
     title: `Leave ${name}?`,
-    message: `This Mac stops showing ${name}'s work and running its agents.`,
+    message: id
+      ? `This Mac stops showing ${name}'s work and running its agents.`
+      : `This Mac stops running ${name}'s agents and goes back to its own board.`,
     confirmText: 'Leave',
     danger: true,
     run: async () => {
