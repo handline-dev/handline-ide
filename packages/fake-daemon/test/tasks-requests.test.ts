@@ -95,6 +95,7 @@ test('requests.view answers the turn, the alerts, the rows put off and the count
     Object.values(view.counts.by).reduce((n, k) => n + k, 0),
     view.counts.turn,
   );
+  assert.deepEqual(view.counts.workspaces, { handline: view.counts.turn });
   assert.ok(view.alerts.every((r) => r.need === 'alert') && view.turn.every((r) => r.need !== 'alert'));
   assert.deepEqual([view.later, typeof view.decided_more], [[], 'boolean']);
   const first = view.turn.find((r) => r.source && r.source !== 'proposal' && r.source !== 'prompt' && r.id);

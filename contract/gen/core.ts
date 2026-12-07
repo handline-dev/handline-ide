@@ -830,8 +830,10 @@ export type ForYouItem = {
   agent: Who | null;
   /** One line: a task's title, a comment's first line, a prompt's command or tool, a proposal's title, the warning in plain words. */
   title: string;
-  /** What the item wants of the founder. A task or comment: `review` when the task is tagged review, else `decide`. A prompt: `allow` for a permission, else `decide`. An proposal: `allow`. The machine: `do`. */
-  asks: "allow" | "decide" | "review" | "do";
+  /** The task the item is on; null for one on no task. The items of one task are one row of the turn and one in the count. */
+  task: number | null;
+  /** What the item asks of the founder, set from what it is, as RequestsViewRow.need: approval (its task is Ready for their Approve), decision (their turn or a decision raised for them on a task, or a prompt that is not a permission), question (an ask in a comment, or on no task), permission (a permission prompt), proposal, review (a review offer), alert (the machine needs something done by hand), note (news of a task, which its holder acts on). An alert or a note is in no count. */
+  need: "approval" | "decision" | "question" | "permission" | "proposal" | "review" | "alert" | "note";
   /** When it began to wait. */
   since: Timestamp;
   /** Only while the founder has the item deferred and the deferral is not over (NavPrefs.later). */

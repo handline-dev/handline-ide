@@ -1,8 +1,6 @@
 package reads
 
 import (
-	"slices"
-
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/status"
 	"github.com/handline/handline/go/kit/actor"
@@ -35,19 +33,11 @@ func (e *Env) agentWaits(open []row, b *board) (map[string]*waitsOn, error) {
 		byID[t.i("id")] = t
 	}
 	on := map[int64][]int64{}
-	blocks, err := query(e.DB, "SELECT b.task_id, b.blocks_on FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE "+
-		"t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY b.task_id, b.blocks_on")
-	if err != nil {
-		return nil, err
-	}
-	for _, k := range blocks {
-		if w, x := k.i("task_id"), k.i("blocks_on"); byID[w] != nil && byID[x] != nil {
-			on[w] = append(on[w], x)
-		}
-	}
-	for _, t := range open { // priority then number, as db.OpenChildTasks
-		if p := t.i("parent_task"); byID[p] != nil && !slices.Contains(on[p], t.i("id")) {
-			on[p] = append(on[p], t.i("id"))
+	for _, t := range open {
+		for _, x := range b.waits.waitsOn(t.i("id")) {
+			if byID[x] != nil {
+				on[t.i("id")] = append(on[t.i("id")], x)
+			}
 		}
 	}
 	held := map[string][]row{}

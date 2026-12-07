@@ -73,31 +73,31 @@ func TestForYouTellsEachKindOpeningAndClosingWithTheCount(t *testing.T) {
 	}
 	put("proposed")
 	step("for_you.opened proposal/11 4", "")
-	step("for_you.opened machine/disk 5", "INSERT INTO cursors(name, row_id, updated) VALUES('disk_full_since', 9, 9)")
+	step("for_you.opened machine/disk 4", "INSERT INTO cursors(name, row_id, updated) VALUES('disk_full_since', 9, 9)")
 
 	// deferred: it leaves the count; back: it joins again
 	later := func(entries string) {
 		exec(t, d, "INSERT INTO prefs(person, nav, updated_at) VALUES('p1', ?, 0) ON CONFLICT(person) DO UPDATE SET nav = excluded.nav", `{"later":`+entries+`}`)
 	}
 	later(fmt.Sprintf(`{"task:1":{"until":%q}}`, time.Unix(now+3600, 0).UTC().Format(time.RFC3339)))
-	step("for_you.closed task/1 4", "")
+	step("for_you.closed task/1 3", "")
 	later(`{}`)
-	step("for_you.opened task/1 5", "")
+	step("for_you.opened task/1 4", "")
 	// its time passing alone brings it back, and the signature says so
 	before := ForYouSignature(d)
 	later(fmt.Sprintf(`{"task:1":{"until":%q}}`, time.Unix(now+2, 0).UTC().Format(time.RFC3339)))
-	step("for_you.closed task/1 4", "")
+	step("for_you.closed task/1 3", "")
 	later(fmt.Sprintf(`{"task:1":{"until":%q}}`, time.Unix(now-1, 0).UTC().Format(time.RFC3339)))
-	step("for_you.opened task/1 5", "")
+	step("for_you.opened task/1 4", "")
 	if ForYouSignature(d) == before {
 		t.Errorf("a deferral that ran out left the signature at %s", before)
 	}
 
-	step("for_you.closed task/1 4", "UPDATE tasks SET done_evidence = 'x', done_at = 9 WHERE id = 1")
-	step("for_you.closed comment/7 3", "UPDATE requests SET state = 'landed' WHERE id = 70")
-	step("for_you.closed prompt/fp1 2", "UPDATE prompt_blocks SET gone_at = 1")
+	step("for_you.closed task/1 3", "UPDATE tasks SET done_evidence = 'x', done_at = 9 WHERE id = 1")
+	step("for_you.closed comment/7 2", "UPDATE requests SET state = 'landed' WHERE id = 70")
+	step("for_you.closed prompt/fp1 1", "UPDATE prompt_blocks SET gone_at = 1")
 	put("rejected")
-	step("for_you.closed proposal/11 1", "")
+	step("for_you.closed proposal/11 0", "")
 	step("for_you.closed machine/disk 0", "DELETE FROM cursors WHERE name = 'disk_full_since'")
 	if got := scan(); len(got) != 0 {
 		t.Fatalf("told again: %v", got)

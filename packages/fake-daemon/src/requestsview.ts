@@ -2,6 +2,7 @@
 import type { Prefs, Proposal, RequestsViewRow, Task } from '@handline/contract';
 import { invalidParams } from '#src/errors.ts';
 import type { ModuleHost } from '#src/modules.ts';
+import { segment } from '#src/names.ts';
 import type { Pending } from '#src/taskcomments.ts';
 
 const SETTLED = new Set(['approved', 'rejected']);
@@ -102,8 +103,19 @@ export function requestsView(d: ModuleHost, p: Record<string, unknown>): unknown
       turn: turn.length,
       by: Object.fromEntries(NEEDS.map((n) => [n, turn.filter((r) => r.need === n).length])),
       new: [...rows, ...put].filter((r) => r.new).length + freshDecided,
+      workspaces: byWorkspace(turn, tasks),
     },
   };
+}
+
+/** counts.workspaces: the rows by the workspace of their task's agent, else of the agent that asks; a person's or the machine's in none. */
+function byWorkspace(turn: Pending[], tasks: Task[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of turn) {
+    const key = (r.task === null ? undefined : tasks.find((t) => t.id === r.task)?.to) ?? (typeof r.agent === 'string' ? r.agent : '');
+    if (key.includes('.')) out[segment(key)] = (out[segment(key)] ?? 0) + 1;
+  }
+  return out;
 }
 
 const NEEDS = ['approval', 'decision', 'question', 'permission', 'proposal', 'review'] as const;

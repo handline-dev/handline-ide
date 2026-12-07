@@ -61,7 +61,7 @@ func TestForYouNoticeOpensReplacesAndWithdrawsByID(t *testing.T) {
 	scan()
 	want := []string{
 		"for_you.opened task:5 Decide · harbor / build-2: Feedback endpoint",
-		"for_you.opened task:5 Decide · harbor / build-2: Feedback endpoint",
+		"for_you.opened task:5 Answer · harbor / build-2: Feedback endpoint",
 		"for_you.closed",
 		"for_you.closed withdraw task:5",
 	}
@@ -104,7 +104,7 @@ func TestADoneTaskTheFounderAskedForIsASilentNotice(t *testing.T) {
 	}
 }
 
-// A Ready the founder OKs closes as its task is done: the Done notice took its id, and the close withdraws nothing.
+// A turn the founder answers closes as its task is done: the Done notice took its id, and the close withdraws nothing.
 func TestTheCloseOfADoneTasksItemLeavesItsDoneNotice(t *testing.T) {
 	d, l := rig(t)
 	home := t.TempDir()
@@ -124,13 +124,12 @@ func TestTheCloseOfADoneTasksItemLeavesItsDoneNotice(t *testing.T) {
 	exec(t, d, "INSERT INTO workspaces(id, name, folder, created_at) VALUES(1, 'handline', '', 0)")
 	exec(t, d, "INSERT INTO agents(id, workspace, name, owner, created_at) VALUES(8, 1, 'ui', 'p1', 0)")
 	exec(t, d, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by) VALUES(1, 'One board', 'a8', 'p1', 1, 'p1')")
-	exec(t, d, "INSERT INTO task_tags(task_id, tag) VALUES(1, 'review')")
 	exec(t, d, "INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', '', 'a8', 1)")
 	scan()
 	exec(t, d, "UPDATE tasks SET done_evidence = 'ok', done_at = 2 WHERE id = 1")
 	exec(t, d, "INSERT INTO events(ts, agent, kind, payload) VALUES(2, 'a8', 'mark_task_done', '{\"task_id\": 1}')")
 	scan()
-	want := []string{"for_you.opened task:1 Review · handline / ui: One board", "for_you.notice task:1 Done · handline / ui: One board", "for_you.closed"}
+	want := []string{"for_you.opened task:1 Decide · handline / ui: One board", "for_you.notice task:1 Done · handline / ui: One board", "for_you.closed"}
 	if got := noticesTold(t, l, 0); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("told %q", got)
 	}

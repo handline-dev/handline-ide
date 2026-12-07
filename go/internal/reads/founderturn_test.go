@@ -233,7 +233,7 @@ func TestAWarningIsNotAMachineNeed(t *testing.T) {
 		t.Fatalf("%v", needs)
 	}
 	items, count, err := e.ForYou()
-	if err != nil || count != 1 || items[0]["kind"] != "machine" || items[0]["id"] != "delivery:"+db.MsgPrefix+"abc" || items[0]["asks"] != "do" {
+	if err != nil || count != 0 || items[0]["kind"] != "machine" || items[0]["id"] != "delivery:"+db.MsgPrefix+"abc" || items[0]["need"] != NeedAlert {
 		t.Fatalf("for_you holds it: %v %d %v", items, count, err)
 	}
 }

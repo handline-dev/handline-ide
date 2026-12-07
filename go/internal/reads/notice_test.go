@@ -54,24 +54,24 @@ func TestNoticeOfEachKindSaysWhatToDoAndWhere(t *testing.T) {
 		it                    map[string]any
 		id, kind, title, body string
 	}{
-		"run proposal": {forYouItem("proposal", "11", "a67", "run", "allow", nil), "proposal:11", "allow", "Allow a command · harbor",
+		"run proposal": {forYouItem("proposal", "11", 0, "a67", "run", NeedProposal, nil), "proposal:11", "allow", "Allow a command · harbor",
 			"build-2: Feedback endpoint: make the in-app note arrive"},
-		"rules proposal": {forYouItem("proposal", "12", "a8", "rules", "allow", nil), "proposal:12", "allow", "Allow a rules change · handline",
+		"rules proposal": {forYouItem("proposal", "12", 0, "a8", "rules", NeedProposal, nil), "proposal:12", "allow", "Allow a rules change · handline",
 			"ui: Keep messages short"},
-		"bundle": {forYouItem("proposal", "13", "2 changes", "bundle", "allow", nil), "proposal:13", "allow", "Allow 2 changes · handline", "ui: two"},
-		"permission prompt": {forYouItem("prompt", "fp1", "a8", "rm -rf build", "allow", nil), "prompt:fp1", "allow", "Allow a command · handline",
+		"bundle": {forYouItem("proposal", "13", 0, "2 changes", "bundle", NeedProposal, nil), "proposal:13", "allow", "Allow 2 changes · handline", "ui: two"},
+		"permission prompt": {forYouItem("prompt", "fp1", 0, "a8", "rm -rf build", NeedPermission, nil), "prompt:fp1", "allow", "Allow a command · handline",
 			"ui: One board on every device; Add workspace makes the project on the machine it picks"},
-		"question prompt": {forYouItem("prompt", "fp2", "a8", "Pick one", "decide", nil), "prompt:fp2", "decide", "Decide · handline",
+		"question prompt": {forYouItem("prompt", "fp2", 0, "a8", "Pick one", NeedDecision, nil), "prompt:fp2", "decide", "Decide · handline",
 			"ui: One board on every device; Add workspace makes the project on the machine it picks"},
-		"Ready": {forYouItem("task", "10806", "a8", "One board", "review", nil), "task:10806", "review", "Review · handline",
+		"Ready": {forYouItem("task", "10806", 10806, "a8", "One board", NeedApproval, nil), "task:10806", "review", "Approve · handline",
 			"ui: One board on every device; Add workspace makes the project on the machine it picks"},
-		"turn": {forYouItem("task", "10788", "a67", "Feedback", "decide", nil), "task:10788", "decide", "Decide · harbor",
+		"turn": {forYouItem("task", "10788", 10788, "a67", "Feedback", NeedDecision, nil), "task:10788", "decide", "Decide · harbor",
 			"build-2: Feedback endpoint: make the in-app note arrive"},
-		"comment ask": {forYouItem("comment", "7", "a67", "which one?", "decide", nil), "task:10900", "decide", "Decide · harbor",
+		"comment ask": {forYouItem("comment", "7", 10900, "a67", "which one?", NeedQuestion, nil), "task:10900", "decide", "Answer · harbor",
 			"build-2: Run from at for @ui in"},
-		"ask on no task": {forYouItem("comment", "aaaaaaaaaaa8", "a8", "which colour?", "decide", nil), "comment:aaaaaaaaaaa8", "decide",
-			"Decide · handline", "ui: which colour?"},
-		"machine": {forYouItem("machine", "login:account2", nil, "Claude account2 needs logging in", "do", nil), "machine:login:account2", "by_hand",
+		"ask on no task": {forYouItem("comment", "aaaaaaaaaaa8", 0, "a8", "which colour?", NeedQuestion, nil), "comment:aaaaaaaaaaa8", "decide",
+			"Answer · handline", "ui: which colour?"},
+		"machine": {forYouItem("machine", "login:account2", 0, nil, "Claude account2 needs logging in", NeedAlert, nil), "machine:login:account2", "by_hand",
 			"Do by hand · " + machine, "Claude account2 needs logging in"},
 	} {
 		n := notice(t, e, c.it)
@@ -116,7 +116,7 @@ func TestNoticeOfASwitchedOffKindIsNoneAndSoundOffIsSilent(t *testing.T) {
 	t.Parallel()
 	e := testEnv(t)
 	seedNotices(t, e)
-	review, decide := forYouItem("task", "10806", "a8", "x", "review", nil), forYouItem("task", "10788", "a67", "x", "decide", nil)
+	review, decide := forYouItem("task", "10806", 10806, "a8", "x", NeedApproval, nil), forYouItem("task", "10788", 10788, "a67", "x", NeedDecision, nil)
 	if err := os.WriteFile(paths.ConfigFile(e.Home), []byte("push_review: false\npush_done: false\npush_sound: false\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestNoNoticeBodyCarriesACommandPathOrSha(t *testing.T) {
 		t.Fatal(err)
 	}
 	bad := regexp.MustCompile(`/|\bT\d+|[0-9a-f]{7}|npx|wrangler|<@`)
-	for _, it := range append(items, forYouItem("comment", "7", "a67", "", "decide", nil), forYouItem("proposal", "11", "a67", "", "allow", nil)) {
+	for _, it := range append(items, forYouItem("comment", "7", 10900, "a67", "", NeedQuestion, nil), forYouItem("proposal", "11", 0, "a67", "", NeedProposal, nil)) {
 		if n := notice(t, e, it); n == nil || bad.MatchString(n["body"].(string)) {
 			t.Errorf("%v: %v", it, n)
 		}

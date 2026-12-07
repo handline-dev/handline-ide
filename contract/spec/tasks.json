@@ -4891,7 +4891,7 @@
        "properties": {
         "turn": {
          "type": "integer",
-         "description": "The length of turn: what waits on the founder. The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters."
+         "description": "The length of turn: what waits on the founder, the count every badge shows (for_you's count is the same number). The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters."
         },
         "by": {
          "type": "object",
@@ -4929,12 +4929,20 @@
         "new": {
          "type": "integer",
          "description": "How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot."
+        },
+        "workspaces": {
+         "type": "object",
+         "description": "turn counted by the workspace of each row's task (its owner's), else of the agent that asks; a row of no workspace (the machine's, a person's) is in none. Only workspaces with a row are present.",
+         "additionalProperties": {
+          "type": "integer"
+         }
         }
        },
        "required": [
         "turn",
         "by",
-        "new"
+        "new",
+        "workspaces"
        ]
       }
      },

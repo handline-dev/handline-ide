@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -22,6 +21,9 @@ func (e *Env) requestsPending(_ *rpc.Conn, _ map[string]any) (any, error) {
 	p, err := e.pending(true, nil)
 	if err != nil {
 		return nil, err
+	}
+	for _, r := range p.answer {
+		delete(r, "need") // requests.view's word; requests.pending names a row by its kind
 	}
 	return map[string]any{"answer": p.answer, "comments": p.comments}, nil
 }
@@ -151,74 +153,53 @@ func pendingRow(task any, title, kind string, items []int64, u unread, at any) m
 	return out
 }
 
-// turnRows makes the rows of for_you items: one per task with something only the founder can act on, its strongest item named, and an
-// item with no task as its own row. A row put off carries the item's later.
+// turnRows makes the rows of for_you items: one per task with something only the founder can act on, named by its strongest item
+// (needRank) and that item's need, and an item with no task as its own row. A row put off carries the item's later.
 func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf map[string]founderWarning) ([]map[string]any, map[int64]map[string]any, error) {
-	rank := map[string]int{"note": -1, "comment": 0, "warning": 1, "ask": 2, "decide": 3, "allow": 4}
 	answer, byTask := []map[string]any{}, map[int64]map[string]any{}
 	for _, it := range items {
-		kind, id := it["kind"].(string), it["id"].(string)
-		ask := map[string]string{"allow": "allow", "decide": "decide", "review": "decide"}[it["asks"].(string)]
-		var line, agent any
-		agent = it["agent"]
+		kind, id, need := it["kind"].(string), it["id"].(string), it["need"].(string)
+		ask := needKind[need]
+		tid, _ := it["task"].(int64)
+		var line any
+		agent := it["agent"]
 		var warning map[string]any
-		var tid int64
 		switch kind {
-		case "task":
-			tid, _ = strconv.ParseInt(id, 10, 64)
 		case "comment":
 			line = it["title"]
-			ask = "ask"
-			if comment, _ := strconv.ParseInt(id, 10, 64); comment != 0 {
-				if r, err := queryOne(e.DB, "SELECT task_id FROM task_comments WHERE id = ?", comment); err != nil {
-					return nil, nil, err
-				} else if r != nil {
-					tid = r.i("task_id")
-				}
-			}
 		case "machine":
 			w := warningOf[id]
-			tid, warning, ask = w.task, w.view, "warning"
-			if tid != 0 && w.view["kind"] == "notice" { // news of a task: its holder or opener acts on it, not the founder
-				ask = "note"
-			}
+			warning = w.view
 			if tid != 0 { // the row's title is the task's, so the warning's words go here
 				line = w.title
 			}
 		}
-		var items []int64
+		var requests []int64
 		if tid != 0 {
-			// a request the founder queued to themself asks them nothing
-			open, err := query(e.DB, "SELECT r.id FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id WHERE l.task_id = ? AND r.target = ? "+
-				"AND r.requester != ? AND r.state = 'queued' AND r.kind != 'say' ORDER BY r.id", tid, e.person(), e.person())
+			asked, err := e.asksOn([]int64{tid}, e.person())
 			if err != nil {
 				return nil, nil, err
 			}
-			for _, o := range open {
-				items = append(items, o.i("id"))
-			}
-			turn, err := queryOne(e.DB, "SELECT agent, "+db.TurnAskSQL("u")+" AS ask, pushed_by FROM task_turns u WHERE task_id = ? ORDER BY pos DESC LIMIT 1", tid)
-			if err != nil {
-				return nil, nil, err
-			}
-			onTop := turn != nil && actor.IsPerson(turn.str("agent"))
-			// a task the founder owns with no turn and no request open on it is the Tasks page's Needs you, not their turn
-			if len(items) == 0 && kind == "task" && !onTop {
-				continue
-			}
-			if onTop && kind == "task" {
-				agent = turn.str("pushed_by")
-				a, err := e.readyLed(tid, turn.str("ask"))
-				if err != nil {
-					return nil, nil, err
-				}
-				if a != "" {
-					line = a
+			if a := asked[tid]; a != nil {
+				requests = a.requests
+				if a.turn && kind == "task" {
+					turn, err := queryOne(e.DB, "SELECT "+db.TurnAskSQL("u")+" AS ask, pushed_by FROM task_turns u WHERE task_id = ? ORDER BY pos DESC LIMIT 1", tid)
+					if err != nil {
+						return nil, nil, err
+					}
+					agent = turn.str("pushed_by")
+					l, err := e.readyLed(tid, turn.str("ask"))
+					if err != nil {
+						return nil, nil, err
+					}
+					if l != "" {
+						line = l
+					}
 				}
 			}
 			if prev := byTask[tid]; prev != nil {
-				if rank[ask] > rank[prev["kind"].(string)] {
-					prev["kind"], prev["source"], prev["id"], prev["agent"] = ask, kind, id, agent
+				if needRank[need] > needRank[prev["need"].(string)] {
+					prev["kind"], prev["need"], prev["source"], prev["id"], prev["agent"] = ask, need, kind, id, agent
 				}
 				if prev["ask"] == nil {
 					prev["ask"] = line
@@ -239,20 +220,17 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 			if t != nil {
 				title = t.str("title")
 			}
-			if len(items) == 0 {
-				items = []int64{}
+			if len(requests) == 0 {
+				requests = []int64{}
 			}
-			out = pendingRow(tid, title, ask, items, all[tid], it["since"])
+			out = pendingRow(tid, title, ask, requests, all[tid], it["since"])
 			byTask[tid] = out
 		} else {
 			out = pendingRow(nil, it["title"].(string), ask, []int64{}, unread{}, it["since"])
 		}
-		out["source"], out["id"], out["agent"], out["ask"], out["warning"] = kind, id, agent, line, warning
+		out["need"], out["source"], out["id"], out["agent"], out["ask"], out["warning"] = need, kind, id, agent, line, warning
 		if l, put := it["later"]; put {
 			out["later"] = l
-		}
-		if out["kind"] == "" {
-			out["kind"] = "ask"
 		}
 		answer = append(answer, out)
 	}

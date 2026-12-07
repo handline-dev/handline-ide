@@ -9,18 +9,22 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/prefs"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/addr"
 )
 
-func forYouItem(kind, id string, agent any, title, asks string, since any) map[string]any {
-	return map[string]any{"kind": kind, "id": id, "agent": agent, "title": title, "asks": asks, "since": since}
+func forYouItem(kind, id string, task int64, agent any, title, need string, since any) map[string]any {
+	var on any
+	if task != 0 {
+		on = task
+	}
+	return map[string]any{"kind": kind, "id": id, "task": on, "agent": agent, "title": title, "need": need, "since": since}
 }
 
 // ForYou is the open items waiting on the founder, oldest first, whatever each is made of, so a badge, a push and Later share one set;
-// and the count of those not deferred. An item of a draft is left out: its turn shows on the draft, and in here once it is queued.
+// and the count of the rows they make (TurnCount), the number every badge shows. An item of a draft is left out: its turn shows on the
+// draft, and in here once it is queued.
 func (e *Env) ForYou() ([]map[string]any, int, error) {
 	b, err := e.loadBoard()
 	if err != nil {
@@ -39,13 +43,6 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		have[key] = true
 		items = append(items, it)
 		return nil
-	}
-	asks := func(task int64) (string, error) {
-		r, err := queryOne(e.DB, "SELECT 1 AS n FROM task_tags WHERE task_id = ? AND tag = 'review'", task)
-		if err != nil || r != nil {
-			return "review", err
-		}
-		return "decide", nil
 	}
 
 	// Asks to the founder, one item for a task whatever number of requests are open on it. A say asks nothing.
@@ -80,32 +77,36 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		case task != 0:
 			kind, id, title = "task", strconv.FormatInt(task, 10), linked.str("title")
 		}
-		ask := "decide"
-		if task != 0 {
-			if ask, err = asks(task); err != nil {
+		need := NeedQuestion
+		if kind != "comment" {
+			if need, err = e.taskNeed(task); err != nil {
 				return nil, 0, err
 			}
 		}
-		if err := add(forYouItem(kind, id, m.from, title, ask, ts(m.ts)), task); err != nil {
+		if err := add(forYouItem(kind, id, task, m.from, title, need, ts(m.ts)), task); err != nil {
 			return nil, 0, err
 		}
 	}
 
-	// Tasks given to the founder that no ask above already stands for.
-	owned, err := query(e.DB, "SELECT *, "+taskActing+", "+
-		"COALESCE((SELECT since FROM task_turns WHERE task_id = tasks.id ORDER BY pos DESC LIMIT 1), created_at) AS turn_since, "+
-		"(SELECT agent FROM task_turns WHERE task_id = tasks.id ORDER BY pos DESC LIMIT 1) AS turn_top "+
-		"FROM tasks WHERE "+db.ActingSQL("tasks")+" = ? AND "+openTask+" ORDER BY id", e.person())
+	// Tasks with the founder's own turn on top that no ask above already stands for.
+	open, err := e.openTasks()
 	if err != nil {
 		return nil, 0, err
 	}
-	for _, t := range owned {
-		s := b.state(t)
-		// an open task is theirs to answer only with their turn on top: one they merely hold (a todo of their own) asks them nothing
-		if s != "queued" && s != "doing" || t.str("turn_top") != e.person() {
+	ids := make([]int64, len(open))
+	for i, t := range open {
+		ids[i] = t.i("id")
+	}
+	asked, err := e.asksOn(ids, e.person())
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, t := range open {
+		a := asked[t.i("id")]
+		if a == nil || !a.turn {
 			continue
 		}
-		ask, err := asks(t.i("id"))
+		need, err := e.taskNeed(t.i("id"))
 		if err != nil {
 			return nil, 0, err
 		}
@@ -113,7 +114,7 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		if from == "" {
 			from = t.str("opened_by")
 		}
-		if err := add(forYouItem("task", strconv.FormatInt(t.i("id"), 10), from, t.str("title"), ask, ts(t["turn_since"])), 0); err != nil {
+		if err := add(forYouItem("task", strconv.FormatInt(t.i("id"), 10), t.i("id"), from, t.str("title"), need, ts(a.since)), t.i("id")); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -139,11 +140,11 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 				break
 			}
 		}
-		ask := "decide"
+		need := NeedDecision
 		if p["kind"] == "permission" {
-			ask = "allow"
+			need = NeedPermission
 		}
-		if err := add(forYouItem("prompt", p["id"].(string), p["agent"], title, ask, p["since"]), 0); err != nil {
+		if err := add(forYouItem("prompt", p["id"].(string), 0, p["agent"], title, need, p["since"]), 0); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -151,7 +152,7 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 	// proposals that wait for the founder (a client counts the dot from open, never applying).
 	for _, p := range e.proposals() {
 		if owner && p.state == "open" {
-			if err := add(forYouItem("proposal", fmt.Sprint(p.wireID), p.shownAgent(), p.title(), "allow", ts(p.created)), 0); err != nil {
+			if err := add(forYouItem("proposal", fmt.Sprint(p.wireID), 0, p.shownAgent(), p.title(), NeedProposal, ts(p.created)), 0); err != nil {
 				return nil, 0, err
 			}
 		}
@@ -165,7 +166,7 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		}
 	}
 	for _, w := range warnings {
-		if err := add(forYouItem("machine", w.id, nil, w.title, "do", w.since), w.task); err != nil {
+		if err := add(forYouItem("machine", w.id, w.task, nil, w.title, w.need(), w.since), w.task); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -175,13 +176,10 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		return nil, 0, err
 	}
 	now := time.Now()
-	count := 0
 	for _, it := range items {
 		l, ok := deferred[it["kind"].(string)+":"+it["id"].(string)]
 		if ok && !l.Over(now, e.taskIsOpen) {
 			it["later"] = laterView(l)
-		} else {
-			count++
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool {
@@ -194,7 +192,7 @@ func (e *Env) ForYou() ([]map[string]any, int, error) {
 		}
 		return a["id"].(string) < b["id"].(string)
 	})
-	return items, count, nil
+	return items, TurnCount(items), nil
 }
 
 // laterView is a deferral as the contract's Later.

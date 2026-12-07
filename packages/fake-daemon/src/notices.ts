@@ -6,9 +6,14 @@ const [BUILD, ARCHITECT] = [AGENTS[0].name, AGENTS[1].name];
 
 type Emit = (topic: 'for_you', type: string, f: { title?: string; data?: Record<string, unknown> }) => void;
 
-const NOTICES: { item?: { kind: string; id: string; agent: string | null; asks: string }; notice: Notice }[] = [
+const NOTICES: {
+  item?: { kind: string; id: string; task: number | null; agent: string | null; need: string };
+  count: number;
+  notice: Notice;
+}[] = [
   {
-    item: { kind: 'proposal', id: '11', agent: BUILD, asks: 'allow' },
+    item: { kind: 'proposal', id: '11', task: null, agent: BUILD, need: 'proposal' },
+    count: 1,
     notice: {
       id: 'proposal:11',
       kind: 'allow',
@@ -18,15 +23,18 @@ const NOTICES: { item?: { kind: string; id: string; agent: string | null; asks: 
     },
   },
   {
-    item: { kind: 'task', id: '41', agent: ARCHITECT, asks: 'decide' },
+    item: { kind: 'task', id: '41', task: 41, agent: ARCHITECT, need: 'decision' },
+    count: 2,
     notice: { id: 'task:41', kind: 'decide', title: 'Decide · handline', body: 'architect: Pick the chat tab layout', silent: false },
   },
   {
-    item: { kind: 'task', id: '42', agent: BUILD, asks: 'review' },
-    notice: { id: 'task:42', kind: 'review', title: 'Review · handline', body: 'term-build: One board on every device', silent: false },
+    item: { kind: 'task', id: '42', task: 42, agent: BUILD, need: 'approval' },
+    count: 3,
+    notice: { id: 'task:42', kind: 'review', title: 'Approve · handline', body: 'term-build: One board on every device', silent: false },
   },
   {
-    item: { kind: 'machine', id: 'login:account2', agent: null, asks: 'do' },
+    item: { kind: 'machine', id: 'login:account2', task: null, agent: null, need: 'alert' },
+    count: 3, // an alert is in no count
     notice: {
       id: 'machine:login:account2',
       kind: 'by_hand',
@@ -35,18 +43,21 @@ const NOTICES: { item?: { kind: string; id: string; agent: string | null; asks: 
       silent: false,
     },
   },
-  { notice: { id: 'task:43', kind: 'done', title: 'Done · handline', body: 'architect: Draft the web chat tab plan', silent: true } },
+  {
+    count: 3,
+    notice: { id: 'task:43', kind: 'done', title: 'Done · handline', body: 'architect: Draft the web chat tab plan', silent: true },
+  },
 ];
 
 export function seedNotices(emit: Emit, at: string): void {
-  NOTICES.forEach(({ item, notice }, i) => {
+  NOTICES.forEach(({ item, count, notice }) => {
     if (!item) {
-      emit('for_you', 'for_you.notice', { title: notice.body, data: { notice, count: i } });
+      emit('for_you', 'for_you.notice', { title: notice.body, data: { notice, count } });
       return;
     }
     emit('for_you', 'for_you.opened', {
       title: notice.body,
-      data: { item: { ...item, title: notice.body, since: at }, count: i + 1, notice },
+      data: { item: { ...item, title: notice.body, since: at }, count, notice },
     });
   });
 }
