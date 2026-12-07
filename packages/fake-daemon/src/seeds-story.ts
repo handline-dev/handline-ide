@@ -204,6 +204,11 @@ export const STORY_SEEDS: Record<string, Seed> = {
       auto: false,
       request: 'Show how many chats are unread on the sidebar.',
       fresh_eyes: 'A sidebar of chats. Each row with unread messages has a count at its right end. It matches the request.',
+      summary: {
+        line: 'Each chat shows how many messages are unread',
+        before: 'No count on a chat',
+        now: 'A count at the right of each unread chat',
+      },
     };
     // its code: a commit on the agent's branch that names the task
     const file = ({ path, added, deleted, diff }: { path: string; added: number; deleted: number; diff: string }) => ({

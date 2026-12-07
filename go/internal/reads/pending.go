@@ -203,7 +203,11 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 			}
 			if onTop && kind == "task" {
 				agent = turn.str("pushed_by")
-				if a := turn.str("ask"); a != "" {
+				a, err := e.readyLed(tid, turn.str("ask"))
+				if err != nil {
+					return nil, nil, err
+				}
+				if a != "" {
 					line = a
 				}
 			}
@@ -248,6 +252,18 @@ func (e *Env) turnRows(items []map[string]any, all map[int64]unread, warningOf m
 		answer = append(answer, out)
 	}
 	return answer, byTask, nil
+}
+
+// readyLed is ask, led by what changes for the founder when task tid is Ready with a summary.
+func (e *Env) readyLed(tid int64, ask string) (string, error) {
+	r, err := db.TaskReview(e.DB, tid)
+	if err != nil || r == nil || !r.Ready || r.Summary == "" {
+		return ask, err
+	}
+	if ask == "" {
+		return r.Summary, nil
+	}
+	return r.Summary + "\n\n" + ask, nil
 }
 
 // orderRows sets each row's holds and sorts them: what holds other work up first, the longest wait first; then the rest, newest first.

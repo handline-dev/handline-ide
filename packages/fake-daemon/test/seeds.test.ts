@@ -134,6 +134,8 @@ test('story-review seeds a sub-task Ready for you with pictures and a video, and
   );
   const ready = await client.call('task.get', { task: 9411 });
   assert.equal(ready.turns?.at(-1)?.agent, 'p1');
+  const row = (await client.call('requests.pending', {})).answer.find((r) => r.task === 9411);
+  assert.equal(row?.ask?.split('\n')[0], 'Each chat shows how many messages are unread'); // a Ready leads with its summary line
   const files = ready.comments.find((m) => m.id === ready.review?.comment)?.files ?? [];
   const video = files.find((f) => f.kind === 'video');
   assert.deepEqual(

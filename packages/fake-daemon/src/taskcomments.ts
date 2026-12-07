@@ -200,7 +200,7 @@ export class TaskComments extends TaskStore {
           source: 'task',
           id: String(t.id),
           agent: top.by,
-          ask: top.ask.split('\n')[0] ?? null,
+          ask: [t.review?.ready ? t.review.summary?.line : '', top.ask.split('\n')[0]].filter(Boolean).join('\n\n') || null,
           holds: this.holds.get(t.id) ?? [],
           warning: null,
           items: [],
