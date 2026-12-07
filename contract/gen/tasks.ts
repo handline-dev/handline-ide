@@ -404,6 +404,8 @@ export type Comment = {
   later_open?: boolean;
   /** The comment this one answers; null for none. */
   reply_to?: number | null;
+  /** The earlier comment by the same author on this task that this one is the new version of (task.comment.add revises); absent for none. A comment is revised at most once, so the versions form one chain. */
+  revises?: number;
   /** Where the tell of a founder's comment stands for each agent it was told to, in the order told; present only on a founder comment that told someone. */
   readers?: CommentReader[];
 };
@@ -1042,6 +1044,8 @@ export interface TasksMethods {
   now?: boolean;
   /** The comment on the same task this one answers (Comment.reply_to). Refused (not_found comment) when the task has no such comment. */
   reply?: number;
+  /** The caller's own earlier comment on the same task that this one is the new version of (Comment.revises), with or without turn. Refused, nothing written, for a comment that is not on this task (or was deleted), one another wrote, and one already revised: the refusal names its newest version, the one to revise. */
+  revises?: number;
   /** Hand the task to this agent, or to a person, with this comment: it goes on top and acts now; the one below keeps its turn but acts on nothing, so its doing slot frees. human is the task's person: the person it or its nearest parent answers to, else whose request it serves, else the owner. For a person, the comment is the decision and what you recommend. */
   turn?: Who;
   /** With turn naming an agent: the done evidence a pass of that turn closes the task with (a review of finished work). */

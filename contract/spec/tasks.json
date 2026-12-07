@@ -1663,6 +1663,10 @@
       ],
       "description": "The comment this one answers; null for none."
      },
+     "revises": {
+      "type": "integer",
+      "description": "The earlier comment by the same author on this task that this one is the new version of (task.comment.add revises); absent for none. A comment is revised at most once, so the versions form one chain."
+     },
      "readers": {
       "type": "array",
       "items": {
@@ -4785,6 +4789,14 @@
      "schema": {
       "type": "integer",
       "description": "The comment on the same task this one answers (Comment.reply_to). Refused (not_found comment) when the task has no such comment."
+     }
+    },
+    {
+     "name": "revises",
+     "required": false,
+     "schema": {
+      "type": "integer",
+      "description": "The caller's own earlier comment on the same task that this one is the new version of (Comment.revises), with or without turn. Refused, nothing written, for a comment that is not on this task (or was deleted), one another wrote, and one already revised: the refusal names its newest version, the one to revise."
      }
     },
     {

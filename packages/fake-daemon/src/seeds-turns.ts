@@ -132,4 +132,38 @@ export const TURN_SEEDS: Record<string, Seed> = {
       ],
     });
   },
+
+  /** A recommendation the founder answered by quoting a line of it, then revised: the revision names the comment it replaces and is the
+   * turn's comment now. */
+  'revised-turn': (d) => {
+    const iso = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const first = 'Ship the bell to beta now, or after the sound fix?\nI recommend now: the sound is a setting, off by default.';
+    const quote = '> the sound is a setting, off by default\n\nIt should be on by default. Does that change what you recommend?';
+    const revised =
+      'Ship the bell to beta now, or after the sound fix?\nI recommend after the fix: with the sound on by default, it must not double-play.';
+    d.tasks.seed({
+      id: 8840,
+      from: ME,
+      to: ARCH,
+      title: 'Bell: when to ship to beta',
+      state: 'doing',
+      created: iso(45),
+      body: 'Decide when the bell goes to beta.',
+      comments: [
+        { id: 31, at: iso(30), author: ARCH, text: first },
+        { id: 32, at: iso(20), author: ME, text: quote },
+        { id: 33, at: iso(5), author: ARCH, text: revised, revises: 31 },
+      ].map((m) => ({ ...m, task: 8840 })),
+      turnLog: [
+        { at: iso(30), who: `${ARCH} → ${ME}`, text: first, turn: 'push', comment: 31 },
+        { at: iso(20), who: `${ME} → ${ARCH}`, text: '', turn: 'pop', comment: 32 },
+        { at: iso(5), who: `${ARCH} → ${ME}`, text: revised, turn: 'push', comment: 33 },
+      ],
+      turns: [
+        { agent: FOUNDER, ask: revised, comment: 33, by: ARCH, since: iso(5), on_pass: null, evidence: null, edited: null, earlier: [] },
+      ],
+      acting: FOUNDER,
+    });
+    d.inbox.add({ kind: 'decision', agent: ARCH, title: 'Bell: when to ship to beta', body: revised, task: 8840 });
+  },
 };

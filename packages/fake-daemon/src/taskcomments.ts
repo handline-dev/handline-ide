@@ -291,6 +291,7 @@ export class TaskComments extends TaskStore {
       const files = Array.isArray(p.files) ? p.files.map((f) => this.host.uploads.commentFile(String(f))) : [];
       if (p.reply !== undefined && !comments.some((m) => m.id === p.reply))
         throw new TaskFailure('refused', `comment ${String(p.reply)} does not exist`);
+      if (p.revises !== undefined) this.checkRevises(t, Number(p.revises), person);
       comments.push({
         id,
         task: t.id,
@@ -298,6 +299,7 @@ export class TaskComments extends TaskStore {
         at: this.now(),
         text: String(p.text),
         ...(p.reply === undefined ? {} : { reply_to: Number(p.reply) }),
+        ...(p.revises === undefined ? {} : { revises: Number(p.revises) }),
         ...(files.length ? { files } : {}),
       });
       (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: '', now: String(p.text), comment: id });
@@ -321,9 +323,23 @@ export class TaskComments extends TaskStore {
     } else {
       (t.history ??= []).push({ at: this.now(), by: person, field: 'comment', was: comments[i].text, now: '', comment: comments[i].id });
       this.askFor(t, comments[i], { adding: false, gone: true });
+      const { id: gone, revises } = comments[i];
+      for (const [j, m] of comments.entries())
+        if (m.revises === gone) comments[j] = revises === undefined ? { ...m, revises: undefined } : { ...m, revises };
       comments.splice(i, 1);
     }
     return comments[i]?.id ?? 0;
+  }
+
+  /** As the daemon: a comment revises only the caller's own comment on the task, and only its newest version. */
+  private checkRevises(t: Row, mid: number, person: string): void {
+    const m = (t.comments ?? []).find((x) => x.id === mid);
+    if (!m) throw new TaskFailure('refused', `T${t.id} has no comment ${mid} to revise`);
+    if (m.author !== person) throw new TaskFailure('refused', `comment ${mid} is ${m.author}'s: you revise only a comment of your own`);
+    let newest = mid;
+    for (let next = t.comments?.find((x) => x.revises === newest); next; next = t.comments?.find((x) => x.revises === newest))
+      newest = next.id;
+    if (newest !== mid) throw new TaskFailure('refused', `comment ${mid} is revised already: revise its newest version, comment ${newest}`);
   }
 
   /** The ask to the founder that comment `m` raised, kept as the comment reads now: an ask an agent's comment to the founder opened before

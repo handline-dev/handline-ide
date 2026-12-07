@@ -72,6 +72,7 @@ func TestEachTaskWriteSendsItsMethodAndParams(t *testing.T) {
 		{"", []string{"task", "comment", "T3", "delete", "4"}, []string{`task.comment.delete {"comment":4,"task":3}`}},
 		{"", []string{"task", "comment", "T3", "add", "hi"}, []string{`task.comment.add {"task":3,"text":"hi"}`}},
 		{"", []string{"task", "comment", "T3", "add", "hi", "--reply", "7"}, []string{`task.comment.add {"reply":7,"task":3,"text":"hi"}`}},
+		{"", []string{"task", "comment", "T3", "add", "hi", "--revises", "7", "--turn", "human"}, []string{`task.comment.add {"revises":7,"task":3,"text":"hi","turn":"human"}`}},
 		{"", []string{"task", "comment", "T3", "add", "A or B?", "--turn", "human"}, []string{`task.comment.add {"task":3,"text":"A or B?","turn":"human"}`}},
 		{"", []string{"task", "comment", "T3", "add", "review", "--turn", "a.two", "--done", "PR 9"}, []string{`task.comment.add {"done":"PR 9","task":3,"text":"review","turn":"a.two"}`}},
 		{"", []string{"task", "comment", "T3", "add", "log in on the mini", "--later", "human"}, []string{`task.comment.add {"later":"human","task":3,"text":"log in on the mini"}`}},

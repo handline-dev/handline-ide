@@ -212,6 +212,10 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if err != nil {
 			return nil, err
 		}
+		revises, err := revisesParam(p)
+		if err != nil {
+			return nil, err
+		}
 		paths, err := attachments.FilePaths(p)
 		if err != nil {
 			return nil, err
@@ -282,6 +286,9 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				if owner != "" {
 					return nil, refusal("a temp gives its task to no one with a comment: its words go to the agent it stands in for")
 				}
+				if revises != 0 {
+					return nil, refusal("a temp revises no comment: its words go to the agent it stands in for")
+				}
 				told := body
 				if lines := store.FileLines(files); lines != "" {
 					told += "\n" + lines
@@ -296,6 +303,11 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				}
 				noted = n
 				return accepted(said, nil), nil
+			}
+			if revises != 0 {
+				if err := checkRevises(tx, tid, c.Caller.Actor(), revises); err != nil {
+					return nil, err
+				}
 			}
 			mid, err := db.AddComment(tx, tid, c.Caller.Actor(), body)
 			if err != nil {
@@ -312,6 +324,11 @@ func commentAdd(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 			}
 			if hasReply {
 				if _, err := tx.Exec("UPDATE task_comments SET reply_to = ? WHERE id = ?", reply, mid); err != nil {
+					return nil, err
+				}
+			}
+			if revises != 0 {
+				if err := db.SetCommentRevises(tx, mid, revises); err != nil {
 					return nil, err
 				}
 			}

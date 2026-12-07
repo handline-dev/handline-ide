@@ -374,6 +374,13 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 		body = told
 	case answer && comment != 0:
 		body = fmt.Sprintf("%s에 대표님 댓글 %d: %s", question, comment, textsafe.Oneline(note))
+		hint, err := reviseHint(tx, tid, below, note, top, held)
+		if err != nil {
+			return Popped{}, err
+		}
+		if hint != "" {
+			body += "\n" + hint
+		}
 	case answer && note != "":
 		body = fmt.Sprintf("%s에 대표님 답: %s", question, textsafe.Oneline(note))
 	case answer:

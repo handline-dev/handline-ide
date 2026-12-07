@@ -425,7 +425,7 @@ func taskNote(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskComment(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--reply", "--turn", "--done", "--later"}, []string{"--now"}, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--reply", "--revises", "--turn", "--done", "--later"}, []string{"--now"}, nil)
 	if !ok || len(p.pos) < 2 {
 		return 0, false
 	}
@@ -460,6 +460,12 @@ func taskComment(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if hasReply && verb != "add" {
 		fmt.Println("--reply goes with add")
+		return 1, true
+	}
+	revisesText, hasRevises := p.opt("--revises")
+	revises, okRevises := integer(strings.TrimSpace(revisesText))
+	if hasRevises && (!okRevises || verb != "add") {
+		fmt.Println("--revises goes with add, and wants the id of a comment of yours")
 		return 1, true
 	}
 	attach := p.each["--attach"]
@@ -512,6 +518,9 @@ func taskComment(c *hlclient.Client, args []string) (int, bool) {
 		}
 		if hasReply {
 			params["reply"] = reply
+		}
+		if hasRevises {
+			params["revises"] = revises
 		}
 		if hasTurn {
 			params["turn"] = turn
