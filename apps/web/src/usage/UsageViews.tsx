@@ -5,7 +5,7 @@ import { MachinesOf } from '#src/connection/PlaceWord.tsx';
 import { pct } from '#src/format/count.ts';
 // Under the Usage graph, one of four views at a time: the accounts, who used it (by agent), which models used it (each agent's use under
 // the model it runs on now), and the cost per day stacked by agent. The figures are the daemon's (stats.get, stats.outlook).
-import { costByAgent, nameOf, ownerOf, planUsd, spentText, weekBudgets } from '@handline/app-core';
+import { costByAgent, nameOf, ownerOf, planUsd, spentText, weekBudgets, type Directory } from '@handline/app-core';
 import type { Stats } from '@handline/client';
 import { useAgents, useDirectory, useOutlook, useStats } from '@handline/app-data';
 import { Bot, ChartColumn, ChevronRight, Cpu, Info, UserRound } from 'lucide-react';
@@ -245,7 +245,17 @@ export const COST_RANGES: readonly CostRange[] = ['7d', '14d', '30d'];
 const UNMATCHED = '(unattributed)';
 /** The stack's key for usage credits: paid on top of the plan, drawn above the day's plan money. */
 const CREDITS = '(usage credits)';
-const costName = (a: string) => (a === UNMATCHED ? 'Removed or outside' : a === CREDITS ? 'Usage credits' : a || 'Your own sessions');
+const costName = (dir: Directory, a: string) =>
+  a === UNMATCHED ? 'Removed or outside' : a === CREDITS ? 'Usage credits' : a ? nameOf(dir, a) : 'Your own sessions';
+/** A day's cost with a temp's share under its agent, so an agent has one row, as in Agents. */
+const byOwner = (dir: Directory, agents: Record<string, number>) => {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(agents)) {
+    const o = k && k !== UNMATCHED ? ownerOf(dir, k) : k;
+    out[o] = (out[o] ?? 0) + v;
+  }
+  return out;
+};
 /** A day's usage credits in dollars. */
 const creditsOf = (d: object) => ('extra' in d ? (d.extra as Record<string, number>).USD : 0) ?? 0;
 
@@ -275,6 +285,7 @@ function Unmatched() {
 export function CostPerDay({ range }: { range: CostRange }) {
   const [hover, setHover] = useState<{ day: number; agent: string } | null>(null);
   const o = useOutlook(range).data;
+  const dir = useDirectory();
   if (!o)
     return (
       <div className="flex flex-col gap-2">
@@ -283,7 +294,7 @@ export function CostPerDay({ range }: { range: CostRange }) {
       </div>
     );
   // Plan money, from the daemon's plan reading; an older daemon's list prices otherwise.
-  const days = o.plan_cost_per_day ?? o.cost_per_day;
+  const days = (o.plan_cost_per_day ?? o.cost_per_day).map((d) => ({ ...d, agents: byOwner(dir, d.agents) }));
   const { agents, sums, all } = costByAgent({ ...o, cost_per_day: days });
   const order = agents.map((a, i) => ({ a, sum: sums[i] })).sort((x, y) => y.sum - x.sum);
   const tone = new Map(order.map((x, i) => [x.a, SERIES[i % SERIES.length]]));
@@ -331,7 +342,7 @@ export function CostPerDay({ range }: { range: CostRange }) {
               >
                 <span className="flex items-center gap-1.5 text-fg">
                   <span className={`size-2 rounded-sm ${tones(hover.agent)}`} />
-                  {costName(hover.agent)} ${of(d, hover.agent).toFixed(2)}
+                  {costName(dir, hover.agent)} ${of(d, hover.agent).toFixed(2)}
                 </span>
                 <span className="text-muted">
                   {d.day} · ${dayTotal(d).toFixed(2)} that day
@@ -344,7 +355,7 @@ export function CostPerDay({ range }: { range: CostRange }) {
         {order.map(({ a, sum }) => (
           <Ranked
             key={a}
-            name={a === UNMATCHED ? <Unmatched /> : costName(a)}
+            name={a === UNMATCHED ? <Unmatched /> : costName(dir, a)}
             figures={`$${sum.toFixed(2)} · ${pct(sum, all)}%`}
             fill={sum / (order[0]?.sum || 1)}
             tone={tone.get(a)}
