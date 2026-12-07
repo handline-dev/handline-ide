@@ -221,7 +221,7 @@ func TestChatIsPendingWhileACommandRunIsOpen(t *testing.T) {
 	started := cmdruns.Now() - 10
 	panes := map[string]term.PaneRun{}
 	c := r.chat()
-	c.Panes = func() map[string]term.PaneRun { return panes }
+	c.Panes = func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
 	r.scan(c)
 	if c.Pending() {
 		t.Fatal("pending with no run")
@@ -239,7 +239,7 @@ func TestChatIsPendingWhileACommandRunIsOpen(t *testing.T) {
 	if c.Pending() {
 		t.Fatal("pending without a terminal host to ask")
 	}
-	c.Panes = func() map[string]term.PaneRun { return panes }
+	c.Panes = func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
 	panes["%4"] = term.PaneRun{Tag: run.Tag(), Dead: true, Status: 0, DeadTime: started + 3}
 	r.scan(c)
 	if c.Pending() {

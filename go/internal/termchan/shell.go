@@ -10,6 +10,7 @@ import (
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/transcript"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/worktreepaths"
@@ -42,6 +43,18 @@ func (e *Env) PaneRuns() map[string]term.PaneRun {
 		}
 	}
 	return nil
+}
+
+// RunsAnswered is PaneRuns with whether the machine a handle is on answered (term.RunsAnswerer); nil: every one did.
+func (e *Env) RunsAnswered() (map[string]term.PaneRun, func(handle string) bool) {
+	b := e.Backend()
+	if !b.Available() {
+		return nil, nil
+	}
+	if a, ok := b.(term.RunsAnswerer); ok {
+		return a.PaneRunsAnswered()
+	}
+	return e.PaneRuns(), nil
 }
 
 // Tail is the last rows a run window shows of its command's output (term.Runs.RunOutput); nil when the host cannot say.
@@ -169,7 +182,7 @@ func (e *Env) StartRun(agent, cwd, command string, block cmdruns.Block) (string,
 			h.CloseTerminal(r.Terminal, true)
 		}
 	}
-	if err := e.underShellLimit(host, agent, ended); err != nil {
+	if err := e.underShellLimit(host, agent, cwd, ended); err != nil {
 		return "", err
 	}
 	handle, _, err := e.createRun(e.DB, host, agent, cwd, command, block)
@@ -189,7 +202,7 @@ func (e *Env) RunBeside(agent string) (open func(q db.Q, command string, block c
 	if err != nil {
 		return nil, err
 	}
-	if err := e.underShellLimit(host, agent, e.PaneRuns()); err != nil {
+	if err := e.underShellLimit(host, agent, cwd, nil); err != nil {
 		return nil, err
 	}
 	return func(q db.Q, command string, block cmdruns.Block) (string, func(), error) {
@@ -199,7 +212,7 @@ func (e *Env) RunBeside(agent string) (open func(q db.Q, command string, block c
 
 // SettleRuns ends the runs whose windows are done, as the watcher's pass does: a person's message then carries a command that just ended.
 func (e *Env) SettleRuns() error {
-	return cmdruns.Settle(e.DB, e.PaneRuns, cmdruns.Now(), cmdruns.Telling(e.Tail))
+	return cmdruns.Settle(e.DB, e.RunsAnswered, cmdruns.Now(), cmdruns.Telling(e.Tail))
 }
 
 // createRun opens the run's window and writes its row in q; a row that cannot be written closes the window.
@@ -225,14 +238,28 @@ func (e *Env) createRun(q db.Q, host term.Shells, agent, cwd, command string, bl
 	return handle, undo, nil
 }
 
-// worktreeOf is the worktree agent's windows open in, or why there is none.
+// worktreeOf is the worktree agent's windows open in, a folder on the machine it is on (gitrun.On), or why there is none.
 func worktreeOf(q db.Q, agent string) (string, error) {
 	var recorded sql.NullString
 	if err := q.QueryRow("SELECT worktree FROM agent_state WHERE agent = ?", agent).Scan(&recorded); err != nil && err != sql.ErrNoRows {
 		return "", err
 	}
-	cwd := worktreepaths.WorktreePath(recorded.String)
+	cwd := worktreepaths.RecordedPath(recorded.String)
 	if cwd == "" {
+		return "", notFound(agent+" has no worktree to open a shell in", "worktree", agent)
+	}
+	m, err := gitrun.On(cwd)
+	if err != nil {
+		return "", rpc.Refused("no shell was opened: "+err.Error(), "state", "")
+	}
+	if m == nil {
+		m = gitrun.Local{}
+	}
+	dir, err := m.IsDir(cwd)
+	if err != nil {
+		return "", rpc.Refused("no shell was opened: "+err.Error(), "state", "")
+	}
+	if !dir {
 		return "", notFound(agent+" has no worktree to open a shell in", "worktree", agent)
 	}
 	return cwd, nil
@@ -244,7 +271,7 @@ func (e *Env) openShell(agent, cwd string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := e.underShellLimit(host, agent, e.PaneRuns()); err != nil {
+	if err := e.underShellLimit(host, agent, cwd, nil); err != nil {
 		return "", err
 	}
 	title := agent + "-sh"
@@ -267,11 +294,34 @@ func (e *Env) shellHost() (term.Shells, error) {
 	return host, nil
 }
 
-// underShellLimit refuses a window past MaxShells beside agent; a window kept for a finished command is not a shell in use.
-func (e *Env) underShellLimit(host term.Shells, agent string, ended map[string]term.PaneRun) error {
-	open := 0
+// windowsAt is the shell and command windows of the machine cwd is on (term.WindowsReader); a host of one machine's, from ended when the
+// caller read them already.
+func (e *Env) windowsAt(host term.Shells, cwd string, ended map[string]term.PaneRun) (term.Windows, error) {
+	if at, ok := e.Backend().(term.WindowsReader); ok {
+		return at.WindowsAt(cwd)
+	}
+	if ended == nil {
+		ended = e.PaneRuns()
+	}
+	w := term.Windows{Shells: map[string]string{}, Runs: ended}
 	for h := range e.Backend().ListTerminals() {
-		if a, _ := host.PaneShell(h); a == agent && !ended[h].Dead {
+		if a, _ := host.PaneShell(h); a != "" {
+			w.Shells[h] = a
+		}
+	}
+	return w, nil
+}
+
+// underShellLimit refuses a window past MaxShells beside agent on the machine cwd is on; a window kept for a finished command is not a
+// shell in use. ended is the host's command windows when the caller read them already, nil to read them here.
+func (e *Env) underShellLimit(host term.Shells, agent, cwd string, ended map[string]term.PaneRun) error {
+	w, err := e.windowsAt(host, cwd, ended)
+	if err != nil {
+		return rpc.Refused("no shell was opened: "+err.Error(), "state", "")
+	}
+	open := 0
+	for h, a := range w.Shells {
+		if a == agent && !w.Runs[h].Dead {
 			open++
 		}
 	}

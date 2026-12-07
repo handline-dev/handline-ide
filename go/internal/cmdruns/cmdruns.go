@@ -208,16 +208,18 @@ func Replies(q db.Q) (map[int64][]Run, error) {
 
 // Settle ends every running run the host's answer shows over: its window is dead (exit status and end time are tmux's own), or gone, or
 // is another pane now (stopped). The host is asked after the rows are read: StartRun opens a run's window before writing its row. An
-// answer of nil is "could not ask": nothing ends. Rows that ended long ago are dropped. The write ended returns for each run it ends
+// answer of nil is "could not ask": nothing ends; nor does a run on a machine answered says did not answer (nil: every one did). Rows that
+// ended long ago are dropped. The write ended returns for each run it ends
 // stands or falls with that end; a run started again since it was read is left alone.
-func Settle(d *sql.DB, host func() map[string]term.PaneRun, now int64, ended Ended) error {
+func Settle(d *sql.DB, host func() (panes map[string]term.PaneRun, answered func(handle string) bool), now int64, ended Ended) error {
 	runs, err := All(d)
 	if err != nil {
 		return err
 	}
 	var panes map[string]term.PaneRun
+	var answered func(string) bool
 	if slices.ContainsFunc(runs, func(r Run) bool { return r.State == "running" }) {
-		panes = host()
+		panes, answered = host()
 	}
 	for _, r := range runs {
 		if r.State != "running" {
@@ -228,7 +230,7 @@ func Settle(d *sql.DB, host func() map[string]term.PaneRun, now int64, ended End
 			}
 			continue
 		}
-		if panes == nil {
+		if panes == nil || answered != nil && !answered(r.Terminal) {
 			continue
 		}
 		p, here := panes[r.Terminal]

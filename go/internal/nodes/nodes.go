@@ -3,6 +3,7 @@
 package nodes
 
 import (
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -459,8 +460,8 @@ func (r *Registry) Terminals() term.Remote { return remote{r} }
 
 type remote struct{ r *Registry }
 
-// Nodes is the runners holding a session the master has not taken back: a runner holding none has no terminal the master asks after,
-// so it is not asked each time. When the sessions cannot be read, every runner linked now.
+// Nodes is the runners holding a session the master has not taken back, and every runner linked now, which may hold a person's shell or
+// command window beside an agent.
 func (m remote) Nodes() []string {
 	seen := map[string]bool{}
 	rs, err := m.r.DB.Query("SELECT DISTINCT node FROM node_sessions")
@@ -475,12 +476,12 @@ func (m remote) Nodes() []string {
 	}
 	if err != nil {
 		m.r.log("nodes: the runners holding sessions could not be read: %v", err)
-		m.r.mu.Lock()
-		for node := range m.r.links {
-			seen[node] = true
-		}
-		m.r.mu.Unlock()
 	}
+	m.r.mu.Lock()
+	for node := range m.r.links {
+		seen[node] = true
+	}
+	m.r.mu.Unlock()
 	out := make([]string, 0, len(seen))
 	for node := range seen {
 		out = append(out, node)
@@ -553,14 +554,19 @@ func (m remote) Resize(node, handle string, cols, rows int) error {
 	return err
 }
 
-// Close stops the session the master opened at handle.
+// Close stops the session the master opened at handle, or closes a person's shell or command window there.
 func (m remote) Close(node, handle string) error {
 	run, err := m.r.Runner(node)
 	if err != nil {
 		return err
 	}
 	var agent string
-	if err := m.r.DB.QueryRow("SELECT agent FROM node_sessions WHERE node = ? AND handle = ?", node, handle).Scan(&agent); err != nil {
+	err = m.r.DB.QueryRowContext(context.Background(), "SELECT agent FROM node_sessions WHERE node = ? AND handle = ?", node, handle).Scan(&agent)
+	if errors.Is(err, sql.ErrNoRows) {
+		_, err = run.c.Call("runner.window.close", map[string]any{"handle": handle}, CallWait)
+		return err
+	}
+	if err != nil {
 		return fmt.Errorf("no session %s on node %s: %w", handle, node, err)
 	}
 	return run.Stop(agent)

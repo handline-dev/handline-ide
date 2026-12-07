@@ -52,6 +52,15 @@ func (r *Registry) Where(dir string) (gitrun.Machine, error) {
 	return disk{r, node}, nil
 }
 
+// MachineOf is the runner dir is on (Where), "" for a folder of the master's own, or why that runner cannot be reached.
+func (r *Registry) MachineOf(dir string) (string, error) {
+	m, err := r.Where(dir)
+	if err != nil || m == nil {
+		return "", err
+	}
+	return m.(disk).node, nil
+}
+
 // remoteRoots are the folders of the workspaces on runners, read at most every rootsFresh; the last read stands while a new one fails.
 func (r *Registry) remoteRoots() ([]root, error) {
 	c := &r.roots

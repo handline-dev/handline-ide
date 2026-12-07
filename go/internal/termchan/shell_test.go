@@ -326,3 +326,68 @@ func TestAProposalsCommandRunsOnceAndNeverFromShellOpen(t *testing.T) {
 		t.Fatalf("a proposal's command ran twice, or its window was closed: %v %q %q", err, h.runs, h.closed)
 	}
 }
+
+// boxRemote is a runner, box, that opens shells and runs and lists them; what else a runner does is not asked here.
+type boxRemote struct {
+	term.Remote
+	windows term.Windows
+	opened  []string
+}
+
+func (b *boxRemote) Shell(node, agent, cwd, _ string) (string, error) {
+	b.opened = append(b.opened, "shell "+node+" "+agent+" "+cwd)
+	return "%8", nil
+}
+func (b *boxRemote) Run(node, agent, cwd, _, _, command string, _ bool) (string, error) {
+	b.opened = append(b.opened, "run "+node+" "+agent+" "+cwd+" "+command)
+	return "%9", nil
+}
+func (b *boxRemote) Windows(string) (term.Windows, error) { return b.windows, nil }
+func (b *boxRemote) Nodes() []string                      { return []string{"box"} }
+
+// An agent whose worktree is on a runner gets its shells and commands there, counted against the shells open there; with that runner
+// offline, shell.open says which machine is.
+func TestAShellAndACommandOfAnAgentOnARunnerOpenThereAndAnOfflineOneSaysSo(t *testing.T) {
+	r, h, wt := shellRig(t)
+	box := &boxRemote{windows: term.Windows{Shells: map[string]string{}, Runs: map[string]term.PaneRun{}}}
+	offline := false
+	m := &term.Machines{Local: h, Remote: box, Machine: func(cwd string) (string, error) {
+		if cwd != wt {
+			return "", nil
+		}
+		if offline {
+			return "", errors.New("MacBook is offline")
+		}
+		return "box", nil
+	}}
+	r.e.Backend = func() term.Backend { return m }
+	got, err := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann})
+	if err != nil || got.(map[string]any)["terminal"] != "box:%8" {
+		t.Fatalf("the shell: %v %v", got, err)
+	}
+	got, err = r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann, "command": "make", "block": "12:1"})
+	if err != nil || got.(map[string]any)["terminal"] != "box:%9" {
+		t.Fatalf("the run: %v %v", got, err)
+	}
+	if runs, _ := cmdruns.Of(r.e.DB, 12); len(runs) != 1 || runs[0].Terminal != "box:%9" {
+		t.Fatalf("the run's row: %+v", runs)
+	}
+	if want := "shell box " + r.ann + " " + wt + ",run box " + r.ann + " " + wt + " make"; strings.Join(box.opened, ",") != want {
+		t.Fatalf("box opened %q", box.opened)
+	}
+	if len(h.cwds) != 0 || len(h.runs) != 0 {
+		t.Fatalf("this machine opened %q %q", h.cwds, h.runs)
+	}
+	for i := range MaxShells {
+		box.windows.Shells[strconv.Itoa(i)] = r.ann
+	}
+	if _, err := r.e.shellOpen(person("casey"), map[string]any{"agent": r.ann}); err == nil || !strings.Contains(err.Error(), "close one") {
+		t.Fatalf("the shells open on box count: %v", err)
+	}
+	offline = true
+	for _, p := range []map[string]any{{"agent": r.ann}, {"agent": r.ann, "command": "make", "block": "13:1"}} {
+		if _, err := r.e.shellOpen(person("casey"), p); err == nil || !strings.Contains(err.Error(), "MacBook is offline") {
+			t.Fatalf("%v with box offline: %v", p, err)
+		}
+	}
+}

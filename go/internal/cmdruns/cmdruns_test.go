@@ -309,8 +309,8 @@ func TestARunReplacedAfterItsCommandEndedIsToldItsResult(t *testing.T) {
 }
 
 // answer is a host that answers panes.
-func answer(panes map[string]term.PaneRun) func() map[string]term.PaneRun {
-	return func() map[string]term.PaneRun { return panes }
+func answer(panes map[string]term.PaneRun) func() (map[string]term.PaneRun, func(string) bool) {
+	return func() (map[string]term.PaneRun, func(string) bool) { return panes, nil }
 }
 
 // A run whose row is written after Settle read the rows is not stopped, however late its window shows in the host's answer.
@@ -325,12 +325,12 @@ func TestARunStartedDuringASettleIsNotStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := Block{Message: 3, N: 1}
-	host := func() map[string]term.PaneRun {
+	host := func() (map[string]term.PaneRun, func(string) bool) {
 		answer := map[string]term.PaneRun{"%1": {Tag: Run{Block: first.String(), Started: 1000}.Tag(), Dead: true, DeadTime: 1001}}
 		if _, err := Start(q, second, "%2", "", "", 1001); err != nil { // its window opens after this answer, its row is written now
 			t.Fatal(err)
 		}
-		return answer
+		return answer, nil
 	}
 	if err := Settle(q, host, 1002, nil); err != nil {
 		t.Fatal(err)
@@ -342,5 +342,29 @@ func TestARunStartedDuringASettleIsNotStopped(t *testing.T) {
 	}
 	if states[first.String()] != "done" || states[second.String()] != "running" {
 		t.Fatalf("%v", states)
+	}
+}
+
+// A run on a machine that did not answer keeps running; one whose machine answered without its window is stopped.
+func TestARunOnAMachineThatDidNotAnswerKeepsRunning(t *testing.T) {
+	q, err := storetest.OpenAt(t, filepath.Join(t.TempDir(), "db.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	for i, h := range []string{"box:%9", "%1"} {
+		if _, err := Start(q, Block{Message: 3, N: int64(i)}, h, "", "", 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	host := func() (map[string]term.PaneRun, func(string) bool) {
+		return map[string]term.PaneRun{}, func(h string) bool { return !strings.HasPrefix(h, "box:") }
+	}
+	if err := Settle(q, host, 500, nil); err != nil {
+		t.Fatal(err)
+	}
+	runs, _ := Of(q, 3)
+	if len(runs) != 2 || runs[0].Terminal != "box:%9" || runs[0].State != "running" || runs[1].State != "stopped" {
+		t.Fatalf("%+v", runs)
 	}
 }

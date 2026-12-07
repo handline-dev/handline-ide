@@ -1,6 +1,8 @@
 package term
 
 import (
+	"errors"
+	"maps"
 	"strings"
 )
 
@@ -20,13 +22,37 @@ type Remote interface {
 	SendBytes(node, handle string, data []byte) error
 	Size(node, handle string) (cols, rows int, err error)
 	Resize(node, handle string, cols, rows int) error
+	// Shell and Run open a shell or a command's window beside agent in cwd, with the runner's own host (Shells, Runs).
+	Shell(node, agent, cwd, title string) (handle string, err error)
+	Run(node, agent, cwd, title, tag, command string, keepDone bool) (handle string, err error)
+	// Windows is node's shell and command windows; an error when node did not answer.
+	Windows(node string) (Windows, error)
+	RunOutput(node, handle string, rows int) ([]string, error)
+}
+
+// Windows is one machine's shell and command windows by handle: the agent each was opened beside (Shells.PaneShell), and what its host
+// says of the ones that run a command (Runs.PaneRuns).
+type Windows struct {
+	Shells map[string]string
+	Runs   map[string]PaneRun
+}
+
+// RunsAnswerer is a host of several machines that says which of them answered for their command windows: a run on a machine that did
+// not answer is neither ended nor gone.
+type RunsAnswerer interface {
+	PaneRunsAnswered() (runs map[string]PaneRun, answered func(handle string) bool)
+}
+
+// WindowsReader is a host of several machines that reads the windows of the one machine a folder is on.
+type WindowsReader interface {
+	WindowsAt(cwd string) (Windows, error)
 }
 
 // Machines is the one way to the terminals agents run in, on this machine or on a runner: each call goes by its handle. This machine's
 // handles are its host's own (tmux's %14); a runner's is "<node>:<its handle>" (RunnerHandle), and a tmux handle starts with %, so the
 // two never meet. A terminal opens where Where says the agent runs (placement sets it; until then every agent runs here).
 //
-// A runner answers Backend and Host only: its pane's pid, stamped agent, shells and runs answer "cannot say".
+// A shell or a command's window opens on the machine its folder is on (Machine). A runner's pane pid and stamped agent answer "cannot say".
 type Machines struct {
 	Local  Backend
 	Remote Remote // nil: no runners
@@ -34,6 +60,8 @@ type Machines struct {
 	Where func(agent string) (node, held string)
 	// Placed, when set, is told whether the terminal Where placed opened.
 	Placed func(agent string, ok bool)
+	// Machine is the runner the folder cwd is on, "" for this machine, or why that runner cannot be reached; nil: every folder is here.
+	Machine func(cwd string) (node string, err error)
 }
 
 // RunnerHandle is node's handle for its terminal h, as Machines takes it.
@@ -183,7 +211,7 @@ func (m *Machines) RespawnTerminal(handle string) (bool, string) {
 	return true, ""
 }
 
-// What only this machine's host says. A runner's handle is never passed to it.
+// PaneAgent and PanePid are only this machine's host's: a runner's handle is never passed to it.
 
 func (m *Machines) PaneAgent(handle string) (string, bool) {
 	if l, ok := m.Local.(PaneAgenter); ok && !m.isRemote(handle) {
@@ -200,22 +228,52 @@ func (m *Machines) PanePid(handle string) int {
 }
 
 func (m *Machines) PaneShell(handle string) (string, bool) {
-	if l, ok := m.Local.(Shells); ok && !m.isRemote(handle) {
+	if node, h, ok := m.remote(handle); ok {
+		w, err := m.Remote.Windows(node)
+		agent, known := w.Shells[h]
+		return agent, err == nil && known
+	}
+	if l, ok := m.Local.(Shells); ok {
 		return l.PaneShell(handle)
 	}
 	return "", false
 }
 
 func (m *Machines) RunOutput(handle string, rows int) []string {
-	if l, ok := m.Local.(Runs); ok && !m.isRemote(handle) {
+	if node, h, ok := m.remote(handle); ok {
+		out, _ := m.Remote.RunOutput(node, h, rows)
+		return out
+	}
+	if l, ok := m.Local.(Runs); ok {
 		return l.RunOutput(handle, rows)
 	}
 	return nil
 }
 
-// Shells and runs open on this machine: they are the founder's, beside the daemon.
+// machineOf is the runner cwd is on, "" for this machine, or why it cannot be reached.
+func (m *Machines) machineOf(cwd string) (node, why string) {
+	if m.Machine == nil || m.Remote == nil {
+		return "", ""
+	}
+	node, err := m.Machine(cwd)
+	if err != nil {
+		return "", err.Error()
+	}
+	return node, ""
+}
 
 func (m *Machines) CreateShell(cwd, title, agent string) (string, string) {
+	node, why := m.machineOf(cwd)
+	if why != "" {
+		return "", why
+	}
+	if node != "" {
+		h, err := m.Remote.Shell(node, agent, cwd, title)
+		if err != nil {
+			return "", err.Error()
+		}
+		return RunnerHandle(node, h), ""
+	}
 	if l, ok := m.Local.(Shells); ok {
 		return l.CreateShell(cwd, title, agent)
 	}
@@ -223,6 +281,17 @@ func (m *Machines) CreateShell(cwd, title, agent string) (string, string) {
 }
 
 func (m *Machines) CreateRun(cwd, title, agent, tag, command string, keepDone bool) (string, string) {
+	node, why := m.machineOf(cwd)
+	if why != "" {
+		return "", why
+	}
+	if node != "" {
+		h, err := m.Remote.Run(node, agent, cwd, title, tag, command, keepDone)
+		if err != nil {
+			return "", err.Error()
+		}
+		return RunnerHandle(node, h), ""
+	}
 	if l, ok := m.Local.(Runs); ok {
 		return l.CreateRun(cwd, title, agent, tag, command, keepDone)
 	}
@@ -230,10 +299,71 @@ func (m *Machines) CreateRun(cwd, title, agent, tag, command string, keepDone bo
 }
 
 func (m *Machines) PaneRuns() map[string]PaneRun {
-	if l, ok := m.Local.(Runs); ok {
-		return l.PaneRuns()
+	runs, _ := m.PaneRunsAnswered()
+	return runs
+}
+
+// PaneRunsAnswered is the command windows of this machine and of each runner that answered, a runner's by its RunnerHandle; nil when
+// this machine's host cannot say.
+func (m *Machines) PaneRunsAnswered() (map[string]PaneRun, func(handle string) bool) {
+	l, ok := m.Local.(Runs)
+	if !ok {
+		return nil, nil
 	}
-	return nil
+	local := l.PaneRuns()
+	if local == nil || m.Remote == nil {
+		return local, nil
+	}
+	all := maps.Clone(local)
+	answered := map[string]bool{}
+	for _, node := range m.Remote.Nodes() {
+		w, err := m.Remote.Windows(node)
+		if err != nil {
+			continue
+		}
+		answered[node] = true
+		for h, r := range w.Runs {
+			all[RunnerHandle(node, h)] = r
+		}
+	}
+	return all, func(handle string) bool {
+		node, _, remote := OnRunner(handle)
+		return !remote || answered[node]
+	}
+}
+
+// WindowsAt is the shell and command windows of the machine cwd is on, a runner's by their RunnerHandle.
+func (m *Machines) WindowsAt(cwd string) (Windows, error) {
+	node, why := m.machineOf(cwd)
+	if why != "" {
+		return Windows{}, errors.New(why)
+	}
+	if node == "" {
+		w := Windows{Shells: map[string]string{}}
+		if l, ok := m.Local.(Shells); ok {
+			for h := range m.Local.ListTerminals() {
+				if a, known := l.PaneShell(h); known {
+					w.Shells[h] = a
+				}
+			}
+		}
+		if l, ok := m.Local.(Runs); ok {
+			w.Runs = l.PaneRuns()
+		}
+		return w, nil
+	}
+	got, err := m.Remote.Windows(node)
+	if err != nil {
+		return Windows{}, err
+	}
+	w := Windows{Shells: make(map[string]string, len(got.Shells)), Runs: make(map[string]PaneRun, len(got.Runs))}
+	for h, a := range got.Shells {
+		w.Shells[RunnerHandle(node, h)] = a
+	}
+	for h, r := range got.Runs {
+		w.Runs[RunnerHandle(node, h)] = r
+	}
+	return w, nil
 }
 
 // ListPanes is this machine's panes: a runner does not list its own yet.
@@ -362,4 +492,6 @@ var (
 	_ HistoryReader  = (*Machines)(nil)
 	_ ControlSpawner = (*Machines)(nil)
 	_ StyledServer   = (*Machines)(nil)
+	_ RunsAnswerer   = (*Machines)(nil)
+	_ WindowsReader  = (*Machines)(nil)
 )
