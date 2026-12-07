@@ -23,7 +23,9 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	key, _ := p["key"].(string)
 	d, ok := settingsreg.Lookup(key)
 	if !ok {
-		return nil, bad(fmt.Sprintf("%q is not a setting: settings.list names them", key), "key")
+		e := rpc.BadRequestError(fmt.Sprintf("%q is not a setting: settings.list names them", key), "key", rpc.InvalidParams)
+		e.Data["unknown"] = "setting" // a client on a newer build tells an older daemon by this, not by the words
+		return nil, e
 	}
 	scope, name, err := settingsreg.ScopeParam(p)
 	if err != nil {

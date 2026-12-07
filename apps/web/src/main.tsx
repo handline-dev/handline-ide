@@ -1,3 +1,4 @@
+import { OlderBuild } from '#src/connection/OlderBuild.tsx';
 import { useUndoSeconds } from '#src/ui/undoSeconds.ts';
 import { letterOf } from '@handline/app-core';
 import { primaryMod } from '#src/ui/keys.ts';
@@ -200,6 +201,7 @@ createRoot(document.getElementById('root')!).render(
       <Navigations />
       <ModalHost />
       <ToastHost />
+      <OlderBuild />
     </Connect>
   ),
 );

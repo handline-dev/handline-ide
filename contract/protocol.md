@@ -32,7 +32,7 @@ Every error is a JSON-RPC error whose `data.code` is the stable string. A refusa
 | `refused` | -32002 | RefusalData |
 | `stale_prompt` | -32003 | {code, current: Prompt\|null}; nothing was sent. |
 | `daemon_busy` | -32004 | {code, retry_after_ms} |
-| `bad_request` | -32600 | {code, field?, method?}; also JSON-RPC parse errors (-32700), invalid params (-32602) and an unknown method (-32601, data.method). |
+| `bad_request` | -32600 | {code, field?, method?, unknown?}; also JSON-RPC parse errors (-32700), invalid params (-32602) and an unknown method (-32601, data.method). |
 | `internal` | -32603 | {code} |
 | `daemon_down` | none (client side) | {code, log_path}; raised by the client library, never sent on the wire. |
 

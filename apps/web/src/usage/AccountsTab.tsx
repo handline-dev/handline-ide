@@ -10,7 +10,9 @@ import { removeAccount, renameAccount } from '#src/usage/AccountParts.tsx';
 import { AccountEmail } from '#src/usage/AccountEmail.tsx';
 import type { Account } from '@handline/client';
 import { loginRunning } from '@handline/app-core';
-import { useAccounts, useAccountUsage, useSettings, useWrite, why } from '@handline/app-data';
+import { olderCall, useAccounts, useAccountUsage, useSettings, useWrite, why } from '@handline/app-data';
+import { useHello } from '@handline/app-react';
+import { toastFailed } from '#src/ui/toastFailed.ts';
 import { Check, ChevronRight, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
@@ -203,6 +205,12 @@ function Card({
 /** One account's own settings, the same in Settings and over Usage (accountModal): its login, Rename, Pause or Resume, and Remove at the right, which asks for the name typed in a modal. */
 export function AccountActions({ account: a, out }: { account: Account; out: boolean }) {
   const save = useSetOne(a.name);
+  const hello = useHello();
+  // A failure is a toast; one an older build lacks was already said by the write layer, with Update.
+  const togglePaused = () =>
+    void save.setAsync('paused', !a.paused, { account: a.name }).catch((e: unknown) => {
+      if (!olderCall(e, hello)) toastFailed(a.paused ? "Couldn't resume" : "Couldn't stop", e);
+    });
   return (
     <div className="flex flex-col gap-2">
       {!out && <AccountHistory account={a.name} />}
@@ -212,7 +220,7 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
         <Button
           disabled={save.isPending}
           title={a.paused ? 'New agents may start here again' : 'Agents already here keep working; new ones go to other accounts'}
-          onClick={() => save.set('paused', !a.paused, { account: a.name })}
+          onClick={togglePaused}
         >
           {a.paused ? <Play size={13} /> : <Pause size={13} />}
           {a.paused ? 'Resume new agents' : 'Stop new agents'}
@@ -223,11 +231,6 @@ export function AccountActions({ account: a, out }: { account: Account; out: boo
           Remove
         </Button>
       </div>
-      {!!save.error && (
-        <p className="text-xs text-danger">
-          <Refs text={why(save.error)} />
-        </p>
-      )}
     </div>
   );
 }

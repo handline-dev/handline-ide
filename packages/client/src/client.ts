@@ -296,7 +296,7 @@ export class DaemonClient {
     this.inflightInternal.delete(msg.id);
     if (msg.error) {
       const e = msg.error;
-      p.reject(new RpcError((e.data?.code as ErrorCode | undefined) ?? 'internal', e.message, e.data));
+      p.reject(Object.assign(new RpcError((e.data?.code as ErrorCode | undefined) ?? 'internal', e.message, e.data), { method: p.method }));
     } else p.resolve(msg.result);
   }
 

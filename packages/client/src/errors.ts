@@ -4,6 +4,8 @@ export class RpcError extends Error {
   // `transport` and `protocol` are the client's own: no connection, and a daemon it must not talk to.
   code: ErrorCode | 'transport' | 'protocol';
   data: Record<string, unknown> | undefined;
+  /** The method the daemon answered with this error; absent for the client's own errors. */
+  method: string | undefined = undefined;
   constructor(code: ErrorCode | 'transport' | 'protocol', message: string, data?: Record<string, unknown>) {
     super(message);
     this.code = code;

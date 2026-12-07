@@ -39,7 +39,7 @@ export function ToastHost() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-10 z-50 mx-auto flex w-80 max-w-full flex-col items-center gap-2"
+      className="pointer-events-none fixed inset-x-0 bottom-10 z-50 mx-auto flex w-fit max-w-xl flex-col items-center gap-2"
     >
       <AnimatePresence initial={false}>
         {list.map((t) => {
