@@ -21,7 +21,7 @@ import { HeldCard } from '#src/chat/agent/HeldCard.tsx';
 import { PauseCard } from '#src/chat/PauseCard.tsx';
 import { useWebTabBeside } from '#src/chat/WebBeside.tsx';
 import { PromptCard } from '#src/chat/PromptCard.tsx';
-import { ProposalCards } from '#src/chat/ProposalCard.tsx';
+import { useProposalCards } from '#src/chat/ProposalCard.tsx';
 import { takeToChat } from '#src/chat/toChat.ts';
 import { useTaskActivity } from '#src/chat/TaskActivity.tsx';
 import { useAttachments } from '#src/chat/attachments.tsx';
@@ -241,6 +241,7 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
   if (tail.end !== endKey) setTail({ end: endKey, before: tail.end });
   // Rows after the last one drawn before this render are new and fade in; an older page landing above just shows.
   const known = knownUpTo(rows, entries, tail.before);
+  const cards = useProposalCards(agent);
   const top = useNearEnd<HTMLDivElement, HTMLDivElement>({
     root: stream,
     more: chat.loadOlder,
@@ -286,10 +287,9 @@ function Stream({ agent, onReply, ref }: { agent: string; onReply: (r: Reply) =>
               <ChatSkeleton />
             ) : (
               <>
-                <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} />
+                <ChatRows lines={lines} agent={agent} known={known} onReply={onReply} live={live} cards={cards} />
                 {/* What the agent asks of the person sits with its lines, above the turn's own status row. */}
                 <PromptCard agent={agent} />
-                <ProposalCards agent={agent} />
                 {/* The dots' row is always there, so turning them on or off does not move the chat. */}
                 {/* A move kept for the turn's end takes the row, at its height: the move or the dots, never both. */}
                 {!!view?.pending_move && <PendingMove agent={agent} />}

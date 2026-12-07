@@ -19,7 +19,7 @@ import {
 import { useAgentDetail, useNameOf, useProposals, useTasks } from '@handline/app-data';
 import type { Proposal } from '@handline/client';
 import { useMe } from '@handline/app-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { moveNoteAfter } from '#src/chat/agent/AccountSwitch.tsx';
 import { ChatLine, type Reply } from '#src/chat/ChatLine.tsx';
@@ -93,8 +93,11 @@ export function ChatRows({
   known = Infinity,
   onReply,
   live,
+  cards,
 }: {
   lines: ReturnType<typeof useChatRows>;
+  /** Cards drawn where `at` falls among the rows, after every row said before it. */
+  cards?: { at: string | null; node: ReactNode };
   /** While a turn runs, its minutes, shown on the last row when that row is the turn's record. */
   live?: string;
   agent: string;
@@ -104,9 +107,12 @@ export function ChatRows({
   const { rows, bash, words, me } = lines;
   // A Chat agent has no terminal: its chat shows every step, not one folded line.
   const steps = useAgentDetail(agent).data?.settings?.session_mode_in_force === 'chat';
+  const cardsAt = cards?.at;
+  const after = cardsAt ? rows.findIndex((r) => ('events' in r ? (r.events.at(-1)?.at ?? '') : r.at) > cardsAt) : -1;
   return (
     <AnimatePresence initial={false}>
-      {rows.map((r, i, all) =>
+      {rows.map((r, i, all) => [
+        i === after && cards?.node,
         'events' in r ? (
           <motion.div
             key={r.id}
@@ -145,7 +151,8 @@ export function ChatRows({
             fade={i > known}
           />
         ),
-      )}
+      ])}
+      {after < 0 && cards?.node}
     </AnimatePresence>
   );
 }

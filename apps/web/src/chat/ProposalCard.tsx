@@ -8,7 +8,7 @@ import type { PendingRequest, Proposal } from '@handline/client';
 import { GroupAnswers, GroupRows, useLeftOut } from '#src/chat/ProposalGroup.tsx';
 import { Ban, ChevronRight, CircleCheck, Lightbulb, Minus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Grow } from '#src/ui/Grow.tsx';
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { Ago } from '#src/ui/Ago.tsx';
@@ -16,7 +16,8 @@ import { instant, spring } from '#src/motion.ts';
 import { ProposalSteps, useWorktreeAnswers, worktreesOf } from '#src/requests/ProposalSteps.tsx';
 import { ProposalAnswers } from '#src/requests/TurnQuick.tsx';
 
-export function ProposalCards({ agent }: { agent: string }) {
+/** The agent's proposal cards and when the newest was asked: the chat draws them there, so a line said after them comes below. */
+export function useProposalCards(agent: string): { at: string | null; node: ReactNode } {
   const listed = useProposals().data?.proposals ?? [];
   const asked = (id: string) => listed.find((x) => String(x.id) === id && x.requested_by === agent);
   const turns = useRead('requests.pending', {}).data?.answer.filter((x) => x.source === 'proposal' && x.id && asked(x.id)) ?? [];
@@ -34,8 +35,9 @@ export function ProposalCards({ agent }: { agent: string }) {
   // Oldest first and keyed by it, so one more joining grows in at the bottom of the same card.
   const cards = shown.map((x) => ({ ...x.p, turn: x.t }));
   const groups = groupSameChange(byCreated(cards));
-  return (
-    <>
+  const at = cards.reduce<string | null>((a, c) => (a === null || c.created > a ? c.created : a), null);
+  const node = (
+    <Fragment key="proposals">
       {groups.map((g) => (
         <Card
           key={g[0].id}
@@ -49,8 +51,9 @@ export function ProposalCards({ agent }: { agent: string }) {
           )}
         />
       ))}
-    </>
+    </Fragment>
   );
+  return { at, node };
 }
 
 type CardProps = {
