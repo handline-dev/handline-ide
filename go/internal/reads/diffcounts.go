@@ -1,12 +1,9 @@
 package reads
 
 import (
-	"bufio"
-	"bytes"
-	"io"
-	"os"
-	"path/filepath"
 	"strings"
+
+	"github.com/handline/handline/go/internal/fileon"
 )
 
 // fileCount is one file's lines added and removed, as git's numstat counts them; a binary file counts none and says so.
@@ -48,49 +45,21 @@ func numstatZ(stat string) []fileCount {
 	return out
 }
 
-const (
-	// binarySniff is how much of a file git reads to call it binary, as it does when a NUL byte is in it.
-	binarySniff = 8000
-	// maxCounted is the largest untracked file whose lines are counted: the diff is read again while it is open, and a larger one
-	// would be read whole each time. It counts none, as it is not drawn either.
-	maxCounted = 1 << 20
-)
+// maxCounted is the largest untracked file whose lines are counted: the diff is read again while it is open, and a larger one would be
+// read whole each time. It counts none, as it is not drawn either.
+const maxCounted = 1 << 20
 
-// untrackedCount is the numstat git gives file, which it does not track, as a new file: every line added, or binary. It is read here in
-// pieces rather than by a git run per file.
-func untrackedCount(root, file string) fileCount {
+// untrackedCount is the numstat git gives file, which it does not track, as a new file: every line added, or binary. It is counted on
+// the machine the worktree is on rather than by a git run per file; size is its size as listed, and one over maxCounted is not read.
+func untrackedCount(t fileon.Tree, file string, size int64) fileCount {
 	c := fileCount{path: file}
-	f, err := os.Open(filepath.Join(root, file))
+	if size > maxCounted {
+		return c
+	}
+	n, err := t.Count(file, maxCounted)
 	if err != nil {
 		return c
 	}
-	if st, err := f.Stat(); err != nil || st.Size() > maxCounted {
-		f.Close()
-		return c
-	}
-	defer f.Close()
-	r := bufio.NewReaderSize(f, 64<<10)
-	if head, _ := r.Peek(binarySniff); bytes.IndexByte(head, 0) >= 0 {
-		c.binary = true
-		return c
-	}
-	buf := make([]byte, 64<<10)
-	last := byte('\n') // an empty file has no last line to count
-	for {
-		n, err := r.Read(buf)
-		if n > 0 {
-			c.added += int64(bytes.Count(buf[:n], []byte{'\n'}))
-			last = buf[n-1]
-		}
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return fileCount{path: file}
-		}
-	}
-	if last != '\n' { // a last line with no line break after it is a line too
-		c.added++
-	}
+	c.added, c.binary = n.Added, n.Binary
 	return c
 }

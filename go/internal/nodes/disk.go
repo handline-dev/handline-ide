@@ -17,7 +17,8 @@ import (
 )
 
 // Disk is the runner's machine as the worktree pool works a project there (runner.git, runner.path, runner.mkdir, runner.running,
-// runner.setup). A call the link does not carry reads as git failing, Path's error, a process still running.
+// runner.setup), and its files as fileon reaches them (runner.file). A call the link does not carry reads as git failing, Path's
+// error, a process still running.
 // Two Disks of one machine are equal.
 func (r *Runner) Disk() worktreepool.Disk { return disk{r.reg, r.node} }
 
@@ -69,6 +70,14 @@ func (d disk) Real(p string) string {
 		return p
 	}
 	return info.Real
+}
+
+// fileWait bounds a runner.file call: each carries at most a piece of a file, and a shared doc waits on it.
+const fileWait = 15 * time.Second
+
+// File is one runner.file call there (fileon.Machine).
+func (d disk) File(p map[string]any) (map[string]any, error) {
+	return d.call("runner.file", p, fileWait)
 }
 
 func (d disk) MkdirAll(dir string) error {

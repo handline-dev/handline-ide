@@ -46,6 +46,8 @@ var layer = map[string]int{
 	"chatterm":               0,
 	"chatrelay":              0,
 	"scheduler/worktreelock": 0,
+	"fileon":                 0,
+	"fileon/fileontest":      0,
 	// L1 wire and infra
 	"browser":            1,
 	"sim":                1,

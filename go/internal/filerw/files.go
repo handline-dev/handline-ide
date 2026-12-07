@@ -3,12 +3,12 @@ package filerw
 import (
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/handline/handline/go/internal/fileon"
 	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -46,14 +46,29 @@ func (e *Env) list(_ *rpc.Conn, p map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(wt)
+	if err := gitrun.Reach(wt); err != nil {
+		return nil, rpc.Refused(err.Error(), "machine", "")
+	}
+	root, err := fileon.Open(wt)
+	if fileon.IsUnreachable(err) {
+		return nil, rpc.Refused(err.Error(), "machine", "")
+	}
 	if err != nil {
 		// deleted while its agent sleeps (worktreepool.RemoveOnSleepKey): its files are its branch's
 		sizes, ok := e.branchFiles(agent, wt)
 		if !ok {
 			return nil, rpc.NotFoundError("the worktree of " + addr.Ref(agent) + " is gone")
 		}
-		return listed(sizes, query, limit, func(path string) (int64, bool) { n, ok := sizes[path]; return n, ok }), nil
+		return listed(sizes, query, limit, func(paths []string) ([]int64, error) {
+			out := make([]int64, len(paths))
+			for i, p := range paths {
+				out[i] = -1
+				if n, ok := sizes[p]; ok {
+					out[i] = n
+				}
+			}
+			return out, nil
+		})
 	}
 	defer root.Close()
 	r := gitrun.Run(wt, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
@@ -66,18 +81,25 @@ func (e *Env) list(_ *rpc.Conn, p map[string]any) (any, error) {
 			all[rel] = 0 // a conflicted file is listed once per stage
 		}
 	}
-	// Only the files returned, and one to tell whether more follow, are looked at on disk.
-	return listed(all, query, limit, func(path string) (int64, bool) {
-		fi, err := root.Lstat(path)
-		if err != nil || !fi.Mode().IsRegular() { // deleted since it was tracked, a link, or a submodule
-			return 0, false
+	return listed(all, query, limit, func(paths []string) ([]int64, error) {
+		infos, err := root.LstatAll(paths)
+		if err != nil {
+			return nil, rpc.Refused(err.Error(), "machine", "")
 		}
-		return fi.Size(), true
-	}), nil
+		out := make([]int64, len(paths))
+		for i, fi := range infos {
+			out[i] = -1
+			if fi != nil && fi.Mode.IsRegular() { // not deleted since it was tracked, a link, or a submodule
+				out[i] = fi.Size
+			}
+		}
+		return out, nil
+	})
 }
 
-// listed is files.list over paths: those matching query, best first, each kept while size says it is a regular file, up to limit.
-func listed(paths map[string]int64, query string, limit int, size func(path string) (int64, bool)) map[string]any {
+// listed is files.list over paths: those matching query, best first, each kept while sizes says it is a regular file (-1 when not), up
+// to limit. Only the files returned and one to tell whether more follow are asked of sizes, a page at a time.
+func listed(paths map[string]int64, query string, limit int, sizes func(paths []string) ([]int64, error)) (map[string]any, error) {
 	type hit struct {
 		path string
 		tier int
@@ -99,18 +121,29 @@ func listed(paths map[string]int64, query string, limit int, size func(path stri
 		return a.path < b.path
 	})
 	files, more := []any{}, false
-	for _, h := range hits {
-		n, ok := size(h.path)
-		if !ok {
-			continue
+	for len(hits) > 0 && !more {
+		page := hits[:min(len(hits), limit+1-len(files))]
+		hits = hits[len(page):]
+		names := make([]string, len(page))
+		for i, h := range page {
+			names[i] = h.path
 		}
-		if len(files) == limit {
-			more = true
-			break
+		got, err := sizes(names)
+		if err != nil {
+			return nil, err
 		}
-		files = append(files, map[string]any{"path": h.path, "size": n})
+		for i, n := range got {
+			if n < 0 {
+				continue
+			}
+			if len(files) == limit {
+				more = true
+				break
+			}
+			files = append(files, map[string]any{"path": page[i].path, "size": n})
+		}
 	}
-	return map[string]any{"files": files, "more": more}
+	return map[string]any{"files": files, "more": more}, nil
 }
 
 // branchFiles is each regular file on the branch of agent's worktree wt, deleted while it sleeps, by path with its size; false when its
@@ -118,7 +151,7 @@ func listed(paths map[string]int64, query string, limit int, size func(path stri
 func (e *Env) branchFiles(agent, wt string) (map[string]int64, bool) {
 	// the pool records the folder with its parent's links resolved (macOS's /var is /private/var); the parent stays when it is deleted
 	canon := wt
-	if dir, err := filepath.EvalSymlinks(filepath.Dir(wt)); err == nil {
+	if dir, err := fileon.Real(filepath.Dir(wt)); err == nil {
 		canon = filepath.Join(dir, filepath.Base(wt))
 	}
 	var repo, branch sql.NullString

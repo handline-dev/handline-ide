@@ -31,8 +31,8 @@ func Place(w Where) (unplace func()) {
 	return func() { where.CompareAndSwap(p, nil) }
 }
 
-// on is the machine dir is on: nil for this one.
-func on(dir string) (Machine, error) {
+// On is the machine dir is on: nil for this one, or why the one it is on cannot be reached now.
+func On(dir string) (Machine, error) {
 	w := where.Load()
 	if w == nil || dir == "" {
 		return nil, nil
@@ -49,19 +49,19 @@ func (placed) Git(dir string, limit time.Duration, args ...string) Result {
 
 // Reach is why dir's machine cannot be reached now, nil when it can or dir is on this one.
 func Reach(dir string) error {
-	_, err := on(dir)
+	_, err := On(dir)
 	return err
 }
 
 // Elsewhere is whether dir is on another machine than this one, reached or not.
 func Elsewhere(dir string) bool {
-	m, err := on(dir)
+	m, err := On(dir)
 	return m != nil || err != nil
 }
 
 // IsDir is whether p is a folder on the machine it is on; false when that machine cannot be reached.
 func IsDir(p string) bool {
-	m, err := on(p)
+	m, err := On(p)
 	if err != nil {
 		return false
 	}

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"github.com/handline/handline/go/data/team/teamtest"
+	"github.com/handline/handline/go/internal/fileon"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/scheduler/lifecycle"
 	"github.com/handline/handline/go/scheduler/pause"
@@ -199,6 +200,21 @@ func TestAProjectOnARunnerIsReadThere(t *testing.T) {
 	if fs, err := gitrun.TaskFiles(repo, 7); err != nil || len(fs) != 0 {
 		t.Fatalf("its task's commits: %v %v", fs, err)
 	}
+	tree, err := fileon.Open(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Repeat("x\n", fileon.Chunk) // two pieces over the link
+	if err := tree.Replace("notes.md", []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if b, info, err := tree.Read("notes.md", int64(len(body))); err != nil || string(b) != body || info.Size != int64(len(body)) {
+		t.Fatalf("its file read over the link: %d bytes %v", len(b), err)
+	}
+	if infos, err := tree.LstatAll([]string{"notes.md", "missing"}); err != nil || infos[0] == nil || infos[1] != nil {
+		t.Fatalf("its files' facts: %v %v", infos, err)
+	}
+	tree.Close()
 
 	run.Close()
 	for end := time.Now().Add(hangWait); master.nodes.IsLinked(node); time.Sleep(50 * time.Millisecond) {
@@ -211,6 +227,9 @@ func TestAProjectOnARunnerIsReadThere(t *testing.T) {
 	}
 	if _, err := gitrun.TaskChange(repo, 7); err == nil || err.Error() != "Mac mini is offline" {
 		t.Fatalf("a change read there: %v", err)
+	}
+	if _, err := fileon.Open(repo); err == nil || err.Error() != "Mac mini is offline" {
+		t.Fatalf("its files offline: %v", err)
 	}
 	if gitrun.IsDir(repo) || gitrun.Run(own, "rev-parse", "HEAD").RC != 0 {
 		t.Fatal("the runner's folder is not read here; the master's own still is")
