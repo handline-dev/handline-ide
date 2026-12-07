@@ -5,6 +5,7 @@ import { lacksOn, MASTER_VERSION } from '#src/nodelacks.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
 import type { ConnectionAddresses, Device, MachineNeed, Settings, SettingsChanges, Timestamp } from '@handline/contract';
+import type { Lent } from '#src/lent.ts';
 import { Failure, badRequest, refused } from '#src/errors.ts';
 import { retroOf } from '#src/retro.ts';
 import { AGENTS, statsOf } from '#src/usage.ts';
@@ -18,21 +19,6 @@ type Accepted = (said: string) => unknown;
 /** The methods this answers. */
 const ADMIN =
   /^(stats\.|connection\.addresses|settings\.get$|lease\.get|run\.(list|set|remove)|answer\.add|devices?\.(list|revoke|update|make_master)|events\.feed|daemon\.(pause|resume)|task\.send_now)/;
-
-/** What a seeded lent machine's node row says beyond the defaults. */
-export type Lent = Partial<{
-  online: boolean;
-  last_seen: Timestamp;
-  load: { cores: number; cpu_pct: number; ram_total: number; ram_free: number; agents_rss: number };
-  battery: boolean;
-  /** Why an agent of a workspace on it cannot start there, beyond the machine's own reasons. */
-  lacks: { agent: string; why: string }[];
-  blockers: { kind: 'login' | 'cli' | 'version' | 'push'; text: string }[];
-  /** Its Handline version, the master's (MASTER_VERSION) when left out. */
-  version: string;
-  /** The Mac app around it: its version and the newer one ready ('' for none). */
-  app: { version: string; ready: string } | null;
-}>;
 
 export class FakeAdmin {
   readonly worktrees: FakeWorktrees;
