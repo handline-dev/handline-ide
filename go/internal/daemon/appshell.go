@@ -131,8 +131,8 @@ func (a *appShell) setChannel(pick string) error {
 }
 
 // update asks the app to install to, the cluster's newest version, and returns its answer, which it gives before it starts again. An
-// app without to ready is asked for it all the same, which has it check its channel now; to is then installed once the app says it
-// has it ready (app.state).
+// app without to ready is asked for it all the same, which has it install its channel's newest at once; an older app only checks its
+// channel, and to is then installed once it says it has it ready (app.state).
 func (a *appShell) update(to string) error {
 	a.mu.Lock()
 	conn, ready := a.conn, a.ready

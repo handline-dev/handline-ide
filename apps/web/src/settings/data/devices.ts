@@ -9,6 +9,7 @@ import { useHello, useThisDevice } from '@handline/app-react';
 import { useKeyed } from '#src/settings/data/keyed.ts';
 import { useCluster } from '#src/connection/clusters.tsx';
 import { promoteHere } from '#src/connection/master.tsx';
+import { toast } from '#src/ui/toast.tsx';
 
 export const STALE_DAYS = 30;
 export const isStale = (d: Pick<Device, 'last_seen' | 'connected'>, now = Date.now()): boolean =>
@@ -82,6 +83,19 @@ const loadOf = (d: Device | undefined): Load | null =>
 
 /** Its own person updates a Mac on another build that does not take the master's by itself, or whose app has a newer version ready. */
 export const canUpdate = (r: DeviceRow): boolean => r.mine && ((r.behind && !r.updating) || !!r.appReady);
+
+type Named = { name?: string };
+export type UpdateSaid = { text: string; tone: 'info' | 'warning' };
+
+/** What an Update press came to, one toast each: the machines updating, each refusal with its reason, or that none had an update. */
+export function updateSaid({ updated = [], refused = [] }: { updated?: Named[]; refused?: (Named & { reason?: string })[] }): UpdateSaid[] {
+  const said: UpdateSaid[] = [];
+  if (updated.length) said.push({ text: `Updating ${updated.map((u) => u.name ?? 'a machine').join(', ')}.`, tone: 'info' });
+  for (const r of refused)
+    said.push({ text: `${r.name ?? 'A machine'} was not updated: ${r.reason ?? 'no reason given'}`, tone: 'warning' });
+  if (!said.length) said.push({ text: 'Nothing to update now.', tone: 'info' });
+  return said;
+}
 
 const RUNNER_KINDS: ReadonlySet<string> = new Set(['mac', 'server']);
 
@@ -233,7 +247,11 @@ export function useDevices() {
     /** Auto: a lent Mac of the owner's on another build takes the master's by itself; Manual leaves it to the row's Update. */
     buildAuto: values?.node_build_auto ?? true,
     setBuildAuto: (on: boolean) => run('build', () => setSettings.setAsync('node_build_auto', on)).then(() => {}),
-    update: (row: DeviceRow) => run(`update:${row.id}`, () => update.mutateAsync({ device: row.load?.device ?? row.id })).then(() => {}),
+    update: (row: DeviceRow) =>
+      run(`update:${row.id}`, () => update.mutateAsync({ device: row.load?.device ?? row.id })).then(() => {
+        const [said] = updateSaid({ updated: [{ name: row.name }] });
+        if (said) toast(said.text, { tone: said.tone });
+      }),
     /** On the device itself (a joined cluster's engine on this Mac) it is node.promote there; anywhere else the master asks it to take
      * over (device.make_master). */
     makeMaster: (row: DeviceRow) =>
