@@ -44,6 +44,8 @@ function setHomeAlias(id: string) {
   homeAlias = id;
   for (const f of aliasSubs) f();
 }
+/** A cluster's real id, the joined one that stands as home included ('' is this Mac's own otherwise). */
+export const realCluster = (cluster: string) => cluster || homeAlias;
 const onAlias = (f: () => void) => {
   aliasSubs.add(f);
   return () => void aliasSubs.delete(f);

@@ -170,6 +170,9 @@ export interface ShellApi {
   webTabSize?(a: { tab: string; size: WebSize | null; pane?: WebSize }): Promise<{ ok: true } | Fail<'bad_request'>>;
   /** Opens the developer tools of a web tab's page, by its getWebContentsId(); agents are refused that page while they are open. */
   webTabDevTools?(id: number): Promise<{ ok: true } | Fail<'bad_request'>>;
+  /** The session a web tab's page on machine `node` of `cluster` ('' for this Mac's own) loads in, readied: persist:preview for a
+   * machine that is this Mac, else that machine's, whose loopback addresses reach it through the cluster's master. */
+  webRoute?(a: { cluster: string; node: string }): Promise<{ ok: true; partition: string } | Fail<'bad_request' | 'unavailable'>>;
   /** The booted iOS simulators and the Android devices adb sees, and whether idb is installed (a simulator is driven through it). */
   deviceList?(): Promise<
     { ok: true; devices: { kind: 'android' | 'ios'; id: string; name: string }[]; idb: boolean } | Fail<'bad_request' | 'unavailable'>
