@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/handline/handline/go/internal/browser"
+	"github.com/handline/handline/go/internal/claudetrust"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sim"
 	"github.com/handline/handline/go/scheduler/procload"
@@ -759,7 +760,20 @@ func (r *Runner) launch(l *rpc.Link, agent string, params map[string]any) (any, 
 		}
 		out["hold"] = h
 	}
+	if trust, _ := got["trust"].(bool); trust {
+		r.trust(agent, s.Folder)
+	}
 	return out, nil
+}
+
+// trust marks folder trusted in the config of each of this machine's claude accounts, as the master marks its own, so the session
+// opens without the folder-trust dialog on whichever it starts on.
+func (r *Runner) trust(agent, folder string) {
+	var dirs []string
+	for _, a := range loggedInAccounts(r.cfg.AccountsHome) {
+		dirs = append(dirs, filepath.Join(r.cfg.AccountsHome, a.Dir))
+	}
+	claudetrust.Prepare(folder, dirs, func(f string, a ...any) { r.cfg.Log("  %s: "+f, append([]any{agent}, a...)...) })
 }
 
 // SendEvery is how often the runner looks for an agent's memory and handoff note having changed.

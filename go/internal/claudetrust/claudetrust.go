@@ -154,6 +154,29 @@ func Grant(configFile string, keys []string) (Outcome, error) {
 // Dismiss sets each of dismissKeys true in configFile; Unchanged when all are already.
 func Dismiss(configFile string) (Outcome, error) { return edit(configFile, dismiss) }
 
+// Prepare grants folder's trust and dismisses the questions in the config of each claude config dir in dirs. Only a write that
+// happened or failed is logged.
+func Prepare(folder string, dirs []string, log func(string, ...any)) {
+	keys := Keys(folder)
+	for _, dir := range dirs {
+		file := ConfigFile(dir)
+		switch out, err := Grant(file, keys); {
+		case err != nil:
+			log("could not mark %s trusted in %s: %v", folder, file, err)
+		case out == Granted:
+			log("marked %s trusted in %s", folder, file)
+		case out == Locked || out == Unreadable:
+			log("did not mark %s trusted in %s (%s config)", folder, file, out)
+		}
+		switch out, err := Dismiss(file); {
+		case err != nil:
+			log("could not turn off the resume, first-run and outside-read questions in %s: %v", file, err)
+		case out == Granted:
+			log("turned off the resume, first-run and outside-read questions in %s", file)
+		}
+	}
+}
+
 // edit writes change's text over configFile when it changes anything, under claude's lock and by a rename.
 func edit(configFile string, change func([]byte) ([]byte, bool, error)) (Outcome, error) {
 	m := fileMutex(configFile)

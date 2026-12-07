@@ -230,7 +230,13 @@ func (s *Spawns) PromptLanded(agent string, sinceID int64, timeout time.Duration
 }
 
 // Trust marks the folder the daemon is about to start agent in as trusted. Only a folder it launches in is marked, never one a caller names.
+// A folder on a runner is marked there, at its launch.
 func (s *Spawns) Trust(agent, folder string) {
+	if d, _ := s.disk(agent); d != nil {
+		if _, local := d.(worktreepool.Local); !local {
+			return
+		}
+	}
 	if s.TrustFolder != nil {
 		s.TrustFolder(agent, folder)
 	}

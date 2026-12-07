@@ -20,6 +20,8 @@ import (
 // Launched is a launch the master built for an agent on a runner, its paths still the master's: what hl execs there.
 type Launched struct {
 	Argv, Env, Warnings []string
+	// Trust is whether the runner marks the session's folder trusted in its claude accounts' configs: the agent runs claude.
+	Trust bool
 	// Hold is a Chat session's holder, nil for a terminal one; its socket is the master's path.
 	Hold *Hold
 }
@@ -383,7 +385,7 @@ func (r *Registry) launch(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	out := map[string]any{"argv": homefiles.Swap(got.Argv, r.Home, home), "env": homefiles.Swap(got.Env, r.Home, home),
-		"warnings": homefiles.Swap(got.Warnings, r.Home, home), "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir}
+		"warnings": homefiles.Swap(got.Warnings, r.Home, home), "trust": got.Trust, "files": homefiles.Wire(inAnswer), "shipped": shipped, "agent_dir": dir}
 	if h := got.Hold; h != nil {
 		out["hold"] = map[string]any{"socket": swap(h.Socket, r.Home, home), "init": homefiles.Swap(h.Init, r.Home, home), "secret": h.Secret}
 	}

@@ -56,6 +56,8 @@ type Lifecycle struct {
 	usage  *usage.Env
 	roster *team.Roster
 	term   *term.Term
+	// runsClaude is whether agent runs claude, whose folder a runner marks trusted at its launch there.
+	runsClaude func(agent string) bool
 }
 
 // LifecycleConfig is what only the daemon main knows beyond Config.
@@ -233,7 +235,8 @@ func (p *Parts) Lifecycle(cfg Config, lc LifecycleConfig) *Lifecycle {
 		LoadHeld: forWork, FreshOwed: func(q db.Q, agent string) (bool, error) { return tick.FreshOwed(q, freshCfg, agent) },
 		OnStartStall: tellOpenerOfStall(lc.Env, cfg.Log), WhatChanged: launcher.WhatChanged,
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() }}
-	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, usage: uenv, roster: roster, term: tm}
+	p.LC = &Lifecycle{Manager: m, Spawns: spawns, Desks: desks, Launch: launcher, Handoff: ho, Env: lc.Env, Gate: gate, usage: uenv, roster: roster, term: tm,
+		runsClaude: func(agent string) bool { return (vendors{home: home, roster: roster}).AgentVendor(agent) == team.DefaultVendor }}
 	hp.limit = tickUsage{roster: roster}.ContextLimit
 	hp.mover = func() *lifecycle.Mover { return p.LC.Mover }
 	m.RefreshView = func(agent string) {
@@ -484,43 +487,34 @@ func (v vendors) ConfigDir(acct string) string {
 
 var _ lifecycle.VendorsPort = vendors{}
 
-// trustFolder marks folder trusted in every claude account's config, so the session opens without claude's folder-trust dialog on
-// whichever account it starts or later moves to, and turns off claude's question whether to resume a long-idle conversation, which
-// Handline decides itself, the first-run onboarding a freshly logged-in account would stop the launch on, and auto mode's one-time
-// question before a read outside the working folders. Only a write that happened or failed is logged; a launch never waits on it.
+// trustFolder marks folder trusted in every claude account's config (claudeConfigs), so the session opens without claude's folder-trust
+// dialog on whichever account it starts or later moves to, and turns off claude's question whether to resume a long-idle conversation,
+// which Handline decides itself, the first-run onboarding a freshly logged-in account would stop the launch on, and auto mode's one-time
+// question before a read outside the working folders. A launch never waits on it.
 func trustFolder(home string, v vendors, log func(string, ...any)) func(agent, folder string) {
 	if log == nil {
 		log = func(string, ...any) {}
 	}
 	return func(agent, folder string) {
-		if v.AgentVendor(agent) != team.DefaultVendor {
-			return
+		claudetrust.Prepare(folder, claudeConfigs(home, v, agent), func(f string, a ...any) { log("  %s: "+f, append([]any{agent}, a...)...) })
+	}
+}
+
+// claudeConfigs are the config dirs of every claude account here, none when agent runs another vendor.
+func claudeConfigs(home string, v vendors, agent string) []string {
+	if v.AgentVendor(agent) != team.DefaultVendor {
+		return nil
+	}
+	var dirs []string
+	for _, acct := range paths.ListAccounts(home) {
+		if v.AccountVendor(acct) != team.DefaultVendor {
+			continue
 		}
-		keys := claudetrust.Keys(folder)
-		for _, acct := range paths.ListAccounts(home) {
-			dir := ""
-			if v.AccountVendor(acct) == team.DefaultVendor {
-				dir = v.ConfigDir(acct)
-			}
-			if dir == "" {
-				continue
-			}
-			switch out, err := claudetrust.Grant(claudetrust.ConfigFile(dir), keys); {
-			case err != nil:
-				log("  %s: could not mark %s trusted for account %s: %v", agent, folder, acct, err)
-			case out == claudetrust.Granted:
-				log("  %s: marked %s trusted for account %s", agent, folder, acct)
-			case out == claudetrust.Locked || out == claudetrust.Unreadable:
-				log("  %s: did not mark %s trusted for account %s (%s config)", agent, folder, acct, out)
-			}
-			switch out, err := claudetrust.Dismiss(claudetrust.ConfigFile(dir)); {
-			case err != nil:
-				log("  %s: could not turn off the resume, first-run and outside-read questions for account %s: %v", agent, acct, err)
-			case out == claudetrust.Granted:
-				log("  %s: turned off the resume, first-run and outside-read questions for account %s", agent, acct)
-			}
+		if dir := v.ConfigDir(acct); dir != "" {
+			dirs = append(dirs, dir)
 		}
 	}
+	return dirs
 }
 
 // agentsPort is lifecycle.AgentsPort over the roster and the accounts.
