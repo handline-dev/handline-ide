@@ -43,6 +43,7 @@ export function useRequests() {
   return {
     loaded: !!v,
     failed: view.isError,
+    retry: view.refetch,
     turn,
     /** Rows about the machine, not questions to the founder: the bar's Alerts. */
     alerts: v?.alerts ?? [],

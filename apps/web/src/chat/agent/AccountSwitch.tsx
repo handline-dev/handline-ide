@@ -114,7 +114,7 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
           disabled={pending}
           onClick={() => go(best.name)}
         >
-          Switch to {label(best.name)}
+          Use account {label(best.name)}
           {best.room !== null && ` · ${best.room}% left`}
         </Button>
         <Menu
@@ -132,7 +132,7 @@ export function SwitchPick({ rows, pending, go }: { rows: RoomRow[]; pending: bo
             />
           }
         >
-          <div className="px-2 pt-1 pb-0.5 text-xs text-muted">Switch to…</div>
+          <div className="px-2 pt-1 pb-0.5 text-xs text-muted">Use account…</div>
           {rows.map((r) => (
             <MenuItem
               key={r.name}
@@ -173,9 +173,7 @@ export function PendingMove({ agent }: { agent: string }) {
     <div role="status" className="flex h-5 min-w-0 items-center gap-2 text-xs text-muted">
       <ArrowRightLeft size={12} className="shrink-0" />
       <span className="min-w-0 truncate">
-        {stopping
-          ? `Moving to ${label(m.to)}: waiting for the handoff note…`
-          : `Moves to ${label(m.to)} when this turn ends, after its handoff note`}
+        {stopping ? `Switching to account ${label(m.to)}…` : `Switches to account ${label(m.to)} after this turn`}
       </span>
       {!stopping && (
         <>

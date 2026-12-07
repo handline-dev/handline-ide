@@ -1,4 +1,5 @@
 import { RunAsk } from '#src/chat/RunAsk.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { ResultCommit } from '#src/tools/ResultCommit.tsx';
 import { outsideBlockers } from '#src/tools/subtasks.ts';
 import { useLeaseWaits } from '#src/tools/leaseWait.ts';
@@ -66,7 +67,7 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
   const loaded = !!q.data;
   const typing = useTurnJumps(loaded, id);
   const t = q.data;
-  if (q.isError) return <p className="m-auto text-sm text-danger">T{id} did not load.</p>;
+  if (q.isError) return <LoadFailed what={`T${id}`} retry={q.refetch} className="m-auto" />;
   if (!t) return <TaskLoading id={id} />;
   // In line for a machine resource: the line says which and who has it, in place of the daemon's gate task it waits on.
   const lease = leases.get(t.id) ?? null;
@@ -131,6 +132,8 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
               <span className={t.state === 'discarded' ? 'text-muted line-through' : ''}>{t.title}</span>
             </h1>
             {t.state === 'draft' && <DraftRun t={t} asked={mine} />}
+            {/* In the title line, so the answer is in view however long the result is. */}
+            {t.review && <Verdict t={t} bare />}
             <Verbs id={t.id} open={open} state={t.state} />
           </Page>
           <div className="relative flex min-h-0 flex-1 flex-col">
@@ -211,7 +214,6 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
                   ? !askRow && (
                       <Section title="Result">
                         <Result t={t} review={t.review} />
-                        <Verdict t={t} />
                       </Section>
                     )
                   : t.evidence && (

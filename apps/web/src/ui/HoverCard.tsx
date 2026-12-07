@@ -4,7 +4,7 @@ import { cloneElement, useEffect, useId, useRef, useState, type MouseEvent, type
 import { floatingSurface } from '#src/ui/Popover.tsx';
 
 /** A panel open while the pointer rests on `trigger` or the panel, usable like a menu. A trigger's click is its own; with `pin`, a click
- *  keeps the panel open until a click outside or Escape. With `off` it never opens, so the trigger keeps its place in the tree. */
+ *  keeps the panel open until a click outside or Escape; without, a click closes it. With `off` it never opens, so the trigger keeps its place in the tree. */
 export function HoverCard({
   trigger,
   children,
@@ -47,7 +47,13 @@ export function HoverCard({
           setPinned(!pinned);
         },
       })
-    : trigger;
+    : // A click acts on the trigger (opens a chat), so the card it covered goes; it opens again on the next rest.
+      cloneElement(trigger, {
+        onClick: (e: MouseEvent) => {
+          trigger.props.onClick?.(e);
+          setHovered(false);
+        },
+      });
   return (
     <P.Root open={!off && (hovered || pinned)} onOpenChange={setHovered}>
       <P.Trigger render={shown} delay={300} closeDelay={150} />

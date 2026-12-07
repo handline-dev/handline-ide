@@ -1,4 +1,5 @@
 import { SidebarSkeleton } from '#src/ui/AppSkeleton.tsx';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { byWorkspace, pressChevron, pressMark, queuedBehind, type GroupView } from '@handline/app-core/shared';
 import { useAgents, useDirectory, useNameOf, useNav } from '@handline/app-data';
 import { AgentMenu } from '#src/AgentMenu.tsx';
@@ -255,6 +256,14 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
                     )
                   : undefined
               }
+              add={
+                workspace &&
+                !joined && (
+                  <IconButton label="New agent" className="size-6" onClick={() => onNew(workspace)}>
+                    <Plus size={14} />
+                  </IconButton>
+                )
+              }
               action={
                 workspace && (
                   <span className="flex items-center">
@@ -276,7 +285,7 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
                   ))}
                 </div>
               )}
-              {i === 0 && list.isError && <p className="px-2 text-sm text-danger">Agents did not load.</p>}
+              {i === 0 && list.isError && <LoadFailed what="Agents" retry={list.refetch} className="px-2" />}
               <AgentRows
                 agents={filter ? agents.filter((a) => matchesFilter(a, filter)) : agents}
                 pick={pick}
@@ -368,17 +377,16 @@ export function Sidebar({
             ))}
           </>
         )}
-        <div className="-mx-2 mt-1 border-t border-border">
-          <button
-            type="button"
-            onClick={() => void newWorkspace().then((made) => made && openMade(made.lead))}
-            className="flex h-9 w-full items-center gap-1.5 px-4 text-left text-sm text-muted outline-none hover:text-fg focus-visible:text-fg"
-          >
-            <Plus size={14} />
-            New workspace
-          </button>
-        </div>
       </div>
+      {/* Below the scrolling list, so it is in sight however many agents there are. */}
+      <button
+        type="button"
+        onClick={() => void newWorkspace().then((made) => made && openMade(made.lead))}
+        className="-mx-2 -mt-4 flex h-9 shrink-0 items-center gap-1.5 border-t border-border px-4 text-left text-sm text-muted outline-none hover:text-fg focus-visible:text-fg"
+      >
+        <Plus size={14} />
+        New workspace
+      </button>
       <SetupCard />
       <nav className="mt-auto flex gap-0.5 border-t border-border pt-2">
         {footerPages.map((p) => (

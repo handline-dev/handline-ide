@@ -1,4 +1,5 @@
 import { chorded, letterOf } from '@handline/app-core/shared';
+import { LoadFailed } from '#src/ui/LoadFailed.tsx';
 import { useSize } from '#src/ui/useSize.ts';
 // Requests: what waits on the founder (their turn, rows put off) and what they decided, newest first. Their requests in progress and
 // finished are in Tasks (Asked by me). The bell's popover previews the turn and the finished.
@@ -65,6 +66,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
   const r = {
     loaded: !!own?.loaded,
     failed: !!own?.failed,
+    retry: () => own?.retry(),
     turn: merged((d) => d.turn),
     later: all.flatMap((a) => a.data.later.map((x) => ({ x: { p: x.p, cluster: a.cluster }, at: x.at }))),
   };
@@ -186,7 +188,7 @@ function Requests({ all, routed }: { all: AllRequests; routed: string | null }) 
       >
         <ScrollFade keep={town ? undefined : 'requests'} fadeTop={false} className={`min-h-0 flex-1 ${selectionRoom(n)}`}>
           <div className="flex flex-col gap-6 pb-4 text-sm">
-            {r.failed && <p className="px-2 text-danger">Requests did not load.</p>}
+            {r.failed && <LoadFailed what="Requests" retry={r.retry} className="px-2" />}
             {!r.loaded && !r.failed && <ListLoading label="Loading requests" />}
             {r.loaded && (
               <Section title={YOUR_TURN} rows={rows.turn} count={turnCount} empty="Nothing waits on you.">

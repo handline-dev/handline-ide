@@ -1,7 +1,6 @@
 {
   "apps/web/src/Gallery.tsx": ["팝오버 본문. 바깥 클릭이나 Esc로 닫힙니다.", "Esc/backdrop ask first (canClose)."],
   "apps/web/src/NewAgent.tsx": ["Helps with anything in this workspace."],
-  "apps/web/src/Sidebar.tsx": ["Agents did not load."],
   "apps/web/src/changes/Changes.tsx": [
     "This agent has no worktree.",
     "The diff did not load.",
@@ -29,7 +28,7 @@
   ],
   "apps/web/src/palette/Palette.tsx": ["Go to a place, a task number, or search", "Go to, a task number, or search"],
   "apps/web/src/requests/ProposalView.tsx": ["This proposal is not listed."],
-  "apps/web/src/requests/RequestsTab.tsx": ["Requests did not load.", "No task to show."],
+  "apps/web/src/requests/RequestsTab.tsx": ["No task to show."],
   "apps/web/src/requests/RowMenu.tsx": ["Nothing to do to all of these"],
   "apps/web/src/settings/AgentContext.tsx": ["Nothing yet."],
   "apps/web/src/settings/DevicePage.tsx": ["No agent stays here.", "Not heard from yet."],
@@ -59,8 +58,6 @@
   "apps/web/src/tools/TaskSpend.tsx": [
     "What the model calls of this task and its sub-tasks cost at list price. A subscription is not billed for them."
   ],
-  "apps/web/src/tools/TaskTab.tsx": ["did not load."],
-  "apps/web/src/tools/TasksTab.tsx": ["Tasks did not load."],
   "apps/web/src/tools/TextTab.tsx": ["This text is no longer kept in this browser."],
   "apps/web/src/tools/WebTab.tsx": ["Type an address to open a page."],
   "apps/web/src/town/Find.tsx": ["No team or person matches."],
