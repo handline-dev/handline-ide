@@ -364,3 +364,22 @@ func TestCheckSendsNoPartBackToItsAuthor(t *testing.T) {
 		t.Fatalf("Check = %v %q, %v; want the part named and no hand-back", ok, why, err)
 	}
 }
+
+// Script in a UI package is screen work as the package.json at the change's tip reads, wherever the worktree stands.
+func TestScriptIsScreenWorkByItsPackageAtTheTip(t *testing.T) {
+	e := newRepoEnv(t)
+	base := e.git("rev-parse", "HEAD")
+	e.write("apps/web/package.json", `{"dependencies":{"react":"19"}}`)
+	e.write("apps/web/src/town.ts", "x\n")
+	tip := e.commit("town (T1)")
+	e.git("checkout", "-q", base)
+	if got := e.find(base, tip); len(got) != 1 {
+		t.Fatalf("a .ts in a React package at the tip: %v", got)
+	}
+	e.write("packages/fake/package.json", `{"dependencies":{"zod":"3"}}`)
+	e.write("packages/fake/src/f.ts", "x\n")
+	plain := e.commit("fake (T2)")
+	if got := e.find(base, plain); len(got) != 0 {
+		t.Fatalf("a .ts in a package with no UI: %v", got)
+	}
+}

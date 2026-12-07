@@ -265,6 +265,29 @@ type TaskFile struct {
 	Deleted bool
 }
 
+// FilesNamed are the text files called name anywhere in commit rev of repo, by path, read in one git call; none is an empty map.
+func FilesNamed(repo, rev, name string) (map[string]string, error) {
+	r := Run(repo, "--no-optional-locks", "-c", "core.quotePath=false", "grep", "-z", "--full-name", "--no-line-number", "--no-column", "-I", "-e", "", rev, "--",
+		name, ":(glob)**/"+name)
+	out := map[string]string{}
+	switch r.RC {
+	case 1: // no such file
+		return out, nil
+	case 0:
+	default:
+		return nil, fmt.Errorf("git grep in %s: %s", repo, strings.TrimSpace(r.Stderr))
+	}
+	for _, l := range strings.SplitAfter(r.Stdout, "\n") {
+		where, line, ok := strings.Cut(l, "\x00")
+		if !ok {
+			continue
+		}
+		p := strings.TrimPrefix(where, rev+":")
+		out[p] += line
+	}
+	return out, nil
+}
+
 // TaskFiles are the files changed by repo's commits that name task tid (Names), landed on its default branch or on any local branch,
 // sorted by path.
 func TaskFiles(repo string, tid int64) ([]TaskFile, error) {

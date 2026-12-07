@@ -3,6 +3,7 @@ package db
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/handline/handline/go/kit/gitrun"
@@ -199,19 +200,21 @@ func TestLearnedEnoughIsTenInARow(t *testing.T) {
 // files is no kind (every), and the strictest
 // level among them is the one that counts.
 func TestTheKindOfWorkIsReadFromTheChangedFiles(t *testing.T) {
+	ui := func(dir string) bool { return strings.HasPrefix(dir, "packages/app-data") }
 	for p, want := range map[string]string{
 		"contract/spec/agents.json":           WorkContract,
 		"go/kit/store/migrations/0117_x.sql":  WorkContract,
 		"tools/store_schema.sql":              WorkContract,
 		"apps/web/src/settings/AgentPage.tsx": WorkScreen,
 		"packages/app-data/src/read.ts":       WorkScreen,
+		"packages/fake-daemon/src/tasks.ts":   WorkDaemon,
 		"go/data/db/reviewlevel.go":           WorkDaemon,
 		"tools/check.sh":                      WorkDaemon,
 		"docs/design/turns.md":                WorkDocs,
 		"AGENTS.md":                           WorkDocs,
 		"go/README.md":                        WorkDocs,
 	} {
-		if got := WorkOf(p); got != want {
+		if got := WorkOf(p, ui); got != want {
 			t.Errorf("%s: %s, want %s", p, got, want)
 		}
 	}
@@ -232,7 +235,7 @@ func TestTheKindOfWorkIsReadFromTheChangedFiles(t *testing.T) {
 		{[]gitrun.TaskFile{f("go/a.go", true), f("go/b.go", false)}, []string{WorkDaemon}},
 		{[]gitrun.TaskFile{f("contract/x.json", true)}, []string{WorkContract}}, // deleting the contract is no cleanup
 	} {
-		if got := WorksOf(c.files); !slices.Equal(got, c.want) {
+		if got := WorksOf(c.files, ui); !slices.Equal(got, c.want) {
 			t.Errorf("%v: %v, want %v", c.files, got, c.want)
 		}
 	}

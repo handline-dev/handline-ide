@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,6 +42,11 @@ func newScreenEnv(t *testing.T) *screenEnv {
 	e.write("apps/web/src/a.tsx", 100)
 	e.write("apps/web/test/a.test.tsx", 5)
 	e.write("go/a.go", 5)
+	e.write("apps/web/src/b.ts", 5)
+	if err := os.WriteFile(filepath.Join(e.repo, "apps/web/package.json"), []byte(`{"dependencies":{"react":"19"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.git("add", "apps/web/package.json")
 	e.git("commit", "-q", "-m", "seed")
 	dir := paths.AgentDir(home, "gp/worker")
 	for _, name := range []string{"before.png", "after.png"} {
@@ -270,6 +276,15 @@ func TestOnlyASmallEditOfExistingScreenFilesIsAFix(t *testing.T) {
 	e.commit(4)
 	if got := e.finish(4, true); !strings.Contains(got, "a file outside the screens, go/a.go") {
 		t.Fatalf("screen and daemon work: %q", got)
+	}
+	e.task(5) // script in a React package is screen work, so a small edit of it is a fix
+	e.edit("apps/web/src/b.ts", 0, 1, "tidy")
+	e.commit(5)
+	if w := TaskWorks(e.home, e.worker, 5); !slices.Equal(w, []string{db.WorkScreen}) {
+		t.Fatalf("the kinds of a .ts edit in a React package: %v", w)
+	}
+	if got := e.finish(5, withRecord); strings.Contains(got, "outside the screens") || strings.Contains(got, "refused") {
+		t.Fatalf("a .ts fix in a React package: %q", got)
 	}
 }
 
