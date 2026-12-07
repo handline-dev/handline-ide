@@ -192,7 +192,7 @@ func (r *Reconciler) Reconcile() ([]string, error) {
 	}
 	for _, row := range due {
 		agent := row.Agent
-		if row.State != states.Parked && row.State != states.Throttled && row.State != states.Degraded {
+		if row.State != states.Parked && row.State != states.Degraded {
 			continue
 		}
 		closed := row.ClosedAt.Valid && row.ClosedAt.Int64 != 0

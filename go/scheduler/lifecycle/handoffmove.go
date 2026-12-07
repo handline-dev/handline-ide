@@ -545,7 +545,6 @@ func (v *Mover) perform(agent string, t HandoffTrigger, dest string) bool {
 	moved, retrySoon := v.moveToRoom(agent, t, dest)
 	if moved {
 		released("")
-		check(db.BumpCounter(m.Q, agent, "continuations", 1))
 		if ok {
 			check(db.ResetCounter(m.Q, agent, "throttle_count"))
 		}
@@ -753,7 +752,6 @@ func (v *Mover) park(agent string, t HandoffTrigger, hid string, ok, cleared, re
 		acctV, srcV = acct, source
 	}
 	must(db.AddEvent(m.Q, agent, "park", db.KV{K: "kind", V: t.Kind}, db.KV{K: "wake_at", V: wake}, db.KV{K: "account", V: acctV}, db.KV{K: "account_source", V: srcV}))
-	check(db.BumpCounter(m.Q, agent, "continuations", 1))
 	v.log("  %s: PARKED until %s", agent, timefmt.Stamp(wake, timefmt.DateTime))
 }
 
