@@ -838,6 +838,36 @@ func (m *Manager) EndSession(agent, resume string, st SessionStatus, keepPane, p
 	return ok, why, nil
 }
 
+// LetGo closes a closed agent's terminal on the machine its last session ran on, as its workspace moves to another, so its next
+// session starts wherever placement puts it; the conversation it would resume is kept until ForgetConversation. A session still open
+// is not touched: ok false.
+func (m *Manager) LetGo(agent string) (ok bool, said string, err error) {
+	defer catch(&err)
+	row := must(db.GetAgentState(m.Q, agent))
+	if row == nil {
+		return true, agent + ": never started", nil
+	}
+	if (!row.ClosedAt.Valid || row.ClosedAt.Int64 == 0) && row.Terminal.String != "" {
+		return false, agent + ": its session is still open", nil
+	}
+	if handle := row.Terminal.String; handle != "" {
+		if said := m.closePane(agent, handle); said != "terminal closed" {
+			return false, agent + ": " + said, nil
+		}
+	}
+	return true, agent + ": let go", nil
+}
+
+// ForgetConversation drops the conversation a closed agent would resume, kept on a machine its next session will not run on: that
+// session starts from the handoff record taken from it.
+func (m *Manager) ForgetConversation(agent string) (err error) {
+	defer catch(&err)
+	if row := must(db.GetAgentState(m.Q, agent)); row != nil && row.ResumeSession.String != "" {
+		m.freshFrom(agent, row.ResumeSession.String)
+	}
+	return nil
+}
+
 // closePane closes the terminal a closed session left behind. The handle is dropped only once the host has closed the pane, and the
 // worktree stays on the row, where the wake starts it again. A pane that stays is only a shell: the next wake types into it as before,
 // and the sweep drops the handle if it is gone anyway.

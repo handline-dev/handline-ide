@@ -300,3 +300,32 @@ func TestRestartHungEndsABusyTurnWithoutWaitingAndWakesItInANewTerminal(t *testi
 		t.Fatalf("still RUNNING: %+v", row)
 	}
 }
+
+func TestLetGoClosesAClosedAgentsTerminalButLeavesAnOpenSessionAndForgetConversationDropsTheResume(t *testing.T) {
+	m, _, tm := newManager(t)
+	if err := db.SetTerminal(m.Q, "a", "t1", "/wt"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := m.LetGo("a"); err != nil || ok || !strings.Contains(said, "still open") || tm.closedPane {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if err := db.SetClosed(m.Q, "a", "sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, said, err := m.LetGo("a"); err != nil || !ok {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	row, _ := db.GetAgentState(m.Q, "a")
+	if !tm.closedPane || row.Terminal.String != "" || row.ResumeSession.String != "sess-1" || row.Worktree.String != "/wt" {
+		t.Fatalf("%+v", row)
+	}
+	if err := m.ForgetConversation("a"); err != nil {
+		t.Fatal(err)
+	}
+	if row, _ := db.GetAgentState(m.Q, "a"); row.ResumeSession.String != "" {
+		t.Fatalf("%+v", row)
+	}
+	if ok, _, err := m.LetGo("never"); err != nil || !ok {
+		t.Fatal("an agent never started is let go at once")
+	}
+}

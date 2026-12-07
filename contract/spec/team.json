@@ -1172,6 +1172,63 @@
    ]
   },
   {
+   "name": "workspace.move",
+   "summary": "Move a workspace's project to another machine of the cluster: its agents' new turns are held, the call waits until none of them has a turn running (a turn is never cut), up to 10 minutes, closes each session at its prompt and lets it go from that machine, copies the project's folders with their worktrees and the worktrees' uncommitted changes to the same paths on the target, and sets the workspace's machine (workspaces.list machine). Its agents' next sessions start there, fresh from their handoffs; its old folders are removed once the first of them has started. Answered once it moved, or refused with why, the project then left where it was: the project's machine or the target set to Off or offline, the target already its machine, a path already there on the target, an agent still in a turn past the wait, or the copy failing. Git-ignored files of the worktrees (build output, installed packages) are not carried; the folders themselves are, whole. Owner only.",
+   "paramStructure": "by-name",
+   "params": [
+    {
+     "name": "workspace",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace."
+     }
+    },
+    {
+     "name": "machine",
+     "required": true,
+     "schema": {
+      "type": "string",
+      "description": "The machine it moves to: a node id, as node.status lists them. An unknown one is not_found, what machine."
+     }
+    },
+    {
+     "name": "request_id",
+     "required": true,
+     "schema": {
+      "$ref": "#/components/schemas/RequestId"
+     }
+    }
+   ],
+   "result": {
+    "name": "result",
+    "schema": {
+     "$ref": "#/components/schemas/Accepted"
+    }
+   },
+   "x-role": "owner",
+   "x-write": true,
+   "x-app-write": {
+    "kind": "decided",
+    "label": "move workspace"
+   },
+   "x-since": 1,
+   "errors": [
+    {
+     "$ref": "#/components/errors/refused"
+    },
+    {
+     "$ref": "#/components/errors/not_found"
+    },
+    {
+     "$ref": "#/components/errors/bad_request"
+    }
+   ],
+   "x-gates": [
+    "state"
+   ]
+  },
+  {
    "name": "workspace.rules",
    "summary": "The kept rules in force for a workspace, its own beating the machine default's, or with no workspace the machine default's alone. A rule set to 0, empty or false is listed (it still beats the level below) with on false. A rule never set on either is not listed: it is off.",
    "paramStructure": "by-name",

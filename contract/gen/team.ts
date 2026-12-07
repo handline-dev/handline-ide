@@ -269,6 +269,13 @@ export interface TeamMethods {
   worktree?: "save" | "force";
   request_id: RequestId;
 }; result: Accepted };
+  "workspace.move": { params: {
+  /** The workspace's key (w3) or its name, as workspaces.list gives them. An unknown one is not_found, what workspace. */
+  workspace: string;
+  /** The machine it moves to: a node id, as node.status lists them. An unknown one is not_found, what machine. */
+  machine: string;
+  request_id: RequestId;
+}; result: Accepted };
   "workspace.rules": { params: {
   /** The workspace's key (w3) or its name, as workspaces.list gives them; absent for the machine default. An unknown one is not_found, what workspace. */
   workspace?: string;
@@ -340,6 +347,7 @@ export const TEAM_METHODS: { [K in keyof TeamMethods]: { role: Role; callers: Ro
   "workspace.create": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.set": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.delete": { role: "owner", callers: null, write: true, since: 1 },
+  "workspace.move": { role: "owner", callers: null, write: true, since: 1 },
   "workspace.rules": { role: "agent", callers: null, write: false, since: 1 },
   "workspace.rule.set": { role: "owner", callers: null, write: true, since: 1 },
   "team.get": { role: "agent", callers: null, write: false, since: 1 },
@@ -359,7 +367,7 @@ export const TEAM_APP_CACHE: { [K in "people.list" | "workspaces.list" | "worksp
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.set_role" | "person.remove" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
+export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" | "person.invite" | "person.set_role" | "person.remove" | "workspace.create" | "workspace.set" | "workspace.delete" | "workspace.move" | "workspace.rule.set" | "proposal.decide" | "proposal.apply_now" | "proposal.stop"]: { kind: WriteKind; label: string } | false } = {
   "proposal.propose": false,
   "proposal.withdraw": {"kind": "decided", "label": "withdraw"},
   "person.invite": {"kind": "decided", "label": "invite"},
@@ -368,6 +376,7 @@ export const TEAM_APP_WRITES: { [K in "proposal.propose" | "proposal.withdraw" |
   "workspace.create": {"kind": "decided", "label": "create workspace"},
   "workspace.set": {"kind": "decided", "label": "rename workspace"},
   "workspace.delete": {"kind": "decided", "label": "delete workspace"},
+  "workspace.move": {"kind": "decided", "label": "move workspace"},
   "workspace.rule.set": {"kind": "decided", "label": "set workspace rule"},
   "proposal.decide": {"kind": "decided", "label": "decide"},
   "proposal.apply_now": {"kind": "decided", "label": "apply now"},
