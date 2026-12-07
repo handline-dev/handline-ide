@@ -646,9 +646,13 @@ def main():
         for view in POSES[pose].get('views', VIEWS):
             frames = View(view, POSES[pose]).run()
             sheet = lambda f: np.concatenate([f(fr) for fr in frames], 1)
-            save = lambda img, name: img[..., 3].any() and Image.fromarray(img).save(f'{outdir}/{name}.png')
+            save = lambda img, name: Image.fromarray(img).save(f'{outdir}/{name}.png')
             for layer, sfx in (('body', ''), ('over', '-over')):
-                save(sheet(lambda fr: fr.layers[layer][0]), f'{pose}-{view}{sfx}')
+                body = sheet(lambda fr: fr.layers[layer][0])
+                if not body[..., 3].any():
+                    continue
+                save(body, f'{pose}-{view}{sfx}')
+                # every sheet has each person's clothes layer, empty where they change nothing, so Town need not ask
                 for n in people:
                     save(sheet(lambda fr: looks.clothes(n, view, fr, layer)), f'clothes-{n}-{pose}-{view}{sfx}')
             for n in people:

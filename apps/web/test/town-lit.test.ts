@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { litOf, SPOT_PAD, teamMiddle } from '#src/town/lit.ts';
 import { figureSpan, type Box, type Cast } from '#src/town/people.ts';
 import type { Person } from '#src/town/model.ts';
+import { STANDING } from '#src/town/poses.ts';
 
 const person = (key: string) => ({ key, name: key, activity: 'resting', doing: null, queue: 0, cached: false }) as Person;
 const cell = (cx: number, top: number): Box => ({ x: cx - 15, y: top, w: 30, h: 50 });
@@ -13,7 +14,7 @@ function add(
   { cx, top, head, name, up = false }: { cx: number; top: number; head: number; name: number; up?: boolean },
 ) {
   const p = person(key);
-  cast.figures.push({ person: p, col: 0, row: 0, box: cell(cx, top), z: 0, rule: { a: 0, b: 0 } });
+  cast.figures.push({ person: p, look: 0, pose: STANDING, box: cell(cx, top), z: 0, rule: { a: 0, b: 0 } });
   cast.heads.push({ key, x: cx, y: head });
   cast.names.push({ person: p, x: cx, y: name, up });
   return p;

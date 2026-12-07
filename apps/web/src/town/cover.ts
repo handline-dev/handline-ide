@@ -60,8 +60,21 @@ export function byRow({
 }
 
 /** A person drawn: cell `cell` (sheet pixels) of the sheet at `url` in `box` (picture pixels), mirrored when `flip`, only its top `shown`
- *  picture rows, hopping from `hop` (ms, Date.now) for a cheer, hidden by the room as `rule` says (never, without one). */
-export type Sprite = { key: string; url: string; cell: Box; box: Box; shown?: number; flip?: boolean; hop?: number; rule?: Rule };
+ *  picture rows, hopping from `hop` (ms, Date.now) for a cheer, hidden by the room as `rule` says (never, without one). `frames`: the cell
+ *  steps right through `n` cells, one each `ms`, from `phase` ms in. */
+export type Sprite = {
+  key: string;
+  url: string;
+  /** An agent's: the person wearing its pose sheet (dress.ts). */
+  look?: number;
+  cell: Box;
+  box: Box;
+  shown?: number;
+  flip?: boolean;
+  hop?: number;
+  rule?: Rule;
+  frames?: { n: number; ms: number; phase: number };
+};
 
 /** How far up a cheering person is, in picture pixels, `ms` into the cheer: three times through it, two hops of 4 in its first 60%. */
 export function hopAt(ms: number): number {

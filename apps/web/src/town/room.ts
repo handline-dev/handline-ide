@@ -116,6 +116,8 @@ const PITCH = sq(2); // a desk, two squares: from one person standing to the nex
 export const CHAIR_MID = sq(1);
 /** From a desk's front edge to its sitter. */
 export const SEAT_Z = 0.2;
+/** From a desk's far edge to one sitting across it, facing the camera. */
+export const ACROSS_SEAT = 0.16;
 const FIRST = sq(4); // the first row of people, or of a team's benches
 const ROW = sq(5); // from one bench to the next, with room for the names between
 const SEATS = 4; // on two sofas side by side

@@ -49,8 +49,8 @@ export type Look = {
   evening: number;
 };
 
-/** `b` onto the renderer's canvas, at `look`'s size: the room, the people in it, the front wall over them, `wallAlpha` see-through. True
- *  while one of the people still moves. */
+/** `b` onto the renderer's canvas, at `look`'s size: the room, the people in it, the front wall over them, `wallAlpha` see-through. `moving`
+ *  while one of the people still moves, `next` when one steps to its next frame (ms, Date.now). */
 function paint({
   gl,
   renderer,
@@ -87,13 +87,13 @@ function paint({
   const screens = { info, flags: b.flags, glow: SCREEN_LIT, list: look.screens };
   copy.draw({ ...at, picture: textureOf(renderer, b.inside.shaded), shadows: look.shadows, shade: SHADOW, screens });
   const room = { info, flags: b.flags, tags: b.plan.tags };
-  const moving = people.draw({ sprites: look.sprites, room, frame: at, now: Date.now() });
+  const drawn = people.draw({ sprites: look.sprites, room, frame: at, now: Date.now() });
   const rows = look.wallRows;
   if (rows) copy.draw({ ...at, picture: textureOf(renderer, b.front.shaded), alpha: wallAlpha, rows });
   // three.js takes no VAO bound as its own, so none is left bound.
   gl.bindVertexArray(null);
   renderer.resetState();
-  return moving;
+  return drawn;
 }
 
 /** The office on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing. */
@@ -103,6 +103,8 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   let [frame, gone] = [0, false];
+  /** The wait for a person's next frame, while nothing else moves. */
+  let later: ReturnType<typeof setTimeout> | undefined;
   const schedule = () => {
     // Its own animations step with the rest of the town, and are drawn with what that sets.
     if (!gone)
@@ -165,10 +167,13 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     [b.swing, b.rows] = [swing, rows];
   };
 
-  /** Onto the canvas: the room, the people in it, the front wall over them. True while something on it still moves. */
+  /** Onto the canvas: the room, the people in it, the front wall over them. True while something on it still moves; a person's next frame
+   *  is drawn when it is due. */
   const drawCanvas = (b: Built, now: number) => {
     const fading = fade(now);
-    const moving = paint({ gl, renderer, passes: { copy, people }, built: b, look: look as Look, wallAlpha: wall.alpha });
+    const { moving, next } = paint({ gl, renderer, passes: { copy, people }, built: b, look: look as Look, wallAlpha: wall.alpha });
+    clearTimeout(later);
+    if (next < Infinity) later = setTimeout(schedule, Math.max(0, next - Date.now()));
     return moving || fading;
   };
 
@@ -201,6 +206,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
       canvas.removeEventListener('webglcontextlost', onLost);
       gone = true;
       cancelFrame(frame);
+      clearTimeout(later);
       builds.dispose();
       copy.dispose();
       people.dispose();

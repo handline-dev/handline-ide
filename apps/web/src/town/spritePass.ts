@@ -3,8 +3,10 @@
 // founder lets it show faintly.
 import { CHEER_MS } from '#src/town/cheers.ts';
 import { FLAGS_W, hopAt, type Sprite } from '#src/town/cover.ts';
+import { dressed, UP } from '#src/town/dress.ts';
 import { bindOn, cornersOf, programOf, readyOf, unpack, type LeanBy } from '#src/town/gl.ts';
 import { SEE_THROUGH } from '#src/town/palette.ts';
+import { WALK_URLS } from '#src/town/poses.ts';
 
 /** The depth taken where nothing is drawn, in metres. */
 const FARTHEST = 16_777_215 / 1024;
@@ -45,15 +47,22 @@ uniform int tag;
 uniform int skip;
 uniform bool see;
 uniform float seeThrough;
+uniform float up;
 in vec2 uv;
 out vec4 colour;
 /** The room's object id (x) and depth in metres (y) at picture pixel p, top-down. */
 vec2 roomAt(ivec2 p) { return texelFetch(info, ivec2(p.x, int(size.y) - 1 - p.y), 0).rg; }
 void main() {
-  // The finer of the two sheet sizes nearest the screen's, smoothly scaled from there: crisp as the browser draws a picture.
+  // A sheet pixel bigger than a screen pixel is one flat square whose edge blends over one screen pixel, so every line keeps one width at
+  // any size; smaller, the finer of the two sheet sizes nearest the screen's, smoothly scaled from there.
   vec2 texels = uv * vec2(textureSize(sheet, 0));
   float across = max(length(dFdx(texels)), length(dFdy(texels)));
-  colour = textureLod(sheet, uv, max(0.0, floor(log2(across))));
+  vec2 dots = texels / max(up, 1.0);
+  vec2 seam = floor(dots + 0.5);
+  vec2 square = seam + clamp((dots - seam) / fwidth(dots), -0.5, 0.5);
+  colour = up > 0.0 && across < up
+    ? textureLod(sheet, square * up / vec2(textureSize(sheet, 0)), 0.0)
+    : textureLod(sheet, uv, max(0.0, floor(log2(across))));
   if (colour.a == 0.0 || !ruled) return;
   vec2 at = vec2(gl_FragCoord.x, height - gl_FragCoord.y) / ratio + origin;
   ivec2 p = ivec2(floor(at / scale));
@@ -86,6 +95,12 @@ export type Room = { info: WebGLTexture | null; flags: WebGLTexture | null; tags
 /** What one drawing of the people takes. */
 type Drawing = { sprites: readonly Sprite[]; room: Room; frame: Frame; now: number };
 
+/** The frame of `frames` shown at `now` (ms), and when the next one is due. */
+export function frameAt({ n, ms, phase }: NonNullable<Sprite['frames']>, now: number): { col: number; until: number } {
+  const k = Math.floor((now + phase) / ms);
+  return { col: ((k % n) + n) % n, until: (k + 1) * ms - phase };
+}
+
 /** The people's pass on `gl`; `loaded` hears when a sheet it waited for has come. */
 export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
   const made = programOf(gl, VERTEX, FRAGMENT);
@@ -98,25 +113,41 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
   };
   /** Resolves once the program is compiled; drawing before then would hold the page till it is. */
   const ready = readyOf([made]);
-  /** Each sheet once loaded, with its size; null while it loads. */
-  const sheets = new Map<string, { t: WebGLTexture; w: number; h: number } | null>();
-  const sheetOf = (url: string) => {
-    if (sheets.has(url)) return sheets.get(url) ?? null;
-    sheets.set(url, null);
+  /** Each sheet once loaded, with its size and its pixel-art enlargement (0 for a picture that is not pixel art); null while it loads. */
+  const sheets = new Map<string, { t: WebGLTexture; w: number; h: number; up: number } | null>();
+  /** `per`: the picture's pixels to a sheet pixel, for pixel art enlarged that many times. */
+  const upload = (key: string, img: HTMLImageElement | HTMLCanvasElement, per = 0) => {
+    if (!sheets.has(key)) return;
+    const t = gl.createTexture();
+    bindOn(gl, 0, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    unpack(gl, { premultiply: true });
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    sheets.set(key, { t, w: img.width / Math.max(per, 1), h: img.height / Math.max(per, 1), up: per });
+    loaded();
+  };
+  /** The sheet at `url`, worn by `look` when it is an agent's (dress.ts). */
+  const sheetOf = (url: string, look?: number) => {
+    const key = look === undefined ? url : `${url}#${look}`;
+    if (sheets.has(key)) return sheets.get(key) ?? null;
+    sheets.set(key, null);
+    if (look !== undefined) {
+      dressed(url, look).then(
+        (c) => upload(key, c, UP),
+        (e: unknown) => {
+          sheets.delete(key); // asked again on a later draw
+          console.error(e);
+        },
+      );
+      // Its walks too, so one getting up to walk shows at once instead of only once they have come.
+      for (const walk of WALK_URLS) sheetOf(walk, look);
+      return null;
+    }
     const img = new Image();
-    img.onload = () => {
-      if (!sheets.has(url)) return;
-      const t = gl.createTexture();
-      bindOn(gl, 0, t);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
-      unpack(gl, { premultiply: true });
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      sheets.set(url, { t, w: img.naturalWidth, h: img.naturalHeight });
-      loaded();
-    };
+    img.onload = () => upload(key, img);
     img.src = url;
     return null;
   };
@@ -134,8 +165,9 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform1i(where('skip'), r.skip ?? 0);
     gl.uniform1i(where('see'), r.see ? 1 : 0);
   };
-  /** Draws `sprites`, back to front, at `now` (ms, Date.now), over what the canvas holds; true while one of them still moves (a cheer). */
-  const draw = ({ sprites, room, frame, now }: Drawing) => {
+  /** Draws `sprites`, back to front, at `now` (ms, Date.now), over what the canvas holds. `moving` while one of them still moves (a cheer),
+   *  `next` when one steps to its next frame (ms, Date.now; Infinity for none). */
+  const draw = ({ sprites, room, frame, now }: Drawing): { moving: boolean; next: number } => {
     const { size, scale, ratio, lean, origin } = frame;
     const [w0, h0] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     gl.useProgram(program);
@@ -152,21 +184,25 @@ export function spritePassOf(gl: WebGL2RenderingContext, loaded: () => void) {
     gl.uniform2f(where('canvas'), w0, h0);
     gl.uniform1f(where('height'), h0);
     gl.uniform1f(where('seeThrough'), 1 - SEE_THROUGH);
-    let moving = false;
+    let [moving, next] = [false, Infinity];
     for (const s of sprites) {
-      const sheet = sheetOf(s.url);
+      const sheet = sheetOf(s.url, s.look);
       if (!sheet) continue;
       bindOn(gl, 0, sheet.t);
+      gl.uniform1f(where('up'), sheet.up);
       const up = s.hop === undefined ? 0 : hopAt(now - s.hop);
       moving ||= s.hop !== undefined && now - s.hop < CHEER_MS;
       const shown = Math.max(0, Math.min(s.box.h, s.shown ?? s.box.h));
       gl.uniform4f(where('box'), s.box.x, s.box.y + up, s.box.w, shown);
-      const [u0, u1] = s.flip ? [s.cell.x + s.cell.w, s.cell.x] : [s.cell.x, s.cell.x + s.cell.w];
+      const step = s.frames ? frameAt(s.frames, now) : { col: 0, until: Infinity };
+      next = Math.min(next, step.until);
+      const x0 = s.cell.x + step.col * s.cell.w;
+      const [u0, u1] = s.flip ? [x0 + s.cell.w, x0] : [x0, x0 + s.cell.w];
       gl.uniform4f(where('cell'), u0 / sheet.w, s.cell.y / sheet.h, (u1 - u0) / sheet.w, (s.cell.h * (shown / s.box.h)) / sheet.h);
       rule(s, room, frame);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    return moving;
+    return { moving, next };
   };
   const dispose = () => {
     for (const v of sheets.values()) if (v) gl.deleteTexture(v.t);

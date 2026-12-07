@@ -9,6 +9,8 @@ moves as the front, mirrored.
 `--build` picks the body (`BUILDS` in `gen.py`): `base`, or `sturdy` (torso with arms wider than the head, legs about a
 fifth of the height), each with its own base sheet and people's pictures. `--look` draws one person only.
 
+Town's sheets are `apps/web/public/town/agents/`: regenerate them with that as OUTDIR, never edit them by hand.
+
 It writes `OUTDIR/<pose>-<view>.png`: one 48x80 cell a frame, left to right, the figure without its head (each
 person's head is their `hair-` layer). `type-front-over.png` is a layer drawn over the desk top (the typing hands):
 draw the body, then the desk, then this layer.
@@ -28,7 +30,7 @@ takes from it:
 - Limbs have three tones (lit edge, middle, shaded edge), kept by the clothes' colours; a line inside the figure takes
   the dark tone of the cloth beside it, so black is only the figure's outside edge.
 - `clothes-<n>-<pose>-<view>.png`: the picture's shirt on the base torso, its sleeve, trouser and shoe colours on the
-  limbs, and `clothes-<n>-type-front-over.png` for the sleeves on the typing hands layer (absent where nothing changes).
+  limbs, and `clothes-<n>-type-front-over.png` for the sleeves on the typing hands layer (empty where nothing changes there).
 - `skin.json`: a list, one entry per person: base skin colour (hex) -> that person's tone. Swap these on the base sheets
   (and `type-front-over.png`) before drawing the layers.
 

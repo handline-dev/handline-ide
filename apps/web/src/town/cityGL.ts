@@ -91,7 +91,7 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     const at = { size: [town.frame.w, town.frame.h] as [number, number], scale, ratio, origin: [-o[0], -o[1]] as [number, number] };
     copy.draw({ ...at, lean: UPRIGHT, picture: textureOf(renderer, live.shaded) });
     const room = { info: textureOf(renderer, live.info), flags, tags: town.cover.tags };
-    const moving = people.draw({ sprites, room, frame: { ...at, lean }, now: Date.now() });
+    const { moving } = people.draw({ sprites, room, frame: { ...at, lean }, now: Date.now() });
     // three.js takes no VAO bound as its own, so none is left bound.
     gl.bindVertexArray(null);
     renderer.resetState();

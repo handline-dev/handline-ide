@@ -6,6 +6,7 @@ import * as G from '#src/town/furnish.ts';
 import type { Person } from '#src/town/model.ts';
 import { piece } from '#src/town/pieces.ts';
 import {
+  ACROSS_SEAT,
   CHAIR_MID,
   DOOR_W,
   HIRE_DESK,
@@ -90,7 +91,7 @@ export const workDesk = piece(
       F.keyboard({ put, x: x + 0.22, z: far + 0.13, y: F.DESK_TOP });
       F.chair({ put, x: x + 0.225, z: far, tag: chair, turned: true });
       G.packed({ put, p, x, z, across: true });
-      if (sits) ctx.places.push({ person: p, x: x + CHAIR_MID, z: far - 0.16, how: 'desk', chair, turned: true, down: true });
+      if (sits) ctx.places.push({ person: p, x: x + CHAIR_MID, z: far - ACROSS_SEAT, how: 'desk', chair, turned: true, down: true });
       return;
     }
     const lit = LIT.includes(p.activity) && !ctx.dark.has(p.key);

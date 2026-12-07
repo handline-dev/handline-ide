@@ -1,8 +1,9 @@
-// The people in the 3D room as pixel-art layers: public/town/people.png, a row per person and a column per pose, drawn at screen
-// resolution over the room. At the desk, back to us or typing turned to us; idle with a live cache, a mug; with it gone, on a sofa; starting, walking in.
-// Nearer room parts hide them (cover.ts). Teammates are different people while there are enough.
+// The people in the 3D room as pixel-art layers (poses.ts), drawn at screen resolution over the room. At its desk, typing while it works
+// and sitting while it waits; resting with a live cache, standing at its chair with a mug; with it gone, on a sofa; starting, standing by
+// the founder's desk. Nearer room parts hide them (cover.ts).
 import type { Person } from '#src/town/model.ts';
 import {
+  ACROSS_SEAT,
   CHAIR_MID,
   HIRE_DESK,
   MY_CHAIR,
@@ -14,6 +15,7 @@ import {
   SQUARE,
   TABLE_UP,
   TEAM_BOARD,
+  type Place,
   type Room,
 } from '#src/town/room.ts';
 import type { Seen } from '#src/town/scene3d.ts';
@@ -24,27 +26,13 @@ import { rowsHere } from '#src/town/visitors.ts';
 import { tagsOf } from '#src/town/projected.ts';
 import { byRow, IS, type Rule } from '#src/town/cover.ts';
 import type { Shadow } from '#src/town/gl.ts';
+import { DESK_D, DESK_TOP } from '#src/town/furniture.ts';
+import { DESK_EDGE, FIGURE_TALL, headOver, posed, SPAN, STANDING, type PoseName, type Posed } from '#src/town/poses.ts';
 
 export const BUBBLE_PX = 19;
-/** The walking sheet, public/town/people-walk.png: a row per person, in the order of the sitting sheet, and nine columns: down, up and
- *  left, each standing, left foot, right foot (right is left mirrored). Every cell keeps one empty row under the feet. */
-export const WALK_SHEET = `${import.meta.env.BASE_URL}town/people-walk.png`;
-export const WALK = { cell: [144, 240], size: [1296, 6000] } as const;
-export type Facing = 'down' | 'up' | 'left' | 'right';
-const WALK_COL: Record<Facing, number> = { down: 0, up: 3, left: 6, right: 6 };
-const WALK_STEPS = [0, 1, 0, 2] as const;
-/** The column of the walking sheet for a facing and how far the person has walked, in strides: standing, left, standing, right. */
-export const walkColumn = (facing: Facing, strides: number): number => WALK_COL[facing] + WALK_STEPS[((Math.floor(strides) % 4) + 4) % 4];
-const POSES = ['sit_back', 'sit_mug', 'walk_down', 'sit_type'] as const;
-/** Each person's figure height per pose in sheet pixels (from the script that cut the sheet). */
-const TALL: Record<Pose, number[]> = {
-  sit_back: [168, 222, 186, 189, 156, 189, 168, 180, 150, 183, 174, 177, 159, 192, 165, 153, 159, 177, 171, 183, 189, 174, 159, 189, 234],
-  sit_mug: [192, 207, 189, 195, 162, 186, 171, 174, 171, 177, 171, 177, 171, 192, 171, 165, 162, 174, 171, 189, 183, 168, 180, 195, 216],
-  walk_down: [198, 210, 201, 183, 198, 189, 174, 183, 174, 189, 177, 186, 177, 195, 207, 171, 174, 180, 180, 177, 192, 180, 183, 198, 219],
-  sit_type: [192, 207, 189, 195, 162, 186, 174, 174, 171, 177, 171, 177, 171, 192, 171, 165, 162, 174, 171, 189, 183, 168, 180, 198, 216],
-};
 export const SCALE = PERSON_PX / SHEET.walk; // a walking figure of median height stands PERSON_PX tall in the room
-type Pose = (typeof POSES)[number];
+/** Picture pixels per sheet pixel of an agent's figure, which stands PERSON_PX tall. */
+const K = PERSON_PX / FIGURE_TALL;
 
 /** How far a seated person's head stands over its chair's top, in picture pixels: low enough to leave the screen in view. */
 export const OVER_CHAIR = 17;
@@ -54,6 +42,10 @@ const CHAIR_SEAT_UNDER = 0.2;
 const CHAIR_SEAT = 0.1;
 /** How far over a head its name's bottom stays, in picture pixels: clear of the marks over it (Marks.tsx). */
 const NAME_OVER = 10;
+/** How much nearer than one typing across a desk its hands lie over, in metres: the desk, up to the desk's near edge. */
+const HANDS_OVER = ACROSS_SEAT + DESK_D;
+/** How far in front of its turned chair one on a break stands, in metres. */
+const STAND_OFF = 0.2;
 /** How high a sofa sitter's feet hang, in metres: low, so it sits down in the cushion with its legs down its front. */
 const SOFA_FEET = 0.02;
 /** A box in picture pixels. */
@@ -74,16 +66,19 @@ export type Spot = Box & {
 /** A person's name, centred on x with its top at y. */
 /** A name centred on x with its top at y, or with `up` its bottom. */
 export type Name = { person: Person; x: number; y: number; up?: boolean };
-/** A person drawn: its cell of the sheet (`col`, `row`) in `box`, what of the room hides it (`rule`), how far into the room it is (`z`),
- *  so the founder walks in front of or behind it, and the picture row it ends at (`cut`), if not its box's. */
+/** A person drawn: its pose in `box`, what of the room hides it (`rule`), how far into the room it is (`z`), so the founder walks in front
+ *  of or behind it, and the picture row it ends at (`cut`), if not its box's; `over`, a layer of it drawn over its desk, hidden as its
+ *  own rule says. */
 export type Figure = {
   person: Person;
-  col: number;
-  row: number;
+  /** The person it is drawn as (dress.ts): a temp as its agent. */
+  look: number;
+  pose: Posed;
   box: Box;
   z: number;
   rule: Rule;
   cut?: number;
+  over?: { pose: Posed; rule: Rule };
 };
 /** Where a mark over a person goes: the middle of its head's top, or of its chair's when nobody sits at its desk. */
 export type Head = { key: string; x: number; y: number };
@@ -107,17 +102,12 @@ export type Cast = {
   /** In a team's office, its board inside the door (its page), with where the founder stands to read it. */
   board?: Box & { at: [number, number] };
   /** In the HQ, the dotted figure where the next agent hired would stand: its sheet cell in `cell`, its figure in the box. */
-  join?: Box & { cell: Box; row: number; at: [number, number] };
+  join?: Box & { cell: Box; at: [number, number] };
 };
 
-/** The sheet's row whose figure the HQ's dotted outline takes: the plainest outline. */
-const JOIN_ROW = 0;
-/** That figure's columns in its walking-down cell, in sheet pixels, measured on the sheet. */
-const JOIN_SPAN = [24, 126] as const;
-
-/** A figure's `box` (its whole sheet cell) narrowed to the columns its figure takes, as measured on the plainest one. */
+/** A figure's `box` (its whole sheet cell) narrowed to the columns its figure takes. */
 export const figureSpan = (box: Box): Box => {
-  const [l, r] = JOIN_SPAN.map((c) => (c / SHEET.cell[0]) * box.w);
+  const [l, r] = SPAN.map((c) => (c / STANDING.sheet.cell[0]) * box.w);
   return { ...box, x: box.x + l, w: r - l };
 };
 
@@ -149,17 +139,36 @@ const besideStanding = ({ x, z }: { x: number; z: number }): Pick<Spot, 'at' | '
   ],
 });
 
+/** A pose (named `name`) to draw with its feet (or seat) at `at`, picture pixels, hidden as `rule` says, with `more` of its figure. */
+type Drawing = { name: PoseName; pose: Posed; at: [number, number]; rule: Rule; more?: Partial<Figure> };
+
+/** One facing the camera: at a table on its laptop, or at its desk, its chair turned. Typing or waiting across its desk, its hands reach
+ *  over the desk's far edge onto the top, drawn over the desk, which hides the rest; on a break, up from its chair with a mug. */
+function facingUs(place: Place, toPixel: Seen['toPixel'], byRowAt: (z: number, less: number) => Pick<Rule, 'a' | 'b'>): Drawing {
+  const rule = byRowAt(place.z + 0.1, 0.05);
+  if (place.how === 'table') return { name: 'type', pose: posed('type', 'front'), at: toPixel(place.x, CHAIR_SEAT, place.z + 0.1), rule };
+  if (place.person.activity === 'resting') {
+    const z = place.down ? place.z : place.z + STAND_OFF;
+    return { name: 'drink', pose: posed('drink', 'front'), at: toPixel(place.x, 0, z), rule: byRowAt(z, 0.05), more: { z } };
+  }
+  const name = place.person.activity === 'working' ? 'type' : 'sit';
+  const pose = posed(name, 'front');
+  const [cx, edge] = toPixel(place.x, DESK_TOP, place.z + ACROSS_SEAT);
+  const over = name === 'type' ? { pose: posed('type', 'front', { over: true }), rule: byRowAt(place.z, HANDS_OVER) } : undefined;
+  return { name, pose, at: [cx, edge - DESK_EDGE * K + pose.sheet.cell[1] * K - K], rule, more: { over } };
+}
+
 /** Where every placed person is drawn, back to front, and where each is for clicks and names, and the shadows of those standing. */
 export function castOf(frame: Seen, room: Room): Cast {
   const cast: Cast = { figures: [], heads: [], bubbles: [], spots: [], desks: [], papers: [], names: [], shadows: [] };
   const tags = tagsOf(room.blocks, frame);
+  const looks = rowsHere(room.people);
   const boxAt = (tag: string) => tags.get(tag)?.box ?? null;
-  const rows = rowsHere(room.people);
   const depthOf = (x: number, y: number, z: number) => -new Vector3(x, y, z).applyMatrix4(frame.camera.matrixWorldInverse).z;
-  /** The cell box for a pose with its figure's feet (or seat) centred at (cx, bottom). */
-  const boxFor = (pose: Pose, cx: number, bottom: number): Box => {
-    const [w, h] = [SHEET.cell[0] * SCALE, SHEET.cell[1] * SCALE];
-    return { x: cx - w / 2, y: bottom + SCALE - h, w, h }; // a cell keeps one empty row under its figure
+  /** The cell box with its figure's feet (or seat) centred at (cx, bottom). */
+  const boxFor = (pose: Posed, cx: number, bottom: number): Box => {
+    const [w, h] = [pose.sheet.cell[0] * K, pose.sheet.cell[1] * K];
+    return { x: cx - w / 2, y: bottom + K - h, w, h }; // a cell keeps one empty row under its figure
   };
 
   /** The square behind a desk's chair on the left (or `right`) of the two it stands across: where the founder stands to talk, and gets
@@ -183,22 +192,22 @@ export function castOf(frame: Seen, room: Room): Cast {
   };
   for (const place of [...room.places].sort((a, b) => a.z - b.z)) {
     const p = place.person;
-    const row = rows.get(place.of ?? p.key) ?? 0;
-    const draw = (pose: Pose, [cx, bottom]: [number, number], rule: Rule) => {
+    /** A pose with its feet (or seat) at `at`; what of it shows, from the top of its head. */
+    const draw = ({ name, pose, at: [cx, bottom], rule, more }: Drawing) => {
       const box = boxFor(pose, cx, bottom);
-      const tall = TALL[pose][row] * SCALE;
-      const figure: Figure = { person: p, col: POSES.indexOf(pose), row, box, z: place.z, rule };
-      cast.figures.push(figure);
+      const tall = headOver(name) * K;
+      cast.figures.push({ person: p, look: looks.get(place.of ?? p.key) ?? 0, pose, box, z: place.z, rule, ...more });
       cast.heads.push({ key: p.key, x: cx, y: bottom - tall });
       return { x: cx - box.w / 2, y: bottom - tall, w: box.w, h: tall };
     };
-    // At a table (an agent's temp on its laptop) or a desk turned to the camera: only what is nearer than the sitter, row by row, hides
-    // it, never the desk and screen behind; its name goes over its head, clear of the desk, unless it sits behind a desk facing down.
+    const byRowAt = (z: number, less: number) => byRow({ toPixel: frame.toPixel, depthOf, at: [place.x, z], less });
+    // At a table (an agent's temp on its laptop) or a desk turned to the camera: only what is nearer than it, row by row, hides it, never
+    // the desk and screen behind; its name goes over its head, clear of the desk, unless it sits behind a desk facing down.
     const table = place.how === 'table';
     if (table || (place.how === 'desk' && place.chair && place.turned)) {
-      const [fx, fy] = frame.toPixel(place.x, CHAIR_SEAT, place.z + 0.1);
-      const pose = table || p.activity === 'working' ? 'sit_type' : 'sit_mug';
-      const seen = draw(pose, [fx, fy], byRow({ toPixel: frame.toPixel, depthOf, at: [place.x, place.z + 0.1], less: 0.05 }));
+      const drawing = facingUs(place, frame.toPixel, byRowAt);
+      if (drawing.name === 'drink') cast.shadows.push(shadowAt(frame, place.x, drawing.more?.z ?? place.z));
+      const seen = draw(drawing);
       const at = table
         ? { at: [place.x, place.z - TABLE_UP] as [number, number] }
         : { at: beside(`desk:${p.key}`), right: beside(`desk:${p.key}`, 'right') };
@@ -211,16 +220,16 @@ export function castOf(frame: Seen, room: Room): Cast {
     if (place.how === 'desk' && place.chair) {
       const chair = boxAt(place.chair);
       if (!chair) continue;
-      // Head and shoulders show over the chair's back, the head's top 17 px above the chair's top whatever the figure's height: low
-      // enough to leave the screen in view.
-      const tall = TALL.sit_back[row] * SCALE;
+      // Head and shoulders show over the chair's back, the head's top 17 px above the chair's top: low enough to leave the screen in view.
+      const name = p.activity === 'working' ? 'type' : 'sit';
+      const tall = headOver(name) * K;
       // Only the sitter's own chair covers it, and anything nearer than that chair: the desk and screen behind it never do.
       const tag = place.chair;
       const near = tags.get(tag)?.near ?? 1e9;
-      const seen = draw('sit_back', [chair.x + chair.w / 2, chair.y - OVER_CHAIR + tall], { a: near - 0.05, b: 0, tag });
       // Seen from behind, its legs are under the desk: nothing of it shows below its seat, between the chair's legs.
-      const figure = cast.figures.at(-1);
-      if (figure) figure.cut = frame.toPixel(place.x, CHAIR_SEAT_UNDER, place.z + 0.08)[1];
+      const cut = frame.toPixel(place.x, CHAIR_SEAT_UNDER, place.z + 0.08)[1];
+      const at: [number, number] = [chair.x + chair.w / 2, chair.y - OVER_CHAIR + tall];
+      const seen = draw({ name, pose: posed(name, 'back'), at, rule: { a: near - 0.05, b: 0, tag }, more: { cut } });
       bubble(p, seen, { waits: true });
       cast.names.push({ person: p, x: chair.x + chair.w / 2, y: chair.y + chair.h + 1 });
       continue;
@@ -232,7 +241,9 @@ export function castOf(frame: Seen, room: Room): Cast {
     // body, never by the floor.
     const probe = frame.toPixel(place.x, 0.5, place.z).map(Math.round) as [number, number];
     const body = depthOf(place.x, 0.45, place.z);
-    const seen = sofa ? draw('sit_mug', [fx, fy], { a: -0.6, b: 0, probe }) : draw('walk_down', [fx, fy], { a: body, b: 0, skip: IS.flat });
+    const seen = sofa
+      ? draw({ name: 'sofa', pose: posed('sofa', 'front'), at: [fx, fy], rule: { a: -0.6, b: 0, probe } })
+      : draw({ name: 'walk', pose: STANDING, at: [fx, fy], rule: { a: body, b: 0, skip: IS.flat } });
     cast.spots.push({
       person: p,
       ...seen,
@@ -257,10 +268,10 @@ export function castOf(frame: Seen, room: Room): Cast {
   if (room.join) {
     const [x, z] = room.join;
     const [fx, fy] = frame.toPixel(x, 0, z);
-    const cell = boxFor('walk_down', fx, fy);
-    const tall = TALL.walk_down[JOIN_ROW] * SCALE;
-    const [left, right] = JOIN_SPAN.map((c) => cell.x + c * SCALE);
-    cast.join = { x: left, y: fy - tall, w: right - left, h: tall, cell, row: JOIN_ROW, at: [x - CHAIR_MID, z] };
+    const cell = boxFor(STANDING, fx, fy);
+    const tall = headOver('walk') * K;
+    const [left, right] = SPAN.map((c) => cell.x + c * K);
+    cast.join = { x: left, y: fy - tall, w: right - left, h: tall, cell, at: [x - CHAIR_MID, z] };
   }
   // The team's board is read from just behind it, in the room.
   const board = boxAt(TEAM_BOARD);

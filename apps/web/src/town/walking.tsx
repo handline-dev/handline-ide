@@ -7,12 +7,14 @@ import { OVER_CHAIR, type Box } from '#src/town/people.ts';
 import type { Spot } from '#src/town/walk.ts';
 import { byRow, onlyBy, UNDER, type Sprite } from '#src/town/cover.ts';
 import type { Sheet, Sitting } from '#src/town/look.ts';
+import { SHEET } from '#src/town/sheet.ts';
 
 /** The box of a cell of `sheet` with its feet at floor spot `at`; a cell keeps one empty row under the feet. */
 export function boxOn(ground: Pick<Ground, 'toPixel' | 'sprite'>, sheet: Sheet, [x, z]: Spot): Box {
   const [fx, fy] = ground.toPixel(x, 0, z);
-  const [w, h] = [sheet.cell[0] * ground.sprite, sheet.cell[1] * ground.sprite];
-  return { x: fx - w / 2, y: fy + ground.sprite - h, w, h };
+  const k = (ground.sprite * SHEET.walk) / (sheet.tall ?? SHEET.walk);
+  const [w, h] = [sheet.cell[0] * k, sheet.cell[1] * k];
+  return { x: fx - w / 2, y: fy + k - h, w, h };
 }
 
 /** Cell (`col`, `row`) of `sheet` standing at `at`, mirrored when `flip`, hidden by whatever of the room stands nearer, a wall see-through

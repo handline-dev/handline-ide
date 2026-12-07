@@ -2,21 +2,22 @@
 // this browser's storage, so another device keeps its own.
 import { useSyncExternalStore } from 'react';
 import { read, write } from '#src/persist/kv.ts';
-import { WALK, WALK_SHEET } from '#src/town/people.ts';
 import { MY_CHAIR } from '#src/town/room.ts';
 
 export const FOUNDER_SHEET = `${import.meta.env.BASE_URL}town/founder.png`;
 
-/** A sheet of walking frames: its image, one cell's size and the whole size, in sheet pixels. Every sheet has nine columns: down, up and
+/** A sheet of frames: its image, one cell's size and the whole size, in sheet pixels; `tall`, its figure's standing height there, when not
+ *  SHEET.walk. A founder's sheet has nine columns: down, up and
  *  left, each standing, left foot, right foot. */
-export type Sheet = { url: string; cell: readonly [number, number]; size: readonly [number, number] };
+export type Sheet = { url: string; cell: readonly [number, number]; size: readonly [number, number]; tall?: number };
 /** Seated in the founder's chair: its head starts `head` down its cell, and nothing of it under the seat, `seat` metres high. */
 export type Sitting = { chair: string; head: number; seat: number };
 /** A look: its sheet and row there, and how it sits. */
 export type Look = { sheet: Sheet; row: number; sit: Sitting };
 
 const OWN: Sheet = { url: FOUNDER_SHEET, cell: [144, 240], size: [1296, 240] };
-export const WALKERS: Sheet = { url: WALK_SHEET, cell: WALK.cell, size: WALK.size };
+/** The people the founder may look like: a row each, in their own clothes. */
+const WALKERS: Sheet = { url: `${import.meta.env.BASE_URL}town/people-walk.png`, cell: [144, 240], size: [1296, 6000] };
 const sitting = (top: number, cell: number): Sitting => ({ chair: MY_CHAIR, head: top / cell, seat: 0.25 });
 /** Where each walking person in their own clothes starts its head facing away, in sheet pixels (from the sheet itself). */
 const WALK_HEADS = [39, 27, 33, 51, 36, 45, 60, 51, 60, 45, 57, 48, 57];

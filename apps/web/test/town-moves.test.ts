@@ -144,7 +144,7 @@ describe('a person whose place changes', () => {
   it('never moves further than its speed allows in a frame, and ends where its walk ends', () => {
     const seat = was.seats.get('a') as Seat;
     const route = routeOf({ floor: now.floor, door: now.door, from: seat, to: now.seats.get('a')! });
-    let m: Mover = { at: route[0], path: route.slice(1), facing: 'down', walked: 0, row: 0, name: 'a', leaving: false };
+    let m: Mover = { at: route[0], path: route.slice(1), facing: 'down', walked: 0, look: 0, name: 'a', leaving: false };
     for (let i = 0; i < 2000 && m.path.length; i++) {
       const next = stepped(m, 1 / 60);
       expect(Math.hypot(next.at[0] - m.at[0], next.at[1] - m.at[1])).toBeLessThanOrEqual(SPEED / 60 + 1e-9);

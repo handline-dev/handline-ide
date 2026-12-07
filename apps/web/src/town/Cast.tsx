@@ -11,11 +11,11 @@ import type { Drawn, Office } from '#src/town/office.ts';
 import { useNewest, useOfficeNow, useSpots } from '#src/town/spots.ts';
 import { touches } from '#src/town/officeShape.ts';
 import { NAME_HALO, NAME_INK } from '#src/town/palette.ts';
-import { walkColumn, type Box, type Cast, type Figure } from '#src/town/people.ts';
-import { BUBBLE, MAIL_BUBBLE, PEOPLE_SHEET, SHEET } from '#src/town/sheet.ts';
+import { type Box, type Cast, type Figure } from '#src/town/people.ts';
+import { BUBBLE, hashOf, MAIL_BUBBLE } from '#src/town/sheet.ts';
+import { STANDING, walking, type Posed } from '#src/town/poses.ts';
 import { outlineDots } from '#src/town/outline.ts';
 import { AtFeet, boxOn, walkerSprite, WalkerName } from '#src/town/walking.tsx';
-import { WALKERS } from '#src/town/look.ts';
 import type { Cheering } from '#src/town/cheers.ts';
 import { useLook, useLookIndex, type Look } from '#src/town/look.ts';
 import type { Sprite } from '#src/town/cover.ts';
@@ -23,8 +23,6 @@ import { useOfficeGL } from '#src/town/OfficePicture.tsx';
 import { NEAR_PX, PERSON_PX } from '#src/town/view.ts';
 
 const PIXEL = { imageRendering: 'pixelated' } as const;
-/** Metres between the two feet frames. */
-const STRIDE = 0.16;
 
 /** Everyone in the office, the founder among them, back to front in the office's picture (OfficePicture.tsx), each hidden where the room
  *  stands nearer. Each step of a walk is drawn outside React renders, in the frame it was taken. Draws nothing on the page itself. */
@@ -60,12 +58,12 @@ function castOf({ drawn, me, movers, cheers, look }: { drawn: Drawn; me: Walker 
   const items = [
     ...drawn.cast.figures
       .filter((f) => !movers.has(f.person.key))
-      .map((f) => ({ z: f.z, sprite: figureSprite(f, cheers.get(f.person.key)) })),
-    ...[...movers].map(([key, m]) => ({ z: m.at[1], sprite: moverSprite(drawn, key, m) })),
+      .map((f) => ({ z: f.z, sprites: figureSprites(f, cheers.get(f.person.key)) })),
+    ...[...movers].map(([key, m]) => ({ z: m.at[1], sprites: [moverSprite(drawn, key, m)] })),
   ].sort((a, b) => a.z - b.z);
   // Those up to `behind` are behind the founder.
   const behind = me ? items.filter((i) => i.z <= me.at[1]).length : 0;
-  return [...items.slice(0, behind).map((i) => i.sprite), ...(mine ? [mine] : []), ...items.slice(behind).map((i) => i.sprite)];
+  return [...items.slice(0, behind).flatMap((i) => i.sprites), ...(mine ? [mine] : []), ...items.slice(behind).flatMap((i) => i.sprites)];
 }
 
 /** The names under the people and the desks, over everyone, so nobody standing by a desk hides its name; and each walker's under its
@@ -131,29 +129,30 @@ function labelsOf({ cast: { names, hire, mine } }: Drawn, walking: ReadonlySet<s
   ];
 }
 
-/** One walking to a new place, in its frame of the walking sheet. */
-const moverSprite = (drawn: Drawn, key: string, m: Mover) =>
-  walkerSprite(key, drawn.ground, {
-    sheet: WALKERS,
-    at: m.at,
-    col: walkColumn(m.facing, m.walked / STRIDE),
-    row: m.row,
-    flip: m.facing === 'right',
-  });
+/** One walking to a new place, in its frame of the walk. */
+function moverSprite(drawn: Drawn, key: string, m: Mover): Sprite {
+  const pose = walking(m.facing, m.walked);
+  return { ...walkerSprite(key, drawn.ground, { sheet: pose.sheet, at: m.at, col: pose.col, row: 0, flip: pose.flip }), look: m.look };
+}
 
-/** A placed person in its cell of the people sheet, sitting or standing still, down to its `cut`; hopping from `cheer` while it cheers,
- *  its chair staying put. */
-function figureSprite({ person, box, col, row, cut, rule }: Figure, cheer?: number): Sprite {
-  const [cw, ch] = SHEET.cell;
-  return {
+/** A placed person in its pose, sitting or standing still, down to its `cut`, then its layer over its desk; hopping from `cheer` while it
+ *  cheers, its chair staying put. Each starts its frames at its own one, so a room does not move in step, yet all of a pose change frame
+ *  at once, so the office is drawn again once a frame. */
+function figureSprites({ person, look, box, pose, cut, rule, over }: Figure, cheer?: number): Sprite[] {
+  const phase = pose.frames ? (hashOf(person.key) % pose.frames.n) * pose.frames.ms : 0;
+  const sprite = (p: Posed, r: typeof rule): Sprite => ({
     key: person.key,
-    url: PEOPLE_SHEET,
-    cell: { x: col * cw, y: row * ch, w: cw, h: ch },
+    url: p.sheet.url,
+    look,
+    cell: { x: p.col * p.sheet.cell[0], y: 0, w: p.sheet.cell[0], h: p.sheet.cell[1] },
     box,
+    flip: p.flip,
+    frames: p.frames && { ...p.frames, phase },
     shown: cut === undefined ? undefined : cut - box.y,
     hop: cheer,
-    rule,
-  };
+    rule: r,
+  });
+  return [sprite(pose, rule), ...(over ? [sprite(over.pose, over.rule)] : [])];
 }
 
 /** The bubbles over those waiting for the founder and those with mail for them, once they sit. */
@@ -190,7 +189,7 @@ export function useSeeThrough(office: Office, founder: Founder, crowd: Crowd): b
     return (
       d.front.people ||
       (!!me && reaches(founderBox(d.ground, me.at))) ||
-      [...crowd.get().values()].some((m) => reaches(boxOn(d.ground, WALKERS, m.at)))
+      [...crowd.get().values()].some((m) => reaches(boxOn(d.ground, STANDING.sheet, m.at)))
     );
   });
 }
@@ -245,39 +244,36 @@ export function Label({ x, y, font, text, fill = NAME_INK }: { x: number; y: num
 }
 
 /** The dotted outline's grid, in sheet pixels: a dot is a cell of it. */
-const DOT = 7;
-/** Each figure's dotted outline as an image, by its sheet row, once made. */
-const outlines = new Map<number, Promise<string>>();
+const DOT = 2;
+/** The standing figure's dotted outline as an image, once made. */
+let outline: Promise<string> | null = null;
 
-/** A figure's dotted outline, drawn from the sheet's walking-down pose (its third column) once it has loaded. */
-function outlineOf(row: number): Promise<string> {
-  const made = outlines.get(row);
-  if (made) return made;
-  const url = new Promise<string>((resolve, reject) => {
+/** The standing figure's dotted outline, drawn from its sheet once it has loaded. */
+function outlineOf(): Promise<string> {
+  outline ??= new Promise<string>((resolve, reject) => {
     const sheet = new Image();
     const fail = (e: unknown) => {
-      outlines.delete(row);
-      reject(e instanceof Error ? e : new Error('the people sheet did not load'));
+      outline = null;
+      reject(e instanceof Error ? e : new Error('the figure sheet did not load'));
     };
     sheet.onerror = fail;
     sheet.onload = () => {
       try {
-        resolve(dotted(sheet, row));
+        resolve(dotted(sheet));
       } catch (e) {
         fail(e);
       }
     };
-    sheet.src = PEOPLE_SHEET;
+    sheet.src = STANDING.sheet.url;
   });
-  outlines.set(row, url);
-  return url;
+  return outline;
 }
 
-/** The dotted outline of the figure in `row` of the loaded sheet, as an image url. */
-function dotted(sheet: HTMLImageElement, row: number): string {
-  const [cw, ch] = SHEET.cell;
+/** The dotted outline of the standing figure on its loaded sheet, as an image url. */
+function dotted(sheet: HTMLImageElement): string {
+  const [cw, ch] = STANDING.sheet.cell;
   const read = Object.assign(document.createElement('canvas'), { width: cw, height: ch }).getContext('2d')!;
-  read.drawImage(sheet, -2 * cw, -row * ch);
+  read.drawImage(sheet, -STANDING.col * cw, 0);
   const rgba = read.getImageData(0, 0, cw, ch).data;
   const alpha = Array.from({ length: cw * ch }, (_, i) => rgba[i * 4 + 3]);
   const out = Object.assign(document.createElement('canvas'), { width: Math.ceil(cw / DOT), height: Math.ceil(ch / DOT) });
@@ -294,17 +290,17 @@ export function JoinOutline({ join }: { join: NonNullable<Cast['join']> }) {
   useSpots(root, (d) => new Map(d.cast.join ? [['join', d.cast.join.cell]] : []));
   useEffect(() => {
     let live = true;
-    outlineOf(join.row).then(
+    outlineOf().then(
       (u) => live && setUrl(u),
       () => {},
     );
     return () => {
       live = false;
     };
-  }, [join.row]);
+  }, []);
   const teams = useRead('workspaces.list', {}).data?.workspaces.length ?? 0;
   if (!url || !teams) return null;
-  const [cw, ch] = SHEET.cell;
+  const [cw, ch] = STANDING.sheet.cell;
   // The grid's last cells reach past the cell: the image is drawn that much bigger, at the sheet's scale.
   const [gw, gh] = [Math.ceil(cw / DOT) * DOT, Math.ceil(ch / DOT) * DOT];
   const k = join.cell.w / cw;

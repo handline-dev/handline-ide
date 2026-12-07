@@ -3,7 +3,7 @@
 // puts everyone where they are with no walk. Lives outside React, as the founder's walk does: only what draws a mover follows it.
 import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Person } from '#src/town/model.ts';
-import { type Facing } from '#src/town/people.ts';
+import { type Facing } from '#src/town/poses.ts';
 import { rowsHere } from '#src/town/visitors.ts';
 import { changesOf, routeOf, standingAt, type Door, type Seat } from '#src/town/moves.ts';
 import { LIT } from '#src/town/room.ts';
@@ -16,7 +16,8 @@ export type Mover = {
   path: Spot[];
   facing: Facing;
   walked: number;
-  row: number;
+  /** The person it is drawn as (dress.ts). */
+  look: number;
   name: string;
   leaving: boolean;
 };
@@ -107,14 +108,14 @@ export function crowdOf(): Crowd {
     const next = new Map<string, Mover>();
     // One gone from the team walks out as it looked.
     const people = new Map([...was.people, ...s.people].map((p) => [p.key, p]));
-    const [rows, rowsWere] = [stageRows(s), stageRows(was)];
+    const [looks, looksWere] = [stageRows(s), stageRows(was)];
     for (const key of moving) {
       const now = movers.get(key);
       const to = s.seats.get(key) ?? null;
       const route = routeOf({ floor: s.floor, door: s.door, from: now ? standingAt(s.floor, now.at) : (was.seats.get(key) ?? null), to });
-      const look = s.looks?.get(key) ?? was.looks?.get(key) ?? key;
-      const row = rows.get(look) ?? rowsWere.get(look) ?? 0;
-      const m = { at: route[0], path: route.slice(1), row, name: people.get(key)?.name ?? key, leaving: !to };
+      const as = s.looks?.get(key) ?? was.looks?.get(key) ?? key;
+      const look = looks.get(as) ?? looksWere.get(as) ?? 0;
+      const m = { at: route[0], path: route.slice(1), look, name: people.get(key)?.name ?? key, leaving: !to };
       next.set(key, { facing: 'down', walked: 0, ...now, ...m });
     }
     movers = next;
