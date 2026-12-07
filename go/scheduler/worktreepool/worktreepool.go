@@ -508,7 +508,7 @@ func (p *Pool) Adopt(agent, repo string) (added int, err error) {
 			continue
 		}
 		path = w.canonical(path)
-		if parent := filepath.Dir(path); parent != w.canonical(worktreepaths.Dir(repo)) && parent != w.canonical(repo+".worktrees") {
+		if filepath.Dir(path) != w.canonical(worktreepaths.Dir(repo)) {
 			continue
 		}
 		if err := w.err(); err != nil {

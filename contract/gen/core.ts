@@ -494,7 +494,7 @@ export type SettingsValues = {
   fresh_after_task?: boolean;
   /** The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. */
   lean_prompt?: boolean;
-  /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app, node tools/app.mjs shot for Handline's own test app. Off: the command runs. */
+  /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. */
   screencapture_via_handline?: boolean;
   /** Seconds a press can be taken back before it is sent; 0 sends at once. Every app reads it (held presses). */
   undo_s?: number;
@@ -620,7 +620,7 @@ export type SettingsChanges = {
   fresh_after_task?: boolean | null;
   /** The agent's Claude Code session leaves out of its fixed prompt the tools and skills no agent uses (Workflow, ListAgents, the skills that ship with Claude Code, the claude.ai skills synced to the account), so every request reads less. A running session takes it at its next start, a resume included. Per agent with `agent`: that agent's own switch, over the global one. null removes the key (back to the default). */
   lean_prompt?: boolean | null;
-  /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app, node tools/app.mjs shot for Handline's own test app. Off: the command runs. null removes the key (back to the default). */
+  /** Refuse a shell screencapture in an agent's Bash command and name the way through Handline instead: hl screen for a window, hl browser shot for a web page, hl sim screenshot for a phone app. Off: the command runs. null removes the key (back to the default). */
   screencapture_via_handline?: boolean | null;
   /** The model a new claude agent gets when it is made without one: an agent.options model alias or a full model id, passed to the CLI as is. One word, not starting with -. Existing agents keep theirs. null removes the key (back to the default). */
   default_model_claude?: string | null;
