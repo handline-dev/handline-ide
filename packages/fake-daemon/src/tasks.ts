@@ -134,6 +134,8 @@ export class FakeTasks extends TaskReviews {
       from: person,
       to: owner,
       own: !agent && owner === 'human',
+      // As the daemon: a task the owner opens with no parent is a request of its own.
+      my_request: !agent && typeof p.parent !== 'number',
       title: p.title,
       body: String(p.body ?? ''),
       state: p.draft === true ? 'draft' : 'queued',

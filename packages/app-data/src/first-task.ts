@@ -1,5 +1,6 @@
 // The progress of one agent.create and its first task, for the PC and the phone: the operation, and once it turns done the first task
 // the person typed, sent as a task.new to the new agent (once).
+import { taskText } from '@handline/app-core';
 import { useEffect, useRef, useState } from 'react';
 import { useOperation } from '#src/read.ts';
 import { useWrite } from '#src/write.ts';
@@ -13,13 +14,13 @@ export function useCreateProgress(operation: string, first: { task: string; box:
   const agent = op?.agent ?? null;
   const done = op?.state === 'done';
   const send = () => {
-    const [title = '', ...rest] = text.trim().split('\n');
+    const { title, body } = taskText(text);
     if (!agent || !title) return;
     ask.mutate(
       {
         owner: agent,
-        title: title.slice(0, 80),
-        body: rest.join('\n').trim(),
+        title,
+        body,
         time_box: first.box.trim() || '2h',
         request_id: `first-task:${operation}`.slice(0, 128),
       },
