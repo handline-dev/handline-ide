@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/team/teamtest"
 )
 
@@ -34,8 +35,8 @@ func requestRows(t *testing.T, e *Env) []string {
 	return out
 }
 
-// No draft or story is a request of the founder's: not one queued work waits on, not a story's drafts, not one its agent left behind. A
-// draft its opener asked them on is a plain ask.
+// No draft or story is a request of the founder's: not one queued work waits on, not a story's drafts, not one its agent left behind, not
+// one its opener asked them on until it is queued.
 func TestNoDraftIsARequestRow(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -57,7 +58,25 @@ func TestNoDraftIsARequestRow(t *testing.T) {
 		"asked": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'GitLab too?', 'amy', 20)",
+		}, ""},
+		"asked, then queued": {[]string{
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'asked', 'bob', 'amy', 10, 'amy', 30)",
+			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'GitLab too?', 'amy', 20)",
 		}, "for_you:1:decide pending:1:decide:GitLab too?:amy view:1:decide"},
+		"a comment ask": {[]string{
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
+			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
+			"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
+		}, ""},
+		"a note": {[]string{
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
+			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
+		}, ""},
+		"a comment ask, then queued": {[]string{
+			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'asked', 'bob', 'amy', 10, 'amy', 40)",
+			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
+			"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
+		}, "for_you:7:decide pending:1:ask:is it right?:amy view:1:ask"},
 	} {
 		e := testEnv(t)
 		for _, q := range c.setup {
@@ -66,6 +85,31 @@ func TestNoDraftIsARequestRow(t *testing.T) {
 		if got := strings.Join(requestRows(t, e), " "); got != c.want {
 			t.Fatalf("%s: %q", name, got)
 		}
+		_, n, err := e.ForYou()
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := requestsViewOf(t, e, nil)["counts"].(map[string]any)
+		if want := strings.Count(c.want, "view:"); n != want || counts["turn"] != want {
+			t.Fatalf("%s: counted %d and %v, want %d", name, n, counts["turn"], want)
+		}
+	}
+}
+
+// A warning about a draft waits, as its turn does, until it is queued.
+func TestAWarningAboutADraftWaitsUntilItIsQueued(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	runAll(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(7, 'the task', 'gone', 'p1', 1)",
+		"INSERT INTO requests(id, ts, requester, target, body, state, kind, edge_ok) VALUES(5, 50, 'p1', 'gone', 'b', 'landed', 'task', 1)",
+		"INSERT INTO task_requests(task_id, request_id) VALUES(7, 5)")
+	noteLost(t, e, db.RefusedTaskPrefix, 7, "gone", "refused")
+	if r := answerRow(t, e, "machine", "undelivered:7"); r != nil {
+		t.Fatalf("a draft's warning is not a row: %v", r)
+	}
+	run(t, e, "UPDATE tasks SET queued_by = 'p1', queued_at = 60 WHERE id = 7")
+	if answerRow(t, e, "machine", "undelivered:7") == nil {
+		t.Fatalf("queued, it is: %v", pending(t, e)["answer"])
 	}
 }
 
