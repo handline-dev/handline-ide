@@ -247,8 +247,7 @@ func LinkComment(q db.Q, mid int64, infos []Info) error {
 
 // UnlinkComment forgets the files of a deleted comment: they are kept KeepFor from their claim, then swept.
 func UnlinkComment(q db.Q, mid int64) error {
-	_, err := q.Exec("DELETE FROM meta WHERE name = ?", commentKey(mid))
-	return err
+	return db.ClearMeta(q, commentKey(mid))
 }
 
 func CommentFiles(q db.Q, mid int64) ([]Info, error) {
