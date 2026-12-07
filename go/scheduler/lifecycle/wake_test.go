@@ -1320,3 +1320,25 @@ func TestResumedSinceReadsOnlyTheMovesOwnWake(t *testing.T) {
 		t.Fatal("the move's own resumed wake")
 	}
 }
+
+// The view asks the start's own decision, which writes nothing: a founder's message passes the load but never a machine that cannot run
+// it, so after a reclaim the view says the machine holds it, not that it starts in a moment.
+func TestHoldsIsTheStartsDecisionAndAMachineHoldsAFoundersMessage(t *testing.T) {
+	m, d, _ := newManager(t)
+	offline := pause.MachineHeld("MacBook Air is offline")
+	load := "held: machine load - load 5.40 per core, limit 1.50"
+	d.head = &db.Request{ID: 8, TS: m.now(), Requester: actor.OwnerKey, Target: "harbor"}
+	for why, want := range map[string]string{offline: offline, load: "", "": ""} {
+		if held, err := m.Holds("harbor", why); err != nil || held != want {
+			t.Fatalf("%q held as %q (%v), want %q", why, held, err, want)
+		}
+	}
+	d.head = nil
+	if held, _ := m.Holds("harbor", load); held != load {
+		t.Fatalf("the daemon's own start passed the load: %q", held)
+	}
+	var n int
+	if err := m.Q.QueryRow("SELECT COUNT(*) FROM events WHERE kind = 'load_limit_passed'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("Holds recorded %d passes (%v)", n, err)
+	}
+}

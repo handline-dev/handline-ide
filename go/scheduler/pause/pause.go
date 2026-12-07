@@ -34,6 +34,14 @@ func MachineHeld(why string) string {
 	return loadgate.HeldPrefix + strings.TrimRight(why, ".") + "." + machineEnd
 }
 
+// MachineWhy is what a MachineHeld reason says of the machine ("MacBook Air is offline"), "" for any other reason.
+func MachineWhy(why string) string {
+	if !loadgate.IsHeld(why) || !strings.HasSuffix(why, machineEnd) {
+		return ""
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(why, machineEnd), loadgate.HeldPrefix), ".")
+}
+
 // HoldsAll is whether why holds even a person's message and a force start: nothing could run it.
 func HoldsAll(why string) bool {
 	return strings.HasPrefix(why, NoDeviceOn) || loadgate.IsHeld(why) && strings.HasSuffix(why, machineEnd)

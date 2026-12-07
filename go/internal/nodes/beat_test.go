@@ -374,3 +374,49 @@ func TestServersOfAreTheAgentsFromItsRunnersNewestHeartbeat(t *testing.T) {
 		t.Fatalf("bob's session is no longer on n1: %+v", got)
 	}
 }
+
+// An agent's session is away while its runner is offline, since its last heartbeat and OfflineAfter; online, or with no session on a
+// runner, it is not.
+func TestAnAgentIsAwayWhileItsSessionsMachineIsOffline(t *testing.T) {
+	r := registry(t)
+	now := time.Now()
+	r.SetClock(func() time.Time { return now })
+	r.Hear("n1", runner.Beat{Version: "v1"}, now)
+	if m, _ := r.Away("bob"); m != "" {
+		t.Fatalf("online: away on %q", m)
+	}
+	r.SetClock(func() time.Time { return now.Add(OfflineAfter + time.Minute) })
+	if m, since := r.Away("bob"); m != "box" || !since.Equal(now.Add(OfflineAfter)) {
+		t.Fatalf("offline: %q %v", m, since)
+	}
+	if m, _ := r.Away("ann"); m != "" {
+		t.Fatalf("no session: away on %q", m)
+	}
+}
+
+// The comment of a session taken back says where it starts again: there once its machine is back, or on the machine its workspace
+// is on now.
+func TestTheReclaimCommentSaysWhereItStartsAgain(t *testing.T) {
+	s := runner.BeatSession{Branch: "work", Pushed: "0123456789abcdef"}
+	if got := reclaimComment("MacBook Air", "offline since 00:54", "", s); !strings.HasPrefix(got,
+		"Taken back from MacBook Air (offline since 00:54); it starts again there when MacBook Air is back. The last commit pushed") {
+		t.Fatalf("same machine: %q", got)
+	}
+	if got := reclaimComment("MacBook Air", "offline since 00:54", "Mac mini", s); !strings.HasPrefix(got,
+		"Taken back from MacBook Air (offline since 00:54); it starts again on Mac mini when that machine can take it.") {
+		t.Fatalf("another machine: %q", got)
+	}
+}
+
+// A master that just started has heard no runner yet: none of their agents is away until a heartbeat is overdue.
+func TestNoAgentIsAwayBeforeAMasterThatJustStartedCouldHearItsRunner(t *testing.T) {
+	r := registry(t)
+	r.SetClock(func() time.Time { return r.started.Add(time.Second) })
+	if m, _ := r.Away("bob"); m != "" {
+		t.Fatalf("just started: away on %q", m)
+	}
+	r.SetClock(func() time.Time { return r.started.Add(OfflineAfter + time.Second) })
+	if m, since := r.Away("bob"); m != "box" || !since.Equal(r.started.Add(OfflineAfter)) {
+		t.Fatalf("never heard: %q %v", m, since)
+	}
+}

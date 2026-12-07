@@ -124,6 +124,20 @@ func (e *Env) status(agent string, row *db.AgentState, state, detail string, han
 	return at(status.Idle, status.None, "idle")
 }
 
+// away puts st on the agent's session machine while it is offline, and says whether it is: nothing it said before then is known now.
+func (e *Env) away(agent string, st *status.Status) bool {
+	if e.Away == nil {
+		return false
+	}
+	machine, since := e.Away(agent)
+	if machine == "" {
+		return false
+	}
+	*st = status.Status{State: status.Waiting, Reason: status.Paused, Text: machine + " is offline since " + timefmt.Stamp(since, timefmt.Clock),
+		Since: since}
+	return true
+}
+
 // waitsOn is the open tasks the agent's current task waits on: its child, else its blockers.
 func (e *Env) waitsOn(agent string) []int64 {
 	tid, ok := must2(db.CurrentTask(e.Q, agent))
