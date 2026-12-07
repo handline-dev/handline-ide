@@ -55,7 +55,8 @@ const openTask = "COALESCE(done_evidence, '') = '' AND COALESCE(discarded_by, ''
 type board struct {
 	begun    map[int64]bool
 	sent     map[int64]bool
-	blocked  map[int64]bool
+	blocked  map[int64]bool // has an open blocker (waitEdges.blockers)
+	waits    *waitEdges
 	current  map[string]int64
 	paused   bool       // the founder's pause of new work is in force
 	team     *team.Team // read on first use, once per board
@@ -158,12 +159,11 @@ func (e *Env) loadBoardOf(ids []int64) (*board, error) {
 	for _, r := range rows {
 		b.sent[r.i("id")] = true
 	}
-	if rows, err = query(e.DB, "SELECT DISTINCT b.task_id FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE "+
-		"t.discarded_by IS NULL AND t.done_evidence IS NULL"+of("b.task_id"), args...); err != nil {
+	if b.waits, err = e.waitEdgesOf(); err != nil {
 		return nil, err
 	}
-	for _, r := range rows {
-		b.blocked[r.i("task_id")] = true
+	for id, on := range b.waits.blockers {
+		b.blocked[id] = len(on) > 0
 	}
 	if rows, err = query(e.DB, "SELECT agent, current_task FROM agent_state WHERE current_task IS NOT NULL"); err != nil {
 		return nil, err
@@ -725,9 +725,8 @@ func (e *Env) personAsked(tid int64, person string) (int64, bool, error) {
 	return since, ok, err
 }
 
-// selfTodoSQL is a request r, linked by l, that is the brief of a person's todo of their own: from them to them, on a task that asks for
-// no decision.
-const selfTodoSQL = "(r.requester = r.target AND (SELECT expects FROM tasks WHERE id = l.task_id) != 'decision')"
+// selfTodoSQL is a request r a person sent themselves, such as the brief of a todo of their own: it asks them nothing.
+const selfTodoSQL = "(r.requester = r.target)"
 
 // holdCause is a hold record's cause and since when, unix seconds.
 func holdCause(rec map[string]any) (string, int64) {

@@ -31,9 +31,13 @@ const (
 // NoticeKinds is every notice kind, in the order the settings list them.
 var NoticeKinds = []string{NoticeAllow, NoticeDecide, NoticeReview, NoticeDone, NoticeByHand}
 
-var noticeOfAsk = map[string]string{"allow": NoticeAllow, "decide": NoticeDecide, "review": NoticeReview, "do": NoticeByHand}
+// noticeOfNeed is the switch a notice of each need is under.
+var noticeOfNeed = map[string]string{NeedPermission: NoticeAllow, NeedProposal: NoticeAllow, NeedDecision: NoticeDecide, NeedQuestion: NoticeDecide,
+	NeedApproval: NoticeReview, NeedReview: NoticeReview, NeedAlert: NoticeByHand, NeedNote: NoticeByHand}
 
-var noticeVerb = map[string]string{NoticeAllow: "Allow", NoticeDecide: "Decide", NoticeReview: "Review", NoticeDone: "Done", NoticeByHand: "Do by hand"}
+// needVerb is what a notice of each need says to do: the word of its Requests row.
+var needVerb = map[string]string{NeedApproval: "Approve", NeedDecision: "Decide", NeedQuestion: "Answer", NeedPermission: "Allow",
+	NeedProposal: "Allow", NeedReview: "Review", NeedAlert: "Do by hand", NeedNote: "Do by hand"}
 
 // What a proposal of each kind asks to allow; a kind not here is "a change".
 var allowWhat = map[string]string{"run": "a command", "rules": "a rules change", "context": "a context change", "team": "a team change",
@@ -67,7 +71,8 @@ func (e *Env) NoticeID(it map[string]any) (string, error) {
 // Notice is the notice of For you item it for the person the reads are for: {id, kind, title, body, silent}; nil when its kind is
 // switched off.
 func (e *Env) Notice(it map[string]any) (map[string]any, error) {
-	kind := noticeOfAsk[fmt.Sprint(it["asks"])]
+	need := fmt.Sprint(it["need"])
+	kind := noticeOfNeed[need]
 	if kind == "" || !e.noticeOn(kind) {
 		return nil, nil
 	}
@@ -76,7 +81,7 @@ func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	agent, _ := it["agent"].(string)
-	verb, where, body := noticeVerb[kind], "", ""
+	verb, where, body := needVerb[need], "", ""
 	switch it["kind"] {
 	case "task":
 		tid, _ := strconv.ParseInt(fmt.Sprint(it["id"]), 10, 64)
@@ -90,7 +95,7 @@ func (e *Env) Notice(it map[string]any) (map[string]any, error) {
 		}
 	case "prompt":
 		where = e.agentWorkspace(agent)
-		if kind == NoticeAllow {
+		if need == NeedPermission {
 			verb += " a command"
 		}
 		var tid int64
@@ -118,7 +123,7 @@ func (e *Env) DoneNotice(tid int64) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return e.notice("task:"+strconv.FormatInt(tid, 10), NoticeDone, noticeVerb[NoticeDone], where, body), nil
+	return e.notice("task:"+strconv.FormatInt(tid, 10), NoticeDone, "Done", where, body), nil
 }
 
 // DoneFor is the person told that task tid is done: its asker when a person asked for it, the owner for a story (a task with sub-tasks)

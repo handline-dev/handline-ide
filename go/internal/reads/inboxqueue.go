@@ -149,6 +149,7 @@ func (e *Env) heldRequests(whose string) ([]any, error) {
 		return nil, err
 	}
 	out := []any{}
+	var b *board // read at the first request that waits
 	for _, r := range rows {
 		if r.Kind.String == "say" || r.EdgeOK.Int64 == 0 {
 			continue
@@ -163,12 +164,14 @@ func (e *Env) heldRequests(whose string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		task, on := int64(0), []any{}
-		for _, t := range tasks {
-			ids, err := db.TaskWaitsOn(e.DB, t.ID)
-			if err != nil {
+		if b == nil && len(tasks) > 0 {
+			if b, err = e.loadBoard(); err != nil {
 				return nil, err
 			}
+		}
+		task, on := int64(0), []any{}
+		for _, t := range tasks {
+			ids := b.waits.waitsOn(t.ID)
 			if task == 0 || len(ids) > 0 && len(on) == 0 {
 				task = t.ID
 			}

@@ -1085,7 +1085,7 @@ export interface TasksMethods {
     /** Older decisions are left: a larger decided_limit reads them. */
     decided_more: boolean;
     counts: {
-      /** The length of turn: what waits on the founder. The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters. */
+      /** The length of turn: what waits on the founder, the count every badge shows (for_you's count is the same number). The sidebar, the Town board, the daily report and the dock badge all show this number, summed over clusters. */
       turn: number;
       /** turn counted by RequestsViewRow.need, every need present (0 when none), in the order a summary names them. */
       by: {
@@ -1098,6 +1098,8 @@ export interface TasksMethods {
       };
       /** How many rows are new in turn, alerts, later and every decision, not only the decided_limit sent: the sidebar Requests row's dot. */
       new: number;
+      /** turn counted by the workspace of each row's task (its owner's), else of the agent that asks; a row of no workspace (the machine's, a person's) is in none. Only workspaces with a row are present. */
+      workspaces: { [key: string]: number };
     };
   } };
   "task.comment.add": { params: {

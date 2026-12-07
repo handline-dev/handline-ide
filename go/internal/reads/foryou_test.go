@@ -56,13 +56,13 @@ func TestForYouListsEveryKindOfItemAndCountsThem(t *testing.T) {
 	e := testEnv(t)
 	keys := seedForYou(t, e)
 	got, count := forYou(t, e)
-	if len(got) != len(keys) || count != len(keys) {
+	if len(got) != len(keys) || count != len(keys)-1 { // the full disk is an alert, in no badge
 		t.Fatalf("%d items, count %d, want %d: %v", len(got), count, len(keys), got)
 	}
-	for key, asks := range map[string]string{"task\x001": "decide", "comment\x007": "review", "comment\x00aaaaaaaaaaa8": "decide",
-		"prompt\x00fp1": "allow", "proposal\x0011": "allow", "machine\x00disk": "do"} {
+	for key, need := range map[string]string{"task\x001": NeedDecision, "comment\x007": NeedQuestion, "comment\x00aaaaaaaaaaa8": NeedQuestion,
+		"prompt\x00fp1": NeedPermission, "proposal\x0011": NeedProposal, "machine\x00disk": NeedAlert} {
 		it := got[key]
-		if it == nil || it["asks"] != asks || it["title"] == "" || it["since"] == nil {
+		if it == nil || it["need"] != need || it["title"] == "" || it["since"] == nil {
 			t.Errorf("%q: %v", key, it)
 		}
 	}
@@ -97,7 +97,7 @@ func TestEachKindLeavesTheCountWhenItIsAnswered(t *testing.T) {
 			putProposal(t, e, "0000000b", proposalFile("0000000b", "rejected", 50, 80, ""))
 		}
 		got, count := forYou(t, e)
-		if want := len(keys) - i - 1; count != want || got[keys[i]] != nil {
+		if want := max(0, len(keys)-i-2); count != want || got[keys[i]] != nil { // the full disk, last, is in no count
 			t.Errorf("after closing %q: count %d, want %d, still %v", keys[i], count, want, got[keys[i]])
 		}
 	}
@@ -144,7 +144,7 @@ func TestADeferralThatIsOverLeavesItsItemInTheCount(t *testing.T) {
 	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, done_evidence) VALUES(4, 'finished', 'w', 'boss', 5, 'boss', 'ok')")
 	deferNav(t, e, `{"task:1":{"until":"`+stamp(now-1)+`"},"comment:7":{"after_task":4},"machine:disk":{"after_task":99}}`)
 	got, count := forYou(t, e)
-	if count != 6 || got["task\x001"]["later"] != nil || got["comment\x007"]["later"] != nil || got["machine\x00disk"]["later"] != nil {
+	if count != 5 || got["task\x001"]["later"] != nil || got["comment\x007"]["later"] != nil || got["machine\x00disk"]["later"] != nil {
 		t.Fatalf("count %d: a time past, a task done, a task that is none: %v", count, got)
 	}
 }

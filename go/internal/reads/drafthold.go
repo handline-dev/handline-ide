@@ -2,17 +2,61 @@ package reads
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/handline/handline/go/data/db"
 )
 
-// waitEdge is one open task waiting on another: through a live block, or a parent on its open child; at is when that wait began.
-type waitEdge struct{ waiter, at int64 }
+// waitEdges is which task waits on which, read once per board: every place that asks reads it. A task waits on its open blockers and on
+// its open children (db.TaskWaitsOn); blocked is the first of those alone.
+type waitEdges struct {
+	blockers map[int64][]waitEdge // by waiter: its open blockers, by number
+	children map[int64][]waitEdge // by parent: its open children, priority then number
+}
 
-// waitGraph is who waits on whom among the open tasks, read once per board.
+// waitEdge is one task waited on, and when that wait began.
+type waitEdge struct{ on, at int64 }
+
+// waitEdgesOf reads the board's wait edges.
+func (e *Env) waitEdgesOf() (*waitEdges, error) {
+	w := &waitEdges{blockers: map[int64][]waitEdge{}, children: map[int64][]waitEdge{}}
+	rows, err := query(e.DB, "SELECT b.task_id, b.blocks_on, b.created_at FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on WHERE "+
+		"t.discarded_by IS NULL AND t.done_evidence IS NULL ORDER BY b.task_id, b.blocks_on")
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		w.blockers[r.i("task_id")] = append(w.blockers[r.i("task_id")], waitEdge{r.i("blocks_on"), r.i("created_at")})
+	}
+	if rows, err = query(e.DB, "SELECT id, parent_task, created_at FROM tasks WHERE parent_task IS NOT NULL AND "+db.OpenSQL+" ORDER BY priority, id"); err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		w.children[r.i("parent_task")] = append(w.children[r.i("parent_task")], waitEdge{r.i("id"), r.i("created_at")})
+	}
+	return w, nil
+}
+
+// waitsOn is what task id waits on, open: its blockers, then its children, each once (db.TaskWaitsOn).
+func (w *waitEdges) waitsOn(id int64) []int64 {
+	var out []int64
+	for _, x := range append(slices.Clone(w.blockers[id]), w.children[id]...) {
+		if !slices.Contains(out, x.on) {
+			out = append(out, x.on)
+		}
+	}
+	return out
+}
+
+// waiter is one open task waiting on another, and when that wait began.
+type waiter struct{ waiter, at int64 }
+
+// waitGraph is who waits on whom among the open tasks, read once per board from its wait edges.
 type waitGraph struct {
 	open    map[int64]row
-	waiters map[int64][]waitEdge
+	waiters map[int64][]waiter
 	held    map[int64]heldResult
 }
 
@@ -26,7 +70,7 @@ func (e *Env) graphOf(b *board) (*waitGraph, error) {
 	if b.graph != nil {
 		return b.graph, nil
 	}
-	g := &waitGraph{open: map[int64]row{}, waiters: map[int64][]waitEdge{}, held: map[int64]heldResult{}}
+	g := &waitGraph{open: map[int64]row{}, waiters: map[int64][]waiter{}, held: map[int64]heldResult{}}
 	open, err := e.openTasks()
 	if err != nil {
 		return nil, err
@@ -35,18 +79,14 @@ func (e *Env) graphOf(b *board) (*waitGraph, error) {
 		g.open[t.i("id")] = t
 	}
 	for _, t := range open {
-		if p := t.i("parent_task"); p != 0 && g.open[p] != nil {
-			g.waiters[t.i("id")] = append(g.waiters[t.i("id")], waitEdge{p, t.i("created_at")})
+		id := t.i("id")
+		for _, k := range b.waits.blockers[id] {
+			if g.open[k.on] != nil {
+				g.waiters[k.on] = append(g.waiters[k.on], waiter{id, k.at})
+			}
 		}
-	}
-	blocks, err := query(e.DB, "SELECT task_id, blocks_on, created_at FROM task_blocks")
-	if err != nil {
-		return nil, err
-	}
-	for _, k := range blocks {
-		on, w := k.i("blocks_on"), k.i("task_id")
-		if g.open[on] != nil && g.open[w] != nil {
-			g.waiters[on] = append(g.waiters[on], waitEdge{w, k.i("created_at")})
+		for _, k := range b.waits.children[id] {
+			g.waiters[k.on] = append(g.waiters[k.on], waiter{id, k.at})
 		}
 	}
 	b.graph = g

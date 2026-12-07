@@ -18,7 +18,7 @@ func requestRows(t *testing.T, e *Env) []string {
 		t.Fatal(err)
 	}
 	for _, it := range items {
-		out = append(out, fmt.Sprint("for_you:", it["id"], ":", it["asks"]))
+		out = append(out, fmt.Sprint("for_you:", it["id"], ":", it["need"]))
 	}
 	for _, r := range pending(t, e)["answer"].([]map[string]any) {
 		out = append(out, fmt.Sprint("pending:", r["task"], ":", r["kind"]))
@@ -62,7 +62,7 @@ func TestNoDraftIsARequestRow(t *testing.T) {
 		"asked, then queued": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'asked', 'bob', 'amy', 10, 'amy', 30)",
 			"INSERT INTO task_turns(task_id, pos, agent, ask, pushed_by, since) VALUES(1, 1, 'p1', 'GitLab too?', 'amy', 20)",
-		}, "for_you:1:decide pending:1:decide:GitLab too?:amy view:1:decide"},
+		}, "for_you:1:decision pending:1:decide:GitLab too?:amy view:1:decide"},
 		"a comment ask": {[]string{
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at) VALUES(1, 'asked', 'bob', 'amy', 10)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
@@ -76,7 +76,7 @@ func TestNoDraftIsARequestRow(t *testing.T) {
 			"INSERT INTO tasks(id, title, owner, opened_by, created_at, queued_by, queued_at) VALUES(1, 'asked', 'bob', 'amy', 10, 'amy', 40)",
 			"INSERT INTO task_comments(id, task_id, author, body, created_at) VALUES(7, 1, 'amy', '<@p1> is it right?', 30)",
 			"INSERT INTO requests(id, ref, ts, requester, target, body, state, comment_id, edge_ok) VALUES(70, 'aaaaaaaaaaa7', 30, 'amy', 'p1', '<@p1> is it right?', 'queued', 7, 1)",
-		}, "for_you:7:decide pending:1:ask:is it right?:amy view:1:ask"},
+		}, "for_you:7:question pending:1:ask:is it right?:amy view:1:ask"},
 	} {
 		e := testEnv(t)
 		for _, q := range c.setup {

@@ -3,6 +3,8 @@ package watcher
 import (
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -135,8 +137,8 @@ func (w *ForYou) changes(person string, before, now map[string]map[string]any, a
 	sort.Strings(opened)
 	r := w.Reads.For(person)
 	var out []stream.Entry
-	count := len(before)
-	var held map[string]bool // the notice ids of the items still open
+	cur := maps.Clone(before) // the items as each event leaves them, which its count is of
+	var held map[string]bool  // the notice ids of the items still open
 	if len(closed) > 0 {
 		var err error
 		if held, err = w.noticeIDs(person, now); err != nil {
@@ -145,8 +147,8 @@ func (w *ForYou) changes(person string, before, now map[string]map[string]any, a
 	}
 	for _, k := range closed {
 		it := before[k]
-		count--
-		data := map[string]any{"kind": it["kind"], "id": it["id"], "count": count}
+		delete(cur, k)
+		data := map[string]any{"kind": it["kind"], "id": it["id"], "count": countOf(cur)}
 		id, err := r.NoticeID(it)
 		if err != nil {
 			return nil, err
@@ -162,8 +164,8 @@ func (w *ForYou) changes(person string, before, now map[string]map[string]any, a
 	}
 	for _, k := range opened {
 		it := now[k]
-		count++
-		data, err := w.opened(person, it, count)
+		cur[k] = it
+		data, err := w.opened(person, it, countOf(cur))
 		if err != nil {
 			return nil, err
 		}
@@ -177,13 +179,18 @@ func (w *ForYou) changes(person string, before, now map[string]map[string]any, a
 	}
 	sort.Strings(reasked)
 	for _, k := range reasked {
-		data, err := w.opened(person, now[k], count)
+		data, err := w.opened(person, now[k], countOf(cur))
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, stream.Entry{Topic: "for_you", Type: "for_you.opened", Title: w.told(person, now[k], asked[k]), Agent: person, Data: data})
 	}
 	return out, nil
+}
+
+// countOf is the count every badge shows for items (reads.TurnCount).
+func countOf(items map[string]map[string]any) int {
+	return reads.TurnCount(slices.Collect(maps.Values(items)))
 }
 
 // told is what a note of item it says to person: a task Ready for the founder leads with what changes for them, when its finish said;

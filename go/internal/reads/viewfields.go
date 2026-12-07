@@ -70,15 +70,7 @@ func (e *Env) buildViewFields() (*viewFields, error) {
 	if err != nil {
 		return nil, err
 	}
-	blocked := map[int64]bool{}
-	rows, err := query(e.DB, "SELECT DISTINCT b.task_id FROM task_blocks b JOIN tasks t ON t.id = b.blocks_on "+
-		"WHERE t.discarded_by IS NULL AND t.done_evidence IS NULL")
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		blocked[r.i("task_id")] = true
-	}
+	blocked := b.blocked
 	f := &viewFields{taskCount: map[string]int{}, ready: map[string]bool{}, lastToFounder: map[string]map[string]any{},
 		founderUnread: map[string]int{}, founderSeen: map[string]int64{}}
 	if err := e.founderFields(f); err != nil {

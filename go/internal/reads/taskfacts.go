@@ -218,30 +218,12 @@ func (e *Env) discardsIn(ids []int64) (map[int64]map[string]any, error) {
 	return out, err
 }
 
-// askedIn is personAsked of each task: since when a question is open to person on it; a task with none is absent.
+// askedIn is personAsked of each task: since when a question is open to person on it (asksOn); a task with none is absent.
 func (e *Env) askedIn(ids []int64, person string) (map[int64]int64, error) {
-	out := map[int64]int64{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	tops, err := query(e.DB, "SELECT task_id, agent, since FROM task_turns u WHERE task_id IN ("+placeholders(len(ids))+
-		") AND pos = (SELECT MAX(pos) FROM task_turns WHERE task_id = u.task_id)", db.Args(ids)...)
-	if err != nil {
-		return nil, err
-	}
-	for _, t := range tops {
-		if t.str("agent") == person {
-			out[t.i("task_id")] = t.i("since")
-		}
-	}
-	// CROSS JOIN reads the tasks' few links first; left to plan, sqlite walks every request to the person for each task.
-	asks, err := query(e.DB, "SELECT l.task_id, MIN(r.ts) AS since FROM task_requests l CROSS JOIN requests r ON l.request_id = r.id "+
-		"WHERE l.task_id IN ("+placeholders(len(ids))+") AND r.target = ? AND "+founderOpen+" AND NOT "+selfTodoSQL+" AND COALESCE(r.kind, '') != 'say' "+
-		"GROUP BY l.task_id", append(db.Args(ids), person)...)
-	for _, a := range asks {
-		if _, top := out[a.i("task_id")]; !top && a.set("since") {
-			out[a.i("task_id")] = a.i("since")
-		}
+	asks, err := e.asksOn(ids, person)
+	out := make(map[int64]int64, len(asks))
+	for id, a := range asks {
+		out[id] = a.since
 	}
 	return out, err
 }
