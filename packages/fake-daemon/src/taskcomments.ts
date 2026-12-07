@@ -187,9 +187,9 @@ export class TaskComments extends TaskStore {
         first_unread: null,
         last_at: p.created,
       });
-    // The founder's turn on a task is a row to decide, its ask the first line of what was asked.
+    // The founder's turn on a task is a row to decide, its ask the first line of what was asked; a draft's turn waits on the draft.
     for (const t of this.rows) {
-      if (t.state === 'done' || t.state === 'discarded' || (t.state === 'draft' && t.to === 'human')) continue;
+      if (t.state === 'done' || t.state === 'discarded' || t.state === 'draft') continue;
       const top = t.turns?.at(-1);
       const v = this.view(t);
       if (top?.agent === 'p1' && !answer.has(`task:${t.id}`))
