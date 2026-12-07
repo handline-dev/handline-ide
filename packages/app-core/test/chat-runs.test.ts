@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatMessage, TranscriptItem } from '@handline/client';
 import {
+  cardAboveNamesTask,
   drawsNothing,
   dropFirstSession,
   noMessageYet,
@@ -220,4 +221,19 @@ test('a first start draws no session line; a later one, or one under unread line
   assert.equal(noMessageYet([s(1)]), true);
   assert.equal(noMessageYet([s(1), msg(2, {})]), false);
   assert.equal(noMessageYet([s(1), item(2, {})]), false);
+});
+
+test('a task comment right under a card of its task is not named again; under another row or another task it is', () => {
+  const comment = (id: number, task: number) =>
+    item(id, { text: '', task_comment: { task, comment: id, who: 'human', kind: 'answer', text: 'yes' } });
+  const card = (task: number): TaskCard => ({
+    id: 'c',
+    key: 'c',
+    events: [{ key: 'k', kind: 'comment', id: `T${task}`, title: '', detail: '', at: at(1) }],
+  });
+  assert.equal(cardAboveNamesTask([card(10), comment(2, 10)], 1), true);
+  assert.equal(cardAboveNamesTask([card(11), comment(2, 10)], 1), false);
+  assert.equal(cardAboveNamesTask([msg(1, {}), comment(2, 10)], 1), false);
+  assert.equal(cardAboveNamesTask([comment(2, 10)], 0), false);
+  assert.equal(cardAboveNamesTask([card(10), msg(2, {})], 1), false);
 });
