@@ -17,7 +17,7 @@ import type { SettingsFile } from '#src/mode.ts';
 import { engineDaemon, readFounderKey, type LoginPath } from '#src/own.ts';
 import { freePort } from '#src/free-port.ts';
 import { protectedDir } from '#src/pair.ts';
-import { joinedOf, ledOf, masterTransport } from '#src/joined.ts';
+import { joinedOf, ledOf, masterNodeAt, masterTransport } from '#src/joined.ts';
 import { keepMachines } from '#src/preview.ts';
 
 /** `hl device join <link>` on an engine's home, the one way a machine joins a master; rejects with what hl said. */
@@ -73,6 +73,10 @@ export function serveClusters(o: {
   const clusters: Clusters = new Clusters({
     home: o.home,
     file: o.settings,
+    masterNode: (link) => {
+      const u = new URL(link);
+      return masterNodeAt(u.searchParams.get('host') ?? '', u.searchParams.get('fp') ?? '');
+    },
     join: (link, home) => hlJoin(o.hl, link, home),
     joined: (home, port) => joinedOf(os.homedir(), home) ?? (port ? ledOf(os.homedir(), home, `127.0.0.1:${port}`) : null),
     store: (home) => protectedDir(os.homedir(), home),
