@@ -1,7 +1,7 @@
 // Opens the daemon: a listener that wants a device token gets the pairing screen until this browser holds one.
 import { Store, tokenView } from '@handline/app-core';
 import { shell } from '#src/shell.ts';
-import { DataProvider } from '@handline/app-data';
+import { DataProvider, forgetKept, keepData, makeQueryClient, restoreKept } from '@handline/app-data';
 import { DaemonProvider } from '@handline/app-react';
 import { DaemonClient, masterOf, webSocketTransport, type Node } from '@handline/client';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -49,6 +49,7 @@ export function Connect({ children }: { children: ReactNode }) {
   // A revoked device, or a token from an older pairing: the listener refuses it, so it goes; a browser pairs again by hand.
   const refused = useCallback(() => {
     forgetToken(storage, url);
+    if (storage) forgetKept(storage, url);
     setLost(true);
     setToken(null);
     if (shell()?.pairAgain) pairAgain();
@@ -77,7 +78,7 @@ export function Connect({ children }: { children: ReactNode }) {
     },
     [machines, storage, url],
   );
-  const store = useMemo(() => {
+  const { store, queries } = useMemo(() => {
     const t = token ?? undefined;
     const m = masterConnect({ url, kept: machines.get, open: webSocketTransport, token: t });
     const client = new DaemonClient({
@@ -94,8 +95,12 @@ export function Connect({ children }: { children: ReactNode }) {
     noteRetries(client);
     const s = new Store(client);
     if (insecure) s.fail(`Refusing ${url}: use wss:// for a daemon that is not on this machine.`);
-    return s;
-  }, [url, insecure, token, machines, refused]);
+    // What the app last read opens it at once, and while the master cannot be reached, instead of an empty frame.
+    const qc = makeQueryClient();
+    if (storage && !insecure) restoreKept({ kv: storage, daemon: url, store: s, qc });
+    return { store: s, queries: qc };
+  }, [url, insecure, token, machines, refused, storage]);
+  useEffect(() => (storage ? keepData({ kv: storage, daemon: url, store, qc: queries }) : undefined), [storage, url, store, queries]);
   const off = insecure || !!failure;
   const error = useSyncExternalStore(
     (f) => store.subscribe(f),
@@ -107,7 +112,7 @@ export function Connect({ children }: { children: ReactNode }) {
   );
 
   const view = tokenView({ needsToken: needsToken(url), token, inShell: !!shell(), shellSaidNone });
-  const notApp = off || view === 'failed' || (!!error && store.served.size === 0);
+  const notApp = off || view === 'failed' || (!!error && !store.greeted);
   const daemon = useShellDaemon({ reloadWhenUp: notApp, staleWhenRunning: off && !!failure });
   // The desktop app's daemon is still starting: the frame, with what it does, and never an error.
   const starting = daemon?.state === 'starting' && (
@@ -150,10 +155,10 @@ export function Connect({ children }: { children: ReactNode }) {
             waiting
           />
         </AppSkeleton>
-      ) : error && store.served.size === 0 ? (
+      ) : error && !store.greeted && !unreachable ? (
         <Stopped text={error} daemon={daemon} />
       ) : (
-        <DataProvider daemonId={url}>
+        <DataProvider key={`${url} ${token ?? ''}`} daemonId={url} client={queries}>
           <KeepMachines seen={seen} />
           <MasterName.Provider value={master}>
             <JoinedClusters>{children}</JoinedClusters>
