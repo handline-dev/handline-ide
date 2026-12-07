@@ -1,7 +1,7 @@
 # Character sprites
 
-`gen.py` draws the Town character's pose sheets (walk, sit, type, drink; front and side) from the base sheet's
-pieces and the joint motion of 3D clips.
+`gen.py` draws the Town character's pose sheets (walk, sit, type, drink; front, side and back, drink without a
+back) from the base sheet's pieces and the joint motion of 3D clips. The back moves as the front, mirrored.
 
     uv run -q --with pillow --with numpy python tools/sprites/gen.py OUTDIR [POSE ...]
 

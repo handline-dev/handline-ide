@@ -21,13 +21,17 @@ POSES = {
                  swing={'side': dict(reach=25, elbow=0.3)}),
     'sit': dict(clip='sit', seated=True),
     'type': dict(clip='sit', seated=True, arms='type'),
-    'drink': dict(clip='drink', arms='drink'),
+    'drink': dict(clip='drink', arms='drink', views=('front', 'side')),
 }
+VIEWS = ('front', 'side', 'back')  # the back is the front's motion mirrored, drawn with the back row's pieces
 # swing: the upper arm swings `reach` degrees each way around its rest, as far back as forward, and the elbow
 # keeps `elbow` of the clip's bend (the clip holds both forearms forward the whole cycle: a machine marching).
 # Arms the clip does not give: px lengths and directions in the picture (x toward the body's middle in front).
 TYPE_ARMS = {'front': dict(lens=(7, 4), fore=(1.0, 0.3)),  # upper arm hangs, forearm points at the desk
-             'side': dict(lean=3, fore=(6.8, 0))}  # upper arm forward, forearm level to the keys
+             'side': dict(lean=3, fore=(6.8, 0)),  # upper arm forward, forearm level to the keys
+             # from behind only the upper arm shows, short as it reaches forward; the forearm and hand are hidden by
+             # the body. The elbows tap a pixel up in turn.
+             'back': dict(len=5)}
 CUP = dict(hold=7, beside=4, below=4)  # front: hand held 7 px in across the chest; at the top, 4 px beside the
 #                                        mouth and 4 below its line, so the mug's rim is on the lips
 MOUTH = (23, 39)  # the front head's mouth in the base sheet
@@ -141,12 +145,15 @@ class View:
     def __init__(self, view, pose):
         self.view, self.pose = view, pose
         sheet = np.array(Image.open(BASE).convert('RGBA'))
-        r = {'front': 0, 'side': 2}[view]
+        r = {'front': 0, 'back': 1, 'side': 2}[view]
+        self.face_on = view != 'side'  # front or back: the same layout, left and right as the picture shows them
         self.cell = sheet[r * 80:r * 80 + 80, 0:48].copy()
         self.drink_cell = sheet[160:240, 288:336].copy()
-        self.rest = json.loads(open(f'{JOINTS}/straight-{view}.jsonl').readline())
-        self.frames = [json.loads(l) for l in open(f"{JOINTS}/{pose['clip']}-{view}.jsonl")]
-        amp = pose.get('amp', {}).get(view, (1.0, 1.0))
+        src = 'front' if view == 'back' else view
+        flip = (lambda J: {k: [-v[0], v[1], -v[2]] for k, v in J.items()}) if view == 'back' else (lambda J: J)
+        self.rest = flip(json.loads(open(f'{JOINTS}/straight-{src}.jsonl').readline()))
+        self.frames = [flip(json.loads(l)) for l in open(f"{JOINTS}/{pose['clip']}-{src}.jsonl")]
+        amp = pose.get('amp', {}).get(src, (1.0, 1.0))
         self.amp = {'arm': amp[0], 'leg': amp[1]}
         self.arms = pose.get('arms')
         self.seated = pose.get('seated', False)
@@ -154,12 +161,14 @@ class View:
         ang = lambda J, b: math.atan2(*self.vec(J, b)[1::-1])
         self.arm_range = {s: (min(a), max(a)) for s in 'lr' for a in [[ang(J, 'upperarm_' + s) for J in self.frames]]}
         self.head = cut(self.cell, (0, 43))
-        if view == 'front':
+        if self.face_on:
             # name, chain [(bone, px)], root, width, colour, side its shade is on (-1 left, 1 right)
-            self.limbs = [('arm_r', [('upperarm_r', 2), ('lowerarm_r', 10)], (14, 49), 4, SKIN, 1),
-                          ('arm_l', [('upperarm_l', 2), ('lowerarm_l', 10)], (33, 49), 4, SKIN, -1),
-                          ('leg_r', [('thigh_r', 8), ('calf_r', 7)], (19, 59), 5, PANTS, -1),
-                          ('leg_l', [('thigh_l', 8), ('calf_l', 7)], (27, 59), 5, PANTS, 1)]
+            a, b = ('r', 'l') if view == 'front' else ('l', 'r')  # the limbs on the picture's left, then right
+            self.limbs = [('arm_' + a, [('upperarm_' + a, 2), ('lowerarm_' + a, 10)], (14, 49), 4, SKIN, 1),
+                          ('arm_' + b, [('upperarm_' + b, 2), ('lowerarm_' + b, 10)], (33, 49), 4, SKIN, -1),
+                          ('leg_' + a, [('thigh_' + a, 8), ('calf_' + a, 7)], (19, 59), 5, PANTS, -1),
+                          ('leg_' + b, [('thigh_' + b, 8), ('calf_' + b, 7)], (27, 59), 5, PANTS, 1)]
+            self.on_left = {self.limbs[0][0], self.limbs[2][0]}
             t = cut(self.cell, (43, 61), (11, 36))
             t[49:61, :16] = 0; t[49:61, 31:] = 0  # the arms are limbs
             t[59:61, 16:31][t[59:61, 16:31, :3].astype(int).sum(-1) > 20] = 0  # so are the legs below the crotch
@@ -169,6 +178,7 @@ class View:
                           ('arm_r', [('upperarm_r', 6), ('lowerarm_r', 8)], (22, 46), 4, SKIN, -1),
                           ('leg_l', [('thigh_l', 8), ('calf_l', 7)], (23, 59), 5, PANTS, -1),
                           ('leg_r', [('thigh_r', 8), ('calf_r', 7)], (23, 59), 5, PANTS, -1)]
+            self.on_left = {'arm_r', 'leg_r'}  # as in front: which arm turns inward which way, and taps first
             self.torso = self.side_torso()
         if self.arms == 'drink':  # the arm the clip raises holds the mug; how far up it is, per frame
             ys = {n: [J['hand_' + n[-1] + '.h'][1] for J in self.frames] for n in ('arm_l', 'arm_r')}
@@ -205,16 +215,26 @@ class View:
 
     # ----- limbs -----
 
+    def reaching(self, name):
+        """An arm reaching forward to the keys, seen from behind."""
+        return self.view == 'back' and self.arms == 'type' and name.startswith('arm')
+
     def chain_dirs(self, J, fi, name, chain, start):
         """Directions and lengths of a limb's two segments: from the clip, or from what the pose makes the arm do."""
-        kind, front = name[:3], self.view == 'front'
-        sd = 1 if name == 'arm_r' else -1  # toward the body's middle, in the picture
+        kind, front = name[:3], self.face_on
+        sd = 1 if name in self.on_left else -1  # toward the body's middle, in the picture
         vs = [self.vec(J, b) for b, _ in chain]
         rv = [self.vec(self.rest, b) for b, _ in chain]
         lens = [L for _, L in chain]
         goal = None
         if kind == 'arm' and self.arms == 'type':  # the clip has no typing: upper arm hangs, forearm to the keys
-            if front:
+            if self.reaching(name):
+                ta = TYPE_ARMS['back']
+                n = ta['len'] - (fi + (name in self.on_left)) % 2
+                lens = [n // 2, n - n // 2]
+                vs = [(0, 1, rv[0][2])] * 2
+                goal = 'reach'
+            elif front:
                 ta = TYPE_ARMS['front']
                 lens = list(ta['lens']); vs = [rv[0], (sd * ta['fore'][0], ta['fore'][1], rv[0][2])]
             else:
@@ -237,7 +257,7 @@ class View:
         for ci in range(2):
             dx, dy = vs[ci][:2]; rx, ry = rv[ci][:2]
             L = lens[ci]
-            if front:  # a limb pointing at the viewer shortens
+            if front and goal != 'reach':  # a limb pointing at the viewer shortens
                 k, floor = FRONT_FORESHORTEN[kind]
                 r = math.hypot(dx, dy) / max(1e-6, math.hypot(rx, ry))
                 L = L * min(1.0, max(floor, 1 - k * (1 - r)))
@@ -248,7 +268,7 @@ class View:
             if swing is None:
                 a = ar + self.amp[kind] * math.remainder(a - ar, math.tau)
             d = snapdir(math.cos(a), math.sin(a))
-            if front and (straight and kind == 'arm' or self.seated and kind == 'leg'):
+            if front and (straight and kind == 'arm' and goal != 'reach' or self.seated and kind == 'leg'):
                 d = (0, 1)  # hanging arms, and seated shins seen from the front, are plumb
             if ci == 1 and goal == 'cup':  # the hand goes to where the mug must be: chest, then beside the mouth
                 f = self.raise_[fi]
@@ -275,7 +295,7 @@ class View:
         return hm, u > 0.9
 
     def limb(self, J, fi, name, chain, root, wd, col, side, far):
-        kind, front = name[:3], self.view == 'front'
+        kind, front = name[:3], self.face_on
         off = (self.nx, self.ny) if kind == 'arm' else (self.px, self.py)
         o = (wd - 1) / 2 - wd // 2  # brush centre: even widths sit between pixels
         x0, y0 = root[0] + off[0], root[1] + off[1]
@@ -290,23 +310,23 @@ class View:
         fill = (SKIN_D if kind == 'arm' else PANTS_D) if far else col
         rgba = np.zeros((H_, W_, 4), np.uint8)
         piece = None
-        if kind == 'arm':
+        if kind == 'arm' and not self.reaching(name):
             down = d[1] > abs(d[0])
             if front and down:  # the base sheet's own hanging hand, a row longer
                 m &= YY < ey - 1
-                x0h = {'arm_r': 11, 'arm_l': 30}[name]
+                x0h = 11 if name in self.on_left else 30
                 pc = np.concatenate([self.cell[58:59, x0h:x0h + 6], self.cell[58:61, x0h:x0h + 6]])
                 piece = np.zeros_like(rgba)
                 piece[:4, :6] = pc
                 piece = shift(piece, ex - 3, ey - 2)
             else:
-                tap = self.arms == 'type' and (fi + (name == 'arm_l')) % 2 == 1
+                tap = self.arms == 'type' and (fi + (name not in self.on_left)) % 2 == 1
                 hm, low = self.hand_mask((ex, ey), d, tap)
         rgba[m] = (*fill, 255)
         if not far:  # the shaded long edge of each segment: the one facing away from the light, as the limb turns
             segs_m = [band(PT[0], PT[1], w0, w1, 0, e) & m, band(PT[1], PT[2], w1, w2, e, 0) & m]
             rgba[self.shade(m, PT, segs_m, side)] = (*(SKIN_D if kind == 'arm' else PANTS_D), 255)
-        if kind == 'arm' and piece is None:  # the hand: skin, its lower edge darker
+        if kind == 'arm' and piece is None and not self.reaching(name):  # the hand: skin, its lower edge darker
             m = m | hm
             rgba[hm] = (*(SKIN_D if far else SKIN), 255)
             rgba[hm & low] = (*SKIN_D, 255)
@@ -327,8 +347,8 @@ class View:
             self.leg_ends.append(ey)
             shoe = self.shoe(J, name, (ex, ey))
         depth = sum(self.vec(J, b)[2] for b, _ in chain) / 2
-        if front and kind == 'leg':
-            depth = 1e6  # front legs always behind the hip block
+        if front and kind == 'leg' or self.reaching(name):
+            depth = 1e6  # front legs always behind the hip block; a typing arm seen from behind, behind the back
         parts = [Part(name, depth, rgba, m, seam)]
         if piece is not None:
             parts.append(Part(name + ':hand', depth - 1e-6, piece))
@@ -357,8 +377,9 @@ class View:
         return out
 
     def shoe(self, J, name, end):
-        if self.view == 'front':
-            r0, c0, c1, lx = 74, (15, 24)[name == 'leg_l'], (23, 32)[name == 'leg_l'], (19, 27)[name == 'leg_l']
+        if self.face_on:
+            right = name not in self.on_left
+            r0, c0, c1, lx = 74, (15, 24)[right], (23, 32)[right], (19, 27)[right]
             pc = np.zeros((H_, W_, 4), np.uint8)
             pc[r0:78, c0:c1] = self.cell[r0:78, c0:c1]
             return shift(pc, end[0] - lx, end[1] - 73), None
@@ -394,7 +415,7 @@ class View:
         parts.append(Part('head', min(neck_z, J['spine_03.h'][2]) - 1e-3, shift(self.head, self.nx, self.ny)))  # on the torso
         if self.arms == 'drink':
             (ex, ey), _, dz = self.hands[self.cup_arm]
-            f = self.raise_[fi]; sd = 1 if self.cup_arm == 'arm_r' else -1
+            f = self.raise_[fi]; sd = 1 if self.cup_arm in self.on_left else -1
             gx, gy_ = MUG_GRIP[self.view]
             if self.view == 'front':
                 gx, gy_ = gx + f * sd * CUP['beside'], gy_ - f
@@ -417,8 +438,8 @@ class View:
             if not name.startswith('arm'):
                 continue
             x0 = root[0] - wd // 2  # right under the arm
-            up = (fi + (name == 'arm_l')) % 2 == 1  # the hands tap in turn
-            a0 = x0 + self.nx; h0 = a0 if name == 'arm_r' else a0 - 1  # the hand is a pixel wider, inward
+            up = (fi + (name not in self.on_left)) % 2 == 1  # the hands tap in turn
+            a0 = x0 + self.nx; h0 = a0 if name in self.on_left else a0 - 1  # the hand is a pixel wider, inward
             m = np.zeros((H_, W_), bool)
             m[hy - DESK_REACH:hy + 1 - up, a0:a0 + wd] = True
             m[hy - 1 - up:hy + 1 - up, h0:h0 + 5] = True
@@ -446,7 +467,7 @@ def main():
     outdir = sys.argv[1]
     os.makedirs(outdir, exist_ok=True)
     for pose in sys.argv[2:] or list(POSES):
-        for view in ('front', 'side'):
+        for view in POSES[pose].get('views', VIEWS):
             res = View(view, POSES[pose]).run()
             Image.fromarray(res['body']).save(f'{outdir}/{pose}-{view}.png')
             if res['over'][..., 3].any():
