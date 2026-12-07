@@ -37,6 +37,11 @@ CUP = dict(hold=7, beside=4, below=4)  # front: hand held 7 px in across the che
 MOUTH = (23, 39)  # the front head's mouth in the base sheet
 MUG_GRIP = {'side': (2, 0), 'front': (0, -1)}  # the mug's centre from the hand; in front it slides inward as it rises
 DESK_REACH = 4  # front, at a desk: the forearm shows this many px over the desk's back edge
+# Seated, face on: the thighs point at us, so they show only as a short lap wider than the hips, lit on top and
+# rounded at the knees, and the shins hang narrower in its shadow. px from the hip joint; the lap's lowest `lit` rows
+# (the knees' front) stay unlit.
+SEAT = dict(lap=4, shin=3, lap_w=7, shin_w=3, lit=2)
+PANTS_L = (62, 86, 138)  # the lap's top, catching the light
 FRONT_FORESHORTEN = {'arm': (3.5, 0.5), 'leg': (4.0, 0.35)}  # how fast a limb pointing at us shortens, and its floor
 DIRS = [(0, 1), (1, 2), (1, 1), (2, 1), (1, 0), (2, -1), (1, -1), (1, -2), (0, -1), (-1, -2), (-1, -1), (-2, -1),
         (-1, 0), (-2, 1), (-1, 1), (-1, 2)]
@@ -172,6 +177,8 @@ class View:
             t = cut(self.cell, (43, 61), (11, 36))
             t[49:61, :16] = 0; t[49:61, 31:] = 0  # the arms are limbs
             t[59:61, 16:31][t[59:61, 16:31, :3].astype(int).sum(-1) > 20] = 0  # so are the legs below the crotch
+            if self.seated:
+                t[59:] = 0  # seated, the lap is the hips' lower part
             self.torso = t
         else:
             self.limbs = [('arm_l', [('upperarm_l', 6), ('lowerarm_l', 8)], (22, 46), 4, SKIN, -1),
@@ -227,6 +234,10 @@ class View:
         rv = [self.vec(self.rest, b) for b, _ in chain]
         lens = [L for _, L in chain]
         goal = None
+        if kind == 'leg' and front and self.seated:  # lap then hanging shin, both plumb
+            x, y = start
+            lap, shin = (x, y + SEAT['lap']), (x, y + SEAT['lap'] + SEAT['shin'])
+            return [(lap, (0, 1)), (shin, (0, 1))]
         if kind == 'arm' and self.arms == 'type':  # the clip has no typing: upper arm hangs, forearm to the keys
             if self.reaching(name):
                 ta = TYPE_ARMS['back']
@@ -268,8 +279,8 @@ class View:
             if swing is None:
                 a = ar + self.amp[kind] * math.remainder(a - ar, math.tau)
             d = snapdir(math.cos(a), math.sin(a))
-            if front and (straight and kind == 'arm' and goal != 'reach' or self.seated and kind == 'leg'):
-                d = (0, 1)  # hanging arms, and seated shins seen from the front, are plumb
+            if front and straight and kind == 'arm' and goal != 'reach':
+                d = (0, 1)  # hanging arms are plumb
             if ci == 1 and goal == 'cup':  # the hand goes to where the mug must be: chest, then beside the mouth
                 f = self.raise_[fi]
                 t0 = (x + sd * CUP['hold'], y)
@@ -306,7 +317,15 @@ class View:
         taper = kind == 'leg' and not (front and bent)  # trousers narrow toward the ankle
         w0, w1, w2 = (wd + 1, wd, wd - 1) if taper else (wd, wd, wd)
         e = wd / 2 if bent else 0
-        m = band(PT[0], PT[1], w0, w1, 0, e) | band(PT[1], PT[2], w1, w2, e, 0)
+        lap = kind == 'leg' and front and self.seated
+        if lap:
+            w0 = w1 = SEAT['lap_w']; w2 = SEAT['shin_w']; e = 0
+            lm = band(PT[0], PT[1], w0)
+            ky = int(np.nonzero(lm.any(1))[0].max()); xs = np.nonzero(lm[ky])[0]
+            lm[ky, xs.min()] = lm[ky, xs.max()] = False  # round knees
+            m = lm | band(PT[1], PT[2], w2)
+        else:
+            m = band(PT[0], PT[1], w0, w1, 0, e) | band(PT[1], PT[2], w1, w2, e, 0)
         fill = (SKIN_D if kind == 'arm' else PANTS_D) if far else col
         rgba = np.zeros((H_, W_, 4), np.uint8)
         piece = None
@@ -326,6 +345,9 @@ class View:
         if not far:  # the shaded long edge of each segment: the one facing away from the light, as the limb turns
             segs_m = [band(PT[0], PT[1], w0, w1, 0, e) & m, band(PT[1], PT[2], w1, w2, e, 0) & m]
             rgba[self.shade(m, PT, segs_m, side)] = (*(SKIN_D if kind == 'arm' else PANTS_D), 255)
+        if lap and self.view == 'front':
+            rgba[m & ~lm] = (*PANTS_D, 255)
+            rgba[lm & (YY <= ky - SEAT['lit'])] = (*PANTS_L, 255)
         if kind == 'arm' and piece is None and not self.reaching(name):  # the hand: skin, its lower edge darker
             m = m | hm
             rgba[hm] = (*(SKIN_D if far else SKIN), 255)
@@ -451,7 +473,9 @@ class View:
         return out
 
     def run(self):
+        seated, self.seated = self.seated, False  # the ground is where the feet are standing
         _, rest_feet = self.frame(self.rest, 0, 0)
+        self.seated = seated
         out = {'body': [], 'over': []}
         for fi, J in enumerate(self.frames):
             _, feet = self.frame(J, fi, 0)
