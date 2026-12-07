@@ -77,6 +77,7 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	retake := "" // the key of a workspace a failed first start left behind, which this call starts again
 	if name == "" {
 		from := "workspace"
 		if w := names.From(filepath.Base(top)); top != "" && w != "" {
@@ -88,7 +89,14 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	} else if ws, err := paths.WorkspaceKeyIn(e.DB, name); err != nil {
 		return nil, err
 	} else if ws != "" {
-		return nil, rpc.Refused("workspace "+name+" exists already", "state", "")
+		kept, err := e.unstarted(ws, name, top)
+		if err != nil {
+			return nil, err
+		}
+		if kept == "" {
+			return nil, rpc.Refused("workspace "+name+" exists already", "state", "")
+		}
+		top, git, retake = kept, true, ws
 	} else if err := names.Check(e.DB, names.Workspace, name, 0); err != nil {
 		if _, refused := errors.AsType[*names.Refusal](err); refused {
 			return nil, bad(err.Error(), "name")
@@ -117,7 +125,13 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 	by := c.Caller.Actor()     // read here: the operation runs beside the connection, which a later hello changes
 	var registered atomic.Bool // set beside this call, which a timed-out wait leaves running
 	res, err := e.operate(c, workspaceCreateKind, name, top, "", func() error {
-		if _, err := e.Roster.CreateOn(name, top, machine); err != nil {
+		if retake != "" { // again under the operation: another retry may have started it since
+			if kept, err := e.unstarted(retake, name, top); err != nil {
+				return err
+			} else if kept == "" {
+				return errors.New("workspace " + name + " exists already")
+			}
+		} else if _, err := e.Roster.CreateOn(name, top, machine); err != nil {
 			return err
 		}
 		registered.Store(true)
@@ -131,6 +145,18 @@ func (e *Env) workspaceCreate(c *rpc.Conn, params map[string]any) (any, error) {
 		undo(true)
 	}
 	return res, err
+}
+
+// unstarted is the folder of workspace ws (its key) when a workspace.create on folder (or none given) may start it again: nothing in
+// it but its lead, no task its lead or it holds or opened, and its last workspace.create failed, as a first start that failed after
+// registering leaves it. "" refuses.
+func (e *Env) unstarted(ws, name, folder string) (string, error) {
+	_, id, _ := actor.Parse(ws)
+	kept, err := db.UnstartedWorkspace(e.DB, id, name, workspaceCreateKind)
+	if err != nil || (folder != "" && folder != kept) {
+		return "", err
+	}
+	return kept, nil
 }
 
 // leadTexts keeps texts as the new workspace's lead's role and standing context, written and OK'd by who: the founder made the team.
