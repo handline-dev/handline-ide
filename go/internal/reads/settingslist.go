@@ -7,7 +7,7 @@ import (
 
 // SettingsSource is the registry's reader on this env.
 func (e *Env) SettingsSource() settingsreg.Source {
-	return settingsreg.Source{DB: e.DB, Home: e.Home, Effective: e.settingsValues, Apps: e.MacApps}
+	return settingsreg.Source{DB: e.DB, Home: e.Home, Apps: e.MacApps}
 }
 
 // settingsList is settings.list: every setting kept at one scope, with its value, default, last change and, for the cluster, who differs.

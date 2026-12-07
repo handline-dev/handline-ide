@@ -63,7 +63,11 @@ function check(key: string, v: unknown): string {
 /** setting.set of an agent's own field (look aside, which the registry keeps): its settings keep it as text. */
 export function setAgentField(h: { s: Session; caller: Conn['caller']; actor: Actor; script: Script; key: string; value: unknown }): void {
   const { s, caller, actor, script, key } = h;
-  if (caller.kind === 'agent' && !OWN_KEYS.has(key)) throw refused({ gate: 'founder', reason: `${key} is the founder's to set` });
+  if (caller.kind === 'agent' && !OWN_KEYS.has(key))
+    throw refused({
+      gate: 'founder',
+      reason: `${key} widens what an agent may do, which takes the founder's OK: ask with \`hl propose settings ${key}=<value> --agent ${s.fx.name} --why "..."\``,
+    });
   const v = h.value === null ? (regDefault(key) ?? defaultSettings('', '')[key]) : h.value; // a reset: the registry's default
   let text = String(v);
   if (typeof v === 'boolean') text = v ? 'on' : 'off';

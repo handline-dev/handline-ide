@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/sysres"
 )
@@ -129,7 +130,7 @@ func TestNoticeOfASwitchedOffKindIsNoneAndSoundOffIsSilent(t *testing.T) {
 	if n := notice(t, e, decide); n == nil || n["silent"] != true {
 		t.Errorf("decide stays, silent: %v", n)
 	}
-	vals := e.settingsValues()
+	vals := settingsreg.ClusterValues(e.Home, e.DB)
 	for _, k := range NoticeKinds {
 		if want := k != NoticeReview && k != NoticeDone; vals[NoticeSetting(k)] != want {
 			t.Errorf("setting %s: %v", NoticeSetting(k), vals[NoticeSetting(k)])

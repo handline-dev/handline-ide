@@ -152,31 +152,25 @@ func TestALookIsSetInRangeOnlyAndClearedForANewOne(t *testing.T) {
 	register(t, r, "shop")
 	d := boardOf(t, home)
 	given := looksOf(t, d)["shop/lead"]
-	for _, bad := range []string{"25", "-1", "x", "1000"} {
-		if _, why := r.ChangesFor(d, "shop/lead", map[string]string{"look": bad}, "", idleText); !strings.Contains(why, "look must be") {
-			t.Fatalf("look %s: %q", bad, why)
+	for _, bad := range []any{int64(25), int64(-1), "x", int64(1000)} {
+		if why, _ := r.SetField("shop/lead", "look", bad); !strings.Contains(why, "look must be") {
+			t.Fatalf("look %v: %q", bad, why)
 		}
 	}
 	other := (given + 1) % rpc.Looks
-	save(t, r, d, strconv.FormatInt(other, 10))
+	save(t, r, other)
 	if got := looksOf(t, d)["shop/lead"]; got != other {
 		t.Fatalf("look %d after setting %d", got, other)
 	}
-	save(t, r, d, "")
+	save(t, r, nil)
 	if got := looksOf(t, d)["shop/lead"]; got != given {
 		t.Fatalf("a cleared look is given again: %d, first %d", got, given)
 	}
 }
 
-func idleText(int64) string { return "" }
-
-func save(t *testing.T, r *Roster, d *sql.DB, look string) {
+func save(t *testing.T, r *Roster, look any) {
 	t.Helper()
-	c, why := r.ChangesFor(d, "shop/lead", map[string]string{"look": look}, "", idleText)
-	if why != "" {
-		t.Fatal(why)
-	}
-	if ok, said := r.SaveSettings("shop/lead", c, nil); !ok {
-		t.Fatal(said)
+	if why, err := r.SetField("shop/lead", "look", look); why != "" || err != nil {
+		t.Fatal(why, err)
 	}
 }

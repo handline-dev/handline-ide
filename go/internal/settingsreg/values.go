@@ -19,11 +19,10 @@ import (
 	"github.com/handline/handline/go/kit/paths"
 )
 
-// Source reads values: the database, the home, and the cluster's values as settings.get shows them, by config.yaml key.
+// Source reads values: the database and the home.
 type Source struct {
-	DB        *sql.DB
-	Home      string
-	Effective func() map[string]any
+	DB   *sql.DB
+	Home string
 	// Apps is the Mac app on a device by its node id, as the app reported itself; false when none is open there. nil: none known.
 	Apps func(node string) (MacApp, bool)
 }
@@ -66,7 +65,7 @@ func (s Source) open() (*at, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &at{s: s, raw: usage.LoadConfig(s.Home), cluster: s.Effective(), roster: team.NewRoster(s.Home), changes: ch,
+	return &at{s: s, raw: usage.LoadConfig(s.Home), cluster: ClusterValues(s.Home, s.DB), roster: team.NewRoster(s.Home), changes: ch,
 		cfgs: map[string]team.Config{}, forms: map[string]team.Settings{}}, nil
 }
 
@@ -318,25 +317,6 @@ func FieldValue(d Def, text string) any {
 		return n
 	}
 	return text
-}
-
-// FieldText is v, of d's kind, as the agent field's text.
-func FieldText(d Def, v any) string {
-	switch x := v.(type) {
-	case bool:
-		if x {
-			return "on"
-		}
-		return "off"
-	case string:
-		return x
-	case nil:
-		return ""
-	}
-	if n, ok := asInt(v); ok {
-		return strconv.FormatInt(n, 10)
-	}
-	return fmt.Sprint(v)
 }
 
 func (a *at) rule(ws int64, key string) (team.KeptRule, bool, error) {

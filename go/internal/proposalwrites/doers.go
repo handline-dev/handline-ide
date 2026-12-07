@@ -21,13 +21,11 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/adminwrites"
 	"github.com/handline/handline/go/internal/prefs"
-	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/worktreeprune"
 	"github.com/handline/handline/go/kit/names"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/kit/timefmt"
-	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/scheduler/cronspec"
 	"github.com/handline/handline/go/taskboard/taskwrites"
 )
@@ -343,96 +341,6 @@ func nameOf(q *sql.Tx, key string) (string, error) {
 }
 
 // ---------------------------------------------------------------- settings, context, schedule, global
-
-// idleClose is the idle close time of an agent, in the minutes the settings form takes.
-type idleClose struct {
-	e *Env
-	r *team.Roster // the roster it writes through: a step's transaction, inside one
-}
-
-func parseIdle(text string) (int64, bool, error) {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return 0, false, nil
-	}
-	n, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || n < 0 || strings.ContainsAny(text, "+- ") {
-		return 0, false, fmt.Errorf("the idle close time is a whole number of minutes, 0 for never")
-	}
-	return n * 60, true, nil
-}
-
-func (idleClose) Parse(text string) error {
-	_, _, err := parseIdle(text)
-	return err
-}
-
-func (c idleClose) Set(text, agent string) (bool, string) {
-	seconds, given, err := parseIdle(text)
-	if err != nil {
-		return false, err.Error()
-	}
-	var value any
-	if given {
-		value = seconds
-	}
-	if err := c.r.SetKeys(agent, []yamlcompat.Pair{{Key: "park_timeout_s", Val: value}}); err != nil {
-		return false, err.Error()
-	}
-	switch {
-	case !given:
-		return true, agent + ": idle close follows the global time"
-	case seconds == 0:
-		return true, "idle close never"
-	}
-	return true, fmt.Sprintf("idle close %d min", (seconds+59)/60)
-}
-
-func idleMinutes(seconds int64) string { return strconv.FormatInt((seconds+59)/60, 10) }
-
-// doSettings writes exactly the settings that were proposed, through the register path.
-func (e *Env) doSettings(p step) (bool, string, error) {
-	agent := p.str("agent")
-	changes, problem := e.rosterIn(p).ChangesFor(e.DB, agent, p.sets(), "", idleMinutes)
-	if len(changes) == 0 && !strings.HasPrefix(problem, team.Nothing) {
-		return false, problem, nil
-	}
-	if why := p.notAsShown(changes); why != "" {
-		return false, why, nil
-	}
-	if len(changes) == 0 {
-		return true, agent + "'s settings were already so", nil
-	}
-	r := e.rosterIn(p)
-	ok, said := r.SaveSettings(agent, changes, idleClose{e, r})
-	if ok { // the restart that applies it names the proposer
-		key, err := paths.AgentKeyIn(p.tx, agent)
-		if err == nil && key != "" {
-			err = db.SetMeta(p.tx, db.SettingsByMeta(key), p.str("requested_by"))
-		}
-		for _, c := range changes {
-			if err == nil && key != "" {
-				err = settingsreg.Record(p.tx, settingsreg.Agent, key, c.Field, p.str("requested_by"), time.Now().Unix())
-			}
-		}
-		if err != nil {
-			return false, "", err
-		}
-	}
-	return ok, said, nil
-}
-
-// notAsShown is why the settings now are not what the card read as old (its was.* lines), or "": the draft is a file any agent may write.
-func (p step) notAsShown(changes []team.Change) string {
-	for _, kv := range p.setPairs() {
-		k := kv[0]
-		i := slices.IndexFunc(changes, func(c team.Change) bool { return c.Field == k })
-		if i < 0 || !p.has("was."+k) || p.str("was."+k) != changes[i].Old {
-			return k + " is not now as the proposal shows it: raise it again"
-		}
-	}
-	return ""
-}
 
 func contextProblem(texts [][2]string) string {
 	if len(texts) == 0 {

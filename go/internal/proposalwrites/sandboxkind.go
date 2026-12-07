@@ -69,8 +69,8 @@ func (e *Env) doSandbox(p step) (bool, string, error) {
 		if !added {
 			continue
 		}
-		if ok, said := r.SaveSettings(a, []team.Change{{Field: "sandbox_allow", Old: sandboxText(cfg), New: next}}, idleClose{e, r}); !ok {
-			return false, said, nil
+		if why, err := r.SetField(a, "sandbox_allow", next); why != "" || err != nil {
+			return false, why, err
 		}
 	}
 	if err := db.SetMeta(p.tx, db.SettingsByMeta(key), p.str("requested_by")); err != nil { // the restart that applies it names the proposer

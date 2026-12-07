@@ -224,7 +224,7 @@ var Defs = []Def{
 	cfg(settings.FreshAfterTaskKey, "Fresh session after a task", "Compaction", both, Bool, false),
 	cfg(settings.ClearPastBackgroundKey, "Clear past background work", "Compaction", only, Bool, false),
 	{Key: "handoff_note", Label: "Handoff note", Group: "Compaction", Scopes: both, Kind: Bool, Default: true, store: storeField, clusterKey: "handoff_note"},
-	checked(cfg(handoff.PromptKey, "Handoff prompt", "Compaction", both, Text, nil), "line"),
+	checked(cfg(handoff.PromptKey, "Handoff prompt", "Compaction", both, Text, handoff.AskTemplate), "line"),
 	// Sessions
 	num("park_timeout_s", "Idle close", "Sessions", both, 0, int64(states.IdleCloseS)),
 	cfg("ignore_cache_expiry", "Resume past cache expiry", "Sessions", both, Bool, false),

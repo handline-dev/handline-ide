@@ -235,62 +235,40 @@ func TestUsersOfAndRemovePlan(t *testing.T) {
 	}
 }
 
-func TestSettingsProblemAndChanges(t *testing.T) {
-	good := map[string]string{"model": "opus", "repo": "", "effort": "high", "weight": "light", "browser": "off",
-		"context_k": "200", "idle_close": "", "handoff_note": "default", "sandbox": "on", "mode": "auto"}
-	if p := SettingsProblem(good); p != "" {
-		t.Fatalf("%s", p)
-	}
-	for field, c := range map[string][2]string{"model": {"", "model cannot be empty"}, "effort": {"huge", "effort must be one of low, medium, high, xhigh, max"},
-		"weight": {"mid", "weight must be one of light, heavy"}, "context_k": {"0", "context must be a whole number of thousands of tokens, at least 1"},
-		"idle_close": {"x", "idle close must be a whole number of minutes (0 = never), or blank to follow the global time"},
-		"browser":    {"ie", "browser must be off or chrome"}, "mode": {"wild", "mode must be one of default, auto, acceptEdits, plan"},
-		"repo": {"/no/such/folder", "repo '/no/such/folder' is not a folder"}, "model ": {"on", "model 'on' would not be read back as text"}} {
-		form := map[string]string{}
-		for k, v := range good {
-			form[k] = v
-		}
-		form[strings.TrimSpace(field)] = c[0]
-		if got := SettingsProblem(form); got != c[1] {
-			t.Errorf("%s=%q: %q, want %q", field, c[0], got, c[1])
-		}
-	}
-	current := Settings{"model": "sonnet", "effort": "medium", "weight": "light", "repo": "/r", "browser": "off",
-		"context_k": "200", "idle_close": "", "handoff_note": "default", "sandbox": "on", "mode": "auto"}
-	next := map[string]string{"model": "opus", "effort": "medium", "weight": "light", "repo": "", "browser": "chrome",
-		"context_k": "100", "idle_close": "", "handoff_note": "on"}
-	got, err := SettingsChanges(current, next)
-	want := []Change{{"model", "sonnet", "opus"}, {"browser", "off", "chrome"}, {"context_k", "200", "100"}, {"handoff_note", "default", "on"}}
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("%v %v", got, err)
-	}
-}
-
-type fakeIdle struct{ set string }
-
-func (f *fakeIdle) Parse(text string) error { return nil }
-func (f *fakeIdle) Set(text, agent string) (bool, string) {
-	f.set = text + "@" + agent
-	return true, ""
-}
-
-func TestSaveSettingsWritesThroughRegisterAndTheRest(t *testing.T) {
+func TestSetFieldRefusesABadValueAndWritesAGoodOne(t *testing.T) {
 	home := newHome(t)
 	r := NewRoster(home)
 	r.Register("worker/lead", RegisterOpts{})
-	idle := &fakeIdle{}
-	changes := []Change{{"model", "sonnet", "opus"}, {"context_k", "200", "100"}, {"handoff_note", "default", "on"}, {"idle_close", "", "30"},
-		{"browser", "off", "chrome"}}
-	ok, said := r.SaveSettings("worker", changes, idle)
-	if !ok || said != "saved: model opus, context_k 100, handoff_note on, idle_close 30, browser chrome" || idle.set != "30@worker" {
-		t.Fatalf("%v %s %s", ok, said, idle.set)
+	for _, c := range []struct {
+		key  string
+		v    any
+		want string
+	}{{"model", "", "model '' would not be read back as text"}, {"effort", "huge", "effort must be one of low, medium, high, xhigh, max"},
+		{"weight", "mid", "weight must be one of light, heavy"}, {"context_k", int64(0), "context must be a whole number of thousands of tokens, at least 1"},
+		{"browser", "ie", "browser must be one of off, chrome"}, {"mode", "wild", "mode must be one of default, auto, acceptEdits, plan"},
+		{"repo", "/no/such/folder", "repo '/no/such/folder' is not a folder"}, {"model", "on", "model 'on' would not be read back as text"},
+		{"sandbox", "on", "sandbox is on or off"}, {"idle_close", "30", "idle_close is not an agent's own field"}} {
+		if why, err := r.SetField("worker", c.key, c.v); why != c.want || err != nil {
+			t.Errorf("%s=%v: %q %v, want %q", c.key, c.v, why, err, c.want)
+		}
+	}
+	for _, c := range []struct {
+		key string
+		v   any
+	}{{"model", "opus"}, {"context_k", float64(100)}, {"handoff_note", true}, {"browser", "chrome"}} {
+		if why, err := r.SetField("worker", c.key, c.v); why != "" || err != nil {
+			t.Fatalf("%s: %q %v", c.key, why, err)
+		}
 	}
 	cfg, _ := r.Read("worker")
 	if cfg["model"] != "opus" || cfg["effort"] != "medium" || cfg["context_tokens"] != int64(100000) || cfg["chrome"] != true || cfg["handoff_note"] != true {
 		t.Fatalf("%v", cfg)
 	}
-	if ok, said := r.SaveSettings("worker", []Change{{"effort", "medium", "huge"}}, idle); ok || !strings.HasPrefix(said, "not saved: effort must be one of") {
-		t.Fatalf("%v %s", ok, said)
+	if why, err := r.SetField("worker", "handoff_note", nil); why != "" || err != nil {
+		t.Fatalf("%q %v", why, err)
+	}
+	if cfg, _ := r.Read("worker"); cfg["handoff_note"] != nil {
+		t.Fatalf("handoff_note kept its own value: %v", cfg["handoff_note"])
 	}
 }
 

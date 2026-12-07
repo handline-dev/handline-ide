@@ -59,6 +59,8 @@ type Env struct {
 	// Held is the session calls a held change is carried by (the tick's), false before they exist: a call waiting on a held change
 	// carries it itself, so a session already at its prompt is closed within the call. Nil leaves it to the tick.
 	Held func() (HeldPorts, bool)
+	// srv runs a settings proposal's setting.set calls as the founder (Register sets it).
+	srv *rpc.Server
 }
 
 func (e *Env) logf(format string, args ...any) {
@@ -69,6 +71,7 @@ func (e *Env) logf(format string, args ...any) {
 
 // Register adds proposal.decide, setting.set, proposal.withdraw, agent.retire, agent.rename, workspace.set, workspace.delete, workspace.rule.set and the secrets methods to the server's table.
 func Register(s *rpc.Server, e *Env) {
+	e.srv = s
 	s.Register("proposal.decide", rpc.Method{Waits: true, Handler: e.decideMethod})
 	s.Register("setting.set", rpc.Method{Waits: true, Handler: e.settingSetMethod}) // a device's value waits for its Mac app
 	s.Register("proposal.propose", rpc.Method{Handler: e.proposeMethod})
@@ -321,11 +324,11 @@ func (e *Env) withdrawMethod(c *rpc.Conn, params map[string]any) (any, error) {
 // approve is applied now and the proposer told the outcome; a reject is recorded and told. The decision is recorded in the protected store,
 // where no agent can write it, and apply acts on that record alone. An approve needs the card's digest the founder read, so an edit made
 // after it was shown is never approved unseen.
-func (e *Env) decide(pid, call, by, note, subject string, worktrees map[string]string, tell bool) (bool, string, error) {
+func (e *Env) decide(pid, call string, who rpc.Caller, note, subject string, worktrees map[string]string, tell bool) (bool, string, error) {
 	if call != "approved" && call != "rejected" {
 		return false, "decide `approved` or `rejected`", nil
 	}
-	if by != actor.OwnerKey {
+	if by := who.Actor(); by != actor.OwnerKey {
 		return false, fmt.Sprintf("proposal %s is the founder's to decide, not %s's", pid, addr.Ref(by)), nil
 	}
 	if call == "approved" && subject == "" {
@@ -404,12 +407,12 @@ func (e *Env) decide(pid, call, by, note, subject string, worktrees map[string]s
 		}
 		return true, fmt.Sprintf("proposal %s rejected", pid), nil
 	}
-	return e.apply(pid, tell)
+	return e.apply(pid, who, tell)
 }
 
 // apply carries out a proposal the founder approved. It refuses anything else, and anything whose recorded approval is not for the draft as it is now.
 // A change to an agent with a session running is held until its turn ends (SweepHeld applies it then).
-func (e *Env) apply(pid string, tell bool) (bool, string, error) {
+func (e *Env) apply(pid string, founder rpc.Caller, tell bool) (bool, string, error) {
 	prop, why := e.open(pid)
 	if why != "" {
 		return false, why, nil
@@ -425,6 +428,13 @@ func (e *Env) apply(pid string, tell bool) (bool, string, error) {
 	}
 	if prop.kind() == "run" { // a command, not a roster change: nothing to hold for a running turn, nothing of the roster to put back
 		ok, said, err := e.startRun(prop)
+		if err != nil {
+			return false, "", err
+		}
+		return e.record(prop, ok, said, tell)
+	}
+	if prop.kind() == "settings" { // each pair through setting.set, which keeps its own writes
+		ok, said, err := e.applySettings(prop, founder)
 		if err != nil {
 			return false, "", err
 		}
@@ -585,7 +595,7 @@ func (e *Env) decideMethod(c *rpc.Conn, params map[string]any) (any, error) {
 	got, stop := e.await(prop.id())
 	defer stop()
 	const tellProposer = true
-	done, said, err := e.decide(prop.id(), call, c.Caller.Actor(), note, subject, worktrees, tellProposer)
+	done, said, err := e.decide(prop.id(), call, c.Caller, note, subject, worktrees, tellProposer)
 	if err != nil {
 		return nil, err
 	}

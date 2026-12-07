@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/internal/cmdruns"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/kit/testkill"
+	"github.com/handline/handline/go/protocol/rpc"
 )
 
 // End to end on a real tmux server: an agent proposes `rm -r` of a folder, the founder approves, the window runs it, the folder is gone and
@@ -94,7 +95,7 @@ func TestARunProposalRunsInARealWindowAndItsAgentIsToldHowItEnded(t *testing.T) 
 		t.Fatal(err)
 	}
 	const tellProposer = false
-	if ok, said, _ := r.e.apply(edited, tellProposer); ok || !strings.Contains(said, "no approval from the founder") {
+	if ok, said, _ := r.e.apply(edited, rpc.Caller{}, tellProposer); ok || !strings.Contains(said, "no approval from the founder") {
 		t.Fatalf("%v %s", ok, said)
 	}
 	if err := r.e.recordDecision(edited, "approved", p.subject(), nil); err != nil {
@@ -102,7 +103,7 @@ func TestARunProposalRunsInARealWindowAndItsAgentIsToldHowItEnded(t *testing.T) 
 	}
 	b, _ := os.ReadFile(path)
 	os.WriteFile(path, []byte(strings.Replace(string(b), `\"true\"`, `\"rm -r keep\"`, 1)), 0o644)
-	if ok, said, _ := r.e.apply(edited, tellProposer); ok || !strings.Contains(said, "changed after the founder approved it") {
+	if ok, said, _ := r.e.apply(edited, rpc.Caller{}, tellProposer); ok || !strings.Contains(said, "changed after the founder approved it") {
 		t.Fatalf("%v %s", ok, said)
 	}
 	_, rejected := r.proposeRun("alice", "alice", "rm -r keep", work)

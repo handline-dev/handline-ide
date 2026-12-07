@@ -456,3 +456,36 @@ func TestReviewLevelsAreAgentSettings(t *testing.T) {
 		t.Fatal("contract work left every")
 	}
 }
+
+// A change an agent may not make is the one its refusal says to ask for: that ask raises a proposal, and the founder's Allow sets it.
+func TestAWideningChangeIsAskedAsTheRefusalSaysAndSetByTheFoundersAllow(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	accepted(t, r.settingSet("", `"key":"block_screen_capture","agent":"bob","value":true`, "f0"))
+	d := errOf(t, r.settingSet("alice", `"key":"block_screen_capture","agent":"bob","value":false`, "w0"))
+	if msg := fmt.Sprint(d["reason"]); !strings.Contains(msg, "hl propose settings block_screen_capture=<value> --agent bob/lead") {
+		t.Fatalf("the refusal's advice: %v", d)
+	}
+	m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"agent":"bob","sets":{"block_screen_capture":"off"}},"why":"w","request_id":"p0"}`)
+	res, _ := m["result"].(map[string]any)
+	if res == nil {
+		t.Fatalf("not raised: %v", m)
+	}
+	n, _ := res["proposal"].(float64)
+	v := r.e.ProposalView(fmt.Sprintf("%08x", int64(n)))
+	if v["diff"] != "block_screen_capture: on -> off" {
+		t.Fatalf("the card reads %q", v["diff"])
+	}
+	if it := r.item("block_screen_capture", settingsreg.Agent, "bob"); it.Value != true {
+		t.Fatalf("set before the founder decided: %+v", it)
+	}
+	if out := r.decide(int64(n), "approve", fmt.Sprint(v["subject"]), "a0"); out["result"] == nil {
+		t.Fatalf("%v", out)
+	}
+	if it := r.item("block_screen_capture", settingsreg.Agent, "bob"); it.Value != false || it.ChangedBy != r.who("alice") {
+		t.Fatalf("the founder's Allow, the proposer's change: %+v", it)
+	}
+	if m := r.callAs("alice", "proposal.propose", `{"kind":"settings","args":{"sets":{"no_such_key":"1"}},"why":"w","request_id":"p1"}`); !strings.Contains(fmt.Sprint(m), "no_such_key is not a setting") {
+		t.Fatalf("%v", m)
+	}
+}

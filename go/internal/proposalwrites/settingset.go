@@ -11,6 +11,7 @@ import (
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
 )
 
@@ -71,7 +72,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 	if reset {
 		next = cur.Default
 	}
-	if err := e.widenOK(c, d, cur, next, p["comment"]); err != nil {
+	if err := e.widenOK(c, d, cur, name, next, p["comment"]); err != nil {
 		return nil, err
 	}
 	if d.Store() == "app" && cur.Value == nil {
@@ -90,7 +91,7 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 }
 
 // widenOK refuses an agent's change that widens an agent's power, unless comment is the founder's on a task the agent holds.
-func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, next, comment any) error {
+func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, name string, next, comment any) error {
 	if c.Caller.Role != "agent" || !d.WidensFrom(cur.Value, next) { // a person's own change: the founder's, or a member's own machine
 		return nil
 	}
@@ -121,12 +122,15 @@ func (e *Env) widenOK(c *rpc.Conn, d settingsreg.Def, cur settingsreg.Item, next
 		}
 		return nil
 	}
-	ask := "hl propose settings " + cur.Target + " " + d.Key + "=<value>"
-	switch {
-	case d.Store() == "rule":
-		ask = "hl propose rules"
-	case cur.Scope != settingsreg.Agent || d.Store() == "env" || d.Store() == "review":
-		ask = "the founder in Settings"
+	ask := "hl propose settings " + d.Key + "=<value>"
+	if cur.Scope != settingsreg.Cluster {
+		if name == "" {
+			name = cur.Target
+		}
+		if ws, n, err := paths.AgentNamed(e.DB, name); err == nil && n != "" && cur.Scope == settingsreg.Agent { // a key: hl takes the name
+			name = ws + "/" + n
+		}
+		ask += " --" + cur.Scope + " " + name
 	}
 	return rpc.Refused(fmt.Sprintf("%s %s widens what an agent may do, which takes the founder's OK: ask with `%s --why \"...\"`, or name the founder's comment that orders it (--comment <id>)",
 		d.Key, whatWidens(d), ask), "founder", "")
@@ -192,14 +196,11 @@ func (e *Env) settingWrite(c *rpc.Conn, rid string, d settingsreg.Def, scope, na
 		}
 		return e.workspaceRuleSet(c, params)
 	case d.Store() == "field" && scope == settingsreg.Agent:
-		text := settingsreg.FieldText(d, value)
-		if value == nil {
-			text = settingsreg.FieldText(d, cur.Default)
-			if d.Key == "handoff_note" {
-				text = "default"
-			}
+		next := value
+		if value == nil && d.Key != "handoff_note" { // a reset handoff note has none of its own: it follows the cluster's
+			next = cur.Default
 		}
-		return e.agentWrite(c, target, map[string]string{d.Key: text})
+		return e.agentWrite(c, target, d.Key, next)
 	}
 	if e.ClusterSet == nil {
 		return nil, rpc.Refused("this daemon writes no cluster settings", "state", "")
@@ -230,25 +231,24 @@ func (e *Env) appWrite(c *rpc.Conn, d settingsreg.Def, node string, value any) (
 	return deviceDone(c, node, d.Key, said)
 }
 
-// agentWrite writes an agent's own fields, and keeps who asked for the restart that applies them.
-func (e *Env) agentWrite(c *rpc.Conn, agent string, values map[string]string) (any, error) {
-	r := e.roster()
-	ok, said := r.SetValues(e.DB, agent, values, "", idleMinutes, idleClose{e, r})
-	if !ok {
-		return nil, rpc.Refused(said, "", "")
+// agentWrite writes one of an agent's own fields, and keeps who asked for the restart that applies it.
+func (e *Env) agentWrite(c *rpc.Conn, agent, key string, value any) (any, error) {
+	why, err := e.roster().SetField(agent, key, value)
+	if err != nil {
+		return nil, err
+	}
+	if why != "" {
+		return nil, rpc.Refused("not saved: "+why, "", "")
 	}
 	by := c.Caller.Actor()
 	return c.Effect(func(tx *sql.Tx) (map[string]any, error) {
 		if err := db.SetMeta(tx, db.SettingsByMeta(agent), by); err != nil {
 			return nil, err
 		}
-		now := time.Now().Unix()
-		for k := range values {
-			if err := settingsreg.Record(tx, settingsreg.Agent, agent, k, by, now); err != nil {
-				return nil, err
-			}
+		if err := settingsreg.Record(tx, settingsreg.Agent, agent, key, by, time.Now().Unix()); err != nil {
+			return nil, err
 		}
-		return map[string]any{"accepted": true, "said": said}, nil
+		return map[string]any{"accepted": true, "said": fmt.Sprintf("saved: %s %s", key, settingsreg.TextOf(value))}, nil
 	})
 }
 
