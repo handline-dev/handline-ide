@@ -27,7 +27,7 @@ func TestAnUnmeteredAccountIsNeverAPlaceForAnUnpinnedAgent(t *testing.T) {
 	if st := e.Read("oc"); !st.Unmetered {
 		t.Fatalf("%+v", st)
 	}
-	if ok, why := e.Read("oc").Assignable(0); ok || why != UnmeteredWhy {
+	if ok, why, _ := e.Read("oc").assignable(0); ok || why != UnmeteredWhy {
 		t.Fatalf("%v %q", ok, why)
 	}
 }

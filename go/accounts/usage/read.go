@@ -294,24 +294,3 @@ func (e *Env) ReportedAccount(agent string) string {
 	acct, _ := st.Raw["account"].(string)
 	return acct
 }
-
-// LiveCost is what the sessions we can currently see have spent on this account: the live per-agent snapshots summed. It is a floor
-// about the account, not its spend.
-func (e *Env) LiveCost(account string) (float64, bool) {
-	total, seen := 0.0, false
-	for _, agent := range paths.ListAgents(e.Home) {
-		f := paths.AgentStatusFile(e.Home, agent)
-		if _, err := os.Stat(f); err != nil {
-			continue
-		}
-		st := e.ReadFile(account, f)
-		if st.Error != "" || st.Stale() || st.Raw["account"] != account {
-			continue
-		}
-		if st.CostUSD != nil {
-			total += *st.CostUSD
-			seen = true
-		}
-	}
-	return total, seen
-}
