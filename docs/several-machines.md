@@ -33,9 +33,13 @@ master.
 
 1. A machine joins with the link from Connect a device: the Mac app's Join with a link, or `hl device join <link>` on a
    machine without the app. It belongs to the person whose code it redeemed and comes in **On**, with no choice to make.
-   In the Mac app a joined cluster runs in an engine of its own (a daemon in runner mode, in a home of its own) beside
-   this Mac's daemon, which keeps its board. A machine joined with `hl device join` sets its own board aside, unchanged
-   and not merged. A phone or a browser joins too, and has no switch.
+   A joined machine has one board, the cluster's: its daemon starts again in runner mode and sets its own board aside,
+   unchanged and not merged. The Mac app's first join does this to this Mac's own home, as `hl device join` does, and
+   adds each of its workspaces to the cluster as a project on this Mac (same folder and name, one at a time until all
+   are in, also across a quit). A Mac that is already in a cluster, or is the master of others' machines, runs each
+   further cluster in an engine of its own (a daemon in runner mode, in a home of its own). Leaving the cluster the own
+   home joined removes only its credential, and the daemon starts again on the board it set aside. A phone or a browser
+   joins too, and has no switch.
 2. **On · Off**, one switch per Mac or server, the master's own machine included, set by that device's person, or
    switched Off by an agent (the `on` setting, `hl settings set on false --device <node>`; turning it On takes the founder's OK). On takes new work. Off starts nothing new there: a turn in progress finishes, and the next
    session of an agent of a workspace on that machine waits until it is On again. The master's own machine Off keeps the

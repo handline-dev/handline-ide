@@ -202,7 +202,7 @@ export class ClusterCalls {
   }
   async leave(e: Sender, arg: unknown): Promise<Reply | Fail<'cannot_leave'>> {
     if (!fromWindow(e, this.origin)) return bad('not from the app window');
-    if (!isId(arg)) return bad('leaveCluster takes a cluster id');
+    if (!isId(arg) && arg !== '') return bad("leaveCluster takes a cluster id, or '' for this Mac's own");
     try {
       await this.d.leave(arg);
       return { ok: true };

@@ -18,6 +18,7 @@ import { engineDaemon, readFounderKey, type LoginPath } from '#src/own.ts';
 import { freePort } from '#src/free-port.ts';
 import { protectedDir } from '#src/pair.ts';
 import { joinedOf, ledOf, masterNodeAt, masterTransport } from '#src/joined.ts';
+import { ownJoinApp, type OwnAround } from '#src/own-join-app.ts';
 import { keepMachines } from '#src/preview.ts';
 
 /** `hl device join <link>` on an engine's home, the one way a machine joins a master; rejects with what hl said. */
@@ -69,8 +70,13 @@ export function serveClusters(o: {
   send: (v: unknown) => void;
   /** This app's version, its update, and whether a Handline window is open: a master has it install its release. */
   app: AppAround;
+  /** This Mac's own daemon, for a join that takes its home. */
+  own: OwnAround;
 }): { clusters: Clusters; follow: Follow } {
+  const own = ownJoinApp({ home: o.home, join: (link, home) => hlJoin(o.hl, link, home), own: o.own });
+  const listed = () => [...own.listed(), ...clusters.list()]; // the page's own cluster first, '' when its home joined one
   const clusters: Clusters = new Clusters({
+    own,
     home: o.home,
     file: o.settings,
     masterNode: (link) => {
@@ -94,7 +100,7 @@ export function serveClusters(o: {
     port: freePort,
     promote: promoteEngine,
     changed: () => {
-      o.send(clusters.list());
+      o.send(listed());
       keepMachines(new Set(clusters.list().map((c) => c.id)));
     },
   });
@@ -121,7 +127,7 @@ export function serveClusters(o: {
           promote: () => Promise.reject(new Error('the test app moves no master')),
         }
       : {
-          list: () => clusters.list(),
+          list: listed,
           join: (i) => clusters.join(i),
           leave: (id) => clusters.leave(id),
           promote: (id) => clusters.promote(id),

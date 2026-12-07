@@ -13,6 +13,7 @@ import { setMenu } from '#src/menu.ts';
 import { Desk } from '#src/desk.ts';
 import { deskPorts } from '#src/desk-app.ts';
 import { ownConnection } from '#src/joined.ts';
+import { pageBoard } from '#src/page-board.ts';
 import { Composer, LOGIN_PROBE, loginAnswer, sweepTemp, type EditorEnv } from '#src/editor.ts';
 import { chooseFolder, serveFolderPick } from '#src/folder-pick.ts';
 import { gitView, scratch } from '#src/git-view.ts';
@@ -352,6 +353,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     // The device token, the layouts and the settings are kept per page origin, so the page keeps one port from launch to launch.
     const web = await pageServer();
     const origin = new URL(web.url).origin;
+    const board = pageBoard({ home, own: ws, url: (d) => `${web.url}?daemon=${encodeURIComponent(d)}${background ? '' : savedRoute()}` });
     const page = new Page(origin);
     // The clusters this Mac joined: an engine for each beside this Mac's daemon, and their masters the page may open.
     let joinedChanged = () => {}; // the badge counts every joined cluster's too, once the desk is up
@@ -371,11 +373,13 @@ if (!app.requestSingleInstanceLock({ background })) {
         joinedChanged();
       },
       app: { version: app.getVersion(), flow, channel, windowOpen, install: release.install },
+      own: { client: () => client, daemon: () => own, follow: () => board.follow(win) },
     });
     doors = trustFingerprints(app, new Doors(settings, current, () => clusters.doors()), () => win?.webContents);
     void clusters.start();
     // The shell's own calls (an agent's worktree, the badge).
     const client = serveAppState(shellClient(), { version: app.getVersion(), flow, channel, windowOpen, ...release });
+    client.onState(() => clusters.ownConnected());
     // Follow-main mode (pnpm app): the app runs from its own checkout of main and offers to restart when main moves.
     const following = env('FOLLOW') ? followMain({ dir: root, window: () => win, changed: () => own.redraw(), flow }) : null;
     const f = following?.follower;
@@ -423,7 +427,7 @@ if (!app.requestSingleInstanceLock({ background })) {
       win = createWindow({ origin, onReady: show, frame, icon: APP_ICON, background });
       if (!background) keepPlace(win);
       followGestures(win, webAct);
-      await win.loadURL(`${web.url}?daemon=${encodeURIComponent(ws)}${background ? '' : savedRoute()}`);
+      await board.load(win);
     };
     links.serve(
       (url) => void openWindow().then(() => win?.webContents.send(CHANNELS.navigate, { screen: 'join', id: url, event: 'open-url' })),
