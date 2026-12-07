@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Task } from '@handline/client';
-import { taskAfter } from '#src/tasks.ts';
+import { taskAfter, taskText } from '#src/tasks.ts';
 
 const task = (state: string): Task => ({
   id: 7,
@@ -38,4 +38,10 @@ test('an edit changes only the fields it names', () => {
 test('a verb whose result depends on the daemon changes nothing', () => {
   for (const verb of ['reopen', 'release', 'withdraw'] as const)
     assert.equal(taskAfter({ verb, task: task('doing'), now: 'now' }), undefined);
+});
+
+test('typed task text: the first line is the title, cut at 80, the rest the body', () => {
+  assert.deepEqual(taskText('  Fix login\n\nsteps here\nmore\n'), { title: 'Fix login', body: 'steps here\nmore' });
+  assert.deepEqual(taskText('x'.repeat(90)), { title: 'x'.repeat(80), body: '' });
+  assert.deepEqual(taskText('   '), { title: '', body: '' });
 });

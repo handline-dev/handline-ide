@@ -34,3 +34,9 @@ export function taskAfter({ verb, task, now, edit = {} }: { verb: TaskVerb; task
 
 /** How a task is named wherever it is shown: T<id>. A message is #<id>; a task is never written with #. */
 export const taskRef = (id: number): string => `T${id}`;
+
+/** What a person typed as a new task: its first line the title, cut to the 80 the daemon keeps, and the rest the body. */
+export function taskText(text: string): { title: string; body: string } {
+  const [title = '', ...rest] = text.trim().split('\n');
+  return { title: title.trim().slice(0, 80), body: rest.join('\n').trim() };
+}
