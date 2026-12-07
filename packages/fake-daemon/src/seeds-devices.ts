@@ -33,7 +33,7 @@ export const DEVICE_SEEDS: Record<string, Seed> = {
       on: false,
       lent: { load: { cores: 32, cpu_pct: 4, ram_total: 128 * GB, ram_free: 100 * GB, agents_rss: 0 } },
     });
-    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4' } });
+    d.admin.lend({ id: 'd-laptop', name: 'MacBook', kind: 'mac', on: true, lent: { version: '1a2b3c4', mem_pct: 94 } });
     d.admin.lend({
       id: 'd-mini',
       name: 'old-mini',

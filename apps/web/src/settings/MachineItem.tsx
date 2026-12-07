@@ -1,4 +1,4 @@
-// A machine as a menu row: its name, the device list's marks, Busy when its CPU ran high over the last hour, the check. Shared by every menu that picks a
+// A machine as a menu row: its name, the device list's marks, Busy when its CPU ran high over the last hour or its memory is nearly full, the check. Shared by every menu that picks a
 // machine for a project.
 import { Crown, Gauge } from 'lucide-react';
 import type { DeviceRow } from '#src/settings/data/devices.ts';
@@ -18,18 +18,27 @@ export function MachineMarks({ r }: { r: Pick<DeviceRow, 'master' | 'here'> }) {
   );
 }
 
-/** CPU over the last hour at or above this reads Busy. */
-const BUSY_PCT = 80;
+/** CPU over the last hour, or memory in use now, at or above these reads Busy. */
+const BUSY_CPU_PCT = 80;
+const BUSY_MEM_PCT = 90;
+
+/** Why a machine reads Busy, or null when it has room. */
+function busyWhy(n: DeviceRow['node']): string | null {
+  const cpu = n?.cpu_hour_pct ?? 0;
+  const mem = n?.mem_pct ?? 0;
+  const why = [cpu >= BUSY_CPU_PCT && `CPU ${cpu}% over the last hour`, mem >= BUSY_MEM_PCT && `Memory ${mem}% in use`];
+  return why.filter(Boolean).join(' · ') || null;
+}
 
 export function MachineItem({ r, checked, onClick }: { r: DeviceRow; checked: boolean; onClick: () => void }) {
-  const busy = (r.node?.cpu_hour_pct ?? 0) >= BUSY_PCT;
+  const busy = busyWhy(r.node);
   return (
     <MenuItem checked={checked} onClick={onClick}>
       <span className="flex min-w-0 items-center gap-2">
         <span className="truncate">{r.name}</span>
         <MachineMarks r={r} />
         {busy && (
-          <span title={`CPU ${r.node?.cpu_hour_pct}% over the last hour`} className="flex shrink-0 items-center gap-1 text-xs text-warning">
+          <span title={busy} className="flex shrink-0 items-center gap-1 text-xs text-warning">
             <Gauge size={12} />
             Busy
           </span>
