@@ -574,7 +574,7 @@ func TestARunnersAccountUsageCountsOnTheMaster(t *testing.T) {
 
 // A runner whose logins are another home's (a cluster engine using its Mac's own) names that home's logged-in account in its heartbeat,
 // though its own home has none, and a session launched there on it is given that home's folder of the account, the one it is logged in
-// by.
+// by, whose config has the session's folder marked trusted.
 func TestARunnerUsesTheLoginsOfItsAccountsHome(t *testing.T) {
 	logins := t.TempDir()
 	master, node, rhome, hl, r := masterWithRunnerAs(t, nil, func(c *runner.Config) { c.AccountsHome, c.Accounts = logins, nil })
@@ -593,7 +593,8 @@ func TestARunnerUsesTheLoginsOfItsAccountsHome(t *testing.T) {
 		t.Fatalf("the master has no alpha on the runner: %v", master.nodes.Accounts(node))
 	}
 	master.nodes.Launch = func(n, agent string, params map[string]any) (*nodes.Launched, error) {
-		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", "echo cfg=$CLAUDE_CONFIG_DIR; sleep 60"}, Env: []string{"CLAUDE_CONFIG_DIR=" + at}}, nil
+		return &nodes.Launched{Argv: []string{"/bin/sh", "-c", "echo cfg=$CLAUDE_CONFIG_DIR; sleep 60"}, Env: []string{"CLAUDE_CONFIG_DIR=" + at},
+			Trust: true}, nil
 	}
 	rn, _ := master.nodes.Runner(node)
 	handle, err := rn.Open("bob", rhome, hl+" launch bob")
@@ -610,6 +611,16 @@ func TestARunnerUsesTheLoginsOfItsAccountsHome(t *testing.T) {
 	}
 	if !strings.Contains(screen, "cfg="+dir) {
 		t.Fatalf("the session was not given the account's folder %s: %q", dir, screen)
+	}
+	var cfg struct {
+		Projects map[string]struct {
+			Trusted bool `json:"hasTrustDialogAccepted"`
+		} `json:"projects"`
+		Onboarded bool `json:"hasCompletedOnboarding"`
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, ".claude.json"))
+	if json.Unmarshal(b, &cfg) != nil || !cfg.Projects[rhome].Trusted || !cfg.Onboarded {
+		t.Fatalf("the runner's account config does not trust the session's folder %s: %s", rhome, b)
 	}
 }
 

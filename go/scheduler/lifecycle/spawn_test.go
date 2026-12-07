@@ -148,6 +148,27 @@ func TestTheWorktreeIsTrustedBeforeItsTerminalOpens(t *testing.T) {
 	}
 }
 
+// otherDisk is a project's machine that is not this one, its files read as this one's.
+type otherDisk struct{ worktreepool.Local }
+
+// A folder on another machine is not marked in this machine's configs: the runner marks it in its own at the launch.
+func TestAWorktreeOnARunnerIsNotTrustedHere(t *testing.T) {
+	s, _, repo := spawnRig(t)
+	var trusted []string
+	s.TrustFolder = func(agent, folder string) { trusted = append(trusted, folder) }
+	if _, _, err := s.Spawn("a", repo); err != nil {
+		t.Fatal(err)
+	}
+	wt := deskOf(t, s, "a")
+	s.Disk = func(string) (worktreepool.Disk, string) { return otherDisk{}, "" }
+	if ok, said, err := s.StartIn("a", wt, "x"); !ok || err != nil {
+		t.Fatalf("%v %q %v", ok, said, err)
+	}
+	if len(trusted) != 1 {
+		t.Fatalf("trusted here: %q", trusted)
+	}
+}
+
 func TestPromptLandedWaitsForTheAgentsOwnHook(t *testing.T) {
 	q := openDB(t)
 	now := time.Unix(0, 0)
