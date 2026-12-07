@@ -25,6 +25,7 @@ func (p *Parts) SessionRPC(cfg Config) *sessionrpc.Env {
 	if cfg.Nodes != nil {
 		env.Machine = cfg.Nodes.Project
 	}
+	env.MoveWorkspace = p.moveWorkspace(cfg)
 	return env
 }
 

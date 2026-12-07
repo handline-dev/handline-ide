@@ -47,6 +47,25 @@ type Placer struct {
 	mu       sync.Mutex
 	reserved map[string]int    // by machine, the sessions picked for it whose terminal is not open yet
 	picked   map[string]string // by agent, the machine of its pick until its terminal opens or fails
+	holds    map[string]string // by workspace key, why its agents start nothing now (Hold)
+}
+
+// Hold holds every new session and every new turn of the agents of workspace ws (its key), why said of it by name ("harbor is moving to
+// MacBook Air"), until Unhold; a turn under way goes on.
+func (p *Placer) Hold(ws, why string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.holds == nil {
+		p.holds = map[string]string{}
+	}
+	p.holds[ws] = why
+}
+
+// Unhold ends Hold.
+func (p *Placer) Unhold(ws string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.holds, ws)
 }
 
 // need is what an agent's session needs: its machine, its workspace (key) and its vendor's CLI.
@@ -84,19 +103,21 @@ func (p *Placer) Where(agent string) (node, held string) {
 }
 
 // Held is why agent's next session cannot start now (pause.MachineHeld), "" when its machine can take it or it has a session already,
-// which its work goes to.
+// which its work goes to. A hold on its workspace (Hold) holds its work in a session too.
 func (p *Placer) Held(agent string) string {
-	key, err := paths.AgentKeyIn(p.DB, agent)
-	if err != nil {
-		return ""
-	}
-	var terminal sql.NullString
-	if p.DB.QueryRowContext(context.Background(), "SELECT terminal FROM agent_state WHERE agent = ?", key).Scan(&terminal) == nil &&
-		terminal.String != "" {
-		return ""
-	}
 	n, err := p.needOf(agent)
 	if err != nil {
+		return ""
+	}
+	p.mu.Lock()
+	why := p.holds[n.workspace]
+	p.mu.Unlock()
+	if why != "" && n.workspace != "" {
+		return pause.MachineHeld(why)
+	}
+	var terminal sql.NullString
+	if n.agent != "" && p.DB.QueryRowContext(context.Background(), "SELECT terminal FROM agent_state WHERE agent = ?", n.agent).Scan(&terminal) == nil &&
+		terminal.String != "" {
 		return ""
 	}
 	p.mu.Lock()
@@ -175,6 +196,9 @@ func (p *Placer) lacksBut(agent string, n need) string {
 func (p *Placer) lacks(n need) string {
 	if n.agent == "" {
 		return "" // not on the roster: on the master, as before runners
+	}
+	if why := p.holds[n.workspace]; why != "" && n.workspace != "" {
+		return why
 	}
 	node := p.Reg.Self
 	if n.machine != "" {

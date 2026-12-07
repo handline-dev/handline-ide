@@ -1,0 +1,366 @@
+// Package wsmove moves a project to another machine of the cluster (workspace.move): its agents' new turns are held, the move waits until
+// none has a turn running and lets each session go, copies the project's folders with their worktrees and uncommitted changes to the
+// same paths there, and sets the workspace's machine, so its agents' next sessions start there from their handoffs. The old folders are
+// removed once the first of those sessions has started (Sweep).
+package wsmove
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/handline/handline/go/data/db"
+	"github.com/handline/handline/go/data/team"
+	"github.com/handline/handline/go/internal/outcome"
+	"github.com/handline/handline/go/internal/projectdir"
+	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/paths"
+	"github.com/handline/handline/go/protocol/rpc"
+)
+
+// Sessions are the session calls a move makes of the agents of the project it moves.
+type Sessions struct {
+	Alive func(agent string) bool
+	// Idle is whether the session is at its prompt: no turn running and no dialog open.
+	Idle  func(agent string) bool
+	Close func(agent string) (ok bool, said string)
+	// LetGo closes a closed agent's terminal on the machine its last session ran on (lifecycle.Manager.LetGo).
+	LetGo func(agent string) (ok bool, said string)
+	// Forget drops the conversation a closed agent would resume, once its project moved: its next session starts from its handoff
+	// (lifecycle.Manager.ForgetConversation).
+	Forget func(agent string)
+}
+
+// Mover moves projects. Self is this machine's node id, Here this machine.
+type Mover struct {
+	DB   *sql.DB
+	Self string
+	Here projectdir.Remote
+	// Machine is another machine of the cluster, or why it cannot be reached now; Online whether it is online.
+	Machine func(node string) (projectdir.Remote, error)
+	Online  func(node string) bool
+	// Hold holds every new session and turn of workspace ws's agents (its key) with why until Unhold (placement.Placer.Hold).
+	Hold   func(ws, why string)
+	Unhold func(ws string)
+	// Sessions are the tick's session calls; false before the tick is built.
+	Sessions func() (Sessions, bool)
+	// Wait is how long a move waits for its agents' turns to end (0 is outcome.Limit); Poll how often it looks (0 is a second).
+	Wait, Poll time.Duration
+	Now        func() time.Time
+	Log        func(format string, a ...any)
+
+	mu     sync.Mutex
+	moving map[int64]bool
+}
+
+// movedPrefix starts the meta row a move keeps until its old folders are removed: workspace_moved:<workspace id>:<old machine>, its
+// value the paths to remove there.
+const movedPrefix = "workspace_moved:"
+
+type moved struct {
+	Paths []string `json:"paths"`
+	At    int64    `json:"at"`
+}
+
+// Move moves workspace ws (its key or name) to machine to and answers what it did, or refuses with why; a refusal leaves the project
+// where it was.
+func (m *Mover) Move(ws, to string) (said string, err error) {
+	w, err := m.workspaceOf(ws)
+	if err != nil {
+		return "", err
+	}
+	from := w.Machine
+	if from == "" {
+		from = m.Self
+	}
+	toName, err := m.nodeName(to)
+	if err != nil {
+		return "", err
+	}
+	fromName, _ := m.nodeName(from)
+	if to == from {
+		return "", rpc.Refused(fmt.Sprintf("%s is on %s already.", w.Name, toName), "state", "")
+	}
+	if why := m.down(from, fromName); why != "" {
+		return "", rpc.Refused(why+": move "+w.Name+" when it is back.", "state", "")
+	}
+	if why := m.down(to, toName); why != "" {
+		return "", rpc.Refused(why+": "+w.Name+" can move there when it is back.", "state", "")
+	}
+	src, err := m.machine(from)
+	if err != nil {
+		return "", rpc.Refused(fromName+" is offline: move "+w.Name+" when it is back.", "state", "")
+	}
+	dst, err := m.machine(to)
+	if err != nil {
+		return "", rpc.Refused(toName+" is offline: "+w.Name+" can move there when it is back.", "state", "")
+	}
+	folders, err := team.FoldersOf(w.Folder, w.AddedFolders)
+	if err != nil {
+		return "", err
+	}
+	if len(folders) == 0 || slices.ContainsFunc(folders, func(f string) bool { return !filepath.IsAbs(f) }) {
+		return "", rpc.Refused(w.Name+" has no folder to move.", "state", "")
+	}
+	if !m.begin(w.ID) {
+		return "", rpc.Refused(w.Name+" is moving already.", "state", "")
+	}
+	defer m.end(w.ID)
+	key := actor.Key(actor.Workspace, w.ID)
+	m.Hold(key, fmt.Sprintf("%s is moving to %s", w.Name, toName))
+	defer m.Unhold(key)
+	m.log("wsmove: %s: moving from %s to %s", w.Name, fromName, toName)
+	if err := m.letGo(w); err != nil {
+		return "", err
+	}
+	man, err := projectdir.Carry(src, dst, folders)
+	if err != nil {
+		m.log("wsmove: %s: the copy failed: %v", w.Name, err)
+		return "", rpc.Refused(fmt.Sprintf("The copy to %s failed, so %s stays on %s: %v", toName, w.Name, fromName, err), "state", "")
+	}
+	// Only the folders are removed there: they were carried whole, while a worktree's git-ignored files were not.
+	rec, _ := json.Marshal(moved{Paths: man.Folders, At: m.now().Unix()})
+	if err := m.commit(w.ID, to, movedPrefix+strconv.FormatInt(w.ID, 10)+":"+from, string(rec)); err != nil {
+		_, _ = dst.Project("remove", map[string]any{"paths": man.Paths()}, projectdir.PieceWait)
+		return "", err
+	}
+	if s, ok := m.Sessions(); ok {
+		agents, err := m.agentsOf(w.ID)
+		if err != nil {
+			return "", err
+		}
+		for _, a := range agents {
+			s.Forget(a)
+		}
+	}
+	m.log("wsmove: %s: moved to %s", w.Name, toName)
+	return fmt.Sprintf("%s moved to %s: its agents' next sessions start there from their handoffs, and its folder on %s is removed once the first has started.",
+		w.Name, toName, fromName), nil
+}
+
+// commit sets workspace ws's machine to to and keeps what its old machine is to remove, as one.
+func (m *Mover) commit(ws int64, to, name, rec string) error {
+	tx, err := m.DB.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }() // after Commit it does nothing
+	if err := team.SetWorkspaceMachine(tx, ws, to); err != nil {
+		return err
+	}
+	if err := db.SetMeta(tx, name, rec); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// letGo waits until no agent of w has a turn running, closing each session at its prompt and letting each agent go from the machine
+// its last session ran on; past the wait it refuses, naming those still in a turn.
+func (m *Mover) letGo(w team.MovingWorkspace) error {
+	agents, err := m.agentsOf(w.ID)
+	if err != nil {
+		return err
+	}
+	wait, poll := m.Wait, m.Poll
+	if wait == 0 {
+		wait = outcome.Limit
+	}
+	if poll == 0 {
+		poll = time.Second
+	}
+	deadline := m.now().Add(wait)
+	for {
+		s, ok := m.Sessions()
+		if !ok {
+			return rpc.Refused("the daemon is still starting: move "+w.Name+" again in a moment.", "state", "")
+		}
+		var busy []string
+		for _, a := range agents {
+			if s.Alive(a) {
+				if !s.Idle(a) {
+					busy = append(busy, a)
+					continue
+				}
+				if ok, said := s.Close(a); !ok {
+					m.log("wsmove: %s: %s not closed yet: %s", w.Name, a, said)
+					busy = append(busy, a)
+					continue
+				}
+			}
+			if ok, said := s.LetGo(a); !ok {
+				m.log("wsmove: %s: %s not let go yet: %s", w.Name, a, said)
+				busy = append(busy, a)
+			}
+		}
+		if len(busy) == 0 {
+			return nil
+		}
+		if !m.now().Before(deadline) {
+			names := make([]string, len(busy))
+			for i, a := range busy {
+				names[i] = m.agentName(a)
+			}
+			return rpc.Refused(fmt.Sprintf("%s still in a turn after %s, so %s did not move; move it again once that ends.",
+				strings.Join(names, ", "), minutes(wait), w.Name), "state", "")
+		}
+		agents = busy
+		time.Sleep(poll)
+	}
+}
+
+// Sweep removes the folders each move left on its old machine once a session of the project has started on its machine now; an old
+// machine offline is tried again at the next sweep. A project deleted, or back on that machine, keeps them.
+func (m *Mover) Sweep() error {
+	names, err := db.MetaNames(m.DB, movedPrefix)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		idText, from, _ := strings.Cut(strings.TrimPrefix(name, movedPrefix), ":")
+		id, _ := strconv.ParseInt(idText, 10, 64)
+		machine, found, err := team.WorkspaceMachine(m.DB, id)
+		if err == nil && (!found || machine == from) {
+			if err := db.ClearMeta(m.DB, name); err != nil {
+				return err
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		started, err := team.SessionOpenOn(m.DB, id, machine)
+		if err != nil {
+			return err
+		}
+		if !started {
+			continue
+		}
+		value, _, err := db.Meta(m.DB, name)
+		if err != nil {
+			return err
+		}
+		var rec moved
+		if err := json.Unmarshal([]byte(value), &rec); err != nil || len(rec.Paths) == 0 {
+			m.log("wsmove: %s holds no paths: %q", name, value)
+			if err := db.ClearMeta(m.DB, name); err != nil {
+				return err
+			}
+			continue
+		}
+		on, err := m.machine(from)
+		if err != nil {
+			continue
+		}
+		if _, err := on.Project("remove", map[string]any{"paths": rec.Paths}, projectdir.PieceWait); err != nil {
+			m.log("wsmove: the old folders on %s not removed yet: %v", from, err)
+			continue
+		}
+		m.log("wsmove: removed %s on %s", strings.Join(rec.Paths, ", "), from)
+		if err := db.ClearMeta(m.DB, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Mover) begin(ws int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.moving[ws] {
+		return false
+	}
+	if m.moving == nil {
+		m.moving = map[int64]bool{}
+	}
+	m.moving[ws] = true
+	return true
+}
+
+func (m *Mover) end(ws int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.moving, ws)
+}
+
+// machine is node as a move reaches it: this machine, or another over its link.
+func (m *Mover) machine(node string) (projectdir.Remote, error) {
+	if node == m.Self {
+		return m.Here, nil
+	}
+	return m.Machine(node)
+}
+
+// down is why node cannot take part in a move now, said of it by name: set to Off, or offline. This machine is never offline.
+func (m *Mover) down(node, name string) string {
+	if _, on, found, err := team.NodeNamed(m.DB, node); err == nil && found && !on {
+		return name + " is set to Off"
+	}
+	if node != m.Self && (m.Online == nil || !m.Online(node)) {
+		return name + " is offline"
+	}
+	return ""
+}
+
+func (m *Mover) nodeName(node string) (string, error) {
+	name, _, found, err := team.NodeNamed(m.DB, node)
+	if err == nil && !found {
+		nf := rpc.NotFoundError("no machine " + node)
+		nf.Data = map[string]any{"what": "machine", "name": node}
+		return node, nf
+	}
+	if name == "" {
+		name = node
+	}
+	return name, err
+}
+
+func (m *Mover) workspaceOf(ws string) (team.MovingWorkspace, error) {
+	w, found, err := team.WorkspaceToMove(m.DB, ws)
+	if err == nil && !found {
+		nf := rpc.NotFoundError("no workspace " + ws)
+		nf.Data = map[string]any{"what": "workspace", "name": ws}
+		return w, nf
+	}
+	return w, err
+}
+
+func (m *Mover) agentsOf(ws int64) ([]string, error) { return team.AgentsOfWorkspace(m.DB, ws) }
+
+// agentName is the name of agent (its key), the key itself when it cannot be read.
+func (m *Mover) agentName(agent string) string {
+	if _, name, err := paths.AgentNamed(m.DB, agent); err == nil && name != "" {
+		return name
+	}
+	return agent
+}
+
+// minutes is d as people say it: "10 minutes", "1 minute", "30 seconds" under one.
+func minutes(d time.Duration) string {
+	switch n := int(d / time.Minute); {
+	case n == 1:
+		return "1 minute"
+	case n > 1:
+		return strconv.Itoa(n) + " minutes"
+	}
+	return strconv.Itoa(int(d/time.Second)) + " seconds"
+}
+
+func (m *Mover) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+func (m *Mover) log(format string, a ...any) {
+	if m.Log != nil {
+		m.Log(format, a...)
+	}
+}
