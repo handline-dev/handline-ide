@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/handline/handline/go/agentctl/verdict"
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/rowstate"
 	"github.com/handline/handline/go/kit/jsontext"
 	"github.com/handline/handline/go/kit/paths"
@@ -348,10 +349,7 @@ func getState(tx *sql.Tx, agent string) (stateRow, error) {
 }
 
 func setState(tx *sql.Tx, agent, state, detail string) error {
-	_, err := tx.Exec("INSERT INTO agent_state(agent, state, wake_at, detail, updated) VALUES(?,?,NULL,?,?) "+
-		"ON CONFLICT(agent) DO UPDATE SET state=excluded.state, wake_at=excluded.wake_at, detail=excluded.detail, updated=excluded.updated, stall_kind=NULL, stall_args=NULL, park_reason=NULL",
-		agent, state, detail, time.Now().Unix())
-	return err
+	return db.SetAgentState(tx, agent, state, 0, detail)
 }
 
 // markActivity lets the daemon know whether the agent is working: only a prompt does, and a turn's end says it stopped.

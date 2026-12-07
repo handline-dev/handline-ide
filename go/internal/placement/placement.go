@@ -155,8 +155,7 @@ func (p *Placer) Placed(agent string, ok bool) {
 	}
 	key, err := paths.AgentKeyIn(p.DB, agent)
 	if err == nil && key != "" {
-		_, err = p.DB.Exec(`INSERT INTO agent_state(agent, state, updated, node) VALUES(?, 'IDLE', strftime('%s', 'now'), ?)
-			ON CONFLICT(agent) DO UPDATE SET node = excluded.node`, key, node)
+		err = db.SetNode(p.DB, key, node)
 	}
 	if err != nil {
 		p.log("placement: %s: its machine %s was not kept: %v", agent, node, err)

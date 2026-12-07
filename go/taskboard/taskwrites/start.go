@@ -3,7 +3,6 @@ package taskwrites
 import (
 	"database/sql"
 	"fmt"
-	"time"
 
 	"github.com/handline/handline/go/kit/addr"
 
@@ -12,6 +11,9 @@ import (
 )
 
 // start makes a task the caller's current one: only its owner, only while it is open.
+// holdsIt is SetCurrentTask giving the agent the task.
+const holdsIt = true
+
 func start(c *rpc.Conn, p map[string]any) (any, error) {
 	tid, err := taskID(p)
 	if err != nil {
@@ -37,14 +39,7 @@ func start(c *rpc.Conn, p map[string]any) (any, error) {
 		if err := tx.QueryRow("SELECT current_task FROM agent_state WHERE agent = ?", me).Scan(&held); err != nil && err != sql.ErrNoRows {
 			return nil, err
 		}
-		now := time.Now().Unix()
-		// A task in hand ends the idle spell an agent-level progress note was written in.
-		if _, err := tx.Exec("INSERT INTO meta(name, value, updated) VALUES(?, NULL, ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated=excluded.updated",
-			"progress-agent:"+me, now); err != nil {
-			return nil, err
-		}
-		if _, err := tx.Exec("INSERT INTO agent_state(agent, state, updated, current_task) VALUES(?, 'IDLE', ?, ?) "+
-			"ON CONFLICT(agent) DO UPDATE SET current_task=excluded.current_task, updated=excluded.updated", me, now, tid); err != nil {
+		if err := db.SetCurrentTask(tx, me, tid, holdsIt); err != nil {
 			return nil, err
 		}
 		if err := promoteOwn(tx, tid, me); err != nil {
