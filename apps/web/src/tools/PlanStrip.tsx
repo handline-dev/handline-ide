@@ -1,4 +1,4 @@
-// The Plan strip on a task page: every sub-task as a flat row in the order the plan runs, the graph opened in place above them.
+// The Plan strip on a task page: every sub-task as a flat row in the order the plan runs, or the graph in their place.
 import { useKeepPlace } from '#src/ui/Disclosure.tsx';
 import { useTasks } from '@handline/app-data';
 import { useMe } from '@handline/app-react';
@@ -7,7 +7,6 @@ import { Check, ChevronRight, GripVertical, Network, Play } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
 import { taskOf } from '#src/layout/kinds.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
-import { useOpenTab } from '#src/layout/openTab.tsx';
 import { useTabState } from '#src/persist/tabState.ts';
 import { countIn, planHead, planRows, OPEN_UP_TO, type PlanRow } from '#src/tools/planRows.ts';
 import { useRun } from '#src/tools/RunPlan.tsx';
@@ -40,9 +39,6 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
   const head = planHead(rows);
   const [shown, setShown] = useTabState<boolean | null>('plan-open', null);
   const [graph, setGraph] = useTabState('plan-graph', GRAPH_FIRST);
-  // A graph node opens its step here; its own rows below carry the drag and the new-tab clicks.
-  // eslint-disable-next-line no-restricted-syntax -- a node is picked, not a tab opener of its own
-  const openTab = useOpenTab();
   const { run } = useRun();
   const keep = useKeepPlace(shown);
   if (!live.length) return null;
@@ -93,12 +89,7 @@ export function PlanStrip({ t }: { t: TaskDetail }) {
       </div>
       <div className="grid" style={{ gridTemplateRows: isOpen ? '1fr' : '0fr', transition: 'grid-template-rows 200ms ease' }}>
         <div className="min-h-0 overflow-hidden" inert={!isOpen}>
-          {graph && (
-            <div className="flex h-72 flex-col border-t border-border">
-              <PlanGraph parent={t.id} subs={t.subtasks} open={null} bare onPick={(id) => openTab(taskOf(id))} />
-            </div>
-          )}
-          <Rows rows={rows} />
+          {graph ? <PlanGraph parent={t.id} /> : <Rows rows={rows} />}
         </div>
       </div>
     </section>

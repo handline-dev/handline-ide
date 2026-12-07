@@ -12,7 +12,6 @@ import {
   SlidersHorizontal,
   Settings,
   ListTodo,
-  Workflow,
   MessageSquare,
   MessageSquareDot,
   Monitor,
@@ -36,7 +35,6 @@ const kinds: Record<string, KindInfo> = {
   newshell: { ...tab('Terminal', SquareTerminal), newTab: true },
   diff: tab('Changes', FileDiff, 'agent'),
   tasks: { ...tab('Tasks', ListTodo), newTab: true },
-  plan: tab('Plan', Workflow),
   markdown: tab('Markdown', FileText, 'agent'),
   web: { ...tab('Web', Globe), newTab: true },
   requests: tab('Requests', Inbox),
@@ -83,13 +81,6 @@ export const taskOfId = (id: string) => {
 };
 /** A chat message with the lines around it, as a search hit or a schedule's last run opens it (chat/Located): `msg:4521`. */
 export const messageOf = (id: number) => `msg:${id}`;
-/** A task's sub-tasks as a graph (tools/Story): `plan:8503`, or `plan:8503/8510` with that sub-task open beside it. */
-export const planOf = (id: number, sub?: number | null) => (sub ? `plan:${id}/${sub}` : `plan:${id}`);
-/** The story and the open sub-task of a `plan:` kind. */
-export const planRoute = (kind: string) => {
-  const [id, sub] = (opened(kind, 'plan') ?? '').split('/');
-  return { id: Number(id), sub: sub ? Number(sub) : null };
-};
 /** A task's changes, whole and per commit (tools/TaskCode): `code:8503`. */
 export const codeOf = (id: number) => `code:${id}`;
 export const webOf = (url: string) => `web:${url}`;
@@ -114,7 +105,7 @@ export const agentSettingsOf = (agent: string) => `agent:${agent}`;
 export const workspaceOf = (key: string) => `ws:${key}`;
 export const opened = (
   kind: string,
-  prefix: 'task' | 'plan' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'proposal' | 'ws' | 'agent' | 'msg' | 'offer',
+  prefix: 'task' | 'code' | 'web' | 'file' | 'text' | 'doc' | 'proposal' | 'ws' | 'agent' | 'msg' | 'offer',
 ) => (kind.startsWith(`${prefix}:`) ? kind.slice(prefix.length + 1) : null);
 const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
   if (shellHandle(kind)) return kinds.newshell;
@@ -124,8 +115,6 @@ const onThing = (kind: string): { label: string; icon: ReactNode } | null => {
   const task = opened(kind, 'task');
   if (task) return { label: `T${task}`, icon: kinds.tasks.icon };
   if (opened(kind, 'msg')) return { label: 'Message', icon: kinds.chat.icon };
-  const plan = opened(kind, 'plan');
-  if (plan) return { label: `Plan · T${plan.split('/')[0]}`, icon: kinds.plan.icon };
   const code = opened(kind, 'code');
   if (code) return { label: `T${code} Code`, icon: kinds.diff.icon };
   const web = opened(kind, 'web');

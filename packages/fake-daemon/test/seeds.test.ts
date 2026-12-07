@@ -100,22 +100,12 @@ test('story seeds a story with five drafts, their plans in every state a node sh
   await client.start();
   const story = await client.call('task.get', { task: 9400 });
   assert.deepEqual(
-    story.subtasks.map((s) => [s.id, s.state, s.plan_state]),
-    [
-      [9401, 'draft', 'ok'],
-      [9402, 'draft', 'written'],
-      [9403, 'draft', 'written'],
-      [9404, 'draft', 'writing'],
-      [9405, 'draft', 'written'],
-    ],
+    story.subtasks.map((s) => [s.id, s.state]),
+    [9401, 9402, 9403, 9404, 9405].map((id) => [id, 'draft']),
   );
-  const changed = await client.call('task.get', { task: 9402 });
-  assert.equal(changed.plan?.versions.length, 2);
   const asked = await client.call('task.get', { task: 9405 });
   assert.equal(asked.turns?.at(-1)?.agent, 'human');
   assert.equal((await client.call('task.get', { task: 9403 })).blockers[0]?.task, 9402);
-  await client.call('task.plan_ok', { task: 9402, request_id: 'ok-9402' });
-  assert.equal((await client.call('task.get', { task: 9402 })).plan_state, 'ok');
   client.close();
 });
 

@@ -5,7 +5,7 @@ import { useLeaseWaits } from '#src/tools/leaseWait.ts';
 import { LeaseChip } from '#src/tools/LeaseChip.tsx';
 import { activityOf, askRowOf, foundersTurn, isPerson, taskOutcome, turnChain, type ActivityItem } from '@handline/app-core';
 import { useNameOf, useRead, useTaskHistory, useTaskSeen } from '@handline/app-data';
-import { CommentRow, EventRow, ReadyTurn, type Turn } from '#src/tools/TaskEvents.tsx';
+import { CommentRow, EventRow, type Turn } from '#src/tools/TaskEvents.tsx';
 import { useMe } from '@handline/app-react';
 import { ChevronRight, Hourglass, Play } from 'lucide-react';
 import { Verbs } from '#src/tools/TaskVerbs.tsx';
@@ -28,7 +28,6 @@ import { CommentBox, type Reply } from '#src/tools/TaskComment.tsx';
 import { ChangeSize } from '#src/tools/TaskCode.tsx';
 import { PlanStrip } from '#src/tools/PlanStrip.tsx';
 import { QuoteTo, TaskQuotable, useTaskQuote } from '#src/tools/taskQuote.tsx';
-import { storyChat } from '#src/tools/Story.tsx';
 import { DraftRun } from '#src/tools/RunPlan.tsx';
 import { Verdict } from '#src/tools/Verdict.tsx';
 import { Result } from '#src/tools/Review.tsx';
@@ -204,15 +203,6 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
                     </Clamped>
                   </Flash>
                 )}
-                {t.state === 'draft' && t.plan && (
-                  <Section title="Plan">
-                    <Clamped>
-                      <TaskQuotable>
-                        <Markdown text={t.plan.text} />
-                      </TaskQuotable>
-                    </Clamped>
-                  </Section>
-                )}
                 {t.subtasks.length > 0 && <PlanStrip t={t} />}
                 {t.review
                   ? !askRow && (
@@ -239,63 +229,6 @@ export function TaskTab({ id, request }: { id: number; request?: { ask: string |
           {box}
         </QuoteTo.Provider>
       </MarkReply.Provider>
-    </FileDropArea>
-  );
-}
-
-/** A sub-task's comments as a chat, beside it in the Plan tab; `over`, when given, stands over its box in place of the comments. */
-export function TaskChat({ id, over }: { id: number; over?: ReactNode }) {
-  const t = useRead('task.get', { task: id }).data;
-  const me = useMe();
-  const nameOf = useNameOf();
-  const [replyTo, setReplyTo] = useTabState<Reply | null>(`reply:${id}`, null);
-  const attach = useAttachments(`task:${id}`);
-  const [draft, setDraft] = useDraft(`task:${id}`);
-  const { quote, quoted } = useTaskQuote(setDraft);
-  if (!t) return <TaskLoading id={id} />;
-  const items = activityOf({ comments: t.comments, timeline: t.timeline, me, nameOf });
-  const mine = !CLOSED.includes(t.state) && foundersTurn(t, me);
-  const activity = !items.length ? (
-    <p className="text-sm text-muted">No comments yet.</p>
-  ) : (
-    <Activity
-      bare
-      task={t.id}
-      open={mine ? openTurnRow(t, me) : undefined}
-      turn={t.turns?.at(-1)}
-      onReply={(m) => setReplyTo(t.comments.find((x) => x.id === m) ?? null)}
-      items={items}
-      okFrom={t.review?.ok_from}
-    />
-  );
-  const box = (
-    <CommentBox
-      t={t}
-      reply={replyTo}
-      quoted={quoted}
-      onDrop={() => setReplyTo(null)}
-      attach={attach}
-      draft={draft}
-      setDraft={setDraft}
-      onSent={() => toBottom(id)}
-    />
-  );
-  return (
-    <FileDropArea take={attach.add} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ReadyTurn.Provider value={!!t.review?.ready}>
-        <MarkReply.Provider value={{ marked: attach.marked, label: 'Add to comment' }}>
-          <QuoteTo.Provider value={quote}>
-            {over ? (
-              <>
-                {over}
-                {box}
-              </>
-            ) : (
-              storyChat(activity, box, id)
-            )}
-          </QuoteTo.Provider>
-        </MarkReply.Provider>
-      </ReadyTurn.Provider>
     </FileDropArea>
   );
 }
