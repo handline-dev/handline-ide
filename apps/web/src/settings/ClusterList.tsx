@@ -90,7 +90,7 @@ export function ClusterRow({
 }
 
 /** A share in use as a bar and a percent; past 80% the bar is amber with a warning mark. */
-function Bar({ pct, label }: { pct: number; label: string }) {
+export function Bar({ pct, label }: { pct: number; label: string }) {
   const hot = pct > HOT;
   return (
     <span className="flex items-center gap-1" aria-label={`${label} ${pct}%`}>
