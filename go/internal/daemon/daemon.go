@@ -850,7 +850,7 @@ func boardID(db *sql.DB) (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	if _, err := db.Exec("INSERT OR IGNORE INTO meta(name, value, updated) VALUES('board_id', ?, ?)", hex.EncodeToString(b), time.Now().Unix()); err != nil {
+	if err := dbpkg.SetMetaIfNone(db, "board_id", hex.EncodeToString(b)); err != nil {
 		return "", err
 	}
 	var id string
