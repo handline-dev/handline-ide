@@ -142,7 +142,6 @@ func (p *Parts) Tick(cfg Config, tc TickConfig) *Tick {
 			PollUsage:       pollUsage,
 			RelinkAccounts:  func() (map[string][]string, error) { return team.RelinkAll(home, logLine), nil },
 		},
-		Cost:    &tick.CostPilot{Ports: costPorts{}},
 		Observe: tickObserve{u: uenv, home: home, now: nowOf(cfg.Now), out: newLoginMemo(home)},
 		Config:  tickConfig{roster: lc.roster, set: lc.Manager.Settings},
 	}
@@ -500,10 +499,6 @@ func (d tickDelivery) HasBackgroundWork(q db.Q, agent string) bool {
 	ok, _ := d.env.HasBackgroundWork(q, agent)
 	return ok
 }
-func (d tickDelivery) IdleSince(q db.Q, agent string) (int64, bool) {
-	at, ok, _ := d.env.IdleSince(q, agent)
-	return at, ok
-}
 
 // tickMessaging is tick.Messaging over the supervisor's landing and messaging.
 type tickMessaging struct{ env *supervisor.Env }
@@ -570,13 +565,6 @@ func (l tickLifecycle) CloseAgent(_ db.Q, agent string, st tick.Status) (bool, s
 	}
 	return ok, said
 }
-func (l tickLifecycle) CloseFresh(_ db.Q, agent string, st tick.Status) (bool, string) {
-	ok, said, err := l.m.CloseFresh(agent, sessionOf(st), lifecycle.CloseOpts{})
-	if err != nil {
-		return false, err.Error()
-	}
-	return ok, said
-}
 func (l tickLifecycle) RestartAgent(_ db.Q, agent string, st tick.Status, by string, applying []string, cause string, fresh bool) (bool, string) {
 	ok, said, err := l.m.RestartAgent(agent, sessionOf(st), lifecycle.RestartOpts{Fresh: fresh, By: by, Applying: applying, Cause: cause})
 	if err != nil {
@@ -635,24 +623,6 @@ func (h tickHandoff) NoteHold(_ db.Q, agent string, now int64) bool {
 func (h tickHandoff) NoteAtCacheEdge(_ db.Q, agent string, now int64, st tick.Status) {
 	h.ho.AtCacheEdge(agent, now, st.TranscriptPath)
 }
-func (h tickHandoff) NoteEnabled(agent string) bool { return h.ho.Enabled(agent) }
-func (h tickHandoff) NoteAsked(_ db.Q, agent string) (int, bool) {
-	_, prompts, ok, err := h.ho.Asked(agent)
-	return prompts, err == nil && ok
-}
-func (h tickHandoff) NoteAsk(_ db.Q, agent, why string) bool {
-	ok, _ := h.ho.Ask(agent, why)
-	return ok
-}
-func (h tickHandoff) NoteAnsweredTurn(_ db.Q, agent string) bool {
-	ok, _ := h.ho.AnsweredTurn(agent)
-	return ok
-}
-func (h tickHandoff) NoteText(_ db.Q, agent string) (string, bool) {
-	text, err := h.ho.NoteText(agent)
-	return text, err == nil && text != ""
-}
-func (tickHandoff) AskMarginS() int { return handoff.AskMarginS }
 
 // tickReconciler is tick.Reconciler over the lifecycle's reconciler.
 type tickReconciler struct{ r *lifecycle.Reconciler }
@@ -728,27 +698,6 @@ func (o tickObserve) RefreshDollarPace(q db.Q) error {
 }
 func (o tickObserve) RefreshFactors(q db.Q) error {
 	return o.u.RefreshFactors(q, o.now().Unix(), false)
-}
-
-// costPorts is tick.CostPorts: the prompt-cache clock of a session, read from the transcript the status names.
-type costPorts struct{}
-
-func (costPorts) ReadCache(transcriptPath string) *tick.CacheClock {
-	c := handoff.ReadClock(transcriptPath)
-	if c == nil {
-		return nil
-	}
-	out := &tick.CacheClock{Left: func(now int64) *float64 {
-		if left, ok := c.Left(float64(now)); ok {
-			return &left
-		}
-		return nil
-	}}
-	if c.TTL != 0 {
-		ttl := int64(c.TTL)
-		out.TTL = &ttl
-	}
-	return out
 }
 
 // tickConfig is tick.Config over the agent rows and config.yaml.

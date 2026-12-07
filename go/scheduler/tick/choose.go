@@ -3,8 +3,6 @@ package tick
 import (
 	"fmt"
 	"strings"
-
-	"github.com/handline/handline/go/data/states"
 )
 
 // triggerInput is what chooseTrigger judges: the reading's own trigger, and the other reasons to hand an agent off that the tick finds
@@ -47,18 +45,4 @@ func chooseTrigger(in triggerInput) Trigger {
 		trig = Trigger{true, in.NoteKind, "its handoff note is written"}
 	}
 	return trig
-}
-
-// openIdleInput is what openIdle judges.
-type openIdleInput struct {
-	HasRow         bool
-	Closed         bool
-	State          string
-	AtLimit        bool
-	BackgroundWork bool
-}
-
-// openIdle is an open session that can take a turn now and runs nothing behind its prompt.
-func openIdle(in openIdleInput) bool {
-	return in.HasRow && !in.Closed && in.State == states.Idle && !in.AtLimit && !in.BackgroundWork
 }

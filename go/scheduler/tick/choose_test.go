@@ -37,20 +37,3 @@ func TestChooseTriggerWeighsTheReasonsInOrder(t *testing.T) {
 	}
 }
 
-func TestOpenIdleNeedsAnOpenIdleRowWithNothingBehindIt(t *testing.T) {
-	ok := openIdleInput{HasRow: true, State: "IDLE"}
-	if !openIdle(ok) {
-		t.Fatal("open idle row")
-	}
-	for name, in := range map[string]openIdleInput{
-		"no row":          {State: "IDLE"},
-		"closed":          {HasRow: true, Closed: true, State: "IDLE"},
-		"running":         {HasRow: true, State: "RUNNING"},
-		"at the limit":    {HasRow: true, State: "IDLE", AtLimit: true},
-		"background work": {HasRow: true, State: "IDLE", BackgroundWork: true},
-	} {
-		if openIdle(in) {
-			t.Errorf("%s", name)
-		}
-	}
-}
