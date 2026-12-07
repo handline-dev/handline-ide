@@ -1,6 +1,7 @@
 package proposalwrites
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/sysres"
 )
 
 // setting.set is the one write of a setting at any scope, by the registry: an agent changes any value, except one change that widens an
@@ -76,7 +78,8 @@ func (e *Env) settingSetMethod(c *rpc.Conn, p map[string]any) (any, error) {
 		return nil, err
 	}
 	if d.Store() == "app" && cur.Value == nil {
-		return nil, rpc.Refused("no Mac app that picks its updates is open on this machine: only the master's picks a channel, the others run its version", "app", "")
+		machine, _ := db.NodeName(e.DB, target, sysres.MachineName())
+		return nil, rpc.Refused("no Mac app that picks its updates is open on "+cmp.Or(machine, target)+": only the master's picks a channel, the others run its version", "app", "")
 	}
 	if reset {
 		value = nil

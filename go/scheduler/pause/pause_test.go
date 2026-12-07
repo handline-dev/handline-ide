@@ -67,7 +67,7 @@ func TestStartsAreHeldByTheHoldOrByEveryMachineOff(t *testing.T) {
 	if code, why := StartsHeld(q, at); code != "" || why != "" {
 		t.Fatalf("no machine yet: %q %q", code, why)
 	}
-	if _, err := q.Exec("INSERT INTO nodes(id, name, joined_at, working) VALUES('m0', 'main', 1, 0), ('r1', 'box', 2, 1)"); err != nil {
+	if _, err := q.Exec("INSERT INTO nodes(id, joined_at, working) VALUES('m0', 1, 0), ('r1', 2, 1)"); err != nil {
 		t.Fatal(err)
 	}
 	if code, _ := StartsHeld(q, at); code != "" {

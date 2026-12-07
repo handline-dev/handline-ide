@@ -17,13 +17,16 @@ func line(v any) string { return textsafe.Oneline(fmt.Sprint(v)) }
 
 // device is `hl device pair`: the code that pairs a first device when no paired app can make one, and its link, on the address the
 // daemon picks. The daemon refuses it to an agent session. `hl device update` updates a machine of the cluster or all of them, an
-// agent's too. Listing and revoking devices are the app's.
+// agent's too. `hl device rename` gives a device a new name. Listing and revoking devices are the app's.
 func device(c *hlclient.Client, args []string) (int, bool) {
 	if len(args) == 2 && args[0] == "join" {
 		return join(c.Home, args[1]), true
 	}
 	if len(args) == 2 && args[0] == "update" {
 		return updateDevice(c, args[1]), true
+	}
+	if len(args) == 3 && args[0] == "rename" {
+		return renameDevice(c, args[1], args[2]), true
 	}
 	if len(args) == 0 || args[0] != "pair" {
 		return 0, false

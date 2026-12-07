@@ -48,7 +48,7 @@ func TestARenameIsAgentChangedAndAWriteToPeopleOrWorkspacesIsTheirChanged(t *tes
 		string(got[0].Data) != "{}" {
 		t.Fatalf("%+v", got)
 	}
-	exec(t, d, "INSERT INTO nodes(id, person, name, joined_at) VALUES('n1', 1, 'mac', 0)")
+	exec(t, d, "INSERT INTO nodes(id, person, joined_at) VALUES('n1', 1, 0)")
 	scan()
 	if got = all()[5:]; len(got) != 1 || got[0].Type != "nodes.changed" {
 		t.Fatalf("a node row: %+v", got)
