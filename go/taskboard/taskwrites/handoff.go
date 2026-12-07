@@ -111,6 +111,10 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if err != nil {
 			return nil, err
 		}
+		given, err := answersParam(p)
+		if err != nil {
+			return nil, err
+		}
 		me := c.Caller.Actor()
 		said := strings.TrimSpace(textsafe.Text(note))
 		toFounder := actor.IsPerson(to) && me != actor.OwnerKey // an agent's handoff to the founder is the founder's turn, hung on the note as a comment
@@ -124,10 +128,21 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			works = TaskWorks(home, me, tid)
 			screen = readScreen(c.Server().DB, home, me, tid, to)
 		}
+		var tests map[string]foundTest // each test answer as the change shows it: read before the write
+		if len(given) > 0 {
+			if actor.IsPerson(me) || actor.IsPerson(to) || !goesToLandBy(c.Server().DB, tid, to) {
+				return nil, badParam("answers go with a finish: the handoff to the land_by agent, or hl task done", "answers")
+			}
+			tests = finishTests(home, me, tid, screen, given)
+		}
 		store := attachments.New(home)
 		files, err := store.AddFiles(c.Server().DB, home, me, false, paths) // read before the write: a video is large; one never linked is swept
 		if err != nil {
 			return nil, err
+		}
+		attached := make([]finishFile, len(files))
+		for i, f := range files {
+			attached[i] = finishFile{path: paths[i], name: f.Name, attachment: f.ID}
 		}
 		var (
 			h       Handover
@@ -163,13 +178,17 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				}
 				return nil, err
 			}
+			answers, why, err := checkAnswers(tx, tid, given, tests, attached)
+			if err != nil || why != "" {
+				return nil, refusalOr(why, err)
+			}
 			maySkip := false
-			var more []db.KV // what the Ready keeps of the change and, for a screen finish, of its record
+			more := db.AnswersKV(answers) // what the Ready keeps of the lines it answers, of the change and, for a screen finish, of its record
 			if landBy != "" {
 				if model, err = team.NewRosterOn(tx, home).Model(me); err != nil {
 					return nil, err
 				}
-				more = append(changeFields(screen.change.ID, screen.change.Tip), sum.fields()...)
+				more = append(append(more, changeFields(screen.change.ID, screen.change.Tip)...), sum.fields()...)
 				if d := landNote(screen, tid, said); d != "" {
 					more = append(more, db.KV{K: "delivery", V: d})
 				}
@@ -248,11 +267,19 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					if hold, err = holdHandoff(tx, tell, tid, me, to, said+landNote(screen, tid, said), agents); err != nil {
 						return nil, err
 					}
+					if hold != nil && len(answers) > 0 { // the pass hands on the note alone
+						hold = nil
+						return nil, refusal(fmt.Sprintf("T%d has steps open for a person first, and a held handoff keeps no answers: hand it off without them, and answer at the done", tid))
+					}
 					if hold != nil {
 						return accepted(hold.said, nil), nil
 					}
 				}
-				h, asked, err = handOff(tx, tell, tid, me, to, said+landNote(screen, tid, said), agents, false)
+				var kept []kv // a finish to the land_by agent that makes no Ready keeps its answers on the handoff
+				for _, f := range db.AnswersKV(answers) {
+					kept = append(kept, kv{f.K, f.V})
+				}
+				h, asked, err = handOff(tx, tell, tid, me, to, said+landNote(screen, tid, said), agents, notSystem, kept...)
 			}
 			if err != nil {
 				return nil, err
@@ -319,12 +346,12 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 
 // handOff routes task tid to `to` in tx and, once the ask is allowed, moves it (moveTask). A refusal is the error; asked.OK false is a denied
 // ask, whose writes stand. The caller runs asked.After and tell.HandedOver after the commit.
-func handOff(tx *sql.Tx, tell Teller, tid int64, by, to, note string, agents []string, system bool) (Handover, *Asked, error) {
-	return handOffTold(tx, tell, tid, by, to, note, note, agents, system)
+func handOff(tx *sql.Tx, tell Teller, tid int64, by, to, note string, agents []string, system bool, more ...kv) (Handover, *Asked, error) {
+	return handOffTold(tx, tell, tid, by, to, note, note, agents, system, more...)
 }
 
-// handOffTold is handOff whose delivery says told where handOff says the note.
-func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, agents []string, system bool) (Handover, *Asked, error) {
+// handOffTold is handOff whose delivery says told where handOff says the note; more is kept on its task_handoff event.
+func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, agents []string, system bool, more ...kv) (Handover, *Asked, error) {
 	t, err := getTask(tx, tid)
 	if err != nil {
 		return Handover{}, nil, err
@@ -338,7 +365,7 @@ func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, 
 	if top, err := givesToTop(tx, t, by, to); err != nil {
 		return Handover{}, nil, err
 	} else if top && tell != nil {
-		return giveToTop(tx, tell, t, by, told)
+		return giveToTop(tx, tell, t, by, told, more...)
 	}
 	if why := handoffRefusal(t, to, agents); why != "" {
 		return Handover{}, nil, refusal(why)
@@ -355,7 +382,7 @@ func handOffTold(tx *sql.Tx, tell Teller, tid int64, by, to, note, told string, 
 	asked, err := tell.TaskAsk(tx, AskReq{From: by, To: to, Kind: "task", System: system, Body: fmt.Sprintf("T%d handed to you by %s: %s\n\n%s", tid, addr.Ref(by), t.Title, told),
 		Within: func(rid int64) error {
 			h.RID = rid
-			return moveTask(tx, tell, &h, note)
+			return moveTask(tx, tell, &h, note, more...)
 		}})
 	return h, asked, err
 }
@@ -380,9 +407,12 @@ const (
 	notNotice   = false
 )
 
+// notSystem is handOff's system for an agent's own handoff, which its team's edges are checked for.
+const notSystem = false
+
 // giveToTop makes task t its top turn's agent's own: the turn goes and the owner waits on nothing. The agent already acts on it, so its
 // delivery is a say, not a task that stops what it does.
-func giveToTop(tx *sql.Tx, tell Teller, t *task, by, told string) (Handover, *Asked, error) {
+func giveToTop(tx *sql.Tx, tell Teller, t *task, by, told string, more ...kv) (Handover, *Asked, error) {
 	h := Handover{Task: t.ID, By: by, From: t.Owner, To: t.Acting, Title: t.Title}
 	err := shiftTask(tx, tell, &h, "handed to "+h.To, notTypedNow, func() error {
 		if _, err := db.ClearTurns(tx, t.ID, by, ""); err != nil {
@@ -391,8 +421,8 @@ func giveToTop(tx *sql.Tx, tell Teller, t *task, by, told string) (Handover, *As
 		if err := db.EditTask(tx, t.ID, by, db.TaskEdit{Owner: &h.To}); err != nil {
 			return err
 		}
-		return addEvent(tx, by, "task_handoff", kv{"task_id", t.ID}, kv{"from", h.From}, kv{"to", h.To}, kv{"note", told},
-			kv{"at", float64(time.Now().UnixNano()) / 1e9})
+		return addEvent(tx, by, "task_handoff", append([]kv{{"task_id", t.ID}, {"from", h.From}, {"to", h.To}, {"note", told},
+			{"at", float64(time.Now().UnixNano()) / 1e9}}, more...)...)
 	})
 	if err != nil {
 		return h, nil, err
@@ -409,8 +439,8 @@ func giveToTop(tx *sql.Tx, tell Teller, t *task, by, told string) (Handover, *As
 }
 
 // moveTask is what follows an allowed ask, in its transaction: the old owner's open requests close, the task changes hands (or, with turns
-// on it, its top turn does) and links the delivery.
-func moveTask(tx *sql.Tx, tell Teller, h *Handover, note string) error {
+// on it, its top turn does) and links the delivery; more is kept on its event.
+func moveTask(tx *sql.Tx, tell Teller, h *Handover, note string, more ...kv) error {
 	return shiftTask(tx, tell, h, "handed to "+h.To, true, func() error {
 		replaced, err := db.ReplaceTopTurn(tx, h.Task, h.To)
 		if err != nil {
@@ -422,8 +452,8 @@ func moveTask(tx *sql.Tx, tell Teller, h *Handover, note string) error {
 			}
 		}
 		at := float64(time.Now().UnixNano()) / 1e9
-		return addEvent(tx, h.By, "task_handoff", kv{"task_id", h.Task}, kv{"from", h.From}, kv{"to", h.To}, kv{"note", note},
-			kv{"request_id", h.RID}, kv{"at", at})
+		return addEvent(tx, h.By, "task_handoff", append([]kv{{"task_id", h.Task}, {"from", h.From}, {"to", h.To}, {"note", note},
+			{"request_id", h.RID}, {"at", at}}, more...)...)
 	})
 }
 

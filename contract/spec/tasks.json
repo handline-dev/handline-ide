@@ -1505,6 +1505,13 @@
          "type": "integer"
         },
         "description": "The numbers of `lines` no sub-task covers; present with `lines`."
+       },
+       "answers": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/LineAnswer"
+        },
+        "description": "The done lines of its parent this sub-task's newest finish answered; absent when none (or sent back since)."
        }
       },
       "required": [
@@ -1550,12 +1557,94 @@
        "type": "integer"
       },
       "description": "The sub-tasks that cover it (task.new or task.edit covers), by number; a discarded one is left out. Empty when none does."
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "not_started",
+       "answered",
+       "open"
+      ],
+      "description": "How it stands: answered when a covering sub-task's newest finish answered it (answer), open when every sub-task covering it is done and none answered it, else not_started (a line no sub-task covers too)."
+     },
+     "answer": {
+      "$ref": "#/components/schemas/LineAnswer",
+      "description": "What shows it, when answered."
      }
     },
     "required": [
      "n",
      "text",
-     "covered_by"
+     "covered_by",
+     "state"
+    ]
+   },
+   "LineAnswer": {
+    "type": "object",
+    "description": "A done line a sub-task's finish answered, with what the daemon checked shows it: a test the change adds or whose body it changes, or a picture attached on that finish. Kept on the finish's event (task_ready, task_handoff or mark_task_done); the newest finish counts (its newest Ready, or event that carries answers: the land_by agent's done keeps them), and none after the founder sends it back or the task is reopened.",
+    "properties": {
+     "n": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The line's number."
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "test",
+       "picture"
+      ]
+     },
+     "name": {
+      "type": "string",
+      "description": "The test's name (a Go or Python function, a TS it/test title), or the picture's file name."
+     },
+     "file": {
+      "type": "string",
+      "description": "A test's file, by its path in the repo."
+     },
+     "sha": {
+      "type": "string",
+      "description": "A test's change tip: the commit the file is read at."
+     },
+     "attachment": {
+      "type": "string",
+      "description": "A picture handed off: the attachment id of the handoff's file."
+     },
+     "shot": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "A picture on a done: its shot number."
+     },
+     "task": {
+      "type": "integer",
+      "description": "The sub-task whose finish answered it."
+     }
+    },
+    "required": [
+     "n",
+     "kind",
+     "name",
+     "task"
+    ]
+   },
+   "AnswerGiven": {
+    "type": "object",
+    "description": "One answer a finish gives: line n with exactly one of test (its name) or picture (the absolute path of a file attached on the same finish).",
+    "properties": {
+     "n": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "test": {
+      "type": "string"
+     },
+     "picture": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "n"
     ]
    },
    "LineEdit": {
@@ -4102,6 +4191,17 @@
      }
     },
     {
+     "name": "answers",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AnswerGiven"
+      },
+      "description": "The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (gitrun.TaskChange) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -4260,6 +4360,17 @@
       "minItems": 1,
       "maxItems": 6,
       "description": "Absolute paths of PNG files, at most 10 MiB each. An agent names files under its worktree, its folder in the daemon's home or the scratch folder; the founder any file. The daemon copies them under its home (shots/T<n>/<k>.png, outside any repo) once the task's end has committed."
+     }
+    },
+    {
+     "name": "answers",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AnswerGiven"
+      },
+      "description": "The done lines of its parent it answers, as on task.handoff; a test is read from its change not landed yet, else from the landed commit the evidence names; a picture is one of shots. Refused on a done that waits for a merge."
      }
     },
     {

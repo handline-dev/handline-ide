@@ -325,6 +325,11 @@ func notifyUnblocked(tx *sql.Tx, dep int64, owner, closer string, closed int64, 
 	if evidence.String != "" && !(parent.Valid && parent.Int64 == dep) { // a child's result is told on its own
 		text += ": " + evidence.String
 	}
+	open, err := db.OpenLinesNote(tx, dep, closed)
+	if err != nil {
+		return told{}, err
+	}
+	text += open
 	rid, err := addSay(tx, owner, text, false)
 	if err != nil {
 		return told{}, err

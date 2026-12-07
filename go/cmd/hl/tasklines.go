@@ -89,7 +89,7 @@ func doneLines(t obj) []string {
 			}
 			line += "   covered by " + strings.Join(refs, ", ")
 		}
-		out = append(out, line)
+		out = append(out, line+lineState(l))
 	}
 	return out
 }
@@ -110,4 +110,60 @@ func coversNote(k obj) string {
 		s[i] = fmt.Sprint(n)
 	}
 	return "   covers " + strings.Join(s, ", ")
+}
+
+// answerArg is one --answer: `3=test:<name>` or `3=picture:<file>`.
+var answerArg = regexp.MustCompile(`(?s)^([0-9]+)=(test|picture):(.+)$`)
+
+// answerArgs are the --answer values as a finish's answers, a picture's file as an absolute path.
+func answerArgs(p parsed) ([]any, bool) {
+	var out []any
+	for _, v := range p.each["--answer"] {
+		m := answerArg.FindStringSubmatch(v)
+		n, err := 0, error(nil)
+		if m != nil {
+			n, err = strconv.Atoi(m[1])
+		}
+		if m == nil || err != nil || n < 1 || strings.TrimSpace(m[3]) == "" {
+			argProblem = fmt.Sprintf("--answer is N=test:<name> or N=picture:<file>; %q is not one", v)
+			return nil, false
+		}
+		value := strings.TrimSpace(m[3])
+		if m[2] == "picture" {
+			value = absPaths([]string{value})[0]
+		}
+		out = append(out, map[string]any{"n": n, m[2]: value})
+	}
+	return out, true
+}
+
+// lineState is how a done line stands, after its row: "   answered by T5: test TestX in <file>", "   [open]", or "" when not started.
+func lineState(l obj) string {
+	a, _ := l["answer"].(map[string]any)
+	switch {
+	case str(l, "state") == "open":
+		return "   [open: its sub-tasks are done and none answered it]"
+	case a == nil:
+		return ""
+	case str(a, "kind") == "test":
+		return fmt.Sprintf("   answered by T%d: test %s in %s", num(a, "task"), str(a, "name"), str(a, "file"))
+	}
+	return fmt.Sprintf("   answered by T%d: picture %s", num(a, "task"), str(a, "name"))
+}
+
+// answerLines are the lines a sub-task's newest finish answered, each with what shows it; none when it answered none.
+func answerLines(t obj) []string {
+	as := list(t, "answers")
+	if len(as) == 0 {
+		return nil
+	}
+	out := []string{"", "answers"}
+	for _, a := range as {
+		what := "picture " + str(a, "name")
+		if str(a, "kind") == "test" {
+			what = fmt.Sprintf("test %s in %s at %.12s", str(a, "name"), str(a, "file"), str(a, "sha"))
+		}
+		out = append(out, fmt.Sprintf("  line %d: %s", num(a, "n"), what))
+	}
+	return out
 }

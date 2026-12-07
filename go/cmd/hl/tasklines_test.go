@@ -45,3 +45,17 @@ func TestTaskShowPrintsTheDoneLinesAndWhoCoversThem(t *testing.T) {
 		t.Fatalf("a task without lines prints as before:\n%s", plain)
 	}
 }
+
+func TestAnswerArgs(t *testing.T) {
+	p, _ := parse([]string{"--answer", "1=test:TestX", "--answer", "2=picture:/tmp/a.png"}, []string{"--answer"}, nil, nil)
+	got, ok := answerArgs(p)
+	if !ok || fmt.Sprint(got) != "[map[n:1 test:TestX] map[n:2 picture:/tmp/a.png]]" {
+		t.Fatalf("%v %v", got, ok)
+	}
+	for _, v := range []string{"x=test:A", "1=file:a", "1=test:", "0=test:A"} {
+		p, _ := parse([]string{"--answer", v}, []string{"--answer"}, nil, nil)
+		if _, ok := answerArgs(p); ok {
+			t.Errorf("--answer %s taken", v)
+		}
+	}
+}

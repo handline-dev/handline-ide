@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+
+	"github.com/handline/handline/go/data/db"
 )
 
 func TestATaskGetCarriesItsLinesWhoCoversEachAndWhatNoneCovers(t *testing.T) {
@@ -17,7 +19,7 @@ func TestATaskGetCarriesItsLinesWhoCoversEachAndWhatNoneCovers(t *testing.T) {
 	run(t, e, "INSERT INTO task_covers(task_id, line_task, n) VALUES(2, 1, 1), (2, 1, 4), (3, 1, 1), (5, 1, 2), (6, 1, 2), (2, 1, 3)")
 	g := taskDetail(t, e, 1)
 	lines, _ := json.Marshal(g["lines"])
-	if string(lines) != `[{"covered_by":[2,3],"n":1,"text":"one"},{"covered_by":[],"n":2,"text":"two"},{"covered_by":[2],"n":4,"text":"four"}]` {
+	if string(lines) != `[{"covered_by":[2,3],"n":1,"state":"not_started","text":"one"},{"covered_by":[],"n":2,"state":"not_started","text":"two"},{"covered_by":[2],"n":4,"state":"not_started","text":"four"}]` {
 		t.Fatalf("%s", lines)
 	}
 	if fmt.Sprint(g["uncovered"]) != "[2]" {
@@ -59,5 +61,37 @@ func TestTheHistoryKeepsLinesAndCovers(t *testing.T) {
 	want := `[covers "2"->"1, 3" line ""->"3. c" line "2. b"->"" covers ""->"2" line ""->"2. b" line ""->"1. a"]`
 	if fmt.Sprint(rows) != want {
 		t.Fatalf("%v", rows)
+	}
+}
+
+func TestEachLineIsNotStartedAnsweredOrOpen(t *testing.T) {
+	t.Parallel()
+	e := testEnv(t)
+	run(t, e, "INSERT INTO tasks(id, title, owner, opened_by, created_at, parent_task, done_evidence) VALUES(1, 'story', 'amy', 'p1', 1, NULL, NULL), "+
+		"(2, 'a', 'bob', 'amy', 1, 1, 'built'), (3, 'b', 'bob', 'amy', 1, 1, NULL)")
+	// T2, done, covers 1 and 2 and answered 1; T3, open, covers 3; nobody covers 4.
+	run(t, e, "INSERT INTO task_lines(task_id, n, text, at) VALUES(1, 1, 'one', 1), (1, 2, 'two', 1), (1, 3, 'three', 1), (1, 4, 'four', 1)")
+	run(t, e, "INSERT INTO task_covers(task_id, line_task, n) VALUES(2, 1, 1), (2, 1, 2), (3, 1, 3)")
+	run(t, e, `INSERT INTO events(ts, agent, kind, payload) VALUES(1, 'bob', 'mark_task_done', '{"task_id": 2, "answers": [{"n": 1, "kind": "test", "name": "TestOne", "file": "a_test.go", "sha": "abc"}]}'), `+
+		`(2, 'lander', 'mark_task_done', '{"task_id": 2}')`)
+	var got []string
+	for _, l := range taskDetail(t, e, 1)["lines"].([]any) {
+		m := l.(map[string]any)
+		a, _ := json.Marshal(m["answer"])
+		got = append(got, fmt.Sprintf("%v %v %s", m["n"], m["state"], a))
+	}
+	want := `[1 answered {"file":"a_test.go","kind":"test","n":1,"name":"TestOne","sha":"abc","task":2} 2 open null 3 not_started null 4 not_started null]`
+	if fmt.Sprint(got) != want {
+		t.Fatalf("%v", got)
+	}
+	if own, _ := json.Marshal(taskDetail(t, e, 2)["answers"]); string(own) != `[{"file":"a_test.go","kind":"test","n":1,"name":"TestOne","sha":"abc","task":2}]` {
+		t.Fatalf("the sub-task shows its own answers: %s", own)
+	}
+	note, err := db.OpenLinesNote(e.DB, 1, 3)
+	if err != nil || note != "\nT1's done line 2 is open: every sub-task covering it is done and none answered it" {
+		t.Fatalf("%q %v", note, err)
+	}
+	if note, _ := db.OpenLinesNote(e.DB, 2, 3); note != "" {
+		t.Fatalf("not its sub-task: %q", note)
 	}
 }

@@ -373,6 +373,8 @@ export type TaskDetail = Task & {
   lines?: TaskLine[];
   /** The numbers of `lines` no sub-task covers; present with `lines`. */
   uncovered?: number[];
+  /** The done lines of its parent this sub-task's newest finish answered; absent when none (or sent back since). */
+  answers?: LineAnswer[];
 };
 
 /** One of a task's done lines: one thing a person or a test can check when the story is done. */
@@ -383,6 +385,36 @@ export type TaskLine = {
   text: string;
   /** The sub-tasks that cover it (task.new or task.edit covers), by number; a discarded one is left out. Empty when none does. */
   covered_by: number[];
+  /** How it stands: answered when a covering sub-task's newest finish answered it (answer), open when every sub-task covering it is done and none answered it, else not_started (a line no sub-task covers too). */
+  state: "not_started" | "answered" | "open";
+  /** What shows it, when answered. */
+  answer?: LineAnswer;
+};
+
+/** A done line a sub-task's finish answered, with what the daemon checked shows it: a test the change adds or whose body it changes, or a picture attached on that finish. Kept on the finish's event (task_ready, task_handoff or mark_task_done); the newest finish counts (its newest Ready, or event that carries answers: the land_by agent's done keeps them), and none after the founder sends it back or the task is reopened. */
+export type LineAnswer = {
+  /** The line's number. */
+  n: number;
+  kind: "test" | "picture";
+  /** The test's name (a Go or Python function, a TS it/test title), or the picture's file name. */
+  name: string;
+  /** A test's file, by its path in the repo. */
+  file?: string;
+  /** A test's change tip: the commit the file is read at. */
+  sha?: string;
+  /** A picture handed off: the attachment id of the handoff's file. */
+  attachment?: string;
+  /** A picture on a done: its shot number. */
+  shot?: number;
+  /** The sub-task whose finish answered it. */
+  task: number;
+};
+
+/** One answer a finish gives: line n with exactly one of test (its name) or picture (the absolute path of a file attached on the same finish). */
+export type AnswerGiven = {
+  n: number;
+  test?: string;
+  picture?: string;
 };
 
 /** One change of a task's done lines. Without n, text is added as the next number; with n, line n is changed to text, or dropped when text is empty. A line break in text is refused (bad_request). */
@@ -960,6 +992,8 @@ export interface TasksMethods {
   before?: string;
   /** With summary: how it is now, one line. */
   now?: string;
+  /** The done lines of its parent it answers (`--answer N=test:<name>` or `--answer N=picture:<file>`), only on a handoff to the land_by agent. Each line must be one it covers; a test one in a test file of its change (gitrun.TaskChange) that the change adds or whose body it changes; a picture one of files. Else refused with why. Kept on the finish's event. */
+  answers?: AnswerGiven[];
   request_id: RequestId;
 }; result: Accepted };
   "task.turn.pop": { params: {
@@ -983,6 +1017,8 @@ export interface TasksMethods {
   commit?: string;
   /** Absolute paths of PNG files, at most 10 MiB each. An agent names files under its worktree, its folder in the daemon's home or the scratch folder; the founder any file. The daemon copies them under its home (shots/T<n>/<k>.png, outside any repo) once the task's end has committed. */
   shots?: string[];
+  /** The done lines of its parent it answers, as on task.handoff; a test is read from its change not landed yet, else from the landed commit the evidence names; a picture is one of shots. Refused on a done that waits for a merge. */
+  answers?: AnswerGiven[];
   request_id: RequestId;
 }; result: Accepted & {
     /** The gate opened when the done waits on its pull request's merge; absent when the done closed the task. */

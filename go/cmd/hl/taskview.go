@@ -168,6 +168,7 @@ func detailLines(t obj, now float64, home string) []string {
 	out = append(out, "", "brief", body)
 	out = append(out, pathLines(list(t, "body_parts"), "")...)
 	out = append(out, doneLines(t)...)
+	out = append(out, answerLines(t)...)
 	out = append(out, planLines(t)...)
 	if comments := list(t, "comments"); len(comments) > 0 {
 		out = append(out, "", "comments")

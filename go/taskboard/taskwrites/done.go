@@ -3,6 +3,7 @@ package taskwrites
 import (
 	"database/sql"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -58,6 +59,10 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		if in.Commit, in.Shots, err = resultParams(p); err != nil {
 			return nil, err
 		}
+		given, err := answersParam(p)
+		if err != nil {
+			return nil, err
+		}
 		by := c.Caller.Actor()
 		var sha, words string
 		if evidence != nil {
@@ -84,6 +89,14 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 		// git is asked about the sha and the commit here, before the write: the transaction below holds no git process.
 		in.Sha, in.Words, in.Request, in.Repo = sha, words, request, repo
 		in = in.Looked()
+		var tests map[string]foundTest // each test answer as the task's change shows it: read before the write
+		if len(given) > 0 {
+			tests = doneTests(home, by, repo, in.looked.full, tid, given)
+		}
+		shots := make([]finishFile, len(in.Shots))
+		for i, s := range in.Shots {
+			shots[i] = finishFile{path: s, name: filepath.Base(s), shot: int64(i + 1)}
+		}
 		w, unwatched, err := mergeWatch(c.Server().DB, home, by, tid, in)
 		if err != nil {
 			return nil, err
@@ -109,6 +122,11 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 					return nil, err
 				}
 			}
+			answers, why, err := checkAnswers(tx, tid, given, tests, shots)
+			if err != nil || why != "" {
+				return nil, refusalOr(why, err)
+			}
+			in.Answers = answers
 			if !actor.IsPerson(by) { // open later steps go to their person first; their pass runs this done again as by
 				t, err := getTask(tx, tid)
 				if err != nil {
@@ -134,6 +152,9 @@ func doneMethod(home string, tell Teller, decide CardDecider) func(*rpc.Conn, ma
 						return accepted(hold.said, nil), nil
 					}
 				}
+			}
+			if w != nil && len(answers) > 0 {
+				return nil, badParam("answers go on a done that closes the task now, or on the handoff to the land_by agent: not on one that waits for a merge", "answers")
 			}
 			if w != nil {
 				// the merge will close it with a commit: what would refuse that done refuses this one now
@@ -213,6 +234,8 @@ type DoneIn struct {
 	Shots  []string
 	// TurnPassed is a review turn's pass closing the task (task.turn.pop): its turn's event says pass, not cleared.
 	TurnPassed bool
+	// Answers are the done lines it answers, checked (checkAnswers): kept on its mark_task_done event.
+	Answers []db.LineAnswer
 	// looked is what git said of Sha and Commit in Repo, when the caller asked before its transaction (Looked); nil has MarkDone ask.
 	looked *shaLook
 }
@@ -415,7 +438,11 @@ func MarkDone(tx *sql.Tx, home, by string, in DoneIn) (*DoneResult, error) {
 	if !won {
 		return nil, refusal(fmt.Sprintf("task T%d was marked done by someone else just now", tid))
 	}
-	if err := addEvent(tx, by, "mark_task_done", kv{"task_id", tid}, kv{"done", mark}, kv{"from", from}); err != nil {
+	ev := []kv{{"task_id", tid}, {"done", mark}, {"from", from}}
+	for _, f := range db.AnswersKV(in.Answers) {
+		ev = append(ev, kv{f.K, f.V})
+	}
+	if err := addEvent(tx, by, "mark_task_done", ev...); err != nil {
 		return nil, err
 	}
 	if !result.Empty() {

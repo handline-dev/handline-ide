@@ -241,6 +241,7 @@ func (e *Env) notifyUnblocked(q db.Q, depTID int64, owner, closer string, closed
 	if closed.DoneEvidence.Valid && closed.DoneEvidence.String != "" && !(closed.ParentTask.Valid && closed.ParentTask.Int64 == depTID) {
 		text += ": " + closed.DoneEvidence.String // a child's result is told on its own, by childResultNotice
 	}
+	text += must(db.OpenLinesNote(q, depTID, closedTID))
 	rid := must(db.AddRequest(q, db.NewRequest{Requester: db.NoticeRequester, Target: owner, Body: text, Kind: "say"}))
 	check(db.LinkRequest(q, depTID, rid))
 	must(db.AddEvent(q, closer, "task_unblocked", db.KV{K: "task_id", V: depTID}, db.KV{K: "request_id", V: rid}, db.KV{K: "closed_task", V: closedTID},

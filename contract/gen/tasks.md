@@ -12,9 +12,9 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `task.pr` | member |  | `task` | `TaskPR \| null` | `not_found`, `bad_request` |  | `task-pr` by task, snapshot |
 | `task.changes` | member |  | `task`, `commit?`, `files?` | `{task, commits, commit, files, diff, truncated, left_out}` | `not_found`, `bad_request` |  | `task-changes`, snapshot |
 | `task.new` | agent | yes | `owner`, `reporter?`, `title`, `body?`, `time_box?`, `parent?`, `no_parent?`, `request?`, `duplicate_ok?`, `blocked_by?`, `watch?`, `priority?`, `estimate?`, `tags?`, `say?`, `expects?`, `ui?`, `draft?`, `lines?`, `covers?`, `request_id` | `Accepted & {task}` | `refused` | duplicate_title | authored: new task |
-| `task.handoff` | agent | yes | `task`, `to`, `note?`, `files?`, `checked?`, `misses?`, `tests?`, `fresh_eyes?`, `summary?`, `before?`, `now?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | not from the app |
+| `task.handoff` | agent | yes | `task`, `to`, `note?`, `files?`, `checked?`, `misses?`, `tests?`, `fresh_eyes?`, `summary?`, `before?`, `now?`, `answers?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | not from the app |
 | `task.turn.pop` | agent | yes | `task`, `outcome`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | decided: give back |
-| `task.done` | agent | yes | `task`, `evidence?`, `request?`, `repo?`, `reason?`, `commit?`, `shots?`, `request_id` | `Accepted & {gate}` | `refused`, `not_found`, `bad_request` | open_children | authored: done |
+| `task.done` | agent | yes | `task`, `evidence?`, `request?`, `repo?`, `reason?`, `commit?`, `shots?`, `answers?`, `request_id` | `Accepted & {gate}` | `refused`, `not_found`, `bad_request` | open_children | authored: done |
 | `task.reopen` | agent | yes | `task`, `note?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | authored: reopen |
 | `task.progress` | agent (only agent) | yes | `task?`, `note`, `done?`, `total?`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` | not_self | not from the app |
 | `task.reason` | agent (only agent) | yes | `task`, `reason`, `request_id` | `Accepted` | `refused`, `not_found`, `bad_request` |  | not from the app |

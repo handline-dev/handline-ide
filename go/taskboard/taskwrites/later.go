@@ -24,11 +24,12 @@ type heldDone struct {
 	Again                    bool   `json:",omitempty"`
 	// what git said of Sha and Commit when the done was asked, so the pass runs no git with the database held
 	Full, Refusal, CommitFull, CommitWhy, Branch string
-	CommitOnBase                                bool
+	CommitOnBase                                 bool
+	Answers                                      []db.LineAnswer `json:",omitempty"`
 }
 
 func (d heldDone) in(tid int64) DoneIn {
-	in := DoneIn{Task: tid, Sha: d.Sha, Words: d.Words, Request: d.Request, Repo: d.Repo, Commit: d.Commit, TurnPassed: true}
+	in := DoneIn{Task: tid, Sha: d.Sha, Words: d.Words, Request: d.Request, Repo: d.Repo, Commit: d.Commit, TurnPassed: true, Answers: d.Answers}
 	in.looked = &shaLook{sha: d.Sha, commit: d.Commit, repo: d.Repo, full: d.Full, refusal: d.Refusal, commitFull: d.CommitFull,
 		commitWhy: d.CommitWhy, branch: d.Branch, commitOnBase: d.CommitOnBase}
 	return in
@@ -106,7 +107,7 @@ func holdForLater(tx *sql.Tx, tell Teller, tid int64, by, onPass, evidence, pass
 
 // holdDone holds agent by's done of task tid, in as asked, behind its later steps; again when the pass cannot run it in its place.
 func holdDone(tx *sql.Tx, tell Teller, tid int64, by string, in DoneIn, again bool) (*laterHold, error) {
-	d := heldDone{Sha: in.Sha, Words: in.Words, Repo: in.Repo, Commit: in.Commit, Request: in.Request, Again: again}
+	d := heldDone{Sha: in.Sha, Words: in.Words, Repo: in.Repo, Commit: in.Commit, Request: in.Request, Again: again, Answers: in.Answers}
 	if lk := in.look(); lk != nil {
 		d.Full, d.Refusal, d.CommitFull, d.CommitWhy, d.Branch, d.CommitOnBase = lk.full, lk.refusal, lk.commitFull, lk.commitWhy, lk.branch, lk.commitOnBase
 	}

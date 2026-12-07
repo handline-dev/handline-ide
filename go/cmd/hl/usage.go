@@ -54,11 +54,12 @@ var usages = map[string][2]string{
 	"task show":  {`hl task show T<n>`, `hl task show T12`},
 	"task list":  {`hl task list [--assign <agent>] [--owner <agent>] [--state <state>] [--tag T] [--all] [--everyone]`, `hl task list --state doing`},
 	"task board": {`hl task board [--everyone]`, `hl task board`},
-	"task done":  {`hl task done T<n> "<evidence>" [--request <msg>] [--repo PATH] [--commit SHA] [--shot FILE]`, `hl task done T12 "PR #400 (sha 1a2b3c4), tests green"`},
-	"task handoff": {`hl task handoff T<n> <agent> "<note>" [--file PATH] [--attach FILE] [--checked "<lessons the fresh check kept>" --misses "<what it found>" --tests pass|fail] [--fresh-eyes FILE] [--summary "<what changes for the founder, one line>" --before "<how it was>" --now "<how it is now>"] (gives the task away; the founder's decision is hl task comment T<n> add "..." --turn human;` +
+	"task done":  {`hl task done T<n> "<evidence>" [--request <msg>] [--repo PATH] [--commit SHA] [--shot FILE] [--answer N=test:<name>|N=picture:<file>] (a sub-task answers the done lines it covers: a test its change adds or changes, or a --shot)`, `hl task done T12 "PR #400 (sha 1a2b3c4), tests green"`}, // local-ref-ok: the usage example
+	"task handoff": {`hl task handoff T<n> <agent> "<note>" [--file PATH] [--attach FILE] [--checked "<lessons the fresh check kept>" --misses "<what it found>" --tests pass|fail] [--fresh-eyes FILE] [--summary "<what changes for the founder, one line>" --before "<how it was>" --now "<how it is now>"] [--answer N=test:<name>|N=picture:<file>] (gives the task away; the founder's decision is hl task comment T<n> add "..." --turn human;` +
 		` a story's sub-task or a screen change handed to the land_by agent waits for the founder's OK first, the note and --attach files, pictures or an MP4/MOV video with a same-named picture as its poster, its result;` +
 		` --summary, --before and --now, one line each in the founder's language, go only with a finish to the land_by agent that comes before the founder, and its Ready leads with them; a workspace with summary_required on refuses such a finish without them;` +
-		` a fix to a screen with --attach before.png --attach after.png and --fresh-eyes FILE, the fresh-eyes answer verbatim, goes on with an automatic approval)`, `hl task handoff T12 builder "the parser half is yours"`},
+		` a fix to a screen with --attach before.png --attach after.png and --fresh-eyes FILE, the fresh-eyes answer verbatim, goes on with an automatic approval;` +
+		` a sub-task handed to the land_by agent answers each done line it covers with --answer, repeated: a test its change adds or whose body it changes, or a picture it attaches)`, `hl task handoff T12 builder "the parser half is yours"`}, // local-ref-ok: the usage example
 	"task turn": {`hl task turn ... is gone: hl task comment T<n> add "<text>" --turn <agent|human> [--done "<evidence>"]`,
 		`hl task comment T12 add "Ship to beta now, or after the fix? I recommend now." --turn human`},
 	"task pass": {`hl task pass T<n> ["<note>"] (your turn is done; the task goes back to the one below)`, `hl task pass T12 "reviewed: fine"`},

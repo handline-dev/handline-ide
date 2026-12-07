@@ -344,8 +344,12 @@ func taskBegin(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--file", "--attach", "--checked", "--misses", "--tests", "--fresh-eyes", "--summary", "--before", "--now"}, nil, nil)
+	p, ok := parse(args, []string{"--file", "--attach", "--checked", "--misses", "--tests", "--fresh-eyes", "--summary", "--before", "--now", "--answer"}, nil, nil)
 	if !ok || len(p.pos) < 2 || len(p.pos) > 3 {
+		return 0, false
+	}
+	answers, ok := answerArgs(p)
+	if !ok {
 		return 0, false
 	}
 	if t, given := p.opt("--tests"); given && t != "pass" && t != "fail" {
@@ -384,6 +388,9 @@ func taskHandoff(c *hlclient.Client, args []string) (int, bool) {
 	params := map[string]any{"task": tid, "to": p.pos[1], "note": note}
 	if attach := p.each["--attach"]; len(attach) > 0 {
 		params["files"] = absPaths(attach)
+	}
+	if len(answers) > 0 {
+		params["answers"] = answers
 	}
 	for _, k := range []string{"checked", "misses", "tests", "summary", "before", "now"} { // its own check, and what changes for the founder
 		if v, given := p.opt("--" + k); given {
@@ -753,8 +760,12 @@ func taskMerge(c *hlclient.Client, args []string) (int, bool) {
 }
 
 func taskDone(c *hlclient.Client, args []string) (int, bool) {
-	p, ok := parse(args, []string{"--request", "--repo", "--commit", "--shot"}, []string{"--reason"}, nil)
+	p, ok := parse(args, []string{"--request", "--repo", "--commit", "--shot", "--answer"}, []string{"--reason"}, nil)
 	if !ok || len(p.pos) < 1 || len(p.pos) > 2 {
+		return 0, false
+	}
+	answers, ok := answerArgs(p)
+	if !ok {
 		return 0, false
 	}
 	tid, ok := taskRef(p.pos[0])
@@ -802,6 +813,9 @@ func taskDone(c *hlclient.Client, args []string) (int, bool) {
 	}
 	if v, given := p.opt("--commit"); given {
 		params["commit"] = v
+	}
+	if len(answers) > 0 {
+		params["answers"] = answers
 	}
 	if shots := p.each["--shot"]; len(shots) > 0 {
 		wd, err := unix.Getwd()
