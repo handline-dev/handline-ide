@@ -34,10 +34,10 @@ const open = (pane: string, title: string, index?: number): Action => ({
 
 describe('layout tree', () => {
   it('starts on an Empty tab; every tab closes, the last one leaving an Empty tab', () => {
-    expect(titles(only(initial()))).toEqual(['Empty']);
+    expect(titles(only(initial()))).toEqual(['New tab']);
     const root = only(initialChat());
     const closed = reduce(root, { type: 'closeTab', pane: root.id, tab: root.tabs[0].id });
-    expect(titles(only(closed))).toEqual(['Empty']);
+    expect(titles(only(closed))).toEqual(['New tab']);
   });
 
   it('navigates the shown tab in place, as a browser tab follows a link', () => {
@@ -54,7 +54,7 @@ describe('layout tree', () => {
     const p = only(initialChat());
     let root = run(p, { type: 'split', pane: p.id, edge: 'right' });
     const [, right] = panes(root);
-    expect(titles(right)).toEqual(['Empty']);
+    expect(titles(right)).toEqual(['New tab']);
     root = run(root, open(right.id, 'Tasks'));
     expect(titles(findPane(root, right.id))).toEqual(['Tasks']);
   });

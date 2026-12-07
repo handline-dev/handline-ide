@@ -11,6 +11,7 @@ import { type AiRow } from '#src/onboarding/data/steps.ts';
 import { setPicked, usePicked } from '#src/onboarding/data/picked.ts';
 import { StepView, useStepNav } from '#src/onboarding/StepView.tsx';
 import { ago } from '#src/format/time.ts';
+import { LoginCode } from '#src/onboarding/LoginCode.tsx';
 
 const VENDOR: Record<string, { name: string; mark: string; tone: string }> = {
   claude: { name: 'Claude Code', mark: 'CC', tone: 'bg-warning text-bg' },
@@ -63,16 +64,19 @@ export function AiStep() {
   const nav = useStepNav();
   const ai = useAiTools();
   const [code, setCode] = useState<string | null>(null);
+  const [started, setStarted] = useState<{ account: string; loginId: string } | null>(null);
   const [error, setError] = useState('');
   const first = ai.rows[0];
   const installed = ai.rows.find((r) => r.installed);
   const install = useInstall(first?.vendor ?? '');
   const ready = ai.rows.filter((r) => r.state === 'ready');
-  const found = ai.rows.filter((r) => r.state === 'found');
+  // Only a found login that is used as it is needs no login; claude's logs in once in the browser.
+  const found = ai.rows.filter((r) => r.state === 'found' && r.adoptable);
   const logIn = (vendor: string) =>
     ai.logIn(vendor).then((s) => {
       if (!s) return;
       if (s.deviceCode) setCode(s.deviceCode);
+      else setStarted({ account: s.account, loginId: s.loginId });
       openUrl(s.url);
     });
   const takeAll = (rows: AiRow[]) => Promise.all(rows.map(use));
@@ -97,7 +101,7 @@ export function AiStep() {
   const line = ready.length
     ? `${ready.map((r) => vendorOf(r.vendor).name).join(' and ')} ${ready.length > 1 ? 'are' : 'is'} ready.${ai.rows.length > ready.length ? ' Add the other too if you use it.' : ''}`
     : found.length
-      ? 'We found these logins on this Mac. Agents will use them.'
+      ? 'We found these logins on this Mac. Agents will use them; nothing to type.'
       : 'Log in to the AI tool your agents run on.';
   return (
     <StepView title="Your AI coding tools" line={line} primary={primary}>
@@ -105,22 +109,22 @@ export function AiStep() {
       {ai.rows.map((r) => (
         <Line
           key={r.vendor}
-          picked={r.state === 'ready' || r.state === 'found'}
+          picked={r.state === 'ready' || (r.state === 'found' && r.adoptable)}
           icon={<Mark vendor={r.vendor} />}
           name={vendorOf(r.vendor).name}
           note={
             r.state === 'ready'
               ? `Ready${r.email ? ` · ${r.email}` : ''}`
-              : r.state === 'found'
+              : r.state === 'found' && r.adoptable
                 ? 'Found on this Mac'
                 : r.state === 'logging_in'
-                  ? 'Finish logging in in your browser'
+                  ? 'Finish in your browser'
                   : !r.installed
                     ? 'Not installed'
                     : 'Not logged in'
           }
           end={
-            r.state === 'ready' || r.state === 'found' ? (
+            r.state === 'ready' || (r.state === 'found' && r.adoptable) ? (
               <Check size={14} className="text-accent" />
             ) : r.state === 'logging_in' ? (
               <Pill tone="accent">Waiting for your browser</Pill>
@@ -149,11 +153,9 @@ export function AiStep() {
           Type this code in the browser: <code className="font-mono text-fg">{code}</code>
         </p>
       )}
+      {started && <LoginCode account={started.account} loginId={started.loginId} />}
       {error && <p className="text-xs text-danger">{error}</p>}
-      <p className="text-xs text-muted">
-        {ready.length ? 'You can continue now.' : 'Handline uses the login claude already has in Terminal. Nothing to type.'} Other accounts
-        and API keys are in Settings › Accounts.
-      </p>
+      <p className="text-xs text-muted">Other accounts and API keys are in Settings › Accounts.</p>
     </StepView>
   );
 }

@@ -7,7 +7,7 @@ import { sameTab } from '#src/layout/address.ts';
 export type Tab = {
   id: string;
   title: string;
-  /** What the tab shows; none means Empty, which offers the choices. */
+  /** What the tab shows; none means a new tab, which offers the choices. */
   opens?: string;
   /** false pins the tab: it cannot be closed or dragged. */
   closable?: boolean;
@@ -44,7 +44,7 @@ export type Action =
 export const newId = uuid;
 
 export const pane = (tabs: Tab[], active = tabs[0].id): Pane => ({ kind: 'pane', id: newId(), tabs, active });
-export const emptyTab = (): Tab => ({ id: newId(), title: 'Empty' });
+export const emptyTab = (): Tab => ({ id: newId(), title: 'New tab' });
 export const emptyPane = () => pane([emptyTab()]);
 /** A layout's first pane: on `opens` when given, else an Empty tab. */
 export const initial = (opens?: string, title = ''): Node => (opens ? pane([{ id: newId(), title, opens }]) : emptyPane());
