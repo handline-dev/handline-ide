@@ -96,8 +96,7 @@ func ReadCursors(q db.Q, person string) (Cursors, error) {
 
 func writeCursors(q db.Q, person string, c Cursors) error {
 	for src, row := range map[string]int64{sourceComments: c.Comments, sourceChat: c.Chat} {
-		if _, err := q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, ?, ?) ON CONFLICT(name) DO UPDATE SET row_id = excluded.row_id, "+
-			"updated = excluded.updated", cursorName(person, src), row, db.Now()); err != nil {
+		if err := db.SetCursor(q, cursorName(person, src), row); err != nil {
 			return err
 		}
 	}

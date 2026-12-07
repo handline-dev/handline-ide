@@ -117,7 +117,5 @@ func Due(q db.Q, person string, now time.Time) (bool, error) {
 
 // tried records a fold of person's that failed at now.
 func tried(q db.Q, person string, now time.Time) error {
-	_, err := q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, 0, ?) ON CONFLICT(name) DO UPDATE SET updated = excluded.updated",
-		cursorName(person, sourceTried), now.Unix())
-	return err
+	return db.TouchCursor(q, cursorName(person, sourceTried), now.Unix())
 }

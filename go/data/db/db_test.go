@@ -181,7 +181,7 @@ func TestEveryTerminalNamedForAnAgentIsKeptAfterTheAgentMoves(t *testing.T) {
 
 func TestMetaIsReplacedOnlyWhileItsJSONHoldsTheFields(t *testing.T) {
 	q := open(t)
-	SetMetaAt(q, "run", `{"state": "running", "started": 5}`, 10)
+	must(t, SetMetaAt(q, "run", `{"state": "running", "started": 5}`, 10))
 	if ok, err := ReplaceMetaIfAt(q, 20, "run", `{"state": "done"}`, KV{"state", "running"}, KV{"started", 6}); ok || err != nil {
 		t.Fatal("replaced a run started at another time", err)
 	}
@@ -191,11 +191,38 @@ func TestMetaIsReplacedOnlyWhileItsJSONHoldsTheFields(t *testing.T) {
 	if v, _, _ := Meta(q, "run"); v != `{"state": "done"}` {
 		t.Fatal(v)
 	}
-	SetMeta(q, "name", " ")
-	SetMetaIfBlank(q, "name", "a")
-	SetMetaIfBlank(q, "name", "b")
-	SetMetaIfNone(q, "name", "c")
+	must(t, SetMeta(q, "name", " "))
+	must(t, SetMetaIfBlank(q, "name", "a"))
+	must(t, SetMetaIfBlank(q, "name", "b"))
+	must(t, SetMetaIfNone(q, "name", "c"))
 	if v, _, _ := Meta(q, "name"); v != "a" {
 		t.Fatal(v)
+	}
+}
+
+func TestCursorsMoveOnlyAsTheirWriteSays(t *testing.T) {
+	q := open(t)
+	must(t, SetCursorIfNone(q, "c", 5, 1))
+	must(t, SetCursorIfNone(q, "c", 9, 1))
+	must(t, RaiseCursor(q, "c", 3))
+	must(t, MoveCursor(q, "c", 4, 8))
+	if id, _ := Cursor(q, "c"); id != 5 {
+		t.Fatal(id)
+	}
+	must(t, MoveCursor(q, "c", 5, 8))
+	must(t, RaiseCursor(q, "c", 10))
+	must(t, TouchCursor(q, "c", 77))
+	if id, _ := Cursor(q, "c"); id != 10 {
+		t.Fatal(id)
+	}
+	if at, _, _ := CursorUpdated(q, "c"); at != 77 {
+		t.Fatal(at)
+	}
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
 	}
 }
