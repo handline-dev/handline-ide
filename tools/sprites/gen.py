@@ -44,6 +44,7 @@ DESK_REACH = 4  # front, at a desk: the forearm shows this many px over the desk
 # (the knees' front) stay unlit.
 SEAT = dict(lap=4, shin=3, lap_w=7, shin_w=3, lit=2)
 PANTS_L = (62, 86, 138)  # the lap's top, catching the light
+SIDE_SHOULDER = 44  # side: the torso's first row under its top line
 FRONT_FORESHORTEN = {'arm': (3.5, 0.5), 'leg': (4.0, 0.35)}  # how fast a limb pointing at us shortens, and its floor
 DIRS = [(0, 1), (1, 2), (1, 1), (2, 1), (1, 0), (2, -1), (1, -1), (1, -2), (0, -1), (-1, -2), (-1, -1), (-2, -1),
         (-1, 0), (-2, 1), (-1, 1), (-1, 2)]
@@ -141,7 +142,50 @@ def composite(parts, layer):
     close = ring(colour) & ~filled
     img[close] = (*K, 255)
     who[close] = 'line'
+    single_lines(img, who, [p.name for p in sorted(parts, key=lambda p: p.depth) if p.layer == layer])
     return img, who
+
+
+def single_lines(img, who, names):
+    """Where a part's line runs right along another part's line (an arm on the body's edge, a limb behind), the two
+    read as one thick line: the nearer part's colour runs on to the other line instead. Nearest part first, so one
+    of the two stays; a line on the figure's edge is kept. Then a line stub of one or two pixels left inside the body
+    (a limb's line cut short by its seam), loose or a spur off another line, takes its part's colour."""
+    H, W = who.shape
+    inside = lambda y, x: 0 <= y < H and 0 <= x < W
+    owner = lambda y, x: who[y, x].split('line:')[-1]
+    for name in names:
+        before = img.copy()  # each part reads the lines as they were when its turn came
+        dark = lambda y, x: inside(y, x) and before[y, x, 3] > 0 and int(before[y, x, :3].sum()) < 10
+        fills = []
+        for y, x in zip(*np.nonzero((who == name) | (who == 'line:' + name))):
+            if not dark(y, x) or any(not inside(y + a, x + b) or before[y + a, x + b, 3] == 0
+                                     for a, b in ((0, 1), (0, -1), (1, 0), (-1, 0))):
+                continue
+            for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                qy, qx, by, bx = y + dy, x + dx, y - dy, x - dx
+                along = lambda y_, x_: dark(y_ + dx, x_ + dy) or dark(y_ - dx, x_ - dy)
+                if dark(qy, qx) and owner(qy, qx) != name and along(y, x) and along(qy, qx) \
+                        and owner(by, bx) == name and not dark(by, bx):
+                    fills.append(((y, x), (by, bx)))
+                    break
+        for p, q in fills:
+            img[p], who[p] = img[q], who[q]
+    dark = lambda y, x: inside(y, x) and img[y, x, 3] > 0 and int(img[y, x, :3].sum()) < 10
+    for line in {w for w in who.ravel() if w.startswith('line:')}:
+        mine = who == line
+        for y, x in zip(*np.nonzero(mine)):
+            near = [(y + a, x + b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+            run = [(y, x)] + [q for q in near if inside(*q) and mine[q]]
+            if len(run) > 2 or any(inside(*q) and mine[q] and sum(inside(y2, x2) and mine[y2, x2] for y2, x2 in
+                                   [(q[0] + a, q[1] + b) for a in (-1, 0, 1) for b in (-1, 0, 1)]) > 2 for q in run[1:]):
+                continue  # longer than a stub
+            ring_ = {(q[0] + a, q[1] + b) for q in run for a in (-1, 0, 1) for b in (-1, 0, 1)} - set(run)
+            if any(not inside(*q) or img[q][3] == 0 for q in ring_) or sum(dark(*q) for q in ring_) > 2:
+                continue
+            own = [q for q in ring_ if who[q] == line[5:] and not dark(*q)]
+            if own:
+                img[y, x], who[y, x] = img[own[0]], who[own[0]]
 
 
 def visible(parts, layer):
@@ -195,8 +239,8 @@ class View:
                 t[59:] = 0  # seated, the lap is the hips' lower part
             self.torso = t
         else:
-            self.limbs = [('arm_l', [('upperarm_l', 6), ('lowerarm_l', 8)], (22, 46), 4, SKIN, -1),
-                          ('arm_r', [('upperarm_r', 6), ('lowerarm_r', 8)], (22, 46), 4, SKIN, -1),
+            self.limbs = [('arm_l', [('upperarm_l', 6), ('lowerarm_l', 8)], (21, 46), 4, SKIN, -1),
+                          ('arm_r', [('upperarm_r', 6), ('lowerarm_r', 8)], (21, 46), 4, SKIN, -1),
                           ('leg_l', [('thigh_l', 8), ('calf_l', 7)], (23, 59), 5, PANTS, -1),
                           ('leg_r', [('thigh_r', 8), ('calf_r', 7)], (23, 59), 5, PANTS, -1)]
             self.on_left = {'arm_r', 'leg_r'}  # as in front: which arm turns inward which way, and taps first
@@ -370,11 +414,14 @@ class View:
         if kind == 'arm' and not front:  # the sleeve: the shirt's own cloth on the upper arm, open at the shoulder
             d0 = np.subtract(PT[1], PT[0]); n0 = np.hypot(*d0)
             u = d0 / max(n0, 1e-6)
-            sl = band(PT[0], tuple(np.add(PT[0], u * min(4, n0))), wd + 1)
+            # it starts at the shoulder's line, so its edge is one line from there down to its hem
+            up = min(3.0, max(0.0, (PT[0][1] - (SIDE_SHOULDER + self.ny)) / u[1])) if u[1] > 0.3 else 0.0
+            S0 = tuple(np.subtract(PT[0], u * up))
+            sl = band(S0, tuple(np.add(PT[0], u * min(4, n0))), wd + 1) & (YY >= SIDE_SHOULDER + self.ny)
             m = m | sl
             rgba[sl] = (*SHIRT, 255)
             rgba[ring(sl) & m & ~sl] = (*K, 255)  # its hem
-            cap = (XX - PT[0][0]) * u[0] + (YY - PT[0][1]) * u[1] < 0.5
+            cap = (XX - S0[0]) * u[0] + (YY - S0[1]) * u[1] < -0.5
             ringsl = ring(sl) | sl
             seam = lambda img: (colour_is(img, SHIRT) | colour_is(img, SHIRT_D)) & ringsl & cap
         if kind == 'leg' and not front:  # trousers are one cloth from the side: no line where they meet trousers
@@ -530,10 +577,10 @@ def main():
             save = lambda img, name: img[..., 3].any() and Image.fromarray(img).save(f'{outdir}/{name}.png')
             for layer, sfx in (('body', ''), ('over', '-over')):
                 save(sheet(lambda fr: fr.layers[layer][0]), f'{pose}-{view}{sfx}')
-                for n, look in enumerate(looks.LOOKS):
-                    save(sheet(lambda fr: looks.clothes(look, view, fr, layer)), f'clothes-{n}-{pose}-{view}{sfx}')
-            for n, look in enumerate(looks.LOOKS):
-                hair = looks.hair(look, view)
+                for n in range(len(looks.LOOKS)):
+                    save(sheet(lambda fr: looks.clothes(n, view, fr, layer)), f'clothes-{n}-{pose}-{view}{sfx}')
+            for n in range(len(looks.LOOKS)):
+                hair = looks.hair(n, view)
                 save(sheet(lambda fr: looks.place(hair, fr)), f'hair-{n}-{pose}-{view}')
     with open(f'{outdir}/skin.json', 'w') as f:
         json.dump(looks.skin_tones(), f, indent=1)

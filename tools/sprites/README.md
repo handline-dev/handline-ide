@@ -8,18 +8,25 @@ back) from the base sheet's pieces and the joint motion of 3D clips. The back mo
 It writes `OUTDIR/<pose>-<view>.png`: one 48x80 cell a frame, left to right. `type-front-over.png` is a layer
 drawn over the desk top (the typing hands): draw the body, then the desk, then this layer.
 
-The people (`looks.py`, `LOOKS`: 13, numbered from 0) are layers over those sheets, the same 48x80 cells and frames:
+The people (`looks.py`, `LOOKS`: 13, numbered from 0) are layers over those sheets, the same 48x80 cells and frames.
+Each person's look comes from `apps/web/public/town/source/people/<n>.png`: the base figure's stand cells (front, back, side) dressed by an image
+model and snapped to its own pixel grid (Pixel Snapper). `looks.py` aligns each view on the base head and body and
+takes from it:
 
-- `clothes-<n>-<pose>-<view>.png`: the shirt, sleeves, trousers and shoes in person n's colours, and
-  `clothes-<n>-type-front-over.png` for the sleeves on the typing hands layer (absent where nothing changes there).
-- `hair-<n>-<pose>-<view>.png`: hair and what is worn on the head (beanie, cap, hood, headphones, hijab, glasses, beard).
+- `hair-<n>-<pose>-<view>.png`: the person's whole head from the picture (face, ears, hair and what is worn on it),
+  its skin already in their tone, covering the base head; moved with the head and hidden behind a hand or mug.
+- `clothes-<n>-<pose>-<view>.png`: the picture's shirt on the base torso, its sleeve, trouser and shoe colours on the
+  limbs, and `clothes-<n>-type-front-over.png` for the sleeves on the typing hands layer (absent where nothing changes).
 - `skin.json`: a list, one entry per person: base skin colour (hex) -> that person's tone. Swap these on the base sheets
   (and `type-front-over.png`) before drawing the layers.
+
+A new person: dress the base's three stand cells (8x, on #FF00FF) with the image model, snap the result into
+that folder as `<n>.png`, and add their skin tone to `LOOKS`.
 
 Draw order: base sheet (skin swapped), clothes, hair; at a desk then the desk, the base `-over` layer (skin swapped), and
 its clothes `-over` layer.
 
-- `base.png`: the hand-made base sheet the head, torso, shoes, hands and mug are cut from.
+- `apps/web/public/town/source/base.png`: the hand-made base sheet the head, torso, shoes, hands and mug are cut from.
 - `joints/<clip>-<view>.jsonl`: each frame's bone heads and tails in sprite pixels, baked once in Blender
   from the Universal Animation Library clips by Quaternius (CC0). `straight` is the rest stance the others are
   measured against.
