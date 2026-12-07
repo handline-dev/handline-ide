@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -312,5 +313,54 @@ func TestPairedDevicesSurviveARestartAndARevokedOneStaysRefused(t *testing.T) {
 	d.db.QueryRow("SELECT count(*) FROM devices WHERE token_hash = ? OR token_hash = ?", keep, gone).Scan(&stored)
 	if stored != 0 {
 		t.Fatal("a token is stored as it is")
+	}
+}
+
+// A browser page reaches /rpc from this door's own origin, or from an owner's machine's door (the master it opened, which moved here);
+// another origin, a non-owner's machine's door included, is refused before the upgrade.
+func TestAPageOfAnOwnersMachineIsLetIn(t *testing.T) {
+	d := startNet(t)
+	for _, q := range []string{
+		"INSERT INTO people(id, display_name, role, created_at) VALUES(2, 'Kim', 'member', 0)",
+		"INSERT INTO nodes(id, person, name, joined_at, working, door) VALUES('n-air', 1, 'air', 50, 1, 'air.tail.ts.net:7443')",
+		"INSERT INTO nodes(id, person, name, joined_at, working, door) VALUES('n-kim', 2, 'kim', 60, 1, 'kim.tail.ts.net:7443')",
+	} {
+		if _, err := d.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dialer := websocket.Dialer{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	for origin, ok := range map[string]bool{
+		"":                              true,
+		"https://" + d.NetworkAddr():    true,
+		"https://air.tail.ts.net:7443":  true,
+		"https://air.tail.ts.net:7444":  false,
+		"https://kim.tail.ts.net:7443":  false,
+		"https://evil.example.com:7443": false,
+	} {
+		h := http.Header{}
+		if origin != "" {
+			h.Set("Origin", origin)
+		}
+		ws, resp, err := dialer.Dial("wss://"+d.NetworkAddr()+"/rpc", h)
+		if (err == nil) != ok {
+			t.Errorf("origin %q: let in %v, want %v (%v)", origin, err == nil, ok, resp)
+		}
+		if ws != nil {
+			ws.Close()
+		}
+		if resp != nil {
+			resp.Body.Close()
+		}
+	}
+	for origin, want := range map[string]int{"https://Air.tail.ts.net:7443": http.StatusUnauthorized, "https://kim.tail.ts.net:7443": http.StatusForbidden} {
+		h := http.Header{"Origin": {origin}}
+		_, resp, _ := dialer.Dial("wss://"+d.NetworkAddr()+"/port?node=n-air&port=3000", h) // no token: past the origin, 401
+		if resp == nil || resp.StatusCode != want {
+			t.Errorf("/port from %q: %v, want %d", origin, resp, want)
+		}
+		if resp != nil {
+			resp.Body.Close()
+		}
 	}
 }
