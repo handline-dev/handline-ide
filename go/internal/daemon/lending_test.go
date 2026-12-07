@@ -2,8 +2,6 @@ package daemon
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -139,51 +137,15 @@ func TestAJoinedMachineIsItsPersonsDeviceOnAndOnlyTheySwitchOrTakeItBack(t *test
 	}
 }
 
-// A home that joined a master sets the board it ran alone on aside at its next start, unchanged, and opens a new one; the start after
-// keeps the new one.
-func TestAJoinedHomeSetsItsOwnBoardAsideOnceAndOpensANewOne(t *testing.T) {
-	t.Setenv("HANDLINE_AGENT", "")
-	cfg := tlsConfig(t, t.TempDir())
-	cfg.Auth = fakeAuth{key: "k", agent: "a"}
-	start := func() *Daemon {
-		d, err := Start(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return d
-	}
-	d := start()
-	d.db.Exec("INSERT INTO meta(name, value, updated) VALUES('mine', 'old board', 0)")
-	d.Close()
-
-	m := joined.Master{Addr: "master:1", Token: "hld_x", Device: "dev_1", At: 7}
-	if err := joined.Keep(cfg.Home, m); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { joined.Forget(cfg.Home) })
-	for range 2 {
-		d = start()
-		var v string
-		if d.db.QueryRow("SELECT value FROM meta WHERE name = 'mine'").Scan(&v); v != "" {
-			t.Fatal("the joined home still opens its old board")
-		}
-		d.Close()
-	}
-	aside, _ := filepath.Glob(filepath.Join(filepath.Dir(cfg.DBFile), "db.set-aside-*.sqlite"))
-	if len(aside) != 1 {
-		t.Fatalf("set aside: %v", aside)
-	}
-	if b, _ := os.ReadFile(aside[0]); !strings.Contains(string(b), "old board") {
-		t.Fatal("the board set aside is not the old one, unchanged")
-	}
-}
-
 // hl device join redeems the link's code at the master, pinned to its fingerprint, and keeps what it answers.
 func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T) {
 	t.Setenv("HANDLINE_AGENT", "")
 	d := startNet(t)
 	home := t.TempDir()
-	t.Cleanup(func() { joined.Forget(home) })
+	t.Cleanup(func() {
+		_ = joined.Forget(home)
+		_ = joined.ForgetBoard(home)
+	})
 	_, _, uri := d.dev.Pair(time.Minute)
 	fp := d.NetworkFingerprint()
 	if _, err := hlclient.Join(home, strings.Replace(uri, fp, strings.Repeat("0", len(fp)), 1), "box", "server", "n-box", ""); err == nil {
@@ -198,16 +160,28 @@ func TestJoinRedeemsTheLinkPinnedToItsFingerprintAndKeepsTheMaster(t *testing.T)
 	if kept, ok := joined.Of(home); !ok || kept != m || m.Addr != d.NetworkAddr() || !known {
 		t.Fatalf("%+v %v", kept, ok)
 	}
+	if v, _ := joined.BoardOf(home); v != joined.OwnBoard { // its board, set aside at the runner's start, is its own to put back
+		t.Fatalf("the join recorded the board as %q", v)
+	}
 	var on bool
 	if err := d.db.QueryRow("SELECT working FROM nodes WHERE device = ?", m.Device).Scan(&on); err != nil || !on {
 		t.Fatal("joined Off")
 	}
 
-	again := t.TempDir() // the same machine from a new home: it takes the node it had
-	t.Cleanup(func() { _ = joined.Forget(again) })
+	again := t.TempDir() // the same machine from a new home: it takes the node it had; one that set its board aside keeps its record
+	t.Cleanup(func() {
+		_ = joined.Forget(again)
+		_ = joined.ForgetBoard(again)
+	})
+	if err := joined.KeepBoard(again, "db.set-aside-100.sqlite"); err != nil {
+		t.Fatal(err)
+	}
 	_, _, uri = d.dev.Pair(time.Minute)
 	if m2, err := hlclient.Join(again, uri, "box", "server", "n-new", "hw-box"); err != nil || m2.Device != m.Device || joined.NodeIDOf(again) != "n-box" {
 		t.Fatalf("joined again: %+v %v, node %q", m2, err, joined.NodeIDOf(again))
+	}
+	if v, _ := joined.BoardOf(again); v != "db.set-aside-100.sqlite" {
+		t.Fatalf("a join again recorded the board as %q", v)
 	}
 }
 

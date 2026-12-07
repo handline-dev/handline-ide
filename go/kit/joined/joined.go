@@ -96,9 +96,13 @@ func Become(home string, m Master) error {
 	return protected.New(home).Delete(ns, ownName)
 }
 
-// Lead makes home a master: the token it joined with is kept as its own device, and the master it joined forgotten.
+// Lead makes home a master: the token it joined with is kept as its own device, and the master it joined forgotten. The record of
+// its own board goes: it runs the cluster's board now, and its own stays aside.
 func Lead(home string, m Master) error {
 	if err := KeepOwn(home, Own{Token: m.Token, Device: m.Device}); err != nil {
+		return err
+	}
+	if err := ForgetBoard(home); err != nil {
 		return err
 	}
 	return Forget(home)

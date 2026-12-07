@@ -263,15 +263,11 @@ func Start(cfg Config) (*Daemon, error) {
 			single.Release()
 		}
 	}()
-	if err := SetBoardAside(cfg.Home, cfg.DBFile, time.Now()); err != nil {
-		return nil, fmt.Errorf("set the board aside for the master: %w", err)
+	if err := PutBoardBack(cfg.Home, cfg.DBFile, cfg.Log); err != nil {
+		return nil, fmt.Errorf("put back the board set aside for a master: %w", err)
 	}
 	db, serving, err := store.Serve(cfg.DBFile)
 	if err != nil {
-		return nil, err
-	}
-	if err := markJoined(cfg.Home, db); err != nil {
-		db.Close()
 		return nil, err
 	}
 	if err := ensureOwner(db, ownerName); err != nil {

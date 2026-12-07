@@ -30,7 +30,7 @@
   "internal/daemon/master.go": {"reads": 5, "writes": 6},
   "internal/daemon/pause.go": {"reads": 1, "writes": 0},
   "internal/daemon/screens.go": {"reads": 1, "writes": 0},
-  "internal/daemon/setaside.go": {"reads": 2, "writes": 0},
+  "internal/daemon/setaside.go": {"reads": 1, "writes": 0},
   "internal/deskrpc/deskrpc.go": {"reads": 1, "writes": 0},
   "internal/filerw/files.go": {"reads": 1, "writes": 0},
   "internal/gates/comments.go": {"reads": 2, "writes": 1},
