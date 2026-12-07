@@ -16,27 +16,28 @@ import (
 	"github.com/handline/handline/go/kit/testfiles"
 )
 
-// testEngine is the machine's Chrome, else the one HANDLINE_TEST_CHROME names; the test is skipped without either.
+// testEngine is the machine's Chrome, else the one HANDLINE_TEST_CHROME names (the test is skipped without either), with TMPDIR a
+// short folder of the test's own for what Chrome leaves behind when killed.
 func testEngine(t *testing.T) string {
-	if e := machineChrome(); e != "" {
-		return e
+	e := machineChrome()
+	if e == "" {
+		e = os.Getenv("HANDLINE_TEST_CHROME")
 	}
-	if e := os.Getenv("HANDLINE_TEST_CHROME"); e != "" {
-		return e
+	if e == "" {
+		t.Skip("no Chrome on this machine")
 	}
-	t.Skip("no Chrome on this machine")
-	return ""
-}
-
-// testBrowser is a browser of the test's own, closed when it ends.
-func testBrowser(t *testing.T) *Browser {
-	engine := testEngine(t)
-	tmp, err := os.MkdirTemp("/tmp", "hlc") // short: Chrome's socket under it must fit a unix socket path; what Chrome leaves goes with it
+	tmp, err := os.MkdirTemp("/tmp", "hlc") // short: Chrome's socket under it must fit a unix socket path
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(tmp) })
 	t.Setenv("TMPDIR", tmp)
+	return e
+}
+
+// testBrowser is a browser of the test's own, closed when it ends.
+func testBrowser(t *testing.T) *Browser {
+	engine := testEngine(t)
 	dir := t.TempDir()
 	b, err := Ensure(dir, engine, false)
 	if err != nil {

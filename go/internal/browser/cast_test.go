@@ -2,7 +2,6 @@ package browser
 
 import (
 	"bytes"
-	"os"
 	"testing"
 	"time"
 
@@ -11,12 +10,6 @@ import (
 
 func TestCastSendsFramesTakesInputAndEmptiesWhatAPersonTyped(t *testing.T) {
 	engine := testEngine(t)
-	tmp, err := os.MkdirTemp("/tmp", "hlc")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	t.Setenv("TMPDIR", tmp)
 	dir := t.TempDir()
 	if _, err := OpenCast(dir); err != screenpipe.ErrNotOpen {
 		t.Fatalf("a folder with no browser: %v", err)

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -78,9 +79,8 @@ func Holder(home, name string) int {
 	if err != nil || perr != nil || !Alive(pid) {
 		return 0
 	}
-	p, ok := peer.Lookup(pid)
-	start, serr := strconv.ParseFloat(p.Start, 64)
-	if !ok || serr != nil || start > float64(st.ModTime().UnixNano())/1e9+1 {
+	start, ok := peer.Started(pid)
+	if !ok || start.After(st.ModTime().Add(time.Second)) {
 		return 0
 	}
 	return pid

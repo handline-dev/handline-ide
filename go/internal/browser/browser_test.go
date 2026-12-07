@@ -84,12 +84,6 @@ func TestUnzipRefusesAPathOutside(t *testing.T) {
 
 func TestDrivesAPageInItsOwnProfile(t *testing.T) {
 	engine := testEngine(t)
-	tmp, err := os.MkdirTemp("/tmp", "hlc") // short: Chrome's socket under it must fit a unix socket path; what Chrome leaves goes with it
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(tmp) })
-	t.Setenv("TMPDIR", tmp)
 	one, two := t.TempDir(), t.TempDir()
 	a, err := Ensure(one, engine, false)
 	if err != nil {
