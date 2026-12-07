@@ -39,7 +39,7 @@ const (
 )
 
 const (
-	minSaid      = 8    // shorter than this is an ack ("OK", "좋아"), never a rule
+	minSaid      = 8    // shorter than this is an ack ("OK", "sure"), never a rule
 	maxSaid      = 1200 // the most of one item the model reads
 	maxChat      = 1500 // a longer chat message is pasted text, not the person's words
 	maxAnswered  = 250

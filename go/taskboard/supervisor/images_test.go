@@ -61,7 +61,7 @@ func TestAnAnswerCarriesOnlyTheImagesOfTheCommentsItBrings(t *testing.T) {
 	r.must(err)
 	answer, err := db.AddComment(r.DB, tid, "p1", "OK")
 	r.must(err)
-	rid := r.ask("alice", "bob", "T1 댓글 2 질문에 대표님 댓글 3: OK", "task")
+	rid := r.ask("alice", "bob", "<@p1> answered your question on T1 (comment 2) in comment 3: OK", "task")
 	r.must(db.LinkRequest(r.DB, tid, rid))
 	r.must(db.LinkCommentTell(r.DB, answer, r.k("bob"), rid))
 	if got := r.imageLines(r.DB, mustReq(r, rid)); got != "" {
@@ -74,7 +74,7 @@ func TestAnAnswerCarriesOnlyTheImagesOfTheCommentsItBrings(t *testing.T) {
 	}
 	withImage, err := db.AddComment(r.DB, tid, "p1", "this ![x](attachment:"+old.ID+")")
 	r.must(err)
-	rid = r.ask("alice", "bob", "T1 댓글 2 질문에 대표님 댓글 5: this", "task")
+	rid = r.ask("alice", "bob", "<@p1> answered your question on T1 (comment 2) in comment 5: this", "task")
 	r.must(db.LinkRequest(r.DB, tid, rid))
 	r.must(db.LinkCommentTell(r.DB, withImage, r.k("bob"), rid))
 	_, err = db.AddComment(r.DB, tid, r.k("bob"), "thanks")

@@ -103,8 +103,8 @@ func say(c *hlclient.Client, args []string) (int, bool) {
 	return said(c.Write("say", params)), true
 }
 
-// asksForReply matches the words that ask for a reply, whole words in English (so "confirmed" is news) and as written in Korean.
-var asksForReply = regexp.MustCompile(`(?i)\b(reply|respond|confirm)\b|답장|답해|답변`)
+// asksForReply matches the words that ask for a reply, whole words (so "confirmed" is news).
+var asksForReply = regexp.MustCompile(`(?i)\b(reply|respond|confirm)\b`)
 
 // wantsAnswer is whether a body reads as a request for the reader's answer: a line ending in a question mark, or a word that asks for a reply.
 func wantsAnswer(body string) bool {

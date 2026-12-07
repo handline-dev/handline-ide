@@ -144,7 +144,7 @@ func TestALongOneLineBodyGetsAHintAndStillGoes(t *testing.T) {
 func TestSayToHumanThatAsksIsRefusedToATask(t *testing.T) {
 	r := newRig(t)
 	calls := r.daemon(map[string]string{"say": `{"accepted":true,"said":"sent"}`})
-	for body, refused := range map[string]bool{"답장 한 번 주세요": true, "ok to merge?": true, "please reply": true,
+	for body, refused := range map[string]bool{"can you confirm the plan": true, "ok to merge?": true, "please reply": true,
 		"merged and deployed": false, "deployed, confirmed working": false, "he replied already": false, "which one? picked A": false} {
 		out, _, code := r.run(asAgent, "say", "human", body)
 		if refused != (code == 1 && strings.Contains(out, team.Protocol("founder"))) {

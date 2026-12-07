@@ -365,15 +365,16 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 	body := fmt.Sprintf("T%d is your turn again: %s %s it: %s", tid, addr.Ref(top.Agent), word, t.Title)
 	answer := by == actor.OwnerKey && actor.IsPerson(top.Agent) // the founder ending their own turn answers the task's open question
 	// the receiver asked the question, so it is named by its comment, not repeated
-	question := fmt.Sprintf("T%d 질문", tid)
+	question := fmt.Sprintf("your question on T%d", tid)
 	if top.Comment != 0 {
-		question = fmt.Sprintf("T%d 댓글 %d 질문", tid, top.Comment)
+		question = fmt.Sprintf("your question on T%d (comment %d)", tid, top.Comment)
 	}
+	person := addr.Ref(by)
 	switch {
 	case told != "":
 		body = told
 	case answer && comment != 0:
-		body = fmt.Sprintf("%s에 대표님 댓글 %d: %s", question, comment, textsafe.Oneline(note))
+		body = fmt.Sprintf("%s answered %s in comment %d: %s", person, question, comment, textsafe.Oneline(note))
 		hint, err := reviseHint(tx, tid, below, note, top, held)
 		if err != nil {
 			return Popped{}, err
@@ -382,9 +383,9 @@ func popTurnTold(tx *sql.Tx, home string, tell Teller, tid int64, by, outcome, n
 			body += "\n" + hint
 		}
 	case answer && note != "":
-		body = fmt.Sprintf("%s에 대표님 답: %s", question, textsafe.Oneline(note))
+		body = fmt.Sprintf("%s answered %s: %s", person, question, textsafe.Oneline(note))
 	case answer:
-		body = question + "을 대표님이 넘김"
+		body = fmt.Sprintf("%s passed %s back with no answer", person, question)
 	case note != "":
 		body += "\n\n" + note
 	}

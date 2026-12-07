@@ -82,10 +82,10 @@ func TestTheFoundersTurnFreesTheAgentsSlotAndTheirCommentGivesItBack(t *testing.
 	var rid int64
 	r.must(r.DB.QueryRow(r.sql("SELECT r.id, body FROM requests r JOIN task_requests l ON l.request_id = r.id WHERE l.task_id = ? AND r.target = 'bob' ORDER BY r.id DESC LIMIT 1"), held).Scan(&rid, &back))
 	// the answer names bob's question by its comment, not its text, and the comments under it leave out the answer it already carries
-	if back != "T1 댓글 1 질문에 대표님 댓글 2: now "+strings.Repeat("x", 500) {
+	if back != "<@p1> answered your question on T1 (comment 1) in comment 2: now "+strings.Repeat("x", 500) {
 		t.Fatalf("%q", back)
 	}
-	if got := tellText(r.DB, mustReq(r, rid), 1, nil, notParked, nil, "", ""); !strings.Contains(got, back) || strings.Contains(got, "beta now") || strings.Contains(got, "comment 2") {
+	if got := tellText(r.DB, mustReq(r, rid), 1, nil, notParked, nil, "", ""); !strings.Contains(got, back) || strings.Contains(got, "beta now") || strings.Contains(strings.Replace(got, back, "", 1), "comment 2") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -186,13 +186,13 @@ func TestTheFoundersPassTellsTheHolderTheQuestion(t *testing.T) {
 		return body
 	}
 	r.turnCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"beta now?","turn":"human","request_id":"p1"}`, tid))
-	r.turnCall(r.k("human"), "task.turn.pop", fmt.Sprintf(`{"task":%d,"outcome":"pass","note":"좋아 진행","request_id":"o1"}`, tid))
-	if got, want := last(), fmt.Sprintf("T%d 댓글 1 질문에 대표님 답: 좋아 진행", tid); got != want {
+	r.turnCall(r.k("human"), "task.turn.pop", fmt.Sprintf(`{"task":%d,"outcome":"pass","note":"go ahead","request_id":"o1"}`, tid))
+	if got, want := last(), fmt.Sprintf("<@p1> answered your question on T%d (comment 1): go ahead", tid); got != want {
 		t.Fatalf("%q, want %q", got, want)
 	}
 	r.turnCall(r.k("bob"), "task.comment.add", fmt.Sprintf(`{"task":%d,"text":"and the phone?","turn":"human","request_id":"p2"}`, tid))
 	r.turnCall(r.k("human"), "task.turn.pop", fmt.Sprintf(`{"task":%d,"outcome":"pass","request_id":"o2"}`, tid))
-	if got, want := last(), fmt.Sprintf("T%d 댓글 3 질문을 대표님이 넘김", tid); got != want {
+	if got, want := last(), fmt.Sprintf("<@p1> passed your question on T%d (comment 3) back with no answer", tid); got != want {
 		t.Fatalf("%q, want %q", got, want)
 	}
 }
