@@ -397,7 +397,7 @@ func (p *Pool) giveBack(agent string, task int64, query string, args ...any) (g 
 		return g, nil
 	}
 	if b := w.head(path); b != "" {
-		if _, err := p.DB.Exec("UPDATE agent_state SET branch = ? WHERE agent = ?", b, agent); err != nil {
+		if err := db.SetBranch(p.DB, agent, b); err != nil {
 			return g, err
 		}
 	}
@@ -528,7 +528,7 @@ func (p *Pool) Adopt(agent, repo string) (added int, err error) {
 		}
 		added++
 		if b := w.head(path); holder != "" && b != "" {
-			if _, err := p.DB.Exec("UPDATE agent_state SET branch = ? WHERE agent = ? AND branch IS NULL", b, holder); err != nil {
+			if err := db.SetBranchIfNone(p.DB, holder, b); err != nil {
 				return added, err
 			}
 		}
@@ -626,9 +626,7 @@ func (p *Pool) agentRow(agent string) (last, branch string, err error) {
 }
 
 func (p *Pool) setAgent(agent, desk, branch string) error {
-	_, err := p.DB.Exec("INSERT INTO agent_state(agent, state, updated, worktree, branch) VALUES(?,?,?,?,?) "+
-		"ON CONFLICT(agent) DO UPDATE SET worktree = excluded.worktree, branch = excluded.branch", agent, "IDLE", p.now(), desk, nullStr(branch))
-	return err
+	return db.SetDesk(p.DB, agent, desk, branch, p.now())
 }
 
 // status is whether desk has changes to tracked files, and its untracked files (ignored ones are not listed).

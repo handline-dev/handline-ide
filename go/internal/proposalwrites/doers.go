@@ -262,7 +262,7 @@ func (e *Env) removeAgent(p step, name, label string) (dest, refused string, err
 		return "", "", err
 	}
 	// The scheduling row goes with it. Its requests and events stay - they are the record of work that was done.
-	if _, err := tx.Exec("DELETE FROM agent_state WHERE agent = ?", name); err != nil {
+	if err := db.DeleteAgentState(tx, name); err != nil {
 		return "", "", err
 	}
 	if _, err := tx.Exec("DELETE FROM account_switch WHERE agent = ?", name); err != nil {

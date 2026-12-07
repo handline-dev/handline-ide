@@ -547,7 +547,7 @@ func (r *Reconciler) dropUnregistered(actions *[]string) error {
 	}
 	for _, row := range rows {
 		if !registered[row.Agent] && row.Terminal.String == "" {
-			if _, err := r.Q.Exec("DELETE FROM agent_state WHERE agent = ?", row.Agent); err != nil {
+			if err := db.DeleteAgentState(r.Q, row.Agent); err != nil {
 				return err
 			}
 			if err := db.ClearSwitch(r.Q, row.Agent); err != nil {

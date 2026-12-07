@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/agentctl/term"
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/hlclient"
 	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/runner"
@@ -208,7 +209,7 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 	}
 	if p.From != "" && p.From != self {
 		for _, h := range theirs {
-			if _, err := tx.Exec("UPDATE agent_state SET terminal = ? WHERE agent = ?", term.RunnerHandle(p.From, h.handle), h.agent); err != nil {
+			if err := dbpkg.SetTerminalHandle(tx, h.agent, term.RunnerHandle(p.From, h.handle)); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(`INSERT INTO node_sessions(agent, node, handle, opened_at) VALUES(?, ?, ?, ?)
@@ -219,7 +220,7 @@ func applyPromotion(db *sql.DB, home, self string, now time.Time) error {
 		}
 	}
 	for _, h := range mine {
-		if _, err := tx.Exec("UPDATE agent_state SET terminal = ? WHERE agent = ?", h.handle, h.agent); err != nil {
+		if err := dbpkg.SetTerminalHandle(tx, h.agent, h.handle); err != nil {
 			return err
 		}
 	}

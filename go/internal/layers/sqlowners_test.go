@@ -20,14 +20,12 @@ var sharedTables = map[string]struct {
 	owner   string
 	writers []string
 }{
-	"account_switch": {"data/db", []string{"internal/proposalwrites"}},
-	"accounts":       {"data/team", []string{"accounts/usage", "data/team/teamtest"}},
-	"agent_state": {"data/db", []string{"data/team", "internal/daemon", "internal/hooks", "internal/placement", "internal/proposalwrites", "scheduler/lifecycle",
-		"scheduler/worktreepool", "taskboard/taskwrites"}},
+	"account_switch":     {"data/db", []string{"internal/proposalwrites"}},
+	"accounts":           {"data/team", []string{"accounts/usage", "data/team/teamtest"}},
 	"agents":             {"data/team", []string{"data/team/teamtest"}},
 	"cursors":            {"data/db", []string{"data/stream", "internal/hooks", "taskboard/rulesfold", "taskboard/supervisor"}},
 	"events":             {"data/db", []string{"internal/hooks", "protocol/rpc", "scheduler/tick", "taskboard/taskwrites"}},
-	"meta":               {"data/db", []string{"internal/adminwrites", "internal/cmdruns", "internal/daemon", "taskboard/attachments", "taskboard/taskwrites"}},
+	"meta":               {"data/db", []string{"internal/adminwrites", "internal/cmdruns", "internal/daemon", "taskboard/attachments"}},
 	"node_sessions":      {"internal/nodes", []string{"internal/daemon"}},
 	"nodes":              {"data/db", []string{"internal/daemon", "internal/nodes", "internal/pausewrites", "protocol/devices"}},
 	"operations":         {"data/db", []string{"internal/sessionrpc"}},
