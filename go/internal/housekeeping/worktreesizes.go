@@ -8,6 +8,7 @@ import (
 
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/internal/worktreeprune"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/scheduler/worktreepool"
 )
 
@@ -87,7 +88,9 @@ func WorktreePaths(q db.Q) ([]string, error) {
 	}
 	out := make([]string, 0, len(agents))
 	for p := range agents {
-		out = append(out, p)
+		if !gitrun.Elsewhere(p) { // du runs here
+			out = append(out, p)
+		}
 	}
 	return out, nil
 }

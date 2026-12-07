@@ -57,6 +57,11 @@ func (d disk) Path(p string) (worktreepool.PathInfo, error) {
 	return info, nil
 }
 
+func (d disk) IsDir(p string) (bool, error) {
+	info, err := d.Path(p)
+	return info.Dir, err
+}
+
 // Real is p resolved there; p as it is when the machine did not answer.
 func (d disk) Real(p string) string {
 	info, err := d.Path(p)

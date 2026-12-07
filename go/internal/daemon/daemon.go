@@ -48,13 +48,14 @@ import (
 	"github.com/handline/handline/go/internal/runner"
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/screenpipe"
-	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/sessionrpc"
+	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/internal/watcher"
 	"github.com/handline/handline/go/internal/webtab"
 	"github.com/handline/handline/go/kit/actor"
+	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/joined"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
@@ -210,6 +211,7 @@ type Daemon struct {
 	dev       *devices.Manager // nil unless the network listener is on
 	app       appShell         // the Mac app around this daemon, as its shell tells it
 	nodes     *nodes.Registry  // the runners linked to this master
+	unplace   func()           // stops git reads going to a runner's project folders
 	master    *mastership      // whether this master holds its writes, and must start again
 	push      *push.Sender     // nil when push is off: no credentials in config.yaml
 	hub       *stream.Hub
@@ -311,6 +313,7 @@ func Start(cfg Config) (*Daemon, error) {
 		db.Close()
 		return nil, err
 	}
+	d.unplace = gitrun.Place(d.nodes.Where) // git reads of a project on a runner go there
 	d.nodes.BatterySwitch = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BatteryKey, false) }
 	d.nodes.BatterySwitched = d.pauseChanged // On lets what no device On held go at once; either way the status says it
 	d.nodes.BuildAuto = func() bool { return (&settings.Settings{Home: cfg.Home}).Flag(nodes.BuildAutoKey, true) }
@@ -594,6 +597,7 @@ func Start(cfg Config) (*Daemon, error) {
 	if cfg.SocketFile != "" {
 		ln, err := listenUnix(cfg.SocketFile)
 		if err != nil {
+			d.unplace()
 			if d.lent != nil {
 				d.lent()
 			}
@@ -1196,6 +1200,9 @@ func (d *Daemon) close() {
 	}
 	if d.cfg.BeforeClose != nil {
 		d.cfg.BeforeClose()
+	}
+	if d.unplace != nil {
+		d.unplace()
 	}
 	if d.db != nil {
 		if d.lent != nil {

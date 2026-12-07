@@ -25,7 +25,7 @@ type Disk interface {
 type Local struct{}
 
 func (Local) Git(dir string, limit time.Duration, args ...string) gitrun.Result {
-	return gitrun.RunTimeout(dir, limit, args...)
+	return gitrun.Local{}.Git(dir, limit, args...)
 }
 
 func (Local) Real(p string) string { return worktreelock.Real(p) }

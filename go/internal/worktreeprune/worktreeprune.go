@@ -8,7 +8,6 @@ package worktreeprune
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
@@ -231,7 +230,7 @@ func Repos(home string) []string {
 			continue
 		}
 		if repo, _ := cfg["repo"].(string); repo != "" && !seen[repo] {
-			if st, err := os.Stat(repo); err == nil && st.IsDir() {
+			if gitrun.IsDir(repo) {
 				seen[repo] = true
 				out = append(out, repo)
 			}

@@ -164,3 +164,55 @@ func TestAWorktreeOfAProjectOnARunnerIsMadeThere(t *testing.T) {
 		t.Fatalf("offline: %q", why)
 	}
 }
+
+// The master reads a project on a runner there, its worktrees too, and its own folders here; with the runner gone a read says so by name.
+func TestAProjectOnARunnerIsReadThere(t *testing.T) {
+	master, node, home, _, run := masterWithRunner(t, nil)
+	repo, own := filepath.Join(home, "project"), filepath.Join(home, "own")
+	for _, dir := range []string{repo, own} {
+		for _, args := range [][]string{{"init", "-q", "-b", "main", dir},
+			{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"},
+			{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "work (T7)"}} {
+			if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v: %s", args, err, out)
+			}
+		}
+	}
+	if _, err := master.db.Exec("UPDATE workspaces SET machine = ?, folder = ?", node, repo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := master.db.Exec("UPDATE nodes SET name = 'Mac mini' WHERE id = ?", node); err != nil {
+		t.Fatal(err)
+	}
+	wt := repo + ".worktrees.noindex/bob"
+	for end := time.Now().Add(hangWait); !gitrun.Elsewhere(repo); time.Sleep(100 * time.Millisecond) { // the master reads its workspaces' folders every few seconds
+		if time.Now().After(end) {
+			t.Fatal("the project is never read on the runner")
+		}
+	}
+	if !gitrun.Elsewhere(repo) || !gitrun.Elsewhere(wt) || gitrun.Elsewhere(own) || gitrun.Elsewhere(repo+"-other") {
+		t.Fatal("the project and its worktrees are on the runner; the master's own folder is here")
+	}
+	if !gitrun.IsDir(repo) || gitrun.Run(repo, "rev-parse", "HEAD").RC != 0 {
+		t.Fatal("the project is read over the link")
+	}
+	if fs, err := gitrun.TaskFiles(repo, 7); err != nil || len(fs) != 0 {
+		t.Fatalf("its task's commits: %v %v", fs, err)
+	}
+
+	run.Close()
+	for end := time.Now().Add(hangWait); master.nodes.IsLinked(node); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the runner's link did not end")
+		}
+	}
+	if r := gitrun.Run(repo, "rev-parse", "HEAD"); r.RC != -1 || r.Stderr != "Mac mini is offline" {
+		t.Fatalf("offline: %+v", r)
+	}
+	if _, err := gitrun.TaskChange(repo, 7); err == nil || err.Error() != "Mac mini is offline" {
+		t.Fatalf("a change read there: %v", err)
+	}
+	if gitrun.IsDir(repo) || gitrun.Run(own, "rev-parse", "HEAD").RC != 0 {
+		t.Fatal("the runner's folder is not read here; the master's own still is")
+	}
+}

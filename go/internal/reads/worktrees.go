@@ -32,7 +32,7 @@ func git(path string, args ...string) (bool, string) {
 	return r.RC == 0, r.Stdout
 }
 
-func isDir(p string) bool { st, err := os.Stat(p); return err == nil && st.IsDir() }
+func isDir(p string) bool { return gitrun.IsDir(p) }
 
 func realpath(p string) string {
 	if abs, err := filepath.Abs(p); err == nil {
@@ -267,8 +267,11 @@ func (e *Env) worktree(path, owner string, labels map[string]string) (map[string
 }
 
 // throughALink is whether file is, or passes through, a symbolic link under root, or resolves
-// outside it.
+// outside it. A worktree on another machine cannot be looked at here, so every file of it counts as one.
 func throughALink(root, file string) bool {
+	if gitrun.Elsewhere(root) {
+		return true
+	}
 	cur := root
 	for _, part := range strings.Split(file, "/") {
 		if part == "" || part == "." {

@@ -1,10 +1,7 @@
 package gitrun
 
 import (
-	"bytes"
-	"context"
 	"fmt"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,6 +37,9 @@ type Change struct {
 // not on the default branch's Ref (a commit naming the task, Names) and is not another task's stacked on it (stackedOn), else up to that
 // commit; none when there is no such commit.
 func TaskChange(repo string, tid int64) (Change, error) {
+	if err := Reach(repo); err != nil {
+		return Change{}, err
+	}
 	b := BaseOf(repo)
 	if b.Ref() == "" {
 		return Change{}, nil
@@ -173,16 +173,11 @@ func short(sha string) string { return sha[:min(len(sha), 12)] }
 
 // patchID is git patch-id --verbatim of the diff.
 func patchID(repo, diff string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "patch-id", "--verbatim")
-	cmd.Dir, cmd.Stdin = repo, strings.NewReader(diff)
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("git patch-id in %s: %v %s", repo, err, strings.TrimSpace(errb.String()))
+	out, err := PatchID(diff, "--verbatim")
+	if err != nil {
+		return "", fmt.Errorf("in %s: %w", repo, err)
 	}
-	id, _, _ := strings.Cut(strings.TrimSpace(out.String()), " ")
+	id, _, _ := strings.Cut(strings.TrimSpace(out), " ")
 	return id, nil
 }
 

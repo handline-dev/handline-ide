@@ -1,0 +1,35 @@
+package runner
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// git's answer past the link's message limit is refused on the runner, where it would otherwise close the link.
+func TestAGitAnswerTooLargeForTheLinkIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "big"), []byte(strings.Repeat("x\n", gitReplyMax/2+1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	r := &Runner{stop: make(chan struct{})}
+	ask := func(args ...any) map[string]any {
+		got, err := r.diskGit(map[string]any{"dir": dir, "args": args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.(map[string]any)
+	}
+	if got := ask("hash-object", "big"); got["rc"] != 0 {
+		t.Fatalf("a small answer: %v", got)
+	}
+	got := ask("diff", "--no-index", "--", os.DevNull, "big")
+	if got["rc"] != -1 || got["stdout"] != "" || !strings.Contains(got["stderr"].(string), "too large to send") {
+		t.Fatalf("a large one: rc %v, %d bytes, %v", got["rc"], len(got["stdout"].(string)), got["stderr"])
+	}
+}

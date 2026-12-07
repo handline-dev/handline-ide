@@ -3,10 +3,13 @@ package runner
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/handline/handline/go/kit/gitrun"
@@ -73,7 +76,11 @@ func (r *Runner) diskGit(p map[string]any) (any, error) {
 	}()
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), gitrun.NoPrompts(protocols)...)
+	cmd.Env = append(os.Environ(), append(gitrun.NoPrompts(protocols), "LC_ALL=C")...)
+	// the whole group goes at the limit: a helper git starts (ssh) would hold its output open past a kill of git alone
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	rc := 0
@@ -87,8 +94,15 @@ func (r *Runner) diskGit(p map[string]any) (any, error) {
 	default:
 		return map[string]any{"rc": -1, "stdout": "", "stderr": err.Error()}, nil
 	}
-	return map[string]any{"rc": rc, "stdout": out.String(), "stderr": errb.String()}, nil
+	res := map[string]any{"rc": rc, "stdout": out.String(), "stderr": errb.String()}
+	if b, err := json.Marshal(res); err != nil || len(b) > gitReplyMax {
+		return map[string]any{"rc": -1, "stdout": "", "stderr": fmt.Sprintf("git's output is too large to send (%d bytes)", out.Len())}, nil
+	}
+	return res, nil
 }
+
+// gitReplyMax is the largest runner.git answer: past the link's message limit the link itself would close.
+const gitReplyMax = rpc.MaxLineBytes - 64<<10
 
 func diskPath(p map[string]any) (any, error) {
 	path, err := absPath(p, "path")

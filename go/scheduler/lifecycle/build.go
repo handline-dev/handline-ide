@@ -228,11 +228,7 @@ func (l *Launcher) Build(site *Site, agent string, extra []string, force bool, a
 	}
 	landPush := ""
 	if l.held(agent).LandBy == agent {
-		// A runner's folder is not on this machine: no git is asked about a path that is missing here, or is some other repository's.
-		landPush = gitrun.IntegrationBranch
-		if site.Node == "" {
-			landPush = gitrun.DefaultBranch(cwd)
-		}
+		landPush = gitrun.DefaultBranch(cwd) // a runner's folder is asked there
 	}
 	argv = drv.LaunchArgv(exe, cli.LaunchArgs{
 		Cwd: cwd, Model: modelOf(cfg), Effort: effort, Disallowed: l.disallowed(agent),

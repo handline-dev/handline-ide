@@ -112,12 +112,12 @@ func TestALaunchReadsTheRepositorysDefaultBranchAndDoesNotRenameIt(t *testing.T)
 		t.Fatalf("not the lander: %q %v", got.LandPush, err)
 	}
 
-	// the lander on a runner: its folder is the runner's, so no repository of this machine at that path is asked what its default is
+	// the lander on a runner: its folder is asked what its default is, on the machine it is on (gitrun.Place)
 	r.l.Ports.Held = func(string) team.Held { return team.Held{LandBy: "ann"} }
 	r.l.Ports.Devices = fakeDevices{"on": {"ann": "box"}, "box": {"main": "/r/main"}}
 	far := &Site{Cwd: cloneOf(t, true, "develop", "main"), Env: map[string]string{}, Node: "box", Handle: "term_1", WorktreeID: "wt_1", PID: os.Getpid(), HlExe: "hl"}
 	_, farEnv, err := r.l.Build(far, "ann", nil, false, "main")
-	if err != nil || got.LandPush != "main" {
+	if err != nil || got.LandPush != "develop" {
 		t.Fatalf("the lander on a runner: %q %v", got.LandPush, err)
 	}
 	// nor is its git told anything about origin/HEAD: what a session there may not write is the runner's to say

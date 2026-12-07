@@ -27,7 +27,7 @@ type Result struct {
 // runLimit is how long a git read may take.
 const runLimit = 15 * time.Second
 
-// Run runs git in cwd with a 15 second limit.
+// Run runs git in cwd with a 15 second limit, on the machine cwd is on (Place).
 func Run(cwd string, args ...string) Result { return RunTimeout(cwd, runLimit, args...) }
 
 // Git runs git in a folder of one machine: Local is this one's, a runner's goes over its link.
@@ -38,9 +38,23 @@ type Git interface {
 // Local runs git here.
 type Local struct{}
 
-func (Local) Git(dir string, limit time.Duration, args ...string) Result { return RunTimeout(dir, limit, args...) }
+func (Local) Git(dir string, limit time.Duration, args ...string) Result {
+	return runHere(dir, limit, args...)
+}
 
+// RunTimeout is Run with its own limit. On a machine that cannot be reached now, RC is -1 and Stderr says why.
 func RunTimeout(cwd string, limit time.Duration, args ...string) Result {
+	m, err := on(cwd)
+	switch {
+	case err != nil:
+		return Result{-1, "", err.Error()}
+	case m != nil:
+		return m.Git(cwd, limit, args...)
+	}
+	return runHere(cwd, limit, args...)
+}
+
+func runHere(cwd string, limit time.Duration, args ...string) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
@@ -88,7 +102,7 @@ func PlainBranch(b string) bool {
 // DefaultBranch is the branch the repository at repo merges into: origin's HEAD when it names a branch origin has, else main or master
 // when it has one, else the branch its main worktree has checked out, else IntegrationBranch. repo may be any of its worktrees. The
 // answer is always a plain branch name (PlainBranch): a name that is not is passed over.
-func DefaultBranch(repo string) string { return DefaultBranchOn(Local{}, repo) }
+func DefaultBranch(repo string) string { return DefaultBranchOn(placed{}, repo) }
 
 // DefaultBranchOn is DefaultBranch of the repository at repo on g's machine.
 func DefaultBranchOn(g Git, repo string) string {
