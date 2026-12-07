@@ -116,8 +116,18 @@ export function useGroupFilters() {
 export const matchesFilter = (a: AgentView, f: GroupFilter) => (f === 'unread' ? (a.founder_unread ?? 0) > 0 : activityOf(a) === f);
 
 /** A workspace's marks at the right of its header: each state's agent-row icon with its count, then unread; none at zero. Pressing
- *  one narrows the workspace's list to those agents. */
-export function FoldMarks({ agents, filter, onFilter }: { agents: AgentView[]; filter?: GroupFilter; onFilter: (f: GroupFilter) => void }) {
+ *  one narrows the workspace's list to those agents. Folded, they are all the row says, so none gives way. */
+export function FoldMarks({
+  agents,
+  filter,
+  folded,
+  onFilter,
+}: {
+  agents: AgentView[];
+  filter?: GroupFilter;
+  folded: boolean;
+  onFilter: (f: GroupFilter) => void;
+}) {
   const marks = foldMarks(agents.map((a) => activityOf(a)));
   const unread = unreadCount(agents);
   if (!marks.length && !unread && !filter) return null;
@@ -127,7 +137,7 @@ export function FoldMarks({ agents, filter, onFilter }: { agents: AgentView[]; f
     icon,
     title,
     tone = '',
-    narrow = '',
+    narrow: giveway = '',
   }: {
     /** Classes that hide it on a narrow heading, unless it is the one pressed. */
     narrow?: string;
@@ -143,7 +153,7 @@ export function FoldMarks({ agents, filter, onFilter }: { agents: AgentView[]; f
       title={title}
       aria-pressed={filter === f}
       onClick={() => onFilter(f)}
-      className={`flex h-5 items-center gap-1 rounded-md px-1 outline-none @[15rem]:px-1.5 hover:text-fg focus-visible:text-fg ${filter === f ? 'bg-selected text-fg' : `${tone} ${narrow}`}`}
+      className={`flex h-5 items-center gap-1 rounded-md px-1 outline-none @[15rem]:px-1.5 hover:text-fg focus-visible:text-fg ${filter === f ? 'bg-selected text-fg' : `${tone} ${folded ? '' : giveway}`}`}
     >
       {icon}
       {n}
