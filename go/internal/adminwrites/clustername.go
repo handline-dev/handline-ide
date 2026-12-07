@@ -4,9 +4,9 @@ import (
 	"database/sql"
 	"math/rand/v2"
 	"strings"
-	"time"
 	"unicode/utf8"
 
+	dbpkg "github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/textsafe"
 	"github.com/handline/handline/go/scheduler/settings"
 )
@@ -29,16 +29,11 @@ func RandomClusterName() string {
 // EnsureClusterName gives the board a random cluster name when it has none. The name is the board's (meta), so the copy a new master
 // takes over carries it.
 func EnsureClusterName(db *sql.DB) error {
-	_, err := db.Exec(`INSERT INTO meta(name, value, updated) VALUES(?, ?, ?)
-		ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated = excluded.updated WHERE trim(COALESCE(meta.value, '')) = ''`,
-		settings.ClusterNameKey, RandomClusterName(), time.Now().Unix())
-	return err
+	return dbpkg.SetMetaIfBlank(db, settings.ClusterNameKey, RandomClusterName())
 }
 
 func setClusterName(db *sql.DB, name string) error {
-	_, err := db.Exec(`INSERT INTO meta(name, value, updated) VALUES(?, ?, ?)
-		ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated = excluded.updated`, settings.ClusterNameKey, name, time.Now().Unix())
-	return err
+	return dbpkg.SetMeta(db, settings.ClusterNameKey, name)
 }
 
 // clusterName is v as a cluster name: trimmed, 1 to ClusterNameMax characters on one line.
