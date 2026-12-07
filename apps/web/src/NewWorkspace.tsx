@@ -1,5 +1,5 @@
 import { baseName } from '#src/format/path.ts';
-import { useWrite, why } from '@handline/app-data';
+import { useWrite } from '@handline/app-data';
 import { ArrowRight, Code, FolderOpen, GitBranch, Megaphone, MessageCircle, PenLine, Plus, Search } from 'lucide-react';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
@@ -38,30 +38,36 @@ function Typed({ go, close }: { go: (folder: string) => void; close: Close<strin
   );
 }
 
-/** Clone: the repository's address; the daemon clones it under the Handline folder, and the team is made on it. */
-function Clone({ go, close }: { go: (folder: string) => void; close: Close<string> }) {
-  const clone = useWrite('folder.clone');
+/** Clone: the repository's address; it is cloned on the machine the name step picks, and the team is made on it. */
+function Clone({ go, close }: { go: (url: string) => void; close: Close<string> }) {
   const [url, setUrl] = useState('');
-  const ready = !!url.trim() && !clone.isPending;
+  const ready = !!url.trim();
   const submitClone = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (ready) clone.mutate({ url: url.trim() }, { onSuccess: (r) => go((r as { path: string }).path) });
+    if (ready) go(url.trim());
   };
   return (
     <form className="flex flex-col gap-3" onSubmit={submitClone}>
       <Field label="Repository address">
         <Input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/you/project.git" />
       </Field>
-      {!!clone.error && <p className="text-sm text-danger">{why(clone.error)}</p>}
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={() => close()}>Cancel</Button>
-        <Button type="submit" variant="primary" icon={<GitBranch />} busy={clone.isPending} disabled={!url.trim()}>
-          Clone
+        <Button type="submit" variant="primary" icon={<ArrowRight />} disabled={!ready}>
+          Next
         </Button>
       </div>
     </form>
   );
 }
+
+/** The folder name git clone gives a repository: its address's last part less .git. */
+const repoName = (url: string) =>
+  url
+    .replace(/\/+$/, '')
+    .replace(/\.git$/, '')
+    .split(/[/:]/)
+    .pop() ?? '';
 
 export const ICONS: Record<Word, ReactNode> = {
   Empty: <Plus size={26} />,
@@ -108,19 +114,20 @@ function Start({ close }: { close: Close<Made> }) {
   const [step, setStep] = useState<Step>('choose');
   const [draft, name] = useState<Draft | null>(null);
   const choose = shell()?.pickFolder;
-  const fromFolder = (folder: string) => name({ icon: <FolderOpen />, base: nameOf(folder), folder });
+  const fromFolder = (folder: string, { here = false } = {}) => name({ icon: <FolderOpen />, base: nameOf(folder), folder, here });
+  const fromUrl = (url: string) => name({ icon: <GitBranch />, base: workspaceNameOf(repoName(url)), url });
   if (draft) return <NameStep draft={draft} onBack={() => name(null)} onMade={close} />;
-  if (step === 'type') return <Typed go={fromFolder} close={() => close()} />;
+  if (step === 'type') return <Typed go={(folder) => fromFolder(folder)} close={() => close()} />;
   if (step === 'clone')
     return (
       <NeedsGit>
-        <Clone go={fromFolder} close={() => close()} />
+        <Clone go={fromUrl} close={() => close()} />
       </NeedsGit>
     );
   const open = () =>
     choose
       ? void choose().then(
-          (r) => r.ok && r.path && fromFolder(r.path),
+          (r) => r.ok && r.path && fromFolder(r.path, { here: true }),
           () => undefined,
         )
       : setStep('type');
