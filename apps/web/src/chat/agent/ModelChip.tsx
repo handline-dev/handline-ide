@@ -42,7 +42,8 @@ export function ModelChip({ agent }: { agent: string }) {
   const models = [...new Set([...(options?.models ?? []), ...(model ? [model] : [])])];
   const versions: Record<string, string> = options?.model_versions ?? {};
   const change = (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => {
-    for (const [key, value] of Object.entries(values)) one.set(key, value, { agent });
+    if (values.model !== undefined) one.set('model', values.model, { agent });
+    if (values.effort !== undefined) one.set('effort', values.effort, { agent });
   };
   const pick = async (values: { model?: string; effort?: (typeof EFFORTS)[number] }) => {
     if (!asksFirst(detail)) return change(values);

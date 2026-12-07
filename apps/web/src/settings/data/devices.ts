@@ -3,7 +3,7 @@
 import { useSetOne } from '#src/settings/data/setOne.ts';
 import { read, write } from '#src/persist/kv.ts';
 import { createStore } from '#src/persist/store.ts';
-import type { Device, Node } from '@handline/client';
+import type { Device, Node, SettingValue } from '@handline/client';
 import { useAgents, useRead, useWrite } from '@handline/app-data';
 import { useHello, useThisDevice } from '@handline/app-react';
 import { useKeyed } from '#src/settings/data/keyed.ts';
@@ -219,7 +219,7 @@ export function useDevices() {
     opts: { me, here, buildAuto: values?.node_build_auto },
   });
   /** A machine's own setting (on, cpu_limit_pct) on its node; null puts it back to its default. */
-  const setNode = (row: DeviceRow, key: string, value: unknown) =>
+  const setNode = <K extends 'on' | 'cpu_limit_pct'>(row: DeviceRow, key: K, value: SettingValue<K> | null) =>
     run(`${key}:${row.id}`, () => {
       const node = row.node?.id ?? (row.master ? '' : null);
       if (node === null) return Promise.reject(new Error(`${row.name} has not joined as a machine yet`));

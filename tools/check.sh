@@ -39,7 +39,7 @@ while IFS= read -r path; do
     esac
 done <<< "$changed"
 apps=no
-case "$kind" in go) grep -qE '^(apps|web|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|contract/package\.json|contract/protocol\.ts|contract/gen/.*\.ts)$' <<< "$changed" && apps=turbo || apps=app-data ;; esac
+case "$kind" in go) grep -qE '^(apps|web|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|contract/package\.json|contract/protocol\.ts|contract/settings\.gen\.ts|contract/gen/.*\.ts)$' <<< "$changed" && apps=turbo || apps=app-data ;; esac
 # A push to main runs the Go groups always and the apps only when they changed: that warms the caches a pull request reads. Its Go
 # tests still cover only the modules the push reaches, against the commit before it.
 if [ "${GITHUB_EVENT_NAME:-}" = push ]; then kind=go; [ "$apps" = turbo ] || apps=no; fi
@@ -152,6 +152,7 @@ group_golint() { [ -z "$base" ] || tools/check-go-lint.sh "$base"; }
 group_contract() {
     local r=0
     python3 contract/generate.py --check || r=1
+    go -C go test ./internal/settingsreg -run '^TestSettingsTSIsCurrent$' || r=1
     python3 contract/test_generate_app.py || r=1
     python3 tools/go_schema.py --check || r=1
     gotest --gates || r=1

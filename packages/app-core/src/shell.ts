@@ -1,7 +1,7 @@
 // The surface between the web app and the desktop shell (docs/electron-bridge.md): its types and the settings keys the page may set.
 // Pure, no DOM: the shell's preload and the web app both import it.
 
-import type { Methods, SettingsChanges, WebTabNotice } from '@handline/client';
+import type { Methods, RegistryKey, SettingsChanges, WebTabNotice } from '@handline/client';
 import type { PickedElement } from '#src/element-pick.ts';
 
 /** A daemon notice to the app that serves web tabs, or the shell's own word on one: the person took it from an agent, gave it back
@@ -40,7 +40,7 @@ export const PAGE_SETTINGS = [
   'keep_awake',
   'load_per_core_pct',
   'ram_free_min_pct',
-] as const satisfies readonly (keyof SettingsChanges)[];
+] as const satisfies readonly (keyof SettingsChanges & RegistryKey)[];
 export type PageSettings = Pick<SettingsChanges, (typeof PAGE_SETTINGS)[number]>;
 
 /** The release channels of the Mac app. */

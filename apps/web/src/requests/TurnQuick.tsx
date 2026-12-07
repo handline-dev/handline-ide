@@ -70,7 +70,7 @@ function ReviewOffer({ id, warning: w }: { id: string; warning: NonNullable<Pend
   const busy = set.isPending || dismiss.isPending;
   const fail = (what: string) => (e: unknown) => toastFailed(`Did not ${what}`, e);
   if (!w.agent || !w.work || !w.level) return null;
-  const answer = { agent: w.agent, key: `review.${w.work}`, value: w.level };
+  const answer = { agent: w.agent, key: `review.${w.work}` as const, value: w.level };
   return (
     <>
       <Button disabled={busy} busy={dismiss.isPending} onClick={() => dismiss.mutate({ id }, { onError: fail('put it off') })}>

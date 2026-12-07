@@ -83,7 +83,7 @@ const inboxItem = (id: number) => ({
 const inboxSeed: [Key, unknown][] = [[qk.inbox(D), { items: [inboxItem(1), inboxItem(2)], more: false }]];
 const commentSeed: [Key, unknown][] = [[qk.task(D, 7), { id: 7, comments: [{ id: 1, task: 7, author: 'me', at: 't', text: 'old' }] }]];
 const account = { name: 'x', label: 'x', recover: false };
-const settingsSeed: [Key, unknown][] = [[['d', D, 'settings'], { values: { idle_close: '5' }, trust_folders: [], overrides: {} }]];
+const settingsSeed: [Key, unknown][] = [[['d', D, 'settings'], { values: { park_timeout_s: 5 }, trust_folders: [], overrides: {} }]];
 
 /** [method, params, the cache it starts from, whether the cache must differ at once]. A verb the daemon decides leaves it as it was. */
 const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
@@ -102,7 +102,7 @@ const AUTHORED: [string, object, [Key, unknown][], boolean][] = [
   ['task.comment.delete', { task: 7, comment: 1 }, commentSeed, true],
   ['inbox.mark_read', { ids: [1] }, inboxSeed, true],
   ['setting.set', { key: 'model', agent: 'a', value: 'opus' }, [[qk.agent(D, 'a'), { name: 'a', settings: { model: 'sonnet' } }]], true],
-  ['setting.set', { key: 'idle_close', value: '9' }, settingsSeed, true],
+  ['setting.set', { key: 'park_timeout_s', value: 9 }, settingsSeed, true],
   [
     'setting.set',
     { key: 'effort', agent: 'a', value: 'high' },

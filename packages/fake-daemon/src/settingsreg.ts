@@ -1,77 +1,66 @@
 // The fake daemon's settings registry over a fixed set of rows, as the live one answers: settings.list at the cluster, an agent, a
 // workspace or a device, setting.set at each (Accepted), and spend.week; enough for the settings screens and Cmd-K.
-import { LOOKS, type Methods } from '@handline/contract';
+import { SETTINGS, type Methods, type RegistryKey, type SettingDef } from '@handline/contract';
 import { badRequest, invalidParams, refused } from '#src/errors.ts';
 import { lookOf } from '#src/looks.ts';
 import type { Session } from '#src/session.ts';
 
 type Item = Methods['settings.list']['result']['settings'][number];
 
-const item = (i: Partial<Item> & Pick<Item, 'key' | 'label' | 'group' | 'kind' | 'value'>): Item => ({
+/** A row of the registry (contract/settings.gen.ts) at the cluster, holding value, which is then also its default. */
+function row(key: RegistryKey, value: unknown = SETTINGS[key].default): Item {
+  const d: SettingDef = SETTINGS[key];
+  return {
+    key,
+    label: d.label,
+    group: d.group,
+    kind: d.kind,
+    scopes: [...d.scopes],
+    ...(d.choices && { choices: [...d.choices] }),
+    ...(d.min !== undefined && { min: d.min }),
+    ...(d.max !== undefined && { max: d.max }),
+    ...(d.widens && { widens: d.widens }),
+    value,
+    default: value,
+    differs: false,
+    changed_by: null,
+    changed_at: null,
+  };
+}
+
+/** An environment variable the cluster sets, as the registry lists one (env.<NAME>). */
+const env = (name: string, value: string): Item => ({
+  key: `env.${name}`,
+  label: name,
+  group: 'Environment',
+  kind: 'text',
   scopes: ['cluster', 'agent'],
-  default: i.value,
+  value,
+  default: value,
   differs: false,
   changed_by: null,
   changed_at: null,
-  ...i,
 });
 
+/** The fake's sample cluster sets review needed. */
+const needed = true;
+
 const seed = (): Item[] => [
-  item({ key: 'model', label: 'Model', group: 'Cost', kind: 'text', value: 'opus' }),
-  item({
-    key: 'effort',
-    label: 'Effort',
-    group: 'Cost',
-    kind: 'choice',
-    choices: ['low', 'medium', 'high', 'xhigh', 'max'],
-    value: 'high',
-  }),
-  item({ key: 'context_k', label: 'Context limit', group: 'Cost', kind: 'int', min: 1, value: 300 }),
-  item({
-    key: 'review_flow',
-    label: 'Founder reviews finished work',
-    group: 'Review',
-    kind: 'bool',
-    scopes: ['cluster'],
-    value: false,
-    widens: 'off',
-  }),
-  item({
-    key: 'review_required',
-    label: 'Review needed',
-    group: 'Review',
-    kind: 'bool',
-    scopes: ['cluster', 'workspace'],
-    value: true,
-    widens: 'off',
-  }),
-  item({ key: 'screen_block', label: 'Block captures', group: 'Screen capture', kind: 'bool', value: true, widens: 'off' }),
-  item({
-    key: 'mode',
-    label: 'Permission mode',
-    group: 'Claude Code',
-    kind: 'choice',
-    choices: ['default', 'acceptEdits', 'auto', 'bypassPermissions'],
-    value: 'default',
-    widens: 'raise',
-  }),
-  item({ key: 'env.NODE_ENV', label: 'NODE_ENV', group: 'Environment', kind: 'text', value: 'development' }),
-  item({ key: 'env.PORT', label: 'PORT', group: 'Environment', kind: 'text', value: '5173' }),
-  item({ key: 'park_timeout_s', label: 'Idle close', group: 'Sessions', kind: 'int', min: 0, value: 600 }),
+  row('model', 'opus'),
+  row('effort', 'high'),
+  row('context_k'),
+  row('review_flow'),
+  row('review_required', needed),
+  row('block_screen_capture'),
+  row('mode', 'default'),
+  env('NODE_ENV', 'development'),
+  env('PORT', '5173'),
+  row('park_timeout_s'),
   // the agent's own row of the people sheet, no default: one the daemon gave (looks.ts), or none yet
-  item({ key: 'look', label: 'Look', group: 'General', kind: 'int', scopes: ['agent'], min: 0, max: LOOKS.count - 1, value: null }),
-  item({ key: 'undo_s', label: 'Undo', group: 'General', kind: 'int', scopes: ['cluster'], min: 0, max: 30, value: 5 }),
+  row('look'),
+  row('undo_s'),
   // a device's Mac app keeps it; the fake runs no Mac app, so it has no value and setting.set is refused
-  item({
-    key: 'update_channel',
-    label: 'Update channel',
-    group: 'General',
-    kind: 'choice',
-    scopes: ['device'],
-    choices: ['stable', 'nightly', 'canary'],
-    value: null,
-    default: null,
-  }),
+  row('update_channel'),
 ];
 
 type Scope = Item['scopes'][number];

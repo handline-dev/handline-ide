@@ -2,6 +2,8 @@
 
 `spec/*.json` is the daemon's protocol, one file per method group: `core.json` holds the `x-` sections and the errors, and each file its group's methods and the schemas only that group uses. A schema two groups use lives in `core.json`. `protocol.md`, `protocol.ts` and `gen/` (one `.md` and `.ts` per group) are generated from it (`python3 contract/generate.py`).
 
+`settings.gen.ts` is the settings registry (`go/internal/settingsreg` Defs) as TypeScript, written by its Go test (in go/, `HANDLINE_WRITE_SETTINGS=1 go test ./internal/settingsreg -run TestSettingsTSIsCurrent`); a schema with `"x-setting-key": true` (setting.set's key, a SettingItem's key) is typed by its `SettingKey`, so a key the registry does not have fails the apps' typecheck.
+
 ## Conformance fixtures
 
 `fixtures/*.json` are scripted exchanges that any daemon (the Go daemon or the web UI's fake daemon, `packages/fake-daemon`) must satisfy. They are the behaviour; prose follows them.
