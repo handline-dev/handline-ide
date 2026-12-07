@@ -15,8 +15,8 @@ function ProjectsFolder() {
   const p = useProjectsFolder();
   const shown = tilde(p.folder);
   return (
-    <Block title="Projects">
-      <Setting title="New project folder">
+    <Block title="Workspaces">
+      <Setting title="New workspace folder">
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-sm text-muted" title={p.folder}>
             {shown}

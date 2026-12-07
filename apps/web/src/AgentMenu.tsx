@@ -74,8 +74,8 @@ export function AgentMenu({
     const yes = await confirm({
       title: `Delete the ${word} agent?`,
       message: led
-        ? `Its terminal closes and it leaves the team. ${nameOf(led.next_lead!)} leads ${led.name} from then on.`
-        : 'Its terminal closes and it leaves the team.',
+        ? `Its terminal closes and it leaves the workspace. ${nameOf(led.next_lead!)} leads ${led.name} from then on.`
+        : 'Its terminal closes and it leaves the workspace.',
       confirmText: 'Delete',
       icon: <Trash2 size={14} />,
       danger: true,

@@ -24,6 +24,22 @@ export function shownStrings(node) {
   return [];
 }
 
+/** Old words for one thing that has a chosen word (docs/copy.md). */
+export const BANNED = [
+  'Needs you',
+  'Waiting for you',
+  'Waiting on you',
+  'On hold',
+  'computer',
+  'machine',
+  'main device',
+  'Founder',
+  'Add workspace',
+  'Make your workspace',
+];
+const bannedRe = new RegExp(`\\b(?<word>${BANNED.join('|')})\\b`, 'i');
+export const bannedWord = (s) => s.match(bannedRe)?.groups?.word ?? null;
+
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
 const savedBaseline = () => {
@@ -37,6 +53,7 @@ export const copyRule = {
     schema: [{ type: 'object', properties: { baseline: { type: 'object' } }, additionalProperties: false }],
     messages: {
       sentence: 'Screen text is a label, not a sentence ({{text}}): say it with the layout, an icon or the button (docs/copy.md).',
+      banned: 'Use the chosen word, not "{{word}}" (docs/copy.md).',
       stale: 'Not a sentence any more, or gone: remove "{{text}}" from packages/config/eslint/copy-baseline.json.',
     },
   },
@@ -48,9 +65,11 @@ export const copyRule = {
     const check = (node) => {
       for (const [at, raw] of shownStrings(node)) {
         const text = norm(raw);
-        if (!isSentence(text)) continue;
         const line = context.sourceCode.lines[at.loc.start.line - 1];
         if (line.includes('copy-ok')) continue;
+        const word = bannedWord(text);
+        if (word) context.report({ node: at, messageId: 'banned', data: { word } });
+        if (!isSentence(text)) continue;
         if ((left.get(text) ?? 0) > 0) {
           left.set(text, left.get(text) - 1);
           continue;

@@ -8,7 +8,7 @@ const turn = (agent: string) =>
 
 test('the chain reads from the top turn down to the owner, the founder by role', () => {
   const t = { to: 'handline.ui', state: 'doing', acting: 'human', turns: [turn('handline'), turn('human')] };
-  assert.equal(turnChain(t, 'ron'), 'founder ← handline ← handline.ui');
+  assert.equal(turnChain(t, 'ron'), 'You ← handline ← handline.ui'); // local-ref-ok
   assert.equal(foundersTurn(t, 'ron'), true);
 });
 

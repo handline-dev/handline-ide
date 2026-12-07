@@ -16,7 +16,7 @@ export function zoneNote(zone: Zone, mine: number = -new Date().getTimezoneOffse
   const offset = offsetWord(zone.offset_min);
   // A zone with no name of its own comes as an offset (+09, GMT+9): the offset says it once.
   const named = /^(GMT|UTC)?([+-]?\d.*)?$/.test(zone.name) ? offset : `${zone.name}, ${offset}`;
-  const theirs = `Each one runs by the clock of the machine Handline runs on (${named}).`;
+  const theirs = `Each one runs on (${named}) time.`;
   return mine === zone.offset_min ? theirs : `${theirs} Next and Last are in your own time.`;
 }
 

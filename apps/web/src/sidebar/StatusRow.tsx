@@ -18,22 +18,22 @@ import { useMasterName } from '#src/connection/master.tsx';
 import { useOpenable } from '#src/layout/openable.tsx';
 
 const AWAKE: { mode: KeepAwake; label: string; line: string }[] = [
-  { mode: 'off', label: 'Off', line: 'The Mac sleeps as usual.' },
-  { mode: 'on', label: 'Always on', line: 'The Mac stays awake while Handline runs.' },
-  { mode: 'working', label: 'While agents work', line: 'The Mac stays awake only while an agent is working.' },
+  { mode: 'off', label: 'Off', line: 'The device sleeps as usual.' },
+  { mode: 'on', label: 'Always on', line: 'The device stays awake while Handline runs.' },
+  { mode: 'working', label: 'While agents work', line: 'The device stays awake only while an agent is working.' },
 ];
 
 /** What holds now, in one line: the daemon's word, or the mode alone from a daemon that does not say. */
 const heldLine = (awake: KeepAwake, held: boolean | null): string =>
   awake === 'off'
-    ? 'Not keeping the Mac awake.'
+    ? 'Not keeping the device awake.'
     : held === null
       ? ''
       : held
-        ? 'Keeping the Mac awake now.'
+        ? 'Keeping the device awake now.'
         : awake === 'working'
           ? 'Not holding now: no agent is working.'
-          : 'Not holding now: this machine cannot be kept awake.';
+          : 'Not holding now: this device cannot be kept awake.';
 
 const DOT: Record<Level, string> = { ok: 'bg-muted', near: 'bg-warning', held: 'bg-danger', down: 'bg-danger' };
 

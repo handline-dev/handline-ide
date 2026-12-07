@@ -31,7 +31,7 @@ export function worktreesOf(p: Proposal | undefined, answers: Answers): Record<s
 }
 
 const WORD: Record<WorktreeAnswer, string> = { save: 'Keep work', force: 'Delete work' };
-const KIND: Record<string, string> = { settings: 'Setting', context: 'Prompt', team: 'Team', add: 'Add' };
+const KIND: Record<string, string> = { settings: 'Setting', context: 'Prompt', team: 'Workspace', add: 'Add' };
 const kindWord = (k: string) => KIND[k] ?? k.charAt(0).toUpperCase() + k.slice(1);
 const SHOWN = 5;
 
@@ -106,7 +106,7 @@ function Row({ r, p, ended, refused, answers }: RowProps) {
       </>,
     );
   const s = r.step;
-  const who = s.kind === 'rules' && s.agent === 'machine' ? 'this machine' : nameOf(s.agent);
+  const who = s.kind === 'rules' && s.agent === 'machine' ? 'this device' : nameOf(s.agent);
   if (s.after != null)
     return (
       <div>

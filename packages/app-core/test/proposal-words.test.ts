@@ -16,7 +16,7 @@ test('an HR proposal is called by what it does, with the name', () => {
   assert.equal(proposalTitle({ kind: 'rules', agent: 'a10', title: 'rules a10', diff: '' }, nameOf), "Change ui's rules");
   assert.equal(
     proposalTitle({ kind: 'rules', agent: 'machine', title: 'rules machine', diff: '' }, nameOf),
-    "Change this machine's default rules",
+    "Change this device's default rules",
   );
   assert.equal(proposalTitle({ kind: 'mystery', agent: 'a10', title: 'mystery a10', diff: '' }, nameOf), 'mystery a10');
 });

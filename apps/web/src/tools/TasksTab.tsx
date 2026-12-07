@@ -192,7 +192,7 @@ function Tasks({
                 className="flex w-fit items-center gap-1 rounded-sm text-xs font-medium text-muted hover:bg-hover/30"
               >
                 {held ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                On hold {hold.length}
+                Stale {hold.length}
               </button>
               {held ? (
                 <div className="flex flex-col overflow-hidden rounded-lg border border-border">
@@ -231,7 +231,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
  * first clause of the daemon's sentence. */
 function waitWords(t: Task, kids: number[]): string | null {
   const w = t.waiting;
-  if (w?.on === 'founder') return 'Waiting on you';
+  if (w?.on === 'founder') return 'Your turn';
   const others = w?.tasks.filter((n) => !kids.includes(n)) ?? [];
   if (others.length) return `Waits on ${others.map((n) => `T${n}`).join(', ')}`;
   if (w?.tasks.length) return `${count(w.tasks.length, 'sub-task')} open`;

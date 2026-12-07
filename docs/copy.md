@@ -39,4 +39,6 @@ daemon sends it for the app to show.
 
 8. **Buttons are verbs that say the result:** "Start now", "Approve", "Open terminal". Not "OK", "Submit", "Yes".
 
+9. **One word for one thing:** "Your turn" (the person's turn), "device" ("this Mac" only marks the one in front, "master" its role), "workspace" ("office" only in Town's picture), "Approve" / "Send back" for finished work, "Allow" / "Deny" for a permission or proposal, "Paused", "You" for the person. The copy lint fails the old words (`BANNED` in `packages/config/eslint/copy.js`).
+
 Reviewers and the auditor check each changed string against this page.

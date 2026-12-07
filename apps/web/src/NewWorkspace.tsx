@@ -161,7 +161,7 @@ function Start({ close }: { close: Close<Made> }) {
 }
 
 /** A new team, from the sidebar or the town (`title` says it in the words of each); resolves with it and its lead once it is made. */
-export function newWorkspace(title = 'Add workspace'): Promise<Made | undefined> {
+export function newWorkspace(title = 'New workspace'): Promise<Made | undefined> {
   return openModal<Made>((close) => (
     <ModalFrame title={title} onClose={() => close()}>
       <Start close={close} />

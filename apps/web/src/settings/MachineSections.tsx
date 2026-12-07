@@ -100,7 +100,7 @@ export function MachineSections() {
       <Block
         title="Resources"
 
-        note={`${r?.start_hold ? `Starts are held: ${r.start_hold}. ` : ''}Each bar is the share in use: amber from 60%, red from 85%.`}
+        note={`${r?.start_hold ? `Starts are paused: ${r.start_hold}. ` : ''}Each bar is the share in use: amber from 60%, red from 85%.`}
       >
         {mc && r ? (
           <div className="flex flex-col gap-3">
@@ -140,7 +140,7 @@ export function MachineSections() {
             {why('agents_memory_max_gb')}
           </div>
         ) : (
-          <p className="text-sm text-muted">The daemon has not reported the machine yet.</p>
+          <p className="text-sm text-muted">The daemon has not reported this device yet.</p>
         )}
       </Block>
 
@@ -176,7 +176,7 @@ export function MachineSections() {
       <SharedRuns />
 
       <Block title="Power">
-        <Setting title="Keep awake" note="Stops the Mac sleeping on its own. Closing the lid still sleeps it.">
+        <Setting title="Keep awake" note="Stops the device sleeping on its own. Closing the lid still sleeps it.">
           <div className={m.pending === 'awake' ? 'opacity-50' : ''}>
             <Segmented
               label="Keep awake"

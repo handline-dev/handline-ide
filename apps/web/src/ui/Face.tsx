@@ -26,7 +26,7 @@ const WORD: Record<Activity, string> = {
   waking: 'Starting',
   resting: 'On',
   asleep: 'Asleep',
-  you: 'Needs you',
+  you: 'Your turn',
   held: 'Waiting',
   error: 'Needs attention',
 };

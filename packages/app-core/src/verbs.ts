@@ -34,7 +34,7 @@ export const VERBS: Record<VerbId, Verb> = Object.fromEntries([
     label: 'Close',
     method: 'session.stop',
     gerund: 'closing…',
-    ask: 'Its session ends; the terminal, worktree and account stay.',
+    ask: 'It stops; its terminal, worktree and account stay.',
   }),
   V({
     id: 'restart',
@@ -57,7 +57,7 @@ export const VERBS: Record<VerbId, Verb> = Object.fromEntries([
     label: 'Start now',
     method: 'agent.force_start',
     gerund: 'starting…',
-    ask: 'Starts this work now, once, even though it is being held.',
+    ask: 'Starts this work now, once, even though it is paused.',
   }),
   V({
     id: 'clear_stall',

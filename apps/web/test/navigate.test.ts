@@ -12,7 +12,7 @@ describe('where a navigate from the shell goes', () => {
     expect(at('stats')).toEqual({ to: 'page', opens: 'usage', label: 'Usage' });
   });
 
-  it("opens the tray's Needs you as Requests", () => {
+  it("opens the tray's Your turn as Requests", () => {
     expect(at('inbox', '', 'tray')).toEqual({ to: 'page', opens: 'requests', label: 'Requests' });
   });
 

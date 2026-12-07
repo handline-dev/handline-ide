@@ -52,7 +52,7 @@ test("the workspace's list is short: only the first few by name, the rest come a
   const t = { from: 'boss', to: 'boss', events: [] };
   const g = assignGroups(t, many, { me: 'me' });
   assert.equal(g.find((x) => x.key === 'near')!.names.length, 6);
-  assert.equal(g.find((x) => x.key === 'rest')!.label, 'Other teams');
+  assert.equal(g.find((x) => x.key === 'rest')!.label, 'Other workspaces');
   assert.equal(g.find((x) => x.key === 'rest')!.names.length, 4);
 });
 

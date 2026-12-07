@@ -8,12 +8,12 @@ const PHRASE: Record<string, (who: string) => string> = {
   add: (who) => `Add agent ${who}`,
   retire: (who) => `Retire ${who}`,
   rename: (who) => `Rename ${who}`,
-  team: (who) => `Make team ${who}`,
+  team: (who) => `Make workspace ${who}`,
   settings: (who) => `Change ${who}'s settings`,
   context: (who) => `Change ${who}'s prompt`,
   schedule: (who) => `Change ${who}'s schedule`,
   sandbox: (who) => `Widen ${who}'s sandbox`,
-  rules: (who) => (who === 'machine' ? "Change this machine's default rules" : `Change ${who}'s rules`),
+  rules: (who) => (who === 'machine' ? "Change this device's default rules" : `Change ${who}'s rules`),
   run: () => 'Run a command',
 };
 
@@ -29,7 +29,7 @@ export const MANY: Record<string, (who: string[]) => string> = {
   add: (who) => `Add ${names(who)}`,
   retire: (who) => `Retire ${names(who)}`,
   rename: (who) => `Rename ${names(who)}`,
-  team: (who) => `Make teams ${names(who)}`,
+  team: (who) => `Make workspaces ${names(who)}`,
   settings: (who) => `Change ${who.length} agents' settings`,
   context: (who) => `Change ${who.length} prompts`,
   schedule: (who) => `Change ${who.length} schedules`,

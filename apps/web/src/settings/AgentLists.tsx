@@ -37,7 +37,7 @@ export function ProjectRules({ agent }: { agent: string }) {
   if (!rules.length && !role) return null;
   const toggle = (key: string) => setOpen(open === key ? undefined : key);
   return (
-    <Section title="Project rules">
+    <Section title="Rules">
       {rules.map((r) => (
         <Shown key={r.path} name={r.name} what={count(r.lines, 'line')} open={open === r.path} toggle={() => toggle(r.path)}>
           <FileBody agent={agent} path={r.path} />

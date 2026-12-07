@@ -59,9 +59,9 @@ export type Stop = { title: string; text: string; spot: string | null };
 export const STOPS: Stop[] = [
   { title: 'Welcome to your town', text: 'Take a tour of a demo office.', spot: null },
   { title: 'Working', text: 'builder is on a task. The bar shows its steps done.', spot: `${DEMO}:builder` },
-  { title: 'Waiting for you', text: 'writer needs your answer. Click it to open its chat.', spot: `${DEMO}:writer` },
+  { title: 'Your turn', text: 'writer needs your answer. Click it to open its chat.', spot: `${DEMO}:writer` },
   { title: 'Idle', text: 'With nothing to do, scout rests on the sofa.', spot: `${DEMO}:scout` },
-  { title: 'Your desk', text: 'Decisions waiting on you land here.', spot: 'mine' },
+  { title: 'Your desk', text: 'Your turn lands here', spot: 'mine' },
 ];
 
 /** The office a new team starts as: its lead alone at its desk. */

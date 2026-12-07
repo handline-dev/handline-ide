@@ -375,7 +375,7 @@ export function Sidebar({
             className="flex h-9 w-full items-center gap-1.5 px-4 text-left text-sm text-muted outline-none hover:text-fg focus-visible:text-fg"
           >
             <Plus size={14} />
-            Add workspace
+            New workspace
           </button>
         </div>
       </div>

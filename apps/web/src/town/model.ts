@@ -10,8 +10,8 @@ export const WORDS: Record<Activity, string> = {
   working: 'Working',
   waking: 'Starting',
   asleep: 'Asleep',
-  you: 'Waiting for you',
-  held: 'On hold',
+  you: 'Your turn',
+  held: 'Paused',
   error: 'Stopped',
   resting: 'Idle',
 };

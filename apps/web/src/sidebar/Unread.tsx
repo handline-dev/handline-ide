@@ -175,7 +175,7 @@ export function FoldMarks({
   );
 }
 
-const labels: Record<string, string> = { you: 'Needs you', error: 'Error', working: 'Working' };
+const labels: Record<string, string> = { you: 'Your turn', error: 'Error', working: 'Working' };
 
 /** On a narrow heading the name keeps its room and the marks give way: Working first, then Unread; Needs you and Error stay. */
 const giveWay: Record<string, string> = { working: 'hidden @[16rem]:flex' };

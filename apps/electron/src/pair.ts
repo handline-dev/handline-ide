@@ -38,7 +38,7 @@ export interface Kept {
 
 export class NoFounderKey extends Error {
   constructor() {
-    super('the founder key is not there yet');
+    super('your key is not there yet');
   }
 }
 

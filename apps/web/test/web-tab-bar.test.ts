@@ -43,7 +43,7 @@ describe('a page that did not load', () => {
 
   it('names a typo, being offline, a slow host, a dropped answer and an untrusted certificate apart', () => {
     expect(f('https://exampel.com/', -105).why).toBe('No site has this address. Check it for a typo.');
-    expect(f('https://example.com/', -106).why).toBe('This computer is offline.');
+    expect(f('https://example.com/', -106).why).toBe('This device is offline.');
     expect(f('https://example.com/', -118).why).toBe('example.com took too long to answer.');
     expect(f('https://example.com/', -7).why).toBe('example.com took too long to answer.');
     expect(f('http://localhost:3000/', -324).why).toBe('localhost:3000 closed the connection without an answer.');

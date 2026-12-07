@@ -28,8 +28,8 @@ describe('the hand is for the founder alone', () => {
     expect(look(open('queued', { on: 'task' })).word).toBe('Up next');
   });
   it('a task under way waiting on another reads as blocked', () => {
-    expect(look(open('doing', { on: 'task' })).word).toBe('Blocked');
-    expect(look(open('doing', null, 'disk low')).word).toBe('Blocked');
+    expect(look(open('doing', { on: 'task' })).word).toBe('Waiting on');
+    expect(look(open('doing', null, 'disk low')).word).toBe('Waiting on');
   });
 });
 

@@ -94,7 +94,7 @@ export function EventRow({
 }) {
   const ready = useContext(ReadyTurn);
   const me = useMe();
-  const word = ready ? 'Ready for you' : 'Waiting for you';
+  const word = ready ? 'Ready' : 'Your turn';
   const note = turn?.ask || i.note;
   const earlier = turn?.earlier ?? [];
   return (

@@ -13,7 +13,7 @@ import { Button } from '#src/ui/Button.tsx';
 const TITLE: Record<StepId, string> = {
   ai: 'AI tools',
   notify: 'Notifications',
-  project: 'Project',
+  project: 'Workspace',
   agent: 'First agent',
 };
 const PAGE: Partial<Record<StepId, { section: Section; word: string }>> = {

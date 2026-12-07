@@ -13,7 +13,7 @@ import { useNarrow } from '#src/ui/narrow.ts';
 export const STEP_NAME: Record<StepId, { title: string; note: string }> = {
   ai: { title: 'AI tools', note: 'Claude Code' },
   notify: { title: 'Notifications', note: 'When agents need you' },
-  project: { title: 'Project', note: 'What agents work on' },
+  project: { title: 'Workspace', note: 'What agents work on' },
   agent: { title: 'First agent', note: 'Give it a task' },
 };
 

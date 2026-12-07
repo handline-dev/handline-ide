@@ -46,7 +46,7 @@ const both = (ide: ReactNode, town?: ReactNode) => (
 const MARKS: [ReactNode, string][] = [
   [both(<ActivityIcon act="working" />, square(SWATCH.lit)), 'Working'],
   [both(<ActivityIcon act="waking" />), 'Starting'],
-  [both(<ActivityIcon act="you" />), 'Waiting for you'],
+  [both(<ActivityIcon act="you" />), 'Your turn'],
   [both(<ActivityIcon act="held" />), 'Waiting on another task'],
   [both(<ActivityIcon act="error" />, square(SWATCH.stopped)), 'Stopped on a fault'],
   [both(<ActivityIcon act="resting" />, square(SWATCH.dark)), 'Idle'],

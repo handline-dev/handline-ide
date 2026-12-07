@@ -28,7 +28,7 @@ export function rollCallOf(houses: readonly House[]): RollCall {
 }
 
 /** What a group's people are doing, in words, after their number: "3 working", "1 waiting for you". */
-export const GROUP_WORDS: Record<Group, string> = { working: 'working', you: 'waiting for you', error: 'stopped', held: 'on hold' };
+export const GROUP_WORDS: Record<Group, string> = { working: 'working', you: 'your turn', error: 'stopped', held: 'paused' };
 export const groupWords = (g: Group, n: number): string => `${n} ${GROUP_WORDS[g]}`;
 
 /** A team's counts, for its row in the town's list: each group with anyone in it, in that order. */

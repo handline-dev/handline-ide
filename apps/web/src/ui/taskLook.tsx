@@ -13,7 +13,7 @@ export const STATE: Record<string, { icon: (p: LucideProps) => ReactNode; tone: 
   pending: { icon: Hourglass, tone: 'bg-muted', word: 'Pending' },
   doing: { icon: Turning, tone: 'bg-accent', word: 'Doing' },
   waiting: { icon: Hand, tone: 'bg-warning', word: 'Your turn' },
-  blocked: { icon: Hourglass, tone: 'bg-muted', word: 'Blocked' },
+  blocked: { icon: Hourglass, tone: 'bg-muted', word: 'Waiting on' },
   done: { icon: Check, tone: 'bg-success', word: 'Done' },
   discarded: { icon: X, tone: 'bg-danger', word: 'Discarded' },
   failed: { icon: X, tone: 'bg-danger', word: 'Failed' },

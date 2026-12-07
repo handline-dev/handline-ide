@@ -35,14 +35,14 @@ describe('the town roll call', () => {
   });
   it("says a team's counts in words, or that nobody is at work", () => {
     const shop = house('shop', person('a', 'working'), person('b', 'you'), person('c', 'error'));
-    expect(teamLine(shop)).toBe('1 working · 1 waiting for you · 1 stopped');
+    expect(teamLine(shop)).toBe('1 working · 1 your turn · 1 stopped');
     const asleep = house('quiet', person('f', 'asleep'));
     expect(teamLine(asleep)).toBe('Nobody at work');
   });
   it('says a count in words', () => {
     expect(groupWords('working', 0)).toBe('0 working');
-    expect(groupWords('you', 2)).toBe('2 waiting for you');
+    expect(groupWords('you', 2)).toBe('2 your turn');
     expect(groupWords('error', 1)).toBe('1 stopped');
-    expect(groupWords('held', 3)).toBe('3 on hold');
+    expect(groupWords('held', 3)).toBe('3 paused');
   });
 });

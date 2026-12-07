@@ -36,7 +36,7 @@ export function AgentStep() {
       { name: workspaceNameOf(folder.name), folder: folder.path, account: on.account },
       { onSuccess: (r) => setOperation((r as { operation: string }).operation) },
     );
-  const line = folder ? 'It works on its own branch, so your checkout stays as you left it.' : 'Pick a project first: go back one step.';
+  const line = folder ? 'It works on its own branch, so your checkout stays as you left it.' : 'Pick a workspace first: go back one step.';
   const failStart = () => {
     setOperation(null);
     setStartFailed(true);

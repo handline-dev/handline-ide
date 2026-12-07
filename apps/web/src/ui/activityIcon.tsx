@@ -13,7 +13,7 @@ export const LABEL: Record<Activity, string> = {
   resting: 'On',
   waking: 'Starting',
   working: 'Working',
-  you: 'Needs you',
+  you: 'Your turn',
 };
 
 /** An agent's mark, in the sidebar row and at its chat's top: red only for a real fault; a wait by design is a calm clock. */

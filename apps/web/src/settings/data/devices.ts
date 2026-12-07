@@ -93,7 +93,7 @@ export function updateSaid({ updated = [], refused = [] }: { updated?: Named[]; 
   const said: UpdateSaid[] = [];
   if (updated.length) said.push({ text: `Updating ${updated.map((u) => u.name ?? 'a machine').join(', ')}.`, tone: 'info' });
   for (const r of refused)
-    said.push({ text: `${r.name ?? 'A machine'} was not updated: ${r.reason ?? 'no reason given'}`, tone: 'warning' });
+    said.push({ text: `${r.name ?? 'A device'} was not updated: ${r.reason ?? 'no reason given'}`, tone: 'warning' });
   if (!said.length) said.push({ text: 'Nothing to update now.', tone: 'info' });
   return said;
 }

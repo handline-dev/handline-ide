@@ -11,8 +11,8 @@ export const TIME_LABELS: readonly TimeLabel[] = ['working', 'founder', 'task', 
 
 const WORD: Record<TimeLabel, string> = {
   working: 'Doing',
-  founder: 'Needs you',
-  task: 'Blocked',
+  founder: 'Your turn',
+  task: 'Waiting on a task',
   agent: 'Waiting on an agent',
   account: 'At a usage limit',
   waiting: 'Waiting',

@@ -72,7 +72,7 @@ export function failWords(f: Failed, machine?: Machine | null): { title: string;
   if (f.code === NET.refused)
     return { title, why: local ? `Nothing answers at ${host}. Is its server running?` : `${host} refused the connection.` };
   if (f.code === NET.noName) return { title, why: 'No site has this address. Check it for a typo.' };
-  if (f.code === NET.offline) return { title, why: 'This computer is offline.' };
+  if (f.code === NET.offline) return { title, why: 'This device is offline.' };
   if (f.code === NET.timedOut || f.code === NET.slow) return { title, why: `${host} took too long to answer.` };
   if (f.code === NET.empty || f.code === NET.closed || f.code === NET.reset)
     return { title, why: `${host} closed the connection without an answer.` };

@@ -17,11 +17,11 @@ function failure(e: unknown): FileText {
     case 'not_found':
       return { kind: 'missing' };
     case 'transport':
-      return { kind: 'failed', message: 'Not connected to the daemon' };
+      return { kind: 'failed', message: 'Not connected' };
     case 'not_served':
       return { kind: 'failed', message: 'This daemon does not serve files' };
     case 'busy':
-      return { kind: 'failed', message: 'Daemon busy · trying again' };
+      return { kind: 'failed', message: 'Busy · trying again' };
     case 'refused':
       return { kind: 'failed', message: f.reason };
     default:

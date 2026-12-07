@@ -14,7 +14,7 @@ export type Ask = (o: {
 export const quitDetail = (working: number): string =>
   working
     ? `Handline closes. The daemon and ${working} working agent${working === 1 ? '' : 's'} keep running in the background. Open Handline again to see them.`
-    : 'Handline closes. The daemon keeps running in the background. Open Handline again to see it.';
+    : 'Handline closes. The Handline service keeps running in the background. Open Handline again to see it.';
 
 /** Quit Handline: asked only while the daemon runs and the person has not said not to; dontAsk is the ticked "Don't show again". */
 export async function askQuit(o: {

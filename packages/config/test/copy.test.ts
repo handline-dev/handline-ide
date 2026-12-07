@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
-import { copyRule, isSentence } from '#eslint/copy.js';
+import { bannedWord, copyRule, isSentence } from '#eslint/copy.js';
 
 const file = path.resolve(import.meta.dirname, '../../../apps/web/src/zz.tsx');
 
@@ -26,13 +26,13 @@ function lint(code: string, baseline: Record<string, string[]> = {}): string[] {
 
 test('a sentence fails', () => {
   assert.deepEqual(lint('const a = <p>Nothing here yet.</p>;'), ['sentence']);
-  assert.deepEqual(lint('const a = <p>Waiting for the machine to calm down first</p>;'), ['sentence']);
+  assert.deepEqual(lint('const a = <p>Waiting for the device to calm down first</p>;'), ['sentence']);
   assert.deepEqual(lint('const a = <input placeholder="Say what the agent should do." />;'), ['sentence']);
   assert.deepEqual(lint('const a = <b title={`Start it now.`} />;'), ['sentence']);
 });
 
 test('a label passes', () => {
-  assert.deepEqual(lint('const a = <button title="Start now">Waiting · machine busy</button>;'), []);
+  assert.deepEqual(lint('const a = <button title="Start now">Waiting · device busy</button>;'), []);
   assert.deepEqual(lint('const a = <p>v1.2.3</p>;'), []);
 });
 
@@ -56,4 +56,13 @@ test('the sentence test', () => {
   assert.equal(isSentence('…'), false);
   assert.equal(isSentence('Done.'), true);
   assert.equal(isSentence('one two three four five six seven'), true);
+});
+
+test('an old word for a chosen one fails, copy-ok allows it', () => {
+  assert.deepEqual(lint('const a = <p>Needs you</p>;'), ['banned']);
+  assert.deepEqual(lint('const a = <b title="Add workspace" />;'), ['banned']);
+  assert.deepEqual(lint('const a = <p>Your turn</p>;'), []);
+  assert.deepEqual(lint('const a = <p>{/* copy-ok */}On hold</p>;'), []);
+  assert.equal(bannedWord('this Machine'), 'Machine');
+  assert.equal(bannedWord('machines'), null);
 });

@@ -11,6 +11,6 @@ export const foundersTurn = (t: Turns, me: string): boolean =>
 /** `founder ← handline.ui`: the top turn first, then each one below down to the owner; empty when no turn is open. */
 export function turnChain(t: Turns, me: string, nameOf: (key: string) => string = (k) => k): string {
   if (!t.turns?.length) return '';
-  const who = (n: string) => (isPerson(n, me) ? 'founder' : nameOf(n));
+  const who = (n: string) => (isPerson(n, me) ? 'You' : nameOf(n));
   return [...t.turns.map((x) => x.agent).reverse(), t.to].map(who).join(' ← ');
 }

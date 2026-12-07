@@ -84,7 +84,7 @@ export function masterConnect(o: { url: string; kept: () => Kept; open: (url: st
           const found = await look(at);
           if (!found) throw e;
         }
-      } else if (!(await look(skip))) throw new Error('no machine answers as master');
+      } else if (!(await look(skip))) throw new Error('no device answers as master');
       return o.open(at);
     },
   };

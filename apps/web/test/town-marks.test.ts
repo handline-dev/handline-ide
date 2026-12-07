@@ -39,11 +39,11 @@ describe('what hovering a person says', () => {
 
   it('says the state and why of one that needs a look, each once', () => {
     expect(tipOf(person({ key: 'ui', activity: 'held', doing: 'Edit the sheet', why: 'Usage limit' }))).toBe(
-      'ui · On hold · Edit the sheet · Usage limit',
+      'ui · Paused · Edit the sheet · Usage limit',
     );
     expect(tipOf(person({ key: 'ui', activity: 'error' }))).toBe('ui · Stopped');
     expect(tipOf(person({ key: 'ui', activity: 'error', doing: null, why: 'Stopped' }))).toBe('ui · Stopped');
-    expect(tipOf(person({ key: 'ui', activity: 'you', doing: 'Pick a name' }))).toBe('ui · Waiting for you · Pick a name');
+    expect(tipOf(person({ key: 'ui', activity: 'you', doing: 'Pick a name' }))).toBe('ui · Your turn · Pick a name');
   });
 });
 

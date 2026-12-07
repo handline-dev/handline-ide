@@ -88,7 +88,7 @@ export function Step({ i }: { i: TranscriptItem }) {
     const gist = commandGist(command);
     const a = i.answer;
     const ended = i.open
-      ? 'waiting for you'
+      ? 'your turn'
       : a && 'label' in a && a.label
         ? `${a.label}${a.by ? ` by ${a.by}` : ''}`
         : 'answered in the terminal';

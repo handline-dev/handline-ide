@@ -190,7 +190,7 @@ export function NotifyStep() {
           </span>
           <span className="flex min-w-0 flex-col text-xs">
             <span className="font-medium text-fg">Handline</span>
-            <span className="text-fg">api-server needs you</span>
+            <span className="text-fg">api-server: your turn</span>
             <span className="truncate text-muted">"May I run the database migrations?"</span>
           </span>
         </div>
@@ -199,7 +199,7 @@ export function NotifyStep() {
         {on
           ? 'Notifications are on.'
           : ob.notify === 'denied'
-            ? 'They are blocked for Handline; turn them on in System Settings › Notifications.'
+            ? 'They are off for Handline; turn them on in System Settings › Notifications.'
             : 'When an agent finishes or asks you something.'}{' '}
         Pick which ones, and sounds, in Settings › Notifications.
       </p>
@@ -225,7 +225,7 @@ export function ProjectStep() {
     return (
       <StepView
         title="What should agents work on?"
-        line="git is needed for a project."
+        line="git is needed for a workspace."
         primary={{ label: 'Install git', onClick: git.start, disabled: git.running }}
       >
         <Installing tool="git" />

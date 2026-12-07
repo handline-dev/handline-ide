@@ -55,12 +55,12 @@ function Overview({ ws }: { ws: Workspace }) {
             </IconButton>
           }
         >
-          Team
+          Agents
         </Heading>
         <Team agents={agents} lead={lead} />
       </section>
       <section>
-        <Heading n={needs.length}>Needs you</Heading>
+        <Heading n={needs.length}>Your turn</Heading>
         {needs.length ? (
           <PickProvider>
             <div className="flex flex-col text-sm">

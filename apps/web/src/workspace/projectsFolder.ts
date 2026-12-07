@@ -18,7 +18,7 @@ export function useProjectsFolder() {
           (r) => (r.ok ? r.path : undefined),
           () => undefined,
         )
-      : (await prompt({ title: 'New project folder', initial: folder, submitText: 'Change' }))?.trim();
+      : (await prompt({ title: 'New workspace folder', initial: folder, submitText: 'Change' }))?.trim();
     if (path && path !== folder) await save(path);
   };
   return { folder, change, reset: () => void save(null) };

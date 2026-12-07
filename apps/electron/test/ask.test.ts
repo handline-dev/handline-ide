@@ -23,7 +23,7 @@ test('Quit asks while the daemon runs, says it and the working agents keep runni
   assert.deepEqual(o.buttons, ['Quit', 'Cancel']);
   assert.equal(o.defaultId, 0);
   assert.equal(o.checkboxLabel, "Don't show again");
-  assert.equal(quitDetail(0), 'Handline closes. The daemon keeps running in the background. Open Handline again to see it.');
+  assert.equal(quitDetail(0), 'Handline closes. The Handline service keeps running in the background. Open Handline again to see it.');
   assert.deepEqual(await askQuit({ running: true, working: 1, skip: false, ask: answer(1).ask }), { quit: false, dontAsk: false });
 });
 

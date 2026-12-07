@@ -15,7 +15,7 @@
   "apps/web/src/chat/PromptCard.tsx": ["The prompt changed, so nothing was sent."],
   "apps/web/src/chat/agent/AccountItem.tsx": ["Near its limit: moves to another account soon"],
   "apps/web/src/connection/Pair.tsx": ["This browser is no longer paired.", "and paste the code or the link here."],
-  "apps/web/src/install/install.tsx": ["git is needed for a project."],
+  "apps/web/src/install/install.tsx": ["git is needed for a workspace."],
   "apps/web/src/onboarding/AgentStep.tsx": [
     "Or describe it, e.g. Add a /health endpoint",
     "Log in to an AI tool first (step 1).",
@@ -34,7 +34,7 @@
   "apps/web/src/settings/AgentContext.tsx": ["Nothing yet."],
   "apps/web/src/settings/DevicePage.tsx": ["No agent stays here.", "Not heard from yet."],
   "apps/web/src/settings/DevicesTab.tsx": ["Devices did not load."],
-  "apps/web/src/settings/MachineSections.tsx": ["The daemon has not reported the machine yet.", "No agent is running."],
+  "apps/web/src/settings/MachineSections.tsx": ["The daemon has not reported this device yet.", "No agent is running."],
   "apps/web/src/settings/PairSheet.tsx": [],
   "apps/web/src/settings/ProjectWorktrees.tsx": [
     "Delete an agent's worktree when it sleeps",

@@ -18,5 +18,5 @@ export function sameBuild(daemon: string | null | undefined, sha: string | null 
 
 /** The line the tray and the top bar show when the daemon is not the app's build; null when they match. */
 export function mismatch(daemon: string | null | undefined, app: string | null | undefined): string | null {
-  return sameBuild(daemon, app) ? null : `Daemon is ${shaOf(daemon!).slice(0, 7)}, app is ${app!.slice(0, 7)}`;
+  return sameBuild(daemon, app) ? null : `Handline service is ${shaOf(daemon!).slice(0, 7)}, app is ${app!.slice(0, 7)}`;
 }

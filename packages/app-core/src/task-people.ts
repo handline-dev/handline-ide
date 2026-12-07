@@ -57,6 +57,6 @@ export function assignGroups(
   return [
     { key: 'acted' as const, label: 'Worked on this task', names: acted },
     { key: 'near' as const, label: 'Likely', names: near },
-    { key: 'rest' as const, label: 'Other teams', names: rest },
+    { key: 'rest' as const, label: 'Other workspaces', names: rest },
   ].filter((g) => g.names.length);
 }
