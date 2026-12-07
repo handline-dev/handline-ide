@@ -8,8 +8,10 @@ import (
 func TestLandGuardHoldsPushesToTheDefaultBranch(t *testing.T) {
 	git := func(dir string, args ...string) string {
 		switch strings.Join(args, " ") {
-		case "symbolic-ref --short refs/remotes/origin/HEAD":
-			return "origin/main\n"
+		case "symbolic-ref -q refs/remotes/origin/HEAD":
+			return "refs/remotes/origin/main\n"
+		case "rev-parse -q --verify refs/remotes/origin/main^{commit}":
+			return "sha\n"
 		case "rev-parse --abbrev-ref HEAD":
 			if dir == "/on-main" {
 				return "main\n"
@@ -60,8 +62,11 @@ func TestLandGuardHoldsPushesToTheDefaultBranch(t *testing.T) {
 
 func TestLandGuardReadsQuotedRefsAndWrappedPushes(t *testing.T) {
 	git := func(dir string, args ...string) string {
-		if args[0] == "symbolic-ref" {
-			return "origin/main\n"
+		switch strings.Join(args, " ") {
+		case "symbolic-ref -q refs/remotes/origin/HEAD":
+			return "refs/remotes/origin/main\n"
+		case "rev-parse -q --verify refs/remotes/origin/main^{commit}":
+			return "sha\n"
 		}
 		return ""
 	}
@@ -85,8 +90,8 @@ func TestLandGuardReadsQuotedRefsAndWrappedPushes(t *testing.T) {
 func TestLandCheckIsToldTheCommitThePushSends(t *testing.T) {
 	git := func(dir string, args ...string) string {
 		switch a := strings.Join(args, " "); {
-		case a == "symbolic-ref --short refs/remotes/origin/HEAD":
-			return "origin/main\n"
+		case a == "symbolic-ref -q refs/remotes/origin/HEAD":
+			return "refs/remotes/origin/main\n"
 		case a == "rev-parse --abbrev-ref HEAD":
 			return "main\n"
 		case strings.HasPrefix(a, "rev-parse --verify --quiet --end-of-options "):
@@ -106,8 +111,11 @@ func TestLandCheckIsToldTheCommitThePushSends(t *testing.T) {
 
 func TestAPushWhoseCommitCannotBeToldTellsTheCheckSo(t *testing.T) {
 	git := func(_ string, args ...string) string {
-		if args[0] == "symbolic-ref" {
-			return "origin/main\n"
+		switch strings.Join(args, " ") {
+		case "symbolic-ref -q refs/remotes/origin/HEAD":
+			return "refs/remotes/origin/main\n"
+		case "rev-parse -q --verify refs/remotes/origin/main^{commit}":
+			return "sha\n"
 		}
 		return ""
 	}

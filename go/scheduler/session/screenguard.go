@@ -15,4 +15,4 @@ func RunsScreencapture(tool string, toolInput any) bool {
 }
 
 // ScreencaptureWhy is the refusal of a shell screencapture while Send screenshot commands through Handline is on: it names what to use.
-const ScreencaptureWhy = "screencapture from the shell makes macOS ask for screen recording in the name of the terminal. Use hl screen shot --app <name> for a native window, hl browser shot <file> for a web page, hl sim screenshot <file> for a phone app, node tools/app.mjs shot for Handline's own test app."
+const ScreencaptureWhy = "screencapture from the shell makes macOS ask for screen recording in the name of the terminal. Use hl screen shot --app <name> for a native window, hl browser shot <file> for a web page, hl sim screenshot <file> for a phone app."
