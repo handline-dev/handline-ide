@@ -474,9 +474,17 @@ func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 		if err != nil {
 			return nil, err
 		}
+		lines, err := linesParam(p)
+		if err != nil {
+			return nil, err
+		}
+		covers, hasCovers, err := coversParam(p)
+		if err != nil {
+			return nil, err
+		}
 		fields := owner != nil || reporter != nil || title != nil || body != nil || evidence != nil || timeoutS != nil || priority != nil || estimate != nil
-		if !fields && len(blockers) == 0 && !hasUnblock && !hasTags && pr == 0 && !moveParent && !setReq {
-			return nil, badParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent, no_parent, request or no_request", "")
+		if !fields && len(blockers) == 0 && !hasUnblock && !hasTags && pr == 0 && !moveParent && !setReq && len(lines) == 0 && !hasCovers {
+			return nil, badParam("edit needs an owner, a reporter, a title, a priority, an estimate, a body, an evidence, a time_box, blocked_by, unblock, add_tags, remove_tags, pr, parent, no_parent, request, no_request, lines or covers", "")
 		}
 		for _, who := range []*string{owner, reporter} {
 			if who != nil && *who != actor.OwnerKey && !contains(paths.ListAgents(home), *who) {
@@ -560,6 +568,16 @@ func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				}
 				msgs = append(msgs, msg)
 			}
+			if len(lines) > 0 { // done lines are bookkeeping, as tags are: in the reply and the history, and nobody is told
+				why, msg, err := editLines(tx, tid, me, lines)
+				if err != nil {
+					return nil, err
+				}
+				if why != "" {
+					return nil, refusal(why)
+				}
+				msgs = append(msgs, msg)
+			}
 			if pr != 0 {
 				why, msg, err := setPR(tx, tid, me, pr, prRepo)
 				if err != nil {
@@ -604,6 +622,16 @@ func editMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, 
 				reparent = m
 				done.Freed = append(done.Freed, m.freed...)
 				msgs = append(msgs, m.msg)
+			}
+			if hasCovers { // after a move, so covers name the lines of the parent it has now
+				why, msg, err := setCovers(tx, tid, me, covers)
+				if err != nil {
+					return nil, err
+				}
+				if why != "" {
+					return nil, refusal(why)
+				}
+				msgs = append(msgs, msg)
 			}
 			if setReq { // after a move, so a task taken to the top can be given its request in the same edit
 				why, msg, err := setRequest(tx, tid, me, serves)

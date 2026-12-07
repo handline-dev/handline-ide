@@ -68,6 +68,10 @@ func setParent(tx *sql.Tx, tid, parent int64, by string) (why string, m reparent
 			m.freed = append(m.freed, holder)
 		}
 	}
+	gone, err := dropCovers(tx, tid, by, t.Parent.Int64)
+	if err != nil {
+		return "", m, err
+	}
 	newParent := sql.NullInt64{Int64: parent, Valid: parent != 0}
 	if _, err := tx.Exec("UPDATE tasks SET parent_task = ? WHERE id = ?", newParent, tid); err != nil {
 		return "", m, err
@@ -78,6 +82,9 @@ func setParent(tx *sql.Tx, tid, parent int64, by string) (why string, m reparent
 	}
 	if m.msg = fmt.Sprintf("task T%d moved under %s", tid, now); now == "" {
 		m.msg = fmt.Sprintf("task T%d moved from under %s to the top", tid, old)
+	}
+	if len(gone) > 0 {
+		m.msg += fmt.Sprintf(", leaving its %s of %s", coversWords(gone), old)
 	}
 	return "", m, nil
 }

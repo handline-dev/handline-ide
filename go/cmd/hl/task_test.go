@@ -169,7 +169,7 @@ func TestTaskRefusalsBeforeAnyCall(t *testing.T) {
 		{asAgent, []string{"task", "handoff", "T3", "b.two", "n", "--file", "f"}, "give note inline or with --file, not both\n"},
 		{asAgent, []string{"task", "edit", "T3", "--owner", "b.two"}, "--owner is who answers for a task, not who works it, so it needs --assign too. To move the work:\n" +
 			"  hl task edit T3 --assign b.two\nTo change only who answers for it, name the assignee it keeps:\n  hl task edit T3 --owner b.two --assign <its assignee>\n"},
-		{asAgent, []string{"task", "edit", "T3"}, "edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent or --request\n"},
+		{asAgent, []string{"task", "edit", "T3"}, "edit needs a new assignee, a new owner, a new title, --body, --priority, --estimate, --blocked-by, --unblock, --timeout, --tag, --untag, --pr, --parent, --no-parent, --request, --line or --covers\n"},
 		{asAgent, []string{"task", "comment", "T3", "add"}, "add takes the comment text\n"},
 		{asAgent, []string{"task", "plan", "T3"}, "give the plan with --file PATH, or mark it with --ok or --not-ok:\n  hl task plan T3 --file plan.md\n"},
 		{asAgent, []string{"task", "plan", "T3", "--ok", "--file", "p"}, "give the plan with --file PATH, or mark it with --ok or --not-ok:\n  hl task plan T3 --file plan.md\n"},

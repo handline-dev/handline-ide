@@ -13,6 +13,9 @@ const AUD = 'handline.auditor'; // local-ref-ok
 const TERM = 'handline.term-build'; // local-ref-ok
 const ME = 'human';
 
+/** The story's lines each draft covers; the call under the box covers none, and line 5 no draft carries yet. */
+const COVERS: Record<number, number[]> = { 9401: [3], 9403: [1], 9404: [2], 9405: [4] };
+
 type Draft = {
   id: number;
   to: string;
@@ -127,6 +130,13 @@ export const STORY_SEEDS: Record<string, Seed> = {
       created: iso(95),
       body: 'Find an old message in a chat without scrolling.',
       comments: chat,
+      lines: [
+        { n: 1, text: 'A word typed in the search box lists the messages of this chat that hold it.' },
+        { n: 2, text: 'Each match shows the word highlighted.' },
+        { n: 3, text: 'A message written a minute ago is found.' },
+        { n: 4, text: 'Search finds messages of the other workspaces too.' },
+        { n: 5, text: 'Cmd-F puts the cursor in the search box.' },
+      ],
       blockers: drafts.map((t) => ({ task: t.id, reason: '' })),
     });
     // The question in T9405's plan, put to the founder on the task. // local-ref-ok
@@ -151,6 +161,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
         ...(t.plan ? { plan: t.plan } : {}),
         ...(t.writing ? { planAsk: { at: iso(10), by: 'sys', to: t.to, sent_at: iso(8) } } : {}),
         ...(t.id === 9405 ? question : {}),
+        ...(COVERS[t.id] ? { covers: COVERS[t.id] } : {}),
       });
     }
   },

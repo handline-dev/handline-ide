@@ -972,6 +972,17 @@
               }
              ],
              "description": "As TaskDetail.review, for the sub-task."
+            },
+            "covers": {
+             "type": "array",
+             "items": {
+              "type": "integer"
+             },
+             "description": "The lines of this task it covers, by number; present when this task has `lines`."
+            },
+            "covers_none": {
+             "type": "boolean",
+             "description": "True when it covers no line while this task has `lines` and it is not discarded; present with `covers`."
             }
            },
            "required": [
@@ -1480,6 +1491,20 @@
          }
         ],
         "description": "How a story's sub-task (one opened as a draft) stands with the founder: when its assignee finishes it, by handing it to its workspace's land_by agent, it is Ready for the founder instead (a task_ready event); Approve and Send back are task_verdict events. null when it was never Ready."
+       },
+       "lines": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/TaskLine"
+        },
+        "description": "The task's done lines by number, each with the sub-tasks that cover it; absent when it has none."
+       },
+       "uncovered": {
+        "type": "array",
+        "items": {
+         "type": "integer"
+        },
+        "description": "The numbers of `lines` no sub-task covers; present with `lines`."
        }
       },
       "required": [
@@ -1504,6 +1529,49 @@
        "review"
       ]
      }
+    ]
+   },
+   "TaskLine": {
+    "type": "object",
+    "description": "One of a task's done lines: one thing a person or a test can check when the story is done.",
+    "properties": {
+     "n": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Its number: stable, never renumbered, and a dropped line's number is not given again."
+     },
+     "text": {
+      "type": "string",
+      "description": "One line."
+     },
+     "covered_by": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "The sub-tasks that cover it (task.new or task.edit covers), by number; a discarded one is left out. Empty when none does."
+     }
+    },
+    "required": [
+     "n",
+     "text",
+     "covered_by"
+    ]
+   },
+   "LineEdit": {
+    "type": "object",
+    "description": "One change of a task's done lines. Without n, text is added as the next number; with n, line n is changed to text, or dropped when text is empty. A line break in text is refused (bad_request).",
+    "properties": {
+     "n": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
     ]
    },
    "TaskEvent": {
@@ -1844,9 +1912,11 @@
        "parent",
        "request",
        "merged_into",
-       "comment"
+       "comment",
+       "line",
+       "covers"
       ],
-      "description": "evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty)."
+      "description": "evidence is a done task's result. assignee is who works the task, owner who it answers to. state is opened, draft, queued, doing, done, discarded, closed, released or merged. blocked_by is a task it waits on, as T<n>; parent the task it sits under, as T<n>, empty for none. request the founder request it serves, as T<n>, empty for none. tag is a tag added (was empty) or removed (now empty). line is a done line as `n. text`: added (was empty), changed, or dropped (now empty). covers is the lines of its parent a sub-task covers, as `1, 3`."
      },
      "was": {
       "type": "string",
@@ -3865,6 +3935,28 @@
      }
     },
     {
+     "name": "lines",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LineEdit"
+      },
+      "description": "Its done lines, numbered from 1 in the order given (`hl task new --line \"<text>\"`); n is refused."
+     }
+    },
+    {
+     "name": "covers",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "The lines of its parent it covers (`--covers 1,3`). Each must be a line the parent has now, else refused with the parent's lines; refused for a task with no parent."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {
@@ -5859,6 +5951,28 @@
      "schema": {
       "type": "string",
       "description": "The repository of pr as its host names it (owner/name on GitHub, host/path on another host), given with pr (`--repo`; hl sends the origin of the checkout it runs in). Without it the task keeps no repository for its pull request."
+     }
+    },
+    {
+     "name": "lines",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LineEdit"
+      },
+      "description": "Changes to its done lines, in order (`--line \"<text>\"` adds, `--line 3=\"<text>\"` changes 3, `--line 3=` drops it). A dropped line leaves every cover that named it; the reply names those sub-tasks. A number it does not have is refused with its lines."
+     }
+    },
+    {
+     "name": "covers",
+     "required": false,
+     "schema": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      },
+      "description": "The lines of its parent it covers, in place of those it had (`--covers 1,3`; an empty list, `--covers none`, clears them). Checked against its parent after a move in the same edit; a move takes away its covers of the parent it leaves."
      }
     }
    ],

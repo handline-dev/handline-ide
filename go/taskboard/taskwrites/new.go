@@ -216,6 +216,14 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 		if err != nil {
 			return nil, err
 		}
+		lines, err := newLines(p)
+		if err != nil {
+			return nil, err
+		}
+		covers, _, err := coversParam(p)
+		if err != nil {
+			return nil, err
+		}
 		me := c.Caller.Actor()
 		say, err := optText(p, "say")
 		if err != nil {
@@ -269,7 +277,7 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			}
 			tid, asked, err = OpenTask(tx, tell, me, NewIn{Owner: owner, Title: clean, Body: body, Secs: secs, Prio: prio, Estimate: points, Expects: expects,
 				Parent: parent, HasParent: hasParent, Blockers: blockers, Reporter: reporter, UI: ui, DuplicateOK: duplicateOK, Tags: tags,
-				Watch: watched, Request: req, Serves: serves, Draft: draft, ForTemps: true})
+				Watch: watched, Request: req, Serves: serves, Draft: draft, ForTemps: true, Lines: lines, Covers: covers})
 			if err != nil {
 				return nil, err
 			}
@@ -381,6 +389,24 @@ type NewIn struct {
 	Watch              *db.Watch     // what a gate (Owner db.Gate) watches; nil for any other owner
 	Draft              bool          // opened as a draft: its brief is kept and nobody is asked until it is queued
 	ForTemps           bool          // task.new: held for a temp while the owner is busy (Teller.ForTemps); a message's task is asked at once
+	Lines              []string      // its done lines, numbered from 1 in order
+	Covers             []int64       // the lines of its parent it carries
+}
+
+// newLines are task.new's lines: each a new line's text, numbered in order.
+func newLines(p map[string]any) ([]string, error) {
+	edits, err := linesParam(p)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(edits))
+	for i, e := range edits {
+		if e.n != 0 {
+			return nil, badParam("a new task's lines are numbered in order: give each line's text only", "lines")
+		}
+		out[i] = e.text
+	}
+	return out, nil
 }
 
 // watchParam is task.new's watch {vendor, target, until?}: required with owner gate, refused with any other.
@@ -472,6 +498,17 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 			}
 		}
 	}
+	if len(in.Covers) > 0 {
+		at := int64(0)
+		if hasParent {
+			at = parent
+		}
+		if why, err := coversWhy(tx, at, in.Covers); err != nil {
+			return 0, nil, err
+		} else if why != "" {
+			return 0, nil, refusal(why)
+		}
+	}
 	unsent := false // queued for a temp: not the owner's current task
 	open := func(rid int64) error {
 		var err error
@@ -518,6 +555,20 @@ func OpenTask(tx *sql.Tx, tell Teller, me string, in NewIn) (tid int64, asked *A
 		}
 		if len(in.Tags) > 0 {
 			payload = append(payload, kv{"tags", in.Tags})
+		}
+		for _, text := range in.Lines {
+			if _, err := db.AddTaskLine(tx, tid, text); err != nil {
+				return err
+			}
+		}
+		if len(in.Lines) > 0 {
+			payload = append(payload, kv{"lines", in.Lines})
+		}
+		if len(in.Covers) > 0 {
+			if err := db.SetTaskCovers(tx, tid, parent, in.Covers); err != nil {
+				return err
+			}
+			payload = append(payload, kv{"covers", numbersText(in.Covers)})
 		}
 		for _, tag := range in.Tags {
 			if _, err := tx.Exec("INSERT INTO task_tags(task_id, tag) VALUES(?, ?)", tid, tag); err != nil {

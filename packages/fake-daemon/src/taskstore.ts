@@ -11,6 +11,7 @@ import { invalidParams } from '#src/errors.ts';
 import { waitsOn } from '#src/agentwaits.ts';
 import { refs, type FakeAttachments } from '#src/attachments.ts';
 import { between, tempComment } from '#src/tempview.ts';
+import { lineFields } from '#src/tasklines.ts';
 
 export class TaskFailure extends Error {
   code: 'not_found' | 'refused' | 'bad_request';
@@ -58,6 +59,9 @@ export type Row = Task &
     spend?: TaskDetail['spend'];
     /** Its pull request as GitHub has it (task.pr); a seed sets it. Without it a task that names one reads as gh logged out. */
     pull?: TaskPR;
+    /** Its done lines, and the lines of its parent it covers; a seed sets them. */
+    lines?: { n: number; text: string }[];
+    covers?: number[];
   };
 
 export class TaskStore {
@@ -355,9 +359,13 @@ export class TaskStore {
       time: t.state === 'done' || t.state === 'discarded' ? null : (t.clock ?? null),
       ...(t.todo && t.state !== 'done' && t.state !== 'discarded' ? { todo: t.todo } : {}),
       parent_title: this.rows.find((r) => r.id === t.parent)?.title ?? null,
-      subtasks: this.rows
-        .filter((r) => r.parent === t.id)
-        .map((r) => ({ id: r.id, title: r.title, owner: r.to, plan_state: planState(r), review: r.review ?? null, ...this.look(r.id) })),
+      ...lineFields(
+        t,
+        this.rows.filter((r) => r.parent === t.id),
+        this.rows
+          .filter((r) => r.parent === t.id)
+          .map((r) => ({ id: r.id, title: r.title, owner: r.to, plan_state: planState(r), review: r.review ?? null, ...this.look(r.id) })),
+      ),
       timeline: [
         ...(t.comments ?? [])
           .filter(shown)

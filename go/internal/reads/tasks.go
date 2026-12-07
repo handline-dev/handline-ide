@@ -962,6 +962,9 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		subs = append(subs, item)
 	}
 	task["children"], task["subtasks"] = cs, subs
+	if err := e.linesOf(*tid, task, subs); err != nil {
+		return nil, err
+	}
 	task["merged_into"], task["parent_title"] = t.intOrNil("merged_into"), nil
 	if t.set("parent_task") {
 		if p, err := queryOne(e.DB, "SELECT title FROM tasks WHERE id = ?", t.i("parent_task")); err != nil {
