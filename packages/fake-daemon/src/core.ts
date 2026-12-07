@@ -150,6 +150,7 @@ export function coreCall({
         load: null,
         battery: null,
         version: MASTER_VERSION,
+        updating: false,
       };
       const nodes: Record<string, unknown>[] = [mine, ...d.admin.lentNodes(at)];
       return {
@@ -157,7 +158,7 @@ export function coreCall({
         nodes,
         cluster: d.admin.cluster(at),
         newest: newestOf(nodes),
-        update: null,
+        update: d.admin.clusterUpdate.status(),
       };
     }
     case 'agent.get': {

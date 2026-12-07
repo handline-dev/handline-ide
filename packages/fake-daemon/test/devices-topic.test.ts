@@ -30,7 +30,7 @@ test("device.update has a Mac on another build take the master's: its lack goes,
   await client.subscribe(['nodes']);
   const laptop = async () => {
     const r = (await client.call('node.status', {})) as {
-      nodes: { device?: string | null; version?: string; lacks?: { why: string }[] }[];
+      nodes: { device?: string | null; version?: string; updating?: boolean; lacks?: { why: string }[] }[];
     };
     return r.nodes.find((n) => n.device === 'd-laptop')!;
   };
@@ -38,10 +38,43 @@ test("device.update has a Mac on another build take the master's: its lack goes,
   await client.call('setting.set', { key: 'node_build_auto', value: false, request_id: 'du-1' });
   assert.match((await laptop()).lacks![0].why, /update to take work/);
   await until(() => seen.some((e) => e.type === 'nodes.changed'), 'nodes.changed');
+  const changes = () => seen.filter((e) => e.type === 'nodes.changed').length;
+  const before = changes();
   await client.call('device.update', { device: 'd-laptop', request_id: 'du-2' });
+  const pressed = (await client.call('node.status', {})) as { update: { to: string; ended: boolean; failed: unknown[] } | null };
+  assert.deepEqual(pressed.update && { ...pressed.update, started: undefined }, {
+    to: '0.44.0',
+    ended: false,
+    failed: [],
+    started: undefined,
+  });
+  assert.equal((await laptop()).updating, true);
+  await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-5' }), (e: RpcError) => e.data?.gate === 'build');
+  daemon.admin.clusterUpdate.back('n-d-laptop');
+  assert.equal((await laptop()).updating, false);
   assert.deepEqual((await laptop()).lacks, []);
+  assert.equal(((await client.call('node.status', {})) as { update: unknown }).update, null);
+  await until(() => changes() >= before + 2, 'nodes.changed at the press and the end');
   await assert.rejects(client.call('device.update', { device: 'd-laptop', request_id: 'du-3' }), (e: RpcError) => e.data?.gate === 'build');
   await assert.rejects(client.call('device.update', { device: 'd-mini', request_id: 'du-4' }), (e: RpcError) => e.data?.gate === 'build');
+  client.close();
+});
+
+test('devices.update_all says of each machine it updated whether it is the master, and its update shows until they come back', async () => {
+  const { daemon, client } = setup();
+  applySeeds(daemon, 'devices');
+  await client.start();
+  const r = (await client.call('devices.update_all', {})) as { updated: { device: string; master: boolean }[] };
+  assert.deepEqual(r.updated, [{ device: 'd-laptop', name: 'MacBook', master: false }]);
+  const s = (await client.call('node.status', {})) as {
+    update: { ended: boolean } | null;
+    nodes: { device?: string; updating?: boolean }[];
+  };
+  assert.equal(s.update?.ended, false);
+  assert.deepEqual(
+    s.nodes.filter((n) => n.updating).map((n) => n.device),
+    ['d-laptop'],
+  );
   client.close();
 });
 

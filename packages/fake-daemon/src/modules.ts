@@ -142,7 +142,6 @@ const AREAS: Area[] = [
           : d.admin.call(method, p, ok);
     if (method === 'device.revoke') d.emit('devices', 'device.revoked', { data: { device: p.device } });
     if (method === 'device.update') d.emit('devices', 'device.changed', { data: d.admin.device(String(p.device)) });
-    if (method === 'device.update') d.emit('nodes', 'nodes.changed');
     // starts_held follows the hold.
     if (['daemon.pause', 'daemon.resume'].includes(method)) d.emit('status', 'status.changed', { data: d.status(c) });
     if (method === 'daemon.resume' || method === 'task.send_now') release(d, method === 'task.send_now' ? Number(p.task) : null);

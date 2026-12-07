@@ -1,6 +1,7 @@
 // The fake daemon's read-mostly admin surface: the stats windows, the usage outlook, the home settings, the standing answers, and the repos
 // and worktrees (worktrees.ts).
-import { listed, newestOf, updateEach } from '#src/deviceload.ts';
+import { listed, MASTER_RELEASE, newestOf, updateEach } from '#src/deviceload.ts';
+import { FakeClusterUpdate } from '#src/clusterupdate.ts';
 import { lacksOn, MASTER_VERSION, type Lent } from '#src/nodelacks.ts';
 import { Overrides } from '#src/overrides.ts';
 import { OWNER } from '#src/names.ts';
@@ -81,6 +82,8 @@ export class FakeAdmin {
   /** `on` false is a daemon that does not serve stats, settings or standing answers: it lists none of their methods. */
   /** The agents whose workspace is on a node: the only ones its node.status row lists a lack for. */
   private agentsOn: (node: string) => string[];
+  /** The cluster update an Update started. */
+  readonly clusterUpdate: FakeClusterUpdate;
   constructor({
     now,
     on,
@@ -104,6 +107,7 @@ export class FakeAdmin {
       (m) => this.reach(m),
     );
     this.prefs = new FakePrefs(host);
+    this.clusterUpdate = new FakeClusterUpdate(now, () => host.emit('nodes', 'nodes.changed', { data: {} }));
   }
 
   /** Whether the daemon lists this method. */
@@ -150,6 +154,7 @@ export class FakeAdmin {
           ...n.row,
           version,
           lacks,
+          updating: this.clusterUpdate.updating(n.node),
         },
       ];
     });
@@ -295,11 +300,7 @@ export class FakeAdmin {
         if (!n) throw badRequest('no such device', 'device');
         const dev = this.devices.find((d) => d.id === p.device);
         if (dev?.person !== OWNER) throw refused({ gate: 'person', reason: 'only its own person updates it' });
-        if (n.row.online === false) throw refused({ gate: 'build', reason: 'it is offline' });
-        if ((n.row.version ?? MASTER_VERSION) === MASTER_VERSION)
-          throw refused({ gate: 'build', reason: "it already runs the master's build" });
-        // The fake has it restart on the master's build at once.
-        n.row = { ...n.row, version: MASTER_VERSION };
+        this.clusterUpdate.start(n, newestOf(this.lentNodes(this.now())) || MASTER_RELEASE);
         return accepted('Updating.');
       }
       case 'device.make_master': {
