@@ -118,6 +118,21 @@ func freeHolder(tx *sql.Tx, tid int64) (string, error) {
 	return t.Acting, db.SetCurrentTask(tx, t.Acting, 0, false)
 }
 
+// freeHolders lets go of each of tids that is its owner's current task and now blocked (freeHolder), and answers those owners.
+func freeHolders(tx *sql.Tx, tids ...int64) ([]string, error) {
+	var freed []string
+	for _, tid := range tids {
+		o, err := freeHolder(tx, tid)
+		if err != nil {
+			return nil, err
+		}
+		if o != "" {
+			freed = append(freed, o)
+		}
+	}
+	return freed, nil
+}
+
 // unblock removes one waiting edge. It answers the refusal, "" when it was.
 func unblock(tx *sql.Tx, tid, blocksOn int64, by string) (string, error) {
 	t, err := getTask(tx, tid)

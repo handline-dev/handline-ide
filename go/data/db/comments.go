@@ -38,6 +38,12 @@ func AddComment(q Q, tid int64, author, body string) (int64, error) {
 	return mid, err
 }
 
+// SetCommentReplyTo marks comment mid as a reply to comment to.
+func SetCommentReplyTo(q Q, mid, to int64) error {
+	_, err := q.Exec("UPDATE task_comments SET reply_to = ? WHERE id = ?", to, mid)
+	return err
+}
+
 // GetComment is the comment with id mid, nil when there is no such comment.
 func GetComment(q Q, mid int64) (*Comment, error) {
 	m := &Comment{}
