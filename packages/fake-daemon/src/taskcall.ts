@@ -1,5 +1,5 @@
 // The fake daemon's task methods: which ones it serves and how one call is answered by the store.
-import { Failure, invalidParams, refused, storeFailure } from '#src/errors.ts';
+import { Failure, invalidParams, refused, storeFailure, unknownSetting } from '#src/errors.ts';
 import { discardAll } from '#src/discardbatch.ts';
 import { FOUNDER } from '#src/founder.ts';
 import { timeOf } from '#src/history.ts';
@@ -30,7 +30,7 @@ export function reviewSetting(tasks: FakeTasks, p: Record<string, unknown>): voi
   const work = String(p.key).slice('review.'.length);
   const level = p.reset === true ? 'every' : p.value;
   if (typeof p.agent !== 'string' || !p.agent) throw invalidParams("agent is an agent's key", 'agent');
-  if (!REVIEW_WORKS.includes(work as ReviewWork)) throw invalidParams(`${String(p.key)} is not a setting`, 'key');
+  if (!REVIEW_WORKS.includes(work as ReviewWork)) throw unknownSetting(p.key);
   if (!REVIEW_LEVELS.includes(level as ReviewLevel))
     throw invalidParams(`${String(p.key)} is one of every, one_in_two, one_in_three, one_in_five, never`, 'value');
   if (work === 'contract' && level !== 'every')
