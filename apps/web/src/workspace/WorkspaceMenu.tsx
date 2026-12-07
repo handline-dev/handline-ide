@@ -15,6 +15,7 @@ import { toast } from '#src/ui/toast.tsx';
 import { OpenItems, useOpenable } from '#src/layout/openable.tsx';
 import { workspaceOf } from '#src/layout/kinds.tsx';
 import { askIcon } from '#src/workspace/IconPicker.tsx';
+import { MoveTo } from '#src/workspace/MoveTo.tsx';
 
 /** A workspace's delete answer for worktrees that hold work. */
 type Answer = 'save' | 'force';
@@ -106,6 +107,8 @@ function Items({ ws, onNew }: { ws: string; onNew?: () => void }) {
       <MenuItem icon={<Settings size={14} />} onClick={a.settings}>
         Settings…
       </MenuItem>
+      <MenuSeparator />
+      <MoveTo ws={ws} />
       <MenuSeparator />
       <MenuItem icon={<Trash2 size={14} />} danger onClick={() => void a.del()}>
         Delete workspace…
