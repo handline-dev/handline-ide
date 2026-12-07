@@ -44,7 +44,6 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `access.revoke` | owner | yes | `agent`, `path`, `request_id` | `Accepted & {removed}` | `refused`, `not_found`, `bad_request` | role | decided: remove access |
 | `access.list` | owner |  | `agent` | `{grants, rules}` | `refused`, `not_found` | role | `access` by agent, fed by agents |
 | `access.rule_remove` | owner | yes | `agent`, `rule`, `request_id` | `Accepted & {removed, applies_from}` | `refused`, `not_found`, `bad_request` | role | decided: remove always-allowed rule |
-| `agent.review` | member |  | `agent` | `{agent, ladder, lessons}` |  |  | not cached |
 | `agent.context` | member |  | `agent` | `{agent, role, base}` | `not_found` |  | not cached |
 | `agent.context.set` | owner | yes | `agent`, `role?`, `base?`, `request_id` | `Accepted` | `not_found`, `bad_request` |  | decided: change an agent's role or standing context |
 | `agent.memory` | owner |  | `agent` | `{agent, notes}` | `not_found` |  | not cached |
@@ -206,10 +205,6 @@ The paths the founder granted an agent, and the tool rules they always allow it,
 ### `access.rule_remove`
 
 The founder takes back a tool rule they always allow an agent. See x-access. A rule never kept is accepted with removed false, so a retried tap is no error. An empty rule is bad_request, field rule; an unknown agent is not_found, what agent. An agent or member caller is refused, gate role. Emits access.changed.
-
-### `agent.review`
-
-How the founder checks an agent's work, per kind of work it has done: each kind's level, its record at that level (the founder's first verdict on each task of that kind it finished, the last ten, newest last), the level the record offers, and its lesson count.
 
 ### `agent.context`
 

@@ -99,10 +99,6 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if err != nil {
 			return nil, err
 		}
-		rep, err := reportOf(p)
-		if err != nil {
-			return nil, err
-		}
 		freshEyes, err := optText(p, "fresh_eyes")
 		if err != nil {
 			return nil, err
@@ -122,10 +118,8 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			return nil, badParam("a handoff to the founder says what they decide, and what you recommend", "note")
 		}
 		reviewFlow := team.ReviewFlow(home)
-		var works []string    // the kinds of work a finish held back for the founder is, from its commits: read before the write
-		var screen screenRead // and its change, when it goes to the land_by agent
+		var screen screenRead // a finish's change, when it goes to the land_by agent: read before the write
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
-			works = TaskWorks(home, me, tid)
 			screen = readScreen(c.Server().DB, home, me, tid, to)
 		}
 		var tests map[string]foundTest // each test answer as the change shows it: read before the write
@@ -150,12 +144,8 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			msg     string
 			comment int64
 			landBy  string // a finish held back from it: Ready for the founder
-			skip    bool   // ... or not held back: its review level lets it go on without the founder
-			auto    bool   // ... or a fix to a screen with its record, or the OK'd change rebased: an automatic OK
+			auto    bool   // ... or not held back: a fix to a screen with its record, or the OK'd change rebased: an automatic OK
 			notAuto string // why a screen finish is Ready for the founder
-			level   string
-			model   string
-			judged  string // the kind of work whose level judged the finish
 			hold    *laterHold
 			replace bool // a newer finish of a task Ready now: the Ready moves to it, and only the founder answers it
 		)
@@ -182,12 +172,8 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			if err != nil || why != "" {
 				return nil, refusalOr(why, err)
 			}
-			maySkip := false
 			more := db.AnswersKV(answers) // what the Ready keeps of the lines it answers, of the change and, for a screen finish, of its record
 			if landBy != "" {
-				if model, err = team.NewRosterOn(tx, home).Model(me); err != nil {
-					return nil, err
-				}
 				more = append(append(more, changeFields(screen.change.ID, screen.change.Tip)...), sum.fields()...)
 				if d := landNote(screen, tid, said); d != "" {
 					more = append(more, db.KV{K: "delivery", V: d})
@@ -195,8 +181,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				if replace {
 					more = append(more, db.KV{K: db.ReadyReplaces, V: true})
 				}
-				if screen.screen { // review levels do not judge screen work: only a fix with its record goes on without the founder
-					judged = db.WorkScreen
+				if screen.screen { // only a fix with its record goes on without the founder
 					if replace {
 						notAuto = "it replaces the result they are looking at"
 					} else if auto, notAuto, err = screenAuto(tx, tid, screen, freshEyes, files); err != nil {
@@ -210,10 +195,6 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				} else if !replace {
 					if auto, err = keptOK(tx, tid, screen); err != nil {
 						return nil, err
-					} else if !auto {
-						if maySkip, skip, level, judged, err = skipsFounder(tx, tid, me, rep, works, model); err != nil {
-							return nil, err
-						}
 					}
 				}
 			}
@@ -243,15 +224,12 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					return nil, err
 				}
 				switch {
-				case skip || auto:
-					why, kv := fmt.Sprintf("review level %s", level), []db.KV(nil)
-					if auto {
-						why, kv = autoWhy(screen), []db.KV{{K: "why", V: "fix"}}
-						if screen.kept {
-							kv[0].V = "rebase"
-						}
+				case auto:
+					why, kv := autoWhy(screen), []db.KV{{K: "why", V: "fix"}}
+					if screen.kept {
+						kv[0].V = "rebase"
 					}
-					if err = db.AddReady(tx, tid, me, landBy, comment, append(rep.fields(skip, works, model, judged), more...)...); err == nil {
+					if err = db.AddReady(tx, tid, me, landBy, comment, more...); err == nil {
 						err = db.AddVerdict(tx, tid, db.AutoVerdictBy, db.VerdictOK, 0, append(kv, changeFields(screen.change.ID, screen.change.Tip)...)...)
 					}
 					if err == nil {
@@ -259,7 +237,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 					}
 				default:
 					if h, asked, err = pushTurn(tx, tell, tid, me, actor.OwnerKey, said, comment, "", ""); err == nil && landBy != "" && asked.OK && (!asked.Reask || replace) {
-						err = db.AddReady(tx, tid, me, landBy, comment, append(rep.fields(maySkip, works, model, judged), more...)...)
+						err = db.AddReady(tx, tid, me, landBy, comment, more...)
 					}
 				}
 			} else {
@@ -285,7 +263,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			}
 			if !asked.OK {
-				if skip || auto { // all of it rolls back, the automatic OK too: the task stays the worker's, its finish to be tried again
+				if auto { // all of it rolls back, the automatic OK too: the task stays the worker's, its finish to be tried again
 					return nil, refusal(asked.Msg)
 				}
 				return nil, &rpc.CommitThen{Err: refusal(asked.Msg)}
@@ -293,10 +271,6 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 			msg = asked.Msg
 			if asked.Reask && !replace { // already on the founder's turn: it moved to this note, nothing is handed over
 				return accepted(fmt.Sprintf("T%d: %s", tid, msg), nil), nil
-			}
-			if skip {
-				msg = fmt.Sprintf("T%d goes to %s without the founder (your review level is %s); the founder can still send it back", tid, addr.Ref(landBy), level)
-				return accepted(msg, nil), nil
 			}
 			if auto {
 				msg = fmt.Sprintf("T%d goes to %s with an automatic approval (%s); the founder can still send it back", tid, addr.Ref(landBy), autoWhy(screen))

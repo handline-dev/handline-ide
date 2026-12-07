@@ -24,7 +24,7 @@ import type { FakeWebTabs } from '#src/webtabs.ts';
 import type { Script } from '#src/script.ts';
 import { accountsReply, view, type Session } from '#src/session.ts';
 import type { FakeTasks } from '#src/tasks.ts';
-import { reviewSetting, taskCall } from '#src/taskcall.ts';
+import { taskCall } from '#src/taskcall.ts';
 import type { FakeWork } from '#src/workroom.ts';
 import type { FakeWorkspaces } from '#src/workspaces.ts';
 import type { FakeRules } from '#src/workspacerules.ts';
@@ -85,17 +85,13 @@ function nodeSetting({ d, c, method, p, ok }: Call): { value: unknown } | null {
   return { value: reply };
 }
 
-/** setting.set of an account's own value or an agent's review level. */
+/** setting.set of an account's own value. */
 function rowSetting({ d, method, p, ok }: Call): { value: unknown } | null {
   if (method !== 'setting.set') return null;
   if (typeof p.account === 'string') {
     const key = String(p.key);
     d.accounts.set({ account: p.account, [key]: accountValue(key, p) });
     return { value: ok('Saved.') };
-  }
-  if (typeof p.key === 'string' && p.key.startsWith('review.')) {
-    reviewSetting(d.tasks, p);
-    return { value: ok('Review level set.') };
   }
   return null;
 }

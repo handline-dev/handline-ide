@@ -13,20 +13,19 @@ const (
 	NeedQuestion   = "question"   // an agent's ask in a comment
 	NeedPermission = "permission" // a permission prompt
 	NeedProposal   = "proposal"   // a proposal that waits
-	NeedReview     = "review"     // a review offer
 	NeedAlert      = "alert"      // what the machine needs done by hand
 	NeedNote       = "note"       // news of a task: its holder or opener acts on it
 )
 
 // needs are the needs a row of the turn counts by, in the order every count names them.
-var needs = []string{NeedApproval, NeedDecision, NeedQuestion, NeedPermission, NeedProposal, NeedReview}
+var needs = []string{NeedApproval, NeedDecision, NeedQuestion, NeedPermission, NeedProposal}
 
 // needKind is a need as requests.pending's row kind.
 var needKind = map[string]string{NeedApproval: "decide", NeedDecision: "decide", NeedQuestion: "ask", NeedPermission: "allow",
-	NeedProposal: "allow", NeedReview: "warning", NeedAlert: "warning", NeedNote: "note"}
+	NeedProposal: "allow", NeedAlert: "warning", NeedNote: "note"}
 
 // needRank orders needs: a task's row is named by its strongest ask.
-var needRank = map[string]int{NeedNote: 0, NeedAlert: 1, NeedReview: 2, NeedQuestion: 3, NeedDecision: 4, NeedApproval: 4, NeedPermission: 5, NeedProposal: 5}
+var needRank = map[string]int{NeedNote: 0, NeedAlert: 1, NeedQuestion: 3, NeedDecision: 4, NeedApproval: 4, NeedPermission: 5, NeedProposal: 5}
 
 // inTurn is whether a row named by need is the person's turn: an alert or a note is not.
 func inTurn(need string) bool { return need != NeedAlert && need != NeedNote }
@@ -112,12 +111,9 @@ func TurnCount(items []map[string]any) int {
 	return n
 }
 
-// need is what the warning asks of the founder: a review offer is a review, news of a task a note, and the rest an alert.
+// need is what the warning asks of the founder: news of a task is a note, and the rest an alert.
 func (w founderWarning) need() string {
-	switch {
-	case w.view["kind"] == "review":
-		return NeedReview
-	case w.task != 0 && w.view["kind"] == "notice":
+	if w.task != 0 && w.view["kind"] == "notice" {
 		return NeedNote
 	}
 	return NeedAlert

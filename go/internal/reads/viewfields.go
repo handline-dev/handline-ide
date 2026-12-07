@@ -137,7 +137,7 @@ func (e *Env) founderFields(f *viewFields) error {
 }
 
 // viewCtx is what the fields of every agent's view are read from, read once for one read of the views: the roster remembers each
-// agent's settings, and the agent_state rows, and at the first review level the review facts, are read as sets.
+// agent's settings, and the agent_state rows are read as a set.
 type viewCtx struct {
 	*viewFields
 	roster *team.Roster
@@ -145,7 +145,6 @@ type viewCtx struct {
 	ids    map[string]Ident
 	states map[string]*db.AgentState
 	nodes  map[string]string
-	review *db.ReviewFacts
 	// taskWaits is taskWaits, read at the first status line.
 	taskWaits map[string][]any
 	global    map[string]any // config.yaml

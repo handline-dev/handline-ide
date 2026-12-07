@@ -180,17 +180,6 @@ export function useLessons(agent: string) {
   });
 }
 
-/** An agent's review level, its record at that level and the level it suggests. Read when the screen opens and after a level change. */
-export function useAgentReview(agent: string) {
-  const store = useStore();
-  const { daemon } = useData();
-  const { served, open } = useServes('agent.review');
-  return useQuery({
-    queryKey: qk.review(daemon, agent),
-    queryFn: () => store.client.call('agent.review', { agent }),
-    enabled: served && open,
-  });
-}
 /** An agent's role and standing context, the versions in force. Read when its settings open and after an edit. */
 export function useAgentContext(agent: string) {
   const store = useStore();

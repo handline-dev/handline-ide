@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/accounts/usage"
-	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/housekeeping"
@@ -47,7 +46,6 @@ const (
 	storeWS     = "workspace" // the workspace's own row (workspaces)
 	storeNode   = "node"      // the machine's node row (nodes)
 	storeAcct   = "account"   // the account's row (accounts)
-	storeReview = "review"    // the agent's review level at one kind of work (review_levels)
 )
 
 // Kinds of value. Int has Min and Max; Choice has Choices, weakest first where Widens is Raise.
@@ -100,7 +98,7 @@ func (d Def) ClusterKey() string {
 	return d.Key
 }
 
-// Store is where d is kept: config, field, rule, meta, app, workspace, node, account or review.
+// Store is where d is kept: config, field, rule, meta, app, workspace, node or account.
 func (d Def) Store() string { return d.store }
 
 // StoreAt is where d's value at scope is kept: a workspace's value of an agent field is on the workspace's row.
@@ -125,17 +123,8 @@ func account(key, label, kind string, def any) Def {
 	return Def{Key: key, Label: label, Group: "Account", Scopes: acct, Kind: kind, Default: def, store: storeAcct}
 }
 
-// review is the level at which the founder looks at an agent's finished work of one kind: a level that sends fewer widens.
-func review(work, label string) Def {
-	return widens(Def{Key: ReviewPrefix + work, Label: label, Group: "Review", Scopes: own, Kind: Choice, Choices: db.Levels,
-		Default: db.LevelEvery, store: storeReview}, Raise)
-}
-
 // An account's defaults: usage recovery on, not paused, no month cycle.
 const recoverOn, pausedOff, cycleOff = true, false, false
-
-// ReviewPrefix starts each review level's key: review.<work>.
-const ReviewPrefix = "review."
 
 func cfg(key, label, group string, scopes []string, kind string, def any) Def {
 	return Def{Key: key, Label: label, Group: group, Scopes: scopes, Kind: kind, Default: def, store: storeConfig}
@@ -201,10 +190,6 @@ var Defs = []Def{
 	widens(choice(rule(team.RuleOfficeArrange, "Who else arranges the office", "Town", Choice), team.OfficeArrangers...), Any),
 	widens(rule(team.RuleOfficeHang, "Team hangs things in the office", "Town", Bool), Any),
 	num(team.LandedDeadlineKey, "Watch a pull request for", "Review", only, 1, int64(team.LandedDeadlineS)),
-	review(db.WorkContract, "Contract and data work looked at"),
-	review(db.WorkScreen, "Screen work looked at"),
-	review(db.WorkDaemon, "Daemon work looked at"),
-	review(db.WorkDocs, "Docs work looked at"),
 	// Screen capture
 	widens(cfg(screen.BlockKey, "Block captures", "Screen capture", both, Bool, false), Off),
 	cfg(screen.ViaKey, "Captures go through Handline", "Screen capture", only, Bool, false),
@@ -371,7 +356,7 @@ func (d Def) KindOK(v any) bool {
 	return ok
 }
 
-// Bad is why v is no value of d where its writer does not check it (a workspace's, a machine's or an account's row, a review level), ""
+// Bad is why v is no value of d where its writer does not check it (a workspace's, a machine's or an account's row), ""
 // when it is one.
 func (d Def) Bad(v any) string {
 	switch d.Key {
@@ -402,15 +387,6 @@ func (d Def) Bad(v any) string {
 	case "plan_fee":
 		if f, _ := asFloat(v); !(f >= 0 && f <= float64(usage.MaxFee)) {
 			return fmt.Sprintf("plan_fee is a monthly fee in US dollars from 0 to %d; reset it for the plan's own", usage.MaxFee)
-		}
-	case ReviewPrefix + db.WorkContract:
-		if v != db.LevelEvery {
-			return "contract and data work is always looked at: its level stays every"
-		}
-	}
-	if strings.HasPrefix(d.Key, ReviewPrefix) {
-		if s, _ := v.(string); !slices.Contains(d.Choices, s) {
-			return d.Key + " is one of " + strings.Join(d.Choices, ", ")
 		}
 	}
 	return ""

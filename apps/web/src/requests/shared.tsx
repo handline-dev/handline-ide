@@ -28,7 +28,7 @@ export function RequestsAcross({ children }: { children: ReactNode }) {
   );
 }
 
-/** A daemon notice shows once, as a toast, when its for_you event arrives; a review offer is a question, left to its Requests row. */
+/** A daemon notice shows once, as a toast, when its for_you event arrives. */
 function NoticeToasts() {
   const { client } = useStore();
   const refs = useRefs();
@@ -37,7 +37,7 @@ function NoticeToasts() {
       client.onEvent((e) => {
         if (e.type !== 'for_you.opened') return;
         const item = (e.data as { item?: { kind: string; id: string; title: string } }).item;
-        if (item?.kind === 'machine' && !item.id.startsWith('review:')) toast(refs(item.title), { tone: 'warning' });
+        if (item?.kind === 'machine') toast(refs(item.title), { tone: 'warning' });
       }),
     [client, refs],
   );

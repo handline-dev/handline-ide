@@ -37,7 +37,7 @@ type Review struct {
 	OK, Auto bool
 	// OKFrom is the founder's comment the newest OK was taken from by the agent that recorded it (task.ok with a comment); 0 for none.
 	OKFrom int64
-	// By is who made the newest Ready: the agent that finished it, whose review level and record it counts in.
+	// By is who made the newest Ready: the agent that finished it.
 	By string
 	// Content and Tip are the change the newest Ready was made for (gitrun.Change: its id and the commit it ends at), "" when none was read;
 	// Judged and JudgedTip the same of the newest verdict, which holds only for that change.
@@ -133,24 +133,10 @@ func ReadyDue(q Q, tid int64, reviewFlow, screen bool, content string) (bool, er
 }
 
 // AddReady records that the task is Ready for the founder, by its assignee, waiting to go to landBy, its result in comment `comment`; more
-// is the assignee's check report.
+// is what else the Ready keeps.
 func AddReady(q Q, tid int64, by, landBy string, comment int64, more ...KV) error {
 	_, err := AddEvent(q, by, ReadyKind, append([]KV{{"task_id", tid}, {"land_by", landBy}, {"comment", comment}}, more...)...)
 	return err
-}
-
-// MaySkipCount is how many of agent's and its temps' finishes judged at its level at work under model (the Ready's judged_by), since that level was set
-// (after event `after`), could have gone on without the founder: at 1 in n, the first of them and every n-th after go to the founder.
-func MaySkipCount(q Q, agent, work, model string, after int64) (int, error) {
-	agent, err := LevelAgent(q, agent)
-	if err != nil {
-		return 0, err
-	}
-	var n int
-	err = q.QueryRow("SELECT COUNT(*) FROM events r WHERE r.kind = ? AND r.id > ? AND json_extract(r.payload, '$.may_skip') = 1 AND "+
-		madeBy+" AND json_extract(r.payload, '$.model') = ? AND json_extract(r.payload, '$.judged_by') = ?",
-		ReadyKind, after, agent, agent, model, work).Scan(&n)
-	return n, err
 }
 
 // AddVerdict records the founder's verdict on a Ready task: VerdictOK, or VerdictRedo with its note's comment; more is what it was
@@ -163,25 +149,6 @@ func AddVerdict(q Q, tid int64, by, verdict string, comment int64, more ...KV) e
 	payload = append(payload, more...)
 	_, err := AddEvent(q, by, VerdictKind, payload...)
 	return err
-}
-
-// ReadyWorks are the kinds of work the newest Ready of task tid recorded.
-func ReadyWorks(q Q, tid int64) ([]string, error) {
-	var works []string
-	rows, err := q.Query("SELECT j.value FROM events r, json_each(r.payload, '$.works') j WHERE r.id = "+
-		"(SELECT MAX(id) FROM events WHERE kind = ? AND json_extract(payload, '$.task_id') = ?)", ReadyKind, tid)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var w string
-		if err := rows.Scan(&w); err != nil {
-			return nil, err
-		}
-		works = append(works, w)
-	}
-	return works, rows.Err()
 }
 
 // requestWordsMax is how much of the founder's words a Ready keeps.
@@ -284,3 +251,9 @@ func ReadyAt(q Q, tip string) ([]int64, error) {
 	}
 	return out, rows.Err()
 }
+
+// AutoVerdictBy is who an automatic OK is by: no person, so the record leaves it out.
+const AutoVerdictBy = "auto"
+
+// TaskServes is the task_new field naming the task whose founder comment the new task serves (task.new request).
+const TaskServes = "serves"

@@ -32,7 +32,6 @@ import (
 	"github.com/handline/handline/go/protocol/rpc"
 	"github.com/handline/handline/go/scheduler/loadgate"
 	"github.com/handline/handline/go/taskboard/supervisor"
-	"github.com/handline/handline/go/taskboard/taskwrites"
 )
 
 type auth struct{}
@@ -101,7 +100,6 @@ func newRig(t *testing.T) *rig {
 	r.e.Settings = (&reads.Env{DB: d, Home: home}).SettingsSource()
 	r.e.ClusterSet = (&adminwrites.Env{DB: d, Home: home}).SettingsSet
 	r.e.AccountSet = (&adminwrites.Env{DB: d, Home: home}).AccountWrite
-	r.e.ReviewSet = taskwrites.ReviewSet(home, func(string) (map[string]any, error) { return nil, nil }, settingsreg.RecordReview)
 	for _, a := range []string{"alice", "bob"} {
 		if _, err := team.NewRoster(home).Register(a+"/lead", team.RegisterOpts{Role: "r"}); err != nil {
 			t.Fatal(err)

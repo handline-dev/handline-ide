@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/team/teamtest"
 )
 
 // The daemon serves lessons: the founder reads an agent's and removes one.
@@ -24,20 +23,5 @@ func TestTheDaemonServesLessons(t *testing.T) {
 	}
 	if live, _ := db.LiveLessons(d.db, "a1"); len(live) != 0 {
 		t.Fatalf("still live: %v", live)
-	}
-}
-
-// The daemon serves review levels: the founder sets one at a kind of work and reads it back with its record.
-func TestTheDaemonServesReviewLevels(t *testing.T) {
-	const noWeb = false
-	d, c := startDoors(t, noWeb)
-	teamtest.Seed(t, d.cfg.Home, "bob")
-	bob := teamtest.Key(t, d.cfg.Home, "bob")
-	if r := call(t, c, "setting.set", fmt.Sprintf(`{"agent":%q,"key":"review.screen","value":"never"}`, bob)); r["result"] == nil {
-		t.Fatal(fmt.Sprint(r))
-	}
-	got := call(t, c, "agent.review", fmt.Sprintf(`{"agent":%q}`, bob))["result"].(map[string]any)
-	if fmt.Sprint(got["ladder"]) != "[map[level:never looks:0 record:[] suggested:<nil> work:screen]]" {
-		t.Fatalf("%v", got)
 	}
 }

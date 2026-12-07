@@ -12,10 +12,9 @@ const WORDS: [Need, string, string][] = [
   ['question', 'question', 'questions'],
   ['permission', 'permission', 'permissions'],
   ['proposal', 'proposal', 'proposals'],
-  ['review', 'review', 'reviews'],
 ];
 
-export const noNeeds = (): ByNeed => ({ approval: 0, decision: 0, question: 0, permission: 0, proposal: 0, review: 0 });
+export const noNeeds = (): ByNeed => ({ approval: 0, decision: 0, question: 0, permission: 0, proposal: 0 });
 
 /** Each need with a count, as `3 approvals`, in order; none for a need with 0. */
 export const needParts = (by: ByNeed): string[] =>

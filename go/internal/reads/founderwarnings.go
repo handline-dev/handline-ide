@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/data/db"
-	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/kit/addr"
 )
 
@@ -20,13 +19,6 @@ type founderWarning struct {
 	task      int64  // the task it is about; 0 for none
 	worse     string // login: why the account cannot be used, so a warning grown worse is not hidden by its dismissal
 	view      map[string]any
-	// review: a step-down offer at a level row under a model, with its looks there; Not now hides it for db.StepAfter more looks
-	review bool
-	level  int64
-	model  string
-	looks  int
-	from   string    // the level it stands at
-	record []db.Look // the looks the offer rests on
 }
 
 // founderWarnings is PendingWarning's rows, less those the founder dismissed (warning.dismiss).
@@ -52,15 +44,7 @@ func (e *Env) founderWarnings() ([]founderWarning, error) {
 // hidden is whether the founder's dismissal of w, kept in dismissed by id, hides it now.
 func hidden(dismissed map[string]string, w founderWarning) bool {
 	kept, ok := dismissed[w.id]
-	if !ok || !w.review {
-		return ok && kept == sinceKey(w)
-	}
-	at := strings.SplitN(kept, " ", 4) // review <level row> <looks> <model>
-	if len(at) != 4 || at[0] != "review" || at[1] != strconv.FormatInt(w.level, 10) || at[3] != w.model {
-		return false
-	}
-	looks, err := strconv.Atoi(at[2])
-	return err == nil && w.looks < looks+db.StepAfter
+	return ok && kept == sinceKey(w)
 }
 
 // dismissed is the since of each dismissed warning, by its id.
@@ -76,11 +60,8 @@ func (e *Env) dismissed() (map[string]string, error) {
 	return out, nil
 }
 
-// sinceKey is what a dismissal keeps of the warning it hides: its since, and how bad it is; for a review notice, its level and looks.
+// sinceKey is what a dismissal keeps of the warning it hides: its since, and how bad it is.
 func sinceKey(w founderWarning) string {
-	if w.review {
-		return fmt.Sprintf("review %d %d %s", w.level, w.looks, w.model)
-	}
 	return fmt.Sprint(w.since, " ", w.worse)
 }
 
@@ -122,89 +103,12 @@ func (e *Env) allFounderWarnings() ([]founderWarning, error) {
 	if err != nil {
 		return nil, err
 	}
-	reviews, err := e.reviewNotices()
-	if err != nil {
-		return nil, err
-	}
-	return append(append(append(append(out, lost...), refused...), notices...), reviews...), nil
+	return append(append(append(out, lost...), refused...), notices...), nil
 }
 
-// reviewNotices is, for each agent and kind of work whose record says it has learned enough (db.LearnedEnough), the founder's offer to
-// look at it one step less: Yes is setting.set of review.<work> to the offered level, Not now its dismissal. Only the founder lowers a level.
-func (e *Env) reviewNotices() ([]founderWarning, error) {
-	// a temp's Ready is its agent's work (db.LevelAgent)
-	agents, err := query(e.DB, "SELECT DISTINCT COALESCE((SELECT hired_from FROM agents WHERE 'a' || id = r.agent), r.agent) AS agent "+
-		"FROM events r WHERE r.kind = ? ORDER BY 1", db.ReadyKind)
-	if err != nil {
-		return nil, err
-	}
-	roster := team.NewRoster(e.Home)
-	var out []founderWarning
-	for _, r := range agents {
-		a := r.str("agent")
-		model, err := roster.Model(a)
-		if err != nil {
-			return nil, err
-		}
-		works, err := db.AgentWorks(e.DB, a)
-		if err != nil {
-			return nil, err
-		}
-		for _, w := range works {
-			o, err := e.reviewOffer(a, w, model)
-			if err != nil {
-				return nil, err
-			}
-			if o != nil {
-				out = append(out, *o)
-			}
-		}
-	}
-	return out, nil
-}
-
-// reviewOffer is the step-down offer for agent's work under model, nil when its record does not say it has learned enough.
-func (e *Env) reviewOffer(a, w, model string) (*founderWarning, error) {
-	l, err := db.ReviewLevel(e.DB, a, w, model)
-	if err != nil {
-		return nil, err
-	}
-	rec, err := db.ReviewRecord(e.DB, a, model, l)
-	if err != nil {
-		return nil, err
-	}
-	if yes, _ := db.LearnedEnough(l, rec); !yes {
-		return nil, nil
-	}
-	next := db.LevelDown(l.Level)
-	line := fmt.Sprintf("Its last %d %s changes were OK at first look.", db.StepAfter, w)
-	return &founderWarning{id: db.ReviewOfferPrefix + a + ":" + w, title: fmt.Sprintf("Look at %s of %s's %s changes?", levelWords[next], addr.Ref(a), w),
-		since: ts(rec[len(rec)-1].At), review: true, level: l.Row, model: model, looks: len(rec), from: l.Level, record: rec[len(rec)-db.StepAfter:],
-		view: map[string]any{"kind": "review", "agent": a, "work": w, "line": line, "level": next}}, nil
-}
-
-// WarningAbout is what the founder answers when they answer warning id now, for the record of it (db.WarningAnswerKind): its title and,
-// for a step-down offer, what it asked and the looks it rested on; nil when no such warning is on their turn, dismissed ones left out.
+// WarningAbout is what the founder answers when they answer warning id now, for the record of it (db.WarningAnswerKind): its title; nil
+// when no such warning is on their turn, dismissed ones left out.
 func (e *Env) WarningAbout(id string) (map[string]any, error) {
-	if rest, ok := strings.CutPrefix(id, db.ReviewOfferPrefix); ok {
-		i := strings.LastIndex(rest, ":")
-		if i < 0 {
-			return nil, nil
-		}
-		model, err := team.NewRoster(e.Home).Model(rest[:i])
-		if err != nil {
-			return nil, err
-		}
-		o, err := e.reviewOffer(rest[:i], rest[i+1:], model)
-		if err != nil || o == nil {
-			return nil, err
-		}
-		dismissed, err := e.dismissed()
-		if err != nil || hidden(dismissed, *o) {
-			return nil, err
-		}
-		return o.about(), nil
-	}
 	on, err := e.founderWarnings()
 	if err != nil {
 		return nil, err
@@ -219,22 +123,8 @@ func (e *Env) WarningAbout(id string) (map[string]any, error) {
 
 // about is a warning as its answer's record keeps it.
 func (w founderWarning) about() map[string]any {
-	out := map[string]any{"id": w.id, "title": w.title, "review": nil}
-	if !w.review {
-		return out
-	}
-	looks := make([]any, 0, len(w.record))
-	for _, k := range w.record {
-		looks = append(looks, map[string]any{"task": k.Task, "ok_first": k.OKFirst(), "at": ts(k.At)})
-	}
-	out["review"] = map[string]any{"agent": w.view["agent"], "work": w.view["work"], "from": w.from, "offered": w.view["level"],
-		"line": w.view["line"], "looks": looks}
-	return out
+	return map[string]any{"id": w.id, "title": w.title}
 }
-
-// levelWords are the levels as the founder reads them.
-var levelWords = map[string]string{db.LevelEvery: "every one", db.LevelOneInTwo: "1 in 2", db.LevelOneInThree: "1 in 3",
-	db.LevelOneInFive: "1 in 5", db.LevelNever: "none"}
 
 // loginWarnings is one row per account the login watch says wants a login or stands stalled, or whose agents have no other account
 // to go to (db.NoRoom), from their rows alone: a read asks no keychain. Each leaves when the daemon clears its rows.

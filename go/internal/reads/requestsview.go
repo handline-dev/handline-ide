@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/handline/handline/go/data/db"
@@ -251,46 +250,13 @@ func (e *Env) warningAnswers(limit int64) ([]map[string]any, error) {
 	}
 	out := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
-		var w map[string]any
-		if err := json.Unmarshal([]byte(r.str("payload")), &w); err != nil {
+		var p struct{ Warning, Title, Answer string }
+		if err := json.Unmarshal([]byte(r.str("payload")), &p); err != nil {
 			continue
 		}
-		if err := e.titleLooks(w); err != nil {
-			return nil, err
-		}
 		at := ts(r.i("ts"))
-		w["id"], w["at"] = w["warning"], at
-		delete(w, "warning")
+		w := map[string]any{"id": p.Warning, "title": p.Title, "answer": p.Answer, "at": at}
 		out = append(out, map[string]any{"kind": "warning", "at": at, "task": nil, "proposal": nil, "warning": w, "new": false})
 	}
 	return out, nil
-}
-
-// titleLooks gives each look of an answered step-down offer its task's title, as agent.review does; "" for a task gone.
-func (e *Env) titleLooks(w map[string]any) error {
-	review, _ := w["review"].(map[string]any)
-	looks, _ := review["looks"].([]any)
-	ids := make([]any, 0, len(looks))
-	for _, l := range looks {
-		if look, ok := l.(map[string]any); ok {
-			ids = append(ids, num(look["task"]))
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	rows, err := query(e.DB, "SELECT id, title FROM tasks WHERE id IN (?"+strings.Repeat(", ?", max(0, len(ids)-1))+")", ids...)
-	if err != nil {
-		return err
-	}
-	titles := make(map[int64]string, len(rows))
-	for _, r := range rows {
-		titles[r.i("id")] = r.str("title")
-	}
-	for _, l := range looks {
-		if look, ok := l.(map[string]any); ok {
-			look["title"] = titles[num(look["task"])]
-		}
-	}
-	return nil
 }

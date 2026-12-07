@@ -49,7 +49,6 @@ import (
 	"github.com/handline/handline/go/internal/screen"
 	"github.com/handline/handline/go/internal/screenpipe"
 	"github.com/handline/handline/go/internal/sessionrpc"
-	"github.com/handline/handline/go/internal/settingsreg"
 	"github.com/handline/handline/go/internal/termchan"
 	"github.com/handline/handline/go/internal/transcript"
 	"github.com/handline/handline/go/internal/watcher"
@@ -769,7 +768,7 @@ func (d *Daemon) proposalEnv() *proposalwrites.Env {
 	rd := &reads.Env{DB: d.db, Home: d.cfg.Home, MacApps: d.macApp}
 	h := &proposalwrites.Env{DB: d.db, Home: d.cfg.Home, Say: env, Log: d.cfg.Log, Ask: d.askFounder, ProposalView: rd.ProposalView,
 		Settings: rd.SettingsSource(), ClusterSet: d.adminEnv().SettingsSet, AccountSet: d.adminEnv().AccountWrite,
-		ReviewSet: taskwrites.ReviewSet(d.cfg.Home, rd.WarningAbout, settingsreg.RecordReview), SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held}
+		SetAppChannel: d.setAppChannel, SetNode: d.setNode, Gone: d.webtabs.Gone, Held: d.cfg.Held}
 	if d.tchan != nil {
 		h.Runs = d.tchan
 	}
@@ -894,7 +893,6 @@ func (d *Daemon) writeRegistrars() []func(*rpc.Server) {
 		func(s *rpc.Server) {
 			taskwrites.Register(s, d.cfg.Home, d.teller(), chatwrites.DecideCard(d.env(), d.teller()))
 			taskwrites.RegisterLessons(s)
-			taskwrites.RegisterReviewLevels(s, d.cfg.Home)
 			taskwrites.RegisterAgentContext(s, d.cfg.Home)
 			deskrpc.Register(s)
 		},

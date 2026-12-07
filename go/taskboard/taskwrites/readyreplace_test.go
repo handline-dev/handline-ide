@@ -84,7 +84,7 @@ func TestANonScreenReadyIsReplacedAndMarked(t *testing.T) {
 		t.Fatalf("after the replace %+v", r)
 	}
 	if n := count(t, e.d, fmt.Sprintf("SELECT COUNT(*) FROM events WHERE kind = 'task_ready' AND json_extract(payload, '$.comment') = %d "+
-		"AND json_extract(payload, '$.replaces') = 1 AND COALESCE(json_extract(payload, '$.may_skip'), 0) = 0", r.Comment)); n != 1 {
+		"AND json_extract(payload, '$.replaces') = 1", r.Comment)); n != 1 {
 		t.Fatalf("the replacement is not marked: %d", n)
 	}
 	if got := errText(e.as("", "task.redo", fmt.Sprintf(`"task":2,"note":"again","ready":%d,`, r.Comment))); got != "" {

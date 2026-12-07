@@ -33,11 +33,11 @@ var NoticeKinds = []string{NoticeAllow, NoticeDecide, NoticeReview, NoticeDone, 
 
 // noticeOfNeed is the switch a notice of each need is under.
 var noticeOfNeed = map[string]string{NeedPermission: NoticeAllow, NeedProposal: NoticeAllow, NeedDecision: NoticeDecide, NeedQuestion: NoticeDecide,
-	NeedApproval: NoticeReview, NeedReview: NoticeReview, NeedAlert: NoticeByHand, NeedNote: NoticeByHand}
+	NeedApproval: NoticeReview, NeedAlert: NoticeByHand, NeedNote: NoticeByHand}
 
 // needVerb is what a notice of each need says to do: the word of its Requests row.
 var needVerb = map[string]string{NeedApproval: "Approve", NeedDecision: "Decide", NeedQuestion: "Answer", NeedPermission: "Allow",
-	NeedProposal: "Allow", NeedReview: "Review", NeedAlert: "Do by hand", NeedNote: "Do by hand"}
+	NeedProposal: "Allow", NeedAlert: "Do by hand", NeedNote: "Do by hand"}
 
 // What a proposal of each kind asks to allow; a kind not here is "a change".
 var allowWhat = map[string]string{"run": "a command", "rules": "a rules change", "context": "a context change", "team": "a team change",
