@@ -10,6 +10,7 @@ import { Marks } from '#src/town/Marks.tsx';
 import { DESK, Targets } from '#src/town/Targets.tsx';
 import { SLAB } from '#src/town/room.ts';
 import { Lawn } from '#src/town/Lawn.tsx';
+import { EVENING_YARD } from '#src/town/palette.ts';
 import type { Way } from '#src/town/door.tsx';
 import { useWalker } from '#src/town/founder.tsx';
 import type { Spot as FloorSpot } from '#src/town/walk.ts';
@@ -221,6 +222,7 @@ function InRoom({
                       w={drawn.stage.floor.cols * drawn.stage.floor.cell}
                       d={drawn.stage.floor.rows * drawn.stage.floor.cell}
                       y={-SLAB}
+                      dusk={EVENING_YARD}
                     />
                   </Layer>
                   <OfficePicture drawn={drawn} scale={scale} seeThrough={seeThrough} onPoint={pointAtRoom}>

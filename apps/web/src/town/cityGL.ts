@@ -34,10 +34,13 @@ export type CityLook = {
   ratio: number;
   canvas: [number, number];
   sprites: readonly Sprite[];
+  /** How far into evening it is, 0-1 (daylight.ts). */
+  evening: number;
 };
 
-/** The city drawn by `renderer`: its scene, its objects' flags, and where the camera stood and the door was when last drawn. */
-type Built = { town: Town; live: Live; flags: WebGLTexture; eye: number | null; swing: string | null };
+/** The city drawn by `renderer`: its scene, its objects' flags, and where the camera stood, the door was and the time of day when last
+ *  drawn. */
+type Built = { town: Town; live: Live; flags: WebGLTexture; eye: number | null; swing: string | null; evening: number | null };
 
 /** The city on `canvas`; `lost` hears when the page takes its graphics context away, after which it draws nothing. */
 export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
@@ -59,7 +62,7 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     const live = liveOf({ renderer, room, geometry: geometryOf(room, doors), view: frame, doors });
     const flags = dataTextureOf(gl, cover.flags, FLAGS_W);
     renderer.resetState();
-    return { town, live, flags, eye: null, swing: null };
+    return { town, live, flags, eye: null, swing: null, evening: null };
   };
   let [frame, gone, passes] = [0, false, false];
   const onLost = () => {
@@ -73,7 +76,7 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     passes = true;
     draw();
   });
-  const look: Partial<CityLook> = { swing: null, sprites: [], lean: UPRIGHT };
+  const look: Partial<CityLook> = { swing: null, sprites: [], lean: UPRIGHT, evening: 0 };
 
   const paint = ({ town, live, flags }: Built, { o, scale, ratio, canvas: [w, h], sprites, lean }: CityLook) => {
     if (gl.canvas.width !== w || gl.canvas.height !== h) renderer.setSize(w, h, KEEP_CSS_SIZE);
@@ -105,8 +108,11 @@ export function cityGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     const b = built?.town === town ? built : (built = build(town));
     const swing = JSON.stringify(look.swing);
     const at = Math.round(eye * EYE_STEPS) / EYE_STEPS;
-    if (b.eye !== at || b.swing !== swing) {
+    const evening = look.evening ?? 0;
+    if (b.eye !== at || b.swing !== swing || b.evening !== evening) {
       b.live.swing(look.swing ?? null);
+      b.live.evening(evening);
+      b.evening = evening;
       b.live.draw(viewOf({ ...town.room, eye: at }));
       [b.eye, b.swing] = [at, swing];
     }

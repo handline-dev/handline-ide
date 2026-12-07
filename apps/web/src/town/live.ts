@@ -2,7 +2,7 @@
 // there, into textures the page's canvas is drawn from (officeGL.ts, cityGL.ts). Nothing is kept per camera place, and nothing is read back.
 import * as THREE from 'three';
 import { WALLS, type Room } from '#src/town/room.ts';
-import { sceneOf, targetOf, type DoorTurn, type Geometry, type Meta, type Pass } from '#src/town/scene3d.ts';
+import { sceneOf, targetOf, type DoorTurn, type Geometry, type Indoor, type Meta, type Pass } from '#src/town/scene3d.ts';
 import { FLAT_KINDS } from '#src/town/shade.ts';
 import type { View } from '#src/town/view.ts';
 import { THROUGH } from '#src/town/palette.ts';
@@ -84,6 +84,8 @@ export type Live = {
   join: (under: Under) => void;
   /** The door tagged `tag` turned `angle` radians open (toward the viewer when `out`) from the next drawing on; null shuts every door. */
   swing: (to: Swing | null) => void;
+  /** How far into evening it is (0-1, daylight.ts) from the next drawing on. */
+  evening: (evening: number) => void;
   /** Draws only picture rows `rows` (from the top, the last left out) from the next drawing on, the rest left clear; null all of them. */
   clip: (rows: [number, number] | null) => void;
   dispose: () => void;
@@ -221,6 +223,7 @@ export function liveOf({
   view: { w, h, lift },
   doors = [],
   targets: given,
+  indoor = null,
 }: {
   renderer: THREE.WebGLRenderer;
   room: Pick<Room, 'blocks'>;
@@ -229,6 +232,8 @@ export function liveOf({
   doors?: Hinged[];
   /** Where it draws, kept by whoever gave them; its own when left out. */
   targets?: Targets;
+  /** The room's box, lit from within in the evening; null when all of it is outdoors. */
+  indoor?: Indoor | null;
 }): Live {
   const built = sceneOf(geometry, lift);
   const doorOf = new Map(doors.map((d, i) => [d.tag, i + 1]));
@@ -309,6 +314,7 @@ export function liveOf({
     compile,
     clip,
     draw,
+    evening: (evening: number) => built.daylight(evening, indoor),
     shaded: targets.shaded.texture,
     info: targets.info.texture,
     under,

@@ -1,7 +1,8 @@
 // The lawn an office or the city stands on, under its picture, fading round the grounds' edge (yard.ts YARD), where the grounds' last
 // pieces stand: into the page, or into the lawn a walked office's pane is filled with (Inside.tsx).
 import { useRef } from 'react';
-import { LAWN } from '#src/town/palette.ts';
+import { useEvening } from '#src/town/daylight.ts';
+import { EVENING_OUT, lawnAt, type RGB } from '#src/town/palette.ts';
 import { useNewest, useOfficeNow } from '#src/town/spots.ts';
 import { YARD } from '#src/town/yard.ts';
 
@@ -19,8 +20,8 @@ type ToPixel = (x: number, y: number, z: number) => readonly [number, number];
 const widthOf = (k: number) => FADE_TO - ((FADE_TO - FADE_FROM) * k) / RINGS;
 
 /** Round ground `w` by `d` metres whose top is at height `y`, seen through `toPixel`; left out, through the office's newest drawing,
- *  outside React renders. */
-export function Lawn({ w, d, y, toPixel }: { w: number; d: number; y: number; toPixel?: ToPixel }) {
+ *  outside React renders. `dusk` is what evening dims it by. */
+export function Lawn({ w, d, y, toPixel, dusk = EVENING_OUT }: { w: number; d: number; y: number; toPixel?: ToPixel; dusk?: RGB }) {
   const root = useRef<SVGGElement>(null);
   const ring = (seen: ToPixel, m: number) =>
     [
@@ -31,6 +32,8 @@ export function Lawn({ w, d, y, toPixel }: { w: number; d: number; y: number; to
     ]
       .map(([x, z]) => seen(x, y, z).join(','))
       .join(' ');
+  const evening = useEvening();
+  const lawn = lawnAt(evening, dusk);
   const office = useOfficeNow();
   useNewest(toPixel ? null : office, ({ ground }) => {
     const rings = root.current?.querySelectorAll('polygon') ?? [];
@@ -40,9 +43,9 @@ export function Lawn({ w, d, y, toPixel }: { w: number; d: number; y: number; to
     <g ref={root} className="pointer-events-none">
       {Array.from({ length: RINGS }, (_, k) => (
         // Each ring laid over the ones outside it, so the green builds up toward the solid middle.
-        <polygon key={k} points={toPixel && ring(toPixel, widthOf(k))} fill={LAWN} fillOpacity={0.22} />
+        <polygon key={k} points={toPixel && ring(toPixel, widthOf(k))} fill={lawn} fillOpacity={0.22} />
       ))}
-      <polygon points={toPixel && ring(toPixel, FADE_FROM)} fill={LAWN} />
+      <polygon points={toPixel && ring(toPixel, FADE_FROM)} fill={lawn} />
     </g>
   );
 }

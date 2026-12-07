@@ -45,6 +45,8 @@ export type Look = {
   seeThrough: boolean;
   /** The picture rows the front wall takes (from the top, the last left out); null none. */
   wallRows: [number, number] | null;
+  /** How far into evening it is, 0-1 (daylight.ts). */
+  evening: number;
 };
 
 /** `b` onto the renderer's canvas, at `look`'s size: the room, the people in it, the front wall over them, `wallAlpha` see-through. True
@@ -129,6 +131,7 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     swing: null,
     seeThrough: false,
     wallRows: null,
+    evening: 0,
   };
   const builds = buildsOf({ renderer, gone: () => gone, shown: schedule });
   const wall = { alpha: 1, at: 0 };
@@ -142,11 +145,15 @@ export function officeGLOf(canvas: HTMLCanvasElement, lost: () => void) {
     return wall.alpha !== goal;
   };
 
-  /** `b`'s room and front wall drawn again by three.js where the camera, the door or the wall's rows moved. */
+  /** `b`'s room and front wall drawn again by three.js where the camera, the door, the wall's rows or the time of day moved. */
   const drawRoom = (b: Built, eye: number) => {
     const at = Math.round(eye * EYE_STEPS) / EYE_STEPS;
-    const moved = b.eye !== at;
+    const evening = look.evening ?? 0;
+    const moved = b.eye !== at || b.evening !== evening;
     if (moved) {
+      b.inside.evening(evening);
+      b.front.evening(evening);
+      b.evening = evening;
       [b.view, b.eye] = [viewOf({ ...b.plan.frame, eye: at }), at];
       b.inside.draw(b.view);
     }

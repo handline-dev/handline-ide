@@ -2,7 +2,8 @@
 // the founder moves the room and tells whoever follows it (the office's canvas) in the frame the founder moved in.
 import { createContext, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type UIEvent } from 'react';
 import type { Founder } from '#src/town/founder.tsx';
-import { LAWN } from '#src/town/palette.ts';
+import { useEvening } from '#src/town/daylight.ts';
+import { EVENING_YARD, lawnAt } from '#src/town/palette.ts';
 import { placementOf, type Placement, type Room } from '#src/town/pan.ts';
 import type { Pair } from '#src/town/zoom.ts';
 
@@ -78,6 +79,8 @@ export function Followed(props: {
     const offs = [founder.subscribe(place), ...(follow ? [follow(place)] : [])];
     return () => offs.forEach((off) => off());
   }, [placing, founder, room, follow, pw, ph, scale, still, fx, fy]);
+  const evening = useEvening();
+  const lawn = lawnAt(evening, EVENING_YARD);
   const pinScroll = (e: UIEvent<HTMLDivElement>) => {
     e.currentTarget.scrollLeft = 0;
     e.currentTarget.scrollTop = 0;
@@ -87,7 +90,7 @@ export function Followed(props: {
       ref={pane}
       className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
       // The founder held in the middle at a wall sees past the grounds: the lawn goes on there.
-      style={still ? undefined : { backgroundColor: LAWN }}
+      style={still ? undefined : { backgroundColor: lawn }}
       // Focus going to something out of view scrolls even a pane that hides its overflow; only the walk moves the view.
       onScroll={pinScroll}
     >

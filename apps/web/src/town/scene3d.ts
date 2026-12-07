@@ -1,12 +1,12 @@
 // A room built for three.js, drawn in three passes that live.ts turns into pixel art: each surface's flat colour, how much sunlight
-// reaches it (with shadows), and per pixel which object it shows, how far away and which way it faces. Floor boards, the view out
-// of the window and the lines on a lit screen are drawn from world positions, so they line up whatever the room's size.
+// reaches it (with shadows), and per pixel which object it shows, how far away and which way it faces. Floor boards, the sky in a
+// window and the lines on a lit screen are drawn from world positions, so they line up whatever the room's size.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Kind, Room } from '#src/town/room.ts';
 import { PROJECT_GLSL, type View } from '#src/town/view.ts';
 import type { Rect } from '#src/town/walk.ts';
-import { KIND_COLOUR, LIT_KINDS, WALL_TOP } from '#src/town/palette.ts';
+import { EVENING_IN, EVENING_OUT, EVENING_YARD, KIND_COLOUR, LIT_KINDS, SKY_DAY, SKY_EVENING, WALL_TOP } from '#src/town/palette.ts';
 import { MODELS } from '#src/town/models.gen.ts';
 import { DIM, hingesOf, SHUT_DEPTH_GLSL, SWING_GLSL, SWUNG_GLSL, type Hinged } from '#src/town/swing.ts';
 
@@ -53,9 +53,17 @@ const VERTEX = /* glsl */ `
     vId = aId;
   }`;
 
-/** Flat colour (uTop on a face turned up, where set), or floor boards, the window's view, a screen's lines, bricks, paving, asphalt or a
- *  curtain wall (uPattern 1 to 7); alpha marks a surface lit from within. */
+const vec3Of = (rgb: readonly number[], scale = 1) => `vec3(${rgb.map((v) => (v / scale).toFixed(4)).join(', ')})`;
+
+/** Flat colour (uTop on a face turned up, where set), or floor boards, the sky in a window, a screen's lines, bricks, paving, asphalt
+ *  or a curtain wall (uPattern 1 to 7); alpha marks a surface the sun does not shade. Evening (uEvening, 0-1) dims all but what gives
+ *  its own light (aGlow 2), less inside the room's box `uIndoor` (x0 z0 x1 z1, walls included) than out, and its yard most. */
 const BASE_FRAGMENT = /* glsl */ `
+  uniform float uEvening;
+  uniform vec4 uIndoor;
+  const vec3 EVENING_IN = ${vec3Of(EVENING_IN)};
+  const vec3 EVENING_OUT = ${vec3Of(EVENING_OUT)};
+  const vec3 EVENING_YARD = ${vec3Of(EVENING_YARD)};
   varying vec3 vColour;
   varying vec3 vTop;
   varying float vGlow;
@@ -76,12 +84,12 @@ const BASE_FRAGMENT = /* glsl */ `
       bool seam = (pz - row) < 0.12 || fract(px) < 0.015;
       c *= (1.0 + 0.035 * sin(row * 12.9898)) * (seam ? 0.9 : 1.0);
     } else if (uPattern == 2) {
-      float bh = 0.62 + 0.18 * abs(sin(floor(w.x / 0.22) * 7.3));
-      bool building = w.y < bh && w.y > 0.47;
-      bool lit = building && mod(floor(w.x / 0.05), 2.0) == 0.0 && mod(floor(w.y / 0.05), 2.0) == 0.0;
-      if (building) c = vec3(150.0, 170.0, 200.0) / 255.0;
-      if (lit) c = vec3(200.0, 220.0, 240.0) / 255.0;
-      if (w.y < 0.56 + 0.04 * sin(w.x * 31.0)) c = vec3(100.0, 170.0, 90.0) / 255.0;
+      // The sky, lighter low down, with a pale streak across the glass.
+      float t = clamp((w.y - 0.45) / 0.42, 0.0, 1.0);
+      vec3 day = mix(${vec3Of(SKY_DAY[0], 255)}, ${vec3Of(SKY_DAY[1], 255)}, t);
+      vec3 evening = mix(${vec3Of(SKY_EVENING[0], 255)}, ${vec3Of(SKY_EVENING[1], 255)}, t);
+      c = mix(day, evening, uEvening);
+      if (fract((w.x + w.y) / 0.7) < 0.06) c = mix(c, vec3(1.0), 0.3);
     } else if (uPattern == 3) {
       float r = floor(w.y / 0.03);
       if (mod(r, 2.0) == 0.0 && sin(w.x * 53.0 + r * 2.1) > -0.2) c *= 0.8;
@@ -107,7 +115,13 @@ const BASE_FRAGMENT = /* glsl */ `
       if (fract(u / 0.6) < 0.09 || fract(w.y / 1.1) < 0.07) c = vec3(118.0, 128.0, 146.0) / 255.0;
       else c *= 0.97 + 0.06 * step(0.5, fract((u + w.y) / 0.9));
     }
-    gl_FragColor = vec4(c * vShade, vGlow);
+    if (vGlow < 1.5 && uPattern != 2) {
+      vec2 p = w.xz + vNormal.xz * 0.02;
+      bool inside = p.x > uIndoor.x && p.y > uIndoor.y && p.x < uIndoor.z && p.y < uIndoor.w;
+      vec3 yard = uIndoor.z > uIndoor.x ? EVENING_YARD : EVENING_OUT;
+      c *= mix(vec3(1.0), inside ? EVENING_IN : yard, uEvening);
+    }
+    gl_FragColor = vec4(c * vShade, min(vGlow, 1.0));
   }`;
 
 /** Object id, true depth, and the facing normal packed into one float, 8 bits a component. */
@@ -151,6 +165,9 @@ export function metaOf(blocks: Room['blocks']): { meta: Meta[]; ids: number[] } 
 /** What stands on the floor, as footprints. */
 export const footprints = (blocks: Room['blocks']): Rect[] =>
   blocks.filter((b) => b.solid).map((b) => ({ x0: b.from[0], z0: b.from[2], x1: b.to[0], z1: b.to[2] }));
+
+/** A room's box on the floor, its walls included: x0, z0, x1, z1 metres. */
+export type Indoor = [number, number, number, number];
 
 /** Door `door` turned `angle` radians open, toward the viewer when `out`, drawn only in `doorway`. */
 export type DoorTurn = { door: number; angle: number; out: boolean; doorway: [number, number, number, number] };
@@ -210,7 +227,7 @@ export function geometryOf(room: Pick<Room, 'blocks' | 'w' | 'd'>, doors: Hinged
     };
     g.setAttribute('aColour', each(colour));
     g.setAttribute('aTop', each(top));
-    g.setAttribute('aGlow', each([LIT_KINDS.includes(b.kind) ? 1 : 0]));
+    g.setAttribute('aGlow', each([b.kind === 'lit' ? 2 : LIT_KINDS.includes(b.kind) ? 1 : 0]));
     g.setAttribute('aPattern', each([pattern]));
     g.setAttribute('aId', each([ids[k]]));
     g.setAttribute('aDoor', each([hinges[k].door]));
@@ -232,6 +249,8 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
   const uLift = { value: lift };
   const uSwing = { value: new THREE.Vector3() };
   const uDoorway = { value: new THREE.Vector4() };
+  const uEvening = { value: 0 };
+  const uIndoor = { value: new THREE.Vector4() };
   const scene = new THREE.Scene();
   const light = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   light.onBeforeCompile = (shader) => {
@@ -247,7 +266,7 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
     shader.uniforms.uDoorway = uDoorway;
     shader.fragmentShader = `${SWUNG_GLSL}\n${shader.fragmentShader.replace('void main() {', 'void main() {\nswungOut();')}`;
   };
-  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uDoorway } };
+  const shader = { vertexShader: VERTEX, side: THREE.DoubleSide, uniforms: { uLift, uSwing, uDoorway, uEvening, uIndoor } };
   const mats: Record<Pass, THREE.Material> = {
     base: new THREE.ShaderMaterial({ ...shader, fragmentShader: BASE_FRAGMENT }),
     light,
@@ -286,12 +305,17 @@ export function sceneOf({ attributes, meta, extent }: Geometry, lift: number) {
     uSwing.value.set(door, angle, out ? 1 : -1);
     uDoorway.value.set(...doorway);
   };
+  /** Evening `evening` (0-1) from the next drawing on, lights on in `indoor` (x0, z0, x1, z1 metres; null none). */
+  const daylight = (evening: number, indoor: Indoor | null) => {
+    uEvening.value = evening;
+    uIndoor.value.set(...(indoor ?? [0, 0, 0, 0]));
+  };
   const dispose = () => {
     for (const m of Object.values(mats)) m.dispose();
     merged.dispose();
     sun.shadow.map?.dispose();
   };
-  return { scene, meta, use, swing, dispose };
+  return { scene, meta, use, swing, daylight, dispose };
 }
 
 /** A pass drawn into its own target: colours as bytes, the info pass as floats, with a float depth buffer (the default 16 bits cannot

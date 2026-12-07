@@ -7,6 +7,7 @@ import type { Drawn, Town } from '#src/town/cityPicture.ts';
 import { DoorSwing, type Way } from '#src/town/door.tsx';
 import { founderSprite, type Founder, type Ground } from '#src/town/founder.tsx';
 import { useLook } from '#src/town/look.ts';
+import { useEvening } from '#src/town/daylight.ts';
 import { ratioFor } from '#src/town/gl.ts';
 import { leanBy } from '#src/town/pan.ts';
 
@@ -42,9 +43,10 @@ export function CityCanvas({
   const [swung, setSwung] = useState<CityLook['swing']>(null);
   const ratio = ratioFor(pw, ph, window.devicePixelRatio || 1);
   const [cw, ch] = [Math.round(pw * ratio), Math.round(ph * ratio)];
+  const evening = useEvening();
   useLayoutEffect(() => {
-    gl?.set({ town, swing: swung, ratio, canvas: [cw, ch] });
-  }, [gl, town, swung, ratio, cw, ch]);
+    gl?.set({ town, swing: swung, ratio, canvas: [cw, ch], evening });
+  }, [gl, town, swung, ratio, cw, ch, evening]);
   // Each step of the founder and of the camera, and each turn of the wheel, is drawn outside React renders, in the frame it was taken; the
   // founder is placed from where `drawn` was, leaning to where the camera stands.
   const [from, a, b] = [drawn.eye, ...drawn.view.side];

@@ -2,7 +2,7 @@
 // (furniture.ts) and the city (street.ts) give most of their blocks colours of their own.
 import type { Kind } from '#src/town/room.ts';
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 
 /** The names under the people: dark ink with a light halo, readable on the floor and the furniture. */
 // eslint-disable-next-line no-restricted-syntax -- drawn art keeps its own colours in light and dark, not the theme's roles
@@ -23,8 +23,6 @@ export const STOPPED_GLOW: RGB = [208, 72, 64];
 /** The legend's marks: a lit and a dark window, the window of one stopped, and a building nobody works in. */
 /** What a standing person's shadow multiplies the floor by, each 0-1. */
 export const SHADOW: RGB = [209 / 255, 204 / 255, 214 / 255];
-/** The lawn an office stands on, round its picture. */
-export const LAWN = css([118, 176, 96]);
 export const SWATCH = { lit: css(WORKING_GLOW), dark: css([76, 88, 106]), stopped: css(STOPPED_GLOW), empty: css([168, 168, 168]) };
 /** A building's name on its dark sign. */
 export const SIGN_INK = css([244, 239, 226]);
@@ -36,6 +34,23 @@ export const SCREEN_PLATE = css(SCREEN_DARK);
 export const SCREEN_IDLE = css([90, 96, 110]);
 /** What shows through an open door, a building's from the street or an office's: the dark beyond it. */
 export const THROUGH: RGB = [58, 50, 46];
+/** What evening multiplies a colour by, each 0-1: outdoors, in a room with its lights on, and outdoors seen from that room, darker
+ *  against its lights. What gives its own light keeps its colour. */
+export const EVENING_OUT: RGB = [0.56, 0.6, 0.82];
+export const EVENING_IN: RGB = [0.84, 0.79, 0.76];
+export const EVENING_YARD: RGB = [0.34, 0.38, 0.6];
+/** The sky through a window, at its bottom and its top: by day, and in the evening. */
+export const SKY_DAY: [RGB, RGB] = [
+  [200, 228, 246],
+  [128, 184, 232],
+];
+export const SKY_EVENING: [RGB, RGB] = [
+  [120, 98, 150],
+  [36, 46, 92],
+];
+/** The lawn an office or the city stands on, round its picture, as evening `evening` (0-1, daylight.ts) under `dusk` shows it. */
+export const lawnAt = (evening: number, dusk: RGB) =>
+  css(([118, 176, 96] as RGB).map((v, i) => Math.round(v * (1 + (dusk[i] - 1) * evening))) as RGB);
 /** How much of a wall shows where it hides the founder or a person reaching into the front wall. */
 export const SEE_THROUGH = 0.4;
 
