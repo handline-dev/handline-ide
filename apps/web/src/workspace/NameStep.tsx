@@ -10,9 +10,12 @@ import { Field, Input } from '#src/ui/Field.tsx';
 import { useSelectWhen } from '#src/ui/guard.ts';
 import { tilde } from '#src/format/path.ts';
 import { useProjectsFolder } from '#src/workspace/projectsFolder.ts';
+import { MachinePick, useMachines } from '#src/workspace/MachinePick.tsx';
+import { prompt } from '#src/ui/modal.tsx';
 
-/** A team about to be made: its tile's icon and word, the name offered, and its folder or its lead's role. */
-export type Draft = { icon: ReactNode; word?: string; base: string; folder?: string; role?: string };
+/** A team about to be made: its tile's icon and word, the name offered, and its folder (`here`: opened on this Mac), the repository to
+ *  clone, or its lead's role. */
+export type Draft = { icon: ReactNode; word?: string; base: string; folder?: string; here?: boolean; url?: string; role?: string };
 
 /** What Add workspace resolves with: the new workspace's name and its lead's key, whose chat opens. */
 export type Made = { name: string; lead: string };
@@ -54,25 +57,60 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
   const [typed, setTyped] = useState(() => freeName(draft.base, taken));
   const [operation, setOperation] = useState<string | null>(null);
   const create = useWrite('workspace.create');
+  const clone = useWrite('folder.clone');
+  const [picked, pick] = useState<string | null>(null);
+  // A folder typed, and a clone made, are the machine's they were for: another pick drops them.
+  const [typedOn, setTypedOn] = useState<{ node: string; path: string } | null>(null);
+  const [cloned, setCloned] = useState<{ node: string; path: string } | null>(null);
+  const machines = useMachines(picked);
+  const atNode = machines.at?.node?.id ?? '';
+  const typedFolder = typedOn?.node === atNode ? typedOn.path : null;
+  const away = !draft.here && !!machines.at && machines.at.node?.id !== machines.here;
   // Once it is being made its own name is taken: the check stops at the name it was made with.
   const check = checkName(typed, create.isPending || operation ? [] : taken);
   const creating = useCreating(operation, check.name, onMade);
-  const busy = create.isPending || !!creating.step;
+  const busy = create.isPending || clone.isPending || !!creating.step;
   const box = useSelectWhen<HTMLInputElement>(true);
   const parent = useProjectsFolder();
   const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy || check.error) return;
     setOperation(null); // a failed create's words go; this one's answer shows
-    create.mutate(createParams(check.name, draft), { onSuccess: (r) => setOperation((r as { operation: string }).operation) });
+    const machine = draft.here ? (machines.here ?? undefined) : machines.at?.node?.id;
+    const made = (folder?: string) =>
+      create.mutate(createParams(check.name, { ...draft, folder, machine }), {
+        onSuccess: (r) => setOperation((r as { operation: string }).operation),
+      });
+    create.reset();
+    clone.reset();
+    const done = cloned?.node === atNode ? cloned.path : null; // a create that failed after its clone takes that clone again
+    if (draft.url && !done)
+      clone.mutate(
+        { url: draft.url, ...(machine ? { machine } : {}) },
+        {
+          onSuccess: (r) => {
+            const path = (r as { path: string }).path;
+            setCloned({ node: atNode, path });
+            made(path);
+          },
+        },
+      );
+    else made(done ?? draft.folder ?? typedFolder ?? undefined);
+  };
+  // Another machine's folder is typed: the folder picker browses only this Mac.
+  const changeFolder = async () => {
+    if (!away) return void parent.change();
+    const path = (await prompt({ title: `Folder on ${machines.at?.name ?? ''}`, initial: typedFolder ?? '', submitText: 'Use' }))?.trim();
+    if (path) setTypedOn({ node: atNode, path });
   };
   // A new name drops the refusal of the one before.
   const type = (text: string) => {
     create.reset();
+    clone.reset();
     setTyped(asName(text));
   };
   const said = typed.trim() && check.name !== typed.trim() && !check.error ? `Saved as ${check.name}` : undefined;
-  const error = creating.failed ?? (create.error ? why(create.error) : typed ? check.error : undefined);
+  const error = creating.failed ?? (create.error ? why(create.error) : clone.error ? why(clone.error) : typed ? check.error : undefined);
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <Field label="Name" hint={said} error={error}>
@@ -89,12 +127,21 @@ export function NameStep({ draft, onBack, onMade }: { draft: Draft; onBack: () =
         {draft.icon}
         <span className="min-w-0 truncate" title={draft.folder}>
           {draft.word && `${draft.word} · `}
-          {draft.folder ?? (parent.folder && `${tilde(parent.folder)}/${check.name || '…'}`)}
+          {draft.folder ??
+            draft.url ??
+            typedFolder ??
+            (away ? `~/Handline/${check.name || '…'}` : parent.folder && `${tilde(parent.folder)}/${check.name || '…'}`)}
         </span>
-        {!draft.folder && (
-          <IconButton label="Change folder" disabled={busy || !parent.folder} onClick={() => void parent.change()}>
+        {!draft.folder && !draft.url && (
+          <IconButton label="Change folder" disabled={busy || (!away && !parent.folder)} onClick={() => void changeFolder()}>
             <FolderOpen size={14} />
           </IconButton>
+        )}
+        <span className="flex-1" />
+        {draft.here ? (
+          machines.rows.length > 1 && <span className="shrink-0">This Mac</span>
+        ) : (
+          <MachinePick machines={machines} disabled={busy} pick={pick} />
         )}
       </div>
       <div className="flex items-center gap-2">
