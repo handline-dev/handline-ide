@@ -167,8 +167,7 @@ func (e *Env) arrivalLine(q db.Q, agent, text string, ops ...string) string {
 
 // moveLedger sets a ledger row to to if it is still from, in one statement.
 func moveLedger(q db.Q, key string, from, to int64) error {
-	_, err := q.Exec("UPDATE cursors SET row_id = ?, updated = ? WHERE name = ? AND row_id = ?", to, db.Now(), key, from)
-	return err
+	return db.MoveCursor(q, key, from, to)
 }
 
 // sendLock is agent's send lock: a write to one stuck CLI holds up that agent's sends and no one else's.

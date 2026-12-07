@@ -216,6 +216,38 @@ func SetCursor(q Q, name string, id int64) error {
 	return err
 }
 
+// SetCursorAt is SetCursor stamped at.
+func SetCursorAt(q Q, name string, id, at int64) error {
+	_, err := q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET row_id=excluded.row_id, updated=excluded.updated",
+		name, id, at)
+	return err
+}
+
+// SetCursorIfNone writes the row id under name, stamped at, only when there is no cursor of the name.
+func SetCursorIfNone(q Q, name string, id, at int64) error {
+	_, err := q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, ?, ?) ON CONFLICT(name) DO NOTHING", name, id, at)
+	return err
+}
+
+// RaiseCursor moves the row id under name up to id, never back, stamped now.
+func RaiseCursor(q Q, name string, id int64) error {
+	_, err := q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET "+
+		"row_id=MAX(row_id, excluded.row_id), updated=excluded.updated", name, id, Now())
+	return err
+}
+
+// MoveCursor sets the row id under name to to while it is still from, stamped now.
+func MoveCursor(q Q, name string, from, to int64) error {
+	_, err := q.Exec("UPDATE cursors SET row_id = ?, updated = ? WHERE name = ? AND row_id = ?", to, Now(), name, from)
+	return err
+}
+
+// TouchCursor stamps the cursor under name at without moving its row id; a new one starts at 0.
+func TouchCursor(q Q, name string, at int64) error {
+	_, err := q.Exec("INSERT INTO cursors(name, row_id, updated) VALUES(?, 0, ?) ON CONFLICT(name) DO UPDATE SET updated = excluded.updated", name, at)
+	return err
+}
+
 // CursorUpdated is when the cursor was last written, and whether it is set.
 func CursorUpdated(q Q, name string) (int64, bool, error) {
 	var at int64
