@@ -146,8 +146,19 @@ function walkerOf() {
     if ((dir[0] || dir[1]) && !off && !g.tile) {
       s.plan = null;
       const at = step({ floor: g.floor, at: m.at, dir, dist: reach(g.speed, dt, { running: s.running }) });
-      if (at === m.at) bump.current?.(m.at, dir, founder);
-      next = { at, facing: facingOf(dir, m.facing), walked: m.walked + Math.hypot(at[0] - m.at[0], at[1] - m.at[1]), moving: true };
+      const facing = facingOf(dir, m.facing);
+      if (at === m.at) {
+        // Against a wall it stands, facing the way held, and looks for a way on each frame the key stays held.
+        bump.current?.(m.at, dir, founder);
+        if (m.moving || m.facing !== facing) {
+          s.me = { ...m, facing, moving: false };
+          emit();
+        }
+        // A bump that starts a walk (in at a door) has asked for the next frame already.
+        if (!s.frame) s.frame = requestFrame(tick);
+        return;
+      }
+      next = { at, facing, walked: m.walked + Math.hypot(at[0] - m.at[0], at[1] - m.at[1]), moving: true };
     } else if (s.plan?.path.length) {
       const path = s.plan.path;
       // What a frame's move leaves past a corner goes on along the way: a rush passes several in a frame.
@@ -178,7 +189,7 @@ function walkerOf() {
     }
     s.me = next;
     emit();
-    if (next.moving) s.frame = requestFrame(tick);
+    if (next.moving && !s.frame) s.frame = requestFrame(tick);
   };
   const wake = () => {
     if (s.frame || !s.ground) return;

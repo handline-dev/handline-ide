@@ -67,6 +67,26 @@ describe('the founder pushed into its chair by a key', () => {
   });
 });
 
+describe('the founder walking into a wall', () => {
+  it('stands while the key stays held, and walks on when a key leads away', () => {
+    // Free walking (no squares) below a wall across the top row.
+    const wall = [{ x0: 0, z0: 0, x1: 6 * T, z1: T }];
+    const open: Walk = { floor: squaresOf({ w: 6 * T, d: 6 * T, solid: wall, tile: T }), entry: mid(3, 3), speed: 1.5, stride: 0.3 };
+    const root = createRoot(document.createElement('div'));
+    act(() => root.render(<Probe walk={open} />));
+    key('keydown', 'ArrowUp');
+    step(120);
+    expect(api.f.get()).toMatchObject({ facing: 'up', moving: false });
+    key('keydown', 'ArrowRight');
+    step(2);
+    expect(api.f.get()?.moving).toBe(true);
+    key('keyup', 'ArrowUp');
+    key('keyup', 'ArrowRight');
+    step(2);
+    act(() => root.unmount());
+  });
+});
+
 describe('a rush', () => {
   it('races along the way, not a jump, and is there within 0.8 s however far, then does what comes after', () => {
     const wide: Walk = {
