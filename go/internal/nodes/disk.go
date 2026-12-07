@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/actor"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
@@ -157,3 +158,23 @@ func (r *Registry) nameOf(node string) string {
 	}
 	return name
 }
+
+// Project is node as projects are made there (runner.project), or why it cannot be reached now.
+func (r *Registry) Project(node string) (projectdir.Remote, error) {
+	if _, err := r.Runner(node); err != nil {
+		return nil, rpc.Refused(r.nameOf(node)+" is offline", "state", "")
+	}
+	return project{disk{r, node}}, nil
+}
+
+type project struct{ d disk }
+
+func (p project) Project(op string, params map[string]any, wait time.Duration) (map[string]any, error) {
+	q := map[string]any{"op": op}
+	for k, v := range params {
+		q[k] = v
+	}
+	return p.d.call("runner.project", q, wait)
+}
+
+func (p project) Name() string { return p.d.reg.nameOf(p.d.node) }

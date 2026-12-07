@@ -547,6 +547,14 @@
      "description": "An absolute path; missing folders above it are made. Absent: ~/Handline/<the url's last part, less .git>, ~/Handline made when missing. Not absolute: bad_request (field path)."
     },
     {
+     "name": "machine",
+     "required": false,
+     "schema": {
+      "type": "string",
+      "description": "The node id of the machine to clone on, path being on it and the default under its own Handline folder. Left out, blank or this machine's: this machine. Another machine offline is refused (gate state)."
+     }
+    },
+    {
      "name": "request_id",
      "required": true,
      "schema": {

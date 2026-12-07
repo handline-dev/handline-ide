@@ -10,7 +10,7 @@ A method marked write takes a required `request_id`. Framing, roles, errors and 
 | `repo.facts` | member |  | `path` | `RepoFacts` | `not_found` |  | `repo_facts`, snapshot |
 | `repo.set` | owner | yes | `path`, `script?`, `copy?`, `request_id` | `Accepted` | `not_found`, `bad_request`, `refused` | state | decided: save project setup |
 | `folder.init` | owner | yes | `path`, `request_id` | `Accepted & {path}` | `refused`, `not_found`, `bad_request` | state | decided: start git |
-| `folder.clone` | owner | yes | `url`, `path?`, `request_id` | `Accepted & {path}` | `refused`, `bad_request` | state | decided: clone |
+| `folder.clone` | owner | yes | `url`, `path?`, `machine?`, `request_id` | `Accepted & {path}` | `refused`, `bad_request` | state | decided: clone |
 | `worktrees.list` | member |  | `repo?`, `owner?` | `{worktrees, prs_unavailable}` |  |  | `worktrees`, snapshot |
 | `worktree.diff` | member |  | `path`, `file?`, `against?` | `{path, file, diff, truncated, against, base_ref, files}` | `not_found`, `bad_request`, `refused` |  | `worktree-diff`, snapshot |
 | `desks.list` | agent |  | `repo?` | `{desks}` |  |  | not cached |

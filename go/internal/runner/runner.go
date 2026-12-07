@@ -558,6 +558,8 @@ func (r *Runner) serve(method string, p map[string]any) (any, error) {
 		return diskPath(p)
 	case "runner.mkdir":
 		return diskMkdir(p)
+	case "runner.project":
+		return r.project(p)
 	case "runner.file":
 		return fileon.Serve(p)
 	case "runner.running":

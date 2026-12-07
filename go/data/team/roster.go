@@ -335,6 +335,8 @@ type RegisterOpts struct {
 	SandboxAllow *string
 	// SessionMode is how its sessions run (SessionModes); "" follows its workspace.
 	SessionMode *string
+	// Machine is the node a new workspace is made on, "" for this one; Repo on another is resolved there already.
+	Machine string
 }
 
 func strp(s string) *string { return &s }
@@ -400,7 +402,12 @@ func (r *Roster) register(q db.Q, name string, o RegisterOpts, mcp string) (made
 		return 0, refuse("a new agent is named as workspace/name, not %s", name)
 	}
 	if at.ws == 0 {
-		if at.ws, at.folder, err = createWorkspace(q, at.wsName, repo, joined.NodeIDOf(r.Home)); err != nil {
+		self := joined.NodeIDOf(r.Home)
+		machine, local := o.Machine, o.Machine == "" || o.Machine == self
+		if local {
+			machine = self
+		}
+		if at.ws, at.folder, err = createWorkspace(q, at.wsName, repo, machine, local); err != nil {
 			return 0, err
 		}
 		made = at.ws

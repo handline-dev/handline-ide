@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/handline/handline/go/accounts/weblogin"
+	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/kit/yamlcompat"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -30,6 +31,8 @@ type Env struct {
 	LabelKey func(path string) (key string, ok bool, err error)
 	// Network is the network listener network_addresses moves; nil takes any hosts and moves nothing.
 	Network Network
+	// Machine is another machine of the cluster as its projects are made there, or why it cannot be reached; nil reaches none.
+	Machine func(node string) (projectdir.Remote, error)
 }
 
 // Network is the network listener as a network_addresses change moves it.
