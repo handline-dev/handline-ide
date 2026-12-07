@@ -23,8 +23,13 @@ export function takenNames(workspaces: { name: string }[], agents: { name: strin
 }
 
 /** The workspace.create params a tile or a folder makes a team with. */
-export function createParams(name: string, how: { folder?: string; role?: string }): Record<string, string> {
-  return { name, ...(how.folder ? { folder: how.folder } : {}), ...(how.role ? { role: how.role } : {}) };
+export function createParams(name: string, how: { folder?: string; role?: string; machine?: string }): Record<string, string> {
+  return {
+    name,
+    ...(how.folder ? { folder: how.folder } : {}),
+    ...(how.role ? { role: how.role } : {}),
+    ...(how.machine ? { machine: how.machine } : {}),
+  };
 }
 
 /** `base`, or `base-2`, `base-3` and so on past the names taken, as the daemon numbers a folder; kept to 32 letters. */
