@@ -96,7 +96,7 @@ func unnamedScreenWork(q db.Q, repo, agent string, tid int64) bool {
 		return false
 	}
 	own, err := gitrun.ChangeAt(wt, "HEAD")
-	return err == nil && own.ID != "" && landok.Screen(own)
+	return err == nil && own.ID != "" && landok.Screen(own, db.UIPackagesAt(wt, own.Tip))
 }
 
 func commonDir(dir string) string {
@@ -122,7 +122,8 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 	if ch.ID == "" {
 		return screenRead{change: gitrun.Change{Branch: ch.Branch, Tip: ch.Tip}, unnamed: unnamedScreenWork(q, repo, agent, tid), read: true}
 	}
-	s := screenRead{change: ch, screen: landok.Screen(ch), limit: team.ScreenFixLinesOf(home, cfg), read: true}
+	ui := db.UIPackagesAt(repo, ch.Tip)
+	s := screenRead{change: ch, screen: landok.Screen(ch, ui), limit: team.ScreenFixLinesOf(home, cfg), read: true}
 	if cs, err := gitrun.Commits(repo, ch.Base, ch.Tip, true); err == nil {
 		for _, c := range cs {
 			s.commits = append(s.commits, c.SHA)
@@ -138,21 +139,21 @@ func readScreen(q db.Q, home, agent string, tid int64, to string) screenRead {
 		}
 	}
 	if s.screen {
-		s.fix, s.lines, s.why = screenFix(judged, s.limit)
+		s.fix, s.lines, s.why = screenFix(judged, ui, s.limit)
 	}
 	return s
 }
 
 // screenFix is whether files are a fix to a screen: each an edit of an existing non-test text file of the screen work, at most limit
 // lines in all; why names what is not.
-func screenFix(files []gitrun.ChangedFile, limit int64) (fix bool, lines int, why string) {
+func screenFix(files []gitrun.ChangedFile, ui db.UIPackages, limit int64) (fix bool, lines int, why string) {
 	for _, f := range files {
 		switch {
 		case f.Status == 'A':
 			return false, 0, "a new file, " + f.Path
 		case f.Status == 'D':
 			return false, 0, "a deleted file, " + f.Path
-		case db.WorkOf(f.Path) != db.WorkScreen:
+		case db.WorkOf(f.Path, ui) != db.WorkScreen:
 			return false, 0, "a file outside the screens, " + f.Path
 		case db.TestPath(f.Path):
 			return false, 0, "a test file, " + f.Path

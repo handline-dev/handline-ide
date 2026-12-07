@@ -328,7 +328,7 @@ func TaskWorks(home, agent string, tid int64) []string {
 	if err != nil {
 		return nil
 	}
-	return db.WorksOf(files)
+	return db.WorksOf(files, db.UIPackagesAt(repo, "HEAD"))
 }
 
 // redoToEvery puts the agent that finished the task back to every at each kind of work the task is, at once, with the task on the row.

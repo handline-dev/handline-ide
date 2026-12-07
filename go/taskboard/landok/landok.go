@@ -66,7 +66,7 @@ func Find(q db.Q, repo, base, tip string) ([]Unapproved, error) {
 	if err != nil || len(commits) == 0 {
 		return nil, err
 	}
-	if all, err := gitrun.ChangeBetween(repo, base, tip); err != nil || !Screen(all) {
+	if all, err := gitrun.ChangeBetween(repo, base, tip); err != nil || !Screen(all, db.UIPackagesAt(repo, all.Tip)) {
 		return nil, err
 	}
 	m := matcher{q: q, repo: repo, points: append([]string{base}, shas(commits)...), commits: commits, oked: map[int64]*gitrun.Change{}}
@@ -209,7 +209,7 @@ func (m matcher) okedChange(tid int64) (*gitrun.Change, error) {
 func judge(q db.Q, repo, base string, commits []gitrun.Commit) (*Unapproved, error) {
 	last := commits[len(commits)-1]
 	ch, err := gitrun.ChangeBetween(repo, base, last.SHA)
-	if err != nil || ch.ID == "" || !Screen(ch) {
+	if err != nil || ch.ID == "" || !Screen(ch, db.UIPackagesAt(repo, ch.Tip)) {
 		return nil, err
 	}
 	if tid, err := db.OKFor(q, ch.ID); err != nil || tid != 0 {
@@ -236,13 +236,13 @@ func judge(q db.Q, repo, base string, commits []gitrun.Commit) (*Unapproved, err
 	return &Unapproved{From: commits[0], To: last, Content: ch.ID, Tasks: tasks}, nil
 }
 
-// Screen is whether ch has screen work, as the screen gate reads a finish's change.
-func Screen(ch gitrun.Change) bool {
+// Screen is whether ch has screen work, as the screen gate reads a finish's change; ui reads the packages at its tip (db.UIPackagesAt).
+func Screen(ch gitrun.Change, ui db.UIPackages) bool {
 	files := make([]gitrun.TaskFile, len(ch.Files))
 	for i, f := range ch.Files {
 		files[i] = gitrun.TaskFile{Path: f.Path, Deleted: f.Status == 'D'}
 	}
-	return slices.Contains(db.WorksOf(files), db.WorkScreen)
+	return slices.Contains(db.WorksOf(files, ui), db.WorkScreen)
 }
 
 func shas(cs []gitrun.Commit) []string {
