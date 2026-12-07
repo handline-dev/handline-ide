@@ -201,7 +201,6 @@ var Defs = []Def{
 	checked(cfg(team.DefaultModelKey("codex"), "Codex model", "Cost", only, Text, ""), "model"),
 	checked(choice(cfg(team.DefaultEffortKey("codex"), "Codex effort", "Cost", only, Choice, team.DefaultEffort), team.ValidEffort...), "effort"),
 	// Review
-	surface(widens(cfg(settings.ReviewFlowKey, "Founder reviews finished work", "Review", only, Bool, defaultOff), Off)),
 	surface(widens(rule(team.RuleReviewRequired, "Review needed", "Review", Bool), Off)),
 	surface(widens(rule(team.RuleSummaryRequired, "Summary needed", "Review", Bool), Off)),
 	widens(rule(team.RuleFoldRequired, "Fold redone commits", "Review", Bool), Off),

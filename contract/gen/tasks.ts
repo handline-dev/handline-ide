@@ -932,7 +932,7 @@ export interface TasksMethods {
   to: Who;
   /** Markdown. It may name images (x-attachments, texts); they are the task's while it is open. */
   note?: string;
-  /** As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task, screen work, or with review_flow a task that serves the founder); on any other handoff they are bad_request (field files). */
+  /** As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task or screen work); on any other handoff they are bad_request (field files). */
   files?: string[];
   /** A story's sub-task finished: the lessons the fresh check was given and found kept (lessons.list), in a line. With misses empty and tests pass, it may go on without the founder at the agent's review level (agent.review). */
   checked?: string;

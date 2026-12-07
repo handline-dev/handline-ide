@@ -3936,7 +3936,7 @@
       "items": {
        "type": "string"
       },
-      "description": "As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task, screen work, or with review_flow a task that serves the founder); on any other handoff they are bad_request (field files)."
+      "description": "As task.comment.add's files, carried by the comment the note becomes: only on a handoff to `human` or on a finish the founder's look is due for (Ready: a story's sub-task or screen work); on any other handoff they are bad_request (field files)."
      }
     },
     {

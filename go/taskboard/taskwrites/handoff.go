@@ -121,7 +121,6 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 		if toFounder && said == "" {
 			return nil, badParam("a handoff to the founder says what they decide, and what you recommend", "note")
 		}
-		reviewFlow := team.ReviewFlow(home)
 		var works []string    // the kinds of work a finish held back for the founder is, from its commits: read before the write
 		var screen screenRead // and its change, when it goes to the land_by agent
 		if !actor.IsPerson(me) && !actor.IsPerson(to) {
@@ -168,7 +167,7 @@ func handoffMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (an
 				return nil, err
 			}
 			var err error
-			if landBy, replace, err = readyFor(tx, tid, me, to, reviewFlow, screen); err != nil {
+			if landBy, replace, err = readyFor(tx, tid, me, to, screen); err != nil {
 				return nil, err
 			}
 			if landBy != "" && said == "" {
