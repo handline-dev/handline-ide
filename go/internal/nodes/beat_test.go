@@ -14,6 +14,7 @@ import (
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/kit/storetest"
 	"github.com/handline/handline/go/protocol/rpc"
+	"github.com/handline/handline/go/scheduler/procload"
 )
 
 func registry(t *testing.T) *Registry {
@@ -372,5 +373,35 @@ func TestARunnersBusyShareIsItsHourOfBeats(t *testing.T) {
 	}
 	if _, ok := r.BusyHour("n1", t0.Add(101*time.Minute)); ok {
 		t.Fatal("a share with no beat in the hour")
+	}
+}
+
+// An agent's servers on a runner are those its session's runner's newest heartbeat names for it: not another agent's on that runner,
+// nor any while that runner is offline or for an agent whose session is not there.
+func TestServersOfAreTheAgentsFromItsRunnersNewestHeartbeat(t *testing.T) {
+	r := registry(t)
+	r.Self = "m0"
+	srv := procload.Server{PID: 40, Port: 5173, Addr: "127.0.0.1", Command: "node vite", Since: 100}
+	r.Hear("n1", runner.Beat{Sessions: []runner.BeatSession{
+		{Agent: "bob", Handle: "%1", Servers: []procload.Server{{PID: 30, Port: 3000, Addr: "::1", Command: "old", Since: 90}}},
+	}}, time.Now())
+	r.Hear("n1", runner.Beat{Sessions: []runner.BeatSession{
+		{Agent: "bob", Handle: "%1", Servers: []procload.Server{srv}},
+		{Agent: "carl", Handle: "%2", Servers: []procload.Server{{PID: 41, Port: 8080}}},
+	}}, time.Now())
+	if got := r.ServersOf("bob"); !slices.Equal(got, []procload.Server{srv}) {
+		t.Fatalf("bob: %+v", got)
+	}
+	if got := r.ServersOf("carl"); len(got) != 0 {
+		t.Fatalf("carl has no session on n1: %+v", got)
+	}
+	r.Hear("n1", runner.Beat{Sessions: []runner.BeatSession{{Agent: "bob", Handle: "%1", Servers: []procload.Server{srv}}}},
+		time.Now().Add(-OfflineAfter-time.Second))
+	if got := r.ServersOf("bob"); len(got) != 0 {
+		t.Fatalf("n1 is offline: %+v", got)
+	}
+	storetest.Exec(t, r.DB, "DELETE FROM node_sessions WHERE agent = 'bob'")
+	if got := r.ServersOf("bob"); len(got) != 0 {
+		t.Fatalf("bob's session is no longer on n1: %+v", got)
 	}
 }

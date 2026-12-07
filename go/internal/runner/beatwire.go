@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/kit/joined"
+	"github.com/handline/handline/go/scheduler/procload"
 )
 
 // BeatEvery is how long a runner waits after the master answered its heartbeat before it sends the next: one is in flight at a time.
@@ -61,12 +62,14 @@ type Load struct {
 	AgentsRSS int64 `json:"agents_rss"`
 }
 
-// BeatSession is a session the runner holds: its agent, terminal, and the branch of its worktree with the commit last pushed.
+// BeatSession is a session the runner holds: its agent, terminal, the branch of its worktree with the commit last pushed, and the servers
+// its agent's processes listen on, lowest port first.
 type BeatSession struct {
-	Agent  string `json:"agent"`
-	Handle string `json:"handle"`
-	Branch string `json:"branch,omitempty"`
-	Pushed string `json:"pushed,omitempty"`
+	Agent   string            `json:"agent"`
+	Handle  string            `json:"handle"`
+	Branch  string            `json:"branch,omitempty"`
+	Pushed  string            `json:"pushed,omitempty"`
+	Servers []procload.Server `json:"servers,omitempty"`
 }
 
 // BeatAccount is a Claude account folder on the runner, with the email it is logged in as, its config dir (relative to the home whose

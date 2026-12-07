@@ -101,7 +101,7 @@ type Runner struct {
 	turnSent chan struct{}
 	beatNow  chan struct{} // the link came up: a heartbeat goes at once
 	hasKept  hasKept
-	procs    *procload.Tracker // every process here and whose it is, sampled at each heartbeat for the agents' memory
+	procs    *procload.Tracker // every process here and whose it is, and its agents' servers: sampled every procload.Every
 
 	mu          sync.Mutex
 	link        *rpc.Link                             // nil while the master is not reached
@@ -189,7 +189,7 @@ func Start(cfg Config) (*Runner, error) {
 		pushers: map[string]*pusher{}, pushFail: map[string]string{}, sessionless: map[string]time.Time{}, rescuing: map[string]bool{}, rescueFails: map[string]int{}, stop: make(chan struct{}), changed: map[string]bool{}, turnSent: make(chan struct{}, 1),
 		beatNow: make(chan struct{}, 1), promoted: make(chan struct{}),
 		refusedBuild: map[string]string{}, again: make(chan struct{})}
-	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Listen: func() ([]procload.Listener, error) { return nil, nil }} // memory only: no lsof
+	r.procs = &procload.Tracker{Home: cfg.Home, Panes: r.panes, Log: func(s string) { cfg.Log("runner: %s", s) }}
 	control := termchan.NewControlLink(cfg.Control, true)
 	r.streams = termchan.NewStreams(func() *termchan.ControlLink { return control })
 	screens := cfg.Screens
@@ -229,7 +229,8 @@ func Start(cfg Config) (*Runner, error) {
 		r.wg.Add(1)
 		go r.accept()
 	}
-	r.wg.Add(9)
+	r.wg.Add(10)
+	go func() { defer r.wg.Done(); r.procs.Run(r.stop) }()
 	go r.devicesLoop()
 	go r.heartbeats()
 	go r.meter()
