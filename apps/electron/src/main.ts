@@ -407,7 +407,6 @@ if (!app.requestSingleInstanceLock({ background })) {
     let lookRelease = async (): Promise<UpdateLooked | null> => null;
     handleConnection(origin, own, { f, release: () => lookRelease() });
     handleCli(origin, own);
-    ipcMain.handle(CHANNELS.screen, (e, arg) => page.screen(e, arg));
     ipcMain.handle(CHANNELS.unsent, (e, arg) => page.setUnsent(e, arg));
     ipcMain.handle(CHANNELS.minSize, (e, arg) =>
       setMinSize({ e, origin, arg, apply: (w, h) => BrowserWindow.fromWebContents(e.sender)?.setMinimumSize(w, h) }),
