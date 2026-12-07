@@ -54,6 +54,10 @@ func newRig(t *testing.T) *rig {
 	e := &Env{DB: d, Home: home, LabelKey: (&reads.Env{DB: d, Home: home}).LabelKey}
 	s := rpc.NewServer(auth{}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	s.DB = d
+	s.Event = func(ts int64, agent, kind, payload string) error {
+		_, err := db.AddEventJSON(d, ts, agent, "", kind, payload)
+		return err
+	}
 	s.Names = teamtest.DB(t, home)
 	Register(s, e)
 	s.Register("config.set", rpc.Method{Role: "owner", Write: true, Handler: func(c *rpc.Conn, p map[string]any) (any, error) { // setting.set's config writes, many at once

@@ -72,7 +72,7 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 	if m.Unkept {
 		out, err := m.Handler(c, params)
 		if err == nil && !m.OwnEvent {
-			err = writeEvent(db, actor, c.Caller, name, rid, time.Now().Unix())
+			err = c.srv.writeEvent(actor, c.Caller, name, rid, time.Now().Unix())
 		}
 		return out, err
 	}
@@ -113,7 +113,7 @@ func (c *Conn) runWrite(name string, m Method, params map[string]any, sentKey st
 	}
 	now := time.Now().Unix()
 	if !m.OwnEvent {
-		if err := writeEvent(db, actor, c.Caller, name, rid, now); err != nil {
+		if err := c.srv.writeEvent(actor, c.Caller, name, rid, now); err != nil {
 			return nil, err
 		}
 	}
@@ -187,13 +187,15 @@ func replayed(c *Conn, method Method, kept string) (any, error) {
 }
 
 // writeEvent is the generic event a write leaves when it writes none of its own.
-func writeEvent(db *sql.DB, actor string, caller Caller, name, rid string, now int64) error {
+func (s *Server) writeEvent(actor string, caller Caller, name, rid string, now int64) error {
+	if s.Event == nil {
+		return nil
+	}
 	payload := jsontext.Spaced(map[string]any{"method": name, "request_id": rid, "actor": caller.ActorInfo()}, false, false)
-	_, err := db.Exec("INSERT INTO events(ts, agent, kind, payload) VALUES(?, ?, 'rpc_write', ?)", now, actor, payload)
-	return err
+	return s.Event(now, actor, "rpc_write", payload)
 }
 
 // RecordWrite leaves the generic event of a write for a method that took OwnEvent so that some of its calls leave none (a dry run).
 func (c *Conn) RecordWrite(name, rid string) error {
-	return writeEvent(c.srv.DB, c.Caller.Actor(), c.Caller, name, rid, time.Now().Unix())
+	return c.srv.writeEvent(c.Caller.Actor(), c.Caller, name, rid, time.Now().Unix())
 }

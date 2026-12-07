@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/kit/store"
 	"github.com/handline/handline/go/protocol/rpc"
 )
@@ -139,6 +140,10 @@ func TestTheRemoveRecordsItsWriteAndADryRunNothing(t *testing.T) {
 	img := putAll(t, s, q, "a.png", "image/png", pngOf(2, 2), 1000)
 	srv := rpc.NewServer(founderAuth{}, "x", store.LatestVersion(), "local", func(string, ...any) {})
 	srv.DB = q
+	srv.Event = func(ts int64, agent, kind, payload string) error {
+		_, err := db.AddEventJSON(q, ts, agent, "", kind, payload)
+		return err
+	}
 	var told []string
 	Register(srv, s, func(topic, typ string, data map[string]any) error {
 		told = append(told, topic+" "+typ+" "+fmt.Sprint(data["id"]))
