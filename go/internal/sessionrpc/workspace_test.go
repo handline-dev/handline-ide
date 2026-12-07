@@ -211,3 +211,52 @@ func TestWorkspaceCreateGivesItsLeadARoleBeforeItStarts(t *testing.T) {
 		t.Fatalf("a lead made without a role has another than its seed: %+v %v", in, err)
 	}
 }
+
+// A first start whose lead failed to start can be tried again with the same name and folder; a workspace with another agent or a task in it,
+// or a retry on another folder, is still refused as there already.
+func TestWorkspaceCreateTriesAFailedFirstStartAgain(t *testing.T) {
+	r, _, c := createRig(t)
+	repo, err := filepath.EvalSymlinks(testfiles.GitCheckout(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.ctl.ok, r.ctl.said = false, "no account"
+	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": repo, "request_id": rid("wf1")}); refused(m) != "state" {
+		t.Fatalf("the first start fails: %v", m)
+	}
+	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": t.TempDir(), "request_id": rid("wf2")}); refused(m) != "state" {
+		t.Fatalf("another folder is refused: %v", m)
+	}
+	if _, err := r.e.Roster.Register("shop/helper", team.RegisterOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": repo, "request_id": rid("wf3")}); refused(m) != "state" {
+		t.Fatalf("a workspace with an agent is refused: %v", m)
+	}
+	if err := r.e.Roster.Remove("shop/helper"); err != nil {
+		t.Fatal(err)
+	}
+	ws := paths.WorkspaceKey(r.e.Home, "shop")
+	if _, err := r.e.DB.Exec("INSERT INTO tasks(title, owner, opened_by, created_at) VALUES('x', 'a999', ?, 0)", ws); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": repo, "request_id": rid("wf4")}); refused(m) != "state" {
+		t.Fatalf("a workspace with a task is refused: %v", m)
+	}
+	if _, err := r.e.DB.Exec("DELETE FROM tasks"); err != nil {
+		t.Fatal(err)
+	}
+
+	r.ctl.ok, r.ctl.said = true, "done"
+	if got := result(t, c.call("workspace.create", map[string]any{"name": "shop", "request_id": rid("wf5")})); got["said"] != "done" {
+		t.Fatalf("the retry starts it on its folder: %v", got)
+	}
+	startedByKey(t, r, "shop", repo)
+	var n int
+	if err := r.e.DB.QueryRow("SELECT COUNT(*) FROM workspaces WHERE name = 'shop'").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("one workspace: %d %v", n, err)
+	}
+	if m := c.call("workspace.create", map[string]any{"name": "shop", "folder": repo, "request_id": rid("wf6")}); refused(m) != "state" {
+		t.Fatalf("a lead that started is not started twice: %v", m)
+	}
+}
