@@ -29,6 +29,7 @@ function world() {
   const d: ClusterDeps = {
     home: path.join(root, 'home'),
     file: { read: () => structuredClone(kept), write: (s) => void (kept = structuredClone(s)) },
+    masterNode: async () => 'n-master', // every link here reaches the same master, by whatever address
     join: async (link, home) => {
       if (refuse) throw new Error(refuse);
       assert.equal(link, LINK);
@@ -93,7 +94,10 @@ function world() {
         onGap: () => () => undefined,
         set: (s: ConnectionState) => {
           l.state = s;
-          if (s === 'open') l.hello = { capabilities: { cluster_name: 'Blue Harbor' } } as unknown as MasterLink['hello'];
+          if (s === 'open')
+            l.hello = {
+              capabilities: { cluster_name: 'Blue Harbor', master: { node: 'n-master', number: 1 } },
+            } as unknown as MasterLink['hello'];
           fns.forEach((f) => f(s));
         },
       };
@@ -141,6 +145,18 @@ test('a join keeps the cluster, starts its engine on a home of its own and names
   ]);
   w.links[0].set('reconnecting');
   assert.equal(c.list()[0].reachable, false);
+});
+
+test('a join to a master this Mac joined already, by another address and without its certificate, is refused before anything is made', async () => {
+  const w = world();
+  const c = new Clusters(w.d);
+  await c.join({ link: LINK });
+  await settle();
+  const tailnet = 'handline://pair?host=mac.tail1.ts.net%3A7443&code=c0de';
+  await assert.rejects(c.join({ link: tailnet }), /^Error: This Mac is already in Blue Harbor$/);
+  assert.equal(fs.readdirSync(`${w.d.home}-clusters`).length, 1);
+  assert.equal(w.engines.length, 1);
+  assert.equal(w.kept().clusters?.length, 1);
 });
 
 test('a refused join leaves nothing behind; a bad link is refused before anything is made', async () => {

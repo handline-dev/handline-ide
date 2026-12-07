@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ShellCluster } from '@handline/app-core/shared';
-import type { DaemonClient } from '@handline/client';
+import { masterOf, type DaemonClient } from '@handline/client';
 import { joinLink, masterUrl, type Door, type KeptCluster, type OfferInput, type SettingsFile } from '#src/mode.ts';
 import { nodeIdOf, type Joined } from '#src/joined.ts';
 import type { Cmd } from '#src/owner.ts';
@@ -28,6 +28,8 @@ export interface ClusterDeps {
   /** This Mac's own home: the engines' homes are beside it. */
   home: string;
   file: Pick<SettingsFile, 'read' | 'write'>;
+  /** The node of the master a join link reaches, as its hello names it; '' when it does not answer or names none. */
+  masterNode(link: string): Promise<string>;
   /** `hl device join <link>` on an engine's home; rejects with hl's reason. */
   join(link: string, home: string): Promise<void>;
   /** What the engine's home joined (joined.ts joinedOf), or, made that cluster's master, itself at its port; null for neither. */
@@ -126,9 +128,13 @@ export class Clusters {
     ]);
   }
 
-  /** Joins the cluster whose Connect a device made the link: a new engine home joins its master, then its engine starts. */
+  /** Joins the cluster whose Connect a device made the link: a new engine home joins its master, then its engine starts. A master one
+   * of this Mac's engines obeys already is refused before anything is made, whatever address or certificate the link names it by. */
   async join(i: OfferInput): Promise<ShellCluster> {
     const link = joinLink(i); // a bad link throws before anything is made
+    const node = await this.d.masterNode(link);
+    const twin = node ? [...this.live.values()].find((l) => masterNodeOf(l) === node) : undefined;
+    if (twin) throw new Error(`This Mac is already in ${this.list().find((c) => c.id === twin.id)?.name ?? twin.joined.master.host}`);
     const id = crypto.randomBytes(4).toString('hex');
     const port = await this.d.port();
     const home = engineHome(this.d.home, id);
@@ -264,6 +270,9 @@ export class Clusters {
     fs.rmSync(home, { recursive: true, force: true });
   }
 }
+
+/** The node of the master an engine obeys: its link's hello, or what its home kept of it before that answered. */
+const masterNodeOf = (l: Live): string => masterOf(l.link.hello)?.node ?? l.joined.floor?.node ?? '';
 
 /** app.json in an engine's home, replaced whole so its heartbeat never reads half of it. A write that fails leaves the master with what
  * it heard last: it never stops a join, an engine's start or the app's own update. */
