@@ -168,12 +168,12 @@ func TestADeviceKeepsItsKindClientAndNewName(t *testing.T) {
 		t.Fatalf("%v", r)
 	}
 	at := strings.Repeat("x", 200) // the longest kept
-	_, _, _, release, _ := m.Login(token, at, nil)
+	_, _, _, release, _, _ := m.Login(token, at, nil)
 	release()
 	if r := row(d.ID); r["client"] != at {
 		t.Fatal("a client of 200 bytes was not kept")
 	}
-	_, _, _, release, _ = m.Login(token, "app/1.4.0", nil)
+	_, _, _, release, _, _ = m.Login(token, "app/1.4.0", nil)
 	release()
 	m.Login(token, strings.Repeat("x", 201), nil) // too long to be a name/version: the last good one stays
 	m.Login(token, "", nil)                       // a hello that names none keeps the last
@@ -196,7 +196,7 @@ func TestALoginNamesTheDevicesPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner, err := actor.Owner(db)
-	if _, _, person, _, ok := m.Login(token, "", nil); err != nil || !ok || person != owner {
+	if _, _, person, _, ok, _ := m.Login(token, "", nil); err != nil || !ok || person != owner {
 		t.Fatalf("person %q, owner %q: %v", person, owner, err)
 	}
 }
@@ -232,8 +232,8 @@ func TestARedeemReplacesOnlyItsOwnPersonsEarlierDevice(t *testing.T) {
 	_, theirs, _ := redeem(actor.Key(actor.Person, mia), "web", "", "")
 	_, machine, _ := redeem("", "mac", "n0123456789abcdef", "")
 	newToken, _, replaced := redeem("", "web", "", old.ID)
-	if !replaced || m.Know(oldToken) || !m.Know(newToken) || !closed {
-		t.Fatalf("the old device stays: replaced %v, old token known %v, closed %v", replaced, m.Know(oldToken), closed)
+	if !replaced || knows(t, m, oldToken) || !knows(t, m, newToken) || !closed {
+		t.Fatalf("the old device stays: replaced %v, old token known %v, closed %v", replaced, knows(t, m, oldToken), closed)
 	}
 	for _, other := range []string{theirs.ID, machine.ID, "dev_never"} {
 		if _, _, replaced := redeem("", "web", "", other); replaced {

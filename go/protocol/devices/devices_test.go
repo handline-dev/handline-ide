@@ -36,7 +36,7 @@ func TestACodeRedeemsOnceAndTheStoreHoldsOnlyAHash(t *testing.T) {
 	if _, ok, _ := s.ByTokenHash(token); ok {
 		t.Fatal("the store answers to the token itself")
 	}
-	if !m.Know(token) || m.Know(token+"x") || m.Know("") {
+	if !knows(t, m, token) || knows(t, m, token+"x") || knows(t, m, "") {
 		t.Fatal("Know")
 	}
 	for h := range s.byHash {
@@ -103,7 +103,7 @@ func TestRevokeClosesOnlyThatDevicesConnectionsAndTheTokenDies(t *testing.T) {
 	code, _, _ = m.Pair(time.Minute)
 	otherToken, other, _ := m.Redeem(code, "b", "", "", "h")
 	var closed []string
-	id, _, _, release, ok := m.Login(token, "", func() { closed = append(closed, "a1") })
+	id, _, _, release, ok, _ := m.Login(token, "", func() { closed = append(closed, "a1") })
 	if !ok || id != d.ID {
 		t.Fatal(id, ok)
 	}
@@ -116,10 +116,10 @@ func TestRevokeClosesOnlyThatDevicesConnectionsAndTheTokenDies(t *testing.T) {
 	if len(closed) != 2 || closed[0] == "b" || closed[1] == "b" {
 		t.Fatal(closed)
 	}
-	if m.Know(token) || m.Live(d.ID) || !m.Live(other.ID) {
+	if knows(t, m, token) || m.Live(d.ID) || !m.Live(other.ID) {
 		t.Fatal("state after revoke")
 	}
-	if _, _, _, _, ok := m.Login(token, "", nil); ok {
+	if _, _, _, _, ok, _ := m.Login(token, "", nil); ok {
 		t.Fatal("a revoked token logged in")
 	}
 	if found, _ := m.Revoke(d.ID); found {
@@ -156,7 +156,7 @@ func TestADeviceAtItsCapLosesItsOldestConnectionsForTheNewOne(t *testing.T) {
 	var closed []int
 	for i := 1; i <= 5; i++ {
 		i := i
-		if _, _, _, _, ok := m.Login(token, "", func() { closed = append(closed, i) }); !ok {
+		if _, _, _, _, ok, _ := m.Login(token, "", func() { closed = append(closed, i) }); !ok {
 			t.Fatal("refused", i)
 		}
 	}
@@ -170,7 +170,7 @@ func TestADeviceAtItsCapLosesItsOldestConnectionsForTheNewOne(t *testing.T) {
 		t.Fatalf("each eviction is logged with the device's name: %q", logged)
 	}
 	// another device is not counted against it
-	if _, _, _, _, ok := m.Login(otherToken, "", nil); !ok || len(m.conns[other.ID]) != 1 || len(closed) != 2 {
+	if _, _, _, _, ok, _ := m.Login(otherToken, "", nil); !ok || len(m.conns[other.ID]) != 1 || len(closed) != 2 {
 		t.Fatal("the cap is per device")
 	}
 }
@@ -180,7 +180,7 @@ func TestAClosedConnectionsReleaseDoesNotFreeAnotherOnesPlace(t *testing.T) {
 	m.maxConns = 2
 	code, _, _ := m.Pair(time.Minute)
 	token, d, _ := m.Redeem(code, "a", "", "", "h")
-	_, _, _, release1, _ := m.Login(token, "", nil)
+	_, _, _, release1, _, _ := m.Login(token, "", nil)
 	m.Login(token, "", nil)
 	m.Login(token, "", nil) // the first is evicted
 	release1()              // its connection ends and releases late
@@ -217,5 +217,33 @@ func TestACodeIsSixteenLettersInFourGroups(t *testing.T) {
 	}
 	if 256%len(codeAlphabet) != 0 {
 		t.Fatalf("%d letters do not divide a byte evenly", len(codeAlphabet))
+	}
+}
+
+// knows is m.Know of a store that reads.
+func knows(t *testing.T, m *Manager, token string) bool {
+	t.Helper()
+	known, err := m.Know(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return known
+}
+
+// unreadStore cannot read its devices, as when the database is busy or closing.
+type unreadStore struct{ *MemStore }
+
+func (unreadStore) ByTokenHash(string) (Device, bool, error) {
+	return Device{}, false, fmt.Errorf("database is locked")
+}
+
+// A devices read that fails is an error, not an unknown token: the gate must not refuse a paired device as unpaired for it.
+func TestAReadErrorIsNotAnUnknownToken(t *testing.T) {
+	m := New(unreadStore{NewMemStore()})
+	if known, err := m.Know("t"); err == nil || known {
+		t.Errorf("Know: %v %v", known, err)
+	}
+	if _, _, _, _, ok, err := m.Login("t", "", nil); err == nil || ok {
+		t.Errorf("Login: %v %v", ok, err)
 	}
 }

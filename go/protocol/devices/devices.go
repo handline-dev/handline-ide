@@ -635,9 +635,12 @@ func orNil(s string) any {
 
 // Know, Login and Live are rpc.NetGate.
 
-func (m *Manager) Know(token string) bool {
+func (m *Manager) Know(token string) (bool, error) {
 	_, ok, err := m.store.ByTokenHash(hashOf(token))
-	return ok && err == nil
+	if err != nil {
+		return false, err
+	}
+	return ok, nil
 }
 
 // ByToken is the paired device token belongs to.
@@ -649,7 +652,7 @@ func (m *Manager) ByToken(token string) (Device, bool) {
 // maxClient bounds the client a hello names that is kept on its device: it is a name/version, so this is room, not a format.
 const maxClient = 200
 
-func (m *Manager) Login(token, client string, closeConn func()) (id, name, person string, release func(), ok bool) {
+func (m *Manager) Login(token, client string, closeConn func()) (id, name, person string, release func(), ok bool, err error) {
 	m.mu.Lock()
 	var evict []func()
 	defer func() {
@@ -660,7 +663,7 @@ func (m *Manager) Login(token, client string, closeConn func()) (id, name, perso
 	}()
 	d, found, err := m.store.ByTokenHash(hashOf(token))
 	if !found || err != nil {
-		return "", "", "", nil, false
+		return "", "", "", nil, false, err
 	}
 	for len(m.conns[d.ID]) >= m.maxConns {
 		oldest := -1
@@ -696,7 +699,7 @@ func (m *Manager) Login(token, client string, closeConn func()) (id, name, perso
 			delete(m.conns, d.ID)
 		}
 		m.store.Touch(d.ID, m.now().Unix())
-	}, true
+	}, true, nil
 }
 
 // Port binds a connection of the door's /port to the paired device token belongs to: revoking the device calls closeConn, and release

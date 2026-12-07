@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -228,11 +229,11 @@ func (c *Conn) HelloClient() string { return c.helloClient }
 // NetGate is what a network server knows of paired devices: a call from a connection that no device token
 // opened is refused before any method runs.
 type NetGate interface {
-	// Know says whether token is a paired device's.
-	Know(token string) bool
+	// Know says whether token is a paired device's; err is that the devices could not be read, which says nothing of the token.
+	Know(token string) (bool, error)
 	// Login binds a connection to the device token belongs to; client is what its hello named, kept on the device. closeConn is what
-	// revoking the device calls; release unbinds it when the connection ends.
-	Login(token, client string, closeConn func()) (id, name, person string, release func(), ok bool)
+	// revoking the device calls; release unbinds it when the connection ends. err is that the devices could not be read.
+	Login(token, client string, closeConn func()) (id, name, person string, release func(), ok bool, err error)
 	// Live says whether the device still has its token.
 	Live(id string) bool
 }
@@ -314,6 +315,8 @@ func (s *Server) serve(tr Transport, pid int, remote, door string, closeConn fun
 			case drop:
 				c.send(unpairedReply(raw))
 				return
+			case hangUp:
+				return
 			}
 		}
 		if !c.one(raw) {
@@ -328,6 +331,7 @@ const (
 	let admission = iota
 	refuse
 	drop
+	hangUp // the gate could not read the devices: no reply, since unpaired is final to a client and this is not; it dials again
 )
 
 // admit is the network gate, before the message is even parsed into a call: a connection no device token opened
@@ -345,13 +349,27 @@ func (c *Conn) admit(raw []byte) admission {
 			case "device.redeem":
 				return let
 			case "hello":
-				if p, ok := obj["params"].(map[string]any); ok {
-					if tok, ok := p["token"].(string); ok && c.srv.Net.Know(tok) {
-						return let
-					}
-				}
+				p, _ := obj["params"].(map[string]any)
+				return c.admitHello(p)
 			}
 		}
+	}
+	return refuse
+}
+
+// admitHello lets a hello whose token is a paired device's.
+func (c *Conn) admitHello(p map[string]any) admission {
+	tok, ok := p["token"].(string)
+	if !ok {
+		return refuse
+	}
+	known, err := c.srv.Net.Know(tok)
+	if err != nil {
+		c.srv.Log("  a hello's token could not be checked, so its connection is closed: %v", err)
+		return hangUp
+	}
+	if known {
+		return let
 	}
 	return refuse
 }
@@ -361,6 +379,10 @@ func (c *Conn) admit(raw []byte) admission {
 func UnpairedError() *Error {
 	return &Error{RPCCode: RefusedCode, Code: "refused", Message: "refused", Data: map[string]any{"gate": "unpaired", "reason": "not paired"}}
 }
+
+// errUnreadDevices answers a hello whose device could not be read, and the connection is closed after it: not the unpaired refusal,
+// which a client takes as final, so it dials again; and it says nothing of the token.
+var errUnreadDevices = &Error{RPCCode: Internal, Code: "internal", Message: "the daemon could not read its devices; dial again"}
 
 func unpairedReply(raw []byte) map[string]any {
 	var rid any
@@ -433,7 +455,7 @@ func (c *Conn) one(raw []byte) bool {
 	answer := func() bool {
 		result, err := call.run()
 		if err != nil {
-			return c.fail(rid, err)
+			return c.fail(rid, err) && !errors.Is(err, errUnreadDevices) // the client dials again on a new connection
 		}
 		sent := true // a notification is never answered
 		if hasID {
@@ -621,7 +643,15 @@ func (s *Server) deviceCaller(id, name, person string) (Caller, error) {
 		person = s.owner()
 	} else {
 		k, n, ok := actor.Parse(person)
-		if !ok || k != actor.Person || s.DB == nil || s.DB.QueryRow("SELECT role FROM people WHERE id = ? AND removed_at IS NULL", n).Scan(&role) != nil {
+		err := sql.ErrNoRows
+		if ok && k == actor.Person && s.DB != nil {
+			err = s.DB.QueryRowContext(context.Background(), "SELECT role FROM people WHERE id = ? AND removed_at IS NULL", n).Scan(&role)
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			s.Log("  device %s (%s): its person %q could not be read: %v", name, id, person, err)
+			return Caller{}, errUnreadDevices
+		}
+		if err != nil {
 			s.Log("  device %s (%s): its person %q is no one: refused as unpaired", name, id, person)
 			return Caller{}, UnpairedError()
 		}
@@ -872,7 +902,11 @@ func hello(c *Conn, params map[string]any) (any, error) {
 			c.device, c.deviceName, c.release = "", "", nil
 			c.Caller = anonymous()
 		}
-		id, name, person, release, ok := c.srv.Net.Login(tok, c.helloClient, c.closeFn)
+		id, name, person, release, ok, err := c.srv.Net.Login(tok, c.helloClient, c.closeFn)
+		if err != nil {
+			c.srv.Log("  a hello's device could not be read: %v", err)
+			return nil, errUnreadDevices
+		}
 		if !ok {
 			return nil, UnpairedError()
 		}
