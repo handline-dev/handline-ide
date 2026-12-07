@@ -206,7 +206,7 @@ func (t *Tick) supervise(agent string, now int64, actions *[]string, afterHandof
 
 	// Wake anything whose deadline has come due, whatever its state.
 	if row != nil && row.WakeAt.Valid && row.WakeAt.Int64 != 0 && row.WakeAt.Int64 <= now &&
-		(state == states.Parked || state == states.Throttled || state == states.Degraded) {
+		(state == states.Parked || state == states.Degraded) {
 		// The streak is NOT cleared here: waking is the normal end of every park. It is cleared by a handoff that actually succeeds.
 		restored := closedAt(row)
 		if restored {
@@ -394,7 +394,7 @@ func (t *Tick) supervise(agent string, now int64, actions *[]string, afterHandof
 		}
 	}
 
-	if state == states.Parked || state == states.Throttled || state == states.Degraded {
+	if state == states.Parked || state == states.Degraded {
 		return // waiting on wake_at, already handled above
 	}
 

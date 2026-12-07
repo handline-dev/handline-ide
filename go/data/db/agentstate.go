@@ -10,22 +10,22 @@ import (
 
 // AgentState is one agent_state row.
 type AgentState struct {
-	Agent, State                                                        string
-	WakeAt, ClosedAt, CurrentTask                                       sql.NullInt64
-	Detail, Terminal, Worktree, Account, ResumeSession, Task            sql.NullString
-	Handoff, AccountSource, LaunchParts                                 sql.NullString
-	NotifiedSession, StallKind, ParkReason, StallArgs                   sql.NullString
-	Updated, FailedAttempts, Continuations, ThrottleCount, WakeFailures int64
+	Agent, State                                             string
+	WakeAt, ClosedAt, CurrentTask                            sql.NullInt64
+	Detail, Terminal, Worktree, Account, ResumeSession, Task sql.NullString
+	Handoff, AccountSource, LaunchParts                      sql.NullString
+	NotifiedSession, StallKind, ParkReason, StallArgs        sql.NullString
+	Updated, FailedAttempts, ThrottleCount, WakeFailures     int64
 }
 
-const stateCols = "agent, state, wake_at, detail, updated, failed_attempts, continuations, throttle_count, wake_failures, terminal, worktree, " +
+const stateCols = "agent, state, wake_at, detail, updated, failed_attempts, throttle_count, wake_failures, terminal, worktree, " +
 	"account, closed_at, resume_session, task, handoff, account_source, launch_parts, notified_session, current_task, stall_kind, park_reason, stall_args"
 
 type scanner interface{ Scan(...any) error }
 
 func scanState(r scanner) (*AgentState, error) {
 	s := &AgentState{}
-	err := r.Scan(&s.Agent, &s.State, &s.WakeAt, &s.Detail, &s.Updated, &s.FailedAttempts, &s.Continuations, &s.ThrottleCount, &s.WakeFailures,
+	err := r.Scan(&s.Agent, &s.State, &s.WakeAt, &s.Detail, &s.Updated, &s.FailedAttempts, &s.ThrottleCount, &s.WakeFailures,
 		&s.Terminal, &s.Worktree, &s.Account, &s.ClosedAt, &s.ResumeSession, &s.Task, &s.Handoff, &s.AccountSource, &s.LaunchParts,
 		&s.NotifiedSession, &s.CurrentTask, &s.StallKind, &s.ParkReason, &s.StallArgs)
 	return s, err
@@ -345,9 +345,9 @@ func ClearClosed(q Q, agent string) error {
 	return err
 }
 
-var counters = map[string]bool{"failed_attempts": true, "continuations": true, "throttle_count": true, "wake_failures": true}
+var counters = map[string]bool{"failed_attempts": true, "throttle_count": true, "wake_failures": true}
 
-// BumpCounter adds by to one of the agent's four counters, named by column.
+// BumpCounter adds by to one of the agent's three counters, named by column.
 func BumpCounter(q Q, agent, column string, by int64) error {
 	if !counters[column] {
 		return fmt.Errorf("not a counter column: %s", column)
@@ -357,7 +357,7 @@ func BumpCounter(q Q, agent, column string, by int64) error {
 	return err
 }
 
-// ResetCounter sets one of the agent's four counters, named by column, to 0.
+// ResetCounter sets one of the agent's three counters, named by column, to 0.
 func ResetCounter(q Q, agent, column string) error {
 	if !counters[column] {
 		return fmt.Errorf("not a counter column: %s", column)
