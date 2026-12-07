@@ -99,6 +99,8 @@ export interface ReposMethods {
   "folder.clone": { params: {
   url: string;
   path?: string;
+  /** The node id of the machine to clone on, path being on it and the default under its own Handline folder. Left out, blank or this machine's: this machine. Another machine offline is refused (gate state). */
+  machine?: string;
   request_id: RequestId;
 }; result: Accepted & {
     /** The folder the repository is in. */

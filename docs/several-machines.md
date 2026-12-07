@@ -61,7 +61,8 @@ master.
    work. One of the master's OS and architecture takes the master's own build (`node.build.read`, sha256 checked) and
    starts again on it: at once on Auto (`node_build_auto`), else at its row's Update (`device.update`).
 7. **Projects:** a workspace runs on one machine, its `machine` (a node id, in `workspaces.list`): a new workspace is
-   made on the master's own. Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and
+   made on the master's own unless the person picks another (`workspace.create` and `folder.clone` take `machine`; the folder
+   check, the new folder, git init and the clone run there, over `runner.project`). Its folder is on that machine and is its repo: the worktrees of its agents are made, reused and
    pruned there from that folder, and nothing of it is cloned to another machine, so a project needs no remote. The master
    reads its git there too (a task's commits and change, the handoff's change line, the land check, the Requests diff,
    prune decisions): `gitrun.Place` sends each git run to the machine whose workspace folder, or worktrees folder, holds
