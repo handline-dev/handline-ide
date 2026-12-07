@@ -15,7 +15,7 @@ export function useStatusRow() {
   const paused = s?.paused ?? null;
   return {
     level: status.isError ? 'down' : levelOf(s?.health?.level),
-    text: s?.health?.text ?? '',
+    text: status.isError ? "Can't reach the daemon" : (s?.health?.text ?? ''),
     host: mdns?.replace(/\.local$/, '') ?? '',
     /** The accounts' week left as the Usage page's header reads it (DaemonStatus.week_left_pct). */
     weekLeft: s?.week_left_pct ?? null,
