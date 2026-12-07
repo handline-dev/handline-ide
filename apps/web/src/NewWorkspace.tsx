@@ -1,5 +1,4 @@
 import { baseName } from '#src/format/path.ts';
-import { useWrite } from '@handline/app-data';
 import { ArrowRight, FolderOpen, GitBranch, Plus } from 'lucide-react';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { Button } from '#src/ui/Button.tsx';
@@ -8,9 +7,7 @@ import { ModalFrame, openModal, type Close } from '#src/ui/modal.tsx';
 import { shell } from '#src/shell.ts';
 import { workspaceNameOf } from '#src/onboarding/firstTask.ts';
 import { NeedsGit } from '#src/install/install.tsx';
-import { createParams } from '#src/newTeam.ts';
 import { NameStep, type Draft, type Made } from '#src/workspace/NameStep.tsx';
-import { toastFailed } from '#src/ui/toastFailed.ts';
 
 /** A folder's workspace name, from its last part, as onboarding names it. */
 export const nameOf = (folder: string) => workspaceNameOf(baseName(folder));
@@ -81,21 +78,6 @@ function Way({ icon, word, onClick }: { icon: ReactNode; word: string; onClick: 
       {word}
     </button>
   );
-}
-
-/** Makes a team named `name` (checked already): on `folder`, else in a new folder the daemon makes; `made` is its
- *  name and the operation making it, once begun. */
-export function useMakeTeam() {
-  const create = useWrite('workspace.create');
-  const [made, setMade] = useState<{ name: string; operation: string } | null>(null);
-  const make = (name: string, how: { folder?: string } = {}) => {
-    if (create.isPending) return;
-    create.mutate(createParams(name, how), {
-      onSuccess: (r) => setMade({ name, operation: (r as { operation: string }).operation }),
-      onError: (e) => toastFailed('Not created', e),
-    });
-  };
-  return { ready: !create.isPending, make, made };
 }
 
 type Step = 'choose' | 'type' | 'clone';
