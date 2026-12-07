@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/handline/handline/go/internal/hlclient"
+	"github.com/handline/handline/go/internal/projectdir"
 	"github.com/handline/handline/go/kit/gitrun"
 	"github.com/handline/handline/go/kit/paths"
 )
@@ -133,9 +134,9 @@ func TestFolderInitLeavesNoGitWhenTheCommitFails(t *testing.T) {
 // origin is a repository with one commit, to clone from; the test may clone from a local folder.
 func origin(t *testing.T) string {
 	t.Helper()
-	was := cloneProtocols
-	cloneProtocols = append(slices.Clone(was), "file")
-	t.Cleanup(func() { cloneProtocols = was })
+	was := projectdir.CloneProtocols
+	projectdir.CloneProtocols = append(slices.Clone(was), "file")
+	t.Cleanup(func() { projectdir.CloneProtocols = was })
 	src := filepath.Join(t.TempDir(), "proj")
 	os.Mkdir(src, 0o755)
 	git(t, src, "init", "-q")
@@ -194,34 +195,6 @@ func TestFolderCloneThatFailsLeavesNothing(t *testing.T) {
 	}
 }
 
-func TestRepoNameIsWhatGitCloneWouldCallTheFolder(t *testing.T) {
-	cases := [][2]string{{"https://github.com/o/repo.git", "repo"}, {"git@github.com:o/repo.git", "repo"}, {"https://h/o/repo/", "repo"},
-		{"host:repo", "repo"}, {"https://h/", "h"}, {"https://h/.git", ""}}
-	for _, c := range cases {
-		if got := repoName(c[0]); got != c[1] {
-			t.Errorf("%s: %q, want %q", c[0], got, c[1])
-		}
-	}
-}
-
-func TestCloneSaysNoPasswordAndAsksNothing(t *testing.T) {
-	if got := shown("https://me:tok@github.com/o/r.git"); got != "https://github.com/o/r.git" {
-		t.Fatal(got)
-	}
-	if got := shown("git@github.com:o/r.git"); got != "git@github.com:o/r.git" {
-		t.Fatal(got)
-	}
-	noGitConfig(t)
-	t.Setenv("GIT_SSH_COMMAND", "")
-	if env := strings.Join(noPrompts(), "\n"); !strings.Contains(env, "GIT_SSH_COMMAND=ssh -o BatchMode=yes") || !strings.Contains(env, "GIT_TERMINAL_PROMPT=0") {
-		t.Fatal(env)
-	}
-	t.Setenv("GIT_SSH_COMMAND", "mine")
-	if env := strings.Join(noPrompts(), "\n"); strings.Contains(env, "GIT_SSH_COMMAND") {
-		t.Fatal("the person's own ssh command stands")
-	}
-}
-
 func TestFolderCloneRunsNoCommandAUrlNames(t *testing.T) {
 	noGitConfig(t)
 	r := newRig(t)
@@ -232,26 +205,11 @@ func TestFolderCloneRunsNoCommandAUrlNames(t *testing.T) {
 			t.Fatalf("%s: %s", src, c)
 		}
 	}
-	// git itself refuses it too, should a url get past the check
-	err := runGit(t.Context(), "", noPrompts(), "-c", "protocol.ext.allow=always", "clone", "-q", "--", ext, filepath.Join(t.TempDir(), "c"))
-	if err == nil || !strings.Contains(err.Error(), "transport 'ext' not allowed") {
-		t.Fatalf("git: %v", err)
-	}
-	if _, err := os.Stat(made); !os.IsNotExist(err) {
-		t.Fatal("the command ran")
-	}
-	cases := [][2]string{{"https://h/r", "https"}, {"HTTPS://h/r", "https"}, {"git@h:o/r.git", "ssh"}, {"ssh://h/r", "ssh"},
-		{"git://h/r", "git"}, {"h:r", "ssh"}, {"/a:b", "file"}, {"ext::x", "ext"}}
-	for _, c := range cases {
-		if got := transport(c[0]); got != c[1] {
-			t.Errorf("%s: %s, want %s", c[0], got, c[1])
-		}
-	}
 }
 
 func TestGitIsStoppedBeforeHlStopsWaiting(t *testing.T) {
 	for _, m := range []string{"folder.init", "folder.clone"} {
-		if limit := max(initLimit, cloneLimit); hlclient.DeadlineOf(m) <= limit+30*time.Second {
+		if limit := max(projectdir.InitLimit, projectdir.CloneLimit); hlclient.DeadlineOf(m) <= limit+30*time.Second {
 			t.Errorf("%s: hl waits %v, git may run %v", m, hlclient.DeadlineOf(m), limit)
 		}
 	}

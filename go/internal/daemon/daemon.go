@@ -750,8 +750,12 @@ func (d *Daemon) teller() taskwrites.Teller {
 
 // adminEnv is what the founder's configuration writes run on.
 func (d *Daemon) adminEnv() *adminwrites.Env {
-	return &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, Changed: d.accountAdded,
+	env := &adminwrites.Env{DB: d.db, Home: d.cfg.Home, Logins: d.logins, Changed: d.accountAdded,
 		NodesChanged: d.nodesChanged, LabelKey: (&reads.Env{DB: d.db, Home: d.cfg.Home}).LabelKey, Network: d.networkSetting()}
+	if d.nodes != nil {
+		env.Machine = d.nodes.Project
+	}
+	return env
 }
 
 // proposalEnv is what proposal.decide runs on: the telling layer for the proposer, and the process table when the Env has an observer.

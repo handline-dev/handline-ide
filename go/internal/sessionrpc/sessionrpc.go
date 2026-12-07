@@ -12,14 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/handline/handline/go/kit/addr"
-
 	"github.com/handline/handline/go/agentctl/term"
 	"github.com/handline/handline/go/data/db"
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/inputhold"
 	"github.com/handline/handline/go/internal/outcome"
+	"github.com/handline/handline/go/internal/projectdir"
+	"github.com/handline/handline/go/kit/addr"
 	"github.com/handline/handline/go/kit/lock"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/protocol/rpc"
@@ -75,7 +75,9 @@ type Env struct {
 	Wall  func(agent string) string
 	// Roster registers the agent of agent.create, and Emit tells the operations topic its progress; with Controls they serve agent.create.
 	Roster *team.Roster
-	Emit   func(topic, typ string, data any, agent string)
+	// Machine is another machine of the cluster as a workspace is made there, or why it cannot be reached; nil reaches none.
+	Machine func(node string) (projectdir.Remote, error)
+	Emit    func(topic, typ string, data any, agent string)
 	// Move moves the agent's session to another account now, a closed agent's next wake there, one mid-turn's when the turn
 	// ends; nil serves no agent.move.
 	Move func(call Call, agent, account string) (ok bool, said string, err error)
