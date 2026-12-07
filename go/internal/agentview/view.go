@@ -108,6 +108,9 @@ type Env struct {
 	Screens func(agent string) []any
 	// SwitchOffer is the card offering a waiting agent the closest account, nil for none. It stands only when no other need does. Nil is never.
 	SwitchOffer func(agent string) *NeedsYou
+	// Away is the machine agent's session is on while that machine is offline, and since when (unix seconds); "" while it is not. Nil is
+	// never.
+	Away func(agent string) (machine string, since int64)
 	// HeldOn is AgentView.held_on: the other machine agent's session is on, nil on this one. Nil is never.
 	HeldOn func(agent string) any
 	// LimitDialogOwned is whether the dialog on agent's screen is the usage-limit one and the daemon is handling that wall, so it is no
@@ -121,8 +124,8 @@ type Env struct {
 // for a subagent whether the turn waits on it.
 type Job struct {
 	Kind, ID, Label string
-	Since       int64
-	Foreground  *bool
+	Since           int64
+	Foreground      *bool
 }
 
 func (e *Env) jobs(agent string, now int64) []Job {
@@ -517,13 +520,17 @@ func (e *Env) Compute(agent string) (view map[string]any, err error) {
 		}
 	}
 	st := e.status(agent, row, state, detail, handoff, now)
+	away := e.away(agent, &st)
 	var doing any
-	if e.Doing != nil && state == "running" && st.Reason != status.Background { // no turn runs: what it last did is not what it does
+	if e.Doing != nil && state == "running" && st.Reason != status.Background && !away { // no turn runs: what it last did is not what it does
 		if text, at, ok := e.Doing(agent); ok {
 			doing = map[string]any{"text": text, "at": stamp(at)}
 		}
 	}
-	jobs := e.jobs(agent, now)
+	var jobs []Job
+	if !away { // what ran there is not known while its machine is not heard from
+		jobs = e.jobs(agent, now)
+	}
 	if st.Reason == status.Background && len(jobs) > 0 {
 		st.Text = jobsText(jobs)
 		if st.State == status.Running {

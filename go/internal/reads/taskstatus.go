@@ -34,6 +34,15 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 		}
 		return at(status.Waiting, status.Opener, "draft: "+t.str("opened_by")+" has not queued it", t.i("created_at")), nil
 	}
+	name := b.agentName(e, owner)
+	if on, _ := waiting["on"].(string); on != "task" && on != "founder" && actor.KindOf(owner) == actor.Agent {
+		if why := b.agentAway(e, owner); why != "" { // nothing it does gets on until its machine can run it
+			if since == 0 {
+				since = t.i("created_at")
+			}
+			return at(status.Waiting, status.Paused, name+" waits: "+why, since), nil
+		}
+	}
 	if waiting == nil {
 		switch {
 		case owner == db.Gate && t.str("watch_label") == "": // a lease's gate
@@ -50,9 +59,9 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 		case actor.IsPerson(owner): // held by them, asking them nothing: a todo of their own
 			return at(status.Running, status.Turn, "yours to do", t.i("created_at")), nil
 		case state == "queued":
-			return at(status.Preparing, status.Work, owner+" gets it at the next tick", t.i("created_at")), nil
+			return at(status.Preparing, status.Work, name+" gets it at the next tick", t.i("created_at")), nil
 		}
-		return at(status.Running, status.Turn, owner+" has it", t.i("delivered_at")), nil
+		return at(status.Running, status.Turn, name+" has it", t.i("delivered_at")), nil
 	}
 	text, _ := waiting["text"].(string)
 	switch waiting["on"] {
@@ -80,7 +89,7 @@ func (e *Env) statusOf(t row, state string, waiting map[string]any, since int64,
 		return s, nil
 	}
 	if text == states.Ready {
-		return at(status.Preparing, status.Work, owner+" gets it at the next tick", since), nil
+		return at(status.Preparing, status.Work, name+" gets it at the next tick", since), nil
 	}
 	return at(status.Waiting, status.Owner, text, since), nil
 }

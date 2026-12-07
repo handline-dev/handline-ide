@@ -252,28 +252,41 @@ func (m *Manager) sleep(d time.Duration) {
 
 var _ Delivery = (*supervisor.Env)(nil)
 
-// loadHeld is why the machine's load holds a start of agent the daemon makes on its own, "" when nothing does. A person's message is
-// never held: its agent goes, and the pass is recorded once for that message (load_limit_passed). The founder's pause holds it the same
-// way, and lets a person's message go with nothing recorded.
+// loadHeld is why the machine's load holds a start of agent the daemon makes on its own, "" when nothing does (Holds), the pass of a
+// person's message recorded once for that message (load_limit_passed); a pass of the founder's pause records nothing.
 func (m *Manager) loadHeld(agent string) string {
 	if m.LoadHeld == nil {
 		return ""
 	}
 	why := m.LoadHeld(agent)
-	if why == "" {
-		return ""
-	}
-	head := m.personHead(agent)
-	if head == nil || pause.HoldsAll(why) { // with no device On that can take it, nothing could run a person's turn either
-		return why
-	}
-	if pause.IsPaused(why) { // a person's turn passes the pause
-		return ""
+	held, head := m.holds(agent, why)
+	if held != "" || head == nil || pause.IsPaused(why) {
+		return held
 	}
 	if !must(db.RequestHasEvent(m.Q, "load_limit_passed", head.ID)) {
 		must(db.AddEvent(m.Q, agent, "load_limit_passed", db.KV{K: "held", V: why}, db.KV{K: "request_id", V: head.ID}))
 	}
 	return ""
+}
+
+// Holds is whether the hold why (the load, the founder's pause, no machine that can take it; "" for none) holds a start of agent: held is
+// why when it does, "" when it does not, with the person's message that passes it. A person's message passes the load and the pause, never
+// a machine that cannot run it, as nothing could run a person's turn there either. It writes nothing: the agent view asks it too.
+func (m *Manager) Holds(agent, why string) (held string, err error) {
+	defer catch(&err)
+	held, _ = m.holds(agent, why)
+	return held, nil
+}
+
+func (m *Manager) holds(agent, why string) (held string, passes *db.Request) {
+	if why == "" {
+		return "", nil
+	}
+	head := m.personHead(agent)
+	if head == nil || pause.HoldsAll(why) {
+		return why, nil
+	}
+	return "", head
 }
 
 // RunnersPort is what a wake asks of the runner Macs (nodes.Registry).

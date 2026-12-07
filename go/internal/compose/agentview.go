@@ -13,6 +13,7 @@ import (
 	"github.com/handline/handline/go/data/states"
 	"github.com/handline/handline/go/data/team"
 	"github.com/handline/handline/go/internal/agentview"
+	"github.com/handline/handline/go/internal/nodes"
 	"github.com/handline/handline/go/internal/prompts"
 	"github.com/handline/handline/go/kit/paths"
 	"github.com/handline/handline/go/scheduler/lifecycle"
@@ -67,6 +68,7 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 	return &agentview.Env{
 		PaneRuns: p.paneRuns,
 		HeldOn:   func(agent string) any { return p.heldOn(cfg.Nodes, agent) },
+		Away:     awayOf(cfg.Nodes),
 		Q:        q, Home: home,
 		Sessions:    rowSessions{p, terminals, cfg.Turns},
 		Background:  lc.Env,
@@ -106,16 +108,11 @@ func (p *Parts) agentView(cfg Config, terminals bool, tu tickUsage) *agentview.E
 		Now: func() int64 { return nowOf(cfg.Now)().Unix() },
 		Log: func(s string) { cfg.Log("%s", s) },
 		LoadHeld: func(agent string) string {
-			if why := lc.Gate.Held(agent); why != "" {
-				passes, err := lc.Manager.PassesHold(agent)
-				if err != nil {
-					cfg.Log("  agent view: %s: %v", agent, err)
-				}
-				if !passes {
-					return why
-				}
+			held, err := lc.Manager.Holds(agent, lc.Gate.Held(agent))
+			if err != nil {
+				cfg.Log("  agent view: %s: %v", agent, err)
 			}
-			return ""
+			return held
 		},
 		Doing: func(agent string) (string, int64, bool) {
 			if cfg.Turns == nil || !terminals {
@@ -243,5 +240,17 @@ func serversOf(cfg Config) func(agent string) []procload.Server {
 		all := append(here, cfg.Nodes.ServersOf(agent)...)
 		slices.SortStableFunc(all, func(a, b procload.Server) int { return cmp.Compare(a.Port, b.Port) })
 		return all
+	}
+}
+
+// awayOf is the machine an agent's session is on while that machine is offline (nodes.Registry.Away), as unix seconds; none without
+// runners.
+func awayOf(n *nodes.Registry) func(agent string) (string, int64) {
+	return func(agent string) (string, int64) {
+		if n == nil {
+			return "", 0
+		}
+		machine, since := n.Away(agent)
+		return machine, since.Unix()
 	}
 }

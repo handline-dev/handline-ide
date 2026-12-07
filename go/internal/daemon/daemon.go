@@ -582,7 +582,7 @@ func Start(cfg Config) (*Daemon, error) {
 			emit = d.push.Tee(emit, notes)
 		}
 		w = &watcher.Watcher{DB: db, Emit: emit, Log: cfg.Log, Signature: func() string { return proposalSignature() + "/" + watcher.ForYouSignature(db) },
-			Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
+			Detectors: []watcher.Detector{&watcher.Tasks{Reads: &reads.Env{DB: db, Home: cfg.Home, AgentAway: d.agentAway}}, &watcher.Agents{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery, Headless: d.headless, Views: &d.views}}, watcher.People(), watcher.Workspaces(), watcher.Nodes(), &watcher.Notifications{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Inbox{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 				&watcher.Proposals{Reads: &reads.Env{DB: db, Home: cfg.Home}},
 				&watcher.ForYou{Reads: &reads.Env{DB: db, Home: cfg.Home}}, &watcher.Prefs{}, &watcher.Office{},
 				&watcher.Chat{Reads: &reads.Env{DB: db, Home: cfg.Home, Delivery: cfg.Delivery}, Panes: d.paneRuns, Tail: d.paneTail, Log: cfg.Log}}}
@@ -942,6 +942,7 @@ func (d *Daemon) readsEnv() reads.Env {
 		Context: d.cfg.Context, Claude: d.cfg.Claude, HealthClock: d.hclock, KeepAwake: d.cfg.KeepAwake, Headless: d.headless,
 		Views: &d.views, MacApps: d.macApp}
 	if d.nodes != nil {
+		renv.AgentAway = d.nodes.AwayWords
 		renv.NodeOnline = d.nodes.Online
 		renv.NodeLoggedIn = d.nodes.LoggedIn
 		renv.NodeHeard = func(node string) (map[string]any, bool, string, bool) {
@@ -1246,6 +1247,14 @@ func (d *Daemon) stopCopy() {
 		}
 		d.copier = nil
 	}
+}
+
+// agentAway is why agent's work waits on a machine (nodes.Registry.AwayWords), "" with no runners.
+func (d *Daemon) agentAway(agent string) string {
+	if d.nodes == nil {
+		return ""
+	}
+	return d.nodes.AwayWords(agent)
 }
 
 // paneRuns is what the terminal host says of the windows that run commands (watcher.Chat.Panes); nil when it cannot say.
