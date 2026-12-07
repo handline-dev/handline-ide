@@ -239,7 +239,9 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
               word={word || (workspace && <WorkspaceMachine machine={workspace.machine} />)}
               folded={folded}
               shows={!!filter}
-              marks={<FoldMarks agents={agents} filter={filter} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />}
+              marks={
+                <FoldMarks agents={agents} filter={filter} folded={folded} onFilter={(f) => apply(pressMark({ folded, filter }, f))} />
+              }
               onFold={workspace ? () => apply(pressChevron({ folded, filter })) : undefined}
               opens={workspace ? workspaceOf(workspace.key) : undefined}
               around={
