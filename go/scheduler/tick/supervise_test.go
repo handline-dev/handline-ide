@@ -42,10 +42,10 @@ func TestADueParkWakesTheAgentAndSaysWhatItBecame(t *testing.T) {
 	}
 	// With a request waiting the same wake leaves it QUEUED: the window rolled over for work.
 	tk, w = newWorld(t)
-	setState(t, tk, "a", states.Throttled, 9_000)
+	setState(t, tk, "a", states.Parked, 9_000)
 	addRequest(t, tk, "a")
 	w.wakeOK = true
-	if actions := supervise(tk, "a"); !has(actions, "THROTTLED -> QUEUED (window rolled over)") {
+	if actions := supervise(tk, "a"); !has(actions, "PARKED -> QUEUED (window rolled over)") {
 		t.Fatalf("%v", actions)
 	}
 }

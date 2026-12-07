@@ -307,7 +307,7 @@ func (e *Env) word(agent string, row *db.AgentState, now int64, needs *NeedsYou,
 			return e.backgroundWord(agent, now)
 		}
 		return "PENDING", ""
-	case states.Parked, states.Degraded, states.Throttled:
+	case states.Parked, states.Degraded:
 		if states.ParkReason(row) == verdict.ParkMoving {
 			return "MOVING", ""
 		}
@@ -360,7 +360,7 @@ func (e *Env) wire(agent string, row *db.AgentState, word, detail string) (strin
 	case "MOVING":
 		return "parked", states.MovingMark
 	case "PENDING":
-		timed := row != nil && (row.State == states.Parked || row.State == states.Degraded || row.State == states.Throttled) &&
+		timed := row != nil && (row.State == states.Parked || row.State == states.Degraded) &&
 			row.WakeAt.Valid && row.WakeAt.Int64 != 0 && must(e.RestartRetryNote(agent, row)) == ""
 		if timed {
 			return "parked", detail

@@ -72,7 +72,7 @@ func TestAgentViewServesKindTaskCountAndReady(t *testing.T) {
 		row, wire string
 		ready     bool
 	}{
-		{"IDLE", "idle", true}, {"DONE", "idle", true}, {"PARKED", "idle", true}, {"QUEUED", "idle", true}, {"IDLE", "no_terminal", true},
+		{"IDLE", "idle", true}, {"PARKED", "idle", true}, {"QUEUED", "idle", true}, {"IDLE", "no_terminal", true},
 		{"QUEUED", "queued", false}, {"PARKED", "parked", false}, {"RUNNING", "running", false}, {"IDLE", "waiting", false}, {"STALLED", "stalled", false},
 	} {
 		run(t, e, "UPDATE agent_state SET state = ? WHERE agent = '"+bob+"'", c.row)

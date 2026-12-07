@@ -183,10 +183,10 @@ func closeVerdict(in closeInput) bool {
 }
 
 // TriggersApply: would the daemon act on this agent's triggers at all? A closed agent has no session to hand off, and an agent with no
-// terminal has nowhere to run. A parked, throttled or degraded row is already past its wall: the tick waits on its wake_at.
+// terminal has nowhere to run. A parked or degraded row is already past its wall: the tick waits on its wake_at.
 func TriggersApply(row *db.AgentState) bool {
 	return row != nil && row.Terminal.String != "" && !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) &&
-		row.State != states.Parked && row.State != states.Throttled && row.State != states.Degraded
+		row.State != states.Parked && row.State != states.Degraded
 }
 
 // WakeCause is what the tick wakes a closed agent for.
@@ -270,14 +270,14 @@ func (m *Manager) StartOrWakeNeeded(agent string, row *db.AgentState) (kind, wha
 	return "wake", cause.What, nil
 }
 
-// WouldWake: is anything actually trying to wake this closed agent? A deadline already due while parked, throttled or degraded, or a
+// WouldWake: is anything actually trying to wake this closed agent? A deadline already due while parked or degraded, or a
 // cause the main pass wakes a closed row for. A screen gates on this first, so "waiting" only shows next to a wait that is happening.
 func (m *Manager) WouldWake(row *db.AgentState) (yes bool, err error) {
 	if row == nil || !(row.ClosedAt.Valid && row.ClosedAt.Int64 != 0) {
 		return false, nil
 	}
 	due := row.WakeAt.Valid && row.WakeAt.Int64 != 0 && row.WakeAt.Int64 <= m.now() &&
-		(row.State == states.Parked || row.State == states.Throttled || row.State == states.Degraded)
+		(row.State == states.Parked || row.State == states.Degraded)
 	if due {
 		return true, nil
 	}

@@ -194,7 +194,7 @@ The `accounts` topic's account.changed: the daemon looks at the accounts every 5
 
 ## State words
 
-AgentView.state is one of these lower-case words. The set is open: a client treats a word it does not know as idle and keeps working. Upper case is never sent: the daemon's internal states (IDLE, QUEUED, RUNNING, DONE, HANDOFF, DEGRADED, PARKED, THROTTLED, STALLED) and the view words its screens use (PENDING, MOVING, DIALOG, FATAL) are mapped to these before they leave it. The mapping is made from the source facts (the state row, its wake time, the screen), never by reading state_detail text.
+AgentView.state is one of these lower-case words. The set is open: a client treats a word it does not know as idle and keeps working. Upper case is never sent: the daemon's internal states (IDLE, QUEUED, RUNNING, HANDOFF, DEGRADED, PARKED, STALLED) and the view words its screens use (PENDING, MOVING, DIALOG, FATAL) are mapped to these before they leave it. The mapping is made from the source facts (the state row, its wake time, the screen), never by reading state_detail text.
 
 | Word | Meaning |
 |---|---|
@@ -215,7 +215,7 @@ What the daemon sends for each of its own states:
 | IDLE, DONE, PARKED with no work behind it, background work while it owes nothing | `idle` |
 | QUEUED, a restart retry (PENDING with no clock) | `queued` |
 | a terminal launch in progress, before its session's first hook, with claude and not the shell in its pane (checked over idle, queued and no_terminal) | `starting` |
-| PARKED, THROTTLED, DEGRADED with a wake time (PENDING with a clock); MOVING | `parked` |
+| PARKED, DEGRADED with a wake time (PENDING with a clock); MOVING | `parked` |
 | DIALOG (an open prompt or modal) | `waiting` |
 | STALLED (FATAL) | `stalled` |
 | no state row or no terminal, and nothing waiting for it (checked before IDLE) | `no_terminal` |

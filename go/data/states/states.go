@@ -10,30 +10,27 @@ import (
 )
 
 const (
-	Idle      = rowstate.Idle
-	Queued    = rowstate.Queued
-	Running   = rowstate.Running
-	Done      = rowstate.Done
-	Handoff   = rowstate.Handoff
-	Degraded  = rowstate.Degraded
-	Parked    = rowstate.Parked
-	Throttled = rowstate.Throttled
-	Stalled   = rowstate.Stalled
+	Idle     = rowstate.Idle
+	Queued   = rowstate.Queued
+	Running  = rowstate.Running
+	Handoff  = rowstate.Handoff
+	Degraded = rowstate.Degraded
+	Parked   = rowstate.Parked
+	Stalled  = rowstate.Stalled
 )
 
 // Evaluated is what the tick looks at (8.4). Anything but STALLED has a way back.
-var Evaluated = map[string]bool{Running: true, Handoff: true, Parked: true, Queued: true, Throttled: true, Idle: true, Degraded: true}
+var Evaluated = map[string]bool{Running: true, Handoff: true, Parked: true, Queued: true, Idle: true, Degraded: true}
 
 // Waker says what wakes each state the daemon can write; a state without a way back would sit idle for ever.
 var Waker = map[string]string{
-	Running:   "the agent's own Stop hook ends its turn - the daemon never touches a RUNNING row",
-	Idle:      "would_wake, the moment a request or an answer is waiting for it",
-	Queued:    "would_wake dispatches it at once - it already has work",
-	Handoff:   "the handoff's own step commits, or expire_handoffs() times it out into DEGRADED",
-	Degraded:  "the daemon retries it itself after DegradedRetryS",
-	Parked:    "wake_at - the usage window, the async-reply fallback, or the short move recheck",
-	Throttled: "wake_at - the ask window rolls over (team.ASK_WINDOW_S)",
-	Stalled:   "a person: w, behind a confirmation (unstall, folded into wake)",
+	Running:  "the agent's own Stop hook ends its turn - the daemon never touches a RUNNING row",
+	Idle:     "would_wake, the moment a request or an answer is waiting for it",
+	Queued:   "would_wake dispatches it at once - it already has work",
+	Handoff:  "the handoff's own step commits, or expire_handoffs() times it out into DEGRADED",
+	Degraded: "the daemon retries it itself after DegradedRetryS",
+	Parked:   "wake_at - the usage window, the async-reply fallback, or the short move recheck",
+	Stalled:  "a person: w, behind a confirmation (unstall, folded into wake)",
 }
 
 const (
