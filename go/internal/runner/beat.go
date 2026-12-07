@@ -137,7 +137,7 @@ func (r *Runner) endGone() {
 	}
 }
 
-// rescueTries is how many times a rescue's push is tried before the session is let go, its worktree left on disk as it was.
+// rescueTries is how many times a rescue is tried before the session is let go, its worktree left on disk as it was.
 const rescueTries = 3
 
 // startRescue rescues agent's session beside the heartbeats, which a slow push must not hold up; one rescue an agent at a time.
@@ -160,7 +160,8 @@ func (r *Runner) startRescue(agent string) {
 }
 
 // rescue commits what agent's worktree holds that its branch's remote does not, staged or not, on rescue/<agent>-<date> and pushes it
-// once, then closes agent's session here and forgets it. Its branch is left as it was.
+// once (or keeps that branch in the project, which has no origin), then closes agent's session here and forgets it. Its branch is left
+// as it was.
 func (r *Runner) rescue(agent string) {
 	r.mu.Lock()
 	s, ok := r.sessions[agent]
@@ -169,7 +170,7 @@ func (r *Runner) rescue(agent string) {
 		return
 	}
 	if s.Folder != "" && !s.Rescued {
-		branch, err := r.rescueBranch(agent, s.Folder)
+		where, err := r.rescueBranch(agent, s.Folder)
 		r.mu.Lock()
 		if err != nil {
 			r.rescueFails[agent]++
@@ -181,12 +182,12 @@ func (r *Runner) rescue(agent string) {
 			}
 			r.cfg.Log("runner: %s: the work left in %s was not rescued after %d tries, so it stays there: %v", agent, s.Folder, tries, err)
 			r.mu.Lock()
-		} else if branch != "" {
-			r.cfg.Log("runner: %s: the work left in %s is on %s", agent, s.Folder, branch)
+		} else if where != "" {
+			r.cfg.Log("runner: %s: the work left in %s is on %s", agent, s.Folder, where)
 		}
 		delete(r.rescueFails, agent)
 		if cur, ok := r.sessions[agent]; ok && cur == s {
-			s.Rescued = true // pushed once: a close that fails is tried again without another push
+			s.Rescued = true // rescued once: a close that fails is tried again without another rescue
 			r.sessions[agent] = s
 		}
 		err = r.save()
@@ -206,22 +207,27 @@ func (r *Runner) rescue(agent string) {
 	}
 }
 
-// rescueBranch is the branch rescue pushed folder's leftover work to, "" when it had none: no change in the tree and no commit its
-// upstream lacks. The rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as
-// they were.
+// rescueBranch is where rescue put folder's leftover work, "" when it had none: no change in the tree and no commit its upstream lacks.
+// A repo with no origin keeps it on a local branch, with the tree's changes and the commits no branch here holds (a detached HEAD's). The
+// rescue commit is made from a scratch index on top of HEAD, so the worktree, its index and its branch stay as they were.
 func (r *Runner) rescueBranch(agent, folder string) (string, error) {
 	if _, err := os.Stat(folder); err != nil {
 		return "", nil // the worktree is gone with what it held
 	}
 	if r.git("-C", folder, "rev-parse", "--verify", "-q", "HEAD") != nil {
-		return "", nil // not a repo, or one with no commit: nothing to push it to
+		return "", nil // not a repo, or one with no commit: nothing to put it on
 	}
 	dirty, err := r.gitOut("-C", folder, "status", "--porcelain")
 	if err != nil {
 		return "", err
 	}
+	local := r.origin(folder) == ""
 	ahead := "1" // no upstream: none of it was pushed
-	if out, err := r.gitOut("-C", folder, "rev-list", "--count", "@{upstream}..HEAD"); err == nil {
+	if local {
+		if ahead, err = r.gitOut("-C", folder, "rev-list", "--count", "HEAD", "--not", "--branches"); err != nil {
+			return "", err
+		}
+	} else if out, err := r.gitOut("-C", folder, "rev-list", "--count", "@{upstream}..HEAD"); err == nil {
 		ahead = out
 	}
 	if dirty == "" && ahead == "0" {
@@ -234,7 +240,10 @@ func (r *Runner) rescueBranch(agent, folder string) (string, error) {
 		}
 	}
 	branch := "rescue/" + agent + "-" + time.Now().Format("20060102-150405")
-	return branch, r.git("-C", folder, "push", "-q", "--no-verify", "origin", commit+":refs/heads/"+branch)
+	if local {
+		return "the local branch " + branch, r.git("-C", folder, "branch", "--no-track", branch, commit)
+	}
+	return branch + " on origin", r.git("-C", folder, "push", "-q", "--no-verify", "origin", commit+":refs/heads/"+branch)
 }
 
 // snapshot is a commit on HEAD of everything in folder's tree, untracked files too, made through a scratch index.

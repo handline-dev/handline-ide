@@ -144,7 +144,7 @@ type session struct {
 	Pid    int    `json:"pid"`
 	Agent  string `json:"agent,omitempty"`
 	Folder string `json:"folder,omitempty"` // the folder it was opened in: the agent's worktree, whose commits are pushed
-	// Rescued is that what its worktree held was pushed to a rescue branch: the master no longer places it here.
+	// Rescued is that what its worktree held was put on a rescue branch: the master no longer places it here.
 	Rescued bool `json:"rescued,omitempty"`
 }
 

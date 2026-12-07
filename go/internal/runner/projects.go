@@ -133,7 +133,7 @@ type pusher struct{ again bool }
 // push pushes folder's branch to origin, at once or after the push running there: the newest commit, again after a wait that grows to
 // pushWait while the remote fails, for up to pushGiveUp. The agent's own rewrite (an amend, a rebase) goes over what it pushed before,
 // never over a branch someone else moved (--force-with-lease against the last one fetched or pushed); a rejection is not tried again.
-// A commit on no branch (a rebase under way) is not pushed: the next commit on the branch is.
+// A commit on no branch (a rebase under way) is not pushed: the next commit on the branch is. A repo with no origin is never pushed.
 func (r *Runner) push(folder string) {
 	r.mu.Lock()
 	if r.stopped {
@@ -157,7 +157,7 @@ func (r *Runner) push(folder string) {
 		}()
 		wait, end := time.Second, time.Now().Add(pushGiveUp)
 		for {
-			if r.git("-C", folder, "symbolic-ref", "-q", "HEAD") != nil {
+			if r.git("-C", folder, "symbolic-ref", "-q", "HEAD") != nil || r.origin(folder) == "" {
 				return
 			}
 			out, err := r.gitOut("-C", folder, "push", "--porcelain", "--force-with-lease", "-u", "origin", "HEAD")
@@ -197,8 +197,8 @@ func (r *Runner) push(folder string) {
 // pushed keeps how the last push of folder's repo ended for the heartbeat: why it failed, or "" for a push that went through. A change
 // is sent up at once.
 func (r *Runner) pushed(folder, why string) {
-	url, err := r.gitOut("-C", folder, "remote", "get-url", "origin")
-	if err != nil || url == "" {
+	url := r.origin(folder)
+	if url == "" {
 		return
 	}
 	repo := repoName(url)
@@ -213,6 +213,15 @@ func (r *Runner) pushed(folder, why string) {
 	if was != why {
 		r.beatSoon()
 	}
+}
+
+// origin is the URL of folder's repo's origin, "" when it has none: a project needs no remote.
+func (r *Runner) origin(folder string) string {
+	url, err := r.gitOut("-C", folder, "remote", "get-url", "origin")
+	if err != nil {
+		return ""
+	}
+	return url
 }
 
 // repoName is a remote's repo as a person names it: the last part of its path, without .git.
