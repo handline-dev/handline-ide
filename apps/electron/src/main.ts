@@ -457,7 +457,7 @@ if (!app.requestSingleInstanceLock({ background })) {
     lookRelease = pkg.check;
     handleUpdateChannel({ origin, pkg, channel, ahead });
 
-    const desk = new Desk(client, deskPorts({ own, background, win: () => win, page, show }), () => clusters.masters());
+    const desk = new Desk(client, deskPorts({ own, background, win: () => win, show }), () => clusters.masters());
     // The client reconnects once it has been up; a daemon that is down at launch is retried here.
     void (async () => {
       await untilUp(() => client.start());

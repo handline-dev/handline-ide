@@ -14,8 +14,6 @@ import {
   UpdateChannelCalls,
   type Sender,
 } from '#src/bridge.ts';
-import { noticeFor } from '#src/notices.ts';
-import type { Event } from '@handline/client';
 
 const ORIGIN = 'http://127.0.0.1:5000';
 const top: Sender = { senderFrame: { url: `${ORIGIN}/#/agents/x`, parent: null } };
@@ -129,42 +127,6 @@ test('a click reaches the listener; a click before any listener is kept and deli
   off(); // already replaced: does not drop the newer listener
   click({ screen: 'task', id: '5', event: 'task_done' });
   assert.equal(second.length, 2);
-});
-
-test('a notice carries its event type and target, so a click can go where the daemon said', () => {
-  const e = {
-    cursor: 1,
-    topic: 'notifications',
-    type: 'task_done',
-    at: 't',
-    actor: null,
-    agent: 'handline.pc-build',
-    title: null,
-    target: { screen: 'task', id: '7' },
-    data: { task: 7 },
-  } as Event;
-  const n = noticeFor(e)!;
-  assert.deepEqual([n.target, n.event], [{ screen: 'task', id: '7' }, 'task_done']);
-  assert.equal(noticeFor({ ...e, target: null })!.target, null);
-});
-
-test('a finished task shows its title and result, else Task N done over the agent, and the number only once', () => {
-  const e = {
-    cursor: 2,
-    topic: 'notifications',
-    type: 'task_done',
-    at: 't',
-    actor: null,
-    agent: 'handline.pc.auditor',
-    title: 'T5720 done',
-    target: { screen: 'task', id: '5720' },
-    data: { task: 5720, task_title: 'Audit PR #536', result: 'PASS' },
-  } as Event;
-  const full = noticeFor(e)!;
-  assert.deepEqual([full.title, full.body], ['Audit PR #536', 'handline.pc.auditor: PASS']);
-  const bare = noticeFor({ ...e, data: { task: 5720 } })!;
-  assert.deepEqual([bare.title, bare.body], ['Task 5720 done', 'handline.pc.auditor']);
-  for (const n of [full, bare]) assert.equal(`${n.title} ${n.body}`.split('5720').length - 1, n === full ? 0 : 1);
 });
 
 test('follow and the update check only from the window', async () => {

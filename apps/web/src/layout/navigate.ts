@@ -4,7 +4,7 @@ import type { NavigateTo } from '@handline/app-core';
 import { labelOf, proposalOf, taskOf } from '#src/layout/kinds.tsx';
 
 export type Route =
-  | { to: 'settings' }
+  | { to: 'settings'; section?: 'devices' }
   | { to: 'page'; opens: string; label: string }
   | { to: 'agent'; key: string }
   | { to: 'agents' }
@@ -21,6 +21,8 @@ export function routeOf({ screen, id }: NavigateTo): Route | null {
       return id ? { to: 'join', link: id } : null;
     case 'settings':
       return { to: 'settings' };
+    case 'devices':
+      return { to: 'settings', section: 'devices' };
     case 'team':
       return { to: 'agents' };
     case 'agent':
@@ -35,6 +37,7 @@ export function routeOf({ screen, id }: NavigateTo): Route | null {
       return page('requests');
     case 'stats':
     case 'account':
+    case 'usage':
       return page('usage');
     default:
       return null;
