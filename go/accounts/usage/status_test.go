@@ -145,7 +145,7 @@ func ip(p *int) any {
 }
 
 func describeGo(st *AccountStatus, ld *Load, now float64) map[string]any {
-	ok, why := st.Assignable(0)
+	ok, why, _ := st.assignable(0)
 	if st.Error != "" {
 		why = strings.SplitN(why, ":", 2)[0]
 	}
@@ -158,7 +158,7 @@ func describeGo(st *AccountStatus, ld *Load, now float64) map[string]any {
 	shown, mark := st.ShownShort()
 	var a1 any
 	if st.Error == "" {
-		o1, w1 := st.Assignable(1)
+		o1, w1, _ := st.assignable(1)
 		a1 = []any{o1, w1}
 	}
 	var ctxUsed, trustedUsed, cost any
@@ -196,7 +196,7 @@ func describeGo(st *AccountStatus, ld *Load, now float64) map[string]any {
 		"assignable": []any{ok, why}, "assignable_active1": a1, "takes_work": []any{twOK, twWhy},
 		"rolled_over": []any{roOK, roWhy}, "idle_floor": []any{ifOK, ifWhy}, "last_known": st.LastKnown(),
 		"shown_short": []any{ip(shown), mark}, "window_report": st.WindowReport(),
-		"short_headroom": ip(st.ShortHeadroom()), "long_headroom": ip(st.LongHeadroom()),
+		"short_headroom": ip(st.ShortHeadroom()),
 		"long_pace":       paceOut,
 		"trusted_ctx_pct": ip(st.TrustedCtxPct()), "trusted_ctx_used": trustedUsed, "ctx_pct": ip(st.CtxPct), "ctx_used": ctxUsed,
 		"session_id": sessionID, "model_id": modelID, "cost_usd": cost,
