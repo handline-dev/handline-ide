@@ -195,10 +195,10 @@ function Agents({ pick, onNew, joined }: { pick: Pick; onNew: (ws: Workspace) =>
   const reorder = (names: string[]) => change({ order: [...names, ...nav.order.filter((n) => !names.includes(n))] });
   const all = useWithSeats(ordered(list.data?.agents ?? [], nav.order));
   const { pinned, rest } = joined ? { pinned: [], rest: all } : splitPinned(all, nav.pins);
-  // A section per workspace. With none, one Agents section still holds New agent, the loading rows and a dropped pin.
+  // A section per workspace. Until the list loads, one Agents section holds the loading rows; loaded with none, the heading above is the only one.
   const directory = useDirectory();
   const groups = byWorkspace(directory, rest);
-  const sections = groups.length || joined ? groups : [{ workspace: null, agents: [] }];
+  const sections = groups.length || joined || list.isSuccess ? groups : [{ workspace: null, agents: [] }];
   const { filters, set } = useGroupFilters();
   return (
     // A filter shows its rows at once: a new group id and key draw them in place, with no slide from where they were.

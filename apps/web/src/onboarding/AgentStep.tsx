@@ -1,6 +1,8 @@
 import { Spinner } from '#src/ui/Loading.tsx';
 // The last step: what the first agent does, which AI tool it runs on, and starting it.
-import { useCreateProgress, useRead, useRepos, useWrite, why } from '@handline/app-data';
+import { useCreateProgress, useDirectory, useRead, useRepos, useWrite, why } from '@handline/app-data';
+import { askFocus } from '#src/chat/focusAsked.ts';
+import { goAgent } from '#src/layout/openTab.tsx';
 import { Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { usePicked } from '#src/onboarding/data/picked.ts';
@@ -112,11 +114,24 @@ export function AgentStep() {
 }
 
 function Starting({ operation, task, onFailed }: { operation: string; task: string; onFailed: () => void }) {
-  const p = useCreateProgress(operation, { task, box: '2h' }, closeOnboarding);
+  const [sent, setSent] = useState(false);
+  const p = useCreateProgress(operation, { task, box: '2h' }, () => setSent(true));
   const failed = p.op?.state === 'failed';
   useEffect(() => {
     if (failed) onFailed();
   }, [failed, onFailed]);
+  // Once its first task is sent and the list holds it, the new agent's chat opens, as New agent in the sidebar does.
+  const dir = useDirectory();
+  // The daemon's result names the new agent as workspace/name, never by its key.
+  const [wsName, name] = ((p.op?.result as { agent?: string } | null)?.agent ?? '').split('/');
+  const ws = dir.workspaces.find((w) => w.name === wsName)?.key;
+  const key = dir.agents.find((a) => a.key === p.agent || (!!ws && a.workspace === ws && a.name === name))?.key;
+  useEffect(() => {
+    if (!sent || !key) return;
+    closeOnboarding();
+    askFocus(key);
+    goAgent(key);
+  }, [sent, key]);
   return (
     <p className="flex items-center gap-2 text-xs text-muted">
       <Spinner size={12} />

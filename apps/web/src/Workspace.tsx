@@ -243,6 +243,7 @@ function PaneView({
         </PaneFocused.Provider>
         {current && !current.opens && (
           <EmptyTab
+            items={menu}
             onPick={(kind) =>
               pick(kind, (opens) => dispatch({ type: 'choose', pane: pane.id, tab: current.id, opens, title: labelOf(opens) }))
             }

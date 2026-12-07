@@ -129,13 +129,13 @@ export function useAiTools() {
     busy,
     /** Uses a codex login found on this Mac as it is; the new account is logged in when this resolves. The daemon names it. */
     adopt: (vendor: string, source: string) => adopt.mutateAsync({ vendor, source }).then((r) => r.account),
-    /** Starts `vendor`'s login on its account, made first when it has none: the URL to open and, for codex, the code to type there. */
+    /** Starts `vendor`'s login on its account, made first when it has none: the URL to open and, for codex, the code to type there; claude may show a code to paste back. */
     logIn: async (vendor: string) => {
       const row = rows.find((r) => r.vendor === vendor);
       if (busy || row?.state === 'logging_in' || row?.state === 'ready') return null;
       const account = row?.account ?? made.current[vendor] ?? (made.current[vendor] = (await add.mutateAsync({ vendor })).account);
       const started = await login.mutateAsync({ account });
-      return { account, url: started.url, deviceCode: started.device_code ?? null };
+      return { account, loginId: started.login_id, url: started.url, deviceCode: started.device_code ?? null };
     },
   };
 }

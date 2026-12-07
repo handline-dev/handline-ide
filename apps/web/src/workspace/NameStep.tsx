@@ -1,4 +1,4 @@
-// The second step of Add workspace: its name, offered from the tile, the folder or the repository, and where it works; Create makes it.
+// The second step of New workspace: its name, offered from the tile, the folder or the repository, and where it works; Create makes it.
 import { useDirectory, useRead, useWrite, why } from '@handline/app-data';
 import { ArrowLeft, FolderOpen, Plus } from 'lucide-react';
 import { IconButton } from '#src/ui/IconButton.tsx';
@@ -17,7 +17,7 @@ import { prompt } from '#src/ui/modal.tsx';
  *  clone, or its lead's role. */
 export type Draft = { icon: ReactNode; word?: string; base: string; folder?: string; here?: boolean; url?: string; role?: string };
 
-/** What Add workspace resolves with: the new workspace's name and its lead's key, whose chat opens. */
+/** What New workspace resolves with: the new workspace's name and its lead's key, whose chat opens. */
 export type Made = { name: string; lead: string };
 
 /** The names a workspace may not take, but `own`'s (the workspace being renamed): every other workspace's, any agent's, a handle. */

@@ -9,7 +9,7 @@ test("a deleted agent's and workspace's tabs are found, another cluster's and a 
     { id: 't3', title: 'b settings', opens: 'agent:w2.bo' },
     { id: 't4', title: 'w2', opens: 'ws:w2' },
     { id: 't5', title: 'Tasks', opens: 'tasks' },
-    { id: 't6', title: 'Empty' },
+    { id: 't6', title: 'New tab' },
     { id: 't7', title: 'c chat', opens: '@c1/chat:w2.bo' },
   ]);
   expect(goneTabs(p, new Set(['w2.bo', 'w2']))).toEqual(['t2', 't3', 't4']);
