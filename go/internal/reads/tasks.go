@@ -885,9 +885,6 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 	if err := e.taskResultOf(*tid, task); err != nil {
 		return nil, err
 	}
-	if err := e.planOf(*tid, task); err != nil {
-		return nil, err
-	}
 	if task["review"], err = e.reviewOf(*tid); err != nil {
 		return nil, err
 	}
@@ -988,9 +985,6 @@ func (e *Env) taskGet(c *rpc.Conn, params map[string]any) (any, error) {
 		cs = append(cs, k.i("id"))
 		item := lookOf(k, b.state(k), b, looks)
 		item["id"], item["title"], item["owner"] = k.i("id"), k.str("title"), k.str("owner")
-		if item["plan_state"], _, _, err = db.PlanState(e.DB, k.i("id")); err != nil {
-			return nil, err
-		}
 		if item["review"], err = e.reviewOf(k.i("id")); err != nil {
 			return nil, err
 		}

@@ -39,7 +39,7 @@ func TestAnInvitedMemberWorksLendsAndIsRemoved(t *testing.T) {
 		{"device.revoke", `{"device":"` + ownerDev["device"].(string) + `","request_id":"rv"}`, "person"},
 		{"device.pair", `{"person":"p1","request_id":"kim-for-p1"}`, "person"},
 		{"shell.open", `{"request_id":"sh"}`, "role"},
-		{"task.plan_ok", `{"task":1,"request_id":"ok"}`, "role"},
+		{"task.redo", `{"task":1,"note":"again","request_id":"ok"}`, "role"},
 	} {
 		if r := rpcAs(kim, refused.method, refused.params); gate(r) != refused.gate {
 			t.Fatalf("%s as Kim: %v", refused.method, r)

@@ -1,5 +1,5 @@
 // A story for the Story screen: a goal the founder worked out with the lead in its comments, and five drafts under it, each waiting
-// on the one it starts after, their plans in every state a node shows. story-review is a story whose sub-tasks were run: one finished
+// on the one it starts after. story-review is a story whose sub-tasks were run: one finished
 // and Ready for the founder, one sent back once and being worked again.
 import type { FakeDaemon } from '#src/daemon.ts';
 import { AFTER_JPG, BEFORE_JPG } from '#src/seedpictures.ts';
@@ -70,7 +70,7 @@ export const STORY_SEEDS: Record<string, Seed> = {
       ],
       blockers: drafts.map((t) => ({ task: t.id, reason: '' })),
     });
-    // The question in T9405's plan, put to the founder on the task. // local-ref-ok
+    // A question on T9405, put to the founder on the task. // local-ref-ok
     const ask = 'Should a member device see the other workspaces in search, or only the one it is paired to?';
     const question = {
       comments: [{ id: 1, task: 9405, at: iso(14), author: AUD, text: ask }],

@@ -174,7 +174,7 @@ func newMethod(home string, tell Teller) func(*rpc.Conn, map[string]any) (any, e
 			return nil, err
 		}
 		if draft && (actor.IsPerson(owner) || owner == db.Gate) {
-			return nil, refusal("only an agent's task can be a draft: a draft waits for its assignee's plan and for someone to queue it")
+			return nil, refusal("only an agent's task can be a draft: a draft waits for someone to queue it")
 		}
 		duplicateOK := false
 		if v := p["duplicate_ok"]; v != nil {

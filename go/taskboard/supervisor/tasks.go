@@ -85,26 +85,15 @@ func (e *Env) selfDelivery(q db.Q, agent string, task *db.Task) int64 {
 	return must(db.AddRequest(q, db.NewRequest{Requester: db.NoticeRequester, Target: agent, Body: body, Kind: "task"}))
 }
 
-// queuedBody is what a queued task's delivery says: its title, or for a story's sub-task the branch it is committed on, after its brief and
-// plan when it has one (marked OK or not, with its version, which plan answers; 0 for none), so the agent works to the plan the founder read.
-// base is asked for the default branch of the agent's repository (landsOn), only when a branch is named.
-func queuedBody(q db.Q, t *db.Task, base func() string) (body string, plan int) {
+// queuedBody is what a queued task's delivery says: its brief or title, and for a story's sub-task first the branch it is committed on, so
+// a tell that cuts a long brief keeps it. base is asked for the default branch of the agent's repository (landsOn), only when a branch is named.
+func queuedBody(q db.Q, t *db.Task, base func() string) string {
 	brief := briefOf(q, t)
 	branch := must(db.StoryBranch(q, t.ID))
 	if branch == "" {
-		return brief, 0
+		return brief
 	}
-	where := branchLine(branch, base())
-	p := must(db.TaskPlan(q, t.ID))
-	if p == nil {
-		return brief + "\n\n" + where + ".", 0
-	}
-	mark := "not yet OK by the founder"
-	if p.OK != nil {
-		mark = "OK by the founder"
-	}
-	return fmt.Sprintf("%s\n\nPlan, version %d (%s):\n%s\n\n%s. In your result, say what you changed from the plan.", strings.TrimSpace(brief),
-		len(p.Versions), mark, strings.TrimSpace(p.Current().Text), where), len(p.Versions)
+	return branchLine(branch, base()) + ".\n\n" + brief
 }
 
 // briefOf is what task t asks: the brief its opener wrote (a draft's, or one held for a temp), else its title.
@@ -160,16 +149,12 @@ func (e *Env) makeCurrent(q db.Q, agent string, w db.WaitingTask, refused map[in
 		e.Push(q, agent, rid)
 		return true
 	}
-	body, plan := queuedBody(q, w.Task, func() string { return e.landsOn(q, agent) })
-	out, aerr := e.Ask(q, AskIn{Target: agent, Body: body, Requester: w.Task.QueuedBy.String, Kind: "task", OnBehalfOf: true, Notify: true,
+	out, aerr := e.Ask(q, AskIn{Target: agent, Body: queuedBody(q, w.Task, func() string { return e.landsOn(q, agent) }), Requester: w.Task.QueuedBy.String, Kind: "task", OnBehalfOf: true, Notify: true,
 		Forward: Forward{Task: w.Task.ID, Carries: db.ForwardQueue}})
 	check(aerr)
 	if !out.OK {
 		e.noteRefusal(q, agent, w.Task.ID, out.Finish(), refused)
 		return false
-	}
-	if plan != 0 {
-		check(db.AddPlanSent(q, w.Task.ID, out.RID, plan))
 	}
 	check(db.SetCurrentTask(q, agent, w.Task.ID, true))
 	e.linkDelivery(q, w.Task.ID, agent, out.RID)

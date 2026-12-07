@@ -127,7 +127,6 @@
   "hl events": "events.feed",
   "hl account list": "accounts.list",
   "hl task request": "task.request",
-  "hl task plan": "task.plan",
   "hl screen": "screen.shot"
  },
  "x-dropped-from-agents": {

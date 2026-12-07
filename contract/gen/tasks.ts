@@ -198,8 +198,6 @@ export type TaskDetail = Task & {
     title: string;
     owner: string;
     state: string;
-    /** As TaskDetail.plan_state, for the sub-task. */
-    plan_state: "none" | "asked" | "writing" | "written" | "ok";
     /** As TaskDetail.review, for the sub-task. */
     review: {
       /** True while it waits for the founder's verdict: the founder's turn its Ready put on is still on top. Only task.ok or task.redo takes it off: the founder's comment is a question its assignee is told, and their give back is refused. */
@@ -294,50 +292,6 @@ export type TaskDetail = Task & {
     /** When the count was given. */
     updated_at: Timestamp;
   };
-  /** How the task's plan stands: none (no plan and none asked); asked (an ask waits for its agent to finish what it was doing); writing (the ask was sent and no plan has come since); written (a plan the founder has not marked OK); ok. A newer ask than the plan (its brief or assignee changed, or someone asked again) reads asked or writing until the new version comes. */
-  plan_state: "none" | "asked" | "writing" | "written" | "ok";
-  /** The task's plan, written by its assignee (task.plan); null when it has none. Kept in the task's events, as the brief's edits are. */
-  plan: {
-    /** The plan as it stands, Markdown: what changes for the founder, the core logic that decides it, a choice only the founder can make, what is left out and what it starts after. */
-    text: string;
-    by: string;
-    at: Timestamp;
-    /** How many versions it has had; the newest is this one. */
-    version: number;
-    /** The founder's OK of this version (task.plan_ok); null when it has none. A new version, or a change of the task's brief or assignee after it, clears it. */
-    ok: {
-      by: string;
-      at: Timestamp;
-    } | null;
-    /** Every version, oldest first; the last is `text`. A client marks the lines that changed from the one before it. */
-    versions: {
-      text: string;
-      by: string;
-      at: Timestamp;
-    }[];
-  } | null;
-  /** The ask for a plan that the plan has not answered yet (plan_state asked or writing); null otherwise. */
-  plan_ask: {
-    at: Timestamp;
-    /** Who asked: the founder's key; `sys` on an old ask the daemon made by itself, which it no longer does. */
-    by: string;
-    /** The agent asked: the task's assignee when it was asked. */
-    to: string;
-    /** When it was typed to the agent; null while it waits behind what that agent was doing when asked. */
-    sent_at: Timestamp | null;
-  } | null;
-  /** The newest ask for the task's core logic (task.core_ask); null when none was made. Once it is sent, the assignee commits the code on a branch of the task's own: task.changes shows it. */
-  core_ask: {
-    at: Timestamp;
-    /** Who asked: the founder's key; `sys` on an old ask the daemon made by itself, which it no longer does. */
-    by: string;
-    /** The agent asked: the task's assignee when it was asked. */
-    to: string;
-    /** When it was typed to the agent; null while it waits behind what that agent was doing when asked. */
-    sent_at: Timestamp | null;
-    /** Which part the founder asked for; null when none was given. */
-    note: string | null;
-  } | null;
   /** How a story's sub-task (one opened as a draft) stands with the founder: when its assignee finishes it, by handing it to its workspace's land_by agent, it is Ready for the founder instead (a task_ready event); Approve and Send back are task_verdict events. null when it was never Ready. */
   review: {
     /** True while it waits for the founder's verdict: the founder's turn its Ready put on is still on top. Only task.ok or task.redo takes it off: the founder's comment is a question its assignee is told, and their give back is refused. */
@@ -961,7 +915,7 @@ export interface TasksMethods {
   expects?: Expects;
   /** The task shows something on a screen. A label only: task.done takes a screenshot (shots) but never requires one. */
   ui?: boolean;
-  /** Open the task as a draft (state draft) for an agent: its brief is kept, nobody is told or asked, and it does not become its assignee's current task. task.queue runs it. Its assignee is asked for a plan (TaskDetail.plan) only by task.plan_ask; a plan ask still waiting is dropped once the task is queued. Refused (`refused`) for a task owned by the founder or a gate. A founder's draft stays a draft too. */
+  /** Open the task as a draft (state draft) for an agent: its brief is kept, nobody is told or asked, and it does not become its assignee's current task. task.queue runs it. Refused (`refused`) for a task owned by the founder or a gate. A founder's draft stays a draft too. */
   draft?: boolean;
   /** Its done lines, numbered from 1 in the order given (`hl task new --line "<text>"`); n is refused. */
   lines?: LineEdit[];
@@ -1257,22 +1211,6 @@ export interface TasksMethods {
   /** The lines of its parent it covers, in place of those it had (`--covers 1,3`; an empty list, `--covers none`, clears them). Checked against its parent after a move in the same edit; a move takes away its covers of the parent it leaves. */
   covers?: number[];
 }; result: Accepted };
-  "task.plan": { params: {
-  task: number;
-  /** The plan, Markdown; not empty. */
-  text: string;
-  request_id: RequestId;
-}; result: Accepted & {
-    version: number;
-  } };
-  "task.plan_ok": { params: {
-  task: number;
-  /** Default true. */
-  ok?: boolean;
-  /** The version the founder read (TaskDetail.plan.version); refused (`refused`) when the plan has moved past it. */
-  version?: number;
-  request_id: RequestId;
-}; result: Accepted };
   "task.ok": { params: {
   task: number;
   /** The founder's comment on the task, written after its newest Ready, that the agent takes as their approval. An agent caller must give it; the founder gives none. */
@@ -1289,16 +1227,6 @@ export interface TasksMethods {
   to?: Who;
   /** The comment of the Ready the page showed (TaskDetail.review.comment). When a newer result has replaced that Ready since, the call is refused, so a press never answers a result not seen. */
   ready?: number;
-  request_id: RequestId;
-}; result: Accepted };
-  "task.plan_ask": { params: {
-  task: number;
-  request_id: RequestId;
-}; result: Accepted };
-  "task.core_ask": { params: {
-  task: number;
-  /** Which part to write, in the founder's words. */
-  note?: string;
   request_id: RequestId;
 }; result: Accepted };
   "lesson.add": { params: {
@@ -1378,12 +1306,8 @@ export const TASKS_METHODS: { [K in keyof TasksMethods]: { role: Role; callers: 
   "task.board": { role: "agent", callers: null, write: false, since: 1 },
   "task.withdraw": { role: "agent", callers: null, write: true, since: 1 },
   "task.edit": { role: "agent", callers: null, write: true, since: 1 },
-  "task.plan": { role: "agent", callers: null, write: true, since: 1 },
-  "task.plan_ok": { role: "owner", callers: null, write: true, since: 1 },
   "task.ok": { role: "agent", callers: null, write: true, since: 1 },
   "task.redo": { role: "owner", callers: null, write: true, since: 1 },
-  "task.plan_ask": { role: "member", callers: null, write: true, since: 1 },
-  "task.core_ask": { role: "member", callers: null, write: true, since: 1 },
   "lesson.add": { role: "agent", callers: ["agent"], write: true, since: 1 },
   "lesson.merge": { role: "agent", callers: ["agent"], write: true, since: 1 },
   "lessons.list": { role: "agent", callers: null, write: false, since: 1 },
@@ -1406,7 +1330,7 @@ export const TASKS_APP_CACHE: { [K in "tasks.list" | "task.get" | "task.history"
 };
 
 /** x-app-write of each write (x-app in core.json). */
-export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.reason" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.withdraw" | "task.edit" | "task.plan" | "task.plan_ok" | "task.ok" | "task.redo" | "task.plan_ask" | "task.core_ask" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
+export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.pop" | "task.done" | "task.reopen" | "task.progress" | "task.reason" | "task.begin" | "task.start" | "task.seen" | "task.comment.add" | "task.comment.edit" | "task.comment.delete" | "task.send_now" | "task.queue" | "task.draft" | "task.merge" | "task.release" | "task.request" | "task.wait" | "task.discard" | "task.withdraw" | "task.edit" | "task.ok" | "task.redo" | "lesson.add" | "lesson.merge" | "lesson.remove"]: { kind: WriteKind; label: string } | false } = {
   "task.new": {"kind": "authored", "label": "new task"},
   "task.handoff": false,
   "task.turn.pop": {"kind": "decided", "label": "give back"},
@@ -1430,12 +1354,8 @@ export const TASKS_APP_WRITES: { [K in "task.new" | "task.handoff" | "task.turn.
   "task.discard": {"kind": "decided", "label": "discard"},
   "task.withdraw": {"kind": "authored", "label": "withdraw"},
   "task.edit": {"kind": "authored", "label": "edit"},
-  "task.plan": {"kind": "decided", "label": "plan"},
-  "task.plan_ok": {"kind": "decided", "label": "plan OK"},
   "task.ok": {"kind": "decided", "label": "Approve"},
   "task.redo": {"kind": "decided", "label": "Send back"},
-  "task.plan_ask": {"kind": "decided", "label": "ask for a plan"},
-  "task.core_ask": {"kind": "decided", "label": "ask for core logic"},
   "lesson.add": false,
   "lesson.merge": false,
   "lesson.remove": {"kind": "decided", "label": "remove a lesson"},

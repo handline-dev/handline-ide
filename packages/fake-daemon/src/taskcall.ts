@@ -13,8 +13,6 @@ const PLAIN: Record<string, [said: string, run: (c: Call) => void]> = {
   'task.seen': ['Marked seen.', ({ tasks, p }) => tasks.seen(p)],
   'task.edit': ['Task changed.', ({ tasks, p, agent }) => tasks.edit(p, agent)],
   'task.withdraw': ['Task withdrawn.', ({ tasks, p }) => tasks.withdraw(p)],
-  'task.plan_ask': ['Asked for a plan.', ({ tasks, p, person }) => tasks.askPlan(p, person)],
-  'task.core_ask': ['Asked for the core logic.', ({ tasks, p, person }) => tasks.askCore(p, person)],
   'task.reopen': ['Task reopened.', ({ tasks, p }) => tasks.reopen(p)],
   'task.queue': ['Queued.', ({ tasks, p }) => tasks.move(p, ['draft'], 'queued')],
   'task.draft': ['Back to draft.', ({ tasks, p }) => tasks.move(p, ['queued', 'doing'], 'draft')],
@@ -108,11 +106,6 @@ export function taskCall({
         return tasks.recipients(p, person);
       case 'task.new':
         return ok('Task asked.', { task: tasks.create(p, person, agent) });
-      case 'task.plan':
-        return ok('The plan is kept.', { version: tasks.writePlan(p, person) });
-      case 'task.plan_ok':
-        tasks.markPlan(p, person);
-        return ok(p.ok === false ? 'The plan is no longer OK.' : 'The plan is OK.');
       case 'task.ok':
         // An agent records the founder's OK only from their comment, which the fake does not serve.
         if (agent)

@@ -2,6 +2,7 @@ package taskwrites
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 
@@ -36,6 +37,21 @@ func getTask(tx *sql.Tx, tid int64) (*task, error) {
 		return nil, nil
 	}
 	return t, err
+}
+
+// openTask is the task, refused when there is none or it has ended.
+func openTask(tx *sql.Tx, tid int64) (*task, error) {
+	t, err := getTask(tx, tid)
+	if err != nil {
+		return nil, err
+	}
+	if t == nil {
+		return nil, refusal(fmt.Sprintf("no task T%d", tid))
+	}
+	if t.done() || t.DiscardedBy.String != "" {
+		return nil, refusal(fmt.Sprintf("T%d has ended", tid))
+	}
+	return t, nil
 }
 
 func (t *task) done() bool { return t.DoneEvidence.Valid && t.DoneEvidence.String != "" }

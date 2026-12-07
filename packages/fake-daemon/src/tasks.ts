@@ -123,10 +123,7 @@ export class FakeTasks extends TaskReviews {
     if (typeof p.title !== 'string' || !p.title.trim()) throw new TaskFailure('bad_request', 'a task needs a title');
     if (p.draft !== undefined && typeof p.draft !== 'boolean') throw invalidParams('draft is true or false', 'draft');
     if (p.draft === true && owner === 'human')
-      throw new TaskFailure(
-        'refused',
-        "only an agent's task can be a draft: a draft waits for its assignee's plan and for someone to queue it",
-      );
+      throw new TaskFailure('refused', "only an agent's task can be a draft: a draft waits for someone to queue it");
     this.images({ text: String(p.body ?? ''), was: '', field: 'body', agent });
     const id = this.nextId++;
     this.seed({
@@ -222,10 +219,6 @@ const BASIC = new Set([
   'task.edit',
   'task.withdraw',
   'task.discard',
-  'task.plan',
-  'task.plan_ok',
-  'task.plan_ask',
-  'task.core_ask',
   'task.ok',
   'task.redo',
 ]);

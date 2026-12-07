@@ -1,0 +1,64 @@
+{
+ "fixtures": [
+  {
+   "name": "task.new.draft_is_for_an_agent",
+   "spec": "task.new",
+   "as": "founder",
+   "about": "Only an agent's task is a draft: one for the founder is refused, and draft is true or false.",
+   "steps": [
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "hello",
+      "params": {
+       "client": "conformance/1",
+       "protocol": 1,
+       "key": "{{founder_key}}"
+      }
+     },
+     "result": {}
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "task.new",
+      "params": {
+       "owner": "human",
+       "title": "a draft of my own",
+       "draft": true,
+       "request_id": "conf-draft-1"
+      }
+     },
+     "error": {
+      "code": -32002,
+      "data": {
+       "code": "refused"
+      }
+     }
+    },
+    {
+     "send": {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "task.new",
+      "params": {
+       "owner": "human",
+       "title": "a draft of my own",
+       "draft": "yes",
+       "request_id": "conf-draft-2"
+      }
+     },
+     "error": {
+      "code": -32602,
+      "data": {
+       "code": "bad_request",
+       "field": "draft"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

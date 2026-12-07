@@ -151,9 +151,9 @@ func tellText(q db.Q, head *db.Request, depth int, aheadOf *db.Request, parked b
 			}
 			body = strings.Join(lines, "\n")
 		}
-		// A reply to an earlier request is a verdict or an answer, a comment's tell its words (left out of the comments below), a story's
-		// delivery its plan, and a temp's words to its agent reach it only: a cut would hide any of them.
-		whole := head.ParentID.Valid || digest || must(db.CarriesComment(q, head.ID, head.Target)) || must(db.CarriesPlan(q, head.ID)) ||
+		// A reply to an earlier request is a verdict or an answer, a comment's tell its words (left out of the comments below), and a
+		// temp's words to its agent reach it only: a cut would hide any of them.
+		whole := head.ParentID.Valid || digest || must(db.CarriesComment(q, head.ID, head.Target)) ||
 			must(paths.StandsInFor(q, head.Requester)) == head.Target
 		shown = body
 		if !whole && utf8.RuneCountInString(body) > 400 {
