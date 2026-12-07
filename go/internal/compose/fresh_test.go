@@ -10,7 +10,7 @@ import (
 	"github.com/handline/handline/go/taskboard/supervisor"
 )
 
-// The delivery asks the cost pilot, with config.yaml's switch, whether bob's next task waits for a fresh session.
+// The delivery asks, with config.yaml's switch, whether bob's next task waits for a fresh session.
 func TestTheDeliveryHoldsANextTaskForTheFreshSessionWhenTheGlobalSwitchIsOn(t *testing.T) {
 	p, home := rig(t)
 	lc := p.Lifecycle(cfgOf(p), LifecycleConfig{Env: &supervisor.Env{DB: p.db, Home: home, Log: func(string, ...any) {}}})

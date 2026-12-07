@@ -38,7 +38,6 @@ type Tick struct {
 	Passes    []NamedSweep // the guarded passes after the per-agent turns, in order
 	Observe   Observe
 	Config    Config
-	Cost      *CostPilot
 	Memory    Memory // nil: no cap on the agents' memory
 	// View stores an agent's view at once, after SuperviseNow; nil leaves it to the next agent-view pass.
 	View func(agent string)

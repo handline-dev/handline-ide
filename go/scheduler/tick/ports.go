@@ -56,7 +56,6 @@ type Delivery interface {
 	// SessionPresent is whether there is a session to type into, not only the shell it left behind.
 	SessionPresent(agent string) bool
 	HasBackgroundWork(q db.Q, agent string) bool
-	IdleSince(q db.Q, agent string) (int64, bool)
 }
 
 // Messaging is the retry of sends and landings: what could not be sent at once is tried again every tick.
@@ -79,7 +78,6 @@ type Lifecycle interface {
 	ColdBeforeSend(q db.Q, agent string, row *db.AgentState, now int64, st Status) *bool
 	ShouldClose(q db.Q, agent, state string, row *db.AgentState, now int64, st Status) bool
 	CloseAgent(q db.Q, agent string, st Status) (bool, string)
-	CloseFresh(q db.Q, agent string, st Status) (bool, string)
 	RestartAgent(q db.Q, agent string, st Status, by string, applying []string, cause string, fresh bool) (bool, string)
 	TriggersApply(row *db.AgentState) bool
 }
@@ -103,14 +101,6 @@ type Handoff interface {
 	// prompt cache nears its end.
 	NoteHold(q db.Q, agent string, now int64) bool
 	NoteAtCacheEdge(q db.Q, agent string, now int64, st Status)
-	NoteEnabled(agent string) bool
-	// NoteAsked is the ask for the handoff note still waiting (ok) and how many turns have begun on it.
-	NoteAsked(q db.Q, agent string) (turns int, ok bool)
-	NoteAsk(q db.Q, agent, why string) bool
-	NoteAnsweredTurn(q db.Q, agent string) bool
-	NoteText(q db.Q, agent string) (string, bool)
-	// AskMarginS is how close to the cache's end the ask for the note is still worth making.
-	AskMarginS() int
 }
 
 // Reconciler is the lifecycle's reconciler as the tick calls it.
